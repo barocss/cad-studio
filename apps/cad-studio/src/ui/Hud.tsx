@@ -1175,8 +1175,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               : null;
           const isSignedSurfaceOffset =
             (active.cmd.id === 'trim-surface' && field.key === 'offset')
-            || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-trim-surface' && field.key === 'offset')
+            || (active.cmd.id === 'edit' && field.key === 'offset')
             || (active.cmd.id === 'offset-surface' && field.key === 'distance')
+            || (active.cmd.id === 'edit' && field.key === 'distance' && active.cmd.label.toLowerCase().includes('offset surface'))
             || ((active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit') && field.key === 'd')
             || (active.cmd.id === 'gusset' && field.key === 'offset')
             || (active.cmd.id === 'fit-mesh-section' && field.key === 'offset');

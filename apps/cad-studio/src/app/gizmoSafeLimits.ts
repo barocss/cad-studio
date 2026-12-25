@@ -604,6 +604,82 @@ export function resolveThickenMaxSafeThicknessMm(
   return computeSheetSafeMaxThicknessMm(body, active.values.side);
 }
 
+/**
+ * Resolves the curvature-based safe maximum Thicken wall thickness (mm) directly from the
+ * feature history graph during `NodeEditor` re-edit (where the evaluated body is already a solid
+ * rather than the original open sheet, #1554).
+ */
+export function computeThickenHistorySafeMaxMm(
+  nodes: readonly import('@barocss/cad-model/doc').ModelNode[],
+  nodeIndex: number,
+  side?: unknown,
+): number | null {
+  const node = nodes[nodeIndex];
+  if (!node || node.kind !== 'thicken') return null;
+  let cur: number | undefined = 'parent' in node && node.parent && typeof node.parent === 'object' && 'node' in node.parent
+    ? (node.parent as { node?: number }).node
+    : undefined;
+  let offsetAdjust = 0;
+  const seen = new Set<number>([nodeIndex]);
+  while (typeof cur === 'number' && cur >= 0 && cur < nodes.length && !seen.has(cur)) {
+    seen.add(cur);
+    const parent = nodes[cur];
+    if (!parent) break;
+    if (parent.kind === 'offset-surface' && typeof parent.distance === 'number' && Number.isFinite(parent.distance)) {
+      offsetAdjust += parent.flip ? -parent.distance : parent.distance;
+      cur = parent.parent?.node;
+      continue;
+    }
+    if (parent.kind === 'surface-extrude' || parent.kind === 'surface-revolve') {
+      const skIdx = typeof parent.sketch === 'number' ? parent.sketch : -1;
+      const sk = skIdx >= 0 ? nodes[skIdx] : undefined;
+      if (sk?.kind === 'sketch') {
+        let minRadius = Infinity;
+        if (sk.profile === 'circle' && typeof sk.radius === 'number' && Number.isFinite(sk.radius) && sk.radius > 1e-4) {
+          minRadius = Math.min(minRadius, sk.radius);
+        }
+        if (sk.profile === 'loop' && Array.isArray(sk.segments)) {
+          for (const seg of sk.segments) {
+            if (seg && typeof seg === 'object' && 'r' in seg && typeof seg.r === 'number' && Number.isFinite(seg.r) && seg.r > 1e-4) {
+              minRadius = Math.min(minRadius, seg.r);
+            }
+          }
+        }
+        const skBulges = 'bulges' in sk && Array.isArray((sk as { bulges?: unknown }).bulges)
+          ? (sk as { bulges: readonly unknown[] }).bulges
+          : null;
+        if (sk.profile === 'polygon' && Array.isArray(sk.points) && skBulges) {
+          const pts = sk.points;
+          for (let i = 0; i < skBulges.length; i++) {
+            const b = skBulges[i];
+            if (typeof b !== 'number' || !Number.isFinite(b) || Math.abs(b) <= 1e-6) continue;
+            const p0 = pts[i];
+            const p1 = pts[(i + 1) % pts.length];
+            if (!p0 || !p1) continue;
+            const x0 = Number(p0[0]), y0 = Number(p0[1]), x1 = Number(p1[0]), y1 = Number(p1[1]);
+            if (![x0, y0, x1, y1].every(Number.isFinite)) continue;
+            const chord = Math.hypot(x1 - x0, y1 - y0);
+            const sweep = 4 * Math.atan(Math.abs(b));
+            const sinHalf = Math.sin(sweep / 2);
+            if (chord > 1e-4 && sinHalf > 1e-6) {
+              const r = chord / (2 * sinHalf);
+              if (Number.isFinite(r) && r > 1e-4) minRadius = Math.min(minRadius, r);
+            }
+          }
+        }
+        if (Number.isFinite(minRadius)) {
+          const effR = Math.max(0.2, minRadius + offsetAdjust);
+          const factor = (side ?? ('side' in node ? node.side : undefined)) === 'both' ? 1.84 : 0.92;
+          return Math.max(0.2, Math.floor(effR * factor * 10) / 10);
+        }
+      }
+      break;
+    }
+    break;
+  }
+  return null;
+}
+
 export const SURFACE_EMBOSS_MAX_CAP_MM = 200;
 
 /**

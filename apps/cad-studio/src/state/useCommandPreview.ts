@@ -1075,6 +1075,12 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               fallback = null;
             }
           }
+          if (fallback && cmd.id === 'offset-surface') {
+            const fallbackDist = Number(fallback.values.distance);
+            if (!Number.isFinite(fallbackDist) || Math.abs(fallbackDist) < 1e-6) {
+              fallback = null;
+            }
+          }
           let probeVerifiedSafe = false;
           if (
             safeRepair &&
@@ -1085,7 +1091,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             const wantNum = Number(values[safeRepair.fieldKey]);
             const fallbackNum = fallback ? Number(fallback.values[safeRepair.fieldKey]) : NaN;
             const isLowerBoundViolation =
-              (cmd.id === 'shell' || cmd.id === 'fillet' || cmd.id === 'chamfer')
+              (cmd.id === 'shell' || cmd.id === 'thicken' || cmd.id === 'fillet' || cmd.id === 'chamfer')
               && Number.isFinite(wantNum)
               && wantNum <= 0;
             const repairIsCloser =

@@ -199,6 +199,7 @@
   "flatPattern.editSharedRules": "공유 판금 규칙 편집",
   "flatPattern.openInHistory": "히스토리에서 열기",
   "topology.solid": "솔리드",
+  "topology.mesh": "메시",
   "topology.surface": "곡면",
   "topology.openSurface": "열린 곡면",
   "topology.mixed": "혼합 솔리드/곡면 바디",

@@ -141,6 +141,9 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const expanded = useOptionalSelectionSelector(s => s.expanded, expandedProp);
   const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, clearEditNode, editFeature, openBodyMenu, openStepMenu, toggleSuppress, deleteBody, rememberFocus, editRepair } = changes;
   const meshBadges = (bodyIndex: number, body: BodyResult, steps: readonly number[]) => {
+    if (body.family !== 'faceted') return null;
+    const ownerKind = evaluated.nodes[refOf(body).node]?.kind;
+    if (ownerKind === 'convert-mesh-to-cad') return null;
     const index = [refOf(body).node, ...steps].find(step => evaluated.nodes[step]?.kind === 'mesh');
     if (index === undefined) return null;
     const node = evaluated.nodes[index];

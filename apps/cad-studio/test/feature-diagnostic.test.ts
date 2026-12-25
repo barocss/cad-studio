@@ -20,6 +20,10 @@ import {
   ErrorDiagnosticSvgOverlay,
 } from '../src/viewport/ErrorDiagnosticOverlay';
 import { FeatureFailureNotice, localizeExtraValidationHint, localizeExtraValidationTitle } from '../src/ui/FeatureFailureNotice';
+import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../src/app/commandZeroNeutral';
+import { computeThickenHistorySafeMaxMm } from '../src/app/gizmoSafeLimits';
+import { withOffsetSurfaceEditHandles } from '../src/viewport/gizmos/historyEditGizmo';
+import { commands, editCommand } from '@barocss/cad-model/app';
 import { contextMenuCommands } from '../src/ui/ContextMenu';
 import { resolveNodeEditorApplyDisabledReason } from '../src/ui/NodeEditor';
 import { formatNodeEditorApplyDisabledReason } from '../src/i18n/sketchFeatureUxI18n';
@@ -764,4 +768,88 @@ test('#1523 Fillet never fabricates fake 0.5x safe max on loose AABB or topologi
   // 3. Auto consume choice label & closed-perimeter error localization in KO.
   assert.equal(translateNodeChoiceLabel('ko', 'Auto consume'), '자동 소비');
   assert.equal(translateNodeChoiceLabel('en', 'Auto consume'), 'Auto consume');
+});
+
+test('Surface Offset / Thicken / Blend limits, safeMin labels, re-edit gizmos & dimensionless Bulge (#1554)', () => {
+  // 1. Offset Surface distance = 0 mm is neutral (no-op blocked against Z-fighting).
+  assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: 0 }), true);
+  assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: 5 }), false);
+  assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: -5 }), false);
+  assert.equal(
+    isZeroDeltaCommandNeutral({
+      cmd: { id: 'offset-surface' } as never,
+      values: { distance: 0 },
+      ctx: { doc: { nodes: [], outputs: {}, parameters: {} }, bodies: [], selection: { bodies: [], faces: [], edges: [] } } as never,
+    }),
+    true,
+  );
+
+  // 2. Offset Surface inward self-intersection (-20 mm > R15) computes signed -13.8 mm safe repair (never 0 mm).
+  const r15SheetBody = {
+    key: 'b1',
+    ref: { node: 1, side: 'solid' as const },
+    topology: { kind: 'sheet' as const, openShells: 1, boundaryEdges: 4 },
+    mesh: {
+      bounds: { min: [-15, 0, 0] as const, max: [15, 15, 30] as const },
+      faces: [{ name: 'n1.wall', kind: 'curved' as const, radius: 15, area: 1404, centroid: [0, 15, 15] as const, normal: [0, 1, 0] as const }],
+      edges: [],
+      positions: new Float32Array(),
+      indices: new Uint32Array(),
+    },
+  };
+  const offsetDiag = resolveFeatureDiagnostic({
+    error: { title: 'Offset surface failed', detail: 'Inward offset -20 mm folds across tight curvature radius.', hint: 'Reduce distance.' },
+    bodies: [r15SheetBody as never],
+    doc: { nodes: [], outputs: {}, parameters: {} } as never,
+    selection: { bodies: [0], faces: [], edges: [] },
+    commandId: 'offset-surface',
+    values: { distance: -20, flip: 'normal' },
+  });
+  assert.equal(offsetDiag.safeRepair?.fieldKey, 'distance');
+  assert.equal(offsetDiag.safeRepair?.value, -13.8);
+
+  // 3. Lower-bound violations show 'Safe min' / '안전 최소값', while upper-bound (positive or negative) show 'Safe max' / '안전 최대값'.
+  const lowerKo = diagnosticMetricLabels({ measured: -3, limit: 0.1, unit: 'mm' }, 'Measured', 'ko');
+  const lowerEn = diagnosticMetricLabels({ measured: -3, limit: 0.1, unit: 'mm' }, 'Measured', 'en');
+  assert.equal(lowerKo.limit, '안전 최소값');
+  assert.equal(lowerEn.limit, 'Safe min');
+  const upperPosKo = diagnosticMetricLabels({ measured: 20, limit: 13.8, unit: 'mm' }, 'Measured', 'ko');
+  const upperNegKo = diagnosticMetricLabels({ measured: -20, limit: -13.8, unit: 'mm' }, 'Measured', 'ko');
+  assert.equal(upperPosKo.limit, '안전 최대값');
+  assert.equal(upperNegKo.limit, '안전 최대값');
+
+  // 4. Thicken history re-edit preserves curvature-based safe max (13.8 mm on R15 sheet; 27.6 mm for both sides).
+  const thickenNodes = [
+    { kind: 'sketch', profile: 'circle', radius: 15 },
+    { kind: 'surface-extrude', sketch: 0, distance: 30 },
+    { kind: 'thicken', parent: { node: 1, side: 'solid' }, thickness: 3, side: 'reverse' },
+  ] as unknown as StudioDoc['nodes'];
+  assert.equal(computeThickenHistorySafeMaxMm(thickenNodes, 2, 'reverse'), 13.8);
+  assert.equal(computeThickenHistorySafeMaxMm(thickenNodes, 2, 'both'), 27.6);
+
+  // 5. Offset Surface re-edit attaches 3D normal arrow handle with flip sign & unified KO labels.
+  const offsetNodes = [
+    { kind: 'sketch', profile: 'circle', radius: 15 },
+    { kind: 'surface-extrude', sketch: 0, distance: 30 },
+    { kind: 'offset-surface', parent: { node: 1, side: 'solid' }, distance: 5, flip: true },
+  ] as unknown as StudioDoc['nodes'];
+  const baseEdit = editCommand(2, offsetNodes, { nodes: offsetNodes, outputs: {}, parameters: {} } as never);
+  assert.ok(baseEdit);
+  const wrappedOffsetEdit = withOffsetSurfaceEditHandles(baseEdit!, 2, offsetNodes);
+  const offsetHandles = wrappedOffsetEdit.handles?.(
+    { doc: { nodes: offsetNodes, outputs: {}, parameters: {} }, bodies: [r15SheetBody], selection: { bodies: [0], faces: [], edges: [] } } as never,
+    { distance: 5, flip: 'flip' },
+  ) ?? [];
+  assert.equal(offsetHandles.length, 1);
+  assert.equal(offsetHandles[0]!.key, 'distance');
+  assert.equal(offsetHandles[0]!.dir[1], -1);
+
+  // 6. Blend surface Bulge A / Bulge B fields are dimensionless ('number'), never 'mm'.
+  const blendCmd = commands.find(c => c.id === 'blend-surface');
+  assert.ok(blendCmd);
+  const blendFields = blendCmd!.fields?.({ doc: { nodes: [] }, bodies: [], selection: { bodies: [], faces: [], edges: [] } } as never, {}) ?? [];
+  const bulge1Field = blendFields.find(f => f.key === 'bulge1');
+  const bulge2Field = blendFields.find(f => f.key === 'bulge2');
+  assert.equal(bulge1Field?.kind, 'number');
+  assert.equal(bulge2Field?.kind, 'number');
 });

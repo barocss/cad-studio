@@ -1395,6 +1395,36 @@ export function StudioInspectorColumn({
               exportSelectedStep: indices => { void modelExports.exportSelectedBodiesStep(indices); },
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
               onRunMeshCommand: (cmdId, targetBody) => {
+                if (cmdId === 'mesh-repair') {
+                  const liveDoc = docNow.current;
+                  let nodeIdx = targetBody ? refOf(targetBody).node : -1;
+                  const sourceNodeIndex = nodeIdx >= 0 ? nodeIdx : undefined;
+                  if (nodeIdx >= 0 && liveDoc.nodes[nodeIdx]?.kind !== 'mesh') {
+                    const visited = new Set<number>();
+                    let cur: number | undefined = nodeIdx;
+                    while (cur !== undefined && !visited.has(cur)) {
+                      visited.add(cur);
+                      const curNode: (typeof liveDoc.nodes)[number] | undefined = liveDoc.nodes[cur];
+                      if (curNode?.kind === 'mesh') { nodeIdx = cur; break; }
+                      const parentRef: unknown = curNode && 'parent' in curNode && curNode.parent && typeof curNode.parent === 'object' && 'node' in curNode.parent
+                        ? (curNode.parent as { node?: number }).node
+                        : undefined;
+                      cur = typeof parentRef === 'number' ? parentRef : undefined;
+                    }
+                  }
+                  if (nodeIdx < 0 || liveDoc.nodes[nodeIdx]?.kind !== 'mesh') {
+                    for (let i = liveDoc.nodes.length - 1; i >= 0; i--) {
+                      if (liveDoc.nodes[i]?.kind === 'mesh') { nodeIdx = i; break; }
+                    }
+                  }
+                  if (nodeIdx >= 0) {
+                    const evaluatedMesh = targetBody && targetBody.mesh.positions.length > 0 && targetBody.mesh.indices.length > 0
+                      ? { positions: targetBody.mesh.positions, indices: targetBody.mesh.indices, sourceNodeIndex }
+                      : undefined;
+                    void c.editRepair(nodeIdx, evaluatedMesh);
+                    return;
+                  }
+                }
                 const cmd = commands.find(item => item.id === cmdId) ?? PALETTE_EXTRA.find(item => item.id === cmdId);
                 if (!cmd) return;
                 if (targetBody) {

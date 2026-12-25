@@ -133,6 +133,7 @@
   "simulate.freshness.staticOverlayNotice": "3D viewport colormap currently reflects the Static FEA study, not {study}.",
   "diagnostic.metric.measured": "Measured",
   "diagnostic.metric.safeMax": "Safe max",
+  "diagnostic.metric.safeMin": "Safe min",
   "sketch.validation.positiveMin": "{field} must be at least {min} mm (previous value kept).",
   "topbar.exitSketchConfirmTitle": "Unsaved sketch ({count} items). Save before exiting?",
   "topbar.exitSketchSave": "Save & Exit",

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../coilHistoryEdit';
 import { createPatternHistoryEditCommand } from '../../mcadAxisUnconstrainedCommands';
 import { editCommand, DRAFT_EDIT, isExtrudeToFace, isReferencePlaneEdit, refOf, selectedBodies, bodyName } from '@barocss/cad-model/app';
-import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
+import { createHollowHistoryEditCommand, withFitMeshSectionEditHandles, withOffsetPlaneEditHandles, withOffsetSurfaceEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
+import { detectHollowDrainHole } from '../../../features/mesh/meshConversionAndHollowGuards';
 import { shouldAutoFitLoadedDocument } from '../../projectOpenFit';
 import { shouldAllowOpenSketchForCommand } from '../../../sketch/openPathSweepBridge';
 import { planHiddenTargetRestore } from '../../hiddenTargetRestore';
@@ -541,9 +542,24 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
         return;
       }
     }
+    if (detectHollowDrainHole(docNow.current.nodes, index)) {
+      const hollowCmd = createHollowHistoryEditCommand(index, docNow.current);
+      if (hollowCmd) {
+        setMarker(null);
+        setEditNode(null);
+        setActive(null);
+        setPreviewBodies(null);
+        if (layout.dockCollapsed) layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
+        setRestart(hollowCmd);
+        return;
+      }
+    }
     if (
       targetNode?.kind === 'surface-emboss'
       || targetNode?.kind === 'offset-plane'
+      || targetNode?.kind === 'offset-surface'
+      || targetNode?.kind === 'fit-mesh-section'
       || targetNode?.kind === 'surface-extrude'
       || targetNode?.kind === 'trim-surface'
       || targetNode?.kind === 'band-surface'
@@ -563,11 +579,15 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
           ? withSurfaceEmbossEditHandles(rawCmd, index, docNow.current.nodes)
           : targetNode.kind === 'offset-plane'
             ? withOffsetPlaneEditHandles(rawCmd, index, docNow.current.nodes)
-            : targetNode.kind === 'surface-extrude'
-              ? withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes)
-              : targetNode.kind === 'trim-surface'
-                ? withTrimSurfaceEditCommand(rawCmd, index, docNow.current.nodes)
-                : rawCmd;
+            : targetNode.kind === 'offset-surface'
+              ? withOffsetSurfaceEditHandles(rawCmd, index, docNow.current.nodes)
+              : targetNode.kind === 'fit-mesh-section'
+                ? withFitMeshSectionEditHandles(rawCmd, index, docNow.current.nodes)
+                : targetNode.kind === 'surface-extrude'
+                  ? withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes)
+                  : targetNode.kind === 'trim-surface'
+                    ? withTrimSurfaceEditCommand(rawCmd, index, docNow.current.nodes)
+                    : rawCmd;
         if (layout.dockCollapsed) layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
         setRestart(wrapped);

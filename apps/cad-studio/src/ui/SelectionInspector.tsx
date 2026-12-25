@@ -298,12 +298,16 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
   const vertexBody = selection.vertices?.[0] ? bodies[selection.vertices[0].body] : undefined;
   const scanCloudBody = vertexBody?.family === 'point-cloud' ? vertexBody : undefined;
   const singlePointCloud = bodies.length === 1 && bodies[0].family === 'point-cloud' ? bodies[0] : undefined;
+  const visiblePartBodies = (() => {
+    const visible = bodies.filter(b => !lookOf(doc, b).hidden);
+    return visible.length > 0 ? visible : bodies;
+  })();
   const selMass = fresh && selBodies.length > 1 ? summarizeGroupMass(doc, selBodies, density.density) : null;
   const selBadge = selBodies.length > 1 ? massSummaryBadge(selMass, { fresh, busy }) : null;
-  const partMass = !sel1 && !selBodies.length && bodies.length > 0 && fresh
-    ? summarizeGroupMass(doc, bodies, density.density, { pending: !massReady })
+  const partMass = !sel1 && !selBodies.length && visiblePartBodies.length > 0 && fresh
+    ? summarizeGroupMass(doc, visiblePartBodies, density.density, { pending: !massReady })
     : null;
-  const partBadge = !sel1 && !selBodies.length && bodies.length > 0
+  const partBadge = !sel1 && !selBodies.length && visiblePartBodies.length > 0
     ? massSummaryBadge(partMass, { fresh, busy })
     : null;
   const featureHero = fresh && heroProps
@@ -607,17 +611,17 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             );
           })()
         )}
-        {!sel1 && !selBodies.length && bodies.length > 0 && fresh && partMass && !singlePointCloud && (() => {
-          const box = nativeBoundsOf(bodies);
+        {!sel1 && !selBodies.length && visiblePartBodies.length > 0 && fresh && partMass && !singlePointCloud && (() => {
+          const box = nativeBoundsOf(visiblePartBodies);
           const partBoundsStr = `${[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm${box.basis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}`;
-          const totalVolumeMm3 = bodies.reduce(
+          const totalVolumeMm3 = visiblePartBodies.reduce(
             (sum, b) => (b.volume !== null && Number.isFinite(b.volume) && b.volume > 0 ? sum + b.volume : sum),
             0,
           );
           const partVolumeStr = totalVolumeMm3 > 0
             ? `${quantityText(totalVolumeMm3, fmt(Math.round(totalVolumeMm3)))} mm³`
             : '—';
-          const firstMeshBody = bodies.find(b => isMeshFacetedBody(doc, b));
+          const firstMeshBody = visiblePartBodies.find(b => isMeshFacetedBody(doc, b));
           return (
             <div className="insp-body part-summary" data-part-overview="true">
               {firstMeshBody && (
@@ -636,9 +640,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               <div className="insp-row-head">
                 <span className="insp-group-title">{t('inspector.partOverview')}</span>
                 <span className="insp-pill">
-                  {bodies.length === 1
+                  {visiblePartBodies.length === 1
                     ? t('inspector.bodyCountOne')
-                    : t('inspector.bodyCountMany', { count: bodies.length })}
+                    : t('inspector.bodyCountMany', { count: visiblePartBodies.length })}
                 </span>
               </div>
               {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{formatMassBadgeLabel(partBadge.label, t)}</span>}
@@ -666,11 +670,12 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </div>
                     <b className="insp-metric-val block break-words">{partBoundsStr}</b>
                   </div>
-                  {bodies.length > 1 && (
+                  {visiblePartBodies.length > 1 && (
                     <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1" data-part-overview-breakdown="true">
-                      <span className="insp-metric-label">{t('inspector.partBodyBreakdown', { count: bodies.length })}</span>
+                      <span className="insp-metric-label">{t('inspector.partBodyBreakdown', { count: visiblePartBodies.length })}</span>
                       <div className="flex flex-col gap-0.5">
-                        {bodies.map((b, bIdx) => {
+                        {visiblePartBodies.map((b) => {
+                          const bIdx = bodies.indexOf(b);
                           const bVol = b.volume !== null && Number.isFinite(b.volume) && b.volume > 0
                             ? `${quantityText(b.volume, fmt(Math.round(b.volume)))} mm³`
                             : '—';

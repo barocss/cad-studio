@@ -563,6 +563,15 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
     const effectiveDir: Vec3 = flipNegativeExtrudeArrow
       ? [-frame.dir[0], -frame.dir[1], -frame.dir[2]]
       : frame.dir;
+    const inferredUnit = h.arc
+      ? '°'
+      : h.unit !== undefined
+        ? h.unit
+        : field?.kind === 'number'
+          ? ''
+          : field?.kind === 'deg'
+            ? '°'
+            : 'mm';
     return [{ id: pair ? `${h.key}+${pair.key}` : h.key, at: frame.at, dir: effectiveDir, label: pair ? label.replace(/ \w$/, '') : label, value, screenOffset: h.screenOffset, ...(h.arc ? { arc: h.arc } : {}),
       ...(pair ? { plane: { dir2: pair.dir, value2, toValue2: snap } } : {}),
       ...(history ? { scalarDragSession: history } :
@@ -577,9 +586,9 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
           const flipLabel = activeFlip.flipped === 'cut' ? 'Cut' : activeFlip.flipped === 'join' ? 'Join' : activeFlip.flipped;
           return `${flipLabel} ${fmt(mag)} mm`;
         }
-        return h.arc ? `${fmt(v)}°` : h.unit !== undefined ? `${fmt(v)}${h.unit ? ' ' + h.unit : ''}` : `${fmt(v)} mm`;
+        return h.arc ? `${fmt(v)}°` : `${fmt(v)}${inferredUnit ? ' ' + inferredUnit : ''}`;
       },
-      unit: h.arc ? '°' : h.unit ?? 'mm', owner: handleCmd, editing: Boolean(active) || (editNode !== null && handleCmd === idleEdit), ...(!active ? { shiftPick: true as const } : {}),
+      unit: inferredUnit, owner: handleCmd, editing: Boolean(active) || (editNode !== null && handleCmd === idleEdit), ...(!active ? { shiftPick: true as const } : {}),
       // (A typed value, as the HUD's: no drag bound, the preview follows.)
       onType: (v: number) => { if (!canWrite()) return; handleDrag.current = null; flipStart.current = null;
         const patch = h.flipOnZero && v < 0

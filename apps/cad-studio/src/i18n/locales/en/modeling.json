@@ -199,6 +199,7 @@
   "flatPattern.editSharedRules": "Edit shared sheet rules",
   "flatPattern.openInHistory": "Open in History",
   "topology.solid": "Solid",
+  "topology.mesh": "Mesh",
   "topology.surface": "Surface",
   "topology.openSurface": "Open surface",
   "topology.mixed": "Mixed solid/surface body",

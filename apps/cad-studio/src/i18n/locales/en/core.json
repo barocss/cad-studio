@@ -131,6 +131,8 @@
   "statusBar.nav.gesturesTip": "Customize Mouse Gesture Ring & repeat shortcut",
   "statusBar.solidCount": "{count} solid",
   "statusBar.solidsCount": "{count} solids",
+  "statusBar.meshCount": "{count} mesh",
+  "statusBar.meshesCount": "{count} meshes",
   "statusBar.placedBodiesCount": "+{count} placed",
   "statusBar.surfaceCount": "{count} surface",
   "statusBar.surfacesCount": "{count} surfaces",

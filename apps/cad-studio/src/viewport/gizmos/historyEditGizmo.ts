@@ -39,6 +39,7 @@ import {
 } from '../../app/holePlaneAngleEdit';
 import { getCommandSpec, getRequiredReEditHandles } from '../../app/commandSpecRegistry';
 import { resolveDraftEditFallbackHandle } from './draftExtrudeGizmo';
+import { detectHollowDrainHole } from '../../features/mesh/meshConversionAndHollowGuards';
 
 /**
  * Attaches guide-curve startOffset / spacing / count 3D arrow handles to a `curve-body-pattern`
@@ -1212,7 +1213,7 @@ export function withAngledPlaneEditHandles(
 }
 
 /**
- * Attaches a 3D distance arrow handle to an `offset-surface` history edit command (#1586).
+ * Attaches a 3D distance arrow handle to an `offset-surface` history edit command (#1586, #1554).
  */
 export function withOffsetSurfaceEditHandles(
   baseEdit: Command,
@@ -1237,14 +1238,152 @@ export function withOffsetSurfaceEditHandles(
         : [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
       const n = face?.normal;
       const nLen = n ? Math.hypot(n[0], n[1], n[2]) : 0;
-      const dir: Vec3 = nLen > 1e-6 ? [n![0] / nLen, n![1] / nLen, n![2] / nLen] : [0, 0, 1];
+      const sign = v.flip === 'flip' ? -1 : 1;
+      const dir: Vec3 = nLen > 1e-6
+        ? [(n![0] / nLen) * sign, (n![1] / nLen) * sign, (n![2] / nLen) * sign]
+        : [0, 0, sign];
       const distKey = baseEdit.fields?.(c, v)?.find(f => f.key === 'distance' || f.key === 'd')?.key ?? 'distance';
       return [{
         key: distKey,
         at: center,
         dir,
+        min: -1000,
+        max: 1000,
         step: 0.5,
+        unit: 'mm',
       }];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D plane-offset arrow handle to a `fit-mesh-section` history edit command (#1553).
+ */
+export function withFitMeshSectionEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'fit-mesh-section') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const parentNode = 'parent' in targetNode && targetNode.parent && typeof targetNode.parent === 'object' && 'node' in targetNode.parent && typeof (targetNode.parent as { node?: unknown }).node === 'number'
+        ? (targetNode.parent as { node: number }).node
+        : -1;
+      const ownerBody = c.bodies.find(b => refOf(b).node === parentNode)
+        ?? c.bodies.find(b => b.family === 'faceted')
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const cx = (min[0] + max[0]) / 2;
+      const cy = (min[1] + max[1]) / 2;
+      const cz = (min[2] + max[2]) / 2;
+      const plane = String(v.plane ?? ('plane' in targetNode ? targetNode.plane : 'xy') ?? 'xy');
+      const axisIdx = plane === 'yz' ? 0 : plane === 'xz' ? 1 : 2;
+      const dir: Vec3 = axisIdx === 0 ? [1, 0, 0] : axisIdx === 1 ? [0, 1, 0] : [0, 0, 1];
+      const halfSpan = Math.max(10, Math.ceil(((max[axisIdx] - min[axisIdx]) / 2) * 1.25));
+      const offset = Number(v.offset ?? ('offset' in targetNode ? targetNode.offset : 0) ?? 0);
+      const safeOffset = Number.isFinite(offset) ? offset : 0;
+      const at: Vec3 = [
+        cx + dir[0] * safeOffset,
+        cy + dir[1] * safeOffset,
+        cz + dir[2] * safeOffset,
+      ];
+      return [{
+        key: 'offset',
+        at,
+        dir,
+        min: -halfSpan,
+        max: halfSpan,
+        step: 0.5,
+        unit: 'mm',
+      }];
+    },
+  };
+}
+
+/**
+ * Builds a unified composite history edit command for a Hollow feature (`shell` + drain `hole`),
+ * preserving Wall thickness, Voxel size, Drain hole diameter, and 3D wall/drain handles (#1553).
+ */
+export function createHollowHistoryEditCommand(
+  index: number,
+  doc: StudioDoc,
+): Command | null {
+  const match = detectHollowDrainHole(doc.nodes, index);
+  if (!match) return null;
+  const holeNode = doc.nodes[index];
+  if (!holeNode || holeNode.kind !== 'hole') return null;
+  const shellIdx = match.shellNodeIndex;
+  const initT = match.wallThicknessMm ?? 2;
+  const initDrain = match.drainDiameterMm ?? 4;
+  return {
+    id: 'hollow',
+    label: 'Hollow for printing',
+    icon: 'cad-hollow',
+    group: 'modify',
+    available: () => ({ ok: true }),
+    fields: () => [
+      { key: 't', label: 'Wall thickness', kind: 'mm', min: 0.2, max: 100, step: 0.5 },
+      { key: 'h', label: 'Voxel size', kind: 'mm', min: 0.1, max: 10, step: 0.1 },
+      { key: 'drain', label: 'Drain hole diameter', kind: 'mm', min: 0, max: 50, step: 0.5 },
+    ],
+    defaults: () => ({
+      t: initT,
+      h: 0.5,
+      drain: initDrain,
+    }),
+    handles: (c, v) => {
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? (shellIdx !== null ? c.bodies.find(b => refOf(b).node === shellIdx) : undefined)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const cx = (min[0] + max[0]) / 2;
+      const cy = (min[1] + max[1]) / 2;
+      const drain = Number(v.drain ?? initDrain);
+      return [
+        { key: 't', at: [cx, cy, max[2]], dir: [0, 0, -1], min: 0.2, step: 0.5, unit: 'mm' },
+        ...(Number.isFinite(drain) && drain >= 0
+          ? [{ key: 'drain', at: [cx + drain / 2, cy, min[2]] as Vec3, dir: [1, 0, 0] as Vec3, scale: 2, min: 0, step: 0.5, unit: 'mm' }]
+          : []),
+      ];
+    },
+    build: (c, v) => {
+      const nextT = Number(v.t);
+      const nextDrain = Number(v.drain);
+      if (!Number.isFinite(nextT) || nextT <= 0) {
+        throw new Error('Wall thickness must be positive.');
+      }
+      if (!Number.isFinite(nextDrain) || nextDrain < 0) {
+        throw new Error('Drain hole diameter must be zero or positive.');
+      }
+      return {
+        ...c.doc,
+        nodes: c.doc.nodes.map((node, nodeIdx) => {
+          if (shellIdx !== null && nodeIdx === shellIdx && node.kind === 'shell') {
+            return { ...node, thickness: nextT };
+          }
+          if (nodeIdx === index && node.kind === 'hole') {
+            if (nextDrain <= 1e-6) {
+              return { ...node, suppressed: true };
+            }
+            const nextDepth = typeof node.depth === 'number' && Number.isFinite(node.depth)
+              ? Math.max(nextT + 0.2, node.depth)
+              : nextT + 0.2;
+            const nextNode = { ...node, radius: nextDrain / 2, depth: nextDepth };
+            if ('suppressed' in nextNode && nextNode.suppressed) {
+              delete (nextNode as { suppressed?: boolean }).suppressed;
+            }
+            return nextNode;
+          }
+          return node;
+        }),
+      };
     },
   };
 }
@@ -1398,6 +1537,9 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'offset-surface') {
     return isEditingThisNode ? withOffsetSurfaceEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'fit-mesh-section') {
+    return isEditingThisNode ? withFitMeshSectionEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'circular-feature-pattern') {
     return isEditingThisNode ? withCircularFeaturePatternEditHandles(baseEdit, index, nodesForEdit) : null;

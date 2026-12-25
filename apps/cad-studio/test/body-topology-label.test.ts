@@ -16,3 +16,10 @@ test('mixed visible results keep exact solid/surface/unknown counts without muta
   assert.equal(bodyTopologyCounts([]), '0 bodies');
   assert.deepEqual(bodies,before);
 });
+test('faceted mesh bodies report Mesh topology and separate mesh counts in status bar (#1553)', () => {
+  const mesh = { family: 'faceted' as const, topology: { kind: 'solid' as const, openShells: 0, boundaryEdges: 0 } };
+  assert.equal(bodyTopologyLabel(mesh), 'Mesh');
+  assert.equal(bodyTopologyCounts([mesh]), '1 mesh');
+  assert.equal(bodyTopologyCounts([mesh, mesh]), '2 meshes');
+  assert.equal(bodyTopologyCounts([solid, mesh]), '1 solid · 1 mesh');
+});

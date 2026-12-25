@@ -150,7 +150,7 @@ export function TpmsLatticePanel({
   };
 
   const handleAddToScene = () => {
-    if (!onCommitDoc || !result.valid || !result.lattice) return;
+    if (hasValidationError || !onCommitDoc || !result.valid || !result.lattice) return;
     const meshName = selectedBodyName
       ? `${selectedBodyName} TPMS (${result.lattice.kind})`
       : `TPMS ${result.lattice.kind}`;
@@ -459,7 +459,7 @@ export function TpmsLatticePanel({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={!result.valid || !result.lattice}
+                disabled={hasValidationError || !result.valid || !result.lattice}
                 data-tpms-action="add-to-scene"
                 onClick={handleAddToScene}
               >
@@ -470,7 +470,7 @@ export function TpmsLatticePanel({
               type="button"
               size="sm"
               variant="outline"
-              disabled={!result.valid || !result.threeMfPackage || exporting}
+              disabled={hasValidationError || !result.valid || !result.threeMfPackage || exporting}
               data-tpms-action="export-3mf"
               onClick={handleExport3mf}
             >
