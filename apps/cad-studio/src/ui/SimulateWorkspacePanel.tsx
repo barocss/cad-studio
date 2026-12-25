@@ -1053,7 +1053,7 @@ export function SimulateWorkspacePanel({
             value={study.material}
             onValueChange={value => updateStudy({ material: value as SimulationMaterialId }, !!outcome?.ok)}
           >
-            <SelectTrigger aria-label="Simulation material">
+            <SelectTrigger aria-label={t('simulate.materialLabel')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1111,7 +1111,7 @@ export function SimulateWorkspacePanel({
           <span className={NUM}>
             <Input
               type="number"
-              aria-label="Target safety factor"
+              aria-label={t('simulate.targetSfLabel')}
               min={1}
               max={10}
               step={0.1}
@@ -1131,7 +1131,7 @@ export function SimulateWorkspacePanel({
             value={String(study.meshDivisions ?? 10)}
             onValueChange={value => updateStudy({ meshDivisions: Number(value) }, !!outcome?.ok)}
           >
-            <SelectTrigger aria-label="FEA mesh resolution">
+            <SelectTrigger aria-label={t('simulate.meshGridLabel')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1147,7 +1147,7 @@ export function SimulateWorkspacePanel({
           <input
             type="checkbox"
             className={TICK}
-            aria-label="Enable self-weight gravity"
+            aria-label={t('simulate.gravityLabel')}
             checked={!!study.gravity}
             onChange={e => updateStudy({ gravity: e.target.checked }, !!outcome?.ok)}
           />
@@ -1221,7 +1221,7 @@ export function SimulateWorkspacePanel({
             <Input
               type="text"
               inputMode="decimal"
-              aria-label="Force magnitude Newtons"
+              aria-label={t('simulate.forceLabel')}
               aria-invalid={!validDraftForce || undefined}
               className={`font-mono text-xs ${!validDraftForce ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
               value={draftForceText}
@@ -1236,7 +1236,7 @@ export function SimulateWorkspacePanel({
               value={draftDirection}
               onValueChange={value => setDraftDirection(value as SimulationLoadDirection)}
             >
-              <SelectTrigger aria-label="Force load direction">
+              <SelectTrigger aria-label={t('simulate.directionLabel')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1251,6 +1251,11 @@ export function SimulateWorkspacePanel({
           <div role="alert" data-simulate-force-error="true" className="mt-1 text-[11px] font-medium text-destructive">
             {t('simulate.error.invalidForce')}
           </div>
+        )}
+        {validDraftForce && draftForceN > 1_000_000 && (
+          <StatusBanner tone="warn" className="mt-1 text-[11px]" data-simulate-force-extreme="true">
+            {t('simulate.warn.extremeForce', { force: draftForceN.toLocaleString(({ ko: 'ko-KR', en: 'en-US' } as const)[locale]) })}
+          </StatusBanner>
         )}
 
         <div className="mt-1.5 flex flex-col gap-1.5">

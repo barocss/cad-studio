@@ -7,6 +7,7 @@ import type { Lanes } from '../engine/lanes';
 import type { SketchState, ViewportHandle } from './Viewport';
 import { useGpuAccessMaps, useGpuDfmSummary } from './useGpuMaps';
 import { mapsOf, thicknessAvailability, type MapKind } from './scalarMaps';
+import { excludeMoldToolingNodes } from '../ui/designPluginsModel';
 type MouldResult = Awaited<ReturnType<EngineClient['mould']>> | 'working' | null;
 export function useAnalysisMaps({ doc, evaluated, shownBodies, mapKind, rendering, sketch, previewBodies, viewport, engine,
   revision, lanes, mouldResult, setMouldResult, mouldSpread, halvesShownRef, viewBackend }: {
@@ -37,7 +38,8 @@ export function useAnalysisMaps({ doc, evaluated, shownBodies, mapKind, renderin
     setMouldResult('working');
     // (R4b: on the O9 'mould' lane — a reply for a part, pull or map since changed comes back stale.)
     const at = revision.current++;
-    void lanes.run('mould', { revision: at, source: mapKind }, () => engine.mould(doc, at, mapKind === 'halves')).then(reply => { if (!reply.stale) setMouldResult(reply.result); });
+    const mouldDoc = excludeMoldToolingNodes(doc);
+    void lanes.run('mould', { revision: at, source: mapKind }, () => engine.mould(mouldDoc, at, mapKind === 'halves')).then(reply => { if (!reply.stale) setMouldResult(reply.result); });
     return () => lanes.cancel('mould');
   }, [mouldWanted, mapKind, evaluated, doc.mould, engine]);
   const mouldShown = useMemo(() => mouldResult && mouldResult !== 'working' && !('error' in mouldResult)

@@ -3,6 +3,12 @@ import { getActiveProjectVersionLog } from '../storage/useProject';
 import { emptyBodyExportHint } from '@barocss/cad-model/engine/emptyBodyExportHint';
 import { hasExportTriangles, hasStlTriangles } from '@barocss/cad-model/engine/exportMeshAdmission';
 import { printSourceScope } from '../viewport/printSettings';
+import {
+  exportMeshResolutionPreset,
+  exportMeshUnitToStlUnit,
+  exportMeshUnitToThreeMfUnit,
+  readExportMeshSettings,
+} from './exportMeshSettings';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { bodyTopologyLabel, nativeBoundaryLabel } from '../ui/bodyTopologyLabel';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -96,11 +102,16 @@ function currentStepOwner(s: { model: ModelExportContext; fileName: string; curr
     hasVisibleMeshes: placed.some(mesh) || s.model.bodies.some(b => mesh(b) && !lookOf(s.model.shown, b).hidden) };
 }
 const stlMeshLoss = (unit: StlExportUnit, format: StlExportFormat = 'binary') => {
-  const unitName = unit === 'm' ? 'metres' : unit === 'in' ? 'inches' : 'millimetres';
+  const locale = loadStudioLocale();
+  const unitName = unit === 'm'
+    ? studioT(locale, 'stlExport.unit.m')
+    : unit === 'in'
+      ? studioT(locale, 'stlExport.unit.in')
+      : studioT(locale, 'stlExport.unit.mm');
   if (format === 'ascii-named-faces') {
-    return `ASCII named-face solids (\`solid <faceName>\`) for CFD meshers. Coordinates use ${unitName}. STL leaves out the unit setting, colours, and editable CAD data.`;
+    return studioT(locale, 'stlExport.loss.asciiNamedFaces', { unit: unitName });
   }
-  return `Triangles only. Coordinates use ${unitName}. STL leaves out the unit setting, colours, body names and editable CAD data.`;
+  return studioT(locale, 'stlExport.loss.trianglesOnly', { unit: unitName });
 };
 const stlPlacedLoss = 'Visible placed parts are omitted. Automatic writes root bodies only.';
 const asciiHasFacets = (bytes: Uint8Array) => /\bfacet\s+normal\b/i.test(new TextDecoder().decode(bytes));
@@ -288,13 +299,14 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     stlGeneration.current++;
     stlPending.current = false;
     setStlBusy(false);
-    setStlQuality('automatic');
+    const meshPrefs = readExportMeshSettings();
+    setStlQuality(exportMeshResolutionPreset(meshPrefs.resolution).stlQuality);
     setStlFormat('binary');
     const resolvedTarget: StlExportTargetScope = initialTarget === 'all' && stlHasPlacedParts && stlAssemblyBodies.length > 0
       ? 'assembly'
       : initialTarget;
     setStlTarget(resolvedTarget);
-    setStlUnit('mm');
+    setStlUnit(exportMeshUnitToStlUnit(meshPrefs.unit));
     setStlIncludeSourceSidecar(false);
     setStlOrientToBed(Boolean(doc.print || bodies.some(b => !!lookOf(doc, b).printFace)));
     setStlAsk(true);
@@ -559,7 +571,8 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   /** 3MF (AM5, D76): every shown body and instance, its material and colours, turned the way it prints when chosen. */
   const buildThreeMfArtifact = async (options?: { unit?: ThreeMfLengthUnit; objects?: ThreeMfObjectsMode; thumbnail?: boolean }) => {
     const latest = stepLatest.current, owner = currentStepOwner(latest);
-    const unit: ThreeMfLengthUnit = options?.unit ?? 'mm';
+    const meshPrefs = readExportMeshSettings();
+    const unit: ThreeMfLengthUnit = options?.unit ?? exportMeshUnitToThreeMfUnit(meshPrefs.unit);
     const objectsMode: ThreeMfObjectsMode = options?.objects ?? threeMfObjectsMode;
     const includeThumb = options?.thumbnail ?? threeMfEmbedThumbnail;
     const visible = (latest.model.shown.instances ?? []).filter(i => !i.hidden);
@@ -688,9 +701,9 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
           : bedOrientationMode === 'group-direction'
             ? studioT(locale, 'slicer.toast.bedGroupDir')
             : studioT(locale, 'slicer.toast.bedAsModelled'),
-        hasThumbnail ? 'Embedded PNG thumbnail (`/Metadata/thumbnail.png`).' : null,
-        `The on-screen mesh, in ${unitLabel} (embedded), with materials and colours.`,
-        model.source ? `Source revision ${model.source} embedded.` : null,
+        hasThumbnail ? studioT(locale, 'threeMf.toast.embeddedThumbnail') : null,
+        studioT(locale, 'threeMf.toast.onScreenMesh', { unit: unitLabel }),
+        model.source ? studioT(locale, 'threeMf.toast.sourceRevision', { revision: model.source }) : null,
         studioT(locale, 'threeMf.toast.editableOmitted'),
         assemblyLoss,
         !assemblyLoss && captured.variability ? studioT(locale, 'threeMf.toast.variantsOmitted') : null,
@@ -954,17 +967,18 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       return;
     }
     try {
+      const meshPrefs = readExportMeshSettings();
       const { encodeBodiesToObj } = await loadExportRuntime();
-      const { bytes, triangles, bodyCount } = encodeBodiesToObj(targets);
+      const { bytes, triangles, bodyCount } = encodeBodiesToObj(targets, meshPrefs);
       const outName = `${resolvedExportStem()}.obj`;
       downloadBytes(bytes, outName, 'model/obj');
       onNotice({
         title: studioT(locale, 'export.glbWrittenTitle', { fileName: outName }),
-        hint: studioT(locale, 'export.glbWrittenHint', {
+        hint: `${studioT(locale, 'export.glbWrittenHint', {
           bodies: bodyCount,
           triangles: triangles.toLocaleString(),
           size: formatByteSize(bytes.byteLength),
-        }),
+        })} (${meshPrefs.unit} · ${meshPrefs.resolution})`,
         detail: '',
       });
     } catch (error) {

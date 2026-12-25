@@ -70,10 +70,12 @@ export const MapLegend = memo(function MapLegend({ map, hover, hoverStore, scope
 
 /** Legend state shown when Wall Thickness cannot be measured for the active bodies (e.g. open SubD/surface sheets). */
 export function ThicknessUnavailableLegend({ scope = 'Body mesh', reason }: { scope?: MapSourceScope; reason: string }) {
+  const t = useStudioT();
+  const displayScope = scope === 'Body mesh' ? t('simulate.legend.scopeBodyMesh') : scope;
   return (
-    <div className="card map-legend" data-map-legend="true" style={MAP_LEGEND_SAFE_STYLE} role="group" aria-label="Map legend">
+    <div className="card map-legend" data-map-legend="true" style={MAP_LEGEND_SAFE_STYLE} role="group" aria-label={t('mfg.mould.legend.mapLegendAria')}>
       <div className="map-legend-head">
-        <span>Wall thickness<span className="muted small block" aria-label="Map source scope">{scope}</span></span>
+        <span>{t('mfg.mould.legend.wallThicknessTitle')}<span className="muted small block" aria-label="Map source scope">{displayScope}</span></span>
         <span className="mono" aria-label="Map value">—</span>
       </div>
       <div className="muted" aria-label="Thickness unavailable">{reason}</div>
@@ -96,6 +98,10 @@ export function MouldLegend({ kind, result, pull, spread, onSpread }: { kind: 'p
     const oneBody = /\[MOULD_ONE_BODY\].*?(\d+)\s*$/i.exec(raw.trim());
     if (oneBody) return t('mfg.mould.legend.oneBodyError', { count: Number(oneBody[1]) });
     if (/\[MOULD_ONE_BODY\]/i.test(raw)) return t('mfg.mould.legend.oneBodyGeneric');
+    if (/\[MOULD_STEPPED\]/i.test(raw)) return t('mfg.mould.legend.steppedError');
+    if (/\[MOULD_UNDERCUT\]/i.test(raw)) return t('mfg.mould.legend.undercutError');
+    if (/\[MOULD_OPEN\]/i.test(raw)) return t('mfg.mould.legend.openBodyError');
+    if (/\[MOULD_NO_PARTING\]/i.test(raw)) return t('mfg.mould.legend.noPartingError');
     return raw;
   };
   return (

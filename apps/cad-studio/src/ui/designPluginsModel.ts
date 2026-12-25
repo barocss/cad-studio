@@ -138,6 +138,9 @@ export interface MoldSplitWorkflowResult {
   readonly faceCounts: MoldFaceCategoryCounts | null;
   readonly cavityMesh: MeshPayload | null;
   readonly coreMesh: MeshPayload | null;
+  readonly basePartingZ?: number | null;
+  readonly partingOffsetOutOfBounds?: boolean;
+  readonly pullRangeMM?: readonly [number, number] | null;
   readonly error: string | null;
 }
 
@@ -485,19 +488,37 @@ export function runMoldToolingSplitWorkflow(
     const { min, max } = selectedBody.mesh.bounds;
     const axisIndex = params.pullAxis.endsWith('X') ? 0 : params.pullAxis.endsWith('Y') ? 1 : 2;
     const sign = params.pullAxis.startsWith('-') ? -1 : 1;
-    const midAlongPull = ((min[axisIndex] + max[axisIndex]) * 0.5) * sign;
-    const partingZOverride =
-      Math.abs(params.partingOffsetMM) > 1e-6 ? midAlongPull + params.partingOffsetMM : undefined;
+    const endA = min[axisIndex] * sign;
+    const endB = max[axisIndex] * sign;
+    const pullMin = Math.min(endA, endB);
+    const pullMax = Math.max(endA, endB);
 
-    const split = buildMoldToolingSplit({
+    // Compute the automatic silhouette parting plane first so partingOffsetMM is always a
+    // continuous relative offset (Z_base + offset) with zero discontinuity at 0 mm (#1779).
+    const baseSplit = buildMoldToolingSplit({
       part: partBrep,
       id: `${selectedBody.key}_mold`,
       pullDirection,
       minDraftAngleDeg: params.minDraftAngleDeg,
       moldBlockPaddingMM: params.moldBlockPaddingMM,
       partingMode: params.partingMode,
-      partingZOverride,
+      partingZOverride: undefined,
     });
+    const basePartingZ = baseSplit.partingLine.partingZ;
+    const requestedPartingZ = basePartingZ + params.partingOffsetMM;
+    const split = Math.abs(params.partingOffsetMM) > 1e-6
+      ? buildMoldToolingSplit({
+          part: partBrep,
+          id: `${selectedBody.key}_mold`,
+          pullDirection,
+          minDraftAngleDeg: params.minDraftAngleDeg,
+          moldBlockPaddingMM: params.moldBlockPaddingMM,
+          partingMode: params.partingMode,
+          partingZOverride: requestedPartingZ,
+        })
+      : baseSplit;
+    const partingOffsetOutOfBounds =
+      requestedPartingZ < pullMin - 1e-6 || requestedPartingZ > pullMax + 1e-6;
 
     const counts: Record<MoldFaceCategory, number> = {
       cavity: 0,
@@ -518,6 +539,9 @@ export function runMoldToolingSplitWorkflow(
       faceCounts: counts,
       cavityMesh: brepToMeshPayload(split.cavitySolid),
       coreMesh: brepToMeshPayload(split.coreSolid),
+      basePartingZ,
+      partingOffsetOutOfBounds,
+      pullRangeMM: [pullMin, pullMax],
       error: null,
     };
   } catch (err) {
@@ -817,6 +841,35 @@ export function findConvergentOutOfRangeIssues(input: ConvergentParams): readonl
   return issues;
 }
 
+/** Heuristic + tag detector for inserted mold cavity/core tooling mesh nodes (#1779). */
+export function isMoldToolingNode(node: StudioDoc['nodes'][number]): boolean {
+  if (node.kind !== 'mesh') return false;
+  const name = (node.name ?? '').trim();
+  if (!name) return false;
+  return /\s·\s*(?:캐비티|코어|Cavity|Core)(?:\s*\d+)?$/i.test(name)
+    || /\s+(?:Cavity|Core)(?:\s*\d+)?$/i.test(name);
+}
+
+/**
+ * Returns a shallow copy of `doc` with inserted mold cavity/core tooling mesh nodes suppressed
+ * so `제조 → 금형` parting line & halves analysis only evaluates the target part solid (#1779).
+ */
+export function excludeMoldToolingNodes(doc: StudioDoc): StudioDoc {
+  if (!doc.nodes.some(isMoldToolingNode)) return doc;
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => (isMoldToolingNode(node) ? { ...node, suppressed: true } : node)),
+  };
+}
+
+/** Deterministic geometry signature of a body's bounding box & volume for mold staleness detection (#1779). */
+export function computeMoldSourceSignature(body: BodyResult | null | undefined): string | null {
+  if (!body) return null;
+  const { min, max } = body.mesh.bounds;
+  const vol = typeof body.volume === 'number' && Number.isFinite(body.volume) ? body.volume.toFixed(2) : 'na';
+  return `${body.key}|${min.map((v) => v.toFixed(3)).join(',')}|${max.map((v) => v.toFixed(3)).join(',')}|${vol}`;
+}
+
 export function appendMoldToolingToDoc(
   doc: StudioDoc,
   cavityMesh: MeshPayload,
@@ -827,6 +880,36 @@ export function appendMoldToolingToDoc(
   const prefix = baseName.trim() || 'Mold';
   const cavityName = labels?.cavity?.trim() ? `${prefix} · ${labels.cavity.trim()}` : `${prefix} Cavity`;
   const coreName = labels?.core?.trim() ? `${prefix} · ${labels.core.trim()}` : `${prefix} Core`;
-  const withCavity = appendMeshPayloadToDoc(doc, cavityMesh, cavityName);
-  return appendMeshPayloadToDoc(withCavity, coreMesh, coreName);
+  // Replace existing cavity/core nodes for the same source body in place instead of stacking duplicates (#1779).
+  let replacedCavity = false;
+  let replacedCore = false;
+  const nextNodes = doc.nodes.map((node) => {
+    if (node.kind === 'mesh' && node.name === cavityName && !replacedCavity) {
+      replacedCavity = true;
+      return {
+        ...node,
+        suppressed: undefined,
+        positions: [...cavityMesh.positions],
+        indices: [...cavityMesh.indices],
+      };
+    }
+    if (node.kind === 'mesh' && node.name === coreName && !replacedCore) {
+      replacedCore = true;
+      return {
+        ...node,
+        suppressed: undefined,
+        positions: [...coreMesh.positions],
+        indices: [...coreMesh.indices],
+      };
+    }
+    return node;
+  });
+  let nextDoc: StudioDoc = replacedCavity || replacedCore ? { ...doc, nodes: nextNodes } : doc;
+  if (!replacedCavity) {
+    nextDoc = appendMeshPayloadToDoc(nextDoc, cavityMesh, cavityName);
+  }
+  if (!replacedCore) {
+    nextDoc = appendMeshPayloadToDoc(nextDoc, coreMesh, coreName);
+  }
+  return nextDoc;
 }

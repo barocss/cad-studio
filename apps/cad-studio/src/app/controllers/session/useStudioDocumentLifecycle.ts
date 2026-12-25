@@ -127,6 +127,7 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
     buildRecoveryMeta(rootFileName: string, currentDoc: StudioDoc): RecoveryMeta | undefined;
     renameActiveTab?(nextTitle: string): boolean;
     listWorkspacePartTabs?(currentDoc: StudioDoc): readonly { readonly tabId: string; readonly title: string; readonly doc: StudioDoc; readonly isActive: boolean }[];
+    createPartTabWithDoc?(nextDoc: StudioDoc, title?: string): { readonly tabId: string; readonly title: string } | null;
     onActiveSlotSaved(
       identity: TabSlotSaveIdentity,
       rootFileName: string,

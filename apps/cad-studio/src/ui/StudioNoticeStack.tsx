@@ -113,7 +113,7 @@ export function StudioNoticeStack({
         <Icon name="history" className="accent" />
         <div>
           <div className="toast-title">
-            {t(recovery.kind === 'saved' ? 'recovery.savedTitle' : 'recovery.title', { time: new Date(recovery.savedAt).toLocaleString() })}
+            {t(recovery.kind === 'saved' ? 'recovery.savedTitle' : 'recovery.title', { time: new Date(recovery.savedAt).toLocaleString(({ ko: 'ko-KR', en: 'en-US' } as const)[locale]) })}
           </div>
           <div className="toast-hint">
             {t(recovery.kind === 'saved' ? 'recovery.savedHint' : 'recovery.hint', { fileName: recoveryDisplayName })}
@@ -212,20 +212,20 @@ export function StudioNoticeStack({
         </ToolIconButton>
       )}
     </div>}
+      {recovery && isRecoveryDeferred && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className={`pointer-events-auto self-end ${!notice && sectionBarOpen ? 'mb-8' : ''} gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
+          data-recovery-reopen="true"
+          aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
+          onClick={() => setDeferredKey(null)}
+        >
+          <Icon name="history" small />
+          <span>{translateStudioCompanion(locale, 'recovery.reopenBanner', { fileName: recoveryDisplayName })}</span>
+        </Button>
+      )}
     </div>
-    {recovery && isRecoveryDeferred && (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        className={`pointer-events-auto ${notice ? 'mb-36' : sectionBarOpen ? 'mb-28' : 'mb-20'} mr-2 gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
-        data-recovery-reopen="true"
-        aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
-        onClick={() => setDeferredKey(null)}
-      >
-        <Icon name="history" small />
-        <span>{translateStudioCompanion(locale, 'recovery.reopenBanner', { fileName: recoveryDisplayName })}</span>
-      </Button>
-    )}
   </>;
 }

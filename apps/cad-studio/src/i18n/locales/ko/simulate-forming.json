@@ -5,7 +5,7 @@
   "simulate.forming.statusReady": "해석 추정",
   "simulate.forming.statusPlaying": "재생 중",
   "simulate.forming.statusWarn": "반경 주의",
-  "simulate.forming.provenanceBadge": "해석적 추정치 (Phase 1)",
+  "simulate.forming.provenanceBadge": "해석적 추정치 (1단계)",
   "simulate.forming.provenanceNote": "기구학 링크 + Gardiner 해석적 스프링백·프레스 하중 근사치(비-FEM).",
   "simulate.forming.setupTitle": "시소 벤딩 금형 설정",
   "simulate.forming.loadAssemblyBtn": "시소 금형 어셈블리 불러오기",

@@ -8,6 +8,7 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateGpuRayDfmPanel,
   GPU_RAY_DFM_DEFAULTS,
@@ -26,6 +27,7 @@ export interface GpuThicknessUndercutSectionProps {
 export function GpuThicknessUndercutSection({
   doc,
 }: GpuThicknessUndercutSectionProps) {
+  const t = useStudioT();
   const [sourceId, setSourceId] = useState<RayDfmSourceId>(
     GPU_RAY_DFM_DEFAULTS.sourceId,
   );
@@ -65,7 +67,7 @@ export function GpuThicknessUndercutSection({
   return (
     <div className="flex flex-col gap-2" data-gpu-ray-dfm-section="true">
       <InspectorSection
-        title="GPU BVH Wall Thickness &amp; Undercut"
+        title={t('designPlugins.mold.gpuBvhTitle')}
         meta={
           <Badge
             variant={res.undercutCount === 0 ? 'secondary' : 'destructive'}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { starterDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import { readUnifiedConfigurationRows, syncRowsToDocDesignTable } from '../src/ui/designTablePanelModel';
@@ -8,7 +8,9 @@ import {
   applyMasterConfigToDerivedDoc,
   DERIVED_MIRROR_OPTIONS,
   DERIVED_SCALE_PRESETS,
+  formatDerivedPartError,
   readDerivedLinkStatuses,
+  resolveMasterDocsForDerivedLinks,
   runBreakDerivedLink,
   runDeriveFromMaster,
   runSyncDerivedLink,
@@ -112,4 +114,63 @@ test('#1760: Derived Part is searchable in Ctrl+K Command Palette in both KO (�
   assert.ok(entry.keywords?.toLowerCase().includes('derived'), 'must match English search query "Derived"');
   const koT = ((key: Parameters<typeof studioT>[1], vars?: Parameters<typeof studioT>[2]) => studioT('ko', key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1];
   assert.equal(localizedCommandTooltipLabel(entry, koT, 'ko'), '파생 파트');
+});
+
+test('#1780: same-document linked copy tracks live master edits, syncs cleanly, and config switch does not pollute host parameters', async () => {
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  let master = emptyDoc();
+  master = {
+    ...master,
+    parameters: { width_mm: 60 },
+  };
+  master = withNode(master, { kind: 'box', size: [60, 40, 20], origin: [0, 0, 0] });
+  master = syncRowsToDocDesignTable(
+    master,
+    [
+      { id: 'r1', name: 'Compact', params: { width_mm: 60 } },
+      { id: 'r2', name: 'SolidHeavy', params: { width_mm: 90 } },
+    ],
+    'Compact',
+  );
+
+  // Insert linked copy into current document (selfMaster === true)
+  const inserted = runDeriveFromMaster(master, {
+    masterId: 'master_self',
+    masterLabel: 'Active Master',
+    mirror: 'yz',
+    scale: 1.5,
+    translateX: 80,
+    includeParameters: true,
+    insertIntoCurrent: true,
+  });
+  assert.equal(inserted.link.selfMaster, true);
+
+  // Edit master parameter in the same document: 60 -> 75
+  const editedDoc = {
+    ...inserted.doc,
+    parameters: { ...inserted.doc.parameters, width_mm: 75 },
+  };
+  const resolvedMasters = resolveMasterDocsForDerivedLinks(editedDoc, { master_self: master });
+  assert.equal(resolvedMasters.master_self, editedDoc, 'selfMaster link must resolve against live doc');
+  const statuses = readDerivedLinkStatuses(editedDoc, resolvedMasters);
+  assert.equal(statuses[0]?.status, 'out-of-date', 'editing master parameter must flip selfMaster link to out-of-date');
+
+  // Sync updates derived link against live doc without losing master parameters
+  const synced = runSyncDerivedLink(editedDoc, resolvedMasters.master_self, inserted.link.id);
+  assert.equal(synced.changed, true);
+  assert.equal(synced.doc.parameters.width_mm, 75);
+
+  // Switching master configuration on selfMaster link must NOT overwrite host doc parameters or active config
+  const solidHeavy = readUnifiedConfigurationRows(synced.doc).find((r) => r.name === 'SolidHeavy')!;
+  const switched = applyMasterConfigToDerivedDoc(synced.doc, synced.doc, inserted.link.id, solidHeavy);
+  assert.equal(switched.doc.parameters.width_mm, 75, 'host master width_mm must NOT be polluted to 90');
+  const hostActiveRow = switched.doc.designTable?.rows.find(
+    (r) => r.rowId === switched.doc.designTable?.activeConfigurationId,
+  );
+  assert.equal(hostActiveRow?.name, 'Compact', 'host active configuration must remain Compact');
+
+  // Localized error & transform summary
+  const koT = (key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars);
+  assert.equal(formatDerivedPartError(new Error('Scale factor must be a positive number.'), koT as never), '배율은 0보다 큰 양수여야 합니다.');
+  assert.equal(summarizeDerivedLinkTransform(inserted.link, koT as never), 'YZ 미러 · 1.5× · X 오프셋 80 mm');
 });

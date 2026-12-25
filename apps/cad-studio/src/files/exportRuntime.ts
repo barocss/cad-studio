@@ -326,13 +326,25 @@ export function mergeBodiesToBinaryStl(
   return encodeBinaryStl(mergedPositions, mergedIndices, header, { normalsFromEncodedVertices: unitScale !== 1 });
 }
 
-/** Encodes one or more visible CAD Studio bodies into a standard Wavefront `.obj` UTF-8 mesh buffer (units: mm) (#1130). */
+import {
+  exportMeshResolutionPreset,
+  exportMeshUnitScaleFromMm,
+  type ExportMeshResolution,
+  type ExportMeshUnit,
+} from './exportMeshSettings';
+
+/** Encodes one or more visible CAD Studio bodies into a standard Wavefront `.obj` UTF-8 mesh buffer (#1130, #1829). */
 export function encodeBodiesToObj(
   bodies: readonly BodyResult[],
+  options?: { readonly unit?: ExportMeshUnit; readonly resolution?: ExportMeshResolution },
 ): { readonly bytes: Uint8Array; readonly triangles: number; readonly bodyCount: number } {
+  const unit: ExportMeshUnit = options?.unit ?? 'mm';
+  const resolution: ExportMeshResolution = options?.resolution ?? 'standard';
+  const scale = exportMeshUnitScaleFromMm(unit);
+  const preset = exportMeshResolutionPreset(resolution);
   const lines: string[] = [
     '# BaroCSS CAD Studio Wavefront OBJ Export',
-    '# Units: mm (right-handed Z-up)',
+    `# Units: ${unit} (right-handed Z-up) | Resolution: ${preset.id} (chord ${preset.chordToleranceMm} mm, angle ${preset.angleToleranceDeg} deg)`,
   ];
   let vertexOffset = 0;
   let totalTriangles = 0;
@@ -374,7 +386,7 @@ export function encodeBodiesToObj(
     const safeName = (body.key || `body_${bi + 1}`).replace(/[^A-Za-z0-9_.-]+/g, '_');
     lines.push(`o ${safeName}_${bi + 1}`);
     for (let i = 0; i < vCount; i++) {
-      lines.push(`v ${fmt6(rawPos[i * 3])} ${fmt6(rawPos[i * 3 + 1])} ${fmt6(rawPos[i * 3 + 2])}`);
+      lines.push(`v ${fmt6(rawPos[i * 3] * scale)} ${fmt6(rawPos[i * 3 + 1] * scale)} ${fmt6(rawPos[i * 3 + 2] * scale)}`);
     }
     for (let i = 0; i < vCount; i++) {
       let nx = hasNormals ? rawNrm[i * 3] : computedNormals[i * 3];

@@ -194,6 +194,16 @@ export const CONVERGENT_MESH_COMMAND: Command = {
   available: () => OK,
 };
 
+export const MOLD_SPLIT_COMMAND: Command = {
+  id: 'mold-split',
+  label: 'Mold Split',
+  icon: 'cad-solid',
+  group: 'modify',
+  keywords: 'mold mould split parting core cavity draft tooling 금형 금형 분할 파팅 코어 캐비티 사출',
+  hint: 'Classify mold faces, extract parting lines, and split core & cavity solids',
+  available: () => OK,
+};
+
 export const SUBD_TO_NURBS_COMMAND: Command = {
   id: 'subd-to-nurbs',
   label: 'Convert SubD to NURBS / B-Rep',
@@ -226,6 +236,7 @@ export const PALETTE_EXTRA = [
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
   CONVERGENT_MESH_COMMAND,
+  MOLD_SPLIT_COMMAND,
   SUBD_TO_NURBS_COMMAND,
   DERIVED_PART_COMMAND,
   TOGGLE_DOC_UNITS_COMMAND,

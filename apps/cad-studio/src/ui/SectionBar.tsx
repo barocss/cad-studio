@@ -167,7 +167,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
     data-tip={t('section.fromFaceTip')} data-tip-desc={t('section.fromFaceDesc')} onClick={() => { onProblem(null); setFacePick(facePick === i ? null : i); }}><Icon name="ads_click" small />{withLabel && <span>{t('sectionBar.pickFace')}</span>}</Button>;
   const flip = (i: number, withLabel = false) => <Button size="sm" variant="ghost" className="whitespace-nowrap shrink-0" aria-label={section.mode === 'plane' ? 'Flip the section' : `Flip section plane ${i + 1}`} data-section-flip={i === 0 ? 'true' : undefined} data-tip={t('section.flipTip')} onClick={() => one(i, flipPlane(section.planes[i]))}><Icon name="swap_horiz" small />{withLabel && <span>{t('sectionBar.flip')}</span>}</Button>;
   // (G12f: its buttons shadcn's — on, the primary fill; the mode a ToggleGroup, a click on the mode shown keeping it.)
-  return <div className="card section-bar" role="group" aria-label="Section" data-section-simplified={showAdvanced ? 'false' : 'true'}>
+  return <div className="card section-bar" role="group" aria-label={t('sectionBar.title')} data-section-simplified={showAdvanced ? 'false' : 'true'}>
     <span className="muted whitespace-nowrap shrink-0">{t('sectionBar.title')}</span>
     {section.mode === 'plane' && <>{axisButtons(0)}{faceButton(0, true)}
       {(() => {

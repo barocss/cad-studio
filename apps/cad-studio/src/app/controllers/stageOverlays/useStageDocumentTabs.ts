@@ -129,6 +129,38 @@ export function useStageDocumentTabs(
       }
       return out;
     },
+    createPartTabWithDoc(nextDoc: StudioDoc, title?: string) {
+      const activeInPlace = c.inPlaceNow.current ?? c.inPlace;
+      if (activeInPlace) {
+        const why = inPlaceBlock(activeInPlace, 'adding a tab');
+        if (why) c.setToast({ title: studioT(loadStudioLocale(), 'inPlace.notice.editingTitle'), hint: why, detail: '' });
+        return null;
+      }
+      const prev = documentTabsRef.current;
+      let next = addDocumentTab(prev, 'part');
+      const added = next.tabs.find((t) => t.id === next.activeTabId);
+      if (!added || !tabDocsRef.current) return null;
+      const customTitle = title?.trim();
+      if (customTitle) {
+        next = renameDocumentTab(next, added.id, customTitle);
+      }
+      const finalAdded = next.tabs.find((t) => t.id === added.id) ?? added;
+      if (!applyTabDocTransitionRef.current(tabDocsRef.current.addTab(finalAdded, c.docNow.current, nextDoc))) {
+        return null;
+      }
+      const slotId = documentSlotForTab(finalAdded);
+      if (slotId && customTitle) {
+        tabDocsRef.current.setSlotMeta(slotId, { savedFileName: customTitle });
+      }
+      documentTabsRef.current = next;
+      lastTabIdByKindRef.current[finalAdded.kind] = finalAdded.id;
+      setDocumentTabs(next);
+      saveDocumentTabs(docTabKey, next);
+      if (finalAdded.workspaceTarget !== workspace) {
+        c.requestWorkspace(finalAdded.workspaceTarget);
+      }
+      return { tabId: finalAdded.id, title: finalAdded.title };
+    },
     onActiveSlotSaved(identity, rootName, savedDoc, projectBinding) {
       const store = tabDocsRef.current;
       if (!store) return null;

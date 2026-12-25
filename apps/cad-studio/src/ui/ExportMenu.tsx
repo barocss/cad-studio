@@ -8,6 +8,16 @@ import { readCacheSaveMode, writeCacheSaveMode } from '../app/v0524DocumentState
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { validateExportFileStem } from '../files/exportFilename';
+import {
+  EXPORT_MESH_RESOLUTIONS,
+  EXPORT_MESH_UNITS,
+  exportMeshResolutionPreset,
+  readExportMeshSettings,
+  writeExportMeshResolution,
+  writeExportMeshUnit,
+  type ExportMeshResolution,
+  type ExportMeshUnit,
+} from '../files/exportMeshSettings';
 import { Icon } from './atoms';
 
 const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -240,10 +250,17 @@ function enabledMenuButtons(container: HTMLElement | null): HTMLButtonElement[] 
   return [...(container?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)') ?? [])];
 }
 
+const MESH_RES_LABEL_KEYS: Readonly<Record<ExportMeshResolution, StudioI18nKey>> = Object.freeze({
+  draft: 'export.meshRes.draft',
+  standard: 'export.meshRes.standard',
+  fine: 'export.meshRes.fine',
+});
+
 export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, onCloseOverflow }: ExportMenuProps) {
   const t = useStudioT();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const [cacheMode, setCacheMode] = useState<CacheSaveMode>(() => readCacheSaveMode());
+  const [meshSettings, setMeshSettings] = useState(() => readExportMeshSettings());
   const open = state ? state.open : internalOpen;
   const setOpen = state ? state.setOpen : setInternalOpen;
   const anchor = useRef<HTMLSpanElement>(null);
@@ -255,6 +272,15 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
     setCacheMode(mode);
     writeCacheSaveMode(mode);
   };
+  const selectMeshUnit = (unit: ExportMeshUnit) => {
+    setMeshSettings(prev => ({ ...prev, unit }));
+    writeExportMeshUnit(unit);
+  };
+  const selectMeshResolution = (resolution: ExportMeshResolution) => {
+    setMeshSettings(prev => ({ ...prev, resolution }));
+    writeExportMeshResolution(resolution);
+  };
+  const activeMeshPreset = exportMeshResolutionPreset(meshSettings.resolution);
   const activeCacheHint = CACHE_MODES.find(([m]) => m === cacheMode)?.[2] ?? 'v0524.cache.hint.embedded';
 
   const items = buildExportMenuItems(exchange);
@@ -423,6 +449,71 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
               </div>
             </>
           )}
+          <div className="export-sep" role="separator" />
+          <div className="flex flex-col gap-1.5 px-2.5 py-2" data-mesh-export-options="true">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('export.meshOptions.title')}
+            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                {t('export.meshOptions.unitLabel')}
+              </span>
+              <div
+                className="grid flex-1 grid-cols-3 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+                role="radiogroup"
+                aria-label={t('export.meshOptions.unitAria')}
+              >
+                {EXPORT_MESH_UNITS.map((unit) => (
+                  <Button
+                    key={unit}
+                    type="button"
+                    role="radio"
+                    variant="ghost"
+                    size="xs"
+                    aria-checked={meshSettings.unit === unit}
+                    data-export-mesh-unit={unit}
+                    className={`h-6 rounded px-1.5 font-mono text-[11.5px] ${meshSettings.unit === unit ? SEG_ACTIVE : SEG_IDLE}`}
+                    onClick={() => selectMeshUnit(unit)}
+                  >
+                    {unit}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                {t('export.meshOptions.resolutionLabel')}
+              </span>
+              <div
+                className="grid flex-1 grid-cols-3 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+                role="radiogroup"
+                aria-label={t('export.meshOptions.resolutionAria')}
+              >
+                {EXPORT_MESH_RESOLUTIONS.map((preset) => (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    variant="ghost"
+                    size="xs"
+                    aria-checked={meshSettings.resolution === preset.id}
+                    data-export-mesh-resolution={preset.id}
+                    className={`h-6 rounded px-1.5 text-[11.5px] ${meshSettings.resolution === preset.id ? SEG_ACTIVE : SEG_IDLE}`}
+                    onClick={() => selectMeshResolution(preset.id)}
+                  >
+                    {t(MESH_RES_LABEL_KEYS[preset.id])}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] leading-snug text-muted-foreground" data-export-mesh-tolerance="true">
+              {t('export.meshOptions.toleranceHint', {
+                unit: meshSettings.unit,
+                chord: activeMeshPreset.chordToleranceMm,
+                angle: activeMeshPreset.angleToleranceDeg,
+              })}
+            </p>
+          </div>
           <div className="export-sep" role="separator" />
           <div className="flex flex-col gap-1.5 px-2.5 py-2" data-trusted-cache-section="true">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">

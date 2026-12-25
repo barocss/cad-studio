@@ -187,7 +187,7 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
           data-analysis-zebra-input="true"
           aria-label={`${t('analysis.stripesLabel')} value`}
           value={settings.zebraStripes}
-          className="h-6! w-14 px-1.5! text-right font-mono text-[11px]!"
+          className="h-6! w-16 shrink-0 px-2! text-right font-mono text-[11px]!"
           onChange={e => {
             const v = Number(e.target.value);
             if (Number.isFinite(v)) onSettings({ zebraStripes: Math.max(2, Math.min(36, Math.round(v))) });

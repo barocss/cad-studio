@@ -47,12 +47,32 @@ export function StudioGcodeGateBar({
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerSearch, setViewerSearch] = useState('');
   const [copied, setCopied] = useState(false);
+  const [exportedInfo, setExportedInfo] = useState<string | null>(null);
+
+  const notifyExportComplete = (artifact: AnyStudioGatedGcodeArtifact | null) => {
+    if (!artifact) return;
+    const lines = artifact.gcode ? artifact.gcode.split('\n').length : 0;
+    const bytes = new TextEncoder().encode(artifact.gcode ?? '').byteLength;
+    const title = t('cam.gate.exportedTitle', { fileName: filename });
+    const bcp47 = ({ ko: 'ko-KR', en: 'en-US' } as const)[locale];
+    const hint = t('cam.gate.exportedHint', {
+      lines: lines.toLocaleString(bcp47),
+      bytes: bytes.toLocaleString(bcp47),
+    });
+    setExportedInfo(`${title} (${hint})`);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('barocss:studio-notice', {
+        detail: { title, hint, detail: '', autoDismissMs: 4200 },
+      }));
+    }
+  };
 
   const hasExternalBlock = externalBlockReasons.length > 0;
   const effectiveSig = `${inputSignature}|blk:${externalBlockReasons.join('|')}`;
 
   useEffect(() => {
     setRefusal(null);
+    setExportedInfo(null);
   }, [effectiveSig]);
 
   const activeVerified = !hasExternalBlock && verifiedState?.sig === effectiveSig ? verifiedState.artifact : null;
@@ -123,6 +143,7 @@ export function StudioGcodeGateBar({
     setRefusal(null);
     try {
       downloadStudioGatedGCode(previewArtifact, filename, locale);
+      notifyExportComplete(previewArtifact);
     } catch (err) {
       if (err instanceof StudioGcodeGateRefusalError) {
         setRefusal({ code: err.code, message: err.message });
@@ -146,6 +167,7 @@ export function StudioGcodeGateBar({
       const artifact = activeVerified ?? buildReleaseArtifact();
       setVerifiedState({ sig: effectiveSig, artifact });
       downloadStudioGatedGCode(artifact, filename, locale);
+      notifyExportComplete(artifact);
     } catch (err) {
       if (err instanceof StudioGcodeGateRefusalError) {
         setRefusal({ code: err.code, message: err.message });
@@ -171,6 +193,7 @@ export function StudioGcodeGateBar({
       });
       setBypassState({ sig: effectiveSig, artifact: bypassed });
       downloadStudioGatedGCode(bypassed, filename, locale);
+      notifyExportComplete(bypassed);
     } catch (err) {
       if (err instanceof StudioGcodeGateRefusalError) {
         setRefusal({ code: err.code, message: err.message });
@@ -191,8 +214,8 @@ export function StudioGcodeGateBar({
           variant={statusKind === 'verified' ? 'secondary' : 'outline'}
           className={
             statusKind === 'verified'
-              ? 'border-emerald-500/50 bg-emerald-500/15 font-mono text-[10px] text-emerald-300'
-              : 'border-amber-500/50 bg-amber-500/15 font-mono text-[10px] text-amber-300'
+              ? 'border-emerald-600/60 bg-emerald-600/20 font-mono text-[10.5px] font-semibold text-emerald-950 dark:text-emerald-200'
+              : 'border-amber-600/60 bg-amber-500/20 font-mono text-[10.5px] font-semibold text-amber-950 dark:text-amber-200'
           }
           data-gcode-gate-badge={statusKind}
         >
@@ -295,7 +318,7 @@ export function StudioGcodeGateBar({
                 </span>
               </div>
               <pre
-                className="m-0 max-h-44 overflow-auto font-mono text-[9.5px] leading-snug text-[#cbd5e1]"
+                className="m-0 max-h-44 overflow-auto whitespace-pre-wrap break-all font-mono text-[9.5px] leading-snug text-[#cbd5e1]"
                 data-gcode-viewer-body="true"
               >
                 {filteredGcodeLines
@@ -401,6 +424,16 @@ export function StudioGcodeGateBar({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {exportedInfo && (
+        <div
+          role="status"
+          data-gcode-export-success="true"
+          className="rounded-md border border-emerald-600/40 bg-emerald-600/10 px-2 py-1 text-[11px] font-medium text-foreground"
+        >
+          {exportedInfo}
         </div>
       )}
 

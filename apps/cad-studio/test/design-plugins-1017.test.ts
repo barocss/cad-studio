@@ -16,6 +16,8 @@ import {
   clampConvergentParams,
   clampMoldSplitParams,
   clampVCarveParams,
+  excludeMoldToolingNodes,
+  isMoldToolingNode,
   runConvergentMeshWorkflow,
   runMoldToolingSplitWorkflow,
   runVCarveTextWorkflow,
@@ -371,6 +373,41 @@ test('#1404 appendMoldToolingToDoc names Core & Cavity bodies using localized su
   assert.equal(nextDoc.nodes.length, 2);
   assert.equal((nextDoc.nodes[0] as { name?: string }).name, '박스 · 캐비티');
   assert.equal((nextDoc.nodes[1] as { name?: string }).name, '박스 · 코어');
+
+  // Re-inserting replaces existing cavity/core nodes in place instead of stacking duplicates (#1779)
+  const replacedDoc = appendMoldToolingToDoc(nextDoc, dummyMesh as never, dummyMesh as never, '박스', {
+    cavity: '캐비티',
+    core: '코어',
+  });
+  assert.equal(replacedDoc.nodes.length, 2, 're-inserting core/cavity must replace in place, not duplicate');
+  assert.equal(isMoldToolingNode(replacedDoc.nodes[0]!), true);
+  assert.equal(isMoldToolingNode(replacedDoc.nodes[1]!), true);
+
+  // excludeMoldToolingNodes suppresses inserted mold halves so Manufacture -> Mould ignores them (#1779)
+  const filtered = excludeMoldToolingNodes(replacedDoc);
+  assert.equal(filtered.nodes[0]?.suppressed, true);
+  assert.equal(filtered.nodes[1]?.suppressed, true);
+});
+
+test('#1779: partingOffsetMM is continuous from base parting plane, flags out-of-bounds, and MOLD_SPLIT_COMMAND is in Ctrl+K', async () => {
+  const { doc, body } = makeBoxDoc();
+  const res0 = runMoldToolingSplitWorkflow(doc, body, { partingOffsetMM: 0 });
+  const res2 = runMoldToolingSplitWorkflow(doc, body, { partingOffsetMM: 2 });
+  const res50 = runMoldToolingSplitWorkflow(doc, body, { partingOffsetMM: 50 });
+  assert.equal(res0.valid, true);
+  assert.equal(res2.valid, true);
+  assert.equal(res50.valid, true);
+  const z0 = res0.split!.partingLine.partingZ;
+  const z2 = res2.split!.partingLine.partingZ;
+  assert.ok(Math.abs((z2 - z0) - 2) < 1e-3, `expected continuous +2 mm shift from ${z0}, got ${z2}`);
+  assert.equal(res0.partingOffsetOutOfBounds, false);
+  assert.equal(res50.partingOffsetOutOfBounds, true);
+
+  const { MOLD_SPLIT_COMMAND, PALETTE_EXTRA } = await import('../src/app/studioConstants');
+  const entry = PALETTE_EXTRA.find(c => c.id === MOLD_SPLIT_COMMAND.id);
+  assert.ok(entry, 'MOLD_SPLIT_COMMAND must be registered in PALETTE_EXTRA');
+  assert.ok(entry.keywords?.includes('금형 분할'), 'must match Korean search "금형 분할"');
+  assert.ok(entry.keywords?.toLowerCase().includes('mold'), 'must match English search "Mold"');
 });
 
 test('#1781 convergent mesh-to-brep appends exact base-feature B-Rep solid without duplicate Mesh prefix and detects out-of-range inputs', async () => {

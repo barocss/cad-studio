@@ -99,7 +99,10 @@ export function runDeriveFromMaster(
 /**
  * Switches a derived child document to a specific master configuration row by materializing
  * that configuration on the master snapshot, re-syncing the derived B-Rep & parameters, and
- * updating `designTable.activeConfigurationId` on the derived child document (#1675).
+ * updating `designTable.activeConfigurationId` on separate derived child documents (#1675).
+ *
+ * On same-document (`selfMaster`) links, ONLY the derived base-feature body is updated so the
+ * host master document's own parameters, suppression state, and active configuration remain intact (#1780).
  */
 export function applyMasterConfigToDerivedDoc(
   childDoc: StudioDoc,
@@ -113,10 +116,49 @@ export function applyMasterConfigToDerivedDoc(
     masterRows,
     row.name,
   );
+  const targetLink = (childDoc.derivedLinks ?? []).find((l) => l.id === linkId);
+  const isSelfMaster = targetLink?.selfMaster === true || childDoc === masterDoc;
   const synced = syncDerivedPart(childDoc, materializedMaster, { linkId });
   const changed = synced.reports.some((r) => r.changed);
+  if (isSelfMaster) {
+    return { doc: synced.doc, nextMasterDoc: materializedMaster, changed };
+  }
   const nextChild = syncRowsToDocDesignTable(synced.doc, masterRows, row.name);
   return { doc: nextChild, nextMasterDoc: materializedMaster, changed };
+}
+
+export interface WorkspacePartTabLike {
+  readonly tabId: string;
+  readonly title: string;
+  readonly doc: StudioDoc;
+  readonly isActive?: boolean;
+}
+
+/**
+ * Resolves the live master StudioDoc for every derived link on `doc`:
+ * - Same-document (`selfMaster`) links dynamically reference the live `doc` so editing master
+ *   parameters immediately marks the link out-of-date and Sync updates the derived body (#1780).
+ * - Cross-tab child links dynamically reference the matching Part Studio tab doc when present,
+ *   falling back to any recorded session snapshot.
+ */
+export function resolveMasterDocsForDerivedLinks(
+  doc: StudioDoc,
+  storedMasters: Readonly<Record<string, StudioDoc>>,
+  workspacePartTabs?: readonly WorkspacePartTabLike[],
+): Record<string, StudioDoc> {
+  const resolved: Record<string, StudioDoc> = { ...storedMasters };
+  const tabById = new Map((workspacePartTabs ?? []).map((t) => [t.tabId, t.doc]));
+  for (const link of doc.derivedLinks ?? []) {
+    if (link.selfMaster) {
+      resolved[link.masterId] = doc;
+      continue;
+    }
+    const liveTabDoc = tabById.get(link.masterId);
+    if (liveTabDoc) {
+      resolved[link.masterId] = liveTabDoc;
+    }
+  }
+  return resolved;
 }
 
 /** Inspect status of all derived links on a document against known master snapshots. */
@@ -143,15 +185,44 @@ export function runBreakDerivedLink(doc: StudioDoc, linkId: string): StudioDoc {
   return breakDerivedLink(doc, linkId);
 }
 
+export type DerivedPartTranslateFn = (
+  key:
+    | 'derivedPart.error.positiveScale'
+    | 'derivedPart.error.finiteOffset'
+    | 'derivedPart.error.noSolidBody'
+    | 'derivedPart.transform.mirror'
+    | 'derivedPart.transform.offsetX'
+    | 'derivedPart.transform.identity',
+  vars?: Readonly<Record<string, string | number>>,
+) => string;
+
+/** Format a derived-part validation or sync error using Studio i18n when available. */
+export function formatDerivedPartError(err: unknown, t?: DerivedPartTranslateFn): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (!t) return raw;
+  if (raw === 'Scale factor must be a positive number.') return t('derivedPart.error.positiveScale');
+  if (raw === 'Offset X must be a finite number.') return t('derivedPart.error.finiteOffset');
+  if (raw === 'Current document has no solid output body to derive.') return t('derivedPart.error.noSolidBody');
+  return raw;
+}
+
 /** Format a compact human-readable transform summary for a derived link row. */
-export function summarizeDerivedLinkTransform(link: DerivedPartLink): string {
+export function summarizeDerivedLinkTransform(
+  link: DerivedPartLink,
+  t?: DerivedPartTranslateFn,
+): string {
   const parts: string[] = [];
-  if (link.transform?.mirror) parts.push(`Mirror ${link.transform.mirror.toUpperCase()}`);
+  if (link.transform?.mirror) {
+    const plane = link.transform.mirror.toUpperCase();
+    parts.push(t ? t('derivedPart.transform.mirror', { plane }) : `Mirror ${plane}`);
+  }
   if (link.transform?.scale !== undefined && Math.abs(link.transform.scale - 1) > 1e-6) {
     parts.push(`${link.transform.scale}×`);
   }
   if (link.transform?.translate && link.transform.translate.some((v) => Math.abs(v) > 1e-6)) {
-    parts.push(`ΔX ${link.transform.translate[0]} mm`);
+    const mm = link.transform.translate[0];
+    parts.push(t ? t('derivedPart.transform.offsetX', { mm }) : `ΔX ${mm} mm`);
   }
-  return parts.length > 0 ? parts.join(' · ') : '1:1 linked copy';
+  if (parts.length > 0) return parts.join(' · ');
+  return t ? t('derivedPart.transform.identity') : '1:1 linked copy';
 }
