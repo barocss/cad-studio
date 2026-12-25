@@ -16,15 +16,16 @@ import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
  */
 export function syncParametricMadeValues(doc: StudioDoc): StudioDoc {
   const params = doc.parameters ?? {};
+  const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
   let changed = false;
   const nextNodes = doc.nodes.map((node): ModelNode => {
     if (node.kind !== 'extrude' || !node.made?.values) return node;
     const sketchNode = doc.nodes[node.sketch];
     if (!sketchNode || sketchNode.kind !== 'sketch') return node;
     if (node.made.command === 'box' && sketchNode.profile === 'rectangle') {
-      const w = Math.abs(dimNumber(sketchNode.max[0], params) - dimNumber(sketchNode.min[0], params));
-      const d = Math.abs(dimNumber(sketchNode.max[1], params) - dimNumber(sketchNode.min[1], params));
-      const h = Math.abs(dimNumber(node.height, params));
+      const w = round6(Math.abs(dimNumber(sketchNode.max[0], params) - dimNumber(sketchNode.min[0], params)));
+      const d = round6(Math.abs(dimNumber(sketchNode.max[1], params) - dimNumber(sketchNode.min[1], params)));
+      const h = round6(Math.abs(dimNumber(node.height, params)));
       if (
         Number.isFinite(w) && Number.isFinite(d) && Number.isFinite(h)
         && (Number(node.made.values.w) !== w || Number(node.made.values.d) !== d || Number(node.made.values.h) !== h)
@@ -33,8 +34,8 @@ export function syncParametricMadeValues(doc: StudioDoc): StudioDoc {
         return { ...node, made: { ...node.made, values: { ...node.made.values, w, d, h } } };
       }
     } else if (node.made.command === 'cylinder' && sketchNode.profile === 'circle') {
-      const r = Math.abs(dimNumber(sketchNode.radius, params));
-      const h = Math.abs(dimNumber(node.height, params));
+      const r = round6(Math.abs(dimNumber(sketchNode.radius, params)));
+      const h = round6(Math.abs(dimNumber(node.height, params)));
       if (
         Number.isFinite(r) && Number.isFinite(h)
         && (Number(node.made.values.r) !== r || Number(node.made.values.h) !== h)

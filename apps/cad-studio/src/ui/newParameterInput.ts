@@ -5,6 +5,7 @@ import {
   typecheckDimensionalEquation,
   type PhysicalDimension,
 } from '../app/unitDimensionalEquations';
+import { localizeKernelOrEquationError } from './parametersPanelHelpers';
 
 export type NewParameterInput =
   | { ok: true; name: string; value: number; expression?: string }
@@ -87,7 +88,7 @@ export function newParameterInput(
   for (const k of Object.keys(parameters)) dimMap[k] = inferParameterDimension(k);
   const dimCheck = typecheckDimensionalEquation(expr, dimMap);
   if (!dimCheck.ok) {
-    return { ok: false, field: 'value', message: dimCheck.error };
+    return { ok: false, field: 'value', message: localizeKernelOrEquationError(dimCheck.error, locale) };
   }
   const kernelExpr = normalizeEquationForKernel(expr);
   const evalResult = evaluateNumericExpressionDetailed(kernelExpr, parameters);
@@ -96,7 +97,7 @@ export function newParameterInput(
       ok: false,
       field: 'value',
       message: !evalResult.ok
-        ? evalResult.error
+        ? localizeKernelOrEquationError(evalResult.error, locale)
         : isKo
           ? '숫자 또는 유효한 수식(예: width / 2)을 입력하세요.'
           : 'Enter a number or valid equation (e.g. width / 2).',

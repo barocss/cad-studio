@@ -51,8 +51,13 @@ export function localizeKernelOrEquationError(message: string, locale: 'en' | 'k
   if (quotMatch) return `지원되지 않는 단위 나눗셈입니다: ${quotMatch[1]} / ${quotMatch[2]}.`;
   const unexpectedChar = /^Unexpected character "(.+)" in equation\.?$/i.exec(cleaned);
   if (unexpectedChar) return `수식에 허용되지 않는 문자 "${unexpectedChar[1]}"이(가) 있습니다.`;
+  const unknownRef = /^parameter\s+(\S+)\s+references unknown parameter\s+(\S+)\.?$/i.exec(cleaned);
+  if (unknownRef) return `매개변수 ${unknownRef[1]}이(가) 알 수 없는 매개변수 ${unknownRef[2]}을(를) 참조합니다.`;
+  const unknownParam = /^Unknown parameter\s+"?([^".]+)"?\.?$/i.exec(cleaned);
+  if (unknownParam) return `알 수 없는 매개변수 "${unknownParam[1]}"입니다.`;
   const invalidParamExpr = /^Parameter\s+(\S+)\s+has invalid expression\s+"(.+)"\.?$/i.exec(cleaned);
   if (invalidParamExpr) return `매개변수 ${invalidParamExpr[1]}의 수식 "${invalidParamExpr[2]}"이(가) 올바르지 않습니다.`;
+  if (/^Division by zero\.?$/i.test(cleaned)) return '0으로 나눌 수 없습니다.';
   if (/^Invalid token in equation\.?$/i.test(cleaned)) return '수식에 올바르지 않은 토큰이 포함되어 있습니다.';
   if (/^Unexpected end of equation\.?$/i.test(cleaned)) return '수식이 완결되지 않았습니다.';
   if (/^Unexpected trailing tokens in equation\.?$/i.test(cleaned)) return '수식 뒤에 불필요한 문자가 남아 있습니다.';

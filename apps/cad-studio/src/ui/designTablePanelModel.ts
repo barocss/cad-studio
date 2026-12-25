@@ -1,5 +1,6 @@
 import { featureLabel, type ConfigurationDesignTable, type ConfigurationRow, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import { syncParametricMadeValues } from '../app/studioParameterActions';
 import type { StudioLocale } from '../i18n/studioI18n';
 import {
   applyDesignConfiguration,
@@ -351,10 +352,10 @@ export function materializeDesignRow(doc: StudioDoc, row: DesignConfigurationRow
       fullSuppressed[feat.key] = false;
     }
   }
-  return applyDesignConfiguration(doc, {
+  return syncParametricMadeValues(applyDesignConfiguration(doc, {
     ...row,
     suppressed: fullSuppressed,
-  });
+  }));
 }
 
 /** Compare two evaluated configurations cleanly, returning null if either is absent. */

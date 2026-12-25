@@ -511,8 +511,9 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       }
       if (suppression.commit(next)) {
         const locale = loadStudioLocale();
+        const displayLabel = formatTreeFeatureLabel(label, locale);
         setToast({
-          title: studioT(locale, n.suppressed ? 'history.unsuppressedToastTitle' : 'history.suppressedToastTitle', { label }),
+          title: studioT(locale, n.suppressed ? 'history.unsuppressedToastTitle' : 'history.suppressedToastTitle', { label: displayLabel }),
           hint: studioT(locale, n.suppressed ? 'history.unsuppressedToastHint' : 'history.suppressedToastHint'),
           detail: '',
           autoDismissMs: 3200,

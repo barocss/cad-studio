@@ -232,22 +232,24 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   const lockedAxes = navPrefs
     ? (['yaw', 'pitch', 'roll'] as const).filter(axis => navPrefs.viewAngleLock[axis])
     : [];
+  const navPresetLabel = (presetId: NavigationPresetId): string =>
+    t(`navPrefs.preset.${presetId}.label` as Parameters<typeof t>[0]);
   const activePresetLabel = navPrefs
-    ? (NAVIGATION_PRESETS.find(p => p.id === navPrefs.preset)?.label ?? 'Default')
-    : 'Default';
+    ? navPresetLabel(navPrefs.preset)
+    : navPresetLabel('default');
 
   const navControlsContent = nav && navPrefs ? (
     <>
       <NativeSelect
         className="nav-status-select"
-        aria-label="Navigation preset"
-        title="Switch CAD navigation preset"
+        aria-label={t('navPrefs.presetAria')}
+        title={t('navPrefs.presetTitle')}
         value={navPrefs.preset}
         onChange={e => nav.setPreset(e.target.value as NavigationPresetId)}
       >
         {NAVIGATION_PRESETS.map(p => (
           <option key={p.id} value={p.id}>
-            {p.label}{p.id === navPrefs.preset && navPrefs.overrides.length > 0 ? ' *' : ''}
+            {navPresetLabel(p.id)}{p.id === navPrefs.preset && navPrefs.overrides.length > 0 ? ' *' : ''}
           </option>
         ))}
       </NativeSelect>
@@ -451,7 +453,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                 title={`${t('statusBar.nav.trigger')}: ${activePresetLabel} · ${navPrefs.freeOrbit ? t('statusBar.nav.freeOrbit') : t('statusBar.nav.turntable')} · ${t('statusBar.nav.pivotValue', { target: t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround]) })}`}
                 onClick={() => setNavOpen(v => !v)}
               >
-                <span>{activePresetLabel === 'Default' ? t('statusBar.nav.trigger') : activePresetLabel}</span>
+                <span>{navPrefs.preset === 'default' ? t('statusBar.nav.trigger') : activePresetLabel}</span>
                 <Icon name={navOpen ? 'expand_more' : 'expand_less'} small />
               </button>
               {navOpen && (
@@ -521,7 +523,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                   onClick={repeatCommand.onRepeat}
                 >
                   <Icon name="restart_alt" small />
-                  <span>{repeatLabel}</span>
+                  <span>{t('statusBar.repeatPrefix', { label: repeatLabel })}</span>
                   <span className="mono repeat-status-key">{formatShortcutKbd(repeatCommand.shortcut)}</span>
                 </button>
               )}

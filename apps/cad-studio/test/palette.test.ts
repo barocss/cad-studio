@@ -207,3 +207,21 @@ test('#1913: Command Palette Korean aliases match 기준 평면, 채우기 패�
     `Expected coil or smooth-screw for "나선", got: ${helixRows.slice(0, 6).map(r => r.c.id).join(', ')}`,
   );
 });
+
+test('#1876: Command Palette matches Korean draft synonym 구배 and categorizes workspace/export commands accurately', async () => {
+  const { resolvePaletteCategoryTag } = await import('../src/ui/Palette');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const draftRows = paletteList('구배', ctx, commands, undefined, 'ko', 'Design');
+  assert.ok(
+    draftRows.some(r => r.c.id === 'draft'),
+    `Expected draft for "구배", got: ${draftRows.slice(0, 6).map(r => r.c.id).join(', ')}`,
+  );
+
+  const trKo = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof resolvePaletteCategoryTag>[1];
+  assert.equal(resolvePaletteCategoryTag({ id: 'export-step', group: 'inspect' } as Command, trKo), studioT('ko', 'export.tip'));
+  assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-assemble', group: 'inspect' } as Command, trKo), studioT('ko', 'palette.cat.assembly'));
+  assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-drawing', group: 'inspect' } as Command, trKo), studioT('ko', 'workspace.draw'));
+  assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-simulate', group: 'inspect' } as Command, trKo), studioT('ko', 'workspace.simulate'));
+  assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-manufacture', group: 'inspect' } as Command, trKo), studioT('ko', 'workspace.manufacture'));
+});

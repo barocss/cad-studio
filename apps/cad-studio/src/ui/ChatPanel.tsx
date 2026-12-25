@@ -202,6 +202,23 @@ export function ChatPanel(props: ChatPanelProps) {
   const browserSummary = useBrowserPartSummary(props.browserSummary);
   const browserProposal = useBrowserPartProposal(props.browserSummary, props.browserProposal, !!browserSummary?.enabled);
   useEffect(() => { props.onRunning?.(running); return () => props.onRunning?.(false); }, [running]);
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key !== 'Escape' && e.code !== 'Escape') return;
+      if (runtimePopoverOpen) {
+        setRuntimePopoverOpen(false);
+        return;
+      }
+      // Do not hijack Escape when a modal dialog (e.g. Command Palette or Shortcuts) is open above the drawer.
+      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      props.onClose();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [props.onClose, runtimePopoverOpen]);
   const [text, setText] = useState('');
   const [queue, setQueue] = useState<QueuedChatTurn[]>([]);
   const [queuePaused, setQueuePaused] = useState(false);

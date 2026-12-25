@@ -167,6 +167,7 @@
   "params.extras.expand": "Expand",
   "params.extras.hide": "Hide",
   "params.extras.csvHeading": "CSV Lookup Table",
+  "params.extras.bindRow": "Bind {label}",
   "params.extras.cacheLabel": "Geometry Cache",
   "params.extras.clearCache": "Clear",
   "versions.kind.folder": "folder",

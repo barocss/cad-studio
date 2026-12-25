@@ -67,4 +67,20 @@ test('#1463 & #1466: newParameterInput accepts formulas, blocks negative length 
   }
   assert.match(localizeKernelOrEquationError('Invalid token in equation.', 'ko'), /토큰/);
   assert.match(localizeKernelOrEquationError('the hole removes the entire solid body', 'ko'), /구멍/);
+
+  // #1920, #1916, #1893: unknown parameter reference, syntax error, and division by zero localize in KO with unified 매개변수 terminology
+  const unknownRefKo = localizeKernelOrEquationError('parameter L references unknown parameter unknown_x', 'ko');
+  assert.match(unknownRefKo, /매개변수 L/);
+  assert.match(unknownRefKo, /unknown_x/);
+  assert.doesNotMatch(unknownRefKo, /references unknown parameter/i);
+
+  const badSyntax = newParameterInput('T1', 'L + * 5', { L: 60 }, 'ko');
+  assert.equal(badSyntax.ok, false);
+  if (!badSyntax.ok) {
+    assert.doesNotMatch(badSyntax.message, /Invalid token/i);
+    assert.match(badSyntax.message, /토큰|수식/);
+  }
+
+  const divZero = localizeKernelOrEquationError('Division by zero.', 'ko');
+  assert.match(divZero, /0으로 나눌 수 없습니다/);
 });

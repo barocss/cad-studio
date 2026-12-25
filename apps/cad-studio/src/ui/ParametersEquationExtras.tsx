@@ -130,7 +130,8 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
               }}
               rows={4}
               spellCheck={false}
-              className="font-mono text-[10px]"
+              wrap="off"
+              className="font-mono text-[10px] whitespace-pre overflow-x-auto"
               aria-label="CSV lookup table input"
             />
             {csvTable.rows.length > 0 && (
@@ -149,7 +150,7 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
                         if (Object.keys(patch).length > 0) onApplyCsvPatch(patch);
                       }}
                     >
-                      Bind {label}
+                      {t('params.extras.bindRow', { label })}
                     </Button>
                   );
                 })}

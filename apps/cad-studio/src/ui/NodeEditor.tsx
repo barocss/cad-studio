@@ -89,6 +89,7 @@ import { Button } from '@/components/ui/button';
 import { SliderWithReadout } from '@/components/ui/inspector';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel, translateFieldChoiceLabel, translateHudStepText, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
+import { syncParametricMadeValues } from '../app/studioParameterActions';
 import {
   formatNodeEditorApplyDisabledReason,
   translateNodeEditorFieldLabel,
@@ -1664,8 +1665,16 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const remove = (opener: HTMLElement) => { retireEvaluation(); onDelete?.(opener); };
   const fieldKeySet = new Set(fields.map(field => field.key));
   const editorNotes = collectNodeEditorNotes(node, fieldKeySet, index, nodes.length);
-  const headerNode = hasInvalidNumber && original ? original : node;
-  const activeFeatureTitle = headerNode ? formatTreeFeatureLabel(featureLabel(headerNode, index, nodes), locale) : '';
+  const syncedDraftNodes = syncParametricMadeValues({
+    format: 'barocss-cad-model',
+    schema: 4,
+    units: 'mm',
+    parameters: effectiveParameters,
+    outputs: {},
+    nodes: draft,
+  } as unknown as StudioDoc).nodes;
+  const headerNode = hasInvalidNumber && original ? original : (syncedDraftNodes[index] ?? node);
+  const activeFeatureTitle = headerNode ? formatTreeFeatureLabel(featureLabel(headerNode, index, syncedDraftNodes), locale) : '';
   const activeFeatureCode = node ? featureId(nodes, index) : '';
   const cellGridWallCheck = validateCellGridNodeWallWidth(node, effectiveParameters);
   const cellGridWallInvalid = !cellGridWallCheck.valid;
@@ -2539,7 +2548,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             >
               <SelectTrigger
                 size="sm"
-                className="param-bind h-7 w-[58px] px-1.5 text-[11.5px]"
+                className="param-bind h-7 min-w-[58px] w-auto shrink-0 px-2 text-[11.5px]"
                 aria-label={`${f.label} parameter`}
                 data-tip="Parameter"
                 data-tip-desc="Bind this value to a named parameter (Parameters panel)"

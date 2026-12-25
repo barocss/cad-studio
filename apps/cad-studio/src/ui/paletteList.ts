@@ -121,6 +121,11 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'draft') {
+        for (const kw of ['구배', '빼기 구배', '드래프트', '경사', 'taper']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === 'draft' || c.id === 'split' || c.id === 'subtract-keep-tool' || c.id === 'workspace-open-manufacture') {
         for (const kw of ['금형', '금형 분할', '파팅', '파팅 라인', 'mold', 'mould']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

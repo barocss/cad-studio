@@ -203,7 +203,7 @@ export function CollabRoomBar({
           role="dialog"
           aria-modal="false"
           aria-label={t('collab.barAria')}
-          className="fixed top-11 right-3 z-50 w-[348px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md p-3 space-y-3"
+          className="fixed top-11 right-3 z-50 w-[376px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md p-3 space-y-3"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
             <div>
@@ -218,6 +218,7 @@ export function CollabRoomBar({
               type="button"
               variant="ghost"
               size="xs"
+              className="h-7 w-7 shrink-0 p-0 text-sm"
               aria-label={t('collab.closePanelAria')}
               onClick={() => setDrawerOpen(false)}
             >
@@ -322,7 +323,7 @@ export function CollabRoomBar({
                 }}
                 placeholder={t('collab.newPinPlaceholder')}
                 aria-label={t('collab.newPinAria')}
-                className="h-7 text-xs"
+                className="h-7 min-w-0 flex-1 text-xs"
               />
               <Button
                 type="button"
