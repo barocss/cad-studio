@@ -10,10 +10,17 @@ import {
   buildSplitBodyPartInstances,
   listPartStudioBodies,
 } from '../src/assembly/convertBodiesToInstances';
+import {
+  commitValidatedAssemblyInsert,
+  groundInsertedInstanceInDoc,
+  validateInsertedPartInstances,
+  type InsertFlowState,
+} from '../src/assembly/insertPlacementFlow';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { LibraryPanel } from '../src/ui/LibraryPanel';
 import { libraries, registerLibrary, setLibraryStore, unregisterLibrary } from '@barocss/cad-model/library/libraries';
 import { libraryEntry } from '@barocss/cad-model/app';
+import type { PartInstance } from '@barocss/cad-model/doc';
 import { insertDisplayedLibraryPart } from '../src/state/librarySelection';
 
 const ID = 'selection-test-spacers';
@@ -189,4 +196,182 @@ test('#1624: Multi-body Part Studio exposes individual body placement and split-
   assert.match(html, /data-library-insert-workspace-body="tab-part-52:b1"/);
   assert.match(html, /data-library-insert-workspace-body="tab-part-52:b2"/);
   assert.match(html, /개별 배치/);
+});
+
+test('#1822: Individual & split assembly insertion of Worm ZI preserves mesh.gear dependency via exact B-Rep without duplicating wheel', async () => {
+  const axialModule = 3;
+  const starts = 2;
+  const wormDiameter = 44;
+  const leadAngleRad = Math.atan((axialModule * starts) / wormDiameter);
+  const normalModule = axialModule * Math.cos(leadAngleRad);
+  const wormPairDoc: StudioDoc = {
+    ...emptyDoc(),
+    nextId: 4,
+    nodes: [
+      // Include a preceding unrelated box to verify mesh.gear index remapping (2 -> 0)
+      { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [-120, -20], max: [-100, 0] },
+      { id: 'n1', kind: 'extrude', sketch: 0, height: 10 },
+      {
+        id: 'n2',
+        kind: 'gear',
+        module: normalModule,
+        helixAngle: leadAngleRad * 180 / Math.PI,
+        hand: 'right',
+        teeth: 30,
+        faceWidth: 20,
+        bore: 20,
+        center: [0, 0],
+        generator: 'spur-gear@0',
+      },
+      {
+        id: 'n3',
+        kind: 'worm',
+        starts: 2,
+        form: 'ZI',
+        length: 66,
+        bore: 12,
+        mesh: { gear: 2 },
+        generator: 'worm@0',
+      },
+    ],
+    outputs: {
+      b0: { node: 1, side: 'solid' },
+      b1: { node: 2, side: 'solid' },
+      b2: { node: 3, side: 'solid' },
+    },
+  };
+
+  const fullEval = evaluatePart(wormPairDoc, 1);
+  assert.equal(fullEval.ok, true, 'source worm pair Part Studio must evaluate');
+  if (!fullEval.ok) return;
+  const sourceWheelBody = fullEval.bodies.find(b => b.ref?.node === 2);
+  const sourceWormBody = fullEval.bodies.find(b => b.ref?.node === 3);
+  assert.ok(sourceWheelBody && sourceWheelBody.volume && sourceWheelBody.volume > 0);
+  assert.ok(sourceWormBody && sourceWormBody.volume && sourceWormBody.volume > 0);
+
+  const bodyChoices = listPartStudioBodies(wormPairDoc, 'Part Studio 56');
+  const wheelChoice = bodyChoices.find(b => b.nodeIndex === 2);
+  const wormChoice = bodyChoices.find(b => b.nodeIndex === 3);
+  assert.ok(wheelChoice, 'Helical gear body must be listed');
+  assert.ok(wormChoice, 'Worm ZI body must be listed');
+
+  // Step 1: Insert Helical gear (inst1) and ground it.
+  let assemblyDoc = emptyDoc();
+  const inst1 = buildSingleBodyPartInstance(wormPairDoc, 'Part Studio 56', wheelChoice, assemblyDoc);
+  assert.ok(inst1);
+  const committed1 = commitValidatedAssemblyInsert({
+    doc: assemblyDoc,
+    instances: [inst1],
+    onCommit: next => { assemblyDoc = next; },
+    onError: (title, msg) => assert.fail(`Unexpected error inserting wheel: ${title}: ${msg}`),
+  });
+  assert.equal(committed1, true);
+  assemblyDoc = groundInsertedInstanceInDoc(assemblyDoc, inst1.id);
+  assert.equal(assemblyDoc.instances?.length, 1);
+
+  // Step 2: Insert Worm ZI (inst2) individually — must succeed with ZERO "no earlier feature" error!
+  const inst2 = buildSingleBodyPartInstance(wormPairDoc, 'Part Studio 56', wormChoice, assemblyDoc);
+  assert.ok(inst2);
+  const flows: InsertFlowState[] = [];
+  const committed2 = commitValidatedAssemblyInsert({
+    doc: assemblyDoc,
+    instances: [inst2],
+    onCommit: next => { assemblyDoc = next; },
+    onError: (title, msg) => assert.fail(`Unexpected error inserting Worm ZI: ${title}: ${msg}`),
+    onSuccess: flow => flows.push(flow),
+  });
+  assert.equal(committed2, true);
+  assert.equal(assemblyDoc.instances?.length, 2);
+  assert.equal(flows.length, 1);
+  assert.equal(flows[0]!.step, 'mate-prompt');
+
+  // Verify Worm ZI instance evaluates to EXACTLY 1 solid matching the original Worm ZI volume
+  // AND survives JSON serialization roundtrip (WebWorker / .bcad save-load).
+  const roundtrippedDoc = JSON.parse(JSON.stringify(inst2.doc)) as StudioDoc;
+  const wormEval = evaluatePart(roundtrippedDoc, 1);
+  assert.equal(wormEval.ok, true, 'Worm ZI instance must evaluate cleanly with zero mesh.gear error');
+  if (wormEval.ok) {
+    assert.equal(wormEval.bodies.length, 1, 'Worm ZI instance must contain ONLY 1 solid (no duplicated wheel)');
+    assert.ok(wormEval.bodies[0]!.volume !== null && wormEval.bodies[0]!.volume > 0);
+    assert.ok(
+      Math.abs(wormEval.bodies[0]!.volume! - sourceWormBody.volume!) < 1e-1,
+      `Worm ZI volume (${wormEval.bodies[0]!.volume}) must match source (${sourceWormBody.volume})`,
+    );
+  }
+
+  // Also verify split-all insertion of [wheel, worm] yields 2 independent single-body instances.
+  const splitAll = buildSplitBodyPartInstances(wormPairDoc, 'Part Studio 56', [wheelChoice, wormChoice], emptyDoc());
+  assert.equal(splitAll.length, 2);
+  assert.equal(validateInsertedPartInstances(splitAll).ok, true);
+  for (const inst of splitAll) {
+    const ev = evaluatePart(inst.doc, 1);
+    assert.equal(ev.ok, true, `split instance ${inst.id} must evaluate cleanly`);
+    if (ev.ok) assert.equal(ev.bodies.length, 1);
+  }
+});
+
+test('#1822: Failed assembly part insertion commits ZERO ghost instance and emits ZERO success insert flow', () => {
+  const existingInst: PartInstance = {
+    id: 'inst1',
+    name: 'Existing Block',
+    doc: {
+      ...emptyDoc(),
+      nextId: 2,
+      nodes: [
+        { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+        { id: 'n1', kind: 'extrude', sketch: 0, height: 10 },
+      ],
+      outputs: { b0: { node: 1, side: 'solid' } },
+    },
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    grounded: true,
+  };
+  const assemblyDoc: StudioDoc = { ...emptyDoc(), instances: [existingInst] };
+
+  // Deliberately broken standalone worm instance (simulating missing mesh.gear dependency)
+  const brokenWormInst: PartInstance = {
+    id: 'inst2',
+    name: 'Broken Worm',
+    doc: {
+      ...emptyDoc(),
+      nextId: 1,
+      nodes: [
+        {
+          id: 'n0',
+          kind: 'worm',
+          starts: 2,
+          form: 'ZI',
+          length: 66,
+          bore: 12,
+          mesh: { gear: 0 },
+          generator: 'worm@0',
+        },
+      ],
+      outputs: { b0: { node: 0, side: 'solid' } },
+    },
+    position: [40, 0, 0],
+    rotation: [0, 0, 0],
+  };
+
+  let commitCalls = 0;
+  let successCalls = 0;
+  const errors: Array<{ title: string; message: string }> = [];
+
+  const ok = commitValidatedAssemblyInsert({
+    doc: assemblyDoc,
+    instances: [brokenWormInst],
+    onCommit: () => { commitCalls += 1; },
+    onSuccess: () => { successCalls += 1; },
+    onError: (title, message) => { errors.push({ title, message }); },
+    errorTitle: 'Could not insert part',
+  });
+
+  assert.equal(ok, false, 'failed insertion must return false');
+  assert.equal(commitCalls, 0, 'failed insertion must NOT commit a ghost instance into doc.instances');
+  assert.equal(successCalls, 0, 'failed insertion must NOT emit insert-flow success toast/banner');
+  assert.equal(assemblyDoc.instances?.length, 1, 'assembly document must retain only existing valid instances');
+  assert.equal(errors.length, 1, 'failed insertion must emit a single error notice');
+  assert.equal(errors[0]!.title, 'Could not insert part');
+  assert.match(errors[0]!.message, /no earlier feature/i);
 });

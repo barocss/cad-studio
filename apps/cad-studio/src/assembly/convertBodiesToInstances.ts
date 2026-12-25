@@ -1,7 +1,7 @@
-import { featureLabel, parentsOf, prefixDoc, remapRegisteredNodeRefs, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureId, featureLabel, parentsOf, prefixDoc, remapRegisteredNodeRefs, usesOf, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { freshPartId, revisionOf } from '@barocss/cad-model/assembly';
 import { nextInstanceId } from '@barocss/cad-model/assembly/takenIds';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import { partSnapshot, type BodyResult } from '@barocss/cad-model/engine';
 import { refOf } from '@barocss/cad-model/app';
 import { computeNonOverlappingInsertPosition } from '../app/studioPartInsertion';
 import { unwrapBaseFeatureName } from './bodyToPartConversion';
@@ -22,6 +22,32 @@ export function collectBodyAncestorIndices(nodes: StudioDoc['nodes'], startIndex
       if (parentIdx >= 0 && parentIdx < nodes.length && !seen.has(parentIdx)) {
         seen.add(parentIdx);
         stack.push(parentIdx);
+      }
+    }
+  }
+  return seen;
+}
+
+/**
+ * Collect the full transitive feature dependency closure of `startIndex`, including cross-body
+ * `usesOf` references (e.g. `worm.mesh.gear`, `gear.mesh.gear`, `rack.mesh.gear`, `bearing.shaft`,
+ * `oring.gland`, `belt.wheels`, `gusset.frame`).
+ */
+export function collectBodyUsesIndices(nodes: StudioDoc['nodes'], startIndex: number): Set<number> {
+  const seen = new Set<number>();
+  const stack: number[] = [];
+  if (Number.isInteger(startIndex) && startIndex >= 0 && startIndex < nodes.length) {
+    seen.add(startIndex);
+    stack.push(startIndex);
+  }
+  while (stack.length > 0) {
+    const idx = stack.pop()!;
+    const node = nodes[idx];
+    if (!node) continue;
+    for (const depIdx of usesOf(node, nodes)) {
+      if (depIdx >= 0 && depIdx < nodes.length && !seen.has(depIdx)) {
+        seen.add(depIdx);
+        stack.push(depIdx);
       }
     }
   }
@@ -106,6 +132,24 @@ function remapNodeIndices(node: ModelNode, map: (old: number) => number): ModelN
   if (Array.isArray(out.targets)) {
     out.targets = out.targets.map((t) => remapBodyRef(t, map));
   }
+  if (isRecord(out.mesh) && typeof (out.mesh as Record<string, unknown>).gear === 'number') {
+    out.mesh = { ...(out.mesh as Record<string, unknown>), gear: map((out.mesh as Record<string, unknown>).gear as number) };
+  }
+  if (isRecord(out.on)) {
+    const onObj = out.on as Record<string, unknown>;
+    if (typeof onObj.gusset === 'number') {
+      out.on = { ...onObj, gusset: map(onObj.gusset) };
+    } else if (typeof onObj.cap === 'number') {
+      out.on = { ...onObj, cap: map(onObj.cap) };
+    }
+  }
+  if (Array.isArray(out.trims)) {
+    out.trims = out.trims.map((tr) =>
+      isRecord(tr) && isRecord(tr.body) && typeof (tr.body as Record<string, unknown>).node === 'number'
+        ? { ...tr, body: remapBodyRef(tr.body, map) }
+        : tr,
+    );
+  }
   if (isRecord(out.target) && isRecord((out.target as Record<string, unknown>).body)) {
     const tgt = out.target as Record<string, unknown>;
     out.target = { ...tgt, body: remapBodyRef(tgt.body, map) };
@@ -113,10 +157,64 @@ function remapNodeIndices(node: ModelNode, map: (old: number) => number): ModelN
   return out as unknown as ModelNode;
 }
 
+function buildClosureSubdoc(
+  baseDoc: StudioDoc,
+  nodes: StudioDoc['nodes'],
+  included: ReadonlySet<number>,
+  nodeIdx: number,
+  useFullUses: boolean,
+): { readonly doc: StudioDoc; readonly targetIdx: number } {
+  const kept = [...included].sort((a, b) => a - b);
+  if (kept.length === nodes.length) {
+    return { doc: baseDoc, targetIdx: nodeIdx };
+  }
+
+  const oldToNew = new Map<number, number>();
+  kept.forEach((oldIdx, newIdx) => oldToNew.set(oldIdx, newIdx));
+  const mapIdx = (oldIdx: number) => oldToNew.get(oldIdx) ?? oldIdx;
+
+  const remapped: ModelNode[] = [];
+  let exactRemap = true;
+  for (const oldIdx of kept) {
+    const original = nodes[oldIdx]!;
+    const nextNode = remapNodeIndices(original, mapIdx);
+    const expectedDeps = (useFullUses ? usesOf(original, nodes) : parentsOf(original)).map(mapIdx).sort((a, b) => a - b);
+    const actualDeps = (useFullUses ? usesOf(nextNode, remapped) : parentsOf(nextNode)).slice().sort((a, b) => a - b);
+    if (
+      expectedDeps.length !== actualDeps.length ||
+      expectedDeps.some((p, i) => p !== actualDeps[i])
+    ) {
+      exactRemap = false;
+      break;
+    }
+    remapped.push(nextNode);
+  }
+  if (exactRemap && remapped.length > 0) {
+    return {
+      doc: { ...baseDoc, nodes: remapped },
+      targetIdx: oldToNew.get(nodeIdx) ?? remapped.length - 1,
+    };
+  }
+
+  // Fallback for exotic node kinds with custom index fields: preserve original indices while
+  // suppressing unrelated solids so they never create duplicate overlapping bodies.
+  const prefix = nodes.slice(0, nodeIdx + 1).map((n, i) =>
+    included.has(i) ? n : ({ ...n, suppressed: true } as ModelNode),
+  );
+  return { doc: { ...baseDoc, nodes: prefix }, targetIdx: nodeIdx };
+}
+
 /**
  * Extracts a standalone single-part `StudioDoc` containing only the feature dependency closure of
  * `nodeIdx` (instead of `doc.nodes.slice(0, nodeIdx + 1)` which duplicated earlier unrelated solids
  * into every subsequent instance and caused overlapping raycast picks in Step 2 of Add mate, #722).
+ *
+ * When the target body depends on another solid body via `usesOf` (e.g., `worm.mesh.gear`,
+ * `rack.mesh.gear`, `gear.mesh.gear`, `bearing.shaft`, `oring.gland`), slicing to `parentsOf` alone
+ * drops the required upstream feature (`mesh.gear: no earlier feature`), while keeping both nodes
+ * would duplicate the sibling solid inside the single-body instance. In that case, we evaluate the
+ * minimal `usesOf` closure and isolate ONLY the target body's exact lossless B-Rep into a
+ * single-node `base-feature` document (#1822).
  */
 export function extractBodyDoc(doc: StudioDoc, nodeIdx: number): StudioDoc {
   const baseDoc: StudioDoc = {
@@ -131,43 +229,62 @@ export function extractBodyDoc(doc: StudioDoc, nodeIdx: number): StudioDoc {
   if (ancestors.size === 0) {
     return { ...baseDoc, nodes: doc.nodes.slice(0, nodeIdx + 1) };
   }
+  const usesAncestors = collectBodyUsesIndices(doc.nodes, nodeIdx);
+  let hasExternalUses = false;
+  for (const idx of usesAncestors) {
+    if (!ancestors.has(idx)) {
+      hasExternalUses = true;
+      break;
+    }
+  }
+
+  if (hasExternalUses) {
+    const { doc: closureDoc, targetIdx } = buildClosureSubdoc(baseDoc, doc.nodes, usesAncestors, nodeIdx, true);
+    try {
+      const snapshot = partSnapshot(closureDoc);
+      const targetFid = featureId(closureDoc.nodes, targetIdx);
+      const targetOutput =
+        snapshot.outputs.find(o => o.id === targetFid)
+        ?? snapshot.outputs.find(o => o.feature === targetFid);
+      if (targetOutput?.brep) {
+        const targetNode = doc.nodes[nodeIdx];
+        const explicitName = targetNode && 'name' in targetNode && typeof targetNode.name === 'string' && targetNode.name.trim()
+          ? targetNode.name.trim()
+          : '';
+        let rawLabel = explicitName;
+        if (!rawLabel && targetNode) {
+          try {
+            rawLabel = unwrapBaseFeatureName(featureLabel(targetNode, nodeIdx, doc.nodes));
+          } catch {
+            rawLabel = '';
+          }
+        }
+        const baseNode: ModelNode = {
+          id: 'n0',
+          kind: 'base-feature',
+          name: rawLabel || 'Body',
+          brep: targetOutput.brep,
+          units: 'mm',
+        };
+        return {
+          ...baseDoc,
+          nodes: [baseNode],
+          outputs: { b0: { node: 0, side: 'solid' } },
+          nextId: 1,
+        };
+      }
+    } catch {
+      // Preserve the dependency-closed subdoc so downstream validation reports the real kernel error
+      // instead of a spurious "no earlier feature" error.
+    }
+    return closureDoc;
+  }
+
   if (ancestors.size === 1) {
     const only = doc.nodes[nodeIdx];
     return { ...baseDoc, nodes: only ? [only] : [] };
   }
-  const kept = [...ancestors].sort((a, b) => a - b);
-  if (kept.length === doc.nodes.length) return baseDoc;
-
-  const oldToNew = new Map<number, number>();
-  kept.forEach((oldIdx, newIdx) => oldToNew.set(oldIdx, newIdx));
-  const mapIdx = (oldIdx: number) => oldToNew.get(oldIdx) ?? oldIdx;
-
-  const remapped: ModelNode[] = [];
-  let exactRemap = true;
-  for (const oldIdx of kept) {
-    const original = doc.nodes[oldIdx]!;
-    const nextNode = remapNodeIndices(original, mapIdx);
-    const expectedParents = parentsOf(original).map(mapIdx).sort((a, b) => a - b);
-    const actualParents = parentsOf(nextNode).slice().sort((a, b) => a - b);
-    if (
-      expectedParents.length !== actualParents.length ||
-      expectedParents.some((p, i) => p !== actualParents[i])
-    ) {
-      exactRemap = false;
-      break;
-    }
-    remapped.push(nextNode);
-  }
-  if (exactRemap && remapped.length > 0) {
-    return { ...baseDoc, nodes: remapped };
-  }
-
-  // Fallback for exotic node kinds with custom index fields: preserve original indices while
-  // suppressing unrelated solids so they never create duplicate overlapping bodies.
-  const prefix = doc.nodes.slice(0, nodeIdx + 1).map((n, i) =>
-    ancestors.has(i) ? n : ({ ...n, suppressed: true } as ModelNode),
-  );
-  return { ...baseDoc, nodes: prefix };
+  return buildClosureSubdoc(baseDoc, doc.nodes, ancestors, nodeIdx, false).doc;
 }
 
 /**
