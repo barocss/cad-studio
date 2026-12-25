@@ -8,13 +8,24 @@ import { Button } from '@/components/ui/button';
 import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 
 export function localizeDrawingIssueMessage(raw: string, t: StudioTranslateFn): string {
-  const overlap = /^The text of dimension (.+?) lies over lines of the drawing\.?$/i.exec(raw.trim());
+  const trimmed = raw.trim();
+  const overlap = /^The text of dimension (.+?) lies over lines of the drawing\.?$/i.exec(trimmed);
   if (overlap) return t('drawWs.issues.dimTextOverlap', { dim: overlap[1]! });
-  const hole = /^(\d+) holes? (?:is|are) not located \(a position across or up is missing\)\.?$/i.exec(raw.trim());
+  const textOverlap = /^The text of (.+?) overlaps (.+?)\.?$/i.exec(trimmed);
+  if (textOverlap) return t('drawWs.issues.textOverlap', { a: textOverlap[1]!, b: textOverlap[2]! });
+  const overLines = /^(.+?) lies over lines of the drawing\.?$/i.exec(trimmed);
+  if (overLines) return t('drawWs.issues.textOverLines', { subject: overLines[1]! });
+  const overView = /^(.+?) lies over a view of the drawing\.?$/i.exec(trimmed);
+  if (overView) return t('drawWs.issues.textOverView', { subject: overView[1]! });
+  const offSheet = /^(.+?) reaches past the frame or into the title block\.?$/i.exec(trimmed);
+  if (offSheet) return t('drawWs.issues.offSheet', { subject: offSheet[1]! });
+  const dontFit = /^The views do not fit the (.+?) sheet at the scale(?: set)?\.?$/i.exec(trimmed);
+  if (dontFit) return t('drawWs.issues.viewsDontFit', { sheet: dontFit[1]! });
+  const hole = /^(\d+) holes? (?:is|are) not located \(a position across or up is missing\)\.?$/i.exec(trimmed);
   if (hole) return t('drawWs.issues.holesUnlocated', { count: Number(hole[1]) });
-  const overall = /^The part's overall (.+?) (?:is|are) not given\.?$/i.exec(raw.trim());
+  const overall = /^The part's overall (.+?) (?:is|are) not given\.?$/i.exec(trimmed);
   if (overall) return t('drawWs.issues.overallMissing', { dims: overall[1]! });
-  if (/^A general tolerance note\b/i.test(raw.trim())) return t('drawWs.issues.generalTolerance');
+  if (/^A general tolerance note\b/i.test(trimmed)) return t('drawWs.issues.generalTolerance');
   return raw;
 }
 

@@ -91,7 +91,7 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
         <Button variant="ghost" aria-label={t('drawWs.frame.removeStacked')} onClick={() => { const next = { ...frame }; delete next.stacked; set(next, ['stackedValue', 'stackedDatums']); }}>{t('drawWs.frame.removeStacked')}</Button>
       </fieldset>)}
       <Collapsible aria-label={t('drawWs.frame.ariaDetails')}>
-        <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{t('drawWs.frame.details')}</CollapsibleTrigger>
+        <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.frame.details')}</CollapsibleTrigger>
         <CollapsibleContent className="flex flex-col gap-1 pt-1">
         {frame.datums.map(d => <div key={d}>{material(frame.composite ? t('drawWs.frame.firstDatumMod', { d }) : t('drawWs.frame.datumMod', { d }), frame.datumModifiers?.[d], value => { const next = { ...frame }, mods = { ...frame.datumModifiers }; delete mods[d]; if (value) mods[d] = value; delete next.datumModifiers; set(Object.keys(mods).length ? { ...next, datumModifiers: mods } : next); })}</div>)}
         <label className={FIELD}><span>{frame.composite ? t('drawWs.frame.firstProjected') : t('drawWs.frame.projected')}</span><Input className={CONTROL} type="number" step="any" aria-label={frame.composite ? t('drawWs.frame.ariaFirstProjected') : t('drawWs.frame.ariaProjected')} placeholder={t('drawWs.frame.none')} value={draft.projected ?? (frame.projected !== undefined ? formatToleranceValue(frame.projected) : '')} onChange={e => setDraft({ ...draft, projected: e.target.value })}

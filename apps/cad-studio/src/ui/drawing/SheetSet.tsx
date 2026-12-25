@@ -68,7 +68,7 @@ export function SheetsMenu({ whole, current, onChange }: { whole: DrawingSetting
     onChange({ ...rest, ...removeSheet(whole, current) }, current - 1);
   };
   return <Collapsible className="dw-sheet-set" aria-label={t('drawWs.sheets.ariaSheets')}>
-    <CollapsibleTrigger className="card-title w-full cursor-pointer text-left" style={{ marginTop: 8 }}>{t('drawing.section.sheetsHeading')} <span className="muted">{n}</span></CollapsibleTrigger>
+    <CollapsibleTrigger className="card-title w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left transition-colors hover:bg-muted/40" style={{ marginTop: 8 }}>{t('drawing.section.sheetsHeading')} <span className="muted">{n}</span></CollapsibleTrigger>
     <CollapsibleContent>
     <label className={FIELD}><span>{t('drawWs.sheets.nameLabel')}</span><Input className={CONTROL} aria-label={t('drawWs.sheets.ariaSheetName')} disabled={current === 0} title={current === 0 ? t('drawWs.sheets.firstSheetTitle') : t('drawWs.sheets.sheetNameTitle')}
       value={draft ?? sheetName(whole, current)} onChange={e => setDraft(e.target.value)} onBlur={rename} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>

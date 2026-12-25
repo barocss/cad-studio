@@ -126,7 +126,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
                 size="sm"
                 aria-label={t('v0523.thread.preset')}
                 data-thread-preset="hole"
-                className="h-7 w-36 font-mono text-[12px]"
+                className="h-7 min-w-0 flex-1 max-w-[12.5rem] font-mono text-[12px]"
               >
                 <SelectValue />
               </SelectTrigger>

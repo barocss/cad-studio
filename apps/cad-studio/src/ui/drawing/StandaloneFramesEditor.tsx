@@ -32,10 +32,10 @@ export function StandaloneFramesEditor({ settings, availableViews, selected, rea
   const [view, setView] = useState<DimView>('front');
   const frames = (settings.frames ?? []).filter((f): f is Extract<DrawingFrame, { view: DimView }> => f.dim === undefined);
   return <Collapsible defaultOpen data-drawing-section="standalone-frames" aria-label={t('drawWs.standalone.ariaSection')} style={WRAP}>
-    <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{t('drawWs.standalone.heading', { count: frames.length })}</CollapsibleTrigger>
+    <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.standalone.heading', { count: frames.length })}</CollapsibleTrigger>
     <CollapsibleContent className="flex flex-col gap-1 pt-1">
     <Collapsible className="text-[11px]" style={WRAP}>
-      <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground">{t('drawWs.standalone.help')}</CollapsibleTrigger>
+      <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.standalone.help')}</CollapsibleTrigger>
       <CollapsibleContent><p>{t('drawWs.standalone.helpBody')}</p></CollapsibleContent>
     </Collapsible>
     <label style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>{t('drawWs.standalone.viewLabel')}
@@ -43,12 +43,12 @@ export function StandaloneFramesEditor({ settings, availableViews, selected, rea
         {Array.from(new Set([view, ...availableViews])).map(id => <option key={id} value={id}>{localizeDimViewName(id, t)}{availableViews.includes(id) ? '' : t('drawWs.standalone.notShown')}</option>)}
       </NativeSelect>
     </label>
-    <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(view) || (settings.frames?.length ?? 0) >= 200} onClick={() => onAdd(view)}>{t('drawWs.standalone.add')}</Button>
+    <Button variant="outline" size="sm" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(view) || (settings.frames?.length ?? 0) >= 200} onClick={() => onAdd(view)}>{t('drawWs.standalone.add')}</Button>
     {frames.map((frame, index) => <div key={frame.id} className={selected === frame.id ? 'dw-dim sel' : 'dw-dim'} style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', width: '100%', alignItems: 'stretch' }}>
       <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto', justifyContent: 'flex-start', textAlign: 'left' }} aria-pressed={selected === frame.id} onClick={() => onSelect(frame.id)}>{t('drawWs.standalone.rowLabel', { index: index + 1, characteristic: frame.characteristic.replaceAll('-', ' '), view: localizeDimViewName(frame.view, t) })}</Button>
       {!availableViews.includes(frame.view) && <div role="status" className="text-[11px]">{t('drawWs.standalone.viewNotShown')}</div>}
       <Collapsible className="text-[11px]" style={WRAP}>
-        <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground">{t('drawWs.standalone.details')}</CollapsibleTrigger>
+        <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.standalone.details')}</CollapsibleTrigger>
         <CollapsibleContent><div>ID: {frame.id}</div><div>{t('drawWs.standalone.position', { place: frame.place.join(', ') })}</div></CollapsibleContent>
       </Collapsible>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, minWidth: 0 }}>

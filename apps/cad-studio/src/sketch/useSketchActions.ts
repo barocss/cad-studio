@@ -115,7 +115,7 @@ export function shouldRefuseOpenChainOnFinish(
     readonly selectedRegionIds?: readonly string[];
   },
 ): Polygon | undefined {
-  if (opts?.isBand || opts?.allowOpen) return undefined;
+  if (opts?.isBand || opts?.allowOpen !== false) return undefined;
   if (hasAutoExtrudableRegion(joined, opts?.selectedRegionIds)) return undefined;
   return unfinishedChain(joined, parameters);
 }
@@ -811,7 +811,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const { authored, protectedShapes, joined } = sketchFinishInputs(finishing);
     const editingOpenPath = isOpenPathSketchNode(stored);
     const editingSweepPath = sketch.editNode !== undefined && isSweepPathSketch(doc, sketch.editNode);
-    const allowOpenFinish = Boolean(options?.allowOpen || editingOpenPath || editingSweepPath);
+    const allowOpenFinish = options?.allowOpen !== false || editingOpenPath || editingSweepPath;
     const openChain = shouldRefuseOpenChainOnFinish(joined, doc.parameters, {
       isBand: Boolean(sketch.band),
       allowOpen: allowOpenFinish,
@@ -871,6 +871,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const hasGeometry = shapes.some(x => !x.construction && x.kind !== 'bezier' && x.kind !== 'text');
     let baseProfileNode: SketchNode;
     let joinedEquationCurveUsed = false;
+    let usedOpenProfile = false;
     let profileKindForBezier: SketchNode['profile'] = 'text';
     if (!banded && !hasGeometry && textItems.length > 0) {
       baseProfileNode = { kind: 'sketch', profile: 'text', texts: textItems } as SketchNode;
@@ -882,15 +883,23 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       // Honor explicit Paint Bucket region selection/exclusion on BOTH Finish (`완료`) and Extrude
       // so excluded holes/regions stay excluded after finishing the sketch (#1307), while sketches
       // without explicit `selectedRegionIds` continue preserving all closed shapes (#2D-3).
-      const profile = banded ?? (allowOpenFinish
-        ? openProfileOf(shapes, sketch.plane, docWithParams.parameters)
-        : (() => {
-            const smart = resolveSmartAutoRegionProfile(shapes, docWithParams.parameters, {
-              allowNested,
-              ...(selectedRegionIds?.length ? { selectedRegionIds } : {}),
-            });
-            return smart.ok ? { node: smart.node } : { error: smart.error ?? studioT(loadStudioLocale(), 'sketch.finish.profileErrorFallback') };
-          })());
+      // For pure open-path sketches (or explicit open-path finishes), fall back to `openProfileOf`
+      // so users can finish open lines/arcs/beziers/splines in 1 click without losing closed-profile semantics.
+      const profile = banded ?? (() => {
+        const smart = resolveSmartAutoRegionProfile(shapes, docWithParams.parameters, {
+          allowNested,
+          ...(selectedRegionIds?.length ? { selectedRegionIds } : {}),
+        });
+        if (smart.ok) return { node: smart.node };
+        if (allowOpenFinish) {
+          usedOpenProfile = true;
+          return openProfileOf(shapes, sketch.plane, docWithParams.parameters, {
+            allowNested,
+            ...(selectedRegionIds?.length ? { selectedRegionIds } : {}),
+          });
+        }
+        return { error: smart.error ?? studioT(loadStudioLocale(), 'sketch.finish.profileErrorFallback') };
+      })();
       if ('error' in profile) {
         const locale = loadStudioLocale();
         const localizedHint = /None of the selected sketch regions exist/i.test(profile.error)
@@ -910,7 +919,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       .filter(x => (x.construction && x.kind !== 'text')
         || (x.kind === 'bezier' && profileKindForBezier !== 'curve')
         || (x.kind === 'equation-curve' && !shapeNode(x, docWithParams.parameters) && !joinedEquationCurveUsed)
-        || (!allowOpenFinish && !x.construction && x.kind === 'polygon' && !x.closed && !joinedEquationCurveUsed && !shapeNode(x, docWithParams.parameters)))
+        || (!usedOpenProfile && !x.construction && x.kind === 'polygon' && !x.closed && !joinedEquationCurveUsed && !shapeNode(x, docWithParams.parameters)))
       .map(x => {
         const clean = x.kind === 'bezier' && x.construction ? (({ construction: _c, ...rest }) => rest as SketchShape)(x) : x;
         if ('offsetOf' in clean) {
@@ -922,7 +931,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       });
     const storedSketch = sketch.editNode === undefined ? undefined : doc.nodes[sketch.editNode];
     if (!banded && storedSketch?.kind === 'sketch') refs = preserveConstruction((storedSketch.construction ?? []) as SketchShape[], authored, refs);
-    if (!banded && !allowOpenFinish) {
+    if (!banded && !usedOpenProfile) {
       const openArcShapes = shapes.filter(
         (x): x is Extract<SketchShape, { kind: 'polygon' }> =>
           x.kind === 'polygon' && !x.closed && !x.construction && x.points.length >= 2 && (x.bulges?.some(b => Math.abs(b) > 1e-6) ?? false),

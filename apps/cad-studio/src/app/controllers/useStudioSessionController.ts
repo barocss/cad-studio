@@ -2167,7 +2167,7 @@ export function useStudioSessionController(options?: {
       if (!resumeCmd) return options;
       return {
         ...options,
-        ...(options?.allowOpen === undefined && shouldAllowOpenSketchForCommand(resumeCmd.id) ? { allowOpen: true } : {}),
+        ...(options?.allowOpen === undefined ? { allowOpen: shouldAllowOpenSketchForCommand(resumeCmd.id) } : {}),
         onFinished: outcome => {
           pendingAfterSketchCommandRef.current = null;
           if (!outcome.empty) {
@@ -5215,7 +5215,7 @@ export function useStudioSessionController(options?: {
     }
     setPalette(false);
     sketchSession.finishSketch({
-      ...(shouldAllowOpenSketchForCommand(cmd.id) ? { allowOpen: true } : {}),
+      allowOpen: shouldAllowOpenSketchForCommand(cmd.id),
       ...(cmd.id === 'extrude' || cmd.id === 'revolve' ? { filterToSelectedRegions: true } : {}),
       onFinished: outcome => {
         setPendingSketchLaunch({

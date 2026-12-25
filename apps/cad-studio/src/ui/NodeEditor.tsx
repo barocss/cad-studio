@@ -2091,7 +2091,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="sm"
+              className="h-7 gap-1 px-2.5 text-xs"
               disabled={ordinaryLocked}
               data-feature-suppress="true"
               aria-pressed={Boolean(node.suppressed)}
@@ -2102,7 +2103,20 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               <Icon name={node.suppressed ? 'visibility' : 'visibility_off'} small /> {node.suppressed ? t('history.unsuppress') : t('history.suppress')}
             </Button>
           )}
-          {onDelete && <button className="ghost danger" disabled={ordinaryLocked} aria-label={t('nodeEditor.deleteFeature')} title={t('nodeEditor.deleteFeatureTip')} onClick={event => remove(event.currentTarget)}><Icon name="delete" small /> {t('nodeEditor.deleteFeature')}</button>}
+          {onDelete && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              disabled={ordinaryLocked}
+              aria-label={t('nodeEditor.deleteFeature')}
+              title={t('nodeEditor.deleteFeatureTip')}
+              onClick={event => remove(event.currentTarget)}
+            >
+              <Icon name="delete" small /> {t('nodeEditor.deleteFeature')}
+            </Button>
+          )}
         </div>
       )}
       {pending && <div className="empty" role="status">{pendingLabel ?? t('nodeEditor.pendingBearing')}</div>}
@@ -2125,12 +2139,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         }} />}
         {(fields.length > 0 || node?.kind === 'surface-emboss') && (
           <>
-            <div className="row-actions">
+            <div className="row-actions flex items-center gap-1.5">
               <Button
                 ref={applyButton}
                 variant="default"
                 size="sm"
-                className="primary"
+                className="primary h-8! flex-1 text-xs"
                 disabled={applyDisabled}
                 title={applyDisabledReasonText ?? undefined}
                 onClick={event => apply(event.currentTarget)}
@@ -2141,6 +2155,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 ref={resetButton}
                 variant="outline"
                 size="sm"
+                className="h-8 flex-1 text-xs"
                 disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked}
                 onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setLengthProblem(null); setLoftGuideChoice(null); }}
               >

@@ -941,34 +941,32 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-11!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="text" inputMode="decimal" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
+        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="text" inputMode="decimal" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
               e.preventDefault();
               commitExpression(pasted);
             }} />}
-        {field.kind === 'mm' && <em>mm</em>}{field.kind === 'deg' && <em>°</em>}{field.kind === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}
+        {field.kind === 'mm' && <em>mm</em>}{field.kind === 'deg' && <em>°</em>}{field.kind === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}</span>
         {!editingExpr && Number.isFinite(Number(value)) && (
-          <span className="hud-num-steppers" aria-hidden="true">
+          <span className="inline-flex flex-col ml-0.5 shrink-0" data-hud-spinbox={field.key}>
             <button
               type="button"
-              tabIndex={-1}
-              className="hud-num-step-btn"
+              className="h-3.5 w-4 flex items-center justify-center rounded-t border border-border/60 bg-muted/40 text-[8px] leading-none text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label={t('a11y.hud.increment', { label: localizedFieldLabel })}
               title={t('a11y.hud.increment', { label: localizedFieldLabel })}
               onClick={e => applySteppedDelta(1, e.shiftKey)}
             >▲</button>
             <button
               type="button"
-              tabIndex={-1}
-              className="hud-num-step-btn"
+              className="h-3.5 w-4 flex items-center justify-center rounded-b border border-t-0 border-border/60 bg-muted/40 text-[8px] leading-none text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label={t('a11y.hud.decrement', { label: localizedFieldLabel })}
               title={t('a11y.hud.decrement', { label: localizedFieldLabel })}
               onClick={e => applySteppedDelta(-1, e.shiftKey)}
             >▼</button>
           </span>
-        )}</span>
+        )}
         {!editingExpr && active.cmd.id === 'extrude' && field.key === 'h' && (!active.values.direction || active.values.direction === 'one-side') && active.values.depth !== 'to-face' && (
           <Button
             type="button"
