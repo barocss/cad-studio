@@ -20,7 +20,7 @@ import type { StudioNotice } from '../app/studioNotice';
 import type { ComponentProps } from 'react';
 import { dropStaleMade, nodeIndexOf, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { isParametricCoilNode } from '../app/coilHistoryEdit';
-import { isParametricTorusNode } from '../app/torusHistoryEdit';
+import { isParametricRevolvePrimitiveNode } from '../app/torusHistoryEdit';
 import { getSplitLinkedPlaneRef, syncSplitPlanesFromConstructionPlanes } from '../app/mcadCommands/splitPlaneCommandWrapper';
 import { preserveOpenPathSweepMade } from '../sketch/openPathSweepBridge';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
@@ -72,11 +72,11 @@ export function preserveBoxMade(
       changed = true;
       return { ...node, made: prev.made } as unknown as ModelNode;
     }
-    // Preserve parametric Torus metadata across dropStaleMade (#1682).
+    // Preserve parametric Torus / Sphere / Cone metadata across dropStaleMade (#1682, #1906).
     if (
-      isParametricTorusNode(prev)
+      isParametricRevolvePrimitiveNode(prev)
       && node.kind === 'revolve'
-      && !isParametricTorusNode(node)
+      && !isParametricRevolvePrimitiveNode(node)
     ) {
       changed = true;
       return { ...(node as Record<string, unknown>), made: prev.made } as unknown as ModelNode;

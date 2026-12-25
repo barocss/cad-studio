@@ -296,7 +296,7 @@ test('#1314 & #1330: shell re-edit handle points inward, handle labels localize 
   // Handle labels translate cleanly in KO
   assert.equal(localizeHandleLabel('Radius', 'ko'), '반지름');
   assert.equal(localizeHandleLabel('Distance', 'ko'), '거리');
-  assert.equal(localizeHandleLabel('Wall', 'ko'), '벽');
+  assert.equal(localizeHandleLabel('Wall', 'ko'), '벽 두께');
   assert.equal(localizeHandleLabel('Radius', 'en'), 'Radius');
 
   // DRAFT_EDIT fallback handle restores 3D tilt gizmo spec
@@ -2101,4 +2101,64 @@ test('#1540: Surface Revolve, Surface Sweep, Sheet Jog, and Lip & Groove re-edit
   assert.equal(typeof withSurfaceSweepEditHandles, 'function');
   assert.equal(typeof withSheetJogEditHandles, 'function');
   assert.equal(typeof withLipGrooveEditHandles, 'function');
+});
+
+test('#1912 & #1890: Invalid Hole diameter (0/-5) and oversized Boss (Ø999) immediately refuse instead of hanging on Computing', async () => {
+  const { commandNumberRule, featureNumberInvalid } = await import('../src/app/featureNumberInput');
+  const { resolvePlasticFaceBoundViolation } = await import('../src/app/gizmoSafeLimits');
+  const { resolveHudStatusBadgeState } = await import('../src/ui/Hud');
+
+  // 1. Hole positive-only validation catches d=0 and d=-5 synchronously before worker preview
+  const holeDiaRule = commandNumberRule('hole', 'd');
+  assert.equal(holeDiaRule, 'positive');
+  assert.equal(featureNumberInvalid(0, holeDiaRule!), true);
+  assert.equal(featureNumberInvalid(-5, holeDiaRule!), true);
+  assert.equal(featureNumberInvalid(6, holeDiaRule!), false);
+  assert.equal(commandNumberRule('hole', 'depth'), 'positive');
+  assert.equal(commandNumberRule('hole', 'csd'), 'positive');
+  assert.equal(commandNumberRule('hole', 'cd'), 'positive');
+  assert.equal(commandNumberRule('hole', 'ch'), 'positive');
+
+  // 2. Boss outerDiameter=999 on 40x40x20 box is caught synchronously by resolvePlasticFaceBoundViolation
+  const boxDoc = rectanglePart(40, 40, 20);
+  const ev = evaluateDoc(boxDoc, 1);
+  assert.equal(ev.ok, true);
+  const topIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  const bossOversizeActive = {
+    cmd: { id: 'mounting-boss' },
+    ctx: { doc: boxDoc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: topIdx }], edges: [], bodies: [] } },
+    values: { outerDiameter: 999, height: 14 },
+  } as unknown as Active;
+  const violation = resolvePlasticFaceBoundViolation(bossOversizeActive, ev.bodies);
+  assert.ok(violation, 'Boss Ø999 on 40x40 face must emit a synchronous BOSS_BOUNDS_LIMIT violation');
+  assert.equal(violation!.diagnosticCode, 'BOSS_BOUNDS_LIMIT');
+  assert.equal(violation!.fieldKey, 'outerDiameter');
+  assert.equal(violation!.faceSpanMm, 40);
+  assert.ok(violation!.limit <= 40);
+
+  // 3. HUD status badge clears 'busy' ('계산 중…') to 'refused' ('거부됨') when domainRefused is true
+  const badgeWhenBusyAndRefused = resolveHudStatusBadgeState({
+    hasVisibleExprError: false,
+    revolveAngleInvalid: false,
+    draftAngleInvalid: false,
+    domainRefused: true,
+    hasExprDraft: false,
+    hasSelectionGuidance: false,
+    preview: 'busy',
+  });
+  assert.equal(badgeWhenBusyAndRefused.statusClass, 'error');
+  assert.equal(badgeWhenBusyAndRefused.statusContract, 'invalid');
+  assert.equal(badgeWhenBusyAndRefused.labelKind, 'refused');
+
+  const badgeWhenError = resolveHudStatusBadgeState({
+    hasVisibleExprError: false,
+    revolveAngleInvalid: false,
+    draftAngleInvalid: false,
+    domainRefused: false,
+    hasExprDraft: false,
+    hasSelectionGuidance: false,
+    preview: 'error',
+  });
+  assert.equal(badgeWhenError.statusClass, 'error');
+  assert.equal(badgeWhenError.labelKind, 'refused');
 });

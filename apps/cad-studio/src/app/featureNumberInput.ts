@@ -37,7 +37,7 @@ export function commandNumberRule(
     if (key === 'depth') return { rangeMin: 0.15, rangeMax: 3, unit: 'mm' };
     if (key === 'len' || key === 'startOffset') return 'nonnegative-mm';
   }
-  if (command === 'hole' && key === 'drillDepth') return 'positive';
+  if (command === 'hole' && (key === 'd' || key === 'depth' || key === 'drillDepth' || key === 'csd' || key === 'cd' || key === 'ch')) return 'positive';
   if (command === 'pipe' && key === 'bendAngle') return 'pipe-angle';
   if (command === 'keyway' && (key === 'b' || key === 't2')) return 'positive';
   if (command === 'scale' && key === 'factor') return 'scale-factor';
@@ -233,6 +233,12 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'draft' && (key === 'deg' || key === 'deg2')) return 'draft-angle';
   if (node?.kind === 'revolve' && node.made?.command === 'torus' && (key === 'R' || key === 'r')) {
     return commandNumberRule('torus', key);
+  }
+  if (node?.kind === 'revolve' && node.made?.command === 'sphere' && key === 'r') {
+    return commandNumberRule('sphere', key);
+  }
+  if (node?.kind === 'revolve' && node.made?.command === 'cone' && (key === 'r' || key === 'rt' || key === 'h')) {
+    return commandNumberRule('cone', key);
   }
   if (node?.kind === 'revolve' && (key === 'deg' || key === 'deg2')) {
     const specBounds = getCommandFieldBounds('revolve', key);

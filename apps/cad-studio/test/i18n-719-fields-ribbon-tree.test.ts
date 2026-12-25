@@ -305,4 +305,34 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(resolveBomSpecFallback({ item: 'PCB standoff M3' }), 'M3 × L6');
     assert.equal(resolveBomSpecFallback({ item: 'Hex Standoff M3 (육각 스탠드오프) M3-L8' }), 'M3 Hex × L8');
   });
+
+  it('#1906, #1912 & #1890: localizes Shell wall label, Boolean negative/positive summary, and Vent prompt/pattern/tree labels with EN/KO parity', async () => {
+    const { translateHudStepText } = await import('../src/i18n/fieldsRibbonI18n');
+
+    // Shell wall label unified between create and re-edit
+    assert.equal(studioT('ko', 'hud.field.wall'), '벽 두께');
+    assert.equal(studioT('ko', 'hud.field.wallThickness'), '벽 두께');
+    assert.ok(studioT('ko', 'hud.shell.openFacesClosedHint').includes('개방 면'));
+    assert.ok(studioT('en', 'hud.shell.openFacesClosedHint').includes('open faces'));
+
+    // Boolean summary direction segments (e.g. 대상: 박스 · negative -> 박스 · 음의 방향)
+    assert.equal(translateHudStepText('ko', 'Box · negative'), '박스 · 음의 방향');
+    assert.equal(translateHudStepText('ko', 'Box · positive'), '박스 · 양의 방향');
+
+    // Vent selection prompt, pattern options, and timeline/tree name
+    assert.equal(
+      translateNoticeText('ko', 'Select one planar face to cut the vent grill into.'),
+      '통풍구 그릴을 절삭할 평면 1개를 선택하세요.',
+    );
+    assert.equal(translateNodeChoiceLabel('ko', 'Linear slots'), '직선 슬롯');
+    assert.equal(translateNodeChoiceLabel('ko', 'Honeycomb'), '벌집');
+    assert.equal(translateNodeChoiceLabel('ko', 'Radial rings'), '방사형 링');
+    assert.equal(formatTreeFeatureLabel('Vent (linear)', 'ko'), '통풍구 (직선 슬롯)');
+    assert.equal(formatTreeFeatureLabel('Vent (honeycomb)', 'ko'), '통풍구 (벌집)');
+    assert.equal(formatTreeFeatureLabel('Vent (radial)', 'ko'), '통풍구 (방사형 링)');
+
+    // Sphere & Cone re-edit HUD titles
+    assert.equal(formatTreeFeatureLabel('Edit Sphere', 'ko'), '구 편집');
+    assert.equal(formatTreeFeatureLabel('Edit Cone', 'ko'), '원뿔 편집');
+  });
 });

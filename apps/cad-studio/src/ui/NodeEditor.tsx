@@ -13,7 +13,7 @@ import { sharedHoleLayoutPair } from '../app/sharedHoleLayout';
 import { extrudeDraftFailure, extrudeDraftDependentFilletFailure } from '../app/extrudeDraftFailure';
 import { varyingFilletFailure } from '../app/varyingFilletFailure';
 import { historyFilletInteriorProblems, type FilletInteriorKey } from '../app/filletInteriorInput';
-import { humanizePlaneAttachmentLabel } from '../app/humanizeEntityIds';
+import { humanizeFaceName, humanizePlaneAttachmentLabel } from '../app/humanizeEntityIds';
 import { countersinkHistoryProblem } from '../app/countersinkHistoryInput';
 import { nodeFilletType } from '../app/filletFamily';
 import { FilletTypeFields } from './FilletTypeFields';
@@ -87,7 +87,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Button } from '@/components/ui/button';
 import { SliderWithReadout } from '@/components/ui/inspector';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { formatTreeFeatureLabel, translateFieldChoiceLabel, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateFieldChoiceLabel, translateHudStepText, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import {
   formatNodeEditorApplyDisabledReason,
   translateNodeEditorFieldLabel,
@@ -2581,6 +2581,56 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}
         </div>
       ); }) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? t('nodeEditor.editProfileWithSketch') : savedFeatureEdit ? t('nodeEditor.editSavedGroup', { label: savedFeatureEdit.label }) : t('nodeEditor.noEditableDimensions')}</div>}
+      {draft[index]?.kind === 'shell' && (() => {
+        const shellNode = draft[index];
+        const openFaces = shellNode.kind === 'shell' && Array.isArray(shellNode.open) ? shellNode.open : [];
+        return (
+          <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2" data-node-editor-shell-open-faces="true">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-foreground">{t('hud.shell.openFacesLabel')}</span>
+              <span className="font-mono text-[11px] text-muted-foreground" data-shell-open-faces-count={openFaces.length}>
+                {openFaces.length}
+              </span>
+            </div>
+            {openFaces.length > 0 ? (
+              <div className="flex flex-wrap gap-1">
+                {openFaces.map((faceName, faceIdx) => {
+                  const rawName = humanizeFaceName(faceName, doc ?? (effectiveDoc as StudioDoc));
+                  const displayName = translateHudStepText(locale, rawName);
+                  return (
+                    <span
+                      key={`${faceName}:${faceIdx}`}
+                      className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[11.5px] text-foreground"
+                      data-node-editor-shell-open-face={faceIdx}
+                    >
+                      <span className="max-w-[160px] truncate" title={displayName}>{displayName}</span>
+                      {!ordinaryLocked && (
+                        <button
+                          type="button"
+                          className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                          aria-label={t('hud.shell.removeOpenFace', { face: displayName })}
+                          onClick={() => {
+                            retireEvaluation();
+                            setDraft(prev => prev.map((n, k) => (
+                              k === index && n.kind === 'shell' && Array.isArray(n.open)
+                                ? { ...n, open: n.open.filter((_, idx) => idx !== faceIdx) }
+                                : n
+                            )));
+                          }}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="text-[11.5px] text-muted-foreground">{t('hud.shell.openFacesClosedHint')}</span>
+            )}
+          </div>
+        );
+      })()}
       {node?.kind === 'linear-span-pattern' && <LinearSpanSpacing span={node.span} count={node.count} />}
       {draft[index]?.kind === 'fill-feature-pattern' && <FillPatternHints />}
       {editorNotes.length > 0 && (

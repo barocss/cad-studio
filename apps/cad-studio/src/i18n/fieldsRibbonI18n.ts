@@ -376,6 +376,8 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Handedness: '감김 방향',
   'Edit Coil': '코일 편집',
   'Edit Torus': '토러스 편집',
+  'Edit Sphere': '구 편집',
+  'Edit Cone': '원뿔 편집',
   // Frames, Frame Members, End Cap, Gusset, Weld Bead (#1391)
   Skeleton: '골격',
   Section: '단면',
@@ -1113,6 +1115,9 @@ export function translateFieldChoiceLabel(locale: StudioLocale, fieldKey: string
 export function translateNodeChoiceLabel(locale: StudioLocale, label: string): string {
   // Never expose internal node IDs such as `(n2)` or `(n3)` in user-facing feature choice chips/selects (#1662).
   const cleaned = label.replace(/\s*\(n\d+\)\s*$/i, '').trim();
+  if (cleaned === 'Linear slots') return studioT(locale, 'hud.vent.pattern.linear');
+  if (cleaned === 'Honeycomb') return studioT(locale, 'hud.vent.pattern.honeycomb');
+  if (cleaned === 'Radial rings') return studioT(locale, 'hud.vent.pattern.radial');
   const direct = ISSUE719_BATCH3_TABLES.choice[locale][cleaned];
   if (direct) return direct;
   if (locale === 'ko') {
@@ -1231,10 +1236,13 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/\bOffset plane\b/gi, '오프셋 평면')
     .replace(/\bby sketch\b/gi, '(스케치 기준)')
     .replace(/\bby surface\b/gi, '(곡면 기준)')
-    .replace(/·\s*negative\b/gi, '· 음의 방향')
-    .replace(/·\s*positive\b/gi, '· 양의 방향')
-    .replace(/·\s*neg\b/gi, '· 음의 방향')
-    .replace(/·\s*pos\b/gi, '· 양의 방향')
+    .replace(/·\s*negative\b/gi, `· ${studioT(locale, 'hud.direction.negative')}`)
+    .replace(/·\s*positive\b/gi, `· ${studioT(locale, 'hud.direction.positive')}`)
+    .replace(/·\s*neg\b/gi, `· ${studioT(locale, 'hud.direction.negative')}`)
+    .replace(/·\s*pos\b/gi, `· ${studioT(locale, 'hud.direction.positive')}`)
+    .replace(/(통풍구|Vent)\s*\(\s*linear\s*\)/gi, (_m, p) => `${p} (${studioT(locale, 'hud.vent.pattern.linear')})`)
+    .replace(/(통풍구|Vent)\s*\(\s*honeycomb\s*\)/gi, (_m, p) => `${p} (${studioT(locale, 'hud.vent.pattern.honeycomb')})`)
+    .replace(/(통풍구|Vent)\s*\(\s*radial\s*\)/gi, (_m, p) => `${p} (${studioT(locale, 'hud.vent.pattern.radial')})`)
     .replace(/^SKETCH\b/, '스케치')
     .replace(/^LOFT\b/, '로프트')
     .replace(/\bRuled\b/g, '직선 보간')
@@ -1333,6 +1341,8 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   const translateSegment = (segment: string): string => {
     const trimmed = segment.trim();
     if (faceTable[trimmed]) return faceTable[trimmed];
+    if (/^(?:negative|neg)$/i.test(trimmed)) return studioT(locale, 'hud.direction.negative');
+    if (/^(?:positive|pos)$/i.test(trimmed)) return studioT(locale, 'hud.direction.positive');
     const worldAxisCustom = /^World\s+([XYZ])\s+—\s+or click any straight edge \/ cylinder to pick a custom axis$/i.exec(trimmed);
     if (worldAxisCustom) return studioT(locale, 'hud.stepText.worldAxisCustom', { axis: worldAxisCustom[1].toUpperCase() });
     const allRegionsMatch = /^all\s+(\d+)\s+regions$/i.exec(trimmed);
@@ -1417,6 +1427,9 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   const table = NOTICE_TABLES[locale];
   if (!text) return text;
   const trimmed = text.trim();
+  if (/^Select one planar face to cut the vent grill into\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.vent.pickFace');
+  }
   if (/^Pick the two members of a frame the gusset joins\.?$/i.test(trimmed)) {
     return studioT(locale, 'frame.notice.pickTwoMembersForGusset');
   }
