@@ -15,7 +15,7 @@ import { modelAnnotations, type ModelAnnotations } from '@barocss/cad-model/draw
 import { bomPanelData } from '@barocss/cad-model/app';
 import type { Bom } from '@barocss/cad-model/bom/core';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { buildSheet, sectionExtents, sheetSections } from '@barocss/cad-model/drawing';
+import { buildSheet, resolveFlatPatternForDoc, sectionExtents, sheetSections, type SheetFlatPatternInput } from '@barocss/cad-model/drawing';
 import { qualifiedCenterOfMassSources } from '@barocss/cad-model/drawing/centerOfMass';
 import { bodyFacesOf } from '@barocss/cad-model/drawing/balloons';
 import { drawingHoleCallouts } from '@barocss/cad-model/drawing/callout';
@@ -227,14 +227,25 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
   }, [sourced, doc, bom, sourceDoc, projectionCurrent, locale]);
   const { hasSheet, hasFrame, kinds, hasBought } = useMemo(() => {
     const list = bodies ?? [];
+    const hasSheetBody = list.some(b => Boolean(b.flat || b.sheet));
+    const hasSheetNode = doc.nodes.some(
+      n => !n.suppressed && (n.kind === 'sheet-base' || n.kind === 'sheet-contour' || n.kind === 'sheet-convert'),
+    );
     return {
-      hasSheet: list.some(b => b.flat && b.flat.bends.length),
+      hasSheet: hasSheetBody || hasSheetNode,
       hasFrame: list.some(b => b.cutPiece),
       // (O144: machine elements' tables, offered when the part has such an element.)
       kinds: new Set(list.flatMap(b => b.element ? [b.element.kind] : [])),
       hasBought: list.some(b => b.ref && doc.nodes[b.ref.node]?.bought === true),
     };
   }, [bodies, doc.nodes]);
+  const flatPatterns = useMemo<readonly SheetFlatPatternInput[] | undefined>(() => {
+    if (!settings.flatPatterns?.length || !bodies) return undefined;
+    return settings.flatPatterns.map(spec => ({
+      spec,
+      resolved: resolveFlatPatternForDoc(doc, spec, bodies),
+    }));
+  }, [settings.flatPatterns, doc, bodies]);
   // (FRd2, O119: the frame's weld joints for the symbols, when they are shown.)
   const weldJoints = useMemo(() => settings.weldSymbols && bodies ? weldList(doc, bodies).joints : undefined, [settings.weldSymbols, doc, bodies]);
   // (O177: the base part's bodies' face names, for the balloons of its own BOM lines — members, made bodies.)
@@ -245,7 +256,7 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       && sectionTextClearanceScope(sourceDoc, doc, settings, bodies),
     [active, sourceCurrent, projectionCurrent, scoped.error, sourceDoc, doc, settings, bodies],
   );
-  const sheet = useMemo(() => views && layout && buildSheet(views, layout, settings, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), [views, layout, settings, title, cuts, callout, threads, tableContentOf, weldJoints, bodyFaces, bodyMassSources, doc, bom, svgSectionTextClearance]);
+  const sheet = useMemo(() => views && layout && buildSheet(views, layout, settings, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}), ...(flatPatterns?.length ? { flatPatterns } : {}) }, cuts), [views, layout, settings, title, cuts, callout, threads, tableContentOf, weldJoints, bodyFaces, bodyMassSources, doc, bom, flatPatterns, svgSectionTextClearance]);
   const annotations = useMemo<ModelAnnotations | null>(() => active && wantAnnotations && sheet && layout && views ? modelAnnotations({ views, layout, settings, sheet, ...(weldJoints ? { welds: weldJoints } : {}) }) : null,
     [active, wantAnnotations, sheet, layout, views, settings, weldJoints]);
   return { source, bodyScope, scopeRead, scope, scopeKey, scoped, doc, model, currentModel, bodies, projected, projectionCurrent, views, cutsMade, sectionList, sectionKey, error, empty, busy, title, cuts, sectionA, cutA, layout, elements, callout, locationOwner, calloutsFor, fitMissOf, followedChanged, threads, wantsBom, bom, bomError, sourced, tableContentOf, hasSheet, hasFrame, kinds, hasBought, weldJoints, bodyFaces, bodyMassSources, svgSectionTextClearance, sheet, annotations };

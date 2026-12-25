@@ -1377,8 +1377,80 @@ export function withSheetBeadEditHandles(
 }
 
 /**
+ * Attaches a 3D thickness drag handle to a `sheet-base` history edit command so
+ * timeline/inspector re-edit mounts the same in-canvas thickness gizmo as creation (#1651).
+ */
+export function withSheetBaseEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-base') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: 'cad-sheet-plate',
+    fields: (c, v) => {
+      const base = baseEdit.fields?.(c, v) ?? [];
+      return base.map(field => {
+        if (field.key === 't') return { ...field, min: 0.1, step: 0.5 };
+        if (field.key === 'r') return { ...field, min: 0.1, step: 0.5 };
+        if (field.key === 'k') return { ...field, kind: 'ratio' as const, min: 0, max: 1, step: 0.01 };
+        return field;
+      });
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const t = Number(v.t ?? dimNumber(targetNode.thickness, c.doc.parameters));
+      if (!Number.isFinite(t) || t <= 0) return [];
+      const sign = targetNode.reverse ? -1 : 1;
+      const sk = nodes[targetNode.sketch];
+      if (sk && sk.kind === 'sketch') {
+        const plane = resolveSketchNodePlane(c.doc, targetNode.sketch);
+        const mid2d = sketchCenter2D(sk, c.doc.parameters);
+        if (plane && mid2d) {
+          const origin = toWorld(plane, mid2d);
+          const dir: Vec3 = [plane.normal[0] * sign, plane.normal[1] * sign, plane.normal[2] * sign];
+          return [{
+            key: 't',
+            at: [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t],
+            dir,
+            min: 0.1,
+            step: 0.5,
+          }];
+        }
+      }
+      const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const cx = (min[0] + max[0]) / 2;
+      const cy = (min[1] + max[1]) / 2;
+      const dir: Vec3 = [0, 0, sign];
+      const baseZ = sign > 0 ? min[2] : max[2];
+      return [{
+        key: 't',
+        at: [cx, cy, baseZ + dir[2] * t],
+        dir,
+        min: 0.1,
+        step: 0.5,
+      }];
+    },
+  };
+}
+
+const SHEET_FLANGE_CORNER_OVERLAP_OPTIONS = [
+  { value: 'none', label: 'None' },
+  { value: 'butt', label: 'Butt' },
+  { value: 'partial', label: 'Partial overlap' },
+  { value: 'full', label: 'Full overlap' },
+] as const;
+
+/**
  * Attaches 3D length (and angle) drag handles to a `sheet-flange` history edit command so
- * timeline/inspector re-edit mounts the same in-canvas gizmos as creation (#1405).
+ * timeline/inspector re-edit mounts the same in-canvas gizmos as creation (#1405, #1651).
+ * Preserves the full creation schema (angle 1~179°, cornerOverlap, cornerGap, overlapRatio)
+ * so dragging a gizmo never pollutes the HUD into a generic fallback schema.
  */
 export function withSheetFlangeEditHandles(
   baseEdit: Command,
@@ -1389,6 +1461,45 @@ export function withSheetFlangeEditHandles(
   if (!targetNode || targetNode.kind !== 'sheet-flange') return baseEdit;
   return {
     ...baseEdit,
+    icon: 'cad-sheet-flange',
+    defaults: (c) => {
+      const base = baseEdit.defaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const node = cur?.kind === 'sheet-flange' ? cur : targetNode;
+      return {
+        ...base,
+        cornerOverlap: node.cornerOverlap ?? 'none',
+        cornerGap: Number(node.cornerGap ?? node.gap ?? 0.2),
+        overlapRatio: Number(node.overlapRatio ?? 0.5),
+      };
+    },
+    fields: (c, v) => {
+      const raw = baseEdit.fields?.(c, v) ?? [];
+      const normalized = raw.map(field => {
+        if (field.key === 'length') return { ...field, min: 0.1 };
+        if (field.key === 'angle') return { ...field, kind: 'deg' as const, min: 1, max: 179, step: 5 };
+        if (field.key === 'cornerGap') return { ...field, min: 0.01, step: 0.05 };
+        if (field.key === 'overlapRatio') return { ...field, kind: 'ratio' as const, min: 0.05, max: 0.95, step: 0.05 };
+        return field;
+      });
+      const out = normalized.filter(f => f.key !== 'cornerGap' && f.key !== 'overlapRatio');
+      if (!out.some(f => f.key === 'cornerOverlap')) {
+        out.push({
+          key: 'cornerOverlap',
+          label: 'Corner overlap',
+          kind: 'choice' as const,
+          options: [...SHEET_FLANGE_CORNER_OVERLAP_OPTIONS],
+        });
+      }
+      const overlap = String(v?.cornerOverlap ?? targetNode.cornerOverlap ?? 'none');
+      if (overlap !== 'none') {
+        out.push({ key: 'cornerGap', label: 'Corner gap', kind: 'mm' as const, min: 0.01, step: 0.05 });
+        if (overlap === 'partial') {
+          out.push({ key: 'overlapRatio', label: 'Overlap ratio', kind: 'ratio' as const, min: 0.05, max: 0.95, step: 0.05 });
+        }
+      }
+      return out;
+    },
     handles: (c, v) => {
       const existing = baseEdit.handles?.(c, v) ?? [];
       if (existing.length > 0) return existing;
@@ -1435,12 +1546,41 @@ export function withSheetFlangeEditHandles(
         },
       ];
     },
+    build: (c, v) => {
+      const clampedAngle = Number.isFinite(Number(v.angle)) ? Math.max(1, Math.min(179, Number(v.angle))) : v.angle;
+      const built = baseEdit.build!(c, { ...v, angle: clampedAngle });
+      const updated = built.nodes[index];
+      if (!updated || updated.kind !== 'sheet-flange') return built;
+      const nextNode = { ...updated };
+      const rawOverlap = String(v.cornerOverlap ?? updated.cornerOverlap ?? 'none');
+      if (rawOverlap === 'butt' || rawOverlap === 'partial' || rawOverlap === 'full') {
+        nextNode.cornerOverlap = rawOverlap;
+        const cg = Number(v.cornerGap);
+        nextNode.cornerGap = Number.isFinite(cg) && cg > 0 ? cg : (updated.cornerGap ?? updated.gap ?? 0.2);
+        delete nextNode.gap;
+        if (rawOverlap === 'partial') {
+          const or = Number(v.overlapRatio);
+          nextNode.overlapRatio = Number.isFinite(or) && or > 0 && or < 1 ? or : (updated.overlapRatio ?? 0.5);
+        } else {
+          delete nextNode.overlapRatio;
+        }
+      } else {
+        delete nextNode.cornerOverlap;
+        delete nextNode.cornerGap;
+        delete nextNode.gap;
+        delete nextNode.overlapRatio;
+      }
+      const nextNodes = built.nodes.slice();
+      nextNodes[index] = nextNode;
+      return { ...built, nodes: nextNodes };
+    },
   };
 }
 
 /**
  * Attaches a 3D length/radius drag handle to a `sheet-hem` history edit command so
- * timeline re-edit displays the viewport gizmo (#1397).
+ * timeline re-edit displays the viewport gizmo and preserves full creation schema
+ * (start/end offsets, roll radius 0.5~13 mm, roll angle 185~270°/250°) (#1397, #1651).
  */
 export function withSheetHemEditHandles(
   baseEdit: Command,
@@ -1451,6 +1591,53 @@ export function withSheetHemEditHandles(
   if (!targetNode || targetNode.kind !== 'sheet-hem') return baseEdit;
   return {
     ...baseEdit,
+    icon: 'cad-sheet-hem',
+    defaults: (c) => {
+      const base = baseEdit.defaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const node = cur?.kind === 'sheet-hem' ? cur : targetNode;
+      const hemType = node.hemType ?? 'open';
+      return {
+        ...base,
+        hemType,
+        length: Number(base.length ?? (node.length !== undefined ? dimNumber(node.length, c.doc.parameters) : 8)),
+        gap: Number(base.gap ?? (node.gap !== undefined ? dimNumber(node.gap, c.doc.parameters) : 2)),
+        radius: Number(base.radius ?? (node.radius !== undefined ? dimNumber(node.radius, c.doc.parameters) : (hemType === 'rolled' ? 2.5 : 2))),
+        angle: Number(base.angle ?? node.angle ?? (hemType === 'rolled' ? 250 : 220)),
+        o0: Number(node.offsets?.[0] !== undefined ? dimNumber(node.offsets[0], c.doc.parameters) : 0),
+        o1: Number(node.offsets?.[1] !== undefined ? dimNumber(node.offsets[1], c.doc.parameters) : 0),
+        direction: node.flip ? 'down' : 'up',
+      };
+    },
+    fields: (c, v) => {
+      const hemType = String(v?.hemType ?? targetNode.hemType ?? 'open');
+      const base = baseEdit.fields?.(c, v) ?? [];
+      const hemTypeField = base.find(f => f.key === 'hemType');
+      const directionField = base.find(f => f.key === 'direction');
+      const out: Array<ReturnType<NonNullable<Command['fields']>>[number]> = [];
+      if (hemTypeField) out.push(hemTypeField);
+      if (hemType !== 'rolled') {
+        out.push({ key: 'length', label: 'Length', kind: 'mm' as const, min: 0.5, step: 0.5 });
+      }
+      if (hemType === 'open') {
+        out.push({ key: 'gap', label: 'Gap', kind: 'mm' as const, min: 0.1, step: 0.25 });
+      }
+      if (hemType === 'teardrop' || hemType === 'rolled') {
+        out.push({ key: 'radius', label: 'Roll radius', kind: 'mm' as const, min: 0.5, step: 0.5 });
+        out.push({
+          key: 'angle',
+          label: 'Roll angle',
+          kind: 'deg' as const,
+          min: 185,
+          max: hemType === 'rolled' ? 270 : 250,
+          step: 5,
+        });
+      }
+      out.push({ key: 'o0', label: 'Offset at start', kind: 'mm' as const, min: 0, step: 0.5 });
+      out.push({ key: 'o1', label: 'Offset at end', kind: 'mm' as const, min: 0, step: 0.5 });
+      if (directionField) out.push(directionField);
+      return out;
+    },
     handles: (c, v) => {
       const existing = baseEdit.handles?.(c, v) ?? [];
       if (existing.length > 0) return existing;
@@ -1493,12 +1680,31 @@ export function withSheetHemEditHandles(
         step: 0.5,
       }];
     },
+    build: (c, v) => {
+      const hemType = (v.hemType === 'closed' || v.hemType === 'teardrop' || v.hemType === 'rolled' ? v.hemType : 'open') as 'open' | 'closed' | 'teardrop' | 'rolled';
+      const maxAng = hemType === 'rolled' ? 270 : 250;
+      const clampedAngle = Number.isFinite(Number(v.angle)) ? Math.max(185, Math.min(maxAng, Number(v.angle))) : v.angle;
+      const built = baseEdit.build!(c, { ...v, hemType, angle: clampedAngle });
+      const updated = built.nodes[index];
+      if (!updated || updated.kind !== 'sheet-hem') return built;
+      const nextNode = { ...updated, hemType };
+      const o0 = Number(v.o0 ?? 0);
+      const o1 = Number(v.o1 ?? 0);
+      if (Number.isFinite(o0) && Number.isFinite(o1) && (o0 > 0 || o1 > 0)) {
+        nextNode.offsets = [Math.max(0, o0), Math.max(0, o1)];
+      } else {
+        delete nextNode.offsets;
+      }
+      const nextNodes = built.nodes.slice();
+      nextNodes[index] = nextNode;
+      return { ...built, nodes: nextNodes };
+    },
   };
 }
 
 /**
  * Augments `sheet-corner-relief` history edit with the `shape` (Square/Round) selector
- * and 3D `size` drag handle so re-edit preserves full creation parity (#1397).
+ * and 3D `size` drag handle anchored at the actual cut corner relief center (#1397, #1651).
  */
 export function withSheetCornerReliefEditCommand(
   baseEdit: Command,
@@ -1509,6 +1715,7 @@ export function withSheetCornerReliefEditCommand(
   if (!targetNode || targetNode.kind !== 'sheet-corner-relief') return baseEdit;
   return {
     ...baseEdit,
+    icon: 'cad-sheet-corner',
     defaults: (c) => {
       const base = baseEdit.defaults?.(c) ?? {};
       return { shape: targetNode.shape === 'round' ? 'round' : 'square', ...base };
@@ -1539,18 +1746,51 @@ export function withSheetCornerReliefEditCommand(
       const size = Number(v.size ?? targetNode.size ?? 3);
       if (!Number.isFinite(size) || size <= 0) return [];
       const { min, max } = ownerBody.mesh.bounds;
-      const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const sheetT = ownerBody.sheet?.thickness ?? 2;
+      const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2] + sheetT * 0.5];
       const edgeName = targetNode.edges?.[0];
       const matchedEdge = edgeName
         ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
         : undefined;
-      const mid: Vec3 = matchedEdge
-        ? [
-            (matchedEdge.a[0] + matchedEdge.b[0]) / 2,
-            (matchedEdge.a[1] + matchedEdge.b[1]) / 2,
-            (matchedEdge.a[2] + matchedEdge.b[2]) / 2,
-          ]
-        : [min[0], min[1], center[2]];
+      // After cutting the corner relief, the original sharp corner edge is replaced by relief
+      // faces/edges carrying this node's ID prefix (e.g. `n2.`). Compute their local centroid
+      // so the gizmo stays anchored at the cut corner instead of floating in mid-air (#1651).
+      const nodeIdPrefix = targetNode.id ? `${targetNode.id}.` : `n${index}.`;
+      let reliefAnchor: Vec3 | null = null;
+      if (matchedEdge) {
+        reliefAnchor = [
+          (matchedEdge.a[0] + matchedEdge.b[0]) / 2,
+          (matchedEdge.a[1] + matchedEdge.b[1]) / 2,
+          (matchedEdge.a[2] + matchedEdge.b[2]) / 2,
+        ];
+      } else {
+        const reliefEdges = ownerBody.mesh.edges.filter(e =>
+          e.names.some(name => name.startsWith(nodeIdPrefix) || name.includes(`|${nodeIdPrefix}`)),
+        );
+        if (reliefEdges.length > 0) {
+          let sx = 0, sy = 0, sz = 0;
+          for (const e of reliefEdges) {
+            sx += (e.a[0] + e.b[0]) * 0.5;
+            sy += (e.a[1] + e.b[1]) * 0.5;
+            sz += (e.a[2] + e.b[2]) * 0.5;
+          }
+          reliefAnchor = [sx / reliefEdges.length, sy / reliefEdges.length, sz / reliefEdges.length];
+        } else {
+          const reliefFaces = ownerBody.mesh.faces.filter(f => f.name.startsWith(nodeIdPrefix));
+          if (reliefFaces.length > 0 && ownerBody.mesh.positions.length >= 3) {
+            const faceIndices = new Set(reliefFaces.map(f => ownerBody.mesh.faces.indexOf(f)));
+            const P = ownerBody.mesh.positions;
+            const fov = ownerBody.mesh.faceOfVertex;
+            let sx = 0, sy = 0, sz = 0, cnt = 0;
+            for (let vi = 0; vi < fov.length; vi++) {
+              if (!faceIndices.has(Math.round(fov[vi]))) continue;
+              sx += P[vi * 3]; sy += P[vi * 3 + 1]; sz += P[vi * 3 + 2]; cnt++;
+            }
+            if (cnt > 0) reliefAnchor = [sx / cnt, sy / cnt, sz / cnt];
+          }
+        }
+      }
+      const mid: Vec3 = reliefAnchor ?? [min[0], min[1], min[2] + sheetT * 0.5];
       const toC: Vec3 = [center[0] - mid[0], center[1] - mid[1], 0];
       const len = Math.hypot(toC[0], toC[1]);
       const dir: Vec3 = len > 1e-6 ? [toC[0] / len, toC[1] / len, 0] : [1, 0, 0];
@@ -2134,6 +2374,9 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'surface-emboss') {
     return isEditingThisNode ? withSurfaceEmbossEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-base') {
+    return isEditingThisNode ? withSheetBaseEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'sheet-flange') {
     return withSheetFlangeEditHandles(baseEdit, index, nodesForEdit);

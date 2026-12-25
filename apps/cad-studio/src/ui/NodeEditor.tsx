@@ -121,7 +121,7 @@ function invalidInteger(value: number, range: { min: number; max: number }): boo
 }
 
 const NODE_EDITOR_SLIDER_KEYS = new Set([
-  'r', 'r1', 'd', 'd2', 't', 'wallThickness', 'angle', 'angle2', 'deg', 'deg2', 'draft',
+  'r', 'r1', 'radius', 'd', 'd2', 't', 'wallThickness', 'angle', 'angle2', 'deg', 'deg2', 'draft',
   'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
   'length', 'width', 'height', 'twistAngle', 'endScale', 'lipHeight', 'lipThickness',
 ]);
@@ -1112,7 +1112,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const rawEditable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
   const deduplicatedEditable = filterCellGridDuplicateEditFields(draft[index], rawEditable);
   const augmentedEditable = augmentCamEditFields(draft, index, augmentRailRevolveEditFields(draft, index, deduplicatedEditable));
-  // Ensure `sheet-corner-relief` re-edit always exposes the Shape (Square/Round) selector (#1397).
+  // Ensure `sheet-corner-relief` re-edit always exposes Shape (Square/Round) (#1397),
+  // and `sheet-hem` re-edit always exposes Start/End offsets (`o0`/`o1`) (#1651).
   const editable: typeof rawEditable =
     draft[index]?.kind === 'sheet-corner-relief' && !augmentedEditable.some(f => f.key === 'shape')
       ? [
@@ -1137,7 +1138,53 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           },
           ...augmentedEditable,
         ]
-      : augmentedEditable;
+      : draft[index]?.kind === 'sheet-hem' && (!augmentedEditable.some(f => f.key === 'o0') || !augmentedEditable.some(f => f.key === 'o1'))
+        ? [
+            ...augmentedEditable,
+            ...(augmentedEditable.some(f => f.key === 'o0') ? [] : [{
+              kind: 'number' as const,
+              key: 'o0',
+              label: 'Offset at start',
+              unit: 'mm' as const,
+              get: (ns: ModelNode[]) => {
+                const cur = ns[index];
+                if (cur?.kind !== 'sheet-hem' || !cur.offsets) return 0;
+                return dimNumber(cur.offsets[0], effectiveParameters);
+              },
+              set: (ns: ModelNode[], v: number) =>
+                ns.map((n, k) => {
+                  if (k !== index || n.kind !== 'sheet-hem') return n;
+                  const o0 = Math.max(0, v);
+                  const o1 = n.offsets ? dimNumber(n.offsets[1], effectiveParameters) : 0;
+                  if (o0 > 0 || o1 > 0) return { ...n, offsets: [o0, o1] as [number, number] };
+                  const next = { ...n };
+                  delete next.offsets;
+                  return next;
+                }),
+            }]),
+            ...(augmentedEditable.some(f => f.key === 'o1') ? [] : [{
+              kind: 'number' as const,
+              key: 'o1',
+              label: 'Offset at end',
+              unit: 'mm' as const,
+              get: (ns: ModelNode[]) => {
+                const cur = ns[index];
+                if (cur?.kind !== 'sheet-hem' || !cur.offsets) return 0;
+                return dimNumber(cur.offsets[1], effectiveParameters);
+              },
+              set: (ns: ModelNode[], v: number) =>
+                ns.map((n, k) => {
+                  if (k !== index || n.kind !== 'sheet-hem') return n;
+                  const o0 = n.offsets ? dimNumber(n.offsets[0], effectiveParameters) : 0;
+                  const o1 = Math.max(0, v);
+                  if (o0 > 0 || o1 > 0) return { ...n, offsets: [o0, o1] as [number, number] };
+                  const next = { ...n };
+                  delete next.offsets;
+                  return next;
+                }),
+            }]),
+          ]
+        : augmentedEditable;
   const cavityDimension = rectangularSweepCavityWidthField(nodes, index) ?? pairedRacetrackCavityDepthField(nodes, index);
   const formatCleanNum = (v: number): number => {
     if (!Number.isFinite(v)) return v;
@@ -2083,44 +2130,60 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 || node?.kind === 'circular-feature-pattern'
                 || f.key === 'span'
               );
+            const isSheetFlangeAngle = node?.kind === 'sheet-flange' && f.key === 'angle';
+            const isSheetHemAngle = node?.kind === 'sheet-hem' && f.key === 'angle';
+            const isSheetHemRadius = node?.kind === 'sheet-hem' && f.key === 'radius';
+            const sheetHemAngleMax = node?.kind === 'sheet-hem' && node.hemType === 'teardrop' ? 250 : 270;
             const sliderMin = specBounds?.min !== undefined && displayUnit === '°'
               ? specBounds.min
-              : isDraftAngleField
-                ? -44
-                : isPositiveFullAngleDeg
-                  ? (numberBounds.min ?? 1)
-                  : displayUnit === '°'
-                    ? (numberBounds.min ?? -360)
-                    : f.key === 'endScale'
-                      ? (numberBounds.min ?? 0.05)
-                      : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
-                        ? 0.1
-                        : isKnurlDepth
-                          ? 0.15
-                          : isSheetBeadDepth
-                            ? 0.2
-                            : isZeroAllowedMm
-                              ? 0
-                              : (isSignedSurfaceOffset || rule === 'nonzero')
-                                ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
-                                : (specBounds?.min ?? numberBounds.min ?? 0.1);
+              : isSheetFlangeAngle
+                ? 1
+                : isSheetHemAngle
+                  ? 185
+                  : isSheetHemRadius
+                    ? 0.5
+                    : isDraftAngleField
+                      ? -44
+                      : isPositiveFullAngleDeg
+                        ? (numberBounds.min ?? 1)
+                        : displayUnit === '°'
+                          ? (numberBounds.min ?? -360)
+                          : f.key === 'endScale'
+                            ? (numberBounds.min ?? 0.05)
+                            : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                              ? 0.1
+                              : isKnurlDepth
+                                ? 0.15
+                                : isSheetBeadDepth
+                                  ? 0.2
+                                  : isZeroAllowedMm
+                                    ? 0
+                                    : (isSignedSurfaceOffset || rule === 'nonzero')
+                                      ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
+                                      : (specBounds?.min ?? numberBounds.min ?? 0.1);
             const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
               ? specBounds.max
-              : isDraftAngleField
-                ? 44
-                : isPositiveFullAngleDeg
-                  ? (numberBounds.max ?? 360)
-                  : displayUnit === '°'
-                    ? (numberBounds.max ?? 360)
-                    : f.key === 'endScale'
-                      ? Math.min(numberBounds.max ?? 20, Math.max(5, Math.ceil(currentNumeric * 2)))
-                      : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
-                        ? Math.max(5, Math.ceil(currentNumeric * 2))
-                        : isKnurlDepth
-                          ? 3
-                          : thickenSafeMax !== null
-                            ? thickenSafeMax
-                            : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+              : isSheetFlangeAngle
+                ? 179
+                : isSheetHemAngle
+                  ? sheetHemAngleMax
+                  : isSheetHemRadius
+                    ? Math.max(13, Math.ceil(currentNumeric * 1.5))
+                    : isDraftAngleField
+                      ? 44
+                      : isPositiveFullAngleDeg
+                        ? (numberBounds.max ?? 360)
+                        : displayUnit === '°'
+                          ? (numberBounds.max ?? 360)
+                          : f.key === 'endScale'
+                            ? Math.min(numberBounds.max ?? 20, Math.max(5, Math.ceil(currentNumeric * 2)))
+                            : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                              ? Math.max(5, Math.ceil(currentNumeric * 2))
+                              : isKnurlDepth
+                                ? 3
+                                : thickenSafeMax !== null
+                                  ? thickenSafeMax
+                                  : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;

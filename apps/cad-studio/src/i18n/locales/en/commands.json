@@ -533,7 +533,7 @@
   "cmd.sheetProfile": "Profile",
   "cmd.sheetConvert": "Convert",
   "cmd.sheetFlange": "Flange",
-  "cmd.sheetPathFlange": "Path Flange",
+  "cmd.sheetPathFlange": "Path / Miter Flange",
   "cmd.sheetLoftedFlange": "Lofted Flange",
   "cmd.sheetBend": "Bend",
   "cmd.sheetHem": "Hem",
