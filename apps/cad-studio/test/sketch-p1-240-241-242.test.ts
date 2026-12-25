@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 /**
  * Regression & performance tests for Desktop P1 fixes #240, #241, and #242:
  * - #240: Monotonic sequence gate on `previewTransientDoc` & `clearPreviewBodies` prevents
@@ -86,7 +87,7 @@ test('#240 Monotonic transient preview gate rejects stale out-of-order replies a
 
 test('#240 App.tsx and useStudioSessionController.ts wire clearPreviewBodies and previewGateRef without ghost races', () => {
   const appSrc = readFileSync(resolve('src/App.tsx'), 'utf8');
-  const controllerSrc = readFileSync(resolve('src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const controllerSrc = readSessionControllerSource();
 
   assert.match(controllerSrc, /createTransientPreviewGate/);
   assert.match(controllerSrc, /const clearPreviewBodies = useCallback/);

@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -301,10 +302,7 @@ test('#344: Edge Pipe/Sweep errors, toast keys & SelectionInspector edge buttons
   });
 
   // Verify useStudioSessionController createSweepFromSelectedEdges wires i18n keys
-  const controllerSrc = readFileSync(
-    resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'),
-    'utf8',
-  );
+  const controllerSrc = readSessionControllerSource();
   assert.ok(controllerSrc.includes("studioT(locale, 'edgeAction.pipeFailedTitle')"));
   assert.ok(controllerSrc.includes("studioT(locale, 'edgeAction.pipeCreatedTitle')"));
   assert.ok(controllerSrc.includes("studioT(locale, 'edgeAction.pipeCreatedHint')"));

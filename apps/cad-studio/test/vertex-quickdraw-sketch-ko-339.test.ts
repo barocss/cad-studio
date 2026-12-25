@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -107,10 +108,7 @@ test('#339 [2]: modelessQuickDraw & useStudioSessionController localize Quick Dr
     }
   });
 
-  const controllerSrc = readFileSync(
-    resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'),
-    'utf8',
-  );
+  const controllerSrc = readSessionControllerSource();
   assert.ok(controllerSrc.includes("studioT(loadStudioLocale(), 'quickDraw.unavailableTitle')"));
   assert.ok(controllerSrc.includes("studioT(loadStudioLocale(), 'quickDraw.solidFailedTitle')"));
   assert.equal(studioT('ko', 'quickDraw.unavailableTitle'), '빠른 드로잉 사용 불가');

@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 /**
  * Regression tests for Desktop Studio UX Batch (#275, #276, #278, #279):
  * - #275: Modeless Quick Draw clears ghost 3D preview when closed profile disappears/fails,
@@ -30,7 +31,7 @@ import {
 const STUDIO_SRC = path.resolve(import.meta.dirname, '../src');
 
 test('#275: Modeless Quick Draw clears ghost 3D preview & localizes Inspector tooltips and Quick Draw error toasts', () => {
-  const controllerSrc = readFileSync(path.join(STUDIO_SRC, 'app/controllers/useStudioSessionController.ts'), 'utf8');
+  const controllerSrc = readSessionControllerSource();
   const topbarSrc = readFileSync(path.join(STUDIO_SRC, 'ui/StudioTopBar.tsx'), 'utf8');
 
   assert.match(controllerSrc, /quickDrawPreviewActiveRef\s*=\s*useRef\(false\)/);

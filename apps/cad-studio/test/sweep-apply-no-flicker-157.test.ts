@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
@@ -73,10 +74,7 @@ test('#157: StudioInspectorColumn uses stable OpenPathSweepCard key (no unmount/
     'Live OpenPathSweepCard must NOT embed volatile property values in React key',
   );
 
-  const controllerSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/app/controllers/useStudioSessionController.ts'),
-    'utf8',
-  );
+  const controllerSrc = readSessionControllerSource();
   const editFnStart = controllerSrc.indexOf('const editOpenPathSweepSection = useCallback(');
   const detachFnStart = controllerSrc.indexOf('const detachOpenPathSweep = useCallback(');
   const afterDetach = controllerSrc.indexOf('useEffect(() => {', detachFnStart);

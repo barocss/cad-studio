@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -53,7 +54,7 @@ test('#438 & #443: SketchPlanePickerOverlay renders synchronously (no lazy gap),
   );
   const overlaysSrc = readFileSync(resolve(STUDIO_ROOT, 'src/app/controllers/stageOverlays/StageDocksAndNoticesOverlays.tsx'), 'utf8');
   assert.match(overlaysSrc, /import\s+\{\s*SketchPlanePickerOverlay\s*\}\s+from\s+'(?:\.\.\/)+ui\/SketchPlanePickerOverlay'/);
-  const sessionSrc = readFileSync(resolve(STUDIO_ROOT, 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(sessionSrc, /onStartSketch:\s*\(\)\s*=>\s*\{[\s\S]*?setEditNode\(null\);[\s\S]*?setWorkspace\('Design'\);[\s\S]*?startRef\.current\(sketchCmd\);/);
   const doc = emptyDoc();
   const launch = prepareSketchLaunch({

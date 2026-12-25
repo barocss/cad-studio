@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -89,7 +90,7 @@ test('ASM-03: Assemble ribbon 1st-class CTAs, single Ghost control, mutual exclu
   assert.match(appSrc, /prevDedicatedSurfaceRef/, 'App must restore Inspect tab when a dedicated surface closes');
   assert.match(appSrc, /workspace === 'Assemble' && previewMode === 'clearance'/, 'Clearance in Assemble must remain on Inspect tab');
 
-  const ctrlSrc = readSrc('src/app/controllers/useStudioSessionController.ts');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /inPlacePrevWorkspaceRef\.current = workspace;[\s\S]{0,300}if \(workspace !== 'Design'\) setWorkspace\('Design'\)/, 'In-place edit must remember prior workspace and auto-switch to Design');
   assert.match(ctrlSrc, /const prevWs = inPlacePrevWorkspaceRef\.current;[\s\S]{0,160}if \(prevWs && prevWs !== 'Design'\) setWorkspace\(prevWs\)/, 'In-place return must restore prior workspace');
   assert.match(

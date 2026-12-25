@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
@@ -179,10 +180,7 @@ test('2D Sketch Offset & Mirror mouse-flow (#419): 2-click canvas pick -> offset
 });
 
 test('Prerequisite inputPick popover auto-clears on start/cancel/apply (#427)', () => {
-  const controllerSrc = readFileSync(
-    resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'),
-    'utf8',
-  );
+  const controllerSrc = readSessionControllerSource();
   const applySrc = readFileSync(
     resolve(import.meta.dirname, '../src/state/useStudioCommandApply.ts'),
     'utf8',
@@ -253,7 +251,7 @@ test('P2 Batch 1 (#451, #452, #431): stage-bounded plane picker, 1024px topbar m
   assert.match(css, /@media \(max-width: 1024px\)[\s\S]*?\.topbar \.ai-nav-btn \[data-slot='shortcut-keys'\]/);
   const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/useStageDocumentTabs.ts'), 'utf8');
   assert.match(overlaysSrc, /Keep bottom DocumentTabStrip active tab synchronized/);
-  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(sessionSrc, /sketch\.sweepBridge\.liftedTitle/);
 });
 
@@ -932,7 +930,7 @@ test('P0/P1/P2 (#474, #472, #473): resilient inspector lazy boundaries, preview-
   );
 
   // #472 / #516: editOpenPathSweepSection uses dedicated engine.part('read') lane + fresh commitRef.current (never dropped by latestEval, immediate mass/volume)
-  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /editOpenPathSweepSection[\s\S]*?engine\.part\(res\.nextDoc, evalRev, 'read'\)/, '#472/#516: Sweep Apply must pre-validate via dedicated part:read lane');
   assert.match(ctrlSrc, /editOpenPathSweepSection[\s\S]*?commitRef\.current\(res\.nextDoc, true, false, true\)/, '#472: Sweep Apply must commit via fresh commitRef.current');
 
@@ -1294,7 +1292,7 @@ test('Solo Wave 9 (#504, #505, #506, #507, #508, #509): SubD cage point cleanup,
   // #504 [P1]: Viewport clears overlayPoints for all CAGE_LINE_KEYS & clearAcceptedDrafts cancels cageEd
   const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
   assert.match(vpSrc, /if \(!points\.some\(p => p\[0\] === k\)\) r\.setOverlayPoints\?\.\(k, null\);/, '#504: Viewport must clear overlayPoints on cage exit');
-  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /clearAcceptedDrafts:\s*\(\)\s*=>\s*\{\s*cageEdRef\.current\?\.cancel\(\);/, '#504: clearAcceptedDrafts must cancel active SubD cage editor');
 
   // #505 [P1] & #508 [P2]: Palette preload + visible Suspense fallback & OS-aware ShortcutKeys (zero tofu ⌥V / ⇧⌘K)
@@ -1445,7 +1443,7 @@ test('Wave 10 + v0.5.29: To SubD watertight (#4185), Combine disjoint union/inte
   // #510 & #516 & #522 & #511 source contracts
   const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/useStageDocumentTabs.ts'), 'utf8');
   assert.match(overlaysSrc, /workspace === 'Design' \|\| workspace === 'Render' \|\| workspace === 'Manufacture' \|\| workspace === 'Simulate'/, '#510: Render/Manufacture/Simulate must sync bottom tab to Part Studio');
-  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /void engine\.part\(res\.nextDoc, evalRev, 'read'\)/, '#516: editOpenPathSweepSection must use engine.part(read) so mass/volume are computed immediately');
   assert.match(ctrlSrc, /handleWorkspaceChanged[\s\S]{0,120}setToast\(null\)/, '#522: switching workspaces/document tabs must clear stale prerequisite toast');
   assert.match(ctrlSrc, /(?:openFeatureEditor = useCallback\(\(index: number\) =>|openEditor: index =>) \{[\s\S]{0,1100}setEditNode\(index\)/, '#511: clicking child feature in Left Tree must prepare workspace/panels before opening editor');
@@ -1848,7 +1846,7 @@ test('Solo Wave 16 (#549, #550, #551, #552): Knurl palette & Undo unblocking, Ho
 
 test('Wave 17 regressions (#553 Quickstart yields to selection & chip stacking, #554 Bracket-01 XY footprint fallback + KO error, #555 Fillet ref/deps + KO error)', () => {
   // #553 [P1]: Selecting a face/body/edge hides QuickstartOverlay so it never intercepts ContextualActionChips (`이 면에 스케치 S`), and chips stop pointerDown + stack at z-index >= 13
-  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.ok(
     sessionSrc.includes('const hasViewportSelection =') && sessionSrc.includes('&& !hasViewportSelection'),
     '#553: showQuickstart must yield whenever a face/edge/body/vertex/sketch is selected in the viewport',
@@ -1971,7 +1969,7 @@ test('Wave 18 regressions (#557 Surface Patch delete preserves parent Bracket-01
 
 test('Wave 19 regressions (#576/#581 convertSolidToMesh crash, #560 template .bcad save CONTAINER_DAMAGED, #563 edge pick filter, #564 STL modal clip, #561 explode sync, #579 assembly mate DOF, inline-hover contextual icon bar)', async () => {
   // #576 / #581 [P0]: convertSolidToMesh must not select out-of-bounds bodies[bodies.length] before async re-evaluation
-  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.ok(
     !sessionSrc.includes('bodies: [bodies.length]'),
     '#576/#581: convertSolidToMesh must not select out-of-bounds bodies[bodies.length]',

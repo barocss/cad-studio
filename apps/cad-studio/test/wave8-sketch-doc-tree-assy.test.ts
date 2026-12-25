@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -214,7 +215,7 @@ test('#620 & #562 Assembly Insert Part opens Library drawer with file-insert CTA
 
 test('#621 Drawing Undo -> Manufacture transition preloads ManufactureWorkspacePanel, flushes sync drawing recovery, and preserves workspace across seamless reload handoff', () => {
   const inspColSrc = readFileSync(resolve(SRC_ROOT, 'app/controllers/StudioInspectorColumn.tsx'), 'utf8');
-  const sessionSrc = readFileSync(resolve(SRC_ROOT, 'app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   const stageSrc = readFileSync(resolve(SRC_ROOT, 'app/controllers/stageOverlays/useStageDocumentTabs.ts'), 'utf8');
 
   assert.match(inspColSrc, /void loadManufactureWorkspacePanel\(\)\.catch/, '#621: ManufactureWorkspacePanel preloads on idle');

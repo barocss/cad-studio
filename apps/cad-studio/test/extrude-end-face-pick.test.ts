@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceExtrudeEndFace, shownExtrudeEndFace } from '../src/app/extrudeEndFace';
@@ -82,7 +83,7 @@ test('#1478: Replace face accepts tilted planar face on another solid and enforc
   assert.equal(result.ok, true, 'replace-face with tilted face on Box 2 must evaluate cleanly');
 
   // Verify session controller forces facePick during reference plane edits so edges/vertices cannot hijack clicks.
-  const sessionSrc = readFileSync(resolve(process.cwd(), 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(sessionSrc, /facePick:[\s\S]*isReferencePlaneEdit\(/);
 
   // Verify Reference plane label & guidance are localized in KO.

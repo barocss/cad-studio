@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -57,7 +58,7 @@ test('#1073: TopBar tool grouping, labeled More rail, Variants visibility, and Q
   const appSrc = readFileSync(resolve(studioRoot, 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /showLauncher=\{[^}]*doc\.nodes\.length > 0\}/);
 
-  const sessionSrc = readFileSync(resolve(studioRoot, 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(sessionSrc, /cardId === 'blank-sketch'[\s\S]*?setToast\(null\)[\s\S]*?requestAnimationFrame/);
 
   const css = readFileSync(resolve(studioRoot, 'src/styles.css'), 'utf8');

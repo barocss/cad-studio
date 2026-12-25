@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -127,7 +128,7 @@ test('#1213 Auto-finish sketch on tool launch: Palette, ModelTools sketch rail, 
   }));
   assert.match(toastHtml, />Edit Sketch</);
 
-  const sessionSrc = readFileSync(resolve(studioRoot, 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(sessionSrc, /autoFinishSketchForLaunchRef/);
   assert.match(sessionSrc, /label:\s*'Edit Sketch'/);
 });

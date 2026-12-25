@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -43,7 +44,7 @@ test('#1434 rollback keepLater defaults ON, stays interactive during busy comman
   const { commitStudioModel } = await import('../src/state/studioModelCommit');
   const { rectanglePart } = await import('@barocss/cad-model/doc');
 
-  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(sessionSrc, /useState\(true\)/, 'keepLaterOnRollback must default to true');
 
   const barSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureHistoryBar.tsx'), 'utf8');
@@ -246,7 +247,7 @@ test('#1488 Tab & Slot timeline chip dispatches re-edit, exposes context menu, a
   // 5. App.tsx & useStudioSessionController.ts switch back to Inspect and expand dock on editNode !== null.
   const appSrc = readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
   assert.match(appSrc, /if \(editNode === null\) return;[\s\S]*setDesignPluginTab\(null\);[\s\S]*setDockTab\('inspect'\);[\s\S]*layout\.setDockCollapsed\(false\);/);
-  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /createHistoryFeatureNavigation\(\{[\s\S]*if \(layout\.dockCollapsed\) layout\.setDockCollapsed\(false\);/);
 });
 
@@ -335,7 +336,7 @@ test('#1521 Rib timeline chip exposes right-click context menu & Mirror timeline
   assert.equal(Object.keys(combinedAgain.outputs).length, 1, 'Result=combined must collapse back to single merged output');
 
   // Verify openFeatureEditor routes mirror nodes to createMirrorHistoryEditCommand.
-  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /isMirrorHistoryNode\(docNow\.current, index\)/);
   assert.match(ctrlSrc, /createMirrorHistoryEditCommand\(docNow\.current, index\)/);
 });
