@@ -979,6 +979,17 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               cur: Number.isFinite(Number(value)) ? Number(value) : 1,
               numberRule,
             });
+      const frameWallExceedsSection = (active.cmd.id === 'frame' || active.cmd.id === 'frame-member') && field.key === 't' && (() => {
+        const curWall = Number(value);
+        if (!Number.isFinite(curWall)) return false;
+        if (active.values.section === 'round-tube') {
+          const d = Number(active.values.d) || 40;
+          return curWall >= d / 2;
+        }
+        const w = Number(active.values.w) || 40;
+        const h = Number(active.values.h) || 40;
+        return curWall >= Math.min(w, h) / 2;
+      })();
       control = <span className="num"><span className="num-box">{editingExpr
         ? <HudExprInput
             inputRef={ref}
@@ -992,7 +1003,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="text" inputMode="decimal" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
+        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="text" inputMode="decimal" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || frameWallExceedsSection || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -1219,11 +1230,23 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   ? diagSafeMax
                   : resolvedUnit === 'deg'
                     ? (isDraftAngleHudField ? 44 : 360)
-                    : active.cmd.id === 'frame'
-                      ? Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))
-                      : preview === 'error'
-                        ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
-                        : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+                    : (active.cmd.id === 'frame' || active.cmd.id === 'frame-member') && field.key === 't'
+                      ? (() => {
+                          if (active.values.section === 'round-tube') {
+                            const d = Number(active.values.d) || 40;
+                            return Math.max(0.5, Math.floor((d / 2 - 0.5) * 10) / 10);
+                          }
+                          const w = Number(active.values.w) || 40;
+                          const h = Number(active.values.h) || 40;
+                          return Math.max(0.5, Math.floor((Math.min(w, h) / 2 - 0.5) * 10) / 10);
+                        })()
+                      : active.cmd.id === 'end-cap' && field.key === 't'
+                        ? 50
+                        : active.cmd.id === 'frame'
+                          ? Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))
+                          : preview === 'error'
+                            ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
+                            : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
           const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
             : specBounds?.min !== undefined && resolvedUnit === 'deg'

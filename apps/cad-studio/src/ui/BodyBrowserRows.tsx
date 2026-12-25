@@ -26,7 +26,7 @@ export interface BodyBrowserRowsProps {
   model: { doc: StudioDoc; evaluated: StudioDoc; namesDoc: StudioDoc; bodies: BodyResult[]; fresh: boolean; busy: boolean };
   selection: Selection;
   registerBodyRow?(key: string, row: HTMLButtonElement | null): void | (() => void);
-  rows: { expanded: string[]; setExpanded: Dispatch<SetStateAction<string[]>>; renaming: string | null; setRenaming: Dispatch<SetStateAction<string | null>>; editNode: number | null; setRowHover: Dispatch<SetStateAction<number | null>>; highlightedNodes?: readonly number[] };
+  rows: { expanded: string[]; setExpanded: Dispatch<SetStateAction<string[]>>; renaming: string | null; setRenaming: Dispatch<SetStateAction<string | null>>; editNode: number | null; setRowHover: Dispatch<SetStateAction<number | null>>; highlightedNodes?: readonly number[]; multiPickActive?: boolean };
   changes: { commit(next: StudioDoc): boolean; commitVisibility(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setDirectSel: Dispatch<SetStateAction<string[]>>; setInstanceSel: Dispatch<SetStateAction<string[]>>;
     clearEditNode?(): void;
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>): void;
@@ -147,7 +147,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const locale = useStudioLocale();
   const t = useStudioT();
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
-  const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes } = rows;
+  const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes, multiPickActive } = rows;
   const expanded = useOptionalSelectionSelector(s => s.expanded, expandedProp);
   const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, clearEditNode, editFeature, openBodyMenu, openStepMenu, toggleSuppress, deleteBody, rememberFocus, editRepair } = changes;
   const meshBadges = (bodyIndex: number, body: BodyResult, steps: readonly number[]) => {
@@ -218,7 +218,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         selectedBodies(selection),
         i,
         bodies.length,
-        { shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey },
+        { shiftKey: e.shiftKey, metaKey: e.metaKey || Boolean(multiPickActive), ctrlKey: e.ctrlKey },
         anchorIndexRef.current,
       );
       if (!e.shiftKey) anchorIndexRef.current = i;

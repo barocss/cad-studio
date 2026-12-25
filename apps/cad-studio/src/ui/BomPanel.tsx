@@ -11,7 +11,8 @@ import { bomPanelData, purchaseCsv, type BomPanelData } from '@barocss/cad-model
 import { resolveBomSpecFallback } from '../catalog/enclosureHardwareCatalog';
 import { partCutList } from '@barocss/cad-model/app/cutList';
 import { setBought } from '@barocss/cad-model/bom/bom';
-import { cutText } from './CutListDialog';
+import type { CutEnd } from '@barocss/cad-frames';
+import { cutText, formatCutListSectionLabel } from './CutListDialog';
 import { downloadBytes } from './files';
 import { BomBriefNotes } from './BomBriefNotes';
 import { stripGhostReferencesFromDoc } from '../assembly/ghostReferenceWorkflow';
@@ -261,9 +262,55 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
   const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   const frameCutList = useMemo(() => {
-    if (!bodies?.length || !bodies.some(b => Boolean(b.cutPiece))) return null;
-    const list = partCutList(doc, bodies, material ?? 'Aluminium 6061');
-    return list && list.rows.length > 0 ? list : null;
+    if (bodies?.length && bodies.some(b => Boolean(b.cutPiece))) {
+      const list = partCutList(doc, bodies, material ?? 'Aluminium 6061');
+      if (list && list.rows.length > 0) return list;
+    }
+    // Also synthesize grouped frame cut-list rows from placed assembly instances containing frames (#1684).
+    const instRows: { item: number; section: string; longPoint: number; ends: [CutEnd, CutEnd]; quantity: number }[] = [];
+    const grouped = new Map<string, { section: string; longPoint: number; ends: [CutEnd, CutEnd]; quantity: number }>();
+    for (const inst of doc.instances ?? []) {
+      const params = inst.doc.parameters ?? {};
+      for (const n of inst.doc.nodes ?? []) {
+        if (n.suppressed) continue;
+        if (n.kind === 'frame' && Array.isArray(n.points) && Array.isArray(n.segments)) {
+          const sec = n.section.kind === 'rect-tube'
+            ? `rect-tube ${n.section.width} × ${n.section.height} × ${n.section.wall}`
+            : n.section.kind === 'round-tube'
+              ? `round-tube Ø${n.section.diameter} × ${n.section.wall}`
+              : n.section.kind === 'i-beam'
+                ? `i-beam ${n.section.height} × ${n.section.width}`
+                : n.section.kind;
+          const jointKind = n.corners?.default === 'mitre' ? 'mitre' : n.corners?.default === 'butt' ? 'butt' : 'square';
+          const mitreDeg = jointKind === 'mitre' ? 45 : null;
+          for (const seg of n.segments) {
+            const [i0, i1] = Array.isArray(seg) ? seg : [seg.from, seg.to];
+            const p0 = n.points[i0];
+            const p1 = n.points[i1];
+            if (!p0 || !p1) continue;
+            const num = (v: unknown) => (typeof v === 'number' ? v : (v && typeof v === 'object' && 'param' in v ? Number(params[(v as { param: string }).param]) : Number(v)));
+            const len = Math.hypot(num(p1[0]) - num(p0[0]), num(p1[1]) - num(p0[1]), num(p1[2]) - num(p0[2]));
+            if (!Number.isFinite(len) || len <= 0) continue;
+            const rounded = Math.round(len * 10) / 10;
+            const key = `${sec}|${rounded}|${jointKind}`;
+            const cur = grouped.get(key);
+            if (cur) cur.quantity += 1;
+            else grouped.set(key, {
+              section: sec,
+              longPoint: rounded,
+              ends: [
+                { end: 'start', point: i0, kind: jointKind, mitre: mitreDeg, bevel: null },
+                { end: 'end', point: i1, kind: jointKind, mitre: mitreDeg, bevel: null },
+              ],
+              quantity: 1,
+            });
+          }
+        }
+      }
+    }
+    let idx = 1;
+    for (const g of grouped.values()) instRows.push({ item: idx++, ...g });
+    return instRows.length > 0 ? { rows: instRows } : null;
   }, [doc, bodies, material]);
   return <aside className="card props bom-panel min-w-0 max-w-full overflow-x-hidden" aria-label="BOM panel" data-bom-solved-status={solvedAssemblyState?.status} data-bom-solved-dof={solvedAssemblyState?.dof}>
     <div className="card-title">{t('bom.title')} <ToolIconButton size="tiny" aria-label={t('bom.close')} onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
@@ -298,7 +345,9 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
             material,
             locale,
           );
-          const lineMass = typeof l.mass === 'number' && Number.isFinite(l.mass) ? fmt(l.mass) : '—';
+          const rawLineMass = typeof l.mass === 'number' && Number.isFinite(l.mass) ? fmt(l.mass) : '—';
+          // Accessory plates (gusset, end-cap) already have their mass included in their parent part row (#1684).
+          const lineMass = l.plate && rawLineMass !== '—' ? `(${rawLineMass})` : rawLineMass;
           const baseResolved = resolveBomDisplayItemName(l, {
             doc,
             viewParts: data.view.parts,
@@ -367,9 +416,9 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
             <TableBody>
               {frameCutList.rows.map(row => (
                 <TableRow key={row.item} data-bom-cut-list-row={row.item}>
-                  <TableCell title={row.section}>{row.section}</TableCell>
+                  <TableCell title={formatCutListSectionLabel(row.section, locale)}>{formatCutListSectionLabel(row.section, locale)}</TableCell>
                   <TableCell className="mono">{Math.round(row.longPoint * 10) / 10} mm</TableCell>
-                  <TableCell className="small">{`${cutText(row.ends[0])} / ${cutText(row.ends[1])}`}</TableCell>
+                  <TableCell className="small">{`${cutText(row.ends[0], locale)} / ${cutText(row.ends[1], locale)}`}</TableCell>
                   <TableCell className="mono">{row.quantity}</TableCell>
                 </TableRow>
               ))}

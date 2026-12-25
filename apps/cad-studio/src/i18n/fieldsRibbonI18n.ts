@@ -1032,6 +1032,17 @@ export const ISSUE719_BATCH3_TABLES = Object.freeze({
 export function translateNodeFieldLabel(locale: StudioLocale, label: string): string {
   const direct = ISSUE719_BATCH3_TABLES.field[locale][label];
   if (direct) return direct;
+  if (locale === 'ko') {
+    const frameFieldKo: Readonly<Record<string, string>> = {
+      'Leg along first member': '첫 번째 부재 다리 길이',
+      'Leg along second member': '두 번째 부재 다리 길이',
+      'Corner clip': '모서리 잘라내기',
+      'Plane offset': '평면 오프셋',
+      'Member end': '부재 끝단',
+      'Fit': '맞춤',
+    };
+    if (frameFieldKo[label]) return frameFieldKo[label];
+  }
   if (HUD_FACE_TABLES[locale]) {
     const cornerAtMatch = /^Corner at point (\d+)$/.exec(label);
     if (cornerAtMatch) return `점 ${cornerAtMatch[1]} 코너 접합`;
@@ -1102,6 +1113,15 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/^Frame\s+(.+?)\s*·\s*slope\s+([\d.+-]+)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · 기울기 $2 · $3개 부재')
+    .replace(/^Frame\s+(.+?)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · $2개 부재')
+    .replace(/^Frame\s+/i, '프레임 ')
+    .replace(/^End cap in member\s+(\d+)(?:'s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n, end, th) => `엔드 캡 (부재 ${n} ${end.toLowerCase() === 'start' ? '시작' : '끝'}, 두께 ${th} mm)`)
+    .replace(/^(?:Gusset|거셋)\s+(.+?)\s+at point\s+(\d+)\s+of\s+(n\d+)\b/i, '거셋 $1 (지점 $2 · $3)')
+    .replace(/^Weld bead\s+([\d.]+)\s+on gusset\s+(n\d+)\b/i, '용접 비드 $1 mm (거셋 $2)')
+    .replace(/^Weld bead\s+([\d.]+)\s+on\s+(.+)$/i, '용접 비드 $1 mm ($2)')
+    .replace(/\b(\d+)\s+members?\b/gi, '$1개 부재')
+    .replace(/·\s*slope\s+([\d.+-]+)/gi, '· 기울기 $1')
     .replace(/^Panel cutout\s*\(([^)]+)\)/i, (_m, style) => {
       const s = String(style).trim();
       const sKo = /^double-d$/i.test(s) ? '더블-D' : /^d-flat$/i.test(s) ? 'D-플랫' : /^keyed$/i.test(s) ? '키홈' : /^round$/i.test(s) ? '원형' : s;
@@ -1346,6 +1366,21 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   const table = NOTICE_TABLES[locale];
   if (!text) return text;
   const trimmed = text.trim();
+  if (/^Pick the two members of a frame the gusset joins\.?$/i.test(trimmed)) {
+    return studioT(locale, 'frame.notice.pickTwoMembersForGusset');
+  }
+  if (/^The gusset does not fit that corner\b/i.test(trimmed)) {
+    return studioT(locale, 'mesh.error.gussetFit');
+  }
+  if (/^The end cap does not fit that end\b/i.test(trimmed)) {
+    return studioT(locale, 'frame.notice.endCapDoesNotFit');
+  }
+  if (/^Butt joint would leave a gap\b/i.test(trimmed)) {
+    return studioT(locale, 'frame.notice.buttJointGap');
+  }
+  if (/the mass is each line's whole/i.test(trimmed)) {
+    return studioT(locale, 'frame.notice.bomMassEachLineWhole');
+  }
   if (/^Thread nominal diameter does not fit this face\.?$/i.test(trimmed)) {
     return studioT(locale, 'thread.error.nominalDiameterTitle');
   }

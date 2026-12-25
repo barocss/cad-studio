@@ -10,6 +10,7 @@ import type { DxfUnits, DxfVersion } from '@barocss/cad';
 import type { AssemblyBomMode } from '@barocss/cad/assembly';
 import type { DrawingSettings, DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
 import { bodyMaterialOf, lookOf } from '@barocss/cad-model/app';
+import { partCutList } from '@barocss/cad-model/app/cutList';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { effectiveBodyDensity, readCustomBodyDensity } from '../massSummary';
 import { translateNodeChoiceLabel } from '../../i18n/fieldsRibbonI18n';
@@ -421,6 +422,11 @@ export function buildProjectionDetails(
   ];
 }
 
+function truncateBomDescription(raw: string, maxLen = 34): string {
+  const s = raw.trim();
+  return s.length <= maxLen ? s : `${s.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 /** Builds ISO/ANSI Parts List (`DrawingBomRow[]`) & automatic circular `DrawingBalloon[]` callouts (`#30863` per-parent mode supported). */
 export function buildProjectionBomAndBalloons(
   views: DrawingViews,
@@ -432,13 +438,41 @@ export function buildProjectionBomAndBalloons(
   if (!bomConfig?.enabled) return { bom: [], balloons: [] };
 
   let bom: readonly DrawingBomRow[] = [];
-  if (doc) {
+  const hasFrameMembers = Boolean(bodies?.some(b => Boolean(b.cutPiece)));
+  if (doc && hasFrameMembers && bodies && bomConfig.mode === 'flat') {
+    const cutList = partCutList(doc, bodies as BodyResult[], doc.drawing?.titleBlock?.material?.trim() || 'Aluminium 6061');
+    if (cutList && cutList.rows.length > 0) {
+      bom = cutList.rows.map((r, idx) => {
+        const endA = r.ends[0].mitre !== null ? `${Math.round(r.ends[0].mitre)}°` : '0°';
+        const endB = r.ends[1].mitre !== null ? `${Math.round(r.ends[1].mitre)}°` : '0°';
+        const lenMm = Math.round(r.longPoint * 10) / 10;
+        const desc = truncateBomDescription(`${r.section} L=${lenMm} (${endA}/${endB})`, 34);
+        return {
+          item: String(idx + 1),
+          itemNumber: String(idx + 1),
+          partNumber: `FRM-${String(idx + 1).padStart(2, '0')}`,
+          description: desc,
+          name: desc,
+          material: r.material ?? cutList.material,
+          quantity: r.quantity,
+          perParentQuantity: r.quantity,
+          massGrams: Math.round(r.mass * 10) / 10,
+        };
+      });
+    }
+  }
+  if (bom.length === 0 && doc) {
     const evalAsm = evaluateStudioSdkAssemblyFast(doc, bodies ?? [], {
       assemblyName: fallbackTitle,
       bomMode: bomConfig.mode,
     });
     if (evalAsm && evalAsm.bom.rows.length > 0) {
-      bom = drawingBomRowsFromAssemblyReport(evalAsm.bom);
+      // Truncate overly long descriptions so DESCRIPTION never overlaps MATERIAL in SVG BOM tables (#1684).
+      bom = drawingBomRowsFromAssemblyReport(evalAsm.bom).map(row => ({
+        ...row,
+        description: truncateBomDescription(row.description ?? row.name ?? ''),
+        name: truncateBomDescription(row.name ?? row.description ?? ''),
+      }));
     }
   }
   if (bom.length === 0) {

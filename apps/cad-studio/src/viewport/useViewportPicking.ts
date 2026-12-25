@@ -22,6 +22,7 @@ import {
   toggleProfileRegionSelection,
   toggleShellOpenFaceSelection,
 } from '../app/commandFirstProfile';
+import { isFrameMemberBody } from '../app/frameStudioCommands';
 import { emptySel } from '../app/studioConstants';
 import type { createValueStore } from '../state/valueStore';
 import { planeFromFace, type Section } from './sectionView';
@@ -409,7 +410,9 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       });
       setSelection(emptySel); setDirectSel([]); return;
     }
-    const effectiveAdditive = additive || Boolean(pendingInputPickMultiRef?.current || isMultiTargetPickCommand(pendingInputPickIdRef?.current));
+    const pendingPickCmdId = pendingInputPickIdRef?.current;
+    const isFrameMemberMultiPick = pendingPickCmdId === 'gusset' || pendingPickCmdId === 'frame-miter';
+    const effectiveAdditive = additive || Boolean(pendingInputPickMultiRef?.current || isMultiTargetPickCommand(pendingPickCmdId));
     if (!effectiveAdditive) { setDirectSel([]); setInstanceSel([]); }
     if (measure) {
       if (!hit.face && !hit.edge && !hit.vertex) return;
@@ -418,6 +421,20 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       const target = captureMeasureTarget(p, doc, source[p.body], measureNativeReady.current);
       if (!target) return;
       addMeasurement(target, source);
+      return;
+    }
+    // For multi-member structural frame tools (Gusset, Corner Trim / Miter), filter picks strictly to
+    // frame member bodies (excluding end caps / gussets / weld beads) and accumulate cleanly on plain click (#1683).
+    if (isFrameMemberMultiPick && (hit.face || hit.edge)) {
+      const clickedBodyIdx = hit.face?.body ?? hit.edge!.body;
+      if (!isFrameMemberBody(doc, scene.bodies[clickedBodyIdx])) return;
+      setSelection(prev => {
+        const list = selectedBodies(prev).filter(bi => isFrameMemberBody(doc, scene.bodies[bi]));
+        const nextBodies = list.includes(clickedBodyIdx)
+          ? list.filter(x => x !== clickedBodyIdx)
+          : [...list, clickedBodyIdx];
+        return { faces: [], edges: [], bodies: nextBodies };
+      });
       return;
     }
     // A corner: picked on its own (Shift or armed multi-target pick adds/toggles another, #1169).
@@ -467,12 +484,16 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     onPickBody(body) {
       if (meshCirclePick?.current?.({})) return;
       if (modelUnavailable || scene.active || scene.section) return;
+      const pendingPickCmdId = pendingInputPickIdRef?.current;
+      const isFrameMemberMultiPick = pendingPickCmdId === 'gusset' || pendingPickCmdId === 'frame-miter';
+      if (isFrameMemberMultiPick && !isFrameMemberBody(doc, scene.bodies[body])) return;
       setDirectSel([]);
       setInstanceSel([]);
-      const multiBodyPick = Boolean(pendingInputPickMultiRef?.current || isMultiTargetPickCommand(pendingInputPickIdRef?.current));
+      const multiBodyPick = Boolean(pendingInputPickMultiRef?.current || isMultiTargetPickCommand(pendingPickCmdId));
       setSelection(prev => {
         if (!multiBodyPick) return { faces: [], edges: [], bodies: [body] };
-        const list = selectedBodies(prev);
+        const base = selectedBodies(prev);
+        const list = isFrameMemberMultiPick ? base.filter(bi => isFrameMemberBody(doc, scene.bodies[bi])) : base;
         return { faces: [], edges: [], bodies: list.includes(body) ? list.filter(x => x !== body) : [...list, body] };
       });
     },
@@ -530,9 +551,14 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
         return [...new Set([...baseDirect, ...pickedDirect])];
       });
       setSelection(prev => {
+        const pendingPickCmdId = pendingInputPickIdRef?.current;
+        const isFrameMemberMultiPick = pendingPickCmdId === 'gusset' || pendingPickCmdId === 'frame-miter';
+        const filteredPicked = isFrameMemberMultiPick
+          ? picked.filter(bi => isFrameMemberBody(doc, scene.bodies[bi]))
+          : picked;
         const baseBodies = additive ? selectedBodies(prev) : [];
         const baseSketches = additive ? (prev.sketches ?? []) : [];
-        const nextBodies = [...new Set([...baseBodies, ...picked])];
+        const nextBodies = [...new Set([...baseBodies, ...filteredPicked])];
         const nextSketches = [...new Set([...baseSketches, ...pickedSketches])];
         return {
           faces: [],

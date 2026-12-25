@@ -353,3 +353,128 @@ test('#1569 Frame Labs: 3D skeleton pre-selection binds sketch path + roll 3D gi
   ], undefined, 'ko');
   assert.ok(polyHits.some(r => r.c.id === 'sketch3d'), 'searching 폴리라인 must match sketch3d');
 });
+
+test('#1683 & #1684 Structural Frames: miter undo isolation, member pick filter, create/re-edit 3D gizmos, cut-list plates & KO i18n', async () => {
+  const {
+    FRAME_MITER_COMMAND,
+    isFrameMemberBody,
+    wrapFrameCommand,
+    wrapFrameMemberCommand,
+  } = await import('../src/app/frameStudioCommands');
+  const { preferredPickFilterForPrereq } = await import('../src/app/studioCommandLaunch');
+  const { classifyCommandPrereq } = await import('../src/app/commandPrereq');
+  const { resolveIdleEditCommand } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { collectCutListAccessoryPlates, cutText, formatCutListSectionLabel } = await import('../src/ui/CutListDialog');
+  const { formatTreeFeatureLabel, translateNodeFieldLabel, translateNoticeText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { withStudioCommands } = await import('../src/app/directFaceRevolve');
+  const { paletteList } = await import('../src/ui/paletteList');
+
+  // 1. Independent multi-segment `frame-member` starts untrimmed ('none') so `frame-miter` produces a distinct Undo snapshot
+  const lSketchDoc = withNode(emptyDoc(), {
+    kind: 'sketch',
+    plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+    profile: 'polygon',
+    closed: false,
+    points: [[0, 0], [500, 0], [500, 500]],
+  } as never);
+  const baseMember = commands.find(c => c.id === 'frame-member')!;
+  const wrappedMember = wrapFrameMemberCommand(baseMember);
+  const memberCtx = { doc: lSketchDoc, bodies: [], selection: { faces: [], edges: [], bodies: [], sketches: [0] } } as never;
+  const memberDefaults = wrappedMember.defaults!(memberCtx);
+  const memberHandles = wrappedMember.handles!(memberCtx, memberDefaults);
+  assert.ok(memberHandles.some(h => h.key === 'roll' && h.arc), 'frame-member on sketch path must expose 3D roll arc gizmo');
+  const memberDoc = wrappedMember.build!(memberCtx, { ...memberDefaults, section: 'i-beam', h: 40, w: 40, tw: 5, tf: 8, r1: 0, toe: 0, slope: 0 });
+  const memberNode = memberDoc.nodes[1] as Extract<(typeof memberDoc.nodes)[number], { kind: 'frame' }>;
+  assert.equal(memberNode.kind, 'frame');
+  assert.equal(memberNode.corners?.default, 'none', 'independent multi-segment member must start untrimmed so Miter creates a distinct Undo step');
+
+  const memberBodies = bodiesOf(memberDoc);
+  const miterCtx = {
+    doc: memberDoc,
+    bodies: memberBodies,
+    selection: { faces: [], edges: [], bodies: [0, 1] },
+  } as never;
+  const miterDefaults = FRAME_MITER_COMMAND.defaults!(miterCtx);
+  assert.equal(miterDefaults.jointStyle, 'mitre');
+  const mitredDoc = FRAME_MITER_COMMAND.build!(miterCtx, { jointStyle: 'mitre', gap: 1 });
+  assert.notEqual(JSON.stringify(mitredDoc), JSON.stringify(memberDoc), 'applying Miter must mutate doc so Undo reverts only the trim');
+  assert.equal((mitredDoc.nodes[1] as typeof memberNode).corners?.default, 'mitre');
+  assert.equal((mitredDoc.nodes[1] as typeof memberNode).corners?.gap, 1);
+  const zeroGapDoc = FRAME_MITER_COMMAND.build!({ ...miterCtx, doc: mitredDoc } as never, { jointStyle: 'mitre', gap: 0 });
+  assert.equal((zeroGapDoc.nodes[1] as typeof memberNode).corners?.gap, undefined, 'setting gap=0 must clear existing weld gap');
+
+  // 2. Member picking filter excludes End Caps & Gussets and sets body pick filter
+  const rhsFrameDoc = withNode(emptyDoc(), {
+    kind: 'frame',
+    points: [[0, 0, 0], [400, 0, 0], [400, 300, 0]],
+    segments: [[0, 1], [1, 2]],
+    section: { kind: 'rect-tube', width: 40, height: 40, wall: 3, outerRadius: 0 },
+    corners: { default: 'mitre', multi: 'order', tee: 'butt' },
+  } as never);
+  const capDoc = withNode(rhsFrameDoc, { kind: 'end-cap', frame: 0, member: 0, end: 'start', fit: 'over', thickness: 4 } as never);
+  const gussetDoc = withNode(capDoc, { kind: 'gusset', frame: 0, point: 1, members: [0, 1], legs: [40, 40], thickness: 5, clip: 8, offset: 0 } as never);
+  const weldDoc = withNode(gussetDoc, { kind: 'weld-bead', frame: 0, on: { gusset: 2 }, leg: 3 } as never);
+  const fullBodies = bodiesOf(weldDoc);
+  const memberBody = fullBodies.find(b => b.ref?.node === 0);
+  const capBody = fullBodies.find(b => b.ref?.node === 1);
+  const gussetBody = fullBodies.find(b => b.ref?.node === 2);
+  assert.equal(isFrameMemberBody(weldDoc, memberBody), true);
+  assert.equal(isFrameMemberBody(weldDoc, capBody), false, 'end-cap must be excluded from multi-member gusset/miter picking');
+  assert.equal(isFrameMemberBody(weldDoc, gussetBody), false);
+  const gussetPrereq = classifyCommandPrereq('Pick the two members of a frame the gusset joins.', 'ko');
+  assert.equal(preferredPickFilterForPrereq(gussetPrereq, 'Pick the two members of a frame the gusset joins.'), 'body');
+
+  // 3. Create & Re-Edit 3D gizmos for frame, frame-member, end-cap, gusset, weld-bead
+  const baseFrame = commands.find(c => c.id === 'frame')!;
+  const wrappedFrame = wrapFrameCommand(baseFrame);
+  const defaultFrameHandles = wrappedFrame.handles!({ doc: emptyDoc(), bodies: [], selection: none } as never, wrappedFrame.defaults!({ doc: emptyDoc(), bodies: [], selection: none } as never));
+  assert.ok(defaultFrameHandles.some(h => h.key === 'roll' && h.arc), 'built-in frame must expose 3D roll arc gizmo');
+
+  for (const [nodeIdx, expectedKeys] of [
+    [0, ['roll']],
+    [1, ['thickness']],
+    [2, ['l1', 'l2']],
+    [3, ['leg']],
+  ] as const) {
+    const idleCmd = resolveIdleEditCommand({
+      active: false,
+      sketch: false,
+      rendering: false,
+      drawing: false,
+      measure: false,
+      assemblyDraft: false,
+      instanceCount: 0,
+      selection: none,
+      editNode: nodeIdx,
+      bodies: fullBodies,
+      evaluated: weldDoc,
+      doc: weldDoc,
+      marker: null,
+    });
+    assert.ok(idleCmd, `re-edit command must resolve for node ${nodeIdx}`);
+    const editCtx = { doc: weldDoc, bodies: fullBodies, selection: none } as never;
+    const handles = idleCmd!.handles?.(editCtx, idleCmd!.defaults?.(editCtx) ?? {}) ?? [];
+    for (const k of expectedKeys) {
+      assert.ok(handles.some(h => h.key === k), `re-edit node ${nodeIdx} must mount 3D handle '${k}'`);
+    }
+  }
+
+  // 4. Cut List accessory plates + Korean section/cut/tree/field/notice localization + '프로파일' search
+  const plates = collectCutListAccessoryPlates(weldDoc, fullBodies, 'Aluminium 6061');
+  assert.ok(plates.some(p => p.kind === 'end-cap' && p.quantity === 1), 'Cut List must collect end-cap accessory plate');
+  assert.ok(plates.some(p => p.kind === 'gusset' && p.quantity === 1), 'Cut List must collect gusset accessory plate');
+  assert.equal(formatCutListSectionLabel('rect-tube 40 × 40 × 3', 'ko'), '사각 강관 40 × 40 × 3');
+  assert.equal(cutText({ end: 'start', point: 0, kind: 'butt', mitre: 0, bevel: null, gap: 1 } as never, 'ko'), '맞댐 0° · 간격 1 mm');
+  assert.equal(formatTreeFeatureLabel('Frame RHS 40×40×3 · 4 members', 'ko'), '프레임 RHS 40×40×3 · 4개 부재');
+  assert.equal(formatTreeFeatureLabel("End cap in member 1's start, 4 thick", 'ko'), '엔드 캡 (부재 1 시작, 두께 4 mm)');
+  assert.equal(formatTreeFeatureLabel('Weld bead 3 on gusset n2', 'ko'), '용접 비드 3 mm (거셋 n2)');
+  assert.equal(translateNodeFieldLabel('ko', 'Leg along first member'), '첫 번째 부재 다리 길이');
+  assert.equal(translateNodeFieldLabel('ko', 'Plane offset'), '평면 오프셋');
+  assert.ok(translateNoticeText('ko', 'Pick the two members of a frame the gusset joins.').includes('프레임 부재 2개'));
+  assert.ok(translateNoticeText('ko', 'Butt joint would leave a gap — At Point 1').includes('맞댐 접합'));
+
+  const allStudioCmds = withStudioCommands(commands);
+  const profileHits = paletteList('프로파일', { doc: emptyDoc(), bodies: [], selection: none } as never, allStudioCmds, undefined, 'ko');
+  assert.ok(profileHits.some(r => r.c.id === 'frame'), 'searching 프로파일 must match frame');
+  assert.ok(profileHits.some(r => r.c.id === 'frame-member'), 'searching 프로파일 must match frame-member');
+});

@@ -329,10 +329,64 @@ function suppressStandalonePairAndAddFrame(
   return { doc: nextDoc, frameIndex: nextDoc.nodes.length - 1 };
 }
 
-/** Wraps SDK `frame` command to support Sketch path selection (`skeleton: 'sketch'`, #1438). */
+/**
+ * Returns true when `body` represents a structural frame member (from a `frame` or `frame-member` node),
+ * excluding accessory plates/beads (`end-cap`, `gusset`, `weld-bead`) so multi-member picking for
+ * Gusset / Corner Trim never grabs adjacent end caps (#1683).
+ */
+export function isFrameMemberBody(doc: StudioDoc, body: { readonly ref?: { readonly node: number }; readonly cutPiece?: unknown } | undefined): boolean {
+  if (!body) return false;
+  if (body.cutPiece) return true;
+  const refNode = body.ref ? doc.nodes[body.ref.node] : undefined;
+  return refNode?.kind === 'frame' || refNode?.kind === 'frame-member';
+}
+
+function buildSectionRollHandle(p0: Vec3, p1: Vec3, rollDeg = 0): {
+  key: 'roll';
+  at: Vec3;
+  dir: Vec3;
+  arc: { centre: Vec3; axis: Vec3; from: Vec3 };
+  min: number;
+  max: number;
+  step: number;
+  unit: '°';
+} | null {
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-6) return null;
+  const ux = dx / len, uy = dy / len, uz = dz / len;
+  const mid: Vec3 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
+  const refAxis: Vec3 = Math.abs(uz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const nx = uy * refAxis[2] - uz * refAxis[1];
+  const ny = uz * refAxis[0] - ux * refAxis[2];
+  const nz = ux * refAxis[1] - uy * refAxis[0];
+  const nLen = Math.hypot(nx, ny, nz);
+  const from: Vec3 = nLen > 1e-6 ? [nx / nLen, ny / nLen, nz / nLen] : [0, 0, 1];
+  const reach = Math.max(18, Math.min(45, len * 0.18));
+  const rad = (Number.isFinite(rollDeg) ? rollDeg : 0) * Math.PI / 180;
+  // Rodrigues rotation of `from` around unit axis `u` by `rad`.
+  const bx = uy * from[2] - uz * from[1];
+  const by = uz * from[0] - ux * from[2];
+  const bz = ux * from[1] - uy * from[0];
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const dir: Vec3 = [from[0] * c + bx * s, from[1] * c + by * s, from[2] * c + bz * s];
+  return {
+    key: 'roll',
+    at: [mid[0] + dir[0] * reach, mid[1] + dir[1] * reach, mid[2] + dir[2] * reach],
+    dir,
+    arc: { centre: mid, axis: [ux, uy, uz], from },
+    min: -180,
+    max: 180,
+    step: 15,
+    unit: '°',
+  };
+}
+
+/** Wraps SDK `frame` command to support Sketch path selection (`skeleton: 'sketch'`, #1438) and 3D roll gizmo (#1684). */
 export function wrapFrameCommand(base: Command): Command {
   return {
     ...base,
+    keywords: `${base.keywords ?? ''} profile section tube beam structural 프로파일 단면 강관 형강 구조 프레임`.trim(),
     defaults(ctx: Ctx) {
       const baseDefaults = base.defaults?.(ctx) ?? {};
       const choices = listSketchPathChoices(ctx.doc);
@@ -377,6 +431,7 @@ export function wrapFrameCommand(base: Command): Command {
       return out;
     },
     handles(ctx: Ctx, values: Values) {
+      const rollDeg = Number(values.roll) || 0;
       if (values.skeleton === 'sketch') {
         const idx = Number(values.sketchRef);
         const sk = Number.isInteger(idx) ? extractSketchPathSkeleton(ctx.doc, idx) : null;
@@ -385,28 +440,17 @@ export function wrapFrameCommand(base: Command): Command {
         const p0 = sk.points[i0];
         const p1 = sk.points[i1];
         if (!p0 || !p1) return [];
-        const mid: Vec3 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
-        const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
-        const len = Math.hypot(dx, dy, dz);
-        if (len < 1e-6) return [];
-        const ux = dx / len, uy = dy / len, uz = dz / len;
-        const refAxis: Vec3 = Math.abs(uz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-        const nx = uy * refAxis[2] - uz * refAxis[1];
-        const ny = uz * refAxis[0] - ux * refAxis[2];
-        const nz = ux * refAxis[1] - uy * refAxis[0];
-        const nLen = Math.hypot(nx, ny, nz);
-        const dir: Vec3 = nLen > 1e-6 ? [nx / nLen, ny / nLen, nz / nLen] : [0, 0, 1];
-        const reach = Math.max(15, Math.min(40, len * 0.2));
-        return [{
-          key: 'roll',
-          at: [mid[0] + dir[0] * reach, mid[1] + dir[1] * reach, mid[2] + dir[2] * reach],
-          dir,
-          min: -180,
-          max: 180,
-          step: 15,
-        }];
+        const handle = buildSectionRollHandle(p0, p1, rollDeg);
+        return handle ? [handle] : [];
       }
-      return base.handles?.(ctx, values) ?? [];
+      const existing = base.handles?.(ctx, values) ?? [];
+      if (existing.some(h => h.key === 'roll')) return existing;
+      const ox = Number(values.x) || 0;
+      const oy = Number(values.y) || 0;
+      const oz = Number(values.z) || 0;
+      const W = Math.max(40, Number(values.W) || 400);
+      const handle = buildSectionRollHandle([ox, oy, oz], [ox + W, oy, oz], rollDeg);
+      return handle ? [...existing, handle] : existing;
     },
     build(ctx: Ctx, v: Values) {
       if (v.skeleton !== 'sketch') {
@@ -437,10 +481,11 @@ export function wrapFrameCommand(base: Command): Command {
   };
 }
 
-/** Wraps SDK `frame-member` command to support Sketch path selection (`path: 'sketch'`, #1438). */
+/** Wraps SDK `frame-member` command to support Sketch path selection (`path: 'sketch'`, #1438) and 3D roll gizmo (#1684). */
 export function wrapFrameMemberCommand(base: Command): Command {
   return {
     ...base,
+    keywords: `${base.keywords ?? ''} profile section tube beam structural member 프로파일 단면 강관 형강 부재`.trim(),
     defaults(ctx: Ctx) {
       const baseDefaults = base.defaults?.(ctx) ?? {};
       const choices = listSketchPathChoices(ctx.doc);
@@ -485,8 +530,28 @@ export function wrapFrameMemberCommand(base: Command): Command {
       return out;
     },
     handles(ctx: Ctx, values: Values) {
-      if (values.path === 'sketch') return [];
-      return base.handles?.(ctx, values) ?? [];
+      const rollDeg = Number(values.roll) || 0;
+      if (values.path === 'sketch') {
+        const idx = Number(values.sketchRef);
+        const sk = Number.isInteger(idx) ? extractSketchPathSkeleton(ctx.doc, idx) : null;
+        if (!sk || sk.segments.length === 0) return [];
+        const [i0, i1] = sk.segments[0]!;
+        const p0 = sk.points[i0];
+        const p1 = sk.points[i1];
+        if (!p0 || !p1) return [];
+        const handle = buildSectionRollHandle(p0, p1, rollDeg);
+        return handle ? [handle] : [];
+      }
+      const existing = base.handles?.(ctx, values) ?? [];
+      if (existing.some(h => h.key === 'roll')) return existing;
+      const p0: Vec3 = [Number(values.x0) || 0, Number(values.y0) || 0, Number(values.z0) || 0];
+      const p1: Vec3 = [
+        Number.isFinite(Number(values.x1)) ? Number(values.x1) : 500,
+        Number(values.y1) || 0,
+        Number(values.z1) || 0,
+      ];
+      const handle = buildSectionRollHandle(p0, p1, rollDeg);
+      return handle ? [...existing, handle] : existing;
     },
     build(ctx: Ctx, v: Values) {
       if (v.path !== 'sketch') {
@@ -511,6 +576,8 @@ export function wrapFrameMemberCommand(base: Command): Command {
           ...(roll ? { roll } : {}),
         });
       }
+      // Independent multi-segment member group starts untrimmed (`none`) so applying
+      // Corner Trim / Miter produces a distinct geometry mutation & Undo step (#1683).
       return withNode(ctx.doc, {
         kind: 'frame',
         points: sk.points,
@@ -518,7 +585,7 @@ export function wrapFrameMemberCommand(base: Command): Command {
         section,
         ...(anchor && anchor !== 'centroid' ? { anchor } : {}),
         ...(roll ? { roll } : {}),
-        corners: { default: 'mitre', multi: 'order', tee: 'butt' },
+        corners: { default: 'none', multi: 'none', tee: 'none' },
       });
     },
   };
@@ -697,20 +764,25 @@ export const FRAME_MITER_COMMAND: Command = {
   fields: () => FRAME_MITER_FIELDS,
   defaults(ctx: Ctx) {
     const same = resolveSameFramePair(ctx);
-    const existingStyle = same?.node.corners?.default ?? 'mitre';
+    const existingStyle = same?.node.corners?.default;
+    const defaultStyle = existingStyle && existingStyle !== 'none' ? existingStyle : 'mitre';
     const existingGap = typeof same?.node.corners?.gap === 'number' ? same.node.corners.gap : 0;
-    return { jointStyle: existingStyle, gap: existingGap };
+    return { jointStyle: defaultStyle, gap: existingGap };
   },
   build(ctx: Ctx, v: Values) {
     const style = (['mitre', 'butt', 'none'].includes(String(v.jointStyle)) ? String(v.jointStyle) : 'mitre') as 'mitre' | 'butt' | 'none';
     const gap = Math.max(0, Number(v.gap ?? 0) || 0);
     const same = resolveSameFramePair(ctx);
     if (same) {
+      const prevCorners = { ...(same.node.corners ?? { default: style, multi: 'order' as const, tee: 'butt' as const }) };
+      if (gap <= 0) delete prevCorners.gap;
       const updatedNode: FrameNode = {
         ...same.node,
         corners: {
-          ...(same.node.corners ?? { default: style, multi: 'order', tee: 'butt' }),
+          ...prevCorners,
           default: style,
+          multi: style === 'none' ? 'none' : (prevCorners.multi === 'none' ? 'order' : (prevCorners.multi ?? 'order')),
+          tee: style === 'none' ? 'none' : (prevCorners.tee === 'none' ? 'butt' : (prevCorners.tee ?? 'butt')),
           ...(gap > 0 ? { gap } : {}),
         },
       };

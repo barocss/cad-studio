@@ -634,6 +634,12 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
     if (layout.dockCollapsed) layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
     setEditNode(index);
+    if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined') {
+      requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>(`[data-history-feature-editor="${index}"]`);
+        el?.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
+      });
+    }
   }, [assembly, bodiesRef, cancelNativeReview, dockDocked, layout, manufactureTab, setActive, setBomOpen, setDirectSel, setEditNode, setInstanceSel, setLibraryOpen, setParamsOpen, setPreviewMode, setRebuildOpen, setSelection, setVariantsOpen, setWorkspace, workspace]);
 
   const bodyRevealOpenIntent = openIntent.current;

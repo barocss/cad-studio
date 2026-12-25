@@ -438,7 +438,7 @@ export function StudioLeftPanel({
           geometry={{
             bodies: {
               selection,
-              rows: { expanded, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes: highlightedReaders?.nodeIndices },
+              rows: { expanded, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes: highlightedReaders?.nodeIndices, multiPickActive: Boolean(c.toast?.inputPickMulti) },
               changes: {
                 commit,
                 commitVisibility: sketchSession.commitBodyVisibility,
