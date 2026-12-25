@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { PartInstance, PhysicalOverride, StudioDoc } from '@barocss/cad-model/doc';
-import { BASE } from '@barocss/cad-model/assembly';
+import { BASE, mateLabel, type Mate } from '@barocss/cad-model/assembly';
 import type { FrameSettings, Joint, JointTree, JointType } from '@barocss/cad-model/robot';
 import { jointSettingsOut } from '@barocss/cad-model/robot';
 import { sliderRange } from '@barocss/cad-model/robot';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 import { StatusPill } from '@/components/ui/status-pill';
 import {
   formatTimeScaleBadge,
@@ -88,7 +89,7 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay }: {
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay, onEditMate, liveInterference }: {
   tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
   values: Record<string, number>; onValue(key: string, v: number): void; onRecordPoseUndo?(beforePose: Record<string, number>): void; onApplyPose?(pose: Record<string, number>): void; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
@@ -128,6 +129,16 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
   comOverlayEnabled?: boolean;
   /** Toggles the 3D viewport Center-of-Mass (CoM) marker overlay (#1526). */
   onToggleComOverlay?: () => void;
+  /** Edits a mate parameter directly when an assembly has multi-DOF mates (e.g. Angle 45°, -5 DOF) (#1625). */
+  onEditMate?: (id: string, patch: Partial<Mate>) => string | null;
+  /** Real-time interference badge and Contact Stop toggle inside Joints panel (#1625). */
+  liveInterference?: {
+    readonly clashCount: number;
+    readonly totalOverlapVolumeMm3: number;
+    readonly contactStopEnabled: boolean;
+    readonly onToggleContactStop: () => void;
+    readonly contactStoppedPart?: string | null;
+  };
 }) {
   const t = useStudioT();
   const [massesOpen, setMassesOpen] = useState(false);
@@ -184,6 +195,36 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         )}
       </div>
       <p className="muted py-0.5 text-[11px]">{t('jointsPanel.previewNote')}</p>
+      {liveInterference && (
+        <div
+          className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 rounded border border-border/60 bg-muted/25 px-2 py-1.5 text-[11px]"
+          data-joints-live-interference="true"
+          data-joints-clash-count={liveInterference.clashCount}
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="font-medium text-foreground">{t('jointsPanel.liveInterference.title')}</span>
+            <StatusPill tone={liveInterference.clashCount > 0 ? 'danger' : 'ok'} dot data-joints-interference-pill="true">
+              {liveInterference.clashCount > 0
+                ? t('jointsPanel.liveInterference.clashes', { count: liveInterference.clashCount })
+                : t('jointsPanel.liveInterference.clear')}
+            </StatusPill>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-foreground">
+            <Checkbox
+              aria-label={t('jointsPanel.liveInterference.contactStop')}
+              data-joints-contact-stop="true"
+              checked={liveInterference.contactStopEnabled}
+              onCheckedChange={() => liveInterference.onToggleContactStop()}
+            />
+            <span>{t('jointsPanel.liveInterference.contactStop')}</span>
+          </label>
+          {liveInterference.contactStoppedPart && (
+            <div className="basis-full text-[10.5px] text-amber-700 dark:text-amber-300" role="status" data-joints-contact-stopped="true">
+              {t('jointsPanel.liveInterference.contactStopped', { part: liveInterference.contactStoppedPart })}
+            </div>
+          )}
+        </div>
+      )}
       <label className={FIELD}><span>{t('jointsPanel.baseLink')}</span>
         <NativeSelect className={CONTROL} aria-label="Base link" value={tree.base} onChange={e => onBase(e.target.value)}>
           <option value={BASE}>{t('jointsPanel.basePart')}</option>
@@ -450,6 +491,49 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       })}
       {tree.loops.map(l => <div key={l.parts.join('~')} className="kv" aria-label="Loop">{t('jointsPanel.loop')} <b>{name(l.parts[0])} – {name(l.parts[1])}</b> <span className="muted">{l.mates.join(', ')}</span></div>)}
       {tree.problems.map((p, i) => <div key={i} className="hud-error" role="status" aria-label={`Joint problem ${p.code}`}>{localizeJointProblemMessage(p, name, t)}</div>)}
+      {onEditMate && movableJoints.length === 0 && (doc?.mates?.length ?? 0) > 0 && (() => {
+        const drivableMates = (doc?.mates ?? []).filter(
+          m => m.kind === 'angle' || m.kind === 'distance' || m.kind === 'path' || m.kind === 'slot' || m.kind === 'gear' || m.kind === 'rack-pinion' || m.kind === 'screw',
+        );
+        if (drivableMates.length === 0) return null;
+        return (
+          <div className="mt-1.5 grid gap-1.5 rounded border border-border/60 bg-muted/20 p-2" data-joints-multidof-controls="true">
+            <div className="text-[11px] font-semibold text-foreground">{t('jointsPanel.multiDofDriveTitle')}</div>
+            {drivableMates.map((m, idx) => {
+              const isAngle = m.kind === 'angle';
+              const isDist = m.kind === 'distance';
+              const val = isAngle ? (m.angle ?? 0) : isDist ? (m.distance ?? 0) : (m.driveAngle ?? m.pathRatio ?? 0);
+              const min = isAngle ? 0 : isDist ? -200 : 0;
+              const max = isAngle ? 360 : isDist ? 200 : (m.kind === 'path' || m.kind === 'slot') ? 1 : 360;
+              const step = (m.kind === 'path' || m.kind === 'slot') ? 0.01 : isDist ? 1 : 1;
+              const unit = isAngle ? '°' : isDist ? 'mm' : (m.kind === 'path' || m.kind === 'slot') ? '' : '°';
+              return (
+                <div key={m.id} className="grid gap-1" data-multidof-mate-id={m.id}>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="truncate font-medium">{mateLabel(m, idx)}</span>
+                    <span className="font-mono tabular-nums text-muted-foreground">{val.toFixed(isAngle || isDist ? 1 : 2)}{unit}</span>
+                  </div>
+                  <Slider
+                    aria-label={`${mateLabel(m, idx)} drive`}
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={val}
+                    onChange={e => {
+                      const nextVal = Number(e.target.value);
+                      if (!Number.isFinite(nextVal)) return;
+                      if (isAngle) onEditMate(m.id, { angle: nextVal });
+                      else if (isDist) onEditMate(m.id, { distance: nextVal });
+                      else if (m.kind === 'path' || m.kind === 'slot') onEditMate(m.id, { pathRatio: nextVal });
+                      else onEditMate(m.id, { driveAngle: nextVal });
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
       {!tree.joints.length && !tree.problems.length && <div className="empty">{t('jointsPanel.empty')}</div>}
     </aside>
   );

@@ -73,6 +73,11 @@ import {
   buildPcbRevisionDiffOverlayLabels,
 } from './viewport/pcbFitOverlay';
 import { buildKicadPcbOverlayDrawings } from './viewport/pcbOverlay';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { singleTop } from './assembly/nestedSelection';
+import { useStoreValue } from './state/valueStore';
+import { resolveInstanceGizmoOrigin } from './assembly/useInstanceGizmo';
+import type { InterferenceBox3D } from './assembly/liveJointInterference';
 import {
   buildRobotComOverlayDrawings,
   buildRobotComOverlayLabels,
@@ -274,6 +279,7 @@ function StudioShell() {
   );
 
   const [robotComOverlayEnabled, setRobotComOverlayEnabled] = useState(false);
+  const [interferenceHighlights, setInterferenceHighlights] = useState<readonly InterferenceBox3D[] | null>(null);
   const toggleRobotComOverlay = useCallback(() => setRobotComOverlayEnabled(v => !v), []);
   const robotLinkInertias = c.robotMotion.robotExports.linkInertias;
   const robotLinkNameOf = useCallback((linkId: string) => {
@@ -319,12 +325,52 @@ function StudioShell() {
   const scenePoses = useMemo(() => ({
     poseStore: robotMotion.poseStore,
     explodeStore: robotMotion.explodeStore,
+    manualExplodeStore: robotMotion.manualExplodeStore,
     jointTree: robotMotion.jointTree,
     bodies: applyUnfoldedSheet3DOverride(drawnBodies, c.unfoldedSheetKeys),
     instancesPlaced: viewportPlacements,
     cpuInstanceSection: c.cpuInstanceSection,
     extraInstanceTransforms,
-  }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.jointTree, drawnBodies, c.unfoldedSheetKeys, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
+  }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.manualExplodeStore, robotMotion.jointTree, drawnBodies, c.unfoldedSheetKeys, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
+  const manualExplodeOffsetsLive = useStoreValue(robotMotion.manualExplodeStore, robotMotion.manualExplodeGizmoActive);
+  const manualExplodeDragStartRef = useRef<Vec3>([0, 0, 0]);
+  const manualExplodeGizmo = useMemo(() => {
+    if (!robotMotion.manualExplodeGizmoActive || active || sketch || rendering || drawing) return null;
+    const targetId = singleTop(instanceSel) ?? doc.instances?.[0]?.id;
+    if (!targetId) return null;
+    const inst = doc.instances?.find(i => i.id === targetId);
+    const entry = c.instanceBodies.get(targetId);
+    if (!inst || !entry?.bodies.length) return null;
+    const factor = Math.max(1e-3, robotMotion.explodeStore.get() || 1);
+    const currentOffset = manualExplodeOffsetsLive.get(targetId) ?? [0, 0, 0];
+    const origin = resolveInstanceGizmoOrigin(entry.bodies, inst.position, [
+      currentOffset[0] * factor,
+      currentOffset[1] * factor,
+      currentOffset[2] * factor,
+    ]);
+    return {
+      sessionKey: `manual-explode:${targetId}`,
+      origin,
+      move: [0, 1, 2] as const,
+      turn: [] as const,
+      onStart: () => {
+        if (robotMotion.explodeStore.get() <= 0) robotMotion.explodeStore.set(1);
+        const cur = robotMotion.manualExplodeStore.get().get(targetId) ?? [0, 0, 0];
+        manualExplodeDragStartRef.current = [cur[0], cur[1], cur[2]];
+      },
+      onMove: (delta: Vec3) => {
+        const f = Math.max(1e-3, robotMotion.explodeStore.get() || 1);
+        const base = manualExplodeDragStartRef.current;
+        robotMotion.setManualExplodeOffset(targetId, [
+          base[0] + delta[0] / f,
+          base[1] + delta[1] / f,
+          base[2] + delta[2] / f,
+        ]);
+        return delta;
+      },
+      onTurn: () => {},
+    };
+  }, [robotMotion.manualExplodeGizmoActive, active, sketch, rendering, drawing, instanceSel, doc.instances, c.instanceBodies, manualExplodeOffsetsLive, robotMotion.explodeStore, robotMotion.manualExplodeStore, robotMotion.setManualExplodeOffset]);
   const connectionHighlights = useMemo(
     () => (stepConnVisuals && !displayScopeReason ? { instances: stepConnVisuals.partnerInstances, base: stepConnVisuals.partnerBase } : null),
     [stepConnVisuals, displayScopeReason],
@@ -1153,7 +1199,7 @@ function StudioShell() {
       onOpenModelDim={openModelDim}
       onCommitModelDim={commitModelDim}
       onCancelModelDim={cancelModelDim}
-      gizmo={cageInputActive ? cageEd.gizmo : routeGizmo ?? gizmo ?? sketchTransformGizmo ?? (distanceMatePreview && ghost?.after && placedPreviewEnabled ? null : instGizmo) ?? poleEditor.gizmo}
+      gizmo={cageInputActive ? cageEd.gizmo : manualExplodeGizmo ?? routeGizmo ?? gizmo ?? sketchTransformGizmo ?? (distanceMatePreview && ghost?.after && placedPreviewEnabled ? null : instGizmo) ?? poleEditor.gizmo}
       cage={cageInputActive ? cageEd.overlay : null}
       onPickCage={cageInputActive ? cageEd.onPick : undefined}
       tool={referenceCanvases.tool ?? skel.tool}
@@ -1164,6 +1210,7 @@ function StudioShell() {
       handles={sectionDrag.length ? sectionDrag : handles}
       instancePreview={instancePreview}
       contactStopFeedback={contactStop.feedback}
+      interferenceHighlights={interferenceHighlights}
       contactLinks={robotMotion.contactShown && robotMotion.motionContact ? robotMotion.motionContact.links : undefined}
       connectionHighlights={connectionHighlights}
       stepConnectionOverlay={stepConnectionOverlay}
@@ -1211,6 +1258,7 @@ function StudioShell() {
       placeSkip={placeSkip}
       onSpot={onSpot}
       placeOnFace={placeOnFace.viewport}
+      directInstanceDrag={c.directInstanceDrag}
       placeOnFaceIndicator={placeOnFace.indicator}
       bodyColors={bodyColors}
       bodyMaterials={bodyMaterials}
@@ -2330,6 +2378,7 @@ function StudioShell() {
             selectedClearancePairKey={selectedClearancePairKey}
             onSelectClearancePair={setSelectedClearancePairKey}
             robotComOverlay={{ enabled: robotComOverlayEnabled, onToggle: toggleRobotComOverlay }}
+            onHighlightInterference={setInterferenceHighlights}
           />
         ) : activeDockTab === 'display' ? (
           <>

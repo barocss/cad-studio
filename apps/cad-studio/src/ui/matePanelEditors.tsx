@@ -13,9 +13,11 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
 
-export function mateKindLabel(kind: MateKind | 'revolute' | 'slider', t?: StudioTranslateFn): string {
+export function mateKindLabel(kind: MateKind | 'revolute' | 'slider' | 'parallel' | 'perpendicular', t?: StudioTranslateFn): string {
   if (kind === 'revolute') return t ? t('mate.preset.revolute') : 'Revolute (Hinge · 1-DOF)';
   if (kind === 'slider') return t ? t('mate.preset.slider') : 'Slider (Prismatic · 1-DOF)';
+  if (kind === 'parallel') return t ? t('mate.kind.parallel') : 'Parallel';
+  if (kind === 'perpendicular') return t ? t('mate.kind.perpendicular') : 'Perpendicular';
   if (!t) return KIND_LABEL[kind];
   const key = `mate.kind.${kind}` as Parameters<StudioTranslateFn>[0];
   const translated = t(key);

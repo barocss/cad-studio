@@ -44,6 +44,7 @@ import {
 } from '../app/resultFreshnessUi';
 import { filterDistinctActiveInterferencePairs, summarizeDistinctInterferencePairs } from '../assembly/interferencePairs';
 import { evaluateSampleHomePose } from '../assembly/interferenceTriage';
+import { intersectBoxes3D, type InterferenceBox3D } from '../assembly/liveJointInterference';
 import { resolveMechanismSolverDisplay } from '../robotics/solverStatusDisplay';
 import { CONTROL, FIELD } from './panelStyles';
 
@@ -56,6 +57,8 @@ export interface AssemblySdkInspectorSectionProps {
   readonly jointFk?: FkResult | null;
   readonly onSelectBodies?: (selection: Selection) => void;
   readonly onSelectInstance?: (instanceId: string) => void;
+  /** Highlights 3D interference overlap boxes in vivid red across WebGPU and CPU renderers (#1625). */
+  readonly onHighlightInterference?: (boxes: readonly InterferenceBox3D[] | null) => void;
 }
 
 const FALLBACK_EXPLODE_STORE = createValueStore(0);
@@ -82,6 +85,7 @@ export function AssemblySdkInspectorSection({
   jointFk = null,
   onSelectBodies,
   onSelectInstance,
+  onHighlightInterference,
 }: AssemblySdkInspectorSectionProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -268,13 +272,45 @@ export function AssemblySdkInspectorSection({
     }
   };
 
-  // #1029: Highlight both overlapping parts in-place without calling onSelectInstance (which replaces the panel).
+  // #1029 / #1625: Highlight both overlapping parts and push exact 3D red overlap box to WebGPU & CPU renderers.
+  const computePairOverlapBox = (idA: string, idB: string): InterferenceBox3D | null => {
+    if (!report) return null;
+    const bodyA = report.solved.resolvedBodies.find(b => b.id === idA);
+    const bodyB = report.solved.resolvedBodies.find(b => b.id === idB);
+    const toBox = (b: typeof bodyA): InterferenceBox3D | null => {
+      const bb = (b as unknown as { bounds?: { min: [number, number, number]; max: [number, number, number] } } | undefined)?.bounds;
+      if (bb && [...bb.min, ...bb.max].every(Number.isFinite)) return { min: bb.min, max: bb.max };
+      const pos = (b as unknown as { mesh?: { positions?: ArrayLike<number> } } | undefined)?.mesh?.positions;
+      if (!pos || pos.length < 3) return null;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (let i = 0; i + 2 < pos.length; i += 3) {
+        const x = pos[i]!, y = pos[i + 1]!, z = pos[i + 2]!;
+        if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z;
+        if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
+      }
+      return Number.isFinite(minX) ? { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] } : null;
+    };
+    const boxA = toBox(bodyA);
+    const boxB = toBox(bodyB);
+    if (!boxA || !boxB) return null;
+    const overlap = intersectBoxes3D(boxA, boxB, 1e-4);
+    if (overlap) return overlap.box;
+    return {
+      min: [Math.min(boxA.min[0], boxB.min[0]), Math.min(boxA.min[1], boxB.min[1]), Math.min(boxA.min[2], boxB.min[2])],
+      max: [Math.max(boxA.max[0], boxB.max[0]), Math.max(boxA.max[1], boxB.max[1]), Math.max(boxA.max[2], boxB.max[2])],
+    };
+  };
+
+  useEffect(() => () => { onHighlightInterference?.(null); }, [onHighlightInterference]);
+
   const handleSelectPair = (idA: string, idB: string) => {
     if (!report || idA === idB) return;
     const pairKey = `${idA}::${idB}`;
     if (selectedClashKey === pairKey) {
       setSelectedClashKey(null);
       onSelectBodies?.({ faces: [], edges: [], bodies: [] });
+      onHighlightInterference?.(null);
       return;
     }
     setSelectedClashKey(pairKey);
@@ -284,11 +320,14 @@ export function AssemblySdkInspectorSection({
     if (indices.length > 0 && onSelectBodies) {
       onSelectBodies({ faces: [], edges: [], bodies: indices });
     }
+    const overlapBox = computePairOverlapBox(idA, idB);
+    onHighlightInterference?.(overlapBox ? [overlapBox] : null);
   };
 
   const handleClearClashHighlight = () => {
     setSelectedClashKey(null);
     onSelectBodies?.({ faces: [], edges: [], bodies: [] });
+    onHighlightInterference?.(null);
   };
 
   const handleExportStep = () => {
@@ -378,7 +417,7 @@ export function AssemblySdkInspectorSection({
           className="font-mono text-[9.5px]"
         >
           {pairSummary.hasCollision
-            ? t('assemble.panel.collisions', { count: pairSummary.collisionPairCount })
+            ? t(explodePct > 0 ? 'assemble.panel.collisionsAssembled' : 'assemble.panel.collisions', { count: pairSummary.collisionPairCount })
             : pairSummary.intentionalPairCount > 0
               ? t('assemble.panel.pressFit', { count: pairSummary.intentionalPairCount })
               : t('assemble.panel.zeroCollisions')}

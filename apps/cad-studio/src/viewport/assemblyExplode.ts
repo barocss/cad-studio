@@ -37,6 +37,7 @@ export function computeSafeExplodeOffsets(
   part: readonly BodyResult[],
   instances: readonly ExplodePlacedInstance[],
   explode: number,
+  manualOffsets?: ReadonlyMap<string, Vec3> | null,
 ): Map<string, Vec3> {
   const out = new Map<string, Vec3>();
   if (!(explode > 0) || !instances.length) return out;
@@ -61,6 +62,13 @@ export function computeSafeExplodeOffsets(
 
   validInstances.forEach((inst, idx) => {
     const instCenter = boundsCentre(inst.bodies) ?? center;
+    const manual = manualOffsets?.get(inst.id);
+    if (manual && manual.every(Number.isFinite)) {
+      const scaled: Vec3 = [manual[0] * explode, manual[1] * explode, manual[2] * explode];
+      placedExplodedCenters.push([instCenter[0] + scaled[0], instCenter[1] + scaled[1], instCenter[2] + scaled[2]]);
+      out.set(inst.id, scaled);
+      return;
+    }
     const raw = baseOffsets.get(inst.id);
     let dx = raw ? raw[0] : (instCenter[0] - center[0]) * explode;
     let dy = raw ? raw[1] : (instCenter[1] - center[1]) * explode;

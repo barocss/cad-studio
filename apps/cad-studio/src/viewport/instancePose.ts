@@ -269,6 +269,7 @@ export function instancePoses(
   fk: FkResult | null,
   explode: number,
   baseLinkId?: string | null,
+  manualOffsets?: ReadonlyMap<string, Vec3> | null,
 ): Map<string, Float64Array> {
   const groundedIds = instances.filter(i => i.grounded).map(i => i.id);
   const motions = fk
@@ -280,7 +281,7 @@ export function instancePoses(
     : new Map<string, Motion>();
   const out = new Map<string, Float64Array>();
   const posedInstances = motions.size ? instances.map(i => { const m = motions.get(i.id); return m ? posedBoxes(i, m) : i; }) : instances;
-  const offsets = explode ? computeSafeExplodeOffsets(part, posedInstances, explode) : null;
+  const offsets = explode ? computeSafeExplodeOffsets(part, posedInstances, explode, manualOffsets) : null;
   for (const i of instances) {
     const m = motions.get(i.id), d = offsets?.get(i.id);
     if (m || d) out.set(i.id, poseMatrix(m, d));

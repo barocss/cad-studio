@@ -314,6 +314,7 @@ export class CpuRenderer implements ViewRenderer {
   private overlayLineMap = new Map<string, OverlayLines>();
   private overlayPointMap = new Map<string, OverlayPoints>();
   private overlayLabelMap = new Map<string, OverlayLabels>();
+  private interferenceBoxes: readonly { readonly min: Vec3; readonly max: Vec3 }[] = [];
   private clip: SectionClip | null = null;
   private sectionHatchLines: SectionHatch | null = null;
   private directCurves: { id: string; segments: Float32Array; selected: boolean; preview: boolean }[] = [];
@@ -388,6 +389,9 @@ export class CpuRenderer implements ViewRenderer {
   }
   setOverlayLabels(key: string, labels: OverlayLabels | null): void {
     if (labels) this.overlayLabelMap.set(key, labels); else this.overlayLabelMap.delete(key);
+  }
+  setInterferenceBoxes(boxes: readonly { readonly min: Vec3; readonly max: Vec3 }[] | null): void {
+    this.interferenceBoxes = boxes ? [...boxes] : [];
   }
   overlayLines(): Record<string, number> {
     return Object.fromEntries([...this.overlayLineMap].map(([k, v]) => [k, Math.floor(v.segments.length / 6)]));
@@ -1436,6 +1440,39 @@ export class CpuRenderer implements ViewRenderer {
     if (this.printDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.printDrawings);
     if (this.camDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.camDrawings);
     if (this.pcbDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.pcbDrawings);
+    if (this.interferenceBoxes.length > 0) {
+      // Vivid translucent red (#ef4444) 3D overlap volume highlight in CPU renderer (#1625).
+      const boxFaces: readonly (readonly [number, number, number, number])[] = [
+        [0, 1, 2, 3], [4, 5, 6, 7],
+        [0, 1, 5, 4], [2, 3, 7, 6],
+        [0, 3, 7, 4], [1, 2, 6, 5],
+      ];
+      ctx.save();
+      ctx.setLineDash([]);
+      for (const box of this.interferenceBoxes) {
+        const [x0, y0, z0] = box.min;
+        const [x1, y1, z1] = box.max;
+        const corners: Vec3[] = [
+          [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+          [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+        ];
+        const projected = corners.map(c => toCss(c));
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.36)';
+        for (const [a, b, c, d] of boxFaces) {
+          const pa = projected[a]!, pb = projected[b]!, pc = projected[c]!, pd = projected[d]!;
+          if (pa[2] <= 0 || pb[2] <= 0 || pc[2] <= 0 || pd[2] <= 0) continue;
+          if (!Number.isFinite(pa[0]) || !Number.isFinite(pb[0]) || !Number.isFinite(pc[0]) || !Number.isFinite(pd[0])) continue;
+          ctx.beginPath();
+          ctx.moveTo(pa[0], pa[1]);
+          ctx.lineTo(pb[0], pb[1]);
+          ctx.lineTo(pc[0], pc[1]);
+          ctx.lineTo(pd[0], pd[1]);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
     for (const lines of this.overlayLineMap.values()) {
       ctx.strokeStyle = lines.color; ctx.lineWidth = lines.width;
       ctx.globalAlpha = lines.opacity ?? 1;

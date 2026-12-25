@@ -252,6 +252,8 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             });
           }}>
             <option value="auto">{t('mate.quick.auto')}</option>
+            <option value="parallel">{mateKindLabel('parallel', t)}</option>
+            <option value="perpendicular">{mateKindLabel('perpendicular', t)}</option>
             <option value="revolute">{t('mate.preset.revolute')}</option>
             <option value="slider">{t('mate.preset.slider')}</option>
             {(Object.keys(KIND_LABEL) as MateKind[]).filter(k => k !== 'lock').map(k => <option key={k} value={k}>{mateKindLabel(k, t)}</option>)}
@@ -322,8 +324,22 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             <option value="tangent">{t('mate.field.orientTangent')}</option>
             <option value="up-locked">{t('mate.field.orientUpLocked')}</option>
           </NativeSelect></label>}
-        {draft.kind !== 'concentric' && draft.kind !== 'revolute' && draft.kind !== 'slider' && draft.kind !== 'slot' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="field check-row"><span>{t('mate.field.flip')}</span>
-          <Checkbox className={TICK} aria-label="Mate flip" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
+        {(draft.kind === 'concentric' || draft.kind === 'slot' || draft.kind === 'screw') && (
+          <label className={FIELD}><span>{t('mate.field.axes')}</span>
+            <NativeSelect
+              className={CONTROL}
+              aria-label="Draft mate axes"
+              data-mate-draft-axes="true"
+              value={draft.axisAlign ?? 'either'}
+              onChange={e => assembly.setDraft({ axisAlign: e.target.value as 'either' | 'same' | 'reversed' })}
+            >
+              <option value="either">{t('mate.field.axesEither')}</option>
+              <option value="same">{t('mate.field.axesSame')}</option>
+              <option value="reversed">{t('mate.field.axesReversed')}</option>
+            </NativeSelect></label>
+        )}
+        {draft.kind !== 'concentric' && draft.kind !== 'revolute' && draft.kind !== 'slider' && draft.kind !== 'slot' && draft.kind !== 'screw' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="field check-row"><span>{t('mate.field.flip')}</span>
+          <Checkbox className={TICK} aria-label="Mate flip" data-mate-draft-flip="true" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
         <div className="kv">{t('mate.slot.stays')} <b>{draft.picks[0] ? refText(draft.picks[0].ref) : t('mate.slot.clickFace')}</b></div>
         <div className="kv">{t('mate.slot.moves')} <b>{draft.picks[1] ? refText(draft.picks[1].ref) : draft.picks[0] ? t('mate.slot.clickOtherFace') : '—'}</b></div>
         {draft.error && (
@@ -372,7 +388,11 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
                       ? t('mate.preset.revolute')
                       : draft.kind === 'slider'
                         ? t('mate.preset.slider')
-                        : mateKindLabel(draft.preview.resolvedKind, t),
+                        : draft.kind === 'parallel'
+                          ? mateKindLabel('parallel', t)
+                          : draft.kind === 'perpendicular'
+                            ? mateKindLabel('perpendicular', t)
+                            : mateKindLabel(draft.preview.resolvedKind, t),
                 })}
               </div>
             )}

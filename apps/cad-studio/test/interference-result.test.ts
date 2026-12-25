@@ -6,6 +6,11 @@ import { cylinderPart, rectanglePart, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, evaluateVolumes } from '@barocss/cad-model/engine';
 import { bodyKeyFor } from '@barocss/cad-model/doc';
 import { checkInterferencePairs } from '../src/app/checkInterference';
+import {
+  buildInterferenceOverlaySegments,
+  clampJointValueAtContact,
+  evaluateLiveAssemblyInterference,
+} from '../src/assembly/liveJointInterference';
 import type { VolumeReply } from '../src/engine/client';
 import { InterferenceInspector, type InterferenceResult } from '../src/ui/MeasurementInspector';
 
@@ -153,4 +158,33 @@ test('native bounds preserve the overlap missed by a rotated cylinder display me
     }
     assert.deepEqual(doc, unchanged);
   }
+});
+
+test('#1625 live assembly interference detection, Contact Stop binary-search clamping, and red 3D overlay segments', () => {
+  const mkBox = (min: [number, number, number], max: [number, number, number]) => ([{
+    key: 'b',
+    mesh: { bounds: { min, max }, positions: new Float32Array(), normals: new Float32Array(), indices: new Uint32Array(), faces: [], edges: [] },
+  }] as any);
+
+  const overlapping = evaluateLiveAssemblyInterference([
+    { id: 'p1', name: 'Block A', bodies: mkBox([0, 0, 0], [20, 20, 20]) },
+    { id: 'p2', name: 'Block B', bodies: mkBox([15, 0, 0], [35, 20, 20]) },
+  ]);
+  assert.equal(overlapping.clashCount, 1);
+  assert.ok(Math.abs(overlapping.pairs[0]!.penetrationMm - 5) < 1e-6);
+  assert.ok(Math.abs(overlapping.pairs[0]!.overlapVolumeMm3 - 2000) < 1e-6);
+
+  const segs = buildInterferenceOverlaySegments([overlapping.pairs[0]!.overlapBounds]);
+  assert.equal(segs.length, 16 * 6); // 12 box edges + 4 internal diagonals
+
+  const clear = evaluateLiveAssemblyInterference([
+    { id: 'p1', name: 'Block A', bodies: mkBox([0, 0, 0], [20, 20, 20]) },
+    { id: 'p2', name: 'Block B', bodies: mkBox([25, 0, 0], [45, 20, 20]) },
+  ]);
+  assert.equal(clear.clashCount, 0);
+
+  // Contact Stop clamps at x = 20 when sweeping from 0 to 40 and collision starts at x > 20
+  const clamped = clampJointValueAtContact(0, 40, v => v > 20, 10);
+  assert.equal(clamped.stopped, true);
+  assert.ok(clamped.value <= 20 && clamped.value >= 19.9, `expected ~20, got ${clamped.value}`);
 });

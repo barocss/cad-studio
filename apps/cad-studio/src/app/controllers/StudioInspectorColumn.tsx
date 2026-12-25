@@ -60,6 +60,8 @@ import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
 import { NO_INSTANCES, PALETTE_EXTRA } from '../studioConstants';
 import { resolveInspectorSurface } from '../workspaceIa';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStoreValue } from '../../state/valueStore';
+import type { InterferenceBox3D } from '../../assembly/liveJointInterference';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -123,6 +125,7 @@ export function StudioInspectorColumn({
   selectedClearancePairKey,
   onSelectClearancePair,
   robotComOverlay,
+  onHighlightInterference,
 }: {
   c: StudioSessionController & { hud?: ReactNode; hudInInspector?: boolean };
   showSecondaryTools?: boolean;
@@ -136,6 +139,7 @@ export function StudioInspectorColumn({
   selectedClearancePairKey?: string | null;
   onSelectClearancePair?: (pairKey: string | null) => void;
   robotComOverlay?: { enabled: boolean; onToggle(): void };
+  onHighlightInterference?: (boxes: readonly InterferenceBox3D[] | null) => void;
 }) {
   const t = useStudioT();
   const {
@@ -191,6 +195,7 @@ export function StudioInspectorColumn({
     setPcbRevisionComponentIdentity, clearPcbRevisionResolution, applyPcbRevision,
     rerunPcbFitInspection,
   } = c;
+  const manualExplodeOffsets = useStoreValue(robotMotion.manualExplodeStore);
 
   const hasAbsorbedHud = Boolean(c.hudInInspector && active && c.hud);
   const surface = resolveInspectorSurface({
@@ -834,6 +839,7 @@ export function StudioInspectorColumn({
                 jointFk={robotMotion.jointFk}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}
+                onHighlightInterference={onHighlightInterference}
               />
             </Suspense>
           </>
@@ -925,7 +931,24 @@ export function StudioInspectorColumn({
           />
         )}
 
-        {surface === 'assembly-steps' && <AssemblyStepsPanel {...stepsPanel} />}
+        {surface === 'assembly-steps' && (
+          <AssemblyStepsPanel
+            {...stepsPanel}
+            manualExplode={{
+              offsets: manualExplodeOffsets,
+              onSetOffset: (id, offset) => {
+                if (offset && robotMotion.explodeStore.get() <= 0) robotMotion.explodeStore.set(1);
+                robotMotion.setManualExplodeOffset(id, offset);
+              },
+              gizmoActive: robotMotion.manualExplodeGizmoActive,
+              onToggleGizmo: () => {
+                const next = !robotMotion.manualExplodeGizmoActive;
+                if (next && robotMotion.explodeStore.get() <= 0) robotMotion.explodeStore.set(1);
+                robotMotion.setManualExplodeGizmoActive(next);
+              },
+            }}
+          />
+        )}
 
         {surface === 'nested-part' && nestedPartPanel}
 
@@ -1024,6 +1047,9 @@ export function StudioInspectorColumn({
                 measurements: playbackMetricMeasurements,
               }}
               comOverlay={robotComOverlay}
+              onEditMate={assembly.edit}
+              contactStop={c.contactStop ? { enabled: c.contactStop.enabled, toggle: c.contactStop.toggle } : undefined}
+              onHighlightInterference={onHighlightInterference}
             />
             <GravityExperimentPanel doc={robotMotion.robotExports.effectiveRobotDoc} joints={robotMotion.jointTree.joints} />
           </>

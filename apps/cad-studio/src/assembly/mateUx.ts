@@ -1,9 +1,10 @@
 import type { PartInstance } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
-import { BASE, type FaceTable, type Freedom, type Mate, type MateKind, type MateRef, type Problem } from '@barocss/cad-model/assembly';
+import { BASE, previewMatrix, type FaceTable, type Freedom, type Mate, type MateKind, type MateRef, type Problem } from '@barocss/cad-model/assembly';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
-/** Mate kind selectable in the Add Mate dropdown, including 1-DOF Revolute & Slider presets (#1377). */
-export type MateDraftKind = MateKind | 'auto' | 'revolute' | 'slider';
+/** Mate kind selectable in the Add Mate dropdown, including 1-DOF Revolute & Slider presets (#1377) and Parallel & Perpendicular (#1625). */
+export type MateDraftKind = MateKind | 'auto' | 'revolute' | 'slider' | 'parallel' | 'perpendicular';
 
 export interface FaceOptionLabel {
   readonly id: string;
@@ -435,6 +436,8 @@ export function filterCompatibleFaceEntries(
       case 'tangent':
         return fk === 'plane' || fk === 'cylinder' || fk === 'sphere' || fk === 'cone';
       case 'angle':
+      case 'parallel':
+      case 'perpendicular':
         return fk === 'plane' || fk === 'cylinder' || fk === 'line';
       case 'coincident':
       case 'distance':
@@ -484,19 +487,56 @@ export function resolveUnifiedMateKinds(
 }
 
 /**
- * Localizes raw kernel robot joint tree problem messages (`NOT_CONNECTED`, etc.) so users
- * never see raw English error codes in Korean mode (#1028).
+ * Computes relative 4×4 preview transforms for a live mate draft (`draft.preview.instances` vs committed `doc.instances`)
+ * so toggling Flip alignment, Parallel, Perpendicular, Angle, or Distance updates the 3D viewport immediately before Apply (#1625).
+ */
+export function computeMateDraftPreviewTransforms(
+  baseInstances: readonly PartInstance[] | undefined,
+  previewInstances: readonly PartInstance[] | undefined,
+): ReadonlyMap<string, Float64Array> | null {
+  if (!baseInstances?.length || !previewInstances?.length) return null;
+  const out = new Map<string, Float64Array>();
+  for (const next of previewInstances) {
+    const orig = baseInstances.find(i => i.id === next.id);
+    if (!orig) continue;
+    const moved = orig.position.some((v, k) => Math.abs(v - next.position[k]!) > 1e-9)
+      || orig.rotation.some((v, k) => Math.abs(v - next.rotation[k]!) > 1e-9);
+    if (!moved) continue;
+    out.set(next.id, previewMatrix({
+      kind: 'pose',
+      from: { position: [...orig.position] as Vec3, rotation: [...orig.rotation] as Vec3 },
+      to: { position: [...next.position] as Vec3, rotation: [...next.rotation] as Vec3 },
+    }));
+  }
+  return out.size > 0 ? out : null;
+}
+
+/**
+ * Localizes raw kernel robot joint tree problem messages (`NOT_CONNECTED`, multi-DOF, etc.) so users
+ * never see raw English error codes in Korean mode (#1028, #1625).
  */
 export function localizeJointProblemMessage(
   problem: { readonly code: string; readonly message: string; readonly parts?: readonly string[] },
   nameOfPart: (partId: string) => string,
-  t: (key: 'jointsPanel.problem.notConnected', vars?: Record<string, string | number>) => string,
+  t: (
+    key: 'jointsPanel.problem.notConnected' | 'jointsPanel.problem.notSingleDof',
+    vars?: Record<string, string | number>,
+  ) => string,
 ): string {
+  const partLabel = problem.parts && problem.parts.length > 0
+    ? problem.parts.map(nameOfPart).join(', ')
+    : nameOfPart(BASE);
   if (problem.code === 'NOT_CONNECTED') {
-    const partLabel = problem.parts && problem.parts.length > 0
-      ? problem.parts.map(nameOfPart).join(', ')
-      : nameOfPart(BASE);
     return t('jointsPanel.problem.notConnected', { part: partLabel });
+  }
+  if (
+    problem.code === 'NOT_A_JOINT'
+    || problem.code === 'TOO_MANY_DOF'
+    || problem.code === 'MULTI_DOF'
+    || problem.code === 'UNDERCONSTRAINED'
+    || /more than one degree of freedom|not a 1-dof|degrees? of freedom|not a joint/i.test(problem.message)
+  ) {
+    return t('jointsPanel.problem.notSingleDof', { part: partLabel });
   }
   return problem.message.replace(/\s+\((?:base|root|p\d+|inst[_-]?\d+|body_\d+)\)/gi, '');
 }

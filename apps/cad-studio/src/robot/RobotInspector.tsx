@@ -1,8 +1,8 @@
-import { useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RobotWorkspacePanel } from './RobotWorkspacePanel';
 import { convexHullPositions } from './robotConvexHull';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { BASE } from '@barocss/cad-model/assembly';
+import { BASE, type Mate } from '@barocss/cad-model/assembly';
 import { motionOf } from '@barocss/cad-model/robot';
 import { sweepLinks } from '@barocss/cad-model/robot';
 import { sweepTimed, type TimedSweep } from '@barocss/cad-model/robot/ccd';
@@ -20,7 +20,9 @@ import {
 import { buildServoBracketInstance } from '../robotics/servoCatalog';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
-import { applyJointPoseToDoc, mergeAbsoluteJointPose, readCommittedJointPose, subtractCommittedJointPose } from '../viewport/instancePose';
+import { applyJointPoseToDoc, instancePoses, mergeAbsoluteJointPose, readCommittedJointPose, subtractCommittedJointPose } from '../viewport/instancePose';
+import { clampJointValueAtContact, evaluateLiveAssemblyInterference, type InterferenceBox3D } from '../assembly/liveJointInterference';
+import { useStoreValue } from '../state/valueStore';
 
 import type { RecordVideoOptions } from '../viewport/useRenderPlayback';
 import {
@@ -55,10 +57,13 @@ export interface RobotInspectorProps {
   engine?: EngineClient;
   metricOverlays?: RobotInspectorMetricOverlays;
   comOverlay?: { enabled: boolean; onToggle(): void };
+  onEditMate?: (id: string, patch: Partial<Mate>) => string | null;
+  contactStop?: { enabled: boolean; toggle(): void };
+  onHighlightInterference?: (boxes: readonly InterferenceBox3D[] | null) => void;
 }
 
 /** Existing joints/motion inspector, using the assembly's robot export controller. */
-export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay }: RobotInspectorProps) {
+export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay, onEditMate, contactStop, onHighlightInterference }: RobotInspectorProps) {
   const pathCheckReq = useRef(0);
   const { model: { doc, bodies, instanceBodies }, fileName, onNotice: setToast, jointTree, robotReady, linkInertias, jointMasses,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
@@ -69,6 +74,44 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
   const { busy: videoBusy, record: recordVideo } = video;
   const { canChangeDocument, pushUndo, setDoc, setDirty } = changes;
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
+  const [localContactStop, setLocalContactStop] = useState(false);
+  const [contactStoppedPart, setContactStoppedPart] = useState<string | null>(null);
+  const contactStopEnabled = contactStop ? contactStop.enabled : localContactStop;
+  const toggleContactStop = useCallback(() => {
+    setContactStoppedPart(null);
+    if (contactStop) contactStop.toggle();
+    else setLocalContactStop(prev => !prev);
+  }, [contactStop]);
+  const livePose = useStoreValue(poseStore);
+  const evaluateInterferenceAt = useCallback((poseValues: Record<string, number>) => {
+    if (!jointTree) return { clashCount: 0, pairs: [], totalOverlapVolumeMm3: 0 };
+    const fk = poseKinematics(jointTree, poseValues);
+    const placed = (doc.instances ?? []).map(i => ({
+      id: i.id,
+      bodies: instanceBodies.get(i.id)?.bodies ?? [],
+      grounded: i.grounded,
+    }));
+    const transforms = instancePoses(bodies, placed, fk, 0, jointTree.base);
+    const parts = [
+      ...(bodies.length ? [{ id: BASE, name: 'Base', bodies, transform: null }] : []),
+      ...(doc.instances ?? []).map(i => ({
+        id: i.id,
+        name: i.name,
+        bodies: instanceBodies.get(i.id)?.bodies ?? [],
+        transform: transforms.get(i.id) ?? null,
+      })),
+    ];
+    return evaluateLiveAssemblyInterference(parts);
+  }, [jointTree, doc.instances, instanceBodies, bodies]);
+  const liveClash = evaluateInterferenceAt(livePose);
+  useEffect(() => {
+    if (!onHighlightInterference) return;
+    if (liveClash.pairs.length > 0 && Object.values(livePose).some(v => Math.abs(v) > 1e-6)) {
+      onHighlightInterference(liveClash.pairs.map(p => p.overlapBounds));
+    } else {
+      onHighlightInterference(null);
+    }
+  }, [liveClash.clashCount, livePose, onHighlightInterference]);
   if (!jointTree) return null;
   const applyJointSettings = (key: string, settings: JointSettingsWithActuator | null): boolean => {
     if (!canChangeDocument()) return false;
@@ -94,11 +137,37 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         solverDof={solvedAssemblyState?.dof}
         comOverlayEnabled={comOverlay?.enabled}
         onToggleComOverlay={comOverlay?.onToggle}
+        onEditMate={onEditMate}
+        liveInterference={{
+          clashCount: liveClash.clashCount,
+          totalOverlapVolumeMm3: liveClash.totalOverlapVolumeMm3,
+          contactStopEnabled,
+          onToggleContactStop: toggleContactStop,
+          contactStoppedPart,
+        }}
         onValue={(k, absVal) => {
           stopMotion();
           setJointPlaying(null);
-          const deltaVal = absVal - (committedPose[k] ?? 0);
-          setJointValues(x => ({ ...x, [k]: deltaVal }));
+          const rawDelta = absVal - (committedPose[k] ?? 0);
+          if (contactStopEnabled) {
+            const prevPose = poseStore.get();
+            const prevVal = prevPose[k] ?? 0;
+            const clamped = clampJointValueAtContact(prevVal, rawDelta, cand => {
+              const res = evaluateInterferenceAt({ ...prevPose, [k]: cand });
+              return res.clashCount > 0;
+            });
+            if (clamped.stopped) {
+              const hitAtTarget = evaluateInterferenceAt({ ...prevPose, [k]: rawDelta });
+              const firstPair = hitAtTarget.pairs[0];
+              setContactStoppedPart(firstPair ? `${firstPair.nameA} ↔ ${firstPair.nameB}` : 'part');
+            } else {
+              setContactStoppedPart(null);
+            }
+            setJointValues(x => ({ ...x, [k]: clamped.value }));
+            return;
+          }
+          setContactStoppedPart(null);
+          setJointValues(x => ({ ...x, [k]: rawDelta }));
         }}
         onRecordPoseUndo={recordPoseUndo}
         onApplyPose={absPose => {

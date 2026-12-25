@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BASE } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -146,6 +146,17 @@ export function useStudioRobotMotion({
   }, [workspace]);
 
   const explodeStore = useMemo(() => createValueStore(0), [docGeneration]);
+  const manualExplodeStore = useMemo(() => createValueStore<ReadonlyMap<string, Vec3>>(new Map()), [docGeneration]);
+  const [manualExplodeGizmoActive, setManualExplodeGizmoActive] = useState(false);
+  useEffect(() => { setManualExplodeGizmoActive(false); }, [docGeneration]);
+  const setManualExplodeOffset = useCallback((instanceId: string, offset: Vec3 | null) => {
+    manualExplodeStore.set(prev => {
+      const next = new Map(prev);
+      if (!offset || offset.every(v => Math.abs(v) < 1e-6)) next.delete(instanceId);
+      else next.set(instanceId, [offset[0], offset[1], offset[2]]);
+      return next;
+    });
+  }, [manualExplodeStore]);
   const explode = useStoreValue(explodeStore, posesInApp);
   const setExplode = explodeStore.set;
   const exploded = useSyncExternalStore(explodeStore.subscribe, () => explodeStore.get() !== 0);
@@ -172,6 +183,10 @@ export function useStudioRobotMotion({
     underlaysShown,
     workspaceCloud,
     explodeStore,
+    manualExplodeStore,
+    manualExplodeGizmoActive,
+    setManualExplodeGizmoActive,
+    setManualExplodeOffset,
     explode,
     exploded,
   };

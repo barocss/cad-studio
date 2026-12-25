@@ -469,7 +469,7 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
   const selectedTopId = singleTop(instanceSel);
   const instanceGizmoSession = useMemo(() => ({}), [docGeneration, workerSession]);
   const instanceGizmoOpen = openIntent.current;
-  const { instDrag, instancePreview: dragPreview, coupledTransforms: coupledInstanceTransforms, gizmo: instGizmo } = useInstanceGizmo({
+  const { instDrag, instancePreview: dragPreview, coupledTransforms: coupledInstanceTransforms, gizmo: instGizmo, directInstanceDrag } = useInstanceGizmo({
     doc, selectedId: selectedTopId, bodies, instanceBodies, freedom: assembly.freedom, freedomAxes: assembly.freedomAxes, tableFor: assembly.tableFor,
     enabled: !active && !sketch && !rendering && !drawing && !measure && !assembly.draft && !exploded
       && (!selectedTopId || !stepsDisp?.hidden.has(selectedTopId)),
@@ -478,6 +478,7 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
       && workerSessionNow.current === workerSession && !project.opening(),
     commit: commitInstances,
     commitAssembly,
+    onSelectInstance: id => pickInstanceRow(id, false),
     contactStop,
   });
   const [previewInstances, setPreviewInstances] = useState<readonly PartInstance[] | null>(null);
@@ -609,6 +610,32 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
 
   const commitApply = useCallback((id: string, next: StudioDoc) => {
     const prevDoc = docNow.current;
+    // Detect Place on Face targeting a mate-constrained assembly instance so it never silently snaps back (#1625).
+    if (id === 'place-on-face' && prevDoc.mates?.length && prevDoc.instances?.length && next.instances?.length) {
+      const movedConstrained = next.instances.find((inst, idx) => {
+        const prev = prevDoc.instances?.[idx];
+        if (!prev || prev.id !== inst.id) return false;
+        const moved = prev.position.some((v, k) => Math.abs(v - inst.position[k]!) > 1e-6)
+          || prev.rotation.some((v, k) => Math.abs(v - inst.rotation[k]!) > 1e-6);
+        if (!moved) return false;
+        return (prevDoc.mates ?? []).some(m => m.b.part.split('/')[0] === inst.id || (inst.grounded && m.a.part.split('/')[0] === inst.id));
+      });
+      if (movedConstrained) {
+        const blockingMates = (prevDoc.mates ?? [])
+          .filter(m => m.b.part.split('/')[0] === movedConstrained.id)
+          .map(m => m.kind)
+          .join(', ');
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, 'mate.placeOnFaceConstrainedTitle'),
+          hint: studioT(locale, 'mate.placeOnFaceConstrainedHint', {
+            part: movedConstrained.name,
+            mates: blockingMates || 'mate',
+          }),
+          detail: '',
+        });
+      }
+    }
     const finalDoc = id === 'move' || id === 'align' || id === 'distribute' || id === 'center-between-faces' || id === 'snap-move'
       ? moveRenderAppearance(doc, next)
       : next;
@@ -620,10 +647,10 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
       }
     }
     return ok;
-  }, [commit, doc]);
+  }, [commit, doc, setToast]);
 
   return {
-    commit, bearingRootCurrent, commandDoc, evaluated, evaluatedRef, fresh, commitApply, stageFeatureCandidate, commandPreview, setPreviewInstances, holeCloseFocus, pendingAddedBodyRef, jointTree, ctx, validSkeletonSel, modelUnavailable, nativeVertexReady, variants, sharpEdgeAngle, setPendingSketchPlanePick, cancel, setPickFilter, cageEdRef, skel, interference, openSteps, setMeasure, assembly, stepsShown, stepsPanel, choosePreview, openCut, checkInterference, measureNativeReady, pickFilterRef, shownDoc, snapStep, rememberOpener, joinViewNow, ownsEvaluatedSource, shownDocNow, solidVertex, measure, solidVertexPair, setInstanceEdit, printing, printEnabled, camEnabled, commitDirect, section, bearingEditScope, cageEd, instDrag, exploded, sectionRef, explodeStore, pendingSketchPlanePick, meshCirclePick, sectionFacePickRef, setSection, setSectionFacePick, activeRef, hiddenSkeletonKeySet, pickSkeletonRef, evalAbortRef, clearEvalProgress, noticeExpired, resetDocumentDraft, resetDocumentSection, clearPinnedFaces, setCompareBase, sectionLive, sectionExact, sectionExactShown, excludedSectionInstances, instanceSources, requestNativeOpen, setBrowserOpen, beginPlacedOpen, inspectionCameraClaimedGen, docGenerationNow, lanes, D, workingComparison, compareOverlay, stepsDisp, directShown, viewAnalysis, animatedAt, commitInspectionViews, pushUndo, customPrinters, cageInputActive, sketch3dInputActive, addCustomPrinter, stepKeyboardActions, pinnedFaces, setMeasurementFocus, cancelSectionFacePick, editChangeDiff, sectionBodies, gpuSection, instancesPlaced, dragSection, renderGeometryReady, commitSectionViews, sectionState, jointFk, stepConnVisuals, directReady, sectionFacePick, handleDrag, contactStop, measurementSession, pickFilter, material, smartEdgeMode, smartFaceMode, smartAutoCommitRef, coupledInstanceTransforms, evaluateVersion, meshAssembly, commitInstances, instancesShown, cpuInstanceSection, poseStore, joints, motion, browserOpen, measurementFocus, placedBusy, underlaysShown, poleEditor, instancePreview, instancePoseMap, clearanceEnabled, namesDoc, instanceEdit, sectionDragFrom, expandBrowserAncestorsRef, recordEditDiffRef, evaluatePlaybackMetricsRef, playbackMetricBindings, clearSweepDraftRef, lastTyped, quickstartHiddenOnStartup, rebuildStore, toggleBrowser, cancelOpenFit, onStepCameraInteract, keepLaterOnRollback, setKeepLaterOnRollback, theme, setTheme, cyclePickFilter, dragSelectMode, setDragSelectMode, setSharpEdgeAngle, cycleSnapStep, setMaterial, commitRender, commitPrintPreview, commitPrintDirection, commitDrawing, commitFitTables, commitParts, commitAssembly, applyRoundedInsetEdit, setSmartEdgeMode, setSmartFaceMode, compareBase, evalProgress, sceneInstanceBodies, bearingEditor, cutEditor, deleteCut, patternEdit, insertPart, pickInstanceRow, instGizmo, robotMotion, workspaceCloud, render, renderShots, play, videoBusy, recordVideo, exportRenderVideo, exportImage, renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay, assemblyTimeline, commitAssemblyTimeline, setPlaybackMetricBindings, openRoute, sectionExclusionControls, showDeveloperLabs, setShowDeveloperLabs, setQuickstartHiddenOnStartup,
+    commit, bearingRootCurrent, commandDoc, evaluated, evaluatedRef, fresh, commitApply, stageFeatureCandidate, commandPreview, setPreviewInstances, holeCloseFocus, pendingAddedBodyRef, jointTree, ctx, validSkeletonSel, modelUnavailable, nativeVertexReady, variants, sharpEdgeAngle, setPendingSketchPlanePick, cancel, setPickFilter, cageEdRef, skel, interference, openSteps, setMeasure, assembly, stepsShown, stepsPanel, choosePreview, openCut, checkInterference, measureNativeReady, pickFilterRef, shownDoc, snapStep, rememberOpener, joinViewNow, ownsEvaluatedSource, shownDocNow, solidVertex, measure, solidVertexPair, setInstanceEdit, printing, printEnabled, camEnabled, commitDirect, section, bearingEditScope, cageEd, instDrag, exploded, sectionRef, explodeStore, pendingSketchPlanePick, meshCirclePick, sectionFacePickRef, setSection, setSectionFacePick, activeRef, hiddenSkeletonKeySet, pickSkeletonRef, evalAbortRef, clearEvalProgress, noticeExpired, resetDocumentDraft, resetDocumentSection, clearPinnedFaces, setCompareBase, sectionLive, sectionExact, sectionExactShown, excludedSectionInstances, instanceSources, requestNativeOpen, setBrowserOpen, beginPlacedOpen, inspectionCameraClaimedGen, docGenerationNow, lanes, D, workingComparison, compareOverlay, stepsDisp, directShown, viewAnalysis, animatedAt, commitInspectionViews, pushUndo, customPrinters, cageInputActive, sketch3dInputActive, addCustomPrinter, stepKeyboardActions, pinnedFaces, setMeasurementFocus, cancelSectionFacePick, editChangeDiff, sectionBodies, gpuSection, instancesPlaced, dragSection, renderGeometryReady, commitSectionViews, sectionState, jointFk, stepConnVisuals, directReady, sectionFacePick, handleDrag, contactStop, measurementSession, pickFilter, material, smartEdgeMode, smartFaceMode, smartAutoCommitRef, coupledInstanceTransforms, evaluateVersion, meshAssembly, commitInstances, instancesShown, cpuInstanceSection, poseStore, joints, motion, browserOpen, measurementFocus, placedBusy, underlaysShown, poleEditor, instancePreview, instancePoseMap, clearanceEnabled, namesDoc, instanceEdit, sectionDragFrom, expandBrowserAncestorsRef, recordEditDiffRef, evaluatePlaybackMetricsRef, playbackMetricBindings, clearSweepDraftRef, lastTyped, quickstartHiddenOnStartup, rebuildStore, toggleBrowser, cancelOpenFit, onStepCameraInteract, keepLaterOnRollback, setKeepLaterOnRollback, theme, setTheme, cyclePickFilter, dragSelectMode, setDragSelectMode, setSharpEdgeAngle, cycleSnapStep, setMaterial, commitRender, commitPrintPreview, commitPrintDirection, commitDrawing, commitFitTables, commitParts, commitAssembly, applyRoundedInsetEdit, setSmartEdgeMode, setSmartFaceMode, compareBase, evalProgress, sceneInstanceBodies, bearingEditor, cutEditor, deleteCut, patternEdit, insertPart, pickInstanceRow, instGizmo, directInstanceDrag, robotMotion, workspaceCloud, render, renderShots, play, videoBusy, recordVideo, exportRenderVideo, exportImage, renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay, assemblyTimeline, commitAssemblyTimeline, setPlaybackMetricBindings, openRoute, sectionExclusionControls, showDeveloperLabs, setShowDeveloperLabs, setQuickstartHiddenOnStartup,
   };
 }
 

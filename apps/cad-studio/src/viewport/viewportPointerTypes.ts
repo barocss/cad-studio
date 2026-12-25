@@ -142,6 +142,8 @@ import { findHiddenOrGhostUnderCursor, type HiddenCursorCandidateInstance, type 
 import { appendLassoPoint, enclosedSelectedSubEntities, findLassoEnclosedEntities, type DragSelectMode, type LassoEnclosedResult, type LassoSelectionMode } from './lassoSelection';
 import { collectSelectOtherCandidates, type SelectOtherCandidate } from './selectOther';
 import { raycastPlaceOnFaceViewport, type PlaceOnFaceViewportInput } from './placeOnFaceSurface';
+import type { DirectInstanceDragTarget } from '../assembly/directInstanceDrag';
+import type { InstanceDrag } from '@barocss/cad-model/assembly';
 import { edgePickRadius } from './edgePickRadius';
 import type { CageOverlay, Spot, ToolView, ViewportTool } from './Viewport';
 
@@ -205,6 +207,13 @@ export interface ViewportPointerProps {
   onDropFiles?(files: readonly File[], spot: Spot | null): void;
   /** Place on Face / Drag-on-Surface real-time surface raycast controller (#1185). */
   placeOnFace?: PlaceOnFaceViewportInput | null;
+  /** Direct 3D viewport body drag for any non-grounded assembly instance (selected or unselected, #1625). */
+  directInstanceDrag?: {
+    resolveTarget(instanceId: string): DirectInstanceDragTarget | null;
+    onStart(instanceId: string, pointerId: number): void;
+    onDrag(instanceId: string, drag: InstanceDrag, done: boolean, pointerId: number): void;
+    onCancel(instanceId: string, pointerId: number): void;
+  } | null;
   /** A double-click on a placed instance enters Edit in Place (or selects the clicked body in Render mode); on a body's face: edit its originating feature (falling back to picking the body); on an edge: its chain (`onPickChain`). */
   onDoubleClickInstance?(id: string, bodyIndex?: number): void;
   onPickBody?(body: number): void;
@@ -317,13 +326,16 @@ export interface ViewportHover {
 }
 
 export interface PointerDrag {
-  mode: 'orbit' | 'pan' | 'zoom' | 'gizmo' | 'box' | 'lasso' | 'tool' | 'spline' | 'gesture-arm' | 'gesture-ring' | null;
+  mode: 'orbit' | 'pan' | 'zoom' | 'gizmo' | 'direct-instance' | 'box' | 'lasso' | 'tool' | 'spline' | 'gesture-arm' | 'gesture-ring' | null;
   x: number;
   y: number;
   moved: boolean;
   x0?: number;
   y0?: number;
   pointerId?: number;
+  /** Armed direct body drag for an unselected or selected non-grounded assembly instance (#1625). */
+  directInstanceTarget?: DirectInstanceDragTarget;
+  directInstanceLastDrag?: InstanceDrag;
   /** Whether Shift was held at pointerdown so releasing Shift slightly before pointerup still performs additive picking (#398). */
   shiftDown?: boolean;
   pivot?: Vec3;
