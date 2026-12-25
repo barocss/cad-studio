@@ -2056,7 +2056,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               (node?.kind === 'trim-surface' && f.key === 'offset')
               || (node?.kind === 'fit-mesh-section' && f.key === 'offset')
               || (node?.kind === 'offset-surface' && f.key === 'distance')
-              || (node?.kind === 'offset-face' && (f.key === 'd' || f.key === 'distance'));
+              || (node?.kind === 'offset-face' && (f.key === 'd' || f.key === 'distance'))
+              || (node?.kind === 'sheet-gusset' && f.key === 'offset');
             const thickenSafeMax = node?.kind === 'thicken' && (f.key === 't' || f.key === 'thickness')
               ? computeThickenHistorySafeMaxMm(draft, index, 'side' in node ? node.side : undefined)
               : null;

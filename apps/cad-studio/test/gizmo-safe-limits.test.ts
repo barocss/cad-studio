@@ -20,6 +20,7 @@ import {
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
   resolveSheetHemMaxSafeLengthMm,
+  resolveSheetLoftedFlangeMaxSafeThicknessMm,
   resolveShellMaxSafeThicknessMm,
   resolveSplitBedMaxSafePinLengthMm,
   sketchProfileMinHalfSpanMm,
@@ -39,6 +40,7 @@ import {
   withSheetCornerReliefEditCommand,
   withSheetFlangeEditHandles,
   withSheetHemEditHandles,
+  withSheetLoftedFlangeEditHandles,
   withSnapFitEditHandles,
   withSurfaceEmbossEditHandles,
   withSurfaceExtrudeEditHandles,
@@ -1822,4 +1824,41 @@ test('Wave 28B (#1551 & #1550): Panel Cutout local UV origin & re-edit gizmo, Ve
     selection: { bodies: [], faces: [], edges: [{ body: 0, edge: 0 }] },
   });
   assert.equal(snappedCtx.selection.edges[0]?.edge, 1, 'Corner Relief must auto-snap long vertical flange edge to adjacent 2 mm thickness corner edge');
+});
+
+test('#1541: Lofted Flange thickness Safe Limit blocks t >= minRadius (30 mm on Ø30 top) and restores 3 re-edit arrow gizmos', () => {
+  // 1. Safe Limit calculation for 60x40 -> Ø30 H30 transition: minRadius = 15 mm, maxMm = 14.9 mm
+  const limit = resolveSheetLoftedFlangeMaxSafeThicknessMm({ baseW: 60, baseD: 40, topD: 30, height: 30, t: 30 });
+  assert.ok(limit, 'expected lofted flange safe limit');
+  assert.equal(limit!.minRadiusMm, 15);
+  assert.equal(limit!.maxMm, 14.9);
+
+  // 2. HUD domain guard blocks t=30 mm with localized Korean guidance and allows t=2 mm
+  const rawLoftCmd = commands.find(c => c.id === 'sheet-lofted-flange')!;
+  const wrappedLoftCmd = resolveStudioCommand(rawLoftCmd);
+  const empty = { version: 1 as const, units: 'mm' as const, parameters: {}, nodes: [] };
+  const ctx = { doc: empty, bodies: [], selection: { bodies: [], faces: [], edges: [], sketches: [], vertices: [] } };
+  const badActive = {
+    cmd: wrappedLoftCmd,
+    ctx,
+    values: { shape: 'square-to-round', baseW: 60, baseD: 40, topD: 30, height: 30, t: 30, r: 2, k: 0.44 },
+    preview: 'ok',
+  } as unknown as Active;
+  const badGuard = evaluateHudDomainGuards(badActive, 'ko');
+  assert.equal(badGuard.domainBlocked, true);
+  assert.match(badGuard.domainErrorSummary ?? '', /15 mm|14\.9 mm/);
+  assert.throws(() => wrappedLoftCmd.build!(ctx, badActive.values), /SHEET_VALUE/);
+
+  const goodActive = { ...badActive, values: { ...badActive.values, t: 2 } } as unknown as Active;
+  assert.equal(evaluateHudDomainGuards(goodActive, 'ko').domainBlocked, false);
+
+  // 3. Re-edit gizmo wrapper restores all 3 arrow handles (height, baseW, topD)
+  const docBuilt = wrappedLoftCmd.build!(ctx, goodActive.values);
+  const loftIdx = docBuilt.nodes.findIndex(n => n.kind === 'sheet-lofted-flange');
+  assert.ok(loftIdx >= 0);
+  const baseEdit = editCommand(loftIdx, docBuilt.nodes, docBuilt);
+  assert.ok(baseEdit, 'sheet-lofted-flange must have an editCommand');
+  const wrappedEdit = withSheetLoftedFlangeEditHandles(baseEdit!, loftIdx, docBuilt.nodes);
+  const editHandles = wrappedEdit.handles!({ ...ctx, doc: docBuilt }, { height: 30, baseW: 60, topD: 30 });
+  assert.deepEqual(editHandles.map(h => h.key), ['height', 'baseW', 'topD']);
 });

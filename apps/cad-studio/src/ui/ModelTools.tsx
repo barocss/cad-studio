@@ -944,6 +944,11 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   const domainMoreAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const [invokedDomains, setInvokedDomains] = useState<ReadonlySet<DesignRibbonDomainId>>(() => new Set());
+  useEffect(() => {
+    if (activeDomain && activeDomain !== 'solid') {
+      setInvokedDomains(prev => (prev.has(activeDomain) ? prev : new Set([...prev, activeDomain])));
+    }
+  }, [activeDomain]);
   const { primary: domains, overflow: overflowDomains } = partitionDesignDomains({
     activePacks: domainPacks?.active,
     doc: command.ctx.doc,

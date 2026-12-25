@@ -32,6 +32,10 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Keyway width': '키홈 폭',
   'Keyway depth': '키홈 깊이',
   // Boss & Plastic
+  'Bend face': '굽힘면',
+  'pick one cylindrical bend face of a sheet body': '판금 바디의 원통형 굽힘면 1개를 선택하세요',
+  'Pick one cylindrical bend face of a sheet-metal body.': '판금 바디의 원통형 굽힘면 1개를 선택하세요.',
+  'pick a planar face of a sheet body': '판금 바디의 평면 1개를 선택하세요',
   'Mounting boss': '마운팅 보스',
   'Boss height': '보스 높이',
   'Boss Ø': '보스 지름',
@@ -94,6 +98,28 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Flange length': '플랜지 길이',
   'Bend radius': '굽힘 반지름',
   'Bend angle': '굽힘 각도',
+  // Sheet metal forming 5 panels (#1546) & Lofted Flange (#1541)
+  Edge: '모서리',
+  'Hem type': '헴 유형',
+  'Step offset': '단차 오프셋',
+  'Return length': '복귀 길이',
+  'Leg 1 length': '다리 1 길이',
+  'Leg 2 length': '다리 2 길이',
+  Gussets: '거셋 개수',
+  'Offset along bend': '굽힘선 방향 오프셋',
+  'Fillet radius': '필렛 반지름',
+  'End condition': '끝단 형태',
+  'Inner diameter': '내경',
+  'Collar height': '칼라 높이',
+  'Root flare': '루트 플레어',
+  Collars: '칼라 개수',
+  'Base width / Ø': '바닥 폭 / 지름',
+  'Base depth': '바닥 깊이',
+  'Top Ø / width': '상단 지름 / 폭',
+  Transition: '전이 형상',
+  Forming: '성형 방식',
+  'Facets / corner': '모서리 분할 수',
+  'Seam gap': '이음매 간격',
   Gap: '간격',
   Clearance: '클리어런스',
   Allowance: '여유값',
@@ -762,11 +788,21 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   '1 step (standard)': '1단계 (표준)',
   '2 steps (finer)': '2단계 (정밀)',
   '2 steps (smooth)': '2단계 (부드럽게)',
-  // Sheet Metal Hem & Profile choices (#1401)
+  // Sheet Metal Hem & Profile choices (#1401, #1546, #1541)
   'Open (180° + gap)': '열림 (180° + 간격)',
   'Closed (flat 180°)': '닫힘 (평면 180°)',
   Teardrop: '물방울형',
   Rolled: '말림형',
+  'Stamped (hollow back)': '스탬핑 (중공 후면)',
+  'Solid (filled back)': '솔리드 (채움 후면)',
+  'Flat back': '평면 후면',
+  Rounded: '둥글게',
+  Lance: '랜스',
+  'Square to round': '사각 → 원형',
+  'Round to round': '원형 → 원형',
+  'Square to square': '사각 → 사각',
+  'Bent (press-brake)': '절곡 (프레스 브레이크)',
+  'Formed (smooth)': '성형 (부드러운 곡면)',
   'L bracket': 'L 브래킷',
   'U channel': 'U 채널',
   Z: 'Z 형상',
@@ -841,9 +877,21 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Sheet plate', '판금 플레이트'],
   ['SHEET PLATE', '판금 플레이트'],
   ['Sheet metal', '판금'],
+  ['Convert to Sheet', '판금 변환'],
+  ['CONVERT TO SHEET', '판금 변환'],
+  ['Lofted Flange', '로프트 플랜지'],
+  ['LOFTED FLANGE', '로프트 플랜지'],
+  ['Bend gusset', '거셋'],
+  ['BEND GUSSET', '거셋'],
+  ['Extruded hole', '버링'],
+  ['EXTRUDED HOLE', '버링'],
+  ['Extruded collar', '버링'],
   ['Edge flange', '모서리 플랜지'],
   ['Corner relief', '코너 릴리프'],
   ['Convert mesh to B-Rep', '메시 → B-Rep 변환'],
+  ['FLANGE', '플랜지'],
+  ['BEAD', '비드'],
+  ['LOUVER', '루버'],
   ['Jog', '조그'],
   ['JOG', '조그'],
   ['Hem', '헴'],
@@ -1046,7 +1094,14 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Connector opening for\s+(.+)$/i, '커넥터 개구부 ($1)')
     .replace(/^Connector body in\s+(.+)$/i, '커넥터 본체 ($1)')
     .replace(/^CONVERT TO SHEET\b/i, '판금 변환')
-    .replace(/^FLANGE\s+/i, '플랜지 ')
+    .replace(/^Convert to Sheet\b/i, '판금 변환')
+    .replace(/^LOFTED FLANGE\b/i, '로프트 플랜지')
+    .replace(/^BEND GUSSET\b/i, '거셋')
+    .replace(/^EXTRUDED HOLE\b/i, '버링')
+    .replace(/^Extruded\s+(?:hole|collar)\b/i, '버링')
+    .replace(/^Extruded\s+(?=Ø)/i, '버링 ')
+    .replace(/^BEAD\b/i, '비드')
+    .replace(/^FLANGE\b/i, '플랜지')
     .replace(/^HEM\s*·\s*OPEN\b/i, '헴 · 열림')
     .replace(/^HEM\s*·\s*CLOSED\b/i, '헴 · 닫힘')
     .replace(/^HEM\s*·\s*TEARDROP\b/i, '헴 · 눈물방울')
@@ -1054,8 +1109,10 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^헴\s*·\s*open\b/i, '헴 · 열림')
     .replace(/^헴\s*·\s*closed\b/i, '헴 · 닫힘')
     .replace(/^헴\s*·\s*teardrop\b/i, '헴 · 눈물방울')
-    .replace(/^JOG\s+/i, '조그 ')
-    .replace(/^LOUVER\s+/i, '루버 ')
+    .replace(/·\s*Bent\b/g, '· 절곡')
+    .replace(/·\s*Formed\b/g, '· 성형')
+    .replace(/^JOG\b/i, '조그')
+    .replace(/^LOUVER\b/i, '루버')
     .replace(/^FRUSTUM\s+/i, '원뿔대 ')
     .replace(/^TORUS\s+/i, '원환체 ')
     .replace(/^DOME\s+/i, '돔 ')
@@ -1130,6 +1187,10 @@ export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze
   Cap: '캡',
   'Cap profile': '캡 프로파일',
   Profile: '프로파일',
+  'Bend face': '굽힘면',
+  'pick one cylindrical bend face of a sheet body': '판금 바디의 원통형 굽힘면 1개를 선택하세요',
+  'Pick one cylindrical bend face of a sheet-metal body.': '판금 바디의 원통형 굽힘면 1개를 선택하세요.',
+  'pick a planar face of a sheet body': '판금 바디의 평면 1개를 선택하세요',
   'Mounting boss': '마운팅 보스',
 });
 

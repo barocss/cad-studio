@@ -5,6 +5,7 @@ import {
   EXTEND_SURFACE_MAX_SAFE_MM,
   resolveDirectMoveEdgeSafeLimit,
   resolveSheetHemMaxSafeLengthMm,
+  resolveSheetLoftedFlangeMaxSafeThicknessMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
 } from '../app/gizmoSafeLimits';
@@ -341,6 +342,26 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let sheetLoftedFlangeErrorSummary: string | null = null;
+  const isSheetLoftedFlange =
+    cmdId === 'sheet-lofted-flange' || (cmdId === 'edit' && active.cmd.icon === 'cad-sheet-lofted-flange');
+  if (isSheetLoftedFlange) {
+    const rawThickness = active.values.t ?? active.values.thickness;
+    if (rawThickness !== undefined && rawThickness !== '') {
+      const tNum = Number(rawThickness);
+      const limit = resolveSheetLoftedFlangeMaxSafeThicknessMm(active.values, active.ctx.doc);
+      if (!Number.isFinite(tNum) || tNum <= 0) {
+        sheetLoftedFlangeErrorSummary = studioT(locale, 'hud.loftedFlange.thicknessPositiveHint');
+      } else if (limit && (tNum >= limit.minRadiusMm - 1e-6 || tNum > limit.maxMm + 1e-6)) {
+        sheetLoftedFlangeErrorSummary = studioT(locale, 'hud.loftedFlange.thicknessLimitHint', {
+          value: String(Math.round(tNum * 100) / 100),
+          max: String(limit.maxMm),
+          radius: String(limit.minRadiusMm),
+        });
+      }
+    }
+  }
+
   let extendSurfaceErrorSummary: string | null = null;
   const isExtendSurface = cmdId === 'extend-surface' || (cmdId === 'edit' && active.cmd.icon === 'cad-extend-surface');
   if (isExtendSurface && active.values.distance !== undefined && active.values.distance !== '') {
@@ -389,6 +410,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ?? embossErrorSummary
     ?? sheetHemErrorSummary
     ?? sheetFlangeErrorSummary
+    ?? sheetLoftedFlangeErrorSummary
     ?? extendSurfaceErrorSummary
     ?? directMoveEdgeErrorSummary
     ?? splitBedErrorSummary;

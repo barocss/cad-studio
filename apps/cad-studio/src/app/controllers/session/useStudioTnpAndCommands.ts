@@ -553,11 +553,22 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           if (target) lateRefs.current.setFlatView(target.key);
         },
         toggleSheetUnfold3D: () => {
-          const isVisible = (b: BodyResult | undefined): b is BodyResult => Boolean(b?.flat && !doc.bodies?.[b.key]?.hidden);
-          const pickedSheet = selectedBodies(selection).map(idx => bodies[idx]).find(isVisible)
-            ?? selectedBodies(selection).map(idx => bodies[idx]).find(b => Boolean(b?.flat));
-          const target = pickedSheet ?? bodies.find(isVisible) ?? bodies.find(b => Boolean(b.flat));
-          if (target) lateRefs.current.toggleSheetUnfold3D(target.key);
+          const liveDoc = docNow.current;
+          const liveBodies = bodiesRef.current;
+          const isVisible = (b: BodyResult | undefined): b is BodyResult => Boolean(b?.flat && !liveDoc.bodies?.[b.key]?.hidden);
+          const pickedSheet = selectedBodies(activeSelection).map(idx => liveBodies[idx]).find(isVisible)
+            ?? selectedBodies(activeSelection).map(idx => liveBodies[idx]).find(b => Boolean(b?.flat));
+          const target = pickedSheet ?? liveBodies.find(isVisible) ?? liveBodies.find(b => Boolean(b.flat));
+          if (target) {
+            lateRefs.current.toggleSheetUnfold3D(target.key);
+          } else {
+            const locale = loadStudioLocale();
+            setToast({
+              title: studioT(locale, 'sheet.unfold3d.unavailableTitle'),
+              hint: studioT(locale, 'sheet.unfold3d.unavailableHint'),
+              detail: '',
+            });
+          }
         },
         openCutList: () => {
           setCutListView(true);

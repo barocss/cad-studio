@@ -156,6 +156,8 @@ export function commandNumberRule(
   if (command === 'sheet-bead' && key === 'filletRadius') return 'nonnegative-mm';
   if (command === 'sheet-bead' && key === 'draftAngle') return { rangeMin: 0, rangeMax: 84.9, unit: 'deg' };
   if (command === 'sheet-gusset' && (key === 'width' || key === 'leg1' || key === 'leg2' || key === 'spacing')) return 'positive';
+  if (command === 'sheet-lofted-flange' && (key === 't' || key === 'thickness' || key === 'baseW' || key === 'baseD' || key === 'topD' || key === 'topDepth' || key === 'height')) return 'positive';
+  if (command === 'sheet-lofted-flange' && (key === 'r' || key === 'bendRadius' || key === 'seamGap')) return 'nonnegative-mm';
   if (command === 'extend-surface' && key === 'distance') return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
   if (command === 'frame-member') {
@@ -188,6 +190,7 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'sheet-louver') return commandNumberRule('sheet-louver', key);
   if (node?.kind === 'sheet-bead') return commandNumberRule('sheet-bead', key);
   if (node?.kind === 'sheet-gusset') return commandNumberRule('sheet-gusset', key);
+  if (node?.kind === 'sheet-lofted-flange') return commandNumberRule('sheet-lofted-flange', key);
   if (node?.kind === 'extend-surface' && key === 'distance') return 'positive';
   if (node?.kind === 'keyway') return commandNumberRule('keyway', key);
   if (node?.kind === 'face-thread') return commandNumberRule('face-thread', key);

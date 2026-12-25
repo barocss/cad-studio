@@ -225,6 +225,7 @@ export function ContextMenu({ at, ctx, title, actions, onRun, onClose, commands:
         sideOffset={0}
         collisionBoundary={room.boundary}
         collisionPadding={room.padding}
+        onCloseAutoFocus={e => e.preventDefault()}
         onContextMenu={e => e.preventDefault()}
       >
         <DropdownMenuLabel className="ctx-title">{title}</DropdownMenuLabel>

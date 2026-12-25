@@ -613,7 +613,12 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
       ? moveRenderAppearance(doc, next)
       : next;
     const ok = commit(finalDoc);
-    if (ok) recordEditDiffRef.current(prevDoc, finalDoc, 'gizmo');
+    if (ok) {
+      recordEditDiffRef.current(prevDoc, finalDoc, 'gizmo');
+      if (id === 'sheet-convert' && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('barocss:switch-design-domain', { detail: { domain: 'sheet' } }));
+      }
+    }
     return ok;
   }, [commit, doc]);
 
