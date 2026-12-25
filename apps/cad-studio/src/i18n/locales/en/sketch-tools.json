@@ -558,6 +558,7 @@
   "sketch.constraint.alignedSummary": "{name} aligned (geometric snap)",
   "sketch.constraint.fixedPosition": "Position locked",
   "sketch.constraint.removeFixed": "Remove Fixed lock",
+  "sketch.line.drawingHint": "Click to add points · Press Enter to finish the open path or click the start point to close.",
   "sketch.dim.label.distancePoints": "Distance point {a} to point {b}",
   "sketch.dim.label.horizontalPoints": "Horizontal distance point {a} to point {b}",
   "sketch.dim.label.verticalPoints": "Vertical distance point {a} to point {b}",

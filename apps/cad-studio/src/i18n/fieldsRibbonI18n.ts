@@ -1157,6 +1157,8 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Custom / Picked X, Y, Z') return studioT(locale, 'hud.option.customPickedXyz');
   if (cleaned === 'Custom X, Y, Z') return studioT(locale, 'hud.option.customXyz');
   if (cleaned === 'Default') return studioT(locale, 'hud.option.default');
+  if (cleaned === 'In a row') return studioT(locale, 'hud.choice.inARow');
+  if (cleaned === 'On a circle') return studioT(locale, 'hud.choice.onACircle');
   const direct = ISSUE719_BATCH3_TABLES.choice[locale][cleaned];
   if (direct) return direct;
   if (locale === 'ko') {
@@ -1199,6 +1201,8 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/\bExtrude surface\b/gi, '곡면 돌출')
+    .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
     .replace(/^(?:Sew|봉합)\s+(\d+)\s+surfaces?\b/i, '곡면 $1개 봉합')
     .replace(/^(?:Unstitch|분리)\s+(\d+)\s+faces?\b/i, '면 $1개 분리')
     .replace(/^(?:Unstitch|분리)\s+surface\b/i, '곡면 분리')
@@ -1486,7 +1490,7 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (!faceTable || !text) return text;
   if (faceTable[text]) return faceTable[text];
   const translateSegment = (segment: string): string => {
-    const trimmed = segment.trim();
+    const trimmed = segment.replace(/\s*\(n\d+\)\s*$/i, '').trim();
     if (faceTable[trimmed]) return faceTable[trimmed];
     if (/^(?:negative|neg)$/i.test(trimmed)) return studioT(locale, 'hud.direction.negative');
     if (/^(?:positive|pos)$/i.test(trimmed)) return studioT(locale, 'hud.direction.positive');

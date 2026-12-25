@@ -245,7 +245,7 @@ export function FeatureHeroCard({
       {hero && (
         <InspectorSection
           data-feature-hero-node={hero.nodeIndex}
-          title={heroTitle}
+          title={<span className="normal-case">{heroTitle}</span>}
           meta={
             <>
               {hero.sketchIndex !== undefined && onEditSketch && (

@@ -614,6 +614,10 @@ export function FeatureFailureNotice({
     return localizeExtraValidationTitle(title, locale);
   };
   const localizeValidationHint = (hint: string): string | null => {
+    if (/^Value must be greater than zero\.?$/i.test(hint)) return t('diagnostic.validation.valueGtZero');
+    if (/^Value must be positive\.?$/i.test(hint)) return t('diagnostic.validation.valuePositive');
+    if (/^Target length must be positive\.?$/i.test(hint)) return t('diagnostic.validation.targetLengthPositive');
+    if (/^Target radius must be positive\.?$/i.test(hint)) return t('diagnostic.validation.targetRadiusPositive');
     if (/^Greater than 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.gtZeroMm');
     if (/^Any number except 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.nonZeroMm');
     const emptyMatch = /^(.+) is empty\.?$/i.exec(hint);

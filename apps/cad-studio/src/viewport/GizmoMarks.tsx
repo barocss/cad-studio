@@ -55,6 +55,17 @@ export function placeReadoutLeft(at: XY, width: number, bounds?: VisibleBox | nu
   return [x, y];
 }
 
+export function clampPatternGuidePill(at: XY, pillW: number, bounds: VisibleBox | null): XY {
+  let x = at[0] + 10;
+  let y = at[1] - 12;
+  if (bounds) {
+    if (x + pillW > bounds.right) x = at[0] - pillW - 10;
+    x = Math.max(bounds.left, Math.min(x, bounds.right - pillW));
+    y = Math.max(bounds.top + 10, Math.min(y, bounds.bottom - 10));
+  }
+  return [x, y];
+}
+
 export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHandle[], P: Projector, hot: GizmoHit | null, readout: { at: XY; text: string } | null, drag: { hit: GizmoHit; degrees?: number } | null = null, bounds: VisibleBox | null = null): React.ReactNode[] {
   const items: React.ReactNode[] = [];
   if (g) {
@@ -130,12 +141,15 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
           {/* Center pivot marker */}
           <circle cx={L.origin[0]} cy={L.origin[1]} r={5} fill="#f59e0b" fillOpacity={0.28} stroke="#f59e0b" strokeWidth={1.6} />
           {/* Live span & count pill */}
-          {endPt && (
-            <g transform={`translate(${endPt[0] + 10}, ${endPt[1] - 12})`}>
-              <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={pg.color} strokeWidth={1} />
-              <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
-            </g>
-          )}
+          {endPt && (() => {
+            const [px, py] = clampPatternGuidePill(endPt, pillW, bounds);
+            return (
+              <g transform={`translate(${px}, ${py})`}>
+                <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={pg.color} strokeWidth={1} />
+                <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
+              </g>
+            );
+          })()}
         </g>,
       );
     }
@@ -176,10 +190,15 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
               stroke="#0f172a" strokeWidth={1.25}
             />
           ))}
-          <g transform={`translate(${lastPt[0] + 10}, ${lastPt[1] - 12})`}>
-            <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={lg.color} strokeWidth={1} />
-            <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
-          </g>
+          {(() => {
+            const [px, py] = clampPatternGuidePill(lastPt, pillW, bounds);
+            return (
+              <g transform={`translate(${px}, ${py})`}>
+                <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={lg.color} strokeWidth={1} />
+                <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
+              </g>
+            );
+          })()}
         </g>,
       );
     }
@@ -208,10 +227,15 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
               stroke="#0f172a" strokeWidth={1.25}
             />
           ))}
-          <g transform={`translate(${midPt[0] + 10}, ${midPt[1] - 12})`}>
-            <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={cg.color} strokeWidth={1} />
-            <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
-          </g>
+          {(() => {
+            const [px, py] = clampPatternGuidePill(midPt, pillW, bounds);
+            return (
+              <g transform={`translate(${px}, ${py})`}>
+                <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={cg.color} strokeWidth={1} />
+                <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
+              </g>
+            );
+          })()}
         </g>,
       );
     }

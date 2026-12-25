@@ -141,7 +141,12 @@ export function paletteList(
         }
       }
       if (c.id === 'offset-surface') {
-        for (const kw of ['곡면 오프셋', '서피스 오프셋', 'surface offset']) {
+        for (const kw of ['오프셋 곡면', '곡면 오프셋', '서피스 오프셋', 'surface offset']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'boundary-fill' || c.id === 'surface-patch') {
+        for (const kw of ['경계 곡면', '경계 채우기', 'boundary surface']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }

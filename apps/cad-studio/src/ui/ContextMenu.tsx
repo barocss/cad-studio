@@ -1,4 +1,5 @@
 import { commandIconName } from './commandIcons';
+import { CMD_LABEL_I18N_KEY } from './commandI18n';
 import { useMemo } from 'react';
 import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app';
 import {
@@ -94,11 +95,15 @@ export function detectContextEntity(ctx: Ctx): ContextMenuEntity {
   return 'empty';
 }
 
-/** Translate a command label using `ctxMenu.cmd.<id>` with graceful fallback to `cmd.label`. */
+/** Translate a command label using `ctxMenu.cmd.<id>` with fallback to `CMD_LABEL_I18N_KEY` (`cmd.*`). */
 export function localizeContextCommandLabel(t: StudioTranslateFn, cmd: Pick<Command, 'id' | 'label'>): string {
   const key = `ctxMenu.cmd.${cmd.id}` as StudioI18nKey;
   if (Object.prototype.hasOwnProperty.call(STUDIO_I18N_DICTIONARY.en, key)) {
     return t(key);
+  }
+  const cmdKey = CMD_LABEL_I18N_KEY[cmd.id];
+  if (cmdKey && Object.prototype.hasOwnProperty.call(STUDIO_I18N_DICTIONARY.en, cmdKey)) {
+    return t(cmdKey);
   }
   return cmd.label;
 }

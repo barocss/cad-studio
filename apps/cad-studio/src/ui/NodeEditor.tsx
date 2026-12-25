@@ -1957,7 +1957,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         && !(event.target instanceof HTMLTextAreaElement)
       ) {
         const isInputField = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
-        if (event.metaKey || event.ctrlKey || !isInputField || (changed && !applyDisabledReason)) {
+        if (event.metaKey || event.ctrlKey || !isInputField || ((changed || hasDirtyDraft) && !applyDisabledReason)) {
           event.preventDefault();
           event.stopPropagation();
           apply(event.target);
@@ -3002,6 +3002,18 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           </div>
         );
       })}
+      {node?.kind === 'offset-plane' && (() => {
+        const rawDist = typed.offset !== undefined
+          ? Number(typed.offset)
+          : typed.distance !== undefined
+            ? Number(typed.distance)
+            : dimNumber(node.offset, effectiveParameters);
+        return Number.isFinite(rawDist) && Math.abs(rawDist) < 1e-6 ? (
+          <div className="hud-error" role="status" data-offset-plane-zero-warning="true">
+            {t('hud.offsetPlane.zeroDistanceWarning')}
+          </div>
+        ) : null;
+      })()}
       {lengthProblem && <div className="hud-error" role="status">{lengthProblem}</div>}
       {modeProblem && <div className="hud-error" role="status">{modeProblem}</div>}
       {editorNotes.length > 0 && (

@@ -897,7 +897,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
       <div className="card viewport-tools-popover" role="dialog" aria-label="Snap and inspection tools">
         <div className="viewport-tools-row">
           <span className="viewport-tools-label">{t('viewport.tools.snapUnits')}</span>
-          <Button size="sm" variant="secondary" className="chip snap" aria-label={t('viewport.gridSnap.aria')} data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
+          <Button size="sm" variant="secondary" className="chip snap min-w-[92px] justify-center whitespace-nowrap" aria-label={t('viewport.gridSnap.aria')} data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
             onClick={cycleSnapStep}>
             <Icon name="adjust" small />{snapStep ? t('viewport.gridSnap.on', { step: formatGridStepInUnit(snapStep, doc.drawing?.units) }) : t('viewport.gridSnap.off')}
           </Button>

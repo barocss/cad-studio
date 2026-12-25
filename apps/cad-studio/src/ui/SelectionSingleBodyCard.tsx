@@ -190,6 +190,10 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             }}
             onBlur={e => {
               const v = e.currentTarget.value.trim();
+              if (!v) {
+                e.currentTarget.value = displayBodyName;
+                return;
+              }
               if (v !== displayBodyName) commit(withLook(doc, b, { name: v }));
             }}
           />

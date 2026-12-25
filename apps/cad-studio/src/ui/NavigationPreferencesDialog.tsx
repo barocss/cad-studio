@@ -469,7 +469,7 @@ export function NavigationPreferencesPanel({
           )}
         </div>
 
-        <div className="nav-bindings-list">
+        <div className="nav-bindings-list pb-6">
           {rows.map(rule => {
             const key = buttonRuleKey(rule);
             const overridden = overrideMap.has(key);

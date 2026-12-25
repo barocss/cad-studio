@@ -286,9 +286,37 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       <span className="ol-swatch" style={look.color ? { background: look.color } : undefined} />
       {renaming === b.key
         ? <input className="ol-name-edit" autoFocus defaultValue={name} aria-label="Body name"
-          onKeyDown={e => { if (e.key === 'Enter') { commit(withLook(doc, b, { name: e.currentTarget.value.trim() })); setRenaming(null); } else if (e.key === 'Escape') setRenaming(null); e.stopPropagation(); }}
-          onBlur={e => { if (e.currentTarget.value.trim() !== name) commit(withLook(doc, b, { name: e.currentTarget.value.trim() })); setRenaming(null); }} />
-        : <button data-browser-body-key={b.key} ref={row => registerBodyRow?.(b.key, row)} className={'ol' + (sel ? ' sel' : '')} onClick={pick} onDoubleClick={() => setRenaming(b.key)} onContextMenu={handleBodyContextMenu} title={t('tree.bodyRowTip', { label: fullLabel, locked: locked ? t('tree.bodyRowLocked') : '' })}>
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              const trimmed = e.currentTarget.value.trim();
+              if (trimmed && trimmed !== name) commit(withLook(doc, b, { name: trimmed }));
+              setRenaming(null);
+            } else if (e.key === 'Escape') {
+              setRenaming(null);
+            }
+            e.stopPropagation();
+          }}
+          onBlur={e => {
+            const trimmed = e.currentTarget.value.trim();
+            if (trimmed && trimmed !== name) commit(withLook(doc, b, { name: trimmed }));
+            setRenaming(null);
+          }} />
+        : <button
+          data-browser-body-key={b.key}
+          ref={row => registerBodyRow?.(b.key, row)}
+          className={'ol' + (sel ? ' sel' : '')}
+          onClick={pick}
+          onDoubleClick={() => setRenaming(b.key)}
+          onKeyDown={e => {
+            if (e.key === 'F2') {
+              e.preventDefault();
+              e.stopPropagation();
+              setRenaming(b.key);
+            }
+          }}
+          onContextMenu={handleBodyContextMenu}
+          title={t('tree.bodyRowTip', { label: fullLabel, locked: locked ? t('tree.bodyRowLocked') : '' })}
+        >
           <Icon name="cad-body-cube" small className="ol-body-cube" />{renderPreservedBodyLabel(displayName, last, showLast)}</button>}
       {opacityPct !== null && <span className="ol-opacity" title={t('tree.bodyOpacity')}>{opacityPct}%</span>}
       {meshBadges(i, b, steps)}

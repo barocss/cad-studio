@@ -170,6 +170,7 @@ export function StageContextMenusAndInspector({
             onShowHiddenUnderCursor={restoreHiddenUnderCursor}
             onOpenSelectOther={(at, candidates) => openSelectOther(at, candidates, false)}
             onEditInPlace={!inPlace ? startInPlace : undefined}
+            onRenameBody={bodyKey => c.setRenaming(bodyKey)}
             onPrintFace={() => { void applyPrintFaceSelection(); }}
             isolation={{
               canIsolate: !!(isolationSelection?.length || isolationBodySelection?.length),

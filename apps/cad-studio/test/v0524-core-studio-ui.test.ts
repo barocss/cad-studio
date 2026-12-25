@@ -261,7 +261,7 @@ test('v0.5.24 #3876: Navigation preferences 6-DoF + Surface Pivot + stopZoomAtMo
   assert.ok(html.includes('표면 피벗 · 줌 정지'));
   assert.ok(html.includes('모델 표면에서 줌 정지'));
   assert.ok(html.includes('6-DoF 컨트롤러 (WebHID · OpenAxis)'));
-  assert.ok(html.includes('OpenAxis WebSocket URL'));
+  assert.ok(html.includes('OpenAxis WebSocket 주소'));
 });
 
 test('v0.5.24 #3890: Named Display States save/activate/delete with 1-step Undo/Redo', () => {
