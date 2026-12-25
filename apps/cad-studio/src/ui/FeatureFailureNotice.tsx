@@ -393,13 +393,14 @@ function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): stri
   return translateHudStepText(locale, label)
     .replace(/\bEdge\s*\(/gi, '모서리 (')
     .replace(/\bBox\s+(\d+)\b/g, '박스 $1')
-    .replace(/\bCylinder\s+(\d+)\b/g, '원통 $1')
+    .replace(/\bCylinder\s+(\d+)\b/g, '원기둥 $1')
     .replace(/\bSphere\s+(\d+)\b/g, '구 $1')
     .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
     .replace(/\bHole\s+(\d+)\b/g, '구멍 $1')
     .replace(/\bFillet\s+(\d+)\b/g, '필렛 $1')
     .replace(/\bChamfer\s+(\d+)\b/g, '모따기 $1')
     .replace(/\bShell\s+(\d+)\b/g, '쉘 $1')
+    .replace(/\bCircular Pattern\s+(\d+)\b/g, '원형 패턴 $1')
     .replace(/\bLinear Pattern\s+(\d+)\b/g, '선형 패턴 $1')
     .replace(/\bBody\s*#?(\d+)\b/g, '바디 $1')
     .replace(/\bSide\s+(\d+)\b/gi, '측면 $1')
@@ -668,11 +669,17 @@ export function FeatureFailureNotice({
                 : isGenericHint
                   ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
                   : localizeValidationHint(rawHint) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.hint, locale), doc));
+  const isNonPositiveValueRefusal =
+    (kd.measured !== undefined && Number.isFinite(kd.measured) && kd.measured <= 0)
+    || error.code === 'VALUE'
+    || /greater than 0|must be positive|양수|0보다/i.test(rawCombined);
   const displayBadge = isEdgeNotSheetFailure
     ? t('diagnostic.edgeNotSheet.badge')
-    : mappedCode
-      ? t(mappedCode.badgeKey)
-      : localizeFailureBadge(kd.diagnosticCode, locale);
+    : isNonPositiveValueRefusal && (codeUpper === 'CHAMFER_REFUSAL' || codeUpper === 'FILLET_REFUSAL' || codeUpper === 'RADIUS_EXCEEDS_FACE')
+      ? t('diagnostic.parameter.badge')
+      : mappedCode
+        ? t(mappedCode.badgeKey)
+        : localizeFailureBadge(kd.diagnosticCode, locale);
   const rawDisplayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
     ? humanizeHudStepText(replaceInternalBodyIds(error.failedFeature, locale), doc)
     : undefined;

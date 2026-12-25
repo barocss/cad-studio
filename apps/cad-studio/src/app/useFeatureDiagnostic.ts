@@ -247,7 +247,26 @@ export function useFeatureDiagnostic({
     const withOverflow: ResolvedFeatureDiagnostic = canOfferAutoConsume
       ? { ...resolved, overflowRepair: { fieldKey: 'overflow', value: 'auto' } }
       : resolved;
-    if (!withOverflow.safeRepair) {
+    const clampedVal = hudError.owner.clampedPreview?.value;
+    const clampedKey = hudError.owner.clampedPreview?.key;
+    const clampedNum = clampedVal !== undefined && clampedVal !== '' ? Number(clampedVal) : NaN;
+    const alignedWithClamped: ResolvedFeatureDiagnostic =
+      withOverflow.safeRepair && clampedKey && clampedKey === withOverflow.safeRepair.fieldKey
+      && Number.isFinite(clampedNum) && clampedNum > 0
+      && Math.abs(clampedNum - withOverflow.safeRepair.value) > 1e-6
+        ? {
+            ...withOverflow,
+            safeRepair: {
+              ...withOverflow.safeRepair,
+              value: clampedNum,
+              limit: clampedNum,
+              label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', {
+                value: formatDiagnosticValue(clampedNum, withOverflow.safeRepair.unit),
+              }),
+            },
+          }
+        : withOverflow;
+    if (!alignedWithClamped.safeRepair) {
       if (
         hudError.commandId === 'extrude' &&
         hudError.values.op === 'cut' &&
@@ -257,7 +276,7 @@ export function useFeatureDiagnostic({
         const safeDepth = resolveNearestSafePlanarCutDepth(hudError.owner.ctx, curH);
         if (safeDepth !== null && Math.abs(safeDepth - curH) > 1e-4) {
           return {
-            ...withOverflow,
+            ...alignedWithClamped,
             safeRepair: {
               fieldKey: 'h',
               label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', {
@@ -280,7 +299,7 @@ export function useFeatureDiagnostic({
         if (safeHole) {
           const curD = Number(hudError.values[safeHole.fieldKey]);
           return {
-            ...withOverflow,
+            ...alignedWithClamped,
             safeRepair: {
               fieldKey: safeHole.fieldKey,
               label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', {
@@ -296,14 +315,17 @@ export function useFeatureDiagnostic({
         }
       }
     }
-    return withOverflow;
+    return alignedWithClamped;
   }, [hudError, bodies, doc]);
 
   const viewportDiagnostic = useMemo<ResolvedFeatureDiagnostic | null>(() => {
     if (disabled || !inlineDiagnostic) return null;
     if (errorKey && dismissedKey === errorKey) return null;
+    // When a clamped chamfer/fillet preview body is displayed, original unchamfered edge segments
+    // protrude past the chamfered preview corners (#1904); suppress the stale edge overlay.
+    if (hudError?.owner.clampedPreview) return null;
     return inlineDiagnostic;
-  }, [disabled, inlineDiagnostic, errorKey, dismissedKey]);
+  }, [disabled, inlineDiagnostic, errorKey, dismissedKey, hudError]);
 
   const dismiss = useCallback(() => {
     if (errorKey) setDismissedKey(errorKey);

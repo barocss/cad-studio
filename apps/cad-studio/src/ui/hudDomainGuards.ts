@@ -436,8 +436,57 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let holeErrorSummary: string | null = null;
+  if (cmdId === 'hole') {
+    const rawD = active.values.d;
+    if (rawD !== undefined && rawD !== '') {
+      const dNum = Number(rawD);
+      if (!Number.isFinite(dNum) || dNum <= 0) {
+        holeErrorSummary = studioT(locale, 'hud.hole.validation.diameterPositive');
+      } else {
+        const holeType = String(active.values.type ?? 'simple');
+        if (holeType === 'countersink' && active.values.csd !== undefined && active.values.csd !== '') {
+          const csdNum = Number(active.values.csd);
+          if (Number.isFinite(csdNum) && csdNum <= dNum) {
+            holeErrorSummary = studioT(locale, 'hud.hole.validation.countersinkWider');
+          }
+        } else if (holeType === 'counterbore' && active.values.cd !== undefined && active.values.cd !== '') {
+          const cdNum = Number(active.values.cd);
+          if (Number.isFinite(cdNum) && cdNum <= dNum) {
+            holeErrorSummary = studioT(locale, 'hud.hole.validation.counterboreWider');
+          }
+        }
+      }
+    }
+    if (!holeErrorSummary && (active.values.end === 'blind' || active.values.tend === 'blind') && active.values.depth !== undefined && active.values.depth !== '') {
+      const depthNum = Number(active.values.depth);
+      if (!Number.isFinite(depthNum) || depthNum <= 0) {
+        holeErrorSummary = studioT(locale, 'hud.hole.validation.depthPositive');
+      }
+    }
+  }
+
+  let linearPatternSpacingError: string | null = null;
+  if (cmdId === 'linear-pattern' || cmdId === 'linear-feature-pattern' || (cmdId === 'edit' && active.cmd.icon === 'cad-pattern-linear')) {
+    const rawSpacing = active.values.spacing;
+    if (rawSpacing !== undefined && rawSpacing !== '') {
+      const sNum = Number(rawSpacing);
+      if (!Number.isFinite(sNum) || sNum <= 0) {
+        linearPatternSpacingError = studioT(locale, 'hud.pattern.validation.spacingPositive');
+      }
+    }
+    if (!linearPatternSpacingError && Number(active.values.count2 ?? 1) > 1 && active.values.spacing2 !== undefined && active.values.spacing2 !== '') {
+      const s2Num = Number(active.values.spacing2);
+      if (!Number.isFinite(s2Num) || s2Num <= 0) {
+        linearPatternSpacingError = studioT(locale, 'hud.pattern.validation.spacingPositive');
+      }
+    }
+  }
+
   const domainErrorSummary =
-    (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
+    holeErrorSummary
+    ?? linearPatternSpacingError
+    ?? (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
     ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
     ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null)
     ?? knurlOutOfRange?.message

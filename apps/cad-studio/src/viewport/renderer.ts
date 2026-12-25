@@ -1050,7 +1050,8 @@ export class Renderer implements ViewRenderer {
         const b = this.bodies[bi];
         if (b.count === 0) continue;
         const isSheet = b.result.family === 'surface' || b.result.topology?.kind === 'sheet';
-        gl.polygonOffset(isSheet ? -1.5 : 1, isSheet ? -1.5 : 1);
+        const solidOffset = 1 + (bi % 8) * 0.25;
+        gl.polygonOffset(isSheet ? -1.5 : solidOffset, isSheet ? -1.5 : solidOffset);
         gl.depthMask(hasIso ? false : lineOnly || !translucent);
         this.place(this.mesh, view, bi);
         gl.uniform1f(this.u(this.mesh, 'uBodySel'), peeking ? 0.55 : ghost || isolated ? 0 : view.selectedBodies.includes(bi) ? 1 : view.hoverBody === bi ? 0.55 : 0);

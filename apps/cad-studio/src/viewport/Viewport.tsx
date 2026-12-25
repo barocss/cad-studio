@@ -1912,7 +1912,12 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       const ends = props.filletEndpoints;
       items.push(<g key="fillet-endpoints" aria-label="Fillet endpoints" pointerEvents="none">{[{label:'Start',at:ends.start},{label:'End',at:ends.end},...(ends.stations ?? [])].map(({label,at}) => {
         const p = projectOverlaySegment(cam, at, at, w, h)?.[0];
-        return p ? <g key={label} data-fillet-endpoint={label === 'Start' || label === 'End' ? label : undefined} data-fillet-station={label.startsWith('Interior') ? label : undefined} data-position={at.join(',')} aria-label={`${label} endpoint`}><circle cx={p[0]} cy={p[1]} r={5} fill={label === 'Start' ? '#55d9ff' : '#ffc247'} stroke="#191919" strokeWidth={2}/><text x={p[0]+9} y={p[1]-9} fill="white" stroke="#191919" strokeWidth={3} paintOrder="stroke" fontSize={13}>{label}</text></g> : null;
+        const displayLabel = label === 'Start'
+          ? studioT('entity.filletEndpoint.start')
+          : label === 'End'
+            ? studioT('entity.filletEndpoint.end')
+            : label;
+        return p ? <g key={label} data-fillet-endpoint={label === 'Start' || label === 'End' ? label : undefined} data-fillet-station={label.startsWith('Interior') ? label : undefined} data-position={at.join(',')} aria-label={`${label} endpoint`}><circle cx={p[0]} cy={p[1]} r={5} fill={label === 'Start' ? '#55d9ff' : '#ffc247'} stroke="#191919" strokeWidth={2}/><text x={p[0]+9} y={p[1]-9} fill="white" stroke="#191919" strokeWidth={3} paintOrder="stroke" fontSize={13}>{displayLabel}</text></g> : null;
       })}</g>);
     }
     // Issue #161: Crisp camera-projected SVG 3D edge hover & selection highlights (zero z-fighting,

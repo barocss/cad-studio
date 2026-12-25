@@ -1543,7 +1543,10 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const requiresPreview = guideStep || endFace || (step.label === 'Move' && (active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit')) || (step.label === 'Reference plane' && isReferencePlaneEdit(active.cmd.id, active.values))
             || (isAxisStep && (replacingAxis || pickingRevolveAxis));
           const pathError = step.label === 'Faces' ? faceSelectionFeedback?.text : step.label === 'Path' ? pathFeedback : step.label === 'Reference plane' ? planePickFeedback : undefined;
-          const done = step.done && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
+          const holeSummaryBlocked = active.cmd.id === 'hole'
+            && (step.label === 'Counterbore' || step.label === 'Countersink' || step.label === 'Hole')
+            && (domainGuards.domainBlocked || preview === 'error');
+          const done = step.done && !holeSummaryBlocked && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
           const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
           const resolvedStepText = (() => {
             if (pathError) return rawStepText;
@@ -1598,7 +1601,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </div>;
         })}
       </div>}
-      {active.fillet?.radiusMode === 'varying' && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Original endpoint locations are unavailable for the current source.'}} />}
+      {active.fillet?.radiusMode === 'varying' && <FilletEndpointNotice locations={filletEndpoints ?? { reason: t('nodeEditor.filletEndpointsUnavailable') }} />}
       {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (
         <HudAllEdgesScopeBar
           active={active}

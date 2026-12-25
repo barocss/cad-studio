@@ -301,7 +301,7 @@
   "directMain.sectionTitle": "Direct Push / Pull",
   "directMain.distanceLabel": "Offset distance",
   "directMain.applyBtn": "Push / Pull",
-  "directMain.promoteBtn": "Promote to {param}",
+  "directMain.promoteBtn": "Promote to parameter",
   "directMain.freezeBtn": "Freeze History",
   "directMain.menuPromote": "Promote to parameter ({param})",
   "directMain.menuFreeze": "Freeze history to base solid",
@@ -502,5 +502,8 @@
   "history.reorder.alreadyLast": "It is the last step already.",
   "history.reorder.builtOnPrev": "It is built on the step before it: it cannot come first.",
   "history.reorder.nextBuiltOnIt": "The next step is built on it: it cannot come first.",
-  "history.reorder.roundedInsetPinned": "Rounded inset: the inset recipe and its Extrude must stay at the start of History."
+  "history.reorder.roundedInsetPinned": "Rounded inset: the inset recipe and its Extrude must stay at the start of History.",
+  "diagnostic.booleanJoinFailed.title": "These bodies could not be joined into one solid",
+  "diagnostic.booleanJoinFailed.hint": "Overlap the bodies clearly or keep them apart; avoid edge/point-only contact.",
+  "diagnostic.holeCountersinkWider.title": "The countersink must be wider than the hole."
 }

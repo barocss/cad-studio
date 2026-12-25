@@ -1381,8 +1381,33 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             ns.map((n, k) => k === sharedHolePair.counterbore && n.kind === 'hole' ? { ...n, depth: formatCleanNum(v) } : n),
         }]
     : [];
+  const rotatePivotFields: typeof editable =
+    draft[index]?.kind === 'rotate' && !editable.some(f => f.key === 'p0')
+      ? ([0, 1, 2] as const).map(k => ({
+          key: `p${k}`,
+          label: `Pivot ${'XYZ'[k]}`,
+          kind: 'number' as const,
+          unit: 'mm',
+          get: (ns: ModelNode[]) => {
+            const cur = ns[index];
+            return cur?.kind === 'rotate' ? formatCleanNum(dimNumber(cur.pivot?.[k] ?? 0, effectiveParameters)) : NaN;
+          },
+          set: (ns: ModelNode[], v: number) =>
+            ns.map((n, idx) => {
+              if (idx !== index || n.kind !== 'rotate') return n;
+              const basePivot: [number, number, number] = [
+                dimNumber(n.pivot?.[0] ?? 0, effectiveParameters),
+                dimNumber(n.pivot?.[1] ?? 0, effectiveParameters),
+                dimNumber(n.pivot?.[2] ?? 0, effectiveParameters),
+              ];
+              basePivot[k] = formatCleanNum(v);
+              return { ...n, pivot: basePivot };
+            }),
+        }))
+      : [];
   const fields = [
     ...augmentNodeEditorFields(editable, draft, index, screwPitch, doc),
+    ...rotatePivotFields,
     ...pairedCounterboreFields,
     ...(screwAngle ? [screwAngle] : []),
     ...(ownRadiusField ? [ownRadiusField] : []),
@@ -2092,7 +2117,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const refusedHistoryField = current?.error?.historyField === f.key;
         const extrudeFailure = node?.kind === 'extrude' && f.key === 'draft' && refusedHistoryField ? current?.error : undefined;
         const parsedLabel = splitFieldLabel(f.label);
-        const labelKey = NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
+        const isCylinderHeightField = node?.kind === 'extrude' && node.made?.command === 'cylinder' && parsedLabel.displayLabel === 'Depth';
+        const labelKey = isCylinderHeightField ? 'nodeEditor.field.height' : NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
         const localizedDisplayLabel = labelKey
           ? t(labelKey)
           : (translateNodeEditorFieldLabel(parsedLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedLabel.displayLabel));
@@ -2685,7 +2711,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         <AuditDisclosure
           auditId="node-editor-notes"
           kind="scope"
-          summary="Editing rules"
+          summary={t('nodeEditor.editingRules')}
           count={editorNotes.length}
           compatIds={editorNotes.map(note => note.id)}
           ariaLabel="Feature editing rules"

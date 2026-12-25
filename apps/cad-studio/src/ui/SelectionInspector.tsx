@@ -187,6 +187,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     return key ? t(key) : raw;
   };
   const localizeBodyNoteText = (raw: string, translate: typeof t): string => {
+    const disconnectedMatch = /^(?:Contains\s+)?(\d+)\s+(?:separate|disconnected)\s+solid\s+pieces?(?:\s+grouped\s+(?:as|under)\s+one\s+body)?\.?$/i.exec(raw.trim());
+    if (disconnectedMatch) {
+      return translate('inspector.note.disconnectedPieces', { count: disconnectedMatch[1] });
+    }
     const frameMemberMatch = /^Frame member\s+(\d+)\s+(?:of\s+(\d+)|\((\d+)\s+output members?\)):\s*point\s+(\d+)\s*→\s*point\s+(\d+)(,\s*mirrored)?$/i.exec(raw);
     if (frameMemberMatch) {
       const member = frameMemberMatch[1];

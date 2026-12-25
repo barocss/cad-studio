@@ -714,5 +714,6 @@
   "robot.sample.four-bar.title": "Four-bar linkage",
   "robot.sample.four-bar.about": "A closed loop: turn the crank and the coupler and the rocker follow (one degree of freedom).",
   "robot.sample.gear-joint.title": "Gear-driven joint",
-  "robot.sample.gear-joint.about": "A 20-tooth gear driving a 30-tooth one: the driven joint turns two thirds as far, the other way."
+  "robot.sample.gear-joint.about": "A 20-tooth gear driving a 30-tooth one: the driven joint turns two thirds as far, the other way.",
+  "statusBar.repeatPrefix": "Repeat: {label}"
 }
