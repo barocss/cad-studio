@@ -16,7 +16,7 @@ import {
 describe('Keymap Export / Import & External App Keymap Converters', () => {
   it('exports deterministic barocss.keymap.v1 JSON and roundtrips cleanly in merge and replace modes', () => {
     const prefs: KeymapPreferences = {
-      preset: 'fusion360',
+      preset: 'cad-standard-a',
       overrides: {
         'feature.extrude': ['F7'],
         'sketch.tool.rectangle': ['Shift+R'],
@@ -30,7 +30,7 @@ describe('Keymap Export / Import & External App Keymap Converters', () => {
       exportedAt: string;
     };
     assert.equal(parsed.schema, BAROCSS_KEYMAP_EXPORT_SCHEMA);
-    assert.equal(parsed.preset, 'fusion360');
+    assert.equal(parsed.preset, 'cad-standard-a');
     assert.deepEqual(Object.keys(parsed.overrides), ['feature.extrude', 'sketch.tool.rectangle']);
     assert.equal(parsed.exportedAt, '2026-12-11T09:00:00.000Z');
     assert.equal(detectKeymapFormat(json, 'team.json'), 'barocss-json');
@@ -42,7 +42,7 @@ describe('Keymap Export / Import & External App Keymap Converters', () => {
     };
     const mergePreview = previewKeymapImport(json, base, { fileName: 'team.json', mode: 'merge' });
     assert.equal(mergePreview.detectedFormat, 'barocss-json');
-    assert.equal(mergePreview.detectedPreset, 'fusion360');
+    assert.equal(mergePreview.detectedPreset, 'cad-standard-a');
     assert.equal(mergePreview.mapped.length, 2);
     assert.equal(mergePreview.unmapped.length, 0);
     const merged = applyKeymapImport(mergePreview, base, 'merge');
@@ -53,7 +53,7 @@ describe('Keymap Export / Import & External App Keymap Converters', () => {
     // Replace switches to exported preset and drops prior overrides
     const replacePreview = previewKeymapImport(json, base, { fileName: 'team.json', mode: 'replace' });
     const replaced = applyKeymapImport(replacePreview, base, 'replace');
-    assert.equal(replaced.preset, 'fusion360');
+    assert.equal(replaced.preset, 'cad-standard-a');
     assert.equal(replaced.overrides['feature.hole'], undefined);
     assert.deepEqual(replaced.overrides['feature.extrude'], ['F7']);
   });
@@ -82,12 +82,12 @@ keyconfig_data = [
   }),
 ]
 `;
-    assert.equal(detectKeymapFormat(blenderPy, 'my_blender_keys.py'), 'blender-py');
+    assert.equal(detectKeymapFormat(blenderPy, 'my_dcc_keys.py'), 'dcc-py');
     const preview = previewKeymapImport(blenderPy, DEFAULT_KEYMAP_PREFERENCES, {
-      fileName: 'my_blender_keys.py',
+      fileName: 'my_dcc_keys.py',
       mode: 'merge',
     });
-    assert.equal(preview.detectedFormat, 'blender-py');
+    assert.equal(preview.detectedFormat, 'dcc-py');
 
     const byId = new Map(preview.mapped.map(m => [m.commandId, m]));
     assert.deepEqual(byId.get('feature.extrude')?.nextChords, ['F7']);
@@ -132,7 +132,7 @@ keyconfig_data = [
     </FCParamGroup>
   </FCParamGroup>
 </FCParameters>`;
-    assert.equal(detectKeymapFormat(freecadCfg, 'user.cfg'), 'freecad-cfg');
+    assert.equal(detectKeymapFormat(freecadCfg, 'user.cfg'), 'external-cfg');
     const preview = previewKeymapImport(freecadCfg, DEFAULT_KEYMAP_PREFERENCES, { fileName: 'user.cfg' });
     const byId = new Map(preview.mapped.map(m => [m.commandId, m]));
     assert.deepEqual(byId.get('feature.extrude')?.nextChords, ['Alt+E']);
@@ -153,7 +153,7 @@ keyconfig_data = [
   <Command Name="ZoomToFit" Shortcut="F6" />
   <Command Name="HoleWizard" Shortcut="Alt+H" />
 </SolidWorksShortcuts>`;
-    assert.equal(detectKeymapFormat(swXml, 'shortcuts.xml'), 'solidworks-xml');
+    assert.equal(detectKeymapFormat(swXml, 'shortcuts.xml'), 'external-xml');
     const xmlPreview = previewKeymapImport(swXml, DEFAULT_KEYMAP_PREFERENCES, { fileName: 'shortcuts.xml' });
     const xmlMap = new Map(xmlPreview.mapped.map(m => [m.commandId, m]));
     assert.deepEqual(xmlMap.get('feature.extrude')?.nextChords, ['E']);
@@ -169,8 +169,8 @@ keyconfig_data = [
 "Chamfer"="Alt+C"
 "Delete"="Del"
 `;
-    assert.equal(detectKeymapFormat(sldreg, 'my.sldreg'), 'solidworks-xml');
-    const regPreview = previewKeymapImport(sldreg, DEFAULT_KEYMAP_PREFERENCES, { fileName: 'my.sldreg' });
+    assert.equal(detectKeymapFormat(sldreg, 'my.reg'), 'external-xml');
+    const regPreview = previewKeymapImport(sldreg, DEFAULT_KEYMAP_PREFERENCES, { fileName: 'my.reg' });
     const regMap = new Map(regPreview.mapped.map(m => [m.commandId, m]));
     assert.deepEqual(regMap.get('sketch.tool.rectangle')?.nextChords, ['R']);
     assert.deepEqual(regMap.get('feature.chamfer')?.nextChords, ['Alt+C']);
@@ -185,7 +185,7 @@ keyconfig_data = [
       { key: 'h', command: 'feature.fillet', when: 'modeling' }, // conflicts with BaroCSS feature.hole ('H')!
       { key: 'cmd+f12', command: 'nonexistent.command' },
     ]);
-    assert.equal(detectKeymapFormat(vscodeJson, 'keybindings.json'), 'vscode-json');
+    assert.equal(detectKeymapFormat(vscodeJson, 'keybindings.json'), 'generic-json');
     const preview = previewKeymapImport(vscodeJson, DEFAULT_KEYMAP_PREFERENCES, { fileName: 'keybindings.json' });
     assert.equal(preview.mapped.length, 4);
     assert.equal(preview.unmapped.length, 1);

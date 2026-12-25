@@ -462,10 +462,46 @@ export function findMissingI18nKeys(
   };
 }
 
-let memoryStudioLocale: StudioLocale = 'en';
+let memoryStudioLocale: StudioLocale | null = null;
+
+/**
+ * Detects the preferred Studio locale from `navigator.languages` / `navigator.language`.
+ * Respects preference order: first matching `ko*` or `en*` wins; defaults to `'en'`.
+ */
+export function detectBrowserStudioLocale(
+  nav: { readonly language?: string; readonly languages?: readonly string[] } | undefined =
+    typeof navigator !== 'undefined' ? navigator : undefined,
+): StudioLocale {
+  if (!nav) return 'en';
+  const candidates: string[] = [];
+  if (Array.isArray(nav.languages)) {
+    for (const lang of nav.languages) {
+      if (typeof lang === 'string' && lang.trim()) candidates.push(lang.trim());
+    }
+  }
+  if (typeof nav.language === 'string' && nav.language.trim()) {
+    candidates.push(nav.language.trim());
+  }
+  for (const candidate of candidates) {
+    const lower = candidate.toLowerCase();
+    if (lower === 'ko' || lower.startsWith('ko-') || lower.startsWith('ko_')) {
+      return 'ko';
+    }
+    if (lower === 'en' || lower.startsWith('en-') || lower.startsWith('en_')) {
+      return 'en';
+    }
+  }
+  return 'en';
+}
+
+export function resetStudioLocaleMemoryForTests(): void {
+  memoryStudioLocale = null;
+}
 
 export function loadStudioLocale(): StudioLocale {
-  if (typeof window === 'undefined' || !window.localStorage) return memoryStudioLocale;
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return memoryStudioLocale ?? 'en';
+  }
   try {
     const saved = window.localStorage.getItem(STUDIO_LOCALE_STORAGE_KEY);
     if (saved === 'ko' || saved === 'en') {
@@ -475,7 +511,11 @@ export function loadStudioLocale(): StudioLocale {
   } catch {
     // ignore storage errors
   }
-  return memoryStudioLocale;
+  if (memoryStudioLocale !== null) {
+    return memoryStudioLocale;
+  }
+  const nav = window.navigator ?? (typeof navigator !== 'undefined' ? navigator : undefined);
+  return detectBrowserStudioLocale(nav);
 }
 
 export function saveStudioLocale(locale: StudioLocale): void {

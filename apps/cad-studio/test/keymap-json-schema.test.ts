@@ -2,13 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import schemaJson from '../src/app/commands/keymaps/keymap.schema.json';
 import barocssJson from '../src/app/commands/keymaps/barocss.json';
-import fusion360Json from '../src/app/commands/keymaps/fusion360.json';
-import solidworksJson from '../src/app/commands/keymaps/solidworks.json';
-import blenderJson from '../src/app/commands/keymaps/blender.json';
-import blenderAliases from '../src/app/commands/keymaps/aliases/blender.json';
-import freecadAliases from '../src/app/commands/keymaps/aliases/freecad.json';
-import solidworksAliases from '../src/app/commands/keymaps/aliases/solidworks.json';
-import vscodeAliases from '../src/app/commands/keymaps/aliases/vscode.json';
+import cadStandardAJson from '../src/app/commands/keymaps/cad-standard-a.json';
+import cadStandardBJson from '../src/app/commands/keymaps/cad-standard-b.json';
+import dccStandardJson from '../src/app/commands/keymaps/dcc-standard.json';
+import dccPythonAliases from '../src/app/commands/keymaps/aliases/dcc-python.json';
+import externalCfgAliases from '../src/app/commands/keymaps/aliases/external-cfg.json';
+import externalXmlAliases from '../src/app/commands/keymaps/aliases/external-xml.json';
+import genericJsonAliases from '../src/app/commands/keymaps/aliases/generic-json.json';
 import { getStudioCommand } from '../src/app/commands/commandRegistry';
 import { DEFAULT_KEYMAP_PREFERENCES, parseKeyChord } from '../src/app/commands/keymap';
 import {
@@ -66,9 +66,9 @@ describe('Keymap JSON Data Files & Schema Validation', () => {
     assert.equal(schemaJson.properties.schema.const, BAROCSS_KEYMAP_EXPORT_SCHEMA);
     const presets = [
       ['barocss.json', barocssJson],
-      ['fusion360.json', fusion360Json],
-      ['solidworks.json', solidworksJson],
-      ['blender.json', blenderJson],
+      ['cad-standard-a.json', cadStandardAJson],
+      ['cad-standard-b.json', cadStandardBJson],
+      ['dcc-standard.json', dccStandardJson],
     ] as const;
 
     for (const [name, data] of presets) {
@@ -86,25 +86,25 @@ describe('Keymap JSON Data Files & Schema Validation', () => {
 
   it('validates exported JSON from exportKeymapJson() strictly against keymap.schema.json', () => {
     const exported = exportKeymapJson({
-      preset: 'blender',
+      preset: 'dcc-standard',
       overrides: { 'feature.extrude': ['F7'] },
     });
     validateAgainstKeymapSchema(JSON.parse(exported), 'exportKeymapJson()');
   });
 
   it('validates all 4 external alias JSON tables map exclusively to canonical StudioCommandIds and valid keys', () => {
-    for (const [token, mappedKey] of Object.entries(blenderAliases.keys)) {
+    for (const [token, mappedKey] of Object.entries(dccPythonAliases.keys)) {
       assert.ok(
         parseKeyChord(mappedKey),
-        `aliases/blender.json key token '${token}' -> '${mappedKey}' is not a valid canonical key`,
+        `aliases/dcc-python.json key token '${token}' -> '${mappedKey}' is not a valid canonical key`,
       );
     }
 
     const aliasFiles = [
-      ['aliases/blender.json', blenderAliases.commands],
-      ['aliases/freecad.json', freecadAliases.commands],
-      ['aliases/solidworks.json', solidworksAliases.commands],
-      ['aliases/vscode.json', vscodeAliases.commands],
+      ['aliases/dcc-python.json', dccPythonAliases.commands],
+      ['aliases/external-cfg.json', externalCfgAliases.commands],
+      ['aliases/external-xml.json', externalXmlAliases.commands],
+      ['aliases/generic-json.json', genericJsonAliases.commands],
     ] as const;
 
     for (const [name, commandsMap] of aliasFiles) {

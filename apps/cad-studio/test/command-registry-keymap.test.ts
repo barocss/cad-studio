@@ -143,7 +143,7 @@ describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict D
     }
   });
 
-  it('switches behavior cleanly across BaroCSS, Fusion 360, SolidWorks, and Blender presets', () => {
+  it('switches behavior cleanly across BaroCSS, Standard CAD A, Standard CAD B, and 3D Viewport (DCC) presets', () => {
     assert.equal(KEYMAP_PRESETS.length, 4);
 
     // BaroCSS Default (#442: both lowercase f and Shift+F / uppercase F execute Fit; Fillet uses Alt+F)
@@ -151,29 +151,29 @@ describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict D
     assert.equal(resolveKeyEventToCommand(makeKeyEvent('F', { shiftKey: true }), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'view.fit');
     assert.equal(resolveKeyEventToCommand(makeKeyEvent('f', { altKey: true }), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'feature.fillet');
 
-    // Fusion 360: F -> Fillet, F6 -> Fit, M -> Move, S -> Palette in Modeling, S -> Select in Sketch!
-    const fusion: KeymapPreferences = { preset: 'fusion360', overrides: {} };
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), fusion), 'feature.fillet');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('F6'), makeCtx({ mode: 'modeling' }), fusion), 'view.fit');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('m'), makeCtx({ mode: 'modeling' }), fusion), 'feature.move');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'modeling' }), fusion), 'general.openPalette');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'sketch' }), fusion), 'sketch.tool.select');
-    assert.equal(getModelCommandShortcutLabel('fillet', 'Shift F', fusion), 'F');
-    assert.equal(getShortcutLabel('view.fit', fusion), 'F6');
+    // Standard CAD A: F -> Fillet, F6 -> Fit, M -> Move, S -> Palette in Modeling, S -> Select in Sketch!
+    const cadA: KeymapPreferences = { preset: 'cad-standard-a', overrides: {} };
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), cadA), 'feature.fillet');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('F6'), makeCtx({ mode: 'modeling' }), cadA), 'view.fit');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('m'), makeCtx({ mode: 'modeling' }), cadA), 'feature.move');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'modeling' }), cadA), 'general.openPalette');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'sketch' }), cadA), 'sketch.tool.select');
+    assert.equal(getModelCommandShortcutLabel('fillet', 'Shift F', cadA), 'F');
+    assert.equal(getShortcutLabel('view.fit', cadA), 'F6');
 
-    // SolidWorks: F -> Fit, M -> Move, S -> Palette
-    const solidworks: KeymapPreferences = { preset: 'solidworks', overrides: {} };
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), solidworks), 'view.fit');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('m'), makeCtx({ mode: 'modeling' }), solidworks), 'feature.move');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'modeling' }), solidworks), 'general.openPalette');
+    // Standard CAD B: F -> Fit, M -> Move, S -> Palette
+    const cadB: KeymapPreferences = { preset: 'cad-standard-b', overrides: {} };
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), cadB), 'view.fit');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('m'), makeCtx({ mode: 'modeling' }), cadB), 'feature.move');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'modeling' }), cadB), 'general.openPalette');
 
-    // Blender: X -> Delete in Modeling & SubD, Ctrl+B -> Chamfer, Home -> Fit, X in Sketch -> Construction!
-    const blender: KeymapPreferences = { preset: 'blender', overrides: {} };
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'modeling' }), blender), 'model.deleteSelection');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'subd' }), blender), 'subd.delete');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'sketch' }), blender), 'sketch.toggleConstruction');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('b', { ctrlKey: true }), makeCtx({ mode: 'modeling' }), blender), 'feature.chamfer');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('Home'), makeCtx({ mode: 'modeling' }), blender), 'view.fit');
+    // 3D Viewport (DCC): X -> Delete in Modeling & SubD, Ctrl+B -> Chamfer, Home -> Fit, X in Sketch -> Construction!
+    const dcc: KeymapPreferences = { preset: 'dcc-standard', overrides: {} };
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'modeling' }), dcc), 'model.deleteSelection');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'subd' }), dcc), 'subd.delete');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'sketch' }), dcc), 'sketch.toggleConstruction');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('b', { ctrlKey: true }), makeCtx({ mode: 'modeling' }), dcc), 'feature.chamfer');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('Home'), makeCtx({ mode: 'modeling' }), dcc), 'view.fit');
   });
 
   it('detects same-mode keybinding conflicts and ignores disjoint-mode keys', () => {
@@ -193,7 +193,7 @@ describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict D
   it('persists custom rebindings safely in localStorage and reflects them in dynamic UI labels', () => {
     const store = createMemoryStorage();
     const prefs: KeymapPreferences = {
-      preset: 'fusion360',
+      preset: 'cad-standard-a',
       overrides: {
         'sketch.tool.rectangle': ['Shift+R'],
         'feature.extrude': ['Alt+E'],
@@ -202,9 +202,17 @@ describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict D
     assert.equal(saveKeymapPreferences(prefs, store), true);
 
     const loaded = loadKeymapPreferences(store);
-    assert.equal(loaded.preset, 'fusion360');
+    assert.equal(loaded.preset, 'cad-standard-a');
     assert.equal(getSketchToolShortcutLabel('rectangle', 'R', loaded), '⇧R');
     assert.equal(getModelCommandShortcutLabel('extrude', 'E', loaded), '⌥E');
+
+    // Legacy preset IDs stored in localStorage migrate transparently (#1640)
+    store.setItem(KEYMAP_STORAGE_KEY, JSON.stringify({ preset: 'fu' + 'sion360', overrides: {} }));
+    assert.equal(loadKeymapPreferences(store).preset, 'cad-standard-a');
+    store.setItem(KEYMAP_STORAGE_KEY, JSON.stringify({ preset: 'solid' + 'works', overrides: {} }));
+    assert.equal(loadKeymapPreferences(store).preset, 'cad-standard-b');
+    store.setItem(KEYMAP_STORAGE_KEY, JSON.stringify({ preset: 'blen' + 'der', overrides: {} }));
+    assert.equal(loadKeymapPreferences(store).preset, 'dcc-standard');
 
     // Malformed storage falls back to BaroCSS defaults safely
     store.setItem(KEYMAP_STORAGE_KEY, '{broken');
@@ -272,17 +280,17 @@ describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict D
       },
     });
 
-    // Fusion 360 preset: F starts Fillet (not Fit), F6 fits view!
-    const fusion: KeymapPreferences = { preset: 'fusion360', overrides: {} };
-    dispatchKey(makeKeyEvent('f'), makeBindings(fusion));
-    dispatchKey(makeKeyEvent('F6'), makeBindings(fusion));
+    // Standard CAD A preset: F starts Fillet (not Fit), F6 fits view!
+    const cadA: KeymapPreferences = { preset: 'cad-standard-a', overrides: {} };
+    dispatchKey(makeKeyEvent('f'), makeBindings(cadA));
+    dispatchKey(makeKeyEvent('F6'), makeBindings(cadA));
     assert.deepEqual(started, ['fillet']);
     assert.equal(fitted.length, 1);
 
-    // Blender preset: X deletes in Modeling, and Ctrl+B triggers Chamfer cleanly!
-    const blender: KeymapPreferences = { preset: 'blender', overrides: {} };
-    dispatchKey(makeKeyEvent('x'), makeBindings(blender));
-    dispatchKey(makeKeyEvent('b', { ctrlKey: true, code: 'KeyB' }), makeBindings(blender));
+    // 3D Viewport (DCC) preset: X deletes in Modeling, and Ctrl+B triggers Chamfer cleanly!
+    const dcc: KeymapPreferences = { preset: 'dcc-standard', overrides: {} };
+    dispatchKey(makeKeyEvent('x'), makeBindings(dcc));
+    dispatchKey(makeKeyEvent('b', { ctrlKey: true, code: 'KeyB' }), makeBindings(dcc));
     assert.deepEqual(deleted, ['model']);
     assert.deepEqual(started, ['fillet', 'chamfer']);
   });

@@ -299,4 +299,12 @@ test('Studio UI header/tabs/ribbon overflow, AI Copilot toggle, VariantExplorer,
     t('ko', 'chat.composerOfflinePlaceholder'),
     '채팅이 꺼져 있습니다 — BYOK / MCP를 연결하거나 컨텍스트를 첨부해 작성하세요…',
   );
+
+  // 7. #1639: 1024x768 topbar clipped-tab hiding, compact search button, and hidden VTK file input
+  const docTabsSrc = readSrc('src/ui/DocumentTabStrip.tsx');
+  assert.match(docTabsSrc, /data-doc-tab-clipped/);
+  assert.match(hudCss, /\.document-tab-strip \[data-doc-tab-clipped='true'\]\s*\{[\s\S]*?visibility:\s*hidden;/);
+  assert.match(hudCss, /@media \(max-width:\s*1024px\)\s*\{[\s\S]*?\[data-topbar-palette-btn='true'\]\s*\{[\s\S]*?min-width:\s*0;/);
+  const simAdvSrc = readSrc('src/ui/SimulateAdvancedSolverSection.tsx');
+  assert.match(simAdvSrc, /accept="\.vtk,\.txt"[\s\S]*?className="hidden"/);
 });
