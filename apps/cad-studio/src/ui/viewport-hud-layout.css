@@ -4857,6 +4857,72 @@
   opacity: 0.65;
 }
 
+/* #1868: High-contrast Light Theme bottom status bar & right viewport controls (Design + Render workspaces) */
+:root[data-theme='light'] .studio.ia-3panel .corner-left [data-viewport-grid-scale='true'],
+:root[data-theme='light'] .studio.ia-3panel .corner-left [data-viewport-status-pill='true'],
+:root[data-theme='light'] .studio.ia-3panel .corner-left .nav-status-btn {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme='light'] .studio.ia-3panel .corner-left [data-viewport-status-pill='true'] *,
+:root[data-theme='light'] .studio.ia-3panel .corner-left .nav-status-btn * {
+  color: #1e293b;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .corner-left .nav-status-btn:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .corner-right-strip {
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme='light'] .studio.ia-3panel .corner-right-strip button,
+:root[data-theme='light'] .studio.ia-3panel .corner-right-strip button * {
+  color: #1e293b;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .corner-right-strip button:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .corner-right-strip button.on,
+:root[data-theme='light'] .studio.ia-3panel .corner-right-strip button.on * {
+  background: var(--studio-accent);
+  color: #ffffff;
+}
+
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+}
+
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left *,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left *,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button *,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button * {
+  color: #1e293b;
+}
+
 .studio.ia-3panel .viewport-notice-slot {
   left: var(--left-floating-end, 320px);
   right: var(--inspector-open-w, 324px);

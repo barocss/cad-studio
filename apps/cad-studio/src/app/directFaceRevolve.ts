@@ -973,7 +973,68 @@ function wrapDatumConstructCommand(base: Command): Command {
   };
 }
 
+const DUPLICATE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+function wrapStudioDuplicateCommand(base: Command): Command {
+  return {
+    ...base,
+    build(ctx: Ctx, values: Values): StudioDoc {
+      const built = base.build!(ctx, values);
+      const srcIdx = selectedBodies(ctx.selection)[0];
+      const srcBody = srcIdx !== undefined ? ctx.bodies[srcIdx] : undefined;
+      const newOutputKeys = Object.keys(built.outputs).filter(k => !(k in ctx.doc.outputs));
+
+      // Inherit source body material, custom density, color, and opacity onto duplicated outputs (#1871).
+      let nextBodies = built.bodies;
+      if (srcBody && newOutputKeys.length > 0) {
+        const srcLook = lookOf(ctx.doc, srcBody);
+        const inherited: Record<string, unknown> = {};
+        if (srcLook.material !== undefined) inherited.material = srcLook.material;
+        const srcEntry = ctx.doc.bodies?.[srcBody.key] as { customDensityGCm3?: number } | undefined;
+        if (srcEntry?.customDensityGCm3 !== undefined) inherited.customDensityGCm3 = srcEntry.customDensityGCm3;
+        if (srcLook.color !== undefined) inherited.color = srcLook.color;
+        if (srcLook.opacity !== undefined) inherited.opacity = srcLook.opacity;
+        if (Object.keys(inherited).length > 0) {
+          const bodiesMap = { ...(built.bodies ?? {}) } as Record<string, Record<string, unknown>>;
+          for (const key of newOutputKeys) {
+            bodiesMap[key] = { ...(bodiesMap[key] ?? {}), ...inherited };
+          }
+          nextBodies = bodiesMap as StudioDoc['bodies'];
+        }
+      }
+
+      // Tag the appended translate node with `made.command = 'duplicate'` so Undo reports Duplicate, not Linear Pattern (#1871).
+      let nextNodes = built.nodes;
+      const appendedCount = built.nodes.length - ctx.doc.nodes.length;
+      if (appendedCount > 0) {
+        const lastIdx = built.nodes.length - 1;
+        const lastNode = built.nodes[lastIdx];
+        if (lastNode?.kind === 'translate' && !lastNode.made?.command) {
+          nextNodes = [...built.nodes];
+          nextNodes[lastIdx] = {
+            ...lastNode,
+            made: { command: 'duplicate', nodes: appendedCount, values: { ...values } },
+          };
+        }
+      }
+
+      return nextBodies === built.bodies && nextNodes === built.nodes
+        ? built
+        : { ...built, nodes: nextNodes, ...(nextBodies ? { bodies: nextBodies } : {}) };
+    },
+  };
+}
+
 export function resolveStudioCommand(cmd: Command): Command {
+  if (cmd.id === 'duplicate') {
+    let wrapped = DUPLICATE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioDuplicateCommand(cmd);
+      DUPLICATE_STUDIO_WRAPPED.set(cmd, wrapped);
+      DUPLICATE_STUDIO_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
   if (cmd.id === 'construct-axis' || cmd.id === 'construct-point') {
     let wrapped = DATUM_CONSTRUCT_WRAPPED.get(cmd);
     if (!wrapped) {

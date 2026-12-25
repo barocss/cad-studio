@@ -157,6 +157,8 @@
   "sketch.modify.pill.outward": "Outward",
   "sketch.modify.pill.inward": "Inward",
   "sketch.modify.pill.apply": "Apply",
+  "sketch.modify.offsetInvalidHint": "Enter a non-zero distance",
+  "sketch.modify.filletInvalidHint": "Must be ≥ 0.25 mm",
   "sketch.modify.pill.mirrorH": "Mirror H",
   "sketch.modify.pill.mirrorV": "Mirror V",
   "sketch.modify.pill.flipH": "Flip H",

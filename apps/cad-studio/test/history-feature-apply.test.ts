@@ -291,3 +291,62 @@ test('#1623: Loft tree hides cloned loop sketches, syncs section loops on source
   assert.equal(translateHudStepText('ko', 'Sketch 1 → Sketch 3 → Sketch 5 (height order)'), '스케치 1 → 스케치 3 → 스케치 5 (높이 순)');
   assert.equal(translateNodeFieldLabel('ko', 'Smooth (through the middle sections)'), '부드럽게 (중간 단면 통과)');
 });
+
+test('#1871/#1872/#1868: Duplicate inherits material & reports Duplicate Undo, material Undo reports Material, Box hero uses Height, and all 19 render presets localize', async () => {
+  const { withStudioCommands } = await import('../src/app/directFaceRevolve');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const { resolveSelectedFeatureHero } = await import('../src/ui/featureHeroModel');
+  const { APPEARANCES, starterDoc } = await import('@barocss/cad-model/doc');
+  const { withLook } = await import('@barocss/cad-model/app');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // 1. Body Duplicate inherits source body material & Undo label is '복제' (not '선형 패턴') (#1871)
+  const baseDoc = { ...starterDoc(), material: 'stainless-304' } as StudioDoc;
+  const ev0 = evaluateDoc(baseDoc, 1);
+  assert.equal(ev0.ok, true);
+  if (!ev0.ok) throw new Error('evaluateDoc failed');
+  const docWithAl = withLook(baseDoc, ev0.bodies[0], { material: 'al6061' });
+  const evAl = evaluateDoc(docWithAl, 1);
+  assert.equal(evAl.ok, true);
+  if (!evAl.ok) throw new Error('evaluateDoc failed');
+  const studioCmds = withStudioCommands(commands);
+  const dupCmd = studioCmds.find(c => c.id === 'duplicate')!;
+  const dupCtx = { doc: docWithAl, bodies: evAl.bodies, selection: { faces: [], edges: [], bodies: [0] } };
+  const dupDoc = dupCmd.build!(dupCtx, dupCmd.defaults!(dupCtx));
+  const newKey = Object.keys(dupDoc.outputs).find(k => !(k in docWithAl.outputs));
+  assert.ok(newKey, '#1871: duplicate must create a new output body key');
+  assert.equal(dupDoc.bodies?.[newKey!]?.material, 'al6061', '#1871: duplicated body must inherit source material al6061');
+  assert.equal(describeHistoryAction(docWithAl, dupDoc, 'ko'), '복제', '#1871: Duplicate Undo label must be 복제, not 선형 패턴');
+
+  // 2. Material change Undo label reports '재질' instead of '바디 외관' (#1872)
+  const docWithPla = withLook(docWithAl, evAl.bodies[0], { material: 'pla' });
+  assert.equal(describeHistoryAction(docWithAl, docWithPla, 'ko'), '재질', '#1872: Material Undo label must be 재질');
+  assert.equal(describeHistoryAction(docWithAl, docWithPla, 'en'), 'material', '#1872: Material Undo label must be material');
+
+  // 3. Box / non-cut extrude hero parameter uses 'inspector.hero.height' instead of 'inspector.hero.depth' (#1872)
+  const boxDoc: StudioDoc = {
+    ...starterDoc(),
+    nodes: [
+      { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 30] },
+      { id: 'n1', kind: 'extrude', sketch: 0, height: 20 },
+    ],
+    outputs: { 'out-box': { node: 1 } },
+  };
+  const evBox = evaluateDoc(boxDoc, 1);
+  assert.equal(evBox.ok, true);
+  if (!evBox.ok) throw new Error('evaluateDoc box failed');
+  const hero = resolveSelectedFeatureHero({ doc: boxDoc, bodies: evBox.bodies, selection: { faces: [], edges: [], bodies: [0] }, editNode: null });
+  assert.ok(hero, 'expected hero for box/extrude');
+  const hParam = hero!.params.find(p => p.key === 'height');
+  assert.equal(hParam?.labelKey, 'inspector.hero.height', '#1872: Box/Extrude Z height must use inspector.hero.height');
+
+  // 4. All 19 APPEARANCES presets have non-English Korean translations (#1868)
+  assert.equal(APPEARANCES.length, 19);
+  for (const p of APPEARANCES) {
+    const key = `render.preset.${p.id}` as 'render.preset.look-aluminium';
+    const koLabel = studioT('ko', key);
+    const enLabel = studioT('en', key);
+    assert.ok(enLabel && enLabel !== key, `missing EN preset label for ${p.id}`);
+    assert.ok(koLabel && koLabel !== key && koLabel !== enLabel, `missing KO preset label for ${p.id}: got ${koLabel}`);
+  }
+});

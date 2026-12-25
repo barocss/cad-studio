@@ -1308,8 +1308,10 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
     if (activeModifyPill === 'offset') {
       const dir = classifyOffsetDirectionForPoint(shapes, activeTargets, hoverWorld);
       const rawDist = Number.parseFloat(offsetDistInput);
-      const distMm = Number.isFinite(rawDist) && rawDist > 0 ? rawDist : 2;
-      const res = offsetSelectedShapes(shapes, activeTargets, dir === 'inward' ? -distMm : distMm);
+      if (!Number.isFinite(rawDist) || Math.abs(rawDist) < 1e-6) return null;
+      const effectiveDir = rawDist < 0 ? (dir === 'inward' ? 'outward' : 'inward') : dir;
+      const distMm = Math.abs(rawDist);
+      const res = offsetSelectedShapes(shapes, activeTargets, effectiveDir === 'inward' ? -distMm : distMm);
       if (!res.ok) return null;
       return {
         kind: 'offset' as const,

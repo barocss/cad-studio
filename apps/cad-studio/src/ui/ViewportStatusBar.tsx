@@ -445,7 +445,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                 type="button"
                 className={navOpen || navPrefs.freeOrbit || navPrefs.orbitAround !== 'view-center' ? 'nav-status-btn on' : 'nav-status-btn'}
                 data-nav-compact-trigger="true"
-                aria-label="Viewport navigation controls"
+                aria-label={t('statusBar.nav.controlsAria')}
                 aria-haspopup="dialog"
                 aria-expanded={navOpen}
                 title={`${t('statusBar.nav.trigger')}: ${activePresetLabel} · ${navPrefs.freeOrbit ? t('statusBar.nav.freeOrbit') : t('statusBar.nav.turntable')} · ${t('statusBar.nav.pivotValue', { target: t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround]) })}`}
@@ -499,7 +499,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
             {!modelUnavailable && <CursorReadout sink={cursorSink} units={doc.drawing?.units} />}
           </span>
           {nav && navPrefs && (
-            <div className="nav-status-bar" role="group" aria-label="Viewport navigation controls">
+            <div className="nav-status-bar" role="group" aria-label={t('statusBar.nav.controlsAria')}>
               {navControlsContent}
               {lockedAxes.length > 0 && (
                 <span className="nav-status-tag" title="Active view angle locks">

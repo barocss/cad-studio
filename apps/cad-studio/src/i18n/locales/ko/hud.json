@@ -295,7 +295,7 @@
   "hud.holeHistory.groupAria": "구멍 배치",
   "hud.holeHistory.bodyEnd": "바디 끝면 {dir}",
   "hud.holeHistory.alongFromEntry": "진입 면에서 {axis}축 방향",
-  "hud.holeHistory.editableEndsNote": "수치 치수를 사용하는 마지막 일반 구멍만 끝 조건을 변경할 수 있습니다. 깊이 지정으로 전환하면 6 mm부터 시작하므로 적용 전 깊이를 확인하세요.",
+  "hud.holeHistory.editableEndsNote": "수치 치수를 사용하는 마지막 일반 구멍만 끝 조건을 변경할 수 있습니다. 지정 깊이로 전환하면 6 mm부터 시작하므로 적용 전 깊이를 확인하세요.",
   "hud.holeHistory.threadNote": "다른 나사를 선택하면 지름도 해당 탭 드릴 치수로 자동 변경됩니다. 매개변수에 연결된 지름은 먼저 연결을 해제해야 하며 나사는 외관(Cosmetic) 표시로 유지됩니다.",
   "hud.holeHistory.threadLabel": "나사",
   "hud.holeHistory.cosmetic": "외관 나사",

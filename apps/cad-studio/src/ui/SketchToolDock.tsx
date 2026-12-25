@@ -1879,30 +1879,37 @@ export function SketchToolDock({
               onChangeRadius: onChangeFilletRadiusMm,
             });
             return (
-              <Input
-                type="number"
-                min="0.25"
-                step="0.5"
-                value={filletRadiusInput}
-                aria-invalid={filletRadiusInvalid ? true : undefined}
-                onFocus={() => filletHandlers.resetSkip()}
-                onChange={e => {
-                  filletHandlers.resetSkip();
-                  const raw = e.target.value;
-                  setFilletRadiusInput(raw);
-                  const parsed = Number(raw.trim());
-                  if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= MIN_SKETCH_FILLET_RADIUS_MM) {
-                    onChangeFilletRadiusMm?.(parsed);
-                  }
-                }}
-                onKeyDown={e => filletHandlers.onKeyDown(e)}
-                onBlur={e => filletHandlers.onBlur(e)}
-                className={`h-[28px] w-16 px-2 text-center font-mono text-[13px] ${
-                  filletRadiusInvalid ? 'border-destructive text-destructive focus-visible:ring-destructive/40' : ''
-                }`}
-                aria-label={t('sketch.constraints.radius')}
-                data-sketch-fillet-radius-input="true"
-              />
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  min="0.25"
+                  step="0.5"
+                  value={filletRadiusInput}
+                  aria-invalid={filletRadiusInvalid ? true : undefined}
+                  onFocus={() => filletHandlers.resetSkip()}
+                  onChange={e => {
+                    filletHandlers.resetSkip();
+                    const raw = e.target.value;
+                    setFilletRadiusInput(raw);
+                    const parsed = Number(raw.trim());
+                    if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= MIN_SKETCH_FILLET_RADIUS_MM) {
+                      onChangeFilletRadiusMm?.(parsed);
+                    }
+                  }}
+                  onKeyDown={e => filletHandlers.onKeyDown(e)}
+                  onBlur={e => filletHandlers.onBlur(e)}
+                  className={`h-[28px] w-16 px-2 text-center font-mono text-[13px] ${
+                    filletRadiusInvalid ? 'border-destructive text-destructive focus-visible:ring-destructive/40' : ''
+                  }`}
+                  aria-label={t('sketch.constraints.radius')}
+                  data-sketch-fillet-radius-input="true"
+                />
+                {filletRadiusInvalid && (
+                  <span role="alert" className="text-[11px] font-medium text-destructive whitespace-nowrap" data-sketch-fillet-error="true">
+                    {t('sketch.modify.filletInvalidHint')}
+                  </span>
+                )}
+              </div>
             );
           })()}
           <span className="font-mono text-[12px] text-muted-foreground">mm</span>
@@ -1949,7 +1956,14 @@ export function SketchToolDock({
       )}
 
       {/* Inline Modify Action Pill: Offset */}
-      {activeModifyPill === 'offset' && (
+      {activeModifyPill === 'offset' && (() => {
+        const rawOffsetVal = Number.parseFloat(offsetDistInput);
+        const offsetDistInvalid = !Number.isFinite(rawOffsetVal) || Math.abs(rawOffsetVal) < 1e-6;
+        const effectiveOffsetDir: 'outward' | 'inward' =
+          Number.isFinite(rawOffsetVal) && rawOffsetVal < 0
+            ? (offsetDir === 'inward' ? 'outward' : 'inward')
+            : offsetDir;
+        return (
         <div
           className="pointer-events-auto mt-1 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
           role="toolbar"
@@ -1962,6 +1976,7 @@ export function SketchToolDock({
             type="number"
             step="0.5"
             value={offsetDistInput}
+            aria-invalid={offsetDistInvalid ? true : undefined}
             onChange={e => setOffsetDistInput(e.target.value)}
             onKeyDown={e => {
               e.stopPropagation();
@@ -1970,20 +1985,30 @@ export function SketchToolDock({
                 handleApplyOffsetSubmit();
               }
             }}
-            className="h-[28px] w-16 px-2 text-center font-mono text-[13px]"
+            className={`h-[28px] w-16 px-2 text-center font-mono text-[13px] ${
+              offsetDistInvalid ? 'border-destructive text-destructive focus-visible:ring-destructive/40' : ''
+            }`}
             aria-label={t('sketch.modify.pill.distance')}
             data-sketch-offset-distance-input="true"
           />
           <span className="font-mono text-[12px] text-muted-foreground">mm</span>
+          {offsetDistInvalid && (
+            <span role="alert" className="text-[11px] font-medium text-destructive whitespace-nowrap" data-sketch-offset-error="true">
+              {t('sketch.modify.offsetInvalidHint')}
+            </span>
+          )}
           <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
           <Button
             type="button"
             size="xs"
             variant="ghost"
-            className={`h-[28px] rounded-full px-2.5 text-[12.5px] ${offsetDir === 'outward' ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
-            aria-pressed={offsetDir === 'outward'}
+            className={`h-[28px] rounded-full px-2.5 text-[12.5px] ${effectiveOffsetDir === 'outward' ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+            aria-pressed={effectiveOffsetDir === 'outward'}
             data-sketch-offset-dir="outward"
-            onClick={() => setOffsetDir('outward')}
+            onClick={() => {
+              setOffsetDir('outward');
+              if (Number.isFinite(rawOffsetVal) && rawOffsetVal < 0) setOffsetDistInput(String(Math.abs(rawOffsetVal)));
+            }}
           >
             {t('sketch.modify.pill.outward')}
           </Button>
@@ -1991,10 +2016,13 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant="ghost"
-            className={`h-[28px] rounded-full px-2.5 text-[12.5px] ${offsetDir === 'inward' ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
-            aria-pressed={offsetDir === 'inward'}
+            className={`h-[28px] rounded-full px-2.5 text-[12.5px] ${effectiveOffsetDir === 'inward' ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+            aria-pressed={effectiveOffsetDir === 'inward'}
             data-sketch-offset-dir="inward"
-            onClick={() => setOffsetDir('inward')}
+            onClick={() => {
+              setOffsetDir('inward');
+              if (Number.isFinite(rawOffsetVal) && rawOffsetVal < 0) setOffsetDistInput(String(Math.abs(rawOffsetVal)));
+            }}
           >
             {t('sketch.modify.pill.inward')}
           </Button>
@@ -2002,6 +2030,7 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant="default"
+            disabled={offsetDistInvalid}
             className="h-[28px] rounded-full px-3 text-[12.5px] font-medium"
             data-sketch-offset-apply="true"
             onClick={handleApplyOffsetSubmit}
@@ -2020,7 +2049,8 @@ export function SketchToolDock({
             ×
           </Button>
         </div>
-      )}
+        );
+      })()}
 
       {/* Inline Modify Action Pill: Mirror + Associative Link Toggle (Stage 2.1) */}
       {activeModifyPill === 'mirror' && (

@@ -221,7 +221,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
             );
           })}
           <div className={row}>
-            <Input className="min-w-0 flex-1" aria-label="Configuration name" placeholder={t('params.saveAsPlaceholder')} value={configName} onChange={e => setConfigName(e.target.value)} onKeyDown={e => e.stopPropagation()} />
+            <Input className="min-w-0 flex-1" aria-label={t('params.configNameAria')} placeholder={t('params.saveAsPlaceholder')} value={configName} onChange={e => setConfigName(e.target.value)} onKeyDown={e => e.stopPropagation()} />
             <Button
               aria-label="Save configuration"
               disabled={!configName.trim()}

@@ -50,16 +50,18 @@ export function clipSegmentToNearPlane3D(
 }
 
 /**
- * 2D Liang–Barsky screen-bounds clipper with perspective-correct `1/z` interpolation.
+ * 2D Liang–Barsky screen-bounds clipper with perspective-correct `1/z` interpolation
+ * (or linear `z` interpolation when `ortho` is true, #1887).
  */
 export function clipScreenSegmentToBounds(
   start: ScreenPointDepth,
   end: ScreenPointDepth,
   bounds: ScreenClipBounds,
+  ortho = false,
 ): { readonly start: ScreenPointDepth; readonly end: ScreenPointDepth } | null {
   if (
-    !Number.isFinite(start.x) || !Number.isFinite(start.y) || !Number.isFinite(start.z) || start.z <= 0 ||
-    !Number.isFinite(end.x) || !Number.isFinite(end.y) || !Number.isFinite(end.z) || end.z <= 0
+    !Number.isFinite(start.x) || !Number.isFinite(start.y) || !Number.isFinite(start.z) || (!ortho && start.z <= 0) ||
+    !Number.isFinite(end.x) || !Number.isFinite(end.y) || !Number.isFinite(end.z) || (!ortho && end.z <= 0)
   ) {
     return null;
   }
@@ -87,12 +89,12 @@ export function clipScreenSegmentToBounds(
   ) {
     return null;
   }
-  const invZ0 = 1 / start.z;
-  const invZ1 = 1 / end.z;
+  const invZ0 = ortho ? 0 : 1 / start.z;
+  const invZ1 = ortho ? 0 : 1 / end.z;
   const evalAt = (t: number): ScreenPointDepth => ({
     x: start.x + dx * t,
     y: start.y + dy * t,
-    z: 1 / (invZ0 + (invZ1 - invZ0) * t),
+    z: ortho ? start.z + (end.z - start.z) * t : 1 / (invZ0 + (invZ1 - invZ0) * t),
   });
   return {
     start: t0 > 0 ? evalAt(t0) : start,
@@ -118,14 +120,15 @@ export function clipHiddenEdgeSegment(
   sampleDepth: (x: number, y: number) => number,
   stepPx: number = DEFAULT_EDGE_STEP_PX,
   bounds?: ScreenClipBounds,
+  ortho = false,
 ): VisibleEdgeSubsegment[] {
   if (
-    !Number.isFinite(rawStart.x) || !Number.isFinite(rawStart.y) || !Number.isFinite(rawStart.z) || rawStart.z <= 0 ||
-    !Number.isFinite(rawEnd.x) || !Number.isFinite(rawEnd.y) || !Number.isFinite(rawEnd.z) || rawEnd.z <= 0
+    !Number.isFinite(rawStart.x) || !Number.isFinite(rawStart.y) || !Number.isFinite(rawStart.z) || (!ortho && rawStart.z <= 0) ||
+    !Number.isFinite(rawEnd.x) || !Number.isFinite(rawEnd.y) || !Number.isFinite(rawEnd.z) || (!ortho && rawEnd.z <= 0)
   ) {
     return [];
   }
-  const clipped = bounds ? clipScreenSegmentToBounds(rawStart, rawEnd, bounds) : { start: rawStart, end: rawEnd };
+  const clipped = bounds ? clipScreenSegmentToBounds(rawStart, rawEnd, bounds, ortho) : { start: rawStart, end: rawEnd };
   if (!clipped) return [];
   const { start, end } = clipped;
   const dx = end.x - start.x;
@@ -134,9 +137,9 @@ export function clipHiddenEdgeSegment(
   if (!Number.isFinite(lengthPx)) return [];
   const safeStep = Math.max(2, Number.isFinite(stepPx) ? stepPx : DEFAULT_EDGE_STEP_PX);
   const count = Math.min(MAX_EDGE_SUBDIVISIONS, Math.max(1, Math.ceil(lengthPx / safeStep)));
-  const invZ0 = 1 / start.z;
-  const invZ1 = 1 / end.z;
-  const zAt = (t: number) => 1 / (invZ0 + (invZ1 - invZ0) * t);
+  const invZ0 = ortho ? 0 : 1 / start.z;
+  const invZ1 = ortho ? 0 : 1 / end.z;
+  const zAt = (t: number) => (ortho ? start.z + (end.z - start.z) * t : 1 / (invZ0 + (invZ1 - invZ0) * t));
   const visible: VisibleEdgeSubsegment[] = [];
   let openT0: number | null = null;
 

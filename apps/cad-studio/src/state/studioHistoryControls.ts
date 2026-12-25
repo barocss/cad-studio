@@ -155,6 +155,26 @@ function isBodyRenameOnly(
   return renamed;
 }
 
+function isBodyMaterialOnly(
+  beforeBodies: StudioDoc['bodies'],
+  afterBodies: StudioDoc['bodies'],
+): boolean {
+  const prev = (beforeBodies ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const next = (afterBodies ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  let materialChanged = false;
+  for (const key of keys) {
+    const a = prev[key];
+    const b = next[key];
+    if (!stableJsonChanged(a, b)) continue;
+    const { material: prevMat, customDensityGCm3: prevDens, ...prevRest } = a ?? {};
+    const { material: nextMat, customDensityGCm3: nextDens, ...nextRest } = b ?? {};
+    if (stableJsonChanged(prevRest, nextRest)) return false;
+    if (prevMat !== nextMat || prevDens !== nextDens) materialChanged = true;
+  }
+  return materialChanged;
+}
+
 function sheetDimCount(entry: Record<string, unknown> | undefined): number {
   return Array.isArray(entry?.dimensions) ? entry.dimensions.length : 0;
 }
@@ -237,6 +257,7 @@ function classifyNodeBatch(
     const madeCmd = n && 'made' in n ? n.made?.command : undefined;
     if (madeCmd === 'pcb-auto-enclosure') return studioT(locale, 'history.feature.pcbAutoEnclosure');
     if (madeCmd === 'fastener') return studioT(locale, 'cmd.fastener');
+    if (madeCmd === 'duplicate') return studioT(locale, 'history.feature.duplicate');
     if (kind === 'mirror' || madeCmd === 'mirror') return studioT(locale, 'history.feature.mirror');
     if (kind === 'offset-face' || madeCmd === 'offset-face') return studioT(locale, 'history.feature.offsetFace');
     if (madeCmd === 'pipe') return studioT(locale, 'history.feature.pipe');
@@ -440,9 +461,13 @@ export function describeHistoryAction(
   if (base !== 'change') {
     if (base === 'Remove History') return studioT(locale, 'history.action.removeHistory');
     if (base === 'body look') {
-      return isBodyRenameOnly(before.bodies, after.bodies)
-        ? studioT(locale, 'history.action.bodyRename')
-        : studioT(locale, 'history.action.bodyLook');
+      if (isBodyRenameOnly(before.bodies, after.bodies)) {
+        return studioT(locale, 'history.action.bodyRename');
+      }
+      if (isBodyMaterialOnly(before.bodies, after.bodies)) {
+        return studioT(locale, 'history.action.bodyMaterial');
+      }
+      return studioT(locale, 'history.action.bodyLook');
     }
     if (base.startsWith('delete ')) {
       return studioT(locale, 'history.action.deleteFeature', {
