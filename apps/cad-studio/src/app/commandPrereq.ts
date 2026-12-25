@@ -213,6 +213,9 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select one b-rep body to convert to subd\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.selectBrepForSubd');
   }
+  if (/^select one solid body to hollow for printing\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.hollowSolidBody');
+  }
   if (/^hollow a solid body first\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.hollowFirst');
   }

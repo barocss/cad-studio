@@ -5,10 +5,12 @@ import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import {
   EXTEND_SURFACE_MAX_SAFE_MM,
   resolveDirectMoveEdgeSafeLimit,
+  resolveSheetCornerReliefMaxSafeSizeMm,
   resolveSheetHemMaxSafeLengthMm,
   resolveSheetLoftedFlangeMaxSafeThicknessMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
+  validateSubdBoxValues,
 } from '../app/gizmoSafeLimits';
 import {
   computeRibMaxAllowedMm,
@@ -343,6 +345,30 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let sheetCornerReliefErrorSummary: string | null = null;
+  const isSheetCornerRelief = cmdId === 'sheet-corner-relief'
+    || (cmdId === 'edit' && active.cmd.icon === 'cad-sheet-corner');
+  if (isSheetCornerRelief && active.values.size !== undefined && active.values.size !== '') {
+    const rawSize = Number(active.values.size);
+    const maxSafeSize = resolveSheetCornerReliefMaxSafeSizeMm(active, active.ctx.bodies);
+    if (maxSafeSize !== null && Number.isFinite(rawSize) && rawSize > maxSafeSize + 1e-6) {
+      sheetCornerReliefErrorSummary = studioT(locale, 'hud.cornerRelief.sizeLimitHint', {
+        value: String(Math.round(rawSize * 100) / 100),
+        max: String(maxSafeSize),
+      });
+    }
+  }
+
+  let subdBoxErrorSummary: string | null = null;
+  if (cmdId === 'subd-box') {
+    const subdIssue = validateSubdBoxValues(active.values);
+    if (subdIssue) {
+      subdBoxErrorSummary = subdIssue.kind === 'dimensions'
+        ? studioT(locale, 'subd.validation.positiveDimensions')
+        : studioT(locale, 'subd.validation.quadsRange', { min: subdIssue.min, max: subdIssue.max });
+    }
+  }
+
   let sheetLoftedFlangeErrorSummary: string | null = null;
   const isSheetLoftedFlange =
     cmdId === 'sheet-lofted-flange' || (cmdId === 'edit' && active.cmd.icon === 'cad-sheet-lofted-flange');
@@ -422,6 +448,8 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ?? sheetFlangeErrorSummary
     ?? sheetLoftedFlangeErrorSummary
     ?? extendSurfaceErrorSummary
+    ?? sheetCornerReliefErrorSummary
+    ?? subdBoxErrorSummary
     ?? directMoveEdgeErrorSummary
     ?? splitBedErrorSummary;
 

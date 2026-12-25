@@ -158,3 +158,35 @@ test('#964: EDGE_NOT_SHEET and internal IDs (n3.leg0.a|n3.start, b4) are sanitiz
   assert.equal(formatMassBodyLabel({ key: 'b4', name: 'Surface Extrude 20 (1 edge)' }), 'Surface Extrude 20 (1 edge)');
   assert.doesNotMatch(formatMassBodyLabel({ key: 'b4', name: 'Surface Extrude 20 (1 edge)' }), /\bb4\b/);
 });
+
+test('#1869, #1857, #1856: Korean i18n parity for hollow refusal, body hide history, SubD caps/steps/aliases, and Corner Relief labels', async () => {
+  const { formatTreeFeatureLabel, translateNodeChoiceLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { localizePrereqReason } = await import('../src/app/commandPrereq');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+  const { STUDIO_I18N_DICTIONARY } = await import('../src/i18n/studioI18n');
+
+  // Exact EN/KO key parity across all studio locale JSON files
+  const enKeys = Object.keys(STUDIO_I18N_DICTIONARY.en).sort();
+  const koKeys = Object.keys(STUDIO_I18N_DICTIONARY.ko).sort();
+  assert.deepEqual(koKeys, enKeys);
+
+  // #1869: Hollow refusal localized & body hide/show does not report '바디 외관'
+  assert.equal(
+    localizePrereqReason('Select one solid body to hollow for printing.', 'ko'),
+    '프린트용 속 비우기를 적용할 솔리드 바디를 1개 선택하세요.',
+  );
+  const docBefore = { ...emptyDoc(), bodies: { b0: { name: 'Box' } } };
+  const docHidden = { ...emptyDoc(), bodies: { b0: { name: 'Box', hidden: true } } };
+  assert.equal(describeHistoryAction(docBefore, docHidden, 'ko'), '바디 숨기기');
+  assert.equal(describeHistoryAction(docHidden, docBefore, 'ko'), '바디 표시');
+
+  // #1856: Corner relief round/ROUND/square localized & Round choice unified to 원형
+  assert.equal(formatTreeFeatureLabel('Corner relief round 3.5', 'ko'), '코너 릴리프 원형 3.5');
+  assert.equal(formatTreeFeatureLabel('Corner relief ROUND 3.5', 'ko'), '코너 릴리프 원형 3.5');
+  assert.equal(formatTreeFeatureLabel('Corner relief square 3.5', 'ko'), '코너 릴리프 사각형 3.5');
+  assert.equal(translateNodeChoiceLabel('ko', 'Round'), '원형');
+
+  // #1857: SubD steps option localized
+  assert.equal(translateNodeChoiceLabel('ko', '2 steps (finer G1 caps)'), '2단계 (정밀 G1 캡)');
+});

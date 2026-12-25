@@ -9,6 +9,7 @@ import { SHARED_HOLE_LAYOUT_EDIT } from '../app/sharedHoleLayout';
 import { emptySel } from '../app/studioConstants';
 import { shouldClearSelectionAfterApply } from './postApplySelection';
 import type { StudioNotice } from '../app/studioNotice';
+import { focusViewportScope } from '../app/commands/inputArbitrator';
 import { commandApplyReadiness, type createCommandApplyQueue } from './commandApply';
 import type { useCommandPreview } from './useCommandPreview';
 import type { ValueStore } from './valueStore';
@@ -363,6 +364,11 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
     }
     holeCloseFocus(active);
     setActive(null); setPreviewBodies(null); setPreviewInstances?.(null); setSketch(null);
+    // Return keyboard focus to the viewport after command apply so Ctrl+Z / Ctrl+Shift+Z
+    // work immediately without requiring a viewport click (#1869).
+    if (typeof document !== 'undefined') {
+      focusViewportScope(document);
+    }
   }, [activeStore, commandApply, holeCloseFocus, onFirstBodyCreated, onFitBodyIfOffscreen, pendingAddedBodyRef, commitApply, previewBodies, bodies, bearingRootCurrent, commandDoc, setSketch, acceptanceScope, doc, evaluated, commandPreview.retire, stageFeatureCandidate, fresh, busy, massReady]);
   const uploadFont = useCallback(async (key: string, file: File) => {
     const captured = activeStore.get();

@@ -15,6 +15,7 @@ import {
   deleteLocalSnapshot,
   diffLocalSnapshotDetails,
   loadLocalSnapshots,
+  migrateLocalSnapshotsScope,
   saveLocalSnapshot,
   withVersionsLoadTimeout,
 } from '../src/storage/localVersionSnapshots';
@@ -210,4 +211,29 @@ test('#1527 diffLocalSnapshotDetails extracts per-feature field before/after dif
   const cardSrc = readFileSync(resolve(import.meta.dirname, '../src/storage/LocalVersionSnapshotsCard.tsx'), 'utf8');
   assert.match(cardSrc, /min-w-\[80px\] break-words font-medium/);
   assert.match(cardSrc, /data-local-snapshot-diff-list="true"/);
+});
+
+test('#1861 migrateLocalSnapshotsScope preserves local snapshots across document rename (Untitled -> 브래킷_테스트) and isolates Korean scope keys', () => {
+  const mem = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v); },
+  };
+  const doc = emptyDoc();
+  const saved = saveLocalSnapshot('Untitled', doc, 'v1', storage);
+  assert.equal(saved.length, 1);
+  assert.equal(loadLocalSnapshots('Untitled', storage).length, 1);
+
+  const migrated = migrateLocalSnapshotsScope('Untitled', '브래킷_테스트', storage);
+  assert.equal(migrated.length, 1);
+  assert.equal(migrated[0]?.name, 'v1');
+  assert.equal(loadLocalSnapshots('브래킷_테스트', storage).length, 1);
+  assert.equal(loadLocalSnapshots('Untitled', storage).length, 0);
+
+  // Distinct Korean document names must not collide in storageKey
+  saveLocalSnapshot('기어_테스트', doc, 'gear-v1', storage);
+  assert.equal(loadLocalSnapshots('브래킷_테스트', storage).length, 1);
+  assert.equal(loadLocalSnapshots('브래킷_테스트', storage)[0]?.name, 'v1');
+  assert.equal(loadLocalSnapshots('기어_테스트', storage).length, 1);
+  assert.equal(loadLocalSnapshots('기어_테스트', storage)[0]?.name, 'gear-v1');
 });

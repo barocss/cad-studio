@@ -498,8 +498,8 @@ test('i18n guard [8]: KO Undo/Redo history actions & tooltips localize every act
     assert.equal(describeHistoryAction(base, frozenBase), '이력 제거');
     assert.equal(describeHistoryAction(base, bodyLookDoc), '바디 외관');
     assert.equal(describeHistoryAction(bodyLookDoc, bodyRenameDoc), '바디 이름 변경');
-    assert.equal(describeHistoryAction(base, paramOne), '파라미터 wall = 3');
-    assert.equal(describeHistoryAction(base, paramTwo), '파라미터 2개');
+    assert.equal(describeHistoryAction(base, paramOne), '매개변수 wall = 3');
+    assert.equal(describeHistoryAction(base, paramTwo), '매개변수 2개');
     assert.equal(describeHistoryAction(base, drawView), '도면 뷰 이동');
     assert.equal(describeHistoryAction(drawView, drawDim), '도면 치수');
     assert.equal(describeHistoryAction(drawDim, drawScale), '도면 축척 변경');
@@ -525,7 +525,7 @@ test('i18n guard [8]: KO Undo/Redo history actions & tooltips localize every act
       skeleton: null,
     });
     assert.equal(controls.undo.text, '실행 취소: 재질 지정');
-    assert.equal(controls.redo.text, '다시 실행: 파라미터 2개');
+    assert.equal(controls.redo.text, '다시 실행: 매개변수 2개');
   });
 
   // EN defaults stay byte-identical

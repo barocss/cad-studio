@@ -283,11 +283,21 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
   }
   // Never expose raw internal BOOLEAN_REFUSED kernel codes directly to users (#666).
   const rawMessage = cause instanceof Error ? cause.message : String(cause);
+  if (command === 'hollow' && (isRefusal(cause, 'ONE_BODY') || /select one solid body to hollow for printing/i.test(rawMessage))) {
+    const locale = loadStudioLocale();
+    return {
+      title: studioT(locale, 'mesh.hollow.cannotHollowTitle'),
+      hint: studioT(locale, 'prereq.reason.hollowSolidBody'),
+      detail: rawMessage,
+      code: 'ONE_BODY',
+    };
+  }
   if (isRefusal(cause, 'BOOLEAN_REFUSED') || /\bBOOLEAN_REFUSED\b/.test(rawMessage)) {
     if (command === 'hollow') {
+      const locale = loadStudioLocale();
       return {
-        title: 'Cannot hollow this body',
-        hint: 'The requested wall thickness or inner cavity intersects the outer shell. Try a smaller wall thickness or simpler solid geometry.',
+        title: studioT(locale, 'mesh.hollow.cannotHollowTitle'),
+        hint: studioT(locale, 'mesh.hollow.cannotHollowHint'),
         detail: rawMessage,
         code: 'BOOLEAN_REFUSED',
       };

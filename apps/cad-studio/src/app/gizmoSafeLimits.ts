@@ -741,6 +741,84 @@ export function resolveSurfaceEmbossMaxSafeDepthMm(
 /** Maximum safe surface extension distance (mm) to prevent runaway geometry blowup (#1405). */
 export const EXTEND_SURFACE_MAX_SAFE_MM = 5000;
 
+/** Maximum quads per side for `subd-box` to prevent runaway cage generation & UI stalls (#1857). */
+export const SUBD_BOX_MAX_QUADS_PER_SIDE = 12;
+
+export type SubdBoxValidationIssue =
+  | { readonly kind: 'dimensions'; readonly fieldKey: 'w' | 'd' | 'h'; readonly value: number }
+  | { readonly kind: 'quads'; readonly fieldKey: 'n'; readonly value: number; readonly min: number; readonly max: number };
+
+/**
+ * Validates `subd-box` numeric inputs (`w`, `d`, `h` > 0 and integer `n` in `[1, 12]`)
+ * before invoking `boxCage` so negative dimensions or `n = 100` fail fast instead of stalling (#1857).
+ */
+export function validateSubdBoxValues(values: Readonly<Record<string, unknown>>): SubdBoxValidationIssue | null {
+  for (const key of ['w', 'd', 'h'] as const) {
+    const raw = values[key];
+    if (raw === undefined || raw === '') continue;
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0) {
+      return { kind: 'dimensions', fieldKey: key, value: Number.isFinite(num) ? num : 0 };
+    }
+  }
+  const rawN = values.n;
+  if (rawN !== undefined && rawN !== '') {
+    const nVal = Number(rawN);
+    if (!Number.isFinite(nVal) || !Number.isInteger(nVal) || nVal < 1 || nVal > SUBD_BOX_MAX_QUADS_PER_SIDE) {
+      return {
+        kind: 'quads',
+        fieldKey: 'n',
+        value: Number.isFinite(nVal) ? nVal : 0,
+        min: 1,
+        max: SUBD_BOX_MAX_QUADS_PER_SIDE,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Computes the maximum safe corner-relief notch size (mm) for `sheet-corner-relief`
+ * based on sheet thickness `T`, bend radius `R`, and the smallest non-thickness body/flange span (#1856).
+ */
+export function resolveSheetCornerReliefMaxSafeSizeMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  if (!active) return null;
+  const isCornerRelief = active.cmd.id === 'sheet-corner-relief'
+    || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-corner');
+  if (!isCornerRelief) return null;
+  return computeSheetCornerReliefMaxSafeSizeMmFromCtx(active.ctx.selection, bodies);
+}
+
+export function computeSheetCornerReliefMaxSafeSizeMmFromCtx(
+  selection: { readonly edges?: readonly { readonly body: number; readonly edge: number }[]; readonly bodies?: readonly number[] },
+  bodies: readonly BodyResult[],
+): number | null {
+  const edgePick = selection.edges?.[0];
+  const body = (edgePick ? bodies[edgePick.body] : undefined)
+    ?? (selection.bodies?.[0] !== undefined ? bodies[selection.bodies[0]] : undefined)
+    ?? bodies.find(b => Boolean(b.sheet));
+  if (!body?.sheet) return null;
+  const T = body.sheet.thickness;
+  const R = body.sheet.bendRadius;
+  if (!(Number.isFinite(T) && T > 0)) return null;
+  const baseDefault = (Number.isFinite(R) && R > 0 ? R : T) + T;
+  const spans = body.mesh?.bounds
+    ? [
+        Math.abs(body.mesh.bounds.max[0] - body.mesh.bounds.min[0]),
+        Math.abs(body.mesh.bounds.max[1] - body.mesh.bounds.min[1]),
+        Math.abs(body.mesh.bounds.max[2] - body.mesh.bounds.min[2]),
+      ].filter(s => Number.isFinite(s) && s > T * 1.5)
+    : [];
+  const minFlangeOrSheetSpan = spans.length > 0 ? Math.min(...spans) : baseDefault * 4;
+  const spanCap = minFlangeOrSheetSpan * 0.4;
+  const ruleCap = baseDefault * 3.5;
+  const safeMax = Math.max(baseDefault, Math.min(spanCap, ruleCap));
+  return Math.round(safeMax * 10) / 10;
+}
+
 /**
  * Estimates the maximum safe hem length (mm) for `sheet-hem` along the selected flange edge
  * so the folded hem leg cannot penetrate the adjacent base plate / wall (#1397).
@@ -1125,6 +1203,12 @@ export function resolveProactiveFieldMax(
     && fieldKey === 'angle'
   ) {
     return 179;
+  }
+  if (
+    (active.cmd.id === 'sheet-corner-relief' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-corner'))
+    && fieldKey === 'size'
+  ) {
+    return resolveSheetCornerReliefMaxSafeSizeMm(active, bodies);
   }
   if (
     (active.cmd.id === 'extend-surface' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-extend-surface'))

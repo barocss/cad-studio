@@ -19,13 +19,15 @@ import type { StudioI18nKey } from '../i18n/studioI18n';
 const activeStyle = { background: 'var(--accent)', color: 'var(--accent-ink)' };
 const focusClass = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text)]';
 const focusSlideRatio = (input: HTMLInputElement | null) => { input?.focus(); };
-const EDGE_DRAG_FRAMES = [{ value: 'edge', label: 'Edge tangent' }] as const;
+const EDGE_DRAG_FRAMES = [{ value: 'edge', labelKey: 'cage.dragFrame.edge' }] as const;
 const FACE_DRAG_FRAMES = [
-  { value: 'face', label: 'Face normal' },
-  { value: 'face-u', label: 'Face U' },
-  { value: 'face-v', label: 'Face V' },
+  { value: 'face', labelKey: 'cage.dragFrame.face' },
+  { value: 'face-u', labelKey: 'cage.dragFrame.faceU' },
+  { value: 'face-v', labelKey: 'cage.dragFrame.faceV' },
 ] as const;
 const ROTATE_DRAG_FRAMES = [...EDGE_DRAG_FRAMES, ...FACE_DRAG_FRAMES];
+const CAGE_SUBDIVIDE_CORNER_CAP = 2048;
+const CAGE_SUBDIVIDE_MAX_QUADS = CAGE_SUBDIVIDE_CORNER_CAP / 4;
 
 const OPS: { op: CageOp; label: string; labelKey: StudioI18nKey; key?: string; tip: string }[] = [
   { op: 'extrude', label: 'Extrude', labelKey: 'cage.op.extrude', key: 'E', tip: 'The picked faces (or boundary edges) out as a new region. Move it with the gizmo before Done, or use Cage Undo. Shift-drag also extrudes' },
@@ -94,7 +96,7 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
       <label className={FIELD}><span>{t('cage.rotateFrame')}</span><NativeSelect className={CONTROL} aria-label="Rotate drag frame" value={rotation.frame} disabled={dragging}
         onChange={event => rotation.setFrame(ROTATE_DRAG_FRAMES.find(frame => frame.value === event.target.value)?.value ?? 'world')}>
         <option value="world">{t('cage.worldAxes')}</option>
-        {ROTATE_DRAG_FRAMES.map(frame => <option key={frame.value} value={frame.value}>{frame.label}</option>)}
+        {ROTATE_DRAG_FRAMES.map(frame => <option key={frame.value} value={frame.value}>{t(frame.labelKey)}</option>)}
       </NativeSelect></label>
       {rotation.reason && <div className="warn" role="status">{rotation.reason}.</div>}
     </>}
@@ -117,9 +119,9 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
       <label className={FIELD}><span>{t('cage.dragFrame')}</span><NativeSelect className={CONTROL} aria-label="Drag frame" value={dragSettings.dragFrame} disabled={dragging}
         onChange={event => dragSettings.setDragFrame(localFrames.find(frame => frame.value === event.target.value)?.value ?? 'world')}>
         <option value="world">{t('cage.worldAxes')}</option>
-        {localFrames.map(frame => <option key={frame.value} value={frame.value}>{frame.label}</option>)}
+        {localFrames.map(frame => <option key={frame.value} value={frame.value}>{t(frame.labelKey)}</option>)}
       </NativeSelect></label>
-      {chosenFrame && dragSettings.frameReason && <div className="warn" role="status">{chosenFrame.label}: {dragSettings.frameReason}.</div>}
+      {chosenFrame && dragSettings.frameReason && <div className="warn" role="status">{t(chosenFrame.labelKey)}: {dragSettings.frameReason}.</div>}
     </>}
     <div className={FIELD}><span>{t('cage.picked')}</span> <b aria-label="Picked">{what}</b></div>
     {centre && <div className="muted small" aria-label="Picked cage centre">{t('cage.pickedCentre')}: ({centre.map(value => Number(value.toFixed(3))).join(', ')}) mm</div>}
@@ -185,19 +187,45 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
         aria-description={readiness?.reason} aria-disabled={readiness ? blocked : undefined} className={readiness && blocked ? 'opacity-50 cursor-not-allowed' : undefined}
         onClick={() => { if (!blocked) editor.op(o.op); }} disabled={!readiness && blocked}>{t(o.labelKey)}</Button>;
     })}</div>
-    <div className="flex flex-wrap gap-1">
-      <Button variant="ghost" disabled={s.cage.faces.reduce((sum, f) => sum + f.length, 0) > 2048} data-tip="Subdivide cage" data-tip-desc="Refine the control cage by one Catmull-Clark step (4× quads), preserving creases" onClick={() => editor.op('subdivide')}>{t('cage.op.subdivide')}</Button>
-      <Button variant="ghost" disabled={v.boundaryEdges.length === 0} data-tip="Thicken shell" data-tip-desc="Give an open SubD shell closed wall thickness with stitched quad rims (delete a face or start with SubD Tube)" onClick={() => editor.previewThicken({ thickness: '2', direction: 'outward', creaseRim: false })}>{t('cage.op.thicken')}</Button>
-      <Button variant="ghost" disabled={s.cage.positions.length === 0} data-tip="Relax vertices" data-tip-desc="Volume-preserving Taubin smoothing of picked vertices (or entire cage if nothing picked)" onClick={() => editor.op('relax')}>{t('cage.op.relax')}</Button>
-      <Button variant="ghost" disabled={pickedVertexCount < 4} data-tip="Planarize selection" data-tip-desc="Flatten picked vertices/edges/faces (4+ vertices) onto their best-fit plane" onClick={() => editor.op('planarize')}>{t('cage.op.planarize')}</Button>
-      <Button variant="ghost" disabled={pickedVertexCount < 1} data-tip="Flatten to axis (SetPt)" data-tip-desc="Align picked vertices/edges/faces to an exact world X, Y, or Z plane (average, 0 mm, or custom coordinate)" onClick={() => editor.previewFlatten({ axis: 'z', mode: pickedVertexCount >= 2 ? 'average' : 'zero', coordinate: '0' })}>{t('cage.op.flatten')}</Button>
-      <Button variant="ghost" disabled={s.mode !== 'edge' || !s.sel.edges.length} data-tip="Slide loop" data-tip-desc="Move a selected edge loop along its adjacent edges" onClick={editor.beginSlide}>{t('cage.op.slideLoop')}</Button>
-      <Button variant="ghost" disabled={s.mode !== 'edge' || !s.sel.edges.length} data-tip="Bevel edge" data-tip-desc="Split picked interior edges into a controlled-width quad bevel strip" onClick={() => editor.previewBevel('0.25')}>{s.sel.edges.length > 1 ? t('cage.op.bevelEdges') : t('cage.op.bevelEdge')}</Button>
-      <Button variant="ghost" disabled={s.mode !== 'face' || !s.sel.faces.length} data-tip={insetLabel} data-tip-desc="Inset the outer boundary of a convex, planar quad region" onClick={() => editor.previewInset('1')}>{insetLabel}</Button>
-      <Button variant="ghost" disabled={!n} onClick={() => editor.previewTransform({ kind: 'move', axis: 2, value: '0', pivot: 'centre', vertex: '' })}>{t('cage.op.moveSel')}</Button>
-      <Button variant="ghost" disabled={!n} onClick={() => editor.previewTransform({ kind: 'rotate', axis: 2, value: '0', pivot: 'centre', vertex: '' })}>{t('cage.op.rotateSel')}</Button>
-      <Button variant="ghost" disabled={!n} onClick={() => editor.previewTransform({ kind: 'scale', axis: 2, value: '1', pivot: 'centre', vertex: '' })}>{t('cage.op.scaleSel')}</Button>
-    </div>
+    {(() => {
+      const totalCageCorners = s.cage.faces.reduce((sum, f) => sum + f.length, 0);
+      const subdivideAtCap = totalCageCorners > CAGE_SUBDIVIDE_CORNER_CAP;
+      const subdivideCapReason = subdivideAtCap
+        ? t('cage.op.subdivideCapReason', { faces: s.cage.faces.length, max: CAGE_SUBDIVIDE_MAX_QUADS })
+        : undefined;
+      return <>
+        <div className="flex flex-wrap gap-1">
+          <Button
+            variant="ghost"
+            disabled={subdivideAtCap}
+            title={subdivideCapReason}
+            aria-label={subdivideCapReason ? `${t('cage.op.subdivide')} — ${subdivideCapReason}` : t('cage.op.subdivide')}
+            data-tip="Subdivide cage"
+            data-tip-desc="Refine the control cage by one Catmull-Clark step (4× quads), preserving creases"
+            data-tip-off={subdivideCapReason}
+            data-cage-subdivide-btn="true"
+            onClick={() => editor.op('subdivide')}
+          >
+            {t('cage.op.subdivide')}
+          </Button>
+          <Button variant="ghost" disabled={v.boundaryEdges.length === 0} data-tip="Thicken shell" data-tip-desc="Give an open SubD shell closed wall thickness with stitched quad rims (delete a face or start with SubD Tube)" onClick={() => editor.previewThicken({ thickness: '2', direction: 'outward', creaseRim: false })}>{t('cage.op.thicken')}</Button>
+          <Button variant="ghost" disabled={s.cage.positions.length === 0} data-tip="Relax vertices" data-tip-desc="Volume-preserving Taubin smoothing of picked vertices (or entire cage if nothing picked)" onClick={() => editor.op('relax')}>{t('cage.op.relax')}</Button>
+          <Button variant="ghost" disabled={pickedVertexCount < 4} data-tip="Planarize selection" data-tip-desc="Flatten picked vertices/edges/faces (4+ vertices) onto their best-fit plane" onClick={() => editor.op('planarize')}>{t('cage.op.planarize')}</Button>
+          <Button variant="ghost" disabled={pickedVertexCount < 1} data-tip="Flatten to axis (SetPt)" data-tip-desc="Align picked vertices/edges/faces to an exact world X, Y, or Z plane (average, 0 mm, or custom coordinate)" onClick={() => editor.previewFlatten({ axis: 'z', mode: pickedVertexCount >= 2 ? 'average' : 'zero', coordinate: '0' })}>{t('cage.op.flatten')}</Button>
+          <Button variant="ghost" disabled={s.mode !== 'edge' || !s.sel.edges.length} data-tip="Slide loop" data-tip-desc="Move a selected edge loop along its adjacent edges" onClick={editor.beginSlide}>{t('cage.op.slideLoop')}</Button>
+          <Button variant="ghost" disabled={s.mode !== 'edge' || !s.sel.edges.length} data-tip="Bevel edge" data-tip-desc="Split picked interior edges into a controlled-width quad bevel strip" onClick={() => editor.previewBevel('0.25')}>{s.sel.edges.length > 1 ? t('cage.op.bevelEdges') : t('cage.op.bevelEdge')}</Button>
+          <Button variant="ghost" disabled={s.mode !== 'face' || !s.sel.faces.length} data-tip={insetLabel} data-tip-desc="Inset the outer boundary of a convex, planar quad region" onClick={() => editor.previewInset('1')}>{insetLabel}</Button>
+          <Button variant="ghost" disabled={!n} onClick={() => editor.previewTransform({ kind: 'move', axis: 2, value: '0', pivot: 'centre', vertex: '' })}>{t('cage.op.moveSel')}</Button>
+          <Button variant="ghost" disabled={!n} onClick={() => editor.previewTransform({ kind: 'rotate', axis: 2, value: '0', pivot: 'centre', vertex: '' })}>{t('cage.op.rotateSel')}</Button>
+          <Button variant="ghost" disabled={!n} onClick={() => editor.previewTransform({ kind: 'scale', axis: 2, value: '1', pivot: 'centre', vertex: '' })}>{t('cage.op.scaleSel')}</Button>
+        </div>
+        {subdivideCapReason && (
+          <div className="muted small" role="status" data-cage-subdivide-cap-hint="true">
+            {subdivideCapReason}
+          </div>
+        )}
+      </>;
+    })()}
     <label className={FIELD}><span>{t('cage.mirror')}</span><NativeSelect className={CONTROL} aria-label="Mirror" value={s.mirror ?? ''} onChange={e => editor.op(e.target.value ? `mirror-${e.target.value}` as CageOp : 'mirror-off')}>
       <option value="">{t('cage.mirror.none')}</option><option value="x">{t('cage.mirror.x')}</option><option value="y">{t('cage.mirror.y')}</option><option value="z">{t('cage.mirror.z')}</option></NativeSelect></label>
     <div className="muted small" aria-label="Mirror source and replacement">{t('cage.mirror.help')}</div>
@@ -217,28 +245,30 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
     <CageFlattenControls editor={editor} />
     <CageTransformControls editor={editor} />
     <CageChecks validation={v} faces={s.cage.faces.length} previewMs={editor.previewMs} />
-    <div
-      className="mt-1 flex min-h-[38px] items-center"
-      data-cage-status-slot="true"
-      data-cage-self-intersection-count={editor.selfIntersectionCount}
-    >
+    <div className="cage-panel-footer sticky bottom-0 z-10 mt-2 flex flex-col gap-1.5 border-t border-border/70 pb-1 pt-2" style={{ background: 'var(--panel)' }}>
       {!editor.doneReadiness.ok && !previewActive && (
         <div
-          className="warn small w-full"
-          role="status"
-          aria-label="Cage apply status"
-          data-cage-self-intersection-warning={editor.selfIntersectionCount > 0 ? 'true' : undefined}
+          className="flex min-h-[28px] items-center"
+          data-cage-status-slot="true"
+          data-cage-self-intersection-count={editor.selfIntersectionCount}
         >
-          {editor.doneReadiness.reason}
+          <div
+            className="warn small w-full break-keep"
+            role="status"
+            aria-label="Cage apply status"
+            data-cage-self-intersection-warning={editor.selfIntersectionCount > 0 ? 'true' : undefined}
+          >
+            {editor.doneReadiness.reason}
+          </div>
         </div>
       )}
-    </div>
-    <div className="cage-panel-footer sticky bottom-0 z-10 mt-1 flex items-center gap-1 border-t border-border/70 pb-1 pt-2" style={{ background: 'var(--panel)' }}>
-      <Button variant="ghost" aria-label="Undo cage step" disabled={previewActive || !s.undo.length} onClick={editor.undo}>{t('cage.undo')}</Button>
-      <Button variant="ghost" aria-label="Redo cage step" disabled={previewActive || !s.redo.length} onClick={editor.redo}>{t('cage.redo')}</Button>
-      <span className="flex-1" />
-      <Button variant="ghost" aria-label="Cancel cage edit" onClick={editor.cancel}>{t('cage.cancel')}</Button>
-      <Button variant="default" aria-label="Done editing cage" data-tip="Done" data-tip-desc="Apply this cage only after its current evaluation succeeds" data-tip-off={!editor.doneReadiness.ok ? editor.doneReadiness.reason : undefined} data-tip-focus aria-description={editor.doneReadiness.reason} aria-disabled={!editor.doneReadiness.ok} disabled={!!slide || dragging} className={!editor.doneReadiness.ok ? 'opacity-50' : undefined} onClick={() => editor.done()}>{t('cage.done')}</Button>
+      <div className="flex items-center gap-1">
+        <Button variant="ghost" aria-label="Undo cage step" disabled={previewActive || !s.undo.length} onClick={editor.undo}>{t('cage.undo')}</Button>
+        <Button variant="ghost" aria-label="Redo cage step" disabled={previewActive || !s.redo.length} onClick={editor.redo}>{t('cage.redo')}</Button>
+        <span className="flex-1" />
+        <Button variant="ghost" aria-label="Cancel cage edit" onClick={editor.cancel}>{t('cage.cancel')}</Button>
+        <Button variant="default" aria-label="Done editing cage" data-tip="Done" data-tip-desc="Apply this cage only after its current evaluation succeeds" data-tip-off={!editor.doneReadiness.ok ? editor.doneReadiness.reason : undefined} data-tip-focus aria-description={editor.doneReadiness.reason} aria-disabled={!editor.doneReadiness.ok} disabled={!!slide || dragging} className={!editor.doneReadiness.ok ? 'opacity-50' : undefined} onClick={() => editor.done()}>{t('cage.done')}</Button>
+      </div>
     </div>
   </aside>;
 }

@@ -1851,7 +1851,7 @@ export function withSheetCornerReliefEditCommand(
     },
     fields: (c, v) => {
       const base = (baseEdit.fields?.(c, v) ?? []).map(f =>
-        f.key === 'size' && f.label === 'Size'
+        f.key === 'size'
           ? { ...f, label: 'Size (default R + T)' }
           : f,
       );
