@@ -464,5 +464,8 @@
   "diagnostic.notice.patternSecondSpacingPositive": "2차 간격은 0보다 크고 최대 {max} mm 이하여야 합니다.",
   "diagnostic.notice.patternSpanRange": "범위 각도는 1°~360° 사이여야 합니다.",
   "diagnostic.camUndercutFlat": "평면 팔로워 캠 곡률반경이 0 이하(언더컷)입니다: 기초원 반지름이나 상승 구간 각도를 늘리세요.",
-  "diagnostic.camUndercutRoller": "롤러 팔로워 캠 피치 곡선에 언더컷이 발생했습니다: 기초원 반지름을 늘리거나 롤러 반지름을 줄이거나 상승 구간 각도를 늘리세요."
+  "diagnostic.camUndercutRoller": "롤러 팔로워 캠 피치 곡선에 언더컷이 발생했습니다: 기초원 반지름을 늘리거나 롤러 반지름을 줄이거나 상승 구간 각도를 늘리세요.",
+  "diagnostic.capEnd.title": "엔드 캡이 해당 부재 끝단에 맞지 않습니다",
+  "diagnostic.capEnd.hint": "엔드 캡은 직각(90°) 절단된 끝단에만 배치할 수 있습니다(마이터·버트·코프·트림 끝단 불가). 내경 삽입형(플러그)은 단일 내부 보어가 있는 단면이 필요합니다.",
+  "diagnostic.capEnd.badge": "형상"
 }

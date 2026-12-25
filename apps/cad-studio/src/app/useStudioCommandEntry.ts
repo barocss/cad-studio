@@ -148,11 +148,12 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
     const view = offsetFaceLaunchView(cmd, startCtx, values, viewport.current.camera.basis().forward);
     if (view) viewport.current.setView(view);
   }
+  const isFramePathMode = cmd.id === 'frame' && (values.skeleton === 'sketch' || values.skeleton === 'edges');
   return {
     cmd, values, preview: 'busy',
     ...(chamferBodyWide ? { seededFromBodyWide: true } : {}),
     ctx: ownsModel ? { ...startCtx, extrudeJoinLooks: { bodies: doc.bodies, nameOf: body => bodyName(doc, body) } } : { ...startCtx },
     ...(ownsModel ? { independentExtrude: { ownsModel, joinScope: () => ownsModel() ? join.readScope() : null } } : {}),
-    ...(cmd.place || cmd.id === PLACE_ON_FACE ? { placing: true } : {}),
+    ...((cmd.place && !isFramePathMode) || cmd.id === PLACE_ON_FACE ? { placing: true } : {}),
   };
 }

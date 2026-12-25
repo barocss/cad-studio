@@ -1709,10 +1709,13 @@ function StudioShell() {
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
   }, [editNode, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
-  // #1480, #1528: Ensure Emboss & Thread right inspector panels open/expand automatically
-  // when launching the command or picking a target face so presets & Cosmetic/Modeled options are visible.
+  // #1480, #1528, #1891: Ensure Emboss, Thread & Frame right inspector panels open/expand automatically
+  // when launching the command or picking a target face/path so presets & guidance are visible immediately.
   const inspectorAutoOpenCmdId =
-    active?.cmd.id === 'surface-emboss' || active?.cmd.id === 'face-thread'
+    active?.cmd.id === 'surface-emboss'
+    || active?.cmd.id === 'face-thread'
+    || active?.cmd.id === 'frame'
+    || active?.cmd.id === 'frame-member'
       ? active.cmd.id
       : null;
   const inspectorAutoOpenFaceCount = inspectorAutoOpenCmdId

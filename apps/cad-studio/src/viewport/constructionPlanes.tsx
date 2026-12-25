@@ -12,6 +12,22 @@ import type { Values } from '@barocss/cad-model/app';
 import type { Active } from '../app/commandState';
 import type { OrbitCamera } from './camera';
 import { projectOverlaySegment } from './curvatureCombSegments';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+
+/** Localizes construction plane viewport labels (including `Preview · ` prefix and `Offset plane`, #1913). */
+export function formatConstructionPlaneLabel(rawLabel: string, locale: StudioLocale = loadStudioLocale()): string {
+  if (!rawLabel) return rawLabel;
+  const hasPreview = rawLabel.startsWith('Preview · ');
+  const body = hasPreview ? rawLabel.slice('Preview · '.length) : rawLabel;
+  const localizedBody = body.startsWith('Offset plane')
+    ? `${studioT(locale, 'viewport.constructionPlane.offsetPlane')}${body.slice('Offset plane'.length)}`
+    : formatTreeFeatureLabel(body, locale);
+  return hasPreview
+    ? `${studioT(locale, 'viewport.constructionPlane.previewPrefix')}${localizedBody}`
+    : localizedBody;
+}
 
 const CONSTRUCTION_PLANE_COMMAND_IDS = new Set<string>([
   'plane-along-path',
@@ -131,13 +147,21 @@ export function buildConstructionPlaneVisuals(
     try {
       const previewDoc = active.cmd.build(active.ctx, active.values);
       let idx = previewDoc.nodes.length - 1;
+      let replacedIdx = -1;
       if (isEditingConstructionPlane) {
         const changedIdx = previewDoc.nodes.findIndex((n, k) => isConstructionPlaneNode(n) && n !== doc.nodes[k]);
-        if (changedIdx >= 0) idx = changedIdx;
+        if (changedIdx >= 0) {
+          idx = changedIdx;
+          replacedIdx = changedIdx;
+        }
       }
       const target = previewDoc.nodes[idx];
       if (target && isConstructionPlaneNode(target)) {
         const res = evaluateConstructionPlaneNode(previewDoc, idx, undefined, brepMap);
+        if (replacedIdx >= 0) {
+          const origIdx = visuals.findIndex(v => !v.preview && v.index === replacedIdx);
+          if (origIdx >= 0) visuals.splice(origIdx, 1);
+        }
         visuals.push(toVisual(res, drawnCurves, {
           idOverride: `__preview_${active.cmd.id}__`,
           labelPrefix: 'Preview · ',
@@ -284,6 +308,7 @@ export function ConstructionPlanesOverlay({
   h: number;
   hoveredId?: string | null;
 }) {
+  const locale = useStudioLocale();
   if (!planes.length) return null;
   const proj = (p: Vec3): [number, number] | null =>
     projectOverlaySegment(cam, p, p, w, h)?.[0] ?? null;
@@ -431,7 +456,7 @@ export function ConstructionPlanesOverlay({
                 fontSize={11}
                 fontWeight={600}
               >
-                {plane.label}
+                {formatConstructionPlaneLabel(plane.label, locale)}
               </text>
             )}
           </g>

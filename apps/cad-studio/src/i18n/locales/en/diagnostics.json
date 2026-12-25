@@ -464,5 +464,8 @@
   "diagnostic.notice.patternSecondSpacingPositive": "Second spacing must be positive and at most {max} mm.",
   "diagnostic.notice.patternSpanRange": "Span must be between 1° and 360°.",
   "diagnostic.camUndercutFlat": "Flat-face follower cam radius of curvature is ≤ 0 (undercut): increase the base circle radius or rise angle.",
-  "diagnostic.camUndercutRoller": "Roller follower cam pitch curve is undercut: increase the base circle radius, reduce roller radius, or lengthen the rise angle."
+  "diagnostic.camUndercutRoller": "Roller follower cam pitch curve is undercut: increase the base circle radius, reduce roller radius, or lengthen the rise angle.",
+  "diagnostic.capEnd.title": "The end cap does not fit that end",
+  "diagnostic.capEnd.hint": "A cap sits on a square end (not a mitre, butt, cope or trim); a plug (inset) needs a section with one bore.",
+  "diagnostic.capEnd.badge": "Geometry"
 }

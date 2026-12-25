@@ -47,6 +47,7 @@ const VALIDATION_FIELD_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.fr
   'leg size': 'diagnostic.field.legSize',
   'hole diameter': 'diagnostic.field.holeDiameter',
   'drill depth': 'diagnostic.field.drillDepth',
+  name: 'hud.field.name',
 });
 
 function isTextReliefFeature(failedFeature: string | undefined): boolean {
@@ -266,6 +267,9 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^Replacement would collapse the solid\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.replaceFaceCollapse.title');
   }
+  if (/^The end cap does not fit that end\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.capEnd.title');
+  }
   return null;
 }
 
@@ -377,6 +381,9 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   }
   if (/^Use a fitted closed cubic rail, a midpoint twist between -180° and 180°, and a positive midpoint scale\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.sweepLawBounds.hint');
+  }
+  if (/^A cap sits on a square end\b/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.capEnd.hint');
   }
   return null;
 }
@@ -553,6 +560,11 @@ export function FeatureFailureNotice({
       titleKey: 'diagnostic.surfaceCapFailed.title',
       hintKey: 'diagnostic.surfaceCapFailed.hint',
       badgeKey: 'diagnostic.surfaceCapFailed.badge',
+    },
+    CAP_END: {
+      titleKey: 'diagnostic.capEnd.title',
+      hintKey: 'diagnostic.capEnd.hint',
+      badgeKey: 'diagnostic.capEnd.badge',
     },
   };
   const mappedCode = localizedCodeMap[codeUpper];

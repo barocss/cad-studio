@@ -596,6 +596,8 @@
   "viewport.marquee.window": "L→R Window (Enclosed)",
   "viewport.marquee.crossing": "R→L Crossing (Touching)",
   "viewport.gridScaleBadge": "Grid {step}",
+  "viewport.constructionPlane.previewPrefix": "Preview · ",
+  "viewport.constructionPlane.offsetPlane": "Offset plane",
   "statusBar.prevResultEvalFailed": "Previous result · model evaluation failed",
   "statusBar.modelEvalFailed": "Model evaluation failed"
 }

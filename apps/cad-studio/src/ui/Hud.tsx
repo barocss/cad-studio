@@ -420,7 +420,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     ? t('cellGrid.validation.wallExceedsCell', { wall: cellGridHudCheck.wallWidth, cell: cellGridHudCheck.cellSize })
     : null;
   const cmdCurrentlyAvailable = active.cmd.available(active.ctx).ok;
-  const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable);
+  const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable, active.values);
   const shellMissingSelection = active.cmd.id === 'shell' && Boolean(selectionGuidance);
   const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || hasInvalidPatternCount || domainGuards.domainBlocked || shellMissingSelection || Boolean(cellGridHudError);
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
@@ -1523,7 +1523,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           })}
         </div>
       )}
-      {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
+      {active.cmd.place && !(active.cmd.id === 'frame' && (active.values.skeleton === 'sketch' || active.values.skeleton === 'edges')) && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
         <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span>{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
       {active.cmd.steps && <div className="hud-steps">
         {compactHudSteps(active.cmd.id, active.cmd.steps(active.ctx, active.values), active.values).filter(step => {

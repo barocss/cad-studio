@@ -186,3 +186,24 @@ test('Wave 26A (#1572): exact Korean query "면 회전" ranks pivot-face #1 ahea
   assert.ok(res.length >= 1, 'expected results for "면 회전"');
   assert.equal(res[0]!.c.id, 'pivot-face', `expected pivot-face as #1 for exact query "면 회전", got "${res[0]!.c.id}"`);
 });
+
+test('#1913: Command Palette Korean aliases match 기준 평면, 채우기 패턴, and 나선', () => {
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const datumRows = paletteList('기준 평면', ctx, commands, undefined, 'ko', 'Design');
+  assert.ok(
+    datumRows.some(r => r.c.id === 'offset-plane'),
+    `Expected offset-plane for "기준 평면", got: ${datumRows.slice(0, 6).map(r => r.c.id).join(', ')}`,
+  );
+
+  const fillRows = paletteList('채우기 패턴', ctx, commands, undefined, 'ko', 'Design');
+  assert.ok(
+    fillRows.some(r => r.c.id === 'fill-feature-pattern'),
+    `Expected fill-feature-pattern for "채우기 패턴", got: ${fillRows.slice(0, 6).map(r => r.c.id).join(', ')}`,
+  );
+
+  const helixRows = paletteList('나선', ctx, commands, undefined, 'ko', 'Design');
+  assert.ok(
+    helixRows.some(r => r.c.id === 'coil' || r.c.id === 'smooth-screw'),
+    `Expected coil or smooth-screw for "나선", got: ${helixRows.slice(0, 6).map(r => r.c.id).join(', ')}`,
+  );
+});
