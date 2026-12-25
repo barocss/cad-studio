@@ -62,6 +62,10 @@ interface ModelBrowserProps {
   actions: Pick<ReturnType<typeof useBrowserActions>, 'reveal' | 'queryOwner' | 'selectQueryMatches' | 'isolationAction'>;
   geometry: {
     bodies: Pick<ComponentProps<typeof BodyBrowserRows>, 'selection' | 'rows' | 'changes'>;
+    planes?: {
+      readonly hidden?: ReadonlySet<number>;
+      readonly onToggleHidden?: (index: number) => void;
+    };
     sketches: ComponentProps<typeof SketchBrowserRows>;
     skeletons?: ComponentProps<typeof SkeletonBrowserRows>;
     instances: Pick<ComponentProps<typeof OutlinerInstances>, 'selection' | 'edit' | 'dofFreedom' | 'dofProblems' | 'dofMates' | 'onPick' | 'onEdit' | 'onEditInPlace' | 'onToggleHidden' | 'onToggleGhost' | 'onContextMenu'>;
@@ -512,6 +516,8 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       }
       case 'body-group': case 'body': case 'body-step': return renderBodyTreeRow(body, row);
       case 'plane': return <ConstructionPlaneRow doc={doc} index={data.node} editNode={geometry.bodies.rows.editNode} locked={geometry.locked}
+        hidden={Boolean(geometry.planes?.hidden?.has(data.node))}
+        onToggleHidden={geometry.planes?.onToggleHidden}
         onEdit={(index, event) => geometry.bodies.changes.editFeature(index, -1, event)} onContextMenu={geometry.bodies.changes.openStepMenu} />;
       case 'sketch': return <SketchRow
         doc={doc}

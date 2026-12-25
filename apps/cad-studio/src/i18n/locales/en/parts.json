@@ -197,5 +197,11 @@
   "parts.note.gearDimensionsShifted": "Profile shift x {shift}: Reference Ø{ref}, tip Ø{tip}, root Ø{root}, base Ø{base} mm; tooth {tooth} mm at the reference circle",
   "parts.note.gearRackRoot": "Root cut by the basic rack (tip radius {tipRadius} mm): the involute from Ø{formDia} (the form circle){rest}",
   "parts.note.gearSchematicRoot": "Schematic root{rest}",
-  "parts.note.louverSpec": "Louver {dims}"
+  "parts.note.louverSpec": "Louver {dims}",
+  "parts.tappedHole.actualDrill": "Actual drill Ø{actual} mm",
+  "parts.tappedHole.actualDrillUnavailable": "Actual drill unavailable: enter a number in Diameter.",
+  "parts.tappedHole.comparisonUnavailable": "Tap drill comparison unavailable: no unique matching loaded size row.",
+  "parts.tappedHole.loadedTapDrill": "Loaded row tap drill Ø{tap} mm.",
+  "parts.tappedHole.loadedTapDrillMatches": "Loaded row tap drill Ø{tap} mm · matches the actual drill.",
+  "parts.tappedHole.loadedTapDrillDiffers": "Loaded row tap drill Ø{tap} mm · differs from the actual drill."
 }

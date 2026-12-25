@@ -595,5 +595,6 @@
   "hud.thread.shaftFace": "Shaft Ø{dia}",
   "hud.thread.holeFace": "Hole Ø{dia}",
   "hud.knurl.externalCylinder": "External cylinder Ø{dia} mm",
-  "hud.smoothTurn.prereq": "Select one standalone rectangle, straight triangle or closed line-and-arc sketch without holes or separate regions."
+  "hud.smoothTurn.prereq": "Select one standalone rectangle, straight triangle or closed line-and-arc sketch without holes or separate regions.",
+  "hud.fastenerSizesRequired": "Load fastener sizes first"
 }

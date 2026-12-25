@@ -767,9 +767,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             });
           })
         : field.options;
+      const isEmptyChoices = visibleOptions.length === 0;
       const selectEl = (
         <Select
-          value={encodedValue}
+          value={isEmptyChoices ? EMPTY_SELECT_VALUE : encodedValue}
+          disabled={isEmptyChoices}
           onValueChange={next => onChange(field.key, next === EMPTY_SELECT_VALUE ? '' : next, active)}
         >
           <SelectTrigger
@@ -778,14 +780,20 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             aria-label={localizedFieldLabel}
             data-key={field.key}
             data-kind="choice"
-            title={loftGuide ? t('hud.loftGuideCopiesTip') : undefined}
+            title={loftGuide ? t('hud.loftGuideCopiesTip') : isEmptyChoices ? t('hud.fastenerSizesRequired') : undefined}
             aria-invalid={guideError || shapeError ? true : undefined}
             aria-describedby={guideError ? guideErrorId : shapeError ? shapeErrorId : suggestionId}
             onKeyDown={independentOperation ? event => {
               if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
             } : undefined}
           >
-            <SelectValue>{matchedChoice ? formatOptionLabel(matchedChoice) : String(value)}</SelectValue>
+            <SelectValue>
+              {isEmptyChoices
+                ? t('hud.fastenerSizesRequired')
+                : matchedChoice
+                  ? formatOptionLabel(matchedChoice)
+                  : String(value)}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent collisionPadding={{ top: 12, bottom: 72, left: 8, right: 8 }}>
             {visibleOptions.map(option => {
@@ -1293,8 +1301,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const isSignedSurfaceOffset =
             (active.cmd.id === 'trim-surface' && field.key === 'offset')
             || (active.cmd.id === 'edit' && field.key === 'offset')
+            || (active.cmd.id === 'offset-plane' && field.key === 'distance')
             || (active.cmd.id === 'offset-surface' && field.key === 'distance')
-            || (active.cmd.id === 'edit' && field.key === 'distance' && active.cmd.label.toLowerCase().includes('offset surface'))
+            || (active.cmd.id === 'edit' && field.key === 'distance' && (active.cmd.label.toLowerCase().includes('offset surface') || active.cmd.label.toLowerCase().includes('offset plane')))
             || ((active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit') && field.key === 'd')
             || (active.cmd.id === 'gusset' && field.key === 'offset')
             || (active.cmd.id === 'sheet-gusset' && field.key === 'offset')
@@ -1558,7 +1567,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         </div>
       )}
       {active.cmd.place && !(active.cmd.id === 'frame' && (active.values.skeleton === 'sketch' || active.values.skeleton === 'edges')) && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
-        <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span>{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
+        <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span className="whitespace-normal break-words">{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
       {active.cmd.steps && <div className="hud-steps">
         {compactHudSteps(active.cmd.id, active.cmd.steps(active.ctx, active.values), active.values).filter(step => {
           if (active.cmd.id !== 'loft') return true;

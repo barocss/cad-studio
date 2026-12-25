@@ -45,7 +45,7 @@ export function formatPartsError(
   if (/SHAFT_STEPS/i.test(raw)) {
     return { code: 'SHAFT_STEPS', message: dict['parts.error.shaftSteps'] };
   }
-  if (/samples\/rows\/fastener-sizes\.json/i.test(raw)) {
+  if (/\[FASTENER_SIZE_ROW\]|samples\/rows\/fastener-sizes\.json/i.test(raw)) {
     return { code: 'SANITIZED', message: dict['parts.error.samplePathFallback'] };
   }
 

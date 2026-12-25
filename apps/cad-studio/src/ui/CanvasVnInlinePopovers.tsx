@@ -63,10 +63,26 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
   }, [inlineDimTargetKey]);
   return (
     <>
-      {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (
+      {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (() => {
+        const minClearLeft = typeof document !== 'undefined'
+          ? (() => {
+              const browserEl = document.querySelector<HTMLElement>('.left-panel, .browser, [data-left-panel="true"]');
+              const vpEl = document.querySelector<HTMLElement>('.viewport');
+              if (browserEl && vpEl) {
+                const br = browserEl.getBoundingClientRect();
+                const vr = vpEl.getBoundingClientRect();
+                if (br.width > 0 && br.right > vr.left) {
+                  return Math.max(120, Math.round(br.right - vr.left) + 128);
+                }
+              }
+              return 120;
+            })()
+          : 120;
+        const clampedLeft = Math.max(minClearLeft, inlineDimScreen[0]);
+        return (
         <div
-          className="inline-canvas-dim-popover pointer-events-auto z-30 rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
-          style={{ left: `${inlineDimScreen[0]}px`, top: `${Math.max(64, inlineDimScreen[1] - 18)}px` }}
+          className="inline-canvas-dim-popover pointer-events-auto z-[60] rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
+          style={{ left: `${clampedLeft}px`, top: `${Math.max(64, inlineDimScreen[1] - 18)}px` }}
           data-inline-canvas-dim-popover="true"
         >
           <div className="flex items-center gap-1">
@@ -128,7 +144,8 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Instant Post-Draw Numeric Size Entry HUD (`60 Tab 40 Enter` / `32 Enter` — #117, #587) */}
       {instantSizeDraft && (

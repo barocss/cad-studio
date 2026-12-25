@@ -498,13 +498,14 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
           for (const promo of meta?.usedPromotions ?? []) pendingAdditions[promo.symbol] = { value: promo.value, expr: null };
           const exprKey = isLen ? 'length' : 'width';
           const nextSlot = attachShapeExprAndPending(source, exprKey, meta?.expr, pendingAdditions);
+          const nextSlotHints = { ...(nextSlot.dimHints ?? {}), [exprKey]: meta?.expr ?? String(value) };
           if (isLen) {
             const dx = source.b[0] - source.a[0], dy = source.b[1] - source.a[1];
             const ux = curLen > 1e-6 ? dx / curLen : 1;
             const uy = curLen > 1e-6 ? dy / curLen : 0;
-            updateShape({ ...nextSlot, b: [source.a[0] + ux * value, source.a[1] + uy * value] }, false);
+            updateShape({ ...nextSlot, dimHints: nextSlotHints, b: [source.a[0] + ux * value, source.a[1] + uy * value] }, true);
           } else {
-            updateShape({ ...nextSlot, r: value / 2 }, false);
+            updateShape({ ...nextSlot, dimHints: nextSlotHints, r: value / 2 }, true);
           }
         } else if (!valid) {
           setSketchError(studioT(loadStudioLocale(), isLen ? 'sketch.slot.errLengthMin' : 'sketch.slot.errWidthMin'));
@@ -523,9 +524,15 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
           if (meta?.assignment) pendingAdditions[meta.assignment.name] = { value: meta.assignment.value, expr: meta.assignment.expr };
           for (const promo of meta?.usedPromotions ?? []) pendingAdditions[promo.symbol] = { value: promo.value, expr: null };
           const nextRect = attachShapeExprAndPending(source, key, meta?.expr, pendingAdditions);
+          const sideKey = key === 'width' ? 'widthSide' : 'heightSide';
+          const nextRectHints = {
+            ...(nextRect.dimHints ?? {}),
+            [key]: meta?.expr ?? String(value),
+            [sideKey]: nextRect.dimHints?.[sideKey] ?? (key === 'width' ? 'bottom' : 'left'),
+          };
           const nextW = key === 'width' ? value : curW;
           const nextH = key === 'height' ? value : curH;
-          updateShape({ ...nextRect, a: [x0, y0], b: [x0 + nextW, y0 + nextH] }, false);
+          updateShape({ ...nextRect, dimHints: nextRectHints, a: [x0, y0], b: [x0 + nextW, y0 + nextH] }, true);
         } else if (!valid) {
           setSketchError(`${key === 'width' ? 'Width' : 'Height'} must be at least 0.5 mm.`);
         }
@@ -539,7 +546,8 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
           if (meta?.assignment) pendingAdditions[meta.assignment.name] = { value: meta.assignment.value, expr: meta.assignment.expr };
           for (const promo of meta?.usedPromotions ?? []) pendingAdditions[promo.symbol] = { value: promo.value, expr: null };
           const nextCircle = attachShapeExprAndPending(source, 'diameter', meta?.expr, pendingAdditions);
-          updateCircleDiameter(nextCircle, value);
+          const nextCircleHints = { ...(nextCircle.dimHints ?? {}), diameter: meta?.expr ?? String(value) };
+          updateCircleDiameter({ ...nextCircle, dimHints: nextCircleHints }, value);
           return;
         }
         if (!valid) setSketchError('Diameter must be at least 0.5 mm.');

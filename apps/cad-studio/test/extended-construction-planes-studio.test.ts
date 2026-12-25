@@ -208,3 +208,14 @@ test('#1687: plane-along-path pre-selection binds sketch plane, KO localization 
   const validGuide = resolveCurvePatternGuideSpec(doc, [], { guide: 'skeleton:0', spacingMode: 'count', count: 6 });
   assert.ok(validGuide && validGuide.count === 6, 'valid count=6 must still render 6x guide stations');
 });
+
+test('buildConstructionPlaneVisuals hides committed planes in hiddenIndices while keeping unhidden planes visible', () => {
+  let doc: StudioDoc = { version: 1, nodes: [] };
+  doc = withNode(doc, { kind: 'offset-plane', id: 'p0', plane: 'xy', offset: 10 });
+  doc = withNode(doc, { kind: 'offset-plane', id: 'p1', plane: 'xy', offset: 25 });
+  const allVis = buildConstructionPlaneVisuals(doc, null, null);
+  assert.equal(allVis.length, 2);
+  const hiddenVis = buildConstructionPlaneVisuals(doc, null, null, new Set([1]));
+  assert.equal(hiddenVis.length, 1);
+  assert.equal(hiddenVis[0]?.index, 0);
+});

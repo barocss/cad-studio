@@ -542,6 +542,64 @@ export function withRackEditHandles(rawCmd: Command, index: number, nodes: reado
 }
 
 /**
+ * Attach 3D gizmo length handle (`L`) to worm history edit command (#1823).
+ */
+export function withWormEditHandles(rawCmd: Command, index: number, nodes: readonly ModelNode[]): Command {
+  const node = nodes[index];
+  if (node?.kind !== 'worm') return rawCmd;
+  return {
+    ...rawCmd,
+    handles(ctx: Ctx, values: Values): HandleSpec[] {
+      const existing = rawCmd.handles ? [...rawCmd.handles(ctx, values)] : [];
+      if (existing.length > 0) return existing;
+      const cur = ctx.doc.nodes[index];
+      if (cur?.kind !== 'worm') return [];
+      const wheel = cur.mesh ? ctx.doc.nodes[cur.mesh.gear] : undefined;
+      const wormLen = Math.max(2, numVal(values.L, resolveDimNumber(cur.length, ctx.doc.parameters) || 40));
+      const rad = ((numVal(values.dir, cur.mesh?.direction ?? 0)) * Math.PI) / 180;
+      const tx = -Math.sin(rad);
+      const ty = Math.cos(rad);
+      const wormBody = ctx.bodies.find(b => b.ref?.node === index);
+      if (wormBody?.mesh?.bounds) {
+        const { min, max } = wormBody.mesh.bounds;
+        const cx = (min[0] + max[0]) / 2;
+        const cy = (min[1] + max[1]) / 2;
+        const cz = (min[2] + max[2]) / 2;
+        return [
+          {
+            key: 'L',
+            at: [cx + tx * (wormLen / 2), cy + ty * (wormLen / 2), cz],
+            dir: [tx, ty, 0],
+            scale: 2,
+            min: 2,
+            step: 1,
+          },
+        ];
+      }
+      if (wheel && (wheel.kind === 'worm-wheel' || wheel.kind === 'gear')) {
+        const [wx, wy] = wheel.center ?? [0, 0];
+        const wb = resolveDimNumber(wheel.faceWidth, ctx.doc.parameters) || 20;
+        const wz = (resolveDimNumber(wheel.from ?? 0, ctx.doc.parameters) || 0) + wb / 2;
+        const dx = Math.cos(rad);
+        const dy = Math.sin(rad);
+        const offsetR = Math.max(20, (resolveDimNumber(wheel.module, ctx.doc.parameters) || 3) * (wheel.teeth || 30) * 0.5 + 22);
+        return [
+          {
+            key: 'L',
+            at: [wx + dx * offsetR + tx * (wormLen / 2), wy + dy * offsetR + ty * (wormLen / 2), wz],
+            dir: [tx, ty, 0],
+            scale: 2,
+            min: 2,
+            step: 1,
+          },
+        ];
+      }
+      return [];
+    },
+  };
+}
+
+/**
  * Wrap `cam` create command to:
  * 1. Block `Roller radius >= Base circle radius` and segment angles > 360° with a clear Safe Limit refusal.
  * 2. Offer an optional `Create follower body` toggle (`withFollower`) that appends a positioned follower envelope solid (#1548).

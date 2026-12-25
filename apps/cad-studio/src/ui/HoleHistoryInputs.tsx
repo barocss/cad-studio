@@ -12,7 +12,7 @@ export function HoleHistoryInputs({ hole, doc, index, drillDiameter, editableEnd
   const locale = useStudioLocale();
   const axis = (hole.axis ?? 'z').toUpperCase();
   const side = hole.side ?? (hole.face ? doc && namedHoleEntry(doc, index)?.side : 'max');
-  const thread = hole.thread ? tappedHoleReadout(hole.thread, drillDiameter, doc?.fastenerSizes?.rows) : null;
+  const thread = hole.thread ? tappedHoleReadout(hole.thread, drillDiameter, doc?.fastenerSizes?.rows, locale) : null;
   const humanizedFace = hole.face ? humanizeFaceName(hole.face, doc) : null;
   const entryLabel = humanizedFace
     ? translateHudStepText(locale, humanizedFace)

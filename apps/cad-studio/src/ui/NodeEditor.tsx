@@ -242,6 +242,16 @@ export function normalizeNodeEditorEditFields(
         key: 'teeth',
         integerRange: field.integerRange ?? { min: 6, max: 200 },
       };
+    } else if (node?.kind === 'worm-wheel') {
+      if (field.key === 'starts' && field.label === 'Worm starts') {
+        next = { ...field, label: 'Mating worm starts' };
+      } else if (field.key === 'd1' && field.label === 'Worm reference Ø') {
+        next = { ...field, label: 'Mating worm Ø' };
+      } else if (field.key === 'ds' && field.label === 'Spaces wider by') {
+        next = { ...field, label: 'Backlash (thinner by)' };
+      } else if (field.kind === 'number' && field.key === 'z' && field.label === 'Teeth') {
+        next = { ...field, key: 'teeth', integerRange: field.integerRange ?? { min: 6, max: 200 } };
+      }
     }
     const count = seen.get(next.key) ?? 0;
     seen.set(next.key, count + 1);
@@ -1107,6 +1117,191 @@ export function augmentNodeEditorFields(
       { kind: 'number', key: 'h', label: 'Height', unit: 'mm', get: ns => readSubdBoxVal(ns, 'h', 16), set: (ns, v) => rebuildSubdBox(ns, { h: v }) },
       { kind: 'number', key: 'n', label: 'Divisions', integerRange: { min: 1, max: 8 }, get: ns => readSubdBoxVal(ns, 'n', 3), set: (ns, v) => rebuildSubdBox(ns, { n: Math.round(v) }) },
     );
+  }
+  if (node?.kind === 'worm-wheel') {
+    if (!editable.some(f => f.key === 'x')) {
+      out.push({
+        kind: 'number',
+        key: 'x',
+        label: 'Centre X',
+        unit: 'mm',
+        get: ns => {
+          const cur = ns[index];
+          return cur?.kind === 'worm-wheel' ? (cur.center?.[0] ?? 0) : NaN;
+        },
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'worm-wheel'
+          ? { ...item, center: [v, item.center?.[1] ?? 0] }
+          : item)),
+      });
+    }
+    if (!editable.some(f => f.key === 'y')) {
+      out.push({
+        kind: 'number',
+        key: 'y',
+        label: 'Centre Y',
+        unit: 'mm',
+        get: ns => {
+          const cur = ns[index];
+          return cur?.kind === 'worm-wheel' ? (cur.center?.[1] ?? 0) : NaN;
+        },
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'worm-wheel'
+          ? { ...item, center: [item.center?.[0] ?? 0, v] }
+          : item)),
+      });
+    }
+    if (!editable.some(f => f.key === 'z')) {
+      out.push({
+        kind: 'number',
+        key: 'z',
+        label: 'At Z',
+        unit: 'mm',
+        get: ns => {
+          const cur = ns[index];
+          return cur?.kind === 'worm-wheel' ? (cur.from ?? 0) : NaN;
+        },
+        set: (ns, v) => ns.map((item, k) => {
+          if (k !== index || item.kind !== 'worm-wheel') return item;
+          if (Math.abs(v) < 1e-9) {
+            const next = { ...item };
+            delete next.from;
+            return next;
+          }
+          return { ...item, from: v };
+        }),
+      });
+    }
+  }
+  if (node?.kind === 'worm' && node.mesh) {
+    const wheelIdx = node.mesh.gear;
+    const readWormPair = (ns: readonly ModelNode[]) => {
+      const curWorm = ns[index];
+      const curWheel = ns[wheelIdx];
+      if (!curWorm || curWorm.kind !== 'worm' || !curWheel) return null;
+      const z1 = Math.max(1, Math.round(curWorm.starts || 1));
+      if (curWheel.kind === 'worm-wheel') {
+        const m = dimNumber(curWheel.module, doc?.parameters);
+        const d1 = dimNumber(curWheel.diameter, doc?.parameters);
+        const b = dimNumber(curWheel.faceWidth, doc?.parameters);
+        const bore2 = curWheel.bore !== undefined ? dimNumber(curWheel.bore, doc?.parameters) : 0;
+        return {
+          wheelKind: 'throated' as const,
+          m: Number.isFinite(m) ? m : 3,
+          d1: Number.isFinite(d1) ? d1 : 44,
+          hand: curWheel.hand,
+          z2: curWheel.teeth,
+          b: Number.isFinite(b) ? b : 20,
+          bore2: Number.isFinite(bore2) ? bore2 : 0,
+          x: curWheel.center?.[0] ?? 0,
+          y: curWheel.center?.[1] ?? 0,
+          z: curWheel.from ?? 0,
+          z1,
+        };
+      }
+      if (curWheel.kind === 'gear') {
+        const mn = dimNumber(curWheel.module, doc?.parameters);
+        const betaDeg = curWheel.helixAngle ?? 0;
+        const betaRad = (betaDeg * Math.PI) / 180;
+        const cosB = Math.cos(betaRad);
+        const tanB = Math.tan(betaRad);
+        const m = Number.isFinite(mn) && Math.abs(cosB) > 1e-6 ? Math.round((mn / cosB) * 1e4) / 1e4 : 3;
+        const d1 = Math.abs(tanB) > 1e-6 ? Math.round(((m * z1) / tanB) * 1e4) / 1e4 : 44;
+        const b = dimNumber(curWheel.faceWidth, doc?.parameters);
+        const bore2 = curWheel.bore !== undefined ? dimNumber(curWheel.bore, doc?.parameters) : 0;
+        return {
+          wheelKind: 'cylindrical' as const,
+          m,
+          d1,
+          hand: curWheel.hand ?? 'right',
+          z2: curWheel.teeth,
+          b: Number.isFinite(b) ? b : 20,
+          bore2: Number.isFinite(bore2) ? bore2 : 0,
+          x: curWheel.center?.[0] ?? 0,
+          y: curWheel.center?.[1] ?? 0,
+          z: curWheel.from ?? 0,
+          z1,
+        };
+      }
+      return null;
+    };
+    const updateWormWheel = (
+      ns: readonly ModelNode[],
+      patch: Partial<{ m: number; d1: number; hand: 'right' | 'left'; z2: number; b: number; bore2: number; x: number; y: number; z: number }>,
+    ): ModelNode[] => {
+      const state = readWormPair(ns);
+      const curWheel = ns[wheelIdx];
+      if (!state || !curWheel) return [...ns];
+      const nextM = Math.max(0.2, patch.m ?? state.m);
+      const nextD1 = Math.max(1, patch.d1 ?? state.d1);
+      const nextHand = patch.hand ?? state.hand;
+      const nextZ2 = Math.max(6, Math.round(patch.z2 ?? state.z2));
+      const nextB = Math.max(0.5, patch.b ?? state.b);
+      const nextBore2 = Math.max(0, patch.bore2 ?? state.bore2);
+      const nextX = patch.x ?? state.x;
+      const nextY = patch.y ?? state.y;
+      const nextZ = patch.z ?? state.z;
+      return ns.map((item, k) => {
+        if (k !== wheelIdx) return item;
+        if (item.kind === 'worm-wheel') {
+          const next = {
+            ...item,
+            module: nextM,
+            diameter: nextD1,
+            hand: nextHand,
+            teeth: nextZ2,
+            faceWidth: nextB,
+            center: [nextX, nextY] as [number, number],
+          };
+          if (nextBore2 > 0) next.bore = nextBore2;
+          else delete next.bore;
+          if (Math.abs(nextZ) < 1e-9) delete next.from;
+          else next.from = nextZ;
+          return next;
+        }
+        if (item.kind === 'gear') {
+          const gammaRad = Math.atan((nextM * state.z1) / nextD1);
+          const gammaDeg = Math.round(((gammaRad * 180) / Math.PI) * 1e6) / 1e6;
+          const mn = Math.round(nextM * Math.cos(gammaRad) * 1e6) / 1e6;
+          const next = {
+            ...item,
+            module: mn,
+            teeth: nextZ2,
+            faceWidth: nextB,
+            helixAngle: gammaDeg,
+            hand: nextHand,
+            center: [nextX, nextY] as [number, number],
+          };
+          if (nextBore2 > 0) next.bore = nextBore2;
+          else delete next.bore;
+          if (Math.abs(nextZ) < 1e-9) delete next.from;
+          else next.from = nextZ;
+          return next;
+        }
+        return item;
+      });
+    };
+    if (readWormPair(draft)) {
+      out.push(
+        { kind: 'number', key: 'm', label: 'Axial module', unit: 'mm', get: ns => readWormPair(ns)?.m ?? NaN, set: (ns, v) => updateWormWheel(ns, { m: v }) },
+        { kind: 'number', key: 'd1', label: 'Worm reference Ø', unit: 'mm', get: ns => readWormPair(ns)?.d1 ?? NaN, set: (ns, v) => updateWormWheel(ns, { d1: v }) },
+        {
+          kind: 'choice',
+          key: 'hand',
+          label: 'Hand',
+          options: [
+            { value: 'right', label: 'Right' },
+            { value: 'left', label: 'Left' },
+          ],
+          get: ns => readWormPair(ns)?.hand ?? 'right',
+          set: (ns, v) => updateWormWheel(ns, { hand: v === 'left' ? 'left' : 'right' }),
+        },
+        { kind: 'number', key: 'z2', label: 'Wheel teeth', integerRange: { min: 6, max: 200 }, get: ns => readWormPair(ns)?.z2 ?? NaN, set: (ns, v) => updateWormWheel(ns, { z2: v }) },
+        { kind: 'number', key: 'b', label: 'Wheel face width', unit: 'mm', get: ns => readWormPair(ns)?.b ?? NaN, set: (ns, v) => updateWormWheel(ns, { b: v }) },
+        { kind: 'number', key: 'bore2', label: 'Wheel bore', unit: 'mm', get: ns => readWormPair(ns)?.bore2 ?? 0, set: (ns, v) => updateWormWheel(ns, { bore2: v }) },
+        { kind: 'number', key: 'x', label: 'Centre X', unit: 'mm', get: ns => readWormPair(ns)?.x ?? 0, set: (ns, v) => updateWormWheel(ns, { x: v }) },
+        { kind: 'number', key: 'y', label: 'Centre Y', unit: 'mm', get: ns => readWormPair(ns)?.y ?? 0, set: (ns, v) => updateWormWheel(ns, { y: v }) },
+        { kind: 'number', key: 'z', label: 'At Z', unit: 'mm', get: ns => readWormPair(ns)?.z ?? 0, set: (ns, v) => updateWormWheel(ns, { z: v }) },
+      );
+    }
   }
   return out;
 }
@@ -2368,6 +2563,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isSignedSurfaceOffset =
               (node?.kind === 'trim-surface' && f.key === 'offset')
               || (node?.kind === 'fit-mesh-section' && f.key === 'offset')
+              || (node?.kind === 'offset-plane' && f.key === 'distance')
               || (node?.kind === 'offset-surface' && f.key === 'distance')
               || (node?.kind === 'offset-face' && (f.key === 'd' || f.key === 'distance'))
               || (node?.kind === 'sheet-gusset' && f.key === 'offset')

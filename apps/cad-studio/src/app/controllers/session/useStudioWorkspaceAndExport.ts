@@ -460,7 +460,12 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     },
     sketch: {
       editing: !!sketch, availability: sketchSession.sketchHistoryAvailable, replay: forward => sketchSession.replaySketchHistory(forward, () => {
-        setToast(null);
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, forward ? 'topbar.redo' : 'topbar.undo'),
+          hint: '',
+          detail: '',
+        });
         clearConstraintInspection(constraintInspection, sketch);
         sketchSession.twoPointSnap.cancel();
         sketchSession.arcExtensionSnap.cancel();

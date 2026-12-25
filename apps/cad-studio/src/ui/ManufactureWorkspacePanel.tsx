@@ -459,15 +459,15 @@ export function ManufactureWorkspacePanel({
                     onValueChange={value => onConfig({ format: value as SlicerHandoffFormat })}
                   >
                     <SelectTrigger
-                      className="w-full max-w-[168px]"
+                      className="w-full min-w-0"
                       aria-label={t('mfg.print.package')}
-                      title="Multi-material component 3MF (.3mf) or oriented STL (.stl)"
+                      title={t('mfg.print.packageTip')}
                     >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="3mf">Component 3MF (.3mf)</SelectItem>
-                      <SelectItem value="stl">Oriented STL (.stl)</SelectItem>
+                      <SelectItem value="3mf">{t('mfg.print.package3mf')}</SelectItem>
+                      <SelectItem value="stl">{t('mfg.print.packageStl')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </FieldRow>
