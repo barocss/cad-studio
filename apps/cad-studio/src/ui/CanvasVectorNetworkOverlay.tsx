@@ -511,12 +511,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return res.sketch;
       });
       onChangeSelectedShapes([...res.addedIndices]);
+      handleChangeActiveModifyPill(null);
+      onSelectSketchTool('select');
+      onChangeMode('select');
       onNotify?.(
         t('sketch.modify.pattern'),
         t('sketch.pattern.appliedHint', { count: res.addedIndices.length }),
       );
     },
-    [onChangeSelectedShapes, onNotify, onUpdateSketch, shapes.length, sketch, t, validSelectedIndices],
+    [handleChangeActiveModifyPill, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes.length, sketch, t, validSelectedIndices],
   );
 
   const handleApplyProject3D = useCallback(

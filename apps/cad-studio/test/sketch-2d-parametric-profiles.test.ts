@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, withNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { profileOf, xyPlane, type SketchState } from '@barocss/cad-model/sketch';
+import { captureAuthoredSketchSource, restoreAuthoredSketchSource } from '../src/sketch/authoredSketchSource';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 import { getSketchShapes } from '../src/sketch/sketch2dTransformCore';
 import {
@@ -273,5 +274,84 @@ test('finish sketch -> evaluateDoc 3D extrude produces valid 3D solids for all 4
     assert.ok(solid, `${kind} must produce a 3D body`);
     assert.ok(solid.mesh.positions.length > 0, `${kind} 3D body must have non-empty mesh positions`);
     assert.ok(solid.mesh.indices.length > 0, `${kind} 3D body must have non-empty mesh triangles`);
+  }
+});
+
+test('R7.7b / D281: authoredSource attached to SketchNode evaluates 3D extrude cleanly and round-trips parametricProfile on Edit Sketch for all 4 profile kinds', () => {
+  const customDraftOverrides: Record<(typeof PARAMETRIC_PROFILE_KINDS)[number], Record<string, string | boolean>> = {
+    'involute-gear': { pressureAngleDeg: '25', rotationDeg: '15' },
+    'bolt-circle': { startAngleDeg: '30' },
+    'keyway-shaft': { rotationDeg: '45' },
+    'hex-nut': { rotationDeg: '12' },
+  };
+
+  for (const kind of PARAMETRIC_PROFILE_KINDS) {
+    const draft = {
+      ...createDefaultParametricProfileDraft(kind, [0, 0]),
+      ...customDraftOverrides[kind],
+    };
+    const parsed = parseParametricProfileDraft(draft);
+    assert.equal(parsed.ok, true, `${kind} parse must succeed`);
+    if (!parsed.ok) continue;
+
+    const inserted = insertParametricProfileIntoSketch(emptySketch(), parsed.spec);
+    assert.equal(inserted.ok, true, `${kind} insert must succeed`);
+    if (!inserted.ok) continue;
+
+    const shapes = getSketchShapes(inserted.nextSketch);
+    const built = profileOf(shapes, {}, { allowNested: true });
+    assert.ok(!('error' in built), `${kind} profileOf must succeed`);
+    if ('error' in built) continue;
+
+    const authoredSource = captureAuthoredSketchSource(shapes, built.node);
+    assert.ok(authoredSource, `${kind} must capture authoredSource to preserve parametricProfile metadata`);
+
+    // Verify zero unit-suffixed keys exist anywhere inside serialized authoredSource.
+    const serializedJson = JSON.stringify(authoredSource);
+    assert.equal(serializedJson.includes('pressureAngleDeg'), false, `${kind} authoredSource must not contain pressureAngleDeg`);
+    assert.equal(serializedJson.includes('rotationDeg'), false, `${kind} authoredSource must not contain rotationDeg`);
+    assert.equal(serializedJson.includes('startAngleDeg'), false, `${kind} authoredSource must not contain startAngleDeg`);
+
+    const sketchNode = {
+      ...built.node,
+      plane: xyPlane(),
+      authoredSource,
+    } as SketchNode;
+
+    let doc: StudioDoc = emptyDoc();
+    doc = withNode(doc, sketchNode);
+    doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+
+    const evaluated = evaluateDoc(doc);
+    assert.equal(evaluated.error ?? null, null, `${kind} with authoredSource must pass kernel R7.7b admit & evaluate without error: ${JSON.stringify(evaluated.error)}`);
+    assert.equal(evaluated.bodies.length, 1, `${kind} with authoredSource must produce exactly 1 3D body`);
+    assert.ok(evaluated.bodies[0].mesh.positions.length > 0, `${kind} 3D body must have non-empty mesh positions`);
+    assert.ok(evaluated.bodies[0].mesh.indices.length > 0, `${kind} 3D body must have non-empty mesh indices`);
+
+    // Verify Finish -> Edit Sketch restores canonical `*Deg` keys on parametricProfile.params.
+    const restored = restoreAuthoredSketchSource(sketchNode, { shape: null, done: [] });
+    assert.equal(restored.restored, true, `${kind} must restore from authoredSource`);
+    const restoredShapes = [...(restored.done ?? []), ...(restored.shape ? [restored.shape] : [])];
+    assert.equal(restoredShapes.length, shapes.length, `${kind} must restore all authored shapes`);
+
+    const meta = restoredShapes[0]?.parametricProfile;
+    assert.ok(meta, `${kind} restored shape must keep parametricProfile metadata`);
+    assert.equal(meta.kind, kind);
+    const restoredDraft = draftFromParametricProfileMeta(meta);
+    if (meta.kind === 'involute-gear') {
+      assert.equal(meta.params.pressureAngleDeg, 25);
+      assert.equal(meta.params.rotationDeg, 15);
+      assert.equal(restoredDraft.pressureAngleDeg, '25');
+      assert.equal(restoredDraft.rotationDeg, '15');
+    } else if (meta.kind === 'bolt-circle') {
+      assert.equal(meta.params.startAngleDeg, 30);
+      assert.equal(restoredDraft.startAngleDeg, '30');
+    } else if (meta.kind === 'keyway-shaft') {
+      assert.equal(meta.params.rotationDeg, 45);
+      assert.equal(restoredDraft.rotationDeg, '45');
+    } else if (meta.kind === 'hex-nut') {
+      assert.equal(meta.params.rotationDeg, 12);
+      assert.equal(restoredDraft.rotationDeg, '12');
+    }
   }
 });

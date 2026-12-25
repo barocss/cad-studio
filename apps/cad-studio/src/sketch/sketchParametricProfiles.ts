@@ -127,7 +127,7 @@ export function draftFromParametricProfileMeta(meta: SketchParametricProfileMeta
   const base = createDefaultParametricProfileDraft(meta.kind);
   switch (meta.kind) {
     case 'involute-gear': {
-      const p = meta.params;
+      const p = meta.params as InvoluteGearProfileParams & { readonly pressureAngle?: number; readonly rotation?: number };
       return {
         ...base,
         kind: 'involute-gear',
@@ -135,17 +135,18 @@ export function draftFromParametricProfileMeta(meta: SketchParametricProfileMeta
         editingMeta: meta,
         centerX: fmtNum(p.center?.[0], '0'),
         centerY: fmtNum(p.center?.[1], '0'),
-        rotationDeg: fmtNum(p.rotationDeg, '0'),
+        rotationDeg: fmtNum(p.rotationDeg ?? p.rotation, '0'),
         module: fmtNum(p.module, '2'),
         teeth: fmtNum(p.teeth, '18'),
-        pressureAngleDeg: fmtNum(p.pressureAngleDeg, '20'),
+        pressureAngleDeg: fmtNum(p.pressureAngleDeg ?? p.pressureAngle, '20'),
         profileShift: fmtNum(p.profileShift, '0'),
         boreDiameter: fmtNum(p.boreDiameter, '0'),
         keyway: Boolean(p.keyway),
       };
     }
     case 'bolt-circle': {
-      const p = meta.params;
+      const p = meta.params as BoltCircleProfileParams & { readonly startAngle?: number };
+      const startAngle = p.startAngleDeg ?? p.startAngle;
       return {
         ...base,
         kind: 'bolt-circle',
@@ -153,18 +154,18 @@ export function draftFromParametricProfileMeta(meta: SketchParametricProfileMeta
         editingMeta: meta,
         centerX: fmtNum(p.center?.[0], '0'),
         centerY: fmtNum(p.center?.[1], '0'),
-        rotationDeg: fmtNum(p.startAngleDeg, '0'),
+        rotationDeg: fmtNum(startAngle, '0'),
         pcd: fmtNum(p.pcd, '40'),
         holeDiameter: fmtNum(p.holeDiameter, '5'),
         count: fmtNum(p.count, '6'),
-        startAngleDeg: fmtNum(p.startAngleDeg, '0'),
+        startAngleDeg: fmtNum(startAngle, '0'),
         centerHoleDiameter: fmtNum(p.centerHoleDiameter, '0'),
         outerDiameter: fmtNum(p.outerDiameter, '0'),
         skipIndices: p.skipIndices ? [...p.skipIndices] : undefined,
       };
     }
     case 'keyway-shaft': {
-      const p = meta.params;
+      const p = meta.params as KeywayShaftProfileParams & { readonly rotation?: number };
       return {
         ...base,
         kind: 'keyway-shaft',
@@ -172,7 +173,7 @@ export function draftFromParametricProfileMeta(meta: SketchParametricProfileMeta
         editingMeta: meta,
         centerX: fmtNum(p.center?.[0], '0'),
         centerY: fmtNum(p.center?.[1], '0'),
-        rotationDeg: fmtNum(p.rotationDeg, '0'),
+        rotationDeg: fmtNum(p.rotationDeg ?? p.rotation, '0'),
         diameter: fmtNum(p.diameter, '20'),
         keywayMode: p.mode,
         keyWidth: fmtNum(p.keyWidth, ''),
@@ -180,7 +181,7 @@ export function draftFromParametricProfileMeta(meta: SketchParametricProfileMeta
       };
     }
     case 'hex-nut': {
-      const p = meta.params;
+      const p = meta.params as HexNutProfileParams & { readonly rotation?: number };
       return {
         ...base,
         kind: 'hex-nut',
@@ -188,7 +189,7 @@ export function draftFromParametricProfileMeta(meta: SketchParametricProfileMeta
         editingMeta: meta,
         centerX: fmtNum(p.center?.[0], '0'),
         centerY: fmtNum(p.center?.[1], '0'),
-        rotationDeg: fmtNum(p.rotationDeg, '0'),
+        rotationDeg: fmtNum(p.rotationDeg ?? p.rotation, '0'),
         acrossFlats: fmtNum(p.acrossFlats, '17'),
         boreDiameter: fmtNum(p.boreDiameter, '0'),
       };
