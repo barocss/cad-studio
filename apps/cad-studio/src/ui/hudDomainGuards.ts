@@ -467,3 +467,35 @@ export function resolveHudFieldDomainMeta(
   }
   return { floatingHint };
 }
+
+/**
+ * Resolves the fallback numeric slider max cap for HUD quick-adjust sliders so invalid/refused
+ * out-of-range values (such as a 50 mm bend radius on a 20 mm flange) never blow up the slider
+ * range to `2.5×` (`0~125`), keeping it bounded to the safe geometric limit (#1821).
+ */
+export function resolveHudQuickSliderFallbackMax(params: {
+  readonly cmdId: string;
+  readonly fieldKey: string;
+  readonly curNum: number;
+  readonly previewError: boolean;
+  readonly values?: Readonly<Record<string, unknown>>;
+  readonly defaultNum?: number;
+}): number {
+  const { cmdId, fieldKey, curNum, previewError, values, defaultNum } = params;
+  const isFlangeBendRadius =
+    (cmdId === 'sheet-flange' || cmdId === 'sheet-bend')
+    && (fieldKey === 'r' || fieldKey === 'bendRadius');
+  if (isFlangeBendRadius) {
+    const flangeLen = Number(values?.length);
+    const geoCap = Number.isFinite(flangeLen) && flangeLen > 0
+      ? Math.max(25, Math.floor(flangeLen))
+      : 25;
+    if (previewError) return geoCap;
+    return Math.min(geoCap, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
+  }
+  if (previewError) {
+    const safeBase = Number.isFinite(defaultNum) ? Math.abs(defaultNum as number) : 0;
+    return Math.max(25, Math.ceil(safeBase * 2.5));
+  }
+  return Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+}

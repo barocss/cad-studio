@@ -613,6 +613,7 @@
   "inspector.note.flatSummary": "Flat pattern {w} × {h} mm, {bends} bend(s)",
   "inspector.note.flatSummaryForms": "Flat pattern {w} × {h} mm, {bends} bend(s), {forms} form(s)",
   "inspector.note.noFlatPattern": "No flat pattern: {reason}",
+  "inspector.note.bendLabel": "bend",
   "inspector.note.bendDetail": "{name}: {angle}, allowance {allowance}, setback {setback}, deduction {deduction}{extra}",
   "tree.dof.grounded": "Fixed in place (0 DOF)",
   "tree.dof.full": "Fully constrained (0 DOF)",

@@ -123,7 +123,7 @@ function invalidInteger(value: number, range: { min: number; max: number }): boo
 
 const NODE_EDITOR_SLIDER_KEYS = new Set([
   'r', 'r1', 'radius', 'd', 'd2', 't', 'wallThickness', 'angle', 'angle2', 'deg', 'deg2', 'draft',
-  'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
+  'w', 'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
   'length', 'width', 'height', 'twistAngle', 'endScale', 'lipHeight', 'lipThickness',
 ]);
 
@@ -2378,7 +2378,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                       ? thickenSafeMax
                                       : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
                                         ? Math.min(25, Math.max(10, Math.ceil(Math.abs(currentNumeric))))
-                                        : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                                        : node?.kind === 'sheet-flange' && (f.key === 'bendRadius' || f.key === 'r')
+                                          ? (() => {
+                                              const flangeLen = dimNumber(node.length, effectiveParameters);
+                                              const geoCap = Number.isFinite(flangeLen) && flangeLen > 0 ? Math.max(25, Math.floor(flangeLen)) : 25;
+                                              return (extrudeFailure || invalidDimension) ? geoCap : Math.min(geoCap, Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5)));
+                                            })()
+                                          : (extrudeFailure || invalidDimension)
+                                            ? 25
+                                            : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;

@@ -410,3 +410,171 @@ test('#1760: 3D Unfold computes true asymmetric CoM, corner-relief gizmo hides w
   assert.equal(loftedGuards.domainBlocked, true);
   assert.ok(loftedGuards.domainErrorSummary?.includes('0 mm보다 큰 양수 굽힘 반지름'), `expected KO bend radius diagnostic, got: ${loftedGuards.domainErrorSummary}`);
 });
+
+test('#1833 & #1821: 3D unfold CoM Y updates, bend: KO note, flange/hem idle gizmo cleanup, hem offset KO, louver valid defaults + hint KO, flange slider cap, and sheet plate width slider', async () => {
+  const { resolveIdleEditCommand } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { translateNodeFieldLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const { seedSheetFormingUv } = await import('../src/sheet/sheetFormingPlacement');
+  const { localizeExtraValidationHint } = await import('../src/ui/FeatureFailureNotice');
+  const { resolveHudQuickSliderFallbackMax } = await import('../src/ui/hudDomainGuards');
+  const { NodeEditor } = await import('../src/ui/NodeEditor');
+  const { StudioLocaleProvider } = await import('../src/i18n/StudioLocaleContext');
+
+  // 1) 80x60x2 sheet plate + 25 mm flange unfolded in 3D: CoM Y must reflect unfolded geometry (~40.97 mm), not base center 30 mm
+  const flangedDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [80, 60] },
+      { kind: 'sheet-base', id: 'n1', sketch: 0, thickness: 2, bendRadius: 2, kFactor: 0.44 },
+      { kind: 'sheet-flange', id: 'n2', parent: { node: 1, side: 'solid' }, edges: ['n1.side2|n1.top'], length: 25 },
+    ],
+    outputs: { b1: { node: 2, side: 'solid' } },
+    nextId: 3,
+  };
+  const flangedEval = evaluateDoc(flangedDoc, 0);
+  assert.ok(flangedEval.ok);
+  const flangedBody = flangedEval.bodies[0]!;
+  const unfoldedBodies = applyUnfoldedSheet3DOverride(flangedEval.bodies, new Set([flangedBody.key]));
+  const unfolded = unfoldedBodies[0]!;
+  const unfoldedSpanY = unfolded.mesh.bounds.max[1] - unfolded.mesh.bounds.min[1];
+  assert.ok(unfoldedSpanY > 80 && unfoldedSpanY < 84, `expected unfolded Y span ~81.93 mm, got ${unfoldedSpanY}`);
+  assert.ok(Math.abs(unfolded.centroid![0] - 40) < 0.2, `expected unfolded CoM X ~40 mm, got ${unfolded.centroid![0]}`);
+  assert.ok(Math.abs(unfolded.centroid![1] - unfoldedSpanY / 2) < 0.2, `expected unfolded CoM Y ~${(unfoldedSpanY / 2).toFixed(2)} mm (not stuck at 30), got ${unfolded.centroid![1]}`);
+  assert.ok(Math.abs(unfolded.centroid![2] - 1) < 0.05, `expected unfolded CoM Z ~1 mm, got ${unfolded.centroid![2]}`);
+  // Bend label localization in EN/KO JSON
+  assert.equal(studioT('en', 'inspector.note.bendLabel'), 'bend');
+  assert.equal(studioT('ko', 'inspector.note.bendLabel'), '굽힘');
+
+  // 2) Flange and Hem must NOT leave floating idle gizmos when editNode === null (after Apply),
+  //    while re-edit (editNode === index) still mounts handles.
+  const idleFlange = resolveIdleEditCommand({
+    active: null,
+    sketch: null,
+    rendering: false,
+    drawing: false,
+    measure: null,
+    assemblyDraft: null,
+    instanceCount: 0,
+    selection: { faces: [], edges: [], bodies: [0] },
+    editNode: null,
+    bodies: flangedEval.bodies,
+    evaluated: { nodes: flangedDoc.nodes },
+    doc: flangedDoc,
+    marker: null,
+  });
+  assert.equal(idleFlange, null, 'sheet-flange must clear active gizmo when editNode is null after Apply');
+
+  const reeditFlange = resolveIdleEditCommand({
+    active: null,
+    sketch: null,
+    rendering: false,
+    drawing: false,
+    measure: null,
+    assemblyDraft: null,
+    instanceCount: 0,
+    selection: { faces: [], edges: [], bodies: [0] },
+    editNode: 2,
+    bodies: flangedEval.bodies,
+    evaluated: { nodes: flangedDoc.nodes },
+    doc: flangedDoc,
+    marker: null,
+  });
+  assert.ok(reeditFlange, 'sheet-flange re-edit (editNode=2) must still mount edit command');
+
+  const hemDoc: StudioDoc = {
+    ...flangedDoc,
+    nodes: [
+      ...flangedDoc.nodes,
+      { kind: 'sheet-hem', id: 'n3', parent: { node: 2, side: 'solid' }, edges: ['n2.tip|n2.leg.outer'], hemType: 'open', length: 10, gap: 2 },
+    ],
+    outputs: { b1: { node: 3, side: 'solid' } },
+    nextId: 4,
+  };
+  const hemEval = evaluateDoc(hemDoc, 0);
+  assert.ok(hemEval.ok);
+  const idleHem = resolveIdleEditCommand({
+    active: null,
+    sketch: null,
+    rendering: false,
+    drawing: false,
+    measure: null,
+    assemblyDraft: null,
+    instanceCount: 0,
+    selection: { faces: [], edges: [], bodies: [0] },
+    editNode: null,
+    bodies: hemEval.bodies,
+    evaluated: { nodes: hemDoc.nodes },
+    doc: hemDoc,
+    marker: null,
+  });
+  assert.equal(idleHem, null, 'sheet-hem must clear active gizmo when editNode is null after Apply');
+
+  // 3) Hem re-edit i18n: Offset at start / Offset at end localize in KO
+  assert.equal(translateNodeFieldLabel('ko', 'Offset at start'), '시작 오프셋');
+  assert.equal(translateNodeFieldLabel('ko', 'Offset at end'), '끝 오프셋');
+  const hemEditHtml = renderToString(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' },
+      createElement(NodeEditor, { nodes: hemDoc.nodes, index: 3, parameters: {}, onApply() {}, onClose() {}, onRefuse() {} }),
+    ),
+  );
+  assert.ok(hemEditHtml.includes('시작 오프셋'), 'Hem NodeEditor must render KO 시작 오프셋');
+  assert.ok(hemEditHtml.includes('끝 오프셋'), 'Hem NodeEditor must render KO 끝 오프셋');
+  assert.ok(!hemEditHtml.includes('>Offset at start<'), 'Hem NodeEditor visible label must not leak English Offset at start');
+  assert.ok(!hemEditHtml.includes('>Offset at end<'), 'Hem NodeEditor visible label must not leak English Offset at end');
+
+  // 4) Louver defaults on 80x60 flanged plate start valid (both base top face with near-edge pick & flange wall face)
+  //    AND out-of-bounds Louver hint localizes in KO.
+  const louverCmd = commands.find(c => c.id === 'sheet-louver')!;
+  const topFaceIdx = flangedBody.mesh.faces.findIndex(f => f.name === 'n1.top');
+  const flangeWallIdx = flangedBody.mesh.faces.findIndex(f => f.name === 'n2.leg.outer');
+  assert.ok(topFaceIdx >= 0 && flangeWallIdx >= 0);
+
+  const topCtx: Ctx = {
+    doc: flangedDoc,
+    bodies: flangedEval.bodies,
+    selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] },
+    pick: [40, 52, 2], // Near the flange bend!
+  };
+  const seededTop = seedSheetFormingUv('sheet-louver', topCtx, louverCmd.defaults!(topCtx));
+  const evTopLouver = evaluateDoc(louverCmd.build!(topCtx, seededTop), 0);
+  assert.equal(evTopLouver.ok, true, `Louver defaults on flanged top face must evaluate cleanly, got: ${!evTopLouver.ok ? JSON.stringify(evTopLouver.error) : ''}`);
+
+  const wallCtx: Ctx = {
+    doc: flangedDoc,
+    bodies: flangedEval.bodies,
+    selection: { faces: [{ body: 0, face: flangeWallIdx }], edges: [], bodies: [] },
+  };
+  const seededWall = seedSheetFormingUv('sheet-louver', wallCtx, louverCmd.defaults!(wallCtx));
+  const evWallLouver = evaluateDoc(louverCmd.build!(wallCtx, seededWall), 0);
+  assert.equal(evWallLouver.ok, true, `Louver defaults on flange wall face must evaluate cleanly, got: ${!evWallLouver.ok ? JSON.stringify(evWallLouver.error) : ''}`);
+
+  const koLouverHint = localizeExtraValidationHint(
+    'Reduce louver length, width, or count, or move Center U/V away from edges, bends, and cutouts.',
+    'ko',
+  );
+  assert.equal(koLouverHint, studioT('ko', 'diagnostic.louverExceedsFace.hint'));
+
+  // 5) Flange bend radius slider max must stay capped at 25 (not blow up to 125) when invalid 50 mm is entered
+  const cappedMax = resolveHudQuickSliderFallbackMax({
+    cmdId: 'sheet-flange',
+    fieldKey: 'r',
+    curNum: 50,
+    previewError: true,
+    values: { length: 20, r: 50 },
+    defaultNum: 0,
+  });
+  assert.equal(cappedMax, 25, `invalid 50 mm flange bend radius must not expand slider max to 125, got ${cappedMax}`);
+
+  // 6) Sheet Plate / rectangle sketch Width (`w`) has a slider matching Depth (`d`) in NodeEditor
+  const sketchEditHtml = renderToString(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' },
+      createElement(NodeEditor, { nodes: flangedDoc.nodes, index: 0, parameters: {}, onApply() {}, onClose() {}, onRefuse() {} }),
+    ),
+  );
+  const sliderCount = (sketchEditHtml.match(/type="range"/g) ?? []).length;
+  assert.ok(sliderCount >= 2, `expected both Width (w) and Depth (d) sliders on rectangle sketch NodeEditor, got ${sliderCount}`);
+});

@@ -305,7 +305,7 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/^(?:Enter a finite number|Value must be finite)\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.enterFiniteNumber');
   }
-  if (/^Reduce louver length\/width\/count, or offset center X\/Y away from cutouts and edges\.?$/i.test(trimmed)) {
+  if (/^Reduce louver length(?:\/width\/count|, width, or count), or (?:offset center X\/Y|move Center U\/V) away from /i.test(trimmed)) {
     return studioT(locale, 'diagnostic.louverExceedsFace.hint');
   }
   if (/grazes a face of the other at a zero-thickness contact/i.test(trimmed)) {

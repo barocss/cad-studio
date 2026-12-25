@@ -613,6 +613,7 @@
   "inspector.note.flatSummary": "전개도 {w} × {h} mm, 굽힘 {bends}개",
   "inspector.note.flatSummaryForms": "전개도 {w} × {h} mm, 굽힘 {bends}개, 성형 {forms}개",
   "inspector.note.noFlatPattern": "전개도 생성 불가: {reason}",
+  "inspector.note.bendLabel": "굽힘",
   "inspector.note.bendDetail": "{name}: {angle}, 굽힘 여유(BA) {allowance}, 셋백 {setback}, 굽힘 공제(BD) {deduction}{extra}",
   "tree.dof.grounded": "고정됨 (0 DOF)",
   "tree.dof.full": "완전 구속 (0 DOF)",
