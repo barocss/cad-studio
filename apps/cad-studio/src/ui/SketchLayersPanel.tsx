@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { arcOf, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, evaluateEquationCurveShape, wellFormedEquationCurve, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -39,6 +39,7 @@ export interface ReferenceCanvasLayerItem {
 
 export interface SketchLayersPanelProps {
   readonly sketch: SketchState;
+  readonly parameters?: Readonly<Record<string, number>>;
   readonly selectedShapeIndices: readonly number[];
   readonly hoveredShapeIndex: number | null;
   readonly referenceImages?: readonly ReferenceCanvasLayerItem[];
@@ -59,7 +60,10 @@ function round1(v: number): string {
  * Groups every shape into `closed` (Closed Shapes) or `open` (Open Paths & Construction Guides)
  * with friendly localized keys and dimension/vertex summaries.
  */
-export function classifySketchLayerItems(shapes: readonly SketchShape[]): readonly SketchLayerEntry[] {
+export function classifySketchLayerItems(
+  shapes: readonly SketchShape[],
+  parameters: Readonly<Record<string, number>> = {},
+): readonly SketchLayerEntry[] {
   const counters: Record<string, number> = {};
   const nextOrd = (key: string) => {
     counters[key] = (counters[key] ?? 0) + 1;
@@ -143,10 +147,16 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
     }
 
     if (shape.kind === 'equation-curve') {
+      const isClosedEquation = !isConstruction
+        && wellFormedEquationCurve(shape)
+        && (() => {
+          const ev = evaluateEquationCurveShape(shape, parameters);
+          return ev.ok && ev.result.closedProfile;
+        })();
       return {
         index,
         shape,
-        group: isConstruction ? 'open' : 'open',
+        group: isClosedEquation ? 'closed' : 'open',
         glyph: 'bezier',
         labelKey: 'sketch.shape.equationCurve',
         ordinal: nextOrd('equation-curve'),
@@ -349,6 +359,7 @@ function ReferenceImageIcon() {
  */
 export const SketchLayersPanel = memo(function SketchLayersPanel({
   sketch,
+  parameters,
   selectedShapeIndices,
   hoveredShapeIndex,
   referenceImages = [],
@@ -360,7 +371,7 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
 }: SketchLayersPanelProps) {
   const t = useStudioT();
   const shapes = useMemo(() => getSketchShapes(sketch), [sketch]);
-  const entries = useMemo(() => classifySketchLayerItems(shapes), [shapes]);
+  const entries = useMemo(() => classifySketchLayerItems(shapes, parameters), [parameters, shapes]);
   const { closedEntries, openPathEntries, constructionEntries } = useMemo(
     () => partitionSketchLayerGroups(entries),
     [entries],

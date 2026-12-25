@@ -341,7 +341,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       rectPendingAnchor.current = null;
     }
   }
-  const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
+  const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'spline-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
   const sketchPxPerMm = (plane?: SketchPlane): number => {
     const view = canvas.current;
     const pl = plane ?? propsRef.current.sketch?.plane;
@@ -3069,6 +3069,11 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           kind: sk.tool === 'circle' || sk.tool === 'carc' || sk.tool === 'ellipse' || sk.tool === 'slot' ? 'centre' : 'end',
         });
       }
+      if (sk.tool === 'equation-curve') {
+        // Equation curves are authored from the Sketch Inspector panel; clicking empty canvas must not fall through into Line/Polygon (#1835).
+        request();
+        return;
+      }
       if (sk.tool === 'text') {
         sketchDraft.current.alignment = null;
         propsRef.current.onSketchTextPlace?.(c);
@@ -3079,10 +3084,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (sk.tool === 'spline') {
         // Its points so far, the curve through them redrawn (closed when the first point is clicked again).
         const fit = splineFit.current ?? [], fresh = !fit.length;
-        if (fit.length >= 3 && c[0] === fit[0][0] && c[1] === fit[0][1]) { const o = splineOutline(fit, true); sketchDraft.current.alignment = null; emit({ kind: 'polygon', points: o.points, bulges: o.bulges, closed: true, fromSpline: true, spline: { fit: [...fit], closed: true } }); splineFit.current = null; request(); return; }
+        if (fit.length >= 3 && c[0] === fit[0][0] && c[1] === fit[0][1]) { const o = splineOutline(fit, true); sketchDraft.current.alignment = null; emit({ kind: 'polygon', points: o.points, bulges: o.bulges, closed: true, fromSpline: true, spline: { fit: [...fit], closed: true } }, false, 'spline-point'); splineFit.current = null; request(); return; }
         if (fit.length && c[0] === fit[fit.length - 1][0] && c[1] === fit[fit.length - 1][1]) return;
         splineFit.current = [...fit, c];
-        const o = splineOutline(splineFit.current, false); emit({ kind: 'polygon', points: o.points, bulges: o.bulges, closed: false, fromSpline: true, spline: { fit: [...splineFit.current], closed: false } }, fresh); request(); return;
+        const o = splineOutline(splineFit.current, false); emit({ kind: 'polygon', points: o.points, bulges: o.bulges, closed: false, fromSpline: true, spline: { fit: [...splineFit.current], closed: false } }, fresh, 'spline-point'); request(); return;
       }
       if (sk.tool === 'bezier') {
         // Control points: the third makes a quadratic (a shape), a fourth a cubic and ends it (the next click starts another curve).

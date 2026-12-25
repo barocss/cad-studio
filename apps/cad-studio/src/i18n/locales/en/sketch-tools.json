@@ -350,6 +350,18 @@
   "sketch.equation.samples": "Samples",
   "sketch.equation.apply": "Apply curve",
   "sketch.equation.update": "Update curve",
+  "sketch.equation.applyAria": "Apply equation curve",
+  "sketch.equation.modeGroupAria": "Equation curve mode",
+  "sketch.equation.presetsGroupAria": "Equation curve presets",
+  "sketch.equation.preset.cam": "Harmonic cam",
+  "sketch.equation.preset.sine": "Sine plate",
+  "sketch.equation.preset.foil": "Teardrop foil",
+  "sketch.equation.preset.cosh": "Hyperbolic arch",
+  "sketch.equation.err.samples": "Samples must be an integer between 8 and 512.",
+  "sketch.constraints.equation": "Equation",
+  "sketch.constraints.domain": "Domain",
+  "sketch.constraints.closure": "Closure",
+  "sketch.modify.toolsAria": "Sketch modify tools",
   "sketch.transform.invalidRadius": "Enter a positive corner radius (mm).",
   "sketch.transform.identityScale": "Scale factor must be a positive number other than 1.",
   "sketch.offset.invalidGeometry": "Offset produced invalid geometry; sketch restored to previous state.",
@@ -604,5 +616,7 @@
   "sketch.parametricProfile.createdTitle": "{kind} inserted",
   "sketch.parametricProfile.createdHint": "Added {count} analytic profile shape(s). Press ⌘Z to undo.",
   "sketch.parametricProfile.updatedTitle": "{kind} updated",
-  "sketch.parametricProfile.updatedHint": "Replaced profile group with {count} shape(s). Press ⌘Z to undo."
+  "sketch.parametricProfile.updatedHint": "Replaced profile group with {count} shape(s). Press ⌘Z to undo.",
+  "sketch.parametricProfile.err.requiredNumber": "Enter a valid finite number for {field}.",
+  "sketch.parametricProfile.err.generic": "Invalid profile parameters. Check the entered dimensions."
 }

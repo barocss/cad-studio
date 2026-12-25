@@ -1199,7 +1199,7 @@ export function SketchToolDock({
             active={activeSlot === 'modify'}
             hasMenu
             menuOpen={openFlyout === 'modify'}
-            menuAriaLabel="Sketch modify tools"
+            menuAriaLabel={t('sketch.modify.toolsAria')}
             onMenuToggle={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
             data-sketch-dock-tool="modify"
             title={t('sketch.dock.modifyTip')}
@@ -1213,7 +1213,7 @@ export function SketchToolDock({
           {openFlyout === 'modify' && (
             <ToolbarPopoverMenu
               className="absolute top-[calc(100%+8px)] right-0 z-50 max-h-[min(76vh,560px)] w-[300px] overflow-y-auto"
-              aria-label="Sketch modify tools"
+              aria-label={t('sketch.modify.toolsAria')}
               data-sketch-dock-flyout="modify"
             >
               <div data-sketch-modify-section="constraints">
@@ -2197,7 +2197,7 @@ export function SketchToolDock({
       {/* Stage 2.1: Interactive 2D Linear & Circular Sketch Pattern Pill (`⇧G`) */}
       {activeModifyPill === 'pattern' && (
         <div
-          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.pattern')}
           data-sketch-modify-pill="pattern"

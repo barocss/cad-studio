@@ -11,6 +11,9 @@ import { equationCurveEdit, switchTool, TOOLS } from '../src/app/sketchControls'
 import { evaluateNumericExpression, evaluateNumericExpressionDetailed } from '../src/app/mathExpression';
 import { CadIcon } from '../src/ui/cadIcons';
 import { SketchPanel } from '../src/ui/SketchPanel';
+import { classifySketchLayerItems } from '../src/ui/SketchLayersPanel';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 import { createConstraintInspection } from '../src/sketch/constraintInspection';
 import type { SketchLengthLabelLayout } from '../src/viewport/sketchLengthLabelLayout';
 import { OrbitCamera } from '../src/viewport/camera';
@@ -150,4 +153,90 @@ test('Studio Finish sketch, Make curves, switchTool, SketchPanel UI, and overlay
   const svgHtml = renderToString(createElement('svg', null, ...items));
   assert.match(svgHtml, /<polygon[^>]*class="sk-shape"/);
   assert.match(svgHtml, /<polyline[^>]*class="sk-shape done open"/);
+});
+
+test('#1835: Equation Curve left-browser closed/open classification sync, Undo/Redo stack, and KO i18n + Apply button affordance', () => {
+  const closedCam: SketchShape = {
+    kind: 'equation-curve',
+    mode: 'parametric',
+    xExpr: '20 * cos(t) + 4 * cos(3 * t)',
+    yExpr: '20 * sin(t) + 4 * sin(3 * t)',
+    tMin: 0,
+    tMax: 2 * Math.PI,
+    rangeUnit: 'rad',
+    samples: 64,
+    close: 'none',
+  };
+  const closedSine: SketchShape = {
+    kind: 'equation-curve',
+    mode: 'explicit',
+    yExpr: '10 * sin(x / 10) + 16',
+    xMin: 0,
+    xMax: 60,
+    rangeUnit: 'mm',
+    samples: 48,
+    close: 'x-axis',
+  };
+  const openSine: SketchShape = {
+    kind: 'equation-curve',
+    mode: 'explicit',
+    yExpr: '10 * sin(x / 10)',
+    xMin: 0,
+    xMax: 40,
+    rangeUnit: 'mm',
+    samples: 48,
+    close: 'none',
+  };
+
+  // Left browser tree must classify closed equation curves as 'closed' and open ones as 'open'
+  const entries = classifySketchLayerItems([closedCam, closedSine, openSine], {});
+  assert.equal(entries[0]?.group, 'closed');
+  assert.equal(entries[1]?.group, 'closed');
+  assert.equal(entries[2]?.group, 'open');
+
+  // Equation curve draftHistory Undo -> Redo -> Undo must never lose Redo or jump forward
+  const doc = emptyDoc();
+  const history = createDraftHistory();
+  const s0: SketchState = { plane: xyPlane(), tool: 'equation-curve', shape: null, done: [] };
+  const s1: SketchState = { plane: xyPlane(), tool: 'equation-curve', shape: closedCam, done: [] };
+  history.push(draftHistoryState(doc, s0), draftHistoryState(doc, s1));
+  assert.deepEqual(history.available(draftHistoryState(doc, s1)), { undo: true, redo: false });
+  const u1 = history.undo(draftHistoryState(doc, s1));
+  assert.ok(u1);
+  const afterUndo = restoreDraftHistory(s1, u1);
+  assert.equal(afterUndo.shape, null);
+  assert.deepEqual(history.available(draftHistoryState(doc, afterUndo)), { undo: false, redo: true });
+  const r1 = history.redo(draftHistoryState(doc, afterUndo));
+  assert.ok(r1);
+  const afterRedo = restoreDraftHistory(afterUndo, r1);
+  assert.equal(afterRedo.shape, closedCam);
+  assert.deepEqual(history.available(draftHistoryState(doc, afterRedo)), { undo: true, redo: false });
+  const u2 = history.undo(draftHistoryState(doc, afterRedo));
+  assert.ok(u2);
+  assert.equal(restoreDraftHistory(afterRedo, u2).shape, null);
+
+  // KO UI renders localized presets, localized constraint labels, and styled Apply/Update button
+  const sk: SketchState = { plane: xyPlane(), tool: 'equation-curve', shape: closedCam, done: [] };
+  const koHtml = renderToString(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(SketchPanel, {
+        sketch: sk,
+        constraintInspection: createConstraintInspection(),
+        constraintDocument: emptyDoc(),
+        toolLabel: 'Equation curve',
+        error: null,
+        onShape: () => {},
+      }),
+    ),
+  );
+  assert.match(koHtml, /하모닉 캠/);
+  assert.match(koHtml, /사인 플레이트/);
+  assert.match(koHtml, /물방울 익형/);
+  assert.match(koHtml, /쌍곡선 아치/);
+  assert.match(koHtml, /data-sketch-equation-apply="true"/);
+  assert.match(koHtml, /수식/);
+  assert.match(koHtml, /정의역/);
+  assert.match(koHtml, /닫힘/);
 });

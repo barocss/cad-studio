@@ -78,7 +78,7 @@ function LinearPatternCard({
     <div
       role="listitem"
       data-sketch-pattern-card={pattern.id}
-      className="space-y-1.5 rounded-md border border-border/60 bg-muted/20 p-2"
+      className="min-w-0 space-y-1.5 overflow-hidden rounded-md border border-border/60 bg-muted/20 p-2"
     >
       <div className="flex items-center justify-between gap-1.5">
         <Badge
@@ -115,8 +115,8 @@ function LinearPatternCard({
       </div>
 
       <div className="grid grid-cols-3 gap-1.5">
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.countX')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.countX')}</span>
           <Input
             type="number"
             min="1"
@@ -125,7 +125,7 @@ function LinearPatternCard({
             value={count1}
             aria-label={`${pattern.id} ${t('sketch.pattern.countX')}`}
             data-sketch-pattern-field={`${pattern.id}:count1`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setCount1(e.target.value)}
             onBlur={() => commitField('count1', count1)}
             onKeyDown={e => {
@@ -137,15 +137,15 @@ function LinearPatternCard({
             }}
           />
         </label>
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.spacingX')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.spacingX')}</span>
           <Input
             type="number"
             step="any"
             value={spacing1}
             aria-label={`${pattern.id} ${t('sketch.pattern.spacingX')}`}
             data-sketch-pattern-field={`${pattern.id}:spacing1`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setSpacing1(e.target.value)}
             onBlur={() => commitField('spacing1', spacing1)}
             onKeyDown={e => {
@@ -157,15 +157,15 @@ function LinearPatternCard({
             }}
           />
         </label>
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.angle1')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.angle1')}</span>
           <Input
             type="number"
             step="any"
             value={angle1Deg}
             aria-label={`${pattern.id} ${t('sketch.pattern.angle1')}`}
             data-sketch-pattern-field={`${pattern.id}:angle1Deg`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setAngle1Deg(e.target.value)}
             onBlur={() => commitField('angle1Deg', angle1Deg)}
             onKeyDown={e => {
@@ -180,8 +180,8 @@ function LinearPatternCard({
       </div>
 
       <div className="grid grid-cols-2 gap-1.5">
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.rowsY')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.rowsY')}</span>
           <Input
             type="number"
             min="1"
@@ -190,7 +190,7 @@ function LinearPatternCard({
             value={count2}
             aria-label={`${pattern.id} ${t('sketch.pattern.rowsY')}`}
             data-sketch-pattern-field={`${pattern.id}:count2`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setCount2(e.target.value)}
             onBlur={() => commitField('count2', count2)}
             onKeyDown={e => {
@@ -202,15 +202,15 @@ function LinearPatternCard({
             }}
           />
         </label>
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.spacingY')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.spacingY')}</span>
           <Input
             type="number"
             step="any"
             value={spacing2}
             aria-label={`${pattern.id} ${t('sketch.pattern.spacingY')}`}
             data-sketch-pattern-field={`${pattern.id}:spacing2`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setSpacing2(e.target.value)}
             onBlur={() => commitField('spacing2', spacing2)}
             onKeyDown={e => {
@@ -278,7 +278,7 @@ function CircularPatternCard({
     <div
       role="listitem"
       data-sketch-pattern-card={pattern.id}
-      className="space-y-1.5 rounded-md border border-border/60 bg-muted/20 p-2"
+      className="min-w-0 space-y-1.5 overflow-hidden rounded-md border border-border/60 bg-muted/20 p-2"
     >
       <div className="flex items-center justify-between gap-1.5">
         <Badge
@@ -318,8 +318,8 @@ function CircularPatternCard({
       </div>
 
       <div className="grid grid-cols-2 gap-1.5">
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.instances')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.instances')}</span>
           <Input
             type="number"
             min="2"
@@ -328,7 +328,7 @@ function CircularPatternCard({
             value={count}
             aria-label={`${pattern.id} ${t('sketch.pattern.instances')}`}
             data-sketch-pattern-field={`${pattern.id}:count`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setCount(e.target.value)}
             onBlur={() => commitField('count', count)}
             onKeyDown={e => {
@@ -340,15 +340,15 @@ function CircularPatternCard({
             }}
           />
         </label>
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.totalAngle')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.totalAngle')}</span>
           <Input
             type="number"
             step="any"
             value={totalAngleDeg}
             aria-label={`${pattern.id} ${t('sketch.pattern.totalAngle')}`}
             data-sketch-pattern-field={`${pattern.id}:totalAngleDeg`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setTotalAngleDeg(e.target.value)}
             onBlur={() => commitField('totalAngleDeg', totalAngleDeg)}
             onKeyDown={e => {
@@ -363,15 +363,15 @@ function CircularPatternCard({
       </div>
 
       <div className="grid grid-cols-2 gap-1.5">
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.centerXShort')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.centerXShort')}</span>
           <Input
             type="number"
             step="any"
             value={centerX}
             aria-label={`${pattern.id} ${t('sketch.pattern.centerXShort')}`}
             data-sketch-pattern-field={`${pattern.id}:centerX`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setCenterX(e.target.value)}
             onBlur={() => commitField('centerX', centerX)}
             onKeyDown={e => {
@@ -383,15 +383,15 @@ function CircularPatternCard({
             }}
           />
         </label>
-        <label className="space-y-0.5 text-[11px] text-muted-foreground">
-          <span>{t('sketch.pattern.centerYShort')}</span>
+        <label className="min-w-0 space-y-0.5 text-[11px] text-muted-foreground">
+          <span className="block truncate">{t('sketch.pattern.centerYShort')}</span>
           <Input
             type="number"
             step="any"
             value={centerY}
             aria-label={`${pattern.id} ${t('sketch.pattern.centerYShort')}`}
             data-sketch-pattern-field={`${pattern.id}:centerY`}
-            className="h-7 px-1.5 font-mono text-[12px]"
+            className="h-7 w-full min-w-0 px-1.5 font-mono text-[12px]"
             onChange={e => setCenterY(e.target.value)}
             onBlur={() => commitField('centerY', centerY)}
             onKeyDown={e => {

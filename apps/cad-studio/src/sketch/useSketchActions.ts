@@ -531,7 +531,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     replaceDraftShapes(sketch, [...(done ?? []), ...(shape ? [shape] : []), ...copied]);
   };
   const clearSketchProfile = () => {
-    if (!sketch || !ownsSketch() || (!sketch.shape && !sketch.done?.length)) return;
+    if (!sketch || !ownsSketch() || (!sketch.shape && !sketch.done?.length && !sketch.patterns?.length)) return;
     commitDraft(sketch, withSketchProjectedRefs(clearProfileIdentity(detachSketchLink(sketch)), undefined));
   };
   const deleteSketchSelection = (inspectedConstraintId?: string | null, selectedShapeIndices?: readonly number[]): boolean => {

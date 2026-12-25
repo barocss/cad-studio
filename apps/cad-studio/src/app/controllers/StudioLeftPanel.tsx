@@ -387,6 +387,7 @@ export function StudioLeftPanel({
               <Suspense fallback={null}>
               <SketchLayersPanel
                 sketch={sketch}
+                parameters={treeModel.doc.parameters}
                 selectedShapeIndices={sketchLayers.selectedShapeIndices}
                 hoveredShapeIndex={sketchLayers.hoveredShapeIndex}
                 referenceImages={sketchRefImages}

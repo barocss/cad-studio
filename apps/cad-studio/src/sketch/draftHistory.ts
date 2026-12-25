@@ -187,13 +187,14 @@ function completedOpenPolyline(shape: SketchShape): boolean {
 }
 function isPlacementTool(tool: SketchState['tool']): boolean {
   return tool === 'ellipse' || tool === 'rectangle' || tool === 'circle' || tool === 'slot'
-    || tool === 'carc' || tool === 'arc' || tool === 'spline' || tool === 'polygon';
+    || tool === 'carc' || tool === 'arc' || tool === 'spline' || tool === 'polygon'
+    || tool === 'equation-curve' || tool === 'bezier' || tool === 'text';
 }
 function placementPartition(step: DraftStep): boolean {
   // Undo/Redo retains the current tool, so an earlier placement's shape can be active
   // under another placement tool. Identity comes from the ordered owners, not the tool label.
   return isPlacementTool(step.tool)
-    && (!step.shape || completedEllipse(step.shape) || completedSingleArc(step.shape) || completedOpenPolyline(step.shape) || step.shape.kind === 'rectangle' || step.shape.kind === 'circle' || step.shape.kind === 'slot' || isSettled(step.shape));
+    && (!step.shape || completedEllipse(step.shape) || completedSingleArc(step.shape) || completedOpenPolyline(step.shape) || step.shape.kind === 'rectangle' || step.shape.kind === 'circle' || step.shape.kind === 'slot' || step.shape.kind === 'equation-curve' || step.shape.kind === 'bezier' || step.shape.kind === 'text' || isSettled(step.shape));
 }
 function samePlacementOwner(a: SketchShape, b: SketchShape): boolean {
   if (a === b) return true;

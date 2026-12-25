@@ -331,17 +331,24 @@ export function parseParametricProfileDraft(
   }
 }
 
+/** Strips internal kernel refusal tags (`[VALUE]`, `[TOPOLOGY]`, `[GEOMETRY]`, etc.) for clean user-facing hints. */
+export function sanitizeParametricProfileError(raw: string): string {
+  return raw
+    .replace(/^\s*\[(?:VALUE|TOPOLOGY|GEOMETRY|TOLERANCE|LIMIT|STATE|KERNEL)\]\s*/i, '')
+    .trim();
+}
+
 export function evaluateParametricProfileDraft(
   draft: ParametricProfileDraftState,
 ): { readonly ok: true; readonly result: ParametricProfileBuildResult } | { readonly ok: false; readonly error: string } {
   const parsed = parseParametricProfileDraft(draft);
-  if (!parsed.ok) return parsed;
+  if (!parsed.ok) return { ok: false, error: sanitizeParametricProfileError(parsed.error) };
   try {
     const result = buildParametricSketchProfile2D(parsed.spec);
     return { ok: true, result };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: message };
+    return { ok: false, error: sanitizeParametricProfileError(message) };
   }
 }
 
