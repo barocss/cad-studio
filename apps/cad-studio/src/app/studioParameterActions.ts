@@ -1,6 +1,6 @@
-import { dimNumber, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { dimNumber, isConstructionPlaneNode, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { isRefusal } from '@barocss/cad-model/engine';
+import { evaluateConstructionPlaneNode, isRefusal } from '@barocss/cad-model/engine';
 import { resolveSkeletons } from '@barocss/cad-model/engine';
 import { SKELETON_CODES } from '@barocss/cad-model/frames/skeleton';
 import type { createEvaluationEvidence } from '../state/evaluationEvidence';
@@ -45,6 +45,89 @@ export function syncParametricMadeValues(doc: StudioDoc): StudioDoc {
       }
     }
     return node;
+  });
+  const afterMade = changed ? { ...doc, nodes: nextNodes } : doc;
+  return syncConstructionPlaneDependents(afterMade);
+}
+
+/**
+ * Synchronizes downstream `loft` and `surface-loft` section Z / frame placements whenever an
+ * upstream construction plane (`offset-plane`, `midplane`, `plane-at-angle`, etc.) is edited
+ * and a loft section's source sketch references that plane via `planeRef` (#1843).
+ */
+export function syncConstructionPlaneDependents(doc: StudioDoc): StudioDoc {
+  const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
+  const planeCache = new Map<number, ReturnType<typeof evaluateConstructionPlaneNode>['plane'] | null>();
+  const resolvePlane = (planeIdx: number) => {
+    if (planeCache.has(planeIdx)) return planeCache.get(planeIdx)!;
+    const planeNode = doc.nodes[planeIdx];
+    if (!planeNode || !isConstructionPlaneNode(planeNode) || planeNode.suppressed) {
+      planeCache.set(planeIdx, null);
+      return null;
+    }
+    try {
+      const evaluated = evaluateConstructionPlaneNode(prefixDoc(doc, planeIdx + 1), planeIdx).plane;
+      planeCache.set(planeIdx, evaluated);
+      return evaluated;
+    } catch {
+      planeCache.set(planeIdx, null);
+      return null;
+    }
+  };
+  let changed = false;
+  const nextNodes = doc.nodes.map((node, nodeIdx): ModelNode => {
+    if (node.kind !== 'loft') return node;
+    const fromArr = 'from' in node && Array.isArray(node.from) ? node.from : null;
+    let sectionsChanged = false;
+    const nextSections = node.sections.map((sec, k) => {
+      if (typeof sec !== 'object' || sec === null) return sec;
+      const candidateIdxs = [
+        ...(fromArr && typeof fromArr[k] === 'number' ? [fromArr[k]] : []),
+        sec.sketch,
+      ];
+      let planeRef: number | undefined;
+      for (const skIdx of candidateIdxs) {
+        if (!Number.isInteger(skIdx) || skIdx < 0 || skIdx >= nodeIdx) continue;
+        const sk = doc.nodes[skIdx];
+        if (sk?.kind === 'sketch' && sk.planeRef !== undefined) {
+          planeRef = sk.planeRef;
+          break;
+        }
+      }
+      if (planeRef === undefined) return sec;
+      const evaluatedPlane = resolvePlane(planeRef);
+      if (!evaluatedPlane) return sec;
+      if ('z' in sec && typeof sec.z === 'number' && Math.abs(Math.abs(evaluatedPlane.normal[2]) - 1) < 1e-4) {
+        const nextZ = round6(evaluatedPlane.origin[2]);
+        if (Math.abs(sec.z - nextZ) > 1e-6) {
+          sectionsChanged = true;
+          return { ...sec, z: nextZ };
+        }
+      } else if ('frame' in sec && sec.frame) {
+        const n = evaluatedPlane.normal;
+        const x = evaluatedPlane.xAxis;
+        const y: [number, number, number] = [
+          n[1] * x[2] - n[2] * x[1],
+          n[2] * x[0] - n[0] * x[2],
+          n[0] * x[1] - n[1] * x[0],
+        ];
+        const nextOrigin = [round6(evaluatedPlane.origin[0]), round6(evaluatedPlane.origin[1]), round6(evaluatedPlane.origin[2])] as [number, number, number];
+        const nextXAxis = [round6(x[0]), round6(x[1]), round6(x[2])] as [number, number, number];
+        const nextYAxis = [round6(y[0]), round6(y[1]), round6(y[2])] as [number, number, number];
+        const diff =
+          nextOrigin.some((v, j) => Math.abs(v - sec.frame!.origin[j]) > 1e-6)
+          || nextXAxis.some((v, j) => Math.abs(v - sec.frame!.xAxis[j]) > 1e-6)
+          || nextYAxis.some((v, j) => Math.abs(v - sec.frame!.yAxis[j]) > 1e-6);
+        if (diff) {
+          sectionsChanged = true;
+          return { ...sec, frame: { origin: nextOrigin, xAxis: nextXAxis, yAxis: nextYAxis } };
+        }
+      }
+      return sec;
+    });
+    if (!sectionsChanged) return node;
+    changed = true;
+    return { ...node, sections: nextSections } as ModelNode;
   });
   return changed ? { ...doc, nodes: nextNodes } : doc;
 }

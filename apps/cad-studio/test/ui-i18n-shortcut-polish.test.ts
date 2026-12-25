@@ -154,3 +154,49 @@ test('#1849 & #1847: 3D text relief glyph refusal, cylindrical wrap/thread/knurl
   assert.equal(formatTreeFeatureLabel('SKETCH · POLYGON', 'ko'), '스케치 · 다각형');
   assert.equal(formatTreeFeatureLabel('SKETCH · OUTLINE', 'ko'), '스케치 · 윤곽선');
 });
+
+test('QA regressions (#1903, #1864, #1854, #1843, #1842): hole choices, pattern pill clamp, offset-plane loft sync, context menu & i18n', async () => {
+  const { translateNodeChoiceLabel, translateHudStepText, formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { clampPatternGuidePill } = await import('../src/viewport/GizmoMarks');
+  const { syncConstructionPlaneDependents } = await import('../src/app/studioParameterActions');
+  const { localizeContextCommandLabel } = await import('../src/ui/ContextMenu');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // #1903: Hole pattern choices, internal node ID stripping, and pattern guide pill clamping
+  assert.equal(translateNodeChoiceLabel('ko', 'In a row'), '일렬 배열');
+  assert.equal(translateNodeChoiceLabel('ko', 'On a circle'), '원형 배열');
+  assert.equal(translateHudStepText('ko', 'Hole Ø6 (n3)'), '구멍 Ø6');
+  const clamped = clampPatternGuidePill([940, 200], 90, { left: 8, top: 8, right: 960, bottom: 700 });
+  assert.ok(clamped[0] + 90 <= 960, 'Pattern guide pill must stay clear of right dock panel');
+  assert.ok(clamped[0] < 940, 'Pattern guide pill should flip left when near right edge');
+
+  // #1843: Offset-plane height edit propagates to downstream loft section Z
+  const loftDoc = {
+    version: 1,
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20] },
+      { kind: 'offset-plane', source: { kind: 'plane', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] } }, offset: 45 },
+      { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 12, planeRef: 1 },
+      { kind: 'loft', sections: [{ sketch: 0, z: 0 }, { sketch: 2, z: 30 }], from: [0, 2] },
+    ],
+  } as any;
+  const synced = syncConstructionPlaneDependents(loftDoc);
+  const syncedLoft = synced.nodes[3] as any;
+  assert.equal(syncedLoft.sections[1].z, 45);
+  assert.equal(formatTreeFeatureLabel('Thicken Extrude surface 20 2', 'ko'), '두께 주기 곡면 돌출 20 2');
+  assert.equal(studioT('ko', 'pack.short.surface'), '곡면');
+  assert.ok(studioT('ko', 'hud.offsetPlane.zeroDistanceWarning').includes('0 mm'));
+
+  // #1842: Context menu More actions localize feature patterns via CMD_LABEL_I18N_KEY
+  const tKo = ((key: any, vars?: any) => studioT('ko', key, vars)) as any;
+  assert.equal(localizeContextCommandLabel(tKo, { id: 'linear-feature-pattern', label: 'Linear cut pattern' }), '선형 피처 패턴');
+  assert.equal(localizeContextCommandLabel(tKo, { id: 'circular-feature-pattern', label: 'Circular feature pattern' }), '원형 피처 패턴');
+  assert.equal(localizeContextCommandLabel(tKo, { id: 'fill-feature-pattern', label: 'Fill cut pattern' }), '채우기 컷 패턴');
+  assert.equal(localizeContextCommandLabel(tKo, { id: 'curve-feature-pattern', label: 'Path cut pattern' }), '경로 컷 패턴');
+  assert.equal(localizeContextCommandLabel(tKo, { id: 'rectangular-feature-pattern', label: 'Rectangular cut pattern' }), '사각 컷 패턴');
+
+  // #1854: 6-DOF OpenAxis URL localized in KO while EN stays intact
+  assert.equal(studioT('ko', 'v0524.nav.sixDofOpenAxisUrl'), 'OpenAxis WebSocket 주소');
+  assert.equal(studioT('en', 'v0524.nav.sixDofOpenAxisUrl'), 'OpenAxis WebSocket URL');
+});

@@ -1502,8 +1502,9 @@
 
 .studio.ia-3panel .ol-row .ol-eye,
 .studio.ia-3panel .ol-row .ol-del {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
   padding: 0;
 }
 
@@ -1525,9 +1526,9 @@
 }
 
 .studio.ia-3panel .ol-row .ol-swatch,
-.studio.ia-3panel .ol-row:not(.sel):not(:focus-within) .ol-eye-ghost:not(.on),
-.studio.ia-3panel .ol-row:not(.sel):not(:focus-within) .ol-eye-lock:not(.on),
-.studio.ia-3panel .ol-row:has(.ol-eye-lock):not(.sel):not(:focus-within) .ol-del,
+.studio.ia-3panel .ol-row:not(:hover) .ol-eye-ghost:not(.on),
+.studio.ia-3panel .ol-row:not(:hover) .ol-eye-lock:not(.on),
+.studio.ia-3panel .ol-row:has(.ol-eye-lock):not(.sel):not(:hover):not(:focus-within) .ol-del,
 .studio.ia-3panel .ol-row:not(:has(.ol-eye-lock)):not(:hover):not(.sel):not(:focus-within) .ol-del {
   display: none;
 }
@@ -1553,6 +1554,7 @@
   flex: 0 1 auto;
   max-height: calc(100vh - 254px);
   overflow-y: auto;
+  padding-bottom: 24px;
   overflow-x: hidden;
   overscroll-behavior: contain;
   scroll-padding-bottom: 72px;
@@ -2734,7 +2736,7 @@
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .view-cube .vc-label {
-  fill: #e2e8f0;
+  fill: #f8fafc;
   font-weight: 700;
 }
 
@@ -4144,7 +4146,7 @@
   transform: none;
   right: calc(var(--inspector-open-w, 16px) + 12px);
   bottom: 96px;
-  z-index: var(--z-toast);
+  z-index: var(--z-panel);
 }
 
 .studio.ia-3panel:has([data-measure-hero='true'], [data-inspector-surface='measurement'], [data-inspector-surface='interference']) [data-recovery-reopen='true'] {

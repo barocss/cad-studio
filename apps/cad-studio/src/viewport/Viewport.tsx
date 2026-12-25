@@ -3485,7 +3485,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         ? null
         : (g ? hit ?? null : gizmoHot.current);
       // (The readout chip stays inside the part of the canvas not under the docked panel.)
-      const shows = !!readout || !!hotForMarks;
+      const shows = !!readout || !!hotForMarks || Boolean(props.gizmo?.patternGuide || props.gizmo?.linearPatternGuide || props.gizmo?.curvePatternGuide);
       items.push(...gizmoMarks(props.gizmo, props.handles ?? [], projector(), hotForMarks, readout, g?.hit ? { hit: g.hit, degrees: g.degrees } : null, shows ? stageVisibleBox(c) : null));
     }
     // 3D TNP broken/candidate topological reference ghost highlight & 1-click Re-Attach overlay (#1122)

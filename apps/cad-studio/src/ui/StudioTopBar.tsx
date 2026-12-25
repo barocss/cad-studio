@@ -926,6 +926,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         className="inspector-nav-btn"
         state="idle"
         aria-label={inspector.open ? t('dock.closeAria') : t('dock.openAria')}
+        title={inspector.open ? t('dock.closeAria') : t('dock.openAria')}
         aria-pressed={inspector.open}
         data-tip={t('dock.inspectorTip')}
         data-tip-desc={t('dock.inspectorTipDesc')}

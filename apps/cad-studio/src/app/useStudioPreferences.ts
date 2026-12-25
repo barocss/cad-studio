@@ -11,7 +11,7 @@ import type { ViewportHandle } from '../viewport/Viewport';
 import type { ThemeName } from '../viewport/renderer';
 
 const pickFilters = ['all', 'face', 'edge', 'vertex', 'body'] as const;
-const snapSteps = [1, 0.5, 0.1, 5, 10, 0];
+const snapSteps = [0.1, 0.5, 1, 5, 10, 0];
 export type PickFilter = typeof pickFilters[number];
 export type { DragSelectMode };
 

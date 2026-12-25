@@ -132,6 +132,7 @@
   "ctxMenu.title.sketch": "SKETCH",
   "ctxMenu.title.view": "VIEW",
   "ctxMenu.moreActions": "More actions",
+  "ctxMenu.action.rename": "Rename",
   "ctxMenu.action.editInPlace": "Edit in place",
   "ctxMenu.action.askAiHere": "Ask AI here…",
   "ctxMenu.action.attachToAiChat": "Attach to AI Chat",

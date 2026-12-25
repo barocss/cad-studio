@@ -922,6 +922,15 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
       )}
 
       {/* Collapsed Sketch Settings Drawer (Plane, Offset, Angle, Auto 2D Look-At, Snaps, Alignment, Open Ends, Curves — #94, #117) */}
+      {s?.kind === 'polygon' && s.pending && (
+        <div
+          className="mb-2 rounded-md border border-border/70 bg-muted/30 px-2.5 py-2 text-[11.5px] leading-snug text-muted-foreground"
+          role="status"
+          data-sketch-line-drawing-hint="true"
+        >
+          {t('sketch.line.drawingHint')}
+        </div>
+      )}
       <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="mb-2 border-t border-border/70 pt-1.5" data-sketch-settings-drawer="true">
         <CollapsibleTrigger asChild>
           <Button

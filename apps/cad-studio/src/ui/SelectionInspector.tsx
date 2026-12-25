@@ -411,7 +411,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   {t('inspector.volume')} <b>{quantityText(selVolumeMm3, fmt(Math.round(selVolumeMm3)))} mm³</b>
                 </div>
               )}
-              {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>{t('inspector.body.bounds')} <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></div>}
+              {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>{t('inspector.body.bounds')} <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' && selBodies.some(b => b.family === 'faceted') ? ` ${t('inspector.body.meshBasis')}` : ''}</b></div>}
             </div>;
           })()}
           {selBodies.length > 1 ? (
@@ -437,7 +437,15 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               return <div key={b.key}>
                 <label className="kv">{t('inspector.body.name')} <Input className="kv-input" aria-label={t('inspector.body.nameAria')} key={b.key + bodyName(doc, b)} defaultValue={bodyName(doc, b)}
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
-                  onBlur={e => { const v = e.currentTarget.value.trim(); if (v !== bodyName(doc, b)) commit(withLook(doc, b, { name: v })); }} /></label>
+                  onBlur={e => {
+                    const v = e.currentTarget.value.trim();
+                    const prev = bodyName(doc, b);
+                    if (!v) {
+                      e.currentTarget.value = prev;
+                      return;
+                    }
+                    if (v !== prev) commit(withLook(doc, b, { name: v }));
+                  }} /></label>
                 <label className="kv">{t('inspector.body.visible')} <Checkbox checked={!look.hidden} onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }} /></label>
                 <label className="kv" title={t('tree.ghostPassThrough')}>{t('inspector.body.ghost')} <Checkbox aria-label={t('tree.ghostPassThrough')} checked={!!look.ghost} onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))} /></label>
                 <label className="kv">{t('inspector.body.opacity')} <span className="kv-opacity">

@@ -182,6 +182,25 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   const zeroBodiesLabel = authoritativeBodies.length === 0 && !hasInstances && sketchCount > 0
     ? `${t('statusBar.zeroBodies')} · ${sketchCount === 1 ? t('selCtx.sketchOne') : t('selCtx.sketchMany', { count: sketchCount })}`
     : t('statusBar.zeroBodies');
+  const selectionSummaryParts: string[] = [];
+  if (selection.faces.length > 0) {
+    selectionSummaryParts.push(selection.faces.length === 1 ? t('selCtx.faceOne') : t('selCtx.faceMany', { count: selection.faces.length }));
+  }
+  if (selection.edges.length > 0) {
+    selectionSummaryParts.push(selection.edges.length === 1 ? t('selCtx.edgeOne') : t('selCtx.edgeMany', { count: selection.edges.length }));
+  }
+  if ((selection.vertices?.length ?? 0) > 0) {
+    const vCount = selection.vertices!.length;
+    selectionSummaryParts.push(vCount === 1 ? t('selCtx.vertexOne') : t('selCtx.vertexMany', { count: vCount }));
+  }
+  if (selection.bodies.length > 0) {
+    selectionSummaryParts.push(selection.bodies.length === 1 ? t('selCtx.bodyOne') : t('selCtx.bodyMany', { count: selection.bodies.length }));
+  }
+  if ((selection.sketches?.length ?? 0) > 0) {
+    const sCount = selection.sketches!.length;
+    selectionSummaryParts.push(sCount === 1 ? t('selCtx.sketchOne') : t('selCtx.sketchMany', { count: sCount }));
+  }
+  const selectionCountBadge = selectionSummaryParts.join(' · ');
 
   const visibleDocOccurrenceCount = (doc.instances ?? []).filter(inst => !inst.hidden).length;
   const mixedPlacedBodyCount = authoritativeBodies.length > 0 && hasInstances && !busy && !modelUnavailable
@@ -441,6 +460,16 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
               {projectionBadge}
               {statusRestText}
             </span>
+            {selectionCountBadge && (
+              <span
+                className="mono inline-flex shrink-0 items-center rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium leading-none text-[var(--studio-accent-text)]"
+                role="status"
+                data-viewport-selection-count="true"
+                title={selectionCountBadge}
+              >
+                {selectionCountBadge}
+              </span>
+            )}
           {nav && navPrefs && (
             <div className="nav-popover-anchor">
               <button

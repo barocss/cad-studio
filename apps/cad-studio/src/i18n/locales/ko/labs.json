@@ -321,7 +321,7 @@
   "v0524.nav.sixDofRotSens": "회전 감도",
   "v0524.nav.sixDofDeadzone": "데드존",
   "v0524.nav.sixDofInvertZoom": "6-DoF 줌 축 반전",
-  "v0524.nav.sixDofOpenAxisUrl": "OpenAxis WebSocket URL",
+  "v0524.nav.sixDofOpenAxisUrl": "OpenAxis WebSocket 주소",
   "v0524.nav.sixDofInvalidUrl": "URL은 ws:// 또는 wss://로 시작해야 합니다",
   "v0524.nav.sixDofStatusConnected": "연결됨 ({name})",
   "v0524.nav.sixDofStatusConnecting": "OpenAxis 브리지 연결 중…",

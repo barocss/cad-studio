@@ -33,6 +33,7 @@ interface ViewContextMenuProps {
   onShowHiddenUnderCursor?(): void;
   onOpenSelectOther?(at: { x: number; y: number }, candidates: SelectOtherCandidate[]): void;
   onEditInPlace?(id: string): void;
+  onRenameBody?(bodyKey: string): void;
   onPrintFace?(): void;
   isolation?: { canIsolate: boolean; active: boolean; toggle(): void };
   changes: { commit(next: StudioDoc): boolean; start(command: Command, initial?: Values): void; deleteSelection(): void; toggleSuppress?(nodeIndex: number): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; setSelection: Dispatch<SetStateAction<Selection>>; setMeasure: Dispatch<SetStateAction<MeasureTarget[] | null>>; setEditNode(value: number | null): void };
@@ -52,7 +53,7 @@ function localizeMenuTitle(t: StudioTranslateFn, rawTitle: string): string {
   }
 }
 
-export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAttachSelectionToAi, onShowHiddenUnderCursor, onOpenSelectOther, onEditInPlace, onPrintFace, isolation, changes }: ViewContextMenuProps) {
+export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAttachSelectionToAi, onShowHiddenUnderCursor, onOpenSelectOther, onEditInPlace, onRenameBody, onPrintFace, isolation, changes }: ViewContextMenuProps) {
   const t = useStudioT();
   const { doc, bodies, ctx, placed } = model;
   const { commit, start, deleteSelection, toggleSuppress, exportSelectedStep, exportSelectedStl, setSelection, setMeasure, setEditNode } = changes;
@@ -234,6 +235,18 @@ export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAtt
               setMenu(null);
               setSelection({ faces: [], edges: [], bodies: [pickedIndices[0]] });
               setEditNode(singleBodyNodeIdx);
+            },
+          }] : []),
+          ...(onRenameBody && count === 1 && bodies[pickedIndices[0]] ? [{
+            label: t('ctxMenu.action.rename'),
+            icon: 'edit',
+            shortcut: 'F2',
+            tier: bodyPrimary,
+            run: () => {
+              const targetKey = bodies[pickedIndices[0]]!.key;
+              setMenu(null);
+              setSelection({ faces: [], edges: [], bodies: [pickedIndices[0]] });
+              onRenameBody(targetKey);
             },
           }] : []),
           {

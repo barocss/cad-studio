@@ -2045,6 +2045,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         data-hud-feedback-slot="true"
         data-stable-feedback={active.cmd.id === 'sheet-perforate' ? 'true' : undefined}
       >
+      {active.cmd.id === 'offset-plane' && Math.abs(Number(active.values.offset ?? active.values.distance ?? 0)) < 1e-6 && (
+        <InspectorCallout tone="warning" data-offset-plane-zero-warning="true">
+          {t('hud.offsetPlane.zeroDistanceWarning')}
+        </InspectorCallout>
+      )}
       {shouldShowSelectionGuidanceOverError({
         selectionGuidance,
         commandId: active.cmd.id,

@@ -147,8 +147,8 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
         {parts.filter(p => p.face).map(p => {
           const m = p.pts.reduce((s, q) => [s[0] + q[0] / 4, s[1] + q[1] / 4], [0, 0]);
           // Fade out labels on grazing foreshortened faces and clip to the face polygon so text never overflows.
-          // #1304: Reach full opacity on standard isometric faces (depth >= 0.54) so RIGHT/FRONT/TOP stay high-contrast.
-          const labelOpacity = p.depth <= 0.32 ? 0 : Math.min(1, (p.depth - 0.32) / 0.22);
+          // #1304, #1864: Reach full opacity by depth >= 0.38 so RIGHT/FRONT/TOP stay crisp & high-contrast.
+          const labelOpacity = p.depth <= 0.22 ? 0 : Math.min(1, (p.depth - 0.22) / 0.16);
           return <text key={'l' + p.face} x={m[0]} y={m[1] + 3} textAnchor="middle" className="vc-label"
             clipPath={`url(#vc-clip-${p.face})`} style={{ opacity: labelOpacity }}>{p.face}</text>;
         })}
