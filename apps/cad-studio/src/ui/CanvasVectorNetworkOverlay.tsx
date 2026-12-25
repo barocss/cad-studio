@@ -6,7 +6,11 @@ import { altClickBucketDissolveWall, deleteAndHealNetworkVertices, findMidPathIn
 import { outlineStrokeToClosedProfile } from '../sketch/sketchVectorWaveB';
 import { applySliceToSketchState, canSliceSketchShapes, getSketchDerivedOps } from '../sketch/vectorNetworkSketch';
 import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorAxisForMode, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SketchMirrorAxisMode, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
-import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
+import {
+  applyAssociativeMirror2D,
+  createAssociativeCircularPatternOnSketch,
+  createAssociativeLinearPatternOnSketch,
+} from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
 import { applyShapesToSketch, clampRegularPolygonSides, computeShapeBounds, createRegularPolygonShape, DEFAULT_REGULAR_POLYGON_SIDES } from '../sketch/sketch2dTransform';
@@ -483,31 +487,34 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       }
       const res =
         cfg.mode === 'linear'
-          ? applyLinearSketchPattern2D(shapes, {
+          ? createAssociativeLinearPatternOnSketch(sketch, {
               targetIndices: targets,
               countX: cfg.count,
               spacingX: cfg.dxMm,
               countY: cfg.countY,
               spacingY: cfg.dyMm,
             })
-          : applyCircularSketchPattern2D(shapes, {
+          : createAssociativeCircularPatternOnSketch(sketch, {
               targetIndices: targets,
               center: [cfg.centerX ?? 0, cfg.centerY ?? 0],
               count: cfg.count,
               totalAngleDeg: cfg.totalAngleDeg,
             });
       if (!res.ok) {
-        onNotify?.(t('sketch.modify.pattern'), t('sketch.pattern.needSelection'));
+        onNotify?.(t('sketch.modify.pattern'), res.reason || t('sketch.pattern.needSelection'));
         return;
       }
-      applyShapesUpdate(res.shapes);
-      onChangeSelectedShapes(res.addedIndices);
+      onUpdateSketch(() => {
+        latestSketchRef.current = res.sketch;
+        return res.sketch;
+      });
+      onChangeSelectedShapes([...res.addedIndices]);
       onNotify?.(
         t('sketch.modify.pattern'),
         t('sketch.pattern.appliedHint', { count: res.addedIndices.length }),
       );
     },
-    [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices],
+    [onChangeSelectedShapes, onNotify, onUpdateSketch, shapes.length, sketch, t, validSelectedIndices],
   );
 
   const handleApplyProject3D = useCallback(

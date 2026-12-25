@@ -2065,6 +2065,22 @@ export function mergeExportedNetworkIntoCanonicalOrder(
     if (slotNetworkShapes && slotNetworkShapes.length > 0) {
       if (slotNetworkShapes.length === 1 && sameExportedShapeGeometry(prevShape, slotNetworkShapes[0]!)) {
         placed.push(prevShape);
+      } else if (slotNetworkShapes.length === 1 && prevShape.ids?.length && !slotNetworkShapes[0]!.ids?.length) {
+        const exported = slotNetworkShapes[0]!;
+        const sideCount = exported.kind === 'polygon'
+          ? exported.points.length
+          : exported.kind === 'rectangle' || exported.kind === 'slot'
+            ? 4
+            : 1;
+        const preservedIds = prevShape.ids.length === sideCount
+          ? [...prevShape.ids]
+          : sideCount <= 1
+            ? [prevShape.ids[0]!]
+            : [
+                prevShape.ids[0]!,
+                ...Array.from({ length: sideCount - 1 }, (_, k) => prevShape.ids![k + 1] ?? `${prevShape.ids![0]}_s${k + 1}`),
+              ];
+        placed.push({ ...exported, ids: preservedIds });
       } else {
         placed.push(...slotNetworkShapes);
       }

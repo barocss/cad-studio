@@ -46,6 +46,7 @@ import { liveBand } from '@barocss/cad-model/sketch';
 import { SketchOutlineTranslation } from './SketchOutlineTranslation';
 import { SketchOutlineMirror } from './SketchOutlineMirror';
 import { SketchOutlineRotation } from './SketchOutlineRotation';
+import { SketchAssociativePatternsSection } from './SketchAssociativePatternsSection';
 import { SketchTextSection } from './SketchTextSection';
 import { computeSketchMobility, SketchMobility } from './SketchMobility';
 import { computeSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
@@ -1412,6 +1413,9 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
           onExplodeText={textTools.onExplodeText}
           onExitTextTool={() => onReplaceSketch?.({ ...sketch, tool: 'select' })}
         />
+      )}
+      {(sketch.patterns?.length ?? 0) > 0 && (
+        <SketchAssociativePatternsSection sketch={sketch} onReplaceSketch={onReplaceSketch} />
       )}
       {projectedLinkRows.length > 0 && (
         <div

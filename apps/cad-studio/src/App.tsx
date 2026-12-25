@@ -67,6 +67,7 @@ import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
 import { computeSketchDofReport } from './sketch/sketchDofReport';
 import type { CanvasVectorTool, SymmetryAxis } from './sketch/canvasVectorNetwork';
+import { syncSketchAssociativePatterns } from './sketch/sketchPattern2d';
 import { computeSketchTreeAutoCollapseTransition } from './sketch/sketchToolDockModel';
 import { TooltipLayer } from './ui/Tooltip';
 import './ui/workspace-ia.css';
@@ -624,7 +625,14 @@ function StudioShell() {
         prevOps === nextOps &&
         (rawNext.shape !== prev.shape || rawNext.done !== prev.done),
       );
-      const next = shouldSyncDerived ? syncSketchDerivedOps(rawNext, prev ?? undefined) : rawNext;
+      const afterDerived = shouldSyncDerived ? syncSketchDerivedOps(rawNext, prev ?? undefined) : rawNext;
+      const shouldSyncPatterns = Boolean(
+        prev &&
+        afterDerived.patterns?.length &&
+        prev.patterns === afterDerived.patterns &&
+        (afterDerived.shape !== prev.shape || afterDerived.done !== prev.done),
+      );
+      const next = shouldSyncPatterns ? syncSketchAssociativePatterns(afterDerived) : afterDerived;
       sketchLiveRef.current = next;
       sketchSession.liveShape.current = next.shape;
       setSketch(next);

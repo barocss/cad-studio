@@ -17,6 +17,7 @@ import {
 } from '@barocss/cad-model/sketch';
 import { detachSketchLink } from '../app/sketchControls';
 import { getSketchProjectedRefs, pruneProjectedRefsForShapes, withSketchProjectedRefs } from './associativeProjection';
+import { syncSketchAssociativePatterns } from './sketchPattern2d';
 
 export interface DeleteSketchSelectionOptions {
   readonly inspectedConstraintId?: string | null;
@@ -531,7 +532,7 @@ export function deleteSketchSelection(
     );
     return {
       changed: true,
-      next: nextAfterPicked,
+      next: syncSketchAssociativePatterns(nextAfterPicked),
     };
   }
 
@@ -561,7 +562,7 @@ export function deleteSketchSelection(
       );
       return {
         changed: true,
-        next: nextAfterSel,
+        next: syncSketchAssociativePatterns(nextAfterSel),
       };
     }
   }
@@ -584,7 +585,7 @@ export function deleteSketchSelection(
     );
     return {
       changed: true,
-      next: nextAfterActive,
+      next: syncSketchAssociativePatterns(nextAfterActive),
     };
   }
 

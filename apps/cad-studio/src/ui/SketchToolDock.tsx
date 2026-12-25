@@ -2193,11 +2193,11 @@ export function SketchToolDock({
             <Input
               type="number"
               min="2"
-              max="120"
+              max="64"
               step="1"
               value={String(patternDraft.count)}
               onChange={e => {
-                const v = Math.max(2, Math.min(120, Math.round(Number(e.target.value) || 2)));
+                const v = Math.max(2, Math.min(64, Math.round(Number(e.target.value) || 2)));
                 updatePatternDraft({ count: v });
               }}
               onKeyDown={e => e.stopPropagation()}
@@ -2226,10 +2226,10 @@ export function SketchToolDock({
                 <Input
                   type="number"
                   min="1"
-                  max="40"
+                  max="64"
                   step="1"
                   value={String(patternDraft.countY)}
-                  onChange={e => updatePatternDraft({ countY: Math.max(1, Math.min(40, Math.round(Number(e.target.value) || 1))) })}
+                  onChange={e => updatePatternDraft({ countY: Math.max(1, Math.min(64, Math.round(Number(e.target.value) || 1))) })}
                   onKeyDown={e => e.stopPropagation()}
                   className="h-[27px] w-11 px-1 text-center font-mono text-[12.5px]"
                   aria-label={t('sketch.pattern.countY')}
