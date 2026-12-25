@@ -268,8 +268,12 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     }
     const bendMatch = /^([^:]+):\s*([0-9.]+°),\s*allowance\s*([0-9.]+ mm),\s*setback\s*([0-9.]+ mm),\s*deduction\s*([0-9.-]+ mm)(.*)$/i.exec(raw);
     if (bendMatch) {
+      const rawBendName = bendMatch[1].trim();
+      const localizedBendName = /^bend(?:\s+\d+)?$/i.test(rawBendName)
+        ? rawBendName.replace(/^bend/i, translate('inspector.note.bendLabel'))
+        : rawBendName;
       return translate('inspector.note.bendDetail', {
-        name: bendMatch[1],
+        name: localizedBendName,
         angle: bendMatch[2],
         allowance: bendMatch[3],
         setback: bendMatch[4],

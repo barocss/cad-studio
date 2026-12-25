@@ -181,6 +181,81 @@ function collectExistingFormFootprints(nodes: readonly ModelNode[]): ExistingFor
   return out;
 }
 
+function louverHalfExtents(
+  length: number,
+  width: number,
+  count: number,
+  spacing: number,
+  angleDeg: number,
+  edgeMargin: number,
+  bendClearance: number,
+): { halfU: number; halfV: number } {
+  const safeCount = Math.max(1, Math.round(count));
+  const rawHalfU = length * 0.5;
+  const rawHalfV = ((safeCount - 1) * spacing + width) * 0.5;
+  const rad = (angleDeg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  return {
+    halfU: rawHalfU * c + rawHalfV * s + edgeMargin,
+    halfV: rawHalfU * s + rawHalfV * c + bendClearance,
+  };
+}
+
+function fitLouverDefaultsToFace(
+  defaults: Values,
+  spanU: number,
+  spanV: number,
+  thickness: number,
+  bendRadius: number,
+): { values: Values; halfU: number; halfV: number } {
+  const angle = readNum(defaults.angle, 0);
+  const edgeMargin = Math.max(1.5, thickness * 0.75);
+  const bendClearance = Math.max(2.5, bendRadius + thickness + 0.5);
+  const minLength = Math.max(6, Math.ceil((2 * thickness + 3) * 2) / 2);
+
+  let length = readNum(defaults.length, 24);
+  let width = readNum(defaults.width, 8);
+  let count = Math.max(1, Math.round(readNum(defaults.count, 3)));
+  let spacing = readNum(defaults.spacing, 12);
+
+  const fits = (l: number, w: number, c: number, sp: number) => {
+    const ext = louverHalfExtents(l, w, c, sp, angle, edgeMargin, bendClearance);
+    return ext.halfU * 2 <= spanU + 1e-6 && ext.halfV * 2 <= spanV + 1e-6;
+  };
+
+  if (!fits(length, width, count, spacing)) {
+    const roundHalf = (x: number) => Math.max(3, Math.floor(x * 2) / 2);
+    const maxSafeLength = Math.max(minLength, roundHalf(spanU - edgeMargin * 2));
+    const candidates: Array<[number, number, number, number]> = [
+      [Math.min(length, maxSafeLength), width, count, spacing],
+      [Math.min(length, maxSafeLength), Math.min(width, 6), Math.min(count, 2), Math.min(spacing, 9)],
+      [Math.min(length, maxSafeLength), Math.min(width, 6), 1, Math.min(spacing, 10)],
+      [Math.min(18, maxSafeLength), Math.min(width, 5), 1, 8],
+      [minLength, 3.5, 1, 6],
+    ];
+    for (const [cl, cw, cc, csp] of candidates) {
+      if (fits(cl, cw, cc, csp)) {
+        length = cl;
+        width = cw;
+        count = cc;
+        spacing = csp;
+        break;
+      }
+    }
+  }
+
+  const ext = louverHalfExtents(length, width, count, spacing, angle, edgeMargin, bendClearance);
+  const nextValues: Values = {
+    ...defaults,
+    length,
+    width,
+    count,
+    spacing,
+  };
+  return { values: nextValues, halfU: ext.halfU, halfV: ext.halfV };
+}
+
 function estimateFeatureRadius(cmdId: string, values: Values): number {
   if (cmdId === 'sheet-extruded-hole') {
     const id = readNum(values.innerDiameter, 5);
@@ -189,7 +264,12 @@ function estimateFeatureRadius(cmdId: string, values: Values): number {
     return id * 0.5 + wt + fl + 2;
   }
   if (cmdId === 'sheet-louver') {
-    return Math.max(readNum(values.length, 24), readNum(values.width, 8)) * 0.5 + 2;
+    const length = readNum(values.length, 24);
+    const width = readNum(values.width, 8);
+    const count = Math.max(1, Math.round(readNum(values.count, 1)));
+    const spacing = readNum(values.spacing, 12);
+    const stackSpan = (count - 1) * spacing + width;
+    return Math.max(length, stackSpan) * 0.5 + 2;
   }
   if (cmdId === 'sheet-dimple') {
     return Math.max(readNum(values.diameter, 12), readNum(values.width, 12)) * 0.5 + 2;
@@ -205,7 +285,9 @@ function round1(n: number): number {
  * Seeds initial `(u, v)` placement for planar sheet-metal forming commands (#1546):
  * 1. Projects the user's clicked 3D face hit point (`ctx.pick`) into the face's local `(U, V)` frame
  *    when available and safely inside the face margin.
- * 2. Avoids colliding with existing forming features (Bead, Louver, Dimple, Burring, etc.) already
+ * 2. For `sheet-louver`, adapts stacked `count`/dimensions and bend-clearance margins so launching
+ *    Louver on flanged/narrow sheet faces starts valid inside the face bounds (#1833).
+ * 3. Avoids colliding with existing forming features (Bead, Louver, Dimple, Burring, etc.) already
  *    present on the sheet body by probing deterministic interior UV offsets when the initial spot overlaps.
  */
 export function seedSheetFormingUv(
@@ -222,20 +304,34 @@ export function seedSheetFormingUv(
   const frame = computeSheetFaceUvFrame(body, pickedFace.face);
   if (!frame) return defaults;
 
-  const radius = estimateFeatureRadius(cmdId, defaults);
   const spanU = frame.maxU - frame.minU;
   const spanV = frame.maxV - frame.minV;
-  const marginU = Math.min(radius, spanU * 0.35);
-  const marginV = Math.min(radius, spanV * 0.35);
+  const sheetT = body.sheet?.thickness ?? 1.5;
+  const sheetR = body.sheet?.bendRadius ?? sheetT;
+
+  let workingDefaults = defaults;
+  let marginU: number;
+  let marginV: number;
+  if (cmdId === 'sheet-louver') {
+    const fitted = fitLouverDefaultsToFace(defaults, spanU, spanV, sheetT, sheetR);
+    workingDefaults = fitted.values;
+    marginU = Math.min(fitted.halfU, spanU * 0.5);
+    marginV = Math.min(fitted.halfV, spanV * 0.5);
+  } else {
+    const r = estimateFeatureRadius(cmdId, defaults);
+    marginU = Math.min(r, spanU * 0.35);
+    marginV = Math.min(r, spanV * 0.35);
+  }
+  const radius = estimateFeatureRadius(cmdId, workingDefaults);
   const loU = frame.minU + marginU;
   const hiU = frame.maxU - marginU;
   const loV = frame.minV + marginV;
   const hiV = frame.maxV - marginV;
-  const clampU = (u: number) => Math.max(loU, Math.min(hiU, u));
-  const clampV = (v: number) => Math.max(loV, Math.min(hiV, v));
+  const clampU = (u: number) => (loU <= hiU ? Math.max(loU, Math.min(hiU, u)) : (frame.minU + frame.maxU) * 0.5);
+  const clampV = (v: number) => (loV <= hiV ? Math.max(loV, Math.min(hiV, v)) : (frame.minV + frame.maxV) * 0.5);
 
-  const centerU = readNum(defaults.u, (frame.minU + frame.maxU) * 0.5);
-  const centerV = readNum(defaults.v, (frame.minV + frame.maxV) * 0.5);
+  const centerU = clampU(readNum(workingDefaults.u, (frame.minU + frame.maxU) * 0.5));
+  const centerV = clampV(readNum(workingDefaults.v, (frame.minV + frame.maxV) * 0.5));
   let preferredU = centerU;
   let preferredV = centerV;
   let hasPick = false;
@@ -259,7 +355,10 @@ export function seedSheetFormingUv(
     obstacles.every(obs => Math.hypot(u - obs.u, v - obs.v) >= obs.radius + radius);
 
   if (isClear(preferredU, preferredV)) {
-    return hasPick ? { ...defaults, u: round1(preferredU), v: round1(preferredV) } : defaults;
+    if (hasPick || cmdId === 'sheet-louver') {
+      return { ...workingDefaults, u: round1(preferredU), v: round1(preferredV) };
+    }
+    return workingDefaults;
   }
 
   // Probe a deterministic grid of interior face points, choosing the closest collision-free spot.
@@ -280,7 +379,9 @@ export function seedSheetFormingUv(
   }
 
   if (best) {
-    return { ...defaults, u: round1(best[0]), v: round1(best[1]) };
+    return { ...workingDefaults, u: round1(best[0]), v: round1(best[1]) };
   }
-  return hasPick ? { ...defaults, u: round1(preferredU), v: round1(preferredV) } : defaults;
+  return hasPick || cmdId === 'sheet-louver'
+    ? { ...workingDefaults, u: round1(preferredU), v: round1(preferredV) }
+    : workingDefaults;
 }

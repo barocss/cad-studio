@@ -233,18 +233,19 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
   if (!(Number.isFinite(w) && Number.isFinite(h) && w > 1e-6 && h > 1e-6)) return null;
   const t = Number.isFinite(flat.thickness) && flat.thickness > 1e-6 ? flat.thickness : 1.5;
 
-  // Align the unfolded blank's XY center with the original body's XY center at z = body.mesh.bounds.min[2].
+  // Anchor the unfolded blank's XY min corner to the original body's XY min corner at z = body.mesh.bounds.min[2]
+  // so unfolding a flange extends along its flat-pattern axes and updates CoM instead of pinning CoM to the folded base center (#1833).
   const origBounds = body.mesh.bounds;
-  const origCx = origBounds ? (origBounds.min[0] + origBounds.max[0]) * 0.5 : 0;
-  const origCy = origBounds ? (origBounds.min[1] + origBounds.max[1]) * 0.5 : 0;
+  const origMinX = origBounds && Number.isFinite(origBounds.min[0]) ? origBounds.min[0] : 0;
+  const origMinY = origBounds && Number.isFinite(origBounds.min[1]) ? origBounds.min[1] : 0;
   const z0 = origBounds && Number.isFinite(origBounds.min[2]) ? origBounds.min[2] : 0;
   const z1 = z0 + t;
-  const offX = origCx - (minX + maxX) * 0.5;
-  const offY = origCy - (minY + maxY) * 0.5;
-  const x0 = origCx - w * 0.5;
-  const x1 = origCx + w * 0.5;
-  const y0 = origCy - h * 0.5;
-  const y1 = origCy + h * 0.5;
+  const offX = origMinX - minX;
+  const offY = origMinY - minY;
+  const x0 = origMinX;
+  const x1 = origMinX + w;
+  const y0 = origMinY;
+  const y1 = origMinY + h;
 
   // Extract outer & inner hole loops from `flat.loops` (fallback to flat.box rectangle only if loops are absent).
   const rawLoops = Array.isArray(flat.loops) ? flat.loops : [];
@@ -417,8 +418,10 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
     triCySum += a2 * (a[1] + b[1] + c[1]) / 3;
   }
   const unfoldedArea = Math.abs(triArea2Sum) * 0.5;
-  const comX = Math.abs(triArea2Sum) > 1e-9 && Number.isFinite(triCxSum / triArea2Sum) ? triCxSum / triArea2Sum : origCx;
-  const comY = Math.abs(triArea2Sum) > 1e-9 && Number.isFinite(triCySum / triArea2Sum) ? triCySum / triArea2Sum : origCy;
+  const fallbackCx = (x0 + x1) * 0.5;
+  const fallbackCy = (y0 + y1) * 0.5;
+  const comX = Math.abs(triArea2Sum) > 1e-9 && Number.isFinite(triCxSum / triArea2Sum) ? triCxSum / triArea2Sum : fallbackCx;
+  const comY = Math.abs(triArea2Sum) > 1e-9 && Number.isFinite(triCySum / triArea2Sum) ? triCySum / triArea2Sum : fallbackCy;
   const comZ = (z0 + z1) * 0.5;
   const areaTop = Number.isFinite(flat.area) && flat.area > 1e-6 ? flat.area : (unfoldedArea > 1e-6 ? unfoldedArea : w * h);
   const faces = [

@@ -2745,13 +2745,13 @@ export function resolveIdleEditCommand({
     return isEditingThisNode ? withSheetBaseEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'sheet-flange') {
-    return withSheetFlangeEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withSheetFlangeEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'rack') {
     return withRackEditHandles(baseEdit, index, nodesForEdit);
   }
   if (baseEdit && targetNode?.kind === 'sheet-hem') {
-    return withSheetHemEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withSheetHemEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'sheet-corner-relief') {
     return isEditingThisNode ? withSheetCornerReliefEditCommand(baseEdit, index, nodesForEdit) : null;

@@ -6,7 +6,7 @@ import { DirectInverseHudChip } from './DirectInverseHudChip';
 import { commandFieldLabel } from '../app/commandFieldLabel';
 import { validateCellGridWallWidth } from '../app/detailToolsGuards';
 import { isThreadClearanceField } from './threadClearancePresets';
-import { evaluateHudDomainGuards, resolveHudFieldDomainMeta, resolveHudStepPlasticLabel } from './hudDomainGuards';
+import { evaluateHudDomainGuards, resolveHudFieldDomainMeta, resolveHudQuickSliderFallbackMax, resolveHudStepPlasticLabel } from './hudDomainGuards';
 import { HudAlignSpinControls, HudAllEdgesScopeBar, HudPlaceOnFaceControls, HudThreadClearancePresets } from './HudSecondaryControls';
 import { HudFaceThreadControls } from './sheetAndThreadControls';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
@@ -1250,7 +1250,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       }
       const isQuickSliderField =
         (resolvedUnit === 'mm' || resolvedUnit === 'deg')
-        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'w', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
+        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'w', 'width', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
       const showQuickSlider =
         !editingExpr
         && isQuickSliderField
@@ -1315,10 +1315,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                       : active.cmd.id === 'end-cap' && field.key === 't'
                         ? 50
                         : active.cmd.id === 'frame'
-                          ? Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))
-                          : preview === 'error'
-                            ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
-                            : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+                          ? (preview === 'error' ? 200 : Math.max(200, Math.ceil(Math.abs(curNum) * 2.5)))
+                          : resolveHudQuickSliderFallbackMax({
+                              cmdId: active.cmd.id,
+                              fieldKey: field.key,
+                              curNum,
+                              previewError: preview === 'error' || domainGuards.domainBlocked,
+                              values: active.values,
+                              defaultNum: Number(active.cmd.defaults?.(active.ctx)?.[field.key]),
+                            });
           const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
             : specBounds?.min !== undefined && resolvedUnit === 'deg'
@@ -1347,7 +1352,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   min={sMin}
                   max={sMax}
                   step={sStep}
-                  value={curNum}
+                  value={Math.min(sMax, Math.max(sMin, curNum))}
                   unit={resolvedUnit === 'deg' ? '°' : resolvedUnit === 'mm' ? 'mm' : ''}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;

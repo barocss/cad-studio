@@ -1,5 +1,6 @@
 import { t as studioT } from './studioI18n';
 import type { StudioLocale } from './studioI18n';
+import { HUD_FIELD_LABEL_I18N } from '../ui/hudLabelMaps';
 
 /**
  * Conflict-free i18n module for #719 batch 3:
@@ -1059,6 +1060,8 @@ export const ISSUE719_BATCH3_TABLES = Object.freeze({
 export function translateNodeFieldLabel(locale: StudioLocale, label: string): string {
   const direct = ISSUE719_BATCH3_TABLES.field[locale][label];
   if (direct) return direct;
+  const hudKey = HUD_FIELD_LABEL_I18N[label];
+  if (hudKey) return studioT(locale, hudKey);
   if (locale === 'ko') {
     const frameFieldKo: Readonly<Record<string, string>> = {
       'Leg along first member': '첫 번째 부재 다리 길이',
