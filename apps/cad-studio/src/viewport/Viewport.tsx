@@ -329,6 +329,7 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onChangeMode: (next: CanvasVectorTool | null) => void;
     readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
     readonly onTriggerTraceImage: () => void;
+    readonly onOpenParametricProfile?: (kind: import('@barocss/cad-model/sketch').ParametricSketchProfileKind) => void;
     readonly onSelectSketchTool: (tool: SketchState['tool']) => void;
     readonly onToggleConstruction: () => void;
     readonly onClearProfile: () => void;
@@ -3747,6 +3748,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onChangeMode={props.canvasVectorNetwork.onChangeMode}
           onChangeSymmetryAxis={props.canvasVectorNetwork.onChangeSymmetryAxis}
           onTriggerTraceImage={props.canvasVectorNetwork.onTriggerTraceImage}
+          onOpenParametricProfile={props.canvasVectorNetwork.onOpenParametricProfile}
           onSelectSketchTool={props.canvasVectorNetwork.onSelectSketchTool}
           onToggleConstruction={props.canvasVectorNetwork.onToggleConstruction}
           onClearProfile={props.canvasVectorNetwork.onClearProfile}

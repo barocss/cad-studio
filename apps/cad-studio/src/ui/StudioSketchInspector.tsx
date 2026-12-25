@@ -29,6 +29,7 @@ interface Props {
   selectedShapeIndices?: Panel['selectedShapeIndices'];
   autoLookAt?: Panel['autoLookAt'];
   onReplaceSketch?: Panel['onReplaceSketch'];
+  parametricProfile?: Panel['parametricProfile'];
   document: { shown: StudioDoc; live: RefObject<StudioDoc> };
   draft: Pick<ReturnType<typeof useSketchDraftHistory>, 'coordinateFeedback' | 'sketchIssue' | 'renderedSketch' |
     'liveShape' | 'updateShape' | 'setActiveOutline'> & {
@@ -60,7 +61,7 @@ interface Props {
 }
 
 /** Compose the active Sketch panel and bind edits to its current draft. */
-export function StudioSketchInspector({ sketch, drawPromptOverride, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel, selectedShapeIndices, autoLookAt, onReplaceSketch, document, draft, constraints, tools, edit }: Props) {
+export function StudioSketchInspector({ sketch, drawPromptOverride, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel, selectedShapeIndices, autoLookAt, onReplaceSketch, parametricProfile, document, draft, constraints, tools, edit }: Props) {
   const doc = document.shown;
   const { coordinateFeedback, sketchIssue, renderedSketch, liveShape, generation, pickerGeneration,
     updateShape, setActiveOutline, setSketch, finishError } = draft;
@@ -127,6 +128,7 @@ export function StudioSketchInspector({ sketch, drawPromptOverride, canvasVector
       updateShape(shape, false, origin?.kind ?? 'panel', coordinate);
     }}
     onReplaceSketch={onReplaceSketch}
+    parametricProfile={parametricProfile}
     onDrivingDimension={(source, field, edge, value) => !ownsPanelEdit() || edit.recoverDimension(source, field, edge, value)}
     onPlace={sketch.editNode === undefined ? edit.place : undefined}
     onUi={patch => setSketch(current => current && { ...current, ...patch })}

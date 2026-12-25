@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SketchState, SketchTool } from '@barocss/cad-model/sketch';
+import type { ParametricSketchProfileKind, SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
@@ -81,6 +81,7 @@ export interface SketchToolDockProps {
   readonly regularPolygonSides?: number;
   readonly onChangeRegularPolygonSides?: (sides: number) => void;
   readonly onInsertRegularPolygon?: (sides?: number) => void;
+  readonly onOpenParametricProfile?: (kind: ParametricSketchProfileKind) => void;
   readonly onChangeCanvasMode: (mode: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
   readonly onTriggerTraceImage: () => void;
@@ -359,6 +360,7 @@ export function SketchToolDock({
   regularPolygonSides = 6,
   onChangeRegularPolygonSides,
   onInsertRegularPolygon,
+  onOpenParametricProfile,
   onChangeCanvasMode,
   onChangeSymmetryAxis,
   onTriggerTraceImage,
@@ -1016,6 +1018,34 @@ export function SketchToolDock({
                   >
                     {t('sketch.shape.regularPolygon')}
                   </ToolbarPopoverItem>
+                </>
+              )}
+              {onOpenParametricProfile && (
+                <>
+                  <ToolbarPopoverDivider />
+                  <ToolbarPopoverSection>{t('sketch.parametricProfile.sectionTitle')}</ToolbarPopoverSection>
+                  {([
+                    { kind: 'involute-gear', icon: 'parametric-involute-gear', labelKey: 'sketch.parametricProfile.kind.involute-gear' },
+                    { kind: 'bolt-circle', icon: 'parametric-bolt-circle', labelKey: 'sketch.parametricProfile.kind.bolt-circle' },
+                    { kind: 'keyway-shaft', icon: 'parametric-keyway-shaft', labelKey: 'sketch.parametricProfile.kind.keyway-shaft' },
+                    { kind: 'hex-nut', icon: 'parametric-hex-nut', labelKey: 'sketch.parametricProfile.kind.hex-nut' },
+                  ] as const).map(item => (
+                    <ToolbarPopoverItem
+                      key={item.kind}
+                      icon={<SketchFlyoutIcon id={item.icon} />}
+                      data-sketch-shape-item={`parametric-${item.kind}`}
+                      data-sketch-parametric-item={item.kind}
+                      onClick={() => {
+                        setOpenFlyout(null);
+                        setActiveModifyPill(null);
+                        onChangeCanvasMode(null);
+                        onSelectSketchTool('select');
+                        onOpenParametricProfile(item.kind);
+                      }}
+                    >
+                      {t(item.labelKey)}
+                    </ToolbarPopoverItem>
+                  ))}
                 </>
               )}
             </ToolbarPopoverMenu>

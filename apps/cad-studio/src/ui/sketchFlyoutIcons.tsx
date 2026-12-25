@@ -17,7 +17,11 @@ export type SketchShapeFlyoutIconId =
       | 'text'
     >
   | 'pencil'
-  | 'trace-image';
+  | 'trace-image'
+  | 'parametric-involute-gear'
+  | 'parametric-bolt-circle'
+  | 'parametric-keyway-shaft'
+  | 'parametric-hex-nut';
 
 export type SketchFlyoutIconId = SketchShapeFlyoutIconId | ModifyFlyoutItemId;
 
@@ -341,6 +345,43 @@ export function SketchFlyoutIcon({
           <path d="M7.5 6V4.5A1 1 0 0 1 8.5 3.5H11.5A1 1 0 0 1 12.5 4.5V6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
           <path d="M6 6L6.8 15.5A1.2 1.2 0 0 0 8 16.5H12A1.2 1.2 0 0 0 13.2 15.5L14 6" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
           <path d="M8.75 9V13.5M11.25 9V13.5" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'parametric-involute-gear':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <circle cx="10" cy="10" r="2.75" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M9 2.75H11L11.5 4.6A5.6 5.6 0 0 1 13.1 5.25L14.7 4.25L16.1 5.65L15.1 7.25A5.6 5.6 0 0 1 15.75 8.85L17.5 9.35V11.35L15.75 11.85A5.6 5.6 0 0 1 15.1 13.45L16.1 15.05L14.7 16.45L13.1 15.45A5.6 5.6 0 0 1 11.5 16.1L11 17.85H9L8.5 16.1A5.6 5.6 0 0 1 6.9 15.45L5.3 16.45L3.9 15.05L4.9 13.45A5.6 5.6 0 0 1 4.25 11.85L2.5 11.35V9.35L4.25 8.85A5.6 5.6 0 0 1 4.9 7.25L3.9 5.65L5.3 4.25L6.9 5.25A5.6 5.6 0 0 1 8.5 4.6L9 2.75Z" stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'parametric-bolt-circle':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <circle cx="10" cy="10" r="6.75" stroke="currentColor" strokeWidth="1.1" strokeDasharray="2.2 2" opacity="0.7" />
+          <circle cx="10" cy="10" r="2.25" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="10" cy="3.25" r="1.35" fill="currentColor" />
+          <circle cx="15.85" cy="6.62" r="1.35" fill="currentColor" />
+          <circle cx="15.85" cy="13.38" r="1.35" fill="currentColor" />
+          <circle cx="10" cy="16.75" r="1.35" fill="currentColor" />
+          <circle cx="4.15" cy="13.38" r="1.35" fill="currentColor" />
+          <circle cx="4.15" cy="6.62" r="1.35" fill="currentColor" />
+        </svg>
+      );
+
+    case 'parametric-keyway-shaft':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <path d="M8 3.6V6.2H12V3.6A6.75 6.75 0 1 1 8 3.6Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'parametric-hex-nut':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <polygon points="10,2.75 16.3,6.38 16.3,13.62 10,17.25 3.7,13.62 3.7,6.38" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+          <circle cx="10" cy="10" r="3.2" stroke="currentColor" strokeWidth="1.2" />
         </svg>
       );
 

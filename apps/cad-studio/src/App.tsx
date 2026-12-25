@@ -10,6 +10,17 @@ import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/doc';
 import { detectSketchRegions, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { planeLabel } from '@barocss/cad-model/sketch';
 import { canAutoSnapSketchFacePlane } from './sketch/sketchLaunch';
+import {
+  createDefaultParametricProfileDraft,
+  draftFromParametricProfileMeta,
+  insertParametricProfileIntoSketch,
+  parseParametricProfileDraft,
+  replaceParametricProfileInSketch,
+  type ParametricProfileDraftState,
+  type ParametricSketchProfileKind,
+  type SketchParametricProfileMeta,
+} from './sketch/sketchParametricProfiles';
+import { parametricProfileKindLabelKey } from './ui/SketchParametricProfilePanel';
 import { isSelectionOnlySketchChange } from './sketch/draftHistory';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
@@ -1063,6 +1074,72 @@ function StudioShell() {
     onNotify: notifyCanvasVectorNetwork,
   }), [handleRequestSketchPathEdit, hoveredSketchShapeIndex, notifyCanvasVectorNetwork, selectedSketchShapeIndices, updateSketchWithHistory]);
 
+  const [parametricProfileDraft, setParametricProfileDraft] = useState<ParametricProfileDraftState | null>(null);
+  useEffect(() => {
+    if (!sketch) setParametricProfileDraft(null);
+  }, [sketch]);
+
+  const handleOpenParametricProfile = useCallback((kind: ParametricSketchProfileKind) => {
+    setParametricProfileDraft(createDefaultParametricProfileDraft(kind));
+    setDesignPluginTab(null);
+    setDockTab('inspect');
+  }, []);
+
+  const handleOpenEditParametricProfile = useCallback((meta: SketchParametricProfileMeta) => {
+    setParametricProfileDraft(draftFromParametricProfileMeta(meta));
+    setDesignPluginTab(null);
+    setDockTab('inspect');
+  }, []);
+
+  const handleCancelParametricProfile = useCallback(() => {
+    setParametricProfileDraft(null);
+  }, []);
+
+  const handleApplyParametricProfile = useCallback((draft: ParametricProfileDraftState) => {
+    const activeSketch = sketchLiveRef.current;
+    if (!activeSketch) return;
+    const parsed = parseParametricProfileDraft(draft);
+    if (!parsed.ok) {
+      notifyCanvasVectorNetwork(t(parametricProfileKindLabelKey(draft.kind)), parsed.error);
+      return;
+    }
+    if (draft.mode === 'edit' && draft.editingMeta) {
+      const replaced = replaceParametricProfileInSketch(activeSketch, draft.editingMeta, parsed.spec);
+      if (!replaced.ok) {
+        notifyCanvasVectorNetwork(t(parametricProfileKindLabelKey(draft.kind)), replaced.error);
+        return;
+      }
+      updateSketchWithHistory(() => replaced.nextSketch);
+      setSelectedSketchShapeIndices([...replaced.replacedIndices]);
+      setParametricProfileDraft(null);
+      notifyCanvasVectorNetwork(
+        t('sketch.parametricProfile.updatedTitle', { kind: t(parametricProfileKindLabelKey(draft.kind)) }),
+        t('sketch.parametricProfile.updatedHint', { count: replaced.result.shapes.length }),
+      );
+      return;
+    }
+    const inserted = insertParametricProfileIntoSketch(activeSketch, parsed.spec);
+    if (!inserted.ok) {
+      notifyCanvasVectorNetwork(t(parametricProfileKindLabelKey(draft.kind)), inserted.error);
+      return;
+    }
+    updateSketchWithHistory(() => inserted.nextSketch);
+    setSelectedSketchShapeIndices([...inserted.insertedIndices]);
+    setParametricProfileDraft(null);
+    notifyCanvasVectorNetwork(
+      t('sketch.parametricProfile.createdTitle', { kind: t(parametricProfileKindLabelKey(draft.kind)) }),
+      t('sketch.parametricProfile.createdHint', { count: inserted.result.shapes.length }),
+    );
+  }, [notifyCanvasVectorNetwork, t, updateSketchWithHistory]);
+
+  const sketchParametricProfileProp = useMemo(() => ({
+    draft: parametricProfileDraft,
+    onChangeDraft: setParametricProfileDraft,
+    onOpenEdit: handleOpenEditParametricProfile,
+    onApply: handleApplyParametricProfile,
+    onCancel: handleCancelParametricProfile,
+  }), [handleApplyParametricProfile, handleCancelParametricProfile, handleOpenEditParametricProfile, parametricProfileDraft]);
+
   const canvasVectorNetworkProps = useMemo(() => ({
     activeMode: canvasVectorMode,
     snapStep,
@@ -1073,6 +1150,7 @@ function StudioShell() {
     onChangeMode: setCanvasVectorMode,
     onChangeSymmetryAxis: setSketchSymmetryAxis,
     onTriggerTraceImage: triggerSketchTraceImage,
+    onOpenParametricProfile: handleOpenParametricProfile,
     onSelectSketchTool: selectSketchTool,
     onToggleConstruction: toggleSketchConstruction,
     onClearProfile: handleClearSketchProfile,
@@ -1103,7 +1181,7 @@ function StudioShell() {
     onCloseExtrudePreview: handleCloseExtrudePreview,
     onDeclareParameter: handleDeclareInlineParameter,
     fileName,
-  }), [c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleConsumeAutoPathEdit, handleDeclareInlineParameter, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, requestedPathEditTarget, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchCenterRectangleMode, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+  }), [c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleConsumeAutoPathEdit, handleDeclareInlineParameter, handleFinishAndExtrude, handleOpenParametricProfile, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, requestedPathEditTarget, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchCenterRectangleMode, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const {
     quadViewportProp,
@@ -2431,6 +2509,7 @@ function StudioShell() {
             onRequestSketchPathEdit={handleRequestSketchPathEdit}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={setCanvasVectorMode}
+            sketchParametricProfile={sketchParametricProfileProp}
             selectedClearancePairKey={selectedClearancePairKey}
             onSelectClearancePair={setSelectedClearancePairKey}
             robotComOverlay={{ enabled: robotComOverlayEnabled, onToggle: toggleRobotComOverlay }}
