@@ -6,7 +6,7 @@
 import { useEffect, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Kbd } from './atoms';
+import { ShortcutKeys } from './atoms';
 import type * as ToolDiagramCardsModule from './toolDiagramCards';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
@@ -163,7 +163,7 @@ export function TooltipLayer() {
       if (el === current) return;
       current = el; window.clearTimeout(timer); setTip(null);
       if (el) timer = window.setTimeout(() => {
-        if (el.getAttribute('aria-expanded') !== 'true') show(el);
+        if (el.isConnected && el.getAttribute('aria-expanded') !== 'true') show(el);
       }, 280);
     };
     const hide = () => { detach(); current = null; window.clearTimeout(timer); setTip(null); };
@@ -182,6 +182,7 @@ export function TooltipLayer() {
     document.addEventListener('focusout', focusOut);
     document.addEventListener('mouseover', over);
     document.addEventListener('pointerdown', hide, true);
+    document.addEventListener('click', hide, true);
     document.addEventListener('mousedown', hide);
     window.addEventListener('blur', hide);
     window.addEventListener('keydown', onKeyDown, true);
@@ -191,6 +192,7 @@ export function TooltipLayer() {
       document.removeEventListener('focusout', focusOut);
       document.removeEventListener('mouseover', over);
       document.removeEventListener('pointerdown', hide, true);
+      document.removeEventListener('click', hide, true);
       document.removeEventListener('mousedown', hide);
       window.removeEventListener('blur', hide);
       window.removeEventListener('keydown', onKeyDown, true);
@@ -217,7 +219,7 @@ export function TooltipLayer() {
         <div id={descriptionId} className="tooltip-card">
           <div className="tooltip-head">
             <b>{tip.title}</b>
-            {shortcutKey && <Kbd>{shortcutKey}</Kbd>}
+            {shortcutKey && <ShortcutKeys keys={shortcutKey} />}
             {tip.prereq
               ? <span className="tooltip-pill tooltip-pill-prereq">{tip.prereq}</span>
               : tip.ready ? <span className="tooltip-pill tooltip-pill-ready">{t('tooltip.ready')}</span> : null}

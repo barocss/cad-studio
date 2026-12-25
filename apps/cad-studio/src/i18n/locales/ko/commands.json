@@ -756,5 +756,7 @@
   "tooltip.subdToNurbs": "SubD 극한 곡면을 편집 가능한 NURBS/B-Rep 솔리드로 확정하고 솔리드 도구(구멍·필렛·쉘·결합)로 전환합니다.",
   "cmd.editProjectCurve": "곡면 투영 편집",
   "cmd.editReplaceFace": "면 교체 편집",
-  "cmd.editSurfaceEmboss": "곡면 엠보스 편집"
+  "cmd.editSurfaceEmboss": "곡면 엠보스 편집",
+  "cmd.assemblySteps": "어셈블리 단계",
+  "tooltip.assemblySteps": "조립 순서 지침과 분해 조립 단계를 작성하고 단계별로 확인합니다."
 }

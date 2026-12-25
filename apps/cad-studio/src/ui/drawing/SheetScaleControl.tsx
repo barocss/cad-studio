@@ -60,21 +60,21 @@ export function SheetScaleControl({ owner, value, automatic, onChange, label = '
   return <>
     <label className={FIELD}><span>{shownLabel}</span><NativeSelect className={`${CONTROL} min-w-[116px] shrink-0`} aria-label={shownLabel} value={value ?? automaticValue} onChange={e => { if (onChange(e.target.value === automaticValue ? undefined : Number(e.target.value))) setDraft(null); }}>
       <option value={automaticValue}>{shownAuto}{automatic !== undefined && value === undefined ? ` (${scaleLabel(automatic)})` : ''}</option>
-      {value !== undefined && !SHEET_SCALE_PRESETS.includes(value) && <option value={value}>{scaleLabel(value)} (custom)</option>}
+      {value !== undefined && !SHEET_SCALE_PRESETS.includes(value) && <option value={value}>{scaleLabel(value)} {t('drawWs.scale.customSuffix')}</option>}
       {SHEET_SCALE_PRESETS.map(s => <option key={s} value={s}>{scaleLabel(s)}</option>)}
     </NativeSelect></label>
-    {!current ? <Button size="xs" variant="outline" className="self-start" aria-label={`Set custom ${target} scale`} onClick={() => { const s = value ?? automatic ?? 1; setDraft({ owner, expr: scaleLabel(s), paper: String(s), model: '1', mode: 'ratio', error: false }); }}>{t('drawing.scale.customBtn')}</Button>
-      : <div aria-label={`Custom ${target} scale`} className="flex flex-col gap-1" onKeyDown={e => {
+    {!current ? <Button size="xs" variant="outline" className="self-start" aria-label={t('drawWs.scale.setCustomAria')} onClick={() => { const s = value ?? automatic ?? 1; setDraft({ owner, expr: scaleLabel(s), paper: String(s), model: '1', mode: 'ratio', error: false }); }}>{t('drawing.scale.customBtn')}</Button>
+      : <div aria-label={t('drawWs.scale.customGroupAria')} className="flex flex-col gap-1" onKeyDown={e => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null); }
         if (e.key === 'Enter') { e.preventDefault(); apply(); }
       }}>
-        <div className="text-[11px]">Type ratio or decimal (e.g. <code>1:4</code>, <code>1/4</code>, <code>2:1</code>, <code>0.5</code>)</div>
+        <div className="text-[11px]">{t('drawWs.scale.customHint')}</div>
         <Input
           className="h-6 font-mono text-[11px]"
           type="text"
-          aria-label={`${label} expression`}
+          aria-label={t('drawWs.scale.exprAria')}
           data-scale-expression
-          placeholder="1:4, 1/4, 2:1, or 0.5"
+          placeholder={t('drawWs.scale.customPlaceholder')}
           value={current.expr}
           aria-invalid={current.error}
           onChange={e => {
@@ -90,11 +90,11 @@ export function SheetScaleControl({ owner, value, automatic, onChange, label = '
           }}
         />
         <div className="flex items-center gap-1">
-          <Input className="min-w-0 w-20" type="text" inputMode="decimal" aria-label={`${label} paper ratio`} value={current.paper} aria-invalid={current.error} onChange={e => setDraft({ ...current, paper: e.target.value, mode: 'ratio', error: false })} />
-          <span>:</span><Input className="min-w-0 w-20" type="text" inputMode="decimal" aria-label={`${label} model ratio`} value={current.model} aria-invalid={current.error} onChange={e => setDraft({ ...current, model: e.target.value, mode: 'ratio', error: false })} />
+          <Input className="min-w-0 w-20" type="text" inputMode="decimal" aria-label={t('drawWs.scale.paperRatioAria')} value={current.paper} aria-invalid={current.error} onChange={e => setDraft({ ...current, paper: e.target.value, mode: 'ratio', error: false })} />
+          <span>:</span><Input className="min-w-0 w-20" type="text" inputMode="decimal" aria-label={t('drawWs.scale.modelRatioAria')} value={current.model} aria-invalid={current.error} onChange={e => setDraft({ ...current, model: e.target.value, mode: 'ratio', error: false })} />
         </div>
-        <div className="flex gap-1"><Button size="xs" aria-label={`Apply custom ${target} scale`} onClick={apply}>Apply</Button><Button size="xs" variant="ghost" aria-label={`Cancel custom ${target} scale`} onClick={() => setDraft(null)}>Cancel</Button></div>
-        {current.error && <div role="status">Enter a valid scale (e.g. 1:4, 1/4, 2:1, or 0.5) above 0 and at most 1000.</div>}
+        <div className="flex gap-1"><Button size="xs" aria-label={t('drawWs.scale.applyAria')} onClick={apply}>{t('drawWs.scale.apply')}</Button><Button size="xs" variant="ghost" aria-label={t('drawWs.scale.cancelAria')} onClick={() => setDraft(null)}>{t('drawWs.scale.cancel')}</Button></div>
+        {current.error && <div role="status">{t('drawWs.scale.invalidError')}</div>}
       </div>}
   </>;
 }

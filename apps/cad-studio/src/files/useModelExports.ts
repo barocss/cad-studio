@@ -238,7 +238,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const stlLocale = loadStudioLocale();
   const stlTargetOptions: readonly { readonly value: StlExportTargetScope; readonly label: string }[] = [
     ...(selectedBodiesList.length > 0
-      ? [{ value: 'selected' as const, label: `Selected bodies (${selectedBodiesList.length})` }]
+      ? [{ value: 'selected' as const, label: studioT(stlLocale, 'stlExport.targetSelected', { count: selectedBodiesList.length }) }]
       : []),
     { value: 'all', label: studioT(stlLocale, 'stlExport.targetAll', { count: bodies.length }) },
     { value: 'visible', label: studioT(stlLocale, 'stlExport.targetVisible', { count: visibleRootStlBodies.length }) },
@@ -466,7 +466,10 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
           if ('stopped' in built) return;
           if ('error' in built) { refuse(built.error, built.detail ?? ''); return; }
           if (built.fallback) fallback.push(bodyName(captured.doc, body));
-          prepared.push({ name: `${captured.name}-${bodyStem}.stl`, bytes: built.bytes });
+          prepared.push({
+            name: captured.bodies.length === 1 ? `${captured.name}.stl` : `${captured.name}-${bodyStem}.stl`,
+            bytes: built.bytes,
+          });
         }
       }
       // Prepare the optional sidecar before any download: a failed body or stale request writes no files.
@@ -477,28 +480,38 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       for (const file of prepared) downloadBytes(file.bytes, file.name, 'model/stl');
       if (sidecar) downloadBytes(sidecar, `${captured.name}.source.json`, 'application/json');
       setStlAsk(false);
+      const locale = loadStudioLocale();
       const hiddenIncluded = captured.bodies.filter(body => lookOf(captured.doc, body).hidden).length;
       const scopeHint = captured.target === 'assembly'
-        ? `Entire visible assembly (${captured.bodies.length} bodies merged in world coordinates).`
+        ? studioT(locale, 'stlExport.toastScopeAssembly', { count: captured.bodies.length })
         : captured.target === 'visible'
-          ? `${captured.bodies.length} visible root ${captured.bodies.length === 1 ? 'body' : 'bodies'} (${stlOmittedHiddenCount} hidden excluded).`
+          ? studioT(locale, 'stlExport.toastScopeVisible', { count: captured.bodies.length, excluded: stlOmittedHiddenCount })
           : captured.target.startsWith('body:')
-            ? `Single body ${bodyName(captured.doc, captured.bodies[0])} (${captured.bodies[0].key}).`
-            : `${captured.bodies.length} root bodies, including ${hiddenIncluded} hidden. Hidden root bodies are included.`;
+            ? studioT(locale, 'stlExport.toastScopeSingle', { name: bodyName(captured.doc, captured.bodies[0]), key: captured.bodies[0].key })
+            : studioT(locale, 'stlExport.toastScopeAll', { count: captured.bodies.length, hidden: hiddenIncluded });
+      const unitDisplay = captured.unit === 'mm'
+        ? studioT(locale, 'stlExport.unit.mm')
+        : captured.unit === 'm'
+          ? studioT(locale, 'stlExport.unit.m')
+          : studioT(locale, 'stlExport.unit.in');
+      const localizedMeshLoss = studioT(
+        locale,
+        captured.format === 'ascii-named-faces' ? 'stlExport.toastMeshLossAscii' : 'stlExport.toastMeshLossBinary',
+        { unit: unitDisplay },
+      );
       const totalStlBytes = prepared.reduce((sum, file) => sum + file.bytes.byteLength, 0);
-      const primaryStlName = prepared.length === 1 ? prepared[0].name : `${prepared[0].name} (+${prepared.length - 1} more)`;
+      const primaryStlName = prepared.length === 1 ? prepared[0].name : `${prepared[0].name} (+${prepared.length - 1})`;
       const hints = [
         `${primaryStlName} (${formatByteSize(totalStlBytes)}).`,
         scopeHint,
         draftWarning(captured.doc),
-        captured.orientToBed ? 'Oriented using Print Face / print direction onto the Z=0 bed.' : null,
-        captured.bodies.some(body => !!body.topology?.openShells) ? 'Open surfaces were exported. STL may contain open mesh boundaries; this is not a watertightness or manufacturing certificate.' : null,
+        captured.orientToBed ? studioT(locale, 'stlExport.toastOrientedToBed') : null,
+        captured.bodies.some(body => !!body.topology?.openShells) ? studioT(locale, 'stlExport.toastOpenSurfaces') : null,
         (stlHasPlacedParts && captured.target !== 'assembly') ? stlPlacedLoss : null,
-        stlMeshLoss(captured.unit, captured.format),
+        localizedMeshLoss,
         fallback.length ? `${fallback.join(', ')} ${fallback.length === 1 ? 'was' : 'were'} written from the on-screen mesh (the kernel’s tessellation refused ${fallback.length === 1 ? 'it' : 'them'}).` : null,
         split ? 'A body whose pieces only touch along an edge or a point is written as one STL a piece; 3MF keeps them in one file as separate objects.' : null,
       ];
-      const locale = loadStudioLocale();
       onNotice({
         title: studioT(
           locale,

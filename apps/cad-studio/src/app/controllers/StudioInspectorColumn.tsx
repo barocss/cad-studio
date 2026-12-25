@@ -816,7 +816,14 @@ export function StudioInspectorColumn({
             workspace={c.workspace}
             activePartName={fileName}
             workspacePartTabs={c.tabSessionBridgeRef.current?.listWorkspacePartTabs?.(doc)}
-            onCommit={next => commit(next)}
+            onCommit={next => {
+              const prevCount = doc.instances?.length ?? 0;
+              const nextCount = next.instances?.length ?? 0;
+              commit(next);
+              if (nextCount > prevCount) {
+                window.setTimeout(() => { viewport.current?.fit(); }, 450);
+              }
+            }}
             onFitTableCommit={next => { void commitFitTables(next); }}
             onClose={() => setLibraryOpen(false)}
             onError={(title, hint) => setToast({ title, hint, detail: '' })}

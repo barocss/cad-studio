@@ -426,8 +426,8 @@ export function PlanePicker({ instances, step, pickedPart, t, onPick }: {
         <option value={BASE}>{t('mate.basePart')}</option>
         {instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
       </NativeSelect></label>
-    <div className="row-actions" style={{ display: 'flex', gap: 6, paddingLeft: 84 }}>
-      {(['xy', 'xz', 'yz'] as const).map(p => <Button key={p} type="button" variant="ghost" aria-label={`Pick ${p.toUpperCase()} plane`} onClick={() => onPick({ part, face: `origin:${p}` })}>{p.toUpperCase()}</Button>)}
+    <div className="row-actions flex items-center justify-end gap-1.5">
+      {(['xy', 'xz', 'yz'] as const).map(p => <Button key={p} type="button" size="xs" variant="outline" aria-label={`Pick ${p.toUpperCase()} plane`} onClick={() => onPick({ part, face: `origin:${p}` })}>{p.toUpperCase()}</Button>)}
     </div>
   </>);
 }

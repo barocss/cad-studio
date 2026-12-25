@@ -582,6 +582,12 @@ export function StudioLeftPanel({
                 doc={doc}
                 scopeKey={c.fileName || 'local-session'}
                 onOpen={versionActions.openVersion}
+                onSaved={(snap, totalCount) => setToast({
+                  title: t('versions.snapshotSavedTitle', { name: snap.name }),
+                  hint: t('versions.snapshotSavedHint', { count: totalCount }),
+                  detail: '',
+                  autoDismissMs: 4000,
+                })}
                 fallbackNotice
               />
             </div>
@@ -619,6 +625,7 @@ export function StudioLeftPanel({
               onInsert={path => void project.fileOf(path).then(f => { if (f) void insertPart(f, linkSource(path)); })}
               onOpen={versionActions.openVersion}
               onExportReleaseBundle={modelExports.exportReleaseBundle}
+              onNotice={setToast}
             />
           )}
           <StudioBrowserPanels section="history" {...browserPanelsProps} />

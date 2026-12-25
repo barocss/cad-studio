@@ -142,7 +142,7 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
         <MetadataField
           key={key}
           label={fieldLabel(key, label)}
-          ariaLabel={label}
+          ariaLabel={fieldLabel(key, label)}
           value={block[key] ?? (key === 'material' ? (defaultMaterial ?? '') : '')}
           placeholder={key === 'material' ? defaultMaterial : undefined}
           set={value => commitField(key, value)}
@@ -152,7 +152,7 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
         <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">{translateDrawing(locale, 'meta.moreFields')}</CollapsibleTrigger>
         <CollapsibleContent className="mt-1 flex flex-col gap-1">
           {extraFields.map(([key, label]) => (
-            <MetadataField key={key} label={fieldLabel(key, label)} ariaLabel={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
+            <MetadataField key={key} label={fieldLabel(key, label)} ariaLabel={fieldLabel(key, label)} value={block[key] ?? ''} set={value => commitField(key, value)} />
           ))}
         </CollapsibleContent>
       </Collapsible>

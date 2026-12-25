@@ -219,9 +219,14 @@ test('#1876: Command Palette matches Korean draft synonym 구배 and categorizes
   );
 
   const trKo = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof resolvePaletteCategoryTag>[1];
-  assert.equal(resolvePaletteCategoryTag({ id: 'export-step', group: 'inspect' } as Command, trKo), studioT('ko', 'export.tip'));
+  assert.equal(resolvePaletteCategoryTag({ id: 'export-step', group: 'inspect' } as Command, trKo), studioT('ko', 'palette.cat.file'));
+  assert.equal(resolvePaletteCategoryTag({ id: 'file-import', group: 'inspect' } as Command, trKo), studioT('ko', 'palette.cat.file'));
+  assert.equal(resolvePaletteCategoryTag({ id: 'robot-export-urdf-mjcf', group: 'inspect' } as Command, trKo), studioT('ko', 'palette.cat.file'));
   assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-assemble', group: 'inspect' } as Command, trKo), studioT('ko', 'palette.cat.assembly'));
   assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-drawing', group: 'inspect' } as Command, trKo), studioT('ko', 'workspace.draw'));
   assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-simulate', group: 'inspect' } as Command, trKo), studioT('ko', 'workspace.simulate'));
   assert.equal(resolvePaletteCategoryTag({ id: 'workspace-open-manufacture', group: 'inspect' } as Command, trKo), studioT('ko', 'workspace.manufacture'));
+
+  const { localizedCommandTooltipLabel } = await import('../src/ui/commandI18n');
+  assert.equal(localizedCommandTooltipLabel({ id: 'assembly-steps', label: 'Assembly steps' } as Command, trKo), '어셈블리 단계');
 });

@@ -37,6 +37,7 @@ export interface LocalVersionSnapshotsCardProps {
   readonly doc: StudioDoc;
   readonly scopeKey: string;
   readonly onOpen: (next: StudioDoc) => void;
+  readonly onSaved?: (snapshot: LocalVersionSnapshot, totalCount: number) => void;
   readonly fallbackNotice?: boolean;
 }
 
@@ -48,6 +49,7 @@ export function LocalVersionSnapshotsCard({
   doc,
   scopeKey,
   onOpen,
+  onSaved,
   fallbackNotice = false,
 }: LocalVersionSnapshotsCardProps) {
   const t = useStudioT();
@@ -82,6 +84,8 @@ export function LocalVersionSnapshotsCard({
     const updated = saveLocalSnapshot(scopeKey, doc, draftName.trim() || undefined);
     setSnapshots(updated);
     setDraftName('');
+    const created = updated[0];
+    if (created) onSaved?.(created, updated.length);
   };
 
   return (

@@ -10,7 +10,7 @@ import { editDetailCrop } from './drawing/detailCropEdit';
 // that shows round in the view, then where the text goes). The sheet exports as SVG, PDF or DXF (R11b, O1);
 // section A–A also alone as a 1:1 DXF.
 import { drawingCanDeleteSelection } from './drawing/drawingDeletePolicy';
-import { applyDrawingSheetPresentation, type SectionPresentationEntry, type SectionPresentationMap } from './drawing/sectionPresentation';
+import { applyDrawingSheetPresentation, localizeProductionSheetSvg, type SectionPresentationEntry, type SectionPresentationMap } from './drawing/sectionPresentation';
 import { arbitrateStudioKeyEvent, focusViewportScope } from '../app/commands/inputArbitrator';
 import { resolveKeyEventToCommand } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
@@ -863,7 +863,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
       return null;
     }
     try {
-      return exportProjectionSheetSvg({
+      const rawSvg = exportProjectionSheetSvg({
         views,
         settings,
         config: projectionConfig,
@@ -872,16 +872,18 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         resolvedScale: layout?.scale,
         scaleLabel: layout ? (layout.scale >= 1 ? `${Math.round(layout.scale * 10) / 10}:1` : `1:${Math.round((1 / layout.scale) * 10) / 10}`) : undefined,
         massGrams: sheetEffectiveMassGrams,
+        material: sheetEffectiveMaterial,
         sheetLabel: `${current + 1} of ${sheetTotal}`,
         doc: model,
         bodies: sheetPipeline.bodies,
         resolvedDimensions: sheet?.dimensions,
         cuts,
       });
+      return localizeProductionSheetSvg(rawSvg, t);
     } catch {
       return null;
     }
-  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams, sheet?.dimensions, cuts]);
+  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams, sheetEffectiveMaterial, sheet?.dimensions, cuts, t]);
 
   return (
     <div className="dw" aria-label={t('drawWs.ws.ariaWorkspace')}>
@@ -1023,45 +1025,51 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
             onBlur={() => { cancelDimensionGroupDrag(); setJogDrag(null); }} onPointerLeave={() => setHover(null)} onWheel={onWheel}>
             <rect className="dw-sheet" x={0} y={0} width={W} height={H} fill="#fff" />
             <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round" fontFamily="Helvetica, Arial, sans-serif" dangerouslySetInnerHTML={{ __html: applyDimensionTextHeightToSheetMarkup(shownMarkup, projectionConfig.dimensionTextHeightMm) }} />
-            {(sheetEffectiveMaterial || sheetMassDisplay) && (
-              <g data-sheet-title-block-properties="true" pointerEvents="none" fontFamily="Helvetica, Arial, sans-serif">
-                <rect
-                  x={W - 10 - 110}
-                  y={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 8}
-                  width={110}
-                  height={8}
-                  fill="#ffffff"
-                  stroke="#000000"
-                  strokeWidth="0.3"
-                />
-                <line
-                  x1={W - 10 - 38}
-                  y1={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 8}
-                  x2={W - 10 - 38}
-                  y2={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28)}
-                  stroke="#000000"
-                  strokeWidth="0.25"
-                />
-                <text
-                  x={W - 10 - 108}
-                  y={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 2.6}
-                  fontSize="2.6"
-                  fill="#111111"
-                  data-sheet-title-material={sheetEffectiveMaterial ?? ''}
-                >
-                  {`${t('drawing.sheetTitle.materialShort')}: ${sheetEffectiveMaterial ?? '—'}`}
-                </text>
-                <text
-                  x={W - 10 - 36}
-                  y={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 2.6}
-                  fontSize="2.6"
-                  fill="#111111"
-                  data-sheet-title-mass={sheetMassDisplay ?? ''}
-                >
-                  {`${t('drawing.sheetTitle.massShort')}: ${sheetMassDisplay ?? '—'}`}
-                </text>
-              </g>
-            )}
+            {(sheetEffectiveMaterial || sheetMassDisplay) && (() => {
+              const [tx0, ty0, tx1] = layout.title;
+              const tw = Math.max(90, tx1 - tx0);
+              const splitX = tx1 - Math.min(40, tw * 0.35);
+              const stripY = Math.max(10, ty0 - 8);
+              return (
+                <g data-sheet-title-block-properties="true" pointerEvents="none" fontFamily="Helvetica, Arial, sans-serif">
+                  <rect
+                    x={tx0}
+                    y={stripY}
+                    width={tw}
+                    height={8}
+                    fill="#ffffff"
+                    stroke="#000000"
+                    strokeWidth="0.3"
+                  />
+                  <line
+                    x1={splitX}
+                    y1={stripY}
+                    x2={splitX}
+                    y2={stripY + 8}
+                    stroke="#000000"
+                    strokeWidth="0.25"
+                  />
+                  <text
+                    x={tx0 + 2}
+                    y={stripY + 5.4}
+                    fontSize="2.6"
+                    fill="#111111"
+                    data-sheet-title-material={sheetEffectiveMaterial ?? ''}
+                  >
+                    {`${t('drawing.sheetTitle.materialShort')}: ${sheetEffectiveMaterial ?? '—'}`}
+                  </text>
+                  <text
+                    x={splitX + 2}
+                    y={stripY + 5.4}
+                    fontSize="2.6"
+                    fill="#111111"
+                    data-sheet-title-mass={sheetMassDisplay ?? ''}
+                  >
+                    {`${t('drawing.sheetTitle.massShort')}: ${sheetMassDisplay ?? '—'}`}
+                  </text>
+                </g>
+              );
+            })()}
             <g dangerouslySetInnerHTML={{ __html: overlay }} />
             {radiusPreview?.ok && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaForeshortenedPreview')} dangerouslySetInnerHTML={{ __html: marksSvg([{ kind: 'polyline', points: [...radiusPreview.geometry.polyline], pen: 'thin' }]) }} />}
             {!!extensionMarkers.length && <g pointerEvents="none" aria-label={t('drawWs.ws.ariaDimEndpointRoles')} fill="#075985" stroke="#fff" strokeWidth="0.25">

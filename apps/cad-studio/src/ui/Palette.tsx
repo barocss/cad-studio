@@ -43,7 +43,12 @@ export function resolvePaletteCategoryTag(
   c: StudioCommand,
   t: ReturnType<typeof useStudioT>,
 ): string {
-  if (c.id.startsWith('export-')) return t('export.tip');
+  if (
+    c.id.startsWith('export-')
+    || c.id.startsWith('file-')
+    || c.id.includes('-export-')
+    || c.id.includes('import')
+  ) return t('palette.cat.file');
   if (c.id === 'workspace-open-draw' || c.id === 'workspace-open-drawing' || c.id.startsWith('drawing-')) return t('workspace.draw');
   if (c.id.includes('sketch')) return t('palette.cat.sketch');
   if (c.id.startsWith('render-') || c.id === 'workspace-open-render') return t('workspace.render');
@@ -52,7 +57,7 @@ export function resolvePaletteCategoryTag(
   if (c.id === 'workspace-open-assemble' || c.id.includes('assembly') || /(?:^|-)mate(?:$|-)/.test(c.id) || c.id === 'bom') {
     return t('palette.cat.assembly');
   }
-  if (c.id === 'workspace-open-design' || c.id.startsWith('file-')) return t('palette.cat.design');
+  if (c.id === 'workspace-open-design') return t('palette.cat.design');
   if (c.group === 'inspect' || c.id === 'measure' || c.id === 'interference') return t('palette.cat.inspect');
   return t('palette.cat.design');
 }

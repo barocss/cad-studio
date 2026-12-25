@@ -282,3 +282,27 @@ test('IssuesList, DrawingBodyScopeControls, and FitListControls replace inline p
   assert.match(fitHtml, /data-cad-audit-id="drawing-fit-lists-help"/);
   assert.doesNotMatch(fitHtml, /User tables are not manufacturing approval/);
 });
+
+test('#1867/#1859: STEP loss localization and STEP export toast formatting have no English leaks or punctuation duplication', async () => {
+  const { localizeStepLoss } = await import('../src/files/StepExportPanel');
+  const { formatStepExportToast } = await import('../src/files/exportToastFormat');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const trKo = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizeStepLoss>[1];
+
+  assert.equal(
+    localizeStepLoss('Bounding-box validation is not included in this STEP file.', trKo),
+    '이 STEP 파일에는 바운딩 박스 검증 데이터가 포함되지 않습니다.',
+  );
+
+  const toast = formatStepExportToast({
+    fileName: 'Bracket-01.step',
+    bytes: 51610,
+    solidCount: 1,
+    verification: { ok: true, status: 'verified', issues: [] } as never,
+    locale: 'ko',
+  });
+  assert.match(toast.hint, /솔리드 1개/);
+  assert.doesNotMatch(toast.hint, /1 solid/);
+  assert.doesNotMatch(toast.hint, /\.\s*·/);
+  assert.match(toast.hint, /\(STEP\) · 왕복 검증 완료/);
+});

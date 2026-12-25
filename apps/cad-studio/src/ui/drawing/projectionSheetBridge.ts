@@ -1017,22 +1017,24 @@ export function buildProjectionTitleBlock(
     readonly scaleLabel?: string;
     readonly massGrams?: number;
     readonly sheetLabel?: string;
+    readonly material?: string;
     readonly bom?: readonly DrawingBomRow[];
   },
 ): DrawingTitleBlock {
   const tb = settings.titleBlock;
   const firstBom = opts.bom?.[0];
   const partNumber = tb?.number?.trim() || firstBom?.partNumber?.trim() || undefined;
-  const material = tb?.material?.trim() || firstBom?.material?.trim() || undefined;
+  const material = tb?.material?.trim() || opts.material?.trim() || firstBom?.material?.trim() || undefined;
   const projectionAngle: DrawingProjectionAngle = settings.projection === 'first' ? 'first-angle' : 'third-angle';
   const massText = formatMassGrams(opts.massGrams);
+  const revision = settings.revision?.trim() || '-';
   return Object.freeze({
     title: opts.title,
     ...(partNumber ? { partNumber } : {}),
     ...(material ? { material } : {}),
     ...(tb?.drawnBy ? { author: tb.drawnBy } : {}),
     ...(tb?.organization ? { organization: tb.organization } : {}),
-    ...(settings.revision ? { revision: settings.revision } : {}),
+    revision,
     date: resolveProductionSheetDate(opts.date),
     units: settings.units === 'inch' ? 'in' : 'mm',
     ...(opts.scaleLabel ? { scaleLabel: opts.scaleLabel } : {}),
@@ -1052,6 +1054,7 @@ export interface ProjectionExportContext {
   readonly resolvedScale?: number;
   readonly scaleLabel?: string;
   readonly massGrams?: number;
+  readonly material?: string;
   readonly sheetLabel?: string;
   readonly doc?: StudioDoc;
   readonly bodies?: readonly BodyResult[];
@@ -1125,6 +1128,7 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
     date: ctx.date,
     scaleLabel: ctx.scaleLabel,
     massGrams: ctx.massGrams,
+    material: ctx.material,
     sheetLabel: ctx.sheetLabel,
     bom: extras.bom,
   });
@@ -1167,6 +1171,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
     date: ctx.date,
     scaleLabel: ctx.scaleLabel,
     massGrams: ctx.massGrams,
+    material: ctx.material,
     sheetLabel: ctx.sheetLabel,
     bom: extras.bom,
   });
@@ -1221,6 +1226,7 @@ export function exportProjectionLayeredDxf(
     date: ctx.date,
     scaleLabel: ctx.scaleLabel,
     massGrams: ctx.massGrams,
+    material: ctx.material,
     sheetLabel: ctx.sheetLabel,
     bom: extras.bom,
   });

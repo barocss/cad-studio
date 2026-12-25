@@ -11,7 +11,7 @@ export function ConnectorEditor({ label, face, value, onChange }: { label: strin
   const points = face?.kind === 'line' || face?.kind === 'curve' ? ['start', 'mid', 'end'] : face?.kind === 'slot' ? ['centre', 'start', 'mid', 'end'] : face?.kind === 'circle' && face.ends ? ['centre', 'start', 'mid', 'end'] : face?.kind === 'cone' ? ['centre', 'start', 'end', 'apex'] : face?.kind === 'cylinder' ? ['centre', 'start', 'end'] : ['centre'];
   return <fieldset aria-label={`${label} connector`} className="grid gap-1 border-0 p-0">
     <legend className="muted">{t('mate.connector.legend', { label })}</legend>
-    <label className={FIELD}><span>{t('mate.connector.label')}</span><input className={TICK} type="checkbox" aria-label={`${label} use connector`} checked={value !== undefined} onChange={e => onChange(e.target.checked ? {} : null)} /></label>
+    <label className="field check-row flex items-center justify-between gap-2"><span>{t('mate.connector.label')}</span><input className={TICK} type="checkbox" aria-label={`${label} use connector`} checked={value !== undefined} onChange={e => onChange(e.target.checked ? {} : null)} /></label>
     {value !== undefined && <>
       <label className={FIELD}><span>{t('mate.connector.point')}</span><NativeSelect className={CONTROL} aria-label={`${label} connector point`} value={value.point ?? ''} onChange={e => { const next = { ...value }; if (e.target.value) next.point = e.target.value as Connector['point']; else delete next.point; onChange(next); }}>
         <option value="">{t('mate.connector.default')}</option>{points.map(p => <option key={p} value={p}>{p}</option>)}

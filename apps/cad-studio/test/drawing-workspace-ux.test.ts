@@ -554,3 +554,59 @@ test('#1413 SectionKind enables hatch on Offset (stepped), offers Broken-out (pa
     );
   }
 });
+
+test('#1922: ISO 128 production sheet localizes labels/MAT/REV and standard sheet localizes BOM headers, footnotes, and THRU', async () => {
+  const { localizeDrawingSheetGroups, localizeProductionSheetSvg } = await import('../src/ui/drawing/sectionPresentation');
+  const { buildProjectionTitleBlock } = await import('../src/ui/drawing/projectionSheetBridge');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const trKo = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizeDrawingSheetGroups>[1];
+
+  // ISO 128 title block uses effective material & '-' (never 'A') when revision is empty
+  const tb = buildProjectionTitleBlock(
+    { sheet: 'A4', projection: 'third', hidden: true, units: 'mm', titleBlock: { template: 'extended', organization: '바로씨에스 연구소', number: 'DRW-한글-001', drawnBy: '홍길동' } } as never,
+    { title: 'Bracket-01', date: '2026-12-26', material: '알루미늄 6061', massGrams: 43.2 },
+  );
+  assert.equal(tb.material, '알루미늄 6061');
+  assert.equal(tb.revision, '-');
+  assert.equal(tb.partNumber, 'DRW-한글-001');
+  assert.equal(tb.author, '홍길동');
+
+  // ISO 128 SVG captions & title block labels localize cleanly
+  const rawIsoSvg = '<svg><text>TOP (1:1)</text><text>ISOMETRIC (1:1)</text><text>DETAIL A · 2:1</text><text>PART NO: DRW-1   |   REV: -   |   MAT: 알루미늄 6061</text><text>SCALE: 1:1   |   UNITS: MM   |   MASS: 43.2 g</text></svg>';
+  const localizedIsoSvg = localizeProductionSheetSvg(rawIsoSvg, trKo);
+  assert.match(localizedIsoSvg, /평면도 \(1:1\)/);
+  assert.match(localizedIsoSvg, /등각투상도 \(1:1\)/);
+  assert.match(localizedIsoSvg, /상세도 A · 2:1/);
+  assert.match(localizedIsoSvg, /품번: DRW-1/);
+  assert.match(localizedIsoSvg, /개정: -/);
+  assert.match(localizedIsoSvg, /재질: 알루미늄 6061/);
+  assert.match(localizedIsoSvg, /축척: 1:1/);
+  assert.match(localizedIsoSvg, /질량: 43.2 g/);
+
+  // Standard sheet BOM headers, footnotes, and THRU callout localize cleanly
+  const groups = [
+    {
+      role: 'table',
+      marks: [
+        { kind: 'text', at: [0, 0], text: 'NO.', size: 2, anchor: 'start' },
+        { kind: 'text', at: [10, 0], text: 'MATERIAL', size: 2, anchor: 'start' },
+        { kind: 'text', at: [20, 0], text: 'MASS [g]', size: 2, anchor: 'start' },
+        { kind: 'text', at: [0, 20], text: "1 part; the mass is each line's whole (an element's is in its part's)", size: 2, anchor: 'start' },
+        { kind: 'text', at: [0, 25], text: 'Rows and sources are yours (none built in); not validated for manufacturing', size: 2, anchor: 'start' },
+      ],
+    },
+    {
+      role: 'dim',
+      marks: [
+        { kind: 'text', at: [15, 15], text: 'Ø8 THRU', size: 2.5, anchor: 'middle' },
+      ],
+    },
+  ] as unknown as Sheet['groups'];
+  const localizedGroups = localizeDrawingSheetGroups(groups, trKo);
+  const tableTexts = localizedGroups[0].marks.map(m => (m.kind === 'text' ? m.text : ''));
+  assert.deepEqual(tableTexts.slice(0, 3), ['번호', '재질', '질량 [g]']);
+  assert.match(tableTexts[3], /부품 1개/);
+  assert.match(tableTexts[4], /사용자 입력 기준/);
+  const dimText = localizedGroups[1].marks[0];
+  assert.equal(dimText.kind === 'text' ? dimText.text : '', 'Ø8 관통');
+});

@@ -325,11 +325,18 @@ export function useDrawingExports({
       onToast({ title: studioT(locale, 'drawing.autoDim.notRenderedTitle'), hint: studioT(locale, 'drawing.autoDim.notRenderedHint'), detail: '' });
       return;
     }
+    const localizeViewId = (id: string) => {
+      if (id === 'front') return studioT(locale, 'drawWs.caption.front');
+      if (id === 'top') return studioT(locale, 'drawWs.caption.top');
+      if (id === 'right') return studioT(locale, 'drawWs.caption.right');
+      if (id === 'iso') return studioT(locale, 'drawWs.caption.iso');
+      return id;
+    };
     const side = base.views !== views && pick ? `, ${SIDE_NAMES[pick.orientation]} (${pick.why})` : '';
     const viewNote = kept.preserved.length
-      ? `, kept ${kept.preserved.join(' & ')}`
+      ? studioT(locale, 'drawWs.autoDim.keptViews', { views: kept.preserved.map(localizeViewId).join(' · ') })
       : report.dropped.length
-        ? `, without ${report.dropped.join(' & ')}`
+        ? studioT(locale, 'drawWs.autoDim.withoutViews', { views: report.dropped.map(localizeViewId).join(' · ') })
         : '';
     const appliedSheet = next.sheet ?? report.sheet;
     const finalLayout = layoutSheet(base.views, next, sectionExtents(next, base.sections));
