@@ -471,7 +471,7 @@ export function SketchToolDock({
 
   useEffect(() => {
     setFilletRadiusInput(String(filletRadiusMm));
-  }, [filletRadiusMm]);
+  }, [filletRadiusMm, cornerBlendKind]);
 
   useEffect(() => {
     if (requestedModifyPill !== null) {
@@ -1903,7 +1903,7 @@ export function SketchToolDock({
                   className={`h-[28px] w-16 px-2 text-center font-mono text-[13px] ${
                     filletRadiusInvalid ? 'border-destructive text-destructive focus-visible:ring-destructive/40' : ''
                   }`}
-                  aria-label={t('sketch.constraints.radius')}
+                  aria-label={t(cornerBlendKind === 'chamfer' ? 'sketch.modify.chamferDistance' : 'sketch.constraints.radius')}
                   data-sketch-fillet-radius-input="true"
                 />
                 {filletRadiusInvalid && (
@@ -1936,7 +1936,7 @@ export function SketchToolDock({
                   onChangeFilletRadiusMm?.(preset);
                 }}
               >
-                R{preset}
+                {cornerBlendKind === 'chamfer' ? 'C' : 'R'}{preset}
               </Button>
             );
           })}
@@ -2291,8 +2291,8 @@ export function SketchToolDock({
                   data-sketch-pattern-dx="true"
                 />
               </label>
-              <label className="flex items-center gap-1">
-                <span className="text-muted-foreground">×Y</span>
+              <label className="flex items-center gap-1.5">
+                <span className="whitespace-nowrap text-muted-foreground">×Y</span>
                 <Input
                   type="number"
                   min="1"
@@ -2301,7 +2301,7 @@ export function SketchToolDock({
                   value={String(patternDraft.countY)}
                   onChange={e => updatePatternDraft({ countY: Math.max(1, Math.min(64, Math.round(Number(e.target.value) || 1))) })}
                   onKeyDown={e => e.stopPropagation()}
-                  className="h-[27px] w-11 px-1 text-center font-mono text-[12.5px]"
+                  className="h-[27px] w-12 px-1.5 text-center font-mono text-[12.5px]"
                   aria-label={t('sketch.pattern.countY')}
                   data-sketch-pattern-county="true"
                 />

@@ -48,6 +48,7 @@ import {
 } from '../sketch/vectorNetworkSketch';
 import { isUndoRedoKeyEvent } from '../app/commands/inputArbitrator';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { formatOsShortcut } from '../state/studioHistoryControls';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 const QUICK_BOOLEAN_OPS: readonly { readonly op: SketchBooleanOp; readonly labelKey: StudioI18nKey }[] = Object.freeze([
@@ -717,7 +718,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               variant="outline"
               disabled={!canQuickSlice}
               className="h-[32px] rounded-md px-0"
-              title={`${t('sketch.booleans.slice')} (⇧⌘X)`}
+              title={`${t('sketch.booleans.slice')} (${formatOsShortcut('⇧⌘X')})`}
               aria-label={t('sketch.booleans.slice')}
               data-transform-boolean="slice"
               onClick={handleQuickSlice}

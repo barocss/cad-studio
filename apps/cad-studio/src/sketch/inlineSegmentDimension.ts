@@ -1,4 +1,5 @@
 import { isSettled, type Polygon, type SketchShape } from '@barocss/cad-model/sketch';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { computeAnalyticBulgeForRadius, type CanvasVectorNetwork } from './canvasVectorNetwork';
 import { commitDimensionFlipSafe } from './flipSafeDimension';
 import { isShapeFixed } from './sketch2dTransform';
@@ -74,7 +75,38 @@ export function applyInlineSegmentDimensionToShapes(
     const y1 = Math.max(target.a[1], target.b[1]);
     const isHorizontal = Math.abs(vb.y - va.y) <= Math.abs(vb.x - va.x);
     const dimKey = isHorizontal ? 'width' : 'height';
-    const nextDimHints = { ...(target.dimHints ?? {}), [dimKey]: options?.expression ?? String(targetLengthMm) };
+    const sideKey = isHorizontal ? 'widthSide' : 'heightSide';
+    const currentSpan = isHorizontal ? Math.abs(x1 - x0) : Math.abs(y1 - y0);
+    const segMidCoord = isHorizontal ? (va.y + vb.y) * 0.5 : (va.x + vb.x) * 0.5;
+    const rectMidCoord = isHorizontal ? (y0 + y1) * 0.5 : (x0 + x1) * 0.5;
+    const clickedSide = isHorizontal
+      ? (segMidCoord <= rectMidCoord ? 'bottom' : 'top')
+      : (segMidCoord <= rectMidCoord ? 'left' : 'right');
+    const existingHint = target.dimHints?.[dimKey];
+    const existingExpr = target.expressions?.[dimKey];
+    const hasExistingDriving = Boolean(existingExpr) || (Boolean(existingHint) && !/^\s*\(.*\)\s*$/.test(existingHint!));
+    const existingSide = target.dimHints?.[sideKey];
+    if (
+      hasExistingDriving
+      && existingSide
+      && existingSide !== clickedSide
+      && Math.abs(targetLengthMm - currentSpan) > 1e-3
+    ) {
+      const locale = loadStudioLocale();
+      return {
+        handled: true,
+        ok: false,
+        reason: studioT(locale, 'sketch.dim.err.overConstrainedOpposite', {
+          current: String(Math.round(currentSpan * 100) / 100),
+          value: String(Math.round(targetLengthMm * 100) / 100),
+        }),
+      };
+    }
+    const nextDimHints = {
+      ...(target.dimHints ?? {}),
+      [dimKey]: options?.expression ?? String(targetLengthMm),
+      [sideKey]: clickedSide,
+    };
     const updated: Extract<SketchShape, { kind: 'rectangle' }> = isHorizontal
       ? {
           ...target,

@@ -106,6 +106,7 @@ export function sketchProfileSummary(
   ];
   let closedProfiles = 0;
   let openEnds = 0;
+  let openPaths = 0;
   let validBand = false;
   if (sketch.band) {
     const lb = liveBand(sketch as SketchState);
@@ -117,6 +118,7 @@ export function sketchProfileSummary(
   for (const item of shapes) {
     const info = classifyShapeProfile(item, parameters);
     if (info.closed) closedProfiles += 1;
+    if (info.openEnds > 0) openPaths += 1;
     openEnds += info.openEnds;
   }
 
@@ -198,20 +200,20 @@ export function sketchProfileSummary(
   const hasDetectedRegions = closedProfiles > 0 || hasActiveRegions || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);
   const readyToExtrude = closedProfiles > 0 || hasActiveRegions || hasDetectedRegions;
   const effectiveProfileLabel =
-    hasActiveRegions && openEnds > 0
+    hasActiveRegions && openPaths > 0
       ? tr(
-          openEnds === 1 ? 'sketch.summary.regionReadyOpenGuidesOne' : 'sketch.summary.regionReadyOpenGuidesMany',
-          { count: sketch.selectedRegionIds?.length ?? 1, open: openEnds },
+          openPaths === 1 ? 'sketch.summary.regionReadyOpenGuidesOne' : 'sketch.summary.regionReadyOpenGuidesMany',
+          { count: sketch.selectedRegionIds?.length ?? 1, open: openPaths },
         )
-      : closedProfiles > 0 && openEnds > 0
+      : closedProfiles > 0 && openPaths > 0
         ? tr(
-            openEnds === 1 ? 'sketch.summary.closedReadyOpenGuidesOne' : 'sketch.summary.closedReadyOpenGuidesMany',
-            { count: closedProfiles, open: openEnds },
+            openPaths === 1 ? 'sketch.summary.closedReadyOpenGuidesOne' : 'sketch.summary.closedReadyOpenGuidesMany',
+            { count: closedProfiles, open: openPaths },
           )
-        : hasDetectedRegions && openEnds > 0
+        : hasDetectedRegions && openPaths > 0
           ? tr(
-              openEnds === 1 ? 'sketch.summary.enclosedReadyOpenGuidesOne' : 'sketch.summary.enclosedReadyOpenGuidesMany',
-              { open: openEnds },
+              openPaths === 1 ? 'sketch.summary.enclosedReadyOpenGuidesOne' : 'sketch.summary.enclosedReadyOpenGuidesMany',
+              { open: openPaths },
             )
           : profileLabel;
   const effectiveProfileTone: SketchBadgeTone = readyToExtrude ? 'ok' : profileTone;

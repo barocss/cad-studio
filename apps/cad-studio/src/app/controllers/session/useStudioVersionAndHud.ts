@@ -410,7 +410,16 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
     versions: { open: versionsOpen, toggle: () => setVersionsOpen(v => !v), cancelCandidateReview: cancelLocalCandidateReview },
     beforeNewPart: () => {
       const currentNotice = store.command.store.get().notice;
-      const preserveNotice = currentNotice && !currentNotice.bodyCopy && !currentNotice.documentOpen ? currentNotice : null;
+      // Never carry over transient/feature/inputPick toasts (e.g. "3D Sweep created") from the previous document (#1847).
+      const preserveNotice =
+        currentNotice
+        && !currentNotice.bodyCopy
+        && !currentNotice.documentOpen
+        && !currentNotice.inputPick
+        && !currentNotice.autoDismissMs
+        && Boolean(currentNotice.detail || currentNotice.action)
+          ? currentNotice
+          : null;
       return {
         hadContent: studioDocHasAuthoredContent(docNow.current),
         fileName: activeSlotTitleOverride?.title || fileNameNow.current || 'Untitled',

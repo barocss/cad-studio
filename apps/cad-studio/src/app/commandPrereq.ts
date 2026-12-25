@@ -321,6 +321,24 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select one planar face to cut the vent grill into\b/i.test(cleaned)) {
     return studioT(locale, 'hud.vent.pickFace');
   }
+  if (/^pick one cylindrical wall face with a unique native surface\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.cylWrap.pickNativeFace');
+  }
+  if (/^pick one uniquely named cylindrical wall face\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.cylWrap.pickUniqueFace');
+  }
+  if (/^pick one cylindrical wall face\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.cylWrap.pickFace');
+  }
+  if (/^pick one flat top face facing \+z\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.textRelief.pickFace');
+  }
+  if (/^pick one uniquely named top face\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.textRelief.pickUniqueFace');
+  }
+  if (/^select one standalone rectangle, straight triangle or closed line-and-arc sketch\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.smoothTurn.prereq');
+  }
   return translateNoticeText(locale, cleaned);
 }
 

@@ -595,7 +595,7 @@ export function FeatureFailureNotice({
   const rawCombined = `${rawTitle}\n${rawHint}\n${error.detail ?? ''}`;
   const isTextReliefRefusal =
     isTextReliefFeature(error.failedFeature) ||
-    /profile relief requires|line-only upright slab/i.test(rawCombined);
+    /profile relief requires|line-only upright slab|no glyph for unicode scalar|missing glyph/i.test(rawCombined);
   const textReliefRefusal = isTextReliefRefusal
     ? translateTextReliefKernelRefusal(rawCombined, locale)
     : null;

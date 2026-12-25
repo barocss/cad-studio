@@ -214,7 +214,7 @@
   "sketch.sweepBridge.editPath": "Edit Path",
   "sketch.sweepBridge.editSection": "Edit Section",
   "sketch.sweepBridge.detachPath": "Detach Path",
-  "sketch.sweepBridge.drawPathBanner": "Draw Sweep Path · Finish (⌘↵) creates 3D Solid",
+  "sketch.sweepBridge.drawPathBanner": "Draw Sweep Path · Finish (⌘↵) then set cross-section to create 3D Sweep",
   "sketch.sweepBridge.drawPathPrompt": "Draw a sweep path",
   "sketch.sweepBridge.editPathBanner": "Editing Sweep Path · Finish (⌘↵) rebuilds 3D Solid",
   "sketch.sweepBridge.chooseProfile": "Choose closed profile",
@@ -645,5 +645,14 @@
   "sketch.osnap.crossing": "Crossing",
   "sketch.osnap.extension": "Extension",
   "sketch.badge.horizontal": "H",
-  "sketch.badge.vertical": "V"
+  "sketch.badge.vertical": "V",
+  "sketch.chamfer.err.tooLarge": "The chamfer distance must be shorter than both adjacent edges.",
+  "sketch.trim.err.clickTarget": "Click on a line, arc, or circle of the sketch to trim it.",
+  "sketch.extend.err.noCrossing": "Nothing lies ahead of that end to extend it to.",
+  "sketch.split.err.clickTarget": "Click on a line, arc, or circle of the sketch to split it there.",
+  "sketch.pattern.err.zeroSpacing": "Pattern spacing along active axes must be non-zero.",
+  "sketch.pattern.err.invalidCount": "Pattern count must produce at least 2 instances (between 2 and 64).",
+  "sketch.pattern.err.invalidAngle": "Pattern angle must be a valid finite number.",
+  "sketch.pattern.err.invalidCenter": "Circular pattern center must be a valid 2D point.",
+  "sketch.dim.err.overConstrainedOpposite": "Over-constrained: opposite edge already has a driving dimension ({current} mm). Edit the existing dimension or enter ({value}) for a driven reference dimension."
 }

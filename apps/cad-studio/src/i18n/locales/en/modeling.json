@@ -339,6 +339,7 @@
   "plastic.textRelief.refusal.holes": "Text relief is currently supported only on plain planar slabs without holes.",
   "plastic.textRelief.refusal.uprightSlab": "Text relief requires a single upright planar slab with line-only outer edges.",
   "plastic.textRelief.refusal.invalidInput": "Enter non-empty text and a positive depth/em size.",
+  "plastic.textRelief.refusal.missingGlyph": "The current font does not support some characters (e.g. Korean/CJK). Select or upload a font that includes them.",
   "plastic.textRelief.refusal.generic": "Text relief could not be applied to the selected face.",
   "plastic.floating.height": "Height",
   "plastic.floating.beamLength": "Beam length",

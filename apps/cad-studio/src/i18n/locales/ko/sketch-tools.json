@@ -214,7 +214,7 @@
   "sketch.sweepBridge.editPath": "패스 편집",
   "sketch.sweepBridge.editSection": "단면 스케치 편집",
   "sketch.sweepBridge.detachPath": "독립 패스로 분리",
-  "sketch.sweepBridge.drawPathBanner": "스윕 경로 그리기 · 완료 (⌘↵) 시 3D 솔리드 생성",
+  "sketch.sweepBridge.drawPathBanner": "스윕 경로 그리기 · 완료 (⌘↵) 후 단면을 설정해 3D 스윕 생성",
   "sketch.sweepBridge.drawPathPrompt": "경로를 그리세요",
   "sketch.sweepBridge.editPathBanner": "스윕 패스 편집 · 완료 (⌘↵) 시 3D 자동 업데이트",
   "sketch.sweepBridge.chooseProfile": "닫힌 프로파일 선택",
@@ -645,5 +645,14 @@
   "sketch.osnap.crossing": "교차점",
   "sketch.osnap.extension": "연장",
   "sketch.badge.horizontal": "수평",
-  "sketch.badge.vertical": "수직"
+  "sketch.badge.vertical": "수직",
+  "sketch.chamfer.err.tooLarge": "모따기 거리는 양쪽 인접 변의 길이보다 짧아야 합니다.",
+  "sketch.trim.err.clickTarget": "자를 스케치의 선, 호 또는 원을 클릭하세요.",
+  "sketch.extend.err.noCrossing": "해당 끝점 앞쪽에 연장할 경계 요소가 없습니다.",
+  "sketch.split.err.clickTarget": "분할할 스케치의 선, 호 또는 원을 클릭하세요.",
+  "sketch.pattern.err.zeroSpacing": "활성 축의 패턴 간격은 0이 아닌 값이어야 합니다.",
+  "sketch.pattern.err.invalidCount": "패턴 개수는 2개 이상(2~64)이어야 합니다.",
+  "sketch.pattern.err.invalidAngle": "패턴 각도는 유효한 숫자여야 합니다.",
+  "sketch.pattern.err.invalidCenter": "원형 패턴 중심은 유효한 2D 좌표여야 합니다.",
+  "sketch.dim.err.overConstrainedOpposite": "과구속: 반대쪽 변에 이미 구동 치수({current} mm)가 있습니다. 기존 치수를 수정하거나 ({value})처럼 괄호로 참조(Driven) 치수를 입력하세요."
 }
