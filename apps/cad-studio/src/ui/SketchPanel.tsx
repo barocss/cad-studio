@@ -117,7 +117,7 @@ type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
  * tangent joints stay tangent. The app settles every edit (see sketch/settle.ts) and reports `error`. O16: the contents
  * on shadcn (Input, NativeSelect, Button, FIELD); the shell (its title) and the chip toggles are the studio's.
  */
-export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel = false, selectedShapeIndices = [], autoLookAt, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; hasTransformPanel?: boolean; selectedShapeIndices?: readonly number[]; autoLookAt?: { readonly enabled: boolean; readonly onChange: (next: boolean) => void }; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverride, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel = false, selectedShapeIndices = [], autoLookAt, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; drawPromptOverride?: string; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; hasTransformPanel?: boolean; selectedShapeIndices?: readonly number[]; autoLookAt?: { readonly enabled: boolean; readonly onChange: (next: boolean) => void }; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
   onTransformOutline?(owner: SketchState, doc: StudioDoc, candidate: SketchShape): boolean;
   onEditEllipseAxes?(): boolean;
   onFinishOpenPath?(): void;
@@ -211,11 +211,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
     return PARAMETER_NAME.test(t) && !isReservedParameterIdentifier(t) ? t : null;
   };
 
-  const evalExprText = useCallback((rawText: string, boundParam: string | null) => evaluateInlineFieldInput({
+  const evalExprText = useCallback((rawText: string, _boundParam: string | null) => evaluateInlineFieldInput({
     raw: rawText,
     doc: constraintDocument,
     unitKind: 'linear',
-    targetParameterName: boundParam,
+    targetParameterName: null,
     extraParameters,
     extraExpressions,
     stagedPromotions: stagedPromotionsRef.current,
@@ -228,11 +228,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
     return registerActiveExpressionEditor({
       editorId: 'sk-panel:' + exprField.id,
       editingSourceId: 'sk-dim:' + exprField.exprKey,
-      targetParameterName: exprField.boundParam,
+      targetParameterName: null,
       targetUnitKind: 'linear',
       getInput: () => exprInputRef.current,
       isCycleDependency: (candidateSymbol, sourceDeps) =>
-        wouldReferenceCreateCycle(constraintDocument, exprField.boundParam, candidateSymbol, sourceDeps, extraExpressions),
+        wouldReferenceCreateCycle(constraintDocument, null, candidateSymbol, sourceDeps, extraExpressions),
       resolveOrAllocateSymbol: source => {
         const existing = stagedPromotionsRef.current.get(source.sourceId);
         if (existing) return existing.symbol;
@@ -581,7 +581,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       : profileSummary.profileLabel.startsWith('Empty sketch')
         ? profileSummary.profileLabel.replace(/^Empty sketch/, t('sketch.profile.empty'))
         : profileSummary.profileLabel.startsWith('Draw a profile')
-          ? profileSummary.profileLabel.replace(/^Draw a profile/, t('sketch.profile.drawPrompt'))
+          ? profileSummary.profileLabel.replace(/^Draw a profile/, drawPromptOverride ?? t('sketch.profile.drawPrompt'))
           : profileSummary.profileLabel;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
@@ -607,7 +607,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
     : dofCount === 0 && hasSketchEntities
       ? t('sketch.dof.fullyDefined')
       : !hasSketchEntities
-        ? t('sketch.profile.drawPrompt')
+        ? (drawPromptOverride ?? t('sketch.profile.drawPrompt'))
         : t('sketch.dof.underDefined', { count: dofCount });
 
   return (

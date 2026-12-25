@@ -309,6 +309,10 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Other side': '반대 방향',
   'End cap': '끝단 막음',
   'Contact Stop': '접촉 정지',
+  'To X': '목표 X',
+  'To Y': '목표 Y',
+  'To Z': '목표 Z',
+  Region: '영역',
   'Resize cylinder': '원통 크기 조정',
   'New radius': '새 반지름',
   'Axis X': '축 X',
@@ -837,6 +841,7 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'X axis': 'X축',
   'Y axis': 'Y축',
   'Z axis': 'Z축',
+  'All regions': '모든 영역',
   'No (simplify whole body)': '아니오 (전체 바디 단순화)',
   'Yes (protect picked faces)': '예 (선택한 면 보호)',
   // Plane along path choices (#1687)
@@ -1310,6 +1315,12 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   const translateSegment = (segment: string): string => {
     const trimmed = segment.trim();
     if (faceTable[trimmed]) return faceTable[trimmed];
+    const worldAxisCustom = /^World\s+([XYZ])\s+—\s+or click any straight edge \/ cylinder to pick a custom axis$/i.exec(trimmed);
+    if (worldAxisCustom) return studioT(locale, 'hud.stepText.worldAxisCustom', { axis: worldAxisCustom[1].toUpperCase() });
+    const allRegionsMatch = /^all\s+(\d+)\s+regions$/i.exec(trimmed);
+    if (allRegionsMatch) return studioT(locale, 'hud.stepText.allRegions', { count: allRegionsMatch[1] });
+    const sketchAxisMatch = /^sketch\s+([XYZ])$/i.exec(trimmed);
+    if (sketchAxisMatch) return studioT(locale, 'hud.stepText.sketchAxis', { axis: sketchAxisMatch[1].toUpperCase() });
     const sideMatch = /^Side(?:\s+face)?\s+(.+)$/.exec(trimmed);
     if (sideMatch) return `측면 ${sideMatch[1]}`;
     const formatted = formatTreeFeatureLabel(trimmed, locale);

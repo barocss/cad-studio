@@ -732,7 +732,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     try {
       const association = { ...source, insetMM }, index = doc.nodes.length;
       const candidate = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [1, 1], association } as SketchNode);
-      const node = resolveAssociativeSketch(candidate, index), { shape, done } = sketchShapes(node);
+      const node = resolveAssociativeSketch(candidate, index), { shape, done } = sketchShapes(node, candidate.parameters);
       const plane = planeOf(node);
       setSketch({ ...sketch, plane, shape, done, base: association.source, association, associationDetached: false });
     } catch (error) {

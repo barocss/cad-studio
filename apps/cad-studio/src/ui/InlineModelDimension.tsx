@@ -89,11 +89,11 @@ export function InlineModelDimension({
     return registerActiveExpressionEditor({
       editorId,
       editingSourceId: `model:${callout.id}`,
-      targetParameterName: callout.boundParameter ?? null,
+      targetParameterName: null,
       targetUnitKind: callout.kind,
       getInput: () => inputRef.current,
       isCycleDependency: (symbol, deps) =>
-        wouldReferenceCreateCycle(effectiveDoc, callout.boundParameter, symbol, deps),
+        wouldReferenceCreateCycle(effectiveDoc, null, symbol, deps),
       resolveOrAllocateSymbol: source => {
         for (const p of stagedRef.current.values()) {
           if (p.sourceId === source.sourceId) return p.symbol;
@@ -134,12 +134,12 @@ export function InlineModelDimension({
       raw: text,
       doc: effectiveDoc,
       unitKind: callout.kind,
-      targetParameterName: callout.boundParameter ?? null,
+      targetParameterName: null,
       extraParameters: parameters,
       stagedPromotions,
       allowNegative: !!callout.allowSigned,
     });
-  }, [text, effectiveDoc, parameters, stagedPromotions, callout.kind, callout.boundParameter, callout.allowSigned]);
+  }, [text, effectiveDoc, parameters, stagedPromotions, callout.kind, callout.allowSigned]);
 
   const fixedParamError = useMemo(() => {
     if (supportsParameters || !evalState || evalState.error) return null;
@@ -162,7 +162,7 @@ export function InlineModelDimension({
       raw: text,
       doc: effectiveDoc,
       unitKind: callout.kind,
-      targetParameterName: callout.boundParameter ?? null,
+      targetParameterName: null,
       extraParameters: parameters,
       stagedPromotions,
       allowNegative: !!callout.allowSigned,

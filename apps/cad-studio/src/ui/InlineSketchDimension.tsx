@@ -126,13 +126,15 @@ export function InlineSketchDimension({
     raw: rawText,
     doc: effectiveDoc,
     unitKind: 'linear',
-    targetParameterName: boundParameter ?? null,
+    // A sketch dimension binding (`=W`, `W/2`) reads global parameters without redefining `boundParameter`.
+    // Explicit assignments (`W = ...`) still validate self/indirect cycles against their LHS identifier (#1707).
+    targetParameterName: null,
     extraParameters,
     extraExpressions,
     stagedPromotions: stagedPromotionsRef.current,
     allowZero,
     allowNegative: false,
-  }), [effectiveDoc, boundParameter, extraParameters, extraExpressions, allowZero]);
+  }), [effectiveDoc, extraParameters, extraExpressions, allowZero]);
 
   const liveEval = evalText(entry.text);
   const displayError = refError ?? submittedError;
@@ -141,11 +143,11 @@ export function InlineSketchDimension({
   useEffect(() => registerActiveExpressionEditor({
     editorId: sourceId ?? 'inline-sketch-dim',
     editingSourceId: sourceId ?? null,
-    targetParameterName: boundParameter ?? null,
+    targetParameterName: null,
     targetUnitKind: 'linear',
     getInput: () => inputRef.current,
     isCycleDependency: (candidateSymbol, sourceDeps) =>
-      wouldReferenceCreateCycle(effectiveDoc, boundParameter ?? null, candidateSymbol, sourceDeps, extraExpressions),
+      wouldReferenceCreateCycle(effectiveDoc, null, candidateSymbol, sourceDeps, extraExpressions),
     resolveOrAllocateSymbol: source => {
       const existing = stagedPromotionsRef.current.get(source.sourceId);
       if (existing) return existing.symbol;

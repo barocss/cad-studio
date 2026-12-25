@@ -4,10 +4,20 @@ import { commands, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { emptyDoc, starterDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { defaultDrawing, type SheetLayout } from '@barocss/cad-model/drawing';
-import { xyPlane, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { xyPlane, sketchShapes, type Polygon, type SketchNode, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { getRequiredReEditHandles } from '../src/app/commandSpecRegistry';
+import { evaluateInlineFieldInput } from '../src/app/inlineDimensionHelper';
 import { drawingBomRowsFromAssemblyReport, evaluateStudioSdkAssembly } from '../src/assembly/sdkAssemblyBridge';
+import { syncAssemblyInstancesWithWorkspaceParts } from '../src/assembly/workspacePartSync';
 import { isDrawingOnlyHistoryStep, registerDrawingUndoIsolation } from '../src/drawing/drawingUndoIsolation';
+import { translateHudFieldLabel, translateHudStepText, translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
+import {
+  createBlankConfigurationRow,
+  materializeDesignRow,
+  syncRowsToDocDesignTable,
+} from '../src/ui/designTablePanelModel';
+import { buildActivePartInstance } from '../src/ui/LibraryPanel';
+import { resolveLiveMovePreviewTransform } from '../src/viewport/useStudioHistoryHandles';
 import {
   applyLinePointAutoConstraints,
   attachAutoSnapGeometricConstraints,
@@ -607,5 +617,215 @@ describe('5 Core M1/M2 CAD Golden Flows — Permanent Regression Gate', () => {
     } finally {
       dispose();
     }
+  });
+
+  it('Flow 6 (Parametric 2D Sketch Global Variable Binding -> Finish -> Extrude -> Config Switch -> Assembly/BOM Sync + Atomic Undo, #1707)', () => {
+    // 1. Global parameters W=100, D=75, H=37.5
+    const baseParamDoc: StudioDoc = {
+      format: 'barocss-cad-model',
+      schema: 3,
+      units: 'mm',
+      parameters: { W: 100, D: 75, H: 37.5 },
+      parameterExpressions: { D: 'W * 0.75', H: 'D / 2' },
+      nodes: [
+        {
+          id: 'n0',
+          kind: 'sketch',
+          profile: 'rectangle',
+          min: [0, 0],
+          max: [{ parameter: 'W' }, { expr: 'W / 2' }],
+        } as unknown as SketchNode,
+        { id: 'n1', kind: 'extrude', sketch: 0, height: { parameter: 'H' } } as unknown as ModelNode,
+      ],
+    };
+
+    // Re-entering '=W' or 'W/2' on a dimension already bound to W must NOT falsely report self-reference cycle
+    const rebindW = evaluateInlineFieldInput({
+      raw: '=W',
+      doc: baseParamDoc,
+      unitKind: 'linear',
+      targetParameterName: null,
+    });
+    assert.equal(rebindW.error, null, 'Re-entering "=W" on a sketch dimension must succeed without circular error');
+    assert.equal(rebindW.parsed.kind, 'expr');
+    assert.equal(rebindW.parsed.value, 100);
+
+    const halfW = evaluateInlineFieldInput({
+      raw: 'W/2',
+      doc: baseParamDoc,
+      unitKind: 'linear',
+      targetParameterName: null,
+    });
+    assert.equal(halfW.error, null);
+    assert.equal(halfW.parsed.kind, 'expr');
+    assert.equal(halfW.parsed.value, 50);
+
+    // Explicit self-referential assignment 'W = W + 1' must still be refused
+    const realCycle = evaluateInlineFieldInput({
+      raw: 'W = W + 1',
+      doc: baseParamDoc,
+      unitKind: 'linear',
+      targetParameterName: null,
+    });
+    assert.ok(realCycle.error && /Circular dependency/i.test(realCycle.error), 'Real assignment cycle W = W + 1 must still refuse');
+
+    // 2. Finishing parametric sketch & inspecting its shapes with doc.parameters must NOT throw [PARAMETER_UNKNOWN]
+    const skNode = baseParamDoc.nodes[0] as SketchNode;
+    const reopened = sketchShapes(skNode, baseParamDoc.parameters);
+    assert.ok(reopened.shape, 'sketchShapes with doc.parameters must resolve W and W/2 cleanly');
+
+    const baseEval = evaluateDoc(baseParamDoc, 0);
+    assert.ok(baseEval.ok && baseEval.bodies.length === 1);
+    assert.ok(
+      Math.abs((baseEval.bodies[0]!.volume ?? 0) - 100 * 50 * 37.5) < 1e-1,
+      `Expected parametric solid volume 187500 mm³, got ${baseEval.bodies[0]!.volume}`,
+    );
+
+    // 3. Design Table: Compact (W=60, H=22.5) vs Heavy (W=120, H=45)
+    const compactRow = { name: 'Compact', parameters: { W: 60, D: 45, H: 22.5 } };
+    const heavyRow = { name: 'Heavy', parameters: { W: 120, D: 90, H: 45 } };
+    const baselineRow = { name: 'Baseline', parameters: { W: 100, D: 75, H: 37.5 } };
+    const initialRows = [baselineRow, compactRow, heavyRow];
+
+    const partHeavy3Rows = syncRowsToDocDesignTable(
+      materializeDesignRow(baseParamDoc, heavyRow),
+      initialRows,
+      'Heavy',
+    );
+    const partCompact3Rows = syncRowsToDocDesignTable(
+      materializeDesignRow(baseParamDoc, compactRow),
+      initialRows,
+      'Compact',
+    );
+
+    // 4. Insert Compact Part Studio into Assembly 1 -> verify initial BOM mass
+    const initialAsm: StudioDoc = { ...emptyDoc(), instances: [] };
+    const instCompact = buildActivePartInstance(partCompact3Rows, 'Part Studio 1', undefined, initialAsm, 'tab-part-1');
+    assert.ok(instCompact, 'buildActivePartInstance must create a linked workspace instance');
+    const asmCompact: StudioDoc = { ...initialAsm, instances: [instCompact] };
+    const bomCompact = evaluateStudioSdkAssembly(asmCompact, [], {
+      assemblyName: 'ConfigSyncAsm',
+      bomMode: 'flat',
+      computeExactVolume: false,
+    });
+    assert.ok(bomCompact && bomCompact.bom.rows.length === 1);
+    const compactMassKg = bomCompact.bom.rows[0]!.totalMassKg;
+    assert.ok(compactMassKg > 0);
+
+    // Switch Part Studio from Compact -> Heavy and sync Assembly instances
+    const synced = syncAssemblyInstancesWithWorkspaceParts(asmCompact, [
+      { tabId: 'tab-part-1', title: 'Part Studio 1', doc: partHeavy3Rows },
+    ]);
+    assert.equal(synced.changed, true, 'Switching Part Studio Compact -> Heavy must invalidate & update Assembly instance');
+    assert.deepEqual(synced.updatedInstanceIds, [instCompact.id]);
+
+    const bomHeavy = evaluateStudioSdkAssembly(synced.doc, [], {
+      assemblyName: 'ConfigSyncAsm',
+      bomMode: 'flat',
+      computeExactVolume: false,
+    });
+    assert.ok(bomHeavy && bomHeavy.bom.rows.length === 1);
+    const heavyMassKg = bomHeavy.bom.rows[0]!.totalMassKg;
+    // Heavy (120*60*45 = 324,000 mm³) vs Compact (60*30*22.5 = 40,500 mm³) => exact 8x mass ratio
+    const massRatio = heavyMassKg / compactMassKg;
+    assert.ok(
+      Math.abs(massRatio - 8) < 0.05,
+      `Expected Heavy/Compact BOM mass ratio ~8x, got ${massRatio.toFixed(3)} (compact=${compactMassKg}, heavy=${heavyMassKg})`,
+    );
+
+    // 5. Atomic Undo: + Add Row (4 rows) then Apply Compact (4 rows) -> 1st Undo restores Heavy AND keeps 4th row
+    const extraRow = createBlankConfigurationRow(partHeavy3Rows, initialRows);
+    const fourRows = [...initialRows, extraRow];
+    const docAfterAddRow = syncRowsToDocDesignTable(partHeavy3Rows, fourRows, 'Heavy');
+    const docAfterApplyCompact = syncRowsToDocDesignTable(
+      materializeDesignRow(docAfterAddRow, compactRow),
+      fourRows,
+      'Compact',
+    );
+
+    let currentDoc = docAfterApplyCompact;
+    const undoStack = [{ doc: partHeavy3Rows }, { doc: docAfterAddRow }];
+    const redoStack: { doc: StudioDoc }[] = [];
+    const controls = createStudioHistoryControls({
+      document: {
+        current: currentDoc,
+        undo: undoStack,
+        redo: redoStack,
+        replay: forward => {
+          if (!forward) {
+            const popped = undoStack.pop();
+            if (popped) {
+              redoStack.push({ doc: currentDoc });
+              currentDoc = popped.doc;
+            }
+          }
+        },
+      },
+      sketch: { editing: false, availability: null, replay: () => {} },
+      cage: null,
+      skeleton: null,
+    });
+
+    controls.replay(false);
+    assert.equal(currentDoc.parameters.W, 120, '1st Undo must restore Heavy (W=120)');
+    assert.equal(currentDoc.designTable?.rows.length, 4, '1st Undo must preserve the newly added 4th Config row');
+  });
+
+  it('Flow 7 (3D Move Live Preview Transform Delta + Localized HUD Labels, #1722)', () => {
+    const box = makeBoxPartDoc(64, 32, 8, false);
+    const ev = evaluateDoc(box, 0);
+    assert.ok(ev.ok && ev.bodies.length === 1);
+
+    const moveCmd = commands.find(c => c.id === 'move')!;
+    const ctx = mkCtx(box, ev.bodies, { bodies: [0] });
+    const defaults = moveCmd.defaults!(ctx);
+    const vals10 = moveCmd.derive!(ctx, { ...defaults, x: 10 }, ['x']);
+
+    // 1. Live preview transform matrix applies exact [+10, 0, 0] immediately before worker preview settles
+    const live = resolveLiveMovePreviewTransform({
+      active: { cmd: moveCmd, values: vals10, preview: 'busy' },
+      cmdBody: 0,
+      bodyDrag: null,
+      previewBodies: null,
+      previewFor: null,
+    });
+    assert.equal(live.usingLiveMoveTransform, true);
+    assert.ok(live.transforms?.has(0), 'Move preview must immediately provide a 4x4 transform matrix for body 0');
+    const m = live.transforms!.get(0)!;
+    assert.equal(m[12], 10, 'Transform matrix tx must equal +10 mm');
+    assert.equal(m[13], 0, 'Transform matrix ty must equal 0 mm');
+    assert.equal(m[14], 0, 'Transform matrix tz must equal 0 mm');
+
+    // 2. Once worker preview settles for the exact values, live transform clears (no double translation)
+    const settled = resolveLiveMovePreviewTransform({
+      active: { cmd: moveCmd, values: vals10, preview: 'ok' },
+      cmdBody: 0,
+      bodyDrag: null,
+      previewBodies: ev.bodies,
+      previewFor: JSON.stringify(vals10),
+    });
+    assert.equal(settled.usingLiveMoveTransform, false);
+    assert.equal(settled.transforms, null, 'Settled move preview must clear drag transform to avoid double translation');
+
+    // 3. Built translate node evaluates to exact +10 mm shift
+    const movedDoc = moveCmd.build!(ctx, vals10);
+    const movedEv = evaluateDoc(movedDoc, 0);
+    assert.ok(movedEv.ok && movedEv.bodies.length === 1);
+    assert.ok(Math.abs(movedEv.bodies[0]!.mesh.bounds.min[0] - 10) < 1e-3);
+    assert.ok(Math.abs(movedEv.bodies[0]!.mesh.bounds.max[0] - 74) < 1e-3);
+
+    // 4. Korean HUD localization guard (#1722)
+    assert.equal(translateHudFieldLabel('ko', 'To X'), '목표 X');
+    assert.equal(translateHudFieldLabel('ko', 'To Y'), '목표 Y');
+    assert.equal(translateHudFieldLabel('ko', 'To Z'), '목표 Z');
+    assert.equal(translateHudFieldLabel('ko', 'Region'), '영역');
+    assert.equal(translateNodeChoiceLabel('ko', 'All regions'), '모든 영역');
+    assert.equal(translateNodeChoiceLabel('ko', 'Z axis'), 'Z축');
+    assert.equal(translateHudStepText('ko', 'all 3 regions'), '전체 3개 영역');
+    assert.equal(translateHudStepText('ko', 'sketch Y'), '스케치 Y축');
+    assert.equal(
+      translateHudStepText('ko', 'World Z — or click any straight edge / cylinder to pick a custom axis'),
+      '월드 Z축 — 직선 모서리/원통 클릭으로 사용자 축 지정',
+    );
   });
 });

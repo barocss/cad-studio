@@ -3807,6 +3807,14 @@
   color: var(--muted, #64748b);
 }
 
+.studio.ia-3panel .dock .hud .num-box:has(.hud-num-steppers) > em {
+  right: 24px;
+}
+
+.studio.ia-3panel .dock .hud .num-box:has(.hud-num-steppers) > input {
+  padding-right: 44px;
+}
+
 .studio.ia-3panel .dock .hud .hud-num-steppers {
   position: absolute;
   right: 0;

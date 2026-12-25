@@ -213,6 +213,7 @@
   "sketch.sweepBridge.editSection": "단면 스케치 편집",
   "sketch.sweepBridge.detachPath": "독립 패스로 분리",
   "sketch.sweepBridge.drawPathBanner": "스윕 경로 그리기 · 완료 (⌘↵) 시 3D 솔리드 생성",
+  "sketch.sweepBridge.drawPathPrompt": "경로를 그리세요",
   "sketch.sweepBridge.editPathBanner": "스윕 패스 편집 · 완료 (⌘↵) 시 3D 자동 업데이트",
   "sketch.sweepBridge.chooseProfile": "닫힌 프로파일 선택",
   "sketch.sweepBridge.noClosedProfile": "선택할 닫힌 프로파일 스케치가 없습니다",

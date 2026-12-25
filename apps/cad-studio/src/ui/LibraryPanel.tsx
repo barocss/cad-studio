@@ -61,6 +61,7 @@ import {
   listPartStudioBodies,
 } from '../assembly/convertBodiesToInstances';
 import { materializeDesignRow, seedDesignTableRows } from './designTablePanelModel';
+import { formatWorkspacePartSource } from '../assembly/workspacePartSync';
 import type { StudioWorkspace } from '../app/workspaceIa';
 
 export interface WorkspacePartTabEntry {
@@ -70,12 +71,13 @@ export interface WorkspacePartTabEntry {
   readonly isActive: boolean;
 }
 
-/** Builds a clean PartInstance from a Part Studio document's geometry into `targetAssemblyDoc` (#1464, #1499). */
+/** Builds a clean PartInstance from a Part Studio document's geometry into `targetAssemblyDoc` (#1464, #1499, #1707). */
 export function buildActivePartInstance(
   doc: StudioDoc,
   partName: string,
   configName?: string,
   targetAssemblyDoc: StudioDoc = doc,
+  sourceTabId?: string,
 ): PartInstance | null {
   if (!doc.nodes || doc.nodes.length === 0) return null;
   let partDoc: StudioDoc = {
@@ -110,7 +112,10 @@ export function buildActivePartInstance(
     part: {
       id: freshPartId(targetAssemblyDoc),
       rev: revisionOf(partDoc),
-      source: `workspace:${baseName}`,
+      source: formatWorkspacePartSource(baseName, {
+        ...(sourceTabId && sourceTabId !== '__active__' ? { tabId: sourceTabId } : {}),
+        ...(configName ? { pinnedConfig: configName } : {}),
+      }),
     },
   };
 }
@@ -334,7 +339,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                       data-library-insert-workspace-tab={tab.tabId}
                       data-library-insert-active-part-btn={tab.isActive ? 'true' : undefined}
                       onClick={() => {
-                        const inst = buildActivePartInstance(tab.doc, tab.title, selectedCfg || undefined, doc);
+                        const inst = buildActivePartInstance(tab.doc, tab.title, selectedCfg || undefined, doc, tab.tabId);
                         if (!inst) return;
                         onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
                         setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
