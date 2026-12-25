@@ -152,9 +152,25 @@ export function commandNumberRule(
   if (command === 'surface-sweep' && key === 'twistAngle') return { rangeMin: -720, rangeMax: 720, unit: 'deg' };
   if (command === 'sheet-jog' && (key === 'offset' || key === 'length')) return 'positive';
   if (command === 'sheet-jog' && key === 'angle') return { rangeMin: 15, rangeMax: 90, unit: 'deg' };
+  if (command === 'sheet-base' || command === 'sheet-plate') {
+    if (key === 't' || key === 'r') return 'positive';
+    if (key === 'k') return { rangeMin: 0, rangeMax: 1, unit: 'ratio' };
+  }
   if (command === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
   if (command === 'sheet-flange' && key === 'length') return 'positive';
-  if (command === 'sheet-hem' && key === 'length') return 'positive';
+  if (command === 'sheet-hem' && (key === 'length' || key === 'gap' || key === 'radius')) return 'positive';
+  if (command === 'sheet-hem' && key === 'angle') return { rangeMin: 185, rangeMax: 270, unit: 'deg' };
+  if (command === 'sheet-hem' && (key === 'o0' || key === 'o1')) return 'nonnegative-mm';
+  if (command === 'sheet-corner-relief' && key === 'size') return 'positive';
+  if (command === 'offset-surface' && (key === 'distance' || key === 'd')) return { rangeMin: -1000, rangeMax: 1000, unit: 'mm' };
+  if (command === 'end-cap' && (key === 't' || key === 'thickness')) return 'positive';
+  if (command === 'gusset' && (key === 'l1' || key === 'l2' || key === 't')) return 'positive';
+  if (command === 'gusset' && key === 'clip') return 'nonnegative-mm';
+  if (command === 'weld-bead' && key === 'leg') return 'positive';
+  if (command === 'frame') {
+    if (key === 'W' || key === 'D' || key === 'H' || key === 'w' || key === 'h' || key === 't' || key === 'd' || key === 'a' || key === 'b' || key === 'th' || key === 'tw' || key === 'tf') return 'positive';
+    if (key === 'gap' || key === 'ro' || key === 'r1' || key === 'r2' || key === 'toe') return 'nonnegative-mm';
+  }
   if (command === 'sheet-louver' && key === 'angle') return { rangeMin: -180, rangeMax: 180, unit: 'deg' };
   if (command === 'sheet-louver' && (key === 'length' || key === 'width' || key === 'height' || key === 'spacing')) return 'positive';
   if (command === 'sheet-bead' && (key === 'width' || key === 'depth')) return 'positive';
@@ -190,11 +206,17 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'sweep-curve' && (key === rectangularSweepCavityWidthKey || key === pairedRacetrackCavityDepthKey)) return 'positive';
   if (node?.kind === 'surface-revolve') return commandNumberRule('surface-revolve', key);
   if (node?.kind === 'surface-sweep') return commandNumberRule('surface-sweep', key);
+  if (node?.kind === 'offset-surface') return commandNumberRule('offset-surface', key);
+  if (node?.kind === 'sheet-base') return commandNumberRule('sheet-base', key);
   if (node?.kind === 'sheet-jog') return commandNumberRule('sheet-jog', key);
   if (node?.kind === 'sheet-flange' && key === 'ownBendRadius') return 'positive';
   if (node?.kind === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
   if (node?.kind === 'sheet-flange' && key === 'length') return 'positive';
-  if (node?.kind === 'sheet-hem' && key === 'length') return 'positive';
+  if (node?.kind === 'sheet-hem') return commandNumberRule('sheet-hem', key);
+  if (node?.kind === 'sheet-corner-relief') return commandNumberRule('sheet-corner-relief', key);
+  if (node?.kind === 'end-cap') return commandNumberRule('end-cap', key);
+  if (node?.kind === 'gusset') return commandNumberRule('gusset', key);
+  if (node?.kind === 'weld-bead') return commandNumberRule('weld-bead', key);
   if (node?.kind === 'sheet-louver') return commandNumberRule('sheet-louver', key);
   if (node?.kind === 'sheet-bead') return commandNumberRule('sheet-bead', key);
   if (node?.kind === 'sheet-gusset') return commandNumberRule('sheet-gusset', key);
@@ -209,6 +231,9 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'surface-emboss' && node.mode !== 'split-face') return commandNumberRule('surface-emboss', key);
   if (node?.kind === 'scale' && (key === 'k' || key === 'kx' || key === 'ky' || key === 'kz' || key === 'sx' || key === 'sy' || key === 'sz')) return 'scale-factor';
   if (node?.kind === 'draft' && (key === 'deg' || key === 'deg2')) return 'draft-angle';
+  if (node?.kind === 'revolve' && node.made?.command === 'torus' && (key === 'R' || key === 'r')) {
+    return commandNumberRule('torus', key);
+  }
   if (node?.kind === 'revolve' && (key === 'deg' || key === 'deg2')) {
     const specBounds = getCommandFieldBounds('revolve', key);
     return { rangeMin: specBounds?.min ?? 1, rangeMax: specBounds?.max ?? 360, unit: 'deg' };
@@ -229,11 +254,19 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'hole' && node.depth !== undefined && key === 'depth') return 'positive';
   if (key.endsWith('linkedInsetMM')) return 'positive';
   if (node?.kind === 'extrude' && key === 'h') return isSketchAnchoredCut(nodes, index) ? 'positive' : commandNumberRule('extrude', key);
-  if (node?.kind === 'thin-extrude' && (key === 'wallThickness' || key === 'h' || key === 'height2')) return commandNumberRule('thin-extrude', key);
+  if (node?.kind === 'thin-extrude' && (key === 'wallThickness' || key === 'h' || key === 'height2' || key === 'draft' || key === 'draft2')) return commandNumberRule('thin-extrude', key);
   if (node?.kind === 'extrude' && node.made?.command === 'box') return commandNumberRule('box', key);
   if (node?.kind === 'fillet' && !node.radii?.length && key === 'r') return commandNumberRule('fillet', 'radius');
   if (node?.kind === 'shell-walls' && key.startsWith('wall:')) return 'positive';
+  if (node?.kind === 'frame') {
+    if (key === 'roll') return { rangeMin: -360, rangeMax: 360, unit: 'deg' };
+    if (key === 'gap' || key === 's.outerRadius' || key === 's.rootRadius' || key === 's.toeRadius') return 'nonnegative-mm';
+    if (key === 's.width' || key === 's.height' || key === 's.wall' || key === 's.diameter'
+      || key === 's.legX' || key === 's.legY' || key === 's.thickness'
+      || key === 's.web' || key === 's.flange' || key === 's.size') return 'positive';
+  }
   if (node?.kind === 'frame-member') {
+    if (key === 'roll') return { rangeMin: -360, rangeMax: 360, unit: 'deg' };
     if (key === 'len') return 'positive';
     if (key === 's.width' || key === 's.height' || key === 's.wall' || key === 's.diameter'
       || key === 's.legX' || key === 's.legY' || key === 's.thickness'
