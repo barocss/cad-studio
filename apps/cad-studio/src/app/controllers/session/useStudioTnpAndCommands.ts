@@ -12,7 +12,7 @@ import { createHistoryFeatureNavigation } from '../../../state/useHistoryEditorS
 import { useStudioCommandApply } from '../../../state/useStudioCommandApply';
 import { useVertexExtrudeEntry } from '../../../state/useVertexExtrudeEntry';
 import { sanitizeSelectionForBodies } from '../../tabSwitchSafety';
-import { validateRenderMeshBuffer } from '../../../mesh/solidToMeshCommitGuard';
+import { selectSolidToMeshTarget, validateRenderMeshBuffer } from '../../../mesh/solidToMeshCommitGuard';
 import { commandIconName } from '../../../ui/commandIcons';
 import type { StudioDirectInverseState } from '../../directEditInverseBridge';
 import { localizeInverseTargetLabel } from '../../../ui/DirectInverseHudChip';
@@ -587,10 +587,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         convertSolidToMesh: () => {
           const liveDoc = docNow.current;
           const liveBodies = bodiesRef.current;
-          const pickedSolid = selectedBodies(activeSelection)
-            .map(idx => liveBodies[idx])
-            .find(b => Boolean(b && b.family !== 'faceted' && b.mesh.indices.length > 0));
-          const target = pickedSolid ?? liveBodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
+          const target = selectSolidToMeshTarget(liveDoc.bodies, liveBodies, selectedBodies(activeSelection));
           if (!target) return;
           const locale = loadStudioLocale();
           if (!validateRenderMeshBuffer(target.mesh)) {
@@ -673,7 +670,10 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         convertSubdToNurbs: () => {
           cancel();
           setPalette(false);
-          if (cageEdRef.current.session) cageEdRef.current.done();
+          if (cageEdRef.current.session) {
+            const committed = cageEdRef.current.done({ allowPendingPreview: true });
+            if (!committed) return;
+          }
           const liveDoc = docNow.current;
           const liveBodies = bodiesRef.current;
           const subdBodyIdx = liveBodies.findIndex(b => liveDoc.nodes[refOf(b).node]?.kind === 'subd');
@@ -688,6 +688,9 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           }
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('barocss:switch-design-domain', { detail: { domain: 'solid' } }));
+            if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+              document.activeElement.blur();
+            }
           }
         },
         cut: () => {

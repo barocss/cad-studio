@@ -69,6 +69,7 @@ import { Button } from '@/components/ui/button';
 const loadHistoryFeatureEditor = () => import('../../ui/HistoryFeatureEditor');
 const loadOpenPathSweepCard = () => import('../../ui/OpenPathSweepCard');
 const loadStudioSketchInspector = () => import('../../ui/StudioSketchInspector');
+const loadSketchTransformPanel = () => import('../../ui/SketchTransformPanel');
 const loadInstanceInspector = () => import('../../ui/InstanceInspector');
 const loadSelectedInstancesPanel = () => import('../../ui/SelectedInstancesPanel');
 const loadAssemblyStepsPanel = () => import('../../ui/AssemblyStepsPanel');
@@ -102,7 +103,7 @@ const ReferenceCanvasPanel = lazyNamed(loadReferenceCanvasPanel, 'ReferenceCanva
 const StepAssemblyCheckPanel = lazyNamed(loadStepAssemblyCheckPanel, 'StepAssemblyCheckPanel');
 const SkeletonPanel = lazyNamed(() => import('../../ui/SkeletonPanel'), 'SkeletonPanel');
 const StudioSketchInspector = lazyNamed(loadStudioSketchInspector, 'StudioSketchInspector');
-const SketchTransformPanel = lazyNamed(() => import('../../ui/SketchTransformPanel'), 'SketchTransformPanel');
+const SketchTransformPanel = lazyNamed(loadSketchTransformPanel, 'SketchTransformPanel');
 const VariantsPanel = lazyNamed(() => import('../../ui/VariantsPanel'), 'VariantsPanel');
 const RenderPanel = lazyNamed(() => import('../../ui/RenderPanel'), 'RenderPanel');
 const loadAssemblySdkInspectorSection = () => import('../../ui/AssemblySdkInspectorSection');
@@ -256,6 +257,7 @@ export function StudioInspectorColumn({
   useEffect(() => {
     const preload = () => {
       void loadStudioSketchInspector().catch(() => {});
+      void loadSketchTransformPanel().catch(() => {});
       void loadOpenPathSweepCard().catch(() => {});
       void loadHistoryFeatureEditor().catch(() => {});
       void loadManufactureWorkspacePanel().catch(() => {});
@@ -332,14 +334,16 @@ export function StudioInspectorColumn({
         {surface === 'sketch' && sketch && (
           <>
           {selectedSketchShapeIndices.length > 0 && onChangeSelectedSketchShapes && (
-            <SketchTransformPanel
-              sketch={sketch}
-              selectedShapeIndices={selectedSketchShapeIndices}
-              onUpdateSketch={onUpdateSketchTransform ?? setSketch}
-              onChangeSelection={onChangeSelectedSketchShapes}
-              onRequestPathEdit={onRequestSketchPathEdit}
-              onNotify={onSketchTransformNotify}
-            />
+            <Suspense fallback={null}>
+              <SketchTransformPanel
+                sketch={sketch}
+                selectedShapeIndices={selectedSketchShapeIndices}
+                onUpdateSketch={onUpdateSketchTransform ?? setSketch}
+                onChangeSelection={onChangeSelectedSketchShapes}
+                onRequestPathEdit={onRequestSketchPathEdit}
+                onNotify={onSketchTransformNotify}
+              />
+            </Suspense>
           )}
           {c.embeddedSweepSession && (
             <div

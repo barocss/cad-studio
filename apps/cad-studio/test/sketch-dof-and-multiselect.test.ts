@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { GcsSketchDiagnostics, SketchShape, SolveResult } from '@barocss/cad-model/sketch';
+import type { GcsSketchDiagnostics, SketchShape, SketchState, SolveResult } from '@barocss/cad-model/sketch';
+import { xyPlane } from '@barocss/cad-model/sketch';
 import { lookOf } from '@barocss/cad-model/app';
 import {
   buildSketchDofReport,
+  computeSketchDofReport,
   sketchEntityZoomBounds,
   type SketchMobilitySnapshot,
 } from '../src/sketch/sketchDofReport';
+import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
 import {
   applyBulkBodyColor,
   applyBulkBodyGhost,
@@ -253,4 +256,56 @@ test('#1463: rectangle driving numeric dimHints reduce DOF while driven referenc
 
   const drivenRef: SketchShape = { ...baseRect, dimHints: { width: '(60)' } };
   assert.equal(buildSketchDofReport({ shape: drivenRef, solved: null })?.dof, 4);
+});
+
+test('#1862: computeSketchDofReport aggregates multi-shape DOF after adding an offset rectangle', () => {
+  const rect1: SketchShape = { kind: 'rectangle', a: [0, 0], b: [40, 30] };
+  const rect2: SketchShape = { kind: 'rectangle', a: [-2, -2], b: [42, 32] };
+
+  const singleSketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'select',
+    shape: rect1,
+    done: [],
+    picked: [],
+    editDim: null,
+  };
+  assert.equal(computeSketchDofReport(singleSketch)?.dof, 4);
+
+  const offsetSketch: SketchState = {
+    ...singleSketch,
+    done: [rect1],
+    shape: rect2,
+  };
+  assert.equal(computeSketchDofReport(offsetSketch)?.dof, 8, 'Adding a second unconstrained rectangle via Offset must increase total DOF from 4 to 8');
+});
+
+test('#1862: applying Fix constraint to a rectangle in object mode preserves kind=rectangle even with an edge pick', () => {
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [40, 30] };
+  const sketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'select',
+    shape: rect,
+    done: [],
+    picked: [{ kind: 'edge', i: 0 }],
+    editDim: null,
+  };
+  const res = applyAdaptiveConstraintWithConflictCheck(sketch, 'fix', {
+    selectedShapeIndices: [0],
+    isPathEditing: false,
+  });
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.next.shape?.kind, 'rectangle', 'Fix on a rectangle in object mode must NOT convert it into a polygon');
+  assert.equal(computeSketchDofReport(res.next)?.dof, 2, 'Fixed undimensioned rectangle locks X/Y (4 -> 2 DOF)');
+
+  const dimRect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [40, 30], dimHints: { width: '40', height: '30' } };
+  const dimRes = applyAdaptiveConstraintWithConflictCheck({ ...sketch, shape: dimRect }, 'fix', {
+    selectedShapeIndices: [0],
+    isPathEditing: false,
+  });
+  assert.equal(dimRes.ok, true);
+  if (!dimRes.ok) return;
+  assert.equal(dimRes.next.shape?.kind, 'rectangle');
+  assert.equal(computeSketchDofReport(dimRes.next)?.dof, 0, 'Fixed 40x30 dimensioned rectangle must report 0 DOF');
 });

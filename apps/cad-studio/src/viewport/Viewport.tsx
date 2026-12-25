@@ -204,6 +204,8 @@ export interface FrameTriad { name: string; kind?: 'tool' | 'sensor'; o: Vec3; R
 const NO_CONSTRAINT_INSPECTION = createConstraintInspection();
 
 interface Props extends ViewportPointerProps, MarkHandlers {
+  /** Active Studio light/dark theme so viewport remounts (e.g. error-boundary recovery) preserve the user's theme (#1855). */
+  theme?: ThemeName;
   modelUnavailable?: boolean;
   /** One session-owned camera/mask commit. Visibility is composed by App, never here. */
   inspectionTransaction?: { token: object; camera: RenderCamera } | null;
@@ -646,9 +648,14 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     return asked === 'cpu' ? 'cpu' : asked === 'webgl2' || !('gpu' in navigator) ? 'webgl2' : 'webgpu';
   });
   const [displayStatus, setDisplayStatus] = useState<DisplayModeStatus | null>(null);
-  const theme = useRef<ThemeName>('dark'), ao = useRef(true);
+  const resolveInitialTheme = (): ThemeName => {
+    if (props.theme === 'light' || props.theme === 'dark') return props.theme;
+    if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light') return 'light';
+    return 'dark';
+  };
+  const theme = useRef<ThemeName>(resolveInitialTheme()), ao = useRef(true);
   /** The theme as state, for the overlay lines whose colour follows it (G7). */
-  const [themeName, setThemeName] = useState<ThemeName>('dark');
+  const [themeName, setThemeName] = useState<ThemeName>(resolveInitialTheme);
   const camera = useRef(new OrbitCamera());
   const printCamera = useRef<{ original: RenderCamera; summary: number | null } | null>(null);
   const frame = useRef(0);
@@ -1454,6 +1461,14 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     request();
   }, [props.instances, props.instanceSelection, backend]);
   useEffect(() => { renderer.current?.setContactLinks?.(props.contactLinks ?? []); request(); }, [props.contactLinks, backend]);
+  useEffect(() => {
+    if (props.theme !== 'light' && props.theme !== 'dark') return;
+    theme.current = props.theme;
+    setThemeName(props.theme);
+    renderer.current?.setTheme(props.theme);
+    request();
+  }, [props.theme, backend]);
+
   useEffect(() => { renderer.current?.setConnectionHighlights?.(props.connectionHighlights ?? null); request(); }, [props.connectionHighlights, backend]);
   useEffect(() => { request(); }, [props.contactStopFeedback, backend]);
   useEffect(() => { renderer.current?.setInstancePreview?.(props.instancePreview ?? null); request(); }, [props.instancePreview, backend]);

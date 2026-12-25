@@ -7,6 +7,8 @@ import { evaluateDoc } from '@barocss/cad-model/engine';
 import { xyPlane } from '@barocss/cad-model/sketch';
 import { HandleValueBox } from '../src/viewport/HandleValueBox';
 import { projectBodyEdgeOverlay } from '../src/viewport/edgeHighlightOverlay';
+import { buildUnfoldedSheet3DBody } from '../src/sheet/sheetUnfold3d';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 test('#160: HandleValueBox hides cleanly during active drag (dragging: true) and renders parked when not dragging (dragging: false)', () => {
   const hiddenHtml = renderToStaticMarkup(
@@ -105,4 +107,77 @@ test('#161: projectBodyEdgeOverlay projects straight edges, curved arc/circle lo
   });
   assert.equal(clippedRes.pathD, '');
   assert.equal(clippedRes.segmentCount, 0);
+});
+
+test('#1855: unfolded 3D sheet edges expose finite a/b endpoints and projectBodyEdgeOverlay never throws on missing edge endpoints', () => {
+  const mockSheetBody = {
+    key: 'sheet0',
+    ref: { node: 0, side: 'solid' },
+    mesh: {
+      positions: new Float32Array([0, 0, 0, 80, 0, 0, 80, 60, 0]),
+      normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+      indices: new Uint32Array([0, 1, 2]),
+      faceOfVertex: new Float32Array([0, 0, 0]),
+      edgeLines: new Float32Array(0),
+      edgeOfSegment: new Float32Array(0),
+      bounds: { min: [0, 0, 0], max: [80, 60, 2] },
+      faces: [],
+      edges: [],
+    },
+    flat: {
+      thickness: 2,
+      area: 101.93 * 81.93,
+      box: { min: [0, 0], max: [101.93, 81.93] },
+      loops: [{
+        outer: true,
+        segments: [
+          { kind: 'line', a: [0, 0], b: [101.93, 0] },
+          { kind: 'line', a: [101.93, 0], b: [101.93, 81.93] },
+          { kind: 'line', a: [101.93, 81.93], b: [0, 81.93] },
+          { kind: 'line', a: [0, 81.93], b: [0, 0] },
+        ],
+      }],
+      bends: [{ centre: [[0, 60], [101.93, 60]] }],
+    },
+    volume: 15225,
+    area: 15000,
+    centroid: [40, 30, 1],
+  } as unknown as BodyResult;
+
+  const unfolded = buildUnfoldedSheet3DBody(mockSheetBody);
+  assert.ok(unfolded, 'Unfolded 3D sheet body should build cleanly');
+  assert.ok(unfolded.mesh.edges.length > 0, 'Unfolded sheet body must have edges');
+  for (const edge of unfolded.mesh.edges) {
+    assert.ok(Array.isArray(edge.a) && edge.a.length === 3 && edge.a.every(Number.isFinite), 'Unfolded edge.a must be a finite Vec3');
+    assert.ok(Array.isArray(edge.b) && edge.b.length === 3 && edge.b.every(Number.isFinite), 'Unfolded edge.b must be a finite Vec3');
+  }
+
+  const projectSeg = (a: readonly [number, number, number], b: readonly [number, number, number]) => [
+    [100 + a[0], 200 - a[1]],
+    [100 + b[0], 200 - b[1]],
+  ] as const;
+
+  const unfoldedOverlay = projectBodyEdgeOverlay({
+    bodies: [unfolded],
+    edgeRefs: [{ body: 0, edge: 0 }],
+    projectSegment: projectSeg,
+  });
+  assert.ok(unfoldedOverlay.pathD.startsWith('M'));
+  assert.equal(unfoldedOverlay.endpoints.length, 2);
+
+  // Even if a synthetic edge lacks `a`/`b`, projectBodyEdgeOverlay must never throw `reading '0'`.
+  const syntheticMissingEndpoints = {
+    ...unfolded,
+    mesh: {
+      ...unfolded.mesh,
+      edges: [{ id: 'e0', name: 'e0', kind: 'straight', length: 10, faces: [0], boundary: false }],
+    },
+  } as unknown as BodyResult;
+  const safeOverlay = projectBodyEdgeOverlay({
+    bodies: [syntheticMissingEndpoints],
+    edgeRefs: [{ body: 0, edge: 0 }],
+    projectSegment: projectSeg,
+  });
+  assert.ok(safeOverlay.segmentCount >= 1);
+  assert.equal(safeOverlay.endpoints.length, 0);
 });

@@ -74,6 +74,16 @@ function applyBodyTransform(
   return [x, y, z];
 }
 
+function isFiniteVec3(v: unknown): v is readonly [number, number, number] {
+  return (
+    Array.isArray(v)
+    && v.length >= 3
+    && Number.isFinite(v[0])
+    && Number.isFinite(v[1])
+    && Number.isFinite(v[2])
+  );
+}
+
 function dist3(a: readonly [number, number, number], b: readonly [number, number, number]): number {
   return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
@@ -141,8 +151,9 @@ export function projectBodyEdgeOverlay({
 
     for (const edgeIdx of edgeSet) {
       const info = mesh.edges[edgeIdx];
+      const hasEndpoints = Boolean(info && isFiniteVec3(info.a) && isFiniteVec3(info.b));
       let segs = segsByEdge.get(edgeIdx);
-      if ((!segs || segs.length === 0) && info) {
+      if ((!segs || segs.length === 0) && hasEndpoints && info) {
         const a = applyBodyTransform(info.a, tr, off);
         const b = applyBodyTransform(info.b, tr, off);
         segs = [[a, b]];
@@ -179,7 +190,7 @@ export function projectBodyEdgeOverlay({
       }
 
       // Emit crisp endpoint dots only on open edges (not closed circles/loops where a ≈ b)
-      if (info && dist3(info.a, info.b) > CLOSED_EDGE_TOL_MM) {
+      if (hasEndpoints && info && dist3(info.a, info.b) > CLOSED_EDGE_TOL_MM) {
         const aW = applyBodyTransform(info.a, tr, off);
         const bW = applyBodyTransform(info.b, tr, off);
         const pa = projectSegment(aW, aW)?.[0];

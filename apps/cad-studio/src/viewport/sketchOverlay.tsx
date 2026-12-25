@@ -293,8 +293,11 @@ export function drawSketchOverlay({
     const p0 = P(a[0], a[1]);
     const p1 = P(b[0], b[1]);
     const [bx, by] = computeHvBadgeScreenPosition(p0, p1, kind);
-    labelCuller.reserve({ x: bx - 8, y: by - 8, width: 16, height: 15 });
-    items.push(<g key={'g' + key} data-sketch-hv-badge={kind.toLowerCase()}><rect x={bx - 8} y={by - 8} width={16} height={15} rx={3} className="cons-chip" /><text x={bx} y={by + 3} textAnchor="middle" className="cons-text">{kind}</text></g>);
+    const badgeLocale = loadStudioLocale();
+    const badgeText = studioT(badgeLocale, kind === 'H' ? 'sketch.badge.horizontal' : 'sketch.badge.vertical');
+    const badgeWidth = badgeText.length > 1 ? 26 : 16;
+    labelCuller.reserve({ x: bx - badgeWidth / 2, y: by - 8, width: badgeWidth, height: 15 });
+    items.push(<g key={'g' + key} data-sketch-hv-badge={kind.toLowerCase()}><rect x={bx - badgeWidth / 2} y={by - 8} width={badgeWidth} height={15} rx={3} className="cons-chip" /><text x={bx} y={by + 3} textAnchor="middle" className="cons-text">{badgeText}</text></g>);
   };
   const renderTextShape = (key: string, shapeText: Extract<SketchShape, { kind: 'text' }>, cls: string, activeBox: boolean) => {
     const out: ReactNode[] = [];
@@ -1383,7 +1386,19 @@ export function drawSketchOverlay({
       : sn.kind === 'mid' ? <polygon points={`${p[0]},${p[1] - r - 1} ${p[0] + r + 1},${p[1] + r} ${p[0] - r - 1},${p[1] + r}`} />
       : sn.kind === 'centre' ? <circle cx={p[0]} cy={p[1]} r={r} /> : <polygon points={`${p[0]},${p[1] - r - 1} ${p[0] + r + 1},${p[1]} ${p[0]},${p[1] + r + 1} ${p[0] - r - 1},${p[1]}`} />;
     const occurrence = 'occurrenceId' in sn && typeof sn.occurrenceId === 'string' ? sn.occurrenceId : undefined;
-    items.push(<g key="osnap" className="sk-osnap" data-snap-occurrence={occurrence}>{mark}<text x={p[0] + 11} y={p[1] - 9}>{draft.extension ? 'Extension' : ({ end: 'End', mid: 'Middle', centre: 'Centre', quadrant: 'Quadrant', origin: 'Origin', calculated: 'Calculated', crossing: 'Crossing' } as const)[sn.kind]}</text></g>);
+    const osnapLocale = loadStudioLocale();
+    const osnapKey = draft.extension
+      ? 'sketch.osnap.extension'
+      : ({
+          end: 'sketch.osnap.end',
+          mid: 'sketch.osnap.mid',
+          centre: 'sketch.osnap.centre',
+          quadrant: 'sketch.osnap.quadrant',
+          origin: 'sketch.osnap.origin',
+          calculated: 'sketch.osnap.calculated',
+          crossing: 'sketch.osnap.crossing',
+        } as const)[sn.kind];
+    items.push(<g key="osnap" className="sk-osnap" data-snap-occurrence={occurrence}>{mark}<text x={p[0] + 11} y={p[1] - 9}>{studioT(osnapLocale, osnapKey)}</text></g>);
   }
   if (draft.precision && draft.cursor) {
     const locale = loadStudioLocale();

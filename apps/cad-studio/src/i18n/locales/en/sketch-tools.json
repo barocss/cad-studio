@@ -618,5 +618,15 @@
   "sketch.parametricProfile.updatedTitle": "{kind} updated",
   "sketch.parametricProfile.updatedHint": "Replaced profile group with {count} shape(s). Press ⌘Z to undo.",
   "sketch.parametricProfile.err.requiredNumber": "Enter a valid finite number for {field}.",
-  "sketch.parametricProfile.err.generic": "Invalid profile parameters. Check the entered dimensions."
+  "sketch.parametricProfile.err.generic": "Invalid profile parameters. Check the entered dimensions.",
+  "sketch.osnap.end": "End",
+  "sketch.osnap.mid": "Middle",
+  "sketch.osnap.centre": "Centre",
+  "sketch.osnap.quadrant": "Quadrant",
+  "sketch.osnap.origin": "Origin",
+  "sketch.osnap.calculated": "Calculated",
+  "sketch.osnap.crossing": "Crossing",
+  "sketch.osnap.extension": "Extension",
+  "sketch.badge.horizontal": "H",
+  "sketch.badge.vertical": "V"
 }
