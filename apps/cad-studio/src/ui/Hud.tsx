@@ -1192,6 +1192,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             resolvedUnit === 'deg' && (
               field.key === 'span'
               || active.cmd.id === 'revolve'
+              || active.cmd.id === 'surface-revolve'
               || active.cmd.id === 'circular-pattern'
               || active.cmd.id === 'circular-feature-pattern'
             );

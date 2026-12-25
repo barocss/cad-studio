@@ -27,6 +27,8 @@ import { resolveHoleAngleGizmoSpec } from './shellHoleGizmo';
 import {
   resolveCircularPatternRingSpec,
   resolveMirrorOffsetHandleSpec,
+  resolveSurfaceSweepGizmoSpecs,
+  resolveSurfaceSweepGizmoSpecsFromNode,
   resolveSweepCurveGizmoSpecs,
   resolveSweepCurveGizmoSpecsFromNode,
 } from './sweepLoftPatternGizmo';
@@ -498,14 +500,25 @@ export function buildCommandFeatureGizmos(args: CommandFeatureGizmoArgs): {
       }
     : null;
 
+  const isSurfaceSweepActive = Boolean(
+    !sketch && active && !active.placing && (
+      active.cmd.id === 'surface-sweep'
+      || (active.cmd.id === 'edit' && activeEditTargetNode?.kind === 'surface-sweep')
+    ),
+  );
   const sweepCurveSpecs = !sketch && active && !active.placing
     ? (active.cmd.id === 'sweep-curve'
       ? resolveSweepCurveGizmoSpecs(active, bodies)
-      : active.cmd.id === 'edit' && activeEditTargetNode?.kind === 'sweep-curve'
-        ? resolveSweepCurveGizmoSpecsFromNode(activeEditTargetNode, bodies, active.values)
-        : null)
+      : active.cmd.id === 'surface-sweep'
+        ? resolveSurfaceSweepGizmoSpecs(active, bodies)
+        : active.cmd.id === 'edit' && activeEditTargetNode?.kind === 'sweep-curve'
+          ? resolveSweepCurveGizmoSpecsFromNode(activeEditTargetNode, bodies, active.values)
+          : active.cmd.id === 'edit' && activeEditTargetNode?.kind === 'surface-sweep'
+            ? resolveSurfaceSweepGizmoSpecsFromNode(activeEditTargetNode, evaluated, bodies, active.values)
+            : null)
     : null;
 
+  const sweepTwistKey = isSurfaceSweepActive ? 'twistAngle' : 'sweepTwist';
   const sweepTwistGizmo: TransformGizmo | null = sweepCurveSpecs
     ? (() => {
         const spec = sweepCurveSpecs.twistRing;
@@ -531,12 +544,12 @@ export function buildCommandFeatureGizmos(args: CommandFeatureGizmoArgs): {
           },
           onTurnRing: (_ringIndex, degrees, done) => {
             const from = begin();
-            const startTwist = Number.isFinite(Number(from.sweepTwist)) ? Number(from.sweepTwist) : spec.value;
+            const startTwist = Number.isFinite(Number(from[sweepTwistKey])) ? Number(from[sweepTwistKey]) : spec.value;
             const nextTwist = clampGizmoAngle(startTwist + degrees, spec.min, spec.max, 1);
             setActive(a => {
               if (!a) return a;
-              if (Number(a.values.sweepTwist) === nextTwist) return a;
-              return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { sweepTwist: nextTwist }), preview: 'busy' };
+              if (Number(a.values[sweepTwistKey]) === nextTwist) return a;
+              return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { [sweepTwistKey]: nextTwist }), preview: 'busy' };
             });
             if (done) dragFrom.current = null;
           },

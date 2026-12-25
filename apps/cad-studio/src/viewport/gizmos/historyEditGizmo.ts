@@ -1,5 +1,6 @@
 import type { MutableRefObject } from 'react';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { dimNumber, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { toWorld } from '@barocss/cad-model/sketch';
 import { evaluateConstructionPlaneNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../app/coilHistoryEdit';
@@ -16,6 +17,7 @@ import {
   bodyBoundsCenter,
   isFiniteVec3,
   resolveBodyPivotOrigin,
+  sketchCenter2D,
 } from './shared';
 import {
   clampSplitPlaneOffset,
@@ -28,6 +30,7 @@ import {
   resolveCircularPatternRingSpec,
   resolveCurvePatternHandleSpecs,
   resolveLoftHandleSpecsFromNode,
+  resolveSurfaceSweepGizmoSpecsFromNode,
   resolveSweepCurveGizmoSpecsFromNode,
 } from './sweepLoftPatternGizmo';
 import { clampGizmoAngle, parseOptionalNumber } from './shared';
@@ -469,6 +472,277 @@ export function withOffsetPlaneEditHandles(
       } catch {
         return [{ key: 'offset', at: [0, 0, offsetVal], dir: flipped ? [0, 0, -1] : [0, 0, 1], min: -500, max: 500, step: 1 }];
       }
+    },
+  };
+}
+
+/**
+ * Attaches the rotational arc drag handle(s) (`angle`, and `angle2` for two-sided extent) to a
+ * `surface-revolve` history edit command so timeline/inspector re-edit mounts the same orange
+ * 3D circular angle gizmo as creation (#1540).
+ */
+export function withSurfaceRevolveEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'surface-revolve') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const sketchIdx = typeof targetNode.sketch === 'number' ? targetNode.sketch : -1;
+      const skNode = sketchIdx >= 0 ? c.doc.nodes[sketchIdx] : undefined;
+      const plane = sketchIdx >= 0 ? resolveSketchNodePlane(c.doc, sketchIdx) : null;
+      if (skNode?.kind === 'sketch' && plane) {
+        const rawOrigin = targetNode.axis?.origin;
+        const ox = Array.isArray(rawOrigin) ? dimNumber(rawOrigin[0], c.doc.parameters) : 0;
+        const oy = Array.isArray(rawOrigin) ? dimNumber(rawOrigin[1], c.doc.parameters) : 0;
+        const origin2: [number, number] = [Number.isFinite(ox) ? ox : 0, Number.isFinite(oy) ? oy : 0];
+        const rawDir = targetNode.axis?.direction;
+        const dir2: [number, number] = rawDir === 'x'
+          ? [1, 0]
+          : Array.isArray(rawDir) && rawDir.length >= 2
+            ? (() => {
+                const len = Math.hypot(Number(rawDir[0]), Number(rawDir[1])) || 1;
+                return [Number(rawDir[0]) / len, Number(rawDir[1]) / len];
+              })()
+            : [0, 1];
+        const mid2 = sketchCenter2D(skNode, c.doc.parameters);
+        const dx = mid2[0] - origin2[0];
+        const dy = mid2[1] - origin2[1];
+        const along = dx * dir2[0] + dy * dir2[1];
+        const centre2: [number, number] = [origin2[0] + along * dir2[0], origin2[1] + along * dir2[1]];
+        const rx = mid2[0] - centre2[0];
+        const ry = mid2[1] - centre2[1];
+        const rLen = Math.hypot(rx, ry);
+        const armLen = Math.max(8, rLen > 1e-4 ? rLen : 15);
+        const perp2: [number, number] = rLen > 1e-4 ? [rx / rLen, ry / rLen] : (rawDir === 'x' ? [0, 1] : [1, 0]);
+        const from2: [number, number] = [centre2[0] + perp2[0] * armLen, centre2[1] + perp2[1] * armLen];
+        const centre = toWorld(plane, centre2) as Vec3;
+        const from = toWorld(plane, from2) as Vec3;
+        const axisTip = toWorld(plane, [origin2[0] + dir2[0], origin2[1] + dir2[1]]) as Vec3;
+        const axisOriginW = toWorld(plane, origin2) as Vec3;
+        const rawAxis: Vec3 = [
+          axisTip[0] - axisOriginW[0],
+          axisTip[1] - axisOriginW[1],
+          axisTip[2] - axisOriginW[2],
+        ];
+        const aLen = Math.hypot(rawAxis[0], rawAxis[1], rawAxis[2]);
+        if (aLen > 1e-6) {
+          const axisDir: Vec3 = [rawAxis[0] / aLen, rawAxis[1] / aLen, rawAxis[2] / aLen];
+          const mode = (v.direction ?? targetNode.direction ?? 'one') as string;
+          if (mode === 'symmetric') {
+            return [{
+              key: 'angle',
+              at: from,
+              dir: axisDir,
+              scale: 2,
+              min: 1,
+              max: 360,
+              step: 15,
+              arc: { centre, axis: axisDir, from, worldPlane: true },
+            }];
+          }
+          if (mode === 'two') {
+            const negAx: Vec3 = [-axisDir[0], -axisDir[1], -axisDir[2]];
+            return [
+              {
+                key: 'angle',
+                at: from,
+                dir: axisDir,
+                min: 1,
+                max: 359,
+                step: 15,
+                arc: { centre, axis: axisDir, from, worldPlane: true },
+              },
+              {
+                key: 'angle2',
+                at: from,
+                dir: negAx,
+                min: 1,
+                max: 359,
+                step: 15,
+                arc: { centre, axis: negAx, from, worldPlane: true },
+              },
+            ];
+          }
+          const flipped = v.flip === 'flip' || (v.flip === undefined && Boolean(targetNode.flip));
+          const sign = flipped ? -1 : 1;
+          const ax: Vec3 = [axisDir[0] * sign, axisDir[1] * sign, axisDir[2] * sign];
+          return [{
+            key: 'angle',
+            at: from,
+            dir: ax,
+            min: 1,
+            max: 360,
+            step: 15,
+            arc: { centre, axis: ax, from, worldPlane: true },
+          }];
+        }
+      }
+      const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+      if (!ownerBody?.mesh?.bounds) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const centre: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const radius = Math.max(8, (max[0] - min[0]) / 2);
+      const from: Vec3 = [centre[0] + radius, centre[1], centre[2]];
+      const ax: Vec3 = [0, 0, 1];
+      return [{
+        key: 'angle',
+        at: from,
+        dir: ax,
+        min: 1,
+        max: 360,
+        step: 15,
+        arc: { centre, axis: ax, from, worldPlane: true },
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches the end-of-path `endScale` radial arrow handle to a `surface-sweep` history edit
+ * command and ensures `endScale` is a continuous ratio in `[0.05, 20]` (never integer) (#1540).
+ */
+export function withSurfaceSweepEditHandles(
+  baseEdit: Command,
+  index: number,
+  doc: StudioDoc,
+): Command {
+  const targetNode = doc.nodes[index];
+  if (!targetNode || targetNode.kind !== 'surface-sweep') return baseEdit;
+  return {
+    ...baseEdit,
+    fields: (c, v) => {
+      const base = baseEdit.fields?.(c, v) ?? [];
+      return base.map(f => (f.key === 'endScale'
+        ? { ...f, kind: 'ratio' as const, min: 0.05, max: 20, step: 0.05 }
+        : f));
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      const specs = resolveSurfaceSweepGizmoSpecsFromNode(targetNode, c.doc, c.bodies, v);
+      if (!specs || existing.some(h => h.key === 'endScale')) return existing;
+      return [...existing, specs.scaleHandle];
+    },
+  };
+}
+
+/**
+ * Attaches the 3D `offset` (Step offset) and `length` (Return length) arrow handles to a
+ * `sheet-jog` history edit command so timeline/inspector re-edit matches creation (#1540).
+ */
+export function withSheetJogEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-jog') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody?.mesh?.bounds) return [];
+      const offset = Number(v.offset ?? dimNumber(targetNode.offset ?? 10, c.doc.parameters));
+      const length = Number(v.length ?? dimNumber(targetNode.length ?? 15, c.doc.parameters));
+      if (!Number.isFinite(offset) || !Number.isFinite(length) || offset <= 0 || length <= 0) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const flip = v.direction === 'down' || (v.direction === undefined && Boolean(targetNode.flip));
+      const nDir: Vec3 = [0, 0, flip ? -1 : 1];
+      const edgeName = targetNode.edges?.[0];
+      const matchedEdge = edgeName
+        ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
+        : undefined;
+      const cx = (min[0] + max[0]) / 2;
+      const cy = (min[1] + max[1]) / 2;
+      let mDir: Vec3 = [1, 0, 0];
+      if (matchedEdge) {
+        const ex = matchedEdge.b[0] - matchedEdge.a[0];
+        const ey = matchedEdge.b[1] - matchedEdge.a[1];
+        const eLen = Math.hypot(ex, ey);
+        if (eLen > 1e-6) {
+          const ux = ex / eLen;
+          const uy = ey / eLen;
+          const midX = (matchedEdge.a[0] + matchedEdge.b[0]) / 2;
+          const midY = (matchedEdge.a[1] + matchedEdge.b[1]) / 2;
+          let mx = -uy;
+          let my = ux;
+          if ((midX - cx) * mx + (midY - cy) * my < 0) {
+            mx = -mx;
+            my = -my;
+          }
+          mDir = [mx, my, 0];
+        }
+      }
+      const stepTopZ = flip ? min[2] : max[2];
+      const offsetAt: Vec3 = [
+        cx + mDir[0] * Math.max(0, (max[0] - min[0]) * 0.25),
+        cy + mDir[1] * Math.max(0, (max[1] - min[1]) * 0.25),
+        stepTopZ,
+      ];
+      const tipAt: Vec3 = [
+        mDir[0] > 0.5 ? max[0] : mDir[0] < -0.5 ? min[0] : cx,
+        mDir[1] > 0.5 ? max[1] : mDir[1] < -0.5 ? min[1] : cy,
+        stepTopZ,
+      ];
+      return [
+        { key: 'offset', at: offsetAt, dir: nDir, min: 0.5, step: 0.5 },
+        { key: 'length', at: tipAt, dir: mDir, min: 0.5, step: 0.5 },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches the 3D `lipHeight` and `lipThickness` arrow handles to a `lip-groove` history edit
+ * command so timeline/inspector re-edit matches creation (#1540).
+ */
+export function withLipGrooveEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'lip-groove') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const lipHeight = Number(v.lipHeight ?? dimNumber(targetNode.lipHeight, c.doc.parameters));
+      const lipThickness = Number(v.lipThickness ?? dimNumber(targetNode.lipThickness, c.doc.parameters));
+      if (!Number.isFinite(lipHeight) || !Number.isFinite(lipThickness)) return [];
+      const mode = String(v.mode ?? targetNode.mode ?? 'lip');
+      const sign = mode === 'groove' ? -1 : 1;
+      const hDir: Vec3 = [nAxis[0] * sign || 0, nAxis[1] * sign || 0, nAxis[2] * sign || 0];
+      const centroid = face.centroid;
+      return [
+        {
+          key: 'lipHeight',
+          at: [centroid[0] + hDir[0] * lipHeight, centroid[1] + hDir[1] * lipHeight, centroid[2] + hDir[2] * lipHeight],
+          dir: hDir,
+          min: 0.1,
+          step: 0.5,
+        },
+        {
+          key: 'lipThickness',
+          at: [centroid[0] + uAxis[0] * lipThickness, centroid[1] + uAxis[1] * lipThickness, centroid[2] + uAxis[2] * lipThickness],
+          dir: uAxis,
+          min: 0.1,
+          step: 0.1,
+        },
+      ];
     },
   };
 }
@@ -1897,6 +2171,18 @@ export function resolveIdleEditCommand({
   if (baseEdit && targetNode?.kind === 'surface-extrude') {
     return isEditingThisNode ? withSurfaceExtrudeEditHandles(baseEdit, index, nodesForEdit) : null;
   }
+  if (baseEdit && targetNode?.kind === 'surface-revolve') {
+    return isEditingThisNode ? withSurfaceRevolveEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'surface-sweep') {
+    return isEditingThisNode ? withSurfaceSweepEditHandles(baseEdit, index, doc) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-jog') {
+    return isEditingThisNode ? withSheetJogEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'lip-groove') {
+    return isEditingThisNode ? withLipGrooveEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
   if (baseEdit && targetNode?.kind === 'mounting-boss') {
     return isEditingThisNode ? withMountingBossEditHandles(baseEdit, index, nodesForEdit) : null;
   }
@@ -2410,6 +2696,35 @@ export function buildHistoryEditTransformGizmo({
       return {
         origin: guideSpec.stationPoints[0] ?? guideSpec.pathPoints[0]!,
         curvePatternGuide: guideSpec,
+      };
+    }
+  }
+
+  if (targetNode.kind === 'surface-sweep' && doc) {
+    const specs = resolveSurfaceSweepGizmoSpecsFromNode(targetNode, doc, bodies ?? [editBody], idleDefaults);
+    if (specs) {
+      const ring = specs.twistRing;
+      const activeLocale = locale ?? loadStudioLocale();
+      return {
+        origin: ring.origin,
+        turnRings: [{
+          id: 'sweep-twist',
+          axis: ring.axis,
+          radial: ring.radial,
+          label: studioT(activeLocale, 'viewport.gizmo.sweepTwist'),
+          color: '#38bdf8',
+          snapDeg: 5,
+          radiusScale: 1.1,
+          valueDeg: ring.value,
+          rangeDeg: [ring.min, ring.max],
+        }],
+        onTurnRing: (_ringIndex, degrees, done) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          const startTwist = Number.isFinite(Number(from.twistAngle)) ? Number(from.twistAngle) : ring.value;
+          const nextTwist = clampGizmoAngle(startTwist + degrees, ring.min, ring.max, 1);
+          startHistoryEdit({ twistAngle: nextTwist });
+          if (done) dragFrom.current = null;
+        },
       };
     }
   }

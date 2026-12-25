@@ -427,6 +427,7 @@
   "surface.error.openSurfaceFilletTitle": "Open surfaces cannot be filleted",
   "surface.error.openSurfaceFilletHint": "Select edges on a solid body: open surfaces cannot be filleted (use Thicken first).",
   "numberRange.integerRange": "Whole number from {min} to {max}",
+  "numberRange.ratioRange": "Scale factor from {min} to {max} (decimal)",
   "numberRange.mmRange": "{min} to {max} mm",
   "hud.applyValidValue": "Apply valid value ({value})",
   "knurl.validation.outOfRange": "Enter a value between {min} and {max}.",

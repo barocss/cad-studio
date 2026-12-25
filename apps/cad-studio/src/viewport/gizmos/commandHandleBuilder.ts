@@ -260,8 +260,8 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       const loftSpecs = resolveLoftHandleSpecs(active, bodies);
       return loftSpecs.length > 0 ? [...rawCommandHandles, ...loftSpecs] : rawCommandHandles;
     }
-    if ((active?.cmd.id === 'sweep-curve' || active?.cmd.id === 'edit') && sweepCurveSpecs) {
-      if (!rawCommandHandles.some(h => h.key === 'sweepScale')) {
+    if ((active?.cmd.id === 'sweep-curve' || active?.cmd.id === 'surface-sweep' || active?.cmd.id === 'edit') && sweepCurveSpecs) {
+      if (!rawCommandHandles.some(h => h.key === sweepCurveSpecs.scaleHandle.key)) {
         return [...rawCommandHandles, sweepCurveSpecs.scaleHandle];
       }
       return rawCommandHandles;
@@ -432,6 +432,7 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       case 'endMagnitude':
         return { label: studioT(activeLocale, 'viewport.gizmo.loftEndTangent'), defaultValue: 1 };
       case 'sweepScale':
+      case 'endScale':
         return { label: studioT(activeLocale, 'viewport.gizmo.sweepScale'), defaultValue: 1 };
       case 'wall':
         return { label: studioT(activeLocale, 'viewport.gizmo.pipeWall'), defaultValue: 0 };

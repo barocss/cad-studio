@@ -185,7 +185,10 @@ export function StageContextMenusAndInspector({
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
               setSelection,
               setMeasure,
-              setEditNode,
+              setEditNode: index => {
+                if (index === null) setEditNode(null);
+                else c.openFeatureEditor(index);
+              },
             }}
           />
         </Suspense>
