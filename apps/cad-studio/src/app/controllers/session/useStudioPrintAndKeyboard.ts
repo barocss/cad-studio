@@ -333,6 +333,7 @@ export function useStudioPrintAndKeyboard({ core, lifecycle, evalAndCommits, tnp
     keymap: keymapPreferences.preferences,
     model: {
       doc, evaluated, bodiesFor, bodies, marker, clipboard, chatSelection, selection, directSelection: directSel, skeletonSelection: evaluatedSkeletonSel,
+      editingNode: core.editNode !== null,
       canChange: canChangeDocument, commit, commitDirect, deleteSelection,
       clearSelection: () => { setSelection(emptySel); setInstanceSel([]); setDirectSel([]); setSkeletonSel([]); },
       selectAll: () => {

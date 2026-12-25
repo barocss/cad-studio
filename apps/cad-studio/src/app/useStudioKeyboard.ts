@@ -56,6 +56,8 @@ interface KeyboardModel {
   selection: Selection;
   directSelection: string[];
   skeletonSelection?: readonly number[];
+  /** True while a feature history editor (`NodeEditor`) is open; prevents Delete/Backspace from deleting the feature being edited (#1860). */
+  editingNode?: boolean;
   canChange: () => boolean;
   commit: (next: StudioDoc) => boolean;
   commitDirect: (next: DirectGeometry, selection: string[]) => void;
@@ -535,6 +537,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     } : {}),
     'view.fit': runFitView,
     'model.deleteSelection': () => {
+      if (model.editingNode) return false;
       if (model.directSelection.length && doc.direct) {
         model.commitDirect({ ...doc.direct, objects: doc.direct.objects.filter(object => !model.directSelection.includes(object.id)) }, []);
       } else {

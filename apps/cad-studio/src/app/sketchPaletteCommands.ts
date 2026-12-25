@@ -5,6 +5,9 @@ import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 const PALETTE_OK = { ok: true as const };
 
 export const SKETCH_PATTERN_2D_COMMAND_ID = 'sketch-pattern-2d';
+export const SKETCH_EQUATION_CURVE_COMMAND_ID = 'sketch-equation-curve';
+export const SKETCH_TRIM_COMMAND_ID = 'sketch-trim';
+export const SKETCH_OFFSET_COMMAND_ID = 'sketch-offset';
 export const SKETCH_PARAMETRIC_PROFILE_COMMAND_PREFIX = 'sketch-parametric-';
 
 export const SKETCH_OPEN_MODIFY_PILL_EVENT = 'barocss:sketch-open-modify-pill';
@@ -51,11 +54,75 @@ export function parametricProfileKindForCommandId(commandId: string): Parametric
 }
 
 /**
- * Builds Sketch Mode Command Palette entries (`2D Pattern` + standard 2D parametric profiles)
- * so users can launch them directly via Ctrl+K / Cmd+K while editing a 2D sketch (#1892).
+ * Builds Sketch Mode Command Palette entries (`Equation Curve`, `Trim`, `Sketch Offset`,
+ * `2D Pattern`, + standard 2D parametric profiles) so users can discover and launch them
+ * directly via Ctrl+K / Cmd+K (#1892, #1874).
  */
 export function createSketchModePaletteCommands(locale: StudioLocale, inSketch: boolean): readonly Command[] {
-  if (!inSketch) return [];
+  const sketchModeOnlyAvailability = inSketch
+    ? PALETTE_OK
+    : { ok: false as const, reason: studioT(locale, 'palette.sketchModeOnlyReason') };
+
+  const coreSketchTools: Command[] = [
+    {
+      id: SKETCH_EQUATION_CURVE_COMMAND_ID,
+      label: studioT(locale, 'ribbon.sketchTool.equationCurve'),
+      icon: 'cad-sk-equation',
+      group: 'create',
+      action: 'sketch',
+      shortcut: 'U',
+      keywords: [
+        'equation',
+        'equation curve',
+        'formula',
+        'parametric curve',
+        '수식',
+        '수식 곡선',
+        '수식곡선',
+        '방정식',
+        '방정식 곡선',
+      ].join(' '),
+      available: () => sketchModeOnlyAvailability,
+    },
+    {
+      id: SKETCH_TRIM_COMMAND_ID,
+      label: studioT(locale, 'ribbon.sketchTool.trim'),
+      icon: 'cad-trim',
+      group: 'modify',
+      action: 'sketch',
+      shortcut: 'T',
+      keywords: [
+        'trim',
+        'cut',
+        'clip',
+        'sketch trim',
+        '자르기',
+        '트림',
+        '스케치 자르기',
+      ].join(' '),
+      available: () => sketchModeOnlyAvailability,
+    },
+    {
+      id: SKETCH_OFFSET_COMMAND_ID,
+      label: studioT(locale, 'sketch.modify.offset'),
+      icon: 'cad-offset',
+      group: 'modify',
+      action: 'sketch',
+      shortcut: 'O',
+      keywords: [
+        'offset',
+        'sketch offset',
+        'offset entities',
+        'parallel',
+        '오프셋',
+        '스케치 오프셋',
+        '평행 복사',
+      ].join(' '),
+      available: () => sketchModeOnlyAvailability,
+    },
+  ];
+
+  if (!inSketch) return coreSketchTools;
 
   const patternCmd: Command = {
     id: SKETCH_PATTERN_2D_COMMAND_ID,
@@ -89,5 +156,5 @@ export function createSketchModePaletteCommands(locale: StudioLocale, inSketch: 
     available: () => PALETTE_OK,
   }));
 
-  return [patternCmd, ...profileCmds];
+  return [...coreSketchTools, patternCmd, ...profileCmds];
 }

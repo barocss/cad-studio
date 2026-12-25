@@ -1194,6 +1194,7 @@
 
 /* 560px Ctrl+K Command Palette Modal (Mockup #16 Section 03) */
 .card.palette {
+  position: fixed;
   width: min(560px, calc(100vw - 24px));
   max-width: 560px;
   padding: 8px;
@@ -1203,12 +1204,13 @@
   box-shadow: var(--studio-shadow-lg);
   color: var(--studio-ink);
   word-break: keep-all;
-  z-index: 100;
+  z-index: 200;
 }
 
 .palette-backdrop {
+  position: fixed;
   backdrop-filter: blur(4px);
-  z-index: 99;
+  z-index: 199;
 }
 
 .card.palette .palette-input {

@@ -758,5 +758,7 @@
   "cmd.editReplaceFace": "Edit Replace face",
   "cmd.editSurfaceEmboss": "Edit Surface emboss",
   "cmd.assemblySteps": "Assembly steps",
-  "tooltip.assemblySteps": "Create and step through ordered assembly instructions and exploded build sequences."
+  "tooltip.assemblySteps": "Create and step through ordered assembly instructions and exploded build sequences.",
+  "cmd.toggleDocUnits": "Switch Units (mm ↔ in)",
+  "palette.sketchModeOnlyReason": "Open or edit a 2D sketch to run this tool."
 }

@@ -484,5 +484,8 @@
   "prereq.reason.surfaceEmbossFaces": "Pick one or more target faces on a solid body.",
   "prereq.reason.sheetBendFace": "Pick one cylindrical bend face (inner or outer) of a sheet-metal body.",
   "prereq.reason.sheetUnfold3D": "Create a sheet-metal plate, profile, or converted sheet body first to unfold in 3D.",
-  "prereq.reason.sheetFlatPattern": "Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern."
+  "prereq.reason.sheetFlatPattern": "Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.",
+  "prereq.reason.loftSections": "Pick two or more flat solid faces or finished sketches (Shift-click to add sections).",
+  "prereq.reason.partHasSeveralBodies": "This part has multiple bodies. Select a single solid body first.",
+  "prereq.reason.hollowForPrintingFirst": "Hollow the part for printing first before applying this step."
 }

@@ -484,5 +484,8 @@
   "prereq.reason.surfaceEmbossFaces": "솔리드 바디에서 대상 면을 하나 이상 선택하세요.",
   "prereq.reason.sheetBendFace": "판금 바디의 원통형 굽힘면(안쪽 또는 바깥쪽) 1개를 선택하세요.",
   "prereq.reason.sheetUnfold3D": "3D로 펼치려면 먼저 판금 플레이트, 프로파일 또는 변환된 판금 바디를 생성하세요.",
-  "prereq.reason.sheetFlatPattern": "2D 전개도를 펼치려면 먼저 판금 플레이트, 프로파일 또는 변환된 판금 바디를 생성하세요."
+  "prereq.reason.sheetFlatPattern": "2D 전개도를 펼치려면 먼저 판금 플레이트, 프로파일 또는 변환된 판금 바디를 생성하세요.",
+  "prereq.reason.loftSections": "평면 솔리드 면 또는 완성된 스케치를 2개 이상 선택하세요 (Shift+클릭으로 단면 추가).",
+  "prereq.reason.partHasSeveralBodies": "파트에 바디가 여러 개 있습니다. 먼저 단일 솔리드 바디를 선택하세요.",
+  "prereq.reason.hollowForPrintingFirst": "이 작업을 적용하기 전에 먼저 프린트용 내부 비우기(Hollow)를 실행하세요."
 }

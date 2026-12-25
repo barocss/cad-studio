@@ -463,7 +463,7 @@
   "history.action.syncDerivedLink": "파생 연동 동기화",
   "history.action.breakDerivedLink": "파생 연동 해제",
   "history.action.bodyLook": "바디 외관",
-  "history.action.bodyMaterial": "재질",
+  "history.action.bodyMaterial": "재질 변경",
   "history.rollbackMarkerAria": "끝으로 롤 포워드",
   "history.rollbackMarkerTitle": "롤백 마커 · 좌우로 드래그해 되돌리거나 클릭해 끝으로 이동",
   "inspector.material.selectAria": "재질",
@@ -680,5 +680,8 @@
   "inspector.note.disconnectedPieces": "{count}개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다.",
   "body.name.sew": "봉합",
   "body.name.sewSolid": "봉합 솔리드",
-  "body.name.customSweep": "사용자 스윕"
+  "body.name.customSweep": "사용자 스윕",
+  "history.action.switchUnits": "문서 단위 전환",
+  "history.menu.rename": "이름 변경",
+  "history.menu.renamePrompt": "새 이름을 입력하세요"
 }

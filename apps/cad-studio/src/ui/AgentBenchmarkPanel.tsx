@@ -11,6 +11,7 @@ import {
 } from '@barocss/cad-model/chat';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface AgentBenchmarkPanelProps {
   doc: StudioDoc;
@@ -18,6 +19,7 @@ export interface AgentBenchmarkPanelProps {
 }
 
 export function AgentBenchmarkPanel({ doc, onCommit }: AgentBenchmarkPanelProps) {
+  const t = useStudioT();
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<{
     scene: string;
@@ -50,37 +52,50 @@ export function AgentBenchmarkPanel({ doc, onCommit }: AgentBenchmarkPanelProps)
     }
   };
 
+  // Reconcile metadata when a non-benchmark multi-part sandbox doc is loaded (#1905):
+  // never display "Single Part" alongside `parts > 1`, nor "Volume 0.0 mm³" for unmeasured multi-part docs.
+  const effectiveClearance = !info
+    ? '—'
+    : info.parts > 1 && /^single part$/i.test(info.interference.trim())
+      ? t('labs.agentBenchmark.multiPartNotEvaluated', { count: info.parts })
+      : info.interference;
+  const effectiveTelemetry = !info
+    ? '—'
+    : info.parts > 1 && /^volume\s+0(?:\.0+)?\s*mm³$/i.test(info.keyMetric.trim())
+      ? t('labs.agentBenchmark.telemetryUnavailable')
+      : info.keyMetric;
+
   return (
     <div className="block" data-agent-benchmark-panel="true">
-      <div className="block-title">AGENT BENCHMARK</div>
-      <div className="kv"><span>Scenario</span><span className="mono">{info?.scene ?? 'Evaluating…'}</span></div>
-      <div className="kv"><span>Model Rev</span><span className="mono">{info ? `${info.revision} · ${info.parts} parts` : '—'}</span></div>
-      <div className="kv"><span>Clearance</span><span className="mono">{info?.interference ?? '—'}</span></div>
-      <div className="kv"><span>Telemetry</span><span className="mono">{info?.keyMetric ?? '—'}</span></div>
+      <div className="block-title">{t('labs.agentBenchmark.title')}</div>
+      <div className="kv"><span>{t('labs.agentBenchmark.scenario')}</span><span className="mono">{info?.scene ?? t('labs.agentBenchmark.evaluating')}</span></div>
+      <div className="kv"><span>{t('labs.agentBenchmark.modelRev')}</span><span className="mono">{info ? t('labs.agentBenchmark.modelRevValue', { rev: info.revision, count: info.parts }) : '—'}</span></div>
+      <div className="kv"><span>{t('labs.agentBenchmark.clearance')}</span><span className="mono">{effectiveClearance}</span></div>
+      <div className="kv"><span>{t('labs.agentBenchmark.telemetry')}</span><span className="mono">{effectiveTelemetry}</span></div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
         <Button type="button" size="xs" variant="default" disabled={busy} onClick={() => loadScene(buildRoverChassisFixtureDoc(180))}>
-          Rover X=180 mm
+          {t('labs.agentBenchmark.btnRover180')}
         </Button>
         <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadScene(buildRoverChassisFixtureDoc(165))}>
-          Rover X=165 Collision
+          {t('labs.agentBenchmark.btnRover165')}
         </Button>
         <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadScene(buildParallelGripperFixtureDoc(50, 50))}>
-          Gripper 50/50
+          {t('labs.agentBenchmark.btnGripper')}
         </Button>
         <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadScene(buildGearboxEndPlateFixtureDoc(45))}>
-          End-Plate 45°
+          {t('labs.agentBenchmark.btnEndPlate')}
         </Button>
         <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void runSuite()}>
-          Run Benchmark Suite
+          {t('labs.agentBenchmark.btnRunSuite')}
         </Button>
       </div>
 
       {report && (
         <div className="kv" style={{ marginTop: 6 }} data-agent-benchmark-report="true">
-          <span>Scorecard</span>
+          <span>{t('labs.agentBenchmark.scorecard')}</span>
           <span className="mono">
-            {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+            {report.qualified ? t('labs.agentBenchmark.qualified') : t('labs.agentBenchmark.failed')} · {report.summary}
           </span>
         </div>
       )}

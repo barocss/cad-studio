@@ -2018,6 +2018,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </InspectorCallout>
         );
       })()}
+      {(active.cmd.id === 'union' || active.cmd.id === 'difference' || active.cmd.id === 'intersect' || active.cmd.id === 'subtract-keep-tool')
+        && active.ctx.selection.bodies.some(i => active.ctx.bodies[i]?.family === 'faceted') && (
+        <InspectorCallout tone="info" data-hud-mesh-boolean-notice="true">
+          {t('hud.boolean.meshConvertsToSolidHint')}
+        </InspectorCallout>
+      )}
       {!selectionGuidance && clampedPreview && (
         <InspectorCallout tone="warning" data-hud-clamped-preview="true">
           {clampedDisplayValue

@@ -535,6 +535,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
           geometry.sketches.onSelectRange!(next);
         } : undefined}
         onEdit={geometry.sketches.onEdit}
+        onToggleSuppress={geometry.sketches.onToggleSuppress}
         onContextMenu={geometry.sketches.onContextMenu}
         onDelete={geometry.sketches.onDelete}
       />;

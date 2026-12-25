@@ -251,6 +251,11 @@ function describeDrawingAction(
 ): string {
   const prev = before as Record<string, unknown> | undefined;
   const next = after as Record<string, unknown> | undefined;
+  const prevUnits = prev?.units ?? 'mm';
+  const nextUnits = next?.units ?? 'mm';
+  if (prevUnits !== nextUnits) {
+    return studioT(locale, 'history.action.switchUnits');
+  }
   const topLevel = describeDrawingEntryChange(prev, next, locale);
   if (topLevel) return topLevel;
 

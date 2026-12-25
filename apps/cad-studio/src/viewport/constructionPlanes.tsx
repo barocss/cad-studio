@@ -153,21 +153,31 @@ export function buildConstructionPlaneVisuals(
         if (changedIdx >= 0) {
           idx = changedIdx;
           replacedIdx = changedIdx;
+        } else if (editNode !== null && isConstructionPlaneNode(doc.nodes[editNode])) {
+          idx = editNode;
+          replacedIdx = editNode;
         }
       }
       const target = previewDoc.nodes[idx];
       if (target && isConstructionPlaneNode(target)) {
         const res = evaluateConstructionPlaneNode(previewDoc, idx, undefined, brepMap);
-        if (replacedIdx >= 0) {
-          const origIdx = visuals.findIndex(v => !v.preview && v.index === replacedIdx);
-          if (origIdx >= 0) visuals.splice(origIdx, 1);
-        }
-        visuals.push(toVisual(res, drawnCurves, {
+        const previewVisual = toVisual(res, drawnCurves, {
           idOverride: `__preview_${active.cmd.id}__`,
           labelPrefix: 'Preview · ',
           preview: true,
           showPathForDirect: true,
-        }));
+        });
+        if (replacedIdx >= 0) {
+          const origIdx = visuals.findIndex(v => !v.preview && v.index === replacedIdx);
+          if (origIdx >= 0) visuals.splice(origIdx, 1);
+        } else {
+          // Avoid overlapping `Preview · Offset plane · X mm` directly over an identical committed plane (#1874).
+          const dupIdx = visuals.findIndex(v => !v.preview
+            && Math.hypot(v.origin[0] - previewVisual.origin[0], v.origin[1] - previewVisual.origin[1], v.origin[2] - previewVisual.origin[2]) < 1e-3
+            && Math.abs(v.normal[0] * previewVisual.normal[0] + v.normal[1] * previewVisual.normal[1] + v.normal[2] * previewVisual.normal[2]) > 0.9999);
+          if (dupIdx >= 0) visuals.splice(dupIdx, 1);
+        }
+        visuals.push(previewVisual);
       }
     } catch {
       // Preview unavailable until valid inputs are entered.

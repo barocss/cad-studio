@@ -8,9 +8,12 @@ import { createRepeatLastCommandEntry } from '../../repeatCommand';
 import {
   createSketchModePaletteCommands,
   parametricProfileKindForCommandId,
+  SKETCH_EQUATION_CURVE_COMMAND_ID,
+  SKETCH_OFFSET_COMMAND_ID,
   SKETCH_OPEN_MODIFY_PILL_EVENT,
   SKETCH_OPEN_PARAMETRIC_PROFILE_EVENT,
   SKETCH_PATTERN_2D_COMMAND_ID,
+  SKETCH_TRIM_COMMAND_ID,
 } from '../../sketchPaletteCommands';
 import {
   createFluentSelectorPaletteCommands,
@@ -408,6 +411,23 @@ export function StageModalPortals({
                 if (typeof window !== 'undefined') {
                   window.dispatchEvent(new CustomEvent(SKETCH_OPEN_MODIFY_PILL_EVENT, { detail: 'pattern' }));
                 }
+                return;
+              }
+              if (cmd.id === SKETCH_OFFSET_COMMAND_ID) {
+                setPalette(false);
+                if (sketch && typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent(SKETCH_OPEN_MODIFY_PILL_EVENT, { detail: 'offset' }));
+                }
+                return;
+              }
+              if (cmd.id === SKETCH_EQUATION_CURVE_COMMAND_ID) {
+                setPalette(false);
+                if (sketch) c.selectSketchTool('equation-curve');
+                return;
+              }
+              if (cmd.id === SKETCH_TRIM_COMMAND_ID) {
+                setPalette(false);
+                if (sketch) c.selectSketchTool('trim');
                 return;
               }
               const parametricKind = parametricProfileKindForCommandId(cmd.id);

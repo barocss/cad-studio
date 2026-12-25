@@ -176,6 +176,9 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Scale X': 'X 배율',
   'Scale Y': 'Y 배율',
   'Scale Z': 'Z 배율',
+  'TPMS type': 'TPMS 유형',
+  Cell: '셀 크기',
+  'Band k': '벽 두께 계수 k',
   Thickness: '두께',
   'Corner X': '모서리 X',
   'Corner Y': '모서리 Y',
@@ -1135,6 +1138,7 @@ export function translateFieldChoiceLabel(locale: StudioLocale, fieldKey: string
 export function translateNodeChoiceLabel(locale: StudioLocale, label: string): string {
   // Never expose internal node IDs such as `(n2)` or `(n3)` in user-facing feature choice chips/selects (#1662).
   const cleaned = label.replace(/\s*\(n\d+\)\s*$/i, '').trim();
+  if (cleaned === 'Non-uniform (X / Y / Z)') return studioT(locale, 'hud.choice.nonUniformXYZ');
   if (cleaned === 'Linear slots' || cleaned === 'Linear') return studioT(locale, 'hud.vent.pattern.linear');
   if (cleaned === 'Honeycomb') return studioT(locale, 'hud.vent.pattern.honeycomb');
   if (cleaned === 'Radial rings' || cleaned === 'Radial') return studioT(locale, 'hud.vent.pattern.radial');

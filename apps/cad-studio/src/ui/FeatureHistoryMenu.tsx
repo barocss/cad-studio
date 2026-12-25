@@ -135,8 +135,31 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
             ] : []),
             ...(canExplodeText && explodeText ? [{ label: overlayT(locale, 'history.menu.explodeText'), icon: 'cad-explode-text', run: () => beforeEdit(() => explodeText(i)) }] : []),
             ...(n.kind === 'skeleton' ? [{ label: overlayT(locale, 'history.menu.edit3dSketch'), icon: 'cad-sketch3d', run: () => beforeEdit(() => { cancel(); beginSkeleton(i); setSelection(emptySel); setEditNode(null); }) }] : []),
+            ...(commit ? [{
+              label: t('history.menu.rename'),
+              icon: 'edit',
+              run: () => {
+                const currentName = ('name' in n && typeof n.name === 'string' && n.name.trim())
+                  ? n.name.trim()
+                  : buildHistoryChipSummary(doc, i, doc.nodes.length, locale).label;
+                if (typeof window === 'undefined' || typeof window.prompt !== 'function') return;
+                const nextName = window.prompt(t('history.menu.renamePrompt'), currentName);
+                if (nextName === null) return;
+                const trimmed = nextName.trim();
+                const updatedNodes = doc.nodes.map((nodeItem, idx) => {
+                  if (idx !== i) return nodeItem;
+                  if (!trimmed) {
+                    const copy = { ...(nodeItem as Record<string, unknown>) };
+                    delete copy.name;
+                    return copy as typeof nodeItem;
+                  }
+                  return { ...nodeItem, name: trimmed } as typeof nodeItem;
+                });
+                commit({ ...doc, nodes: updatedNodes });
+              },
+            }] : []),
             // (A split's halves are separate bodies the model refers to: it stays.)
-            ...(n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'split' && n.kind !== 'separate' ? [{ label: n.suppressed ? t('history.unsuppress') : t('history.suppress'), icon: n.suppressed ? 'visibility' : 'visibility_off', run: () => toggleSuppress(i) }] : []),
+            ...(n.kind !== 'split' && n.kind !== 'separate' ? [{ label: n.suppressed ? t('history.unsuppress') : t('history.suppress'), icon: n.suppressed ? 'visibility' : 'visibility_off', run: () => toggleSuppress(i) }] : []),
             ...(canOfferRemoveHistory ? [{
               label: overlayT(locale, 'history.menu.removeHistory'),
               icon: 'cad-remove-history',
