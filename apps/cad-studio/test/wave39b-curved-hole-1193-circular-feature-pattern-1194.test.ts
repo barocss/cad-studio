@@ -9,7 +9,13 @@ import { contextualActionChips } from '../src/app/modelRail';
 import { isStudioCommandQualified } from '../src/app/studioCapabilityGate';
 import type { Active } from '../src/app/commandState';
 import { findMissingI18nKeys, t as translate } from '../src/i18n/studioI18n';
-import { NODE_FIELD_LABEL_EXTRA_KO } from '../src/i18n/fieldsRibbonI18n';
+import {
+  NODE_FIELD_LABEL_EXTRA_KO,
+  formatTreeFeatureLabel,
+  translateHudFieldLabel,
+  translateNoticeText,
+} from '../src/i18n/fieldsRibbonI18n';
+import { localizePrereqReason } from '../src/app/commandPrereq';
 import { localizedCommandTooltipLabel } from '../src/ui/commandI18n';
 import { commandIconName } from '../src/ui/commandIcons';
 import { iconFor } from '../src/ui/featureIcon';
@@ -204,4 +210,88 @@ test('#1194: circular-feature-pattern is wired in Ribbon/Palette/i18n/History, e
   assert.equal(editedEv.ok, true, editedEv.ok ? '' : editedEv.error.detail);
   const eightHoleVol = editedEv.bodies[0].volume ?? 0;
   assert.ok(eightHoleVol < sixHoleVol - 400, `History re-edit to 8 holes should remove 2 more holes (six=${sixHoleVol}, eight=${eightHoleVol})`);
+});
+
+test('#1614: Hole Tilt X/Y renders exactly 1 pair across repeated resolveStudioCommand calls, Rectangular/Circular feature patterns expose skipIndices, and KO i18n covers Hole/Pattern/SubD', () => {
+  // 1. Idempotent resolveStudioCommand for hole -> Tilt X / Tilt Y appear exactly once (not 3 pairs)
+  const rawHole = commands.find(c => c.id === 'hole')!;
+  const hole1 = resolveStudioCommand(rawHole);
+  const hole2 = resolveStudioCommand(hole1);
+  const hole3 = resolveStudioCommand(hole2);
+  assert.equal(hole1, hole2, 'resolveStudioCommand must be self-idempotent for hole');
+  assert.equal(hole2, hole3, 'resolveStudioCommand must not nest wrapHoleCommand');
+
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const boxDoc = boxCmd.build!(
+    { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    { w: 100, d: 80, h: 12, x: 0, y: 0, z: 0 },
+  );
+  const boxEv = evaluateDoc(boxDoc, 0);
+  assert.equal(boxEv.ok, true, boxEv.ok ? '' : boxEv.error.detail);
+  const topFaceIdx = boxEv.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+
+  const holeCtx = makeCtx(boxDoc, { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] });
+  const holeDefaults = hole3.defaults ? hole3.defaults(holeCtx) : {};
+  const holeFields = hole3.fields!(holeCtx, { ...holeDefaults, type: 'blind', d: 10, depth: 8 });
+  assert.equal(holeFields.filter(f => f.key === 'tiltX').length, 1, 'tiltX must render exactly once');
+  assert.equal(holeFields.filter(f => f.key === 'tiltY').length, 1, 'tiltY must render exactly once');
+
+  // 2. Rectangular & Circular feature pattern wrappers expose skipIndices and build skipped hole grids
+  const holedDoc = hole3.build!(holeCtx, { ...holeDefaults, type: 'blind', d: 10, depth: 8, x: 20, y: 20 });
+  const holedEv = evaluateDoc(holedDoc, 0);
+  assert.equal(holedEv.ok, true, holedEv.ok ? '' : holedEv.error.detail);
+  const oneHoleVol = holedEv.bodies[0].volume ?? 0;
+
+  const rectCmd = resolveStudioCommand(commands.find(c => c.id === 'rectangular-feature-pattern')!);
+  assert.equal(resolveStudioCommand(rectCmd), rectCmd, 'rectangular-feature-pattern wrapper must be self-idempotent');
+  const patCtx = makeCtx(holedDoc, { faces: [], edges: [], bodies: [0] });
+  const rectFields = rectCmd.fields!(patCtx, rectCmd.defaults ? rectCmd.defaults(patCtx) : {});
+  assert.ok(rectFields.some(f => f.key === 'skipIndices'), 'rectangular-feature-pattern must expose skipIndices field');
+
+  // Build 3x2 grid skipping instances 2 and 5 -> 4 total holes (3 added)
+  const rectSkipDoc = rectCmd.build!(patCtx, {
+    ...(rectCmd.defaults ? rectCmd.defaults(patCtx) : {}),
+    axis: 'x',
+    spacing: 16,
+    count: 3,
+    axis2: 'y',
+    spacing2: 16,
+    count2: 2,
+    skipIndices: '2, 5',
+  });
+  const rectSkipEv = evaluateDoc(rectSkipDoc, 0);
+  assert.equal(rectSkipEv.ok, true, rectSkipEv.ok ? '' : rectSkipEv.error.detail);
+  const skipVol = rectSkipEv.bodies[0].volume ?? 0;
+  // Each blind hole (r=5, h=8) removes pi * 25 * 8 = ~628.3 mm^3; 3 added holes remove ~1885 mm^3
+  const expected3Added = 3 * Math.PI * 25 * 8;
+  assert.ok(
+    Math.abs((oneHoleVol - skipVol) - expected3Added) < 40,
+    `3x2 rectangular cut pattern skipping 2 instances should remove 3 holes (~${expected3Added.toFixed(1)}, got ${(oneHoleVol - skipVol).toFixed(1)})`,
+  );
+
+  // Circular feature pattern wrapper exposes skipIndices
+  const circCmd = resolveStudioCommand(commands.find(c => c.id === 'circular-feature-pattern')!);
+  assert.equal(resolveStudioCommand(circCmd), circCmd, 'circular-feature-pattern wrapper must be self-idempotent');
+  const circFields = circCmd.fields!(patCtx, circCmd.defaults ? circCmd.defaults(patCtx) : {});
+  assert.ok(circFields.some(f => f.key === 'skipIndices'), 'circular-feature-pattern must expose skipIndices field');
+
+  // 3. Korean localization for Hole Tilt X/Y, Rectangular cut pattern fields/errors/labels, and SubD labels
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['Tilt X']!), '기울기 X');
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['Tilt Y']!), '기울기 Y');
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['First direction']!), '1차 방향');
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['First spacing']!), '1차 간격');
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['First count']!), '1차 개수');
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['Second direction']!), '2차 방향');
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['Second spacing']!), '2차 간격');
+  assert.equal(translate('ko', HUD_FIELD_LABEL_I18N['Second count']!), '2차 개수');
+  assert.equal(translateHudFieldLabel('ko', 'Tilt X'), '기울기 X');
+  assert.equal(localizePrereqReason('Select one feature result to repeat.', 'ko'), '반복할 피처 결과 1개를 선택하세요.');
+  assert.equal(
+    translateNoticeText('ko', 'Count must be a whole number from 1 to 64, including the original cut.'),
+    '개수는 원본 절삭을 포함해 1~64 사이의 정수여야 합니다.',
+  );
+  assert.equal(formatTreeFeatureLabel('Cut pattern 3 × 2', 'ko'), '절삭 패턴 3 × 2');
+  assert.equal(formatTreeFeatureLabel('SubD box (54 quads)', 'ko'), 'SubD 박스 (54 쿼드)');
+  assert.equal(formatTreeFeatureLabel('SubD box (58 quads)', 'ko'), 'SubD 박스 (58 쿼드)');
 });

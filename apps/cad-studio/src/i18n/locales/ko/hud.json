@@ -485,5 +485,14 @@
   "hud.transformFace.pivotAxisPresetLabel": "피벗·회전축 프리셋",
   "hud.transformFace.faceCenterBtn": "면 중심",
   "hud.transformFace.edgeAxisBtn": "모서리 {index}",
-  "hud.directMoveEdge.applySafeValue": "안전값 적용 ({value} {unit})"
+  "hud.directMoveEdge.applySafeValue": "안전값 적용 ({value} {unit})",
+  "hud.field.tiltX": "기울기 X",
+  "hud.field.tiltY": "기울기 Y",
+  "hud.field.referencePlane": "참조 평면",
+  "hud.field.firstDirection": "1차 방향",
+  "hud.field.firstSpacing": "1차 간격",
+  "hud.field.firstCount": "1차 개수",
+  "hud.field.secondDirection": "2차 방향",
+  "hud.field.secondSpacing": "2차 간격",
+  "hud.field.secondCount": "2차 개수"
 }

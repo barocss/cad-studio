@@ -151,6 +151,15 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Countersink angle': 'hud.field.countersinkAngle',
   'Angle 2 (−pull side)': 'hud.field.angle2',
   'Neutral / parting coordinate': 'hud.field.neutralPartingCoord',
+  'Tilt X': 'hud.field.tiltX',
+  'Tilt Y': 'hud.field.tiltY',
+  'Reference plane': 'hud.field.referencePlane',
+  'First direction': 'hud.field.firstDirection',
+  'First spacing': 'hud.field.firstSpacing',
+  'First count': 'hud.field.firstCount',
+  'Second direction': 'hud.field.secondDirection',
+  'Second spacing': 'hud.field.secondSpacing',
+  'Second count': 'hud.field.secondCount',
 });
 
 export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

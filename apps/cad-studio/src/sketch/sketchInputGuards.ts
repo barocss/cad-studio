@@ -38,6 +38,7 @@ export function shouldConfirmSketchExit(
   }
   if (!sketchOrCount) return false;
   if (sketchOrCount.shape) return true;
+  if (Array.isArray(sketchOrCount.done) && sketchOrCount.done.length > 0) return true;
   const shapes = (sketchOrCount as { shapes?: readonly SketchShape[] }).shapes;
   return Array.isArray(shapes) && shapes.length > 0;
 }

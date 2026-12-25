@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { xyPlane, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import {
   alignSelectedShapes,
   applyCircleDiameterDimension,
@@ -37,6 +37,11 @@ import {
   parsePrecisionExpression,
 } from '../src/sketch/precisionDrawInput';
 import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
+import {
+  rotateShapeAround,
+  scaleShapeFromBox,
+  translateShape,
+} from '../src/sketch/sketch2dTransformOps';
 import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
 import {
   createEmptyCanvasVectorNetwork,
@@ -498,4 +503,81 @@ test('#1476 2D Sketch Mirror supports Origin Y (X=0), Origin X (Y=0), Picked Lin
 
   // Pick-line mode without a picked line returns null (prompts user to pick a line)
   assert.equal(resolveMirrorAxisForMode(shapes, [0], 'pick-line', 'mirror-h', null), null);
+});
+
+test('#1620: polygon translate, rotate, scale, flip, and oblique mirror update/strip stale fix/distance rules and swap/clear hv', () => {
+  const constrainedRect: Polygon = {
+    kind: 'polygon',
+    closed: true,
+    points: [[0, 0], [40, 0], [40, 20], [0, 20]],
+    hv: { h: [0, 2], v: [1, 3] },
+    rules: [
+      { kind: 'fix', point: 0, at: [0, 0] },
+      { kind: 'distance', a: 0, b: 2, value: 44.72136 },
+      { kind: 'dx', a: 0, b: 1, value: 40 },
+      { kind: 'parallel', a: 0, b: 2 },
+    ],
+  };
+
+  // 1. translateShape updates fix.at to moved vertex position
+  const translated = translateShape(constrainedRect, 10, 5) as Polygon;
+  assert.deepEqual(translated.points[0], [10, 5]);
+  const translatedFix = translated.rules?.find(r => r.kind === 'fix');
+  assert.ok(translatedFix && translatedFix.kind === 'fix');
+  assert.deepEqual(translatedFix.at, [10, 5]);
+  assert.deepEqual(translated.hv, { h: [0, 2], v: [1, 3] });
+
+  // 2. rotateShapeAround 90° swaps hv.h <-> hv.v, swaps dx -> dy, and updates fix.at
+  const rot90 = rotateShapeAround(constrainedRect, [20, 10], 90) as Polygon;
+  assert.deepEqual(rot90.hv, { h: [1, 3], v: [0, 2] });
+  const rot90Fix = rot90.rules?.find(r => r.kind === 'fix');
+  assert.ok(rot90Fix && rot90Fix.kind === 'fix');
+  assert.deepEqual(rot90Fix.at, rot90.points[0]);
+  assert.ok(rot90.rules?.some(r => r.kind === 'dy'), '90° rotation must convert dx rule to dy');
+  assert.equal(rot90.rules?.some(r => r.kind === 'dx'), false);
+
+  // 3. rotateShapeAround 45° clears hv and axis-locked dx, updates fix.at to rotated vertex
+  const rot45 = rotateShapeAround(constrainedRect, [20, 10], 45) as Polygon;
+  assert.equal(rot45.hv, undefined);
+  const rot45Fix = rot45.rules?.find(r => r.kind === 'fix');
+  assert.ok(rot45Fix && rot45Fix.kind === 'fix');
+  assert.deepEqual(rot45Fix.at, rot45.points[0]);
+  assert.equal(rot45.rules?.some(r => r.kind === 'dx'), false);
+  assert.ok(rot45.rules?.some(r => r.kind === 'distance'), 'rigid rotation preserves distance rule');
+
+  // 4. scaleShapeFromBox strips stale fix and distance/dx rules while keeping topological parallel
+  const baseBox = computeShapeBounds(constrainedRect)!;
+  const nextBox = computeScaledBox(baseBox, 'ne', [80, 40]);
+  const scaled = scaleShapeFromBox(constrainedRect, baseBox, nextBox) as Polygon;
+  assert.equal(scaled.rules?.some(r => r.kind === 'fix'), false);
+  assert.equal(scaled.rules?.some(r => r.kind === 'distance'), false);
+  assert.equal(scaled.rules?.some(r => r.kind === 'dx'), false);
+  assert.ok(scaled.rules?.some(r => r.kind === 'parallel'));
+
+  // 5. flipSelectedShapes updates fix.at to flipped vertex [40, 0]
+  const flipped = flipSelectedShapes([constrainedRect], [0], 'horizontal')[0] as Polygon;
+  assert.deepEqual(flipped.points[0], [40, 0]);
+  const flippedFix = flipped.rules?.find(r => r.kind === 'fix');
+  assert.ok(flippedFix && flippedFix.kind === 'fix');
+  assert.deepEqual(flippedFix.at, [40, 0]);
+
+  // 6. mirrorCopyShapesAcrossLine across 45° swaps hv and strips fix
+  const mir45 = mirrorCopyShapesAcrossLine([constrainedRect], [0], [0, 0], [10, 10]);
+  assert.equal(mir45.ok, true);
+  if (mir45.ok) {
+    const copy45 = mir45.shapes[mir45.addedIndices[0]!] as Polygon;
+    assert.deepEqual(copy45.hv, { h: [1, 3], v: [0, 2] });
+    assert.equal(copy45.rules?.some(r => r.kind === 'fix'), false);
+    assert.ok(copy45.rules?.some(r => r.kind === 'dy'));
+  }
+
+  // 7. mirrorCopyShapesAcrossLine across 30° oblique axis clears hv and axis-locked rules
+  const mir30 = mirrorCopyShapesAcrossLine([constrainedRect], [0], [0, 0], [Math.cos(Math.PI / 6) * 10, Math.sin(Math.PI / 6) * 10]);
+  assert.equal(mir30.ok, true);
+  if (mir30.ok) {
+    const copy30 = mir30.shapes[mir30.addedIndices[0]!] as Polygon;
+    assert.equal(copy30.hv, undefined);
+    assert.equal(copy30.rules?.some(r => r.kind === 'fix'), false);
+    assert.equal(copy30.rules?.some(r => r.kind === 'dx' || r.kind === 'dy'), false);
+  }
 });

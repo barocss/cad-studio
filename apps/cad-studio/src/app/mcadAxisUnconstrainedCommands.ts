@@ -29,6 +29,8 @@ export {
   isPatternHistoryEditTarget,
   resolveLinearPatternGroupIndices,
   wrapLinearFeaturePatternCommand,
+  wrapRectangularFeaturePatternCommand,
+  wrapCircularFeaturePatternCommand,
 } from './mcadCommands/patternCommandWrappers';
 export { createPatternHistoryEditCommand } from './mcadCommands/patternHistoryEditCommand';
 export {

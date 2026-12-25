@@ -631,5 +631,6 @@
   "inspector.bulk.allCount": "All {count}",
   "history.feature.skeleton3dPathEdit": "3D Path Edit",
   "history.feature.skeleton3dPathDeleteVertex": "3D Path Vertex Delete",
-  "tree.row.editSketch3d": "Edit in 3D Sketch"
+  "tree.row.editSketch3d": "Edit in 3D Sketch",
+  "inspector.note.subdCapsG1": "Caps: G1 at {vertices} irregular vertices ({caps} caps, {steps} Catmull-Clark steps); max deviation from the limit surface {dev} mm ({pct})"
 }

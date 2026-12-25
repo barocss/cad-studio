@@ -6,9 +6,11 @@ import {
   type Values,
 } from '@barocss/cad-model/app';
 import {
+  dimNumber,
   withNode,
   type Axis,
   type BodyRef,
+  type DocPlane,
   type ModelNode,
   type StudioDoc,
 } from '@barocss/cad-model/doc';
@@ -651,6 +653,375 @@ export function wrapLinearFeaturePatternCommand(base: Command): Command {
         return { ...built, nodes: nextNodes };
       }
       return built;
+    },
+  };
+}
+
+function rotatePointAroundAxis(p: Vec3, pivot: Vec3, axis: Axis, angleDeg: number): Vec3 {
+  const rad = (angleDeg * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  const x = p[0] - pivot[0];
+  const y = p[1] - pivot[1];
+  const z = p[2] - pivot[2];
+  if (axis === 'x') {
+    return [r6(p[0]), r6(pivot[1] + y * c - z * s), r6(pivot[2] + y * s + z * c)];
+  }
+  if (axis === 'y') {
+    return [r6(pivot[0] + x * c + z * s), r6(p[1]), r6(pivot[2] - x * s + z * c)];
+  }
+  return [r6(pivot[0] + x * c - y * s), r6(pivot[1] + x * s + y * c), r6(p[2])];
+}
+
+function rotateDirAroundAxis(v: Vec3, axis: Axis, angleDeg: number): Vec3 {
+  return rotatePointAroundAxis(v, [0, 0, 0], axis, angleDeg);
+}
+
+function appendTranslatedFeatureInstance(
+  doc: StudioDoc,
+  currentParent: BodyRef,
+  srcNode: ModelNode,
+  offset: Vec3,
+): { doc: StudioDoc; parent: BodyRef } | null {
+  if (srcNode.kind === 'hole') {
+    const cx = dimNumber(srcNode.center[0], doc.parameters);
+    const cy = dimNumber(srcNode.center[1], doc.parameters);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    if (srcNode.plane) {
+      const nextPlane: DocPlane = {
+        ...srcNode.plane,
+        origin: [
+          r6(srcNode.plane.origin[0] + offset[0]),
+          r6(srcNode.plane.origin[1] + offset[1]),
+          r6(srcNode.plane.origin[2] + offset[2]),
+        ],
+      };
+      const { id: _id, ...rest } = srcNode;
+      const nextNode: ModelNode = { ...rest, parent: currentParent, plane: nextPlane, made: undefined };
+      const nextDoc = withNode(doc, nextNode);
+      return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+    }
+    const holeAxis: Axis = srcNode.axis ?? 'z';
+    const [du, dv] = holeAxis === 'x'
+      ? [offset[1], offset[2]]
+      : holeAxis === 'y'
+        ? [offset[0], offset[2]]
+        : [offset[0], offset[1]];
+    const { id: _id, ...rest } = srcNode;
+    const nextNode: ModelNode = {
+      ...rest,
+      parent: currentParent,
+      center: [r6(cx + du), r6(cy + dv)],
+      made: undefined,
+    };
+    const nextDoc = withNode(doc, nextNode);
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  if (srcNode.kind === 'blind-drill-hole') {
+    const cx = dimNumber(srcNode.center[0], doc.parameters);
+    const cy = dimNumber(srcNode.center[1], doc.parameters);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    const { id: _id, ...rest } = srcNode;
+    const nextNode: ModelNode = {
+      ...rest,
+      parent: currentParent,
+      center: [r6(cx + offset[0]), r6(cy + offset[1])],
+    };
+    const nextDoc = withNode(doc, nextNode);
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  if (srcNode.kind === 'difference') {
+    const dup = duplicateBody(doc, srcNode.tool, [offset[0], offset[1], offset[2]]);
+    const nextDoc = withNode(dup.doc, {
+      kind: 'difference',
+      parent: currentParent,
+      tool: { node: dup.top, side: 'solid' },
+    });
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  if (srcNode.kind === 'union') {
+    const dup = duplicateBody(doc, srcNode.right, [offset[0], offset[1], offset[2]]);
+    const nextDoc = withNode(dup.doc, {
+      kind: 'union',
+      left: currentParent,
+      right: { node: dup.top, side: 'solid' },
+    });
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  return null;
+}
+
+function appendRotatedFeatureInstance(
+  doc: StudioDoc,
+  currentParent: BodyRef,
+  srcNode: ModelNode,
+  axis: Axis,
+  pivot: Vec3,
+  angleDeg: number,
+): { doc: StudioDoc; parent: BodyRef } | null {
+  const hasPivot = Math.hypot(pivot[0], pivot[1], pivot[2]) > EPS;
+  if (srcNode.kind === 'hole') {
+    const cx = dimNumber(srcNode.center[0], doc.parameters);
+    const cy = dimNumber(srcNode.center[1], doc.parameters);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    if (srcNode.plane) {
+      const nextPlane: DocPlane = {
+        ...srcNode.plane,
+        origin: rotatePointAroundAxis(srcNode.plane.origin, pivot, axis, angleDeg),
+        normal: rotateDirAroundAxis(srcNode.plane.normal, axis, angleDeg),
+        xAxis: rotateDirAroundAxis(srcNode.plane.xAxis, axis, angleDeg),
+      };
+      const { id: _id, ...rest } = srcNode;
+      const nextNode: ModelNode = { ...rest, parent: currentParent, plane: nextPlane, made: undefined };
+      const nextDoc = withNode(doc, nextNode);
+      return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+    }
+    const holeAxis: Axis = srcNode.axis ?? 'z';
+    if (holeAxis !== axis) return null;
+    const rad = (angleDeg * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    const [pu, pv] = axis === 'x' ? [pivot[1], pivot[2]] : axis === 'y' ? [pivot[0], pivot[2]] : [pivot[0], pivot[1]];
+    const du = cx - pu;
+    const dv = cy - pv;
+    const nextCenter: [number, number] = axis === 'y'
+      ? [r6(pu + du * c + dv * s), r6(pv - du * s + dv * c)]
+      : [r6(pu + du * c - dv * s), r6(pv + du * s + dv * c)];
+    const { id: _id, ...rest } = srcNode;
+    const nextNode: ModelNode = {
+      ...rest,
+      parent: currentParent,
+      center: nextCenter,
+      made: undefined,
+    };
+    const nextDoc = withNode(doc, nextNode);
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  if (srcNode.kind === 'blind-drill-hole' && axis === 'z') {
+    const cx = dimNumber(srcNode.center[0], doc.parameters);
+    const cy = dimNumber(srcNode.center[1], doc.parameters);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    const rad = (angleDeg * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    const du = cx - pivot[0];
+    const dv = cy - pivot[1];
+    const { id: _id, ...rest } = srcNode;
+    const nextNode: ModelNode = {
+      ...rest,
+      parent: currentParent,
+      center: [r6(pivot[0] + du * c - dv * s), r6(pivot[1] + du * s + dv * c)],
+    };
+    const nextDoc = withNode(doc, nextNode);
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  if (srcNode.kind === 'difference') {
+    const dup = duplicateBody(doc, srcNode.tool, copy => ({
+      kind: 'rotate',
+      parent: copy,
+      axis,
+      angle: angleDeg,
+      ...(hasPivot ? { pivot: [pivot[0], pivot[1], pivot[2]] as [number, number, number] } : {}),
+    }));
+    const nextDoc = withNode(dup.doc, {
+      kind: 'difference',
+      parent: currentParent,
+      tool: { node: dup.top, side: 'solid' },
+    });
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  if (srcNode.kind === 'union') {
+    const dup = duplicateBody(doc, srcNode.right, copy => ({
+      kind: 'rotate',
+      parent: copy,
+      axis,
+      angle: angleDeg,
+      ...(hasPivot ? { pivot: [pivot[0], pivot[1], pivot[2]] as [number, number, number] } : {}),
+    }));
+    const nextDoc = withNode(dup.doc, {
+      kind: 'union',
+      left: currentParent,
+      right: { node: dup.top, side: 'solid' },
+    });
+    return { doc: nextDoc, parent: { node: nextDoc.nodes.length - 1, side: 'solid' } };
+  }
+  return null;
+}
+
+/**
+ * Wraps `rectangular-feature-pattern` so the Studio panel exposes optional `skipIndices`
+ * (1-based grid instance indices to omit, e.g. `"2, 5"`, #1614) while delegating cleanly
+ * to the single parametric `rectangular-feature-pattern` node when no instances are skipped.
+ */
+export function wrapRectangularFeaturePatternCommand(base: Command): Command {
+  return {
+    ...base,
+    fields(ctx: Ctx, values: Values): readonly Field[] {
+      const baseFields = base.fields ? [...base.fields(ctx, values)] : [];
+      if (!baseFields.some(f => f.key === 'skipIndices')) {
+        baseFields.push({
+          key: 'skipIndices',
+          label: 'Skip instances',
+          kind: 'text',
+          maxLength: 64,
+          optional: true,
+        });
+      }
+      return baseFields;
+    },
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      return {
+        skipIndices: '',
+        ...baseDefaults,
+      };
+    },
+    build(ctx: Ctx, values: Values): StudioDoc {
+      const count1 = Number(values.count);
+      const count2 = Number(values.count2);
+      const total = Number.isInteger(count1) && Number.isInteger(count2) && count1 > 0 && count2 > 0
+        ? count1 * count2
+        : 64;
+      const skipList = parsePatternSkipIndices(values.skipIndices, total);
+      const built = base.build!(ctx, values);
+      if (skipList.length === 0) return built;
+
+      const patternNode = built.nodes[built.nodes.length - 1];
+      if (!patternNode || patternNode.kind !== 'rectangular-feature-pattern') return built;
+      const srcRef = patternNode.source ?? patternNode.parent;
+      const srcNode = ctx.doc.nodes[srcRef.node];
+      if (!srcNode) return built;
+
+      const dir1 = axisUnitVec(patternNode.axis);
+      const dir2 = axisUnitVec(patternNode.axis2);
+      const s1 = dimNumber(patternNode.spacing, ctx.doc.parameters);
+      const s2 = dimNumber(patternNode.spacing2, ctx.doc.parameters);
+      const skipSet = new Set(skipList);
+
+      const startLen = ctx.doc.nodes.length;
+      let doc = ctx.doc;
+      let currentParent: BodyRef = patternNode.parent;
+      let instanceIdx = 0;
+      for (let j = 0; j < patternNode.count2; j++) {
+        for (let i = 0; i < patternNode.count; i++) {
+          instanceIdx++;
+          if (i === 0 && j === 0) continue;
+          if (skipSet.has(instanceIdx)) continue;
+          const offset: Vec3 = [
+            dir1[0] * s1 * i + dir2[0] * s2 * j,
+            dir1[1] * s1 * i + dir2[1] * s2 * j,
+            dir1[2] * s1 * i + dir2[2] * s2 * j,
+          ];
+          const step = appendTranslatedFeatureInstance(doc, currentParent, srcNode, offset);
+          if (!step) return built;
+          doc = step.doc;
+          currentParent = step.parent;
+        }
+      }
+      const addedNodes = doc.nodes.length - startLen;
+      if (addedNodes > 0) {
+        const lastIdx = doc.nodes.length - 1;
+        const lastNode = doc.nodes[lastIdx];
+        if (lastNode && (lastNode.kind === 'hole' || lastNode.kind === 'difference' || lastNode.kind === 'union')) {
+          const nextNodes = doc.nodes.slice();
+          nextNodes[lastIdx] = {
+            ...lastNode,
+            made: {
+              command: 'rectangular-feature-pattern',
+              nodes: addedNodes,
+              values: { ...values, skipIndices: skipList.join(', ') },
+            },
+          };
+          doc = { ...doc, nodes: nextNodes };
+        }
+      }
+      return doc;
+    },
+  };
+}
+
+/**
+ * Wraps `circular-feature-pattern` so the Studio panel exposes optional `skipIndices`
+ * (1-based radial instance indices to omit, e.g. `"2, 4"`, #1614) while delegating cleanly
+ * to the single parametric `circular-feature-pattern` node when no instances are skipped.
+ */
+export function wrapCircularFeaturePatternCommand(base: Command): Command {
+  return {
+    ...base,
+    fields(ctx: Ctx, values: Values): readonly Field[] {
+      const baseFields = base.fields ? [...base.fields(ctx, values)] : [];
+      if (!baseFields.some(f => f.key === 'skipIndices')) {
+        baseFields.push({
+          key: 'skipIndices',
+          label: 'Skip instances',
+          kind: 'text',
+          maxLength: 64,
+          optional: true,
+        });
+      }
+      return baseFields;
+    },
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      return {
+        skipIndices: '',
+        ...baseDefaults,
+      };
+    },
+    build(ctx: Ctx, values: Values): StudioDoc {
+      const count = Number(values.count);
+      const total = Number.isInteger(count) && count > 0 ? count : 64;
+      const skipList = parsePatternSkipIndices(values.skipIndices, total);
+      const built = base.build!(ctx, values);
+      if (skipList.length === 0) return built;
+
+      const patternNode = built.nodes[built.nodes.length - 1];
+      if (!patternNode || patternNode.kind !== 'circular-feature-pattern') return built;
+      const srcRef = patternNode.source ?? patternNode.parent;
+      const srcNode = ctx.doc.nodes[srcRef.node];
+      if (!srcNode) return built;
+
+      const span = patternNode.span !== undefined ? dimNumber(patternNode.span, ctx.doc.parameters) : 360;
+      const full = patternNode.full ?? span >= 360;
+      const stepDeg = full || span >= 360 ? 360 / patternNode.count : span / (patternNode.count - 1);
+      const pivot: Vec3 = patternNode.pivot
+        ? [
+            dimNumber(patternNode.pivot[0], ctx.doc.parameters),
+            dimNumber(patternNode.pivot[1], ctx.doc.parameters),
+            dimNumber(patternNode.pivot[2], ctx.doc.parameters),
+          ]
+        : [0, 0, 0];
+      const skipSet = new Set(skipList);
+
+      const startLen = ctx.doc.nodes.length;
+      let doc = ctx.doc;
+      let currentParent: BodyRef = patternNode.parent;
+      for (let k = 1; k < patternNode.count; k++) {
+        const instanceIdx = k + 1;
+        if (skipSet.has(instanceIdx)) continue;
+        const step = appendRotatedFeatureInstance(doc, currentParent, srcNode, patternNode.axis, pivot, stepDeg * k);
+        if (!step) return built;
+        doc = step.doc;
+        currentParent = step.parent;
+      }
+      const addedNodes = doc.nodes.length - startLen;
+      if (addedNodes > 0) {
+        const lastIdx = doc.nodes.length - 1;
+        const lastNode = doc.nodes[lastIdx];
+        if (lastNode && (lastNode.kind === 'hole' || lastNode.kind === 'difference' || lastNode.kind === 'union')) {
+          const nextNodes = doc.nodes.slice();
+          nextNodes[lastIdx] = {
+            ...lastNode,
+            made: {
+              command: 'circular-feature-pattern',
+              nodes: addedNodes,
+              values: { ...values, skipIndices: skipList.join(', ') },
+            },
+          };
+          doc = { ...doc, nodes: nextNodes };
+        }
+      }
+      return doc;
     },
   };
 }

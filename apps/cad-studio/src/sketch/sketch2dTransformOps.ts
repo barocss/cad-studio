@@ -12,6 +12,120 @@ import {
 } from './sketch2dTransformCore';
 import { computeSelectionBounds, computeShapeBounds } from './sketch2dBoundsHitTest';
 
+type PolygonRule = NonNullable<Polygon['rules']>[number];
+export type HvTransformMode = 'keep' | 'swap' | 'clear';
+
+/**
+ * Classifies how horizontal/vertical (`hv`) constraints behave under a 2D rotation or reflection:
+ * - Rotation: 0°/180° keeps `hv`, 90°/270° swaps `h <-> v`, oblique angles clear `hv`.
+ * - Reflection across axis at `angleDeg`: 0°/90° keeps `hv`, 45°/135° swaps `h <-> v`, oblique axes clear `hv`.
+ */
+export function classifyHvTransformMode(kind: 'rotate' | 'reflect', angleDeg: number): HvTransformMode {
+  if (!Number.isFinite(angleDeg)) return 'clear';
+  if (kind === 'rotate') {
+    const norm = ((angleDeg % 360) + 360) % 360;
+    if (norm < 0.01 || Math.abs(norm - 180) < 0.01 || Math.abs(norm - 360) < 0.01) return 'keep';
+    if (Math.abs(norm - 90) < 0.01 || Math.abs(norm - 270) < 0.01) return 'swap';
+    return 'clear';
+  }
+  const twiceNorm = (((2 * angleDeg) % 180) + 180) % 180;
+  if (twiceNorm < 0.01 || Math.abs(twiceNorm - 180) < 0.01) return 'keep';
+  if (Math.abs(twiceNorm - 90) < 0.01) return 'swap';
+  return 'clear';
+}
+
+export function transformPolygonHv(
+  hv: Polygon['hv'],
+  mode: HvTransformMode,
+): Polygon['hv'] {
+  if (!hv) return undefined;
+  if (mode === 'keep') return { h: [...hv.h], v: [...hv.v] };
+  if (mode === 'swap') return { h: [...hv.v], v: [...hv.h] };
+  return undefined;
+}
+
+const AXIS_LOCKED_RULE_KINDS = new Set<PolygonRule['kind']>([
+  'dx', 'dy', 'cdx', 'cdy', 'ccdx', 'ccdy', 'cedge', 'cgap', 'adia', 'pcdx', 'pcdy',
+]);
+
+const DIMENSIONAL_RULE_KINDS = new Set<PolygonRule['kind']>([
+  'fix', 'distance', 'dx', 'dy', 'cdist', 'cdx', 'cdy', 'cedge', 'cgap',
+  'ccdist', 'ccdx', 'ccdy', 'adia', 'pcdx', 'pcdy',
+]);
+
+const NON_UNIFORM_SCALE_DROP_KINDS = new Set<PolygonRule['kind']>([
+  'angle', 'perpendicular', 'equal', 'ctan', 'actan', 'cctan', 'symmetric', 'csym',
+]);
+
+/**
+ * Updates or strips `Polygon.rules` consistently after a 2D transform so stale `fix`, `distance`,
+ * or axis-locked (`dx`/`dy`) rules never remain pinned to pre-transform coordinates (#1620).
+ */
+export function transformPolygonRules(
+  rules: Polygon['rules'],
+  opts:
+    | { readonly kind: 'translate'; readonly dx: number; readonly dy: number; readonly mapPt: (p: readonly [number, number]) => [number, number] }
+    | { readonly kind: 'rotate'; readonly hvMode: HvTransformMode; readonly mapPt: (p: readonly [number, number]) => [number, number] }
+    | { readonly kind: 'flip'; readonly mapPt: (p: readonly [number, number]) => [number, number] }
+    | { readonly kind: 'scale'; readonly sx: number; readonly sy: number }
+    | { readonly kind: 'mirrorCopy'; readonly hvMode: HvTransformMode },
+): Polygon['rules'] {
+  if (!rules || rules.length === 0) return undefined;
+  const out: PolygonRule[] = [];
+  for (const rule of rules) {
+    if (opts.kind === 'scale') {
+      if (DIMENSIONAL_RULE_KINDS.has(rule.kind)) continue;
+      if (Math.abs(opts.sx - opts.sy) > 1e-4 && NON_UNIFORM_SCALE_DROP_KINDS.has(rule.kind)) continue;
+      out.push(rule);
+      continue;
+    }
+    if (rule.kind === 'fix') {
+      if (opts.kind === 'mirrorCopy') continue;
+      out.push({ ...rule, at: opts.mapPt(rule.at) });
+      continue;
+    }
+    if (opts.kind === 'translate') {
+      if (rule.kind === 'adia' && ((rule.axis === 'y' && Math.abs(opts.dx) > EPS) || (rule.axis === 'x' && Math.abs(opts.dy) > EPS))) {
+        continue;
+      }
+      out.push(rule);
+      continue;
+    }
+    if (opts.kind === 'flip') {
+      if (rule.kind === 'adia' || rule.kind === 'cgap' || rule.kind === 'pcdx' || rule.kind === 'pcdy') {
+        continue;
+      }
+      out.push(rule);
+      continue;
+    }
+    // rotate or mirrorCopy
+    if (opts.hvMode === 'clear') {
+      if (AXIS_LOCKED_RULE_KINDS.has(rule.kind)) continue;
+      out.push(rule);
+      continue;
+    }
+    if (opts.hvMode === 'swap') {
+      if (rule.kind === 'adia' || rule.kind === 'pcdx' || rule.kind === 'pcdy') continue;
+      if (rule.kind === 'dx') { out.push({ ...rule, kind: 'dy' }); continue; }
+      if (rule.kind === 'dy') { out.push({ ...rule, kind: 'dx' }); continue; }
+      if (rule.kind === 'cdx') { out.push({ ...rule, kind: 'cdy' }); continue; }
+      if (rule.kind === 'cdy') { out.push({ ...rule, kind: 'cdx' }); continue; }
+      if (rule.kind === 'ccdx') { out.push({ ...rule, kind: 'ccdy' }); continue; }
+      if (rule.kind === 'ccdy') { out.push({ ...rule, kind: 'ccdx' }); continue; }
+      if (rule.kind === 'cedge') { out.push({ ...rule, axis: rule.axis === 0 ? 1 : 0 }); continue; }
+      if (rule.kind === 'cgap') continue;
+      out.push(rule);
+      continue;
+    }
+    // hvMode === 'keep' (180° rotation or axis-aligned mirrorCopy)
+    if (opts.kind === 'mirrorCopy' && (rule.kind === 'adia' || rule.kind === 'cgap' || rule.kind === 'pcdx' || rule.kind === 'pcdy')) {
+      continue;
+    }
+    out.push(rule);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 export function rebuildAnalyticEllipse(shape: Polygon, nextDef: EllipseDef): Polygon {
   const maxR = Math.max(0.25, nextDef.rx, nextDef.ry);
   const minAllowed = Math.max(0.25, maxR * (ELLIPSE_MIN_RATIO + 0.005));
@@ -159,6 +273,7 @@ export function translateShape(shape: SketchShape, dx: number, dy: number): Sket
           ? { ...rebuilt, circles: shape.circles.map(c => ({ ...c, c: move(c.c) })) }
           : rebuilt;
       }
+      const nextRules = transformPolygonRules(shape.rules, { kind: 'translate', dx, dy, mapPt: move });
       return {
         ...shape,
         points: shape.points.map(move),
@@ -170,6 +285,7 @@ export function translateShape(shape: SketchShape, dx: number, dy: number): Sket
             }
           : {}),
         ...(shape.circles ? { circles: shape.circles.map(c => ({ ...c, c: move(c.c) })) } : {}),
+        ...(shape.rules ? { rules: nextRules } : {}),
       };
     }
     case 'bezier':
@@ -377,6 +493,7 @@ export function scaleShapeFromBox(
       ];
       const mappedPoints = shape.points.map(mapPt);
       const nextBulges = scalePolygonBulgesAffinely(shape, mappedPoints, sx, sy, mapPtExact);
+      const nextRules = transformPolygonRules(shape.rules, { kind: 'scale', sx, sy });
       return {
         ...shape,
         points: mappedPoints,
@@ -391,6 +508,7 @@ export function scaleShapeFromBox(
         lengths: undefined,
         radii: undefined,
         expressions: undefined,
+        ...(shape.rules ? { rules: nextRules } : {}),
         ...(mapCircles ? { circles: mapCircles } : {}),
       };
     }
@@ -495,6 +613,9 @@ export function rotateShapeAround(shape: SketchShape, center: P2, angleDeg: numb
         const rebuilt = rebuildAnalyticSpline(shape, shape.spline.fit.map(rot), deg => deg + angleDeg);
         return rotCircles ? { ...rebuilt, circles: rotCircles } : rebuilt;
       }
+      const hvMode = classifyHvTransformMode('rotate', angleDeg);
+      const nextHv = transformPolygonHv(shape.hv, hvMode);
+      const nextRules = transformPolygonRules(shape.rules, { kind: 'rotate', hvMode, mapPt: rot });
       return {
         ...shape,
         points: shape.points.map(rot),
@@ -505,7 +626,8 @@ export function rotateShapeAround(shape: SketchShape, center: P2, angleDeg: numb
               ),
             }
           : {}),
-        ...(isRightAngle ? {} : { hv: undefined }),
+        ...(shape.hv ? { hv: nextHv } : {}),
+        ...(shape.rules ? { rules: nextRules } : {}),
         ...(rotCircles ? { circles: rotCircles } : {}),
       };
     }
@@ -573,6 +695,7 @@ export function flipSelectedShapes(
           const rebuilt = rebuildAnalyticSpline(sh, sh.spline.fit.map(flipPt), reflectDeg);
           return flippedCircles ? { ...rebuilt, circles: flippedCircles } : rebuilt;
         }
+        const nextRules = transformPolygonRules(sh.rules, { kind: 'flip', mapPt: flipPt });
         return {
           ...sh,
           points: sh.points.map(flipPt),
@@ -584,6 +707,7 @@ export function flipSelectedShapes(
                 ),
               }
             : {}),
+          ...(sh.rules ? { rules: nextRules } : {}),
           ...(flippedCircles ? { circles: flippedCircles } : {}),
         };
       }

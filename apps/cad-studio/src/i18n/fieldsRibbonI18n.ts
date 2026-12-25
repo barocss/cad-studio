@@ -406,6 +406,14 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   // Construction planes, Plastic Boss/Snap-Fit, Surface, SubD (#1395)
   'Reference plane': '참조 평면',
   'Reference plane / face': '기준 평면 / 면',
+  'Tilt X': '기울기 X',
+  'Tilt Y': '기울기 Y',
+  'First direction': '1차 방향',
+  'First spacing': '1차 간격',
+  'First count': '1차 개수',
+  'Second direction': '2차 방향',
+  'Second spacing': '2차 간격',
+  'Second count': '2차 개수',
   'Pilot hole Ø': '파일럿 구멍 Ø',
   'Hole depth': '구멍 깊이',
   'Radial ribs': '방사형 리브',
@@ -1044,8 +1052,17 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^FRUSTUM\s+/i, '원뿔대 ')
     .replace(/^TORUS\s+/i, '원환체 ')
     .replace(/^DOME\s+/i, '돔 ')
+    .replace(/^Cut pattern\s+(\d+)\s*×\s*(\d+)\b/i, '절삭 패턴 $1 × $2')
+    .replace(/^Cut pattern\s*×\s*(\d+)\b/i, '절삭 패턴 ×$1')
     .replace(/^SUBD BOX\s*\((\d+)\s+QUADS\)/i, 'SubD 박스 ($1 쿼드)')
+    .replace(/^SUBD BOX\s*\((\d+)\s+FACES\)/i, 'SubD 박스 ($1 면)')
     .replace(/^SUBD BOX\b/i, 'SubD 박스')
+    .replace(/^SUBD SPHERE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 구 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
+    .replace(/^SUBD CYLINDER\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원통 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
+    .replace(/^SUBD CONE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원뿔 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
+    .replace(/^SUBD TORUS\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원환체 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
+    .replace(/^SUBD TUBE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 튜브 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
+    .replace(/^SUBD PLANE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 평면 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^Snap-fit\b/i, '스냅핏')
     .replace(/\b(\d+)\s+ribs\b/gi, '리브 $1개')
     .replace(/·\s*Floor face\b/gi, '· 바닥면')
@@ -1282,6 +1299,38 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   const curvePatternCountMatch = /^(?:\[VALUE\]\s*)?Curve pattern:\s*count must be an integer from 1 to (\d+)\.?$/i.exec(trimmed);
   if (curvePatternCountMatch) {
     return studioT(locale, 'diagnostic.notice.curvePatternCountRange', { max: curvePatternCountMatch[1] });
+  }
+  if (/^(?:\[ONE_BODY\]\s*)?Select one feature result to repeat\.?$/i.test(trimmed)) {
+    return studioT(locale, 'prereq.reason.featurePatternSource');
+  }
+  const cutPatternCountMatch = /^(?:\[VALUE\]\s*)?Count must be a whole number from (\d+) to (\d+),\s*including the original cut\.?$/i.exec(trimmed);
+  if (cutPatternCountMatch) {
+    return studioT(locale, 'diagnostic.notice.cutPatternCountRange', { min: cutPatternCountMatch[1], max: cutPatternCountMatch[2] });
+  }
+  const featurePatternCountMatch = /^(?:\[VALUE\]\s*)?Count must be a whole number from (\d+) to (\d+),\s*including the original feature\.?$/i.exec(trimmed);
+  if (featurePatternCountMatch) {
+    return studioT(locale, 'diagnostic.notice.featurePatternCountRange', { min: featurePatternCountMatch[1], max: featurePatternCountMatch[2] });
+  }
+  const rectProductMatch = /^(?:\[VALUE\]\s*)?Each count must be from 1 to (\d+), and their product must be at most \1, including the original cut\.?$/i.exec(trimmed);
+  if (rectProductMatch) {
+    return studioT(locale, 'diagnostic.notice.rectCutPatternProductRange', { max: rectProductMatch[1] });
+  }
+  if (/^(?:\[VALUE\]\s*)?(?:Direction|Axis) must be X, Y or Z\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.patternDirectionAxis');
+  }
+  if (/^(?:\[VALUE\]\s*)?Select two different global directions X, Y or Z\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.patternTwoDiffDirections');
+  }
+  const patternSpacingMatch = /^(?:\[VALUE\]\s*)?Spacing must be positive and at most (\d+) mm\.?$/i.exec(trimmed);
+  if (patternSpacingMatch) {
+    return studioT(locale, 'diagnostic.notice.patternSpacingPositive', { max: patternSpacingMatch[1] });
+  }
+  const patternSpacing2Match = /^(?:\[VALUE\]\s*)?Second spacing must be positive and at most (\d+) mm\.?$/i.exec(trimmed);
+  if (patternSpacing2Match) {
+    return studioT(locale, 'diagnostic.notice.patternSecondSpacingPositive', { max: patternSpacing2Match[1] });
+  }
+  if (/^(?:\[VALUE\]\s*)?Span must be between 1° and 360°\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.patternSpanRange');
   }
   if (/Surface emboss profile extends past the target face boundary/i.test(trimmed)) {
     return studioT(locale, 'emboss.error.profilePastBoundary');

@@ -10,7 +10,13 @@ import {
   sampleCubicBezierPoints,
 } from './sketch2dTransformCore';
 import { computeSelectionBounds, computeShapeBounds } from './sketch2dBoundsHitTest';
-import { rebuildAnalyticEllipse, rebuildAnalyticSpline } from './sketch2dTransformOps';
+import {
+  classifyHvTransformMode,
+  rebuildAnalyticEllipse,
+  rebuildAnalyticSpline,
+  transformPolygonHv,
+  transformPolygonRules,
+} from './sketch2dTransformOps';
 
 function offsetClosedRingMiter(ring: readonly P2[], signedDistance: number): P2[] | null {
   const n = ring.length;
@@ -285,6 +291,7 @@ export function mirrorCopySelectedShapes(
           const rebuilt = rebuildAnalyticSpline(sh, sh.spline.fit.map(mirrorPt), reflectDeg);
           mirrored = mirCircles ? { ...rebuilt, circles: mirCircles } : rebuilt;
         } else {
+          const nextRules = transformPolygonRules(sh.rules, { kind: 'mirrorCopy', hvMode: 'keep' });
           mirrored = {
             ...sh,
             points: sh.points.map(mirrorPt),
@@ -296,6 +303,7 @@ export function mirrorCopySelectedShapes(
                   ),
                 }
               : {}),
+            ...(sh.rules ? { rules: nextRules } : {}),
             ...(mirCircles ? { circles: mirCircles } : {}),
           };
         }
@@ -618,6 +626,9 @@ export function mirrorCopyShapesAcrossLine(
           const rebuilt = rebuildAnalyticSpline(sh, sh.spline.fit.map(mirrorPt), reflectDeg);
           mirrored = mirCircles ? { ...rebuilt, circles: mirCircles } : rebuilt;
         } else {
+          const hvMode = classifyHvTransformMode('reflect', axisAngleDeg);
+          const nextHv = transformPolygonHv(sh.hv, hvMode);
+          const nextRules = transformPolygonRules(sh.rules, { kind: 'mirrorCopy', hvMode });
           mirrored = {
             ...sh,
             points: sh.points.map(mirrorPt),
@@ -629,6 +640,8 @@ export function mirrorCopyShapesAcrossLine(
                   ),
                 }
               : {}),
+            ...(sh.hv ? { hv: nextHv } : {}),
+            ...(sh.rules ? { rules: nextRules } : {}),
             ...(mirCircles ? { circles: mirCircles } : {}),
           };
         }

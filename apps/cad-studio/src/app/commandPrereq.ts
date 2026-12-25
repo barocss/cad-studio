@@ -100,6 +100,9 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (unexplodedIndexed) {
     return studioT(locale, 'prereq.reason.unexplodedTextSketchIndexed', { index: unexplodedIndexed[1] });
   }
+  if (/^select one feature result to repeat\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.featurePatternSource');
+  }
   if (/^select a face and shift-select its straight edge\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.pivotFace');
   }

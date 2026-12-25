@@ -12,7 +12,8 @@ import { cageBoundaryReadiness, selectedCageEdges, selectedVertices, selectionCe
 import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 const activeStyle = { background: 'var(--accent)', color: 'var(--accent-ink)' };
@@ -47,6 +48,7 @@ const OPS: { op: CageOp; label: string; labelKey: StudioI18nKey; key?: string; t
 
 export function CagePanel({ editor, name }: { editor: CageEditor; name: string }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const s = editor.session; if (!s) return null;
   const v = validationOf(s), n = s.sel.vertices.length + s.sel.edges.length + s.sel.faces.length;
   const centre = selectionCentre(s);
@@ -70,7 +72,8 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
   const what = s.sel.faces.length ? `${s.sel.faces.length} ${t('cage.mode.face')}` : s.sel.edges.length ? `${s.sel.edges.length} ${t('cage.mode.edge')}` : s.sel.vertices.length ? `${s.sel.vertices.length} ${t('cage.mode.vertex')}` : t('cage.pickedNothing');
   const liveFaceCount = s.cage.faces.length;
   const liveFaceUnit = s.cage.faces.every(f => f.length === 4) ? 'quads' : 'faces';
-  const liveName = name.replace(/\(\d+\s+(?:quads|faces)\)$/i, `(${liveFaceCount} ${liveFaceUnit})`);
+  const rawLiveName = name.replace(/\(\d+\s+(?:quads|faces)\)$/i, `(${liveFaceCount} ${liveFaceUnit})`);
+  const liveName = formatTreeFeatureLabel(rawLiveName, locale);
   const pickedVertexCount = selectedVertices(s).length;
   return <aside className="card props cage-panel" aria-label="Cage editor">
     <div className="card-title">{t('cage.header', { name: liveName })}</div>
@@ -197,7 +200,7 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
     </div>
     <label className={FIELD}><span>{t('cage.mirror')}</span><NativeSelect className={CONTROL} aria-label="Mirror" value={s.mirror ?? ''} onChange={e => editor.op(e.target.value ? `mirror-${e.target.value}` as CageOp : 'mirror-off')}>
       <option value="">{t('cage.mirror.none')}</option><option value="x">{t('cage.mirror.x')}</option><option value="y">{t('cage.mirror.y')}</option><option value="z">{t('cage.mirror.z')}</option></NativeSelect></label>
-    <div className="muted small" aria-label="Mirror source and replacement">Mirror keeps the positive side of the chosen axis and replaces the negative side with its reflection. Vertices on the mirror plane stay on it. Cage Undo restores the previous shape; Cancel discards this edit.</div>
+    <div className="muted small" aria-label="Mirror source and replacement">{t('cage.mirror.help')}</div>
     </fieldset>
     {loopDraft && <div className="space-y-2" role="group" aria-label={slide ? 'Slide loop preview' : 'Insert loop preview'}>
       {slide
@@ -244,16 +247,18 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
 export function CageChecks({ validation: v, faces, previewMs }: {
   validation: ReturnType<typeof validationOf>; faces: number; previewMs: number | null;
 }) {
+  const t = useStudioT();
   const active = [v.ngons.length ? `${v.ngons.length} n-gons (tinted)` : '',
     v.boundaryEdges.length ? `${v.boundaryEdges.length} open edges` : '',
     v.darts.length ? `${v.darts.length} darts` : ''].filter(Boolean).join(' · ');
+  const dartsSegment = v.darts.length ? t('cage.details.darts', { count: v.darts.length }) : '';
   return <div className="cage-checks" aria-label="Cage checks">
     {!v.valid && <div className="warn" role="status">Not a manifold: {v.nonManifoldEdges.length} edges, {v.nonManifoldVertices.length} vertices (red)</div>}
     {active && <div className="muted small" role="status">{active}</div>}
     <details>
-      <summary className={focusClass}>Cage details</summary>
-      <div className="muted small">{v.poles.length} poles (ringed: G1 caps there) · {v.ngons.length} n-gons (tinted) · {v.boundaryEdges.length} open edges{v.darts.length ? ` · ${v.darts.length} darts` : ''} · {faces} faces</div>
-      {previewMs !== null && <div className="muted small" aria-label="Preview time">Preview {previewMs.toFixed(1)} ms</div>}
+      <summary className={focusClass}>{t('cage.details.summary')}</summary>
+      <div className="muted small">{t('cage.details.stats', { poles: v.poles.length, ngons: v.ngons.length, openEdges: v.boundaryEdges.length, darts: dartsSegment, faces })}</div>
+      {previewMs !== null && <div className="muted small" aria-label="Preview time">{t('cage.details.previewMs', { ms: previewMs.toFixed(1) })}</div>}
     </details>
   </div>;
 }
