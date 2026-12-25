@@ -28,7 +28,7 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateMassSew } from '../i18n/surfaceMassI18n';
 import { FeatureHeroCard } from './FeatureHeroCard';
 import { resolveContextPrimaryActions, resolveSelectedFeatureHero, type ContextPrimaryActionId } from './featureHeroModel';
-import { buildUnfoldedSheet3DBody } from '../sheet/sheetUnfold3d';
+import { applyUnfoldedSheet3DOverride, buildUnfoldedSheet3DBody } from '../sheet/sheetUnfold3d';
 
 /**
  * Divergence-theorem closed-mesh signed volume (mm³) & centroid (mm) fallback for SubD / faceted solids
@@ -310,7 +310,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
   const singlePointCloud = bodies.length === 1 && bodies[0].family === 'point-cloud' ? bodies[0] : undefined;
   const visiblePartBodies = (() => {
     const visible = bodies.filter(b => !lookOf(doc, b).hidden);
-    return visible.length > 0 ? visible : bodies;
+    const base = visible.length > 0 ? visible : bodies;
+    return changes.unfoldedSheetKeys?.size
+      ? applyUnfoldedSheet3DOverride(base as BodyResult[], changes.unfoldedSheetKeys)
+      : base;
   })();
   const selMass = fresh && selBodies.length > 1 ? summarizeGroupMass(doc, selBodies, density.density) : null;
   const selBadge = selBodies.length > 1 ? massSummaryBadge(selMass, { fresh, busy }) : null;

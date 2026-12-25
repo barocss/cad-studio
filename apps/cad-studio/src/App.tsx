@@ -1692,6 +1692,20 @@ function StudioShell() {
         onExpressionDraft={setHudExpressionDraft}
         onFilletType={changeFillet}
         onRemoveFilletEdge={removeFilletEdge}
+        onRemovePathFlangeEdge={(owner, edge) => {
+          if (activeStore.get() !== owner) return;
+          const nextEdges = owner.ctx.selection.edges.filter(e => !(e.body === edge.body && e.edge === edge.edge));
+          const nextSelection = { ...owner.ctx.selection, edges: nextEdges };
+          const nextCtx = { ...owner.ctx, selection: nextSelection };
+          const avail = owner.cmd.available(nextCtx);
+          c.setSelection(nextSelection);
+          c.setActive(cur => cur === owner ? {
+            ...cur,
+            ctx: nextCtx,
+            preview: avail.ok ? 'busy' : 'input',
+            error: undefined,
+          } : cur);
+        }}
         onRepickStepEdge={owner => {
           if (activeStore.get() !== owner) return;
           c.setSelection(prev => ({ ...prev, edges: [] }));
@@ -1987,6 +2001,7 @@ function StudioShell() {
                 toolDragStart,
                 toolDragEnd,
                 onClearPickNotice: () => setToast(current => (current?.inputPick ? null : current)),
+                sheetUnfolded3D: c.unfoldedSheetKeys.size > 0,
               }}
               panels={{
                 bomOpen,

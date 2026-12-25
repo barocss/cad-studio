@@ -65,6 +65,54 @@ export function retargetActiveCurvedHolePick(
 }
 
 /**
+ * Re-pick or accumulate sheet-metal edges while `sheet-corner-relief` or `sheet-path-flange`
+ * is active (#1651):
+ * - `sheet-corner-relief`: rebinds the newly clicked edge (e.g. after clearing the Corner slot).
+ * - `sheet-path-flange`: toggles/accumulates connected edges on the same sheet body on plain
+ *   click without requiring Shift.
+ */
+export function retargetActiveSheetEdgePick(
+  cur: Active,
+  edge: { body: number; edge: number },
+): { selection: Selection; ctx: Active['ctx']; values: Values; preview: 'busy' | 'input' } | { error: string } | null {
+  if (cur.cmd.id === 'sheet-corner-relief') {
+    const nextSelection: Selection = { ...emptySel, edges: [edge] };
+    const nextCtx: Active['ctx'] = { ...cur.ctx, selection: nextSelection };
+    const avail = cur.cmd.available(nextCtx);
+    if (!avail.ok) return { error: avail.reason };
+    const nextDefaults = cur.cmd.defaults ? cur.cmd.defaults(nextCtx) : {};
+    return {
+      selection: nextSelection,
+      ctx: nextCtx,
+      values: { ...nextDefaults, ...cur.values },
+      preview: 'busy',
+    };
+  }
+  if (cur.cmd.id === 'sheet-path-flange') {
+    const body = cur.ctx.bodies[edge.body];
+    if (!body?.sheet) return { error: 'Pick connected edges on a sheet-metal body.' };
+    const prevEdges = cur.ctx.selection.edges;
+    const sameBody = prevEdges.length > 0 && prevEdges[0].body === edge.body;
+    const baseEdges = sameBody ? prevEdges : [];
+    const exists = baseEdges.some(e => e.body === edge.body && e.edge === edge.edge);
+    const nextEdges = exists
+      ? baseEdges.filter(e => !(e.body === edge.body && e.edge === edge.edge))
+      : [...baseEdges, edge];
+    const nextSelection: Selection = { ...emptySel, edges: nextEdges };
+    const nextCtx: Active['ctx'] = { ...cur.ctx, selection: nextSelection };
+    const avail = cur.cmd.available(nextCtx);
+    const nextDefaults = avail.ok && cur.cmd.defaults ? cur.cmd.defaults(nextCtx) : {};
+    return {
+      selection: nextSelection,
+      ctx: nextCtx,
+      values: avail.ok ? { ...nextDefaults, ...cur.values } : cur.values,
+      preview: avail.ok ? 'busy' : 'input',
+    };
+  }
+  return null;
+}
+
+/**
  * Pure selection transition for a viewport face/edge pick (#398, #1151).
  * - Additive (`Shift+click`) on empty background keeps the existing selection instead of resetting.
  * - Explicit `vertex` filter rejects face/edge clicks (vertex hits are handled prior to face/edge fallback).
@@ -276,6 +324,18 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
           setPick(retarget.pick);
           setSelection(retarget.selection);
           setActive(a => (a === cur ? { ...a, ctx: retarget.ctx, values: retarget.values, preview: 'busy', error: undefined } : a));
+          return;
+        }
+      }
+      if ((cur.cmd.id === 'sheet-corner-relief' || cur.cmd.id === 'sheet-path-flange') && hit.edge) {
+        const retarget = retargetActiveSheetEdgePick(cur, hit.edge);
+        if (retarget) {
+          if ('error' in retarget) {
+            setToast({ title: studioT(loadStudioLocale(), 'pick.notThatOneTitle', { label: cur.cmd.label }), hint: retarget.error, detail: '' });
+            return;
+          }
+          setSelection(retarget.selection);
+          setActive(a => (a === cur ? { ...a, ctx: retarget.ctx, values: retarget.values, preview: retarget.preview, error: undefined } : a));
           return;
         }
       }

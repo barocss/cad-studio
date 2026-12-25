@@ -64,6 +64,7 @@ interface ModelToolsProps {
     ctx: Ctx; current: boolean; activeId: string | null; startTool(command: Command): void;
     toolDragStart(command: Command, event: DragEvent): void; toolDragEnd(command: Command, event: DragEvent): void;
     onClearPickNotice?(): void;
+    sheetUnfolded3D?: boolean;
   };
   panels: {
     bomOpen: boolean; setBomOpen: Dispatch<SetStateAction<boolean>>;
@@ -1148,16 +1149,17 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
 
   const renderStackedTile = (c: Command) => {
     const available = studioCommandAvailability(c, ctx);
+    const isUnfold3DActive = c.id === 'sheet-unfold-3d' && Boolean(command.sheetUnfolded3D);
     return (
       <span key={c.id} className="pill-primary-slot">
         <ToolButton
           c={c}
           ok={available.ok}
           reason={available.ok ? '' : available.reason}
-          on={activeId === c.id}
+          on={activeId === c.id || isUnfold3DActive}
           stacked
           unlocked={unlockedIds.has(c.id)}
-          displayLabel={localizedRibbonLabel(c, t)}
+          displayLabel={isUnfold3DActive ? t('inspector.body.refold3dBtn') : localizedRibbonLabel(c, t)}
           {...handlers}
         />
       </span>

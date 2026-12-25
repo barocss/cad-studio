@@ -121,6 +121,7 @@ interface Props {
   onExpressionDraft?(key: string, draft: HudExpressionDraft | null, owner: Active): void;
   onFilletType?(type: FilletType): void; onRadiusMode?(mode: RadiusMode): void;
   onRemoveFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number]): void;
+  onRemovePathFlangeEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number]): void;
   onRepickStepEdge?(owner: Active): void;
   onSelectAllBodyEdges?(owner: Active): void;
   onToggleTangentPropagation?(owner: Active, enabled: boolean): void;
@@ -245,7 +246,7 @@ export function resolveHudMultiRegionCount(active: Pick<Active, 'cmd' | 'ctx' | 
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
-export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onRepickStepEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onRemoveShellOpenFace, onSwitchTransformMode, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, contactStop, onHelp }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onRemovePathFlangeEdge, onRepickStepEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onRemoveShellOpenFace, onSwitchTransformMode, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, contactStop, onHelp }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const active = useStoreValue(store);
@@ -1466,6 +1467,46 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
+      {active.cmd.id === 'sheet-path-flange' && (
+        <div
+          className="mb-1.5 flex flex-col gap-1 rounded-md border border-border/70 bg-background/50 p-1.5"
+          data-path-flange-edges="true"
+        >
+          <div className="flex items-center justify-between gap-1 text-[11.5px] text-muted-foreground">
+            <span>{t('hud.pathFlangeEdgesHint')}</span>
+            <span className="font-mono font-medium text-foreground">
+              {active.ctx.selection.edges.length}
+            </span>
+          </div>
+          {active.ctx.selection.edges.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {active.ctx.selection.edges.map((edge, idx) => {
+                const edgeName = active.ctx.bodies[edge.body]?.mesh.edges[edge.edge]?.names?.[0] ?? `Edge ${idx + 1}`;
+                return (
+                  <span
+                    key={`${edge.body}:${edge.edge}`}
+                    className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[11px]"
+                  >
+                    <span>{humanizeHudStepText(edgeName, active.ctx.doc)}</span>
+                    {onRemovePathFlangeEdge && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="h-4 w-4 p-0"
+                        aria-label={t('hud.pathFlangeRemoveEdge')}
+                        onClick={() => onRemovePathFlangeEdge(active, edge)}
+                      >
+                        <Icon name="close" small />
+                      </Button>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       {multiRegionCount > 1 && (
         <div
           className="mb-1.5 flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-[12px] font-medium text-[var(--studio-accent-text)]"

@@ -333,7 +333,13 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
   const restoreHistoryIdentity = useCallback((identity: NonNullable<WorkHistory<StudioDoc>['documentIdentity']>) => {
     setCompareBase(null); setDocGeneration(generation => generation + 1); setFileName(identity.fileName); setDirty(identity.dirty);
   }, [setCompareBase, setDirty, setDocGeneration, setFileName]);
-  const { doUndo, doRedo, cancelWork } = useDocumentHistoryActions({
+  const [unfoldedSheetKeys, setUnfoldedSheetKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const unfoldedSheetKeysRef = useRef(unfoldedSheetKeys);
+  unfoldedSheetKeysRef.current = unfoldedSheetKeys;
+  useEffect(() => {
+    setUnfoldedSheetKeys(prev => (prev.size === 0 ? prev : new Set()));
+  }, [docGeneration]);
+  const { doUndo: rawDoUndo, doRedo, cancelWork } = useDocumentHistoryActions({
     history: { undo, redo, currentUndo: undoStackNow, currentRedo: redoStackNow, setUndo, setRedo },
     document: { doc, current: docNow, marker, currentMarker: markerNow, setDoc: setDocState, setMarker, setSelection },
     boundary: { clearDraft: clearHistoryBoundaryDraft, resetView: resetHistoryBoundaryView, identity: currentDocumentIdentity,
@@ -342,6 +348,15 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
     invalidateWork: invalidateDocumentWork, cancelReview: cancelNativeReview, cancel,
     onReplayNotice: notice => setToast(prev => (prev?.documentOpen ? prev : notice)),
   });
+  // While 3D Unfold preview is active, Ctrl+Z restores the folded 3D view first instead of
+  // silently undoing the previous modeling feature behind the unfolded preview (#1651).
+  const doUndo = useCallback(() => {
+    if (unfoldedSheetKeysRef.current.size > 0) {
+      setUnfoldedSheetKeys(new Set());
+      return;
+    }
+    rawDoUndo();
+  }, [rawDoUndo]);
   const undoNow = useRef(doUndo); undoNow.current = doUndo;
 
   const featureHistory = useFeatureHistory({
@@ -425,10 +440,6 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
     },
   });
   startInPlaceRef.current = startInPlaceNow;
-  const [unfoldedSheetKeys, setUnfoldedSheetKeys] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    setUnfoldedSheetKeys(prev => (prev.size === 0 ? prev : new Set()));
-  }, [docGeneration]);
   const toggleSheetUnfold3D = useCallback((bodyKey: string) => {
     setUnfoldedSheetKeys(prev => {
       const next = new Set(prev);
@@ -453,6 +464,7 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
   }, [bodiesRef, setToast]);
   const { flatPatternOpen, setFlatView, loadBendTable, dialog: flatPattern } = useStudioSheetPatterns({
     source: sheetRuleSource,
+    previewBodies,
     readCurrent: source => ({
       ...source, doc: docNow.current, evaluated: evaluatedRef.current, bodies: bodiesRef.current,
       open: openIntent.current, worker: workerSessionNow.current, generation: workOwnership.current.generation,

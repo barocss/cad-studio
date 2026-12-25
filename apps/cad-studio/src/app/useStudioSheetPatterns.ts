@@ -14,6 +14,7 @@ import type { FlatPatternDialog } from '../ui/FlatPatternDialog';
 
 interface SheetPatternOptions {
   source: SheetRuleSource;
+  previewBodies?: readonly BodyResult[] | null;
   readCurrent(source: SheetRuleSource): SheetRuleSource;
   fileName: string;
   engine: EngineClient;
@@ -27,7 +28,7 @@ interface SheetPatternOptions {
 }
 
 /** Own the flat-pattern view and bend-table requests bound to the current sheet source. */
-export function useStudioSheetPatterns({ source, readCurrent, fileName, engine, nextRevision, canChangeDocument,
+export function useStudioSheetPatterns({ source, previewBodies, readCurrent, fileName, engine, nextRevision, canChangeDocument,
   ownsEvaluatedSource, isOpenCurrent, openHistory, commit, onNotice }: SheetPatternOptions) {
   const { doc, evaluated, bodies } = source;
   const latestSource = useRef(source);
@@ -78,6 +79,10 @@ export function useStudioSheetPatterns({ source, readCurrent, fileName, engine, 
   let dialog: ComponentProps<typeof FlatPatternDialog> | null = null;
   if (view?.body.flat && sameSheetRuleSource(view.source, currentSource(), view.body)) {
     const { body, source: owned } = view;
+    // Reflect live K-factor / bend-radius preview edits immediately in an open Flat Pattern modal (#1651).
+    const livePreviewFlat = previewBodies?.find(b => b.key === body.key && b.flat)?.flat
+      ?? previewBodies?.find(b => Boolean(b.flat))?.flat
+      ?? view.body.flat;
     const guardedOpen = (index: number, owns: () => boolean) => {
       const canOpen = () => owns() && canChangeDocument();
       if (canOpen()) openHistory(index, canOpen, closeFlatView);
@@ -96,7 +101,7 @@ export function useStudioSheetPatterns({ source, readCurrent, fileName, engine, 
         onEdit: () => guardedOpen(row.index, owns), onEditRules: () => guardedOpen(row.rulesIndex, owns),
       };
     });
-    dialog = { flat: expandFlatPatternForms(view.body.flat, doc.nodes), name: `${fileName}-${bodyName(doc, body)}`.replace(/[^\w.-]+/g, '_'), bendActions,
+    dialog = { flat: expandFlatPatternForms(livePreviewFlat, doc.nodes), name: `${fileName}-${bodyName(doc, body)}`.replace(/[^\w.-]+/g, '_'), bendActions,
       onEditSharedRules: owner && ownsRules() ? () => guardedOpen(owner.index, ownsRules) : undefined,
       onWriteDxf: async (document, version) => {
         const result = await engine.writeDxf(document, version);

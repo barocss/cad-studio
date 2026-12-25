@@ -236,6 +236,46 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             onChange(placeSectionAvoidingDimensionOverlap(settings, views, nextList, id));
           }
         }}>{translateDrawing(locale, 'sheet.addSection')}</Button>
+        {hasSheet && (
+          <div className="mt-1 flex flex-col gap-0.5 border-t border-[var(--line-soft)] pt-1" data-sheet-section="sheet-metal-drawing">
+            <label className={FIELD}>
+              <span>{translateDrawing(locale, 'sheet.flatPatternView')}</span>
+              <Checkbox
+                className={TICK}
+                aria-label="Flat pattern view"
+                data-drawing-flat-pattern-toggle="true"
+                checked={!!settings.flatPatterns?.length}
+                onChange={e => {
+                  const { flatPatterns: _fp, ...base } = settings;
+                  void _fp;
+                  onChange(
+                    e.target.checked
+                      ? { ...base, flatPatterns: [{ id: 'FP1', showBendLines: true, showBendNotes: true, includeBendTable: true }] }
+                      : base,
+                  );
+                }}
+              />
+            </label>
+            {!later && (
+              <label className={FIELD}>
+                <span>{translateDrawing(locale, 'sheet.bendTable')}</span>
+                <Checkbox
+                  className={TICK}
+                  aria-label="Bend table"
+                  data-drawing-bend-table-toggle="true"
+                  checked={!!settings.tables?.some(x => x.from === 'bends')}
+                  onChange={e => {
+                    const rest = (settings.tables ?? []).filter(x => x.from !== 'bends');
+                    const tables = e.target.checked ? [...rest, { id: 'bends', from: 'bends' as const }] : rest;
+                    const { tables: _t, ...base } = settings;
+                    void _t;
+                    onChange(tables.length ? { ...base, tables } : base);
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        )}
         <Collapsible className="mt-1 border-t border-[var(--line-soft)] pt-1" data-sheet-section="views-and-tables">
           <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawing.sheet.viewsAndTablesSummary')}</CollapsibleTrigger>
           <CollapsibleContent>
@@ -248,7 +288,6 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             }} /></label>)}
             <label className={FIELD}><span>{translateDrawing(locale, 'sheet.tangentEdges')}</span><Checkbox className={TICK} aria-label="Tangent edges" checked={!!settings.tangent} onChange={e => { const rest = { ...settings }; delete rest.tangent; onChange(e.target.checked ? { ...rest, tangent: true } : rest); }} /></label>
             <label className={FIELD}><span>{translateDrawing(locale, 'sheet.centreLines')}</span><Checkbox className={TICK} aria-label="Centre lines" checked={settings.centers !== false} onChange={e => { const rest = { ...settings }; delete rest.centers; onChange(e.target.checked ? rest : { ...rest, centers: false }); }} /></label>
-            {!later && hasSheet && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bendTable')}</span><Checkbox className={TICK} aria-label="Bend table" checked={!!settings.tables?.some(x => x.from === 'bends')} onChange={e => { const rest = (settings.tables ?? []).filter(x => x.from !== 'bends'); const tables = e.target.checked ? [...rest, { id: 'bends', from: 'bends' }] : rest; const { tables: _t, ...base } = settings; void _t; onChange(tables.length ? { ...base, tables } : base); }} /></label>}
             {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutList')}</span><Checkbox className={TICK} aria-label="Cut list table" checked={!!settings.tables?.some(x => x.from === 'cut-list')} onChange={e => onChange(withTable(settings, 'cut-list', e.target.checked))} /></label>}
             {/* (FRd1, O118: the frame's welds as a table, W1… with the cut list's items.) */}
             {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldList')}</span><Checkbox className={TICK} aria-label="Weld list table" checked={!!settings.tables?.some(x => x.from === 'weld-list')} onChange={e => onChange(withTable(settings, 'weld-list', e.target.checked))} /></label>}

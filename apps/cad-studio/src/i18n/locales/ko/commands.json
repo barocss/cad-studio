@@ -533,7 +533,7 @@
   "cmd.sheetProfile": "시트 프로파일",
   "cmd.sheetConvert": "판금 변환",
   "cmd.sheetFlange": "플랜지",
-  "cmd.sheetPathFlange": "경로 플랜지",
+  "cmd.sheetPathFlange": "경로 / 마이터 플랜지",
   "cmd.sheetLoftedFlange": "로프트 플랜지",
   "cmd.sheetBend": "굽힘",
   "cmd.sheetHem": "헴",
