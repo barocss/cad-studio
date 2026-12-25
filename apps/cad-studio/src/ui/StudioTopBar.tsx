@@ -179,6 +179,18 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         }
         return;
       }
+      if (detail.subAction === 'export-pack-and-go') {
+        if (exchange.packAndGo && !exchange.packAndGo.disabled) {
+          void exchange.packAndGo.run();
+        }
+        return;
+      }
+      if (detail.subAction === 'export-release-bundle') {
+        if (exchange.releaseBundle && !exchange.releaseBundle.disabled) {
+          void exchange.releaseBundle.run();
+        }
+        return;
+      }
       const activateWorkspace = (targetWs: StudioWorkspace) => {
         const railBtn = document.querySelector<HTMLButtonElement>(`[data-rail-mode="${targetWs}"]`);
         if (railBtn) {

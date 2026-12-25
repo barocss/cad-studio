@@ -262,6 +262,7 @@
   "tree.skeletons": "3D 패스",
   "tree.direct": "곡선 및 서피스",
   "tree.instances": "인스턴스",
+  "tree.mates": "메이트",
   "tree.cuts": "어셈블리 컷",
   "tree.sectionViews": "단면 뷰",
   "tree.canvases": "참조 캔버스",

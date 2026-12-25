@@ -1,5 +1,6 @@
 import { Profiler, useCallback, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import type { PlaneKind } from '@barocss/cad-model/sketch';
+import type { Mate, Problem } from '@barocss/cad-model/assembly';
 import { featureLabel } from '@barocss/cad-model/doc';
 import { bodyName, selectedBodies } from '@barocss/cad-model/app';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
@@ -69,6 +70,13 @@ interface ModelBrowserProps {
     sketches: ComponentProps<typeof SketchBrowserRows>;
     skeletons?: ComponentProps<typeof SkeletonBrowserRows>;
     instances: Pick<ComponentProps<typeof OutlinerInstances>, 'selection' | 'edit' | 'dofFreedom' | 'dofProblems' | 'dofMates' | 'onPick' | 'onEdit' | 'onEditInPlace' | 'onToggleHidden' | 'onToggleGhost' | 'onContextMenu'>;
+    mates?: {
+      readonly items: readonly Mate[];
+      readonly selected: string | null;
+      readonly problems?: readonly Problem[];
+      readonly onSelect: (id: string | null) => void;
+      readonly onDelete: (id: string) => void;
+    };
     cuts: Pick<ComponentProps<typeof OutlinerCuts>, 'editing' | 'onEdit' | 'onDelete'>;
     direct: Omit<ComponentProps<typeof DirectBrowserRows>, 'doc'>;
     locked: boolean;
@@ -374,7 +382,8 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
 
 const NO_SKELETONS: readonly never[] = [];
 const NO_DIRECT: readonly never[] = [];
-const HEAD_LABEL_KEYS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' | 'instances' | 'cuts'>, StudioMessageKey> = {
+const NO_MATES: readonly Mate[] = [];
+const HEAD_LABEL_KEYS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' | 'instances' | 'mates' | 'cuts'>, StudioMessageKey> = {
   bodies: 'tree.bodiesSection',
   planes: 'tree.planes',
   sketches: 'tree.sketches',
@@ -382,6 +391,23 @@ const HEAD_LABEL_KEYS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' 
   skeletons: 'tree.skeletons',
   direct: 'tree.direct',
 };
+
+function mateKindI18nKey(kind: Mate['kind']): StudioMessageKey {
+  switch (kind) {
+    case 'coincident': return 'mate.kind.coincident';
+    case 'concentric': return 'mate.kind.concentric';
+    case 'distance': return 'mate.kind.distance';
+    case 'angle': return 'mate.kind.angle';
+    case 'tangent': return 'mate.kind.tangent';
+    case 'ball': return 'mate.kind.ball';
+    case 'universal': return 'mate.kind.universal';
+    case 'cylindrical': return 'mate.kind.cylindrical';
+    case 'gear': return 'mate.kind.gear';
+    case 'rack-pinion': return 'mate.kind.rack-pinion';
+    case 'lock': return 'mate.kind.lock';
+    default: return 'mate.kind.coincident';
+  }
+}
 
 function sectionOfTreeRow(row: ModelTreeRow): ModelTreeSection | null {
   switch (row.data.kind) {
@@ -396,6 +422,7 @@ function sectionOfTreeRow(row: ModelTreeRow): ModelTreeSection | null {
     case 'instance':
     case 'instance-nested':
     case 'instance-bearing': return 'instances';
+    case 'mate': return 'mates';
     case 'cut': return 'cuts';
     case 'direct': return 'direct';
     case 'section-add':
@@ -426,6 +453,9 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
 
   const body = useBodyRowRenderers({ model, registerBodyRow: reveal.register, ...geometry.bodies });
   const instances = doc.instances ?? NO_INSTANCES, cuts = doc.assemblyCuts ?? NO_CUTS;
+  const mates = geometry.mates?.items ?? NO_MATES;
+  const mateProblemIds = useMemo(() => new Set((geometry.mates?.problems ?? []).map(p => p.mate)), [geometry.mates?.problems]);
+  const instanceNameById = useMemo(() => new Map(instances.map(i => [i.id, i.name])), [instances]);
   const instanceSelection = geometry.instances.selection;
   const instanceState = useInstanceRowState(instanceSelection);
   const sectionUi = useSectionViewsUi(sectionViews);
@@ -444,9 +474,9 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
     bodyGroupOf: body.groupOf, collapsedBodyGroups: body.collapsedGroups,
     planes, sketches: geometry.sketches.indices, projectedCurves, skeletons,
     instances, openPaths: reveal.openPaths, singleSelectedInstance: instanceState.singleSelectedId,
-    cuts, direct, sectionViews: views && { views, adding: sectionUi.adding }, canvases: referenceCanvases?.canvases,
+    mates, cuts, direct, sectionViews: views && { views, adding: sectionUi.adding }, canvases: referenceCanvases?.canvases,
   }), [bodies, fresh, body.expandedSet, body.stepsOf, body.groupOf, body.collapsedGroups, planes, geometry.sketches.indices, projectedCurves, skeletons, instances, reveal.openPaths,
-    instanceState.singleSelectedId, cuts, direct, views, sectionUi.adding, referenceCanvases?.canvases]);
+    instanceState.singleSelectedId, mates, cuts, direct, views, sectionUi.adding, referenceCanvases?.canvases]);
 
   const sectionCountOf = (sec: ModelTreeSection): number | undefined => {
     switch (sec) {
@@ -457,6 +487,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       case 'skeletons': return skeletons.length;
       case 'direct': return direct.length;
       case 'instances': return instances.length;
+      case 'mates': return mates.length;
       case 'cuts': return cuts.length;
       default: return undefined;
     }
@@ -487,6 +518,16 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
                 expanded={isExpanded}
                 onToggle={() => toggleSection('instances')}
                 title={<div className="ol-head">{t('tree.instances')} <span className="muted sr-only">{data.count}</span></div>}
+                count={data.count}
+              />
+            );
+          case 'mates':
+            return (
+              <TreeFolderHeader
+                className="browser-section-toggle"
+                expanded={isExpanded}
+                onToggle={() => toggleSection('mates')}
+                title={<div className="ol-head">{t('tree.mates')} <span className="muted sr-only">{data.count}</span></div>}
                 count={data.count}
               />
             );
@@ -582,6 +623,52 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       case 'skeleton': return geometry.skeletons ? <SkeletonRow item={skeletons[data.itemIndex]} selected={geometry.skeletons.selected} onPick={geometry.skeletons.onPick}
         onToggleHidden={geometry.skeletons.onToggleHidden} onEdit={geometry.skeletons.onEdit} onContextMenu={geometry.skeletons.onContextMenu ?? geometry.bodies.changes.openStepMenu} onDelete={geometry.skeletons.onDelete} /> : null;
       case 'instance': case 'instance-nested': case 'instance-bearing': return renderInstanceTreeRow(instanceProps, instanceState, row);
+      case 'mate': {
+        const mate = mates[data.mateIndex];
+        if (!mate || !geometry.mates) return null;
+        const isSelected = geometry.mates.selected === mate.id;
+        const hasProblem = mateProblemIds.has(mate.id);
+        const hostA = mate.a.part.split('/')[0];
+        const hostB = mate.b.part.split('/')[0];
+        const nameA = instanceNameById.get(hostA) ?? hostA;
+        const nameB = instanceNameById.get(hostB) ?? hostB;
+        const kindLabel = t(mateKindI18nKey(mate.kind));
+        const labelText = `${kindLabel} (${nameA} ↔ ${nameB})`;
+        return (
+          <div
+            className={'ol-row' + (isSelected ? ' sel' : '')}
+            data-browser-mate-id={mate.id}
+            data-tree-status={hasProblem ? 'failed' : 'ok'}
+          >
+            <button
+              type="button"
+              className={'ol' + (isSelected ? ' sel' : '')}
+              title={labelText}
+              disabled={geometry.locked}
+              onClick={() => geometry.mates!.onSelect(isSelected ? null : mate.id)}
+            >
+              <Icon name="link" small />
+              <span className="ol-label">{labelText}</span>
+            </button>
+            {hasProblem && <span className="mr-1 shrink-0 text-[10px] font-semibold text-destructive" aria-label="Mate conflict">!</span>}
+            {!geometry.locked && (
+              <button
+                type="button"
+                className="ol-eye"
+                aria-label={`${t('tree.ctx.delete')} ${labelText}`}
+                title={t('tree.ctx.delete')}
+                data-browser-mate-delete={mate.id}
+                onClick={event => {
+                  event.stopPropagation();
+                  geometry.mates!.onDelete(mate.id);
+                }}
+              >
+                <Icon name="delete" small />
+              </button>
+            )}
+          </div>
+        );
+      }
       case 'cut': return <CutRow cut={cuts[data.cutIndex]} instances={instances} locked={geometry.locked} {...geometry.cuts} />;
       case 'direct': return <DirectRow doc={doc} object={direct[data.objectIndex]} {...geometry.direct} />;
       case 'section-add': return sectionViews ? <SectionViewAddRow sectionViews={sectionViews} locked={geometry.locked} ui={sectionUi} /> : null;
@@ -658,6 +745,14 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
           const node = inst?.doc.nodes[data.node];
           return Boolean(node && featureLabel(node, data.node, inst.doc.nodes).toLowerCase().includes(trimmedQuery));
         }
+        case 'mate': {
+          const mate = mates[data.mateIndex];
+          if (!mate) return false;
+          const kindLabel = t(mateKindI18nKey(mate.kind)).toLowerCase();
+          const nameA = (instanceNameById.get(mate.a.part.split('/')[0]) ?? mate.a.part).toLowerCase();
+          const nameB = (instanceNameById.get(mate.b.part.split('/')[0]) ?? mate.b.part).toLowerCase();
+          return kindLabel.includes(trimmedQuery) || mate.kind.toLowerCase().includes(trimmedQuery) || nameA.includes(trimmedQuery) || nameB.includes(trimmedQuery);
+        }
         case 'cut': return (cuts[data.cutIndex]?.name ?? 'cut').toLowerCase().includes(trimmedQuery);
         case 'direct': return (direct[data.objectIndex]?.id ?? '').toLowerCase().includes(trimmedQuery);
         case 'section-view': return (sectionViews?.views[data.viewIndex]?.name ?? '').toLowerCase().includes(trimmedQuery);
@@ -678,7 +773,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       }
     }
     return rows.filter((_, idx) => matchedIndices.has(idx));
-  }, [trimmedQuery, collapsedSections, rows, bodies, model.namesDoc, doc.nodes, skeletons, instances, cuts, direct, sectionViews?.views, referenceCanvases?.canvases]);
+  }, [trimmedQuery, collapsedSections, rows, bodies, model.namesDoc, doc.nodes, skeletons, instances, mates, instanceNameById, t, cuts, direct, sectionViews?.views, referenceCanvases?.canvases]);
 
   if (trimmedQuery && visibleRows.length === 0) {
     return <div className="px-3 py-4 text-center text-xs text-muted-foreground" role="status">{t('leftNav.searchEmpty')}</div>;

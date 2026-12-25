@@ -25,14 +25,16 @@ async function compute(job: ClearanceRequest): Promise<void> {
   }
   const bodies = posedClearanceBodies(visibleClearanceBodies(localBodies, job.visibleKeys), new Map(job.motions), (job.doc.instances ?? []).map(i => i.id));
   const map = clearanceMap(bodies, { near: job.near }); send(clearanceDisplay(map, bodies, job.request, 'map'));
-  for (const pair of bandPending(map)) {
-    await yieldTurn(); if (job.request !== latest) return;
-    bandFor(map, bodies, pair); send(clearanceDisplay(map, bodies, job.request, 'bands'));
-  }
+  // Resolve exact B-Rep overlap classification BEFORE slow near-band triangle subdivision (#1797)
+  // so penetrating pairs immediately upgrade from `pendingContact` to `overlap` with exact volume.
   for (const pair of pendingPairs(map)) {
     await yieldTurn(); if (job.request !== latest) return;
     const fill = fillOverlap(map, bodies, pair);
     if (acceptClearanceFill(map, fill, job.request, latest)) send(clearanceDisplay(map, bodies, job.request, 'overlaps'));
+  }
+  for (const pair of bandPending(map)) {
+    await yieldTurn(); if (job.request !== latest) return;
+    bandFor(map, bodies, pair); send(clearanceDisplay(map, bodies, job.request, 'bands'));
   }
   // Final stage: `map` is discarded immediately after posting (and shares no buffers with `localBodies`),
   // so both pair band/overlap buffers and overlay buffers transfer zero-copy.

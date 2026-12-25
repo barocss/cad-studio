@@ -89,21 +89,28 @@ const volume = (bs: readonly { volume?: number | null }[]) => bs.reduce((t, b) =
  * it) with a spread toggle, or why they cannot be built; one small element.
  */
 export function MouldLegend({ kind, result, pull, spread, onSpread }: { kind: 'parting' | 'halves'; result: MouldResult; pull: boolean; spread: number; onSpread(mm: number): void }) {
+  const t = useStudioT();
   const r = result && result !== 'working' && !('error' in result) ? result : null, size = r ? Math.max(1, ...[...r.plus, ...r.minus].map(b => Math.hypot(b.mesh.bounds.max[0] - b.mesh.bounds.min[0], b.mesh.bounds.max[1] - b.mesh.bounds.min[1], b.mesh.bounds.max[2] - b.mesh.bounds.min[2]))) : 1;
   const flat = r ? r.loops.filter(l => l.flat).length : 0;
+  const localizeMouldWhy = (raw: string): string => {
+    const oneBody = /\[MOULD_ONE_BODY\].*?(\d+)\s*$/i.exec(raw.trim());
+    if (oneBody) return t('mfg.mould.legend.oneBodyError', { count: Number(oneBody[1]) });
+    if (/\[MOULD_ONE_BODY\]/i.test(raw)) return t('mfg.mould.legend.oneBodyGeneric');
+    return raw;
+  };
   return (
-    <div className="card map-legend" data-map-legend="true" style={MAP_LEGEND_SAFE_STYLE} role="group" aria-label="Mould legend">
-      <div className="map-legend-head"><span>{kind === 'parting' ? 'Parting line' : 'Mould halves'}</span>
-        {kind === 'halves' && r && (r.plus.length || r.minus.length) ? <Button variant="ghost" size="xs" aria-label="Spread the halves" onClick={() => onSpread(spread ? 0 : size * 0.4)}>{spread ? 'Close' : 'Spread'}</Button> : null}</div>
-      {!pull ? <div className="muted">No pull: set the moulding's pull first.</div>
-        : result === 'working' ? <div className="muted">Working…</div>
+    <div className="card map-legend" data-map-legend="true" style={MAP_LEGEND_SAFE_STYLE} role="group" aria-label={t('mfg.mould.legend.aria')}>
+      <div className="map-legend-head"><span>{kind === 'parting' ? t('mfg.mould.parting') : t('mfg.mould.legend.halvesTitle')}</span>
+        {kind === 'halves' && r && (r.plus.length || r.minus.length) ? <Button variant="ghost" size="xs" aria-label={t('mfg.mould.legend.spreadAria')} onClick={() => onSpread(spread ? 0 : size * 0.4)}>{spread ? t('mfg.mould.legend.close') : t('mfg.mould.legend.spread')}</Button> : null}</div>
+      {!pull ? <div className="muted">{t('mfg.mould.legend.noPull')}</div>
+        : result === 'working' ? <div className="muted">{t('mfg.mould.legend.working')}</div>
         : result === null ? <div className="muted">—</div>
-        : 'error' in result ? <div className="muted">{result.error}</div>
+        : 'error' in result ? <div className="muted">{localizeMouldWhy(result.error)}</div>
         : <>
-          <div className="mono" aria-label="Parting loops"><span className="map-legend-swatch" style={{ background: '#e8c25a' }} />{r!.loops.length} loop{r!.loops.length === 1 ? '' : 's'}{r!.loops.length ? ` (${flat} flat)` : ''}</div>
-          {kind === 'halves' && (r!.why ? <div className="muted" aria-label="Halves refused">{r!.why}</div> : <>
-            <div className="mono" aria-label="Plus half"><span className="map-legend-swatch" style={{ background: '#5b9bd5' }} />+ half: {r!.plus.length} bod{r!.plus.length === 1 ? 'y' : 'ies'}, {Math.round(volume(r!.plus)).toLocaleString('en-US')} mm³</div>
-            <div className="mono" aria-label="Minus half"><span className="map-legend-swatch" style={{ background: '#e0a040' }} />− half: {r!.minus.length} bod{r!.minus.length === 1 ? 'y' : 'ies'}, {Math.round(volume(r!.minus)).toLocaleString('en-US')} mm³</div>
+          <div className="mono" aria-label={t('mfg.mould.legend.loopsAria')}><span className="map-legend-swatch" style={{ background: '#e8c25a' }} />{r!.loops.length ? t('mfg.mould.legend.loopsWithFlat', { count: r!.loops.length, flat }) : t('mfg.mould.legend.loopsZero')}</div>
+          {kind === 'halves' && (r!.why ? <div className="muted" aria-label={t('mfg.mould.legend.refusedAria')}>{localizeMouldWhy(r!.why)}</div> : <>
+            <div className="mono" aria-label={t('mfg.mould.legend.plusAria')}><span className="map-legend-swatch" style={{ background: '#5b9bd5' }} />{t('mfg.mould.legend.plusHalf', { count: r!.plus.length, volume: Math.round(volume(r!.plus)).toLocaleString('en-US') })}</div>
+            <div className="mono" aria-label={t('mfg.mould.legend.minusAria')}><span className="map-legend-swatch" style={{ background: '#e0a040' }} />{t('mfg.mould.legend.minusHalf', { count: r!.minus.length, volume: Math.round(volume(r!.minus)).toLocaleString('en-US') })}</div>
           </>)}
         </>}
     </div>

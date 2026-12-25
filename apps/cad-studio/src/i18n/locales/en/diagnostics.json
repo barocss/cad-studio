@@ -14,6 +14,8 @@
   "diagnostic.validation.cbDiaMustExceedHole": "Near-side counterbore diameter ({cbDia}) must exceed the hole diameter ({holeDia}).",
   "diagnostic.validation.threadPitchTooLarge": "Thread pitch does not fit the available material.",
   "diagnostic.validation.threadPitchTooLargeHint": "Reduce Pitch or increase the thread length. The usable length must contain at least one pitch after relief.",
+  "diagnostic.loftMustClimb.title": "Loft sections must climb",
+  "diagnostic.loftMustClimb.hint": "Place each section higher than the one before it.",
   "tnpReview.title": "TopoKey v2 Reference Review",
   "tnpReview.subtitle": "Hover a candidate to preview on the 3D model, then click to rebind.",
   "tnpReview.autoHealedSubtitle": "Review each auto-healed binding on the 3D model — accept, revert, or re-pick in 1 click.",

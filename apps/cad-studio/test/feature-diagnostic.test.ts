@@ -1034,3 +1034,48 @@ test('#1895 humanizes pattern-instance face IDs (n6_p4.bottom), unifies fillet s
   assert.match(translateNoticeText('ko', 'Undo the last change, or adjust the values and try again.'), /실행 취소/);
   assert.match(translateNoticeText('ko', 'Select one body to pattern.'), /바디 1개/);
 });
+
+test('#1795/#1794/#1792/#1790 regressions: standalone drivetrain diagnostics, cam/pulley re-edit schemas, palette entries & CAM localization', async () => {
+  const { augmentCamEditFields, augmentPulleyEditFields } = await import('../src/app/mcadCommands/machineElementsCommands.ts');
+  const { WORKSPACE_PALETTE_COMMANDS } = await import('../src/app/workspacePaletteCommands.ts');
+  const { humanizeCamStatusMessage } = await import('../src/viewport/CamPanel.tsx');
+  const { t: studioT } = await import('../src/i18n/studioI18n.ts');
+
+  // #1795: Rack, Cam, Pulley are standalone primitives and must not leak previously selected body as offending entity.
+  for (const cmdId of ['gear-rack', 'cam', 'pulley'] as const) {
+    const resolved = resolveFeatureDiagnostic({
+      error: { title: 'Invalid parameter', hint: 'Check bounds', detail: '[INVALID_INPUT] teeth must be >= 1', code: 'INVALID_INPUT' },
+      bodies: [{ key: 'b0', ref: { node: 0, side: 'solid' }, mesh: { bounds: { min: [0, 0, 0], max: [10, 10, 10] }, faces: [{ name: 'n0.rim' }], edges: [] } } as never],
+      selection: { bodies: [0], faces: [], edges: [] },
+      commandId: cmdId,
+      origin: 'hud',
+    });
+    assert.equal(resolved.entities.length, 0, `${cmdId} failure must not attach previously selected body`);
+  }
+
+  // #1795: Cam re-edit exposes withFollower toggle; Pulley re-edit exposes belt row selector.
+  const camNode = { kind: 'cam', id: 'n0', follower: 'roller', motion: 'translating', base: 20, roller: 5, thickness: 10, segments: [] } as never;
+  const camFields = augmentCamEditFields([camNode], 0, []);
+  assert.ok(camFields.some(f => f.key === 'withFollower'), 'Cam re-edit must expose withFollower toggle');
+
+  const pulleyNode = { kind: 'pulley', id: 'n0', row: 'spz', diameter: 80, grooves: 2 } as never;
+  const pulleyDoc = {
+    version: 1,
+    parameters: {},
+    nodes: [pulleyNode],
+    drives: { rows: [{ id: 'spz', kind: 'v-belt', label: 'SPZ' }, { id: 'spa', kind: 'v-belt', label: 'SPA' }] },
+  } as never;
+  const pulleyFields = augmentPulleyEditFields([pulleyNode], 0, [], pulleyDoc);
+  assert.ok(pulleyFields.some(f => f.key === 'row'), 'Pulley re-edit must expose belt row selector');
+
+  // #1794 / #1792: Ctrl+K palette includes Pack & Go, Release Evidence Bundle, and Mould Core/Cavity Split.
+  const ids = new Set(WORKSPACE_PALETTE_COMMANDS.map(c => c.id));
+  assert.ok(ids.has('export-pack-and-go'));
+  assert.ok(ids.has('export-release-bundle'));
+  const mouldCmd = WORKSPACE_PALETTE_COMMANDS.find(c => c.id === 'manufacture-mould-split');
+  assert.ok(mouldCmd && /코어/.test(mouldCmd.keywords ?? '') && /캐비티/.test(mouldCmd.keywords ?? ''));
+
+  // #1790: CAM empty-solid status is localized in Korean.
+  const koT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as never;
+  assert.equal(humanizeCamStatusMessage('No solid to preview.', koT), studioT('ko', 'cam.error.noSolid'));
+});

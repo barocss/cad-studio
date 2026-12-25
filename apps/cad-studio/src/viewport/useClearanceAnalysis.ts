@@ -14,7 +14,7 @@ function logStage(value: ClearanceDisplay) {
   if (log.length > 200) log.splice(0, log.length - 200);
 }
 
-export const CLEARANCE_WORKER_TIMEOUT_MS = 8000;
+export const CLEARANCE_WORKER_TIMEOUT_MS = 20000;
 
 /** A single worker per active analysis; current document/pose identity is checked before anything reaches the Canvas. */
 export function useClearanceAnalysis(active: boolean, doc: StudioDoc, near: number, motions: [string, Float64Array][], visibleKeys: string[], visibleInstances: string[]): ClearanceDisplay | null {

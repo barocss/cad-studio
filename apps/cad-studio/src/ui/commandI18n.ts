@@ -284,6 +284,9 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'export-drawing-pdf': 'cmd.exportDrawingPdf',
   'export-drawing-svg': 'cmd.exportDrawingSvg',
   'export-send-to-slicer': 'export.item.slicer',
+  'export-pack-and-go': 'export.item.packAndGo',
+  'export-release-bundle': 'export.item.releasePack',
+  'manufacture-mould-split': 'cmd.mouldCoreCavity',
 });
 
 /** Tooltip-specific label override where the tile shows a shorter label than the full command name. */
@@ -565,6 +568,9 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'export-drawing-pdf': 'cmd.exportDrawingPdfDesc',
   'export-drawing-svg': 'cmd.exportDrawingSvgDesc',
   'export-send-to-slicer': 'export.desc.slicer',
+  'export-pack-and-go': 'export.desc.packAndGo',
+  'export-release-bundle': 'export.desc.releasePack',
+  'manufacture-mould-split': 'cmd.mouldCoreCavityDesc',
 });
 
 /** Concise ribbon-tile-only i18n keys for commands whose full labels are too long for stacked tiles (#921). */

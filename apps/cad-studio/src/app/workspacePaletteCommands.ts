@@ -10,6 +10,7 @@ export type WorkspacePaletteSubAction =
   | 'drawing-dimension'
   | 'drawing-bom'
   | 'manufacture-toolpath'
+  | 'manufacture-mould-split'
   | 'simulate-static'
   | 'simulate-modal'
   | 'simulate-buckling'
@@ -38,7 +39,9 @@ export type WorkspacePaletteSubAction =
   | 'export-glb'
   | 'export-drawing-pdf'
   | 'export-drawing-svg'
-  | 'export-send-to-slicer';
+  | 'export-send-to-slicer'
+  | 'export-pack-and-go'
+  | 'export-release-bundle';
 
 export interface WorkspacePaletteTarget {
   readonly workspace: StudioWorkspace;
@@ -399,6 +402,33 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     hint: 'Export bed-oriented 3MF or STL and hand off to your configured 3D printer slicer',
     available: () => OK,
   },
+  {
+    id: 'export-pack-and-go',
+    label: 'Pack & Go (.bcad-pkg.zip)',
+    icon: 'inventory_2',
+    group: 'inspect',
+    keywords: 'export pack and go zip archive project bundle 내보내기 패키지 프로젝트 아카이브',
+    hint: 'Self-contained project archive (parts, drawings, canvases, materials & plugins.lock)',
+    available: () => OK,
+  },
+  {
+    id: 'export-release-bundle',
+    label: 'Release Evidence Bundle',
+    icon: 'verified',
+    group: 'inspect',
+    keywords: 'export release evidence bundle audit zip 내보내기 릴리즈 증적 패키지',
+    hint: 'Export signed release evidence bundle with STEP, BOM, and verification artifacts',
+    available: () => OK,
+  },
+  {
+    id: 'manufacture-mould-split',
+    label: 'Mould Core / Cavity Split',
+    icon: 'mould',
+    group: 'modify',
+    keywords: 'mould mold core cavity parting line halves split 금형 코어 캐비티 파팅 파팅 라인 상하형 금형 분할',
+    hint: 'Open Manufacture Mould analysis to compute parting line and core/cavity halves',
+    available: () => OK,
+  },
 ]);
 
 const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.freeze({
@@ -407,6 +437,7 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'drawing-bom-table': { workspace: 'Draw', subAction: 'drawing-bom' },
   'workspace-open-manufacture': { workspace: 'Manufacture', subAction: 'open-workspace' },
   'manufacture-toolpath': { workspace: 'Manufacture', subAction: 'manufacture-toolpath' },
+  'manufacture-mould-split': { workspace: 'Manufacture', subAction: 'manufacture-mould-split' },
   'workspace-open-simulate': { workspace: 'Simulate', subAction: 'open-workspace' },
   'simulate-static-stress': { workspace: 'Simulate', subAction: 'simulate-static' },
   'simulate-modal-analysis': { workspace: 'Simulate', subAction: 'simulate-modal' },
@@ -441,6 +472,8 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'export-drawing-pdf': { workspace: 'Draw', subAction: 'export-drawing-pdf' },
   'export-drawing-svg': { workspace: 'Draw', subAction: 'export-drawing-svg' },
   'export-send-to-slicer': { workspace: 'Design', subAction: 'export-send-to-slicer' },
+  'export-pack-and-go': { workspace: 'Design', subAction: 'export-pack-and-go' },
+  'export-release-bundle': { workspace: 'Design', subAction: 'export-release-bundle' },
 });
 
 export function resolveWorkspacePaletteTarget(commandId: string): WorkspacePaletteTarget | null {

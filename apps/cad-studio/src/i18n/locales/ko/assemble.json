@@ -708,6 +708,8 @@
   "tree.ctx.hide": "숨기기",
   "tree.ctx.show": "표시",
   "tree.ctx.explodeMove": "분해 이동",
+  "tree.ctx.duplicate": "복제",
+  "tree.ctx.delete": "삭제",
   "jointsPanel.problem.multiDof": "{part} 부품에 자유도 {dof}개가 남아 있습니다({mates}). 아래 다자유도 메이트 제어기로 직접 구동하거나 메이트를 추가해 1자유도 조인트를 구성하세요.",
   "jointsPanel.problem.notSingleDof": "{part} 부품이 다자유도 상태입니다. 아래 메이트 제어기로 직접 각도·거리를 구동하거나 메이트를 추가해 1자유도 조인트를 구성하세요.",
   "jointsPanel.multiDofDriveTitle": "다자유도 메이트 직접 구동",

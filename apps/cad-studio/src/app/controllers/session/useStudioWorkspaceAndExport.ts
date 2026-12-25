@@ -53,10 +53,10 @@ export interface StudioWorkspaceAndExportParams {
  */
 export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, tnpAndCommands, sketchAndGestures, pickingAndDocuments }: StudioWorkspaceAndExportParams) {
   const {
-    notice, autoBodyPickFilterRef, selection, active, sketch, busy, doc, setToast, setManufactureTab, setPreviewMode, docNow, setMapKind, manufactureTab, setBomOpen, setSelection, layout, chat, setChat, drawing, viewport, workspaceModeExit, commandDraft, nodeEditorDraft, hasNodeEditorDraft, sketchModeButton, setSketch, setEditNode, setPlaying, setWorkspace, setRendering, setDrawing, setDomainPackOverrides, commitRef, marker, rendering, routePanelOpen, inPlace, bodyDrag, previewMode, editNode, workerSession, engine, revision, workerSessionNow, openIntent, markerNow, shownVariant, previewBodies, bodies, docGeneration, viewBackend, workerFailure, routePreviewBodies, candidateReview, parameterEdit, isolatedInstances, mapKind, routeVisualDoc, instanceSel, bodiesRef, pmiEnabled, saveDocumentToken, canChangeDocument, setDoc, referenceProblems, setDirty, setInstanceSel, setDirectSel, fileName, massReady, instanceBodies, fileNameNow, cancelStepExportRef, cancelStlExportRef, footprintState, undo, redo, undoStackNow, redoStackNow, constraintInspection, autoLookAtSketchRef, analysis, setAnalysis, surfaceAnalysisSettings, setSurfaceAnalysisSettings,
+    notice, autoBodyPickFilterRef, selection, active, sketch, busy, doc, setToast, setManufactureTab, setPreviewMode, docNow, setMapKind, manufactureTab, setBomOpen, setLibraryOpen, setSelection, layout, chat, setChat, drawing, viewport, workspaceModeExit, commandDraft, nodeEditorDraft, hasNodeEditorDraft, sketchModeButton, setSketch, setEditNode, setPlaying, setWorkspace, setRendering, setDrawing, setDomainPackOverrides, commitRef, marker, rendering, routePanelOpen, inPlace, bodyDrag, previewMode, editNode, workerSession, engine, revision, workerSessionNow, openIntent, markerNow, shownVariant, previewBodies, bodies, docGeneration, viewBackend, workerFailure, routePreviewBodies, candidateReview, parameterEdit, isolatedInstances, mapKind, routeVisualDoc, instanceSel, bodiesRef, pmiEnabled, saveDocumentToken, canChangeDocument, setDoc, referenceProblems, setDirty, setInstanceSel, setDirectSel, fileName, massReady, instanceBodies, fileNameNow, cancelStepExportRef, cancelStlExportRef, footprintState, undo, redo, undoStackNow, redoStackNow, constraintInspection, autoLookAtSketchRef, analysis, setAnalysis, surfaceAnalysisSettings, setSurfaceAnalysisSettings,
   } = core;
   const {
-    project, refProblems, dismissRecovery,
+    project, refProblems, dismissRecovery, effectiveTopBarFileName,
   } = lifecycle;
   const {
     setPickFilter, pickFilterRef, fresh, modelUnavailable, variants, ctx, explodeStore, setMeasure, section, setSection, compareOverlay, measure, cageEd, skel, assembly, exploded, evaluated, evaluatedRef, shownDoc, workingComparison, stepsDisp, instDrag, directShown, viewAnalysis, animatedAt, commitInspectionViews, inspectionCameraClaimedGen, docGenerationNow, ownsEvaluatedSource, shownDocNow, pushUndo, setBrowserOpen, commit, instanceSources, customPrinters, cageInputActive, sketch3dInputActive, joints,
@@ -154,7 +154,10 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
   const handleWorkspaceChanged = useCallback((nextWorkspace: StudioWorkspace) => {
     setToast(null);
     setPreviewMode(current => resolvePreviewModeForWorkspace(current, nextWorkspace, manufactureTab));
-    if (nextWorkspace !== 'Assemble') setBomOpen(false);
+    if (nextWorkspace !== 'Assemble') {
+      setBomOpen(false);
+      setLibraryOpen(false);
+    }
     // #1022: Prevent Design planar-face/edge/vertex inspector from leaking into Assemble, and restore on Design return.
     if (nextWorkspace === 'Assemble') {
       setSelection(prev => {
@@ -193,7 +196,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     if (drawing && nextWorkspace !== 'Draw') {
       requestAnimationFrame(() => viewport.current?.fit());
     }
-  }, [chat, docNow, drawing, explodeStore, layout, manufactureTab, setBomOpen, setChat, setPickFilter, setPreviewMode, setSelection, setToast]);
+  }, [chat, docNow, drawing, explodeStore, layout, manufactureTab, setBomOpen, setChat, setLibraryOpen, setPickFilter, setPreviewMode, setSelection, setToast]);
 
   const { showWorkspace, requestWorkspace, requestSketchWorkspace } = createWorkspaceNavigation({
     switchWhenReady: workspaceModeExit.switchWhenReady, readCommandDraft: commandDraft,
@@ -225,6 +228,16 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
       } else if (detail.subAction === 'manufacture-toolpath') {
         showWorkspace('Manufacture');
         selectManufactureTab('cam');
+      } else if (detail.subAction === 'manufacture-mould-split') {
+        showWorkspace('Manufacture');
+        activateDomainPack('mould');
+        setDomainPackOverrides(prev => ({ ...prev, mould: true }));
+        selectManufactureTab('mould');
+        const curDoc = docNow.current;
+        if (!curDoc.mould?.pull) {
+          commit({ ...curDoc, mould: { version: 1 as const, ...curDoc.mould, pull: [0, 0, 1] } });
+        }
+        setMapKind('halves');
       } else if (detail.subAction === 'ecad-auto-enclosure' || detail.subAction === 'ecad-fit-check') {
         const curDoc = docNow.current;
         const pcbInst = !curDoc.pcb ? (curDoc.instances ?? []).find(i => !!i.doc.pcb) : undefined;
@@ -375,7 +388,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
   };
   const modelExports = useModelExports({
     model: { doc, evaluated, shown: shownDoc, bodies, fresh, busy, massReady, instanceBodies, instancesFresh: (shownDoc.instances ?? []).filter(i => !i.hidden).every(i => { const source = instanceSources.get(i.id), have = instanceBodies.get(i.id); return source?.ok && have?.sourceKey === source.key && samePlacement(have.inst, i); }) },
-    engine, fileName: inPlace ? inPlace.name : fileName, current: { doc: docNow, evaluated: evaluatedRef, shown: shownDocNow, name: inPlace ? undefined : fileNameNow }, onNotice: setToast, customPrinters,
+    engine, fileName: inPlace ? inPlace.name : effectiveTopBarFileName, current: { doc: docNow, evaluated: evaluatedRef, shown: shownDocNow, name: inPlace ? undefined : fileNameNow }, onNotice: setToast, customPrinters,
     selectedBodyIndices: selectedBodies(selection),
     captureThumbnail: async () => {
       try {

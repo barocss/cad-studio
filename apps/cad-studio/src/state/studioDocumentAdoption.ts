@@ -8,6 +8,7 @@ import { changesBeyondVariability } from '../app/documentChanges';
 import type { StudioNotice } from '../app/studioNotice';
 import type { RouteEvaluationHandoff } from './useStudioModelEvaluation';
 import { reserveAcceptedChange, workEditRefusal, type WorkHistory, type WorkOwnership } from './workOwnership';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export interface StudioDocumentUndo {
   entry: WorkHistory<StudioDoc>;
@@ -34,7 +35,12 @@ function changeRefusal(owner: ChangeOwner, intent?: StudioDocumentUndo | null) {
 }
 
 function refusedChange(owner: ChangeOwner, reason: 'stale' | 'pending'): false {
-  owner.setToast({ title: 'Change not applied', hint: reason === 'pending' ? 'Wait for the computation to finish, or stop it, before changing the document.' : 'The document or operation changed. Try this edit again.', detail: '' });
+  const locale = loadStudioLocale();
+  owner.setToast({
+    title: studioT(locale, 'toast.changeNotAppliedTitle'),
+    hint: studioT(locale, reason === 'pending' ? 'toast.changeNotAppliedPending' : 'toast.changeNotAppliedStale'),
+    detail: '',
+  });
   return false;
 }
 

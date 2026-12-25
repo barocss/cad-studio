@@ -730,7 +730,14 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       let bedOrientationMode: 'print-face' | 'group-direction' | 'none' = owner.doc.print ? 'group-direction' : 'none';
       if (cfg.format === '3mf') {
         const built = await buildThreeMfArtifact({ unit: 'mm', objects: 'component', thumbnail: true });
-        if (built.kind === 'cancelled') return null;
+        if (built.kind === 'cancelled') {
+          latest.onNotice({
+            title: 'Slicer handoff cancelled',
+            hint: 'The document changed while preparing the 3MF package. Try Send to Slicer again.',
+            detail: '',
+          });
+          return null;
+        }
         if (built.kind === 'error') {
           latest.onNotice({
             title: built.errorTitle.startsWith('Print Face') ? built.errorTitle : 'Could not prepare slicer package',
@@ -805,6 +812,13 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         detail: '',
       });
       return record;
+    } catch (error) {
+      latest.onNotice({
+        title: 'Could not prepare slicer package',
+        hint: error instanceof Error ? error.message : String(error),
+        detail: '',
+      });
+      return null;
     } finally {
       setSlicerBusy(false);
     }

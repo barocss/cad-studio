@@ -747,7 +747,8 @@ function buildDiagnosticSummary(
 const STANDALONE_PRIMITIVE_COMMANDS = new Set([
   'box', 'cylinder', 'sphere', 'cone', 'torus', 'tube', 'wedge', 'prism', 'coil', 'capsule', 'ellipsoid',
   'subd-box', 'subd-sphere', 'subd-cylinder', 'subd-cone', 'subd-torus', 'subd-tube', 'subd-plane',
-  'gear', 'internal-gear', 'bevel-gear', 'worm-pair', 'spring',
+  'gear', 'gear-mesh', 'gear-rack', 'rack', 'internal-gear', 'bevel-gear', 'worm-pair', 'worm-wheel', 'spring',
+  'cam', 'pulley', 'sprocket', 'belt-drive',
 ]);
 
 export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): ResolvedFeatureDiagnostic {

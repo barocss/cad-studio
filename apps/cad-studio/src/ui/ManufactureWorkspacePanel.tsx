@@ -703,7 +703,7 @@ export function ManufactureWorkspacePanel({
               {t('mfg.mould.halves')}
             </Button>
           </div>
-          <QuickCommandButtons ids={['draft', 'split']} ctx={ctx} onStart={onStartCommand} />
+          <QuickCommandButtons ids={['draft']} ctx={ctx} onStart={onStartCommand} />
         </div>
       )}
     </aside>

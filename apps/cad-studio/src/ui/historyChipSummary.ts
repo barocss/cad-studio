@@ -83,6 +83,9 @@ export function buildHistoryChipSummary(
   const madeLinear = node?.kind === 'union' && node.made?.command === 'linear-pattern' ? node.made : null;
   let label = resolveHollowFeatureLabel(doc.nodes, nodeIndex, locale)
     ?? formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
+  if (node?.kind === 'pulley' && typeof node.grooves === 'number' && node.grooves > 1 && !/\bgrooves?\b|홈/.test(label)) {
+    label = `${label} · ${studioT(locale, 'parts.body.pulleyGrooves', { count: node.grooves })}`;
+  }
   if (node?.kind === 'chamfer' && node.distance2 !== undefined) {
     const d2Text = formatDimValue(node.distance2, doc.parameters)?.replace(/ mm$/, '');
     if (d2Text && !label.includes('×')) {

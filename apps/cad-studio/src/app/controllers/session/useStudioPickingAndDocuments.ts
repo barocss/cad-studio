@@ -5,7 +5,9 @@ import { type Command, type Selection, resolveFaceSourceFeature } from '@barocss
 import type { SelectOtherCandidate } from '../../../viewport/selectOther';
 import type { SelectOtherMenuState } from '../../../ui/SelectOtherMenu';
 import { blobStats, evictBlobs, prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
-import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
+import { patternDeleteRefusal } from '@barocss/cad-model/assembly';
+import { firstProblem, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
+import { checkPartDelete } from '@barocss/cad-model/frames/skeleton';
 import { resolveShopRows } from '@barocss/cad-model/engine/shopRows';
 import { retiresTaskRunReview } from '../../../chat/taskRunOffer';
 import { useStudioDocumentFiles } from '../../../files/useStudioDocumentFiles';
@@ -70,7 +72,7 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
     refProblems, project, currentDocumentIdentity, setLabsDemoOrigin, resetVersionChatSession, recovery, tabSessionBridgeRef, persistLocalRecovery, embedConfig,
   } = lifecycle;
   const {
-    commandDoc, evaluatedRef, evaluated, ownsEvaluatedSource, commandPreview, fresh, ctx, bearingEditScope, variants, section, measure, assembly, cageEd, skel, instDrag, exploded, shownDocNow, sectionRef, commit, explodeStore, setPendingSketchPlanePick, pendingSketchPlanePick, meshCirclePick, modelUnavailable, nativeVertexReady, sectionFacePickRef, setSection, setSectionFacePick, activeRef, setMeasure, measureNativeReady, pickFilterRef, shownDoc, hiddenSkeletonKeySet, pickSkeletonRef, evalAbortRef, clearEvalProgress, noticeExpired, resetDocumentDraft, resetDocumentSection, clearPinnedFaces, setCompareBase, cancel, sectionLive, sectionExact, sectionExactShown, excludedSectionInstances, cageEdRef, instanceSources, stepsShown, stepsPanel, requestNativeOpen, setBrowserOpen, commitDirect, beginPlacedOpen, inspectionCameraClaimedGen, docGenerationNow, lanes, D, workingComparison, compareOverlay,
+    commandDoc, evaluatedRef, evaluated, ownsEvaluatedSource, commandPreview, fresh, ctx, bearingEditScope, variants, section, measure, assembly, cageEd, skel, instDrag, exploded, shownDocNow, sectionRef, commit, commitAssembly, explodeStore, setPendingSketchPlanePick, pendingSketchPlanePick, meshCirclePick, modelUnavailable, nativeVertexReady, sectionFacePickRef, setSection, setSectionFacePick, activeRef, setMeasure, measureNativeReady, pickFilterRef, shownDoc, hiddenSkeletonKeySet, pickSkeletonRef, evalAbortRef, clearEvalProgress, noticeExpired, resetDocumentDraft, resetDocumentSection, clearPinnedFaces, setCompareBase, cancel, sectionLive, sectionExact, sectionExactShown, excludedSectionInstances, cageEdRef, instanceSources, stepsShown, stepsPanel, requestNativeOpen, setBrowserOpen, commitDirect, beginPlacedOpen, inspectionCameraClaimedGen, docGenerationNow, lanes, D, workingComparison, compareOverlay,
   } = evalAndCommits;
   const {
     discardFeatureDraft, openHistoryFeatureAt, dockDockedRef, sheetRuleSource, editRepairRef, start,
@@ -377,7 +379,42 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
     },
     onNotice: (message, options) => setToast(options?.acceptedDocument ? { ...message, documentSource: { doc: docNow.current } } : message),
   });
-  const { deleteNode, deleteBodies, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection } = featureHistory;
+  const { deleteNode, deleteBodies, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection: deleteFeatureSelection } = featureHistory;
+  const deleteSelection = () => {
+    const topInstanceIds = instanceSel.filter(id => !id.includes('/'));
+    if (topInstanceIds.length > 0) {
+      if (!canChangeDocument()) return;
+      const list = doc.instances ?? [];
+      const toRemove = new Set<string>();
+      for (const id of topInstanceIds) {
+        const inst = list.find(i => i.id === id);
+        if (!inst || inst.pattern) continue;
+        const held = patternDeleteRefusal(doc, inst.id);
+        if (held) {
+          setToast({ title: studioT(loadStudioLocale(), 'toast.cannotRemovePart'), hint: held.message, detail: '' });
+          return;
+        }
+        const followed = firstProblem(checkPartDelete(doc, inst.id));
+        if (followed) {
+          setToast({ title: studioT(loadStudioLocale(), 'toast.cannotRemovePart'), hint: followed, detail: '' });
+          return;
+        }
+        toRemove.add(inst.id);
+      }
+      if (toRemove.size > 0) {
+        const nextInstances = list.filter(i => !toRemove.has(i.id));
+        let nextMates = assembly.mates;
+        for (const id of toRemove) {
+          nextMates = nextMates.filter(m => m.a.part.split('/')[0] !== id && m.b.part.split('/')[0] !== id);
+        }
+        if (commitAssembly(nextInstances, nextMates)) {
+          setInstanceSel([]);
+        }
+        return;
+      }
+    }
+    deleteFeatureSelection();
+  };
   const sketchSection = sectionSketchAction({
     section: { current: sectionRef, live: sectionLive, value: section, exact: sectionExact, exactShown: sectionExactShown, hasExclusions: !!excludedSectionInstances.length },
     model: { doc, evaluated, bodies, ready: fresh && !busy, ownsEvaluation: ownsEvaluatedSource, canChangeDocument },

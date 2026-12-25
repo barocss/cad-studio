@@ -250,6 +250,9 @@ export function formatStudioBodyName(
       raw = studioT(locale, b.topology?.kind === 'solid' ? 'body.name.sewSolid' : 'body.name.sew');
     } else {
       raw = bodyName(doc, b);
+      if (top && top.kind === 'pulley' && typeof top.grooves === 'number' && top.grooves > 1 && !/\bgrooves?\b|홈/.test(raw)) {
+        raw = `${raw} · ${studioT(locale, 'parts.body.pulleyGrooves', { count: top.grooves })}`;
+      }
     }
     return raw
       .replace(/\s*·\s*n\d+\.[A-Za-z0-9_.|@#-]+/g, '')
@@ -257,8 +260,8 @@ export function formatStudioBodyName(
       .replace(/\bTop\b/g, studioT(locale, 'attachment.face.top'))
       .replace(/\bBottom\b/g, studioT(locale, 'attachment.face.bottom'))
       .replace(/\bsolid\s+(\d+)\b/gi, (_m, n: string) => studioT(locale, 'body.name.solidOrdinal', { n }))
-      .replace(/·\s*pos\b/gi, studioT(locale, 'body.side.pos'))
-      .replace(/·\s*neg\b/gi, studioT(locale, 'body.side.neg'))
+      .replace(/·\s*(?:positive|pos)\b/gi, studioT(locale, 'body.side.pos'))
+      .replace(/·\s*(?:negative|neg)\b/gi, studioT(locale, 'body.side.neg'))
       .replace(/\s{2,}/g, ' ')
       .trim();
   };

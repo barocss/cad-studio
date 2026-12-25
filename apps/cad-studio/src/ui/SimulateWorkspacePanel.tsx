@@ -1289,6 +1289,7 @@ export function SimulateWorkspacePanel({
                 variant="outline"
                 className="h-auto shrink-0 whitespace-normal py-1 text-left leading-tight"
                 data-simulate-pressure-convert="true"
+                disabled={bodies.length === 0 || selectedFaces.length === 0}
                 onClick={applyPressureAsForce}
               >
                 {t('simulate.bc.applyPressure')}

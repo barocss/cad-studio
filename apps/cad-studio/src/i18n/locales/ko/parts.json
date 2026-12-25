@@ -18,6 +18,7 @@
   "parts.frames.guidance.splice": "두 부재의 맞대기 접합부를 선택하면 연결 플레이트가 추가됩니다.",
   "parts.toast.sampleDrivesLoaded": "샘플 구동계 데이터를 불러왔습니다",
   "parts.body.pulley": "풀리 ({profile} Ø{diameter})",
+  "parts.body.pulleyGrooves": "{count}홈",
   "parts.body.shaft": "샤프트 ({steps}단)",
   "parts.body.rack": "랙 기어 (모듈 {module} × {teeth}치)",
   "parts.error.invalidInput": "선택한 부품에 유효한 양수 치수를 입력하세요.",
