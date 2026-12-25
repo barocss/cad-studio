@@ -127,7 +127,7 @@ const DEFAULT_SAVE_FILTERS: Readonly<Record<string, readonly TauriDialogFilter[]
   '3mf': Object.freeze([{ name: '3MF Manufacturing Mesh', extensions: ['3mf'] }]),
   obj: Object.freeze([{ name: 'Wavefront OBJ Mesh', extensions: ['obj'] }]),
   glb: Object.freeze([{ name: 'glTF Binary 3D', extensions: ['glb'] }]),
-  dxf: Object.freeze([{ name: 'AutoCAD DXF', extensions: ['dxf'] }]),
+  dxf: Object.freeze([{ name: '2D DXF', extensions: ['dxf'] }]),
   svg: Object.freeze([{ name: 'SVG Drawing', extensions: ['svg'] }]),
   pdf: Object.freeze([{ name: 'PDF Engineering Drawing', extensions: ['pdf'] }]),
 });

@@ -208,34 +208,34 @@ describe('5-Layer StudioInputArbitrator & data-focus-scope isolation', () => {
 
   it('Layer 4: explicit global whitelist (Cmd+S, Cmd+K, Shift+Cmd+K, Cmd+L) bypasses inputs, while Space/S/Cmd+D do not', () => {
     const inspectorInput = makeStubElement({ tagName: 'input', type: 'text', scope: 'inspector' });
-    const fusionCtx = {
+    const cadACtx = {
       mode: 'modeling' as const,
       dialogBlocked: false,
       paletteOpen: false,
-      keymap: { preset: 'fusion360' as const, overrides: {} },
+      keymap: { preset: 'cad-standard-a' as const, overrides: {} },
     };
 
     assert.deepEqual(
-      arbitrateStudioKeyEvent(makeKeyEvent('s', inspectorInput, { metaKey: true }), fusionCtx),
+      arbitrateStudioKeyEvent(makeKeyEvent('s', inspectorInput, { metaKey: true }), cadACtx),
       { action: 'allow-global', commandId: 'general.save' },
     );
     assert.deepEqual(
-      arbitrateStudioKeyEvent(makeKeyEvent('k', inspectorInput, { metaKey: true }), fusionCtx),
+      arbitrateStudioKeyEvent(makeKeyEvent('k', inspectorInput, { metaKey: true }), cadACtx),
       { action: 'allow-global', commandId: 'general.openPalette' },
     );
     assert.deepEqual(
-      arbitrateStudioKeyEvent(makeKeyEvent('k', inspectorInput, { metaKey: true, shiftKey: true }), fusionCtx),
+      arbitrateStudioKeyEvent(makeKeyEvent('k', inspectorInput, { metaKey: true, shiftKey: true }), cadACtx),
       { action: 'allow-global', commandId: 'general.openPalette' },
     );
     assert.deepEqual(
-      arbitrateStudioKeyEvent(makeKeyEvent('l', inspectorInput, { metaKey: true }), fusionCtx),
+      arbitrateStudioKeyEvent(makeKeyEvent('l', inspectorInput, { metaKey: true }), cadACtx),
       { action: 'allow-global', commandId: 'general.toggleAi' },
     );
 
-    // Non-whitelisted or non-modifier chords (even Fusion360's `S` for palette!) MUST NOT bypass text input
-    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('s', inspectorInput), fusionCtx).action, 'block-native');
-    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent(' ', inspectorInput, { code: 'Space' }), fusionCtx).action, 'block-native');
-    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('d', inspectorInput, { metaKey: true }), fusionCtx).action, 'block-native');
+    // Non-whitelisted or non-modifier chords (even Standard CAD A's `S` for palette!) MUST NOT bypass text input
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('s', inspectorInput), cadACtx).action, 'block-native');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent(' ', inspectorInput, { code: 'Space' }), cadACtx).action, 'block-native');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('d', inspectorInput, { metaKey: true }), cadACtx).action, 'block-native');
   });
 
   it('Korean IME single-key shortcuts inside sketch number box dispatch to viewport identically to English (#1324)', () => {

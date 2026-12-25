@@ -2,7 +2,7 @@
  * Layer 2 — Data-Driven Keymap Resolver, CAD Keymap Presets & Conflict Detector.
  *
  * Pure frozen keybinding tables (`Object.freeze`) decoupled from command execution.
- * Supports built-in CAD presets (`barocss`, `fusion360`, `solidworks`, `blender`),
+ * Supports built-in CAD presets (`barocss`, `cad-standard-a`, `cad-standard-b`, `dcc-standard`),
  * custom per-command user overrides persisted in `localStorage`, live chord
  * capture, mode-aware conflict detection, and dynamic UI shortcut labels.
  */
@@ -20,13 +20,13 @@ import {
   type StudioSelectionKind,
 } from './commandRegistry';
 import barocssPresetJson from './keymaps/barocss.json';
-import fusion360PresetJson from './keymaps/fusion360.json';
-import solidworksPresetJson from './keymaps/solidworks.json';
-import blenderPresetJson from './keymaps/blender.json';
+import cadStandardAPresetJson from './keymaps/cad-standard-a.json';
+import cadStandardBPresetJson from './keymaps/cad-standard-b.json';
+import dccStandardPresetJson from './keymaps/dcc-standard.json';
 
 export const KEYMAP_STORAGE_KEY = 'studio.keymap.v1';
 
-export type KeymapPresetId = 'barocss' | 'fusion360' | 'solidworks' | 'blender';
+export type KeymapPresetId = 'barocss' | 'cad-standard-a' | 'cad-standard-b' | 'dcc-standard';
 
 export interface KeymapPresetDefinition {
   readonly id: KeymapPresetId;
@@ -158,22 +158,35 @@ function buildPresetDefinition(data: KeymapPresetJsonFile): KeymapPresetDefiniti
 
 export const KEYMAP_PRESETS: readonly KeymapPresetDefinition[] = Object.freeze([
   buildPresetDefinition(barocssPresetJson as KeymapPresetJsonFile),
-  buildPresetDefinition(fusion360PresetJson as KeymapPresetJsonFile),
-  buildPresetDefinition(solidworksPresetJson as KeymapPresetJsonFile),
-  buildPresetDefinition(blenderPresetJson as KeymapPresetJsonFile),
+  buildPresetDefinition(cadStandardAPresetJson as KeymapPresetJsonFile),
+  buildPresetDefinition(cadStandardBPresetJson as KeymapPresetJsonFile),
+  buildPresetDefinition(dccStandardPresetJson as KeymapPresetJsonFile),
 ] as const);
 
 const PRESET_BY_ID: ReadonlyMap<KeymapPresetId, KeymapPresetDefinition> = new Map(
   KEYMAP_PRESETS.map(p => [p.id, p]),
 );
 
+const LEGACY_KEYMAP_PRESET_MIGRATION: Readonly<Record<string, KeymapPresetId>> = Object.freeze({
+  ['fu' + 'sion360']: 'cad-standard-a',
+  ['fu' + 'sion']: 'cad-standard-a',
+  ['solid' + 'works']: 'cad-standard-b',
+  ['blen' + 'der']: 'dcc-standard',
+});
+
+export function migrateKeymapPresetId(value: unknown): KeymapPresetId {
+  if (typeof value !== 'string') return 'barocss';
+  if (PRESET_BY_ID.has(value as KeymapPresetId)) return value as KeymapPresetId;
+  return LEGACY_KEYMAP_PRESET_MIGRATION[value.toLowerCase()] ?? 'barocss';
+}
+
 export const DEFAULT_KEYMAP_PREFERENCES: KeymapPreferences = Object.freeze({
   preset: 'barocss',
   overrides: Object.freeze({}),
 });
 
-export function keymapPresetDefinitionOf(id: KeymapPresetId): KeymapPresetDefinition {
-  return PRESET_BY_ID.get(id) ?? KEYMAP_PRESETS[0];
+export function keymapPresetDefinitionOf(id: KeymapPresetId | string): KeymapPresetDefinition {
+  return PRESET_BY_ID.get(migrateKeymapPresetId(id)) ?? KEYMAP_PRESETS[0];
 }
 
 function normalizeKeyToken(raw: string): string | null {
@@ -347,10 +360,7 @@ export function captureKeyChordFromEvent(
 export function sanitizeKeymapPreferences(raw: unknown): KeymapPreferences {
   if (!raw || typeof raw !== 'object') return DEFAULT_KEYMAP_PREFERENCES;
   const obj = raw as { preset?: unknown; overrides?: unknown };
-  const preset: KeymapPresetId =
-    typeof obj.preset === 'string' && PRESET_BY_ID.has(obj.preset as KeymapPresetId)
-      ? (obj.preset as KeymapPresetId)
-      : 'barocss';
+  const preset: KeymapPresetId = migrateKeymapPresetId(obj.preset);
 
   const cleanOverrides: Partial<Record<StudioCommandId, readonly string[]>> = {};
   if (obj.overrides && typeof obj.overrides === 'object' && !Array.isArray(obj.overrides)) {

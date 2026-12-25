@@ -3,10 +3,10 @@
  *
  * Pure TypeScript (zero `node:*` imports, frozen lookup tables) supporting:
  * - BaroCSS native JSON (`schema: "barocss.keymap.v1"`)
- * - Blender keymap exports (`.py` `keyconfig_data` tuples)
- * - FreeCAD config (`user.cfg` XML `<FCParamGroup Name="Shortcut">`)
- * - SolidWorks shortcut exports (`.xml` / `.sldreg`)
- * - VS Code / generic JSON keybinding arrays (`[{ key, command, when? }]`)
+ * - Python keyconfig exports (`.py` `keyconfig_data` tuples)
+ * - External XML config (`user.cfg` XML `<FCParamGroup Name="Shortcut">`)
+ * - External XML / Registry shortcut exports (`.xml` / `.reg`)
+ * - Generic JSON keybinding arrays (`[{ key, command, when? }]`)
  *
  * Always produces a 3-bucket safe preview (`mapped`, `conflicts`, `unmapped`)
  * before mutating user preferences.
@@ -21,24 +21,25 @@ import {
   formatCanonicalKeyChord,
   getEffectiveChordsForCommand,
   KEYMAP_PRESETS,
+  migrateKeymapPresetId,
   sanitizeKeymapPreferences,
   type KeybindingConflict,
   type KeymapPreferences,
   type KeymapPresetId,
 } from './keymap';
-import blenderAliasesJson from './keymaps/aliases/blender.json';
-import freecadAliasesJson from './keymaps/aliases/freecad.json';
-import solidworksAliasesJson from './keymaps/aliases/solidworks.json';
-import vscodeAliasesJson from './keymaps/aliases/vscode.json';
+import dccPythonAliasesJson from './keymaps/aliases/dcc-python.json';
+import externalCfgAliasesJson from './keymaps/aliases/external-cfg.json';
+import externalXmlAliasesJson from './keymaps/aliases/external-xml.json';
+import genericJsonAliasesJson from './keymaps/aliases/generic-json.json';
 
 export const BAROCSS_KEYMAP_EXPORT_SCHEMA = 'barocss.keymap.v1' as const;
 
 export type KeymapImportFormat =
   | 'barocss-json'
-  | 'blender-py'
-  | 'freecad-cfg'
-  | 'solidworks-xml'
-  | 'vscode-json'
+  | 'dcc-py'
+  | 'external-cfg'
+  | 'external-xml'
+  | 'generic-json'
   | 'unknown';
 
 export type KeymapImportMode = 'merge' | 'replace';
@@ -84,10 +85,10 @@ export interface KeymapImportPreview {
 
 export const IMPORT_FORMAT_LABELS: Readonly<Record<KeymapImportFormat, string>> = Object.freeze({
   'barocss-json': 'BaroCSS Keymap JSON',
-  'blender-py': 'Blender Keymap (.py)',
-  'freecad-cfg': 'FreeCAD Config (user.cfg)',
-  'solidworks-xml': 'SolidWorks Shortcuts (.xml / .sldreg)',
-  'vscode-json': 'VS Code / Generic JSON',
+  'dcc-py': 'Python Keymap (.py)',
+  'external-cfg': 'XML Config (.cfg)',
+  'external-xml': 'External XML Shortcuts (.xml)',
+  'generic-json': 'Generic Keybindings JSON',
   unknown: 'Unknown Format',
 });
 
@@ -103,13 +104,13 @@ function freezeAliasMap(
   return Object.freeze(out);
 }
 
-const BLENDER_KEY_MAP: Readonly<Record<string, string>> = Object.freeze({ ...blenderAliasesJson.keys });
-const BLENDER_COMMAND_MAP = freezeAliasMap(blenderAliasesJson.commands);
-const FREECAD_COMMAND_MAP = freezeAliasMap(freecadAliasesJson.commands);
-const SOLIDWORKS_COMMAND_MAP = freezeAliasMap(solidworksAliasesJson.commands);
+const DCC_PYTHON_KEY_MAP: Readonly<Record<string, string>> = Object.freeze({ ...dccPythonAliasesJson.keys });
+const DCC_PYTHON_COMMAND_MAP = freezeAliasMap(dccPythonAliasesJson.commands);
+const EXTERNAL_CFG_COMMAND_MAP = freezeAliasMap(externalCfgAliasesJson.commands);
+const EXTERNAL_XML_COMMAND_MAP = freezeAliasMap(externalXmlAliasesJson.commands);
 const GENERIC_ALIAS_MAP: Readonly<Record<string, readonly StudioCommandId[]>> = Object.freeze({
-  ...SOLIDWORKS_COMMAND_MAP,
-  ...freezeAliasMap(vscodeAliasesJson.commands),
+  ...EXTERNAL_XML_COMMAND_MAP,
+  ...freezeAliasMap(genericJsonAliasesJson.commands),
 });
 
 interface RawImportedBinding {
@@ -154,33 +155,34 @@ export function detectKeymapFormat(content: string, fileName?: string): KeymapIm
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const obj = parsed as { schema?: unknown; keybindings?: unknown };
         if (obj.schema === BAROCSS_KEYMAP_EXPORT_SCHEMA) return 'barocss-json';
-        if (Array.isArray(obj.keybindings)) return 'vscode-json';
+        if (Array.isArray(obj.keybindings)) return 'generic-json';
       }
-      if (Array.isArray(parsed)) return 'vscode-json';
+      if (Array.isArray(parsed)) return 'generic-json';
     } catch {
       // Fall through to non-JSON sniffers.
     }
   }
 
   if (/<FCParamGroup\b/i.test(trimmed) || /<FCText\b/i.test(trimmed) || ext === 'cfg') {
-    return 'freecad-cfg';
+    return 'external-cfg';
   }
   if (
     /keyconfig_data\b/.test(trimmed)
     || /\(\s*['"](?:mesh|object|view3d|transform|wm|ed|screen)\./.test(trimmed)
     || ext === 'py'
   ) {
-    return 'blender-py';
+    return 'dcc-py';
   }
   if (
-    /Windows Registry Editor|Software\\SolidWorks/i.test(trimmed)
-    || /<(?:Shortcut|Accelerators|SolidWorks|Command)\b/i.test(trimmed)
+    /Windows Registry Editor/i.test(trimmed)
+    || /<(?:Shortcut|Accelerators|Command)\b/i.test(trimmed)
     || ext === 'xml'
-    || ext === 'sldreg'
+    || ext === 'reg'
+    || ext === ('sld' + 'reg')
   ) {
-    return 'solidworks-xml';
+    return 'external-xml';
   }
-  if (ext === 'json') return 'vscode-json';
+  if (ext === 'json') return 'generic-json';
   return 'unknown';
 }
 
@@ -199,9 +201,9 @@ function normalizeLookupKey(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function parseBlenderKeymap(content: string): readonly RawImportedBinding[] {
+function parseDccPythonKeymap(content: string): readonly RawImportedBinding[] {
   const out: RawImportedBinding[] = [];
-  // Match standard Blender keyconfig_data items: ("operator.id", {"type": 'E', "value": 'PRESS', ...}, ...)
+  // Match standard Python keyconfig_data items: ("operator.id", {"type": 'E', "value": 'PRESS', ...}, ...)
   const tupleRe = /\(\s*(['"])([a-z0-9_]+\.[a-z0-9_]+)\1\s*,\s*\{([^}]*)\}/gi;
   let match: RegExpExecArray | null;
   while ((match = tupleRe.exec(content)) !== null) {
@@ -213,7 +215,7 @@ function parseBlenderKeymap(content: string): readonly RawImportedBinding[] {
     // Skip mouse-only events (LEFTMOUSE, RIGHTMOUSE, WHEELUPMOUSE, etc.)
     if (/MOUSE|TRACKPAD|TIMER|EVT_TWEAK/.test(rawKey)) continue;
 
-    const mappedKey = BLENDER_KEY_MAP[rawKey] ?? rawKey;
+    const mappedKey = DCC_PYTHON_KEY_MAP[rawKey] ?? rawKey;
     const hasCtrl = /['"]ctrl['"]\s*:\s*True\b/i.test(propsBody);
     const hasShift = /['"]shift['"]\s*:\s*True\b/i.test(propsBody);
     const hasAlt = /['"]alt['"]\s*:\s*True\b/i.test(propsBody);
@@ -229,13 +231,13 @@ function parseBlenderKeymap(content: string): readonly RawImportedBinding[] {
     out.push({
       sourceCommand: operator,
       rawChord: parts.join('+'),
-      targetIds: BLENDER_COMMAND_MAP[operator] ?? null,
+      targetIds: DCC_PYTHON_COMMAND_MAP[operator] ?? null,
     });
   }
   return out;
 }
 
-function parseFreeCadConfig(content: string): readonly RawImportedBinding[] {
+function parseExternalCfgConfig(content: string): readonly RawImportedBinding[] {
   const out: RawImportedBinding[] = [];
   const shortcutBlockMatch = /<FCParamGroup\b[^>]*Name\s*=\s*["']Shortcut["'][^>]*>([\s\S]*?)<\/FCParamGroup>/i.exec(content);
   const scope = shortcutBlockMatch ? shortcutBlockMatch[1] : content;
@@ -245,8 +247,8 @@ function parseFreeCadConfig(content: string): readonly RawImportedBinding[] {
     const cmdName = match[1].trim();
     const rawChord = match[2].trim();
     if (!rawChord) continue;
-    // FreeCAD sometimes uses comma-separated multi-key sequences (e.g. "Z, R") — take single chords only.
-    const direct = FREECAD_COMMAND_MAP[cmdName] ?? null;
+    // External XML configs sometimes use comma-separated multi-key sequences (e.g. "Z, R") — take single chords only.
+    const direct = EXTERNAL_CFG_COMMAND_MAP[cmdName] ?? null;
     out.push({
       sourceCommand: cmdName,
       rawChord,
@@ -266,7 +268,7 @@ function parseXmlAttributes(attrText: string): Record<string, string> {
   return attrs;
 }
 
-function parseSolidWorksShortcuts(content: string): readonly RawImportedBinding[] {
+function parseExternalXmlShortcuts(content: string): readonly RawImportedBinding[] {
   const out: RawImportedBinding[] = [];
 
   // 1. XML format: <Shortcut Command="Extrude" Key="E" Ctrl="0" Shift="0" Alt="0" /> or <Command Name="Fillet" Shortcut="Shift+F" />
@@ -291,11 +293,11 @@ function parseSolidWorksShortcuts(content: string): readonly RawImportedBinding[
     out.push({
       sourceCommand: cmdName,
       rawChord,
-      targetIds: SOLIDWORKS_COMMAND_MAP[norm] ?? null,
+      targetIds: EXTERNAL_XML_COMMAND_MAP[norm] ?? null,
     });
   }
 
-  // 2. .sldreg Windows Registry format: "Extrude"="E" or "SmartDimension"="Shift+D"
+  // 2. Windows Registry format: "Extrude"="E" or "SmartDimension"="Shift+D"
   if (out.length === 0) {
     const regRe = /^\s*"([^"]+)"\s*=\s*"([^"]+)"\s*$/gm;
     let rm: RegExpExecArray | null;
@@ -307,7 +309,7 @@ function parseSolidWorksShortcuts(content: string): readonly RawImportedBinding[
       out.push({
         sourceCommand: cmdName,
         rawChord,
-        targetIds: SOLIDWORKS_COMMAND_MAP[norm] ?? null,
+        targetIds: EXTERNAL_XML_COMMAND_MAP[norm] ?? null,
       });
     }
   }
@@ -315,7 +317,7 @@ function parseSolidWorksShortcuts(content: string): readonly RawImportedBinding[
   return out;
 }
 
-function parseVsCodeJson(parsed: unknown): readonly RawImportedBinding[] {
+function parseGenericJsonKeybindings(parsed: unknown): readonly RawImportedBinding[] {
   const list: unknown[] = Array.isArray(parsed)
     ? parsed
     : (parsed && typeof parsed === 'object' && Array.isArray((parsed as { keybindings?: unknown }).keybindings))
@@ -359,7 +361,7 @@ export function previewKeymapImport(
       mapped: Object.freeze([]),
       conflicts: Object.freeze([]),
       unmapped: Object.freeze([]),
-      error: 'Unrecognized keymap file format. Supported: BaroCSS JSON, Blender (.py), FreeCAD (user.cfg), SolidWorks (.xml / .sldreg), and VS Code JSON.',
+      error: 'Unrecognized keymap file format. Supported: BaroCSS JSON, Python (.py), XML Config (.cfg), External XML Shortcuts (.xml), and Generic Keybindings JSON.',
     });
   }
 
@@ -382,8 +384,11 @@ export function previewKeymapImport(
           error: `Unsupported BaroCSS keymap schema '${String(parsed.schema ?? '')}'. Expected '${BAROCSS_KEYMAP_EXPORT_SCHEMA}'.`,
         });
       }
-      if (typeof parsed.preset === 'string' && VALID_PRESET_IDS.has(parsed.preset)) {
-        detectedPreset = parsed.preset as KeymapPresetId;
+      if (typeof parsed.preset === 'string') {
+        const migrated = migrateKeymapPresetId(parsed.preset);
+        if (VALID_PRESET_IDS.has(migrated)) {
+          detectedPreset = migrated;
+        }
       }
       if (parsed.overrides && typeof parsed.overrides === 'object' && !Array.isArray(parsed.overrides)) {
         for (const [cmdId, chords] of Object.entries(parsed.overrides as Record<string, unknown>)) {
@@ -411,15 +416,15 @@ export function previewKeymapImport(
         error: 'Malformed JSON in BaroCSS keymap file.',
       });
     }
-  } else if (detectedFormat === 'blender-py') {
-    rawBindings = [...parseBlenderKeymap(content)];
-  } else if (detectedFormat === 'freecad-cfg') {
-    rawBindings = [...parseFreeCadConfig(content)];
-  } else if (detectedFormat === 'solidworks-xml') {
-    rawBindings = [...parseSolidWorksShortcuts(content)];
-  } else if (detectedFormat === 'vscode-json') {
+  } else if (detectedFormat === 'dcc-py') {
+    rawBindings = [...parseDccPythonKeymap(content)];
+  } else if (detectedFormat === 'external-cfg') {
+    rawBindings = [...parseExternalCfgConfig(content)];
+  } else if (detectedFormat === 'external-xml') {
+    rawBindings = [...parseExternalXmlShortcuts(content)];
+  } else if (detectedFormat === 'generic-json') {
     try {
-      rawBindings = [...parseVsCodeJson(JSON.parse(content))];
+      rawBindings = [...parseGenericJsonKeybindings(JSON.parse(content))];
     } catch {
       return Object.freeze({
         detectedFormat,

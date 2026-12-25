@@ -1,8 +1,8 @@
 {
   "$schema": "./keymap.schema.json",
   "schema": "barocss.keymap.v1",
-  "preset": "solidworks",
-  "label": "SolidWorks",
+  "preset": "cad-standard-b",
+  "label": "Standard CAD B",
   "summary": "F Zoom to Fit, S Command Search, L Line, R Rectangle, C Circle, D Dimension, E Extrude",
   "extends": "barocss",
   "overrides": {

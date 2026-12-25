@@ -17,7 +17,7 @@
     },
     "preset": {
       "type": "string",
-      "enum": ["barocss", "fusion360", "solidworks", "blender"],
+      "enum": ["barocss", "cad-standard-a", "cad-standard-b", "dcc-standard"],
       "description": "Base CAD keymap preset identifier."
     },
     "label": {

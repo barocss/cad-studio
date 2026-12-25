@@ -111,17 +111,37 @@ export function DocumentTabStrip({
     if (!container) return;
     const { scrollWidth, clientWidth, scrollLeft } = container;
     const hasOverflow = scrollWidth > clientWidth + 2;
+    const buttons = container.querySelectorAll<HTMLElement>('[data-doc-tab-id]');
     if (!hasOverflow) {
+      for (const btn of buttons) {
+        btn.removeAttribute('data-doc-tab-clipped');
+        btn.removeAttribute('aria-hidden');
+      }
       setOverflowStats(prev => (prev.hasOverflow || prev.hiddenCount !== 0 ? { hasOverflow: false, hiddenCount: 0 } : prev));
       return;
     }
+    const containerRect = typeof container.getBoundingClientRect === 'function'
+      ? container.getBoundingClientRect()
+      : null;
+    const useRect = Boolean(containerRect && containerRect.width > 0);
     let hiddenCount = 0;
-    const buttons = container.querySelectorAll<HTMLElement>('[data-doc-tab-id]');
     for (const btn of buttons) {
-      const left = btn.offsetLeft;
-      const right = left + btn.offsetWidth;
-      if (left < scrollLeft - 2 || right > scrollLeft + clientWidth + 2) {
+      let clipped: boolean;
+      if (useRect && containerRect && typeof btn.getBoundingClientRect === 'function') {
+        const r = btn.getBoundingClientRect();
+        clipped = r.width > 0 && (r.left < containerRect.left - 0.5 || r.right > containerRect.right + 0.5);
+      } else {
+        const left = btn.offsetLeft;
+        const right = left + btn.offsetWidth;
+        clipped = left < scrollLeft - 2 || right > scrollLeft + clientWidth + 2;
+      }
+      if (clipped) {
         hiddenCount += 1;
+        btn.setAttribute('data-doc-tab-clipped', 'true');
+        btn.setAttribute('aria-hidden', 'true');
+      } else {
+        btn.removeAttribute('data-doc-tab-clipped');
+        btn.removeAttribute('aria-hidden');
       }
     }
     setOverflowStats(prev =>
@@ -130,6 +150,12 @@ export function DocumentTabStrip({
         : { hasOverflow: true, hiddenCount },
     );
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
+    const rafId = window.requestAnimationFrame(() => measureTabOverflow());
+    return () => window.cancelAnimationFrame(rafId);
+  }, [overflowStats.hasOverflow, measureTabOverflow]);
 
   useEffect(() => {
     const container = tabScrollRef.current;

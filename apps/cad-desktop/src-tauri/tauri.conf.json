@@ -65,7 +65,7 @@
       {
         "ext": ["dxf"],
         "name": "DXF 2D CAD Profile",
-        "description": "AutoCAD DXF 2D sketch or engineering drawing",
+        "description": "2D DXF sketch or engineering drawing",
         "role": "Editor",
         "mimeType": "image/vnd.dxf"
       },

@@ -692,7 +692,8 @@ export function SimulateAdvancedSolverSection({
             type="file"
             accept=".vtk,.txt"
             aria-label={t('simulate.advanced.importVtkBtn')}
-            className="sr-only"
+            className="hidden"
+            tabIndex={-1}
             onChange={e => {
               const file = e.target.files?.[0];
               e.target.value = '';

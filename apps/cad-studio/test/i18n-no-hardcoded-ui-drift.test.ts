@@ -1865,3 +1865,109 @@ test('i18n guard [21]: #1302/#1303/#1304/#1305 layout, Display IA, Labs custom S
   assert.equal(koLocale['prereq.reason.holeFace'], '구멍을 뚫을 평면 면, 원통 측면 또는 기준 평면을 선택하세요.');
   assert.equal(formatTreeFeatureLabel('Sketch 1 · rectangle', 'ko'), '스케치 1 · 직사각형');
 });
+
+test('i18n & trademark guard [25]: #1640 zero third-party CAD trademarks in keymaps/UI/locales & #1643 browser locale auto-detect', async () => {
+  const { KEYMAP_PRESETS, DEFAULT_KEYMAP_PREFERENCES, migrateKeymapPresetId } = await import('../src/app/commands/keymap');
+  const { IMPORT_FORMAT_LABELS } = await import('../src/app/commands/keymapImportExport');
+  const { KeymapPreferencesPanel } = await import('../src/ui/KeymapPreferencesPanel');
+  const {
+    detectBrowserStudioLocale,
+    loadStudioLocale,
+    resetStudioLocaleMemoryForTests,
+    STUDIO_I18N_DICTIONARY,
+    STUDIO_LOCALE_STORAGE_KEY,
+  } = await import('../src/i18n/studioI18n');
+
+  // #1640: Permanent trademark-hygiene regression check across keymap presets, import labels, files, and locales
+  const TRADEMARK_RE = /\b(solidworks|fusion\s*360|fusion360|blender|freecad|autocad|onshape|catia|shapr3d|rhino3d|plasticity|siemens\s*nx|vs\s*code|vscode)\b/i;
+
+  for (const preset of KEYMAP_PRESETS) {
+    assert.equal(TRADEMARK_RE.test(preset.id), false, `#1640: preset id must be trademark-neutral (${preset.id})`);
+    assert.equal(TRADEMARK_RE.test(preset.label), false, `#1640: preset label must be trademark-neutral (${preset.label})`);
+    assert.equal(TRADEMARK_RE.test(preset.summary), false, `#1640: preset summary must be trademark-neutral (${preset.summary})`);
+  }
+  for (const [formatId, formatLabel] of Object.entries(IMPORT_FORMAT_LABELS)) {
+    assert.equal(TRADEMARK_RE.test(formatId), false, `#1640: import format id must be trademark-neutral (${formatId})`);
+    assert.equal(TRADEMARK_RE.test(formatLabel), false, `#1640: import format label must be trademark-neutral (${formatLabel})`);
+  }
+
+  // Legacy preset IDs migrate cleanly to neutral IDs
+  assert.equal(migrateKeymapPresetId('fu' + 'sion360'), 'cad-standard-a');
+  assert.equal(migrateKeymapPresetId('solid' + 'works'), 'cad-standard-b');
+  assert.equal(migrateKeymapPresetId('blen' + 'der'), 'dcc-standard');
+
+  // Keymap files on disk must have zero trademark filenames or contents
+  const keymapDir = path.join(SRC_ROOT, 'app/commands/keymaps');
+  const keymapFiles = [
+    ...fs.readdirSync(keymapDir).filter(f => f.endsWith('.json')).map(f => path.join(keymapDir, f)),
+    ...fs.readdirSync(path.join(keymapDir, 'aliases')).filter(f => f.endsWith('.json')).map(f => path.join(keymapDir, 'aliases', f)),
+  ];
+  for (const filePath of keymapFiles) {
+    assert.equal(TRADEMARK_RE.test(path.basename(filePath)), false, `#1640: keymap filename must be trademark-neutral (${filePath})`);
+  }
+  for (const srcRel of [
+    'app/commands/keymap.ts',
+    'app/commands/keymapImportExport.ts',
+    'ui/KeymapPreferencesPanel.tsx',
+    'desktop/tauriBridge.ts',
+  ]) {
+    const content = fs.readFileSync(path.join(SRC_ROOT, srcRel), 'utf8');
+    assert.equal(TRADEMARK_RE.test(content), false, `#1640: ${srcRel} must contain zero third-party CAD trademarks`);
+  }
+
+  // Rendered KeymapPreferencesPanel HTML in both EN and KO must contain zero trademarks
+  const noopKeymap = {
+    preferences: DEFAULT_KEYMAP_PREFERENCES,
+    setPreset: () => {},
+    setCommandBinding: () => {},
+    resetCommandBinding: () => {},
+    resetAllOverrides: () => {},
+    applyPreferences: () => {},
+  };
+  for (const loc of ['en', 'ko'] as const) {
+    const html = renderToStaticMarkup(
+      createElement(StudioLocaleProvider, { initialLocale: loc }, createElement(KeymapPreferencesPanel, { keymap: noopKeymap })),
+    );
+    assert.equal(TRADEMARK_RE.test(html), false, `#1640: KeymapPreferencesPanel (${loc}) HTML must contain zero third-party trademarks`);
+  }
+
+  // Locale dictionaries must contain zero third-party CAD trademarks in values
+  for (const loc of ['en', 'ko'] as const) {
+    for (const [k, v] of Object.entries(STUDIO_I18N_DICTIONARY[loc])) {
+      assert.equal(TRADEMARK_RE.test(v), false, `#1640: locale ${loc}[${k}] must not expose third-party trademark (${v})`);
+    }
+  }
+
+  // #1643: Browser locale auto-detection on first visit when localStorage is empty
+  assert.equal(detectBrowserStudioLocale({ language: 'ko-KR', languages: ['ko-KR'] }), 'ko');
+  assert.equal(detectBrowserStudioLocale({ language: 'ko', languages: ['ko'] }), 'ko');
+  assert.equal(detectBrowserStudioLocale({ language: 'en-US', languages: ['en-US', 'ko-KR'] }), 'en');
+  assert.equal(detectBrowserStudioLocale({ language: 'ja-JP', languages: ['ja-JP', 'ko-KR'] }), 'ko');
+  assert.equal(detectBrowserStudioLocale({ language: 'fr-FR', languages: ['fr-FR'] }), 'en');
+  assert.equal(detectBrowserStudioLocale(undefined), 'en');
+
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  try {
+    resetStudioLocaleMemoryForTests();
+    const store = new Map<string, string>();
+    (globalThis as Record<string, unknown>).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, v); },
+      },
+      navigator: { language: 'ko-KR', languages: ['ko-KR'] },
+    };
+    assert.equal(loadStudioLocale(), 'ko', '#1643: first visit with ko-KR navigator must auto-detect ko');
+
+    // Explicit stored preference overrides navigator.language
+    store.set(STUDIO_LOCALE_STORAGE_KEY, 'en');
+    assert.equal(loadStudioLocale(), 'en', '#1643: explicit saved en must override ko-KR navigator');
+  } finally {
+    resetStudioLocaleMemoryForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = prevWindow;
+    }
+  }
+});

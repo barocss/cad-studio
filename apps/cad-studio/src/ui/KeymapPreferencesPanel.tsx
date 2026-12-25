@@ -21,8 +21,10 @@ import {
   exportKeymapJson,
   IMPORT_FORMAT_LABELS,
   previewKeymapImport,
+  type KeymapImportFormat,
   type KeymapImportMode,
 } from '../app/commands/keymapImportExport';
+import type { KeymapPresetId } from '../app/commands/keymap';
 import type { KeymapPreferencesState } from '../app/commands/useKeymapPreferences';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
@@ -47,6 +49,29 @@ const CATEGORY_BADGE_KEY: Readonly<Record<StudioCommandCategory, StudioI18nKey>>
   drawing: 'keymap.badge.drawing',
   subd: 'keymap.cat.subd',
   skeleton: 'keymap.cat.skeleton',
+});
+
+const PRESET_LABEL_KEY: Readonly<Record<KeymapPresetId, StudioI18nKey>> = Object.freeze({
+  barocss: 'keymap.preset.barocss.label',
+  'cad-standard-a': 'keymap.preset.cad-standard-a.label',
+  'cad-standard-b': 'keymap.preset.cad-standard-b.label',
+  'dcc-standard': 'keymap.preset.dcc-standard.label',
+});
+
+const PRESET_SUMMARY_KEY: Readonly<Record<KeymapPresetId, StudioI18nKey>> = Object.freeze({
+  barocss: 'keymap.preset.barocss.summary',
+  'cad-standard-a': 'keymap.preset.cad-standard-a.summary',
+  'cad-standard-b': 'keymap.preset.cad-standard-b.summary',
+  'dcc-standard': 'keymap.preset.dcc-standard.summary',
+});
+
+const IMPORT_FORMAT_LABEL_KEY: Readonly<Record<KeymapImportFormat, StudioI18nKey>> = Object.freeze({
+  'barocss-json': 'keymap.importFormat.barocss-json',
+  'dcc-py': 'keymap.importFormat.dcc-py',
+  'external-cfg': 'keymap.importFormat.external-cfg',
+  'external-xml': 'keymap.importFormat.external-xml',
+  'generic-json': 'keymap.importFormat.generic-json',
+  unknown: 'keymap.importFormat.unknown',
 });
 
 export interface KeymapPreferencesPanelProps {
@@ -196,7 +221,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
           <h4>{t('keymap.presetTitle')}</h4>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="muted small">
-              {presetDef.label}{customCount > 0 ? ` (${t('keymap.customCount', { count: customCount })})` : ''}
+              {t(PRESET_LABEL_KEY[presetDef.id])}{customCount > 0 ? ` (${t('keymap.customCount', { count: customCount })})` : ''}
             </span>
             <Button
               type="button"
@@ -221,9 +246,9 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
             <TextInput
               ref={fileInputRef}
               type="file"
-              accept=".json,.py,.cfg,.xml,.sldreg,.txt"
+              accept=".json,.py,.cfg,.xml,.txt"
               aria-label={t('keymap.importFileAria')}
-              className="sr-only"
+              className="hidden"
               onChange={handleFileChange}
             />
           </div>
@@ -252,8 +277,8 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                   keymap.setPreset(preset.id);
                 }}
               >
-                <span className="text-[13px] font-semibold text-foreground">{preset.label}</span>
-                <span className="text-[12.5px] font-normal leading-snug text-[var(--text-2)]">{preset.summary}</span>
+                <span className="text-[13px] font-semibold text-foreground">{t(PRESET_LABEL_KEY[preset.id])}</span>
+                <span className="text-[12.5px] font-normal leading-snug text-[var(--text-2)]">{t(PRESET_SUMMARY_KEY[preset.id])}</span>
               </Button>
             );
           })}
@@ -271,7 +296,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-semibold">{t('keymap.importPreviewTitle')}</span>
               <span className="rounded border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                {IMPORT_FORMAT_LABELS[importPreview.detectedFormat]}
+                {t(IMPORT_FORMAT_LABEL_KEY[importPreview.detectedFormat]) || IMPORT_FORMAT_LABELS[importPreview.detectedFormat]}
               </span>
               {importDraft?.fileName && (
                 <span className="text-[11px] text-muted-foreground">{importDraft.fileName}</span>

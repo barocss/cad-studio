@@ -327,8 +327,10 @@ function syncClippedRibbonItems(rowEl: HTMLElement | null): void {
     const isClipped = r.left < safeLeft - 0.5 || r.right > safeRight + 0.5;
     if (isClipped) {
       item.setAttribute('data-ribbon-clipped', 'true');
+      item.setAttribute('aria-hidden', 'true');
     } else {
       item.removeAttribute('data-ribbon-clipped');
+      item.removeAttribute('aria-hidden');
     }
   }
 
