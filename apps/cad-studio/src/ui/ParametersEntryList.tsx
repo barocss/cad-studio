@@ -108,9 +108,9 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                 <Input
                   type="number"
                   step="any"
-                  className="w-[62px] shrink-0 text-right"
+                  className="w-[72px] shrink-0 text-right tabular-nums"
                   aria-label={`Value of ${name}`}
-                  value={sliderDrafts[name] !== undefined ? String(Number(sliderDrafts[name].toFixed(2))) : (draft[name] ?? String(value))}
+                  value={sliderDrafts[name] !== undefined ? String(Number(sliderDrafts[name].toFixed(2))) : (draft[name] ?? (Number.isFinite(value) ? String(Number(value.toFixed(2))) : String(value)))}
                   onChange={e => setDraft(d => ({ ...d, [name]: e.target.value }))}
                   onFocus={() => setActiveParam(name)}
                   onBlur={() => {
@@ -301,7 +301,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
             {pendingDeleteParam === name && shouldConfirmParameterDelete(totalUses) && (() => {
               const copy = formatParameterDeleteConfirmCopy(name, totalUses, locale);
               return (
-                <div className="param-expr-error" role="alert" data-param-delete-confirm={name} style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                <div className="param-expr-error break-keep" role="alert" data-param-delete-confirm={name} style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                   <span>{copy.message}</span>
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                     <Button variant="ghost" size="xs" type="button" onClick={() => setPendingDeleteParam(null)}>
@@ -393,7 +393,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
               </div>
             )}
             {showExprInput && formulaErrors[name] && (
-              <div className="param-expr-error" role="alert">{formulaErrors[name]}</div>
+              <div className="param-expr-error break-keep" role="alert">{formulaErrors[name]}</div>
             )}
           </div>
         );

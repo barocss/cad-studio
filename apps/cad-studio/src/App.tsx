@@ -2620,7 +2620,13 @@ function StudioShell() {
           </Suspense>
         ) : null}
         content={
-          <Suspense fallback={null}>
+          <Suspense fallback={
+            <div className="flex h-full flex-col gap-3 bg-[var(--panel)] p-4 text-xs text-muted-foreground" role="status" aria-busy="true">
+              <div className="h-5 w-32 animate-pulse rounded bg-muted/60" />
+              <div className="h-20 w-full animate-pulse rounded-lg bg-muted/40" />
+              <div className="mt-auto h-16 w-full animate-pulse rounded-lg bg-muted/40" />
+            </div>
+          }>
             <ChatPanel
               versions={inPlace ? undefined : project.chat}
               scope={inPlace}

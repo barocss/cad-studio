@@ -167,6 +167,7 @@
   "params.extras.expand": "펼치기",
   "params.extras.hide": "접기",
   "params.extras.csvHeading": "CSV 참조 테이블",
+  "params.extras.bindRow": "{label} 연결",
   "params.extras.cacheLabel": "형상 캐시",
   "params.extras.clearCache": "비우기",
   "versions.kind.folder": "로컬 폴더",

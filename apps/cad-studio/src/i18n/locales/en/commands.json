@@ -1,6 +1,7 @@
 {
   "cmd.sketch": "Sketch",
   "cmd.extrude": "Extrude",
+  "cmd.linkedInsetExtrude": "Linked inset extrude",
   "cmd.revolve": "Revolve",
   "cmd.revolve.hint": "Turn a flat face or finished closed sketch about an axis: a face boundary, sketch axis, or straight edge you click",
   "cmd.sweep": "Sweep",
@@ -419,6 +420,8 @@
   "navPrefs.overrideButtonAria": "Override mouse button",
   "navPrefs.overrideActionAria": "Override action",
   "navPrefs.dialogDescription": "Configure CAD mouse presets, keymap presets, custom keybindings, mouse gesture ring sectors, repeat command shortcut, Space pan, Free Orbit, pivot mode, and angle locks.",
+  "navPrefs.presetAria": "Navigation preset",
+  "navPrefs.presetTitle": "Switch CAD navigation preset",
   "navPrefs.preset.default.label": "Default",
   "navPrefs.preset.default.summary": "Right drag orbit · Middle or Shift+Right pan · Alt+Left orbit",
   "navPrefs.preset.middle-pan.label": "Middle-Pan CAD",

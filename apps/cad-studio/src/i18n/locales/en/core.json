@@ -276,6 +276,7 @@
   "chat.starterPartsToggle": "Starter parts ({count})",
   "chat.send": "Send",
   "chat.composerHint": "Enter ↵",
+  "chat.composerHintLocal": "Enter ↵ · 0 ms Local CAD",
   "chat.composerOfflineHint": "Offline · click ⚙ to connect",
   "chat.composerOfflinePlaceholder": "Chat is off — connect BYOK / MCP or compose with context…",
   "chat.composerOfflineWithContextPlaceholder": "Ask about attached viewport context (connect BYOK / MCP to send)…",

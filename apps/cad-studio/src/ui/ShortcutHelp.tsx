@@ -44,10 +44,6 @@ const WORKSPACE_SHORTCUT_DEFS: readonly [string, StudioMessageKey][] = Object.fr
 ]);
 
 const GENERAL_SHORTCUT_DEFS: readonly [string, StudioMessageKey][] = Object.freeze([
-  ['Space / Mod+K', 'help.general.findCommand'],
-  ['Alt+V', 'help.general.openVariants'],
-  ['Alt+Mod+K', 'help.general.askAiInline'],
-  ['Mod+L', 'help.general.toggleCopilot'],
   ['Space / Mod+Enter', 'help.general.acceptProposal'],
   ['Alt+M', 'help.general.focusMeasure'],
   ['Alt+H', 'help.general.restoreHidden'],
@@ -67,19 +63,19 @@ const GENERAL_SHORTCUT_DEFS: readonly [string, StudioMessageKey][] = Object.free
   ['?', 'help.general.thisList'],
 ]);
 
-const MOUSE_SHORTCUT_DEFS: readonly [string, StudioMessageKey][] = Object.freeze([
-  ['Click', 'help.mouse.click'],
-  ['Shift-click', 'help.mouse.shiftClick'],
-  ['Drag', 'help.mouse.drag'],
-  ['Right-drag / Alt-drag', 'help.mouse.orbit'],
-  ['Right-drag (gesture)', 'help.mouse.gestureRing'],
-  ['Middle-drag / Shift-right-drag', 'help.mouse.pan'],
-  ['Space-hold + Left-drag', 'help.mouse.spacePan'],
-  ['Wheel', 'help.mouse.zoom'],
-  ['Right-click', 'help.mouse.contextMenu'],
-  ['Double-click a face', 'help.mouse.dblClickFace'],
-  ['Double-click an edge', 'help.mouse.dblClickEdge'],
-  ['Double-click a name', 'help.mouse.dblClickName'],
+const MOUSE_SHORTCUT_DEFS: readonly [StudioMessageKey, StudioMessageKey][] = Object.freeze([
+  ['help.mouseKey.click', 'help.mouse.click'],
+  ['help.mouseKey.shiftClick', 'help.mouse.shiftClick'],
+  ['help.mouseKey.drag', 'help.mouse.drag'],
+  ['help.mouseKey.orbit', 'help.mouse.orbit'],
+  ['help.mouseKey.gestureRing', 'help.mouse.gestureRing'],
+  ['help.mouseKey.pan', 'help.mouse.pan'],
+  ['help.mouseKey.spacePan', 'help.mouse.spacePan'],
+  ['help.mouseKey.zoom', 'help.mouse.zoom'],
+  ['help.mouseKey.contextMenu', 'help.mouse.contextMenu'],
+  ['help.mouseKey.dblClickFace', 'help.mouse.dblClickFace'],
+  ['help.mouseKey.dblClickEdge', 'help.mouse.dblClickEdge'],
+  ['help.mouseKey.dblClickName', 'help.mouse.dblClickName'],
 ]);
 
 /** Formats a single or `' / '`-delimited chord spec uniformly for the active OS (`mac` vs non-Mac, #1459). */
@@ -129,7 +125,7 @@ export const WORKSPACE_SHORTCUTS: [string, string][] = WORKSPACE_SHORTCUT_DEFS.m
         : k,
   studioT('en', key),
 ]);
-export const MOUSE: [string, string][] = MOUSE_SHORTCUT_DEFS.map(([k, key]) => [k, studioT('en', key)]);
+export const MOUSE: [string, string][] = MOUSE_SHORTCUT_DEFS.map(([kKey, key]) => [studioT('en', kKey), studioT('en', key)]);
 
 export function buildShortcutHelpEntries(
   repeatShortcut = DEFAULT_REPEAT_SHORTCUT,
@@ -169,9 +165,8 @@ export function buildShortcutHelpEntries(
     return [formatHelpChordSpec(k, mac), label];
   });
   const general: [string, string][] = [
-    mappedGeneral[0],
     [repeatKey, studioT(locale, 'help.general.repeatLast')],
-    ...mappedGeneral.slice(1),
+    ...mappedGeneral,
   ];
   const workspaces: [string, string][] = WORKSPACE_SHORTCUT_DEFS.map(([k, key]) => {
     const displayKey =
@@ -186,8 +181,8 @@ export function buildShortcutHelpEntries(
               : formatHelpChordSpec(k, mac);
     return [displayKey, studioT(locale, key)];
   });
-  const mouse: [string, string][] = MOUSE_SHORTCUT_DEFS.map(([k, key]) => [
-    gestureTriggerLabel && key === 'help.mouse.gestureRing' ? gestureTriggerLabel : k,
+  const mouse: [string, string][] = MOUSE_SHORTCUT_DEFS.map(([kKey, key]) => [
+    gestureTriggerLabel && key === 'help.mouse.gestureRing' ? gestureTriggerLabel : studioT(locale, kKey),
     studioT(locale, key),
   ]);
   const sketch = CANONICAL_SKETCH_SHORTCUTS.map(entry => ({
@@ -242,12 +237,12 @@ export function ShortcutHelp({
           event.preventDefault();
           returnFocus.focus();
         }}>
-        <div className="card-title">
+        <div className="card-title flex-wrap gap-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <DialogTitle>{drawingTools ? t('help.drawingTitle') : t('help.title')}</DialogTitle>
             {!drawingTools && (
               <span className="rounded border border-[var(--line)] bg-[var(--panel-2)] px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground" data-help-keymap-preset={activePreset.id}>
-                {activePreset.label}{customCount > 0 ? ` · ${t('help.customCount', { count: customCount })}` : ''}
+                {t(`keymap.preset.${activePreset.id}.label` as StudioMessageKey)}{customCount > 0 ? ` · ${t('help.customCount', { count: customCount })}` : ''}
               </span>
             )}
           </div>

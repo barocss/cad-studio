@@ -479,6 +479,30 @@ export function describeHistoryAction(
     }
   }
   if (after.nodes.length === before.nodes.length) {
+    const prevParams = before.parameters ?? {};
+    const nextParams = after.parameters ?? {};
+    const paramKeys = new Set([...Object.keys(prevParams), ...Object.keys(nextParams)]);
+    const changedParamKeys = [...paramKeys].filter(k => prevParams[k] !== nextParams[k]);
+    const nodesOnlyMadeValuesDiff = changedParamKeys.length > 0 && before.nodes.every((bn, idx) => {
+      const an = after.nodes[idx];
+      if (bn === an) return true;
+      if (!an || bn.kind !== an.kind) return false;
+      const bRest = { ...(bn as Record<string, unknown>) };
+      const aRest = { ...(an as Record<string, unknown>) };
+      delete bRest.made;
+      delete aRest.made;
+      return !stableJsonChanged(bRest, aRest);
+    });
+    if (nodesOnlyMadeValuesDiff) {
+      if (changedParamKeys.length === 1) {
+        const k = changedParamKeys[0]!;
+        const v = nextParams[k];
+        return typeof v === 'number'
+          ? studioT(locale, 'history.action.paramValue', { name: k, value: v })
+          : studioT(locale, 'history.action.param', { name: k });
+      }
+      return studioT(locale, 'history.action.paramsCount', { count: changedParamKeys.length });
+    }
     const editedOwner = classifyEditedOwningFeature(before.nodes, after.nodes, locale);
     if (editedOwner) {
       return editedOwner.alreadyAction

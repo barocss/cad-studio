@@ -25,6 +25,7 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'project-to-sketch': 'cmd.projectToSketch',
   'sketch-at-midpoint': 'cmd.sketchAtMidpoint',
   extrude: 'cmd.extrude',
+  'linked-inset-extrude': 'cmd.linkedInsetExtrude',
   'thin-extrude': 'cmd.thinExtrude',
   revolve: 'cmd.revolve',
   'sweep-curve': 'cmd.sweep',

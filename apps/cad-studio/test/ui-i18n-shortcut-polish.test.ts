@@ -79,3 +79,48 @@ test('EN/KO locale files preserve key parity for updated UI polish keys', () => 
     assert.ok(koHud[key]?.length > 0, `missing ko/hud.json key ${key}`);
   }
 });
+
+test('#1876, #1916, #1920, #1921: ShortcutHelp mouse i18n/dedup, history param undo label, Design Table box title sync, and EN/KO parity', async () => {
+  const { buildShortcutHelpEntries } = await import('../src/ui/ShortcutHelp');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const { materializeDesignRow } = await import('../src/ui/designTablePanelModel');
+  const { syncParametricMadeValues } = await import('../src/app/studioParameterActions');
+
+  // ShortcutHelp KO mouse keys localized & no duplicate Workspaces/General entries
+  const entries = buildShortcutHelpEntries('Shift+R', undefined, undefined, 'ko', false);
+  const mouseKeys = entries.mouse.map(([k]) => k);
+  assert.ok(mouseKeys.includes('클릭'), `Expected localized Click in mouse keys: ${mouseKeys.join(', ')}`);
+  assert.ok(mouseKeys.includes('휠'), `Expected localized Wheel in mouse keys: ${mouseKeys.join(', ')}`);
+  assert.ok(!mouseKeys.includes('Click'), 'Raw English "Click" must not appear in KO mouse shortcuts');
+  const generalLabels = entries.general.map(([, label]) => label);
+  assert.ok(!generalLabels.some(l => l.includes('명령 팔레트')), 'Command Palette must not be duplicated in General');
+
+  // Parameter edit + syncParametricMadeValues Undo label reports parameter edit, not Box edit (#1916)
+  const baseBoxDoc = {
+    format: 'barocss-cad-model',
+    schema: 4,
+    units: 'mm',
+    parameters: { L: 60, W: 30, H: 20 },
+    outputs: { b0: { node: 1, side: 'solid' } },
+    nodes: [
+      { id: 'n1', kind: 'sketch', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] }, profile: 'rectangle', min: [{ parameter: 'L', scale: -0.5 }, { parameter: 'W', scale: -0.5 }], max: [{ parameter: 'L', scale: 0.5 }, { parameter: 'W', scale: 0.5 }] },
+      { id: 'n2', kind: 'extrude', sketch: 0, height: { parameter: 'H' }, made: { command: 'box', values: { w: 60, d: 30, h: 20 } } },
+    ],
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+  const afterParamEdit = syncParametricMadeValues({ ...baseBoxDoc, parameters: { L: 80, W: 40, H: 20 } });
+  const undoAction = describeHistoryAction(baseBoxDoc, afterParamEdit, 'ko');
+  assert.doesNotMatch(undoAction, /박스 편집/);
+
+  // Design Table materializeDesignRow refreshes Box made.values immediately (#1916, #1893)
+  const smallDoc = materializeDesignRow(afterParamEdit, { name: 'Small', parameters: { L: 50, W: 25, H: 20 } });
+  const smallExt = smallDoc.nodes[1];
+  assert.equal(smallExt?.kind === 'extrude' && smallExt.made?.values?.w, 50);
+  assert.equal(smallExt?.kind === 'extrude' && smallExt.made?.values?.d, 25);
+
+  // EN/KO parity for all updated locale files
+  for (const file of ['commands.json', 'core.json', 'help.json', 'studio-qa.json', 'diagnostics.json', 'hud.json', 'mfg-export.json']) {
+    const en = JSON.parse(read(`src/i18n/locales/en/${file}`)) as Record<string, string>;
+    const ko = JSON.parse(read(`src/i18n/locales/ko/${file}`)) as Record<string, string>;
+    assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort(), `EN/KO key mismatch in ${file}`);
+  }
+});

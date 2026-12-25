@@ -1255,6 +1255,7 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Countersunk\b/i, '카운터싱크')
     .replace(/^Counterbored\b/i, '카운터보어')
     .replace(/^Hole\b/i, '구멍')
+    .replace(/\bOffset surface\b/gi, '곡면 오프셋')
     .replace(/^Simplify mesh to (\d+(?:\.\d+)?)%$/i, '메시 단순화 ($1%)')
     .replace(/^Simplify mesh to ([\d,]+) triangles$/i, '메시 단순화 ($1개 삼각형)')
     .replace(/^Convert mesh to B-Rep$/i, '메시 → B-Rep 변환')

@@ -546,6 +546,7 @@ export function ParametersPanel({
         configurations: next.configurations,
       });
       if (activeParam === from) setActiveParam(to);
+      setFormulaErrors({});
       return true;
     } catch (error) {
       onError(cleanErrorMessage(error));
@@ -565,6 +566,12 @@ export function ParametersPanel({
       setDraft(d => without(d, name));
       setExprDraft(d => without(d, name));
       setEditingExpr(s => without(s, name));
+      setFormulaErrors({});
+      // Release focus from the unmounting parameter row/confirm button so immediate Ctrl+Z / Cmd+Z
+      // dispatches global document Undo cleanly (#1876).
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-cad-panel="parameters"]')) {
+        document.activeElement.blur();
+      }
     } catch (error) {
       onError(translateNoticeText(locale, cleanErrorMessage(error)));
     }
@@ -577,6 +584,7 @@ export function ParametersPanel({
       const next = renameDrivenDimension(doc, from, to);
       onDrivenChange?.({ drivenDimensions: next.drivenDimensions, nodes: next.nodes });
       if (activeParam === from) setActiveParam(to);
+      setFormulaErrors({});
       return true;
     } catch (error) {
       onError(cleanErrorMessage(error));
@@ -766,7 +774,7 @@ export function ParametersPanel({
     : drivenEntries;
 
   return (
-    <aside className="card props" aria-label="Parameters panel">
+    <aside className="card props pb-3" aria-label="Parameters panel" data-cad-panel="parameters">
       <div className="card-title">
         <span className="cad-scope-row">
           {t('tree.parametersHead')} <InfoTip title={t('params.helpTitle')} desc={t('params.helpDesc')} auditId="parameters-usage-help" />

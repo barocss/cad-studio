@@ -554,7 +554,7 @@ export function LocalParametricCopilotPane({ doc, bodies, autonomy = 3, docParam
           />
           <div className="chat-composer-bar">
             <span className="chat-composer-hint" aria-hidden="true">
-              {developerMode ? 'Enter ↵ · 0 ms Local CAD' : t('chat.composerHint')}
+              {developerMode ? t('chat.composerHintLocal') : t('chat.composerHint')}
             </span>
             <Button
               type="submit"

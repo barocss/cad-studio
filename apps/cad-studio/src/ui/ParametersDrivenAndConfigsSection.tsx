@@ -161,7 +161,12 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
         />
         <Button aria-label="Add parameter" onClick={add}>{t('params.add')}</Button>
       </div>
-      {addError && <p id={addErrorId} role="status" className="warn small">{addError.message}</p>}
+      {addError && (
+        <p id={addErrorId} role="alert" className="param-expr-error break-keep mt-1 flex items-start gap-1.5">
+          <Icon name="warning" small />
+          <span>{addError.message}</span>
+        </p>
+      )}
 
       {Object.keys(params).length > 0 && (() => {
         const hasPersistedConfigs = Boolean(doc.designTable?.rows?.length || Object.keys(configs).length > 0);
@@ -185,6 +190,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
               <Button
                 variant="ghost"
                 aria-label={`Apply ${c}`}
+                disabled={isCurrent}
                 onClick={() => {
                   try {
                     const materialized = materializeDesignRow(doc, cfgRow);

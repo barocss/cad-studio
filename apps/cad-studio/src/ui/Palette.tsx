@@ -39,6 +39,24 @@ export function resolvePaletteRowAvailability(
   return available ? 'ready' : 'unavailable';
 }
 
+export function resolvePaletteCategoryTag(
+  c: StudioCommand,
+  t: ReturnType<typeof useStudioT>,
+): string {
+  if (c.id.startsWith('export-')) return t('export.tip');
+  if (c.id === 'workspace-open-draw' || c.id === 'workspace-open-drawing' || c.id.startsWith('drawing-')) return t('workspace.draw');
+  if (c.id.includes('sketch')) return t('palette.cat.sketch');
+  if (c.id.startsWith('render-') || c.id === 'workspace-open-render') return t('workspace.render');
+  if (c.id === 'workspace-open-simulate' || c.id.startsWith('simulate-')) return t('workspace.simulate');
+  if (c.id === 'workspace-open-manufacture' || c.id.startsWith('manufacture-')) return t('workspace.manufacture');
+  if (c.id === 'workspace-open-assemble' || c.id.includes('assembly') || /(?:^|-)mate(?:$|-)/.test(c.id) || c.id === 'bom') {
+    return t('palette.cat.assembly');
+  }
+  if (c.id === 'workspace-open-design' || c.id.startsWith('file-')) return t('palette.cat.design');
+  if (c.group === 'inspect' || c.id === 'measure' || c.id === 'interference') return t('palette.cat.inspect');
+  return t('palette.cat.design');
+}
+
 export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPacks, onActivateDomainPack, autoFinishSketch, keymap = DEFAULT_KEYMAP_PREFERENCES, workspace }: {
   ctx: Ctx; execution: PaletteExecutionContext; onRun(c: StudioCommand): void; onClose(): void; extra?: readonly StudioCommand[];
   activeDomainPacks?: ReadonlySet<DomainPackId>;
@@ -83,10 +101,33 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
       onRun(c);
     }, () => input.current?.focus());
   };
-  const handlePaletteEnter = (e: React.KeyboardEvent) => {
+  const handlePaletteKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      if (list.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const curIdx = Math.max(0, list.findIndex(row => row.c.id === activeValue));
+      const nextIdx = e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? list.length - 1
+          : e.key === 'ArrowDown'
+            ? (curIdx + 1) % list.length
+            : (curIdx - 1 + list.length) % list.length;
+      const nextId = list[nextIdx]?.c.id;
+      if (nextId) {
+        setSelectedId(nextId);
+        if (typeof document !== 'undefined') {
+          const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(nextId) : nextId;
+          const el = document.querySelector(`[cmdk-item][data-value="${escaped}"]`);
+          el?.scrollIntoView?.({ block: 'nearest' });
+        }
+      }
+      return;
+    }
     if (e.key !== 'Enter' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
     e.stopPropagation();
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const targetRow = list.find(row => row.c.id === activeValue) ?? list[0];
     if (targetRow) {
       e.preventDefault();
@@ -106,10 +147,10 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
         loop
         value={activeValue}
         onValueChange={setSelectedId}
-        onKeyDown={handlePaletteEnter}
+        onKeyDown={handlePaletteKeyDown}
       >
         <label className="palette-input"><Icon name="search" small /><span className="sr">{t('palette.searchLabel')}</span>
-          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={nextQ => { setQ(nextQ); setSelectedId(''); }} onKeyDown={handlePaletteEnter} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
+          <CommandInput ref={input} aria-label={t('palette.searchLabel')} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={nextQ => { setQ(nextQ); setSelectedId(''); }} onKeyDown={handlePaletteKeyDown} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
         <CommandList className="palette-list">
           {workspace && localizedWorkspaceLabel && (
             <div className="px-2 pt-1.5 pb-0.5 text-[10.5px] text-muted-foreground" data-palette-workspace-context={workspace}>
@@ -146,7 +187,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
               aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
               onSelect={() => triggerPaletteRow(c)}>
-              <span className="palette-cat-tag whitespace-nowrap shrink-0">{c.id.includes('sketch') || c.id.startsWith('drawing-') ? (c.id.startsWith('drawing-') ? t('workspace.draw') : t('palette.cat.sketch')) : c.id.startsWith('render-') || c.id === 'workspace-open-render' ? t('workspace.render') : c.id.includes('assembly') || /(?:^|-)mate(?:$|-)/.test(c.id) || c.id === 'bom' ? t('palette.cat.assembly') : c.group === 'inspect' || c.id === 'measure' || c.id === 'interference' ? t('palette.cat.inspect') : t('palette.cat.design')}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label whitespace-nowrap shrink-0">{displayLabel}</span>{filletType(c.id) && <span className="muted whitespace-nowrap shrink-0">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
+              <span className="palette-cat-tag whitespace-nowrap shrink-0">{resolvePaletteCategoryTag(c, t)}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label whitespace-nowrap shrink-0">{displayLabel}</span>{filletType(c.id) && <span className="muted whitespace-nowrap shrink-0">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
               {localizedDesc && a.ok && !blocked && (
                 <span className="hidden truncate text-[11px] text-muted-foreground sm:inline" data-palette-desc="true">{localizedDesc}</span>
               )}
