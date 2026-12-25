@@ -370,21 +370,46 @@ function recomputeArcBulgeForWeldedEndpoints(
   return Number.isFinite(nextBulge) ? Math.round(nextBulge * 1e9) / 1e9 : oldBulge;
 }
 
+type PolygonBezierSeg = NonNullable<OpenPolygon['beziers']>[number];
+
+function cloneBezierSeg(seg: PolygonBezierSeg | undefined): PolygonBezierSeg {
+  if (!seg) return null;
+  return { cp1: [seg.cp1[0], seg.cp1[1]] as P2, cp2: [seg.cp2[0], seg.cp2[1]] as P2 };
+}
+
+function reverseBezierSeg(seg: PolygonBezierSeg | undefined): PolygonBezierSeg {
+  if (!seg) return null;
+  return { cp1: [seg.cp2[0], seg.cp2[1]] as P2, cp2: [seg.cp1[0], seg.cp1[1]] as P2 };
+}
+
 function reverseOpenPolygon(poly: OpenPolygon): OpenPolygon {
   const n = poly.points.length;
   const revPts: P2[] = [...poly.points].reverse().map(p => [p[0], p[1]]);
   const hasBulges = Boolean(poly.bulges?.some(b => Math.abs(b) > 1e-9));
-  if (!hasBulges) {
-    return { ...poly, points: revPts, ...(poly.bulges ? { bulges: revPts.map(() => 0) } : {}) };
+  const hasBeziers = Boolean(poly.beziers?.some(Boolean));
+  let bulgesField: { bulges: number[] } | Record<string, never> = {};
+  if (hasBulges) {
+    const revBulges: number[] = [];
+    for (let k = 0; k < n - 1; k++) {
+      const origEdge = n - 2 - k;
+      const b = poly.bulges?.[origEdge] ?? 0;
+      revBulges.push(Math.abs(b) > 1e-9 ? -b : 0);
+    }
+    revBulges.push(0);
+    bulgesField = { bulges: revBulges };
+  } else if (poly.bulges) {
+    bulgesField = { bulges: revPts.map(() => 0) };
   }
-  const revBulges: number[] = [];
-  for (let k = 0; k < n - 1; k++) {
-    const origEdge = n - 2 - k;
-    const b = poly.bulges?.[origEdge] ?? 0;
-    revBulges.push(Math.abs(b) > 1e-9 ? -b : 0);
+  let beziersField: { beziers: PolygonBezierSeg[] } | Record<string, never> = {};
+  if (hasBeziers) {
+    const revBeziers: PolygonBezierSeg[] = [];
+    for (let k = 0; k < n - 1; k++) {
+      const origEdge = n - 2 - k;
+      revBeziers.push(reverseBezierSeg(poly.beziers?.[origEdge]));
+    }
+    beziersField = { beziers: revBeziers };
   }
-  revBulges.push(0);
-  return { ...poly, points: revPts, bulges: revBulges };
+  return { ...poly, points: revPts, ...bulgesField, ...beziersField };
 }
 
 function concatOpenPolygons(first: OpenPolygon, second: OpenPolygon): OpenPolygon {
@@ -392,26 +417,35 @@ function concatOpenPolygons(first: OpenPolygon, second: OpenPolygon): OpenPolygo
   const pts2 = second.points;
   const mergedPts: P2[] = [...pts1.map(p => [p[0], p[1]] as P2), ...pts2.slice(1).map(p => [p[0], p[1]] as P2)];
   const anyBulge = Boolean(first.bulges?.some(b => Math.abs(b) > 1e-9) || second.bulges?.some(b => Math.abs(b) > 1e-9));
+  const anyBezier = Boolean(first.beziers?.some(Boolean) || second.beziers?.some(Boolean));
   const mergedBulges: number[] = [];
   for (let i = 0; i < pts1.length - 1; i++) mergedBulges.push(first.bulges?.[i] ?? 0);
   for (let i = 0; i < pts2.length - 1; i++) mergedBulges.push(second.bulges?.[i] ?? 0);
   mergedBulges.push(0);
+  const mergedBeziers: PolygonBezierSeg[] = [];
+  if (anyBezier) {
+    for (let i = 0; i < pts1.length - 1; i++) mergedBeziers.push(cloneBezierSeg(first.beziers?.[i]));
+    for (let i = 0; i < pts2.length - 1; i++) mergedBeziers.push(cloneBezierSeg(second.beziers?.[i]));
+  }
   return {
     kind: 'polygon',
     points: mergedPts,
     closed: false,
     ...(anyBulge || first.bulges || second.bulges ? { bulges: mergedBulges } : {}),
+    ...(anyBezier ? { beziers: mergedBeziers } : {}),
   };
 }
 
 /**
- * Post-trim endpoint welding & open-chain joining (#1476):
- * 1) Welds open polygon/arc endpoints within `weldTolMm` (default `1e-2 mm`) to their exact shared
- *    analytic circle–line intersection (when an arc meets a line) or shared midpoint, preserving
- *    exact analytic circular arc geometry via `arcOf` + `Math.tan(sweep / 4)`.
- * 2) Joins open polygon/arc chains whose endpoints coincide within `1e-4 mm` (reversing chains and
- *    negating arc bulges as needed) and closes single chains into `closed: true` loops (including
- *    2-vertex curved loops) so trimmed profiles resolve cleanly to `0 open endpoints · 1 closed region`.
+ * Post-trim endpoint welding & open-chain joining (#1476, #1634):
+ * 1) Welds open polygon/arc/cubic-Bézier endpoints within `weldTolMm` (default `1e-2 mm`) to their
+ *    exact shared analytic circle–line intersection (when an arc meets a line) or shared midpoint,
+ *    preserving exact analytic circular arc geometry via `arcOf` + `Math.tan(sweep / 4)` and
+ *    cubic Bézier control points (`Polygon.beziers`).
+ * 2) Joins open polygon/arc/cubic-Bézier chains whose endpoints coincide within `1e-4 mm` (reversing
+ *    chains, negating arc bulges, and swapping cubic `cp1`/`cp2` as needed) and closes single chains
+ *    into `closed: true` loops (including 2-vertex curved loops) so trimmed profiles resolve cleanly
+ *    to `0 open endpoints · 1 closed region`.
  */
 export function weldAndJoinTrimmedShapes(shapes: SketchShape[], weldTolMm = 1e-2): SketchShape[] {
   const work: SketchShape[] = shapes.map(s =>
@@ -420,6 +454,7 @@ export function weldAndJoinTrimmedShapes(shapes: SketchShape[], weldTolMm = 1e-2
           ...s,
           points: s.points.map(p => [p[0], p[1]] as P2),
           ...(s.bulges ? { bulges: [...s.bulges] } : {}),
+          ...(s.beziers ? { beziers: s.beziers.map(seg => cloneBezierSeg(seg)) } : {}),
         }
       : s,
   );
@@ -472,7 +507,8 @@ export function weldAndJoinTrimmedShapes(shapes: SketchShape[], weldTolMm = 1e-2
       if (ra.shapeIdx === rb.shapeIdx) {
         const poly = work[ra.shapeIdx] as OpenPolygon;
         const hasBulge = Boolean(poly.bulges?.some(b => Math.abs(b) > 1e-9));
-        if (poly.points.length < 3 && !hasBulge) continue;
+        const hasBezier = Boolean(poly.beziers?.some(Boolean));
+        if (poly.points.length < 3 && !hasBulge && !hasBezier) continue;
       }
       const d = dist(pa, getPt(rb));
       if (d > 1e-7 && d <= bestD) {
@@ -561,14 +597,16 @@ export function weldAndJoinTrimmedShapes(shapes: SketchShape[], weldTolMm = 1e-2
     const firstPt = poly.points[0];
     const lastPt = poly.points[poly.points.length - 1];
     const hasBulge = Boolean(poly.bulges?.some(b => Math.abs(b) > 1e-9));
+    const hasBezier = Boolean(poly.beziers?.some(Boolean));
     if (dist(firstPt, lastPt) <= END_TOL) {
       const closedPts = poly.points.slice(0, -1);
-      if (closedPts.length >= 3 || (closedPts.length === 2 && hasBulge)) {
+      if (closedPts.length >= 3 || (closedPts.length === 2 && (hasBulge || hasBezier))) {
         return {
           ...poly,
           points: closedPts,
           closed: true,
           ...(poly.bulges ? { bulges: poly.bulges.slice(0, closedPts.length) } : {}),
+          ...(poly.beziers ? { beziers: poly.beziers.slice(0, closedPts.length) } : {}),
         };
       }
     }

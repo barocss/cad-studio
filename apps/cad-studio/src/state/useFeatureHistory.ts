@@ -274,6 +274,107 @@ export function buildUnstitchSubsetDeleteDoc(
   return Object.keys(nextBodiesLook).length ? { ...nextDoc, bodies: nextBodiesLook } : nextDoc;
 }
 
+function hasDownstreamRefToSplitSide(
+  nodes: StudioDoc['nodes'],
+  splitIdx: number,
+  excludedSide: 'negative' | 'positive',
+): boolean {
+  for (let i = splitIdx + 1; i < nodes.length; i++) {
+    const pending: unknown[] = [nodes[i]];
+    const seen = new Set<unknown>();
+    while (pending.length) {
+      const value = pending.pop();
+      if (!value || typeof value !== 'object' || ArrayBuffer.isView(value) || seen.has(value)) continue;
+      seen.add(value);
+      if (Array.isArray(value)) {
+        for (let k = 0; k < value.length; k++) {
+          const item = value[k];
+          if (item && typeof item === 'object' && !ArrayBuffer.isView(item)) pending.push(item);
+        }
+        continue;
+      }
+      const rec = value as Record<string, unknown>;
+      if (rec.kind === 'mesh' || rec.kind === 'point-cloud') continue;
+      if (rec.node === splitIdx && rec.side === excludedSide) return true;
+      for (const item of Object.values(rec)) {
+        if (item && typeof item === 'object' && !ArrayBuffer.isView(item)) pending.push(item);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Deletes a strict subset (1 of 2 halves) of a multi-output `split` feature by narrowing that
+ * `split` node's `outputSide` to the surviving half and removing the deleted body's key from
+ * `doc.outputs` and `doc.bodies`, keeping the parent `split` feature and opposite half intact (#1642).
+ * Returns `null` when the target is not a strict split-output subset or a downstream feature
+ * references the deleted half.
+ */
+export function buildSplitSubsetDeleteDoc(
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+  targetBodyIndices: readonly number[],
+): StudioDoc | null {
+  const uniqueTargets = [...new Set(targetBodyIndices.filter(k => k >= 0 && k < bodies.length))];
+  if (!uniqueTargets.length) return null;
+
+  const targetSet = new Set(uniqueTargets);
+  const deletedSidesBySplit = new Map<number, Set<'negative' | 'positive'>>();
+  const deletedBodyKeys = new Set<string>();
+
+  for (const bi of uniqueTargets) {
+    const body = bodies[bi];
+    if (!body) return null;
+    const ref = refOf(body);
+    const node = doc.nodes[ref.node];
+    if (!node || node.kind !== 'split' || node.outputSide !== undefined) return null;
+    if (ref.side !== 'negative' && ref.side !== 'positive') return null;
+    let sides = deletedSidesBySplit.get(ref.node);
+    if (!sides) {
+      sides = new Set();
+      deletedSidesBySplit.set(ref.node, sides);
+    }
+    sides.add(ref.side);
+    deletedBodyKeys.add(body.key);
+  }
+
+  if (deletedSidesBySplit.size === 0) return null;
+
+  const nextNodes = [...doc.nodes];
+  for (const [splitIdx, deletedSides] of deletedSidesBySplit) {
+    // Only strict subset deletion (1 of 2 halves). Deleting both halves goes through normal feature delete.
+    if (deletedSides.size !== 1) return null;
+    const deletedSide = [...deletedSides][0]!;
+    const survivingSide: 'negative' | 'positive' = deletedSide === 'negative' ? 'positive' : 'negative';
+
+    // Ensure the opposite half is still alive (either directly in `bodies` or via a surviving downstream body).
+    const survivingHalfAlive = bodies.some((b, bi) => {
+      if (targetSet.has(bi) || !b) return false;
+      const r = refOf(b);
+      if (r.node === splitIdx && r.side === survivingSide) return true;
+      return collectNodeAncestors(doc.nodes, r.node).includes(splitIdx);
+    });
+    if (!survivingHalfAlive) return null;
+
+    if (hasDownstreamRefToSplitSide(doc.nodes, splitIdx, deletedSide)) return null;
+
+    const splitNode = nextNodes[splitIdx];
+    if (!splitNode || splitNode.kind !== 'split') return null;
+    nextNodes[splitIdx] = { ...splitNode, outputSide: survivingSide };
+  }
+
+  let nextDoc: StudioDoc = { ...doc, nodes: nextNodes };
+  if (doc.bodies) {
+    const nextBodiesLook = { ...doc.bodies };
+    for (const key of deletedBodyKeys) delete nextBodiesLook[key];
+    nextDoc = Object.keys(nextBodiesLook).length
+      ? { ...nextDoc, bodies: nextBodiesLook }
+      : (({ bodies: _b, ...rest }) => rest as StudioDoc)(nextDoc);
+  }
+  return prefixDoc(nextDoc, nextDoc.nodes.length);
+}
+
 /** Feature history operations retain their original validation and central acceptance callbacks. */
 export function useFeatureHistory({ model, worker, suppression, changes, onNotice: setToast }: FeatureHistoryOptions) {
   const { doc, marker, bodies, selection, skeletonSelection, editNode } = model;
@@ -462,6 +563,20 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
     const nodes = doc.nodes;
     const indices = selectExclusiveBodyDeleteIndices(nodes, bodies, uniqueTargets);
     if (!indices.length) {
+      // Deleting 1 of 2 output bodies produced by a `split` feature narrows `outputSide` to the
+      // surviving half instead of deleting the entire parent `split` feature (#1642).
+      const splitSubsetDoc = buildSplitSubsetDeleteDoc(doc, bodies, uniqueTargets);
+      if (splitSubsetDoc) {
+        const what = uniqueTargets.length === 1 ? 'the body' : `${uniqueTargets.length} bodies`;
+        const owns = captureOwner();
+        engine.evaluate(prefixDoc(splitSubsetDoc, splitSubsetDoc.nodes.length), nextRevision()).then(e => {
+          if (!e || !owns()) return;
+          if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${what}: ${e.error.title}` }); return; }
+          if (!commit(splitSubsetDoc)) return;
+          setSelection(emptySel);
+        });
+        return;
+      }
       // Deleting a strict subset of individual sheets produced by `unstitch-surface` removes ONLY
       // the targeted sheet(s) instead of deleting the entire parent unstitch feature (#1578).
       const unstitchSubsetDoc = buildUnstitchSubsetDeleteDoc(doc, bodies, uniqueTargets);
@@ -482,8 +597,16 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       if (rootTarget) deleteNode(refOf(rootTarget).node, null);
       return;
     }
+    const indexSet = new Set(indices);
+    const remainingSplitTargets = uniqueTargets.filter(bi => {
+      const body = bodies[bi];
+      return body && !indexSet.has(refOf(body).node);
+    });
+    const baseDocForDelete = remainingSplitTargets.length > 0
+      ? (buildSplitSubsetDeleteDoc(doc, bodies, remainingSplitTargets) ?? doc)
+      : doc;
     const what = uniqueTargets.length === 1 ? 'the body' : `${uniqueTargets.length} bodies`;
-    const r = deleteFeatures(doc, indices);
+    const r = deleteFeatures(baseDocForDelete, indices);
     if ('error' in r) { setToast({ title: `Cannot delete ${what}`, hint: r.error, detail: '' }); return; }
     const owns = captureOwner();
     engine.evaluate(prefixDoc(r.doc, r.doc.nodes.length), nextRevision()).then(e => {
