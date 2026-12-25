@@ -305,6 +305,11 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
   if ((cmd.id === 'fillet' || cmd.id === 'chamfer') && resolveBodyWideEdgeSelection(ctx)) {
     return { ok: true };
   }
+  // #1832: Match Fillet's command-first launch availability so clicking Chamfer right after Fillet
+  // (or Undo/Redo with empty selection) immediately opens `Active Edit: Chamfer` for interactive edge picking.
+  if (cmd.id === 'chamfer' && ctx.bodies.some(b => b.family !== 'faceted' && !b.band && b.role !== 'infill')) {
+    return { ok: true };
+  }
   if (cmd.id === 'offset-face' && probeClass1ParametricInverse(ctx)) {
     return { ok: true };
   }

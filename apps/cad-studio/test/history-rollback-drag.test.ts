@@ -316,9 +316,10 @@ test('#1521 Rib timeline chip exposes right-click context menu & Mirror timeline
   assert.equal(handles.length, 1, 'Mirror editor must expose 3D mirror plane gizmo handle');
   assert.equal(handles[0]?.key, 'at');
 
-  // Switching Result -> separate preserves original parent in outputs and sets keep: false + made.values.result: 'separate'.
+  // Switching Result -> separate duplicates the original body so BOTH original and reflected bodies stay live (#1839).
   const separateDoc = cmd.build!(ctx, { plane: 'xz', at: 5, result: 'separate' });
-  const sepMirror = separateDoc.nodes[1];
+  const sepMirrorIdx = separateDoc.nodes.length - 1;
+  const sepMirror = separateDoc.nodes[sepMirrorIdx];
   assert.equal(sepMirror?.kind, 'mirror');
   if (sepMirror?.kind === 'mirror') {
     assert.equal(sepMirror.keep, false);
@@ -327,11 +328,11 @@ test('#1521 Rib timeline chip exposes right-click context menu & Mirror timeline
   assert.equal(Object.keys(separateDoc.outputs).length, 2, 'Result=separate must output both original and reflected bodies');
 
   // Re-opening the separate Mirror node reads result === 'separate' and allows switching back to 'reflected' or 'combined'.
-  const sepCmd = createMirrorHistoryEditCommand(separateDoc, 1)!;
+  const sepCmd = createMirrorHistoryEditCommand(separateDoc, sepMirrorIdx)!;
   const sepCtx = { ...ctx, doc: separateDoc };
   assert.equal(sepCmd.defaults!(sepCtx).result, 'separate');
   const combinedAgain = sepCmd.build!(sepCtx, { plane: 'yz', at: 0, result: 'combined' });
-  const combMirror = combinedAgain.nodes[1];
+  const combMirror = combinedAgain.nodes[combinedAgain.nodes.length - 1];
   assert.equal(combMirror?.kind === 'mirror' ? combMirror.keep : 'wrong', undefined);
   assert.equal(Object.keys(combinedAgain.outputs).length, 1, 'Result=combined must collapse back to single merged output');
 
@@ -363,4 +364,66 @@ test('#1527 bottom timeline delegates right-click across all chips, opens upward
   assert.match(depSrc, /localizeDependencyRelation\(entry\.relation,\s*t\)/);
   assert.match(depSrc, /formatTreeFeatureLabel\(entry\.label,\s*locale\)/);
   assert.match(depSrc, /formatTreeFeatureLabel\(report\.target\.label,\s*locale\)/);
+});
+
+test('#1839 Mirror re-edit Separate bodies keeps BOTH original + mirrored live bodies, unifies 3-way Result labels, and localizes Edit Offset face', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const { createMirrorHistoryEditCommand, MIRROR_RESULT_OPTIONS } = await import('../src/app/mirrorHistoryEditEnhance');
+  const { t } = await import('../src/i18n/studioI18n');
+  const { localizedCommandTooltipLabel } = await import('../src/ui/commandI18n');
+
+  // 1. Unified 3-way Result labels match Create (`mirror` command) and Re-Edit (`MIRROR_RESULT_OPTIONS`).
+  const baseMirror = commands.find(c => c.id === 'mirror')!;
+  const baseFields = baseMirror.fields!(
+    { doc: { schema: 3, parameters: {}, nodes: [], outputs: {} }, bodies: [], selection: { bodies: [], faces: [], edges: [], sketches: [] } } as unknown as import('@barocss/cad-model/app').Ctx,
+    { plane: 'yz', at: 0 },
+  );
+  const baseResultField = baseFields.find(f => f.key === 'result');
+  assert.ok(baseResultField && baseResultField.kind === 'choice');
+  assert.deepEqual(
+    baseResultField.options.map(o => ({ value: o.value, label: o.label })),
+    MIRROR_RESULT_OPTIONS.map(o => ({ value: o.value, label: o.label })),
+  );
+
+  // 2. Real kernel evaluation: Box -> Mirror (combined, at=30) -> Re-edit Result to 'separate' -> MUST evaluate to 2 separate bodies (original + mirrored)!
+  const doc: import('@barocss/cad-model/doc').StudioDoc = {
+    schema: 3,
+    parameters: {},
+    nodes: [
+      { id: 's1', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+      { id: 'e1', kind: 'extrude', sketch: 0, height: 10 },
+      { id: 't1', kind: 'translate', parent: { node: 1, side: 'solid' }, offset: [-30, 0, 0] },
+      { id: 'm1', kind: 'mirror', parent: { node: 2, side: 'solid' }, plane: 'yz' },
+      { id: 't2', kind: 'translate', parent: { node: 3, side: 'solid' }, offset: [30, 0, 0], made: { command: 'mirror', values: { plane: 'yz', at: 30 }, nodes: 3 } },
+    ],
+    outputs: { b4: { node: 4, side: 'solid' } },
+  };
+  const evBefore = evaluateDoc(doc, 0);
+  assert.equal(evBefore.ok, true);
+  if (evBefore.ok) assert.equal(evBefore.bodies.length, 1);
+
+  const editCmd = createMirrorHistoryEditCommand(doc, 4)!;
+  assert.ok(editCmd);
+  const ctx = { doc, bodies: evBefore.ok ? evBefore.bodies : [], selection: { bodies: [], faces: [], edges: [], sketches: [] } } as unknown as import('@barocss/cad-model/app').Ctx;
+  const separateDoc = editCmd.build!(ctx, { plane: 'yz', at: 30, result: 'separate' });
+  const evSeparate = evaluateDoc(separateDoc, 0);
+  assert.equal(evSeparate.ok, true, 'Separate-body mirror re-edit must evaluate cleanly');
+  if (evSeparate.ok) {
+    assert.equal(evSeparate.bodies.length, 2, 'Mirror re-edit Result=separate must keep BOTH original and mirrored bodies (2 bodies, never deleting original)');
+  }
+
+  // Switching separate -> combined collapses back cleanly to 1 body.
+  const reEditSeparate = createMirrorHistoryEditCommand(separateDoc, separateDoc.nodes.length - 1)!;
+  assert.ok(reEditSeparate, 'Separate-body mirror must still open Mirror editor on re-select');
+  assert.equal(reEditSeparate.defaults!({ ...ctx, doc: separateDoc }).result, 'separate');
+  const backToCombined = reEditSeparate.build!({ ...ctx, doc: separateDoc }, { plane: 'yz', at: 30, result: 'combined' });
+  const evCombined = evaluateDoc(backToCombined, 0);
+  assert.equal(evCombined.ok, true);
+  if (evCombined.ok) assert.equal(evCombined.bodies.length, 1);
+
+  // 3. Edit Offset face header localizes in KO while preserving EN label.
+  const offsetEditCmd = { id: 'offset-face-edit', label: 'Edit Offset face' } as import('@barocss/cad-model/app').Command;
+  assert.equal(localizedCommandTooltipLabel(offsetEditCmd, (k, v) => t('ko', k, v), 'ko'), '면 오프셋 편집');
+  assert.equal(localizedCommandTooltipLabel(offsetEditCmd, (k, v) => t('en', k, v), 'en'), 'Edit Offset face');
 });

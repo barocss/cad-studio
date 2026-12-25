@@ -74,6 +74,7 @@
   "cmd.mate": "메이트",
   "cmd.explode": "분해도",
   "cmd.interference": "간섭 검사",
+  "cmd.editOffsetFace": "면 오프셋 편집",
   "ribbon.solid": "솔리드",
   "ribbon.surface": "곡면",
   "ribbon.sheet": "판금",

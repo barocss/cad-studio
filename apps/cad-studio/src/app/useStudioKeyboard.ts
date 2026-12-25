@@ -767,6 +767,7 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
       // or Caps Lock uppercase Ctrl+Z Undo (#1520).
       if (
         !current.current.sketch.current
+        && !current.current.command.active
         && !current.current.dialog.blocked
         && !current.current.dialog.paletteOpen
         && captureUndoRedoDir !== null

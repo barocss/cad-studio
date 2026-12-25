@@ -188,7 +188,8 @@ export function wrapMirrorCommand(base: Command): Command {
           origin[axis] = atNum;
           normal[axis] = 1;
           const startLen = ctx.doc.nodes.length;
-          const dup = duplicateBody(ctx.doc, refOf(selected), copy => ({
+          const selectedRef = refOf(selected);
+          const dup = duplicateBody(ctx.doc, selectedRef, copy => ({
             kind: 'mirror',
             parent: copy,
             plane: atNum === 0 ? p : { origin, normal },
@@ -203,7 +204,7 @@ export function wrapMirrorCommand(base: Command): Command {
                     ...node,
                     made: {
                       command: 'mirror',
-                      values: { plane: p, at: atNum, result: 'separate' },
+                      values: { plane: p, at: atNum, result: 'separate', sourceNode: selectedRef.node },
                       nodes: addedCount,
                     },
                   }
