@@ -40,7 +40,7 @@ const loadNamedSectionViews = () => import('../../ui/NamedSectionViews');
 const loadReferenceCanvasPanel = () => import('../../ui/ReferenceCanvasPanel');
 const loadStepAssemblyCheckPanel = () => import('../../ui/StepAssemblyCheckPanel');
 const loadCotsPhysicalOverrideControls = () => import('../../ui/CotsPhysicalOverrideControls');
-const InterferenceInspector = lazyNamed(() => import('../../ui/MeasurementInspector'), 'InterferenceInspector');
+import { InterferenceInspector } from '../../ui/MeasurementInspector';
 const NamedSectionViews = lazyNamed(loadNamedSectionViews, 'NamedSectionViews');
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';

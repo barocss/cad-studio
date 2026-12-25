@@ -695,13 +695,13 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                 )}
                 {workspace === 'Assemble' ? (
                   <>
-                    <Button variant="secondary" size="xs" aria-label={`Place ${p.id}`} data-library-primary-place="true" data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
-                    <Button variant="ghost" size="xs" aria-label={`Insert ${p.id}`} data-tip={t('library.mergeIntoPart')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.mergeIntoPart')}</Button>
+                    <Button variant="secondary" size="xs" className="whitespace-nowrap shrink-0" aria-label={`Place ${p.id}`} data-library-primary-place="true" data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
+                    <Button variant="ghost" size="xs" className="whitespace-nowrap shrink-0" aria-label={`Insert ${p.id}`} data-tip={t('library.mergeIntoPart')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.mergeIntoPart')}</Button>
                   </>
                 ) : (
                   <>
-                    <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
-                    <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
+                    <Button variant="ghost" className="whitespace-nowrap shrink-0" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
+                    <Button variant="ghost" className="whitespace-nowrap shrink-0" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
                   </>
                 )}
               </div>;

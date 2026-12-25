@@ -1674,7 +1674,12 @@ function StudioShell() {
 
   const hasBlockingInspectorTask =
     Boolean(active) || Boolean(sketch) || editNode !== null || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || designPluginTab !== null || hasDedicatedInspectorSurface;
-  const activeCommandOrCut = hudInInspector || Boolean(c.cutDraft) || editNode !== null;
+  const activeCommandOrCut =
+    hudInInspector
+    || Boolean(c.cutDraft)
+    || editNode !== null
+    || c.measurementReadouts.hasActiveMeasurement
+    || Boolean(c.interference.result && fresh);
   const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || hasDedicatedInspectorSurface;
   const prevActiveCommandOrCutRef = useRef(false);
   useEffect(() => {
