@@ -145,6 +145,8 @@ import { raycastPlaceOnFaceViewport, type PlaceOnFaceViewportInput } from './pla
 import type { DirectInstanceDragTarget } from '../assembly/directInstanceDrag';
 import type { InstanceDrag } from '@barocss/cad-model/assembly';
 import { edgePickRadius } from './edgePickRadius';
+import type { Analysis } from './analysis';
+import type { CurvatureProbeSample } from './surfaceAnalysisMetrics';
 import type { CageOverlay, Spot, ToolView, ViewportTool } from './Viewport';
 
 export interface ViewportPointerProps {
@@ -168,6 +170,8 @@ export interface ViewportPointerProps {
   /** G24: the drawing's annotations on the model (model-annotations-v1 items), the one picked, and a pick's callback. */
   annotations?: readonly ModelAnnotation[] | null;
   onPickAnnotation?(id: string): void;
+  analysis?: Analysis | null;
+  onCurvatureProbe?(sample: CurvatureProbeSample | null): void;
   bodies: BodyResult[];
   direct?: DirectDisplay[];
   hiddenBodies?: Set<number>;

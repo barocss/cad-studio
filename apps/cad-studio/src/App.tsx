@@ -15,6 +15,11 @@ import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildT
 import { filletType } from './app/filletFamily';
 import { emptySel } from './app/studioConstants';
 import { middlePlane } from './viewport/sectionView';
+import {
+  computeCurvatureProbeSample,
+  computeDraftAreaSummary,
+  type CurvatureProbeSample,
+} from './viewport/surfaceAnalysisMetrics';
 import { computeClearancePairGuideLine } from './viewport/clearanceDisplay';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
 import { PALETTE_EXTRA } from './app/studioConstants';
@@ -252,6 +257,22 @@ function StudioShell() {
     reviewTaskRun, reviewView, setChatRunning, chatRowFiles, setPreviewBodies, setChatPreviewDoc,
     chatOutbox, setChatOutbox, isStale, acceptIt, rejectIt, toast, recoveryActions, workerFailure,
   } = c;
+  const [hoverCurvatureProbe, setHoverCurvatureProbe] = useState<CurvatureProbeSample | null>(null);
+  useEffect(() => {
+    if (analysis !== 'curvature') setHoverCurvatureProbe(null);
+  }, [analysis]);
+  const selectedCurvatureProbe = useMemo(() => {
+    if (analysis !== 'curvature') return null;
+    const faceRef = c.selection.faces[0];
+    return faceRef ? computeCurvatureProbeSample(shownBodies, faceRef) : null;
+  }, [analysis, shownBodies, c.selection.faces]);
+  const effectiveCurvatureProbe = hoverCurvatureProbe ?? selectedCurvatureProbe;
+  const draftSummary = useMemo(
+    () => (analysis === 'draft'
+      ? computeDraftAreaSummary(shownBodies, surfaceAnalysisSettings.draftPullAxis, surfaceAnalysisSettings.draftAngle)
+      : null),
+    [analysis, shownBodies, surfaceAnalysisSettings.draftPullAxis, surfaceAnalysisSettings.draftAngle],
+  );
   const mcpSelection = useMemo(() => ({
     fileName,
     bodies: c.selection.bodies,
@@ -1221,6 +1242,8 @@ function StudioShell() {
       stepConnectionOverlay={stepConnectionOverlay}
       render={rendering ? render : null}
       analysis={rendering ? null : viewAnalysis}
+      curvatureProbe={analysis === 'curvature' ? hoverCurvatureProbe : null}
+      onCurvatureProbe={setHoverCurvatureProbe}
       printDisplay={printDisplay}
       printActive={printEnabled && !printReason}
       camDisplay={camDisplay}
@@ -2432,6 +2455,8 @@ function StudioShell() {
                   printing: !!printing,
                   pull: !!doc.mould?.pull,
                   dfmSummary,
+                  draftSummary,
+                  curvatureProbe: effectiveCurvatureProbe,
                   instancingSummary: summarizeStudioInstancesBatching(doc),
                   mapsReason: viewBackend === 'webgl2'
                     ? t('view.analysisMapWebglDesc')

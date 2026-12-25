@@ -1,3 +1,4 @@
+import { computeCurvatureProbeSample } from './surfaceAnalysisMetrics';
 import { captureScalarHandleDrag, historyFilletPendingPress, scalarHandleDragValue, type ScalarHandleDrag } from './scalarHandleDrag';
 import { hitTestConstructionPlanes, type ConstructionPlaneVisual } from './constructionPlanes';
 import { beginWorldAngleDrag, ownsWorldAngleDrag, turnPlaneRadial, turnPlaneStep, worldAngleDragValue, type WorldAngleDrag } from './localTurnDrag';
@@ -2555,11 +2556,19 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     propsRef.current.onCursor(point);
     // (G6: the map's value under the pointer, for its legend.)
     if (propsRef.current.onHoverScalar) propsRef.current.onHoverScalar(r.scalarAt?.(x, y, camera.current, propsRef.current.scalarMaps ?? null) ?? null);
+    const analysisMode = propsRef.current.analysis;
+    const curvatureActive = analysisMode === 'curvature' || (typeof analysisMode === 'object' && analysisMode !== null && analysisMode.kind === 'curvature');
+    if (curvatureActive && propsRef.current.onCurvatureProbe) {
+      propsRef.current.onCurvatureProbe(
+        face ? computeCurvatureProbeSample(propsRef.current.bodies, face, { point: point ?? undefined, screenX: x, screenY: y }) : null,
+      );
+    }
   };
 
   /** The pointer left the canvas (for a panel or the toolbar, say): what it hovered is no longer hovered. */
   const onPointerLeave = () => {
     propsRef.current.onHoverScalar?.(null);
+    propsRef.current.onCurvatureProbe?.(null);
     sketchHoverPointer.current = null;
     clearSketchSnap();
     if (sketchDraft.current.trim?.gap) { sketchDraft.current.trim = null; request(); }

@@ -1,18 +1,30 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { rectanglePart } from '@barocss/cad-model/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine';
+import { evaluateDoc, type DisplayMesh, type Vec3 } from '@barocss/cad-model/engine';
 import type { MeasureResult } from '@barocss/cad-model/app';
 import { MeasurementInspector, PinnedMeasurement } from '../src/ui/MeasurementInspector';
 import {
   computeBoreCenterInfo,
+  computeCylinderFaceMetrics,
   computeDihedralAngleInfo,
   computeWorldDeltas,
   copyMeasurementText,
   formatCopyableScalar,
 } from '../src/ui/measurementPrecision';
+import {
+  buildMeasureOverlay,
+  resolveCylinderPairWitnessPoints,
+} from '../src/viewport/measureOverlayModel';
+import {
+  computeCurvatureProbeSample,
+  computeDraftAreaSummary,
+  parseDraftAngleInput,
+} from '../src/viewport/surfaceAnalysisMetrics';
 
 test('computeWorldDeltas decomposes signed & absolute ΔX/ΔY/ΔZ and normalizes -0', () => {
   const measured: MeasureResult = {
@@ -146,4 +158,149 @@ test('MeasurementInspector renders Min clearance, Center-to-center, Dihedral, Δ
 
   const pinnedHtml = renderToStaticMarkup(createElement(PinnedMeasurement, { distance: 18.75, onClear() {} }));
   assert.match(pinnedHtml, /data-measure-copy="pinned-normal"[^>]*data-measure-copy-value="18\.75"/);
+});
+
+/** Helper: builds a synthetic tessellated cylindrical hole mesh face with exact B-Rep cylinder metadata. */
+function makeSyntheticTwoHoleMesh(): DisplayMesh {
+  const segs = 32;
+  const r = 6;
+  const z0 = 0;
+  const z1 = 30;
+  const centers: readonly [number, number][] = [[25, 30], [55, 30]];
+  const positions: number[] = [];
+  const faceOfVertex: number[] = [];
+  const indices: number[] = [];
+  const faces: DisplayMesh['faces'] = [];
+
+  for (let fi = 0; fi < centers.length; fi++) {
+    const [cx, cy] = centers[fi]!;
+    const baseVert = positions.length / 3;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * 2 * Math.PI;
+      const x = cx + r * Math.cos(a);
+      const y = cy + r * Math.sin(a);
+      positions.push(x, y, z0, x, y, z1);
+      faceOfVertex.push(fi, fi);
+    }
+    for (let i = 0; i < segs; i++) {
+      const n = (i + 1) % segs;
+      const b0 = baseVert + i * 2;
+      const b1 = baseVert + n * 2;
+      indices.push(b0, b0 + 1, b1 + 1, b0, b1 + 1, b1);
+    }
+    faces.push({
+      id: fi,
+      name: `hole-${fi}`,
+      kind: 'curved',
+      normal: [1, 0, 0] as Vec3,
+      centroid: [cx + r, cy, 15] as Vec3,
+      radius: r,
+      exact: { kind: 'cylinder', c: [cx, cy, 0] as Vec3, a: [0, 0, 1] as Vec3, r, out: -1 },
+    } as DisplayMesh['faces'][number]);
+  }
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(positions.length),
+    indices: new Uint32Array(indices),
+    faceOfVertex: new Float32Array(faceOfVertex),
+    edgeLines: new Float32Array(0),
+    edgeOfSegment: new Float32Array(0),
+    faces,
+    edges: [],
+    bounds: { min: [0, 0, 0], max: [80, 60, 30] },
+  } as unknown as DisplayMesh;
+}
+
+test('#1755 measure: two Ø12 cylindrical holes anchor 3D dimension line at (31,30,30)-(49,30,30), single cylinder exposes analytic area/center/circumference, and Viewport has zero broken ✎ glyphs', () => {
+  const mesh = makeSyntheticTwoHoleMesh();
+  const itemA = { pick: { body: 0, face: 0 }, mesh };
+  const itemB = { pick: { body: 0, face: 1 }, mesh };
+
+  // 1a. Two Ø12 holes at (25, 30) and (55, 30) -> exact closest wall anchors (31, 30, 30) & (49, 30, 30), distance = 18.000 mm.
+  const witness = resolveCylinderPairWitnessPoints(itemA, itemB);
+  assert.ok(witness, 'must resolve exact analytic witness points for two cylindrical faces');
+  assert.ok(Math.abs(witness.distanceMm - 18) < 1e-6, `expected 18 mm gap, got ${witness.distanceMm}`);
+  assert.ok(Math.abs(witness.a[0] - 31) < 1e-6 && Math.abs(witness.a[1] - 30) < 1e-6 && Math.abs(witness.a[2] - 30) < 1e-6);
+  assert.ok(Math.abs(witness.b[0] - 49) < 1e-6 && Math.abs(witness.b[1] - 30) < 1e-6 && Math.abs(witness.b[2] - 30) < 1e-6);
+
+  const overlay = buildMeasureOverlay({
+    targets: [
+      { kind: 'face', body: 0, index: 0, label: 'Body 1' },
+      { kind: 'face', body: 0, index: 1, label: 'Body 1' },
+    ],
+    items: [itemA, itemB],
+    measured: {
+      distance: 18,
+      a: [0, 0, 0], // deliberate bad bounding-box corner from fallback
+      b: [18, 0, 0],
+    },
+    approximate: true,
+  });
+  assert.ok(overlay && overlay.kind === 'distance');
+  assert.ok(Math.abs(overlay.a[0] - 31) < 1e-6 && Math.abs(overlay.b[0] - 49) < 1e-6);
+  assert.equal(overlay.label, '18 mm', 'analytic cylinder gap should not show ≈ approximation prefix');
+
+  // 1b. Zero raw ✎ Unicode glyph in Viewport.tsx 3D measure badges (replaced with Lucide <Pencil /> icon).
+  const viewportSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  assert.equal(viewportSrc.includes('✎'), false, '#1755: Viewport.tsx must not render raw ✎ glyph that breaks into □');
+
+  // 1c. Single Ø12 through-hole (r=6, h=30) exposes exact analytic area 1130.97 mm², center axis (25, 30, 15), circumference 37.70 mm.
+  const cyl = computeCylinderFaceMetrics(mesh, 0);
+  assert.ok(cyl, 'must compute analytic cylinder face metrics');
+  assert.ok(Math.abs(cyl.analyticArea - 2 * Math.PI * 6 * 30) < 1e-6, `expected 1130.973 mm², got ${cyl.analyticArea}`);
+  assert.ok(Math.abs(cyl.circumference - 2 * Math.PI * 6) < 1e-6, `expected 37.699 mm, got ${cyl.circumference}`);
+  assert.deepEqual(cyl.centerAxisPoint, [25, 30, 15]);
+
+  const html = renderToStaticMarkup(createElement(MeasurementInspector, {
+    pickFilter: 'all',
+    targets: [{ kind: 'face', body: 0, index: 0, label: 'Body 1' }],
+    items: [itemA],
+    measured: null,
+    onClose() {},
+  }));
+  assert.match(html, /1130\.97 mm²/, 'single cylinder must show exact analytic area 1130.97 mm²');
+  assert.match(html, /data-measure-center-axis="true"/, 'single cylinder must show center axis coordinates');
+  assert.match(html, /X 25, Y 30, Z 15 mm/);
+  assert.match(html, /data-measure-circumference="true"/, 'single cylinder must show circumference');
+  assert.match(html, /37\.7 mm/);
+});
+
+test('#1755 draft & curvature: negative draft angle clamps -5 -> 0° without sign stripping, draft area/pct sums to 100%, and curvature probe reports exact R/κ₁/κ₂/H/K', () => {
+  // 2a. Negative draft angle input parser never strips '-' to turn '-5' into '5'.
+  assert.deepEqual(parseDraftAngleInput('-'), { kind: 'incomplete', value: null, clamped: null });
+  assert.deepEqual(parseDraftAngleInput('-5'), { kind: 'valid', value: 0, clamped: 'negative' });
+  assert.deepEqual(parseDraftAngleInput('75'), { kind: 'valid', value: 60, clamped: 'max' });
+  assert.deepEqual(parseDraftAngleInput('3.5'), { kind: 'valid', value: 3.5, clamped: null });
+
+  // 2b. Draft area/percentage breakdown on 80x60x30 box with +Z pull axis & 2° threshold:
+  // Top face = 80*60 = 4800 mm² (positive), 4 vertical walls = 2*(80+60)*30 = 8400 mm² (vertical 0°),
+  // Bottom face = 4800 mm² (undercut), total = 18000 mm².
+  const boxRes = evaluateDoc(rectanglePart(80, 60, 30), 1);
+  assert.equal(boxRes.ok, true);
+  if (!boxRes.ok) throw new Error('box eval failed');
+  const summary = computeDraftAreaSummary(boxRes.bodies, 'z', 2);
+  assert.ok(summary);
+  assert.ok(Math.abs(summary.totalAreaMm2 - 18000) < 1e-3);
+  assert.ok(Math.abs(summary.positiveAreaMm2 - 4800) < 1e-3);
+  assert.ok(Math.abs(summary.verticalAreaMm2 - 8400) < 1e-3);
+  assert.ok(Math.abs(summary.undercutAreaMm2 - 4800) < 1e-3);
+  assert.ok(Math.abs(summary.positivePct + summary.verticalPct + summary.undercutPct - 100) < 1e-6);
+
+  // 3. Curvature probe on R6 cylindrical face vs planar face.
+  const cylBody = { ...boxRes.bodies[0]!, mesh: makeSyntheticTwoHoleMesh() };
+  const probeCyl = computeCurvatureProbeSample([cylBody], { body: 0, face: 0 }, { screenX: 200, screenY: 150 });
+  assert.ok(probeCyl);
+  assert.equal(probeCyl.isPlanar, false);
+  assert.ok(Math.abs(probeCyl.k1 - 1 / 6) < 1e-6);
+  assert.equal(probeCyl.k2, 0);
+  assert.ok(Math.abs(probeCyl.meanH - 1 / 12) < 1e-6);
+  assert.equal(probeCyl.gaussianK, 0);
+  assert.ok(probeCyl.minRadiusMm !== null && Math.abs(probeCyl.minRadiusMm - 6) < 1e-6);
+
+  const probePlane = computeCurvatureProbeSample(boxRes.bodies, { body: 0, face: 0 });
+  assert.ok(probePlane);
+  assert.equal(probePlane.isPlanar, true);
+  assert.equal(probePlane.minRadiusMm, null);
+  assert.equal(probePlane.k1, 0);
 });

@@ -159,7 +159,7 @@ export function computeCpuCurvatureNorm(
     const gaussianK = Math.abs(k1 * k2);
     return Math.min(1, (gaussianK * safeScale) / 0.04);
   }
-  if (metric === 'max') {
+  if (metric === 'max' || metric === 'radius') {
     const kMax = Math.max(Math.abs(k1), Math.abs(k2));
     return Math.min(1, (kMax * safeScale) / 0.2);
   }
@@ -964,7 +964,7 @@ export class CpuRenderer implements ViewRenderer {
       this.drawGrid(ctx, camera, projectSegmentCss, depthAt, clipBounds);
     }
     this.drawEdges(ctx, view, projectSegmentCss, depthAt, lineOnly, clipBounds);
-    this.drawOverlays(ctx, toCss, projectSegmentCss);
+    this.drawOverlays(ctx, toCss, projectSegmentCss, depthAt, clipBounds);
   }
 
   private rasterTriangle(
@@ -1405,22 +1405,27 @@ export class CpuRenderer implements ViewRenderer {
     ctx: CanvasRenderingContext2D,
     toCss: (p: Vec3) => [number, number, number],
     projectSegmentCss: (p0: Vec3, p1: Vec3) => [[number, number, number], [number, number, number]] | null,
+    depthAt: (x: number, y: number) => number,
+    clipBounds: ScreenClipBounds,
   ): void {
     if (this.sectionHatchLines && this.sectionHatchLines.length > 0) {
-      ctx.strokeStyle = this.theme === PALETTE.light ? 'rgba(37, 99, 235, 0.72)' : 'rgba(125, 180, 255, 0.78)';
-      ctx.lineWidth = 1.15;
+      // Depth-test section hatch lines against the rasterized Z-buffer so cut-cap hatch strokes
+      // never bleed onto uncut outer walls or top faces when partially or fully occluded (#1754).
+      const hatchColor: RGB = this.theme === PALETTE.light ? [37 / 255, 99 / 255, 235 / 255] : [125 / 255, 180 / 255, 1];
+      const hatchAlpha = this.theme === PALETTE.light ? 0.72 : 0.78;
+      const isWireframe = this.displayMode === 'wireframe';
+      const isXRay = this.displayMode === 'x-ray';
+      const hatchDepthTest = isWireframe || isXRay ? undefined : depthAt;
       ctx.globalAlpha = 1;
       ctx.setLineDash([]);
-      ctx.beginPath();
       for (const entry of this.sectionHatchLines) {
         const seg = entry.segments;
         for (let s = 0; s + 5 < seg.length; s += 6) {
           const clipped = projectSegmentCss([seg[s], seg[s + 1], seg[s + 2]], [seg[s + 3], seg[s + 4], seg[s + 5]]);
           if (!clipped) continue;
-          ctx.moveTo(clipped[0][0], clipped[0][1]); ctx.lineTo(clipped[1][0], clipped[1][1]);
+          this.strokeSegment(ctx, clipped[0], clipped[1], hatchColor, hatchAlpha, hatchDepthTest, 1.15, false, clipBounds);
         }
       }
-      ctx.stroke();
     }
     if (this.directCurves.length > 0) {
       ctx.globalAlpha = 1;

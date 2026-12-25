@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { commands } from '@barocss/cad-model/app';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { STARTER_DRIVE_ROWS } from '../src/app/starterCatalogs';
@@ -13,6 +13,15 @@ import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../src/a
 import { setDocumentDirtyViaTauri } from '../src/desktop/tauriBridge';
 import { t as studioT } from '../src/i18n/studioI18n';
 import { createStudioHistoryControls, describeHistoryAction } from '../src/state/studioHistoryControls';
+import {
+  createInspectionHistoryState,
+  isInspectionSnapshotActive,
+  recordInspectionHistoryChange,
+  redoInspectionHistory,
+  undoInspectionHistory,
+  type InspectionHistorySnapshot,
+} from '../src/state/inspectionHistory';
+import { DEFAULT_SURFACE_ANALYSIS_SETTINGS } from '../src/viewport/analysis';
 import { localizedRibbonLabel } from '../src/ui/commandI18n';
 
 function baseDoc(): StudioDoc {
@@ -472,4 +481,124 @@ test('#1624: Joint slider pose Undo/Redo takes priority over document Undo so Ct
   assert.equal(poseUndo.length, 0);
   makeControls().replay(false);
   assert.equal(activeDoc, step1Doc, 'after pose undo stack is empty, Ctrl+Z falls through to document undo');
+});
+
+test('#1754 real 3-step Undo/Redo round-trip: Section View offset & Draft Analysis angle undo locally and guard 3D features from silent deletion', () => {
+  // Real 2-body document history: Step 1 = Box 80x60x30, Step 2 = Box 20x20x20.
+  const step1Doc = rectanglePart(80, 60, 30);
+  const step2Doc = withNode(
+    withNode(step1Doc, { kind: 'sketch', profile: 'rectangle', width: 20, height: 20 }),
+    { kind: 'extrude', sketch: 2, distance: 20, operation: 'new' },
+  );
+  let activeDoc: StudioDoc = step2Doc;
+  const docUndo = [{ doc: step1Doc }];
+  const docRedo: { doc: StudioDoc }[] = [];
+  const blockedEvents: Array<'undo' | 'redo'> = [];
+
+  const idleSnap: InspectionHistorySnapshot = {
+    section: null,
+    sectionHatchOn: true,
+    analysis: null,
+    surfaceAnalysisSettings: { ...DEFAULT_SURFACE_ANALYSIS_SETTINGS },
+  };
+  let inspState = createInspectionHistoryState(idleSnap);
+
+  // Enter Section View at Y = 30 mm, then move offset to 49.5 mm.
+  const sec30: InspectionHistorySnapshot = {
+    ...idleSnap,
+    section: { mode: 'plane', planes: [{ normal: [0, 1, 0], offset: 30 }] },
+  };
+  const sec495: InspectionHistorySnapshot = {
+    ...idleSnap,
+    section: { mode: 'plane', planes: [{ normal: [0, 1, 0], offset: 49.5 }] },
+  };
+  inspState = recordInspectionHistoryChange(inspState, sec30);
+  inspState = recordInspectionHistoryChange(inspState, sec495);
+
+  const makeControls = () =>
+    createStudioHistoryControls({
+      document: {
+        current: activeDoc,
+        undo: docUndo,
+        redo: docRedo,
+        replay(forward: boolean) {
+          if (!forward) {
+            const prev = docUndo.pop();
+            if (prev) { docRedo.push({ doc: activeDoc }); activeDoc = prev.doc; }
+          } else {
+            const next = docRedo.pop();
+            if (next) { docUndo.push({ doc: activeDoc }); activeDoc = next.doc; }
+          }
+        },
+      },
+      sketch: { editing: false, availability: null, replay() {} },
+      cage: null,
+      skeleton: null,
+      inspection: {
+        active: isInspectionSnapshotActive(inspState.current),
+        availability: {
+          undo: isInspectionSnapshotActive(inspState.current) && inspState.undoStack.length > 0,
+          redo: isInspectionSnapshotActive(inspState.current) && inspState.redoStack.length > 0,
+        },
+        undo: () => {
+          const res = undoInspectionHistory(inspState);
+          if (res.restored) inspState = res.state;
+        },
+        redo: () => {
+          const res = redoInspectionHistory(inspState);
+          if (res.restored) inspState = res.state;
+        },
+        onBlocked: dir => { blockedEvents.push(dir); },
+      },
+    });
+
+  // 1st Undo: reverts section offset 49.5 -> 30 mm; Box 20x20x20 in activeDoc stays intact!
+  let controls = makeControls();
+  assert.equal(controls.undo.disabled, false);
+  controls.replay(false);
+  assert.equal(inspState.current.section?.planes[0]?.offset, 30);
+  assert.equal(activeDoc, step2Doc, '#1754: Ctrl+Z after section offset move must NOT delete 3D Box 20x20x20');
+  assert.equal(makeControls().redo.disabled, false, 'Redo must be enabled after 1st Undo');
+
+  // 1st Redo: restores section offset 30 -> 49.5 mm!
+  makeControls().replay(true);
+  assert.equal(inspState.current.section?.planes[0]?.offset, 49.5);
+  assert.equal(activeDoc, step2Doc);
+
+  // Undo back to 30 mm (stack now empty while Section View is still active).
+  makeControls().replay(false);
+  assert.equal(inspState.current.section?.planes[0]?.offset, 30);
+  assert.equal(inspState.undoStack.length, 0);
+
+  // Another Ctrl+Z while Section View is still active -> blocked with notice, 3D model STILL untouched!
+  makeControls().replay(false);
+  assert.deepEqual(blockedEvents, ['undo']);
+  assert.equal(activeDoc, step2Doc, '#1754: Ctrl+Z while Section View is active must guard 3D model history');
+
+  // Switch to Draft Analysis and change angle 2° -> 5° -> Undo 2° -> Redo 5°.
+  const draft2: InspectionHistorySnapshot = {
+    ...idleSnap,
+    analysis: 'draft',
+    surfaceAnalysisSettings: { ...DEFAULT_SURFACE_ANALYSIS_SETTINGS, draftAngle: 2 },
+  };
+  const draft5: InspectionHistorySnapshot = {
+    ...idleSnap,
+    analysis: 'draft',
+    surfaceAnalysisSettings: { ...DEFAULT_SURFACE_ANALYSIS_SETTINGS, draftAngle: 5 },
+  };
+  inspState = recordInspectionHistoryChange(inspState, idleSnap);
+  inspState = recordInspectionHistoryChange(inspState, draft2);
+  inspState = recordInspectionHistoryChange(inspState, draft5);
+
+  makeControls().replay(false);
+  assert.equal(inspState.current.surfaceAnalysisSettings.draftAngle, 2);
+  assert.equal(activeDoc, step2Doc);
+  makeControls().replay(true);
+  assert.equal(inspState.current.surfaceAnalysisSettings.draftAngle, 5);
+  assert.equal(activeDoc, step2Doc);
+
+  // Closing inspection completely restores normal 3D model document Undo/Redo.
+  inspState = recordInspectionHistoryChange(inspState, idleSnap);
+  makeControls().replay(false);
+  assert.equal(activeDoc, step1Doc, 'after closing inspection view, Ctrl+Z resumes normal 3D document undo');
 });

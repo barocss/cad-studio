@@ -7,7 +7,7 @@ import { CpuRenderer, computeCpuCurvatureNorm, isPointClippedBySection } from '.
 import { isSharpFilletableEdge } from '../src/app/bodySharpEdges';
 import { meshCrossesBox } from '../src/viewport/boxSelectionCrossing';
 import { commandById } from '@barocss/cad-model/app';
-import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { isCpuDisplayModeSupported, type ViewState } from '../src/viewport/viewportSceneShared';
 
@@ -713,4 +713,86 @@ test('isPointClippedBySection clips points on the cut-away side of section plane
   const excludedInstClip = { ...yClip, excludedInstances: ['inst-1'] };
   assert.equal(isPointClippedBySection(excludedInstClip, 32, 10, 8, true, 'inst-1'), false, 'excluded instance must not be clipped');
   assert.equal(isPointClippedBySection(excludedInstClip, 32, 10, 8, true, 'inst-2'), true, 'non-excluded instance must be clipped');
+});
+
+test('cpu renderer (#1754): section hatch lines are Z-buffer depth-tested so occluded cut caps never bleed onto uncut outer walls', () => {
+  // 80x60x30 box; camera looks straight at the uncut front wall (Y = 0) from Y = -180.
+  // A hatch segment lying on the rear/hidden cut plane Y = 30 (behind the solid Y in [0, 30])
+  // MUST be 100% occluded by the Z-buffer, whereas a hatch segment on the visible front plane Y = 0
+  // MUST be stroked.
+  const ev = evaluateDoc(rectanglePart(80, 60, 30), 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('box eval failed');
+  const solid = ev.bodies[0]!;
+
+  const makeSpyCanvas = () => {
+    const hatchStrokes: Array<[number, number, number, number]> = [];
+    let currentStyle = '';
+    let lastMove: [number, number] | null = null;
+    const ctx = {
+      setTransform() {}, drawImage() {}, beginPath() { lastMove = null; },
+      moveTo(x: number, y: number) { lastMove = [x, y]; },
+      lineTo(x: number, y: number) {
+        if (lastMove && currentStyle.includes('125,180,255')) {
+          hatchStrokes.push([lastMove[0], lastMove[1], x, y]);
+        }
+        lastMove = [x, y];
+      },
+      stroke() {}, arc() {}, fill() {}, fillText() {}, setLineDash() {},
+      putImageData() {},
+      get strokeStyle() { return currentStyle; },
+      set strokeStyle(v: string) { currentStyle = v; },
+      fillStyle: '', lineWidth: 1, globalAlpha: 1, font: '', imageSmoothingEnabled: true,
+    };
+    const canvas = {
+      clientWidth: 640, clientHeight: 480, width: 640, height: 480,
+      getContext: () => ctx,
+      toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'])),
+    } as unknown as HTMLCanvasElement;
+    return { canvas, hatchStrokes };
+  };
+
+  // Camera looking from -Y toward +Y directly at the uncut Y = 0 front wall.
+  const cam = new OrbitCamera();
+  cam.target = [40, 30, 15];
+  cam.distance = 220;
+  cam.yaw = -Math.PI / 2;
+  cam.pitch = 0.08;
+  cam.aspect = 640 / 480;
+
+  // Case 1: Hatch lines on Y = 30 (occluded behind the uncut front face Y = 0) -> 0 strokes!
+  const occluded = makeSpyCanvas();
+  const r1 = new CpuRenderer(occluded.canvas);
+  r1.setBodies([solid]);
+  r1.setSectionHatch([
+    { body: 0, segments: new Float32Array([10, 30, 5, 70, 30, 25, 20, 30, 2, 60, 30, 28]) },
+  ]);
+  r1.render(cam, { ...view(), displayMode: 'shaded' });
+  assert.equal(occluded.hatchStrokes.length, 0, '#1754: hatch behind uncut outer wall must be occluded by Z-buffer');
+  r1.dispose();
+
+  // Case 2: Hatch lines on the visible front plane Y = 0 -> stroked cleanly!
+  const visible = makeSpyCanvas();
+  const r2 = new CpuRenderer(visible.canvas);
+  r2.setBodies([solid]);
+  r2.setSectionHatch([
+    { body: 0, segments: new Float32Array([10, 0, 5, 70, 0, 25, 20, 0, 2, 60, 0, 28]) },
+  ]);
+  r2.render(cam, { ...view(), displayMode: 'shaded' });
+  assert.ok(visible.hatchStrokes.length >= 2, '#1754: hatch on visible cut plane must render');
+  r2.dispose();
+});
+
+test('computeCpuCurvatureNorm (#1755): supports Radius R mode alongside mean/gaussian/max/min', () => {
+  const world: readonly [[number, number, number], [number, number, number], [number, number, number]] = [
+    [0, 0, 0], [1, 0, 0], [0, 1, 0],
+  ];
+  const planeFace = { kind: 'plane', exact: { kind: 'plane' } };
+  const r6Fillet = { kind: 'curved', radius: 6, exact: { kind: 'cylinder', r: 6 } };
+  const r2Fillet = { kind: 'curved', radius: 2, exact: { kind: 'cylinder', r: 2 } };
+  assert.equal(computeCpuCurvatureNorm(planeFace, undefined, [0, 1, 2], world, [0, 0, 1], 'radius', 1), 0);
+  const n6 = computeCpuCurvatureNorm(r6Fillet, undefined, [0, 1, 2], world, [0, 0, 1], 'radius', 1);
+  const n2 = computeCpuCurvatureNorm(r2Fillet, undefined, [0, 1, 2], world, [0, 0, 1], 'radius', 1);
+  assert.ok(n6 > 0.7 && n6 < 0.9, `expected R6 fillet radius norm ~0.833, got ${n6}`);
+  assert.equal(n2, 1, 'tighter R2 fillet must saturate radius colormap');
 });

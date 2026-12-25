@@ -35,6 +35,127 @@ export interface MeasureTargetItem {
   mesh: DisplayMesh;
 }
 
+export interface CylinderFaceAnalyticMetrics {
+  readonly radius: number;
+  readonly diameter: number;
+  readonly height: number;
+  readonly centerAxisPoint: Vec3;
+  readonly axisDir: Vec3;
+  readonly circumference: number;
+  readonly sweepRad: number;
+  readonly analyticArea: number;
+}
+
+/**
+ * Computes exact analytic cylindrical face properties (center axis coordinates,
+ * circumference `2πr`, axial height, and analytic lateral area `Δθ·r·h`) so single-cylinder
+ * inspection never falls back to coarse tessellated mesh area alone (#1755).
+ */
+export function computeCylinderFaceMetrics(
+  mesh: DisplayMesh,
+  faceIndex: number,
+): CylinderFaceAnalyticMetrics | null {
+  const face = mesh.faces[faceIndex];
+  if (!face) return null;
+  let origin: Vec3 | null = null;
+  let rawDir: Vec3 | null = null;
+  let radius = 0;
+  if (face.exact?.kind === 'cylinder' && face.exact.r > 1e-6) {
+    origin = face.exact.c;
+    rawDir = face.exact.a;
+    radius = face.exact.r;
+  } else if (face.kind === 'curved' && face.radius !== undefined && face.radius > 1e-6) {
+    const axis = roundFaceAxis(mesh, faceIndex);
+    if (axis) {
+      origin = axis.point;
+      rawDir = axis.dir;
+      radius = face.radius;
+    }
+  }
+  if (!origin || !rawDir || !(radius > 1e-6)) return null;
+  const dirLen = Math.hypot(rawDir[0], rawDir[1], rawDir[2]);
+  if (!(dirLen > 1e-9)) return null;
+  const u: Vec3 = [rawDir[0] / dirLen, rawDir[1] / dirLen, rawDir[2] / dirLen];
+
+  const { positions, faceOfVertex } = mesh;
+  if (!positions || !faceOfVertex) return null;
+
+  // Orthonormal basis (e1, e2) perpendicular to axis `u` for angular sweep measurement.
+  const ref: Vec3 = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const e1Raw: Vec3 = [
+    u[1] * ref[2] - u[2] * ref[1],
+    u[2] * ref[0] - u[0] * ref[2],
+    u[0] * ref[1] - u[1] * ref[0],
+  ];
+  const e1Len = Math.hypot(e1Raw[0], e1Raw[1], e1Raw[2]) || 1;
+  const e1: Vec3 = [e1Raw[0] / e1Len, e1Raw[1] / e1Len, e1Raw[2] / e1Len];
+  const e2: Vec3 = [
+    u[1] * e1[2] - u[2] * e1[1],
+    u[2] * e1[0] - u[0] * e1[2],
+    u[0] * e1[1] - u[1] * e1[0],
+  ];
+
+  let tMin = Infinity;
+  let tMax = -Infinity;
+  const angles: number[] = [];
+  for (let vi = 0; vi < faceOfVertex.length; vi++) {
+    if (faceOfVertex[vi] !== faceIndex) continue;
+    const off = vi * 3;
+    const vx = positions[off]! - origin[0];
+    const vy = positions[off + 1]! - origin[1];
+    const vz = positions[off + 2]! - origin[2];
+    const t = vx * u[0] + vy * u[1] + vz * u[2];
+    if (t < tMin) tMin = t;
+    if (t > tMax) tMax = t;
+    const rx = vx - t * u[0];
+    const ry = vy - t * u[1];
+    const rz = vz - t * u[2];
+    const cx = rx * e1[0] + ry * e1[1] + rz * e1[2];
+    const cy = rx * e2[0] + ry * e2[1] + rz * e2[2];
+    if (Math.hypot(cx, cy) > 1e-6) {
+      angles.push(Math.atan2(cy, cx));
+    }
+  }
+  if (!Number.isFinite(tMin) || !Number.isFinite(tMax)) return null;
+  const height = Math.max(0, tMax - tMin);
+  if (!(height > 1e-6)) return null;
+
+  let sweepRad = 2 * Math.PI;
+  if (angles.length >= 2) {
+    angles.sort((a, b) => a - b);
+    let maxGap = 0;
+    for (let i = 1; i < angles.length; i++) {
+      const gap = angles[i]! - angles[i - 1]!;
+      if (gap > maxGap) maxGap = gap;
+    }
+    const wrapGap = (angles[0]! + 2 * Math.PI) - angles[angles.length - 1]!;
+    if (wrapGap > maxGap) maxGap = wrapGap;
+    // If largest gap between consecutive angular samples is > 45° (π/4), it's a partial cylindrical arc (e.g. R6 90° fillet).
+    if (maxGap > Math.PI / 4) {
+      sweepRad = Math.max(0, 2 * Math.PI - maxGap);
+    }
+  }
+
+  const tMid = (tMin + tMax) * 0.5;
+  const centerAxisPoint: Vec3 = [
+    normalizeZero(origin[0] + u[0] * tMid),
+    normalizeZero(origin[1] + u[1] * tMid),
+    normalizeZero(origin[2] + u[2] * tMid),
+  ];
+  const circumference = 2 * Math.PI * radius;
+  const analyticArea = sweepRad * radius * height;
+  return {
+    radius,
+    diameter: radius * 2,
+    height,
+    centerAxisPoint,
+    axisDir: u,
+    circumference,
+    sweepRad,
+    analyticArea,
+  };
+}
+
 function normalizeZero(value: number): number {
   return Math.abs(value) < 1e-9 ? 0 : value;
 }

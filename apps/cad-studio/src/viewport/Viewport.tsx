@@ -68,7 +68,8 @@ import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Info, Pin, X } from 'lucide-react';
+import { Info, Pencil, Pin, X } from 'lucide-react';
+import type { CurvatureProbeSample } from './surfaceAnalysisMetrics';
 import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import {
   projectMeasureAngleGeometry,
@@ -273,6 +274,10 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   assembleMateConnectors?: boolean;
   /** Read-only accepted base-part COM; SVG display only, not a pick/snap target. */
   centreOfMass?: Vec3 | null;
+  /** Live curvature analysis surface hover/click probe readout (#1755). */
+  curvatureProbe?: CurvatureProbeSample | null;
+  /** Callback invoked on pointer hover/leave during Curvature Analysis (#1755). */
+  onCurvatureProbe?(sample: CurvatureProbeSample | null): void;
   /** Place on Face surface contact point + outward normal indicator (#1185). */
   placeOnFaceIndicator?: PlaceOnFaceIndicator | null;
   /** A measured distance: a dimension line between the closest points. */
@@ -2617,7 +2622,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                     onLostPointerCapture={e => endMeasure3dPullDrag(e, false)}
                   >
                     <span>{activeMeasureOverlay.label}</span>
-                    <span className="measure-drive-pencil" aria-hidden="true">✎</span>
+                    <Pencil className="measure-drive-pencil size-3 shrink-0 opacity-80" aria-hidden="true" />
                   </Button>
                 ) : (
                   <span
@@ -3068,7 +3073,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                   onLostPointerCapture={e => endMeasure3dPullDrag(e, false)}
                 >
                   <span>{pinned.label}</span>
-                  <span className="measure-drive-pencil" aria-hidden="true">✎</span>
+                  <Pencil className="measure-drive-pencil size-3 shrink-0 opacity-80" aria-hidden="true" />
                 </Button>
               ) : (
                 <Button
@@ -3921,6 +3926,31 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           availability={props.gestureSlotAvailability}
           lastCommandLabel={props.gestureLastCommandLabel}
         />
+      )}
+      {props.curvatureProbe && props.curvatureProbe.screenX !== undefined && props.curvatureProbe.screenY !== undefined && !props.sketch && (
+        <div
+          data-curvature-probe="true"
+          className="pointer-events-none absolute z-30 rounded-md border border-border/80 bg-popover/95 px-2.5 py-1.5 text-[11px] text-popover-foreground shadow-md backdrop-blur-sm"
+          style={{
+            left: `${Math.min(Math.max(12, props.curvatureProbe.screenX + 16), Math.max(12, (canvas.current?.clientWidth ?? 800) - 210))}px`,
+            top: `${Math.min(Math.max(12, props.curvatureProbe.screenY + 16), Math.max(12, (canvas.current?.clientHeight ?? 600) - 96))}px`,
+          }}
+        >
+          <div className="mb-0.5 flex items-center justify-between gap-3 font-semibold">
+            <span>{studioT('analysis.curvature.minRadius')}</span>
+            <span className="mono text-primary">
+              {props.curvatureProbe.minRadiusMm !== null
+                ? `${props.curvatureProbe.minRadiusMm.toFixed(2)} mm`
+                : studioT('analysis.curvature.flatRadius')}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 mono text-[10.5px] text-muted-foreground">
+            <span>κ₁ {props.curvatureProbe.k1.toFixed(4)} mm⁻¹</span>
+            <span>κ₂ {props.curvatureProbe.k2.toFixed(4)} mm⁻¹</span>
+            <span>H {props.curvatureProbe.meanH.toFixed(4)} mm⁻¹</span>
+            <span>K {props.curvatureProbe.gaussianK.toFixed(4)} mm⁻²</span>
+          </div>
+        </div>
       )}
       {error && <div className="vp-error" role="alert">{error}</div>}
       {printError && <div className="vp-error" role="alert">{printError}</div>}
