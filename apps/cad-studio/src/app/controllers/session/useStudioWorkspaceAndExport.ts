@@ -47,7 +47,7 @@ export interface StudioWorkspaceAndExportParams {
  */
 export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, tnpAndCommands, sketchAndGestures, pickingAndDocuments }: StudioWorkspaceAndExportParams) {
   const {
-    notice, autoBodyPickFilterRef, selection, active, sketch, busy, doc, setToast, setManufactureTab, setPreviewMode, docNow, setMapKind, manufactureTab, setBomOpen, setSelection, layout, chat, setChat, drawing, viewport, workspaceModeExit, commandDraft, nodeEditorDraft, sketchModeButton, setSketch, setEditNode, setPlaying, setWorkspace, setRendering, setDrawing, setDomainPackOverrides, commitRef, marker, rendering, routePanelOpen, inPlace, bodyDrag, previewMode, editNode, workerSession, engine, revision, workerSessionNow, openIntent, markerNow, shownVariant, previewBodies, bodies, docGeneration, viewBackend, workerFailure, routePreviewBodies, candidateReview, parameterEdit, isolatedInstances, mapKind, routeVisualDoc, instanceSel, bodiesRef, pmiEnabled, saveDocumentToken, canChangeDocument, setDoc, referenceProblems, setDirty, setInstanceSel, setDirectSel, fileName, massReady, instanceBodies, fileNameNow, cancelStepExportRef, cancelStlExportRef, footprintState, undo, redo, undoStackNow, redoStackNow, constraintInspection, autoLookAtSketchRef,
+    notice, autoBodyPickFilterRef, selection, active, sketch, busy, doc, setToast, setManufactureTab, setPreviewMode, docNow, setMapKind, manufactureTab, setBomOpen, setSelection, layout, chat, setChat, drawing, viewport, workspaceModeExit, commandDraft, nodeEditorDraft, hasNodeEditorDraft, sketchModeButton, setSketch, setEditNode, setPlaying, setWorkspace, setRendering, setDrawing, setDomainPackOverrides, commitRef, marker, rendering, routePanelOpen, inPlace, bodyDrag, previewMode, editNode, workerSession, engine, revision, workerSessionNow, openIntent, markerNow, shownVariant, previewBodies, bodies, docGeneration, viewBackend, workerFailure, routePreviewBodies, candidateReview, parameterEdit, isolatedInstances, mapKind, routeVisualDoc, instanceSel, bodiesRef, pmiEnabled, saveDocumentToken, canChangeDocument, setDoc, referenceProblems, setDirty, setInstanceSel, setDirectSel, fileName, massReady, instanceBodies, fileNameNow, cancelStepExportRef, cancelStlExportRef, footprintState, undo, redo, undoStackNow, redoStackNow, constraintInspection, autoLookAtSketchRef,
   } = core;
   const {
     project, refProblems, dismissRecovery,
@@ -417,6 +417,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     cage: cageInputActive && cageEd.session ? { availability: { undo: cageEd.loopDraft?.kind !== 'slide' && cageEd.session.undo.length > 0, redo: cageEd.loopDraft?.kind !== 'slide' && cageEd.session.redo.length > 0 }, undo: cageEd.undo, redo: cageEd.redo } : null,
     skeleton: sketch3dInputActive && skel.session ? { availability: skel.historyAvailable, undo: skel.undo, redo: skel.redo } : null,
     jointPose: joints.poseHistory,
+    featureDraft: hasNodeEditorDraft ? { dirty: true, undo: () => nodeEditorDraft.current?.reset?.() } : null,
   });
 
   return {

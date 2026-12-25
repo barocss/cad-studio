@@ -529,5 +529,16 @@
   "sketch.modify.chamferDistance": "Distance",
   "sketch3d.constraints.group": "3D Dimension & Constraints",
   "sketch3d.constraints.lengthDim": "Dim",
-  "sketch3d.constraints.alignAxis": "Align segment along {axis} axis"
+  "sketch3d.constraints.alignAxis": "Align segment along {axis} axis",
+  "sketch.circleChord.button": "Circle from two points",
+  "sketch.circleChord.pickFirst": "Pick the first point on the circle.",
+  "sketch.circleChord.pickSecond": "Pick the second point on the circle.",
+  "sketch.circleChord.radiusLabel": "Radius (mm)",
+  "sketch.circleChord.useCircle": "Use circle {index}",
+  "sketch.circleChord.cancel": "Cancel circle",
+  "sketch.input.numberOrFormulaTip": "Enter number, or press = to create parameter / formula",
+  "sketch.inferred.twoEdges": "2 edges",
+  "sketch.inferred.fourCorners": "4 corners",
+  "sketch.inferred.fourJoints": "4 joints",
+  "sketch.inferred.bothEnds": "both ends"
 }

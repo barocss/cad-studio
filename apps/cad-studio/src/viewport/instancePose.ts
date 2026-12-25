@@ -10,6 +10,56 @@ import { computeSafeExplodeOffsets } from './assemblyExplode';
 import { forwardKinematics, instanceMotions, type FkResult, type JointTree } from '@barocss/cad-model/robot';
 import { composeInto, invert, type Motion } from '@barocss/cad-model/robot/fk';
 
+/** Extended `RobotSettings` carrying the committed absolute joint pose values in solver units (rad / mm) (#1545). */
+export type RobotSettingsWithPose = NonNullable<StudioDoc['robot']> & {
+  pose?: Record<string, number>;
+};
+
+/** Reads the committed absolute joint pose (solver units: rad for revolute/continuous, mm for prismatic) from `doc.robot.pose` (#1545). */
+export function readCommittedJointPose(doc: StudioDoc | undefined): Record<string, number> {
+  const raw = (doc?.robot as RobotSettingsWithPose | undefined)?.pose;
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) > MOTION_EPS) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+/** Combines committed absolute joint pose with a live preview delta pose into absolute displayed values (#1545). */
+export function mergeAbsoluteJointPose(
+  committed: Readonly<Record<string, number>>,
+  previewDelta: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  const keys = new Set([...Object.keys(committed), ...Object.keys(previewDelta)]);
+  for (const k of keys) {
+    const sum = (committed[k] ?? 0) + (previewDelta[k] ?? 0);
+    if (Number.isFinite(sum) && Math.abs(sum) > MOTION_EPS) {
+      out[k] = sum;
+    }
+  }
+  return out;
+}
+
+/** Converts an absolute joint pose into a preview delta pose relative to `committed` (#1545). */
+export function subtractCommittedJointPose(
+  absolutePose: Readonly<Record<string, number>>,
+  committed: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  const keys = new Set([...Object.keys(absolutePose), ...Object.keys(committed)]);
+  for (const k of keys) {
+    const diff = (absolutePose[k] ?? 0) - (committed[k] ?? 0);
+    if (Number.isFinite(diff) && Math.abs(diff) > MOTION_EPS) {
+      out[k] = diff;
+    }
+  }
+  return out;
+}
+
 type Placed = { id: string; bodies: readonly BodyResult[]; grounded?: boolean };
 
 const MOTION_EPS = 1e-12;
@@ -87,8 +137,9 @@ export function resolveAnchoredInstanceMotions(
 }
 
 /**
- * Bakes an anchored FK joint pose into `doc.instances` placements so clicking "Apply" in the
- * Joints panel commits a real, undoable document change while keeping `(f)` grounded instances stationary (#1489).
+ * Bakes an anchored FK joint pose (in absolute solver units: rad / mm) into `doc.instances` placements
+ * so clicking "Apply" in the Joints panel commits a real, undoable document change while keeping `(f)`
+ * grounded instances stationary (#1489) and preserving absolute joint angles in `doc.robot.pose` (#1545).
  */
 export function applyJointPoseToDoc(
   doc: StudioDoc,
@@ -98,41 +149,75 @@ export function applyJointPoseToDoc(
 ): StudioDoc | null {
   const instances = doc.instances;
   if (!instances?.length) return null;
-  if (!Object.values(values).some(v => Number.isFinite(v) && Math.abs(v) > MOTION_EPS)) return null;
-  const fk = forwardKinematics(tree, values);
-  const groundedIds = instances.filter(i => i.grounded).map(i => i.id);
-  const motions = resolveAnchoredInstanceMotions(
-    instances.map(i => i.id),
-    fk,
-    { hasBaseBodies, baseLinkId: tree.base, groundedIds },
-  );
-  if (motions.size === 0) return null;
-  let changed = false;
-  const nextInstances = instances.map(inst => {
-    if (inst.grounded) return inst;
-    const delta = motions.get(inst.id);
-    if (!delta) return inst;
-    const old = placementOf(inst);
-    const R = delta.R;
-    const t = delta.t;
-    const nextR = matMul(
-      [R[0], R[1], R[2], R[3], R[4], R[5], R[6], R[7], R[8]],
-      [old.m[0], old.m[1], old.m[2], old.m[3], old.m[4], old.m[5], old.m[6], old.m[7], old.m[8]],
+  const prevCommitted = readCommittedJointPose(doc);
+  const targetAbsolute: Record<string, number> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) > MOTION_EPS) {
+      targetAbsolute[k] = v;
+    }
+  }
+  const deltaValues = subtractCommittedJointPose(targetAbsolute, prevCommitted);
+  const hasDelta = Object.keys(deltaValues).length > 0;
+  const poseChanged = (() => {
+    const keys = new Set([...Object.keys(prevCommitted), ...Object.keys(targetAbsolute)]);
+    for (const k of keys) {
+      if (Math.abs((prevCommitted[k] ?? 0) - (targetAbsolute[k] ?? 0)) > MOTION_EPS) return true;
+    }
+    return false;
+  })();
+  if (!hasDelta && !poseChanged) return null;
+
+  let nextInstances = instances;
+  let instancesChanged = false;
+  if (hasDelta) {
+    const fk = forwardKinematics(tree, deltaValues);
+    const groundedIds = instances.filter(i => i.grounded).map(i => i.id);
+    const motions = resolveAnchoredInstanceMotions(
+      instances.map(i => i.id),
+      fk,
+      { hasBaseBodies, baseLinkId: tree.base, groundedIds },
     );
-    const nextT: [number, number, number] = [
-      clean(R[0] * old.t[0] + R[1] * old.t[1] + R[2] * old.t[2] + t[0]),
-      clean(R[3] * old.t[0] + R[4] * old.t[1] + R[5] * old.t[2] + t[1]),
-      clean(R[6] * old.t[0] + R[7] * old.t[1] + R[8] * old.t[2] + t[2]),
-    ];
-    const nextRot = eulerOf(nextR);
-    changed = true;
-    return {
-      ...inst,
-      position: nextT,
-      rotation: [nextRot[0], nextRot[1], nextRot[2]] as [number, number, number],
-    };
-  });
-  return changed ? { ...doc, instances: nextInstances } : null;
+    if (motions.size > 0) {
+      nextInstances = instances.map(inst => {
+        if (inst.grounded) return inst;
+        const delta = motions.get(inst.id);
+        if (!delta) return inst;
+        const old = placementOf(inst);
+        const R = delta.R;
+        const t = delta.t;
+        const nextR = matMul(
+          [R[0], R[1], R[2], R[3], R[4], R[5], R[6], R[7], R[8]],
+          [old.m[0], old.m[1], old.m[2], old.m[3], old.m[4], old.m[5], old.m[6], old.m[7], old.m[8]],
+        );
+        const nextT: [number, number, number] = [
+          clean(R[0] * old.t[0] + R[1] * old.t[1] + R[2] * old.t[2] + t[0]),
+          clean(R[3] * old.t[0] + R[4] * old.t[1] + R[5] * old.t[2] + t[1]),
+          clean(R[6] * old.t[0] + R[7] * old.t[1] + R[8] * old.t[2] + t[2]),
+        ];
+        const nextRot = eulerOf(nextR);
+        instancesChanged = true;
+        return {
+          ...inst,
+          position: nextT,
+          rotation: [nextRot[0], nextRot[1], nextRot[2]] as [number, number, number],
+        };
+      });
+    }
+  }
+  if (!instancesChanged && !poseChanged) return null;
+
+  const existingRobot = (doc.robot ?? { version: 1 as const }) as RobotSettingsWithPose;
+  const nextRobot: RobotSettingsWithPose = { ...existingRobot, version: 1 };
+  if (Object.keys(targetAbsolute).length > 0) {
+    nextRobot.pose = targetAbsolute;
+  } else {
+    delete nextRobot.pose;
+  }
+  return {
+    ...doc,
+    instances: nextInstances,
+    robot: nextRobot,
+  };
 }
 
 /** A motion (R row-major, then t) followed by a move by `d`, as a column-major 4 × 4. */

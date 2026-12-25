@@ -1034,7 +1034,7 @@ export function resolveNodeEditorApplyDisabledReason(state: {
   return null;
 }
 
-export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, onApply, onClose, onEditSketch, onRelinkInset, insetRelinkProblem, onDetachInset, insetSourceWidth, onDelete, onToggleSuppress, readFaceEndDistance, onPickEndFace, onReplaceAxis, onEditOffset, onEditDraft, onEditSharedHoleLayout, savedFeatureEdit, savedPathEdit, savedReliefShapeEdit, savedPartialRadiusSourceEdit, readAlignTargets, alignPreview, nodeEditorPreview, oppositeRadiusPreview, edgeReplacement, draftFaceReplacement, shellFaceReplacement, parameters, onRefuse, bearingAssembly, doc, onDraft, onAskAiRepair, onDiagnosticError, pending = false, pendingLabel }: { onFilletStations?(draft: FilletStationDraft): () => void; filletEndpoints?: FilletEndpoints | null; nodes: ModelNode[]; index: number; onApply(nodes: ModelNode[], ownsDraft: () => boolean, sourceWidth?: number, inlineParams?: InlineParameterBatchItem): void | Promise<FeatureFailure | undefined>; onClose(): void; onEditSketch?(): void; onRelinkInset?: { start(opener: HTMLButtonElement): void; cancel(): void; reviewing: boolean }; insetRelinkProblem?: string; onDetachInset?(): void; insetSourceWidth?: number; onDelete?(opener: HTMLElement): void; onToggleSuppress?(): void; readFaceEndDistance?(): Promise<FaceEndDistanceReply>; onPickEndFace?(): void; onReplaceAxis?(): void; onEditOffset?(): void; onEditDraft?(): void; onEditSharedHoleLayout?(): void; savedFeatureEdit?: { label: string; start(): void }; savedPathEdit?: { label: string; start(): void }; savedReliefShapeEdit?: { label: string; start(): void }; savedPartialRadiusSourceEdit?: { label: string; start(): void }; readAlignTargets?(): Promise<AlignTargetOption[]>; alignPreview?: ReturnType<typeof useAlignHistoryPreview>; nodeEditorPreview?: ReturnType<typeof useNodeEditorHistoryPreview>; oppositeRadiusPreview?: ReturnType<typeof useOppositeFlangeRadiusPreview>; edgeReplacement?: HeldFinishEdgeEditor; draftFaceReplacement?: HeldDraftFaceEditor; shellFaceReplacement?: HeldShellFaceEditor; parameters: Record<string, number>; onRefuse(message: string): void; bearingAssembly?: BearingAssemblyInput; doc?: StudioDoc; onDraft?(owner: object | null): void; onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void; onDiagnosticError?(failure: FeatureFailure | null, node?: ModelNode, featureIndex?: number): void; pending?: boolean; pendingLabel?: string }) {
+export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, onApply, onClose, onEditSketch, onRelinkInset, insetRelinkProblem, onDetachInset, insetSourceWidth, onDelete, onToggleSuppress, readFaceEndDistance, onPickEndFace, onReplaceAxis, onEditOffset, onEditDraft, onEditSharedHoleLayout, savedFeatureEdit, savedPathEdit, savedReliefShapeEdit, savedPartialRadiusSourceEdit, readAlignTargets, alignPreview, nodeEditorPreview, oppositeRadiusPreview, edgeReplacement, draftFaceReplacement, shellFaceReplacement, parameters, onRefuse, bearingAssembly, doc, onDraft, onAskAiRepair, onDiagnosticError, pending = false, pendingLabel }: { onFilletStations?(draft: FilletStationDraft): () => void; filletEndpoints?: FilletEndpoints | null; nodes: ModelNode[]; index: number; onApply(nodes: ModelNode[], ownsDraft: () => boolean, sourceWidth?: number, inlineParams?: InlineParameterBatchItem): void | Promise<FeatureFailure | undefined>; onClose(): void; onEditSketch?(): void; onRelinkInset?: { start(opener: HTMLButtonElement): void; cancel(): void; reviewing: boolean }; insetRelinkProblem?: string; onDetachInset?(): void; insetSourceWidth?: number; onDelete?(opener: HTMLElement): void; onToggleSuppress?(): void; readFaceEndDistance?(): Promise<FaceEndDistanceReply>; onPickEndFace?(): void; onReplaceAxis?(): void; onEditOffset?(): void; onEditDraft?(): void; onEditSharedHoleLayout?(): void; savedFeatureEdit?: { label: string; start(): void }; savedPathEdit?: { label: string; start(): void }; savedReliefShapeEdit?: { label: string; start(): void }; savedPartialRadiusSourceEdit?: { label: string; start(): void }; readAlignTargets?(): Promise<AlignTargetOption[]>; alignPreview?: ReturnType<typeof useAlignHistoryPreview>; nodeEditorPreview?: ReturnType<typeof useNodeEditorHistoryPreview>; oppositeRadiusPreview?: ReturnType<typeof useOppositeFlangeRadiusPreview>; edgeReplacement?: HeldFinishEdgeEditor; draftFaceReplacement?: HeldDraftFaceEditor; shellFaceReplacement?: HeldShellFaceEditor; parameters: Record<string, number>; onRefuse(message: string): void; bearingAssembly?: BearingAssemblyInput; doc?: StudioDoc; onDraft?(owner: { reset?: () => void } | null): void; onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void; onDiagnosticError?(failure: FeatureFailure | null, node?: ModelNode, featureIndex?: number): void; pending?: boolean; pendingLabel?: string }) {
   // The draft is the whole node list: a sketch dimension changes the sketch the feature is made from.
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -1328,11 +1328,25 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   );
   const hasExprDraft = Object.keys(visibleExprDrafts).length > 0;
   const hasInvalidNumber = staleOpposedLength || opposedLengths.size > 0 || !!splitProblem || hasMissingNumber || invalidCounts.length > 0 || invalidDimensions.length > 0 || !!countersinkProblem || Object.keys(interiorProblems).length > 0 || hasExprDraft;
+  const resetDraft = () => {
+    retireEvaluation();
+    setDraft(nodes);
+    setTyped({});
+    setExprDrafts({});
+    setPendingParams({});
+    setPendingPromos([]);
+    setPendingRenames([]);
+    setLengthProblem(null);
+    setLoftGuideChoice(null);
+  };
+  const resetDraftRef = useRef(resetDraft);
+  resetDraftRef.current = resetDraft;
+  const hasDirtyDraft = changed || Object.keys(typed).length > 0 || hasExprDraft;
   useLayoutEffect(() => {
-    if (!onDraft || (!changed && !Object.keys(typed).length && !hasExprDraft)) return;
-    onDraft({});
+    if (!onDraft || !hasDirtyDraft) return;
+    onDraft({ reset: () => resetDraftRef.current() });
     return () => onDraft(null);
-  }, [onDraft, changed, draft, typed, hasExprDraft, nodes, index]);
+  }, [onDraft, hasDirtyDraft, draft, typed, hasExprDraft, nodes, index]);
   useLayoutEffect(() => {
     if(!onFilletStations || !sameDraftScope || stationDraftOrigin.nodes !== nodes || stationDraftOrigin.index !== index || node?.kind !== 'fillet' || !node.radii)return;
     const fractions=node.radii.slice(1,-1).map((point,i)=>{
@@ -1446,6 +1460,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     <div className="node-editor" onKeyDown={event => {
       if (event.key === 'Enter' && event.target instanceof HTMLElement && !event.target.closest('button')) {
         apply(event.target);
+      }
+      else if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && hasDirtyDraft) {
+        event.preventDefault();
+        event.stopPropagation();
+        resetDraft();
       }
       else if (event.key === 'Escape' && draftFaceReplacement?.view) {
         event.preventDefault(); event.stopPropagation(); draftFaceReplacement.cancel();
@@ -2411,7 +2430,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 size="sm"
                 className="h-8 flex-1 text-xs"
                 disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked}
-                onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setLengthProblem(null); setLoftGuideChoice(null); }}
+                onClick={() => resetDraft()}
               >
                 {t('nodeEditor.reset')}
               </Button>

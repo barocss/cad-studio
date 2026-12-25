@@ -40,6 +40,8 @@ export interface MateDraft {
   pitchMmPerRev?: number;
   hand?: ScrewHand;
   picks: MatePick[];
+  /** Second pick preserved when a mate fails so one-click relaxation (e.g. Concentric loop closure) can retry it (#1545). */
+  failedSecondPick?: MatePick;
   preview?: MateDraftPreview;
   error?: string;
 }
@@ -254,7 +256,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   const evaluateDraft = (d: MateDraft): { ok: true; preview: MateDraftPreview } | { ok: false; draft: MateDraft } => {
     const fail = (error: string): { ok: false; draft: MateDraft } => ({
       ok: false,
-      draft: { ...d, picks: [d.picks[0]], preview: undefined, error },
+      draft: { ...d, picks: [d.picks[0]], failedSecondPick: d.picks[1], preview: undefined, error },
     });
     if (facesPending()) return fail(FACES_PENDING);
     let [first, second] = d.picks;
@@ -355,7 +357,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     if (d.picks.length < 2) return { ...d, preview: undefined };
     const evaluatedDraft = evaluateDraft(d);
     if (!evaluatedDraft.ok) return evaluatedDraft.draft;
-    return { ...d, error: undefined, preview: evaluatedDraft.preview };
+    return { ...d, failedSecondPick: undefined, error: undefined, preview: evaluatedDraft.preview };
   };
 
   /** Adds the mate the two picks make, or says why not (and keeps the first pick). */
@@ -544,7 +546,15 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       if (!Object.is(currentDocumentKey.current, documentKey)) return;
       const cur = currentDraftValue();
       if (!cur) return;
-      const merged: MateDraft = { ...cur, ...patch };
+      const retryConcentric = patch.kind === 'concentric'
+        && cur.picks.length === 1
+        && cur.failedSecondPick !== undefined
+        && patch.picks === undefined;
+      const merged: MateDraft = {
+        ...cur,
+        ...patch,
+        ...(retryConcentric ? { picks: [cur.picks[0], cur.failedSecondPick!], failedSecondPick: undefined, error: undefined } : {}),
+      };
       setDraftState(merged.picks.length === 2 ? previewDraft(merged) : merged);
     },
     select: setSelected,

@@ -205,3 +205,89 @@ test('#1362 Combine/Boolean features support universal in-place re-editing and K
     assert.equal(intersectKeepNode.keepTool, true);
   }
 });
+
+test('#1623: Loft tree hides cloned loop sketches, syncs section loops on source sketch edit, supports multi-sketch Shift/Ctrl selection, isolates dirty feature-draft Undo, and localizes KO labels', async () => {
+  const { loftCommand } = await import('@barocss/cad-model/app');
+  const { resolveBodyTreeSteps } = await import('../src/ui/BodyBrowserRows');
+  const { resolveTreeSketchMultiSelection } = await import('../src/ui/BrowserGeometryRows');
+  const { syncLoftSectionsFromSourceSketches } = await import('../src/state/loftSectionSync');
+  const { createStudioHistoryControls } = await import('../src/state/studioHistoryControls');
+  const { formatTreeFeatureLabel, translateHudStepText, translateNodeFieldLabel } = await import('../src/i18n/fieldsRibbonI18n');
+
+  // 1. Multi-sketch tree selection: Shift+Click range & Ctrl/Cmd+Click toggle
+  assert.deepEqual(
+    resolveTreeSketchMultiSelection([0, 2, 4], [0], 4, 0, { shiftKey: true, toggleKey: false }),
+    [0, 2, 4],
+  );
+  assert.deepEqual(
+    resolveTreeSketchMultiSelection([0, 2, 4], [0], 2, 0, { shiftKey: false, toggleKey: true }),
+    [0, 2],
+  );
+  assert.deepEqual(
+    resolveTreeSketchMultiSelection([0, 2, 4], [0, 2], 2, 0, { shiftKey: false, toggleKey: true }),
+    [0],
+  );
+
+  // 2. Build 3-section loft and verify tree steps exclude internal cloned loop sketches (5, 6, 7)
+  const baseDoc: StudioDoc = {
+    format: 1,
+    schema: 1,
+    nextId: 10,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20] },
+      { id: 'n1', kind: 'offset-plane', plane: 'xy', offset: 20 },
+      { id: 'n2', kind: 'sketch', profile: 'circle', center: [0, 0], radius: 12, plane: { origin: [0, 0, 20], normal: [0, 0, 1], xAxis: [1, 0, 0] } },
+      { id: 'n3', kind: 'offset-plane', plane: 'xy', offset: 45 },
+      { id: 'n4', kind: 'sketch', profile: 'rectangle', min: [-8, -8], max: [8, 8], plane: { origin: [0, 0, 45], normal: [0, 0, 1], xAxis: [1, 0, 0] } },
+    ],
+  };
+  const built = loftCommand.build!(
+    { doc: baseDoc, bodies: [], selection: { faces: [], edges: [], bodies: [], sketches: [0, 2, 4] } },
+    { smooth: 'no', guide: '', guideB: '' },
+  );
+  const loftIdx = built.nodes.length - 1;
+  const steps = resolveBodyTreeSteps(built.nodes, loftIdx);
+  assert.deepEqual(steps, [0, 2, 4, loftIdx]);
+
+  // 3. Editing source circle sketch diameter 24 -> 32 syncs cloned loft.sections[1].sketch radius 12 -> 16
+  const editedNodes = built.nodes.map((n, i) => (i === 2 && n.kind === 'sketch' && n.profile === 'circle' ? { ...n, radius: 16 } : n));
+  const syncedNodes = syncLoftSectionsFromSourceSketches(built, built.nodes, editedNodes);
+  const loftNode = syncedNodes[loftIdx];
+  assert.equal(loftNode.kind, 'loft');
+  const sec1Sketch = syncedNodes[loftNode.sections[1].sketch];
+  assert.equal(sec1Sketch.kind, 'sketch');
+  assert.equal(sec1Sketch.profile, 'loop');
+  assert.deepEqual(sec1Sketch.segments[0].start, [16, 0]);
+
+  // 4. Dirty feature draft Undo rolls back draft instead of popping committed parent Loft from docHistory
+  let docUndoCalled = 0;
+  let draftUndoCalled = 0;
+  const controls = createStudioHistoryControls({
+    document: {
+      current: built,
+      undo: [{ doc: baseDoc }],
+      redo: [],
+      replay: () => { docUndoCalled++; },
+    },
+    sketch: { editing: false, availability: null, replay: () => {} },
+    cage: null,
+    skeleton: null,
+    featureDraft: { dirty: true, undo: () => { draftUndoCalled++; } },
+  });
+  assert.equal(controls.undo.disabled, false);
+  controls.replay(false);
+  assert.equal(draftUndoCalled, 1);
+  assert.equal(docUndoCalled, 0);
+
+  // 5. Korean labels for Offset plane, Loft, Sketch outline, and Smooth option
+  assert.equal(formatTreeFeatureLabel('Offset plane · 20 mm', 'ko'), '오프셋 평면 · 20 mm');
+  assert.equal(formatTreeFeatureLabel('Edit Offset plane · 20 mm', 'ko'), '오프셋 평면 · 20 mm 편집');
+  assert.equal(formatTreeFeatureLabel('SKETCH · CIRCLE', 'ko'), '스케치 · 원');
+  assert.equal(formatTreeFeatureLabel('LOFT 3 SECTIONS', 'ko'), '로프트 3단면');
+  assert.equal(formatTreeFeatureLabel('Sketch · outline', 'ko'), '스케치 · 외곽선');
+  assert.equal(formatTreeFeatureLabel('Loft 1 · Face', 'ko'), '로프트 1 · 면');
+  assert.equal(translateHudStepText('ko', 'Sketch 1 → Sketch 3 → Sketch 5 (height order)'), '스케치 1 → 스케치 3 → 스케치 5 (높이 순)');
+  assert.equal(translateNodeFieldLabel('ko', 'Smooth (through the middle sections)'), '부드럽게 (중간 단면 통과)');
+});

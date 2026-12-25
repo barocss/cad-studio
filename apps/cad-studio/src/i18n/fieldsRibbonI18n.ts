@@ -113,6 +113,8 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Profile: '프로파일',
   Sections: '단면',
   Ruled: '직선 보간',
+  Smooth: '부드럽게',
+  'Smooth (through the middle sections)': '부드럽게 (중간 단면 통과)',
   Guide: '가이드 곡선',
   'Second guide': '두 번째 가이드 곡선',
   'Guide (copied)': '가이드 곡선',
@@ -650,6 +652,7 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'Equal (45°)': '동일 거리 (45°)',
   'Two distances': '두 거리',
   Ruled: '직선 보간',
+  'Smooth (through the middle sections)': '부드럽게 (중간 단면 통과)',
   'Distance and angle': '거리 및 각도',
   'Neutral plane': '중립 평면',
   'Body end': '바디 끝단',
@@ -1013,6 +1016,10 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   const table = { en: null as readonly (readonly [string, string])[] | null, ko: TREE_FEATURE_PREFIX_KO }[locale];
   if (!table || !rawLabel) return rawLabel;
   let out = rawLabel;
+  const editPrefix = /^Edit\s+(.+)$/i.exec(out);
+  if (editPrefix && editPrefix[1]) {
+    return `${formatTreeFeatureLabel(editPrefix[1], locale)} 편집`;
+  }
   for (const [enPrefix, koPrefix] of table) {
     if (rawLabel === enPrefix) {
       out = koPrefix;
@@ -1079,8 +1086,17 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/·\s*positive\b/gi, '· 양의 방향')
     .replace(/·\s*neg\b/gi, '· 음의 방향')
     .replace(/·\s*pos\b/gi, '· 양의 방향')
+    .replace(/^SKETCH\b/, '스케치')
+    .replace(/^LOFT\b/, '로프트')
     .replace(/\bRuled\b/g, '직선 보간')
-    .replace(/\b(\d+)\s+sections\b/i, '$1단면')
+    .replace(/\bSmooth\b/g, '부드럽게')
+    .replace(/\b(\d+)\s+sections\b/gi, '$1단면')
+    .replace(/\bLoft\s+(\d+)\b/g, '로프트 $1')
+    .replace(/·\s*Face\b/g, '· 면')
+    .replace(/·\s*outline\b/gi, '· 외곽선')
+    .replace(/\(height order\)/gi, '(높이 순)')
+    .replace(/\(station order\)/gi, '(단면 순)')
+    .replace(/\(picked order\)/gi, '(선택 순)')
     .replace(/\((\d+)\s+edges?\)/gi, '(모서리 $1개)')
     .replace(/\b(\d+)\s+edges?\b/gi, '모서리 $1개')
     .replace(/\b(\d+)\s+corners?\b/gi, '코너 $1개')
@@ -1166,7 +1182,8 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
     if (faceTable[trimmed]) return faceTable[trimmed];
     const sideMatch = /^Side(?:\s+face)?\s+(.+)$/.exec(trimmed);
     if (sideMatch) return `측면 ${sideMatch[1]}`;
-    return formatTreeFeatureLabel(trimmed, locale);
+    const formatted = formatTreeFeatureLabel(trimmed, locale);
+    return formatted.includes('→') ? formatted.replace(/\bSketch\s+(\d+)\b/g, '스케치 $1') : formatted;
   };
   return text.includes(' · ') ? text.split(' · ').map(translateSegment).join(' · ') : translateSegment(text);
 }

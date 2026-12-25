@@ -102,7 +102,17 @@ export function resolveBodyTreeSteps(
   for (const stepIdx of solidSteps) {
     const node = nodes[stepIdx];
     if (node) {
+      // For Lofts built from user source sketches (`loft.from`), hide internal cloned `sections[k].sketch`
+      // loop copies so the tree lists only the real editable source sketches (#1623).
+      const hiddenLoftClones = node.kind === 'loft' && Array.isArray(node.from) && node.from.length > 0
+        ? new Set(
+            node.sections
+              .map(sec => sec.sketch)
+              .filter(skIdx => !node.from!.includes(skIdx)),
+          )
+        : null;
       for (const p of parentsOf(node)) {
+        if (hiddenLoftClones?.has(p)) continue;
         const parent = nodes[p];
         if (parent && parent.kind === 'sketch' && !seen.has(p)) {
           seen.add(p);

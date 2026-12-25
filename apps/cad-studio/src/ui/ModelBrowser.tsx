@@ -1,4 +1,4 @@
-import { Profiler, useCallback, useMemo, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { Profiler, useCallback, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import type { PlaneKind } from '@barocss/cad-model/sketch';
 import { featureLabel } from '@barocss/cad-model/doc';
 import { bodyName, selectedBodies } from '@barocss/cad-model/app';
@@ -18,7 +18,7 @@ import { onBlockRender } from '../devRenders';
 import { renderBodyTreeRow, useBodyRowRenderers, type BodyBrowserRows } from './BodyBrowserRows';
 import { BodySelectionQuery } from './BodySelectionQuery';
 import { SavedBodySelections } from './SavedBodySelections';
-import { ConstructionPlaneRow, DirectRow, SkeletonRow, SketchRow, type DirectBrowserRows, type SkeletonBrowserRows, type SketchBrowserRows } from './BrowserGeometryRows';
+import { ConstructionPlaneRow, DirectRow, SkeletonRow, SketchRow, resolveTreeSketchMultiSelection, type DirectBrowserRows, type SkeletonBrowserRows, type SketchBrowserRows } from './BrowserGeometryRows';
 import { CutRow, type OutlinerCuts } from './OutlinerCuts';
 import { CanvasesHead, CanvasRow } from './OutlinerCanvases';
 import { renderInstanceTreeRow, useInstanceRowState, type OutlinerInstances } from './OutlinerInstances';
@@ -433,6 +433,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
   const skeletons = geometry.skeletons?.items ?? NO_SKELETONS;
   const direct = doc.direct?.objects ?? NO_DIRECT;
   const sketchReaders = useMemo(() => new Set(geometry.sketches.highlightedIndices ?? []), [geometry.sketches.highlightedIndices]);
+  const sketchAnchorRef = useRef<number | null>(null);
   const views = sectionViews?.views;
   const rows = useMemo(() => flattenModelTree({
     bodies, fresh, expandedBodies: body.expandedSet, bodySteps: body.stepsOf,
@@ -512,7 +513,31 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       case 'body-group': case 'body': case 'body-step': return renderBodyTreeRow(body, row);
       case 'plane': return <ConstructionPlaneRow doc={doc} index={data.node} editNode={geometry.bodies.rows.editNode} locked={geometry.locked}
         onEdit={(index, event) => geometry.bodies.changes.editFeature(index, -1, event)} onContextMenu={geometry.bodies.changes.openStepMenu} />;
-      case 'sketch': return <SketchRow doc={doc} index={data.node} selected={geometry.sketches.selected} readers={sketchReaders} onPick={geometry.sketches.onPick} onEdit={geometry.sketches.onEdit} onContextMenu={geometry.sketches.onContextMenu} onDelete={geometry.sketches.onDelete} />;
+      case 'sketch': return <SketchRow
+        doc={doc}
+        index={data.node}
+        selected={geometry.sketches.selected}
+        readers={sketchReaders}
+        onPick={(index, additive) => {
+          sketchAnchorRef.current = index;
+          geometry.bodies.changes.clearEditNode?.();
+          geometry.sketches.onPick(index, additive);
+        }}
+        onShiftRangePick={geometry.sketches.onSelectRange ? (index, toggleKey) => {
+          const next = resolveTreeSketchMultiSelection(
+            geometry.sketches.indices,
+            geometry.sketches.selected ?? [],
+            index,
+            sketchAnchorRef.current,
+            { shiftKey: true, toggleKey },
+          );
+          geometry.bodies.changes.clearEditNode?.();
+          geometry.sketches.onSelectRange!(next);
+        } : undefined}
+        onEdit={geometry.sketches.onEdit}
+        onContextMenu={geometry.sketches.onContextMenu}
+        onDelete={geometry.sketches.onDelete}
+      />;
       case 'projected-curve': {
         const curveNode = doc.nodes[data.node];
         if (!curveNode) return null;

@@ -8,6 +8,7 @@ import { draftPath, timedMotion, type LoopMotionContext, type Motion } from '../
 import { gearLinesAt, poseKinematics } from '../state/useJoints';
 import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
 import { countRender } from '../devRenders';
+import { mergeAbsoluteJointPose, readCommittedJointPose } from '../viewport/instancePose';
 
 /**
  * The Joints card as the pose changes (R1c (3b)): subscribed to the pose, so a joint played renders this card in each
@@ -26,6 +27,8 @@ export function JointsPanelLive({ poseStore, tree, masses, motionState, ...rest 
 }) {
   countRender('JointsPanelLive');
   const values = useStoreValue(poseStore), fk = poseKinematics(tree, values), shown = fk?.values ?? values;
+  const committedPose = readCommittedJointPose(rest.doc);
+  const displayedValues = mergeAbsoluteJointPose(committedPose, shown);
   const inputs = useStoreValue(motionState?.inputs ?? poseStore);
   const t = useStoreValue(motionState?.time ?? NO_TIME), m = motionState;
   // (The draft's length before it is frozen: from home through the waypoints to the pose shown; none away from home.)
@@ -34,7 +37,7 @@ export function JointsPanelLive({ poseStore, tree, masses, motionState, ...rest 
   const duration = !m ? 0 : m.motion ? m.motion.duration : m.controls.choice !== null ? m.chosenDuration ?? 0 : draft?.duration ?? 0;
   const problem = m?.controls.choice !== null ? m?.chosenProblem : draft?.problem;
   const motion = m && (m.motion || duration > 0 || m.controls.saved.length || problem) ? { t, duration, playing: m.playing, loop: m.loop, speed: m.speed, contact: m.contact } : null;
-  return <><JointsPanel {...rest} tree={tree} values={shown} gears={gearLinesAt(tree, fk)} frames={frameReadouts(tree, fk)} holding={masses ? gravityTorques(tree, masses, shown).torques : undefined}
+  return <><JointsPanel {...rest} tree={tree} values={displayedValues} gears={gearLinesAt(tree, fk)} frames={frameReadouts(tree, fk)} holding={masses ? gravityTorques(tree, masses, shown).torques : undefined}
     motion={motion} motionControls={m?.controls} />
     {problem && <div className="hud-error" role="alert">Motion refused: {problem}</div>}</>;
 }

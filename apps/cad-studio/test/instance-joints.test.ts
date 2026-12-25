@@ -163,3 +163,65 @@ test('#1489 revolute joint slider keeps (f) grounded base link stationary (0.000
     );
   }
 });
+
+test('#1545 sequential absolute joint pose commits (+45° → -30° → 0°) avoid relative delta accumulation and keep displayed angle synced', async () => {
+  const { jointTreeOf } = await import('@barocss/cad-model/robot');
+  const { applyJointPoseToDoc, readCommittedJointPose, mergeAbsoluteJointPose } = await import('../src/viewport/instancePose');
+
+  const baseDoc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [
+      { id: 'p1', name: 'Angle bracket 20', position: [0, 0, 0], rotation: [0, 0, 0], grounded: true, doc: emptyDoc() },
+      { id: 'p2', name: 'Angle bracket 20', position: [0, 0, 100], rotation: [0, 0, 0], grounded: false, doc: emptyDoc() },
+    ],
+    mates: [
+      { id: 'm1', kind: 'concentric', a: { part: 'p1', face: 'c1' }, b: { part: 'p2', face: 'c2' } },
+      { id: 'm2', kind: 'coincident', a: { part: 'p1', face: 'f1' }, b: { part: 'p2', face: 'f2' } },
+    ],
+    robot: { version: 1, base: 'p1' },
+  };
+  const tables = new Map<string, Record<string, unknown>>([
+    ['p1', {
+      c1: { kind: 'cylinder', point: [0, 0, 100], normal: [0, 0, 1], axis: [0, 0, 1], radius: 2.75 },
+      f1: { kind: 'plane', point: [0, 0, 100], normal: [0, 0, 1] },
+    }],
+    ['p2', {
+      c2: { kind: 'cylinder', point: [0, 0, 0], normal: [0, 0, 1], axis: [0, 0, 1], radius: 2.75 },
+      f2: { kind: 'plane', point: [0, 0, 0], normal: [0, 0, -1] },
+    }],
+  ]);
+
+  const tree0 = jointTreeOf(baseDoc, { instances: baseDoc.instances!, problems: [] }, p => tables.get(p) as never);
+  const rev = tree0.joints.find(j => j.type !== 'fixed')!;
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+
+  // Step 1: Commit absolute +45°
+  const doc45 = applyJointPoseToDoc(baseDoc, tree0, { [rev.key]: rad(45) }, false);
+  assert.ok(doc45);
+  const committed45 = readCommittedJointPose(doc45);
+  assert.ok(Math.abs((committed45[rev.key] ?? 0) - rad(45)) < 1e-9);
+  assert.ok(Math.abs((mergeAbsoluteJointPose(committed45, {})[rev.key] ?? 0) - rad(45)) < 1e-9);
+  assert.ok(Math.abs(Math.abs(doc45.instances![1].rotation[2]) - 45) < 1e-4);
+
+  // Step 2: Commit absolute -30° (MUST land at -30° from origin, NOT +15°!)
+  const tree45 = jointTreeOf(doc45, { instances: doc45.instances!, problems: [] }, p => tables.get(p) as never);
+  const docNeg30 = applyJointPoseToDoc(doc45, tree45, { [rev.key]: rad(-30) }, false);
+  assert.ok(docNeg30);
+  const committedNeg30 = readCommittedJointPose(docNeg30);
+  assert.ok(Math.abs((committedNeg30[rev.key] ?? 0) - rad(-30)) < 1e-9);
+  assert.ok(Math.abs((mergeAbsoluteJointPose(committedNeg30, {})[rev.key] ?? 0) - rad(-30)) < 1e-9);
+  assert.ok(
+    Math.abs(Math.abs(docNeg30.instances![1].rotation[2]) - 30) < 1e-4,
+    `Expected absolute ±30° rotation after +45°→-30°, got ${docNeg30.instances![1].rotation[2]}°`,
+  );
+  // Grounded base p1 stays strictly stationary.
+  assert.deepEqual(docNeg30.instances![0].position, [0, 0, 0]);
+  assert.deepEqual(docNeg30.instances![0].rotation, [0, 0, 0]);
+
+  // Step 3: Commit absolute 0° (Home) restores origin rotation and clears committed pose.
+  const treeNeg30 = jointTreeOf(docNeg30, { instances: docNeg30.instances!, problems: [] }, p => tables.get(p) as never);
+  const docHome = applyJointPoseToDoc(docNeg30, treeNeg30, {}, false);
+  assert.ok(docHome);
+  assert.deepEqual(readCommittedJointPose(docHome), {});
+  assert.ok(Math.abs(docHome.instances![1].rotation[2]) < 1e-4);
+});

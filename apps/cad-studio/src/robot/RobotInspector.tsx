@@ -20,7 +20,7 @@ import {
 import { buildServoBracketInstance } from '../robotics/servoCatalog';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
-import { applyJointPoseToDoc } from '../viewport/instancePose';
+import { applyJointPoseToDoc, mergeAbsoluteJointPose, readCommittedJointPose, subtractCommittedJointPose } from '../viewport/instancePose';
 
 import type { RecordVideoOptions } from '../viewport/useRenderPlayback';
 import {
@@ -89,27 +89,66 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
     return true;
   };
   const locale = loadStudioLocale();
+  const committedPose = readCommittedJointPose(doc);
   return <JointsPanelLive poseStore={poseStore} tree={jointTree} masses={jointMasses} instances={doc.instances ?? []} doc={doc}
         solverDof={solvedAssemblyState?.dof}
         comOverlayEnabled={comOverlay?.enabled}
         onToggleComOverlay={comOverlay?.onToggle}
-        onValue={(k, v) => { stopMotion(); setJointPlaying(null); setJointValues(x => ({ ...x, [k]: v })); }}
-        onRecordPoseUndo={recordPoseUndo}
-        onApplyPose={pose => { const before = { ...poseStore.get() }; stopMotion(); setJointPlaying(null); setJointValues(pose); recordPoseUndo(before); }}
-        onCommitJointPose={(k, v) => {
+        onValue={(k, absVal) => {
           stopMotion();
           setJointPlaying(null);
-          const nextValues = { ...poseStore.get(), [k]: v };
-          setJointValues(nextValues);
-          if (!canChangeDocument()) return;
-          const nextDoc = applyJointPoseToDoc(doc, jointTree, nextValues, bodies.length > 0);
-          if (!nextDoc) return;
+          const deltaVal = absVal - (committedPose[k] ?? 0);
+          setJointValues(x => ({ ...x, [k]: deltaVal }));
+        }}
+        onRecordPoseUndo={recordPoseUndo}
+        onApplyPose={absPose => {
+          const before = { ...poseStore.get() };
+          stopMotion();
+          setJointPlaying(null);
+          setJointValues(subtractCommittedJointPose(absPose, committedPose));
+          recordPoseUndo(before);
+        }}
+        onCommitJointPose={(k, absVal) => {
+          stopMotion();
+          setJointPlaying(null);
+          const nextAbsolute = { ...mergeAbsoluteJointPose(committedPose, poseStore.get()), [k]: absVal };
+          if (!canChangeDocument()) {
+            setJointValues(subtractCommittedJointPose(nextAbsolute, committedPose));
+            return;
+          }
+          const nextDoc = applyJointPoseToDoc(doc, jointTree, nextAbsolute, bodies.length > 0);
+          if (!nextDoc) {
+            setJointValues(subtractCommittedJointPose(nextAbsolute, committedPose));
+            return;
+          }
           pushUndo();
           if (!setDoc(nextDoc)) return;
           setDirty(true);
           setJointValues({});
         }}
-        onHome={() => { const before = { ...poseStore.get() }; stopMotion(); setJointPlaying(null); setJointValues({}); recordPoseUndo(before); }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
+        onHome={() => {
+          const before = { ...poseStore.get() };
+          stopMotion();
+          setJointPlaying(null);
+          if (Object.keys(committedPose).length > 0) {
+            if (canChangeDocument()) {
+              const nextDoc = applyJointPoseToDoc(doc, jointTree, {}, bodies.length > 0);
+              if (nextDoc) {
+                pushUndo();
+                if (setDoc(nextDoc)) {
+                  setDirty(true);
+                  setJointValues({});
+                  return;
+                }
+              }
+            }
+            setJointValues(subtractCommittedJointPose({}, committedPose));
+            recordPoseUndo(before);
+            return;
+          }
+          setJointValues({});
+          recordPoseUndo(before);
+        }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
         motionState={{ time: motionTime, inputs: jointInputStore, context: loopMotionContext, motion, waypoints: jointWaypoints, playing: motionPlaying, loop: motionLoop, speed: motionSpeed,
           contact: contactShown && motionContact
             ? studioT(locale, 'robot.motion.contact', {

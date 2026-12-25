@@ -437,6 +437,7 @@
   "history.draft.cage": "cage edit",
   "history.draft.sketch3d": "3D sketch edit",
   "history.draft.sketch": "sketch edit",
+  "history.draft.feature": "feature edit",
   "history.stoppedTitle": "Stopped",
   "history.stoppedRevertedHint": "The computation was stopped and its change taken back.",
   "history.stoppedKeptHint": "The computation was stopped; no unrelated change was taken back.",
