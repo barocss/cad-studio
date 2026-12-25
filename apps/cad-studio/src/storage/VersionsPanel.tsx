@@ -612,10 +612,10 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
     </li>)}</ul>
     {linkedCount > 0 && <div className={ROW}><span className="text-muted-foreground">{linkedCount} placed part{linkedCount === 1 ? '' : 's'} linked to project files</span>
       <Button variant="ghost" size="xs" aria-label="Check placed parts" onClick={() => void project.checkLinked(doc)}>Check</Button></div>}
-    {view.offered && <div className="mt-1 rounded-md border px-2 py-1.5 text-[11px]" role="status" aria-label="Autosaved work">
-      A recovery copy of {view.part} differs from the saved file. It may be older or from another window. Restore replaces the current document; the saved file stays unchanged until you Save.{' '}
-      <Button variant="ghost" size="xs" aria-label="Restore autosaved work" onClick={async () => { const d = await project.settleOffered(true); if (d) onOpen(d); }}>Restore</Button>
-      <Button variant="ghost" size="xs" aria-label="Discard autosaved work" onClick={() => void project.settleOffered(false)}>Discard</Button>
+    {view.offered && <div className="mt-1 rounded-md border px-2 py-1.5 text-[11px]" role="status" aria-label={t('versions.recoveryAria')}>
+      {t('versions.recoveryBanner', { part: view.part ?? '' })}{' '}
+      <Button variant="ghost" size="xs" aria-label={t('versions.recoveryRestoreAria')} onClick={async () => { const d = await project.settleOffered(true); if (d) onOpen(d); }}>{t('versions.recoveryRestore')}</Button>
+      <Button variant="ghost" size="xs" aria-label={t('versions.recoveryDiscardAria')} onClick={() => void project.settleOffered(false)}>{t('versions.recoveryDiscard')}</Button>
     </div>}
 
     <div className="card-title" style={{ marginTop: 8 }}>{t('versions.versionsHeading')}{log ? ` · ${log.current}` : ''}</div>

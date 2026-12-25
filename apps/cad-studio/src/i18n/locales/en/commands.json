@@ -74,6 +74,7 @@
   "cmd.mate": "Mate",
   "cmd.explode": "Explode",
   "cmd.interference": "Interference Check",
+  "cmd.editOffsetFace": "Edit Offset face",
   "ribbon.solid": "Solid",
   "ribbon.surface": "Surface",
   "ribbon.sheet": "Sheet",

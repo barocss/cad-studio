@@ -109,3 +109,30 @@ test('#163 hygiene: en.json and ko.json have 100% key parity including hud.allEd
   assert.match(koLocale['hud.allEdgesCount'], /샤프 엣지/);
   assert.match(koLocale['hud.pickedEdgesHint'], /샤프 엣지/);
 });
+
+test('#1832 Fillet -> Chamfer transition: Chamfer is immediately launchable with empty selection when a solid body exists', () => {
+  const doc = makeBoxDoc();
+  const ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  // After applying Fillet R2 (or Undo/Redo), selection is cleared to empty.
+  const emptySelCtx: Ctx = {
+    doc,
+    bodies: ev.bodies,
+    selection: { faces: [], edges: [], bodies: [] },
+  };
+  const chamferCmd = commands.find(c => c.id === 'chamfer')!;
+  assert.equal(
+    studioCommandAvailability(chamferCmd, emptySelCtx).ok,
+    true,
+    '#1832: Chamfer must launch immediately into Active Edit: Chamfer on empty selection when a solid body exists (matching Fillet)',
+  );
+  // With zero solid bodies, Chamfer remains unavailable.
+  const noBodyCtx: Ctx = {
+    doc: emptyDoc(),
+    bodies: [],
+    selection: { faces: [], edges: [], bodies: [] },
+  };
+  assert.equal(studioCommandAvailability(chamferCmd, noBodyCtx).ok, false);
+});

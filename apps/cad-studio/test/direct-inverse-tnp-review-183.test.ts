@@ -202,3 +202,111 @@ test('#183 DirectInverseHudChip and TnpReviewPopover follow dark-mode token safe
   );
   assert.equal(translate('ko', 'tnpReview.title'), 'TopoKey v2 참조 재연결');
 });
+
+test('#1896 Offset Face direct-parameter edit after Boolean Cut pushes an independent Undo step (Ctrl+Z undoes only Offset Face)', async () => {
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const { commitStudioModel } = await import('../src/state/studioModelCommit');
+  const { adoptStudioDocument } = await import('../src/state/studioDocumentAdoption');
+  const { createWorkOwnership } = await import('../src/state/workOwnership');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+
+  // 1. Build Box + overlapping Cylinder -> Boolean Cut (`difference`)
+  const boxDoc: StudioDoc = {
+    schema: 3,
+    parameters: {},
+    nodes: [
+      { id: 's1', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 40] },
+      { id: 'e1', kind: 'extrude', sketch: 0, height: 20, made: { command: 'box', values: { w: 40, d: 40, h: 20, x: 0, y: 0, z: 0 } } },
+      { id: 's2', kind: 'sketch', profile: 'circle', center: [20, 20], radius: 6 },
+      { id: 'e2', kind: 'extrude', sketch: 2, height: 30 },
+    ],
+    outputs: { b1: { node: 1, side: 'solid' }, b3: { node: 3, side: 'solid' } },
+  };
+  const cutDoc: StudioDoc = {
+    ...boxDoc,
+    nodes: [
+      ...boxDoc.nodes,
+      { id: 'd1', kind: 'difference', parent: { node: 1, side: 'solid' }, tool: { node: 3, side: 'solid' } },
+    ],
+    outputs: { b4: { node: 4, side: 'solid' } },
+  };
+  const evCut = evaluateDoc(cutDoc, 0);
+  assert.equal(evCut.ok, true);
+  if (!evCut.ok) return;
+
+  // 2. Apply Offset Face (+5 mm) in parametric inverse (`원본 치수 수정`) mode on the top face
+  const topFaceIdx = evCut.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+  const offsetCmd = commands.find(c => c.id === 'offset-face')!;
+  const ctx: Ctx = {
+    doc: cutDoc,
+    bodies: evCut.bodies,
+    selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] },
+  };
+  const built = buildStudioCommandDoc({ cmd: offsetCmd, ctx, values: { d: 5 } });
+  assert.ok(built.inverse && built.inverse.activeMode === 'parametric', 'Expected parametric inverse mode on Box top face');
+  assert.equal((built.doc.nodes[1] as Extract<StudioDoc['nodes'][number], { kind: 'extrude' }>).height, 25);
+
+  // 3. Commit via commitStudioModel + adoptStudioDocument with an existing Undo stack containing pre-Cut doc
+  let currentDoc = cutDoc;
+  const docNow = { current: cutDoc };
+  const undoFor: { current: import('../src/state/studioDocumentAdoption').StudioDocumentUndo | null } = { current: null };
+  const replacement = { current: null };
+  const workOwnership = { current: createWorkOwnership<StudioDoc, StudioDoc>() };
+  const workCompletion = { current: null };
+  const acceptanceScope = workOwnership.current.scope;
+  let undoStack: import('../src/state/workOwnership').WorkHistory<StudioDoc>[] = [{ doc: boxDoc, marker: null }];
+  let redoStack: import('../src/state/workOwnership').WorkHistory<StudioDoc>[] = [];
+
+  const owner = {
+    doc: currentDoc,
+    docNow,
+    acceptanceScope,
+    replacement,
+    workOwnership,
+    workCompletion,
+    undoFor,
+    setToast: () => {},
+  };
+  const ok = commitStudioModel({
+    next: built.doc,
+    mode: { capture: true, whole: false, authored: false },
+    source: { doc: currentDoc, marker: null, bodies: evCut.bodies, evaluated: () => cutDoc },
+    changes: {
+      canChangeDocument: () => true,
+      pushUndo: () => {
+        undoFor.current = { entry: { doc: docNow.current, marker: null }, scope: acceptanceScope, base: currentDoc, beforeInput: cutDoc };
+      },
+      setDoc: (next, whole) => adoptStudioDocument(owner, {
+        edit: { shownVariant: { current: null }, discardRoute: { current: () => {} }, routeAcceptedHandoff: { current: null } },
+        history: {
+          clipboard: { current: null },
+          clearBodyClipboard: () => {},
+          setUndo: updater => { undoStack = typeof updater === 'function' ? updater(undoStack) : updater; },
+          setRedo: updater => { redoStack = typeof updater === 'function' ? updater(redoStack) : updater; },
+        },
+        install: {
+          referenceProblems: { current: new WeakMap() },
+          setDocState: nextDoc => { currentDoc = nextDoc; },
+        },
+      }, next, whole),
+      setMarker: () => {},
+      setDirty: () => {},
+      setEditNode: () => {},
+      retireBodies: () => {},
+      setSelection: () => {},
+      setToast: () => {},
+    },
+  });
+
+  assert.equal(ok, true, 'commitStudioModel must accept Offset Face parametric inverse edit');
+  assert.equal(undoStack.length, 2, 'Offset Face direct-parameter edit must push an independent Undo snapshot');
+  assert.equal(redoStack.length, 0);
+  // Popping 1st Undo restores cutDoc (height=20, difference node STILL present — NOT rolling back Boolean Cut!)
+  const restoredAfter1stUndo = undoStack.pop()!.doc;
+  assert.equal(restoredAfter1stUndo.nodes.length, 5, '1st Undo must keep the Boolean Cut node');
+  assert.equal(restoredAfter1stUndo.nodes[4]?.kind, 'difference');
+  assert.equal((restoredAfter1stUndo.nodes[1] as Extract<StudioDoc['nodes'][number], { kind: 'extrude' }>).height, 20);
+  // History action label describes the edited feature, not Boolean Cut
+  assert.match(describeHistoryAction(cutDoc, currentDoc, 'ko'), /박스|돌출/);
+});

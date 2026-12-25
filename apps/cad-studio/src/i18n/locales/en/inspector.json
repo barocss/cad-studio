@@ -626,6 +626,7 @@
   "inspector.panelReloadButton": "Reload Studio",
   "diagnostic.zeroThicknessTangent.title": "The cut leaves a zero-thickness tangent wall",
   "diagnostic.zeroThicknessTangent.hint": "The hole or cut grazes an outer wall at exact zero-thickness contact. Move the centre slightly (±0.25–1 mm) so a solid wall remains or it cuts cleanly through as a notch.",
+  "diagnostic.zeroThicknessCurvedGraze.hint": "A curved face grazes another at zero thickness. Offset one body slightly (±1–2 mm) to clear or cut through.",
   "inspector.partBodyBreakdown": "Bodies ({count})",
   "inspector.note.meshConverted": "Converted {triangles} triangles → {analytic}/{total} analytic faces ({breakdown})",
   "inspector.note.meshFitDeviation": "Max fit deviation {err} mm · watertight: {watertight}",

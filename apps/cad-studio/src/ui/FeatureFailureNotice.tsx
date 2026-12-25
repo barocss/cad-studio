@@ -307,6 +307,9 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/grazes a face of the other at a zero-thickness contact/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.zeroThicknessTangent.hint');
   }
+  if (/curved face grazes another at zero thickness/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.zeroThicknessCurvedGraze.hint');
+  }
   if (/^Dome height must be a positive length\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.dome.positiveHeight');
   }
@@ -677,31 +680,37 @@ export function FeatureFailureNotice({
       <div className="hud-error-hint">{displayHint}</div>
       {displayFailedFeature && <div className="hud-error-feature">{t('hud.failedFeature', { name: displayFailedFeature })}</div>}
 
-      {(kd.measured !== undefined || kd.limit !== undefined || entities.length > 0) && (
-        <div className="hud-error-meta mono">
-          {kd.measured !== undefined && (
-            <span>{metricLabels.measured}: {formatDiagnosticValue(kd.measured, unit)}</span>
-          )}
-          {kd.limit !== undefined && (
-            <span>{metricLabels.limit}: {formatDiagnosticValue(kd.limit, unit)}</span>
-          )}
-          {entities.slice(0, 3).map(entity => {
-            const label = localizeDiagnosticEntityChip(humanizeFaceName(entity.id, doc), locale);
-            return (
-              <button
-                key={entity.id}
-                type="button"
-                className="error-diag-entity-chip mono"
-                title={label}
-                onClick={() => onFocusEntity?.(entity, resolved)}
-                disabled={!onFocusEntity}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {(() => {
+        const suppressZeroZeroMetrics = unit === 'mm' && kd.measured === 0 && kd.limit === 0;
+        const showMeasured = kd.measured !== undefined && !suppressZeroZeroMetrics;
+        const showLimit = kd.limit !== undefined && !suppressZeroZeroMetrics;
+        if (!showMeasured && !showLimit && entities.length === 0) return null;
+        return (
+          <div className="hud-error-meta mono">
+            {showMeasured && (
+              <span>{metricLabels.measured}: {formatDiagnosticValue(kd.measured!, unit)}</span>
+            )}
+            {showLimit && (
+              <span>{metricLabels.limit}: {formatDiagnosticValue(kd.limit!, unit)}</span>
+            )}
+            {entities.slice(0, 3).map(entity => {
+              const label = localizeDiagnosticEntityChip(humanizeFaceName(entity.id, doc), locale);
+              return (
+                <button
+                  key={entity.id}
+                  type="button"
+                  className="error-diag-entity-chip mono"
+                  title={label}
+                  onClick={() => onFocusEntity?.(entity, resolved)}
+                  disabled={!onFocusEntity}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {hasActions && (
         <div className="hud-error-actions">

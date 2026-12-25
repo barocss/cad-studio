@@ -1,5 +1,6 @@
 import type { Command, Ctx, Field, HandleSpec, Values } from '@barocss/cad-model/app';
-import type { BodyRef, ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { prefixDoc, usesOf, type BodyRef, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { duplicateBody } from '@barocss/cad-model/chat/features';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export type MirrorPlaneKey = 'yz' | 'xz' | 'xy';
@@ -128,13 +129,13 @@ function buildMirrorPlaneHandles(ctx: Ctx, values: Values): HandleSpec[] {
   return [{ key: 'at', at: anchor, dir, step: 0.5 }];
 }
 
-const MIRROR_RESULT_OPTIONS = [
+export const MIRROR_RESULT_OPTIONS = [
   { value: 'combined', label: 'Original and reflection' },
-  { value: 'separate', label: 'New body' },
+  { value: 'separate', label: 'Separate bodies' },
   { value: 'reflected', label: 'Reflected body only' },
 ] as const;
 
-const MIRROR_PLANE_OPTIONS = [
+export const MIRROR_PLANE_OPTIONS = [
   { value: 'yz', label: 'YZ (across X)' },
   { value: 'xz', label: 'XZ (across Y)' },
   { value: 'xy', label: 'XY (across Z)' },
@@ -150,34 +151,84 @@ function customPlaneFor(plane: MirrorPlaneKey, at: number): MirrorPlaneKey | { o
   return { origin, normal };
 }
 
-function ensureSeparateBodyOutputs(
-  doc: StudioDoc,
-  parentRef: BodyRef,
-  terminalNodeIdx: number,
-  wantSeparate: boolean,
-): StudioDoc['outputs'] {
-  const entries = Object.entries(doc.outputs);
-  const hasParentOut = entries.some(([, ref]) => ref.node === parentRef.node);
-  if (wantSeparate) {
-    if (hasParentOut) return doc.outputs;
-    let nextKey = 'mirror_orig';
-    let suffix = 2;
-    while (nextKey in doc.outputs) {
-      nextKey = `mirror_orig_${suffix++}`;
+function remapNodeIndexRefs(value: unknown, fromIdx: number, delta: number): unknown {
+  if (delta === 0 || value === null || value === undefined || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(item => remapNodeIndexRefs(item, fromIdx, delta));
+  const rec = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rec)) {
+    if ((k === 'node' || k === 'sketch' || k === 'path') && typeof v === 'number' && Number.isInteger(v) && v >= fromIdx) {
+      out[k] = v + delta;
+    } else if (k === 'sections' && Array.isArray(v)) {
+      out[k] = v.map(item => (typeof item === 'number' && Number.isInteger(item) && item >= fromIdx ? item + delta : remapNodeIndexRefs(item, fromIdx, delta)));
+    } else {
+      out[k] = remapNodeIndexRefs(v, fromIdx, delta);
     }
-    return {
-      [nextKey]: parentRef,
-      ...doc.outputs,
-    };
   }
-  if (!hasParentOut) return doc.outputs;
-  const hasTerminalOut = entries.some(([, ref]) => ref.node === terminalNodeIdx);
-  if (!hasTerminalOut) return doc.outputs;
-  const filtered = entries.filter(([, ref]) => ref.node !== parentRef.node);
-  return filtered.length > 0 ? Object.fromEntries(filtered) : doc.outputs;
+  return out;
 }
 
-function applyMirrorEditToDoc(doc: StudioDoc, editIndex: number, values: Values): StudioDoc {
+function spliceMirrorRange(
+  doc: StudioDoc,
+  start: number,
+  oldCount: number,
+  replacementNodes: readonly ModelNode[],
+  extraOutputs?: StudioDoc['outputs'],
+): StudioDoc {
+  const oldEnd = start + oldCount - 1;
+  const delta = replacementNodes.length - oldCount;
+  const newEnd = start + replacementNodes.length - 1;
+  const prefix = doc.nodes.slice(0, start);
+  const suffix = doc.nodes.slice(oldEnd + 1).map(n => remapNodeIndexRefs(n, oldEnd, delta) as ModelNode);
+  const nextNodes = [...prefix, ...replacementNodes, ...suffix];
+
+  const nextOutputs: Record<string, BodyRef> = {};
+  for (const [key, ref] of Object.entries(doc.outputs)) {
+    if (ref.node < start) {
+      nextOutputs[key] = ref;
+    } else if (ref.node === oldEnd) {
+      nextOutputs[key] = { ...ref, node: newEnd };
+    } else if (ref.node > oldEnd) {
+      nextOutputs[key] = { ...ref, node: ref.node + delta };
+    }
+  }
+  if (extraOutputs) {
+    for (const [key, ref] of Object.entries(extraOutputs)) {
+      const alreadyPresent = Object.values(nextOutputs).some(existing => existing.node === ref.node && existing.side === ref.side);
+      if (!alreadyPresent) {
+        let outKey = key;
+        let n = 2;
+        while (outKey in nextOutputs) outKey = `${key}_${n++}`;
+        nextOutputs[outKey] = ref;
+      }
+    }
+  }
+  return { ...doc, nodes: nextNodes, outputs: nextOutputs };
+}
+
+function findSeparateMirrorSourceRef(doc: StudioDoc, dupStart: number, mirrorNode: Extract<ModelNode, { kind: 'mirror' }>): BodyRef | null {
+  const madeVals = 'made' in mirrorNode ? mirrorNode.made?.values : undefined;
+  const explicitSource = madeVals && typeof madeVals === 'object' ? Number((madeVals as Record<string, unknown>).sourceNode) : NaN;
+  if (Number.isInteger(explicitSource) && explicitSource >= 0 && explicitSource < dupStart) {
+    return { node: explicitSource, side: mirrorNode.parent.side };
+  }
+  const consumed = new Set<number>();
+  for (let i = 0; i < dupStart; i++) {
+    for (const u of usesOf(doc.nodes[i]!, doc.nodes)) consumed.add(u);
+  }
+  const dupParentKind = doc.nodes[mirrorNode.parent.node]?.kind;
+  let fallback: number | null = null;
+  for (let i = dupStart - 1; i >= 0; i--) {
+    const n = doc.nodes[i];
+    if (!n || n.suppressed || consumed.has(i)) continue;
+    if (n.kind === 'sketch' || n.kind === 'driven-sketch' || n.kind === 'skeleton') continue;
+    if (dupParentKind && n.kind === dupParentKind) return { node: i, side: mirrorNode.parent.side };
+    if (fallback === null) fallback = i;
+  }
+  return fallback !== null ? { node: fallback, side: mirrorNode.parent.side } : null;
+}
+
+export function applyMirrorEditToDoc(doc: StudioDoc, editIndex: number, values: Values): StudioDoc {
   const span = findMirrorHistorySpan(doc.nodes, editIndex);
   if (!span) return doc;
   const nextPlane = resolveMirrorPlaneKey(values.plane);
@@ -187,10 +238,111 @@ function applyMirrorEditToDoc(doc: StudioDoc, editIndex: number, values: Values)
   const nextResult: MirrorResultMode =
     rawResult === 'separate' ? 'separate' : rawResult === 'reflected' ? 'reflected' : 'combined';
   const keepOriginal = nextResult === 'combined';
+  const curResult = readMirrorResult(doc, span);
 
+  const mirrorNode = doc.nodes[span.mirrorIdx];
+  if (!mirrorNode || mirrorNode.kind !== 'mirror') return doc;
+
+  // Case 1: Currently a separate-body mirror (duplicated branch ending at span.mirrorIdx).
+  if (curResult === 'separate') {
+    const made = 'made' in mirrorNode ? mirrorNode.made : undefined;
+    const dupCount = typeof made?.nodes === 'number' && made.nodes >= 1 ? made.nodes : 1;
+    const dupStart = span.mirrorIdx - dupCount + 1;
+    const existingSourceNode = made?.values && typeof made.values === 'object'
+      ? (made.values as Record<string, unknown>).sourceNode
+      : undefined;
+
+    if (nextResult === 'separate') {
+      const nextNodes = doc.nodes.map((node, idx): ModelNode => {
+        if (idx !== span.mirrorIdx || node.kind !== 'mirror') return node;
+        return {
+          ...node,
+          plane: customPlaneFor(nextPlane, nextAt),
+          keep: false as const,
+          made: {
+            command: 'mirror',
+            values: {
+              plane: nextPlane,
+              at: nextAt,
+              result: 'separate',
+              ...(typeof existingSourceNode === 'number' ? { sourceNode: existingSourceNode } : {}),
+            },
+            nodes: dupCount,
+          },
+        };
+      });
+      return { ...doc, nodes: nextNodes };
+    }
+
+    // Switching FROM separate TO combined or reflected: collapse duplicated branch back into a 1-node mirror on the original body.
+    const sourceRef = dupStart >= 0 ? findSeparateMirrorSourceRef(doc, dupStart, mirrorNode) : null;
+    if (sourceRef && dupCount >= 2 && dupStart >= 0) {
+      const collapsedMirror: ModelNode = {
+        ...mirrorNode,
+        parent: sourceRef,
+        plane: customPlaneFor(nextPlane, nextAt),
+        made: {
+          command: 'mirror',
+          values: { plane: nextPlane, at: nextAt },
+          nodes: 1,
+        },
+        ...(keepOriginal ? {} : { keep: false as const }),
+      };
+      if (keepOriginal && 'keep' in collapsedMirror) {
+        delete (collapsedMirror as { keep?: boolean }).keep;
+      }
+      const spliced = spliceMirrorRange(doc, dupStart, dupCount, [collapsedMirror]);
+      // Remove stale output pointing to the now-consumed sourceRef so only the combined/reflected body is output.
+      const terminalIdx = dupStart;
+      const cleanedOutputs = Object.fromEntries(
+        Object.entries(spliced.outputs).filter(([, ref]) => ref.node !== sourceRef.node),
+      );
+      if (!Object.values(cleanedOutputs).some(ref => ref.node === terminalIdx)) {
+        cleanedOutputs[mirrorNode.id ?? `b${terminalIdx}`] = { node: terminalIdx, side: sourceRef.side };
+      }
+      return { ...spliced, outputs: cleanedOutputs };
+    }
+  }
+
+  // Case 2: Currently combined or reflected, switching TO separate -> duplicate the original body so BOTH original + mirrored remain live!
+  if (nextResult === 'separate') {
+    const spanStart = span.kind === 'group3' && span.preIdx !== null ? span.preIdx : span.mirrorIdx;
+    const spanEnd = span.kind === 'group3' && span.postIdx !== null ? span.postIdx : span.mirrorIdx;
+    const oldCount = spanEnd - spanStart + 1;
+    const preNode = span.kind === 'group3' && span.preIdx !== null ? doc.nodes[span.preIdx] : null;
+    const parentRef: BodyRef =
+      preNode?.kind === 'translate'
+        ? preNode.parent
+        : mirrorNode.parent;
+
+    const prefix = prefixDoc(doc, spanStart);
+    const dup = duplicateBody(prefix, parentRef, copy => ({
+      kind: 'mirror',
+      parent: copy,
+      plane: customPlaneFor(nextPlane, nextAt),
+      keep: false,
+    })).doc;
+    const addedNodes = dup.nodes.slice(spanStart).map((node, i, arr) =>
+      i === arr.length - 1
+        ? {
+            ...node,
+            made: {
+              command: 'mirror',
+              values: { plane: nextPlane, at: nextAt, result: 'separate', sourceNode: parentRef.node },
+              nodes: arr.length,
+            },
+          }
+        : node,
+    );
+    const newTerminalIdx = spanStart + addedNodes.length - 1;
+    return spliceMirrorRange(doc, spanStart, oldCount, addedNodes, {
+      mirror_orig: parentRef,
+      [`b${newTerminalIdx}`]: { node: newTerminalIdx, side: parentRef.side },
+    });
+  }
+
+  // Case 3: Combined <-> Reflected (1-body result)
   if (span.kind === 'group3' && span.preIdx !== null && span.postIdx !== null) {
-    const preNode = doc.nodes[span.preIdx];
-    const parentRef = preNode?.kind === 'translate' ? preNode.parent : { node: Math.max(0, span.preIdx - 1), side: 'solid' as const };
     const nextNodes = doc.nodes.map((node, idx): ModelNode => {
       if (idx === span.preIdx && node.kind === 'translate') {
         return { ...node, offset: mirrorShiftVector(nextPlane, -nextAt) };
@@ -207,20 +359,16 @@ function applyMirrorEditToDoc(doc: StudioDoc, editIndex: number, values: Values)
           offset: mirrorShiftVector(nextPlane, nextAt),
           made: {
             command: 'mirror',
-            values: { plane: nextPlane, at: nextAt, ...(nextResult === 'separate' ? { result: 'separate' } : {}) },
+            values: { plane: nextPlane, at: nextAt },
             nodes: 3,
           },
         };
       }
       return node;
     });
-    const nextOutputs = ensureSeparateBodyOutputs(doc, parentRef, span.postIdx, nextResult === 'separate');
-    return { ...doc, nodes: nextNodes, outputs: nextOutputs };
+    return { ...doc, nodes: nextNodes };
   }
 
-  const mirrorNode = doc.nodes[span.mirrorIdx];
-  if (!mirrorNode || mirrorNode.kind !== 'mirror') return doc;
-  const parentRef = mirrorNode.parent;
   const nextPlaneDef = customPlaneFor(nextPlane, nextAt);
   const nextNodes = doc.nodes.map((node, idx): ModelNode => {
     if (idx !== span.mirrorIdx || node.kind !== 'mirror') return node;
@@ -229,7 +377,7 @@ function applyMirrorEditToDoc(doc: StudioDoc, editIndex: number, values: Values)
       plane: nextPlaneDef,
       made: {
         command: 'mirror',
-        values: { plane: nextPlane, at: nextAt, ...(nextResult === 'separate' ? { result: 'separate' } : {}) },
+        values: { plane: nextPlane, at: nextAt },
         nodes: 1,
       },
     };
@@ -240,8 +388,7 @@ function applyMirrorEditToDoc(doc: StudioDoc, editIndex: number, values: Values)
     delete copy.keep;
     return copy;
   });
-  const nextOutputs = ensureSeparateBodyOutputs(doc, parentRef, span.mirrorIdx, nextResult === 'separate');
-  return { ...doc, nodes: nextNodes, outputs: nextOutputs };
+  return { ...doc, nodes: nextNodes };
 }
 
 /**
@@ -348,7 +495,9 @@ export function enhanceMirrorHistoryEditCommand(
     },
     handles: (ctx: Ctx, values: Values): HandleSpec[] => buildMirrorPlaneHandles(ctx, values),
     build: (ctx: Ctx, values: Values): StudioDoc => {
-      if (String(values.result ?? 'combined') === 'separate') {
+      const curSpan = findMirrorHistorySpan(ctx.doc.nodes, editIndex);
+      const curMode = curSpan ? readMirrorResult(ctx.doc, curSpan) : 'combined';
+      if (String(values.result ?? 'combined') === 'separate' || curMode === 'separate') {
         return applyMirrorEditToDoc(ctx.doc, editIndex, values);
       }
       if (!baseCmd.build) return applyMirrorEditToDoc(ctx.doc, editIndex, values);

@@ -939,3 +939,39 @@ test('Wave 35B (#1682): Torus refusal never leaks selected coil tag, single-edge
     true,
   );
 });
+
+test('#1896 localizes curved-face zero-thickness boolean tangent error in KO and suppresses nonsensical 0 mm / 0 mm metric pair', () => {
+  const koHint = localizeExtraValidationHint(
+    'A curved face grazes another at zero thickness. Offset one body slightly (±1–2 mm) to clear or cut through.',
+    'ko',
+  );
+  assert.ok(koHint && /곡면.*두께 0/.test(koHint), `Expected localized KO tangent boolean hint, got: ${koHint}`);
+
+  const resolved = resolveFeatureDiagnostic({
+    error: {
+      title: 'The cut leaves a zero-thickness tangent wall',
+      hint: 'A curved face grazes another at zero thickness. Offset one body slightly (±1–2 mm) to clear or cut through.',
+      detail: 'zero-thickness tangent',
+      diagnostic: {
+        diagnosticCode: 'BOOLEAN_ZERO_THICKNESS',
+        measured: 0,
+        limit: 0,
+        unit: 'mm',
+      },
+    },
+    bodies: [],
+    commandId: 'difference',
+    origin: 'hud',
+  });
+  const html = renderToStaticMarkup(
+    createElement(FeatureFailureNotice, {
+      error: {
+        title: 'The cut leaves a zero-thickness tangent wall',
+        hint: 'A curved face grazes another at zero thickness. Offset one body slightly (±1–2 mm) to clear or cut through.',
+        detail: 'zero-thickness tangent',
+      },
+      resolved,
+    }),
+  );
+  assert.doesNotMatch(html, /0 mm.*0 mm/, 'FeatureFailureNotice must not render nonsensical 0 mm / 0 mm metric pair');
+});

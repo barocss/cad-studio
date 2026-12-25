@@ -15,6 +15,7 @@ import { sanitizeSelectionForBodies } from '../../tabSwitchSafety';
 import { validateRenderMeshBuffer } from '../../../mesh/solidToMeshCommitGuard';
 import { commandIconName } from '../../../ui/commandIcons';
 import type { StudioDirectInverseState } from '../../directEditInverseBridge';
+import { localizeInverseTargetLabel } from '../../../ui/DirectInverseHudChip';
 import { acceptAutoHealedItem, applyTnpCandidateRebind, extractPendingAutoHealedItemsFromDoc, rebindAllNeedsReviewItems, resolveTnpCandidateViewportHit, revertAutoHealedItem, type TnpReviewQueueItem } from '../../tnpReviewQueue';
 import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
 import { localizedCommandTooltipLabel } from '../../../ui/commandI18n';
@@ -262,8 +263,9 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
     if (inverse.activeMode !== 'parametric') return;
     const locale = loadStudioLocale();
     const directAlt = inverse.directCandidate;
+    const localizedTarget = localizeInverseTargetLabel(inverse.targetLabel, (k, vars) => studioT(locale, k, vars));
     setToast({
-      title: studioT(locale, 'directEdit.inverse.badgeParametric', { target: inverse.targetLabel }),
+      title: studioT(locale, 'directEdit.inverse.badgeParametric', { target: localizedTarget }),
       hint: studioT(locale, 'directEdit.inverse.toastHint'),
       detail: '',
       ...(directAlt ? {

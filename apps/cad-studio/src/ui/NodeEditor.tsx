@@ -16,6 +16,7 @@ import { historyFilletInteriorProblems, type FilletInteriorKey } from '../app/fi
 import { humanizeFaceName, humanizePlaneAttachmentLabel } from '../app/humanizeEntityIds';
 import { countersinkHistoryProblem } from '../app/countersinkHistoryInput';
 import { nodeFilletType } from '../app/filletFamily';
+import { applyMirrorEditToDoc, MIRROR_PLANE_OPTIONS, MIRROR_RESULT_OPTIONS } from '../app/mirrorHistoryEditEnhance';
 import { FilletTypeFields } from './FilletTypeFields';
 import { inspectCommittedSketchProjectionHealth } from '../sketch/associativeProjection';
 import { TierAKernelControls } from './TierAKernelControls';
@@ -418,21 +419,28 @@ export function augmentNodeEditorFields(
       kind: 'choice',
       key: 'mirrorKeep',
       label: 'Result',
-      options: [
-        { value: 'yes', label: 'Original and reflection' },
-        { value: 'no', label: 'Reflection only' },
-      ],
+      options: [...MIRROR_RESULT_OPTIONS],
       get: ns => {
         const m = ns[mirrorSpan.mirrorIdx];
-        return m?.kind === 'mirror' && m.keep === false ? 'no' : 'yes';
+        if (m?.kind === 'mirror' && 'made' in m && m.made?.values?.result === 'separate') return 'separate';
+        return m?.kind === 'mirror' && m.keep === false ? 'reflected' : 'combined';
       },
-      set: (ns, value) => ns.map((item, k) => {
-        if (k !== mirrorSpan.mirrorIdx || item.kind !== 'mirror') return item;
-        if (value === 'no') return { ...item, keep: false };
-        const next = { ...item };
-        delete next.keep;
-        return next;
-      }),
+      set: (ns, value) => {
+        const nextResult = value === 'separate' ? 'separate' : value === 'reflected' ? 'reflected' : 'combined';
+        if (nextResult === 'separate' && doc) {
+          const m = ns[mirrorSpan.mirrorIdx];
+          const plane = resolveMirrorPlaneKey(m?.kind === 'mirror' ? m.plane : undefined);
+          const at = readMirrorPlaneAt(ns, mirrorSpan);
+          return applyMirrorEditToDoc({ ...doc, nodes: [...ns] }, index, { plane, at, result: 'separate' }).nodes;
+        }
+        return ns.map((item, k) => {
+          if (k !== mirrorSpan.mirrorIdx || item.kind !== 'mirror') return item;
+          if (nextResult === 'reflected') return { ...item, keep: false };
+          const next = { ...item };
+          delete next.keep;
+          return next;
+        });
+      },
     });
     return out;
   }
@@ -819,11 +827,7 @@ export function augmentNodeEditorFields(
         kind: 'choice',
         key: 'plane',
         label: 'Plane',
-        options: [
-          { value: 'yz', label: 'YZ' },
-          { value: 'xz', label: 'XZ' },
-          { value: 'xy', label: 'XY' },
-        ],
+        options: [...MIRROR_PLANE_OPTIONS],
         get: ns => readMirrorSep(ns).plane,
         set: (ns, v) => {
           const nextPlane = (v === 'xz' || v === 'xy' ? v : 'yz') as 'yz' | 'xz' | 'xy';
@@ -837,6 +841,28 @@ export function augmentNodeEditorFields(
         unit: 'mm',
         get: ns => readMirrorSep(ns).at,
         set: (ns, v) => writeMirrorSep(ns, readMirrorSep(ns).plane, v),
+      },
+      {
+        kind: 'choice',
+        key: 'result',
+        label: 'Result',
+        options: [...MIRROR_RESULT_OPTIONS],
+        get: ns => {
+          const cur = ns[index];
+          if (cur?.kind === 'mirror') {
+            if ('made' in cur && cur.made?.values?.result === 'separate') return 'separate';
+            return cur.keep === false ? 'reflected' : 'combined';
+          }
+          return 'separate';
+        },
+        set: (ns, v) => {
+          const nextResult = v === 'combined' ? 'combined' : v === 'reflected' ? 'reflected' : 'separate';
+          const { plane, at } = readMirrorSep(ns);
+          if (doc) {
+            return applyMirrorEditToDoc({ ...doc, nodes: [...ns] }, index, { plane, at, result: nextResult }).nodes;
+          }
+          return writeMirrorSep(ns, plane, at);
+        },
       },
     );
   }
@@ -2580,7 +2606,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}
         </div>
-      ); }) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? t('nodeEditor.editProfileWithSketch') : savedFeatureEdit ? t('nodeEditor.editSavedGroup', { label: savedFeatureEdit.label }) : t('nodeEditor.noEditableDimensions')}</div>}
+      ); }) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? t('nodeEditor.editProfileWithSketch') : savedFeatureEdit ? t('nodeEditor.editSavedGroup', { label: savedFeatureEdit.label }) : onEditOffset ? t('nodeEditor.editSavedGroup', { label: t('nodeEditor.editOffset') }) : t('nodeEditor.noEditableDimensions')}</div>}
       {draft[index]?.kind === 'shell' && (() => {
         const shellNode = draft[index];
         const openFaces = shellNode.kind === 'shell' && Array.isArray(shellNode.open) ? shellNode.open : [];
