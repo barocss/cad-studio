@@ -215,3 +215,131 @@ test('Wave 25A (#1587, #1586): circular pattern edit fields use count/deg(1..360
   const circFeatCmd = withCircularFeaturePatternEditHandles(dummyBase, 0, [{ kind: 'circular-feature-pattern', parent: { node: 1, side: 'solid' }, axis: 'z', count: 4, span: 360 } as never]);
   assert.ok((circFeatCmd.handles?.(mockCtx, { count: 4, span: 360 }) ?? []).length >= 2);
 });
+
+test('Wave 35B (#1682): Split Body links parametrically to Offset Plane, Torus re-edit keeps R/r schema, Scale hero shows X/Y/Z, and Two-Distance Chamfer chip & gizmo restore cleanly', async () => {
+  const { commands, editCommand } = await import('@barocss/cad-model/app');
+  const { evaluatePart } = await import('@barocss/cad-model/engine');
+  const { wrapSplitCommand, getSplitLinkedPlaneRef, syncSplitPlanesFromConstructionPlanes } = await import('../src/app/mcadCommands/splitPlaneCommandWrapper');
+  const { withOffsetPlaneEditHandles } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { isParametricTorusNode, stampTorusMade, torusHistoryEditCommand } = await import('../src/app/torusHistoryEdit');
+  const { resolveSelectedFeatureHero, applyFeatureHeroParamEdit } = await import('../src/ui/featureHeroModel');
+  const { historyNumberRule } = await import('../src/app/featureNumberInput');
+  const { buildHistoryChipSummary } = await import('../src/ui/historyChipSummary');
+  const { resolveChamferSecondaryHandleSpec } = await import('../src/viewport/gizmos/filletChamferGizmo');
+
+  // 1. Split Body + Offset Plane parametric linkage (40x40x20 box, Offset Plane 10 -> 14 mm).
+  const boxOnlyDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 40] },
+      { kind: 'extrude', sketch: 0, height: 20 },
+    ],
+  };
+  const offsetPlaneCmd = commands.find(c => c.id === 'offset-plane')!;
+  const planeCtx = { doc: boxOnlyDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const baseDoc = offsetPlaneCmd.build!(planeCtx, { ...(offsetPlaneCmd.defaults?.(planeCtx) ?? {}), offset: 10 });
+  const baseEval = evaluatePart(baseDoc);
+  assert.equal(baseEval.ok, true);
+  if (!baseEval.ok) return;
+
+  const baseSplitCmd = commands.find(c => c.id === 'split')!;
+  const wrappedSplit = wrapSplitCommand(baseSplitCmd);
+  const splitCtx = { doc: baseDoc, bodies: baseEval.bodies, selection: { faces: [], edges: [], bodies: [0] } };
+  const splitFields = wrappedSplit.fields?.(splitCtx, { toolKind: 'plane', axis: 'x' }) ?? [];
+  const axisField = splitFields.find(f => f.key === 'axis');
+  assert.ok(axisField?.options?.some(o => o.value === 'planeRef:2'), 'Split axis options must include Offset plane #3 (planeRef:2)');
+
+  const splitDoc = wrappedSplit.build!(splitCtx, { toolKind: 'plane', axis: 'planeRef:2', outputSide: 'both' });
+  const splitNode = splitDoc.nodes[3];
+  assert.equal(splitNode?.kind, 'split');
+  assert.equal(getSplitLinkedPlaneRef(splitNode), 2);
+  const eval10 = evaluatePart(splitDoc);
+  assert.equal(eval10.ok, true);
+  if (!eval10.ok) return;
+  assert.equal(eval10.bodies.length, 2);
+
+  // Edit Offset Plane 10 -> 14 mm via withOffsetPlaneEditHandles and verify downstream Split updates parametrically!
+  const rawPlaneEdit = editCommand(2, splitDoc.nodes, splitDoc)!;
+  const wrappedPlaneEdit = withOffsetPlaneEditHandles(rawPlaneEdit, 2, splitDoc.nodes);
+  const updatedDoc = wrappedPlaneEdit.build!({ doc: splitDoc, bodies: eval10.bodies, selection: { faces: [], edges: [], bodies: [] } }, { offset: 14, flip: 'normal' });
+  const updatedSplit = updatedDoc.nodes[3];
+  assert.equal(updatedSplit?.kind, 'split');
+  assert.equal(updatedSplit?.kind === 'split' ? updatedSplit.at : null, 14, 'Downstream Split plane must parametrically update from Z=10 to Z=14');
+  assert.equal(getSplitLinkedPlaneRef(updatedSplit), 2, 'Split must preserve its Offset Plane linkage after upstream update');
+  const eval14 = evaluatePart(updatedDoc);
+  assert.equal(eval14.ok, true);
+  if (eval14.ok) {
+    assert.equal(eval14.bodies.length, 2);
+    const zHeights = eval14.bodies
+      .map(b => Math.round((b.mesh.bounds.max[2] - b.mesh.bounds.min[2]) * 100) / 100)
+      .sort((a, b) => a - b);
+    assert.deepEqual(zHeights, [6, 14], 'Split body Z-heights must parametrically recompute to 6 mm / 14 mm (9600 / 22400 mm³)');
+  }
+  // Also verify syncSplitPlanesFromConstructionPlanes directly.
+  const directNodes = splitDoc.nodes.map((n, i) => (i === 2 && n.kind === 'offset-plane' ? { ...n, offset: 16 } : n));
+  const syncedDirect = syncSplitPlanesFromConstructionPlanes(splitDoc, splitDoc.nodes, directNodes);
+  assert.equal(syncedDirect[3]?.kind === 'split' ? syncedDirect[3].at : null, 16);
+
+  // 2. Torus parametric re-edit keeps Ring/Tube radius schema instead of collapsing into Revolve.
+  const torusCmd = commands.find(c => c.id === 'torus')!;
+  const torusBuilt = stampTorusMade(
+    torusCmd.build!({ doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } }, { R: 20, r: 5, x: 0, y: 0, z: 0 }),
+    0,
+    { R: 20, r: 5, x: 0, y: 0, z: 0 },
+  );
+  const torusNode = torusBuilt.nodes[torusBuilt.nodes.length - 1];
+  assert.equal(isParametricTorusNode(torusNode), true);
+  const torusEditCmd = torusHistoryEditCommand(torusBuilt.nodes.length - 1, torusBuilt.nodes);
+  assert.ok(torusEditCmd, 'Torus must open dedicated parametric Torus re-edit command');
+  const torusEditFields = torusEditCmd!.fields?.({ doc: torusBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, torusEditCmd!.defaults!({ doc: torusBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } })) ?? [];
+  assert.ok(torusEditFields.some(f => f.key === 'R'), 'Torus re-edit must expose Ring radius (R)');
+  assert.ok(torusEditFields.some(f => f.key === 'r'), 'Torus re-edit must expose Tube radius (r)');
+  const torusRebuilt = torusEditCmd!.build!({ doc: torusBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, { R: 24, r: 6, x: 0, y: 0, z: 0 });
+  assert.equal(isParametricTorusNode(torusRebuilt.nodes[torusRebuilt.nodes.length - 1]), true);
+
+  // 3. Non-uniform Scale hero summary shows X/Y/Z (not factor=1), and sx/sy/sz use scale-factor rule.
+  const scaleDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+      { kind: 'extrude', sketch: 0, height: 20 },
+      { kind: 'scale', parent: { node: 1, side: 'solid' }, factor: 1, scaleX: 2, scaleY: 1.5, scaleZ: 0.5 },
+    ],
+  };
+  const scaleEval = evaluatePart(scaleDoc);
+  assert.equal(scaleEval.ok, true);
+  if (scaleEval.ok) {
+    const hero = resolveSelectedFeatureHero({ doc: scaleDoc, bodies: scaleEval.bodies, selection: { faces: [], edges: [], bodies: [0] }, editNode: null });
+    assert.ok(hero);
+    assert.deepEqual(hero!.params.map(p => [p.key, p.value]), [['scaleX', 2], ['scaleY', 1.5], ['scaleZ', 0.5]]);
+    const edited = applyFeatureHeroParamEdit(scaleDoc, 2, 'scaleY', 2.5);
+    assert.equal(edited.ok, true);
+    if (edited.ok) {
+      const sNode = edited.nextDoc.nodes[2];
+      assert.equal(sNode?.kind === 'scale' ? sNode.scaleY : null, 2.5);
+    }
+  }
+  assert.equal(historyNumberRule(scaleDoc.nodes, 2, 'sx'), 'scale-factor');
+  assert.equal(historyNumberRule(scaleDoc.nodes, 2, 'sy'), 'scale-factor');
+  assert.equal(historyNumberRule(scaleDoc.nodes, 2, 'sz'), 'scale-factor');
+
+  // 4. Two-Distance Chamfer chip label includes both distances (6 × 2) and secondary handle mounts with profile='two-distance'.
+  const chamferDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 40] },
+      { kind: 'extrude', sketch: 0, height: 20 },
+      { kind: 'chamfer', parent: { node: 1, side: 'solid' }, edges: ['n1.side0|n1.top'], distance: 6, distance2: 2 },
+    ],
+  };
+  const chipKo = buildHistoryChipSummary(chamferDoc, 2, 3, 'ko');
+  const chipEn = buildHistoryChipSummary(chamferDoc, 2, 3, 'en');
+  assert.match(chipKo.label, /6\s*×\s*2/);
+  assert.match(chipEn.label, /6\s*×\s*2/);
+  const secHandle = resolveChamferSecondaryHandleSpec(
+    { at: [20, 0, 20], dir: [0, 0, -1] },
+    [1, 0, 0],
+    { profile: 'two-distance', distance2: 2 },
+  );
+  assert.ok(secHandle && secHandle.key === 'distance2', 'Two-distance chamfer secondary handle must mount when profile is two-distance');
+});

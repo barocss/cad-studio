@@ -109,7 +109,7 @@ export function expandTangentEdgeChain(
   return out.length > 0 ? out : [{ body: bodyIndex, edge: seedEdgeIndex }];
 }
 
-function estimateSingleEdgeMaxRadiusMm(mesh: BodyResult['mesh'], edgeIndex: number): number {
+function estimateSingleEdgeMaxRadiusMm(mesh: BodyResult['mesh'], edgeIndex: number, singleEdge = false): number {
   const edge = mesh.edges[edgeIndex];
   if (!edge) return Infinity;
 
@@ -144,7 +144,7 @@ function estimateSingleEdgeMaxRadiusMm(mesh: BodyResult['mesh'], edgeIndex: numb
     if (!sharesVertex) continue;
     const otherLen = edgeGeometricLengthMm(mesh, i);
     if (Number.isFinite(otherLen)) {
-      bound = Math.min(bound, otherLen * 0.48);
+      bound = Math.min(bound, otherLen * (singleEdge ? 0.95 : 0.48));
     }
   }
 
@@ -159,8 +159,9 @@ function estimateSingleEdgeMaxRadiusMm(mesh: BodyResult['mesh'], edgeIndex: numb
     if (!face?.centroid) continue;
     const dCenter = dist3(mid, face.centroid);
     if (Number.isFinite(dCenter) && dCenter > 1e-4) {
-      // Distance from boundary edge to face centroid is ~half the face width.
-      bound = Math.min(bound, dCenter * 0.9);
+      // Distance from boundary edge to face centroid is ~half the face width; a single edge can
+      // consume almost the full face width, whereas multiple edges share opposing faces (#1682).
+      bound = Math.min(bound, dCenter * (singleEdge ? 1.9 : 0.9));
     }
   }
 
@@ -171,7 +172,7 @@ function estimateSingleEdgeMaxRadiusMm(mesh: BodyResult['mesh'], edgeIndex: numb
       Math.abs(mesh.bounds.max[2] - mesh.bounds.min[2]),
     );
     if (Number.isFinite(minExtent) && minExtent > 1e-4) {
-      bound = Math.min(bound, minExtent * 0.48);
+      bound = Math.min(bound, minExtent * (singleEdge ? 0.95 : 0.48));
     }
   }
 
@@ -210,13 +211,14 @@ export function diagnoseFilletBottleneck(
     return null;
   }
 
+  const singleEdge = selectedEdges.length === 1;
   const scored: { ref: FilletEdgeRef; bound: number; name: string; mesh: BodyResult['mesh'] }[] = [];
   for (const ref of selectedEdges) {
     const body = bodies[ref.body];
     const mesh = body?.mesh;
     const edge = mesh?.edges[ref.edge];
     if (!mesh || !edge) continue;
-    const bound = estimateSingleEdgeMaxRadiusMm(mesh, ref.edge);
+    const bound = estimateSingleEdgeMaxRadiusMm(mesh, ref.edge, singleEdge);
     if (!Number.isFinite(bound) || bound <= 0) continue;
     const name = edge.names?.[0] || `Edge #${ref.edge + 1}`;
     scored.push({ ref, bound, name, mesh });
@@ -225,7 +227,7 @@ export function diagnoseFilletBottleneck(
   if (!scored.length) return null;
   scored.sort((a, b) => a.bound - b.bound);
   const tightest = scored[0];
-  const geomSafe = round2(tightest.bound * 0.9);
+  const geomSafe = round2(tightest.bound * (singleEdge ? 0.95 : 0.9));
   if (!(geomSafe > 0) || geomSafe >= requestedRadiusMm) return null;
   const maxSafeRadiusMm = Math.max(MIN_REPORTABLE_RADIUS_MM, geomSafe);
   const threshold = tightest.bound * 1.15;

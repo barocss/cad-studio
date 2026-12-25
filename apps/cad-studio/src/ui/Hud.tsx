@@ -371,9 +371,14 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const clampedDisplayValue = (() => {
     if (!clampedPreview || clampedPreview.value === undefined || clampedPreview.value === '') return null;
     const matchedField = clampedPreview.key ? fields.find(f => f.key === clampedPreview.key) : undefined;
+    if (matchedField?.kind === 'choice') {
+      const opt = matchedField.options?.find(o => o.value === String(clampedPreview.value));
+      return opt ? translateNodeChoiceLabel(locale, opt.label) : null;
+    }
     const unitSuffix = matchedField?.kind === 'mm' ? ' mm' : matchedField?.kind === 'deg' ? '°' : '';
     const rawNum = Number(clampedPreview.value);
-    const formatted = Number.isFinite(rawNum) ? String(Math.round(rawNum * 1000) / 1000) : String(clampedPreview.value);
+    if (!Number.isFinite(rawNum)) return null;
+    const formatted = String(Math.round(rawNum * 1000) / 1000);
     return `${formatted}${unitSuffix}`;
   })();
   const captureFirst = (element: HTMLInputElement | HTMLSelectElement | HTMLButtonElement | null) => { first.current = element; };

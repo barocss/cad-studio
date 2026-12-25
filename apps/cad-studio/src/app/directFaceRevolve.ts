@@ -28,6 +28,7 @@ import {
   wrapLinearPatternCommand,
   wrapMirrorCommand,
 } from './mcadAxisUnconstrainedCommands';
+import { wrapSplitCommand } from './mcadCommands/splitPlaneCommandWrapper';
 import {
   wrapBeltDriveCommand,
   wrapCamCommand,
@@ -1010,6 +1011,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     || cmd.id === 'rectangular-feature-pattern'
     || cmd.id === 'circular-feature-pattern'
     || cmd.id === 'mirror'
+    || cmd.id === 'split'
   ) {
     let wrapped = MCAD_AXIS_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -1025,7 +1027,9 @@ export function resolveStudioCommand(cmd: Command): Command {
                 ? wrapRectangularFeaturePatternCommand(cmd)
                 : cmd.id === 'circular-feature-pattern'
                   ? wrapCircularFeaturePatternCommand(cmd)
-                  : wrapMirrorCommand(cmd);
+                  : cmd.id === 'split'
+                    ? wrapSplitCommand(cmd)
+                    : wrapMirrorCommand(cmd);
       MCAD_AXIS_WRAPPED.set(cmd, wrapped);
       MCAD_AXIS_WRAPPED.set(wrapped, wrapped);
     }

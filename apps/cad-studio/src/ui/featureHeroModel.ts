@@ -22,7 +22,10 @@ export type FeatureHeroParamKey =
   | 'thickness'
   | 'diameter'
   | 'depth'
-  | 'factor';
+  | 'factor'
+  | 'scaleX'
+  | 'scaleY'
+  | 'scaleZ';
 
 export interface FeatureHeroParam {
   readonly key: FeatureHeroParamKey;
@@ -353,7 +356,29 @@ export function resolveSelectedFeatureHero({
       break;
     }
     case 'scale': {
-      if (Number.isFinite(node.factor)) {
+      const isNonUniform = node.scaleX !== undefined || node.scaleY !== undefined || node.scaleZ !== undefined;
+      if (isNonUniform) {
+        const axes: readonly { key: 'scaleX' | 'scaleY' | 'scaleZ'; labelKey: StudioMessageKey; raw: number | undefined }[] = [
+          { key: 'scaleX', labelKey: 'inspector.hero.scaleX', raw: node.scaleX },
+          { key: 'scaleY', labelKey: 'inspector.hero.scaleY', raw: node.scaleY },
+          { key: 'scaleZ', labelKey: 'inspector.hero.scaleZ', raw: node.scaleZ },
+        ];
+        for (const axis of axes) {
+          const val = axis.raw ?? node.factor;
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            params.push({
+              key: axis.key,
+              labelKey: axis.labelKey,
+              value: Math.round(val * 1e6) / 1e6,
+              unit: '×',
+              min: 0.0001,
+              max: 1000,
+              step: 0.01,
+              editable: true,
+            });
+          }
+        }
+      } else if (Number.isFinite(node.factor)) {
         params.push({
           key: 'factor',
           labelKey: 'inspector.hero.scale',
@@ -535,9 +560,9 @@ export function applyFeatureHeroParamEdit(
   } else if (node.kind === 'rotate' && paramKey === 'angle') {
     if (nextValue < -360 || nextValue > 360) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, angle: nextValue };
-  } else if (node.kind === 'scale' && paramKey === 'factor') {
+  } else if (node.kind === 'scale' && (paramKey === 'factor' || paramKey === 'scaleX' || paramKey === 'scaleY' || paramKey === 'scaleZ')) {
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
-    updated = { ...node, factor: nextValue };
+    updated = { ...node, [paramKey]: nextValue };
   }
 
   if (!updated) return { ok: false, errorKey: 'inspector.hero.invalidValue' };

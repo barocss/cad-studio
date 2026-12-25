@@ -156,6 +156,14 @@ export function shouldAllowClampedPreviewFallback(options: {
   if (upperCode === 'CAM_UNDERCUT' || commandId === 'cam') return false;
   const changedKeys = Object.keys(values).filter(k => fallbackValues[k] !== values[k]);
   if (changedKeys.length > 1) return false;
+  // Never hold a stale preview or offer "Apply valid value (normal)" when the user switched
+  // a non-numeric direction/mode toggle (e.g. Thicken side normal -> reverse, #1682).
+  if (changedKeys.length === 1) {
+    const k = changedKeys[0]!;
+    if (k === 'side' || k === 'direction' || k === 'op' || k === 'profile' || k === 'mode') return false;
+    const prevVal = fallbackValues[k];
+    if (typeof prevVal === 'string' && !Number.isFinite(Number(prevVal))) return false;
+  }
   return true;
 }
 

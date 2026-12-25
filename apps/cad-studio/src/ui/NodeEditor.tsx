@@ -585,10 +585,10 @@ export function augmentNodeEditorFields(
       }),
     });
     if (isNonUniform) {
-      const axisDefs: readonly { key: 'kx' | 'ky' | 'kz'; label: string; prop: 'scaleX' | 'scaleY' | 'scaleZ' }[] = [
-        { key: 'kx', label: 'Scale X', prop: 'scaleX' },
-        { key: 'ky', label: 'Scale Y', prop: 'scaleY' },
-        { key: 'kz', label: 'Scale Z', prop: 'scaleZ' },
+      const axisDefs: readonly { key: 'sx' | 'sy' | 'sz'; label: string; prop: 'scaleX' | 'scaleY' | 'scaleZ' }[] = [
+        { key: 'sx', label: 'Scale X', prop: 'scaleX' },
+        { key: 'sy', label: 'Scale Y', prop: 'scaleY' },
+        { key: 'sz', label: 'Scale Z', prop: 'scaleZ' },
       ];
       for (const axisDef of axisDefs) {
         if (!editable.some(f => f.key === axisDef.key)) {
@@ -817,7 +817,7 @@ export function augmentNodeEditorFields(
     if (node?.kind === 'scale') {
       const isNonUniform = node.scaleX !== undefined || node.scaleY !== undefined || node.scaleZ !== undefined;
       if (isNonUniform && field.key === 'k') continue;
-      if (!isNonUniform && (field.key === 'kx' || field.key === 'ky' || field.key === 'kz')) continue;
+      if (!isNonUniform && (field.key === 'kx' || field.key === 'ky' || field.key === 'kz' || field.key === 'sx' || field.key === 'sy' || field.key === 'sz')) continue;
     }
     if (node?.kind === 'carve-views' && field.kind === 'number' && field.key === 'softFilletRadius') {
       out.push({ ...field, integerRange: undefined });
@@ -2150,7 +2150,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                           ? (numberBounds.min ?? -360)
                           : f.key === 'endScale'
                             ? (numberBounds.min ?? 0.05)
-                            : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                            : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz' || f.key === 'sx' || f.key === 'sy' || f.key === 'sz')
                               ? 0.1
                               : isKnurlDepth
                                 ? 0.15
@@ -2177,13 +2177,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                           ? (numberBounds.max ?? 360)
                           : f.key === 'endScale'
                             ? Math.min(numberBounds.max ?? 20, Math.max(5, Math.ceil(currentNumeric * 2)))
-                            : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                            : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz' || f.key === 'sx' || f.key === 'sy' || f.key === 'sz')
                               ? Math.max(5, Math.ceil(currentNumeric * 2))
                               : isKnurlDepth
                                 ? 3
                                 : thickenSafeMax !== null
                                   ? thickenSafeMax
-                                  : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                                  : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
+                                    ? Math.min(25, Math.max(10, Math.ceil(Math.abs(currentNumeric))))
+                                    : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;

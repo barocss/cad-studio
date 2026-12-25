@@ -4,6 +4,8 @@ import { toWorld } from '@barocss/cad-model/sketch';
 import { evaluateConstructionPlaneNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../app/coilHistoryEdit';
+import { isParametricTorusNode, torusHistoryEditCommand } from '../../app/torusHistoryEdit';
+import { syncSplitPlanesFromConstructionPlanes } from '../../app/mcadCommands/splitPlaneCommandWrapper';
 import {
   createPatternHistoryEditCommand,
   isPatternHistoryEditTarget,
@@ -450,6 +452,13 @@ export function withOffsetPlaneEditHandles(
   if (!targetNode || targetNode.kind !== 'offset-plane') return baseEdit;
   return {
     ...baseEdit,
+    build: baseEdit.build
+      ? (c, v) => {
+          const built = baseEdit.build!(c, v);
+          const synced = syncSplitPlanesFromConstructionPlanes(built, c.doc.nodes, built.nodes);
+          return synced === built.nodes ? built : { ...built, nodes: synced };
+        }
+      : undefined,
     handles: (c, v) => {
       const existing = baseEdit.handles?.(c, v) ?? [];
       if (existing.length > 0) return existing;
@@ -2341,6 +2350,10 @@ export function resolveIdleEditCommand({
   if (isParametricCoilNode(targetNode)) {
     const coilEdit = coilHistoryEditCommand(index, nodesForEdit);
     if (coilEdit) return coilEdit;
+  }
+  if (isParametricTorusNode(targetNode)) {
+    const torusEdit = torusHistoryEditCommand(index, nodesForEdit);
+    if (torusEdit) return torusEdit;
   }
   // Only mount enclosure/surface re-edit handles while the feature editor is actively open (`editNode === index`)
   // so closing/canceling/applying the edit panel cleanly unmounts the 3D gizmo with zero ghost handles (#1452, #1444, #1480).

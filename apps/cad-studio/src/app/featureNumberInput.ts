@@ -207,7 +207,7 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'thicken') return commandNumberRule('thicken', key);
   if (node?.kind === 'face-dome') return commandNumberRule('face-dome', key);
   if (node?.kind === 'surface-emboss' && node.mode !== 'split-face') return commandNumberRule('surface-emboss', key);
-  if (node?.kind === 'scale' && (key === 'k' || key === 'kx' || key === 'ky' || key === 'kz')) return 'scale-factor';
+  if (node?.kind === 'scale' && (key === 'k' || key === 'kx' || key === 'ky' || key === 'kz' || key === 'sx' || key === 'sy' || key === 'sz')) return 'scale-factor';
   if (node?.kind === 'draft' && (key === 'deg' || key === 'deg2')) return 'draft-angle';
   if (node?.kind === 'revolve' && (key === 'deg' || key === 'deg2')) {
     const specBounds = getCommandFieldBounds('revolve', key);

@@ -10,6 +10,8 @@ import {
 } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { stampCoilMade } from './coilHistoryEdit';
+import { stampTorusMade } from './torusHistoryEdit';
+import { syncSplitPlanesFromConstructionPlanes } from './mcadCommands/splitPlaneCommandWrapper';
 import type { Active } from './commandState';
 
 export const DIRECT_INVERSE_MODE_KEY = '__directInverseMode' as const;
@@ -332,6 +334,17 @@ export function buildStudioCommandDoc(
   // coil parameters and 3D gizmos instead of flattening to static Sweep along coil (#1389).
   if (active.cmd.id === 'coil') {
     return { doc: stampCoilMade(builtDoc, ctx.doc.nodes.length, values), inverse: null };
+  }
+  // Preserve parametric Torus metadata on the created revolve so re-edit restores Ring/Tube radius (#1682).
+  if (active.cmd.id === 'torus') {
+    return { doc: stampTorusMade(builtDoc, ctx.doc.nodes.length, values), inverse: null };
+  }
+  // Synchronize downstream plane-linked Split nodes when an upstream Construction Plane is edited (#1682).
+  if (active.cmd.id === 'edit') {
+    const syncedNodes = syncSplitPlanesFromConstructionPlanes(builtDoc, ctx.doc.nodes, builtDoc.nodes);
+    if (syncedNodes !== builtDoc.nodes) {
+      return { doc: { ...builtDoc, nodes: syncedNodes }, inverse: null };
+    }
   }
   // Preserve two-sided Extrude mode metadata so History re-edit restores `Two-sided` with
   // `Distance 1` & `Distance 2` instead of collapsing into single `Distance + Start offset` (#1355).

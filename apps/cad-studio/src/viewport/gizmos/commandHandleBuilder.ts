@@ -194,15 +194,42 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
           return [...rawCommandHandles, endRadiusSpec];
         }
       }
-      // #1586: Restore 2nd distance handle (`d2`) on Two-Distance Chamfer re-edit.
-      if (editedNode?.kind === 'chamfer' && handleValues.d2 !== undefined && primaryCmdHandle && !rawCommandHandles.some(h => h.key === 'd2')) {
-        const sec = resolveChamferSecondaryHandleSpec(primaryCmdHandle, chamferEdgeDir, {
-          ...handleValues,
-          mode: 'two-distance',
-          distance2: handleValues.d2,
-        });
-        if (sec) {
-          return [...rawCommandHandles, { ...sec, key: 'd2' }];
+      // #1586, #1682: Restore 2nd distance handle (`d2`) on Two-Distance Chamfer re-edit.
+      if (
+        editedNode?.kind === 'chamfer'
+        && (handleValues.d2 !== undefined || editedNode.distance2 !== undefined)
+        && primaryCmdHandle
+        && !rawCommandHandles.some(h => h.key === 'd2')
+      ) {
+        const d2Val = handleValues.d2 ?? (typeof editedNode.distance2 === 'number' ? editedNode.distance2 : undefined);
+        if (d2Val !== undefined) {
+          const sec = resolveChamferSecondaryHandleSpec(primaryCmdHandle, chamferEdgeDir, {
+            ...handleValues,
+            profile: 'two-distance',
+            distance2: d2Val,
+          });
+          if (sec) {
+            return [...rawCommandHandles, { ...sec, key: 'd2' }];
+          }
+        }
+      }
+      // #1682: Restore wall-thickness drag arrow on Thin Extrude re-edit.
+      if (editedNode?.kind === 'thin-extrude' && primaryCmdHandle && !rawCommandHandles.some(h => h.key === 'wallThickness')) {
+        const thinSpec = resolveThinExtrudeThicknessHandleSpec(
+          {
+            cmd: { id: 'thin-extrude' },
+            ctx: handleCtx,
+            values: {
+              ...handleValues,
+              wallThickness: handleValues.wallThickness ?? (typeof editedNode.wallThickness === 'number' ? editedNode.wallThickness : 2),
+              wallSide: handleValues.wallSide ?? editedNode.wallSide ?? 'one-side',
+            },
+          },
+          bodies,
+          primaryCmdHandle,
+        );
+        if (thinSpec) {
+          return [...rawCommandHandles, thinSpec];
         }
       }
       // #1586: Restore axis offset handle on Revolve re-edit.

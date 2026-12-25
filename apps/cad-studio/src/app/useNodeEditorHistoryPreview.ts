@@ -5,6 +5,7 @@ import type { WorkerOperationOptions } from '../engine/client';
 import { failedFeatureText, type FeatureFailure } from './failedFeature';
 import { rebindFaceHostedSketches } from '../state/faceHostedSketchRebind';
 import { syncLoftSectionsFromSourceSketches } from '../state/loftSectionSync';
+import { syncSplitPlanesFromConstructionPlanes } from './mcadCommands/splitPlaneCommandWrapper';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 function isPreviewAbortError(error: unknown): boolean {
@@ -24,7 +25,8 @@ export type NodeEditorHistoryPreviewResult =
  * pruning stale `made` caches on modified nodes without mutating the committed `doc`.
  */
 export function buildNodeEditorPreviewDoc(doc: StudioDoc, draftNodes: ModelNode[]): StudioDoc {
-  const synced = syncLoftSectionsFromSourceSketches(doc, doc.nodes, draftNodes);
+  const loftSynced = syncLoftSectionsFromSourceSketches(doc, doc.nodes, draftNodes);
+  const synced = syncSplitPlanesFromConstructionPlanes(doc, doc.nodes, loftSynced);
   return { ...doc, nodes: dropStaleMade(doc.nodes, synced) };
 }
 
