@@ -1,6 +1,9 @@
-import { featureLabel, parentsOf, remapRegisteredNodeRefs, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, parentsOf, prefixDoc, remapRegisteredNodeRefs, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { freshPartId, revisionOf } from '@barocss/cad-model/assembly';
+import { nextInstanceId } from '@barocss/cad-model/assembly/takenIds';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { refOf } from '@barocss/cad-model/app';
+import { computeNonOverlappingInsertPosition } from '../app/studioPartInsertion';
 import { unwrapBaseFeatureName } from './bodyToPartConversion';
 
 /** Collect the transitive ancestor feature indices needed to evaluate `startIndex`. */
@@ -189,4 +192,110 @@ export function convertBodiesToInstances(doc: StudioDoc, bodies: readonly BodyRe
       ...(idx === 0 ? { grounded: true as const } : {}),
     };
   });
+}
+
+export interface PartStudioBodyChoice {
+  readonly bodyKey: string;
+  readonly nodeIndex: number;
+  readonly label: string;
+}
+
+/**
+ * Lists the distinct output bodies of a Part Studio document so multi-body Part Studios can be
+ * inserted body-by-body or split into independent assembly instances (#1624).
+ */
+export function listPartStudioBodies(partDoc: StudioDoc, partTitle = ''): readonly PartStudioBodyChoice[] {
+  if (!partDoc.nodes || partDoc.nodes.length === 0) return [];
+  const rawOutputs = Object.keys(partDoc.outputs ?? {}).length > 0
+    ? partDoc.outputs
+    : prefixDoc(partDoc, partDoc.nodes.length).outputs;
+  const seenNodes = new Set<number>();
+  const choices: PartStudioBodyChoice[] = [];
+  const fallbackBase = partTitle.trim() || 'Body';
+  let idx = 0;
+  for (const [bodyKey, ref] of Object.entries(rawOutputs)) {
+    if (!ref || !Number.isInteger(ref.node) || ref.node < 0 || ref.node >= partDoc.nodes.length) continue;
+    const node = partDoc.nodes[ref.node];
+    if (!node || node.suppressed || seenNodes.has(ref.node)) continue;
+    seenNodes.add(ref.node);
+    idx += 1;
+    const customName = partDoc.bodies?.[bodyKey]?.name?.trim();
+    const explicitNodeName = 'name' in node && typeof node.name === 'string' ? node.name.trim() : '';
+    let featureName = '';
+    try {
+      featureName = unwrapBaseFeatureName(featureLabel(node, ref.node, partDoc.nodes));
+    } catch {
+      featureName = '';
+    }
+    const label = customName || explicitNodeName || featureName || `${fallbackBase} #${idx}`;
+    choices.push({ bodyKey, nodeIndex: ref.node, label });
+  }
+  return choices;
+}
+
+/**
+ * Builds an independent `PartInstance` containing ONLY the single body's dependency closure from
+ * a multi-body Part Studio document (#1624).
+ */
+export function buildSingleBodyPartInstance(
+  partDoc: StudioDoc,
+  partTitle: string,
+  body: PartStudioBodyChoice,
+  targetAssemblyDoc: StudioDoc,
+  options?: { readonly position?: [number, number, number] },
+): PartInstance | null {
+  if (!partDoc.nodes || body.nodeIndex < 0 || body.nodeIndex >= partDoc.nodes.length) return null;
+  const singleDoc = extractBodyDoc(partDoc, body.nodeIndex);
+  if (singleDoc.nodes.length === 0) return null;
+  const baseName = partTitle.trim() || 'Part 1';
+  const position = options?.position ?? computeNonOverlappingInsertPosition({
+    rootBodies: [],
+    instanceBodies: new Map(),
+    existingInstances: targetAssemblyDoc.instances ?? [],
+  });
+  return {
+    id: nextInstanceId(targetAssemblyDoc, 'inst'),
+    name: `${baseName} · ${body.label}`,
+    doc: singleDoc,
+    position,
+    rotation: [0, 0, 0],
+    part: {
+      id: freshPartId(targetAssemblyDoc),
+      rev: revisionOf(singleDoc),
+      source: `workspace:${baseName}#${body.bodyKey}`,
+    },
+  };
+}
+
+/**
+ * Splits a multi-body Part Studio into independent `PartInstance` entries (one per body),
+ * preserving their relative design coordinates while offsetting the group when the target
+ * assembly already contains instances (#1624).
+ */
+export function buildSplitBodyPartInstances(
+  partDoc: StudioDoc,
+  partTitle: string,
+  bodies: readonly PartStudioBodyChoice[],
+  targetAssemblyDoc: StudioDoc,
+): PartInstance[] {
+  if (bodies.length === 0) return [];
+  const hasExisting = (targetAssemblyDoc.instances?.length ?? 0) > 0;
+  const groupOffset: [number, number, number] = hasExisting
+    ? computeNonOverlappingInsertPosition({
+        rootBodies: [],
+        instanceBodies: new Map(),
+        existingInstances: targetAssemblyDoc.instances ?? [],
+      })
+    : [0, 0, 0];
+  let workingDoc = targetAssemblyDoc;
+  const created: PartInstance[] = [];
+  for (const body of bodies) {
+    const inst = buildSingleBodyPartInstance(partDoc, partTitle, body, workingDoc, {
+      position: [...groupOffset] as [number, number, number],
+    });
+    if (!inst) continue;
+    created.push(inst);
+    workingDoc = { ...workingDoc, instances: [...(workingDoc.instances ?? []), inst] };
+  }
+  return created;
 }

@@ -134,6 +134,31 @@ export function isTrimSurfaceGeometryUnchanged(
   return Math.abs(beforeArea - afterArea) <= eps;
 }
 
+/**
+ * Decides whether a failed command preview may hold and offer `clampedPreview` from a prior
+ * valid snapshot (`#1547`).
+ *
+ * Refuses clamped fallback for kinematic/profile refusals such as `CAM_UNDERCUT` (and any `cam`
+ * refusal without a kernel-verified safe repair) or when a stale snapshot differs in multiple
+ * fields (e.g. `Lift = 20, Rise = 30°` vs default `Lift = 8, Rise = 120°`), preventing silent
+ * reset-and-commit of default dimensions.
+ */
+export function shouldAllowClampedPreviewFallback(options: {
+  readonly commandId: string;
+  readonly errorCode?: string;
+  readonly values: Values;
+  readonly fallbackValues: Values;
+  readonly probeVerifiedSafe: boolean;
+}): boolean {
+  const { commandId, errorCode, values, fallbackValues, probeVerifiedSafe } = options;
+  if (probeVerifiedSafe) return true;
+  const upperCode = (errorCode ?? '').toUpperCase();
+  if (upperCode === 'CAM_UNDERCUT' || commandId === 'cam') return false;
+  const changedKeys = Object.keys(values).filter(k => fallbackValues[k] !== values[k]);
+  if (changedKeys.length > 1) return false;
+  return true;
+}
+
 export function useCommandPreview({ command, worker, result }: CommandPreviewOptions) {
   const { activeStore, bearingRootCurrent } = command, setActive = activeStore.set;
   const { engine, nextRevision, currentBearingDoc, wholeMs } = worker;
@@ -1317,6 +1342,19 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
 
           const latest = activeStore.get();
           if (!live || latest?.cmd !== cmd || latest.ctx !== ctx || latest.values !== values) return;
+
+          if (
+            fallback
+            && !shouldAllowClampedPreviewFallback({
+              commandId: cmd.id,
+              errorCode: resolvedDiag?.diagnostic.diagnosticCode ?? finalError.code,
+              values,
+              fallbackValues: fallback.values,
+              probeVerifiedSafe,
+            })
+          ) {
+            fallback = null;
+          }
 
           if (fallback) {
             const changedKey = Object.keys(values).find(k => fallback!.values[k] !== values[k]);

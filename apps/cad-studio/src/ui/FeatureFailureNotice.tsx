@@ -451,6 +451,10 @@ export function FeatureFailureNotice({
     SHELL_NOT_CLOSED: { titleKey: 'diagnostic.shellNotClosed.title', hintKey: 'diagnostic.shellNotClosed.hint', badgeKey: 'diagnostic.shellNotClosed.badge' },
     CORNER_SETBACK_EXCEEDS_EDGE: { titleKey: 'diagnostic.cornerSetbackExceedsEdge.title', hintKey: 'diagnostic.cornerSetbackExceedsEdge.hint', badgeKey: 'diagnostic.cornerSetbackExceedsEdge.badge' },
     HOLE_SIZE: { titleKey: 'diagnostic.holeSize.title', hintKey: 'diagnostic.holeSize.hint', badgeKey: 'diagnostic.holeSize.badge' },
+    CAM_UNDERCUT: {
+      titleKey: /flat[\s-]*face/i.test(`${error.title} ${error.detail}`) ? 'diagnostic.camUndercutFlat' : 'diagnostic.camUndercutRoller',
+      badgeKey: 'diagnostic.genericRefusal.badge',
+    },
     GENERIC_REFUSAL: { badgeKey: 'diagnostic.genericRefusal.badge' },
     PARAMETER: { badgeKey: 'diagnostic.parameter.badge' },
     BAD_VALUE: { badgeKey: 'diagnostic.parameter.badge' },
@@ -580,6 +584,8 @@ export function FeatureFailureNotice({
   const isEdgeNotSheetFailure =
     codeUpper === 'EDGE_NOT_SHEET' ||
     /\[EDGE_NOT_SHEET\]|\bEDGE_NOT_SHEET\b|is not a corner of the sheet|not an edge between the sheet['’]s skin/i.test(rawCombined);
+  const isCamUndercutFailure =
+    codeUpper === 'CAM_UNDERCUT' || /\[CAM_UNDERCUT\]|\bCAM_UNDERCUT\b/i.test(rawCombined);
 
   const displayTitle = isOpeningShellLimit
     ? t('diagnostic.shellOpeningLimit.title')
@@ -589,13 +595,15 @@ export function FeatureFailureNotice({
         ? t('diagnostic.shellNotClosed.title')
         : isEdgeNotSheetFailure
           ? t('diagnostic.edgeNotSheet.title')
-          : isRadiusExceedsFace
-            ? t('diagnostic.radiusExceedsFace.title')
-            : mappedCode?.titleKey && isGenericBuildFailure
-              ? t(mappedCode.titleKey)
-            : isGenericBuildFailure
-              ? t('diagnostic.genericBuildFailed.title')
-              : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.title, locale), doc));
+          : isCamUndercutFailure
+            ? t(/flat[\s-]*face/i.test(rawCombined) ? 'diagnostic.camUndercutFlat' : 'diagnostic.camUndercutRoller')
+            : isRadiusExceedsFace
+              ? t('diagnostic.radiusExceedsFace.title')
+              : mappedCode?.titleKey && isGenericBuildFailure
+                ? t(mappedCode.titleKey)
+              : isGenericBuildFailure
+                ? t('diagnostic.genericBuildFailed.title')
+                : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.title, locale), doc));
   const displayHint = textReliefRefusal && textReliefRefusal.code !== 'GENERIC_REFUSAL'
     ? textReliefRefusal.message
     : isOpeningShellLimit

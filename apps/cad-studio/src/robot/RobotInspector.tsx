@@ -62,7 +62,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
   const pathCheckReq = useRef(0);
   const { model: { doc, bodies, instanceBodies }, fileName, onNotice: setToast, jointTree, robotReady, linkInertias, jointMasses,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
-  const { poseStore, jointInputStore, readJointInputs, setJointValues, jointPlaying, setJointPlaying, pathCheck, setPathCheck,
+  const { poseStore, jointInputStore, readJointInputs, setJointValues, recordPoseUndo, jointPlaying, setJointPlaying, pathCheck, setPathCheck,
     jointWaypoints, setJointWaypoints, workspace, setWorkspace, motionTime, motion, motionPlaying, setMotionPlaying,
     motionLoop, setMotionLoop, motionSpeed, setMotionSpeed, includeMotionTimeScaleOverlay, setIncludeMotionTimeScaleOverlay, playMotion, scrubMotion, stopMotion, motionChoice,
     setMotionChoice, freezeMotion, showMotionAt, motionContact, contactShown } = joints;
@@ -94,7 +94,8 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         comOverlayEnabled={comOverlay?.enabled}
         onToggleComOverlay={comOverlay?.onToggle}
         onValue={(k, v) => { stopMotion(); setJointPlaying(null); setJointValues(x => ({ ...x, [k]: v })); }}
-        onApplyPose={pose => { stopMotion(); setJointPlaying(null); setJointValues(pose); }}
+        onRecordPoseUndo={recordPoseUndo}
+        onApplyPose={pose => { const before = { ...poseStore.get() }; stopMotion(); setJointPlaying(null); setJointValues(pose); recordPoseUndo(before); }}
         onCommitJointPose={(k, v) => {
           stopMotion();
           setJointPlaying(null);
@@ -108,7 +109,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           setDirty(true);
           setJointValues({});
         }}
-        onHome={() => { stopMotion(); setJointPlaying(null); setJointValues({}); }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
+        onHome={() => { const before = { ...poseStore.get() }; stopMotion(); setJointPlaying(null); setJointValues({}); recordPoseUndo(before); }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
         motionState={{ time: motionTime, inputs: jointInputStore, context: loopMotionContext, motion, waypoints: jointWaypoints, playing: motionPlaying, loop: motionLoop, speed: motionSpeed,
           contact: contactShown && motionContact
             ? studioT(locale, 'robot.motion.contact', {

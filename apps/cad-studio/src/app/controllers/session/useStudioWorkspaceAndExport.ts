@@ -53,7 +53,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     project, refProblems, dismissRecovery,
   } = lifecycle;
   const {
-    setPickFilter, pickFilterRef, fresh, modelUnavailable, variants, ctx, explodeStore, setMeasure, section, compareOverlay, measure, cageEd, skel, assembly, exploded, evaluated, evaluatedRef, shownDoc, workingComparison, stepsDisp, instDrag, directShown, viewAnalysis, animatedAt, commitInspectionViews, inspectionCameraClaimedGen, docGenerationNow, ownsEvaluatedSource, shownDocNow, pushUndo, setBrowserOpen, commit, instanceSources, customPrinters, cageInputActive, sketch3dInputActive,
+    setPickFilter, pickFilterRef, fresh, modelUnavailable, variants, ctx, explodeStore, setMeasure, section, compareOverlay, measure, cageEd, skel, assembly, exploded, evaluated, evaluatedRef, shownDoc, workingComparison, stepsDisp, instDrag, directShown, viewAnalysis, animatedAt, commitInspectionViews, inspectionCameraClaimedGen, docGenerationNow, ownsEvaluatedSource, shownDocNow, pushUndo, setBrowserOpen, commit, instanceSources, customPrinters, cageInputActive, sketch3dInputActive, joints,
   } = evalAndCommits;
   const {
     dockDockedRef, discardFeatureDraft, activateDomainPack,
@@ -416,6 +416,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     },
     cage: cageInputActive && cageEd.session ? { availability: { undo: cageEd.loopDraft?.kind !== 'slide' && cageEd.session.undo.length > 0, redo: cageEd.loopDraft?.kind !== 'slide' && cageEd.session.redo.length > 0 }, undo: cageEd.undo, redo: cageEd.redo } : null,
     skeleton: sketch3dInputActive && skel.session ? { availability: skel.historyAvailable, undo: skel.undo, redo: skel.redo } : null,
+    jointPose: joints.poseHistory,
   });
 
   return {

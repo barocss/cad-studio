@@ -63,7 +63,7 @@ export function useStudioRobotMotion({
     () => (jointTree?.loops.length ? { doc, tree: jointTree } : undefined),
     [doc, jointTree],
   );
-  const joints = useJoints(jointTree, posesInApp, doc.robot?.motions, loopMotionContext, reportMotionError);
+  const joints = useJoints(jointTree, posesInApp, doc.robot?.motions, loopMotionContext, reportMotionError, doc);
   const { poseStore, workspace, jointFk, motion, motionContact, setMotionContact, contactShown, motionChoice } = joints;
 
   const chosenMotion = useMemo<{ duration?: number; problem?: string }>(() => {

@@ -11,6 +11,9 @@ import type { Mate } from '@barocss/cad-model/assembly';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { findMissingI18nKeys, saveStudioLocale } from '../src/i18n/studioI18n';
 import { createValueStore } from '../src/state/valueStore';
+import { shouldAllowClampedPreviewFallback } from '../src/state/useCommandPreview';
+import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import type { Active } from '../src/app/commandState';
 import {
   patchRenderPanelSession,
@@ -65,7 +68,7 @@ test('Clamped Preview (#1122): Hud holds last valid 3D preview on boundary limit
       indices: new Uint32Array(0),
       bounds: { min: [0, 0, 0], max: [10, 10, 8] },
       faces: [{ name: 'n0.top', area: 100, centroid: [5, 5, 8], normal: [0, 0, 1], planar: true }],
-      edges: [{ names: ['n0.top|n0.side1'], straight: true, faces: [0], polyline: [[0, 0, 8], [10, 0, 8]] }],
+      edges: [{ names: ['n0.top|n0.side1'], straight: true, faces: [0], a: [0, 0, 8], b: [10, 0, 8], polyline: [[0, 0, 8], [10, 0, 8]] }],
     },
   } as never;
   const active: Active = {
@@ -540,4 +543,91 @@ test('#1387: Frame Apply 8-body inspector transition stays isolated from seconda
   const failureNoticeSrc = readSrc('src/ui/FeatureFailureNotice.tsx');
   assert.match(failureNoticeSrc, /drawer\.contains\(activeEl\)/);
   assert.match(failureNoticeSrc, /activeEl\.scrollIntoView\(\{\s*block:\s*'nearest'\s*\}\)/);
+});
+
+test('#1547: Flat-face cam CAM_UNDERCUT refuses clampedPreview default reset, disables Apply, and shows KO undercut reason', () => {
+  const camCmd = commands.find(c => c.id === 'cam');
+  assert.ok(camCmd, 'expected cam command');
+  const doc = emptyDoc();
+  const ctx = { doc, bodies: [], selection: EMPTY_SEL };
+  const defaults = camCmd.defaults!(ctx);
+  const undercutValues: Values = { ...defaults, follower: 'flat', h: 20, br: 30 };
+  const built = camCmd.build(ctx, undercutValues);
+  const ev = evaluateDoc(built, 1);
+  assert.equal(ev.ok, false);
+  if (ev.ok) throw new Error('expected CAM_UNDERCUT failure');
+  assert.equal(ev.error.code, 'CAM_UNDERCUT');
+
+  // 1. Stale default fallback must be rejected for CAM_UNDERCUT and multi-field edits.
+  assert.equal(
+    shouldAllowClampedPreviewFallback({
+      commandId: 'cam',
+      errorCode: 'CAM_UNDERCUT',
+      values: undercutValues,
+      fallbackValues: { ...defaults, follower: 'flat' },
+      probeVerifiedSafe: false,
+    }),
+    false,
+  );
+  // Single-field verified safe probe (e.g. Fillet) remains allowed.
+  assert.equal(
+    shouldAllowClampedPreviewFallback({
+      commandId: 'fillet',
+      errorCode: 'RADIUS_EXCEEDS_FACE',
+      values: { radius: 9.5 },
+      fallbackValues: { radius: 8 },
+      probeVerifiedSafe: true,
+    }),
+    true,
+  );
+
+  // 2. Diagnostic localizes flat-face undercut in Korean with no silent safeRepair override.
+  const koDiag = withLocale('ko', () =>
+    resolveFeatureDiagnostic({
+      error: ev.error,
+      bodies: [],
+      doc,
+      commandId: 'cam',
+      values: undercutValues,
+      origin: 'hud',
+    }),
+  );
+  assert.ok(koDiag, 'expected diagnostic for CAM_UNDERCUT');
+  assert.equal(koDiag.safeRepair, null);
+  assert.match(koDiag.summary, /평면 팔로워 캠 곡률반경이 0 이하\(언더컷\)/);
+
+  // 3. Hud renders disabled Apply button with no clamped-apply bypass and displays undercut error.
+  const active: Active = {
+    cmd: camCmd,
+    ctx,
+    values: undercutValues,
+    preview: 'error',
+    error: ev.error,
+    clampedPreview: undefined,
+  };
+  const activeStore = createValueStore<Active | null>(active);
+  const koHtml = withLocale('ko', () =>
+    renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        { initialLocale: 'ko' },
+        createElement(Hud, {
+          store: activeStore,
+          onChange: () => {},
+          onPatchValues: () => {},
+          onExpressionDraft: () => {},
+          onApply: () => {},
+          onCancel: () => {},
+          onFilletType: () => {},
+          onRadiusMode: () => {},
+          onHoleOptions: () => false,
+          onBoxPreset: () => false,
+          errorDiagnostic: koDiag,
+        }),
+      ),
+    ),
+  );
+  assert.doesNotMatch(koHtml, /data-hud-clamped-apply="true"/);
+  assert.match(koHtml, /disabled=""[^>]*>적용<\/button>/);
+  assert.match(koHtml, /평면 팔로워 캠 곡률반경이 0 이하\(언더컷\)/);
 });

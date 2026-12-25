@@ -55,6 +55,11 @@ import { freshPartId, revisionOf } from '@barocss/cad-model/assembly';
 import { nextInstanceId } from '@barocss/cad-model/assembly/takenIds';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import { computeNonOverlappingInsertPosition } from '../app/studioPartInsertion';
+import {
+  buildSingleBodyPartInstance,
+  buildSplitBodyPartInstances,
+  listPartStudioBodies,
+} from '../assembly/convertBodiesToInstances';
 import { materializeDesignRow, seedDesignTableRows } from './designTablePanelModel';
 import type { StudioWorkspace } from '../app/workspaceIa';
 
@@ -141,6 +146,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
   const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
   const [activePartConfig, setActivePartConfig] = useState<string>('');
+  const [collapsedBodyTabs, setCollapsedBodyTabs] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [insertFlow, setInsertFlow] = useState<InsertFlowState | null>(null);
@@ -268,6 +274,9 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
           {matchingTabs.map(tab => {
             const partConfigs = seedDesignTableRows(tab.doc);
             const selectedCfg = tab.isActive ? activePartConfig : '';
+            const partBodies = listPartStudioBodies(tab.doc, tab.title);
+            const isMultiBody = partBodies.length >= 2;
+            const bodiesExpanded = isMultiBody && !collapsedBodyTabs[tab.tabId];
             return (
               <div
                 key={tab.tabId}
@@ -275,25 +284,98 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                 data-library-workspace-part-tab={tab.tabId}
               >
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{tab.title}</span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="xs"
-                    className="h-7 shrink-0 gap-1 border border-primary/50 px-2"
-                    data-library-insert-workspace-tab={tab.tabId}
-                    data-library-insert-active-part-btn={tab.isActive ? 'true' : undefined}
-                    onClick={() => {
-                      const inst = buildActivePartInstance(tab.doc, tab.title, selectedCfg || undefined, doc);
-                      if (!inst) return;
-                      onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
-                      setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
-                    }}
-                  >
-                    <Icon name="add_box" small />
-                    <span>{tab.isActive && matchingTabs.length === 1 ? t('library.insertActivePartCta') : t('library.insertWorkspacePartCta')}</span>
-                  </Button>
+                  <div className="flex min-w-0 items-center gap-1">
+                    {isMultiBody && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="h-6 w-6 shrink-0 px-0"
+                        aria-label={t('library.expandPartBodiesAria', { name: tab.title })}
+                        aria-expanded={bodiesExpanded}
+                        data-library-expand-part-bodies={tab.tabId}
+                        onClick={() => setCollapsedBodyTabs(prev => ({ ...prev, [tab.tabId]: !prev[tab.tabId] }))}
+                      >
+                        <Icon name={bodiesExpanded ? 'expand_more' : 'chevron_right'} small />
+                      </Button>
+                    )}
+                    <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{tab.title}</span>
+                    {isMultiBody && (
+                      <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                        {t('library.workspacePartBodiesCount', { count: partBodies.length })}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {isMultiBody && (
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="xs"
+                        className="h-7 shrink-0 gap-1 px-2"
+                        title={t('library.insertBodiesSeparatelyTip')}
+                        data-library-insert-workspace-tab-split={tab.tabId}
+                        onClick={() => {
+                          const splitInstances = buildSplitBodyPartInstances(tab.doc, tab.title, partBodies, doc);
+                          if (splitInstances.length === 0) return;
+                          onCommit({ ...doc, instances: [...(doc.instances ?? []), ...splitInstances] });
+                          const first = splitInstances[0]!;
+                          setInsertFlow(startInsertFlow(first.id, (doc.instances?.length ?? 0), first.position));
+                        }}
+                      >
+                        <span>{t('library.insertBodiesSeparatelyCta')}</span>
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="xs"
+                      className="h-7 shrink-0 gap-1 border border-primary/50 px-2"
+                      data-library-insert-workspace-tab={tab.tabId}
+                      data-library-insert-active-part-btn={tab.isActive ? 'true' : undefined}
+                      onClick={() => {
+                        const inst = buildActivePartInstance(tab.doc, tab.title, selectedCfg || undefined, doc);
+                        if (!inst) return;
+                        onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
+                        setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
+                      }}
+                    >
+                      <Icon name="add_box" small />
+                      <span>{tab.isActive && matchingTabs.length === 1 ? t('library.insertActivePartCta') : t('library.insertWorkspacePartCta')}</span>
+                    </Button>
+                  </div>
                 </div>
+                {bodiesExpanded && (
+                  <div
+                    className="flex flex-col gap-1 border-t border-border/50 pt-1 pl-2"
+                    data-library-workspace-part-bodies={tab.tabId}
+                  >
+                    {partBodies.map(body => (
+                      <div
+                        key={body.bodyKey}
+                        className="flex items-center justify-between gap-1.5 rounded px-1 py-0.5 hover:bg-muted/40"
+                      >
+                        <span className="min-w-0 truncate text-[11px] text-muted-foreground">{body.label}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="h-6 shrink-0 gap-1 px-1.5 text-[11px]"
+                          data-library-insert-workspace-body={`${tab.tabId}:${body.bodyKey}`}
+                          onClick={() => {
+                            const inst = buildSingleBodyPartInstance(tab.doc, tab.title, body, doc);
+                            if (!inst) return;
+                            onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
+                            setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
+                          }}
+                        >
+                          <Icon name="add_box" small />
+                          <span>{t('library.insertSingleBodyCta')}</span>
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {tab.isActive && partConfigs.length > 1 && (
                   <NativeSelect
                     aria-label={t('library.activePartConfigAria')}
