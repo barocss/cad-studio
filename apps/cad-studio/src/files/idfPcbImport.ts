@@ -8,6 +8,10 @@
  */
 import { emptyDoc, withIds, type KicadPcbDocState, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 
+type IdfLoopSeg =
+  | { readonly kind: 'line'; readonly start: [number, number] }
+  | { readonly kind: 'arc'; readonly start: [number, number]; readonly center: [number, number]; readonly direction: 'ccw' | 'cw' };
+
 export interface IdfParsedHole {
   readonly id: string;
   readonly xMM: number;
@@ -69,6 +73,187 @@ function tokenizeIdfLine(line: string): string[] {
   return tokens;
 }
 
+interface IdfOutlineVertex {
+  readonly x: number;
+  readonly y: number;
+  readonly angleDeg: number;
+}
+
+interface ParsedIdfLoop {
+  readonly segments: IdfLoopSeg[];
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+const IDF_PT_EPS = 1e-5;
+
+function makeCircleLoopSegments(cx: number, cy: number, radius: number, direction: 'ccw' | 'cw' = 'ccw'): IdfLoopSeg[] {
+  return [
+    { kind: 'arc', start: [cx + radius, cy], center: [cx, cy], direction },
+    { kind: 'arc', start: [cx - radius, cy], center: [cx, cy], direction },
+  ];
+}
+
+function buildIdfLoopSegments(vertices: readonly IdfOutlineVertex[]): ParsedIdfLoop | null {
+  if (vertices.length < 2) return null;
+
+  // IDF 2.0 / 3.0 circular loop: 2 records — center (angle 0) + circumference point (angle ±360).
+  if (vertices.length === 2 && Math.abs(vertices[1].angleDeg) >= 359.999) {
+    const cx = vertices[0].x;
+    const cy = vertices[0].y;
+    const radius = Math.hypot(vertices[1].x - cx, vertices[1].y - cy);
+    if (!Number.isFinite(radius) || radius <= 1e-4) return null;
+    const direction: 'ccw' | 'cw' = vertices[1].angleDeg < 0 ? 'cw' : 'ccw';
+    return {
+      segments: makeCircleLoopSegments(cx, cy, radius, direction),
+      minX: cx - radius,
+      minY: cy - radius,
+      maxX: cx + radius,
+      maxY: cy + radius,
+    };
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const expand = (x: number, y: number) => {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  };
+
+  const segments: IdfLoopSeg[] = [];
+  const pushEdge = (p0: IdfOutlineVertex, p1: IdfOutlineVertex, angleDeg: number) => {
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const chord = Math.hypot(dx, dy);
+    if (chord <= IDF_PT_EPS) return;
+    expand(p0.x, p0.y);
+    expand(p1.x, p1.y);
+    if (Math.abs(angleDeg) > 1e-4 && Math.abs(angleDeg) < 359.999) {
+      const theta = (angleDeg * Math.PI) / 180;
+      const halfSin = Math.sin(theta / 2);
+      const halfCos = Math.cos(theta / 2);
+      if (Math.abs(halfSin) > 1e-9) {
+        const h = (chord * 0.5 * halfCos) / halfSin;
+        const nx = -dy / chord;
+        const ny = dx / chord;
+        const arcCx = (p0.x + p1.x) * 0.5 + h * nx;
+        const arcCy = (p0.y + p1.y) * 0.5 + h * ny;
+        const radius = Math.hypot(p0.x - arcCx, p0.y - arcCy);
+        const a0 = Math.atan2(p0.y - arcCy, p0.x - arcCx);
+        const cardinals = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+        for (const ca of cardinals) {
+          let delta = ca - a0;
+          if (theta > 0) {
+            while (delta < 0) delta += Math.PI * 2;
+            while (delta >= Math.PI * 2) delta -= Math.PI * 2;
+            if (delta > 0 && delta < theta) {
+              expand(arcCx + radius * Math.cos(ca), arcCy + radius * Math.sin(ca));
+            }
+          } else {
+            while (delta > 0) delta -= Math.PI * 2;
+            while (delta <= -Math.PI * 2) delta += Math.PI * 2;
+            if (delta < 0 && delta > theta) {
+              expand(arcCx + radius * Math.cos(ca), arcCy + radius * Math.sin(ca));
+            }
+          }
+        }
+        segments.push({
+          kind: 'arc',
+          start: [p0.x, p0.y],
+          center: [arcCx, arcCy],
+          direction: angleDeg > 0 ? 'ccw' : 'cw',
+        });
+        return;
+      }
+    }
+    segments.push({ kind: 'line', start: [p0.x, p0.y] });
+  };
+
+  for (let i = 1; i < vertices.length; i++) {
+    pushEdge(vertices[i - 1], vertices[i], vertices[i].angleDeg);
+  }
+  const first = vertices[0];
+  const last = vertices[vertices.length - 1];
+  if (Math.hypot(last.x - first.x, last.y - first.y) > IDF_PT_EPS) {
+    pushEdge(last, first, 0);
+  }
+
+  if (segments.length < 2 || !Number.isFinite(minX)) return null;
+  if (segments.length === 2 && segments.every(s => s.kind === 'line')) return null;
+
+  return { segments, minX, minY, maxX, maxY };
+}
+
+function translateLoopSegments(segments: readonly IdfLoopSeg[], dx: number, dy: number): IdfLoopSeg[] {
+  return segments.map(seg =>
+    seg.kind === 'arc'
+      ? {
+          kind: 'arc',
+          start: [seg.start[0] + dx, seg.start[1] + dy],
+          center: [seg.center[0] + dx, seg.center[1] + dy],
+          direction: seg.direction,
+        }
+      : {
+          kind: 'line',
+          start: [seg.start[0] + dx, seg.start[1] + dy],
+        },
+  );
+}
+
+function parseIdfPlacementRecord(
+  toks: readonly string[],
+  unitScale: number,
+): { xMM: number; yMM: number; zOffsetMM: number; rotationDeg: number; side: 'TOP' | 'BOTTOM' } | null {
+  if (toks.length < 4) return null;
+  const xMM = Number(toks[0]) * unitScale;
+  const yMM = Number(toks[1]) * unitScale;
+  if (!Number.isFinite(xMM) || !Number.isFinite(yMM)) return null;
+
+  const tok3Upper = (toks[3] ?? '').toUpperCase();
+  const tok4Upper = (toks[4] ?? '').toUpperCase();
+
+  // IDF 2.0: <X> <Y> <ROT> <SIDE> [STATUS]
+  if (tok3Upper === 'TOP' || tok3Upper === 'BOTTOM') {
+    const rot = Number(toks[2]);
+    return {
+      xMM,
+      yMM,
+      zOffsetMM: 0,
+      rotationDeg: Number.isFinite(rot) ? rot : 0,
+      side: tok3Upper === 'BOTTOM' ? 'BOTTOM' : 'TOP',
+    };
+  }
+
+  // IDF 3.0: <X> <Y> <Z_OFFSET> <ROT> <SIDE> [STATUS]
+  if (tok4Upper === 'TOP' || tok4Upper === 'BOTTOM') {
+    const zRaw = Number(toks[2]);
+    const rot = Number(toks[3]);
+    return {
+      xMM,
+      yMM,
+      zOffsetMM: Number.isFinite(zRaw) ? zRaw * unitScale : 0,
+      rotationDeg: Number.isFinite(rot) ? rot : 0,
+      side: tok4Upper === 'BOTTOM' ? 'BOTTOM' : 'TOP',
+    };
+  }
+
+  // Fallback for partial records without explicit TOP/BOTTOM token
+  const rot = Number(toks[3]);
+  return {
+    xMM,
+    yMM,
+    zOffsetMM: 0,
+    rotationDeg: Number.isFinite(rot) ? rot : (Number.isFinite(Number(toks[2])) ? Number(toks[2]) : 0),
+    side: 'TOP',
+  };
+}
+
 export function importIdfPcbDocument(source: string, options: { readonly fileName?: string } = {}): IdfPcbImportResult {
   const lines = source
     .split(/\r?\n/)
@@ -79,9 +264,9 @@ export function importIdfPcbDocument(source: string, options: { readonly fileNam
   let unitScale = 1; // MM default; THOU -> 0.0254
   let boardName = (options.fileName ?? 'idf_board').replace(/\.(emn|idf|emp)$/i, '').trim() || 'idf_board';
   let thicknessMM = 1.6;
-  const outlinePts: [number, number][] = [];
+  const outlineLoops = new Map<number, IdfOutlineVertex[]>();
   const holes: IdfParsedHole[] = [];
-  const components: IdfParsedComponent[] = [];
+  const components: Array<IdfParsedComponent & { readonly zOffsetMM: number }> = [];
   const keepouts: IdfParsedKeepout[] = [];
   let outlineReadThickness = false;
   let pendingPlacement: { packageName: string; partNumber: string; refdes: string } | null = null;
@@ -145,10 +330,18 @@ export function importIdfPcbDocument(source: string, options: { readonly fileNam
         }
       }
       if (toks.length >= 3) {
+        const loopLabel = Math.trunc(Number(toks[0]));
         const x = Number(toks[1]) * unitScale;
         const y = Number(toks[2]) * unitScale;
-        if (Number.isFinite(x) && Number.isFinite(y)) {
-          outlinePts.push([x, y]);
+        const rawAngle = toks.length >= 4 ? Number(toks[3]) : 0;
+        const angleDeg = Number.isFinite(rawAngle) ? rawAngle : 0;
+        if (Number.isFinite(loopLabel) && Number.isFinite(x) && Number.isFinite(y)) {
+          let loop = outlineLoops.get(loopLabel);
+          if (!loop) {
+            loop = [];
+            outlineLoops.set(loopLabel, loop);
+          }
+          loop.push({ x, y, angleDeg });
         }
       }
     } else if (section === '.DRILLED_HOLES') {
@@ -169,19 +362,17 @@ export function importIdfPcbDocument(source: string, options: { readonly fileNam
           refdes: toks[2],
         };
       } else if (pendingPlacement && toks.length >= 4) {
-        const x = Number(toks[0]) * unitScale;
-        const y = Number(toks[1]) * unitScale;
-        const rot = Number(toks[3]) || 0;
-        const side = (toks[4] ?? 'TOP').toUpperCase() === 'BOTTOM' ? 'BOTTOM' : 'TOP';
-        if (Number.isFinite(x) && Number.isFinite(y)) {
+        const parsedPlacement = parseIdfPlacementRecord(toks, unitScale);
+        if (parsedPlacement) {
           components.push({
             refdes: pendingPlacement.refdes,
             packageName: pendingPlacement.packageName,
             partNumber: pendingPlacement.partNumber,
-            xMM: x,
-            yMM: y,
-            rotationDeg: rot,
-            side,
+            xMM: parsedPlacement.xMM,
+            yMM: parsedPlacement.yMM,
+            zOffsetMM: parsedPlacement.zOffsetMM,
+            rotationDeg: parsedPlacement.rotationDeg,
+            side: parsedPlacement.side,
             heightMM: 3.0,
           });
         }
@@ -200,27 +391,72 @@ export function importIdfPcbDocument(source: string, options: { readonly fileNam
     }
   }
 
+  let outerLoopLabel: number | null = outlineLoops.has(0) ? 0 : null;
+  let parsedOuter: ParsedIdfLoop | null = outerLoopLabel !== null ? buildIdfLoopSegments(outlineLoops.get(outerLoopLabel)!) : null;
+  if (!parsedOuter) {
+    for (const [label, verts] of outlineLoops) {
+      const candidate = buildIdfLoopSegments(verts);
+      if (candidate) {
+        outerLoopLabel = label;
+        parsedOuter = candidate;
+        break;
+      }
+    }
+  }
+
   let minX = 0;
   let minY = 0;
   let maxX = 60;
   let maxY = 40;
-  if (outlinePts.length >= 3) {
-    minX = Math.min(...outlinePts.map(p => p[0]));
-    maxX = Math.max(...outlinePts.map(p => p[0]));
-    minY = Math.min(...outlinePts.map(p => p[1]));
-    maxY = Math.max(...outlinePts.map(p => p[1]));
+  if (parsedOuter) {
+    minX = parsedOuter.minX;
+    minY = parsedOuter.minY;
+    maxX = parsedOuter.maxX;
+    maxY = parsedOuter.maxY;
   }
-  const widthMM = Math.max(5, maxX - minX);
-  const heightMM = Math.max(5, maxY - minY);
+  const widthMM = Math.max(0.5, maxX - minX);
+  const heightMM = Math.max(0.5, maxY - minY);
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
+
+  const outerSegments: IdfLoopSeg[] = parsedOuter
+    ? translateLoopSegments(parsedOuter.segments, -cx, -cy)
+    : [
+        { kind: 'line', start: [-widthMM / 2, -heightMM / 2] },
+        { kind: 'line', start: [widthMM / 2, -heightMM / 2] },
+        { kind: 'line', start: [widthMM / 2, heightMM / 2] },
+        { kind: 'line', start: [-widthMM / 2, heightMM / 2] },
+      ];
+
+  const sketchHoles: IdfLoopSeg[][] = [];
+  for (const [label, verts] of outlineLoops) {
+    if (label === outerLoopLabel) continue;
+    const parsedCutout = buildIdfLoopSegments(verts);
+    if (parsedCutout) {
+      sketchHoles.push(translateLoopSegments(parsedCutout.segments, -cx, -cy));
+    }
+  }
+
+  const emittedDrillCenters: Array<{ x: number; y: number; r: number }> = [];
+  for (const h of holes) {
+    const hx = h.xMM - cx;
+    const hy = h.yMM - cy;
+    const r = h.diameterMM / 2;
+    if (r <= 0.05) continue;
+    const duplicate = emittedDrillCenters.some(
+      prev => Math.hypot(prev.x - hx, prev.y - hy) < 1e-3 && Math.abs(prev.r - r) < 1e-3,
+    );
+    if (duplicate) continue;
+    emittedDrillCenters.push({ x: hx, y: hy, r });
+    sketchHoles.push(makeCircleLoopSegments(hx, hy, r, 'ccw'));
+  }
 
   const nodes: StudioDoc['nodes'] = [
     {
       kind: 'sketch',
-      profile: 'rectangle',
-      min: [-widthMM / 2, -heightMM / 2],
-      max: [widthMM / 2, heightMM / 2],
+      profile: 'loop',
+      segments: outerSegments,
+      ...(sketchHoles.length > 0 ? { holes: sketchHoles } : {}),
     },
     {
       kind: 'extrude',
@@ -244,11 +480,13 @@ export function importIdfPcbDocument(source: string, options: { readonly fileNam
       ],
       bodies: { b1: { name: c.refdes, color: '#3b4252' } },
     });
+    const instZ = c.side === 'BOTTOM' ? -c.zOffsetMM - c.heightMM : thicknessMM + c.zOffsetMM;
+    const metaZ = c.side === 'BOTTOM' ? -c.zOffsetMM : thicknessMM + c.zOffsetMM;
     instances.push({
       id: instId,
       name: `${c.refdes} · ${c.partNumber || c.packageName}`,
       doc: compDoc,
-      position: [localX, localY, c.side === 'BOTTOM' ? -c.heightMM : thicknessMM],
+      position: [localX, localY, instZ],
       rotation: [0, 0, c.rotationDeg],
     });
     pcbComponents.push({
@@ -259,7 +497,7 @@ export function importIdfPcbDocument(source: string, options: { readonly fileNam
       side: c.side === 'BOTTOM' ? 'B.Cu' : 'F.Cu',
       sourceKind: 'parametric',
       instanceId: instId,
-      positionMM: [localX, localY, c.side === 'BOTTOM' ? 0 : thicknessMM],
+      positionMM: [localX, localY, metaZ],
       angleDeg: c.rotationDeg,
       heightMM: c.heightMM,
     });

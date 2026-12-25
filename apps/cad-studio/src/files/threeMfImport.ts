@@ -1,6 +1,11 @@
 import { meshBrepError } from '@barocss/cad';
 import { readZipEntries } from './releaseEvidenceBundle';
 
+export const MAX_3MF_COMPONENT_DEPTH = 32;
+export const MAX_3MF_TRIANGLES = 1_000_000;
+export const MAX_3MF_VERTICES = 2_000_000;
+export const MAX_3MF_VISITS = 50_000;
+
 export type ThreeMfMeshUnit = 'mm' | 'cm' | 'm' | 'in';
 
 export interface ParsedThreeMfMesh {
@@ -104,11 +109,26 @@ export async function readThreeMfMeshFile(bytes: Uint8Array): Promise<ParsedThre
       let vm: RegExpExecArray | null;
       while ((vm = vRe.exec(meshXml)) !== null) {
         const va = parseXmlAttrs(vm[1]);
+        if (
+          va.x === undefined || va.x.trim() === ''
+          || va.y === undefined || va.y.trim() === ''
+          || va.z === undefined || va.z.trim() === ''
+        ) {
+          throw meshBrepError(`the 3MF object "${id}" contains a vertex with missing coordinates`);
+        }
         const x = Number(va.x);
         const y = Number(va.y);
         const z = Number(va.z);
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-        vertices.push(x * preScale, y * preScale, z * preScale);
+        const sx = x * preScale;
+        const sy = y * preScale;
+        const sz = z * preScale;
+        if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(sz)) {
+          throw meshBrepError(`the 3MF object "${id}" contains a non-finite vertex coordinate`);
+        }
+        if (vertices.length / 3 >= MAX_3MF_VERTICES) {
+          throw meshBrepError(`the 3MF object "${id}" exceeds the maximum vertex limit (${MAX_3MF_VERTICES})`);
+        }
+        vertices.push(sx, sy, sz);
       }
       const vCount = Math.floor(vertices.length / 3);
       const tRe = /<triangle\b([^>]*)\/?\s*>/gi;
@@ -124,6 +144,9 @@ export async function readThreeMfMeshFile(bytes: Uint8Array): Promise<ParsedThre
           && v1 < vCount && v2 < vCount && v3 < vCount
           && v1 !== v2 && v2 !== v3 && v1 !== v3
         ) {
+          if (triangles.length / 3 >= MAX_3MF_TRIANGLES) {
+            throw meshBrepError(`the 3MF object "${id}" exceeds the maximum triangle limit (${MAX_3MF_TRIANGLES})`);
+          }
           triangles.push(v1, v2, v3);
         }
       }
@@ -143,39 +166,69 @@ export async function readThreeMfMeshFile(bytes: Uint8Array): Promise<ParsedThre
 
   const outPositions: number[] = [];
   const outIndices: number[] = [];
+  const visiting = new Set<string>();
+  let totalVisits = 0;
+  let emittedVertices = 0;
+  let emittedTriangles = 0;
   let emittedObjects = 0;
 
   const emitObject = (objectId: string, transform: readonly number[] | null, depth: number) => {
-    if (depth > 32) return;
+    if (visiting.has(objectId)) {
+      throw meshBrepError(`the 3MF archive contains a cyclic <component> reference involving object "${objectId}"`);
+    }
+    if (depth > MAX_3MF_COMPONENT_DEPTH) {
+      throw meshBrepError(`the 3MF <component> nesting depth exceeds the maximum limit (${MAX_3MF_COMPONENT_DEPTH})`);
+    }
+    totalVisits += 1;
+    if (totalVisits > MAX_3MF_VISITS) {
+      throw meshBrepError(`the 3MF <component> expansion exceeds the maximum visit limit (${MAX_3MF_VISITS})`);
+    }
     const obj = objects.get(objectId);
     if (!obj) return;
-    if (obj.vertices.length >= 9 && obj.triangles.length >= 3) {
-      const baseVertex = outPositions.length / 3;
+
+    visiting.add(objectId);
+    try {
       const vCount = Math.floor(obj.vertices.length / 3);
-      for (let i = 0; i < vCount; i++) {
-        const x = obj.vertices[i * 3];
-        const y = obj.vertices[i * 3 + 1];
-        const z = obj.vertices[i * 3 + 2];
-        if (transform) {
-          outPositions.push(
-            x * transform[0] + y * transform[3] + z * transform[6] + transform[9],
-            x * transform[1] + y * transform[4] + z * transform[7] + transform[10],
-            x * transform[2] + y * transform[5] + z * transform[8] + transform[11],
-          );
-        } else {
-          outPositions.push(x, y, z);
+      const tCount = Math.floor(obj.triangles.length / 3);
+      if (vCount >= 3 && tCount >= 1) {
+        if (emittedVertices + vCount > MAX_3MF_VERTICES) {
+          throw meshBrepError(`the 3MF mesh exceeds the maximum vertex limit (${MAX_3MF_VERTICES})`);
         }
+        if (emittedTriangles + tCount > MAX_3MF_TRIANGLES) {
+          throw meshBrepError(`the 3MF mesh exceeds the maximum triangle limit (${MAX_3MF_TRIANGLES})`);
+        }
+        const baseVertex = emittedVertices;
+        for (let i = 0; i < vCount; i++) {
+          const x = obj.vertices[i * 3];
+          const y = obj.vertices[i * 3 + 1];
+          const z = obj.vertices[i * 3 + 2];
+          if (transform) {
+            const tx = x * transform[0] + y * transform[3] + z * transform[6] + transform[9];
+            const ty = x * transform[1] + y * transform[4] + z * transform[7] + transform[10];
+            const tz = x * transform[2] + y * transform[5] + z * transform[8] + transform[11];
+            if (!Number.isFinite(tx) || !Number.isFinite(ty) || !Number.isFinite(tz)) {
+              throw meshBrepError(`the 3MF object "${objectId}" produced a non-finite transformed vertex`);
+            }
+            outPositions.push(tx, ty, tz);
+          } else {
+            outPositions.push(x, y, z);
+          }
+        }
+        for (let i = 0; i < obj.triangles.length; i++) {
+          outIndices.push(baseVertex + obj.triangles[i]);
+        }
+        emittedVertices += vCount;
+        emittedTriangles += tCount;
+        emittedObjects += 1;
       }
-      for (let i = 0; i < obj.triangles.length; i++) {
-        outIndices.push(baseVertex + obj.triangles[i]);
+      for (const comp of obj.components) {
+        const nextTransform = comp.transform && transform
+          ? multiplyThreeMfTransform(comp.transform, transform)
+          : comp.transform ?? transform;
+        emitObject(comp.objectId, nextTransform, depth + 1);
       }
-      emittedObjects += 1;
-    }
-    for (const comp of obj.components) {
-      const nextTransform = comp.transform && transform
-        ? multiplyThreeMfTransform(comp.transform, transform)
-        : comp.transform ?? transform;
-      emitObject(comp.objectId, nextTransform, depth + 1);
+    } finally {
+      visiting.delete(objectId);
     }
   };
 

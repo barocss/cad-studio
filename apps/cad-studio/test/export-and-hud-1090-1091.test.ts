@@ -211,3 +211,138 @@ test('#1454 round-trip .3mf mesh import and vector .svg sketch import are accept
   assert.ok(svgRes.profileCount >= 1);
   assert.ok(svgRes.holeCount >= 1, 'Expected inner SVG circle to be preserved as a sketch hole');
 });
+
+function buildStoredThreeMfZip(modelXml: string): Uint8Array {
+  const nameBytes = new TextEncoder().encode('3D/3dmodel.model');
+  const dataBytes = new TextEncoder().encode(modelXml);
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c >>> 0;
+  }
+  let crc = 0xffffffff;
+  for (let i = 0; i < dataBytes.length; i++) crc = crcTable[(crc ^ dataBytes[i]) & 0xff] ^ (crc >>> 8);
+  crc = (crc ^ 0xffffffff) >>> 0;
+
+  const localLen = 30 + nameBytes.length + dataBytes.length;
+  const cdLen = 46 + nameBytes.length;
+  const totalLen = localLen + cdLen + 22;
+  const out = new Uint8Array(totalLen);
+  const view = new DataView(out.buffer);
+
+  // Local file header
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(4, 20, true);
+  view.setUint16(8, 0, true); // STORE
+  view.setUint32(14, crc, true);
+  view.setUint32(18, dataBytes.length, true);
+  view.setUint32(22, dataBytes.length, true);
+  view.setUint16(26, nameBytes.length, true);
+  out.set(nameBytes, 30);
+  out.set(dataBytes, 30 + nameBytes.length);
+
+  // Central directory header
+  const cdOff = localLen;
+  view.setUint32(cdOff, 0x02014b50, true);
+  view.setUint16(cdOff + 4, 20, true);
+  view.setUint16(cdOff + 6, 20, true);
+  view.setUint16(cdOff + 10, 0, true);
+  view.setUint32(cdOff + 16, crc, true);
+  view.setUint32(cdOff + 20, dataBytes.length, true);
+  view.setUint32(cdOff + 24, dataBytes.length, true);
+  view.setUint16(cdOff + 28, nameBytes.length, true);
+  view.setUint32(cdOff + 42, 0, true);
+  out.set(nameBytes, cdOff + 46);
+
+  // End of central directory
+  const eocdOff = cdOff + cdLen;
+  view.setUint32(eocdOff, 0x06054b50, true);
+  view.setUint16(eocdOff + 8, 1, true);
+  view.setUint16(eocdOff + 10, 1, true);
+  view.setUint32(eocdOff + 12, cdLen, true);
+  view.setUint32(eocdOff + 16, cdOff, true);
+  return out;
+}
+
+test('#1701 readThreeMfMeshFile rejects cyclic <component> graphs, exponential DAGs, and non-finite vertices while allowing valid diamond DAGs', async () => {
+  const { readThreeMfMeshFile } = await import('../src/files/threeMfImport');
+
+  // 1. Direct 2-branch self-cycle (would recurse 2^33 - 1 times without ancestor tracking)
+  const selfCycleXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter"><resources>
+  <object id="1"><components><component objectid="1"/><component objectid="1"/></components></object>
+</resources><build><item objectid="1"/></build></model>`;
+  const t0 = Date.now();
+  await assert.rejects(
+    () => readThreeMfMeshFile(buildStoredThreeMfZip(selfCycleXml)),
+    /cyclic <component>/i,
+  );
+  assert.ok(Date.now() - t0 < 500, 'Direct self-cycle must fail immediately');
+
+  // 2. Indirect 3-node cycle (1 -> 2 -> 3 -> 1)
+  const indirectCycleXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter"><resources>
+  <object id="1"><components><component objectid="2"/></components></object>
+  <object id="2"><components><component objectid="3"/></components></object>
+  <object id="3"><components><component objectid="1"/></components></object>
+</resources><build><item objectid="1"/></build></model>`;
+  await assert.rejects(
+    () => readThreeMfMeshFile(buildStoredThreeMfZip(indirectCycleXml)),
+    /cyclic <component>/i,
+  );
+
+  // 3. Cycle-free 28-level binary component DAG (Billion-Laughs OOM attack)
+  const dagObjects: string[] = [];
+  for (let level = 0; level < 28; level++) {
+    dagObjects.push(
+      `<object id="${level}"><components><component objectid="${level + 1}"/><component objectid="${level + 1}"/></components></object>`,
+    );
+  }
+  dagObjects.push(
+    `<object id="28"><mesh><vertices>
+      <vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><vertex x="0" y="0" z="1"/>
+    </vertices><triangles>
+      <triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/>
+    </triangles></mesh></object>`,
+  );
+  const dagXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter"><resources>${dagObjects.join('')}</resources><build><item objectid="0"/></build></model>`;
+  const t1 = Date.now();
+  await assert.rejects(
+    () => readThreeMfMeshFile(buildStoredThreeMfZip(dagXml)),
+    /exceeds the maximum/i,
+  );
+  assert.ok(Date.now() - t1 < 2000, '28-level binary DAG must trip budget guard rapidly without OOM');
+
+  // 4. Non-finite vertex (NaN / Infinity) must reject instead of shifting subsequent triangle indices
+  const nanVertexXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter"><resources>
+  <object id="1"><mesh><vertices>
+    <vertex x="NaN" y="0" z="0"/>
+    <vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/>
+  </vertices><triangles><triangle v1="1" v2="2" v3="3"/></triangles></mesh></object>
+</resources><build><item objectid="1"/></build></model>`;
+  await assert.rejects(
+    () => readThreeMfMeshFile(buildStoredThreeMfZip(nanVertexXml)),
+    /non-finite vertex/i,
+  );
+
+  // 5. Valid acyclic diamond DAG (object 0 instantiates object 1 twice with distinct transforms)
+  const diamondXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter"><resources>
+  <object id="1"><mesh><vertices>
+    <vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/>
+  </vertices><triangles>
+    <triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/>
+  </triangles></mesh></object>
+  <object id="0"><components>
+    <component objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>
+    <component objectid="1" transform="1 0 0 0 1 0 0 0 1 25 0 0"/>
+  </components></object>
+</resources><build><item objectid="0"/></build></model>`;
+  const diamond = await readThreeMfMeshFile(buildStoredThreeMfZip(diamondXml));
+  assert.equal(diamond.objectCount, 2);
+  assert.equal(diamond.triangleCount, 8);
+  assert.equal(diamond.positions[12], 25, 'second diamond instance must preserve +25 mm X translation');
+});
