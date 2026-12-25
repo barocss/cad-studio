@@ -845,9 +845,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const handleDeleteSelected = useCallback(() => {
     if (validSelectedIndices.length === 0) return;
     const remaining = deleteSelectedShapes(shapes, validSelectedIndices);
+    selfCommitRef.current = false;
     applyShapesUpdate(remaining);
     onChangeSelectedShapes([]);
     setPathEditTarget(null);
+    setHoverWorld(null);
+    const nextSketch = applyShapesToSketch(latestSketchRef.current, remaining);
+    const syncedNet = unifySketchVectorNetwork(nextSketch).network;
+    networkRef.current = syncedNet;
+    setNetwork(syncedNet);
     onNotify?.(
       validSelectedIndices.length === 1
         ? t('sketch.deleteShapes.doneOne')

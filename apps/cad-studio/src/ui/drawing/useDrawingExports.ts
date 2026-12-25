@@ -25,7 +25,7 @@ import {
   exportProjectionVectorPdf,
   formatProjectionDxfSummary,
   formatProjectionPdfSummary,
-  totalDrawingMassGrams,
+  resolveDrawingScopeMassGrams,
   type ProjectionSheetExportConfig,
 } from './projectionSheetBridge';
 import { SIDE_NAMES } from './sheetShared';
@@ -403,7 +403,7 @@ export function useDrawingExports({
     } catch (e) { dxfFailed(e); }
   };
 
-  const massGrams = useMemo(() => totalDrawingMassGrams(bodies, model), [bodies, model]);
+  const massGrams = useMemo(() => resolveDrawingScopeMassGrams(sheetPipeline.scope, bodies, model, sheetPipeline.bom), [sheetPipeline.scope, bodies, model, sheetPipeline.bom]);
   const sheetLabelText = sheetTotal > 1 ? `${current + 1} / ${sheetTotal}` : '1 / 1';
 
   const exportProjectionPdf = () => {

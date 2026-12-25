@@ -87,6 +87,8 @@ export function StudioStageOverlays({
   }, [cascade?.all, dependencyHoverNode, dependencyNode, highlightedReaders?.nodeIndices]);
 
   const docTabs = useStageDocumentTabs(c);
+  const activeDocName =
+    docTabs.documentTabs.tabs.find(tab => tab.id === docTabs.documentTabs.activeTabId)?.title?.trim() || c.fileName;
 
   return (
     <>
@@ -101,6 +103,7 @@ export function StudioStageOverlays({
       />
       <StageModalPortals
         c={c}
+        activeDocName={activeDocName}
         studioLocale={studioLocale}
         guidedTutorialOpen={guidedTutorialOpen}
         onOpenGuidedTutorial={openGuidedTutorial}

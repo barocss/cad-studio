@@ -93,6 +93,9 @@ const KO_LIBRARY_CATALOG_NOUNS: Readonly<Record<string, string>> = {
 
 /** Localize well-known English kernel prerequisite reasons so KO tooltips/notices never mix EN + KO (#546, #695). */
 export function localizePrereqReason(cleaned: string, locale: StudioLocale): string {
+  if (/^the selected face is not flat\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.holeNotFlat');
+  }
   if (/^this sketch contains unexploded text\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.unexplodedTextSketch');
   }

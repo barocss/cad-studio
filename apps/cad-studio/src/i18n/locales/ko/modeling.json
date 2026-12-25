@@ -196,6 +196,7 @@
   "fillet.notStartedHint": "현재 파트 계산이 끝날 때까지 기다려 주세요.",
   "flatPattern.title": "전개도 · {name}",
   "flatPattern.blankSummary": "블랭크 크기 {w} × {h} mm · 굽힘 {bends}개 · T {t} mm, K {k}",
+  "flatPattern.areaSummary": "총 면적 {area} mm²",
   "flatPattern.editSharedRules": "공유 판금 규칙 편집",
   "flatPattern.openInHistory": "히스토리에서 열기",
   "topology.solid": "솔리드",

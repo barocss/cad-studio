@@ -71,6 +71,7 @@ const GuidedTutorialOverlay = lazy(() => import('../../../ui/GuidedTutorialOverl
 
 export interface StageModalPortalsProps {
   readonly c: StudioSessionController & { hudInInspector?: boolean };
+  readonly activeDocName?: string;
   readonly studioLocale: StudioLocale;
   readonly guidedTutorialOpen: boolean;
   readonly onOpenGuidedTutorial: () => void;
@@ -81,6 +82,7 @@ export interface StageModalPortalsProps {
 
 export function StageModalPortals({
   c,
+  activeDocName,
   studioLocale,
   guidedTutorialOpen,
   onOpenGuidedTutorial,
@@ -589,7 +591,7 @@ export function StageModalPortals({
           <>
             <div className="cut-list-backdrop" onClick={() => setCutListView(false)} aria-hidden="true" />
             <Suspense fallback={<div className="toast card recovery cut-list muted small" role="status">{studioT(studioLocale, 'cmd.frameCutList')}…</div>}>
-              <CutListModal doc={doc} bodies={bodies} material={material} name={fileName.replace(/[^\w.-]+/g, '_')} onClose={() => setCutListView(false)} />
+              <CutListModal doc={doc} bodies={bodies} material={material} name={(activeDocName?.trim() || fileName).replace(/[^\w.-]+/g, '_')} onClose={() => setCutListView(false)} />
             </Suspense>
           </>
         );
@@ -598,23 +600,31 @@ export function StageModalPortals({
           : cutListOverlay;
       })()}
       {flatPattern && (() => {
+        const rootPrefix = `${fileName.replace(/[^\w.-]+/g, '_')}-`;
+        const resolvedActivePrefix = `${(activeDocName?.trim() || fileName).replace(/[^\w.-]+/g, '_')}-`;
+        const resolvedFlatName = activeDocName?.trim() && flatPattern.name.startsWith(rootPrefix)
+          ? `${resolvedActivePrefix}${flatPattern.name.slice(rootPrefix.length)}`
+          : flatPattern.name;
+        const resolvedFlatPattern = resolvedFlatName === flatPattern.name
+          ? flatPattern
+          : { ...flatPattern, name: resolvedFlatName };
         const flatPatternOverlay = (
           <SilentLazyBoundary
-            key={flatPattern.name}
+            key={resolvedFlatPattern.name}
             fallback={
               <div className="toast card recovery flat-pattern" role="alert" data-flat-pattern-recovery-card="true">
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="toast-title">{studioT(studioLocale, 'inspector.panelErrorTitle')}</div>
                   <div className="toast-hint">{studioT(studioLocale, 'inspector.panelErrorDesc')}</div>
                 </div>
-                <Button type="button" variant="outline" size="sm" onClick={flatPattern.onClose}>
+                <Button type="button" variant="outline" size="sm" onClick={resolvedFlatPattern.onClose}>
                   {studioT(studioLocale, 'stepExport.close')}
                 </Button>
               </div>
             }
           >
             <Suspense fallback={<div className="toast card recovery flat-pattern muted small" role="status">{studioT(studioLocale, 'flatPattern.loading')}</div>}>
-              <FlatPatternDialog {...flatPattern} />
+              <FlatPatternDialog {...resolvedFlatPattern} />
             </Suspense>
           </SilentLazyBoundary>
         );

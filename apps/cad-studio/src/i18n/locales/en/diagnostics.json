@@ -264,6 +264,7 @@
   "toast.solidToMeshTitle": "Solid converted to mesh",
   "toast.solidToMeshHint": "Created faceted mesh “{name}” ({triangles} triangles). You can now run Simplify, Repair Mesh, or Convert to B-Rep.",
   "prereq.reason.meshBody": "Select one mesh body (an imported STL/OBJ or created via Convert to Mesh).",
+  "prereq.reason.holeNotFlat": "The selected face is not flat. Select a flat face facing ±X, ±Y or ±Z instead.",
   "prereq.reason.projectCurveSource": "Pick one finished sketch (from the viewport or browser tree) or one curve to project onto faces.",
   "prereq.reason.sliceBody": "Select a solid, surface, or mesh body to slice.",
   "prereq.reason.solidToMesh": "Select or create a solid body to convert to a mesh.",

@@ -31,11 +31,15 @@ import {
   VCARVE_BOUNDS,
   VCARVE_DEFAULTS,
   VCARVE_MODES,
+  appendBrepSolidToDoc,
   appendMeshPayloadToDoc,
   appendMoldToolingToDoc,
+  clampConvergentParams,
+  findConvergentOutOfRangeIssues,
   runConvergentMeshWorkflow,
   runMoldToolingSplitWorkflow,
   runVCarveTextWorkflow,
+  stripDuplicateMeshPrefix,
   type ConvergentOpKind,
   type ConvergentParams,
   type DesignPluginDisabledReason,
@@ -184,6 +188,7 @@ export function DesignPluginsPanel({
 
   const [convDraft, setConvDraft] = useState<ConvergentParams>(CONVERGENT_DEFAULTS);
   const [convCommitted, setConvCommitted] = useState<ConvergentParams>(CONVERGENT_DEFAULTS);
+  const [convRangeWarning, setConvRangeWarning] = useState<string | null>(null);
 
   const [moldDraft, setMoldDraft] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
   const [moldCommitted, setMoldCommitted] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
@@ -224,11 +229,26 @@ export function DesignPluginsPanel({
   );
 
   const handleAddConvergent = () => {
-    if (!onCommitDoc || !convResult?.valid || !convResult.outputMesh) return;
-    const base = selectedBodyName?.trim() || selectedBody?.key || 'Body';
+    if (!onCommitDoc || !convResult?.valid) return;
+    const rawBase = selectedBodyName?.trim() || selectedBody?.key || 'Body';
+    const base = stripDuplicateMeshPrefix(rawBase);
     const name = `${base} (${t(CONVERGENT_OP_I18N[convResult.params.op])})`;
     // Auto-hide the replaced source mesh body so adding the Convergent result never causes Z-fighting (#1553).
     const baseDoc = selectedBody ? withLook(doc, selectedBody, { hidden: true }) : doc;
+    if (convResult.params.op === 'mesh-to-brep' && convResult.meshToBrepResult?.brep) {
+      const brep = convResult.meshToBrepResult.brep;
+      const nextDoc = appendBrepSolidToDoc(baseDoc, brep, name);
+      if (onCommitDoc(nextDoc)) {
+        const hint = t('designPlugins.convergent.addedSolidHint', {
+          name,
+          faces: brep.faces.length.toLocaleString('en-US'),
+        });
+        setStatusMessage(hint);
+        onNotify?.(t('designPlugins.convergent.addedSolidTitle'), hint);
+      }
+      return;
+    }
+    if (!convResult.outputMesh) return;
     const nextDoc = appendMeshPayloadToDoc(baseDoc, convResult.outputMesh, name);
     if (onCommitDoc(nextDoc)) {
       const hint = t('designPlugins.convergent.addedHint', {
@@ -396,12 +416,13 @@ export function DesignPluginsPanel({
                       max={CONVERGENT_BOUNDS.distanceToleranceMM.max}
                       step={0.01}
                       value={convDraft.distanceToleranceMM}
-                      onChange={e =>
-                        setConvDraft(prev => ({
-                          ...prev,
-                          distanceToleranceMM: Number(e.target.value) || prev.distanceToleranceMM,
-                        }))
-                      }
+                      onChange={e => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) {
+                          setConvRangeWarning(null);
+                          setConvDraft(prev => ({ ...prev, distanceToleranceMM: v }));
+                        }
+                      }}
                       className="h-7 px-2 font-mono text-[12px]"
                       data-convergent-field="tolerance"
                     />
@@ -414,12 +435,13 @@ export function DesignPluginsPanel({
                       max={CONVERGENT_BOUNDS.normalAngleDeg.max}
                       step={2}
                       value={convDraft.normalAngleDeg}
-                      onChange={e =>
-                        setConvDraft(prev => ({
-                          ...prev,
-                          normalAngleDeg: Number(e.target.value) || prev.normalAngleDeg,
-                        }))
-                      }
+                      onChange={e => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) {
+                          setConvRangeWarning(null);
+                          setConvDraft(prev => ({ ...prev, normalAngleDeg: v }));
+                        }
+                      }}
                       className="h-7 px-2 font-mono text-[12px]"
                       data-convergent-field="normal-angle"
                     />
@@ -437,12 +459,13 @@ export function DesignPluginsPanel({
                       max={CONVERGENT_BOUNDS.featureRadiusMM.max}
                       step={0.5}
                       value={convDraft.featureRadiusMM}
-                      onChange={e =>
-                        setConvDraft(prev => ({
-                          ...prev,
-                          featureRadiusMM: Number(e.target.value) || prev.featureRadiusMM,
-                        }))
-                      }
+                      onChange={e => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) {
+                          setConvRangeWarning(null);
+                          setConvDraft(prev => ({ ...prev, featureRadiusMM: v }));
+                        }
+                      }}
                       className="h-7 px-2 font-mono text-[12px]"
                       data-convergent-field="radius"
                     />
@@ -455,12 +478,13 @@ export function DesignPluginsPanel({
                       max={CONVERGENT_BOUNDS.featureDepthOrHeightMM.max}
                       step={1}
                       value={convDraft.featureDepthOrHeightMM}
-                      onChange={e =>
-                        setConvDraft(prev => ({
-                          ...prev,
-                          featureDepthOrHeightMM: Number(e.target.value) || prev.featureDepthOrHeightMM,
-                        }))
-                      }
+                      onChange={e => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) {
+                          setConvRangeWarning(null);
+                          setConvDraft(prev => ({ ...prev, featureDepthOrHeightMM: v }));
+                        }
+                      }}
                       className="h-7 px-2 font-mono text-[12px]"
                       data-convergent-field="depth-height"
                     />
@@ -479,12 +503,25 @@ export function DesignPluginsPanel({
                     value={convDraft.cutOffsetZMM}
                     onChange={e => {
                       const v = Number(e.target.value);
-                      if (Number.isFinite(v)) setConvDraft(prev => ({ ...prev, cutOffsetZMM: v }));
+                      if (Number.isFinite(v)) {
+                        setConvRangeWarning(null);
+                        setConvDraft(prev => ({ ...prev, cutOffsetZMM: v }));
+                      }
                     }}
                     className="h-7 px-2 font-mono text-[12px]"
                     data-convergent-field="cut-offset"
                   />
                 </label>
+              )}
+
+              {convRangeWarning && (
+                <div
+                  className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-[12px] text-amber-800 dark:text-amber-300"
+                  role="alert"
+                  data-convergent-range-warning="true"
+                >
+                  {convRangeWarning}
+                </div>
               )}
 
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -497,7 +534,30 @@ export function DesignPluginsPanel({
                   data-convergent-action="run"
                   onClick={() => {
                     setStatusMessage(null);
-                    setConvCommitted({ ...convDraft });
+                    const issues = findConvergentOutOfRangeIssues(convDraft);
+                    const clamped = clampConvergentParams(convDraft);
+                    if (issues.length > 0) {
+                      const first = issues[0]!;
+                      const fieldLabelKey: Record<typeof first.field, StudioI18nKey> = {
+                        distanceToleranceMM: 'designPlugins.convergent.toleranceLabel',
+                        normalAngleDeg: 'designPlugins.convergent.normalAngleLabel',
+                        featureRadiusMM: 'designPlugins.convergent.radiusLabel',
+                        featureDepthOrHeightMM: 'designPlugins.convergent.depthHeightLabel',
+                        cutOffsetZMM: 'designPlugins.convergent.cutOffsetLabel',
+                      };
+                      const warningMsg = t('designPlugins.convergent.rangeClampedWarning', {
+                        field: t(fieldLabelKey[first.field]),
+                        min: String(first.min),
+                        max: String(first.max),
+                        clamped: String(first.clamped),
+                      });
+                      setConvRangeWarning(warningMsg);
+                      setConvDraft(clamped);
+                      onNotify?.(t('designPlugins.convergent.rangeClampedTitle'), warningMsg);
+                    } else {
+                      setConvRangeWarning(null);
+                    }
+                    setConvCommitted(clamped);
                   }}
                 >
                   {t('designPlugins.convergent.runBtn')}
@@ -507,7 +567,7 @@ export function DesignPluginsPanel({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={!convResult.valid || !convResult.outputMesh}
+                    disabled={!convResult.valid || (!convResult.outputMesh && !convResult.meshToBrepResult?.brep)}
                     data-tip={convResult.disabledReason ? t(DISABLED_REASON_I18N[convResult.disabledReason]) : undefined}
                     data-convergent-action="add-to-scene"
                     onClick={handleAddConvergent}
@@ -555,6 +615,14 @@ export function DesignPluginsPanel({
                 <MetricCard
                   label={t('designPlugins.convergent.metric.maxDev')}
                   value={`${convResult.meshToBrepResult.maxDeviationMM.toFixed(3)} mm`}
+                />
+                <MetricCard
+                  label={t('designPlugins.convergent.metric.watertight')}
+                  value={convResult.meshToBrepResult.strictCheck.valid ? t('designPlugins.yes') : t('designPlugins.no')}
+                />
+                <MetricCard
+                  label={t('designPlugins.convergent.metric.triangles')}
+                  value={convResult.outputMesh ? convResult.outputMesh.triangleCount.toLocaleString('en-US') : '0'}
                 />
               </MetricGrid>
             </InspectorSection>

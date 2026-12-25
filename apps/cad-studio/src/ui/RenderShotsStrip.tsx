@@ -125,6 +125,13 @@ export function RenderShotsStrip({
   const splitPct = Math.round(compare.split * 100);
   const targetBValue = compare.targetB.kind === 'live' ? 'live' : `shot:${compare.targetB.shotId}`;
   const canSwap = compare.targetB.kind === 'shot' && compare.shotAId !== null && compare.targetB.shotId !== compare.shotAId;
+  const formatShotLabel = (shot: { index: number; label: string }) =>
+    /^Shot\s+\d+$/i.test(shot.label) ? t('render.shots.shotLabel', { index: shot.index }) : shot.label;
+  const formatMaterialPreset = (raw: string) => {
+    const customMatch = /^Custom\s+(.+)$/i.exec(raw.trim());
+    if (customMatch) return t('render.shots.customMaterial', { color: customMatch[1] });
+    return raw;
+  };
 
   return (
     <section
@@ -245,9 +252,9 @@ export function RenderShotsStrip({
             <span
               className="render-shots-meta"
               data-render-shot-meta
-              title={`${selectedShot.label} · ${formatShotTimestamp(selectedShot.timestamp)} · ${formatShotMetaSummary(selectedShot.metadata)} · ${selectedShot.metadata.width}×${selectedShot.metadata.height}`}
+              title={`${formatShotLabel(selectedShot)} · ${formatShotTimestamp(selectedShot.timestamp)} · ${formatShotMetaSummary(selectedShot.metadata)} · ${selectedShot.metadata.width}×${selectedShot.metadata.height}`}
             >
-              {selectedShot.label} · {selectedShot.metadata.materialPreset} · {selectedShot.metadata.width}×{selectedShot.metadata.height}
+              {formatShotLabel(selectedShot)} · {formatMaterialPreset(selectedShot.metadata.materialPreset)} · {selectedShot.metadata.width}×{selectedShot.metadata.height}
             </span>
             {shotFeedback && (
               <span
@@ -365,7 +372,17 @@ export function RenderShotsStrip({
                   onClick={() => selectShot(shot.id)}
                 >
                   <div className="render-shot-thumb-wrap">
-                    <img className="render-shot-thumb-img" src={shot.thumbnailUrl} alt={shot.label} draggable={false} />
+                    <img
+                      className="render-shot-thumb-img"
+                      src={shot.thumbnailUrl || shot.imageUrl}
+                      alt={formatShotLabel(shot)}
+                      draggable={false}
+                      onError={e => {
+                        if (shot.imageUrl && e.currentTarget.src !== shot.imageUrl) {
+                          e.currentTarget.src = shot.imageUrl;
+                        }
+                      }}
+                    />
                     <span className="render-shot-index">#{shot.index}</span>
                     {role && <span className={`render-shot-role role-${role.toLowerCase()}`}>{role}</span>}
                   </div>

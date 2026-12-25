@@ -1,13 +1,23 @@
-import { continuityRecovery } from './continuityRecovery';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ContinuityEdge, ContinuityReply, ContinuityRequest } from '@barocss/cad-model/engine/edgeContinuity';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 import { continuityAngleLabel } from './continuityAngleLabel';
 
 type Result = Extract<ContinuityReply, { measurement: unknown }>['measurement'];
+
+const REFUSAL_I18N: Record<Extract<Result, { status: 'unsupported' }>['reason'], StudioI18nKey> = {
+  'edge-not-found': 'continuity.refusal.edgeNotFound',
+  'invalid-incidence': 'continuity.refusal.invalidIncidence',
+  'same-face-seam': 'continuity.refusal.sameFaceSeam',
+  'faceted-geometry': 'continuity.refusal.facetedGeometry',
+  'missing-pcurve': 'continuity.refusal.missingPcurve',
+  'binding-mismatch': 'continuity.refusal.bindingMismatch',
+  'derivative-unavailable': 'continuity.refusal.derivativeUnavailable',
+};
 
 function EdgeContinuityRead({ picked, selectedDisplayEdge = false, location, read }: {
   picked: Extract<ContinuityRequest, { kind: 'list' }>['picked'];
@@ -41,12 +51,13 @@ function EdgeContinuityRead({ picked, selectedDisplayEdge = false, location, rea
     }
   }, [pending, result]);
   useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const t = useStudioT();
   async function measure(edgeId: string) {
     location?.choose(edgeId);
     const reply = await read({ kind: 'measure', edgeId, curvature: true });
     if (!live.current) return;
     if ('measurement' in reply) setResult(reply.measurement);
-    else setError('error' in reply ? reply.error : 'The edge could not be measured.');
+    else setError('error' in reply ? reply.error : t('continuity.error.measureFailed'));
   }
   async function inspect(keyboard: boolean) {
     focusList.current = keyboard && !edges;
@@ -61,57 +72,56 @@ function EdgeContinuityRead({ picked, selectedDisplayEdge = false, location, rea
       const reply = await read({ kind: 'list', picked });
       if (!live.current) return;
       if (!('edges' in reply)) {
-        setError('error' in reply ? reply.error : 'The native edges are unavailable.');
+        setError('error' in reply ? reply.error : t('continuity.error.edgesUnavailable'));
         return;
       }
       setEdges(reply.edges);
       if (!reply.edges.length) {
-        setError('This body has no measurable native face joints. Select a different native solid; mesh edges cannot provide this measurement.');
+        setError(t('continuity.error.noNativeJoints'));
         return;
       }
       if (reply.selected) {
         setChosen(reply.selected);
         await measure(reply.selected);
-      } else if (picked) setError('The selected edge is unavailable. Select a native edge to measure.');
+      } else if (picked) setError(t('continuity.error.selectedUnavailable'));
     } catch (cause) {
       if (live.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       if (live.current) setPending(false);
     }
   }
-  const t = useStudioT();
   return <details className="insp-accordion body-inertia mt-1.5" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
     <summary>{t('inspector.edgeContinuity.title')}</summary>
     <section aria-label={t('inspector.edgeContinuity.title')} className="insp-accordion-body space-y-1.5">
       {selectedDisplayEdge && !picked && <div className="empty" data-continuity-scope>
-        This displayed edge has no unique native joint mapping. Browse the body's native joints instead; the list does not identify this selected edge.
+        {t('continuity.scopeDisplayEdge')}
       </div>}
       {edges && edges.length > 0 && <div className="empty" data-continuity-list-scope>
-        Measurement uses the native edge chosen below. Amber dots locate samples on that edge, including through geometry; they are not the viewport selection.
+        {t('continuity.scopeListNotice')}
       </div>}
-      {edges && edges.length > 0 && <NativeSelect ref={edgeSelect} aria-label="Native shared edge" value={chosen} disabled={pending}
+      {edges && edges.length > 0 && <NativeSelect ref={edgeSelect} aria-label={t('continuity.nativeSharedEdgeAria')} value={chosen} disabled={pending}
         onChange={event => { setChosen(event.target.value); location?.choose(event.target.value); setResult(null); setError(''); }}>
-        <option value="">Select native edge</option>
+        <option value="">{t('continuity.selectNativeEdge')}</option>
         {edges.map(edge => <option key={edge.id} value={edge.id}>{edge.faces.join(' / ')} · {edge.name}</option>)}
       </NativeSelect>}
       {location?.error && <div className="empty" role="status">{location.error}</div>}
       {edges?.length !== 0 && <Button ref={inspectButton} size="xs" variant="outline" disabled={pending || !!edges && !chosen || result?.status === 'unsupported'} onClick={event => void inspect(event.detail === 0)}>
-        {pending ? 'Measuring…' : edges ? 'Measure continuity' : picked ? 'Inspect edge continuity' : 'Inspect native joints'}
+        {pending ? t('curvature.measuring') : edges ? t('continuity.measureBtn') : picked ? t('continuity.inspectEdgeBtn') : t('continuity.inspectJointsBtn')}
       </Button>}
-      <div ref={resultStatus} tabIndex={-1} role="status" aria-label="Edge continuity result">
+      <div ref={resultStatus} tabIndex={-1} role="status" aria-label={t('continuity.resultAria')}>
         {error && <div className="empty">{error}</div>}
         {result?.status === 'unsupported' && <div className="empty">
-          <div>{continuityRecovery(result.reason)}</div>
-          <details><summary>Measurement detail</summary>{refusalLabel[result.reason]}</details>
+          <div>{result.reason === 'missing-pcurve' ? t('continuity.recovery.missingPcurve') : t('continuity.recovery.generic')}</div>
+          <details><summary>{t('continuity.measurementDetail')}</summary>{t(REFUSAL_I18N[result.reason])}</details>
         </div>}
         {result?.status === 'measured' && <>
-          <div className="kv"><span>Sampled face-normal angle</span><b data-continuity-angle title="Rounded to 0.000001°. Sampled angles do not establish a continuity grade.">{continuityAngleLabel(result.minimumAngleDegrees, result.maximumAngleDegrees)}</b></div>
-          {result.curvature?.status === 'measured' && <div className="kv"><span>Max sampled cross-edge curvature difference</span>
+          <div className="kv"><span>{t('continuity.faceNormalAngle')}</span><b data-continuity-angle title={t('continuity.faceNormalAngleTip')}>{continuityAngleLabel(result.minimumAngleDegrees, result.maximumAngleDegrees)}</b></div>
+          {result.curvature?.status === 'measured' && <div className="kv"><span>{t('continuity.crossEdgeCurvatureDiff')}</span>
             <b data-continuity-curvature>{formatValue(result.curvature.maximumDifference)} mm⁻¹</b></div>}
           {result.curvature?.status === 'unavailable' && <div className="empty" data-continuity-curvature-unavailable>
-            {result.curvature.reason === 'non-tangent' ? 'Cross-edge curvature comparison needs a tangent joint.' : 'Cross-edge curvature is unavailable at a sample.'}
+            {result.curvature.reason === 'non-tangent' ? t('continuity.curvatureNeedsTangent') : t('continuity.curvatureUnavailable')}
           </div>}
-          <div className="kv"><span>Native samples</span><b>{result.sampleCount}</b></div>
+          <div className="kv"><span>{t('continuity.nativeSamples')}</span><b>{result.sampleCount}</b></div>
         </>}
       </div>
     </section>
@@ -119,16 +129,6 @@ function EdgeContinuityRead({ picked, selectedDisplayEdge = false, location, rea
 }
 
 const formatValue = (value: number): string => String(Number(value.toPrecision(7)));
-
-const refusalLabel: Record<Extract<Result, { status: 'unsupported' }>['reason'], string> = {
-  'edge-not-found': 'The native edge is unavailable.',
-  'invalid-incidence': 'The edge needs two valid face uses.',
-  'same-face-seam': 'The edge joins one face to itself.',
-  'faceted-geometry': 'The edge needs two native surfaces.',
-  'missing-pcurve': 'A face has no native parameter curve.',
-  'binding-mismatch': 'A parameter curve does not match the native edge.',
-  'derivative-unavailable': 'A surface normal is unavailable at a sample.',
-};
 
 export function EdgeContinuity({ source, ...props }: Parameters<typeof EdgeContinuityRead>[0] & { source: object }) {
   const [owner, setOwner] = useState({ source, version: 0 });

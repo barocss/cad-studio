@@ -2,6 +2,7 @@ import { openChainGuidance } from '../app/sketchOpenGuidance';
 import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 import { isShapeFixed } from '../sketch/sketch2dTransform';
 import { hasAutoExtrudableRegion } from '../sketch/sketchUxV2';
+import { collectSketchRegions } from '../sketch/vectorNetworkSketch';
 
 /** Matches `computeSketchDofReport` DOF accounting for primitive shapes (`rectangle`, `circle`, `slot`). */
 function computePrimitiveShapeDof(shape: SketchShape): number {
@@ -122,14 +123,17 @@ export function sketchProfileSummary(
     openEnds += info.openEnds;
   }
 
+  const detectedRegionCount = collectSketchRegions(shapes).length;
+  const effectiveClosedCount = detectedRegionCount > 0 ? detectedRegionCount : closedProfiles;
+
   let profileLabel: string;
   let profileTone: SketchBadgeTone;
-  if (closedProfiles > 0 && openEnds === 0) {
-    profileLabel = tr('sketch.summary.closedProfileReady', { count: closedProfiles });
+  if (effectiveClosedCount > 0 && openEnds === 0) {
+    profileLabel = tr('sketch.summary.closedProfileReady', { count: effectiveClosedCount });
     profileTone = 'ok';
   } else if (openEnds > 0) {
-    profileLabel = closedProfiles > 0
-      ? tr('sketch.summary.closedAndOpenEnds', { closed: closedProfiles, open: openEnds })
+    profileLabel = effectiveClosedCount > 0
+      ? tr('sketch.summary.closedAndOpenEnds', { closed: effectiveClosedCount, open: openEnds })
       : tr('sketch.summary.openContour', { open: openEnds });
     profileTone = 'warn';
   } else {
@@ -197,18 +201,18 @@ export function sketchProfileSummary(
   }
 
   const hasActiveRegions = (sketch.selectedRegionIds?.length ?? 0) > 0;
-  const hasDetectedRegions = closedProfiles > 0 || hasActiveRegions || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);
-  const readyToExtrude = closedProfiles > 0 || hasActiveRegions || hasDetectedRegions;
+  const hasDetectedRegions = effectiveClosedCount > 0 || hasActiveRegions || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);
+  const readyToExtrude = effectiveClosedCount > 0 || hasActiveRegions || hasDetectedRegions;
   const effectiveProfileLabel =
     hasActiveRegions && openPaths > 0
       ? tr(
           openPaths === 1 ? 'sketch.summary.regionReadyOpenGuidesOne' : 'sketch.summary.regionReadyOpenGuidesMany',
           { count: sketch.selectedRegionIds?.length ?? 1, open: openPaths },
         )
-      : closedProfiles > 0 && openPaths > 0
+      : effectiveClosedCount > 0 && openPaths > 0
         ? tr(
             openPaths === 1 ? 'sketch.summary.closedReadyOpenGuidesOne' : 'sketch.summary.closedReadyOpenGuidesMany',
-            { count: closedProfiles, open: openPaths },
+            { count: effectiveClosedCount, open: openPaths },
           )
         : hasDetectedRegions && openPaths > 0
           ? tr(
@@ -219,7 +223,7 @@ export function sketchProfileSummary(
   const effectiveProfileTone: SketchBadgeTone = readyToExtrude ? 'ok' : profileTone;
 
   return {
-    closedProfiles,
+    closedProfiles: effectiveClosedCount,
     openEnds,
     profileLabel: effectiveProfileLabel,
     profileTone: effectiveProfileTone,

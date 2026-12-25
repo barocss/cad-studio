@@ -372,3 +372,51 @@ test('#1404 appendMoldToolingToDoc names Core & Cavity bodies using localized su
   assert.equal((nextDoc.nodes[0] as { name?: string }).name, '박스 · 캐비티');
   assert.equal((nextDoc.nodes[1] as { name?: string }).name, '박스 · 코어');
 });
+
+test('#1781 convergent mesh-to-brep appends exact base-feature B-Rep solid without duplicate Mesh prefix and detects out-of-range inputs', async () => {
+  const {
+    appendBrepSolidToDoc,
+    findConvergentOutOfRangeIssues,
+    stripDuplicateMeshPrefix,
+    CONVERGENT_DEFAULTS,
+  } = await import('../src/ui/designPluginsModel.ts');
+  const { localizePrereqReason } = await import('../src/app/commandPrereq.ts');
+
+  assert.equal(stripDuplicateMeshPrefix('Mesh Mesh Box Mesh 1'), 'Box Mesh 1');
+  assert.equal(stripDuplicateMeshPrefix('Mesh Cylinder 2'), 'Cylinder 2');
+  assert.equal(stripDuplicateMeshPrefix('Housing'), 'Housing');
+
+  const { doc: boxDoc, body } = makeBoxDoc();
+  const conv = runConvergentMeshWorkflow(body, { op: 'mesh-to-brep' });
+  assert.equal(conv.valid, true);
+  assert.ok(conv.meshToBrepResult?.brep, 'meshToBrepResult.brep must be present');
+
+  const nextDoc = appendBrepSolidToDoc(boxDoc, conv.meshToBrepResult!.brep, 'Mesh Mesh Box Mesh 1 (메시 → B-Rep 변환)');
+  const added = nextDoc.nodes[nextDoc.nodes.length - 1];
+  assert.equal(added?.kind, 'base-feature', 'mesh-to-brep must append a base-feature B-Rep solid, not a faceted mesh');
+  assert.equal((added as { name?: string }).name, 'Box Mesh 1 (메시 → B-Rep 변환)');
+
+  const holeIssues = findConvergentOutOfRangeIssues({
+    ...CONVERGENT_DEFAULTS,
+    op: 'cylindrical-hole',
+    featureDepthOrHeightMM: -5,
+  });
+  assert.equal(holeIssues.length, 1);
+  assert.equal(holeIssues[0]?.field, 'featureDepthOrHeightMM');
+  assert.equal(holeIssues[0]?.clamped, 0.5);
+
+  const angleIssues = findConvergentOutOfRangeIssues({
+    ...CONVERGENT_DEFAULTS,
+    op: 'mesh-to-brep',
+    normalAngleDeg: 90,
+  });
+  assert.equal(angleIssues.length, 1);
+  assert.equal(angleIssues[0]?.field, 'normalAngleDeg');
+  assert.equal(angleIssues[0]?.clamped, 45);
+
+  const koNotFlat = localizePrereqReason(
+    'The selected face is not flat. Select a flat face facing ±X, ±Y or ±Z instead.',
+    'ko',
+  );
+  assert.ok(koNotFlat.includes('평면이 아닙니다'), `expected Korean translation, got: ${koNotFlat}`);
+});

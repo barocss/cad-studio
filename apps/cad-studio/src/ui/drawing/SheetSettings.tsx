@@ -16,7 +16,7 @@ import { DrawingMetadata } from './DrawingMetadata';
 import {
   DIMENSION_TEXT_HEIGHT_BOUNDS,
   resolveDrawingEffectiveMaterialLabel,
-  totalDrawingMassGrams,
+  resolveDrawingScopeMassGrams,
 } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
 import { applySheetScaleChange, SheetScaleControl } from './SheetScaleControl';
@@ -44,8 +44,8 @@ import {
 } from '../../drawing/surfaceRoughnessCallout';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
-export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange }: {
-  sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies'] };
+export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange }: {
+  sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies']; bom?: Sheet['bom'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
   /** The scope changed: what was picked or dragged on the sheet is let go. */ onScopeChanged(): void; turnTo(o: Orientation): Promise<void>;
   /** 11 ④: a sheet after the first: its tables, balloons, weld symbols and title block fields are the first sheet's. */ later?: boolean;
@@ -326,7 +326,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             {stale && <div className="empty" style={{ color: 'var(--warn)' }} aria-label={t('drawWs.sheet.ariaRevisionStale')}>{t('drawWs.sheet.revisionStaleText', { rev: settings.revision ?? '' })}</div>}
           </>; })()}
         {!later && <FitListControls settings={settings} sourceDoc={sourceDoc} onChange={onChange} />}
-        {later ? <div className="empty" aria-label={t('drawWs.sheet.ariaFirstSheetItems')}>{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies, doc)} defaultMaterial={resolveDrawingEffectiveMaterialLabel(doc, bodies, locale)} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.sheet.metadataUnchanged'), hint, detail: '' })} />}
+        {later ? <div className="empty" aria-label={t('drawWs.sheet.ariaFirstSheetItems')}>{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={resolveDrawingScopeMassGrams(scope, bodies, doc, bom)} defaultMaterial={resolveDrawingEffectiveMaterialLabel(doc, bodies, locale)} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.sheet.metadataUnchanged'), hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>{t('drawWs.sheet.viewsDoNotFit', { scale: scaleLabel(layout.scale) })}</div>}
         <Collapsible className="mt-2 border-t border-[var(--line-soft)] pt-2" data-sheet-section="surface-roughness">
           <CollapsibleTrigger className="muted w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('surfaceRoughness.heading')}</CollapsibleTrigger>

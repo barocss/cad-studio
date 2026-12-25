@@ -198,10 +198,33 @@ function createCanvas2D(width: number, height: number): {
   toBlob(): Promise<Blob>;
   dispose(): void;
 } {
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      canvas.width = 0;
+      canvas.height = 0;
+      throw new Error('2D context unavailable for shot thumbnail.');
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    return {
+      canvas,
+      ctx,
+      toBlob: () => new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Failed to encode shot thumbnail.'))), 'image/png');
+      }),
+      dispose: () => { canvas.width = 0; canvas.height = 0; },
+    };
+  }
   if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D context unavailable for shot thumbnail.');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     return {
       canvas,
       ctx,
@@ -209,23 +232,7 @@ function createCanvas2D(width: number, height: number): {
       dispose: () => { canvas.width = 0; canvas.height = 0; },
     };
   }
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    canvas.width = 0;
-    canvas.height = 0;
-    throw new Error('2D context unavailable for shot thumbnail.');
-  }
-  return {
-    canvas,
-    ctx,
-    toBlob: () => new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Failed to encode shot thumbnail.'))), 'image/png');
-    }),
-    dispose: () => { canvas.width = 0; canvas.height = 0; },
-  };
+  throw new Error('2D canvas unavailable for shot thumbnail.');
 }
 
 /** Downscale a captured PNG blob into a compact thumbnail blob while releasing GPU/bitmap resources immediately. */

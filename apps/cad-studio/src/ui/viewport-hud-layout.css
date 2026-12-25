@@ -923,7 +923,7 @@
 .inspector-drawer-body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 12px 12px 24px;
+  padding: 12px 12px 64px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4772,17 +4772,26 @@
   }
 }
 
-/* Render Workbench bottom-left & bottom-right controls: frosted dark pill + crisp light labels in both Light & Dark themes */
+/* Render Workbench bottom-left & bottom-right controls: high-contrast unified pills in both Dark & Light themes (#1786) */
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
 .studio.ia-3panel:has(.render-shots-strip) .corner-left,
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip,
 .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip {
   padding: 3px 8px;
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.34);
   backdrop-filter: blur(8px);
-  color: #e2e8f0;
+  color: #f8fafc;
+}
+
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip .card.views,
+.studio.ia-3panel:has(.render-shots-strip) .corner-right-strip .card.views,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip .chip.snap,
+.studio.ia-3panel:has(.render-shots-strip) .corner-right-strip .chip.snap {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(148, 163, 184, 0.34);
+  color: #f8fafc;
 }
 
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
@@ -4793,12 +4802,12 @@
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button *,
 .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button,
 .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button * {
-  color: #e2e8f0;
+  color: #f8fafc;
 }
 
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button:hover,
 .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button:hover {
-  background: rgba(148, 163, 184, 0.2);
+  background: rgba(148, 163, 184, 0.24);
   color: #ffffff;
 }
 
@@ -4970,11 +4979,15 @@
 :root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left,
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip,
 :root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip .card.views,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip .card.views,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip .chip.snap,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip .chip.snap,
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views,
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button {
   background: rgba(255, 255, 255, 0.94);
   border: 1px solid #cbd5e1;
-  color: #1e293b;
+  color: #0f172a;
 }
 
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left [data-viewport-grid-scale='true'],

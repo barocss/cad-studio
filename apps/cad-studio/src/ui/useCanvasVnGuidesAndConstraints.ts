@@ -219,11 +219,16 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
       }
       setConstraintConflict(null);
       setPendingConstraintId(null);
-      onUpdateSketch(() => ({ ...res.next, picked: [] }));
+      const nextSketch = { ...res.next, picked: [] };
+      onUpdateSketch(() => nextSketch);
+      // Immediately resync vector network overlay handles after GCS constraint solve (#1785).
+      const syncedNet = unifySketchVectorNetwork(nextSketch).network;
+      networkRef.current = syncedNet;
+      setNetwork(syncedNet);
       const constraintName = t(`sketch.constraint.${constraintId}` as Parameters<typeof t>[0]);
       onNotify?.(t('sketch.constraint.appliedTitle', { name: constraintName }), res.summary);
     },
-    [adaptiveSelectionContext, onNotify, onUpdateSketch, sketch, t],
+    [adaptiveSelectionContext, networkRef, onNotify, onUpdateSketch, setNetwork, sketch, t],
   );
 
   const handleArmConstraintTool = useCallback(

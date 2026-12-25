@@ -435,7 +435,7 @@ export function evaluateAdaptiveConstraintsForSelection(
       }
       case 'tangent': {
         if (
-          (totalCurveEntities >= 1 && pickedCount === 2 && pointsCount === 0) ||
+          (totalCurveEntities >= 1 && (pickedCount === 1 || pickedCount === 2) && pointsCount === 0) ||
           (pointsCount === 1 && singlePointIndex !== null && activePoly && (
             isArcEdge(activePoly, singlePointIndex) ||
             isArcEdge(activePoly, (singlePointIndex + activePoly.points.length - 1) % activePoly.points.length)
