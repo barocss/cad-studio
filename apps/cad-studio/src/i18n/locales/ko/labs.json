@@ -410,6 +410,7 @@
   "labs.direct.bindParamOpt": "파라미터 연결 (선택)",
   "labs.direct.bindParamPlaceholder": "예: PULL_1",
   "labs.direct.applyPushPull": "밀고 당기기 적용",
+  "labsWorkbench.label.direct-modeling": "직접 모델링 및 복구",
   "labsWorkbench.label.engineering-calculators": "볼트 및 방열판 계산기",
   "labsWorkbench.label.sheet-metal-nesting": "판금 릴리프 및 네스팅",
   "labsWorkbench.label.assembly-kinematics": "3D 기구학 및 스윕",

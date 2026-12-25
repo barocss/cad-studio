@@ -163,8 +163,11 @@ export interface EcadNailboardEvalResult {
 }
 
 /**
- * Post-processes the generated nailboard SVG so branch connector tag boxes
- * (e.g. `J1_HV`) never overlap the top summary header strip (`y=20`, #1502).
+ * Post-processes the generated nailboard SVG so:
+ * 1. Branch connector tag boxes (e.g. `J1_HV`) never overlap the top summary header strip (`y=20`, #1502).
+ * 2. Lower branch connector boxes (e.g. `J3_NTC`) never clip at the bottom or right edge of the viewBox (#1883).
+ * 3. Branch wire labels (`BR-PWR`, `BR-CAN`, `BR-ENC`) are offset clear of the diagonal wires with a high-contrast halo (#1883).
+ * 4. Secondary footer/label text meets crisp contrast on the `#0f172a` dark canvas (#1883).
  */
 export function fixNailboardSvgHeaderClearance(svg: string): string {
   if (!svg || !svg.includes('<svg')) return svg;
@@ -174,8 +177,6 @@ export function fixNailboardSvgHeaderClearance(svg: string): string {
   const vbH = Number(vbMatch[2]);
   if (!Number.isFinite(vbW) || !Number.isFinite(vbH)) return svg;
 
-  // Locate the header text (`<text x="14" y="20"...>...</text>`) and footer text at bottom.
-  // Any diagram elements after the header text that have y < 44 overlap the header strip.
   const headerRe = /(<text\b[^>]*\by="20"[^>]*>[\s\S]*?<\/text>)/;
   const headerMatch = headerRe.exec(svg);
   if (!headerMatch) return svg;
@@ -184,36 +185,100 @@ export function fixNailboardSvgHeaderClearance(svg: string): string {
   const beforeBody = svg.slice(0, headerEnd);
   const rest = svg.slice(headerEnd);
 
+  // Extract optional dashed frame rect immediately after header so we can resize it to the final bounds.
+  const frameRe = /^\s*(<rect\b[^>]*\bstroke-dasharray="[^"]*"[^>]*\/>)/;
+  const frameMatch = frameRe.exec(rest);
+  const afterFrame = frameMatch ? rest.slice(frameMatch[0].length) : rest;
+
   // Extract trailing footer text (e.g. `<text x="14" y="242" ...>...</text></svg>`)
   const footerRe = /(<text\b[^>]*\by="(\d+(?:\.\d+)?)"[^>]*>[^<]*<\/text>)\s*<\/svg>\s*$/;
-  const footerMatch = footerRe.exec(rest);
-  const body = footerMatch ? rest.slice(0, footerMatch.index) : rest.replace(/<\/svg>\s*$/, '');
+  const footerMatch = footerRe.exec(afterFrame);
+  let body = footerMatch ? afterFrame.slice(0, footerMatch.index) : afterFrame.replace(/<\/svg>\s*$/, '');
   const footerText = footerMatch ? footerMatch[1] : '';
-  const footerY = footerMatch ? Number(footerMatch[2]) : vbH - 8;
 
-  // Scan minimum Y across lines, rects, circles, and texts inside the diagram body
+  // Offset wire branch labels away from their diagonal wire lines and boost contrast with a dark halo.
+  // Branch markup order from generator: <line .../> <rect .../> <text>connector</text> <text fill="#cbd5e1">branchId ...</text>
+  let branchIdx = 0;
+  body = body.replace(
+    /(<line\b[^>]*\bx1="(-?\d+(?:\.\d+)?)"[^>]*\by1="(-?\d+(?:\.\d+)?)"[^>]*\bx2="(-?\d+(?:\.\d+)?)"[^>]*\by2="(-?\d+(?:\.\d+)?)"[^>]*\/>)([\s\S]*?)(<text\b[^>]*\bx="(-?\d+(?:\.\d+)?)"[^>]*\by="(-?\d+(?:\.\d+)?)"[^>]*\bfill="#cbd5e1"[^>]*>)([\s\S]*?<\/text>)/g,
+    (_full, lineTag: string, _x1: string, y1Str: string, _x2: string, y2Str: string, middle: string, textOpen: string, txStr: string, tyStr: string, textRest: string) => {
+      const y1 = Number(y1Str);
+      const y2 = Number(y2Str);
+      const tx = Number(txStr);
+      const ty = Number(tyStr);
+      branchIdx += 1;
+      // Place label well clear of the wire: above for upward/horizontal branches, below for downward branches.
+      const dy = y2 - y1;
+      const offsetY = dy > 10 ? 18 : dy < -10 ? -12 : (branchIdx % 2 === 0 ? 15 : -11);
+      const newTy = Number.isFinite(ty) ? Number((ty + offsetY).toFixed(1)) : ty;
+      const newTx = Number.isFinite(tx) ? Number((tx + (dy > 10 ? -10 : dy < -10 ? -6 : 0)).toFixed(1)) : tx;
+      const boostedOpen = textOpen
+        .replace(/\bx="-?\d+(?:\.\d+)?"/, `x="${newTx}"`)
+        .replace(/\by="-?\d+(?:\.\d+)?"/, `y="${newTy}"`)
+        .replace(/\bfill="#cbd5e1"/, 'fill="#f1f5f9" stroke="#0f172a" stroke-width="3" paint-order="stroke"');
+      return `${lineTag}${middle}${boostedOpen}${textRest}`;
+    },
+  );
+
+  // Scan exact bounding box (minY, maxY, maxX) across all diagram elements in `body`.
   let minBodyY = Infinity;
-  const attrRe = /\b(?:y|y1|y2|cy)="(-?\d+(?:\.\d+)?)"/g;
-  let m: RegExpExecArray | null;
-  while ((m = attrRe.exec(body)) !== null) {
-    const val = Number(m[1]);
-    if (Number.isFinite(val) && val < minBodyY) minBodyY = val;
+  let maxBodyY = -Infinity;
+  let maxBodyX = -Infinity;
+
+  const rectRe = /<rect\b([^>]*)\/>/g;
+  let rm: RegExpExecArray | null;
+  while ((rm = rectRe.exec(body)) !== null) {
+    const attrs = rm[1]!;
+    const x = Number(/\bx="(-?\d+(?:\.\d+)?)"/.exec(attrs)?.[1] ?? NaN);
+    const y = Number(/\by="(-?\d+(?:\.\d+)?)"/.exec(attrs)?.[1] ?? NaN);
+    const w = Number(/\bwidth="(-?\d+(?:\.\d+)?)"/.exec(attrs)?.[1] ?? 0);
+    const h = Number(/\bheight="(-?\d+(?:\.\d+)?)"/.exec(attrs)?.[1] ?? 0);
+    if (Number.isFinite(y)) {
+      if (y < minBodyY) minBodyY = y;
+      if (y + h > maxBodyY) maxBodyY = y + h;
+    }
+    if (Number.isFinite(x) && x + w > maxBodyX) maxBodyX = x + w;
   }
 
-  // Require at least 24px separation below header baseline y=20 -> minBodyY >= 44
-  const targetMinY = 46;
-  const shiftY = minBodyY < targetMinY ? Math.ceil(targetMinY - minBodyY) : 0;
-  if (shiftY <= 0) return svg;
+  const coordYRe = /\b(?:y|y1|y2|cy)="(-?\d+(?:\.\d+)?)"/g;
+  let ym: RegExpExecArray | null;
+  while ((ym = coordYRe.exec(body)) !== null) {
+    const val = Number(ym[1]);
+    if (!Number.isFinite(val)) continue;
+    if (val < minBodyY) minBodyY = val;
+    if (val + 10 > maxBodyY) maxBodyY = val + 10;
+  }
 
-  const nextH = vbH + shiftY;
+  const coordXRe = /\b(?:x|x1|x2|cx)="(-?\d+(?:\.\d+)?)"/g;
+  let xm: RegExpExecArray | null;
+  while ((xm = coordXRe.exec(body)) !== null) {
+    const val = Number(xm[1]);
+    if (Number.isFinite(val) && val + 24 > maxBodyX) maxBodyX = val + 24;
+  }
+
+  // Require at least 26px separation below header baseline y=20 -> minBodyY >= 46.
+  const targetMinY = 46;
+  const shiftY = Number.isFinite(minBodyY) && minBodyY < targetMinY ? Math.ceil(targetMinY - minBodyY) : 0;
+  const shiftedMaxY = Number.isFinite(maxBodyY) ? maxBodyY + shiftY : vbH - 26;
+  const nextW = Math.max(vbW, Number.isFinite(maxBodyX) ? Math.ceil(maxBodyX + 16) : vbW);
+  const nextH = Math.max(vbH + shiftY, Math.ceil(shiftedMaxY + 34));
+
   const updatedBefore = beforeBody.replace(
     /viewBox="0 0 \d+(?:\.\d+)? \d+(?:\.\d+)?"/,
-    `viewBox="0 0 ${vbW} ${nextH}"`,
+    `viewBox="0 0 ${nextW} ${nextH}"`,
   );
-  const updatedFooter = footerText
-    ? footerText.replace(/\by="(\d+(?:\.\d+)?)"/, `y="${footerY + shiftY}"`)
+  const updatedFrame = frameMatch
+    ? frameMatch[1]!
+        .replace(/\bwidth="\d+(?:\.\d+)?"/, `width="${nextW - 20}"`)
+        .replace(/\bheight="\d+(?:\.\d+)?"/, `height="${Math.max(80, nextH - 56)}"`)
     : '';
-  return `${updatedBefore}<g transform="translate(0,${shiftY})">${body}</g>${updatedFooter}</svg>`;
+  const updatedFooter = footerText
+    ? footerText
+        .replace(/\by="(\d+(?:\.\d+)?)"/, `y="${nextH - 10}"`)
+        .replace(/\bfill="#94a3b8"/, 'fill="#cbd5e1"')
+    : '';
+  const bodyWrapped = shiftY > 0 ? `<g transform="translate(0,${shiftY})">${body}</g>` : body;
+  return `${updatedBefore}${updatedFrame}${bodyWrapped}${updatedFooter}</svg>`;
 }
 
 export function evaluateEcadNailboard(

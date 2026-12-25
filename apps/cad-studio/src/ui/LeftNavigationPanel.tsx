@@ -81,8 +81,8 @@ const RAIL_ITEMS: readonly RailItemDef[] = Object.freeze([
   { id: 'Sketch', icon: 'cad-sketch', labelKey: 'rail.sketch', tipKey: 'rail.sketchTip' },
   { id: 'Assemble', icon: 'widgets', labelKey: 'rail.assemble', tipKey: 'workspace.assemble' },
   { id: 'Draw', icon: 'architecture', labelKey: 'workspace.draw', tipKey: 'workspace.tip.draw' },
-  { id: 'Manufacture', icon: 'precision_manufacturing', labelKey: 'workspace.manufacture', tipKey: 'workspace.tip.manufacture' },
-  { id: 'Simulate', icon: 'analytics', labelKey: 'workspace.simulate', tipKey: 'workspace.tip.simulate' },
+  { id: 'Manufacture', icon: 'precision_manufacturing', labelKey: 'rail.manufacture', tipKey: 'workspace.tip.manufacture' },
+  { id: 'Simulate', icon: 'analytics', labelKey: 'rail.simulate', tipKey: 'workspace.tip.simulate' },
   { id: 'Inspect', icon: 'cad-measure', labelKey: 'rail.inspect', tipKey: 'rail.inspectTip' },
   { id: 'Render', icon: 'photo_camera', labelKey: 'workspace.render', tipKey: 'workspace.render' },
 ]);

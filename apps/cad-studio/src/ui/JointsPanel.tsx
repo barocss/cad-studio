@@ -205,7 +205,12 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             <span className="font-medium text-foreground">{t('jointsPanel.liveInterference.title')}</span>
             <StatusPill tone={liveInterference.clashCount > 0 ? 'danger' : 'ok'} dot data-joints-interference-pill="true">
               {liveInterference.clashCount > 0
-                ? t('jointsPanel.liveInterference.clashes', { count: liveInterference.clashCount })
+                ? t(
+                    liveInterference.clashCount === 1
+                      ? 'jointsPanel.liveInterference.clashOne'
+                      : 'jointsPanel.liveInterference.clashes',
+                    { count: liveInterference.clashCount },
+                  )
                 : t('jointsPanel.liveInterference.clear')}
             </StatusPill>
           </div>
@@ -225,6 +230,15 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
           )}
         </div>
       )}
+      {tree.loops.length > 0 && (
+        <div
+          className="mb-1.5 rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] leading-snug text-foreground"
+          data-joints-closed-loop-badge="true"
+        >
+          <span className="font-semibold text-[var(--studio-accent-text)]">{t('jointsPanel.closedLoopBadge', { count: tree.loops.length })}</span>
+          <span className="muted ml-1">{t('jointsPanel.closedLoopHint')}</span>
+        </div>
+      )}
       <label className={FIELD}><span>{t('jointsPanel.baseLink')}</span>
         <NativeSelect className={CONTROL} aria-label="Base link" value={tree.base} onChange={e => onBase(e.target.value)}>
           <option value={BASE}>{t('jointsPanel.basePart')}</option>
@@ -235,25 +249,29 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         const limitOpen = editingLimitKey === j.key;
         return (
           <div key={j.key} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
-            <div className="kv gap-2">
-              <span className="min-w-0 truncate">{name(j.parent)} → {name(j.child)}</span>
-              <div className="flex shrink-0 items-center gap-1">
-                <b className="shrink-0 whitespace-nowrap">{t(`jointsPanel.type.${j.type}` as const)}{j.type !== 'fixed' ? ` ${axisText(j.axis)}` : ''}</b>
-                {onEditLimit && j.type !== 'fixed' && (
-                  <Button
-                    type="button"
-                    variant={limitOpen ? 'secondary' : 'ghost'}
-                    size="xs"
-                    className="h-5 px-1.5 text-[10.5px]"
-                    aria-label={`Edit limits for joint ${j.key}`}
-                    aria-expanded={limitOpen}
-                    data-joint-limit-toggle={j.key}
-                    onClick={() => setEditingLimitKey(prev => (prev === j.key ? null : j.key))}
-                  >
-                    {limitOpen ? t('jointsPanel.closeLimits') : t('jointsPanel.editLimits')}
-                  </Button>
-                )}
-              </div>
+            <div className="flex items-center justify-between gap-1.5 py-0.5 text-[11px]">
+              <span className="min-w-0 flex-1 truncate font-medium" title={`${name(j.parent)} → ${name(j.child)}`}>
+                {name(j.parent)} → {name(j.child)}
+              </span>
+              {onEditLimit && j.type !== 'fixed' && (
+                <Button
+                  type="button"
+                  variant={limitOpen ? 'secondary' : 'ghost'}
+                  size="xs"
+                  className="h-5 shrink-0 px-1.5 text-[10.5px]"
+                  aria-label={`Edit limits for joint ${j.key}`}
+                  aria-expanded={limitOpen}
+                  data-joint-limit-toggle={j.key}
+                  onClick={() => setEditingLimitKey(prev => (prev === j.key ? null : j.key))}
+                >
+                  {limitOpen ? t('jointsPanel.closeLimits') : t('jointsPanel.editLimits')}
+                </Button>
+              )}
+            </div>
+            <div className="muted flex items-center justify-between gap-1 text-[10.5px] leading-snug">
+              <b className="font-mono font-medium text-foreground/85 whitespace-nowrap">
+                {t(`jointsPanel.type.${j.type}` as const)}{j.type !== 'fixed' ? ` ${axisText(j.axis)}` : ''}
+              </b>
             </div>
             {(j.mimic || j.limit) && (
               <div className="muted text-[11px] leading-snug" data-joint-limit-summary={j.key}>
@@ -344,7 +362,17 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
           )}
         </div>
       )}
-      {gears.map(g => <div key={g.follower} className="kv" aria-label={`Gear pair ${g.follower}`}>Gears <b>{g.leader} → {g.follower} ×{g.multiplier.toFixed(4)}</b> <span className={g.held ? 'muted' : 'hud-error'}>{g.held ? 'mesh held' : 'teeth out of phase'} · backlash {g.backlash.toFixed(3)} mm</span></div>)}
+      {gears.map(g => (
+        <div key={g.follower} className="my-1 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[11px]" aria-label={`Gear pair ${g.follower}`} data-gear-pair={g.follower}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="shrink-0 whitespace-nowrap font-medium text-foreground">{t('jointsPanel.gears.label')}</span>
+            <b className="min-w-0 truncate text-right font-mono">{g.leader} → {g.follower} ×{g.multiplier.toFixed(4)}</b>
+          </div>
+          <div className={`mt-0.5 text-[10.5px] ${g.held ? 'muted' : 'hud-error'}`}>
+            {g.held ? t('jointsPanel.gears.meshHeld') : t('jointsPanel.gears.outOfPhase')} · {t('jointsPanel.gears.backlash', { value: fix3(g.backlash) })}
+          </div>
+        </div>
+      ))}
       {/* (RS2: the motion from home through the waypoints to the pose shown, played over time; a preview, nothing saved.) */}
       {motion && motionControls && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px]" aria-label="Motion">
         <NativeSelect className="w-full max-w-full truncate" aria-label="Motion choice" value={motionControls.choice ?? ''} onChange={e => motionControls.onChoose(e.target.value || null)} style={{ flexBasis: '100%' }}>
@@ -428,7 +456,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         {onExportSdf && <Button variant="secondary" size="sm" aria-label="Export SDF" disabled={!ready} title={ready ? 'SDFormat 1.11 (Gazebo): links, inertia, meshes, joints, a loop as a ball joint' : 'The parts are still being evaluated'} onClick={onExportSdf}>{t('jointsPanel.exportSdf')}</Button>}
         {onExportUsd && <Button variant="secondary" size="sm" aria-label="Export USD" disabled={!ready} title={ready ? 'A USD stage (.usda) with UsdPhysics rigid bodies and joints' : 'The parts are still being evaluated'} onClick={onExportUsd}>{t('jointsPanel.exportUsd')}</Button>}</div>
       {/* (O75: the links' masses as one line, the list on demand — a 6-link arm's ran past the viewport; a link's problem stays shown.) */}
-      {massLinks.length > 0 && <div className="kv flex-wrap gap-x-1.5 gap-y-0.5 break-keep" aria-label="Link masses"><span className="whitespace-nowrap">{t('jointsPanel.links')}</span> <b className="whitespace-nowrap">{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + l.massKg, 0) * 1000)} g</b>
+      {massLinks.length > 0 && <div className="kv flex-wrap gap-x-1.5 gap-y-0.5 break-keep" aria-label="Link masses"><span className="whitespace-nowrap">{t('jointsPanel.links')}</span> <b className="whitespace-nowrap">{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + Math.round(l.massKg * 10000) / 10, 0))} g</b>
         {massLinks.some(l => l.issues.some(i => i.code === 'MATERIAL_ASSUMED')) && <span className="muted whitespace-nowrap">{t('jointsPanel.materialAssumed')}</span>}
         {onToggleComOverlay && (
           <Button
@@ -474,10 +502,18 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             </div>
           </div>
           <div className="kv muted">CoM ({l.comM.map(v => mm1(v * 1000)).join(', ')}) mm{assumed ? t('jointsPanel.materialAssumed') : ''}</div>
-          <div className="muted font-mono text-[10px] leading-snug" data-link-inertia-tensor={l.link}>
+          <div className="muted font-mono text-[10px] leading-snug tabular-nums" data-link-inertia-tensor={l.link}>
             <div>{t('jointsPanel.inertia.tensorLabel')}:</div>
-            <div>Ixx {ixx.toExponential(3)} · Iyy {iyy.toExponential(3)} · Izz {izz.toExponential(3)}</div>
-            <div>Ixy {ixy.toExponential(3)} · Ixz {ixz.toExponential(3)} · Iyz {iyz.toExponential(3)}</div>
+            <div className="flex flex-wrap gap-x-1.5 gap-y-0.5">
+              <span className="whitespace-nowrap">Ixx {ixx.toExponential(3)}</span>
+              <span className="whitespace-nowrap">Iyy {iyy.toExponential(3)}</span>
+              <span className="whitespace-nowrap">Izz {izz.toExponential(3)}</span>
+            </div>
+            <div className="flex flex-wrap gap-x-1.5 gap-y-0.5">
+              <span className="whitespace-nowrap">Ixy {ixy.toExponential(3)}</span>
+              <span className="whitespace-nowrap">Ixz {ixz.toExponential(3)}</span>
+              <span className="whitespace-nowrap">Iyz {iyz.toExponential(3)}</span>
+            </div>
           </div>
           {inst && onOverrideLinkInertia && editingThis && (
             <LinkInertiaOverrideEditor
@@ -494,7 +530,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         </div>;
       })}
       {tree.loops.map(l => <div key={l.parts.join('~')} className="kv" aria-label="Loop">{t('jointsPanel.loop')} <b>{name(l.parts[0])} – {name(l.parts[1])}</b> <span className="muted">{l.mates.join(', ')}</span></div>)}
-      {tree.problems.map((p, i) => <div key={i} className="hud-error" role="status" aria-label={`Joint problem ${p.code}`}>{localizeJointProblemMessage(p, name, t)}</div>)}
+      {ready && tree.problems.map((p, i) => <div key={i} className="hud-error" role="status" aria-label={`Joint problem ${p.code}`}>{localizeJointProblemMessage(p, name, t)}</div>)}
       {onEditMate && movableJoints.length === 0 && (doc?.mates?.length ?? 0) > 0 && (() => {
         const drivableMates = (doc?.mates ?? []).filter(
           m => m.kind === 'angle' || m.kind === 'distance' || m.kind === 'path' || m.kind === 'slot' || m.kind === 'gear' || m.kind === 'rack-pinion' || m.kind === 'screw',
@@ -610,7 +646,7 @@ export function formatJointPoseDraft(value: number): string {
 /** Explicit numeric preview input. Values and bounds arrive in core radians/mm. */
 function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCommitJointPose }: { joint: Joint; value: number; playing?: boolean; resetKey: number; onValue(key: string, value: number): void; onCommitJointPose?(key: string, value: number): void }) {
   const t = useStudioT();
-  const turn = joint.type !== 'prismatic', shown = turn ? value * DEG : value, unit = turn ? 'degree' : 'mm';
+  const turn = joint.type !== 'prismatic', shown = turn ? value * DEG : value, unit = turn ? t('jointsPanel.unit.deg') : 'mm';
   const shownDraft = playing
     ? formatJointPoseLive(shown)
     : formatJointPoseDraft(shown);
@@ -648,15 +684,15 @@ function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCo
     }
   };
   const apply = () => {
-    if (!draft.trim() || !Number.isFinite(Number(draft))) { setError(`Enter a finite value in ${unit}.`); return; }
+    if (!draft.trim() || !Number.isFinite(Number(draft))) { setError(t('jointsPanel.poseError.notFinite', { unit })); return; }
     const entered = Number(draft);
     // Reuse exact core values for an unchanged display or an exactly displayed endpoint; no tolerance or clamp.
     const core = !turn ? entered : (draft.trim() === shownDraft || entered === shown) ? value
       : lower !== undefined && entered === lower * DEG ? lower
       : upper !== undefined && entered === upper * DEG ? upper : entered / DEG;
-    if (!Number.isFinite(core)) { setError('The converted joint value must be finite.'); return; }
-    if (lower !== undefined && core < lower) { setError(`The value must be at least ${formatJointPoseDraft(turn ? lower * DEG : lower)} ${unit}.`); return; }
-    if (upper !== undefined && core > upper) { setError(`The value must be at most ${formatJointPoseDraft(turn ? upper * DEG : upper)} ${unit}.`); return; }
+    if (!Number.isFinite(core)) { setError(t('jointsPanel.poseError.notFinite', { unit })); return; }
+    if (lower !== undefined && core < lower) { setError(t('jointsPanel.poseError.belowMin', { min: formatJointPoseDraft(turn ? lower * DEG : lower), unit })); return; }
+    if (upper !== undefined && core > upper) { setError(t('jointsPanel.poseError.aboveMax', { max: formatJointPoseDraft(turn ? upper * DEG : upper), unit })); return; }
     baselineRef.current = core;
     if (onCommitJointPose) onCommitJointPose(joint.key, core);
     else onValue(joint.key, core);
@@ -665,7 +701,7 @@ function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCo
   };
   return <div className="min-w-0 py-0.5 text-[11px]" onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
     <div className="flex flex-wrap items-center gap-1">
-      <label className="flex min-w-0 flex-1 items-center gap-1"><span>{t('jointsPanel.pose', { unit })}</span>
+      <label className="flex min-w-0 flex-1 items-center gap-1"><span className="shrink-0 whitespace-nowrap">{t('jointsPanel.pose', { unit })}</span>
         <Input type="number" step="any" className="min-w-0 w-24" aria-label={`Joint ${joint.key} pose (${unit})`}
           aria-invalid={error !== null} aria-describedby={error ? errorId : undefined} value={draft}
           onChange={event => { setDraft(event.target.value); setError(null); }} onKeyDown={event => {

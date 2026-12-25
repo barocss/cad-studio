@@ -314,11 +314,13 @@ export function useStageDocumentTabs(
     if (isDocOwningTabKind(match.kind) && tabDocsRef.current) {
       const curDoc = c.docNow.current;
       const targetDoc = tabDocsRef.current.getDocForTab(match, curDoc);
+      // An opened assembly/robot document (which may include both base-part `nodes` and `instances`,
+      // e.g. SCARA, 6R, Four-bar, Gantry) arriving while `Part Studio 1` is active must hydrate the
+      // empty `Assembly 1` slot instead of being swapped away for an empty assembly (#1875, #1881).
       const isOpenedAssemblyOnly =
         match.kind === 'assembly'
         && current?.kind === 'part'
         && (curDoc.instances?.length ?? 0) > 0
-        && curDoc.nodes.length === 0
         && targetDoc.nodes.length === 0
         && !(targetDoc.instances?.length);
       if (isOpenedAssemblyOnly) {

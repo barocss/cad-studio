@@ -101,13 +101,21 @@ function unionBodyBounds(bodies: readonly BodyResult[], transform?: Float64Array
   return any ? { min: outMin, max: outMax } : null;
 }
 
+/** Canonical order-independent key for a pair of part IDs. */
+export function canonicalInterferencePairKey(idA: string, idB: string): string {
+  return idA < idB ? `${idA}\0${idB}` : `${idB}\0${idA}`;
+}
+
 /**
  * Evaluates fast real-time pairwise interference between assembly parts at their current
  * posed world transforms (suitable for 60fps joint slider drag & Contact Stop, #1625).
+ * Pass `ignoredPairs` (via `canonicalInterferencePairKey`) to exclude intentionally meshing
+ * gear-coupled part pairs whose tooth addenda overlap in AABB space (#1881).
  */
 export function evaluateLiveAssemblyInterference(
   parts: readonly InterferencePartBoundsInput[],
   tolMm = 0.05,
+  ignoredPairs?: ReadonlySet<string>,
 ): LiveInterferenceSummary {
   const resolved: { id: string; name: string; box: InterferenceBox3D }[] = [];
   for (const part of parts) {
@@ -120,6 +128,7 @@ export function evaluateLiveAssemblyInterference(
     const a = resolved[i]!;
     for (let j = i + 1; j < resolved.length; j++) {
       const b = resolved[j]!;
+      if (ignoredPairs?.has(canonicalInterferencePairKey(a.id, b.id))) continue;
       const hit = intersectBoxes3D(a.box, b.box, tolMm);
       if (!hit) continue;
       totalOverlapVolumeMm3 += hit.volumeMm3;

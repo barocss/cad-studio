@@ -534,7 +534,7 @@ export function localizeJointProblemMessage(
     || problem.code === 'TOO_MANY_DOF'
     || problem.code === 'MULTI_DOF'
     || problem.code === 'UNDERCONSTRAINED'
-    || /more than one degree of freedom|not a 1-dof|degrees? of freedom|not a joint/i.test(problem.message)
+    || /more than one degree of freedom|not a 1-dof|degrees? of freedom|not a joint|not one joint chain|no joint of the tree makes that|turns and \d+ slides/i.test(problem.message)
   ) {
     return t('jointsPanel.problem.notSingleDof', { part: partLabel });
   }
