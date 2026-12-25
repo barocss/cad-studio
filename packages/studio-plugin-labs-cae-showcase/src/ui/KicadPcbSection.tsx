@@ -15,21 +15,24 @@ import {
 import { translateLabText, useLabLocale } from './labI18n';
 
 export interface KicadPcbSectionProps {
+  readonly doc?: StudioDoc;
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
 }
 
-export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
+export function KicadPcbSection({ doc, onCommit }: KicadPcbSectionProps) {
   const locale = useLabLocale();
   const lt = (text: string) => translateLabText(text, locale);
   const initPreset = KICAD_BOARD_PRESETS[0];
   const [presetId, setPresetId] = useState<KicadBoardPresetId>(initPreset.id);
   const [sourceText, setSourceText] = useState<string>(initPreset.source);
+  const [loadedSourceText, setLoadedSourceText] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState<boolean>(false);
   const [heightOverrides, setHeightOverrides] = useState<Record<string, number>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const evalRes = useMemo(() => evaluateKicadPcbSource(sourceText), [sourceText]);
+  const hasUnloadedSourceEdits = Boolean(loadedSourceText !== null && loadedSourceText !== sourceText && doc?.pcb);
 
   const selectPreset = (nextId: KicadBoardPresetId) => {
     const p = getKicadBoardPreset(nextId);
@@ -46,11 +49,38 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
     try {
       const built = buildKicadBoardStudioDoc(evalRes, { componentHeightOverrides: heightOverrides });
       onCommit(built.doc, false);
+      setLoadedSourceText(sourceText);
+      const koSuffix = built.keepoutCount > 0 ? ` · ${built.keepoutCount} keep-out` : '';
       setStatusMsg(
-        `Loaded 3D PCB "${built.boardName}" (${built.faceCount} faces · ${built.componentCount} cmp · ${(built.volumeMM3 / 1000).toFixed(2)} cm³).`,
+        `Loaded 3D PCB "${built.boardName}" (${built.faceCount} faces · ${built.componentCount} cmp${koSuffix} · ${(built.volumeMM3 / 1000).toFixed(2)} cm³).`,
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleHeightOverrideChange = (refdes: string, v: number) => {
+    const clamped = Math.max(0.2, Math.min(200, Math.round(v * 100) / 100));
+    setHeightOverrides((prev) => ({ ...prev, [refdes]: clamped }));
+    // Sync live 3D PCB component height immediately when the board is already loaded (#1718).
+    if (doc?.pcb) {
+      const comp = doc.pcb.components.find((c) => c.refdes === refdes || c.id === refdes);
+      if (comp) {
+        const nextInstances = (doc.instances ?? []).map((inst) => {
+          if (inst.id !== comp.instanceId) return inst;
+          const nextNodes = inst.doc.nodes.map((n) =>
+            n.kind === 'extrude' ? { ...n, height: clamped } : n,
+          );
+          return { ...inst, doc: { ...inst.doc, nodes: nextNodes } };
+        });
+        const nextPcb = {
+          ...doc.pcb,
+          components: doc.pcb.components.map((c) =>
+            c.id === comp.id ? { ...c, heightMM: clamped } : c,
+          ),
+        };
+        onCommit({ ...doc, instances: nextInstances, pcb: nextPcb }, false);
+      }
     }
   };
 
@@ -166,6 +196,17 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
                 />
               ),
             )}
+            {evalRes.diagram.keepouts.map((ko, i) => (
+              <polygon
+                key={`ko-${i}`}
+                points={ko.points}
+                fill="rgba(239, 68, 68, 0.16)"
+                stroke="#ef4444"
+                strokeWidth={1}
+                strokeDasharray="3 2"
+                data-kicad-keepout="polygon"
+              />
+            ))}
             {evalRes.diagram.holes.map((h, i) => (
               <circle
                 key={`h-${i}`}
@@ -191,7 +232,11 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
           />
           <MetricCard
             label={lt('Drills / Parts')}
-            value={`${evalRes.holeCount}d · ${evalRes.componentCount} cmp`}
+            value={
+              evalRes.keepoutCount > 0
+                ? `${evalRes.holeCount}d · ${evalRes.componentCount} cmp · ${evalRes.keepoutCount} ko`
+                : `${evalRes.holeCount}d · ${evalRes.componentCount} cmp`
+            }
           />
           <MetricCard
             label={lt('GLB Payload')}
@@ -225,7 +270,7 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         if (Number.isFinite(v) && v > 0.1) {
-                          setHeightOverrides((prev) => ({ ...prev, [c.refdes]: v }));
+                          handleHeightOverrideChange(c.refdes, v);
                         }
                       }}
                       className="h-5 w-16 rounded border border-border bg-background px-1 text-right font-mono text-[10.5px]"
@@ -283,6 +328,15 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
             className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
           >
             {errorMsg}
+          </div>
+        )}
+        {hasUnloadedSourceEdits && (
+          <div
+            role="status"
+            data-kicad-dirty-warning="true"
+            className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300"
+          >
+            {lt('Unapplied .kicad_pcb changes — click Load 3D PCB Solid to sync.')}
           </div>
         )}
         {statusMsg && (

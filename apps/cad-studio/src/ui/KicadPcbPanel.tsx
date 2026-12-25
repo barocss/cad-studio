@@ -7,12 +7,15 @@ import {
   setKicadPcbXRay,
   updateKicadPcbDrills,
   type PcbEnclosureFitReport,
-  type PcbEnclosureFitSpec,
 } from '@barocss/cad-model/assembly';
 import type { KicadPcbDocState, StudioDoc } from '@barocss/cad-model/doc';
 import {
   DEFAULT_AUTO_ENCLOSURE_PARAMS,
+  attachKicadKeepoutsAndGroundInstances,
   buildAutoEnclosureDocForPcb,
+  buildAutoEnclosureFromPcb,
+  hasAutoEnclosureSolid,
+  readAutoEnclosureParamsFromDoc,
   runPcbEnclosureFitCheckForDoc,
   summarizeFitReportClearanceMM,
   updatePcbComponentHeight,
@@ -21,6 +24,7 @@ import type { StudioNotice } from '../app/studioNotice';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 interface Props {
   doc: StudioDoc;
   selectedInstanceIds?: readonly string[];
@@ -40,22 +44,26 @@ function rgbCss(rgb: readonly [number, number, number]): string {
 export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onModelCommit, onNotice }: Props) {
   const t = useStudioT();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [reloadSummary, setReloadSummary] = useState<string | null>(null);
-  const [wallMM, setWallMM] = useState(DEFAULT_AUTO_ENCLOSURE_PARAMS.wallThicknessMM);
-  const [standoffMM, setStandoffMM] = useState(DEFAULT_AUTO_ENCLOSURE_PARAMS.standoffHeightMM);
-  const [lidClearanceMM, setLidClearanceMM] = useState(DEFAULT_AUTO_ENCLOSURE_PARAMS.lidClearanceMM);
-  const [generatedFitSpec, setGeneratedFitSpec] = useState<PcbEnclosureFitSpec | null>(null);
-  const [fitReport, setFitReport] = useState<PcbEnclosureFitReport | null>(null);
-
   const selectedPcbInst = (doc.instances ?? []).find(
     inst => inst.doc.pcb && (!selectedInstanceIds?.length || selectedInstanceIds.includes(inst.id)),
   );
   const targetInst = !doc.pcb ? selectedPcbInst : undefined;
   const pcb: KicadPcbDocState | undefined = doc.pcb ?? targetInst?.doc.pcb;
+  const targetDoc = targetInst ? targetInst.doc : doc;
+  const savedEncParams = readAutoEnclosureParamsFromDoc(targetDoc);
+
+  const [busy, setBusy] = useState(false);
+  const [reloadSummary, setReloadSummary] = useState<string | null>(null);
+  const [wallMM, setWallMM] = useState(savedEncParams?.wallThicknessMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.wallThicknessMM);
+  const [boardClearanceMM, setBoardClearanceMM] = useState(savedEncParams?.boardClearanceMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.boardClearanceMM);
+  const [standoffMM, setStandoffMM] = useState(savedEncParams?.standoffHeightMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.standoffHeightMM);
+  const [lidClearanceMM, setLidClearanceMM] = useState(savedEncParams?.lidClearanceMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.lidClearanceMM);
+  const [fitReport, setFitReport] = useState<PcbEnclosureFitReport | null>(null);
+
   if (!pcb) return null;
 
-  const targetDoc = targetInst ? targetInst.doc : doc;
+  const hasEnclosure = hasAutoEnclosureSolid(targetDoc);
+  const keepoutCount = targetDoc.references?.keepouts.length ?? 0;
   const castCount = pcb.holes.filter(h => h.castellated).length;
   const activeHoleCount = pcb.holes.filter(h => h.selected).length;
   const sizeX = Math.round((pcb.boardBoundsMM.max[0] - pcb.boardBoundsMM.min[0]) * 10) / 10;
@@ -117,7 +125,7 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
         onNotice({ title: 'Linked KiCad PCB reloaded', hint: msg, detail: '' });
       } else {
         const report = await reloadKicadPcbDocumentAsync(doc, updatedSource, { fileName: file.name });
-        onModelCommit(report.doc);
+        onModelCommit(attachKicadKeepoutsAndGroundInstances(report.doc, updatedSource));
         const revMsg = report.revisionTo && report.revisionTo !== report.revisionFrom
           ? `Rev ${report.revisionFrom ?? '?'} → ${report.revisionTo} · `
           : '';
@@ -143,10 +151,10 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
     try {
       const draft = buildAutoEnclosureDocForPcb(targetDoc, {
         wallThicknessMM: wallMM,
+        boardClearanceMM,
         standoffHeightMM: standoffMM,
         lidClearanceMM,
       });
-      setGeneratedFitSpec(draft.fitSpec);
       const report = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
       setFitReport(report);
       applyTargetUpdate(draft.doc, true);
@@ -172,12 +180,12 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
 
   const handleRunFitCheck = () => {
     try {
-      const spec = generatedFitSpec ?? buildAutoEnclosureDocForPcb(targetDoc, {
+      const spec = buildAutoEnclosureFromPcb(pcb, {
         wallThicknessMM: wallMM,
+        boardClearanceMM,
         standoffHeightMM: standoffMM,
         lidClearanceMM,
       }).fitSpec;
-      setGeneratedFitSpec(spec);
       const report = runPcbEnclosureFitCheckForDoc(targetDoc, spec);
       setFitReport(report);
       const minClr = summarizeFitReportClearanceMM(report);
@@ -218,6 +226,12 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
       <div className="kv"><span>Board</span><b>{sizeX} × {sizeY} × {pcb.thicknessMM} mm</b></div>
       <div className="kv"><span>Drills / Cutouts</span><b>{activeHoleCount} active · {castCount} castellated</b></div>
       <div className="kv"><span>Components</span><b>{pcb.components.length} placed</b></div>
+      {keepoutCount > 0 && (
+        <div className="kv" data-testid="pcb-keepout-summary">
+          <span>{t('ecad.enclosure.keepoutsLabel')}</span>
+          <b>{t('ecad.enclosure.keepoutsCount', { count: keepoutCount })}</b>
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <button
@@ -391,41 +405,53 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
 
       <div style={{ display: 'grid', gap: 6, borderTop: '1px solid var(--line-soft, rgba(255,255,255,0.1))', paddingTop: 8 }} data-testid="pcb-auto-enclosure-section">
         <div className="muted" style={{ fontSize: 11, fontWeight: 600 }}>{t('ecad.enclosure.sectionTitle')}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
           <label style={{ display: 'grid', gap: 2, fontSize: 11 }}>
             <span className="muted">{t('ecad.enclosure.wallMm')}</span>
-            <input
+            <Input
               type="number"
               min={1}
               max={10}
               step={0.2}
               value={wallMM}
               onChange={e => setWallMM(Math.max(1, Number(e.target.value) || 2.4))}
-              style={{ width: '100%', fontSize: 11 }}
+              className="h-7 px-2 text-[11px]"
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 2, fontSize: 11 }}>
+            <span className="muted">{t('ecad.enclosure.boardClearanceMm')}</span>
+            <Input
+              type="number"
+              min={0.2}
+              max={20}
+              step={0.2}
+              value={boardClearanceMM}
+              onChange={e => setBoardClearanceMM(Math.max(0.2, Number(e.target.value) || 1.5))}
+              className="h-7 px-2 text-[11px]"
             />
           </label>
           <label style={{ display: 'grid', gap: 2, fontSize: 11 }}>
             <span className="muted">{t('ecad.enclosure.standoffMm')}</span>
-            <input
+            <Input
               type="number"
               min={1}
               max={30}
               step={0.5}
               value={standoffMM}
               onChange={e => setStandoffMM(Math.max(1, Number(e.target.value) || 5))}
-              style={{ width: '100%', fontSize: 11 }}
+              className="h-7 px-2 text-[11px]"
             />
           </label>
           <label style={{ display: 'grid', gap: 2, fontSize: 11 }}>
             <span className="muted">{t('ecad.enclosure.lidClearanceMm')}</span>
-            <input
+            <Input
               type="number"
               min={0.5}
               max={30}
               step={0.5}
               value={lidClearanceMM}
               onChange={e => setLidClearanceMM(Math.max(0.5, Number(e.target.value) || 3))}
-              style={{ width: '100%', fontSize: 11 }}
+              className="h-7 px-2 text-[11px]"
             />
           </label>
         </div>
@@ -437,7 +463,7 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
             data-testid="pcb-auto-enclosure-btn"
             onClick={handleGenerateAutoEnclosure}
           >
-            {t('ecad.enclosure.generateCta')}
+            {hasEnclosure ? t('ecad.enclosure.updateCta') : t('ecad.enclosure.generateCta')}
           </Button>
           <Button
             type="button"

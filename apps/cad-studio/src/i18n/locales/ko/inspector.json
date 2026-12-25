@@ -523,6 +523,7 @@
   "history.feature.move": "이동",
   "history.feature.rotate": "회전 이동",
   "history.feature.scale": "크기 조절",
+  "history.feature.pcbAutoEnclosure": "PCB 자동 인클로저",
   "history.feature.combine": "결합",
   "history.feature.union": "합집합",
   "history.feature.cut": "절단",

@@ -172,6 +172,7 @@ export const LAB_KO_EXACT: Readonly<Record<string, string>> = Object.freeze({
   'GLB Payload': 'GLB 용량',
   '3D Components & Height Override (mm)': '3D 부품 및 높이 재정의 (mm)',
   'Load 3D PCB Solid in Viewport': '뷰포트에 3D PCB 솔리드 로드',
+  'Unapplied .kicad_pcb changes — click Load 3D PCB Solid to sync.': '미적용 .kicad_pcb 변경사항 있음 — 3D PCB 솔리드를 다시 로드하여 동기화하세요.',
   'Edit .kicad_pcb': '.kicad_pcb 편집',
   'Hide S-Expr': 'S-표현식 숨기기',
   'PARSE ERR': '구문 오류',

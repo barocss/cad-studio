@@ -1,4 +1,5 @@
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { Keepout } from '@barocss/cad-model/engine/schema/references';
 import { importKicadPcbDocument } from '@barocss/cad-model/assembly';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import {
@@ -52,6 +53,7 @@ export interface KicadBoardDiagram {
   readonly tracks: readonly KicadBoardSvgSegment[];
   readonly holes: readonly KicadBoardSvgCircle[];
   readonly cutouts: readonly KicadBoardSvgCutout[];
+  readonly keepouts: readonly KicadBoardSvgCutout[];
   readonly vias: readonly KicadBoardSvgCircle[];
   readonly components: readonly KicadBoardSvgRect[];
 }
@@ -69,6 +71,7 @@ export interface KicadPcbEvalResult {
   readonly viaCount: number;
   readonly holeCount: number;
   readonly componentCount: number;
+  readonly keepoutCount: number;
   readonly boardBrepValid: boolean;
   readonly glbBytes: number;
   readonly diagram: KicadBoardDiagram;
@@ -81,6 +84,7 @@ export interface KicadPcbBuildResult {
   readonly volumeMM3: number;
   readonly faceCount: number;
   readonly componentCount: number;
+  readonly keepoutCount: number;
   readonly boardName: string;
 }
 
@@ -234,6 +238,7 @@ const EMPTY_DIAGRAM: KicadBoardDiagram = {
   tracks: [],
   holes: [],
   cutouts: [],
+  keepouts: [],
   vias: [],
   components: [],
 };
@@ -349,6 +354,25 @@ function buildKicadDiagram(imported: KicadPcbImportResult): KicadBoardDiagram {
     };
   });
 
+  const keepouts: KicadBoardSvgCutout[] = [];
+  for (const z of imported.raw.zones.filter((zone) => zone.keepout && zone.outline.length >= 3).slice(0, 32)) {
+    const pts = z.outline.map((p) => mapRaw(p.x, p.y));
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    keepouts.push({
+      kind: 'polygon',
+      x: minX,
+      y: minY,
+      w: Math.max(2, maxX - minX),
+      h: Math.max(2, maxY - minY),
+      points: pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' '),
+    });
+  }
+
   return {
     width,
     height,
@@ -356,6 +380,7 @@ function buildKicadDiagram(imported: KicadPcbImportResult): KicadBoardDiagram {
     tracks,
     holes,
     cutouts,
+    keepouts,
     vias,
     components,
   };
@@ -367,6 +392,7 @@ export function evaluateKicadPcbSource(sourceText: string): KicadPcbEvalResult {
     const glb = encodeKicadPcbGlb(imported);
     const { min, max } = imported.boundsMM;
     const copperLayers = imported.raw.layers.filter((l) => l.name.endsWith('.Cu')).length;
+    const keepoutCount = imported.raw.zones.filter((z) => z.keepout && z.outline.length >= 3).length;
 
     return {
       valid: true,
@@ -381,6 +407,7 @@ export function evaluateKicadPcbSource(sourceText: string): KicadPcbEvalResult {
       viaCount: imported.raw.vias.length,
       holeCount: imported.holes.length,
       componentCount: imported.components.length,
+      keepoutCount,
       boardBrepValid: imported.boardCheck.valid,
       glbBytes: glb.byteLength,
       diagram: buildKicadDiagram(imported),
@@ -401,6 +428,7 @@ export function evaluateKicadPcbSource(sourceText: string): KicadPcbEvalResult {
       viaCount: 0,
       holeCount: 0,
       componentCount: 0,
+      keepoutCount: 0,
       boardBrepValid: false,
       glbBytes: 0,
       diagram: EMPTY_DIAGRAM,
@@ -434,6 +462,53 @@ export function buildKicadBoardStudioDoc(
             ...doc.bodies[doc.pcb.boardBodyKey],
             name: boardName,
           },
+        },
+      };
+    }
+    // Ground imported PCB component instances so they do not appear as unconstrained (-6 DOF) (#1718).
+    if (doc.instances?.length) {
+      doc = {
+        ...doc,
+        instances: doc.instances.map((inst) => ({ ...inst, grounded: true })),
+      };
+    }
+    // Extract KiCad (zone ... (keepout ...)) volumes into doc.references.keepouts (#1718).
+    const [originX, originY] = evalResult.imported.originOffsetMM;
+    const thicknessMM = Math.max(0.4, evalResult.thicknessMM || doc.pcb?.thicknessMM || 1.6);
+    const keepoutZones = evalResult.imported.raw.zones.filter((z) => z.keepout && z.outline.length >= 3);
+    if (keepoutZones.length > 0) {
+      const keepouts: Keepout[] = keepoutZones.map((zone, idx) => {
+        const xs = zone.outline.map((p) => p.x - originX);
+        const ys = zone.outline.map((p) => -(p.y - originY));
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const w = Math.max(0.5, maxX - minX);
+        const d = Math.max(0.5, maxY - minY);
+        const h = Math.max(1.0, zone.keepoutRules?.maxHeightMM ?? 6.0);
+        const isBottomOnly = zone.layers.length > 0 && zone.layers.every((l) => l === 'B.Cu');
+        const zBase = isBottomOnly ? -h : thicknessMM;
+        const layerLabel = zone.layers.join(',') || zone.layer || 'F.Cu';
+        return {
+          id: `pcb_keepout_${idx + 1}`,
+          name: zone.name?.trim() || `Keep-out ${idx + 1} (${layerLabel})`,
+          frame: {
+            origin: [minX, minY, zBase],
+            normal: [0, 0, 1],
+            xAxis: [1, 0, 0],
+          },
+          shape: { kind: 'box', size: [w, d, h] },
+          clearance: 0,
+        };
+      });
+      const existingRefs = doc.references ?? { version: 1 as const, references: [], datums: [], keepouts: [] };
+      const preserved = existingRefs.keepouts.filter((k) => !k.id.startsWith('pcb_keepout_'));
+      doc = {
+        ...doc,
+        references: {
+          ...existingRefs,
+          keepouts: [...preserved, ...keepouts],
         },
       };
     }
@@ -478,6 +553,7 @@ export function buildKicadBoardStudioDoc(
     volumeMM3: ev.bodies[0].volume ?? 0,
     faceCount: ev.bodies[0].mesh.faces.length,
     componentCount: doc.instances?.length ?? evalResult.componentCount,
+    keepoutCount: doc.references?.keepouts.length ?? evalResult.keepoutCount,
     boardName,
   };
 }

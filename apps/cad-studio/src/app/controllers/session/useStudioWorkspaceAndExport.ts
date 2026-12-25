@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../../workspacePaletteCommands';
-import { buildAutoEnclosureDocForPcb, runPcbEnclosureFitCheckForDoc, summarizeFitReportClearanceMM } from '../../pcbEnclosureActions';
+import {
+  buildAutoEnclosureDocForPcb,
+  buildAutoEnclosureFromPcb,
+  runPcbEnclosureFitCheckForDoc,
+  summarizeFitReportClearanceMM,
+} from '../../pcbEnclosureActions';
 import { classifyCommandPrereq } from '../../commandPrereq';
 import { preferredPickFilterForPrereq } from '../../studioCommandLaunch';
 import { commands, selectedBodies, type Selection, explodeTextNodeInDoc } from '@barocss/cad-model/app';
@@ -234,8 +239,8 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
           return;
         }
         try {
-          const draft = buildAutoEnclosureDocForPcb(targetDoc);
           if (detail.subAction === 'ecad-auto-enclosure') {
+            const draft = buildAutoEnclosureDocForPcb(targetDoc);
             const report = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
             const minClr = summarizeFitReportClearanceMM(report);
             const nextDoc: StudioDoc = pcbInst
@@ -246,8 +251,8 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
                   ),
                 }
               : draft.doc;
-            // Use live commitRef.current (never stale closure) so Undo reverts ONLY this enclosure step back to the loaded 3D PCB (#1525).
-            commitRef.current(nextDoc, true, false, false);
+            // Commit authored parametric solid enclosure in a single atomic Undo/Redo transaction (#1525, #1718).
+            commitRef.current(nextDoc, false, false, true);
             const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
             setToast({
               title: studioT(locale, 'ecad.enclosure.generatedTitle'),
@@ -259,7 +264,8 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
               detail: '',
             });
           } else {
-            const report = runPcbEnclosureFitCheckForDoc(targetDoc, draft.fitSpec);
+            const fitSpec = buildAutoEnclosureFromPcb(targetPcb).fitSpec;
+            const report = runPcbEnclosureFitCheckForDoc(targetDoc, fitSpec);
             const minClr = summarizeFitReportClearanceMM(report);
             const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
             setToast({

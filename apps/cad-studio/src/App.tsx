@@ -280,6 +280,11 @@ function StudioShell() {
 
   const [robotComOverlayEnabled, setRobotComOverlayEnabled] = useState(false);
   const [interferenceHighlights, setInterferenceHighlights] = useState<readonly InterferenceBox3D[] | null>(null);
+  // Clear transient robotics collision AABB & CoM overlays on New Document / document switch (#1718).
+  useEffect(() => {
+    setInterferenceHighlights(null);
+    setRobotComOverlayEnabled(false);
+  }, [c.docGeneration]);
   const toggleRobotComOverlay = useCallback(() => setRobotComOverlayEnabled(v => !v), []);
   const robotLinkInertias = c.robotMotion.robotExports.linkInertias;
   const robotLinkNameOf = useCallback((linkId: string) => {
@@ -1392,6 +1397,11 @@ function StudioShell() {
         openVerificationLabs('ecad-mcad-harness');
       } else if (detail.subAction === 'labs-robotics') {
         openVerificationLabs('robotics-urdf-ik');
+      } else if (detail.subAction === 'ecad-auto-enclosure') {
+        // Focus the Inspector tab so the user immediately sees the editable Auto-Enclosure parameter panel (#1718).
+        setDesignPluginTab(null);
+        setDockTab('inspect');
+        if (!dockDocked) layout.setDockCollapsed(false);
       }
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceLabCmd);
