@@ -14,6 +14,7 @@ import { detailScale } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 const parentName = (view: string) => view.startsWith('section:') ? `section ${view.slice(8)}–${view.slice(8)}` : `${view} view`;
 
@@ -73,7 +74,7 @@ export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop,
         {d.shape !== 'rect' && !crop.annotated.has(d.id) && (
           <label className="flex items-center gap-1 text-[11px]" style={{ flexBasis: '100%' }}>
             <span>{t('drawWs.details.radiusLabel')}</span>
-            <input
+            <Input
               type="number"
               min={2}
               step={0.5}
