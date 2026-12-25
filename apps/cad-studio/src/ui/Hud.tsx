@@ -58,6 +58,7 @@ import { heldAnswer, heldPreviewOf, markHudInteraction, pointerHeldOutsideHud, p
 import type { Field, Values } from '@barocss/cad-model/app';
 import { activeKey, awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, extrudeJoinContext, missingCommandField, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
+import { getCommandFieldBounds, getCommandFieldUnit } from '../app/commandSpecRegistry';
 import { compactHudSteps, isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -436,7 +437,18 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const numberRule = commandNumberRule(active.cmd.id, field.key, active.values.op, field);
     const fieldZeroNeutral = isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet);
     const domainFieldMeta = resolveHudFieldDomainMeta(active.cmd.id, field.key, locale, domainGuards.ribMaxAllowedMm);
-    const bounds = featureNumberBounds(numberRule);
+    const specUnit = getCommandFieldUnit(active.cmd.id, field.key);
+    const specBounds = getCommandFieldBounds(active.cmd.id, field.key);
+    const resolvedUnit = specUnit ?? (
+      field.kind === 'mm' || field.kind === 'deg' || field.kind === 'count' || field.kind === 'ratio'
+        ? field.kind
+        : undefined
+    );
+    const bounds = {
+      ...featureNumberBounds(numberRule),
+      ...(specBounds?.min !== undefined ? { min: specBounds.min } : {}),
+      ...(specBounds?.max !== undefined ? { max: specBounds.max } : {}),
+    };
     const radiusField = active.cmd.id === 'fillet' && field.key === 'radius';
     const invalidNumber = Boolean(numberRule && !fieldZeroNeutral && featureNumberInvalid(value, numberRule));
     const range = showCountRange
@@ -470,7 +482,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const fieldExpr = exprDrafts[field.key];
     const exprError = fieldExpr?.error ?? null;
     const exprErrorId = exprError ? `hud-expr-error-${field.key}` : undefined;
-    const exprUnit = field.kind === 'mm' ? ' mm' : field.kind === 'deg' ? '°' : '';
+    const exprUnit = resolvedUnit === 'mm' ? ' mm' : resolvedUnit === 'deg' ? '°' : resolvedUnit === 'ratio' ? ' ×' : '';
     const exprHint = fieldExpr && fieldExpr.ok && fieldExpr.value !== null
       ? fieldExpr.assignment
         ? `${fieldExpr.assignment.name} = ${field.kind === 'count' ? Math.round(fieldExpr.value) : fieldExpr.value}${exprUnit} · press Enter`
@@ -980,7 +992,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               e.preventDefault();
               commitExpression(pasted);
             }} />}
-        {field.kind === 'mm' && <em>mm</em>}{field.kind === 'deg' && <em>°</em>}{field.kind === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}</span>
+        {resolvedUnit === 'mm' && <em>mm</em>}{resolvedUnit === 'deg' && <em>°</em>}{resolvedUnit === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}</span>
         {!editingExpr && Number.isFinite(Number(value)) && (
           <span className="inline-flex flex-col ml-0.5 shrink-0" data-hud-spinbox={field.key}>
             <button
@@ -1140,7 +1152,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         );
       }
       const isQuickSliderField =
-        (field.kind === 'mm' || field.kind === 'deg')
+        (resolvedUnit === 'mm' || resolvedUnit === 'deg')
         && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
       const showQuickSlider =
         !editingExpr
@@ -1174,7 +1186,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             || active.cmd.id === 'draft'
             || active.cmd.id === 'draft-edit';
           const isPositiveFullAngleDeg =
-            field.kind === 'deg' && (
+            resolvedUnit === 'deg' && (
               field.key === 'span'
               || active.cmd.id === 'revolve'
               || active.cmd.id === 'circular-pattern'
@@ -1182,24 +1194,28 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             );
           const sMax = isSignedSurfaceOffset
             ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
-            : Number.isFinite(rawMax) && Number(rawMax) <= 360
-              ? Number(rawMax)
-              : diagSafeMax !== null
-                ? diagSafeMax
-                : field.kind === 'deg'
-                  ? (isDraftAngleHudField ? 44 : 360)
-                  : active.cmd.id === 'frame'
-                    ? Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))
-                    : preview === 'error'
-                      ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
-                      : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+            : specBounds?.max !== undefined && resolvedUnit === 'deg'
+              ? specBounds.max
+              : Number.isFinite(rawMax) && Number(rawMax) <= 360
+                ? Number(rawMax)
+                : diagSafeMax !== null
+                  ? diagSafeMax
+                  : resolvedUnit === 'deg'
+                    ? (isDraftAngleHudField ? 44 : 360)
+                    : active.cmd.id === 'frame'
+                      ? Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))
+                      : preview === 'error'
+                        ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
+                        : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
           const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
-            : Number.isFinite(resolvedMinB)
-              ? resolvedMinB
-              : field.kind === 'deg'
-                ? (isDraftAngleHudField ? -44 : isPositiveFullAngleDeg ? 1 : -360)
-                : 0.1;
+            : specBounds?.min !== undefined && resolvedUnit === 'deg'
+              ? specBounds.min
+              : Number.isFinite(resolvedMinB)
+                ? resolvedMinB
+                : resolvedUnit === 'deg'
+                  ? (isDraftAngleHudField ? -44 : isPositiveFullAngleDeg ? 1 : -360)
+                  : 0.1;
           const rawStep = resolveHudNumericStep({
             cmdId: active.cmd.id,
             field,
@@ -1207,7 +1223,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             numberRule,
           });
           const sStep =
-            field.kind === 'deg' && sMax === 360 && sMin === 1 && rawStep > 1
+            resolvedUnit === 'deg' && sMax === 360 && sMin === 1 && rawStep > 1
               ? 1
               : rawStep;
           if (sMax > sMin) {
@@ -1219,7 +1235,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   max={sMax}
                   step={sStep}
                   value={curNum}
-                  unit={field.kind === 'deg' ? '°' : 'mm'}
+                  unit={resolvedUnit === 'deg' ? '°' : resolvedUnit === 'mm' ? 'mm' : ''}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;
                     if (numberRule === 'nonzero' && Math.abs(rounded) < 1e-6) {

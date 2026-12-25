@@ -37,6 +37,8 @@ import {
   applyCylindricalHoleAngle,
   extractCylindricalHoleAngle,
 } from '../../app/holePlaneAngleEdit';
+import { getCommandSpec, getRequiredReEditHandles } from '../../app/commandSpecRegistry';
+import { resolveDraftEditFallbackHandle } from './draftExtrudeGizmo';
 
 /**
  * Attaches guide-curve startOffset / spacing / count 3D arrow handles to a `curve-body-pattern`
@@ -75,7 +77,39 @@ export function withSweepCurveEditHandles(
   if (!targetNode || targetNode.kind !== 'sweep-curve') return baseEdit;
   if (!baseEdit) {
     const meta = readOpenPathSweepMeta(targetNode);
-    if (!meta) return null;
+    if (!meta) {
+      return {
+        id: 'edit',
+        label: 'Edit Sweep',
+        icon: 'cad-sweep',
+        group: 'modify',
+        available: () => ({ ok: true }),
+        fields: () => [
+          { key: 'sweepTwist', label: 'Twist', kind: 'deg', min: -360, max: 360 },
+          { key: 'sweepScale', label: 'End scale', kind: 'ratio', min: 0.05, max: 10 },
+        ],
+        defaults: () => ({
+          sweepTwist: targetNode.sectionLaw?.twist ?? 0,
+          sweepScale: targetNode.sectionLaw?.scale ?? 1,
+        }),
+        build: (c, v) => {
+          const cur = c.doc.nodes[index];
+          if (!cur || cur.kind !== 'sweep-curve') return c.doc;
+          const nextTwist = Number.isFinite(Number(v.sweepTwist)) ? Number(v.sweepTwist) : (cur.sectionLaw?.twist ?? 0);
+          const nextScale = Number.isFinite(Number(v.sweepScale)) ? Number(v.sweepScale) : (cur.sectionLaw?.scale ?? 1);
+          const nextNodes = [...c.doc.nodes];
+          nextNodes[index] = {
+            ...cur,
+            sectionLaw: { ...(cur.sectionLaw ?? {}), twist: nextTwist, scale: nextScale },
+          };
+          return { ...c.doc, nodes: nextNodes };
+        },
+        handles: (c, v) => {
+          const specs = resolveSweepCurveGizmoSpecsFromNode(targetNode, c.bodies, v);
+          return specs ? [specs.scaleHandle] : [];
+        },
+      };
+    }
     const isSquareSection =
       (meta.profileKind === 'rectangle' && Math.abs(meta.widthMm - meta.heightMm) <= 1e-4)
       || meta.profileKind === 'existing-sketch';
@@ -1386,8 +1420,60 @@ export function resolveIdleEditCommand({
   if (targetNode?.kind === 'sweep-curve') {
     return isEditingThisNode ? withSweepCurveEditHandles(baseEdit, index, doc) : null;
   }
-  if (targetNode?.kind === 'surface-loft') {
+  if (targetNode?.kind === 'surface-loft' || targetNode?.kind === 'loft') {
     return isEditingThisNode ? withSurfaceLoftEditHandles(baseEdit, index, doc) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'draft' && getRequiredReEditHandles('draft').includes('deg')) {
+    return {
+      ...baseEdit,
+      handles: (c, v) => {
+        const existing = baseEdit.handles?.(c, v) ?? [];
+        if (existing.some(h => h.key === 'deg')) return existing;
+        const fallback = resolveDraftEditFallbackHandle(
+          { cmd: { id: 'draft', icon: 'cad-draft' }, ctx: c, values: v },
+          c.bodies,
+        );
+        if (!fallback) return existing;
+        return [...existing, { key: 'deg', at: fallback.at, dir: fallback.dir, min: -44, max: 44, step: 1, unit: '°' }];
+      },
+    };
+  }
+  if (!baseEdit && isEditingThisNode && targetNode?.kind === 'offset-face' && getCommandSpec('offset-face')) {
+    const initDist = typeof targetNode.distance === 'number' && Number.isFinite(targetNode.distance) ? targetNode.distance : 0;
+    return {
+      id: 'edit',
+      label: 'Offset Face',
+      icon: 'cad-offset-face',
+      group: 'modify',
+      available: () => ({ ok: true }),
+      fields: () => [{ key: 'd', label: 'Distance', kind: 'mm' }],
+      defaults: () => ({ d: initDist }),
+      build: (c, v) => {
+        const nextDist = Number(v.d);
+        if (!Number.isFinite(nextDist)) return c.doc;
+        return {
+          ...c.doc,
+          nodes: c.doc.nodes.map((item, k) => (k === index && item.kind === 'offset-face' && item.target === undefined ? { ...item, distance: nextDist } : item)),
+        };
+      },
+      handles: (c) => {
+        const ownerBody = c.bodies.find(b => refOf(b).node === index)
+          ?? c.bodies.find(b => refOf(b).node === targetNode.parent?.node)
+          ?? c.bodies[0];
+        if (!ownerBody) return [];
+        const { min, max } = ownerBody.mesh.bounds;
+        const cx = (min[0] + max[0]) / 2;
+        const cy = (min[1] + max[1]) / 2;
+        const matchedFace = targetNode.faces?.length
+          ? ownerBody.mesh.faces.find(f => targetNode.faces.some(name => f.name === name || f.name.startsWith(`${name}+`) || f.name.startsWith(`${name}#`)))
+          : undefined;
+        const face = matchedFace ?? ownerBody.mesh.faces[0];
+        const at: Vec3 = face ? [face.centroid[0], face.centroid[1], face.centroid[2]] : [cx, cy, max[2]];
+        const rawN = face?.normal ?? [0, 0, 1];
+        const nl = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
+        return [{ key: 'd', at, dir: [rawN[0] / nl, rawN[1] / nl, rawN[2] / nl], step: 0.5 }];
+      },
+    };
   }
   if (isPatternHistoryEditTarget(nodesForEdit, index)) {
     return isEditingThisNode ? createPatternHistoryEditCommand(index, doc) : null;
@@ -1662,15 +1748,15 @@ export function withSurfaceLoftEditHandles(
   doc: StudioDoc,
 ): Command | null {
   const targetNode = doc.nodes[index];
-  if (!targetNode || targetNode.kind !== 'surface-loft' || !Array.isArray(targetNode.sections) || targetNode.sections.length < 2) {
+  if (!targetNode || (targetNode.kind !== 'surface-loft' && targetNode.kind !== 'loft') || !Array.isArray(targetNode.sections) || targetNode.sections.length < 2) {
     return baseEdit;
   }
   return {
     id: 'edit',
-    label: baseEdit?.label ?? 'Loft surface',
-    icon: 'cad-surface-loft',
+    label: baseEdit?.label ?? (targetNode.kind === 'loft' ? 'Loft' : 'Loft surface'),
+    icon: targetNode.kind === 'loft' ? 'cad-loft' : 'cad-surface-loft',
     group: 'create',
-    hint: baseEdit?.hint ?? 'Adjust start and end loft surface tangent weights',
+    hint: baseEdit?.hint ?? 'Adjust start and end loft tangent weights',
     available: () => ({ ok: true }),
     fields: (c, v) => {
       const existing = baseEdit?.fields?.(c, v) ?? [];
@@ -1685,7 +1771,13 @@ export function withSurfaceLoftEditHandles(
       startMagnitude: 1,
       endMagnitude: 1,
     }),
-    handles: c => resolveLoftHandleSpecsFromNode(c.doc.nodes[index] ?? targetNode, c.doc, c.bodies),
+    handles: (c, v) => {
+      const existing = baseEdit?.handles?.(c, v) ?? [];
+      const loftHandles = resolveLoftHandleSpecsFromNode(c.doc.nodes[index] ?? targetNode, c.doc, c.bodies);
+      if (loftHandles.length === 0) return existing;
+      const existingKeys = new Set(existing.map(h => h.key));
+      return [...existing, ...loftHandles.filter(h => !existingKeys.has(h.key))];
+    },
     build: (c, v) => {
       if (baseEdit?.build) return baseEdit.build(c, v);
       return c.doc;

@@ -9,6 +9,7 @@ import { pairedRacetrackCavityDepthKey, rectangularSweepCavityWidthKey } from '@
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';
 import { smoothScrewAngleKey, smoothScrewWindingRule, smoothScrewPitchAdvance, smoothScrewPitchKey, smoothScrewTurns, smoothTurnAngleKey, smoothTurnAngleLimit, smoothTurnWidthBounds, smoothTurnWidthInvalid, smoothTurnWidthKey } from '@barocss/cad-model/app/smoothLoftTurn';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { getCommandFieldBounds, getCommandFieldUnit } from './commandSpecRegistry';
 
 export type FeatureNumberRule = 'pipe-angle' | 'nonzero' | 'thread-length' | 'nonnegative-mm' | 'nonnegative' | 'positive'
   | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor'
@@ -42,9 +43,22 @@ export function commandNumberRule(
   if (command === 'scale' && key === 'factor') return 'scale-factor';
   if ((command === 'draft' || command === DRAFT_EDIT || command === PIVOT_FACE) && (key === 'deg' || key === 'deg2')) return 'draft-angle';
   if (command === 'revolve' && (key === 'deg' || key === 'deg2')) {
-    const rangeMin = typeof boundsObj?.min === 'number' && Number.isFinite(boundsObj.min) ? boundsObj.min : 1;
-    const rangeMax = typeof boundsObj?.max === 'number' && Number.isFinite(boundsObj.max) ? boundsObj.max : 360;
+    const specBounds = getCommandFieldBounds(command, key);
+    const rangeMin = typeof boundsObj?.min === 'number' && Number.isFinite(boundsObj.min)
+      ? boundsObj.min
+      : (specBounds?.min ?? 1);
+    const rangeMax = typeof boundsObj?.max === 'number' && Number.isFinite(boundsObj.max)
+      ? boundsObj.max
+      : (specBounds?.max ?? 360);
     return { rangeMin, rangeMax, unit: 'deg' };
+  }
+  const specBounds = getCommandFieldBounds(command, key);
+  const specUnit = getCommandFieldUnit(command, key);
+  if (specBounds && specUnit === 'count' && specBounds.integer && specBounds.min !== undefined && specBounds.max !== undefined) {
+    return { intMin: specBounds.min, intMax: specBounds.max };
+  }
+  if (specBounds && specUnit === 'deg' && specBounds.min !== undefined && specBounds.max !== undefined && command !== 'draft' && command !== 'chamfer' && command !== 'extrude') {
+    return { rangeMin: specBounds.min, rangeMax: specBounds.max, unit: 'deg' };
   }
   if (command === 'align' && key === 'gap') return 'align-gap';
   if (command === 'align' && key === 'spinDeg') return 'align-spin';
@@ -175,6 +189,14 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'surface-emboss' && node.mode !== 'split-face') return commandNumberRule('surface-emboss', key);
   if (node?.kind === 'scale' && (key === 'k' || key === 'kx' || key === 'ky' || key === 'kz')) return 'scale-factor';
   if (node?.kind === 'draft' && (key === 'deg' || key === 'deg2')) return 'draft-angle';
+  if (node?.kind === 'revolve' && (key === 'deg' || key === 'deg2')) {
+    const specBounds = getCommandFieldBounds('revolve', key);
+    return { rangeMin: specBounds?.min ?? 1, rangeMax: specBounds?.max ?? 360, unit: 'deg' };
+  }
+  if (node?.kind === 'circular-pattern' && (key === 'span' || key === 'step' || key === 'spacing' || key === 'angle')) {
+    const specBounds = getCommandFieldBounds('circular-pattern', key);
+    return { rangeMin: specBounds?.min ?? 1, rangeMax: specBounds?.max ?? 360, unit: 'deg' };
+  }
   if (node?.kind === 'fillet' && ((node.section?.kind === 'conic' && key === 'rho') || (node.section?.kind === 'g2' && key === 'tension'))) return 'open-unit';
   if (node?.kind === 'chamfer' && (key === 'd' || key === 'd2')) return 'positive';
   if (node?.kind === 'chamfer' && key === 'angle') return 'chamfer-angle';

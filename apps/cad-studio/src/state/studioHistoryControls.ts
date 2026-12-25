@@ -11,6 +11,7 @@ import {
   isDrawingUndoIsolationActive,
   notifyDrawingUndoBlocked,
 } from '../drawing/drawingUndoIsolation';
+import { COMMAND_SPEC_REGISTRY } from '../app/commandSpecRegistry';
 
 /** Format a keyboard shortcut string OS-aware (`⇧⌘Z`/`⌘Z` on macOS, `Ctrl+Shift+Z`/`Ctrl+Z` on Windows/Linux — #458). */
 export function formatOsShortcut(spec: string, isMac?: boolean): string {
@@ -266,7 +267,16 @@ function classifyNodeBatch(
   return null;
 }
 
+const COMMAND_SPEC_UNDO_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.fromEntries(
+  COMMAND_SPEC_REGISTRY.flatMap(spec => [
+    [spec.commandId, spec.undoLabelKey] as const,
+    ...(spec.commandAliases ?? []).map(alias => [alias, spec.undoLabelKey] as const),
+    ...spec.historyNodeKinds.map(kind => [kind, spec.undoLabelKey] as const),
+  ]),
+);
+
 const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  ...COMMAND_SPEC_UNDO_KEYS,
   box: 'history.feature.box',
   cylinder: 'history.feature.cylinder',
   sphere: 'history.feature.sphere',
@@ -279,15 +289,8 @@ const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   capsule: 'cmd.capsule',
   ellipsoid: 'cmd.ellipsoid',
   text: 'cmd.text',
-  hole: 'history.feature.hole',
   pipe: 'history.feature.pipe',
   'open-path-sweep': 'history.feature.pipe',
-  'offset-face': 'history.feature.offsetFace',
-  extrude: 'history.feature.extrude',
-  revolve: 'history.feature.revolve',
-  sweep: 'history.feature.sweep',
-  'sweep-curve': 'history.feature.sweep',
-  loft: 'history.feature.loft',
   mirror: 'history.feature.mirror',
   fastener: 'cmd.fastener',
 });
