@@ -10,7 +10,8 @@ import {
   type Field,
   type Values,
 } from '@barocss/cad-model/app';
-import { computeSheetSafeMaxThicknessMm } from './gizmoSafeLimits';
+import { computeSheetSafeMaxThicknessMm, resolveSheetLoftedFlangeMaxSafeThicknessMm } from './gizmoSafeLimits';
+import { seedSheetFormingUv, SHEET_FORMING_UV_COMMAND_IDS } from '../sheet/sheetFormingPlacement';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { CadNumericPolicy } from '@barocss/cad';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
@@ -896,8 +897,60 @@ function wrapCoaxialHoleSnapCommand(base: Command): Command {
 /** Resolve Studio command wrappers (`revolve` direct face, `extrude` unexploded text, `union`/`difference`/`intersect` Combine HUD, `#1173` axis-unconstrained Hole/Pattern/Mirror, and solid-face open-sheet guards). */
 const FRAME_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const LOFT_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const SHEET_FORMING_UV_WRAPPED = new WeakMap<Command, Command>();
+const SHEET_LOFTED_FLANGE_WRAPPED = new WeakMap<Command, Command>();
+
+function wrapSheetFormingUvCommand(base: Command): Command {
+  return {
+    ...base,
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      return seedSheetFormingUv(base.id, ctx, baseDefaults);
+    },
+  };
+}
+
+function wrapSheetLoftedFlangeCommand(base: Command): Command {
+  return {
+    ...base,
+    build(ctx: Ctx, values: Values) {
+      const tVal = Number(values.t ?? values.thickness);
+      const limit = resolveSheetLoftedFlangeMaxSafeThicknessMm(values, ctx.doc);
+      if (limit && Number.isFinite(tVal) && (tVal >= limit.minRadiusMm - 1e-6 || tVal > limit.maxMm + 1e-6)) {
+        const locale = loadStudioLocale();
+        throw refusal(
+          'SHEET_VALUE',
+          studioT(locale, 'hud.loftedFlange.thicknessLimitHint', {
+            value: String(Math.round(tVal * 100) / 100),
+            max: String(limit.maxMm),
+            radius: String(limit.minRadiusMm),
+          }),
+        );
+      }
+      return base.build ? base.build(ctx, values) : ctx.doc;
+    },
+  };
+}
 
 export function resolveStudioCommand(cmd: Command): Command {
+  if (SHEET_FORMING_UV_COMMAND_IDS.has(cmd.id)) {
+    let wrapped = SHEET_FORMING_UV_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapSheetFormingUvCommand(cmd);
+      SHEET_FORMING_UV_WRAPPED.set(cmd, wrapped);
+      SHEET_FORMING_UV_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'sheet-lofted-flange') {
+    let wrapped = SHEET_LOFTED_FLANGE_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapSheetLoftedFlangeCommand(cmd);
+      SHEET_LOFTED_FLANGE_WRAPPED.set(cmd, wrapped);
+      SHEET_LOFTED_FLANGE_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
   if (cmd.id === 'loft') {
     let wrapped = LOFT_STUDIO_WRAPPED.get(cmd);
     if (!wrapped) {

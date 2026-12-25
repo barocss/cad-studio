@@ -951,6 +951,41 @@ export function withSheetLouverEditHandles(
 }
 
 /**
+ * Attaches 3D height, baseW, and topD arrow drag handles to a `sheet-lofted-flange` history edit
+ * command so timeline/inspector re-edit restores the exact 3 orange handles from creation (#1541).
+ */
+export function withSheetLoftedFlangeEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-lofted-flange') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const skA = nodes[targetNode.sketchA];
+      const skB = nodes[targetNode.sketchB];
+      const zA = skA?.kind === 'sketch' && skA.plane ? skA.plane.origin[2] : 0;
+      const zB = skB?.kind === 'sketch' && skB.plane ? skB.plane.origin[2] : 45;
+      const h = Number(v.height ?? Math.abs(zB - zA));
+      const bw = Number(v.baseW ?? 60);
+      const td = Number(v.topD ?? 36);
+      if (![h, bw, td].every(Number.isFinite)) return [];
+      const dirZ = zB >= zA ? 1 : -1;
+      const topZ = zA + dirZ * h;
+      return [
+        { key: 'height', at: [0, 0, topZ], dir: [0, 0, dirZ], min: 4, step: 2 },
+        { key: 'baseW', at: [bw / 2, 0, zA], dir: [1, 0, 0], scale: 2, min: 8, step: 2 },
+        { key: 'topD', at: [td / 2, 0, topZ], dir: [1, 0, 0], scale: 2, min: 6, step: 2 },
+      ];
+    },
+  };
+}
+
+/**
  * Attaches 3D offset, width, and leg1 drag handles to a `sheet-gusset` history edit command
  * so timeline/inspector re-edit mounts the same bend-face gizmos as creation (#1550).
  */
@@ -1878,6 +1913,9 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'sheet-bead') {
     return isEditingThisNode ? withSheetBeadEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-lofted-flange') {
+    return isEditingThisNode ? withSheetLoftedFlangeEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'curve-body-pattern') {
     return isEditingThisNode ? withCurveBodyPatternEditHandles(baseEdit, index, doc) : null;

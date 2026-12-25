@@ -7,14 +7,28 @@ import { cadContractAttrs } from '../cadContract';
 import { Button } from '@/components/ui/button';
 import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 
+function localizeViewSubject(subject: string, t: StudioTranslateFn): string {
+  const s = subject.trim();
+  if (/^The top view['’]s name$/i.test(s)) return t('drawWs.issues.viewNameTop');
+  if (/^The front view['’]s name$/i.test(s)) return t('drawWs.issues.viewNameFront');
+  if (/^The right view['’]s name$/i.test(s)) return t('drawWs.issues.viewNameRight');
+  if (/^The isometric view['’]s name$/i.test(s)) return t('drawWs.issues.viewNameIso');
+  if (/^The section view['’]s name$/i.test(s)) return t('drawWs.issues.viewNameSection');
+  return s;
+}
+
 export function localizeDrawingIssueMessage(raw: string, t: StudioTranslateFn): string {
   const trimmed = raw.trim();
   const overlap = /^The text of dimension (.+?) lies over lines of the drawing\.?$/i.exec(trimmed);
   if (overlap) return t('drawWs.issues.dimTextOverlap', { dim: overlap[1]! });
   const textOverlap = /^The text of (.+?) overlaps (.+?)\.?$/i.exec(trimmed);
   if (textOverlap) return t('drawWs.issues.textOverlap', { a: textOverlap[1]!, b: textOverlap[2]! });
+  const pushedOverLines = /^(.+?) lies over lines of the drawing:\s*the dimensions under its view push it there \(a larger sheet or a smaller scale gives room\)\.?$/i.exec(trimmed);
+  if (pushedOverLines) {
+    return t('drawWs.issues.viewNameOverLinesPushed', { subject: localizeViewSubject(pushedOverLines[1]!, t) });
+  }
   const overLines = /^(.+?) lies over lines of the drawing\.?$/i.exec(trimmed);
-  if (overLines) return t('drawWs.issues.textOverLines', { subject: overLines[1]! });
+  if (overLines) return t('drawWs.issues.textOverLines', { subject: localizeViewSubject(overLines[1]!, t) });
   const overView = /^(.+?) lies over a view of the drawing\.?$/i.exec(trimmed);
   if (overView) return t('drawWs.issues.textOverView', { subject: overView[1]! });
   const offSheet = /^(.+?) reaches past the frame or into the title block\.?$/i.exec(trimmed);

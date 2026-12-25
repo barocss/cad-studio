@@ -301,6 +301,7 @@
   "flatPattern.condLance": "랜스",
   "flatPattern.condClosed": "닫힘",
   "flatPattern.condOpen": "열림",
+  "flatPattern.condRounded": "둥글게",
   "flatPattern.ownFlange": "개별 플랜지 {id}",
   "flatPattern.inheritedFrom": "{id}에서 상속",
   "flatPattern.ruleSourceK": "두께 및 K-계수: {id}",

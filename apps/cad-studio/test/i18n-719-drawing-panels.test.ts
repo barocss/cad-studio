@@ -15,6 +15,7 @@ import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { t as studioT } from '../src/i18n/studioI18n';
 import { localizeSheetTabName } from '../src/ui/drawing/SheetSet';
 import { localizeDrawingIssueMessage } from '../src/ui/drawing/IssuesList';
+import { formatTreeFeatureLabel, translateNodeChoiceLabel, translateNodeFieldLabel } from '../src/i18n/fieldsRibbonI18n';
 import { localizeDrawingSheetGroups } from '../src/ui/drawing/sectionPresentation';
 import { DrawingAiCopilotBarView } from '../src/ui/drawing/DrawingAiCopilotBar';
 import { ProductionSheetControls } from '../src/ui/drawing/ProductionSheetControls';
@@ -142,5 +143,45 @@ describe('Issue #719 Comment 1: Drawing panel companion files i18n', () => {
     assert.match(prodHtml, /알루미늄 \(이중 45°\)/);
     assert.match(prodHtml, /플라스틱 \(교차 45°\/-45°\)/);
     assert.match(prodHtml, /황동 \(실선\/파선 교대\)/);
+  });
+
+  it('#1546: localizes pushed view-name drawing issue and all 5 sheet forming panels + timeline headers in KO', () => {
+    const koT = (key: Parameters<typeof studioT>[1], params?: Record<string, string | number>) => studioT('ko', key, params);
+
+    const pushedMsg = localizeDrawingIssueMessage(
+      "The top view's name lies over lines of the drawing: the dimensions under its view push it there (a larger sheet or a smaller scale gives room).",
+      koT,
+    );
+    assert.match(pushedMsg, /평면도 이름/);
+    assert.match(pushedMsg, /도면 선 위에 겹쳐 있습니다/);
+    assert.doesNotMatch(pushedMsg, /The top view/);
+
+    const overallMsg = localizeDrawingIssueMessage("The part's overall height, depth are not given.", koT);
+    assert.match(overallMsg, /높이/);
+    assert.match(overallMsg, /깊이/);
+
+    const stepsMsg = localizeDrawingIssueMessage("4 steps are not located (an inner edge's position is missing).", koT);
+    assert.match(stepsMsg, /단차 4곳/);
+
+    // Forming 5 panels field & choice KO localization
+    assert.equal(translateNodeFieldLabel('ko', 'Hem type'), '헴 유형');
+    assert.equal(translateNodeFieldLabel('ko', 'Step offset'), '단차 오프셋');
+    assert.equal(translateNodeFieldLabel('ko', 'Return length'), '복귀 길이');
+    assert.equal(translateNodeFieldLabel('ko', 'Leg 1 length'), '다리 1 길이');
+    assert.equal(translateNodeFieldLabel('ko', 'Leg 2 length'), '다리 2 길이');
+    assert.equal(translateNodeFieldLabel('ko', 'Offset along bend'), '굽힘선 방향 오프셋');
+    assert.equal(translateNodeFieldLabel('ko', 'Fillet radius'), '필렛 반지름');
+    assert.equal(translateNodeFieldLabel('ko', 'End condition'), '끝단 형태');
+    assert.equal(translateNodeFieldLabel('ko', 'Inner diameter'), '내경');
+    assert.equal(translateNodeFieldLabel('ko', 'Collar height'), '칼라 높이');
+    assert.equal(translateNodeFieldLabel('ko', 'Root flare'), '루트 플레어');
+    assert.equal(translateNodeChoiceLabel('ko', 'Stamped (hollow back)'), '스탬핑 (중공 후면)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Rounded'), '둥글게');
+
+    // Timeline / tree headers KO localization
+    assert.equal(formatTreeFeatureLabel('Convert to Sheet · R2', 'ko'), '판금 변환 · R2');
+    assert.equal(formatTreeFeatureLabel('BEND GUSSET', 'ko'), '거셋');
+    assert.equal(formatTreeFeatureLabel('EXTRUDED HOLE', 'ko'), '버링');
+    assert.equal(formatTreeFeatureLabel('Lofted Flange T2 · Bent', 'ko'), '로프트 플랜지 T2 · 절곡');
   });
 });

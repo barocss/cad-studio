@@ -124,6 +124,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
     if (c === 'lance') return t('flatPattern.condLance');
     if (c === 'closed') return t('flatPattern.condClosed');
     if (c === 'open') return t('flatPattern.condOpen');
+    if (c === 'rounded') return t('flatPattern.condRounded');
     return cond;
   };
   const labelInputs: FlatPatternLabelInput[] = [];

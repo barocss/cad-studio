@@ -1181,6 +1181,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             || (active.cmd.id === 'edit' && field.key === 'distance' && active.cmd.label.toLowerCase().includes('offset surface'))
             || ((active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit') && field.key === 'd')
             || (active.cmd.id === 'gusset' && field.key === 'offset')
+            || (active.cmd.id === 'sheet-gusset' && field.key === 'offset')
             || (active.cmd.id === 'fit-mesh-section' && field.key === 'offset');
           const isDraftAngleHudField =
             numberRule === 'draft-angle'

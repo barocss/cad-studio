@@ -255,6 +255,7 @@ export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obje
   'Rotation axis': 'hud.step.rotationAxis',
   'Parting plane': 'hud.step.partingPlane',
   'Reference plane': 'hud.step.referencePlane',
+  'Bend face': 'hud.step.bendFace',
   Attachment: 'hud.field.attachment',
 });
 
@@ -269,6 +270,10 @@ export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Objec
   'Pick a tilted face on another solid.': 'hud.stepText.pickTiltedFaceOtherSolid',
   'Pick a parallel face on another solid': 'hud.stepText.pickParallelFaceOtherSolid',
   'Pick one or more target faces on a solid body.': 'hud.guidance.hint.surfaceEmboss',
+  'pick one cylindrical bend face of a sheet body': 'hud.stepText.pickSheetBendFace',
+  'Pick one cylindrical bend face of a sheet-metal body.': 'hud.stepText.pickSheetBendFace',
+  'pick a planar face of a sheet body': 'hud.stepText.pickSheetPlanarFace',
+  'Pick one planar skin face of a sheet-metal body.': 'hud.stepText.pickSheetPlanarFace',
 });
 
 export const HUD_GUIDANCE_BADGE_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

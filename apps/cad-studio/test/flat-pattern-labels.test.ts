@@ -9,6 +9,10 @@ import { layoutFlatPatternLabels } from '../src/ui/flatPatternLabels';
 import { expandFlatPatternForms } from '../src/sheet/expandFlatPatternForms';
 import { FlatPatternDialog } from '../src/ui/FlatPatternDialog';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { buildUnfoldedSheet3DBody } from '../src/sheet/sheetUnfold3d';
+import { seedSheetFormingUv } from '../src/sheet/sheetFormingPlacement';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { commands } from '@barocss/cad-model/app';
 
 test('#2164 layoutFlatPatternLabels separates overlapping bend and form SVG labels while preserving clear ones', () => {
   const placed = layoutFlatPatternLabels([
@@ -196,4 +200,76 @@ test('#1407 expandFlatPatternForms expands multi-instance sheet-louver (count=2,
   );
   assert.match(html, /data-form-row="n3#1"/);
   assert.match(html, /data-form-row="n3#2"/);
+});
+
+test('#1541 buildUnfoldedSheet3DBody extrudes Lofted Flange triangulated press-brake fan contour (not flat.box rectangle) with bend centerlines', () => {
+  const loftCmd = commands.find(c => c.id === 'sheet-lofted-flange')!;
+  const baseDoc = { version: 1 as const, units: 'mm' as const, parameters: {}, nodes: [] };
+  const ctx = { doc: baseDoc, bodies: [], selection: { faces: [], edges: [], bodies: [], sketches: [], vertices: [] } };
+  const docLoft = loftCmd.build!(ctx, { ...loftCmd.defaults!(ctx), baseW: 60, baseD: 40, topD: 30, height: 30, t: 2 });
+  const ev = evaluateDoc(docLoft);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const body = ev.bodies[0]!;
+  assert.ok(body.flat, 'lofted flange must evaluate a flat pattern');
+  const unfolded = buildUnfoldedSheet3DBody(body);
+  assert.ok(unfolded, 'buildUnfoldedSheet3DBody must succeed for lofted flange');
+  // Must have > 6 faces (26-segment press-brake fan perimeter + top + bottom), NOT a 6-face rectangle!
+  assert.ok(unfolded!.mesh.faces.length > 10, `expected press-brake fan faces > 10, got ${unfolded!.mesh.faces.length}`);
+  // Must include the 11 bend centerlines from flat.bends[*].centre in edgeLines
+  const bendCount = body.flat!.bends.length;
+  assert.ok(bendCount >= 8, `expected press-brake bends >= 8, got ${bendCount}`);
+  const totalEdgeSegs = unfolded!.mesh.edgeLines.length / 6;
+  const sideCount = unfolded!.mesh.faces.length - 2;
+  assert.ok(totalEdgeSegs >= sideCount * 2 + bendCount, `expected perimeter + ${bendCount} bend centerlines, got ${totalEdgeSegs}`);
+  // Top face area must reflect the developed fan (~4782 mm²), strictly smaller than flat.box area (~10080 mm²).
+  const boxArea = (body.flat!.box.max[0] - body.flat!.box.min[0]) * (body.flat!.box.max[1] - body.flat!.box.min[1]);
+  assert.ok(unfolded!.mesh.faces[0]!.area < boxArea * 0.7, 'unfolded top face area must match developed fan, not bounding rectangle');
+  // Folded detail overrides must be cleared so Viewport never overlaps the bent mesh
+  assert.equal(unfolded!.mesh.loftDetail, undefined);
+  assert.equal(unfolded!.mesh.smoothDetail, undefined);
+});
+
+test('#1546 seedSheetFormingUv seeds Burring/Louver from clicked face UV and avoids colliding with existing forming features', () => {
+  const docWithBead = {
+    version: 1 as const,
+    units: 'mm' as const,
+    parameters: {},
+    nodes: [
+      { kind: 'sketch' as const, profile: 'rectangle' as const, min: [0, 0] as [number, number], max: [120, 90] as [number, number] },
+      { kind: 'sheet-base' as const, sketch: 0, thickness: 2, bendRadius: 2, kFactor: 0.5 },
+      { kind: 'sheet-bead' as const, parent: { node: 1, side: 'solid' as const }, face: 'n1.top', points: [[45, 45], [75, 45]] as [number, number][], width: 8, depth: 2.5 },
+    ],
+  };
+  const ev = evaluateDoc({ ...docWithBead, nodes: docWithBead.nodes.slice(0, 2) });
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const body = ev.bodies[0]!;
+  const topFaceIdx = body.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+
+  // 1. Clicked point at (25, 25) is clear of bead at (45..75, 45) -> seeds directly near (25, 25)
+  const seededPick = seedSheetFormingUv(
+    'sheet-extruded-hole',
+    {
+      doc: docWithBead as never,
+      bodies: [body],
+      selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [], sketches: [], vertices: [] },
+      pick: [25, 25, 2],
+    },
+    { innerDiameter: 5, height: 4, wallThickness: 1.5, flare: 0.9, u: 60, v: 45 },
+  );
+  assert.ok(Math.hypot(Number(seededPick.u) - 25, Number(seededPick.v) - 25) < 1.0, `expected click UV ~(25,25), got (${seededPick.u},${seededPick.v})`);
+
+  // 2. Without click point, default center (60, 45) collides with bead -> auto-shifts to collision-free interior UV
+  const seededAvoid = seedSheetFormingUv(
+    'sheet-extruded-hole',
+    {
+      doc: docWithBead as never,
+      bodies: [body],
+      selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [], sketches: [], vertices: [] },
+    },
+    { innerDiameter: 5, height: 4, wallThickness: 1.5, flare: 0.9, u: 60, v: 45 },
+  );
+  assert.ok(Math.hypot(Number(seededAvoid.u) - 60, Number(seededAvoid.v) - 45) >= 8, `expected collision-free UV shift away from (60,45), got (${seededAvoid.u},${seededAvoid.v})`);
 });

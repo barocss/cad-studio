@@ -41,6 +41,7 @@ import { useStudioHeldReferences } from '../../useStudioHeldReferences';
 import { useStudioProfilePresentation } from '../../useStudioProfilePresentation';
 import { useStudioSheetPatterns } from '../../useStudioSheetPatterns';
 import { buildUnfoldedSheet3DBody } from '../../../sheet/sheetUnfold3d';
+import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
 import type { StudioSessionOptions, StudioLateBridgeRef } from './studioSessionTypes';
 import type { StudioCoreBootstrap } from './useStudioCoreBootstrap';
 import type { StudioDocumentLifecycle } from './useStudioDocumentLifecycle';
@@ -435,15 +436,21 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
         next.delete(bodyKey);
         return next;
       }
-      // Verify the 3D unfolded mesh can actually be built before flipping UI state to "Refold" (#1550).
+      // Verify the 3D unfolded mesh can actually be built before flipping UI state to "Refold" (#1550, #1546).
       const targetBody = bodiesRef.current.find(b => b.key === bodyKey);
       if (!targetBody || !buildUnfoldedSheet3DBody(targetBody)) {
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, 'sheet.unfold3d.unavailableTitle'),
+          hint: studioT(locale, 'sheet.unfold3d.unavailableHint'),
+          detail: '',
+        });
         return prev;
       }
       next.add(bodyKey);
       return next;
     });
-  }, [bodiesRef]);
+  }, [bodiesRef, setToast]);
   const { flatPatternOpen, setFlatView, loadBendTable, dialog: flatPattern } = useStudioSheetPatterns({
     source: sheetRuleSource,
     readCurrent: source => ({

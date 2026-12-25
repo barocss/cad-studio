@@ -1521,3 +1521,57 @@ export function resolvePlasticFaceBoundViolation(
   }
   return null;
 }
+
+export const SHEET_LOFTED_FLANGE_SLIDER_MAX_T_MM = 20;
+
+export interface SheetLoftedFlangeThicknessLimit {
+  /** Smallest half-span / inscribed radius across base and top openings (mm). */
+  readonly minRadiusMm: number;
+  /** Maximum safe sheet thickness strictly below `minRadiusMm` and the 20 mm ceiling (mm). */
+  readonly maxMm: number;
+}
+
+/**
+ * Computes the geometric Safe Limit for `sheet-lofted-flange` thickness (#1541):
+ * thickness must stay strictly below `0.5 * min(baseWidth, baseDepth, topWidth)` (and `<= 20 mm`)
+ * so the inner offset wall of the transition duct never self-intersects or collapses the opening.
+ */
+export function resolveSheetLoftedFlangeMaxSafeThicknessMm(
+  values: Readonly<Record<string, unknown>>,
+  doc?: Active['ctx']['doc'] | null,
+  nodeIndex?: number | null,
+): SheetLoftedFlangeThicknessLimit | null {
+  let minHalfSpan = Infinity;
+  const checkSpan = (raw: unknown) => {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 1e-6) {
+      minHalfSpan = Math.min(minHalfSpan, n * 0.5);
+    }
+  };
+  checkSpan(values.baseW);
+  checkSpan(values.baseD);
+  checkSpan(values.topD);
+  checkSpan(values.topDepth);
+
+  if (!Number.isFinite(minHalfSpan) && doc && nodeIndex !== undefined && nodeIndex !== null) {
+    const node = doc.nodes[nodeIndex];
+    if (node?.kind === 'sheet-lofted-flange') {
+      const skA = doc.nodes[node.sketchA];
+      const skB = doc.nodes[node.sketchB];
+      if (skA?.kind === 'sketch') {
+        const halfA = sketchProfileMinHalfSpanMm(skA, doc.parameters);
+        if (halfA !== null && halfA > 1e-6) minHalfSpan = Math.min(minHalfSpan, halfA);
+      }
+      if (skB?.kind === 'sketch') {
+        const halfB = sketchProfileMinHalfSpanMm(skB, doc.parameters);
+        if (halfB !== null && halfB > 1e-6) minHalfSpan = Math.min(minHalfSpan, halfB);
+      }
+    }
+  }
+
+  if (!Number.isFinite(minHalfSpan) || minHalfSpan <= 0.1) return null;
+  const minRadiusMm = Math.round(minHalfSpan * 100) / 100;
+  const geomMax = Math.max(0.2, Math.floor((minHalfSpan - 0.1) * 10) / 10);
+  const maxMm = Math.min(SHEET_LOFTED_FLANGE_SLIDER_MAX_T_MM, geomMax);
+  return { minRadiusMm, maxMm };
+}

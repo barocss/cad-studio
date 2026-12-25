@@ -301,6 +301,7 @@
   "flatPattern.condLance": "lance",
   "flatPattern.condClosed": "closed",
   "flatPattern.condOpen": "open",
+  "flatPattern.condRounded": "rounded",
   "flatPattern.ownFlange": "own Flange {id}",
   "flatPattern.inheritedFrom": "inherited from {id}",
   "flatPattern.ruleSourceK": "Thickness and K-factor: {id}",

@@ -19,15 +19,27 @@ interface Box {
   readonly y1: number;
 }
 
+function estimateTextWidth(text: string, fontSize: number): number {
+  let units = 0;
+  for (const ch of text) {
+    // CJK / full-width glyphs take ~1.05em; uppercase ASCII ~0.68em; lowercase/digits ~0.58em.
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 0x1100) units += 1.05;
+    else if (code >= 65 && code <= 90) units += 0.68;
+    else units += 0.58;
+  }
+  return Math.max(fontSize, units * fontSize);
+}
+
 function labelBox(x: number, y: number, text: string, fontSize: number): Box {
-  const halfW = Math.max(fontSize, text.length * fontSize * 0.58) * 0.52;
-  const h = fontSize * 1.28;
+  const halfW = estimateTextWidth(text, fontSize) * 0.54 + fontSize * 0.25;
+  const h = fontSize * 1.42;
   // Text is centered at x with dy="-0.4em", so its visual box sits slightly above y.
   return {
     x0: x - halfW,
     x1: x + halfW,
-    y0: y - h * 1.15,
-    y1: y - h * 0.15,
+    y0: y - h * 1.18,
+    y1: y - h * 0.12,
   };
 }
 
