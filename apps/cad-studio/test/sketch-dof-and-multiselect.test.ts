@@ -12,6 +12,9 @@ import {
   type SketchMobilitySnapshot,
 } from '../src/sketch/sketchDofReport';
 import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
+import { studioSketchViewportActions } from '../src/viewport/studioSketchViewportActions';
+import { applyInlineSegmentDimensionToShapes } from '../src/sketch/inlineSegmentDimension';
+import { importSketchToVectorNetwork } from '../src/sketch/canvasVectorNetwork';
 import {
   applyBulkBodyColor,
   applyBulkBodyGhost,
@@ -308,4 +311,76 @@ test('#1862: applying Fix constraint to a rectangle in object mode preserves kin
   if (!dimRes.ok) return;
   assert.equal(dimRes.next.shape?.kind, 'rectangle');
   assert.equal(computeSketchDofReport(dimRes.next)?.dof, 0, 'Fixed 40x30 dimensioned rectangle must report 0 DOF');
+});
+
+test('rectangle inline onDimCommit records history (fromPanel=true), reduces 4 DOF to 2 DOF, and flags opposite-edge over-constraint', () => {
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [107.2, 48] };
+  let live: SketchShape | null = rect;
+  const recordedFromPanel: boolean[] = [];
+  let currentSketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: rect,
+    done: [],
+    picked: [],
+    editDim: 'width',
+  };
+  const actions = studioSketchViewportActions({
+    liveShape: { current: live } as { current: SketchShape | null },
+    sketch: currentSketch,
+    currentSketchSource: () => undefined,
+    setSketch: updater => {
+      currentSketch = typeof updater === 'function' ? (updater(currentSketch) ?? currentSketch) : (updater ?? currentSketch);
+    },
+    setSketchError: () => {},
+    clearOutlinePickIssue: () => {},
+    updateCircleDiameter: () => {},
+    setConstraintConflict: () => {},
+    updateShape: (nextShape, fromPanel) => {
+      recordedFromPanel.push(Boolean(fromPanel));
+      live = nextShape;
+      currentSketch = { ...currentSketch, shape: nextShape };
+    },
+    trimSketch: () => {},
+  });
+  actions.onDimCommit?.('width', 30, rect);
+  assert.equal(recordedFromPanel[0], true, 'Rectangle dimension commit must pass fromPanel=true so draftHistory records Undo/Redo');
+  assert.equal(currentSketch.shape?.kind, 'rectangle');
+  assert.equal(computeSketchDofReport(currentSketch)?.dof, 3, 'Width dimension must reduce rectangle DOF from 4 to 3');
+
+  const rectW = currentSketch.shape!;
+  currentSketch = { ...currentSketch, editDim: 'height' };
+  const actions2 = studioSketchViewportActions({
+    liveShape: { current: rectW } as { current: SketchShape | null },
+    sketch: currentSketch,
+    currentSketchSource: () => undefined,
+    setSketch: updater => {
+      currentSketch = typeof updater === 'function' ? (updater(currentSketch) ?? currentSketch) : (updater ?? currentSketch);
+    },
+    setSketchError: () => {},
+    clearOutlinePickIssue: () => {},
+    updateCircleDiameter: () => {},
+    setConstraintConflict: () => {},
+    updateShape: (nextShape, fromPanel) => {
+      recordedFromPanel.push(Boolean(fromPanel));
+      currentSketch = { ...currentSketch, shape: nextShape };
+    },
+    trimSketch: () => {},
+  });
+  actions2.onDimCommit?.('height', 20, rectW);
+  assert.equal(recordedFromPanel[1], true);
+  assert.equal(computeSketchDofReport(currentSketch)?.dof, 2, 'Width + Height dimensions must reduce rectangle DOF from 4 to 2');
+
+  const net = importSketchToVectorNetwork(currentSketch);
+  const topSeg = net.segments.find(s => {
+    const va = net.vertices.find(v => v.id === s.startVertexId);
+    const vb = net.vertices.find(v => v.id === s.endVertexId);
+    return va && vb && Math.abs(va.y - 20) < 1e-3 && Math.abs(vb.y - 20) < 1e-3;
+  });
+  assert.ok(topSeg, 'Top horizontal segment should exist');
+  const conflict = applyInlineSegmentDimensionToShapes([currentSketch.shape!], net, topSeg!.id, 50);
+  assert.equal(conflict.handled, true);
+  if (conflict.handled) {
+    assert.equal(conflict.ok, false, 'Opposite-edge conflicting width dimension must be refused');
+  }
 });

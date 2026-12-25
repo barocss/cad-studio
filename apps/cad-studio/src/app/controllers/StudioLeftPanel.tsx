@@ -85,6 +85,8 @@ export function StudioLeftPanel({
   pointerSelectMode = false,
   onChangePointerSelectMode,
   sketchLayers,
+  hiddenConstructionPlanes,
+  onToggleConstructionPlaneHidden,
 }: {
   c: StudioSessionController;
   inspectRailMode?: boolean;
@@ -92,6 +94,8 @@ export function StudioLeftPanel({
   pointerSelectMode?: boolean;
   onChangePointerSelectMode?: (active: boolean) => void;
   sketchLayers?: StudioLeftPanelSketchLayersProps;
+  hiddenConstructionPlanes?: ReadonlySet<number>;
+  onToggleConstructionPlaneHidden?: (index: number) => void;
 }) {
   const t = useStudioT();
   const [sketchLeftMode, setSketchLeftMode] = useState<'elements' | 'model'>('elements');
@@ -473,6 +477,10 @@ export function StudioLeftPanel({
                 },
                 openBodyMenu: (event, bodyIndices, title) => setMenu({ at: { x: event.clientX, y: event.clientY }, selection: { faces: [], edges: [], bodies: [...bodyIndices] }, title }),
               },
+            },
+            planes: {
+              hidden: hiddenConstructionPlanes,
+              onToggleHidden: onToggleConstructionPlaneHidden,
             },
             sketches: {
               indices: freeSketches,

@@ -212,7 +212,14 @@ export function drawSketchOverlay({
     const exprMap = (targetShape as { expressions?: Record<string, string>; dimHints?: Record<string, string> } | undefined);
     const exprKey = key === 'slot-length' ? 'length' : key === 'slot-width' ? 'width' : key;
     const boundExpr = exprMap?.expressions?.[exprKey] ?? exprMap?.dimHints?.[exprKey];
-    const displayText = boundExpr ? `${boundExpr} = ${text}` : text;
+    const trimmedBound = boundExpr?.trim();
+    const isPlainNumericHint = Boolean(trimmedBound && /^-?\d+(?:\.\d+)?$/.test(trimmedBound));
+    const isDrivenParenHint = Boolean(trimmedBound && /^\(\s*-?\d+(?:\.\d+)?\s*\)$/.test(trimmedBound));
+    const displayText = !trimmedBound || isPlainNumericHint
+      ? text
+      : isDrivenParenHint
+        ? trimmedBound
+        : `${trimmedBound} = ${text}`;
     const width =
       key === 'diameter' || boundExpr || key.startsWith('live') || displayText.length > 5
         ? Math.max(52, Math.ceil(displayText.length * 7.4 + 14))

@@ -17,6 +17,34 @@ export interface FeaMaterialSyncState {
   readonly warningVars: Readonly<Record<string, string>> | null;
 }
 
+const PART_TO_FEA_MATERIAL_ALIAS: Readonly<Record<string, string>> = Object.freeze({
+  al6061: 'aluminum-6061',
+  'al6061-t6': 'aluminum-6061',
+  'aluminum-6061': 'aluminum-6061',
+  ss304: 'stainless-304',
+  'stainless-304': 'stainless-304',
+  steel: 'steel-a36',
+  steel1018: 'steel-a36',
+  'steel-1018': 'steel-a36',
+  'steel-a36': 'steel-a36',
+  ti64: 'titanium-ti6al4v',
+  ti6al4v: 'titanium-ti6al4v',
+  'titanium-ti6al4v': 'titanium-ti6al4v',
+  abs: 'abs',
+});
+
+export function normalizePartMaterialToFeaId(
+  partMaterialId: string | null | undefined,
+  supportedFeaMaterialIds: readonly string[],
+): string | null {
+  const raw = partMaterialId?.trim();
+  if (!raw) return null;
+  if (supportedFeaMaterialIds.includes(raw)) return raw;
+  const alias = PART_TO_FEA_MATERIAL_ALIAS[raw.toLowerCase()];
+  if (alias && supportedFeaMaterialIds.includes(alias)) return alias;
+  return null;
+}
+
 /**
  * Reconciles a part's assigned inspector material against the FEA study material list so
  * mismatches or missing elastic properties are surfaced explicitly via i18n keys instead of
@@ -25,13 +53,14 @@ export interface FeaMaterialSyncState {
 export function resolveFeaMaterialSync(input: FeaMaterialSyncInput): FeaMaterialSyncState {
   const supported = new Set(input.supportedFeaMaterialIds);
   const partMat = input.partMaterialId?.trim() || null;
+  const mappedPartMat = normalizePartMaterialToFeaId(partMat, input.supportedFeaMaterialIds);
   const studyMat = input.studyMaterialId?.trim() || null;
   const fallback = input.fallbackMaterialId ?? input.supportedFeaMaterialIds[0] ?? 'aluminum-6061';
 
-  if (partMat && supported.has(partMat)) {
-    if (!studyMat || studyMat === partMat) {
+  if (mappedPartMat && supported.has(mappedPartMat)) {
+    if (!studyMat || studyMat === mappedPartMat) {
       return {
-        effectiveMaterialId: partMat,
+        effectiveMaterialId: mappedPartMat,
         matchesPartMaterial: true,
         usedFallback: false,
         warningKey: null,
@@ -44,7 +73,7 @@ export function resolveFeaMaterialSync(input: FeaMaterialSyncInput): FeaMaterial
         matchesPartMaterial: false,
         usedFallback: false,
         warningKey: 'simulate.materialSync.overrideWarning',
-        warningVars: { partMaterial: partMat, studyMaterial: studyMat },
+        warningVars: { partMaterial: mappedPartMat, studyMaterial: studyMat },
       };
     }
   }

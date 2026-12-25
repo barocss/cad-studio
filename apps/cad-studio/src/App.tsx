@@ -307,9 +307,19 @@ function StudioShell() {
     onNotice: setToast,
   });
 
+  const [hiddenConstructionPlanes, setHiddenConstructionPlanes] = useState<ReadonlySet<number>>(() => new Set());
+  const toggleConstructionPlaneHidden = useCallback((index: number) => {
+    setHiddenConstructionPlanes(prev => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }, []);
+
   const constructionPlanes = useMemo(
-    () => buildConstructionPlaneVisuals(evaluated, active, editNode),
-    [evaluated, active, editNode],
+    () => buildConstructionPlaneVisuals(evaluated, active, editNode, hiddenConstructionPlanes),
+    [evaluated, active, editNode, hiddenConstructionPlanes],
   );
 
   const [robotComOverlayEnabled, setRobotComOverlayEnabled] = useState(false);
@@ -318,6 +328,7 @@ function StudioShell() {
   useEffect(() => {
     setInterferenceHighlights(null);
     setRobotComOverlayEnabled(false);
+    setHiddenConstructionPlanes(new Set());
   }, [c.docGeneration]);
   const toggleRobotComOverlay = useCallback(() => setRobotComOverlayEnabled(v => !v), []);
   const robotLinkInertias = c.robotMotion.robotExports.linkInertias;
@@ -2122,6 +2133,8 @@ function StudioShell() {
 
       <StudioLeftPanel
         c={c}
+        hiddenConstructionPlanes={hiddenConstructionPlanes}
+        onToggleConstructionPlaneHidden={toggleConstructionPlaneHidden}
         inspectRailMode={inspectRailMode}
         onChangeInspectRailMode={setInspectRailMode}
         pointerSelectMode={pointerSelectMode}

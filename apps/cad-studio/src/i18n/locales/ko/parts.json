@@ -197,5 +197,11 @@
   "parts.note.gearDimensionsShifted": "전위 계수 x {shift}: 기준원 Ø{ref}, 이끝원 Ø{tip}, 이뿌리원 Ø{root}, 기초원 Ø{base} mm · 기준원 이두께 {tooth} mm",
   "parts.note.gearRackRoot": "기본 랙 커터 가공 이뿌리(끝단 반지름 {tipRadius} mm): 인볼류트 시작 Ø{formDia} (형상원){rest}",
   "parts.note.gearSchematicRoot": "단순화 이뿌리{rest}",
-  "parts.note.louverSpec": "루버 {dims}"
+  "parts.note.louverSpec": "루버 {dims}",
+  "parts.tappedHole.actualDrill": "실제 드릴 지름 Ø{actual} mm",
+  "parts.tappedHole.actualDrillUnavailable": "실제 드릴 지름 확인 불가: 지름에 숫자를 입력하세요.",
+  "parts.tappedHole.comparisonUnavailable": "탭 드릴 비교 불가: 일치하는 체결부품 규격 행이 없습니다.",
+  "parts.tappedHole.loadedTapDrill": "규격표 탭 드릴 Ø{tap} mm.",
+  "parts.tappedHole.loadedTapDrillMatches": "규격표 탭 드릴 Ø{tap} mm · 실제 드릴 지름과 일치합니다.",
+  "parts.tappedHole.loadedTapDrillDiffers": "규격표 탭 드릴 Ø{tap} mm · 실제 드릴 지름과 다릅니다."
 }

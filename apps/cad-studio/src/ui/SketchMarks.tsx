@@ -128,7 +128,14 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
     keyDrag?: { readonly normal: XY; readonly defaultOffsetPx: number },
   ) => {
     const boundExpr = s.expressions?.[key] ?? s.dimHints?.[key];
-    const displayText = boundExpr ? `${boundExpr} = ${text}` : text;
+    const trimmedBound = boundExpr?.trim();
+    const isPlainNumericHint = Boolean(trimmedBound && /^-?\d+(?:\.\d+)?$/.test(trimmedBound));
+    const isDrivenParenHint = Boolean(trimmedBound && /^\(\s*-?\d+(?:\.\d+)?\s*\)$/.test(trimmedBound));
+    const displayText = !trimmedBound || isPlainNumericHint
+      ? text
+      : isDrivenParenHint
+        ? trimmedBound
+        : `${trimmedBound} = ${text}`;
     const w = Math.max(40, displayText.length * 7.4 + 14);
     const box = { x: at[0] - w / 2, y: at[1] - 11, width: w, height: 22 };
     dimensionBoxes.push(box);

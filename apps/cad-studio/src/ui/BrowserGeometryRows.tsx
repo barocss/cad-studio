@@ -18,23 +18,44 @@ export interface ConstructionPlaneBrowserRowsProps {
   doc: StudioDoc;
   editNode: number | null;
   locked: boolean;
+  hidden?: boolean;
+  onToggleHidden?(index: number): void;
   onEdit(index: number, event: MouseEvent<HTMLButtonElement>): void;
   onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
 }
 
 /** One construction plane row of the Model tree. */
-export function ConstructionPlaneRow({ doc, index, editNode, locked, onEdit, onContextMenu }: Omit<ConstructionPlaneBrowserRowsProps, 'doc'> & { doc: StudioDoc; index: number }) {
+export function ConstructionPlaneRow({ doc, index, editNode, locked, hidden = false, onToggleHidden, onEdit, onContextMenu }: Omit<ConstructionPlaneBrowserRowsProps, 'doc'> & { doc: StudioDoc; index: number }) {
+  const t = useStudioT();
   const locale = useStudioLocale();
   const label = formatTreeFeatureLabel(featureLabel(doc.nodes[index], index, doc.nodes), locale);
   const active = editNode === index ? ' sel' : '';
+  const hiddenClass = hidden ? ' hidden-obj' : '';
   const handleContextMenu = onContextMenu ? (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
     onContextMenu(event, index);
   } : undefined;
-  return <div className={'ol-row' + active} onContextMenu={handleContextMenu}>
-    <span className="tree-leaf-dot" aria-hidden="true" />
-    <button className={'ol' + active} disabled={locked} title={label} onClick={event => onEdit(index, event)} onContextMenu={handleContextMenu}><Icon name="cad-plane" small /><span className="ol-label">{label}</span></button>
+  return <div className={'ol-row' + active + hiddenClass} onContextMenu={handleContextMenu}>
+    {onToggleHidden ? (
+      <button
+        type="button"
+        className="ol-eye"
+        data-plane-visibility-toggle={index}
+        aria-label={hidden ? `${t('tree.row.show')} ${label}` : `${t('tree.row.hide')} ${label}`}
+        aria-pressed={hidden}
+        data-tip={hidden ? t('tree.row.show') : t('tree.row.hide')}
+        onClick={event => {
+          event.stopPropagation();
+          onToggleHidden(index);
+        }}
+      >
+        <Icon name={hidden ? 'visibility_off' : 'visibility'} small />
+      </button>
+    ) : (
+      <span className="tree-leaf-dot" aria-hidden="true" />
+    )}
+    <button className={'ol' + active + hiddenClass} disabled={locked} title={label} onClick={event => onEdit(index, event)} onContextMenu={handleContextMenu}><Icon name="cad-plane" small /><span className="ol-label">{label}</span></button>
   </div>;
 }
 

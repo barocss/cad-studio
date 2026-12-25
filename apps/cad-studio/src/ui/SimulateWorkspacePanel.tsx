@@ -34,6 +34,8 @@ import type {
   StudioDoc,
 } from '@barocss/cad-model/doc';
 import { materialIdOf } from '@barocss/cad-model/app';
+import { MATERIALS } from '@barocss/cad-model/library/materials';
+import { translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
 import { defaultSimulationStudy, type BodyResult } from '@barocss/cad-model/engine';
 import { resolveFeaMaterialSync } from '../fea/materialSync';
 import { resolveTelemetryDisplayState } from '../fea/telemetrySourceState';
@@ -1068,13 +1070,26 @@ export function SimulateWorkspacePanel({
             yieldMpa: matSpec.yieldStrengthMPa,
           })}
         </div>
-        {materialSync.warningKey && (
+        {materialSync.warningKey && (() => {
+          const resolveFriendlyMaterialName = (rawId: string): string => {
+            const feaOpt = MATERIAL_OPTIONS.find(m => m.id === rawId);
+            if (feaOpt) return t(feaOpt.labelKey);
+            const preset = MATERIALS.find(m => m.id === rawId);
+            if (preset) return translateNodeChoiceLabel(locale, preset.label);
+            return rawId;
+          };
+          const localizedVars = materialSync.warningVars
+            ? Object.fromEntries(
+                Object.entries(materialSync.warningVars).map(([k, v]) => [k, resolveFriendlyMaterialName(v)]),
+              )
+            : undefined;
+          return (
           <StatusBanner
             tone="warn"
             className="mt-1.5 text-[11px] flex flex-col gap-1"
             data-simulate-material-warning="true"
           >
-            <span>{t(materialSync.warningKey, materialSync.warningVars ?? undefined)}</span>
+            <span>{t(materialSync.warningKey, localizedVars)}</span>
             {canSyncToPartMaterial && (
               <div>
                 <Button
@@ -1082,14 +1097,15 @@ export function SimulateWorkspacePanel({
                   size="xs"
                   variant="outline"
                   data-simulate-material-sync="true"
-                  onClick={() => updateStudy({ material: partMaterialId as SimulationMaterialId }, !!outcome?.ok)}
+                  onClick={() => updateStudy({ material: materialSync.effectiveMaterialId as SimulationMaterialId }, !!outcome?.ok)}
                 >
                   {t('simulate.materialSync.usePartMaterial')}
                 </Button>
               </div>
             )}
           </StatusBanner>
-        )}
+          );
+        })()}
         <label className={FIELD} style={{ marginTop: 4 }}>
           <span>{t('simulate.targetSfLabel')}</span>
           <span className={NUM}>

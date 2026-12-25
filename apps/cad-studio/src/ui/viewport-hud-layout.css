@@ -4192,11 +4192,11 @@
   font-size: 11.5px;
 }
 
-/* Keep right Render settings panel above bottom animation/turntable bar (#1516) */
+/* Keep right Render settings panel above bottom animation/turntable bar (#1516, #1828) */
 .studio.ia-3panel[data-cad-workspace='Render'] .dock .right-col > .card.props.render-panel,
 .studio.ia-3panel .dock .card.props.render-panel {
-  max-height: calc(100vh - 248px);
-  margin-bottom: 64px;
+  max-height: calc(100vh - 280px);
+  margin-bottom: 84px;
 }
 
 .studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'],
@@ -4967,9 +4967,22 @@
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
 :root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left,
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip,
-:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip {
-  background: rgba(255, 255, 255, 0.92);
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button {
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid #cbd5e1;
+  color: #1e293b;
+}
+
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left [data-viewport-grid-scale='true'],
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left [data-viewport-status-pill='true'],
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left .nav-status-btn,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left [data-viewport-grid-scale='true'],
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left [data-viewport-status-pill='true'],
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left .nav-status-btn {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: #cbd5e1;
   color: #1e293b;
 }
 
@@ -4977,11 +4990,21 @@
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-left *,
 :root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left,
 :root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-left *,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views *,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button,
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button *,
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button,
 :root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button *,
 :root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button,
 :root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button * {
   color: #1e293b;
+}
+
+:root[data-theme='light'] .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button:hover,
+:root[data-theme='light'] .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button:hover {
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 .studio.ia-3panel .viewport-notice-slot {

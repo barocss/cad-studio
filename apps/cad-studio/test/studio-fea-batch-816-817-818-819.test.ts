@@ -12,6 +12,7 @@ import {
   resolveModalConstraintBinding,
 } from '../src/fea/modalMassCheck';
 import { evaluateMeshConvergence } from '../src/fea/meshConvergenceHint';
+import { resolveFeaMaterialSync } from '../src/fea/materialSync';
 import {
   dominantAxisFromNormal,
   MAX_LOAD_AREA_MM2,
@@ -351,4 +352,15 @@ test('#1512: Left rail Simulate icon, Palette z-index, recovery-reopen above map
   assert.equal(humanizeBrepFaceLabel('n1.top', koT as never), '상단 면');
   assert.equal(humanizeBrepFaceLabel('n1.side0', koT as never), '측면 1');
   assert.equal(humanizeBrepFaceLabel('n1.top'), 'Top Face');
+
+  // Material sync maps inspector canonical IDs (al6061, ss304) cleanly without bogus fallback warnings
+  const syncAl = resolveFeaMaterialSync({
+    partMaterialId: 'al6061',
+    studyMaterialId: 'aluminum-6061',
+    supportedFeaMaterialIds: ['aluminum-6061', 'steel-a36', 'stainless-304', 'titanium-ti6al4v', 'abs'],
+  });
+  assert.equal(syncAl.effectiveMaterialId, 'aluminum-6061');
+  assert.equal(syncAl.matchesPartMaterial, true);
+  assert.equal(syncAl.usedFallback, false);
+  assert.equal(syncAl.warningKey, null);
 });

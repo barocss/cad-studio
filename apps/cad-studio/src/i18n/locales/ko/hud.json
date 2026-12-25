@@ -595,5 +595,6 @@
   "hud.thread.shaftFace": "축 Ø{dia}",
   "hud.thread.holeFace": "구멍 Ø{dia}",
   "hud.knurl.externalCylinder": "외부 원통 Ø{dia} mm",
-  "hud.smoothTurn.prereq": "구멍이나 분리된 영역이 없는 단일 사각형, 직선 삼각형 또는 닫힌 선·호 스케치 1개를 선택하세요."
+  "hud.smoothTurn.prereq": "구멍이나 분리된 영역이 없는 단일 사각형, 직선 삼각형 또는 닫힌 선·호 스케치 1개를 선택하세요.",
+  "hud.fastenerSizesRequired": "체결부품 규격 로드 필요"
 }

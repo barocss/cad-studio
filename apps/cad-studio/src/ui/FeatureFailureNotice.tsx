@@ -653,7 +653,13 @@ export function FeatureFailureNotice({
           ? t('diagnostic.booleanIntersectFailed.title')
           : t('diagnostic.booleanJoinFailed.title'))
     : null;
-  const displayTitle = isOpeningShellLimit
+  const isFastenerSizeRowMissing =
+    codeUpper === 'FASTENER_SIZE_ROW'
+    || /\[FASTENER_SIZE_ROW\]/i.test(rawCombined)
+    || /samples\/rows\/fastener-sizes\.json/i.test(rawCombined);
+  const displayTitle = isFastenerSizeRowMissing
+    ? t('diagnostic.fastenerSizeRow.title')
+    : isOpeningShellLimit
     ? t('diagnostic.shellOpeningLimit.title')
     : isRawSharpRegionsFailure
       ? t('diagnostic.shellRegionsSharp.title')
@@ -672,7 +678,9 @@ export function FeatureFailureNotice({
               : isGenericBuildFailure
                 ? t('diagnostic.genericBuildFailed.title')
                 : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.title, locale), doc));
-  const displayHint = textReliefRefusal && textReliefRefusal.code !== 'GENERIC_REFUSAL'
+  const displayHint = isFastenerSizeRowMissing
+    ? t('diagnostic.fastenerSizeRow.hint')
+    : textReliefRefusal && textReliefRefusal.code !== 'GENERIC_REFUSAL'
     ? textReliefRefusal.message
     : isOpeningShellLimit
       ? t('diagnostic.shellOpeningLimit.hint')
@@ -714,7 +722,11 @@ export function FeatureFailureNotice({
     : rawSanitizedDetail;
   const viewportH = typeof window !== 'undefined' && window.innerHeight > 320 ? window.innerHeight : 760;
   const errorCardLayout = resolvePartsErrorCardLayout(viewportH, 52, 168);
-  const showKernelDetails = Boolean(sanitizedDetail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
+  const showKernelDetails = Boolean(
+    sanitizedDetail
+    && !isFastenerSizeRowMissing
+    && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails),
+  );
 
   return (
     <div ref={rootRef} id={id} className="hud-error" data-severity="danger" role="status" data-diagnostic-code={kd.diagnosticCode}>

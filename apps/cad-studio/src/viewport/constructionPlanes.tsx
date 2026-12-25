@@ -120,6 +120,7 @@ export function buildConstructionPlaneVisuals(
   doc: StudioDoc,
   active: Active | null,
   editNode: number | null,
+  hiddenIndices?: ReadonlySet<number>,
 ): ConstructionPlaneVisual[] {
   const visuals: ConstructionPlaneVisual[] = [];
   const isEditingConstructionPlane = active !== null && active.cmd.id === 'edit' && active.values && 'offset' in active.values && active.cmd.build !== undefined;
@@ -131,6 +132,7 @@ export function buildConstructionPlaneVisuals(
   for (let i = 0; i < doc.nodes.length; i++) {
     const node = doc.nodes[i];
     if (!node || !isConstructionPlaneNode(node) || node.suppressed) continue;
+    if (hiddenIndices?.has(i)) continue;
     try {
       const res = evaluateConstructionPlaneNode(doc, i, undefined, brepMap);
       visuals.push(toVisual(res, drawnCurves, {

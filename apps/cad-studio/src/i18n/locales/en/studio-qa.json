@@ -511,5 +511,7 @@
   "diagnostic.booleanSubtractFailed.title": "These bodies could not be subtracted",
   "diagnostic.booleanIntersectFailed.title": "These bodies could not be intersected",
   "diagnostic.booleanJoinFailed.hint": "Overlap the bodies clearly or keep them apart; avoid edge/point-only contact.",
-  "diagnostic.holeCountersinkWider.title": "The countersink must be wider than the hole."
+  "diagnostic.holeCountersinkWider.title": "The countersink must be wider than the hole.",
+  "diagnostic.fastenerSizeRow.title": "Fastener size catalog required",
+  "diagnostic.fastenerSizeRow.hint": "Load fastener sizes below (e.g. 'Load sample fastener sizes') before creating a tapped hole."
 }
