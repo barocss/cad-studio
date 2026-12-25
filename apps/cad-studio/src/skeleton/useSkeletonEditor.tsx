@@ -472,6 +472,7 @@ export function useSkeletonEditor(
       setSession({ node, draft, ...(n?.name ? { name: n.name } : {}) });
       select(NO_SELECTION);
       setModeState(n ? 'select' : 'draw');
+      setCurveOnFace(false);
       setAxis(null);
       setTypedLength('');
       setLastDrag(null);
@@ -500,6 +501,7 @@ export function useSkeletonEditor(
     setSession(null);
     setConstraintInputs(new Map());
     select(NO_SELECTION);
+    setCurveOnFace(false);
     setTypedLength('');
     chain.current = null;
     arc3dPendingMid.current = null;

@@ -32,6 +32,7 @@ import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
 import { selectedInstanceActions } from '../../assembly/selectedInstanceActions';
 import { onBlockRender } from '../../devRenders';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../../i18n/fieldsRibbonI18n';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
 import { SilentLazyBoundary, lazyNamed } from '../resilientLazy';
@@ -892,7 +893,7 @@ export function StudioInspectorColumn({
         )}
 
         {surface === 'skeleton' && skel.session && (
-          <SkeletonPanel editor={skel} name={skel.session.node === null ? t('sketch3d.newSkeleton') : featureLabel(doc.nodes[skel.session.node], skel.session.node, doc.nodes)} />
+          <SkeletonPanel editor={skel} name={skel.session.node === null ? t('sketch3d.newSkeleton') : formatTreeFeatureLabel(featureLabel(doc.nodes[skel.session.node], skel.session.node, doc.nodes), loadStudioLocale())} />
         )}
 
         {surface === 'bridge-curve' && <BridgeCurvePanel bridge={bridge} />}

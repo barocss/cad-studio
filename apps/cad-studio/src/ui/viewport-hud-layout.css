@@ -764,6 +764,12 @@
   top: 48px;
 }
 
+/* Keep the 3D Sketch right inspector cleanly above the bottom 2-row SkeletonFloatingDock (#1678) */
+.studio.ia-3panel .dock:has([data-inspector-surface='skeleton']),
+.studio.ia-3panel .dock.sheet:has([data-inspector-surface='skeleton']) {
+  bottom: 248px;
+}
+
 .studio.ia-3panel .dock > .dock-head,
 .inspector-drawer-header,
 .studio.ia-3panel .dock .hud > .hud-title {

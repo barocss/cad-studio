@@ -304,3 +304,63 @@ test('#1647: splitSegmentAtMidEdge performs exact de Casteljau split on cubic B�
     assert.equal(straightSplit.shape.beziers?.[4], null);
   }
 });
+
+test('#1668: healDeleteVertex remaps Polygon.beziers & hv constraints across closed/open vertex removal', () => {
+  // 1. 5-vertex closed polygon with cubic Bézier on edge 2, delete vertex 1 -> Bézier shifts to edge 1
+  const poly5: Polygon = {
+    kind: 'polygon',
+    closed: true,
+    pending: false,
+    points: [[0, 0], [10, 0], [20, 0], [20, 20], [0, 20]],
+    bulges: [0, 0, 0, 0, 0],
+    beziers: [null, null, { cp1: [28, 6], cp2: [28, 14] }, null, null],
+    hv: { h: [0, 1, 3], v: [4] },
+  };
+  const healed1 = healDeleteVertex(poly5, 1);
+  assert.equal(healed1.ok, true);
+  if (healed1.ok) {
+    assert.equal(healed1.shape.points.length, 4);
+    assert.equal(healed1.shape.beziers?.length, 4);
+    assert.equal(healed1.shape.beziers?.[0], null, 'Bridged edge 0->2 must be straight');
+    assert.deepEqual(healed1.shape.beziers?.[1], { cp1: [28, 6], cp2: [28, 14] }, 'Edge 2 Bézier must shift to edge 1');
+    assert.equal(healed1.shape.beziers?.[2], null);
+    assert.equal(healed1.shape.beziers?.[3], null);
+    assert.deepEqual(healed1.shape.hv, { h: [2], v: [3] }, 'Surviving H/V constraints must remap and bridged edges drop');
+  }
+
+  // 2. Deleting vertex 0 of closed polygon shifts edge 2 Bézier to edge 1 and bridges closing edge 3
+  const healed0 = healDeleteVertex(poly5, 0);
+  assert.equal(healed0.ok, true);
+  if (healed0.ok) {
+    assert.equal(healed0.shape.points.length, 4);
+    assert.equal(healed0.shape.beziers?.length, 4);
+    assert.equal(healed0.shape.beziers?.[0], null);
+    assert.deepEqual(healed0.shape.beziers?.[1], { cp1: [28, 6], cp2: [28, 14] });
+    assert.equal(healed0.shape.beziers?.[3], null);
+  }
+
+  // 3. Deleting a vertex adjacent to the cubic Bézier clears that curve cleanly (no stale beziers array)
+  const healedAdj = healDeleteVertex(poly5, 2);
+  assert.equal(healedAdj.ok, true);
+  if (healedAdj.ok) {
+    assert.equal(healedAdj.shape.points.length, 4);
+    assert.equal(healedAdj.shape.beziers, undefined, 'Bridging over the sole Bézier must clear beziers cleanly');
+  }
+
+  // 4. Open 4-vertex polyline with cubic Bézier on edge 2, delete vertex 1 -> Bézier shifts to edge 1
+  const openPoly: Polygon = {
+    kind: 'polygon',
+    closed: false,
+    pending: false,
+    points: [[0, 0], [10, 0], [20, 0], [30, 10]],
+    beziers: [null, null, { cp1: [23, 8], cp2: [27, 8] }],
+  };
+  const healedOpen = healDeleteVertex(openPoly, 1);
+  assert.equal(healedOpen.ok, true);
+  if (healedOpen.ok) {
+    assert.equal(healedOpen.shape.points.length, 3);
+    assert.equal(healedOpen.shape.beziers?.length, 2);
+    assert.equal(healedOpen.shape.beziers?.[0], null);
+    assert.deepEqual(healedOpen.shape.beziers?.[1], { cp1: [23, 8], cp2: [27, 8] });
+  }
+});

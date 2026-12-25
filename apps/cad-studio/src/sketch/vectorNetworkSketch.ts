@@ -2471,6 +2471,19 @@ export function splitSegmentAtMidEdge(
       rightBez,
       ...baseBeziers.slice(edgeIndex + 1),
     ];
+    const nextHv = poly.hv
+      ? {
+          h: (poly.hv.h ?? [])
+            .filter(i => i !== edgeIndex)
+            .map(i => (i > edgeIndex ? i + 1 : i)),
+          v: (poly.hv.v ?? [])
+            .filter(i => i !== edgeIndex)
+            .map(i => (i > edgeIndex ? i + 1 : i)),
+        }
+      : undefined;
+    const nextRules = poly.rules
+      ?.map(r => (r.kind === 'fix' && r.point >= insertedIndex ? { ...r, point: r.point + 1 } : r.kind === 'fix' ? r : null))
+      .filter((r): r is NonNullable<typeof r> => r !== null);
     return {
       ok: true,
       insertedIndex,
@@ -2480,8 +2493,14 @@ export function splitSegmentAtMidEdge(
         points: nextPoints,
         ...(nextBulges ? { bulges: nextBulges } : {}),
         beziers: nextBeziers,
+        hv: nextHv && (nextHv.h.length > 0 || nextHv.v.length > 0) ? nextHv : undefined,
+        rules: nextRules?.length ? nextRules : undefined,
+        tangents: undefined,
+        equalRadii: undefined,
+        concentric: undefined,
         lengths: undefined,
         radii: undefined,
+        ids: undefined,
       },
     };
   }
@@ -2521,6 +2540,15 @@ export function splitSegmentAtMidEdge(
         ];
       })()
     : undefined;
+  const nextHv = poly.hv
+    ? {
+        h: (poly.hv.h ?? []).flatMap(i => (i === edgeIndex ? [edgeIndex, edgeIndex + 1] : i > edgeIndex ? [i + 1] : [i])),
+        v: (poly.hv.v ?? []).flatMap(i => (i === edgeIndex ? [edgeIndex, edgeIndex + 1] : i > edgeIndex ? [i + 1] : [i])),
+      }
+    : undefined;
+  const nextRules = poly.rules
+    ?.map(r => (r.kind === 'fix' && r.point >= insertedIndex ? { ...r, point: r.point + 1 } : r.kind === 'fix' ? r : null))
+    .filter((r): r is NonNullable<typeof r> => r !== null);
   return {
     ok: true,
     insertedIndex,
@@ -2530,15 +2558,22 @@ export function splitSegmentAtMidEdge(
       points: nextPoints,
       ...(nextBulges ? { bulges: nextBulges } : {}),
       ...(nextBeziers ? { beziers: nextBeziers } : {}),
+      hv: nextHv && (nextHv.h.length > 0 || nextHv.v.length > 0) ? nextHv : undefined,
+      rules: nextRules?.length ? nextRules : undefined,
+      tangents: undefined,
+      equalRadii: undefined,
+      concentric: undefined,
       lengths: undefined,
       radii: undefined,
+      ids: undefined,
     },
   };
 }
 
 /**
  * Heal-Delete (`Shift+Delete` on a vertex):
- * Delegated to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 `healDeleteNetworkVertex`.
+ * Delegated to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 `healDeleteNetworkVertex`
+ * (with exact edge-index remapping for `Polygon.beziers` and edge-indexed constraints, #1668).
  * Removes the selected vertex and bridges its two adjacent neighbors with a single edge,
  * keeping the contour closed (for closed polygons with >= 4 vertices) or continuous (for open polylines with >= 3 vertices).
  */
@@ -2559,35 +2594,89 @@ export function healDeleteVertex(
         : srT('sketch.reason.healDeleteOpenMin'),
     };
   }
-  const { network, vertexIds } = polygonToSdkNetwork(poly);
-  const healed = healDeleteNetworkVertex(network, vertexIds[vertexIndex]);
-  const rebuilt = sdkNetworkToPolygons(healed.network);
-  if (rebuilt.length === 1 && rebuilt[0].points.length === n - 1) {
-    return {
-      ok: true,
-      shape: {
-        ...poly,
-        points: rebuilt[0].points,
-        ...(rebuilt[0].bulges ? { bulges: rebuilt[0].bulges } : { bulges: undefined }),
-        lengths: undefined,
-        radii: undefined,
-      },
-    };
+  const hasBeziers = Boolean(poly.beziers?.some(Boolean));
+  const newN = n - 1;
+  const newEdgeCount = poly.closed ? newN : newN - 1;
+  const oldEdgeToNewEdge = new Map<number, number>();
+  const remappedBulges: number[] = [];
+  const remappedBeziers: (NonNullable<Polygon['beziers']>[number])[] = [];
+  for (let k = 0; k < newEdgeCount; k++) {
+    const origA = k < vertexIndex ? k : k + 1;
+    const nextK = (k + 1) % newN;
+    const origB = nextK < vertexIndex ? nextK : nextK + 1;
+    const untouched = poly.closed ? (origA + 1) % n === origB : origA + 1 === origB;
+    if (untouched) {
+      oldEdgeToNewEdge.set(origA, k);
+      remappedBulges.push(poly.bulges?.[origA] ?? 0);
+      const bz = poly.beziers?.[origA] ?? null;
+      remappedBeziers.push(bz ? { cp1: [bz.cp1[0], bz.cp1[1]], cp2: [bz.cp2[0], bz.cp2[1]] } : null);
+    } else {
+      remappedBulges.push(0);
+      remappedBeziers.push(null);
+    }
+  }
+  if (!poly.closed && remappedBulges.length === newN - 1) {
+    remappedBulges.push(0);
+  }
+  const remappedHv = poly.hv
+    ? {
+        h: (poly.hv.h ?? [])
+          .map(oldIdx => oldEdgeToNewEdge.get(oldIdx))
+          .filter((idx): idx is number => idx !== undefined),
+        v: (poly.hv.v ?? [])
+          .map(oldIdx => oldEdgeToNewEdge.get(oldIdx))
+          .filter((idx): idx is number => idx !== undefined),
+      }
+    : undefined;
+  const remappedRules = poly.rules
+    ?.map(r => {
+      if (r.kind !== 'fix' || r.point === vertexIndex) return null;
+      return r.point > vertexIndex ? { ...r, point: r.point - 1 } : r;
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null);
+
+  if (!hasBeziers) {
+    const { network, vertexIds } = polygonToSdkNetwork(poly);
+    const healed = healDeleteNetworkVertex(network, vertexIds[vertexIndex]);
+    const rebuilt = sdkNetworkToPolygons(healed.network);
+    if (rebuilt.length === 1 && rebuilt[0].points.length === n - 1) {
+      return {
+        ok: true,
+        shape: {
+          ...poly,
+          points: rebuilt[0].points,
+          ...(rebuilt[0].bulges ? { bulges: rebuilt[0].bulges } : { bulges: undefined }),
+          beziers: undefined,
+          hv: undefined,
+          rules: undefined,
+          tangents: undefined,
+          equalRadii: undefined,
+          concentric: undefined,
+          lengths: undefined,
+          radii: undefined,
+          ids: undefined,
+        },
+      };
+    }
   }
   const nextPoints = poly.points
     .filter((_, i) => i !== vertexIndex)
     .map(p => [p[0], p[1]] as [number, number]);
-  const nextBulges = poly.bulges
-    ? poly.bulges.filter((_, i) => i !== vertexIndex)
-    : undefined;
   return {
     ok: true,
     shape: {
       ...poly,
       points: nextPoints,
-      ...(nextBulges && nextBulges.some(b => Math.abs(b) > EPS) ? { bulges: nextBulges } : { bulges: undefined }),
+      ...(remappedBulges.some(b => Math.abs(b) > EPS) ? { bulges: remappedBulges } : { bulges: undefined }),
+      ...(remappedBeziers.some(Boolean) ? { beziers: remappedBeziers } : { beziers: undefined }),
+      hv: remappedHv && (remappedHv.h.length > 0 || remappedHv.v.length > 0) ? remappedHv : undefined,
+      rules: remappedRules?.length ? remappedRules : undefined,
+      tangents: undefined,
+      equalRadii: undefined,
+      concentric: undefined,
       lengths: undefined,
       radii: undefined,
+      ids: undefined,
     },
   };
 }

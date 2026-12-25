@@ -209,12 +209,17 @@ export function SkeletonMarks({
       ? draft.points[selection.points[0]]
       : null;
   const triadAnchor: V3 = selectedVertexAnchor ?? (chainFrom !== null ? draft.points[chainFrom] : null) ?? hover?.at ?? [0, 0, 0];
+  // Disable axis/plane triad pointer hit-testing whenever a 3D snap candidate is active (or while
+  // hovering with no placed anchor) so clicking a snapped solid vertex places a point instead of
+  // accidentally toggling Z-axis lock (#1678).
+  const triadInteractive = !hover?.snap && (selectedVertexAnchor !== null || chainFrom !== null);
   const triad = computeTriadOverlay2D(triadAnchor, P, plane);
   if (triad) {
     items.push(
       <g
         key="triad"
         data-skel-triad="true"
+        data-skel-triad-interactive={triadInteractive ? 'true' : 'false'}
         data-skel-triad-vertex={selectedVertexAnchor ? selection.points[0] : undefined}
         data-plane={plane}
       >
@@ -228,9 +233,12 @@ export function SkeletonMarks({
             strokeWidth={flap.active ? 1.4 : 0.9}
             strokeOpacity={flap.active ? 0.9 : 0.45}
             data-skel-plane-flap={flap.plane}
-            style={{ cursor: onSelectPlane ? 'pointer' : 'default', pointerEvents: onSelectPlane ? 'auto' : 'none' }}
+            style={{
+              cursor: triadInteractive && onSelectPlane ? 'pointer' : 'default',
+              pointerEvents: triadInteractive && onSelectPlane ? 'auto' : 'none',
+            }}
             onPointerDown={e => {
-              if (!onSelectPlane) return;
+              if (!triadInteractive || !onSelectPlane) return;
               e.stopPropagation();
               e.preventDefault();
               onSelectPlane(flap.plane);
@@ -252,9 +260,12 @@ export function SkeletonMarks({
             <g
               key={`arm-${arm.axis}`}
               data-skel-triad-axis={arm.axis}
-              style={{ cursor: onSelectAxis ? 'pointer' : 'default', pointerEvents: onSelectAxis ? 'auto' : 'none' }}
+              style={{
+                cursor: triadInteractive && onSelectAxis ? 'pointer' : 'default',
+                pointerEvents: triadInteractive && onSelectAxis ? 'auto' : 'none',
+              }}
               onPointerDown={e => {
-                if (!onSelectAxis) return;
+                if (!triadInteractive || !onSelectAxis) return;
                 e.stopPropagation();
                 e.preventDefault();
                 onSelectAxis(arm.axis);

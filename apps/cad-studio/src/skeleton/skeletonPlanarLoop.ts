@@ -606,6 +606,7 @@ export function extractClosed3DSkeletonLoopCurves(
 export function createSkeletonSurfacePatchCommand(
   baseCmd: Command,
   curves: readonly SurfacePatchCurve[],
+  sourceSkeletonIndex?: number,
 ): Command {
   return {
     ...baseCmd,
@@ -619,6 +620,9 @@ export function createSkeletonSurfacePatchCommand(
         curves: structuredClone(curves) as SurfacePatchCurve[],
         continuity,
         ...(Number.isFinite(bulge) && bulge !== 0 ? { bulge } : {}),
+        ...(typeof sourceSkeletonIndex === 'number' && Number.isInteger(sourceSkeletonIndex) && sourceSkeletonIndex >= 0
+          ? { made: { command: 'surface-patch', values: { sourceSkeleton: sourceSkeletonIndex }, nodes: 1 } }
+          : {}),
       };
       return withNode(ctx.doc, node);
     },

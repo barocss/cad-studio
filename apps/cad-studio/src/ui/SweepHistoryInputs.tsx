@@ -1,6 +1,8 @@
 import { fmt, type ModelNode } from '@barocss/cad-model/doc';
 import { sweepRepresentationLabel, sweepPathGeometryLabel } from '@barocss/cad-model/app';
 import { resolveSketchDims } from '@barocss/cad-model/sketch';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { sweepPathEndpoints } from '../utils/sweepPathEndpoints';
 import { readOpenPathSweepMeta } from '../sketch/openPathSweepBridge';
 
@@ -10,9 +12,9 @@ interface Props {
   parameters: Record<string, number>;
 }
 
-function profileLabel({ sweep, profile, parameters }: Props): string {
-  if (profile?.kind !== 'sketch' && profile?.kind !== 'driven-sketch') return 'Unavailable';
-  const name = `Sketch ${sweep.sketch + 1}`;
+function profileLabel({ sweep, profile, parameters }: Props, unavailable: string, locale: ReturnType<typeof useStudioLocale>): string {
+  if (profile?.kind !== 'sketch' && profile?.kind !== 'driven-sketch') return unavailable;
+  const name = formatTreeFeatureLabel(`Sketch ${sweep.sketch + 1}`, locale);
   if (profile.kind !== 'sketch' || (profile.profile !== 'circle' && profile.profile !== 'rectangle')) return name;
   try {
     const resolved = resolveSketchDims(profile, parameters);
@@ -27,7 +29,7 @@ function profileLabel({ sweep, profile, parameters }: Props): string {
       }
     }
   } catch {
-    return `${name} · ${profile.profile === 'circle' ? 'Diameter' : 'Size'} unavailable`;
+    return `${name} · ${unavailable}`;
   }
   return name;
 }
@@ -37,18 +39,37 @@ function pathEnds(path: Props['sweep']['path']) {
   return endpoints ? endpoints.map(point => `${point.map(fmt).join(', ')} mm`) : null;
 }
 
+function localizeRepresentationLabel(raw: string, t: ReturnType<typeof useStudioT>): string {
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'faceted') return t('sweepInputs.rep.faceted');
+  if (lower === 'analytic') return t('sweepInputs.rep.analytic');
+  if (lower === 'exact') return t('sweepInputs.rep.exact');
+  return raw;
+}
+
 export function SweepHistoryInputs(props: Props) {
   const { sweep } = props;
+  const t = useStudioT();
+  const locale = useStudioLocale();
   const ends = pathEnds(sweep.path);
-  return <div role="group" aria-label="Sweep inputs">
-    <div className="field"><span>Profile</span><span>{profileLabel(props)}</span></div>
-    <div className="field"><span>Path</span><span className="min-w-0 break-all" tabIndex={0} title={sweep.name} aria-label={`Path: ${sweep.name}`}
-      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{sweep.name} · {sweepPathGeometryLabel(sweep.path)} · {sweep.routeBundleMember ? 'Linked route' : readOpenPathSweepMeta(sweep)?.pathSketch !== null && readOpenPathSweepMeta(sweep)?.pathSketch !== undefined ? 'Linked sketch' : 'Copied'}</span></div>
-    <div className="field"><span>Solid representation</span><span>{sweepRepresentationLabel(sweep.mode, sweep.path)}</span></div>
+  const meta = readOpenPathSweepMeta(sweep);
+  const sourceKind = sweep.routeBundleMember
+    ? t('sweepInputs.linkedRoute')
+    : meta?.pathSkeleton !== null && meta?.pathSkeleton !== undefined
+      ? t('sweepInputs.linkedSkeleton')
+      : meta?.pathSketch !== null && meta?.pathSketch !== undefined
+        ? t('sweepInputs.linkedSketch')
+        : t('sweepInputs.copied');
+  const repLabel = localizeRepresentationLabel(sweepRepresentationLabel(sweep.mode, sweep.path), t);
+  return <div role="group" aria-label={t('sweepInputs.group')}>
+    <div className="field"><span>{t('sweepInputs.profile')}</span><span>{profileLabel(props, t('sweepInputs.unavailable'), locale)}</span></div>
+    <div className="field"><span>{t('sweepInputs.path')}</span><span className="min-w-0 break-all" tabIndex={0} title={sweep.name} aria-label={`${t('sweepInputs.path')}: ${sweep.name}`}
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{sweep.name} · {sweepPathGeometryLabel(sweep.path)} · {sourceKind}</span></div>
+    <div className="field"><span>{t('sweepInputs.solidRepresentation')}</span><span>{repLabel}</span></div>
     {ends && <>
-      <div className="field"><span>Start</span><span>{ends[0]}</span></div>
-      <div className="field"><span>End</span><span>{ends[1]}</span></div>
+      <div className="field"><span>{t('sweepInputs.start')}</span><span>{ends[0]}</span></div>
+      <div className="field"><span>{t('sweepInputs.end')}</span><span>{ends[1]}</span></div>
     </>}
-    {!ends && <div className="field"><span>Endpoints</span><span>Unavailable</span></div>}
+    {!ends && <div className="field"><span>{t('sweepInputs.endpoints')}</span><span>{t('sweepInputs.unavailable')}</span></div>}
   </div>;
 }

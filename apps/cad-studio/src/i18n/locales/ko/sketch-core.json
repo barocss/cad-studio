@@ -193,6 +193,7 @@
   "sketch3d.sweepRect": "스윕 8×6",
   "sketch3d.sweepSection": "원클릭 3D 솔리드",
   "sketch3d.hint.draw": "클릭 직선 · 드래그 3D 베지어 · Tab 평면 전환(XY/XZ/YZ) · X/Y/Z 축 고정",
+  "sketch3d.hint.curveOnFace": "곡면 위를 클릭해 3D 경로 정점을 곡면에 투영합니다",
   "sketch3d.hint.select": "점 드래그 · ⌘+선 드래그 휘기 · + 중간점 추가 · ⇧⌫ 연결 유지 삭제",
   "sketch3d.hint.bend": "3D 세그먼트를 드래그해 정밀 3D 원호 또는 3D 베지어 곡선으로 휩니다",
   "sketch3d.hint.fillet": "강조된 3D 코너 점을 클릭해 접선 원호 필렛을 즉시 적용합니다",
