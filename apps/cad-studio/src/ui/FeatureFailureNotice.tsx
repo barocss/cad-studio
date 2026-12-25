@@ -18,7 +18,7 @@ import {
 import { formatSafeRepairLabel } from '../modeling/draftRefusalAndI18n';
 import { isImeSafeShortcutEvent } from './floatingOverlaySafety';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { translateHudStepText, translateNoticeText } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateHudStepText, translateNoticeText } from '../i18n/fieldsRibbonI18n';
 import { t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 import { Button } from '@/components/ui/button';
 import { Icon } from './atoms';
@@ -392,9 +392,15 @@ function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): stri
     .replace(/\bRight face\b/gi, '오른쪽 면');
 }
 
-function localizeDiagnosticFeatureName(name: string, locale: StudioLocale): string {
-  if (locale !== 'ko') return name;
-  return name
+export function localizeDiagnosticFeatureName(name: string, locale: StudioLocale): string {
+  const trimmed = name.trim();
+  // Collapse redundant trailing feature token e.g. "Hole Ø8 (Hole 1) Hole 1" -> "Hole Ø8 (Hole 1)" (#1753).
+  const deduped = trimmed.replace(/\(([^()]+)\)\s+\1$/i, '($1)');
+  if (locale !== 'ko') return deduped;
+  // Localize both outer feature label and parenthesized feature code/label e.g. "Hole Ø8 (Hole 1)" -> "구멍 Ø8 (구멍 1)".
+  const localizedOuter = formatTreeFeatureLabel(deduped, locale);
+  return localizedOuter
+    .replace(/\(([^()]+)\)/g, (_m, inner: string) => `(${formatTreeFeatureLabel(inner.trim(), locale)})`)
     .replace(/\balong\s+Custom\s+Sweep\b/gi, '· 사용자 경로')
     .replace(/\balong\s+/gi, '· ');
 }
@@ -465,6 +471,7 @@ export function FeatureFailureNotice({
     SHELL_NOT_CLOSED: { titleKey: 'diagnostic.shellNotClosed.title', hintKey: 'diagnostic.shellNotClosed.hint', badgeKey: 'diagnostic.shellNotClosed.badge' },
     CORNER_SETBACK_EXCEEDS_EDGE: { titleKey: 'diagnostic.cornerSetbackExceedsEdge.title', hintKey: 'diagnostic.cornerSetbackExceedsEdge.hint', badgeKey: 'diagnostic.cornerSetbackExceedsEdge.badge' },
     HOLE_SIZE: { titleKey: 'diagnostic.holeSize.title', hintKey: 'diagnostic.holeSize.hint', badgeKey: 'diagnostic.holeSize.badge' },
+    BEND_RADIUS: { titleKey: 'diagnostic.bendRadius.title', hintKey: 'diagnostic.bendRadius.hint', badgeKey: 'diagnostic.bendRadius.badge' },
     CAM_UNDERCUT: {
       titleKey: /flat[\s-]*face/i.test(`${error.title} ${error.detail}`) ? 'diagnostic.camUndercutFlat' : 'diagnostic.camUndercutRoller',
       badgeKey: 'diagnostic.genericRefusal.badge',

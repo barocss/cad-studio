@@ -257,7 +257,11 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             </div>
             {(j.mimic || j.limit) && (
               <div className="muted text-[11px] leading-snug" data-joint-limit-summary={j.key}>
-                {j.mimic ? (j.cam ? `follows ${j.mimic.joint} on its cam (${j.cam.mate})` : `follows ${j.mimic.joint} ×${j.mimic.multiplier.toFixed(4)}`) : null}
+                {j.mimic
+                  ? (j.cam
+                      ? t('jointsPanel.mimicFollowsCam', { joint: j.mimic.joint, mate: j.cam.mate })
+                      : t('jointsPanel.mimicFollows', { joint: j.mimic.joint, ratio: j.mimic.multiplier.toFixed(4) }))
+                  : null}
                 {j.mimic && j.limit ? ' · ' : null}
                 {j.limit ? limitText(j.limit, j.type) : null}
               </div>
@@ -295,7 +299,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
               <Button variant="ghost" aria-label={`Play joint ${j.key}`} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
             </div>}
             {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} playing={playing === j.key || Boolean(motion?.playing)} resetKey={homeReset} onValue={onValue} onCommitJointPose={onCommitJointPose} />}
-            {j.mimic && <div className="kv muted">at {(turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1)} {turn ? '°' : 'mm'}</div>}
+            {j.mimic && <div className="kv muted">{t('jointsPanel.mimicAt', { value: (turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1), unit: turn ? '°' : 'mm' })}</div>}
           </div>
         );
       })}

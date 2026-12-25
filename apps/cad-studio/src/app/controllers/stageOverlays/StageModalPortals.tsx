@@ -14,6 +14,7 @@ import {
 } from '../../fluentTopologySelectors';
 import {
   ADD_ASSEMBLY_MATE_COMMAND,
+  DERIVED_PART_COMMAND,
   emptySel,
   FRAME_CUT_LIST_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,
@@ -394,6 +395,21 @@ export function StageModalPortals({
             ctx={ctx}
             execution={{ showingVariant: variants.showing, fresh, busy }}
             onRun={cmd => {
+              if (cmd.id === DERIVED_PART_COMMAND.id) {
+                setPalette(false);
+                c.setLeftPanelTab('specs');
+                if (typeof document !== 'undefined') {
+                  window.requestAnimationFrame(() => {
+                    const panel = document.querySelector<HTMLElement>('[data-cad-panel="derived-part"]');
+                    if (panel) {
+                      const toggle = panel.querySelector<HTMLButtonElement>('[data-cad-toggle="derived-part"][aria-expanded="false"]');
+                      toggle?.click();
+                      panel.scrollIntoView({ block: 'nearest' });
+                    }
+                  });
+                }
+                return;
+              }
               if (cmd.id === OPEN_VERIFICATION_LABS_COMMAND.id) {
                 setPalette(false);
                 onOpenVerificationLabs?.();

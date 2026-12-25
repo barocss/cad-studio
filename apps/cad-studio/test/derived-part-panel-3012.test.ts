@@ -101,3 +101,15 @@ test('Derived child part preserves master Design Table configurations, switches 
   assert.equal(describeHistoryAction(master, derived.doc, 'ko'), '하위 파트 파생');
   assert.equal(describeHistoryAction(master, derived.doc, 'en'), 'Derive Child Part');
 });
+
+test('#1760: Derived Part is searchable in Ctrl+K Command Palette in both KO (파생 파트) and EN (Derived)', async () => {
+  const { DERIVED_PART_COMMAND, PALETTE_EXTRA } = await import('../src/app/studioConstants');
+  const { localizedCommandTooltipLabel } = await import('../src/ui/commandI18n');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const entry = PALETTE_EXTRA.find(c => c.id === DERIVED_PART_COMMAND.id);
+  assert.ok(entry, 'DERIVED_PART_COMMAND must be registered in PALETTE_EXTRA');
+  assert.ok(entry.keywords?.includes('파생'), 'must match Korean search query "파생"');
+  assert.ok(entry.keywords?.toLowerCase().includes('derived'), 'must match English search query "Derived"');
+  const koT = ((key: Parameters<typeof studioT>[1], vars?: Parameters<typeof studioT>[2]) => studioT('ko', key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1];
+  assert.equal(localizedCommandTooltipLabel(entry, koT, 'ko'), '파생 파트');
+});

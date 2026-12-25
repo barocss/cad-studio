@@ -1701,7 +1701,7 @@ test('i18n guard [19]: Step B P1/P2 sweep (#403, #404, #405, #406, #407, #408, #
     );
     assert.ok(failHtml.includes('AI로 수정 요청'), '#407: Ask AI to fix must be localized in KO');
     assert.ok(failHtml.includes('커널 상세'), '#407: Kernel detail must be localized in KO');
-    assert.ok(failHtml.includes('실패한 피처 · Fillet 1'), '#407: Failed feature label must be localized in KO');
+    assert.ok(failHtml.includes('실패한 피처 · 필렛 1'), '#407/#1753: Failed feature label and name must be localized in KO');
   });
 
   // 7. #408: Compact 1024px CSS pushes .toast-stack below .smart-direct-pill
