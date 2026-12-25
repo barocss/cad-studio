@@ -737,6 +737,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           setVariantsOpen(false);
           setLibraryOpen(false);
           setCutDraft(null);
+          if (chat) setChat(false);
           if (assembly.draft) assembly.cancel();
           if (stepsShown) stepsPanel.onClose();
           if (previewMode === 'clearance') choosePreview('none');
@@ -745,6 +746,8 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           setMeasure(targets);
           setSelection(prev => sanitizeSelectionForBodies(prev, []));
           setEditNode(null);
+          layout.setDockCollapsed(false);
+          if (!dockDockedRef.current) layout.setDockSheet(true);
         },
         immediate: candidate => {
           const open = openIntent.current, ownerDoc = docNow.current;

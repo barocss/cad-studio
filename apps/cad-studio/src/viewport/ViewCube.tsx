@@ -8,9 +8,16 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from '../ui/atoms';
 
-const FACES: { n: Vec3; label: string }[] = [
-  { n: [0, 0, 1], label: 'TOP' }, { n: [0, 0, -1], label: 'BOTTOM' }, { n: [0, -1, 0], label: 'FRONT' },
-  { n: [0, 1, 0], label: 'BACK' }, { n: [1, 0, 0], label: 'RIGHT' }, { n: [-1, 0, 0], label: 'LEFT' },
+type ViewCubeFaceKey = 'top' | 'bottom' | 'front' | 'back' | 'right' | 'left';
+type ViewCubeFaceI18nKey = `viewCube.face.${ViewCubeFaceKey}`;
+
+const FACES: { n: Vec3; label: string; faceKey: ViewCubeFaceKey }[] = [
+  { n: [0, 0, 1], label: 'TOP', faceKey: 'top' },
+  { n: [0, 0, -1], label: 'BOTTOM', faceKey: 'bottom' },
+  { n: [0, -1, 0], label: 'FRONT', faceKey: 'front' },
+  { n: [0, 1, 0], label: 'BACK', faceKey: 'back' },
+  { n: [1, 0, 0], label: 'RIGHT', faceKey: 'right' },
+  { n: [-1, 0, 0], label: 'LEFT', faceKey: 'left' },
 ];
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const SIZE = 96, HALF = 28, CUT = 0.24;
@@ -19,9 +26,24 @@ const DIRECTION_SIGNS = [-1, 0, 1] as const;
 
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
+export function formatViewCubeDirectionLabel(
+  faceKeys: readonly ViewCubeFaceKey[],
+  t: (key: ViewCubeFaceI18nKey) => string,
+): string {
+  return faceKeys.map(faceKey => t(`viewCube.face.${faceKey}`)).join(' ');
+}
+
 function directionGroups() {
-  const groups: { key: 'faces' | 'edges' | 'corners'; labelKey: 'viewCube.group.faces' | 'viewCube.group.edges' | 'viewCube.group.corners'; directions: { name: string; from: Vec3 }[] }[] = [
-    { key: 'faces', labelKey: 'viewCube.group.faces', directions: FACES.map(({ n, label }) => ({ name: label[0] + label.slice(1).toLowerCase(), from: n })) },
+  const groups: {
+    key: 'faces' | 'edges' | 'corners';
+    labelKey: 'viewCube.group.faces' | 'viewCube.group.edges' | 'viewCube.group.corners';
+    directions: { id: string; faceKeys: readonly ViewCubeFaceKey[]; from: Vec3 }[];
+  }[] = [
+    {
+      key: 'faces',
+      labelKey: 'viewCube.group.faces',
+      directions: FACES.map(({ n, faceKey }) => ({ id: faceKey, faceKeys: [faceKey], from: n })),
+    },
     { key: 'edges', labelKey: 'viewCube.group.edges', directions: [] },
     { key: 'corners', labelKey: 'viewCube.group.corners', directions: [] },
   ];
@@ -29,12 +51,12 @@ function directionGroups() {
     const from: Vec3 = [x, y, z];
     const faces = FACES.filter(face => dot(face.n, from) > 0);
     if (faces.length < 2) continue;
-    const label = faces.map(face => face.label).join(' ');
-    groups[faces.length - 1].directions.push({ name: label[0] + label.slice(1).toLowerCase(), from: unit(from) });
+    const faceKeys = faces.map(face => face.faceKey);
+    groups[faces.length - 1].directions.push({ id: faceKeys.join('-'), faceKeys, from: unit(from) });
   }
   return groups;
 }
-const DIRECTION_GROUPS = directionGroups();
+export const VIEW_CUBE_DIRECTION_GROUPS = directionGroups();
 
 function ViewCubeDirections({ onLook }: { onLook(from: Vec3): void }) {
   const t = useStudioT();
@@ -50,11 +72,15 @@ function ViewCubeDirections({ onLook }: { onLook(from: Vec3): void }) {
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="vc-directions-menu z-[60]" aria-label={directionsAria} loop
       onKeyDown={event => event.stopPropagation()} onEscapeKeyDown={event => event.stopPropagation()}>
-      {DIRECTION_GROUPS.map(({ key, labelKey, directions }) => {
+      {VIEW_CUBE_DIRECTION_GROUPS.map(({ key, labelKey, directions }) => {
         const groupLabel = t(labelKey);
         return <DropdownMenuGroup key={key} aria-label={groupLabel}>
           <DropdownMenuLabel>{groupLabel}</DropdownMenuLabel>
-          {directions.map(({ name, from }) => <DropdownMenuItem key={name} onSelect={() => onLook(from)}>{name}</DropdownMenuItem>)}
+          {directions.map(({ id, faceKeys, from }) => (
+            <DropdownMenuItem key={id} onSelect={() => onLook(from)}>
+              {formatViewCubeDirectionLabel(faceKeys, t)}
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuGroup>;
       })}
     </DropdownMenuContent>

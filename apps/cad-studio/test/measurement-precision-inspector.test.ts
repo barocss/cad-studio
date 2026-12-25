@@ -7,7 +7,19 @@ import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { rectanglePart } from '@barocss/cad-model/doc';
 import { evaluateDoc, type DisplayMesh, type Vec3 } from '@barocss/cad-model/engine';
 import type { MeasureResult } from '@barocss/cad-model/app';
-import { MeasurementInspector, PinnedMeasurement } from '../src/ui/MeasurementInspector';
+import {
+  DEFAULT_DIM3D_KIND,
+  DEFAULT_DIM3D_VALUE_TEXT,
+  InterferenceInspector,
+  MeasurementInspector,
+  PinnedMeasurement,
+  formatLocalizedBodyTreeName,
+  formatMeasureTargetBodyLabel,
+  resolveDim3dDraftForTargets,
+} from '../src/ui/MeasurementInspector';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { t as studioT } from '../src/i18n/studioI18n';
+import { VIEW_CUBE_DIRECTION_GROUPS, formatViewCubeDirectionLabel } from '../src/viewport/ViewCube';
 import {
   computeBoreCenterInfo,
   computeCylinderFaceMetrics,
@@ -303,4 +315,152 @@ test('#1755 draft & curvature: negative draft angle clamps -5 -> 0° without sig
   assert.equal(probePlane.isPlanar, true);
   assert.equal(probePlane.minRadiusMm, null);
   assert.equal(probePlane.k1, 0);
+});
+
+test('#1915/#1919/#1894 Measure initial panel, driving-dim reset on clear/planar face, localized body names, ViewCube & layout polish', () => {
+  // 1. Measure initial entry (targets=[]) immediately renders visible empty state with clear guidance (no lazy Suspense null collapse).
+  const koEmptyHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(MeasurementInspector, {
+        pickFilter: 'all',
+        targets: [],
+        items: [],
+        measured: null,
+        onClose() {},
+      }),
+    ),
+  );
+  assert.match(koEmptyHtml, /data-measure-empty-state="true"/);
+  assert.match(koEmptyHtml, /면, 모서리, 꼭짓점 또는 바디를 선택해 측정하세요/);
+
+  const readoutsSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../src/app/useStudioMeasurementReadouts.tsx'),
+    'utf8',
+  );
+  assert.match(
+    readoutsSrc,
+    /import\s*\{\s*MeasurementInspector,\s*PinnedMeasurement\s*\}\s*from\s*'\.\.\/ui\/MeasurementInspector'/,
+    'MeasurementInspector must be imported eagerly so entering Measure never collapses to a 1px Suspense null line',
+  );
+
+  // 2. 3D driving dimension draft resets cleanly on Clear selection (0 targets) AND on planar face (1 target, no radius/length).
+  const afterCylinder = resolveDim3dDraftForTargets(1, { radius: 5 }, 'mm');
+  assert.equal(afterCylinder.kind, 'circle-diameter');
+  assert.equal(afterCylinder.valueText, '10');
+
+  const afterClear = resolveDim3dDraftForTargets(0, null, 'mm');
+  assert.equal(afterClear.kind, DEFAULT_DIM3D_KIND);
+  assert.equal(afterClear.valueText, DEFAULT_DIM3D_VALUE_TEXT);
+  assert.equal(afterClear.resetError, true);
+
+  const afterPlanarFace = resolveDim3dDraftForTargets(1, {}, 'mm');
+  assert.equal(afterPlanarFace.kind, 'parallel-face-distance');
+  assert.equal(afterPlanarFace.valueText, DEFAULT_DIM3D_VALUE_TEXT);
+  assert.equal(afterPlanarFace.resetError, true);
+
+  const afterEdge = resolveDim3dDraftForTargets(1, { length: 42.5 }, 'mm');
+  assert.equal(afterEdge.kind, 'edge-length');
+  assert.equal(afterEdge.valueText, '42.5');
+
+  // 3. Localized feature-tree body names (e.g. 박스 · 필렛 R5) without raw internal IDs (b2) in Measure & Interference.
+  const baseBox = rectanglePart(80, 60, 30);
+  const filletedDoc = {
+    ...baseBox,
+    nodes: [
+      ...baseBox.nodes.slice(0, -1),
+      { ...baseBox.nodes[baseBox.nodes.length - 1]!, made: { command: 'box' } } as typeof baseBox.nodes[number],
+      {
+        kind: 'fillet' as const,
+        parent: { node: baseBox.nodes.length - 1, side: 'solid' as const },
+        edges: ['n1.e0'],
+        radius: 5,
+      },
+    ],
+  };
+  const boxEval = evaluateDoc(baseBox, 1);
+  assert.equal(boxEval.ok, true);
+  if (!boxEval.ok) throw new Error('box eval failed');
+  const filletedBody = {
+    ...boxEval.bodies[0]!,
+    key: 'b2',
+    ref: { node: filletedDoc.nodes.length - 1, side: 'solid' as const },
+  };
+  const koBodyLabel = formatLocalizedBodyTreeName(filletedDoc, filletedBody, [filletedBody], 'ko');
+  assert.equal(koBodyLabel, '박스 · 필렛 R5');
+  assert.doesNotMatch(koBodyLabel, /\(b\d+\)/);
+
+  const target = {
+    pick: { body: 0, face: 0 },
+    body: 'b2',
+    label: 'Box',
+    mesh: filletedBody.mesh,
+  };
+  assert.equal(formatMeasureTargetBodyLabel(target, filletedDoc, [filletedBody], 'ko'), '박스 · 필렛 R5');
+
+  const koMeasureHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(MeasurementInspector, {
+        pickFilter: 'all',
+        targets: [target],
+        items: [{ pick: { body: 0, face: 0 }, mesh: filletedBody.mesh }],
+        measured: null,
+        doc: filletedDoc,
+        bodies: [filletedBody],
+        onPromoteVariable: () => ({ ok: true }),
+        onClose() {},
+      }),
+    ),
+  );
+  assert.match(koMeasureHtml, /박스 · 필렛 R5/);
+  assert.doesNotMatch(koMeasureHtml, /Box \(b2\)/);
+  assert.match(koMeasureHtml, /placeholder="예: gap_mm"/);
+  assert.doesNotMatch(koMeasureHtml, /파라미터 이름 입력 \(예:/);
+
+  const koInterferenceHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(InterferenceInspector, {
+        doc: filletedDoc,
+        bodies: [filletedBody],
+        clashes: {
+          scope: 'all',
+          checked: ['b2'],
+          pairs: 0,
+          clashes: [],
+          failures: [],
+        },
+        setClashes() {},
+        setSelection() {},
+      }),
+    ),
+  );
+  assert.match(koInterferenceHtml, /박스 · 필렛 R5/);
+  assert.doesNotMatch(koInterferenceHtml, /Box #1/);
+
+  // 4. ViewCube dropdown localization, LibraryPanel button nowrap, and recovery chip toast offset CSS.
+  const facesGroup = VIEW_CUBE_DIRECTION_GROUPS.find(g => g.key === 'faces');
+  assert.ok(facesGroup && facesGroup.directions.length === 6);
+  assert.equal(
+    formatViewCubeDirectionLabel(['top'], k => studioT('ko', k)),
+    '윗면',
+  );
+  assert.equal(
+    formatViewCubeDirectionLabel(['top', 'front', 'right'], k => studioT('ko', k)),
+    '윗면 정면 우측면',
+  );
+  assert.equal(
+    formatViewCubeDirectionLabel(['top', 'front'], k => studioT('en', k)),
+    'Top Front',
+  );
+
+  const librarySrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/LibraryPanel.tsx'), 'utf8');
+  assert.match(librarySrc, /whitespace-nowrap[^>]*data-tip=\{t\('library\.mergeIntoPart'\)\}/);
+
+  const hudCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(hudCss, /:has\(\.viewport-notice-slot \.toast\)\s*\[data-recovery-reopen='true'\]/);
 });

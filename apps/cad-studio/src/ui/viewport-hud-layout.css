@@ -4093,8 +4093,12 @@
   z-index: var(--z-toast);
 }
 
-.studio.ia-3panel:has([data-measure-hero='true']) [data-recovery-reopen='true'] {
+.studio.ia-3panel:has([data-measure-hero='true'], [data-inspector-surface='measurement'], [data-inspector-surface='interference']) [data-recovery-reopen='true'] {
   bottom: 132px;
+}
+
+.studio.ia-3panel:has(.viewport-notice-slot .toast) [data-recovery-reopen='true'] {
+  bottom: 184px;
 }
 
 /* Solid opaque card for Section View out-of-bounds notice, lifted clear above bottom timeline (#1516) */

@@ -8,14 +8,17 @@ import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import type { DisplayMesh } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Selection } from '@barocss/cad-model/app';
-import { measureItem, type measureBetween, type MeasurePick } from '@barocss/cad-model/app';
-import { bodyName, lookOf } from '@barocss/cad-model/app';
+import { lastFeature, measureItem, type measureBetween, type MeasurePick } from '@barocss/cad-model/app';
+import { lookOf } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
 import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
-import { displayUnitToMm, mmToDisplayUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
+import { displayUnitToMm, mmToDisplayUnit, normalizeLengthUnit, type DisplayLengthUnit } from '../app/lengthUnitFormat';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import type { StudioLocale } from '../i18n/studioI18n';
 import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
 function localizeMeasureEntityLabel(raw: string, t: StudioTranslateFn): string {
@@ -39,7 +42,7 @@ import {
   formatCopyableScalar,
 } from './measurementPrecision';
 import { measureAxesBasis } from '../app/measureProvenance';
-import type { MeasureTarget } from '../app/measureTargets';
+import { resolveMeasureTargetBodyIndex, type MeasureTarget } from '../app/measureTargets';
 import type { InterferenceReport } from '../app/checkInterference';
 import { evaluateResultFreshnessUi } from '../app/resultFreshnessUi';
 import {
@@ -99,8 +102,83 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; units?: 'mm' | 'inch'; onClose(): void; onClearTargets?(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; onApplyDrivingSingle?(kind: 'circle-diameter' | 'edge-length', targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, units, onClose, onClearTargets, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, onApplyDrivingSingle, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
+export interface Dim3dDraftState {
+  readonly kind: DrivingDimension3dKind;
+  readonly valueText: string | null;
+  readonly resetError: boolean;
+}
+
+export const DEFAULT_DIM3D_KIND: DrivingDimension3dKind = 'parallel-face-distance';
+export const DEFAULT_DIM3D_VALUE_TEXT = '25';
+
+export function resolveDim3dDraftForTargets(
+  targetCount: number,
+  firstMeasuredInfo: { readonly radius?: number; readonly length?: number } | null,
+  displayUnit: DisplayLengthUnit,
+): Dim3dDraftState {
+  if (targetCount === 0) {
+    return { kind: DEFAULT_DIM3D_KIND, valueText: DEFAULT_DIM3D_VALUE_TEXT, resetError: true };
+  }
+  if (targetCount === 2) {
+    return { kind: 'parallel-face-distance', valueText: null, resetError: false };
+  }
+  if (targetCount === 1 && firstMeasuredInfo) {
+    if (firstMeasuredInfo.radius !== undefined) {
+      return {
+        kind: 'circle-diameter',
+        valueText: formatCopyableScalar(mmToDisplayUnit(firstMeasuredInfo.radius * 2, displayUnit), 3),
+        resetError: true,
+      };
+    }
+    if (firstMeasuredInfo.length !== undefined) {
+      return {
+        kind: 'edge-length',
+        valueText: formatCopyableScalar(mmToDisplayUnit(firstMeasuredInfo.length, displayUnit), 3),
+        resetError: true,
+      };
+    }
+  }
+  return { kind: DEFAULT_DIM3D_KIND, valueText: DEFAULT_DIM3D_VALUE_TEXT, resetError: true };
+}
+
+export function formatLocalizedBodyTreeName(
+  doc: StudioDoc,
+  body: BodyResult,
+  bodies: readonly BodyResult[],
+  locale: StudioLocale,
+): string {
+  const rawBase = formatStudioBodyName(doc, body, bodies, locale);
+  const displayName = formatTreeFeatureLabel(rawBase, locale);
+  const rawLast = lastFeature(doc, body);
+  const last = rawLast ? formatTreeFeatureLabel(rawLast, locale) : null;
+  if (last && last !== displayName) {
+    return `${displayName} · ${last}`;
+  }
+  return displayName;
+}
+
+export function formatMeasureTargetBodyLabel(
+  target: MeasureTarget,
+  doc: StudioDoc | undefined,
+  bodies: readonly BodyResult[] | undefined,
+  locale: StudioLocale,
+): string {
+  if (target.occurrence) {
+    return formatTreeFeatureLabel(target.occurrence.name, locale);
+  }
+  if (doc && bodies && bodies.length > 0) {
+    const idx = resolveMeasureTargetBodyIndex(target, doc, bodies);
+    const matched = idx >= 0 ? bodies[idx] : bodies.find(b => b.key === target.body);
+    if (matched) {
+      return formatLocalizedBodyTreeName(doc, matched, bodies, locale);
+    }
+  }
+  return formatTreeFeatureLabel(target.label, locale);
+}
+
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; units?: 'mm' | 'inch'; doc?: StudioDoc; bodies?: readonly BodyResult[]; onClose(): void; onClearTargets?(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; onApplyDrivingSingle?(kind: 'circle-diameter' | 'edge-length', targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, units, doc, bodies, onClose, onClearTargets, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, onApplyDrivingSingle, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
+  const locale = useStudioLocale();
   const displayUnit = normalizeLengthUnit(units);
   const isInch = displayUnit === 'in';
   const lenUnit = isInch ? 'in' : 'mm';
@@ -111,8 +189,8 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
   const [drivenError, setDrivenError] = useState<string | null>(null);
   const [promoteName, setPromoteName] = useState('');
   const [promoteError, setPromoteError] = useState<string | null>(null);
-  const [dim3dKind, setDim3dKind] = useState<DrivingDimension3dKind>('parallel-face-distance');
-  const [dim3dValueText, setDim3dValueText] = useState('25');
+  const [dim3dKind, setDim3dKind] = useState<DrivingDimension3dKind>(DEFAULT_DIM3D_KIND);
+  const [dim3dValueText, setDim3dValueText] = useState(DEFAULT_DIM3D_VALUE_TEXT);
   const [dim3dApplyError, setDim3dApplyError] = useState<string | null>(null);
   const lastMeasuredDistRef = useRef<number | null>(null);
   const measuredItems = targets.map((target, k) => {
@@ -124,20 +202,16 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     ? `${targets[0]?.body ?? ''}:${firstMeasuredInfo?.radius ?? ''}:${firstMeasuredInfo?.length ?? ''}:${firstMeasuredInfo?.label ?? ''}`
     : '';
   useEffect(() => {
-    if (targets.length === 2) {
-      setDim3dKind('parallel-face-distance');
-      return;
+    const next = resolveDim3dDraftForTargets(targets.length, firstMeasuredInfo, displayUnit);
+    setDim3dKind(next.kind);
+    if (next.valueText !== null) {
+      setDim3dValueText(next.valueText);
     }
-    if (targets.length === 1 && firstMeasuredInfo) {
-      if (firstMeasuredInfo.radius !== undefined) {
-        setDim3dKind('circle-diameter');
-        setDim3dValueText(formatCopyableScalar(mmToDisplayUnit(firstMeasuredInfo.radius * 2, displayUnit), 3));
-        setDim3dApplyError(null);
-      } else if (firstMeasuredInfo.length !== undefined) {
-        setDim3dKind('edge-length');
-        setDim3dValueText(formatCopyableScalar(mmToDisplayUnit(firstMeasuredInfo.length, displayUnit), 3));
-        setDim3dApplyError(null);
-      }
+    if (next.resetError) {
+      setDim3dApplyError(null);
+    }
+    if (targets.length === 0) {
+      lastMeasuredDistRef.current = null;
     }
   }, [targets.length, singleTargetSig, displayUnit]);
   const primaryMeasured = measured ? resolvePrimaryMeasuredDistance(measured) : null;
@@ -342,7 +416,13 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                 data-measure-clear-targets="true"
                 aria-label={t('measure.clearSelection')}
                 className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-                onClick={onClearTargets}
+                onClick={() => {
+                  setDim3dKind(DEFAULT_DIM3D_KIND);
+                  setDim3dValueText(DEFAULT_DIM3D_VALUE_TEXT);
+                  setDim3dApplyError(null);
+                  lastMeasuredDistRef.current = null;
+                  onClearTargets();
+                }}
               >
                 {t('measure.clearSelection')}
               </Button>
@@ -388,7 +468,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
         {measuredItems.some(m => !m.item) && measuredItems.map(({ target, item }, k) => {
           if (item) return null;
           const slot = k ? t('measure.to') : t('measure.from');
-          const targetDesc = `${target.label} (${target.occurrence ? target.occurrence.id + '/' : ''}${target.body})`;
+          const targetDesc = formatMeasureTargetBodyLabel(target, doc, bodies, locale);
           return (
             <div key={k} className="measure-item empty" role="status">
               {t('measure.targetUnavailable', { slot, target: targetDesc })} {localizedPickHint(k ? 'to' : 'from')}
@@ -421,7 +501,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                     onChange={e => { setPromoteError(null); setPromoteName(e.target.value); }}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitPromote(); } e.stopPropagation(); }}
                   />
-                  <Button size="sm" variant="secondary" type="button" data-measure-promote-btn="true" onClick={submitPromote}>
+                  <Button size="sm" variant="secondary" type="button" className="shrink-0 whitespace-nowrap" data-measure-promote-btn="true" onClick={submitPromote}>
                     {t('measure.promoteToParam')}
                   </Button>
                 </div>
@@ -439,7 +519,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                     onChange={e => { setDrivenError(null); setDrivenName(e.target.value); }}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitDriven(); } e.stopPropagation(); }}
                   />
-                  <Button size="sm" variant="secondary" type="button" onClick={submitDriven}>{t('measure.saveDriven')}</Button>
+                  <Button size="sm" variant="secondary" type="button" className="shrink-0 whitespace-nowrap" onClick={submitDriven}>{t('measure.saveDriven')}</Button>
                 </div>
                 {drivenError && <div className="warn small" role="status">{drivenError}</div>}
               </div>
@@ -480,7 +560,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                 : '';
               return <div key={k} className="measure-item">
                 <div className="kv">{slot} <b>{localizeMeasureEntityLabel(it.label, t)}</b></div>
-                <div className="kv">{t('measure.body')} <b>{target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body})</b></div>
+                <div className="kv">{t('measure.body')} <b>{formatMeasureTargetBodyLabel(target, doc, bodies, locale)}</b></div>
                 {it.length !== undefined && (
                   <div className="kv">{t('measure.length')} <b>{fmtLen(it.length, 2)}{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 )}
@@ -701,7 +781,7 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
     setState({ report: clashes, order: 'original' });
     if (activePairKey !== null) setActivePairKey(null);
   }
-  const names = bodies.map(body => bodyName(doc, body));
+  const names = bodies.map(body => formatLocalizedBodyTreeName(doc, body, bodies, locale));
   const label = (index: number, key: string) => {
     const name = names[index];
     if (name === undefined) return key;

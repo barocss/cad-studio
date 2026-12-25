@@ -8,8 +8,7 @@ import type { ProjectStore } from '../storage/store';
 import { measurementLineFor, type useLiveMeasurement } from '../state/useLiveMeasurement';
 import { usePinnedFaceReadout, usePinnedFaceSession } from '../state/usePinnedFaceMeasurement';
 import { usePinnedMass } from '../state/usePinnedMass';
-const MeasurementInspector = lazyNamed(() => import('../ui/MeasurementInspector'), 'MeasurementInspector');
-const PinnedMeasurement = lazyNamed(() => import('../ui/MeasurementInspector'), 'PinnedMeasurement');
+import { MeasurementInspector, PinnedMeasurement } from '../ui/MeasurementInspector';
 const MeshCircleInspector = lazyNamed(() => import('../ui/MeshCircleInspector'), 'MeshCircleInspector');
 const PinnedMassControls = lazyNamed(() => import('../ui/PinnedMassControls'), 'PinnedMassControls');
 import type { MeasurePickFilter } from '../ui/measurePickHint';
@@ -602,30 +601,32 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     : undefined;
   const driveMeasureDistance = handleApplyDrivingDistance ?? driveParallelFaceDistance;
   const panel = hasActiveMeasurement && measure ? (
-    <SilentLazyBoundary>
-      <Suspense fallback={null}>
-        {meshCircle.mode
-          ? <MeshCircleInspector state={meshCircle.state} ready={meshCircle.ready}
-              requireStl={meshCircle.mode === 'stl'} onRequireStl={checked => changeCircle(checked ? 'stl' : 'evaluated', [])}
-              onReset={meshCircle.reset} onBack={() => changeCircle(null, [])} onClose={() => changeCircle(null, null)} />
-          : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
-              pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
-              approximateDistance={live.approximateDistance} units={doc.drawing?.units} onClose={close}
-              onClearTargets={measure.length > 0 ? () => setMeasure([]) : undefined}
-              onPin={pinnedReadout.pin}
-              canPinCanvasDim={canPinActiveMeasure}
-              pinnedCanvasDimCount={livePinnedDimensions.length}
-              onPinCanvasDim={pinActiveMeasureDimension}
-              onClearPinnedCanvasDims={livePinnedDimensions.length > 0 ? clearAllPinnedMeasures : undefined}
-              onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
-              canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven}
-              onPromoteVariable={onPromoteMeasuredVariable}
-              onApplyDrivingDistance={driveMeasureDistance}
-              onApplyDrivingSingle={driveSingleEntityDimension}
-              drivingDistanceSameBody={bodyDriveTarget.sameBody && !parallelDrivePlan}
-              parameters={doc.parameters} />}
-      </Suspense>
-    </SilentLazyBoundary>
+    meshCircle.mode ? (
+      <SilentLazyBoundary>
+        <Suspense fallback={null}>
+          <MeshCircleInspector state={meshCircle.state} ready={meshCircle.ready}
+            requireStl={meshCircle.mode === 'stl'} onRequireStl={checked => changeCircle(checked ? 'stl' : 'evaluated', [])}
+            onReset={meshCircle.reset} onBack={() => changeCircle(null, [])} onClose={() => changeCircle(null, null)} />
+        </Suspense>
+      </SilentLazyBoundary>
+    ) : (
+      <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
+        pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
+        approximateDistance={live.approximateDistance} units={doc.drawing?.units} doc={doc} bodies={bodies} onClose={close}
+        onClearTargets={measure.length > 0 ? () => setMeasure([]) : undefined}
+        onPin={pinnedReadout.pin}
+        canPinCanvasDim={canPinActiveMeasure}
+        pinnedCanvasDimCount={livePinnedDimensions.length}
+        onPinCanvasDim={pinActiveMeasureDimension}
+        onClearPinnedCanvasDims={livePinnedDimensions.length > 0 ? clearAllPinnedMeasures : undefined}
+        onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
+        canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven}
+        onPromoteVariable={onPromoteMeasuredVariable}
+        onApplyDrivingDistance={driveMeasureDistance}
+        onApplyDrivingSingle={driveSingleEntityDimension}
+        drivingDistanceSameBody={bodyDriveTarget.sameBody && !parallelDrivePlan}
+        parameters={doc.parameters} />
+    )
   ) : null;
   const pinnedPanel = (showPinnedMass || showPinnedFace) ? <SilentLazyBoundary><Suspense fallback={null}>
     {showPinnedMass && <PinnedMassControls pinned={massPin.pinned} result={massPin.result}
