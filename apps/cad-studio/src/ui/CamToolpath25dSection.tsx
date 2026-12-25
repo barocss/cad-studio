@@ -185,12 +185,22 @@ export function CamToolpath25dSection({
             </NativeSelect>
           </label>
 
-          {presetId === 'active-doc-contour' && res.detectedHoles.length > 0 && (
+          {presetId === 'active-doc-contour' && res.machinableHoles.length > 0 && (
             <div
               className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10.5px] text-sky-300"
-              data-cam-25d-holes-detected={res.detectedHoles.length}
+              data-cam-25d-holes-detected={res.machinableHoles.length}
             >
-              {t('cam25d.holesDetected', { count: res.detectedHoles.length })}
+              {t('cam25d.holesDetected', { count: res.machinableHoles.length })}
+            </div>
+          )}
+
+          {presetId === 'active-doc-contour' && res.skippedHolesWarning && (
+            <div
+              role="status"
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10.5px] leading-snug text-amber-300"
+              data-cam-25d-skipped-holes={res.skippedHoles.length}
+            >
+              {res.skippedHolesWarning}
             </div>
           )}
 
@@ -348,17 +358,21 @@ export function CamToolpath25dSection({
                 stroke="#64748b"
                 strokeWidth={1}
               />
-              {res.detectedHoles.map((hole) => (
-                <circle
-                  key={hole.id}
-                  cx={mapX(hole.relX)}
-                  cy={mapY(hole.relY)}
-                  r={Math.max(2.5, (hole.diameterMM * 0.5) * scale)}
-                  fill="#0f172a"
-                  stroke="#f43f5e"
-                  strokeWidth={1.2}
-                />
-              ))}
+              {res.detectedHoles.map((hole) => {
+                const isSkipped = res.skippedHoles.some((s) => s.id === hole.id);
+                return (
+                  <circle
+                    key={hole.id}
+                    cx={mapX(hole.relX)}
+                    cy={mapY(hole.relY)}
+                    r={Math.max(2.5, (hole.diameterMM * 0.5) * scale)}
+                    fill="#0f172a"
+                    stroke={isSkipped ? '#f59e0b' : '#f43f5e'}
+                    strokeWidth={1.2}
+                    strokeDasharray={isSkipped ? '2 2' : undefined}
+                  />
+                );
+              })}
               {res.svgSegments.map((seg, i) => (
                 <line
                   key={i}

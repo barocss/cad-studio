@@ -138,6 +138,8 @@
   "derivedPart.paramsLabel": "매개변수",
   "derivedPart.syncBtn": "동기화",
   "derivedPart.breakLinkBtn": "연동 해제",
+  "derivedPart.masterConfigLabel": "마스터 구성",
+  "derivedPart.masterConfigAppliedTitle": "파생 파트에 마스터 구성이 적용되었습니다",
   "glbExport.tabPreview": "GLB 미리보기",
   "glbExport.tabNativeFace": "네이티브 면",
   "glbExport.sectionTitle": "바이너리 glTF 2.0 (.glb) 에셋 내보내기",

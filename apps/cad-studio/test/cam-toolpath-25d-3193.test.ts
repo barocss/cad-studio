@@ -73,3 +73,35 @@ test('2.5D Milling active-doc-contour detects internal Ø8 hole and emits hole t
   assert.ok(res.gcode.includes('X30') && res.gcode.includes('Y16'), 'Expected detected Ø8 hole coordinates (30, 16) in G-code');
   assert.ok(res.gcode.includes('T2') || res.gcode.includes('M06'), 'Expected secondary drill toolpath tool change in Fanuc G-code');
 });
+
+test('2.5D Milling active-doc-contour skips undersized internal holes (Ø6 < Ø16 tool) with warning while machining outer + Ø18 hole (#1676)', () => {
+  let doc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [130, 36] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+  doc = withNode(doc, { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [65, 18], radius: 9 });
+  doc = withNode(doc, { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [110, 18], radius: 3 });
+
+  const res = evaluateCamToolpathPanel(
+    doc,
+    {
+      ...CAM_TOOLPATH_DEFAULTS,
+      presetId: 'active-doc-contour',
+      toolDiaMM: 16,
+      dialect: 'grbl',
+    },
+    'ko',
+  );
+  assert.equal(res.valid, true, `Expected valid toolpath with skipped Ø6 hole, got error: ${res.error}`);
+  assert.equal(res.error, null);
+  assert.equal(res.detectedHoles.length, 2);
+  assert.equal(res.machinableHoles.length, 1);
+  assert.equal(res.skippedHoles.length, 1);
+  assert.ok(Math.abs(res.machinableHoles[0].diameterMM - 18) < 0.5);
+  assert.ok(Math.abs(res.skippedHoles[0].diameterMM - 6) < 0.5);
+  assert.ok(res.skippedHolesWarning, 'Expected localized warning for skipped undersized hole');
+  assert.match(res.skippedHolesWarning!, /내부 홀 1개/);
+  assert.match(res.skippedHolesWarning!, /Ø6\.0 mm/);
+  assert.match(res.skippedHolesWarning!, /Ø16\.0 mm/);
+  assert.match(res.skippedHolesWarning!, /Ø5\.0 mm/);
+  assert.ok(res.gcode.includes('X65') && res.gcode.includes('Y18'), 'Expected machinable Ø18 hole in G-code');
+  assert.ok(!res.gcode.includes('X110'), 'Skipped Ø6 hole must not be drilled with oversized tool');
+});

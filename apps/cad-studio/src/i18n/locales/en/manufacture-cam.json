@@ -436,6 +436,8 @@
   "cam.gate.viewerMatchCount": "{shown}/{total} lines",
   "cam.gate.overrideRequiredHint": "Enter both override reason and operator ID to export.",
   "cam25d.holesDetected": "{count} internal hole(s) included",
+  "cam25d.holesSkippedWarning": "{count} internal hole(s) (min Ø{minDia} mm) skipped — too small for current tool Ø{toolDia} mm (recommended: ≤ Ø{recDia} mm).",
+  "cam25d.toolTooLargeError": "Selected tool diameter (Ø{toolDia} mm) exceeds the target feature size (min Ø{minFeature} mm). Choose a smaller tool.",
   "cam25d.preset.activeSolid": "Active Solid (Outer + Holes)",
   "camLace.title": "3D Surface Lace & Z-Map",
   "camLace.badge.clean": "GOUGE FREE",

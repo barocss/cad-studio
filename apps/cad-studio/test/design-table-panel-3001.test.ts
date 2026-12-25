@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, starterDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import {
+  captureCurrentSuppressedFeatures,
   createBlankConfigurationRow,
   exportRowsToCsv,
   extractSuppressibleFeatures,
@@ -132,4 +133,36 @@ test('#1465 & #1464: Configurations and Design Table share a single source of tr
   assert.equal(inst.name, '파트 1 (Small)');
   assert.equal(inst.doc.parameters.width, 50);
   assert.equal(inst.doc.instances, undefined);
+});
+
+test('captureCurrentSuppressedFeatures preserves tree feature suppression when saving/updating a configuration (#1675)', async () => {
+  const { readUnifiedConfigurationRows, syncRowsToDocDesignTable } = await import('../src/ui/designTablePanelModel');
+  let doc: StudioDoc = { ...emptyDoc(), parameters: { arm_len: 80, bore_d: 12 } };
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [{ name: 'arm_len' }, 36] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+  doc = withNode(doc, { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [40, 18], radius: 3, suppressed: true });
+
+  const captured = captureCurrentSuppressedFeatures(doc);
+  assert.ok(captured, 'Expected suppressed hole to be captured');
+  assert.equal(Object.keys(captured!).length, 1);
+
+  const synced = syncRowsToDocDesignTable(
+    doc,
+    [
+      { name: 'Config A', parameters: { arm_len: 80, bore_d: 12 }, suppressed: captured },
+      { name: 'Config B', parameters: { arm_len: 130, bore_d: 18 } },
+    ],
+    'Config A',
+  );
+  const rows = readUnifiedConfigurationRows(synced);
+  const cfgA = rows.find((r) => r.name === 'Config A')!;
+  const cfgB = rows.find((r) => r.name === 'Config B')!;
+  assert.deepEqual(cfgA.suppressed, captured);
+  assert.equal(cfgB.suppressed, undefined);
+
+  // Switching Config A -> Config B -> Config A preserves suppression on the hole node
+  const docB = materializeDesignRow(synced, cfgB);
+  assert.equal(Boolean(docB.nodes[2].suppressed), false, 'Config B should unsuppress hole');
+  const docA = materializeDesignRow(docB, cfgA);
+  assert.equal(Boolean(docA.nodes[2].suppressed), true, 'Config A must restore hole suppression');
 });

@@ -284,3 +284,35 @@ test('#1388: Dimension fields route direct formula text ("width / 2") into expre
     else (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
   }
 });
+
+test('#1675: metadata-only configuration save commits directly without firing paramsNotChanged and bound expression chip stacks without overlap', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { createStudioParameterActions } = await import('../src/app/studioParameterActions');
+  const doc = extrudeActive().ctx.doc;
+  const committed: unknown[] = [];
+  const notices: unknown[] = [];
+  const actions = createStudioParameterActions({
+    model: { doc, evaluated: doc, bodies: [], fresh: true, massReady: false, hasReferenceProblems: false },
+    owner: { scope: {}, document: () => doc, work: () => ({ scope: {}, run: null } as never), showingVariant: () => false },
+    edit: { current: null, nextRequest: () => 1, stage: () => { throw new Error('must not stage B-Rep eval for metadata-only config save'); } },
+    evidence: { restoreAccepted: () => {}, retainAcceptedBodies: () => {}, discardUninstalled: () => {} },
+    canChangeDocument: () => true,
+    commit: (next) => committed.push(next),
+    notice: (n) => notices.push(n),
+  });
+  actions.submit({
+    parameters: { ...doc.parameters },
+    nodes: doc.nodes,
+    configurations: { 'Config A': { ...doc.parameters } },
+  });
+  assert.equal(committed.length, 1);
+  assert.equal(notices.length, 0);
+
+  const hudSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/Hud.tsx'), 'utf8');
+  const nodeEditorSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  const cssSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(hudSrc, /data-bound-expr-layout="stacked"/);
+  assert.match(nodeEditorSrc, /data-bound-expr-layout="stacked"/);
+  assert.match(cssSrc, /\.studio\.ia-3panel \.dock \.hud \.num-box\s*\{[^}]*flex:\s*1 1 0;[^}]*width:\s*auto;/s);
+});

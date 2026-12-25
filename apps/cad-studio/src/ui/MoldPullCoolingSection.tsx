@@ -9,6 +9,7 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateMoldPullCooling,
   MOLD_PULL_COOLING_DEFAULTS,
@@ -22,6 +23,7 @@ export interface MoldPullCoolingSectionProps {
 }
 
 export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
+  const t = useStudioT();
   const [sourceId, setSourceId] = useState<MoldPullSourceId>(
     MOLD_PULL_COOLING_DEFAULTS.sourceId,
   );
@@ -68,23 +70,23 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
   return (
     <div className="flex flex-col gap-2.5" data-mold-pull-cooling-section="true">
       <InspectorSection
-        title="Optimal Pull-Direction &amp; Cooling Circuit"
+        title={t('labs.mold.pull.title')}
         meta={
           cool && (
             <Badge
               variant={cool.isTurbulentFlow ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              BEST {res.bestAxisLabel} · {cool.isTurbulentFlow ? 'TURB' : 'LAM'}
+              {res.bestAxisLabel} · {cool.isTurbulentFlow ? t('labs.mold.demo.turbulent') : t('labs.mold.demo.laminar')}
             </Badge>
           )
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Target Part Geometry</span>
+            <span>{t('labs.mold.pull.targetGeometry')}</span>
             <NativeSelect
-              aria-label="Mold Pull Source"
+              aria-label={t('labs.mold.pull.targetGeometry')}
               value={sourceId}
               onChange={(e) => setSourceId(e.target.value as MoldPullSourceId)}
               className="h-7 text-[11px]"
@@ -98,9 +100,9 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Injection Resin</span>
+            <span>{t('labs.mold.pull.injectionResin')}</span>
             <NativeSelect
-              aria-label="Injection Resin"
+              aria-label={t('labs.mold.pull.injectionResin')}
               value={resin}
               onChange={(e) => setResin(e.target.value as MoldResinId)}
               className="h-7 text-[11px]"
@@ -115,7 +117,7 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Min Draft (°)</span>
+              <span>{t('labs.mold.pull.minDraft')}</span>
               <Input
                 type="number"
                 min="0.2"
@@ -131,7 +133,7 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Wall t (mm)</span>
+              <span>{t('labs.mold.pull.wallThickness')}</span>
               <Input
                 type="number"
                 min="0.6"
@@ -147,7 +149,7 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Channel Ø (mm)</span>
+              <span>{t('labs.mold.pull.channelDia')}</span>
               <Input
                 type="number"
                 min="4"
@@ -163,7 +165,7 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Flow (L/min)</span>
+              <span>{t('labs.mold.pull.flowRate')}</span>
               <Input
                 type="number"
                 min="0.5"
@@ -184,19 +186,19 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Best Pull"
-                  value={`${res.bestAxisLabel} (${res.sourceUsed === 'active-doc' ? 'Live' : 'Demo'})`}
+                  label={t('labs.mold.pull.bestPull')}
+                  value={`${res.bestAxisLabel} (${res.sourceUsed === 'active-doc' ? t('labs.mold.core.liveBrep') : t('labs.mold.core.demo')})`}
                 />
                 <MetricCard
-                  label="Clamp Force"
+                  label={t('labs.mold.pull.clampForce')}
                   value={`${pull.bestAnalysis.recommendedClampingForceKN.toFixed(0)} kN`}
                 />
                 <MetricCard
-                  label="Cool Cycle"
+                  label={t('labs.mold.pull.coolCycle')}
                   value={`${cool.estimatedCoolingTimeSec.toFixed(1)} s`}
                 />
                 <MetricCard
-                  label="Coolant ΔP"
+                  label={t('labs.mold.pull.coolantDp')}
                   value={`${(cool.estimatedPressureDropBar * 100).toFixed(1)} kPa`}
                 />
               </MetricGrid>

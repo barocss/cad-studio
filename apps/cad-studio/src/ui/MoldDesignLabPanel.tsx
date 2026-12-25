@@ -64,12 +64,21 @@ type MoldSplitSubMode = 'cooling' | 'cam-25d' | 'cam-5axis' | 'chatter-edm';
 export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
   const [tab, setTab] = useState<MoldLabTab>('mold-cooling');
   const [splitSubMode, setSplitSubMode] = useState<MoldSplitSubMode>('cooling');
-  const [moldView, setMoldView] = useState<'tooling-split' | 'live-pull' | 'core-cavity' | 'ray-dfm'>('tooling-split');
+  const [moldView, setMoldView] = useState<'tooling-split' | 'live-pull' | 'core-cavity' | 'ray-dfm'>(
+    () => (doc.nodes.length > 0 ? 'core-cavity' : 'tooling-split'),
+  );
   const [preset, setPreset] = useState<MoldDesignPreset>(MOLD_DESIGN_PRESETS[0]);
   const [audit, setAudit] = useState<MoldDesignStressReport | null>(null);
   const t = useStudioT();
   const [splitBackend, setSplitBackend] = useState<MoldSplitBackend>('cad-cae');
   const moldRegistry = useMemo(() => resolveMoldPlasticsRegistry(splitBackend), [splitBackend]);
+
+  const presetLabelFor = (p: MoldDesignPreset): string => {
+    if (p.id === 'abs-exploded') return t('labs.mold.demo.preset.absExploded');
+    if (p.id === 'abs-closed') return t('labs.mold.demo.preset.absClosed');
+    if (p.id === 'pc-exploded') return t('labs.mold.demo.preset.pcExploded');
+    return p.label;
+  };
 
   // Polymer Cantilever Snap-Fit inputs
   const [material, setMaterial] = useState<PolymerSnapMaterialId>('abs');
@@ -207,28 +216,28 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
           onClick={() => setTab('mold-cooling')}
           cadTabId="mold-cooling"
         >
-          Split
+          {t('labs.mold.tab.split')}
         </DockTab>
         <DockTab
           active={tab === 'snap-fit'}
           onClick={() => setTab('snap-fit')}
           cadTabId="mold-snap-fit"
         >
-          Snap
+          {t('labs.mold.tab.snap')}
         </DockTab>
         <DockTab
           active={tab === 'casting-riser'}
           onClick={() => setTab('casting-riser')}
           cadTabId="mold-casting-riser"
         >
-          Cast
+          {t('labs.mold.tab.cast')}
         </DockTab>
         <DockTab
           active={tab === 'rheology'}
           onClick={() => setTab('rheology')}
           cadTabId="mold-rheology"
         >
-          Rheo
+          {t('labs.mold.tab.rheo')}
         </DockTab>
       </DockTabs>
 
@@ -242,7 +251,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
               onClick={() => setSplitSubMode('cooling')}
               data-cad-tab="mold-sub-cooling"
             >
-              Split
+              {t('labs.mold.sub.split')}
             </Button>
             <Button
               type="button"
@@ -251,7 +260,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
               onClick={() => setSplitSubMode('cam-25d')}
               data-cad-tab="mold-sub-cam25d"
             >
-              2.5D
+              {t('labs.mold.sub.cam25d')}
             </Button>
             <Button
               type="button"
@@ -260,7 +269,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
               onClick={() => setSplitSubMode('cam-5axis')}
               data-cad-tab="mold-sub-cam5axis"
             >
-              5-Axis
+              {t('labs.mold.sub.cam5axis')}
             </Button>
             <Button
               type="button"
@@ -269,7 +278,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
               onClick={() => setSplitSubMode('chatter-edm')}
               data-cad-tab="mold-sub-chatter-edm"
             >
-              SLD/EDM
+              {t('labs.mold.sub.chatterEdm')}
             </Button>
           </div>
           {splitSubMode === 'cam-25d' ? (
@@ -284,11 +293,11 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
             <Button
               type="button"
               size="xs"
-              variant={moldView === 'tooling-split' ? 'secondary' : 'outline'}
-              onClick={() => setMoldView('tooling-split')}
-              data-cad-tab="mold-split-tooling"
+              variant={moldView === 'core-cavity' ? 'secondary' : 'outline'}
+              onClick={() => setMoldView('core-cavity')}
+              data-cad-tab="mold-split-core-cavity"
             >
-              Tooling
+              {t('labs.mold.view.coreCavity')}
             </Button>
             <Button
               type="button"
@@ -297,16 +306,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
               onClick={() => setMoldView('live-pull')}
               data-cad-tab="mold-split-live-pull"
             >
-              Pull
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={moldView === 'core-cavity' ? 'secondary' : 'outline'}
-              onClick={() => setMoldView('core-cavity')}
-              data-cad-tab="mold-split-core-cavity"
-            >
-              Core
+              {t('labs.mold.view.livePull')}
             </Button>
             <Button
               type="button"
@@ -315,7 +315,16 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
               onClick={() => setMoldView('ray-dfm')}
               data-cad-tab="mold-split-ray-dfm"
             >
-              Ray DFM
+              {t('labs.mold.view.rayDfm')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={moldView === 'tooling-split' ? 'secondary' : 'outline'}
+              onClick={() => setMoldView('tooling-split')}
+              data-cad-tab="mold-split-tooling"
+            >
+              {t('labs.mold.view.toolingDemo')}
             </Button>
           </div>
           {moldView === 'live-pull' ? (
@@ -326,24 +335,30 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
             <GpuThicknessUndercutSection doc={doc} />
           ) : (
           <>
-          <div className="block-title">MOLD &amp; DIE · CORE / CAVITY / SLIDER</div>
+          <div className="block-title">{t('labs.mold.demo.title')}</div>
+          <div
+            className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10.5px] leading-snug text-amber-300"
+            data-mold-demo-notice="true"
+          >
+            {t('labs.mold.demo.notice')}
+          </div>
 
           <div className="kv">
-            <span className="k">Tooling Split</span>
+            <span className="k">{t('labs.mold.demo.kv.toolingSplit')}</span>
             <span className="v">
-              {a.allWatertight ? '4/4 Watertight' : 'CHECK'} · Gap {a.partingGapMM.toFixed(4)} mm · Slider +{a.sliderStrokeMM} mm
+              {a.allWatertight ? t('labs.mold.demo.watertight') : t('labs.mold.demo.check')} · Gap {a.partingGapMM.toFixed(4)} mm · Slider +{a.sliderStrokeMM} mm
             </span>
           </div>
           <div className="kv">
-            <span className="k">Shrink / Gate</span>
+            <span className="k">{t('labs.mold.demo.kv.shrinkGate')}</span>
             <span className="v">
               {a.resin.id.toUpperCase()} +{(a.shrinkageApplied * 100).toFixed(1)}% · Shut-off Ø{a.shutOffHoleDiameterMM} · Gate {a.gateWidthMM} mm
             </span>
           </div>
           <div className="kv">
-            <span className="k">Cooling</span>
+            <span className="k">{t('labs.mold.demo.kv.cooling')}</span>
             <span className="v">
-              Re {Math.round(a.cooling.reynoldsNumber)} ({a.cooling.isTurbulentFlow ? 'Turbulent' : 'Laminar'}) · {a.cooling.estimatedCoolingTimeSec.toFixed(1)}s · {a.conformalLoops.length} conformal loops
+              Re {Math.round(a.cooling.reynoldsNumber)} ({a.cooling.isTurbulentFlow ? t('labs.mold.demo.turbulent') : t('labs.mold.demo.laminar')}) · {a.cooling.estimatedCoolingTimeSec.toFixed(1)}s · {t('labs.mold.demo.conformalLoops', { count: a.conformalLoops.length })}
             </span>
           </div>
 
@@ -356,27 +371,27 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
                 variant={preset.id === p.id ? 'secondary' : 'outline'}
                 onClick={() => selectPreset(p)}
               >
-                {p.label}
+                {presetLabelFor(p)}
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run Mold Split &amp; Cooling Suite
+              {t('labs.mold.demo.runSuiteBtn')}
             </Button>
           </div>
 
           <div className="overflow-hidden rounded-md border border-[var(--line-soft)] bg-[#0f172a]">
             <img
               src={svgUri}
-              alt={`Mold core/cavity/slider X-Z cross section for ${preset.label}`}
+              alt={`${t('labs.mold.demo.title')} — ${presetLabelFor(preset)}`}
               className="block w-full"
             />
           </div>
 
           {audit && (
             <div className="kv">
-              <span className="k">Mold Audit</span>
+              <span className="k">{t('labs.mold.demo.auditLabel')}</span>
               <span className="v">
-                {audit.qualified ? 'QUALIFIED' : 'FAILED'} · {audit.summary}
+                {audit.qualified ? t('labs.mold.demo.auditQualified') : t('labs.mold.demo.auditFailed')} · {audit.summary}
               </span>
             </div>
           )}
@@ -423,9 +438,9 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
         </div>
       ) : tab === 'snap-fit' ? (
         <div className="flex flex-col gap-2.5" data-mold-snap-fit-panel="true">
-          <InspectorSection title="BASF / Bonenberger Cantilever Snap-Fit">
+          <InspectorSection title={t('labs.mold.snap.title')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Thermoplastic Resin</span>
+              <span>{t('labs.mold.snap.resin')}</span>
               <NativeSelect
                 value={material}
                 onChange={e => setMaterial(e.target.value as PolymerSnapMaterialId)}
@@ -541,7 +556,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
 
           {snapResult && (
             <InspectorSection
-              title="Strain Safety &amp; Mating Forces"
+              title={t('labs.mold.snap.resultsTitle')}
               meta={
                 <Badge
                   variant={snapResult.passesStrainCheck ? 'secondary' : 'destructive'}
@@ -555,20 +570,20 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
             >
               <MetricGrid>
                 <MetricCard
-                  label="Insertion Force"
+                  label={t('labs.mold.snap.insertionForce')}
                   value={`${snapResult.matingInsertionForceN.toFixed(1)} N`}
                 />
                 <MetricCard
-                  label="Retention Pull-Out"
+                  label={t('labs.mold.snap.retentionPullOut')}
                   value={formatRetentionForce(snapResult)}
                 />
                 <MetricCard
-                  label="Peak / Allow Strain"
+                  label={t('labs.mold.snap.peakAllowStrain')}
                   value={`${(snapResult.peakNominalStrain * 100).toFixed(2)}% / ${(snapResult.allowableStrain * 100).toFixed(1)}%`}
                   wide
                 />
                 <MetricCard
-                  label="Max Undercut y_max"
+                  label={t('labs.mold.snap.maxUndercut')}
                   value={`${snapResult.maxAllowableUndercutMM.toFixed(2)} mm`}
                 />
                 <MetricCard
@@ -582,7 +597,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
       ) : tab === 'casting-riser' ? (
         <div className="flex flex-col gap-2.5" data-mold-casting-riser-panel="true">
           <InspectorSection
-            title="Chvorinov Solidification &amp; Riser"
+            title={t('labs.mold.cast.riserTitle')}
             meta={
               castingReport ? (
                 <Badge
@@ -596,9 +611,9 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Foundry Preset
+                {t('labs.mold.cast.preset')}
                 <NativeSelect
-                  aria-label="Casting Foundry Preset"
+                  aria-label={t('labs.mold.cast.preset')}
                   value={castPresetId}
                   onChange={(e) => applyCastingPreset(e.target.value)}
                   className="h-6 w-full text-[11px]"
@@ -611,9 +626,9 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Cast Alloy
+                {t('labs.mold.cast.alloy')}
                 <NativeSelect
-                  aria-label="Cast Alloy"
+                  aria-label={t('labs.mold.cast.alloy')}
                   value={castAlloy}
                   onChange={(e) => setCastAlloy(e.target.value as CastingAlloyPreset)}
                   className="h-6 w-full text-[11px]"
@@ -626,9 +641,9 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Riser Configuration
+                {t('labs.mold.cast.riserConfig')}
                 <NativeSelect
-                  aria-label="Riser Configuration"
+                  aria-label={t('labs.mold.cast.riserConfig')}
                   value={riserConfig}
                   onChange={(e) => setRiserConfig(e.target.value as RiserConfiguration)}
                   className="h-6 w-full text-[11px]"
@@ -694,7 +709,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
           </InspectorSection>
 
           <InspectorSection
-            title="Campbell Gating &amp; Pour Fill"
+            title={t('labs.mold.cast.gatingTitle')}
             meta={
               castingReport ? (
                 <Badge
@@ -708,7 +723,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Gating Mode
+                {t('labs.mold.cast.gatingMode')}
                 <NativeSelect
                   aria-label="Casting Gating Mode"
                   value={gatingMode}
@@ -775,7 +790,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
       ) : (
         <div className="flex flex-col gap-2.5" data-mold-rheology-panel="true">
           <InspectorSection
-            title="Non-Newtonian Extrusion Die Rheology"
+            title={t('labs.mold.rheo.title')}
             meta={
               rheoRes && (
                 <Badge
@@ -789,7 +804,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Polymer &amp; Die Preset
+                {t('labs.mold.rheo.preset')}
                 <NativeSelect
                   aria-label="Polymer Extrusion Die Preset"
                   value={rheoPresetId}

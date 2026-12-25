@@ -387,6 +387,17 @@ export function describeHistoryAction(
   if (beforeHasFrozen && !afterHasFrozen && after.nodes.length >= before.nodes.length) {
     return studioT(locale, 'history.action.unfreezeHistory');
   }
+  const beforeDerivedCount = before.derivedLinks?.length ?? 0;
+  const afterDerivedCount = after.derivedLinks?.length ?? 0;
+  if (afterDerivedCount > beforeDerivedCount) {
+    return studioT(locale, 'history.action.derivePart');
+  }
+  if (afterDerivedCount < beforeDerivedCount) {
+    return studioT(locale, 'history.action.breakDerivedLink');
+  }
+  if (afterDerivedCount > 0 && before.derivedLinks !== after.derivedLinks && stableJsonChanged(before.derivedLinks, after.derivedLinks)) {
+    return studioT(locale, 'history.action.syncDerivedLink');
+  }
   if (after.nodes.length > before.nodes.length) {
     const diffCount = after.nodes.length - before.nodes.length;
     const insertIdx = findFirstDivergentNodeIndex(before.nodes, after.nodes);

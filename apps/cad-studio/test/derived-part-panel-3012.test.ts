@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { starterDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
+import { describeHistoryAction } from '../src/state/studioHistoryControls';
+import { readUnifiedConfigurationRows, syncRowsToDocDesignTable } from '../src/ui/designTablePanelModel';
 import {
+  applyMasterConfigToDerivedDoc,
   DERIVED_MIRROR_OPTIONS,
   DERIVED_SCALE_PRESETS,
   readDerivedLinkStatuses,
@@ -56,4 +59,45 @@ test('DerivedPartPanel model derives mirrored/scaled child part, inspects status
   assert.equal(broken.derivedLinks, undefined);
   const brokenEval = evaluateDoc(broken, 3, 6, false);
   assert.equal(brokenEval.ok, true);
+});
+
+test('Derived child part preserves master Design Table configurations, switches master configs & reports accurate Undo label (#1675)', () => {
+  const base = starterDoc();
+  const baseParams = { ...base.parameters, arm_len: 80, width: 36 };
+  let master = { ...base, parameters: baseParams };
+  master = syncRowsToDocDesignTable(
+    master,
+    [
+      { name: 'Config A', parameters: { ...baseParams, arm_len: 80, width: 36 } },
+      { name: 'Config B', parameters: { ...baseParams, arm_len: 130, width: 36 } },
+    ],
+    'Config A',
+  );
+
+  const derived = runDeriveFromMaster(master, {
+    masterId: 'master_cfg',
+    masterLabel: 'Active Master',
+    mirror: 'yz',
+    scale: 1,
+    translateX: 0,
+    includeParameters: true,
+    insertIntoCurrent: false,
+  });
+
+  // Design table must NOT collapse to a single Baseline row
+  const childRows = readUnifiedConfigurationRows(derived.doc);
+  assert.deepEqual(childRows.map((r) => r.name), ['Config A', 'Config B']);
+
+  // Switching master configuration updates derived child parameters & activeConfigurationId
+  const cfgB = childRows.find((r) => r.name === 'Config B')!;
+  const switched = applyMasterConfigToDerivedDoc(derived.doc, master, derived.link.id, cfgB);
+  assert.equal(switched.doc.parameters.arm_len, 130);
+  const activeRow = switched.doc.designTable?.rows.find(
+    (r) => r.rowId === switched.doc.designTable?.activeConfigurationId,
+  );
+  assert.equal(activeRow?.name, 'Config B');
+
+  // Undo/Redo action label must say Derive Child Part (하위 파트 파생), NEVER "필렛 R3 삭제"
+  assert.equal(describeHistoryAction(master, derived.doc, 'ko'), '하위 파트 파생');
+  assert.equal(describeHistoryAction(master, derived.doc, 'en'), 'Derive Child Part');
 });

@@ -436,6 +436,8 @@
   "cam.gate.viewerMatchCount": "{shown}/{total}줄",
   "cam.gate.overrideRequiredHint": "우회 사유와 작업자 ID를 모두 입력해야 내보낼 수 있습니다.",
   "cam25d.holesDetected": "내부 홀 {count}개 자동 포함",
+  "cam25d.holesSkippedWarning": "내부 홀 {count}개(최소 Ø{minDia} mm)는 현재 공구(Ø{toolDia} mm)로 진입할 수 없어 건너뛰었습니다 (권장 공구: Ø{recDia} mm 이하).",
+  "cam25d.toolTooLargeError": "선택한 공구 직경(Ø{toolDia} mm)이 가공 대상 형상(최소 Ø{minFeature} mm)보다 큽니다. 더 작은 공구를 선택하세요.",
   "cam25d.preset.activeSolid": "활성 솔리드 (외곽 + 내부 홀)",
   "camLace.title": "3D 곡면 레이스 & Z-Map",
   "camLace.badge.clean": "과절삭 없음",

@@ -15,7 +15,7 @@ import {
   emitStudioGatedGCode,
   StudioGcodeGateRefusalError,
 } from '../cam/studioGcodeReleaseGate';
-import type { StudioLocale } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
 export type CamOpPresetId = 'pocket-mold-cavity' | 'profile-outer-plate' | 'active-doc-contour';
@@ -112,6 +112,9 @@ export interface CamToolpathEvalResult {
   readonly surfaceSpeedMPerMin: number;
   readonly contourXY: readonly CamXY2D[];
   readonly detectedHoles: readonly CamDocHoleFeature[];
+  readonly machinableHoles: readonly CamDocHoleFeature[];
+  readonly skippedHoles: readonly CamDocHoleFeature[];
+  readonly skippedHolesWarning: string | null;
   readonly svgSegments: readonly CamSvgSegment[];
   readonly boundsMM: readonly [number, number, number, number];
   readonly limitViolations: readonly string[];
@@ -127,6 +130,7 @@ export function evaluateCamToolpathPanel(
   locale?: StudioLocale,
   stockHeightMm?: number | null,
 ): CamToolpathEvalResult {
+  const resolvedLocale = locale ?? loadStudioLocale();
   const preset = getCamOpPreset(input.presetId);
   const programName =
     preset.opKind === 'pocket' ? 'MOLD_CAVITY_25D' : 'PART_CONTOUR_25D';
@@ -171,6 +175,28 @@ export function evaluateCamToolpathPanel(
     [0, h],
   ];
 
+  const machinableHoles: CamDocHoleFeature[] =
+    input.presetId === 'active-doc-contour'
+      ? detectedHoles.filter((hole) => hole.diameterMM > dia + 1e-6)
+      : [];
+  const skippedHoles: CamDocHoleFeature[] =
+    input.presetId === 'active-doc-contour'
+      ? detectedHoles.filter((hole) => hole.diameterMM <= dia + 1e-6)
+      : [];
+  const skippedHolesWarning: string | null =
+    skippedHoles.length > 0
+      ? (() => {
+          const minSkippedDia = Math.min(...skippedHoles.map((hole) => hole.diameterMM));
+          const recDia = Math.max(1, +(minSkippedDia - 1).toFixed(1));
+          return studioT(resolvedLocale, 'cam25d.holesSkippedWarning', {
+            count: skippedHoles.length,
+            minDia: minSkippedDia.toFixed(1),
+            toolDia: dia.toFixed(1),
+            recDia: recDia.toFixed(1),
+          });
+        })()
+      : null;
+
   try {
     const tool = {
       number: 1,
@@ -205,25 +231,62 @@ export function evaluateCamToolpathPanel(
             cutDirection: 'climb',
           });
 
+    if (toolpath.moves.length === 0) {
+      const minFeature = Math.min(w, h);
+      return {
+        valid: false,
+        error: studioT(resolvedLocale, 'cam25d.toolTooLargeError', {
+          toolDia: dia.toFixed(1),
+          minFeature: minFeature.toFixed(1),
+        }),
+        programName,
+        toolpath: null,
+        gcode: '',
+        gcodeLines: 0,
+        previewArtifact: null,
+        buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName, mode: 'release' }),
+        buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName, mode: 'release', bypass }),
+        chipLoadMM: computeChipLoadMM(feed, rpm, flutes),
+        surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
+        contourXY: contour,
+        detectedHoles,
+        machinableHoles,
+        skippedHoles,
+        skippedHolesWarning,
+        svgSegments: [],
+        boundsMM: [-6, -6, w + 6, h + 6],
+        limitViolations,
+      };
+    }
+
     const toolpaths: CamToolpath[] = [toolpath];
 
-    // Include internal B-Rep holes when machining the active viewport solid (#1423)
-    if (input.presetId === 'active-doc-contour' && detectedHoles.length > 0) {
-      const holePoints: CamXY2D[] = detectedHoles.map((hole) => [hole.relX, hole.relY]);
+    // Include machinable internal B-Rep holes when machining the active viewport solid (#1423, #1676).
+    // Holes whose diameter <= current tool diameter are separated into `skippedHoles` so the outer
+    // contour and larger machinable holes still generate valid toolpaths with a clear warning.
+    if (input.presetId === 'active-doc-contour' && machinableHoles.length > 0) {
+      const holePoints: CamXY2D[] = machinableHoles.map((hole) => [hole.relX, hole.relY]);
       const avgDia =
-        detectedHoles.reduce((acc, hole) => acc + hole.diameterMM, 0) / detectedHoles.length;
+        machinableHoles.reduce((acc, hole) => acc + hole.diameterMM, 0) / machinableHoles.length;
       const maxHoleDepth = Math.max(
         2,
-        Math.min(depth, ...detectedHoles.map((hole) => hole.depthMM)),
+        Math.min(depth, ...machinableHoles.map((hole) => hole.depthMM)),
       );
-      const drillTool = {
-        number: 2,
-        kind: 'drill' as const,
-        diameterMM: Math.max(1.5, Math.min(25, +avgDia.toFixed(2))),
-        flutes: 2,
-        fluteLengthMM: Math.max(20, maxHoleDepth + 8),
-      };
-      const drillPath = generateDrillToolpath(drillTool, cutParams, {
+      // Stock GRBL controllers do not support automatic tool changes (M06) and throw
+      // RangeError when >1 tool number is emitted in a single program (#1676).
+      // Reuse Tool #1 on GRBL (all `machinableHoles` already satisfy hole.diameterMM > dia);
+      // emit a dedicated Tool #2 drill on ATC dialects like Fanuc.
+      const holeTool =
+        input.dialect === 'grbl'
+          ? tool
+          : {
+              number: 2,
+              kind: 'drill' as const,
+              diameterMM: Math.max(1.5, Math.min(25, +avgDia.toFixed(2))),
+              flutes: 2,
+              fluteLengthMM: Math.max(20, maxHoleDepth + 8),
+            };
+      const drillPath = generateDrillToolpath(holeTool, cutParams, {
         holes: holePoints,
         topZMM: 0,
         bottomZMM: -maxHoleDepth,
@@ -317,14 +380,29 @@ export function evaluateCamToolpathPanel(
       surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
       contourXY: contour,
       detectedHoles,
+      machinableHoles,
+      skippedHoles,
+      skippedHolesWarning,
       svgSegments: segments,
       boundsMM: [minX - 6, minY - 6, maxX + 6, maxY + 6],
       limitViolations,
     };
   } catch (err) {
+    const isToolTooLarge =
+      (err && typeof err === 'object' && 'code' in err && (err as { code?: unknown }).code === 'TOOL_TOO_LARGE') ||
+      (err instanceof Error && /too\s+small\s+for\s+tool|tool.*too\s+large/i.test(err.message));
+    const minFeature =
+      skippedHoles.length > 0
+        ? Math.min(...skippedHoles.map((hole) => hole.diameterMM))
+        : Math.min(w, h);
     return {
       valid: false,
-      error: formatWorkspaceError(err, 'cam-25d', locale),
+      error: isToolTooLarge
+        ? studioT(resolvedLocale, 'cam25d.toolTooLargeError', {
+            toolDia: dia.toFixed(1),
+            minFeature: minFeature.toFixed(1),
+          })
+        : formatWorkspaceError(err, 'cam-25d', resolvedLocale),
       programName,
       toolpath: null,
       gcode: '',
@@ -336,6 +414,9 @@ export function evaluateCamToolpathPanel(
       surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
       contourXY: contour,
       detectedHoles,
+      machinableHoles,
+      skippedHoles,
+      skippedHolesWarning,
       svgSegments: [],
       boundsMM: [-6, -6, w + 6, h + 6],
       limitViolations,
