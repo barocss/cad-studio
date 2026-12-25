@@ -9,6 +9,7 @@ import { xyPlane, type SketchShape } from '@barocss/cad-model/sketch';
 import {
   bendDraftSegment3D,
   build3DSkeletonSweepDocument,
+  resolveDirect3DSweepLaunchTarget,
   canFilletVertex3D,
   filletDraftCorner3D,
   healDeleteVertexInDraft3D,
@@ -319,4 +320,56 @@ test('#1678: 3D Sketch inspector clearance, snap triad guard, shared Skeleton vi
   assert.ok((editorSrc.match(/setCurveOnFace\(false\)/g)?.length ?? 0) >= 2, 'curveOnFace must reset on both begin() and end()');
   const dockSrc = readFileSync(resolve(process.cwd(), 'src/ui/SkeletonFloatingDock.tsx'), 'utf8');
   assert.match(dockSrc, /editor\.curveOnFace[\s\S]*?'sketch3d\.hint\.curveOnFace'/, 'Active curveOnFace must show dedicated surface-projection guide');
+});
+
+test('#1687: resolveDirect3DSweepLaunchTarget pairs custom 2D section sketch with 3D Skeleton path across all selection states', () => {
+  const doc: StudioDoc = {
+    version: 1,
+    nodes: [
+      {
+        kind: 'skeleton',
+        id: 'n0',
+        points: [[0, 0, 0], [30, 0, 15], [60, 20, 30]],
+        segments: [[0, 1], [1, 2]],
+      },
+      {
+        kind: 'plane-along-path',
+        id: 'n1',
+        source: { kind: 'skeleton', skeleton: 0 },
+        t: 0,
+      },
+      {
+        kind: 'sketch',
+        id: 'n2',
+        profile: 'rectangle',
+        min: [-5.8, -3.2],
+        max: [5.8, 3.2],
+        planeRef: 1,
+      } as never,
+    ],
+  };
+
+  // Case 1: Custom closed section sketch pre-selected -> Sweep pairs with hosted Skeleton 0
+  assert.deepEqual(
+    resolveDirect3DSweepLaunchTarget(doc, { faces: [], bodies: [], edges: [], sketches: [2] }, [], 'sweep-curve'),
+    { skeletonIndex: 0, profileKind: 'existing-sketch', existingProfileSketchIndex: 2 },
+  );
+
+  // Case 2: Nothing selected -> Sweep pairs unconsumed closed sketch 2 with Skeleton 0
+  assert.deepEqual(
+    resolveDirect3DSweepLaunchTarget(doc, { faces: [], bodies: [], edges: [], sketches: [] }, [], 'sweep-curve'),
+    { skeletonIndex: 0, profileKind: 'existing-sketch', existingProfileSketchIndex: 2 },
+  );
+
+  // Case 3: Skeleton 0 selected -> Sweep pairs with unconsumed closed sketch 2 instead of ignoring it
+  assert.deepEqual(
+    resolveDirect3DSweepLaunchTarget(doc, { faces: [], bodies: [], edges: [], sketches: [] }, [0], 'sweep-curve'),
+    { skeletonIndex: 0, profileKind: 'existing-sketch', existingProfileSketchIndex: 2 },
+  );
+
+  // Case 4: Skeleton 0 selected -> Pipe still creates circular pipe when no sketch explicitly multi-selected
+  assert.deepEqual(
+    resolveDirect3DSweepLaunchTarget(doc, { faces: [], bodies: [], edges: [], sketches: [] }, [0], 'pipe'),
+    { skeletonIndex: 0, profileKind: 'circle' },
+  );
 });

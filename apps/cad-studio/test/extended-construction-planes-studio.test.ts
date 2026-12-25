@@ -5,6 +5,16 @@ import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { CONSTRUCTION_PLANE_COMMANDS, DESIGN_QUICK_COMMANDS, contextualActionChips } from '../src/app/modelRail';
 import { buildConstructionPlaneVisuals } from '../src/viewport/constructionPlanes';
+import { prepareSketchLaunch, resolveActiveConstructionPlaneRef } from '../src/sketch/sketchLaunch';
+import { withOffsetPlaneEditHandles } from '../src/viewport/gizmos/historyEditGizmo';
+import {
+  formatTreeFeatureLabel,
+  translateNodeChoiceLabel,
+  translateNodeFieldLabel,
+  translateNoticeText,
+} from '../src/i18n/fieldsRibbonI18n';
+import { localizePrereqReason } from '../src/app/commandPrereq';
+import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide';
 
 test('Studio rail exposes construction plane commands including offset-plane and contextual chips without disturbing Design quick rail', () => {
   assert.equal(DESIGN_QUICK_COMMANDS.length, 6);
@@ -128,4 +138,73 @@ test('buildConstructionPlaneVisuals renders all 4 new plane kinds, live previews
   assert.ok(Math.abs(midVis!.origin[0] - 55) <= 1e-6);
   const previewVis = visuals.find(v => v.preview);
   assert.ok(previewVis);
+});
+
+test('#1687: plane-along-path pre-selection binds sketch plane, KO localization parity & curve-pattern out-of-range guide suppression', () => {
+  let doc: StudioDoc = { version: 1, nodes: [] };
+  doc = withNode(doc, {
+    kind: 'skeleton',
+    id: 'n0',
+    points: [[0, 0, 0], [20, 0, 10], [40, 20, 20]],
+    segments: [[0, 1], [1, 2]],
+  });
+  doc = withNode(doc, {
+    kind: 'plane-along-path',
+    id: 'n1',
+    source: { kind: 'skeleton', skeleton: 0 },
+    t: 0,
+  });
+  doc = withNode(doc, {
+    kind: 'offset-plane',
+    id: 'n2',
+    plane: 'xy',
+    offset: 15,
+  });
+
+  // 1. Pre-selected plane-along-path via editNode binds directly to sketch launch (not XY fallback)
+  assert.equal(resolveActiveConstructionPlaneRef(doc, 1, null), 1);
+  const ctx: Ctx = { doc, bodies: [], selection: { bodies: [], faces: [], edges: [], sketches: [] } };
+  const launch = prepareSketchLaunch({
+    command: 'sketch',
+    doc,
+    ctx,
+    hasPlacedSelection: false,
+    constructionPlaneRef: 1,
+  });
+  assert.equal(launch.ok, true);
+  if (launch.ok) {
+    assert.equal(launch.sketch.anchor?.kind, 'construction');
+    assert.equal(launch.sketch.anchor?.planeRef, 1);
+    assert.ok(Math.abs(launch.sketch.plane.normal[0]) > 0.5, 'normal must follow 3D path tangent, not XY (0,0,1)');
+  }
+
+  // 2. Active edit command for offset-plane also resolves as pre-selected construction plane
+  const dummyEditCmd = { id: 'edit', label: 'Edit', icon: 'cad-sketch', group: 'create', available: () => ({ ok: true }) } as never;
+  const wrappedOffsetEdit = withOffsetPlaneEditHandles(dummyEditCmd, 2, doc.nodes);
+  assert.equal(resolveActiveConstructionPlaneRef(doc, null, wrappedOffsetEdit), 2);
+
+  // 3. KO localization for plane-along-path panel, dropdown, curve pattern prereq, and unstitch/sew
+  assert.equal(formatTreeFeatureLabel('Plane along path · t=0', 'ko'), '경로 수직 평면 · t=0');
+  assert.equal(translateNodeFieldLabel('ko', 'Position by'), '위치 기준');
+  assert.equal(translateNodeFieldLabel('ko', 'Measure from'), '측정 시작점');
+  assert.equal(translateNodeChoiceLabel('ko', 'Ratio (0-1)'), '비율 (0-1)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Ratio (0–1)'), '비율 (0–1)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Start'), '시작');
+  assert.equal(translateNodeChoiceLabel('ko', 'Along tangent (+T)'), '접선 방향 (+T)');
+  assert.equal(localizePrereqReason('Select one body to pattern along a curve.', 'ko'), '곡선을 따라 패턴 배치할 바디 1개를 선택하세요.');
+  assert.equal(formatTreeFeatureLabel('Unstitch surface', 'ko'), '곡면 분리');
+  assert.equal(formatTreeFeatureLabel('Sew 6 surfaces', 'ko'), '곡면 6개 봉합');
+  assert.equal(
+    translateNoticeText('ko', 'the surfaces are not all joined into one shell (Unstitch Surface 1 #1, Unstitch Surface 1 #2)'),
+    '모든 곡면이 하나의 셸로 결합되지 않았습니다 (곡면 분리 1 #1, 곡면 분리 1 #2).',
+  );
+
+  // 4. Curve pattern guide suppresses clamped 64x preview when count exceeds 64 (e.g. 200)
+  assert.equal(
+    resolveCurvePatternGuideSpec(doc, [], { guide: 'skeleton:0', spacingMode: 'count', count: 200 }),
+    null,
+    'out-of-range count=200 must suppress curve pattern guide preview instead of clamping to 64x',
+  );
+  const validGuide = resolveCurvePatternGuideSpec(doc, [], { guide: 'skeleton:0', spacingMode: 'count', count: 6 });
+  assert.ok(validGuide && validGuide.count === 6, 'valid count=6 must still render 6x guide stations');
 });

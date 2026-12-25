@@ -32,6 +32,8 @@ import { currentNativePlanePick } from '../app/midpointSketch';
 import { sketchRegion } from '../app/sketchControls';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { currentNativeVertexPoints } from '../viewport/vertexPick';
+import { constructionPlaneEditTargetIndex } from '../viewport/gizmos/historyEditGizmo';
+import type { Command } from '@barocss/cad-model/app';
 
 function refuse(title: string, hint: string) {
   return { ok: false as const, notice: { title, hint, detail: '' } };
@@ -114,6 +116,29 @@ interface SketchLaunch {
   vertexPlane?: SketchPlane | null;
   constructionPlaneRef?: number | null;
   datumPlane?: PlaneKind | null;
+}
+
+/**
+ * Resolves the active pre-selected construction plane node index (`plane-along-path`, `offset-plane`,
+ * `tangent-plane`, `plane-at-angle`, `three-point-plane`, `midplane`) from either the open History
+ * editor (`editNode`) or an active `edit` command (`withOffsetPlaneEditHandles`) (#1687).
+ */
+export function resolveActiveConstructionPlaneRef(
+  doc: Pick<StudioDoc, 'nodes'>,
+  editNode: number | null | undefined,
+  activeCmd?: Command | null,
+): number | null {
+  const candidates: (number | null | undefined)[] = [
+    editNode,
+    constructionPlaneEditTargetIndex(activeCmd),
+  ];
+  const validPlanes = constructionPlaneIndices(doc.nodes);
+  for (const idx of candidates) {
+    if (typeof idx === 'number' && Number.isInteger(idx) && validPlanes.includes(idx) && !doc.nodes[idx]?.suppressed) {
+      return idx;
+    }
+  }
+  return null;
 }
 
 function resolveLaunchConstructionPlane(doc: StudioDoc, planeRef: number | null | undefined): { planeRef: number; plane: SketchPlane } | null {

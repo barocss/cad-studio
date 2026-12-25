@@ -200,6 +200,7 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
       return false;
     }
     if (current || sketch || drawing || rendering) return false;
+    core.setSelectedOriginPlane(null);
     setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setEditNode(plane.index);
     return true;

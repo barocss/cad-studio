@@ -64,7 +64,10 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Trim side': '자르기 방향',
   'Keep side': '유지 방향',
   Keep: '유지',
-  Offset: '오프셋',
+  'Offset': '오프셋',
+  'Position by': '위치 기준',
+  'Ratio t': '비율 t',
+  'Measure from': '측정 시작점',
   Extension: '연장 거리',
   'Cut through': '관통 절단',
   'Through all': '전체 관통',
@@ -831,6 +834,15 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'Z axis': 'Z축',
   'No (simplify whole body)': '아니오 (전체 바디 단순화)',
   'Yes (protect picked faces)': '예 (선택한 면 보호)',
+  // Plane along path choices (#1687)
+  'Ratio (0–1)': '비율 (0–1)',
+  'Ratio (0-1)': '비율 (0-1)',
+  'Distance (mm)': '거리 (mm)',
+  Start: '시작',
+  End: '끝',
+  'Along tangent (+T)': '접선 방향 (+T)',
+  'Flipped (−T)': '반대 방향 (−T)',
+  'Flipped (-T)': '반대 방향 (-T)',
 });
 
 export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -882,6 +894,8 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Thicken surface', '곡면 두께 주기'],
   ['Trim surface', '곡면 자르기'],
   ['Sew surface', '곡면 봉합'],
+  ['Unstitch surface', '곡면 분리'],
+  ['Unstitch Surface', '곡면 분리'],
   ['Surface emboss', '곡면 엠보스'],
   ['Surface deboss', '곡면 디보스'],
   ['Surface patch', '곡면 패치'],
@@ -1113,6 +1127,9 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/^(?:Sew|봉합)\s+(\d+)\s+surfaces?\b/i, '곡면 $1개 봉합')
+    .replace(/^(?:Unstitch|분리)\s+(\d+)\s+faces?\b/i, '면 $1개 분리')
+    .replace(/^(?:Unstitch|분리)\s+surface\b/i, '곡면 분리')
     .replace(/^Frame\s+(.+?)\s*·\s*slope\s+([\d.+-]+)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · 기울기 $2 · $3개 부재')
     .replace(/^Frame\s+(.+?)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · $2개 부재')
     .replace(/^Frame\s+/i, '프레임 ')
@@ -1449,6 +1466,23 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   const curvePatternCountMatch = /^(?:\[VALUE\]\s*)?Curve pattern:\s*count must be an integer from 1 to (\d+)\.?$/i.exec(trimmed);
   if (curvePatternCountMatch) {
     return studioT(locale, 'diagnostic.notice.curvePatternCountRange', { max: curvePatternCountMatch[1] });
+  }
+  const sewNotOneShellMatch = /^(?:\[[A-Z_]+\]\s*)?(?:Sew:\s*)?the surfaces are not all joined into one shell(?:\s*\(([^)]+)\))?\.?$/i.exec(trimmed);
+  if (sewNotOneShellMatch) {
+    if (sewNotOneShellMatch[1]) {
+      const surfaces = locale === 'ko'
+        ? sewNotOneShellMatch[1].replace(/\bUnstitch\s+Surface\b/gi, '곡면 분리')
+        : sewNotOneShellMatch[1];
+      return studioT(locale, 'diagnostic.notice.sewNotOneShellWithSurfaces', { surfaces });
+    }
+    return studioT(locale, 'diagnostic.notice.sewNotOneShell');
+  }
+  const sewDoNotCloseMatch = /^(?:\[[A-Z_]+\]\s*)?(?:Sew:\s*)?the surfaces do not close:\s*(\d+)\s+edges?\s+meet no other surface\s*\(([^)]+)\)\.?$/i.exec(trimmed);
+  if (sewDoNotCloseMatch) {
+    const surfaces = locale === 'ko'
+      ? sewDoNotCloseMatch[2]!.replace(/\bUnstitch\s+Surface\b/gi, '곡면 분리').replace(/\bsurfaces?\b/gi, '곡면')
+      : sewDoNotCloseMatch[2]!;
+    return studioT(locale, 'diagnostic.notice.sewDoNotClose', { count: sewDoNotCloseMatch[1]!, surfaces });
   }
   if (/^(?:\[ONE_BODY\]\s*)?Select one feature result to repeat\.?$/i.test(trimmed)) {
     return studioT(locale, 'prereq.reason.featurePatternSource');

@@ -90,7 +90,11 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const [heightDraft, setHeightDraft] = useState(String(initialMeta?.heightMm ?? 6));
   const [twistDraft, setTwistDraft] = useState(String(initialMeta?.twistDeg ?? 0));
   const [scaleDraft, setScaleDraft] = useState(String(initialMeta?.scaleFactor ?? 1));
-  const [frameLawMode, setFrameLawMode] = useState<SweepFrameLawMode>(initialMeta?.frameLawMode ?? 'auto');
+  const [frameLawMode, setFrameLawMode] = useState<SweepFrameLawMode>(
+    !isPathClosed && initialMeta?.frameLawMode && initialMeta.frameLawMode !== 'auto'
+      ? 'auto'
+      : (initialMeta?.frameLawMode ?? 'auto'),
+  );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<'diameter' | 'wall' | 'width' | 'height' | 'twist' | 'scale' | null>(null);
   const [pickedSketchIdx, setPickedSketchIdx] = useState<number | null>(
@@ -119,11 +123,14 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     if (metaHeightMm !== undefined) setHeightDraft(String(metaHeightMm));
     if (metaTwistDeg !== undefined) setTwistDraft(String(metaTwistDeg));
     if (metaScaleFactor !== undefined) setScaleDraft(String(metaScaleFactor));
-    if (metaFrameLawMode !== undefined) setFrameLawMode(metaFrameLawMode);
+    if (metaFrameLawMode !== undefined) {
+      setFrameLawMode(!isPathClosed && metaFrameLawMode !== 'auto' ? 'auto' : metaFrameLawMode);
+    }
     if (metaProfileKind === 'existing-sketch' && metaSectionSketch !== undefined) {
       setPickedSketchIdx(metaSectionSketch);
     }
   }, [
+    isPathClosed,
     metaProfileKind,
     metaDiameterMm,
     metaWallMm,
@@ -573,7 +580,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           </div>
 
           {!lawCompat.ok && (
-            <div className="flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[12px] text-amber-200">
+            <div className="flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[12px] text-amber-700 dark:text-amber-200">
               <span>
                 {lawCompat.code === 'frame-needs-closed'
                   ? t('sketch.sweepBridge.frameClosedHint')
@@ -623,6 +630,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           type="button"
           size="xs"
           variant="default"
+          disabled={!lawCompat.ok || Boolean(validationError)}
           className="h-[34px] w-full gap-1.5 rounded-md text-[13px] font-medium"
           data-open-path-sweep-submit="true"
           onClick={handleSubmit}

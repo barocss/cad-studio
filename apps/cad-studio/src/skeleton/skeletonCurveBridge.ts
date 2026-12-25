@@ -916,3 +916,125 @@ export function lift2DSweepPathTo3D(
     sweepIndex,
   };
 }
+
+export interface Direct3DSweepLaunchTarget {
+  readonly skeletonIndex: number;
+  readonly profileKind: 'circle' | 'rectangle' | 'existing-sketch';
+  readonly existingProfileSketchIndex?: number;
+}
+
+function isSketchConsumedByActiveFeature(doc: Pick<StudioDoc, 'nodes'>, sketchIndex: number): boolean {
+  for (let i = 0; i < doc.nodes.length; i++) {
+    if (i === sketchIndex) continue;
+    const node = doc.nodes[i];
+    if (!node || node.suppressed) continue;
+    const rec = node as unknown as Record<string, unknown>;
+    if (rec.sketch === sketchIndex) return true;
+    if (Array.isArray(rec.sketches) && rec.sketches.includes(sketchIndex)) return true;
+    if (Array.isArray(rec.profiles) && rec.profiles.includes(sketchIndex)) return true;
+    if (rec.pathSketch === sketchIndex) return true;
+    const meta = readOpenPathSweepMeta(node);
+    if (meta && (meta.pathSketch === sketchIndex || meta.sectionSketch === sketchIndex)) return true;
+  }
+  return false;
+}
+
+function skeletonFromSketchHostPlane(doc: Pick<StudioDoc, 'nodes'>, sketchIndex: number): number | undefined {
+  const skNode = doc.nodes[sketchIndex];
+  if (!skNode || skNode.kind !== 'sketch') return undefined;
+  const planeRef = (skNode as { readonly planeRef?: unknown }).planeRef;
+  if (typeof planeRef !== 'number' || !Number.isInteger(planeRef)) return undefined;
+  const planeNode = doc.nodes[planeRef];
+  if (!planeNode || planeNode.suppressed || planeNode.kind !== 'plane-along-path') return undefined;
+  if (planeNode.source.kind === 'skeleton') {
+    const skelIdx = planeNode.source.skeleton;
+    const skel = doc.nodes[skelIdx];
+    if (skel?.kind === 'skeleton' && !skel.suppressed && skel.segments.length > 0) {
+      return skelIdx;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Resolves a direct 3D Skeleton Sweep target when the user clicks Ribbon `Sweep` or `Pipe` (#1687):
+ * - Honors an explicitly selected 3D Skeleton, automatically pairing it with a selected or unconsumed
+ *   closed 2D profile sketch when `cmdId === 'sweep-curve'`.
+ * - When a closed 2D profile sketch is selected (or nothing is selected) and a 3D Skeleton path exists
+ *   in the document, pairs the profile sketch with its host `plane-along-path` skeleton (or the unique
+ *   unconsumed / latest 3D Skeleton) instead of forcing a brand-new 2D path sketch.
+ */
+export function resolveDirect3DSweepLaunchTarget(
+  doc: Pick<StudioDoc, 'nodes'>,
+  selection: {
+    readonly faces: readonly unknown[];
+    readonly bodies: readonly unknown[];
+    readonly edges: readonly unknown[];
+    readonly sketches?: readonly number[];
+  },
+  evaluatedSkeletonSel: readonly number[],
+  cmdId: 'sweep-curve' | 'pipe',
+): Direct3DSweepLaunchTarget | null {
+  if (selection.faces.length > 0 || selection.bodies.length > 0 || selection.edges.length > 0) {
+    return null;
+  }
+  const pickedClosedSketches = (selection.sketches ?? []).filter(
+    idx => isClosedProfileSketchNode(doc.nodes[idx]),
+  );
+  const unconsumedClosedSketches = doc.nodes.flatMap((node, idx) =>
+    isClosedProfileSketchNode(node) && !isSketchConsumedByActiveFeature(doc, idx) ? [idx] : [],
+  );
+  const allActiveSkeletons = doc.nodes.flatMap((node, idx) =>
+    node?.kind === 'skeleton' && !node.suppressed && node.segments.length > 0 ? [idx] : [],
+  );
+  const unconsumedSkeletons = allActiveSkeletons.filter(idx => findSweepsUsingSkeleton(doc, idx).length === 0);
+
+  const pickedSkeletonIdx = evaluatedSkeletonSel.length === 1 ? evaluatedSkeletonSel[0] : undefined;
+  if (pickedSkeletonIdx !== undefined) {
+    const explicitProfile = pickedClosedSketches.length === 1 ? pickedClosedSketches[0] : undefined;
+    const inferredProfile =
+      explicitProfile
+      ?? (cmdId === 'sweep-curve'
+        ? (unconsumedClosedSketches.find(idx => skeletonFromSketchHostPlane(doc, idx) === pickedSkeletonIdx)
+          ?? (unconsumedClosedSketches.length === 1 ? unconsumedClosedSketches[0] : undefined))
+        : undefined);
+    return {
+      skeletonIndex: pickedSkeletonIdx,
+      profileKind: inferredProfile !== undefined ? 'existing-sketch' : cmdId === 'pipe' ? 'circle' : 'rectangle',
+      ...(inferredProfile !== undefined ? { existingProfileSketchIndex: inferredProfile } : {}),
+    };
+  }
+
+  if (allActiveSkeletons.length === 0) return null;
+
+  const targetClosedSketch =
+    pickedClosedSketches.length === 1
+      ? pickedClosedSketches[0]
+      : (cmdId === 'sweep-curve' && unconsumedClosedSketches.length > 0
+        ? unconsumedClosedSketches[unconsumedClosedSketches.length - 1]
+        : undefined);
+
+  if (targetClosedSketch !== undefined) {
+    const hostedSkeleton = skeletonFromSketchHostPlane(doc, targetClosedSketch);
+    const targetSkeleton =
+      hostedSkeleton
+      ?? (unconsumedSkeletons.length === 1 ? unconsumedSkeletons[0] : undefined)
+      ?? (allActiveSkeletons.length === 1 ? allActiveSkeletons[0] : undefined);
+    if (targetSkeleton !== undefined) {
+      return {
+        skeletonIndex: targetSkeleton,
+        profileKind: 'existing-sketch',
+        existingProfileSketchIndex: targetClosedSketch,
+      };
+    }
+  }
+
+  if (unconsumedSkeletons.length === 1) {
+    return {
+      skeletonIndex: unconsumedSkeletons[0]!,
+      profileKind: cmdId === 'pipe' ? 'circle' : 'rectangle',
+    };
+  }
+
+  return null;
+}

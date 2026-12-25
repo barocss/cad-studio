@@ -202,7 +202,11 @@ export function resolveCurvePatternGuideSpec(
     }
   } else {
     const countRaw = values.count ?? nodeRec?.count;
-    const count = Math.max(1, Math.min(64, Math.round(Number(countRaw) || 3)));
+    const countNum = Number(countRaw);
+    if (countRaw !== undefined && countRaw !== '' && (!Number.isInteger(countNum) || countNum < 1 || countNum > 64)) {
+      return null;
+    }
+    const count = Math.max(1, Math.min(64, Number.isInteger(countNum) ? countNum : 3));
     if (count === 1) {
       distances.push(startOffset);
     } else {

@@ -443,6 +443,15 @@ function resolveTargetPlanarFace(
 /**
  * Attaches the normal offset drag handle to an `offset-plane` history edit command (#1393).
  */
+const CONSTRUCTION_PLANE_EDIT_TARGET_NODES = new WeakMap<Command, number>();
+
+/** Returns the target construction plane node index for an `edit` command created by `withOffsetPlaneEditHandles`. */
+export function constructionPlaneEditTargetIndex(cmd: Command | null | undefined): number | null {
+  if (!cmd) return null;
+  const idx = CONSTRUCTION_PLANE_EDIT_TARGET_NODES.get(cmd);
+  return typeof idx === 'number' ? idx : null;
+}
+
 export function withOffsetPlaneEditHandles(
   baseEdit: Command,
   index: number,
@@ -450,7 +459,7 @@ export function withOffsetPlaneEditHandles(
 ): Command {
   const targetNode = nodes[index];
   if (!targetNode || targetNode.kind !== 'offset-plane') return baseEdit;
-  return {
+  const wrapped: Command = {
     ...baseEdit,
     build: baseEdit.build
       ? (c, v) => {
@@ -483,6 +492,8 @@ export function withOffsetPlaneEditHandles(
       }
     },
   };
+  CONSTRUCTION_PLANE_EDIT_TARGET_NODES.set(wrapped, index);
+  return wrapped;
 }
 
 /**

@@ -8,6 +8,7 @@ import { ViewportNoticeSlot } from '../../../ui/ViewportNoticeSlot';
 import { convertMeshBodyToEditableBrepDoc, isMeshFacetedBody } from '../../../ui/meshToBrepFlowModel';
 import { PluginReadOnlyBanner } from '../../../ui/PluginReadOnlyBanner';
 import { t as studioT, type StudioLocale } from '../../../i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../../../i18n/fieldsRibbonI18n';
 import {
   addPinReply,
   createSpatialReviewPin,
@@ -254,7 +255,7 @@ export function StageDocksAndNoticesOverlays({
             .filter(idx => !doc.nodes[idx]?.suppressed)
             .map(idx => ({
               nodeIndex: idx,
-              label: featureLabel(doc.nodes[idx], idx, doc.nodes),
+              label: formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), studioLocale),
             }))}
           onPickConstructionPlane={c.confirmSketchConstructionPlanePick}
           onCancel={c.cancelSketchPlanePick}
