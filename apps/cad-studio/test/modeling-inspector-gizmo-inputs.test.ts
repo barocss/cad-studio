@@ -10,6 +10,14 @@ import { parameterUnit, QuickParameterSliders } from '../src/ui/QuickParameterSl
 import { gizmoMarks } from '../src/viewport/GizmoMarks';
 import type { FeatureHandle, Projector, TransformGizmo } from '../src/viewport/gizmo';
 import { resolveInspectorSurface, type InspectorSurfaceInput } from '../src/app/workspaceIa';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { createPatternHistoryEditCommand } from '../src/app/mcadCommands/patternHistoryEditCommand';
+import { resolveFilletEndRadiusHandleSpec } from '../src/viewport/gizmos/filletChamferGizmo';
+import {
+  withAngledPlaneEditHandles,
+  withCircularFeaturePatternEditHandles,
+  withOffsetSurfaceEditHandles,
+} from '../src/viewport/gizmos/historyEditGizmo';
 
 const studioRoot = resolve(import.meta.dirname, '..');
 
@@ -140,4 +148,70 @@ test('P1 gizmos: hovering an idle feature handle renders a label readout chip an
   const scaleGizmo: TransformGizmo = { origin: [0, 0, 0], scale: true };
   const scaleSvg = renderToStaticMarkup(createElement('svg', null, ...gizmoMarks(scaleGizmo, [], P, null, null)));
   assert.match(scaleSvg, /var\(--gizmo-neutral, #e8e9eb\)/);
+});
+
+test('Wave 25A (#1587, #1586): circular pattern edit fields use count/deg(1..360), variable fillet mounts endRadius handle, and re-edit gizmos mount for angled-plane / offset-surface / circular-feature-pattern', () => {
+  const doc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [10, 10], plane: 'xy' },
+      { kind: 'extrude', sketch: 0, height: 10 },
+      { kind: 'circular-pattern', parent: { node: 1, side: 'solid' }, axis: 'z', count: 4, span: 360 } as never,
+    ],
+  };
+  const circCmd = createPatternHistoryEditCommand(2, doc);
+  assert.ok(circCmd, 'circular-pattern history edit command created');
+  const fields = circCmd.fields?.({ doc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, {}) ?? [];
+  const countField = fields.find(f => f.key === 'count');
+  const spanField = fields.find(f => f.key === 'span');
+  assert.equal(countField?.kind, 'count');
+  assert.equal(spanField?.kind, 'deg');
+  assert.equal(spanField?.min, 1);
+  assert.equal(spanField?.max, 360);
+
+  const mockBody = {
+    key: 'b0',
+    ref: { node: 1, side: 'solid' },
+    mesh: {
+      bounds: { min: [0, 0, 0], max: [20, 20, 20] },
+      faces: [{ index: 0, name: 'top', kind: 'plane', centroid: [10, 10, 20], normal: [0, 0, 1], area: 400 }],
+      edges: [{ index: 0, a: [0, 0, 20], b: [20, 0, 20], faces: [0, 1], boundary: false, names: ['e0'] }],
+    },
+  } as never;
+
+  const endHandle = resolveFilletEndRadiusHandleSpec(
+    {
+      cmd: { id: 'fillet' } as never,
+      values: { radius: 2, endRadius: 8, radiusMode: 'variable' },
+      ctx: { doc, bodies: [mockBody], selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] } } as never,
+    },
+    [mockBody],
+    { at: [0, 0, 20], dir: [0, 0, 1] },
+  );
+  assert.ok(endHandle, 'variable fillet creation mounts endRadius handle');
+  assert.equal(endHandle.key, 'endRadius');
+
+  const dummyBase = {
+    id: 'edit',
+    label: 'Edit',
+    icon: 'edit',
+    group: 'modify',
+    available: () => ({ ok: true as const }),
+    fields: () => [
+      { key: 'angle', label: 'Angle', kind: 'deg' as const },
+      { key: 'distance', label: 'Distance', kind: 'mm' as const },
+      { key: 'span', label: 'Spread over', kind: 'deg' as const },
+      { key: 'count', label: 'Count', kind: 'count' as const },
+    ],
+  } as never;
+  const mockCtx = { doc, bodies: [mockBody], selection: { faces: [], edges: [], bodies: [] } } as never;
+
+  const angledCmd = withAngledPlaneEditHandles(dummyBase, 0, [{ kind: 'plane-at-angle', axis: 'x', angle: 45 } as never]);
+  assert.ok((angledCmd.handles?.(mockCtx, { angle: 45 }) ?? []).length >= 1);
+
+  const offsetSurfCmd = withOffsetSurfaceEditHandles(dummyBase, 0, [{ kind: 'offset-surface', parent: { node: 1, side: 'solid' }, distance: 5 } as never]);
+  assert.ok((offsetSurfCmd.handles?.(mockCtx, { distance: 5 }) ?? []).length >= 1);
+
+  const circFeatCmd = withCircularFeaturePatternEditHandles(dummyBase, 0, [{ kind: 'circular-feature-pattern', parent: { node: 1, side: 'solid' }, axis: 'z', count: 4, span: 360 } as never]);
+  assert.ok((circFeatCmd.handles?.(mockCtx, { count: 4, span: 360 }) ?? []).length >= 2);
 });

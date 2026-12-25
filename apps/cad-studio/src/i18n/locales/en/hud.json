@@ -469,5 +469,8 @@
   "hud.step.referencePlane": "Reference plane",
   "hud.stepText.pickTiltedFaceOtherSolid": "Pick a tilted face on another solid.",
   "hud.stepText.pickParallelFaceOtherSolid": "Pick a parallel face on another solid.",
-  "hud.guidance.hint.surfaceEmboss": "Pick one or more target faces on a solid body."
+  "hud.guidance.hint.surfaceEmboss": "Pick one or more target faces on a solid body.",
+  "hud.shell.openFacesLabel": "Open faces",
+  "hud.shell.openFacesEmptyHint": "Click faces in the viewport to open (or leave empty for a closed hollow).",
+  "hud.shell.removeOpenFace": "Remove open face {face}"
 }

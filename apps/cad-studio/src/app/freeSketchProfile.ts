@@ -15,12 +15,13 @@ type Profile = {
 };
 
 const OPEN_SKETCH_PROFILE_KINDS: ReadonlySet<string> = Object.freeze(
-  new Set(['arc', 'spline', 'bezier', 'equation']),
+  new Set(['arc', 'spline', 'bezier', 'equation', 'curve']),
 );
 
-function isSketchEntryOpen(entry: { profile?: string; closed?: boolean } | undefined): boolean {
+function isSketchEntryOpen(entry: { profile?: string; closed?: boolean; close?: unknown } | undefined): boolean {
   if (!entry) return false;
-  if (entry.profile === 'polygon' && entry.closed === false) return true;
+  if (entry.closed === false) return true;
+  if (entry.profile === 'equation-curve' && (!entry.close || entry.close === 'none')) return true;
   if (typeof entry.profile === 'string' && OPEN_SKETCH_PROFILE_KINDS.has(entry.profile)) return true;
   return false;
 }

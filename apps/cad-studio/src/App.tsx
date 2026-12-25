@@ -1657,6 +1657,7 @@ function StudioShell() {
         onAskAiRepair={featureDiagnostic.askAi}
         onFocusDiagnosticEntity={featureDiagnostic.focusEntity}
         onSwapCombineBodies={c.swapCombineBodies}
+        onRemoveShellOpenFace={c.removeShellOpenFace}
         onSwitchTransformMode={mode => {
           const nextCmd = commands.find(item => item.id === mode);
           if (nextCmd) startTool(nextCmd);

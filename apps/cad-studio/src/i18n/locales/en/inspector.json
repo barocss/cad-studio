@@ -616,5 +616,16 @@
   "inspector.note.separateSolidPiecesGrouped": "Contains {count} separate solid pieces grouped as one body — switch Result to \"Separate bodies\" to keep independent solids.",
   "measure.requiresTargets": "{kind} requires exactly {count} target(s)",
   "measure.planarFace": "Planar face",
-  "measure.curvedFace": "Curved face"
+  "measure.curvedFace": "Curved face",
+  "inspector.bulk.title": "Bulk Actions",
+  "inspector.bulk.bodyCount": "{count} bodies",
+  "inspector.bulk.showAll": "Show All",
+  "inspector.bulk.hideAll": "Hide All",
+  "inspector.bulk.unlockAll": "Unlock All",
+  "inspector.bulk.lockAll": "Lock All",
+  "inspector.bulk.disableGhost": "Disable Ghost",
+  "inspector.bulk.ghostAll": "Ghost All",
+  "inspector.bulk.physicalMaterial": "Physical Material",
+  "inspector.bulk.mixed": "Mixed",
+  "inspector.bulk.allCount": "All {count}"
 }

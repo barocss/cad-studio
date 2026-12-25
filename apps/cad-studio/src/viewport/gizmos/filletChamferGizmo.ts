@@ -65,12 +65,15 @@ export function resolveFilletEndRadiusHandleSpec(
   bodies: readonly BodyResult[],
   primaryHandle?: { readonly at: Vec3; readonly dir: Vec3 } | null,
 ): HandleSpec | null {
-  if (!active || active.cmd.id !== 'fillet') return null;
+  if (!active || (active.cmd.id !== 'fillet' && !active.fillet)) return null;
   const values = active.values;
   const endR = parseOptionalNumber(values.endRadius);
   const isVariable =
     values.variable === true
     || values.variable === 'true'
+    || values.variable === 'yes'
+    || values.radiusMode === 'variable'
+    || values.radiusMode === 'varying'
     || active.fillet?.radiusMode === 'varying'
     || (endR !== null && endR > 0);
   if (!isVariable) return null;

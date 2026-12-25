@@ -9,8 +9,9 @@ import {
   type SketchState,
 } from '@barocss/cad-model/sketch';
 import { commands } from '@barocss/cad-model/app';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { freeSketchProfile } from '../src/app/freeSketchProfile';
 import { dispatchHeroContextAction } from '../src/ui/featureHeroModel';
 import { disambiguateCombineBodyLabels } from '../src/app/combineCommand';
 import { awaitingSelectionGuidance } from '../src/app/useFeatureDiagnostic';
@@ -359,4 +360,52 @@ test('#1373: disambiguateCombineBodyLabels distinguishes same-named bodies and c
   assert.ok(awaitingSelectionGuidance('union', emptySel, 0, false), 'shows combine hint when unavailable');
   assert.equal(awaitingSelectionGuidance('union', emptySel, 0, true), null, 'clears combine hint once target/tool available');
   assert.equal(awaitingSelectionGuidance('difference', emptySel, 0, true), null, 'clears subtract hint once target/tool available');
+});
+
+test('Wave 25A (#1591): switching Sweep to existing-sketch suppresses orphan internal rect sketch and open 3-pt arc loop has ringClosed=false', () => {
+  const openArc: Polygon = {
+    kind: 'polygon',
+    points: [[0, 0], [40, 0]],
+    bulges: [0.45],
+    open: true,
+  };
+  const arcProf = openProfileOf([openArc], xyPlane(), {});
+  assert.equal('error' in arcProf, false);
+  if ('error' in arcProf) return;
+  let doc = emptyDoc();
+  doc = withNode(doc, arcProf.node);
+  doc = withNode(doc, {
+    kind: 'sketch',
+    plane: xyPlane(),
+    profile: 'circle',
+    center: [0, 0],
+    radius: 6,
+  } as never);
+
+  const openProf = freeSketchProfile(doc, 0);
+  assert.equal(openProf.ringClosed[0], false, 'open loop arc must not close with a chord');
+
+  const built = buildOpenPathSweepDocument(doc, 0, { profileKind: 'rectangle', widthMm: 8, heightMm: 6, diameterMm: 8, wallMm: 0 });
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  const internalIdx = built.sectionSketchIndex;
+  const updated = updateOpenPathSweepSection(built.nextDoc, built.sweepNodeIndex, {
+    profileKind: 'existing-sketch',
+    existingProfileSketchIndex: 1,
+  });
+  assert.equal(updated.ok, true);
+  if (!updated.ok) return;
+  assert.equal(updated.nextDoc.nodes[internalIdx]?.suppressed, true, 'orphan internal auto rect sketch must be suppressed');
+  const meta = readOpenPathSweepMeta(updated.nextDoc.nodes[built.sweepNodeIndex]);
+  assert.equal(meta?.sectionSketch, 1);
+  assert.equal(meta?.internalSectionSketch, internalIdx);
+  assert.equal(meta?.profileKind, 'existing-sketch');
+
+  const reverted = updateOpenPathSweepSection(updated.nextDoc, built.sweepNodeIndex, {
+    profileKind: 'circle',
+    diameterMm: 10,
+  });
+  assert.equal(reverted.ok, true);
+  if (!reverted.ok) return;
+  assert.equal(reverted.nextDoc.nodes[internalIdx]?.suppressed, undefined, 'reusing internal section sketch unsuppresses it');
 });

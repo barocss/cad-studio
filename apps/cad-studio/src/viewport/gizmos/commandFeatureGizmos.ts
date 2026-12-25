@@ -126,11 +126,15 @@ export function buildCommandFeatureGizmos(args: CommandFeatureGizmoArgs): {
   } = args;
 
   const isDraftCmd = active?.cmd.id === 'draft' || active?.cmd.id === DRAFT_EDIT;
-  const extrudeDraftGizmo: TransformGizmo | null = active?.cmd.id === 'extrude' && !active.placing && !sketch ? (() => {
-    const spec = resolveExtrudeDraftGizmoSpec(primaryCmdHandle, active.values);
+  const isExtrudeEditIdle = Boolean(
+    !active && !sketch && editNode !== null && idleEdit?.id === 'edit' && evaluated.nodes[editNode]?.kind === 'extrude',
+  );
+  const extrudeDraftGizmo: TransformGizmo | null = ((active?.cmd.id === 'extrude' && !active.placing) || isExtrudeEditIdle) && !sketch ? (() => {
+    const extValues = active ? active.values : (idleEdit?.defaults?.(idleCtx) ?? EMPTY_VALUES);
+    const spec = resolveExtrudeDraftGizmoSpec(primaryCmdHandle, extValues);
     if (!spec) return null;
-    const safeMax = Math.min(spec.max, resolveExtrudeMaxSafeDraftDeg(active) ?? spec.max);
-    const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    const safeMax = active ? Math.min(spec.max, resolveExtrudeMaxSafeDraftDeg(active) ?? spec.max) : spec.max;
+    const begin = () => dragFrom.current ?? (dragFrom.current = extValues);
     return {
       origin: spec.origin,
       turnRings: [{
@@ -149,13 +153,21 @@ export function buildCommandFeatureGizmos(args: CommandFeatureGizmoArgs): {
       onCancel: () => {
         const from = dragFrom.current;
         dragFrom.current = null;
-        if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
+        if (from && active) setActive(a => a && { ...a, values: from, preview: 'busy' });
       },
       onTurnRing: (_ringIndex, degrees, done) => {
         const from = begin();
         const startDraft = Number.isFinite(Number(from.draft)) ? Number(from.draft) : spec.value;
         const nextDraft = clampGizmoAngle(startDraft + degrees, spec.min, safeMax, 1);
         setActive(a => {
+          if (!a && idleEdit) {
+            return {
+              cmd: idleEdit,
+              ctx: { ...idleCtx },
+              values: patchValues(idleEdit, idleCtx, extValues, { draft: nextDraft }),
+              preview: 'busy',
+            };
+          }
           if (!a) return a;
           if (Number(a.values.draft) === nextDraft) return a;
           return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { draft: nextDraft }), preview: 'busy' };
@@ -167,36 +179,60 @@ export function buildCommandFeatureGizmos(args: CommandFeatureGizmoArgs): {
 
   const chamferAngleGizmo: TransformGizmo | null = active?.cmd.id === 'chamfer' && !active.placing && !sketch ? (() => {
     const spec = resolveChamferAngleGizmoSpec(primaryCmdHandle, chamferEdgeDir, active.values);
-    if (!spec) return null;
+    const isAsymmetric = active.values.mode === 'two-distance' || active.values.mode === 'distance-angle';
+    const hasFlip = isAsymmetric && (active.cmd.fields?.(active.ctx, active.values)?.some(f => f.key === 'flip') ?? false);
+    if (!spec && !(hasFlip && primaryCmdHandle)) return null;
     const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    const flipChamfer = () => {
+      setActive(a => {
+        if (!a || a.cmd.id !== 'chamfer') return a;
+        const cur = a.values.flip;
+        const nextFlip = cur === 'yes' ? 'no' : 'yes';
+        return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { flip: nextFlip }), preview: 'busy' };
+      });
+    };
     return {
-      origin: spec.origin,
-      turnRings: [{
-        id: 'chamfer-angle',
-        axis: spec.axis,
-        radial: spec.radial,
-        label: studioT(activeLocale, 'viewport.gizmo.chamferAngle'),
-        color: '#38bdf8',
-        snapDeg: 1,
-        valueDeg: spec.value,
-        rangeDeg: [spec.min, spec.max],
-      }],
+      origin: spec ? spec.origin : primaryCmdHandle!.at,
+      ...(hasFlip && primaryCmdHandle
+        ? {
+            moveAlong: {
+              direction: primaryCmdHandle.dir,
+              label: '⇄',
+              color: '#38bdf8',
+              onClick: flipChamfer,
+            },
+          }
+        : {}),
+      ...(spec
+        ? {
+            turnRings: [{
+              id: 'chamfer-angle',
+              axis: spec.axis,
+              radial: spec.radial,
+              label: studioT(activeLocale, 'viewport.gizmo.chamferAngle'),
+              color: '#38bdf8',
+              snapDeg: 1,
+              valueDeg: spec.value,
+              rangeDeg: [spec.min, spec.max],
+            }],
+            onTurnRing: (_ringIndex: number, degrees: number, done: boolean) => {
+              const from = begin();
+              const startAngle = Number.isFinite(Number(from.angle)) ? Number(from.angle) : spec.value;
+              const nextAngle = clampGizmoAngle(startAngle + degrees, spec.min, spec.max, 1);
+              setActive(a => {
+                if (!a) return a;
+                if (Number(a.values.angle) === nextAngle) return a;
+                return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { angle: nextAngle }), preview: 'busy' };
+              });
+              if (done) dragFrom.current = null;
+            },
+          }
+        : {}),
       cancelOnEscape: true,
       onCancel: () => {
         const from = dragFrom.current;
         dragFrom.current = null;
         if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
-      },
-      onTurnRing: (_ringIndex, degrees, done) => {
-        const from = begin();
-        const startAngle = Number.isFinite(Number(from.angle)) ? Number(from.angle) : spec.value;
-        const nextAngle = clampGizmoAngle(startAngle + degrees, spec.min, spec.max, 1);
-        setActive(a => {
-          if (!a) return a;
-          if (Number(a.values.angle) === nextAngle) return a;
-          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { angle: nextAngle }), preview: 'busy' };
-        });
-        if (done) dragFrom.current = null;
       },
     };
   })() : null;

@@ -88,6 +88,8 @@ export interface OpenPathSweepMeta {
   /** Optional linked 3D skeleton node index for spatial 3D Sweep / Pipe paths (#144). */
   readonly pathSkeleton?: number | null;
   readonly sectionSketch: number;
+  /** Dedicated auto-generated internal section sketch index (preserved & hidden when switching to `existing-sketch`, #1591). */
+  readonly internalSectionSketch?: number | null;
   readonly profileKind: OpenPathProfileKind;
   readonly diameterMm: number;
   readonly wallMm: number;
@@ -1484,6 +1486,9 @@ export function buildSweepMadeRecord(meta: OpenPathSweepMeta) {
       pathSketch: meta.pathSketch,
       ...(meta.pathSkeleton !== undefined && meta.pathSkeleton !== null ? { pathSkeleton: meta.pathSkeleton } : {}),
       sectionSketch: meta.sectionSketch,
+      ...(meta.internalSectionSketch !== undefined && meta.internalSectionSketch !== null
+        ? { internalSectionSketch: meta.internalSectionSketch }
+        : {}),
       profileKind: meta.profileKind,
       diameterMm: meta.diameterMm,
       wallMm: meta.wallMm,
@@ -1572,6 +1577,7 @@ export function buildStandaloneSweepDocument(
   const meta: OpenPathSweepMeta = {
     pathSketch: null,
     sectionSketch: sectionSketchIndex,
+    ...(opts.profileKind !== 'existing-sketch' ? { internalSectionSketch: sectionSketchIndex } : {}),
     profileKind: opts.profileKind,
     diameterMm,
     wallMm,
@@ -1757,6 +1763,7 @@ export function buildOpenPathSweepDocument(
   const meta: OpenPathSweepMeta = {
     pathSketch: pathSketchIndex,
     sectionSketch: sectionSketchIndex,
+    ...(opts.profileKind !== 'existing-sketch' ? { internalSectionSketch: sectionSketchIndex } : {}),
     profileKind: opts.profileKind,
     diameterMm,
     wallMm,
@@ -1828,6 +1835,15 @@ export function readOpenPathSweepMeta(node: ModelNode | undefined): OpenPathSwee
   const rawKind = made.values.profileKind;
   const profileKind: OpenPathProfileKind =
     rawKind === 'rectangle' || rawKind === 'existing-sketch' ? rawKind : 'circle';
+  const rawInternal = made.values.internalSectionSketch;
+  const internalSectionSketch =
+    rawInternal === null
+      ? null
+      : Number.isInteger(Number(rawInternal)) && Number(rawInternal) >= 0
+        ? Number(rawInternal)
+        : profileKind !== 'existing-sketch' && Number.isInteger(sectionSketch)
+          ? sectionSketch
+          : null;
   const rawFrame = made.values.frameLawMode;
   const frameLawMode: SweepFrameLawMode =
     rawFrame === 'frenet' || rawFrame === 'binormal' || rawFrame === 'fixed' ? rawFrame : 'auto';
@@ -1841,6 +1857,7 @@ export function readOpenPathSweepMeta(node: ModelNode | undefined): OpenPathSwee
     pathSketch,
     pathSkeleton,
     sectionSketch: Number.isInteger(sectionSketch) ? sectionSketch : node.sketch,
+    ...(internalSectionSketch !== null ? { internalSectionSketch } : {}),
     profileKind,
     diameterMm: Number(made.values.diameterMm ?? 8),
     wallMm: Number(made.values.wallMm ?? 0),
@@ -2256,6 +2273,12 @@ export function updateOpenPathSweepSection(
 
   const nextNodes = [...doc.nodes];
   let nextSectionSketch = meta.sectionSketch;
+  const internalIdx =
+    meta.internalSectionSketch !== undefined && meta.internalSectionSketch !== null
+      ? meta.internalSectionSketch
+      : meta.profileKind !== 'existing-sketch'
+        ? meta.sectionSketch
+        : null;
 
   if (nextKind === 'existing-sketch') {
     const picked = patch.existingProfileSketchIndex ?? meta.sectionSketch;
@@ -2263,32 +2286,30 @@ export function updateOpenPathSweepSection(
       return { ok: false, reason: srT('sketch.reason.sweepChooseClosedProfile') };
     }
     nextSectionSketch = picked;
+    // Suppress orphaned internal auto-generated section sketch so it never pollutes SKETCHES or Timeline (#1591).
+    if (internalIdx !== null && internalIdx !== picked && nextNodes[internalIdx]?.kind === 'sketch') {
+      nextNodes[internalIdx] = { ...nextNodes[internalIdx], suppressed: true };
+    }
   } else {
     const builtSection = buildAutoSectionSketchNode(extracted.startPlane, nextKind, nextDims);
     if (!builtSection.ok) return builtSection;
-    // If previously pointing at a shared user sketch (`existing-sketch`) that is used elsewhere or free,
-    // keep editing its own internal section sketch when dedicated, or update cleanly in-place.
-    const existingSec = nextNodes[meta.sectionSketch];
-    if (existingSec && existingSec.kind === 'sketch' && meta.profileKind !== 'existing-sketch') {
-      nextNodes[meta.sectionSketch] = { ...builtSection.node, ...(existingSec.id ? { id: existingSec.id } : {}) };
-      nextSectionSketch = meta.sectionSketch;
+    // Reuse dedicated internal section sketch (unsuppressing if previously switched to existing-sketch, #1591).
+    const reuseIdx =
+      internalIdx !== null && internalIdx < sweepIndex && nextNodes[internalIdx]?.kind === 'sketch'
+        ? internalIdx
+        : meta.profileKind !== 'existing-sketch' && meta.sectionSketch < sweepIndex && nextNodes[meta.sectionSketch]?.kind === 'sketch'
+          ? meta.sectionSketch
+          : null;
+    if (reuseIdx !== null) {
+      const existingSec = nextNodes[reuseIdx];
+      nextNodes[reuseIdx] = {
+        ...builtSection.node,
+        ...(existingSec?.id ? { id: existingSec.id } : {}),
+        suppressed: undefined,
+      };
+      nextSectionSketch = reuseIdx;
     } else {
-      // Insert new auto section sketch right before sweepNode so node ordering stays valid (section < sweep)
-      const baseWithSec = withNode({ ...doc, nodes: nextNodes.slice(0, sweepIndex) }, builtSection.node);
-      const insertedSec = baseWithSec.nodes[sweepIndex];
-      nextSectionSketch = sweepIndex;
-      // Wait: inserting before sweepIndex would shift indices! Instead, check if an existing internal
-      // sketch at meta.sectionSketch can be updated in-place (if meta.sectionSketch < sweepIndex).
-      if (meta.sectionSketch < sweepIndex && nextNodes[meta.sectionSketch]?.kind === 'sketch') {
-        nextNodes[meta.sectionSketch] = {
-          ...builtSection.node,
-          ...(nextNodes[meta.sectionSketch].id ? { id: nextNodes[meta.sectionSketch].id } : {}),
-        };
-        nextSectionSketch = meta.sectionSketch;
-      } else {
-        void insertedSec;
-        return { ok: false, reason: srT('sketch.reason.sweepSwitchSectionType') };
-      }
+      return { ok: false, reason: srT('sketch.reason.sweepSwitchSectionType') };
     }
   }
 
@@ -2296,6 +2317,7 @@ export function updateOpenPathSweepSection(
   const nextMeta: OpenPathSweepMeta = {
     ...meta,
     sectionSketch: nextSectionSketch,
+    ...(internalIdx !== null ? { internalSectionSketch: internalIdx } : {}),
     profileKind: nextKind,
     ...nextDims,
     twistDeg: nextTwistDeg,

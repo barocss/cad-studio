@@ -1660,18 +1660,26 @@ export function useStudioSessionController(options?: {
           heightMm: 6,
         }) ?? false;
       }
-      const singleSketchIdx = selection.sketches?.length === 1
-        ? selection.sketches[0]
-        : (() => {
-            const freeOpen = doc.nodes.flatMap((node, idx) =>
-              isOpenPathSketchNode(node) && findDependentOpenPathSweeps(doc, idx).length === 0 ? [idx] : [],
-            );
-            return freeOpen.length === 1 ? freeOpen[0] : undefined;
-          })();
-      if (singleSketchIdx !== undefined && isOpenPathSketchNode(doc.nodes[singleSketchIdx])) {
+      const liveDoc = docNow.current;
+      const pickedSketches = selection.sketches ?? [];
+      const pickedOpenSketch = pickedSketches.find(idx => isOpenPathSketchNode(liveDoc.nodes[idx]))
+        ?? (selection.sketchEdges && isOpenPathSketchNode(liveDoc.nodes[selection.sketchEdges.sketch])
+          ? selection.sketchEdges.sketch
+          : undefined);
+      const pickedClosedSketch = pickedSketches.find(
+        idx => idx !== pickedOpenSketch && liveDoc.nodes[idx]?.kind === 'sketch' && !liveDoc.nodes[idx]?.suppressed && !isOpenPathSketchNode(liveDoc.nodes[idx]),
+      );
+      const singleSketchIdx = pickedOpenSketch ?? (() => {
+        const freeOpen = liveDoc.nodes.flatMap((node, idx) =>
+          isOpenPathSketchNode(node) && findDependentOpenPathSweeps(liveDoc, idx).length === 0 ? [idx] : [],
+        );
+        return freeOpen.length === 1 ? freeOpen[0] : undefined;
+      })();
+      if (singleSketchIdx !== undefined && isOpenPathSketchNode(liveDoc.nodes[singleSketchIdx])) {
         setPalette(false);
         return createOpenPathSweepFromDocSketchRef.current?.(singleSketchIdx, {
-          profileKind: cmd.id === 'pipe' ? 'circle' : 'rectangle',
+          profileKind: pickedClosedSketch !== undefined ? 'existing-sketch' : cmd.id === 'pipe' ? 'circle' : 'rectangle',
+          ...(pickedClosedSketch !== undefined ? { existingProfileSketchIndex: pickedClosedSketch } : {}),
           diameterMm: 8,
           wallMm: 0,
           widthMm: 8,
@@ -1684,6 +1692,21 @@ export function useStudioSessionController(options?: {
       }
     }
     let effectiveCmd = cmd;
+    // #1587: When a Hole / cut feature is selected in the timeline or tree, auto-route
+    // Ribbon Linear/Circular Pattern to Linear/Circular Feature Pattern instead of duplicating the whole solid body.
+    if (
+      (cmd.id === 'circular-pattern' || cmd.id === 'linear-pattern')
+      && (cutSourceIntent.current !== null || (editNode !== null && isFeaturePatternTargetKind(doc.nodes[editNode]?.kind)))
+    ) {
+      const featurePatternId = cmd.id === 'circular-pattern' ? 'circular-feature-pattern' : 'linear-feature-pattern';
+      const featurePatternCmd = commands.find(item => item.id === featurePatternId);
+      if (featurePatternCmd) {
+        if (!cutSourceIntent.current && editNode !== null && isFeaturePatternTargetKind(doc.nodes[editNode]?.kind)) {
+          cutSourceIntent.current = { doc, selection: activeSelection, index: editNode };
+        }
+        effectiveCmd = featurePatternCmd;
+      }
+    }
     if (cmd.id === 'surface-patch' && validSkeletonSel.length > 0 && activeSelection.edges.length === 0) {
       const skelIdx = validSkeletonSel[0]!;
       const loopCurves = extractClosed3DSkeletonLoopCurves(doc.nodes[skelIdx], doc.parameters);
@@ -2700,8 +2723,33 @@ export function useStudioSessionController(options?: {
     return true;
   }, [pendingSketchPlanePick, discardFeatureDraft, setSketch, setPreviewBodies, setToast]);
   const swapCombineBodies = useCallback((owner: Active) => {
-    setActive(cur => (cur === owner ? { ...cur, values: swapCombineTargetAndTool(cur.values), preview: 'busy', error: undefined } : cur));
-  }, [setActive]);
+    const current = activeStore.get();
+    if (!current || current.cmd !== owner.cmd || current.ctx !== owner.ctx) return;
+    commandApply.clearApply();
+    commandPreview.retire();
+    const nextValues = swapCombineTargetAndTool(current.values);
+    setActive({ ...current, values: nextValues, preview: 'busy', error: undefined });
+  }, [activeStore, commandApply, commandPreview, setActive]);
+  const removeShellOpenFace = useCallback((owner: Active, faceListIndex: number) => {
+    const current = activeStore.get();
+    if (!current || current.cmd !== owner.cmd || current.ctx !== owner.ctx || current.cmd.id !== 'shell') return;
+    const prevFaces = current.ctx.selection.faces;
+    if (faceListIndex < 0 || faceListIndex >= prevFaces.length) return;
+    const nextFaces = prevFaces.filter((_, i) => i !== faceListIndex);
+    const bodyIdx = current.ctx.selection.bodies[0] ?? prevFaces[0]?.body;
+    const nextSelection: Selection = {
+      ...current.ctx.selection,
+      faces: nextFaces,
+      bodies: nextFaces.length > 0 ? [] : (bodyIdx !== undefined ? [bodyIdx] : current.ctx.selection.bodies),
+    };
+    const nextCtx = { ...current.ctx, selection: nextSelection };
+    const nextDefaults = current.cmd.defaults ? current.cmd.defaults(nextCtx) : {};
+    const nextValues = { ...nextDefaults, ...current.values };
+    commandApply.clearApply();
+    commandPreview.retire();
+    setSelection(nextSelection);
+    setActive({ ...current, ctx: nextCtx, values: nextValues, preview: 'busy', error: undefined });
+  }, [activeStore, commandApply, commandPreview, setActive, setSelection]);
   const pendingInputPickIdRef = useRef<string | null>(null);
   const pendingInputPickMultiRef = useRef<boolean>(false);
   pendingInputPickIdRef.current = notice?.inputPick?.id ?? null;
@@ -4917,6 +4965,8 @@ export function useStudioSessionController(options?: {
     setParamsOpen(false);
     setRebuildOpen(false);
     setVariantsOpen(false);
+    setMarker(null);
+    setChat(false);
     setActive(null);
     if (workspace !== 'Design') {
       setWorkspace('Design');
@@ -6903,7 +6953,7 @@ export function useStudioSessionController(options?: {
     sectionClip, sectionLiveView, sectionHatchLines, sectionDrag, sketchSection, cameraEye,
     sectionExclusionControls, sectionVertex,
     viewportSelection, modelSelection, regions, threads, profiles,
-    pendingSketchPlanePick, confirmSketchPlanePick, confirmSketchConstructionPlanePick, cancelSketchPlanePick, swapCombineBodies,
+    pendingSketchPlanePick, confirmSketchPlanePick, confirmSketchConstructionPlanePick, cancelSketchPlanePick, swapCombineBodies, removeShellOpenFace,
     pickConstructionPlane, doubleClickConstructionPlane,
     modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim,
     gizmo, handles, dragTransforms,
