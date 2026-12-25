@@ -27,6 +27,21 @@ export type ExtractSketchEdgesResult =
       readonly reason: string;
     };
 
+type PolygonBezierSeg = NonNullable<Polygon['beziers']>[number];
+
+function cloneBezierSeg(seg: PolygonBezierSeg | undefined): PolygonBezierSeg {
+  return seg
+    ? {
+        cp1: [seg.cp1[0], seg.cp1[1]] as [number, number],
+        cp2: [seg.cp2[0], seg.cp2[1]] as [number, number],
+      }
+    : null;
+}
+
+function isFinitePoint2(p: readonly [number, number]): boolean {
+  return Number.isFinite(p[0]) && Number.isFinite(p[1]);
+}
+
 interface DirectedEdge {
   readonly index: number;
   readonly startIdx: number;
@@ -34,17 +49,21 @@ interface DirectedEdge {
   readonly start: readonly [number, number];
   readonly end: readonly [number, number];
   readonly bulge: number;
+  readonly bezier: PolygonBezierSeg;
 }
 
 function asOutline(shape: SketchShape | null | undefined): {
   readonly points: readonly (readonly [number, number])[];
   readonly bulges: readonly number[];
+  readonly beziers?: readonly PolygonBezierSeg[];
   readonly closed: boolean;
 } | null {
   if (!shape) return null;
   if (shape.kind === 'rectangle') {
     const { a, b } = shape;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) return null;
+    if (!isFinitePoint2(a) || !isFinitePoint2(b) || !(Math.hypot(b[0] - a[0], b[1] - a[1]) >= 1e-6)) {
+      return null;
+    }
     return {
       points: [
         [a[0], a[1]],
@@ -57,9 +76,16 @@ function asOutline(shape: SketchShape | null | undefined): {
     };
   }
   if (shape.kind === 'polygon' && shape.points.length >= 2) {
+    if (!shape.points.every(isFinitePoint2)) return null;
+    if (shape.beziers) {
+      for (const seg of shape.beziers) {
+        if (seg && (!isFinitePoint2(seg.cp1) || !isFinitePoint2(seg.cp2))) return null;
+      }
+    }
     return {
       points: shape.points.map(p => [p[0], p[1]] as const),
       bulges: shape.bulges ?? shape.points.map(() => 0),
+      ...(shape.beziers ? { beziers: shape.beziers.map(seg => cloneBezierSeg(seg)) } : {}),
       closed: shape.closed,
     };
   }
@@ -114,10 +140,15 @@ export function extractSelectedSketchEdges(
 
   // Selecting every edge of a closed polygon preserves the closed loop directly.
   if (outline.closed && edgeIndices.length === edgeCount) {
+    const beziers = outline.beziers
+      ? Array.from({ length: n }, (_, idx) => cloneBezierSeg(outline.beziers?.[idx]))
+      : undefined;
+    const hasBezier = Boolean(beziers?.some(Boolean));
     const fullPoly: Polygon = {
       kind: 'polygon',
       points: outline.points.map(p => [p[0], p[1]]),
       bulges: [...outline.bulges.slice(0, n)],
+      ...(hasBezier ? { beziers } : {}),
       closed: true,
     };
     return { ok: true, chains: [fullPoly], edgeIndices, allEdges: true };
@@ -136,6 +167,7 @@ export function extractSelectedSketchEdges(
       start: outline.points[startIdx],
       end: outline.points[endIdx],
       bulge: outline.bulges[idx] ?? 0,
+      bezier: cloneBezierSeg(outline.beziers?.[idx]),
     };
     edges.push(edge);
     byStart.set(startIdx, edge);
@@ -152,18 +184,23 @@ export function extractSelectedSketchEdges(
   const traceFrom = (first: DirectedEdge) => {
     const pts: [number, number][] = [[first.start[0], first.start[1]]];
     const bulges: number[] = [];
+    const beziers: PolygonBezierSeg[] = [];
     let cur: DirectedEdge | undefined = first;
     while (cur && !visited.has(cur.index)) {
       visited.add(cur.index);
       pts.push([cur.end[0], cur.end[1]]);
       bulges.push(cur.bulge);
+      beziers.push(cloneBezierSeg(cur.bezier));
       cur = byStart.get(cur.endIdx);
     }
     bulges.push(0);
+    beziers.push(null);
+    const hasBezier = beziers.some(Boolean);
     chains.push({
       kind: 'polygon',
       points: pts,
       bulges,
+      ...(hasBezier ? { beziers } : {}),
       closed: false,
     });
   };

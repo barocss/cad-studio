@@ -499,5 +499,16 @@
   "hud.field.firstCount": "First count",
   "hud.field.secondDirection": "Second direction",
   "hud.field.secondSpacing": "Second spacing",
-  "hud.field.secondCount": "Second count"
+  "hud.field.secondCount": "Second count",
+  "hud.field.regionSnapshot": "Region snapshot",
+  "hud.field.referenceX": "Reference X",
+  "hud.field.referenceY": "Reference Y",
+  "hud.field.xSpacing": "X spacing",
+  "hud.field.ySpacing": "Y spacing",
+  "hud.field.columns": "Columns",
+  "hud.field.rows": "Rows",
+  "hud.choice.fixedCoordinate": "Fixed coordinate",
+  "hud.guidance.hint.pathCutPattern": "Draw an open polyline or planar quadratic curve, then choose it in Path.",
+  "fillPattern.hint.snapshot": "A snapshot. Editing the source sketch does not change this pattern. Choose a new snapshot to update it.",
+  "fillPattern.hint.region": "The region tests these reference points. A cut may cross the region boundary."
 }

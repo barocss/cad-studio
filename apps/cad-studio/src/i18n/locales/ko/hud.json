@@ -499,5 +499,16 @@
   "hud.field.firstCount": "1차 개수",
   "hud.field.secondDirection": "2차 방향",
   "hud.field.secondSpacing": "2차 간격",
-  "hud.field.secondCount": "2차 개수"
+  "hud.field.secondCount": "2차 개수",
+  "hud.field.regionSnapshot": "영역 스냅샷",
+  "hud.field.referenceX": "기준 X",
+  "hud.field.referenceY": "기준 Y",
+  "hud.field.xSpacing": "X 간격",
+  "hud.field.ySpacing": "Y 간격",
+  "hud.field.columns": "열 수",
+  "hud.field.rows": "행 수",
+  "hud.choice.fixedCoordinate": "고정 좌표",
+  "hud.guidance.hint.pathCutPattern": "열린 폴리라인이나 평면 2차 곡선을 그린 다음 경로에서 선택하세요.",
+  "fillPattern.hint.snapshot": "스냅샷입니다. 원본 스케치를 편집해도 이 패턴은 바뀌지 않습니다. 업데이트하려면 새 스냅샷을 선택하세요.",
+  "fillPattern.hint.region": "영역은 이 기준점을 기준으로 판정합니다. 컷이 영역 경계를 넘을 수 있습니다."
 }

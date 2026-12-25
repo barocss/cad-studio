@@ -99,3 +99,21 @@ test('client keeps public seconds through real mesh clones, refusals, lost meshe
   assert.equal(cancelled.ok, false); assert.equal(cancelled.wallTime, 0); assert.equal('ms' in cancelled, false);
   if (!cancelled.ok) assert.equal(cancelled.error.title, 'Stopped');
 });
+
+test('#1662 tryCachedEvaluate refuses to serve cached results while deferred massRef is still pending', async () => {
+  const { client, worker } = setup(), doc = rectanglePart(11, 20, 5);
+  const first = deferred(1), p1 = client.evaluate(doc, 1);
+  worker.reply(first, 0);
+  const r1 = await p1;
+  assert.ok(r1?.ok && r1.bodies[0].massRef !== undefined);
+
+  // Before deferred masses arrive, tryCachedEvaluate must return null so Studio never stalls at '…'.
+  assert.equal(client.tryCachedEvaluate(doc, 2), null);
+
+  // Once deferred masses arrive and patch the cache, tryCachedEvaluate serves the exact settled volume/mass.
+  worker.masses(first, 0);
+  const cached = client.tryCachedEvaluate(doc, 3);
+  assert.ok(cached?.ok);
+  assert.equal(cached.bodies[0].massRef, undefined);
+  assert.ok(typeof cached.bodies[0].volume === 'number' && cached.bodies[0].volume > 0);
+});

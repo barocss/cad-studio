@@ -13,7 +13,7 @@ import { isFacetedMeshDiagnostic, parseWaveADiagnosticSummary } from './threadCl
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
-import { sanitizeKernelDetailText } from './FeatureFailureNotice';
+import { localizeExtraValidationHint, localizeExtraValidationTitle, sanitizeKernelDetailText } from './FeatureFailureNotice';
 
 interface StudioNoticeStackProps {
   doc?: StudioDoc;
@@ -82,8 +82,10 @@ export function StudioNoticeStack({
     notice && !notice.action && onConvertMeshToCad && (isFacetedMeshDiagnostic(notice) || hasUnconvertedImportedMesh),
   );
   const waveADiag = parseWaveADiagnosticSummary(notice);
-  const safeTitle = notice ? translateNoticeText(locale, humanizeHudStepText(coerceNoticeText(notice.title).replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc)) : '';
-  const safeHint = notice ? translateNoticeText(locale, humanizeHudStepText(coerceNoticeText(notice.hint).replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc)) : '';
+  const rawTitle = notice ? humanizeHudStepText(coerceNoticeText(notice.title).replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc) : '';
+  const rawHint = notice ? humanizeHudStepText(coerceNoticeText(notice.hint).replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc) : '';
+  const safeTitle = notice ? (localizeExtraValidationTitle(rawTitle, locale) ?? translateNoticeText(locale, rawTitle)) : '';
+  const safeHint = notice ? (localizeExtraValidationHint(rawHint, locale) ?? localizeExtraValidationTitle(rawHint, locale) ?? translateNoticeText(locale, rawHint)) : '';
   const safeDetail = notice ? sanitizeKernelDetailText(coerceNoticeText(notice.detail), doc, locale) : '';
   const transientInfo = isTransientInfoNotice(notice, { showConvertMeshCta, safeDetail });
 

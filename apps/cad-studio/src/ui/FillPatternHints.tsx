@@ -1,7 +1,10 @@
+import { useStudioT } from '../i18n/StudioLocaleContext';
+
 /** Creation and editing state the ownership and reference-point mask in the same terms. */
 export function FillPatternHints() {
+  const t = useStudioT();
   return <div className="empty small">
-    <p>A snapshot. Editing the source sketch does not change this pattern. Choose a new snapshot to update it.</p>
-    <p>The region tests these reference points. A cut may cross the region boundary.</p>
+    <p>{t('fillPattern.hint.snapshot')}</p>
+    <p>{t('fillPattern.hint.region')}</p>
   </div>;
 }

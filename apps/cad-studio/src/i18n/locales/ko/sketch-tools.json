@@ -540,5 +540,9 @@
   "sketch.inferred.twoEdges": "모서리 2개",
   "sketch.inferred.fourCorners": "코너 4개",
   "sketch.inferred.fourJoints": "접점 4개",
-  "sketch.inferred.bothEnds": "양 끝단"
+  "sketch.inferred.bothEnds": "양 끝단",
+  "sketch.outline.linkFaceInset": "면 윤곽 + 안쪽 오프셋 연결",
+  "sketch.outline.linkFaceInsetHint": "아래 오프셋 거리를 안쪽 오프셋(mm)으로 사용합니다.",
+  "sketch.outline.out": "바깥",
+  "sketch.outline.in": "안쪽"
 }

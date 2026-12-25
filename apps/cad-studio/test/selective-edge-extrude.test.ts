@@ -15,6 +15,7 @@ import {
   buildExtractedEdgeSketchNode,
   countPickedSketchEdges,
   extractSelectedSketchEdges,
+  selectedSketchEdgeIndices,
 } from '../src/sketch/sketchEdgeExtrude';
 
 test('extractSelectedSketchEdges extracts single edge, contiguous wrap-around chains, arc bulges, and rejects disconnected picks cleanly', () => {
@@ -151,4 +152,46 @@ test('v0.3.0-beta.1 single-node 2D Sketch edgeIndices extrudes selected edges di
     assert.deepEqual((nextDoc.nodes[1] as { edgeIndices?: number[] }).edgeIndices, [0, 1]);
     assert.equal(evaluateDoc(nextDoc).ok, true, `${id} with edgeIndices evaluates cleanly`);
   }
+});
+
+test('#1654 extractSelectedSketchEdges preserves Polygon.beziers in all-edges and subset modes and rejects NaN rectangles', () => {
+  const bezPoly: Polygon = {
+    kind: 'polygon',
+    points: [[0, 0], [10, 0], [10, 10], [0, 10]],
+    closed: true,
+    beziers: [{ cp1: [3, 6], cp2: [7, 6] }, null, { cp1: [7, 14], cp2: [3, 14] }, null],
+  };
+
+  // All edges selected preserves closed loop + exact beziers
+  const allRes = extractSelectedSketchEdges(bezPoly, [0, 1, 2, 3].map(i => ({ kind: 'edge', i })));
+  assert.equal(allRes.ok, true);
+  if (allRes.ok) {
+    assert.equal(allRes.allEdges, true);
+    assert.equal(allRes.chains.length, 1);
+    assert.deepEqual(allRes.chains[0].beziers, [
+      { cp1: [3, 6], cp2: [7, 6] },
+      null,
+      { cp1: [7, 14], cp2: [3, 14] },
+      null,
+    ]);
+  }
+
+  // Subset edge selected preserves remapped bezier control points
+  const subRes = extractSelectedSketchEdges(bezPoly, [{ kind: 'edge', i: 0 }, { kind: 'edge', i: 2 }]);
+  assert.equal(subRes.ok, true);
+  if (subRes.ok) {
+    assert.equal(subRes.allEdges, false);
+    assert.equal(subRes.chains.length, 2);
+    assert.deepEqual(subRes.chains[0].beziers?.[0], { cp1: [3, 6], cp2: [7, 6] });
+    assert.deepEqual(subRes.chains[1].beziers?.[0], { cp1: [7, 14], cp2: [3, 14] });
+  }
+
+  // NaN / non-finite rectangles and polygons are rejected
+  const nanRect = { kind: 'rectangle' as const, a: [0, 0] as [number, number], b: [NaN, 10] as [number, number] };
+  assert.deepEqual(selectedSketchEdgeIndices(nanRect, [{ kind: 'edge', i: 0 }]), []);
+  assert.equal(extractSelectedSketchEdges(nanRect, [{ kind: 'edge', i: 0 }]).ok, false);
+
+  const infPoly: Polygon = { kind: 'polygon', points: [[0, 0], [Infinity, 0], [10, 10]], closed: true };
+  assert.deepEqual(selectedSketchEdgeIndices(infPoly, [{ kind: 'edge', i: 0 }]), []);
+  assert.equal(extractSelectedSketchEdges(infPoly, [{ kind: 'edge', i: 0 }]).ok, false);
 });

@@ -4,7 +4,7 @@ import type { EditableStepCopy } from '@barocss/cad-model/engine/editableStepCop
 import type { StudioStepAssemblyImport } from '@barocss/cad-model/assembly';
 import type { ContinuityReply, ContinuityRequest } from '@barocss/cad-model/engine/edgeContinuity';
 import { rememberFaceTable } from '@barocss/cad-model/assembly';
-import { evaluationKey, type BodyResult, type EvalResult, type PartSlot, type VolumeEvaluation, type StudioStep, type StudioStepRootScope } from '@barocss/cad-model/engine';
+import { evaluationKey, placedMassFields, type BodyResult, type EvalResult, type PartSlot, type VolumeEvaluation, type StudioStep, type StudioStepRootScope } from '@barocss/cad-model/engine';
 import { MeshReceiver, type WireResult } from '@barocss/cad-model/engine/meshWire';
 import type { DisplayMesh } from '@barocss/cad-model/engine';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
@@ -19,7 +19,7 @@ import { WireSender } from '@barocss/cad-model/engine/wireDoc';
 import { lookKey } from '@barocss/cad-model/app';
 import { CadOperationAbortError, type CadOperationProgress, type DxfDocument, type DxfVersion, type MeshDiagnosis, type MeshRepairResult, type MeshRepairSteps, type StepPresentationLossSummary } from '@barocss/cad';
 import { Lanes, type LaneReply } from './lanes';
-import { receiveNativeMass, receiveNativeMassPatch, type NativeMassSource } from '@barocss/cad-model/engine/nativeMassWire';
+import { matchesNativeMassPatch, receiveNativeMass, receiveNativeMassPatch, type NativeMassSource } from '@barocss/cad-model/engine/nativeMassWire';
 import type { SketchPlane } from '@barocss/cad-model/sketch';
 import type { relinkAssociativeInset } from '@barocss/cad-model/app/associativeInsetRelink';
 import type { NativeMidpointFace } from '@barocss/cad-model/app/nativeMidpointPlane';
@@ -151,7 +151,7 @@ export class EngineClient {
   private writeEvalCache(key: string, result: Extract<EvalResult, { ok: true }>): void {
     if (this.evalCacheLimit <= 0) return;
     if (this.evalCache.has(key)) this.evalCache.delete(key);
-    this.evalCache.set(key, result);
+    this.evalCache.set(key, { ...result, bodies: result.bodies.slice() });
     while (this.evalCache.size > this.evalCacheLimit) {
       const oldest = this.evalCache.keys().next().value;
       if (oldest === undefined) break;
@@ -167,11 +167,11 @@ export class EngineClient {
       const nextBodies = cached.bodies.map(body => {
         if (body.massRef === undefined) return body;
         const fields = byRef.get(body.massRef);
-        if (!fields) return body;
+        if (!fields || !matchesNativeMassPatch(body, fields)) return body;
         patched = true;
-        const { massRef: _ref, ...rest } = body;
+        const { massRef: _ref, massPlace, ...rest } = body;
         void _ref;
-        return { ...rest, ...fields };
+        return { ...rest, ...placedMassFields(fields, massPlace ?? []) };
       });
       if (patched) cached.bodies = nextBodies;
     }
@@ -359,6 +359,9 @@ export class EngineClient {
     if (cacheKey === null) return null;
     const cached = this.readEvalCache(cacheKey);
     if (!cached) return null;
+    // Never serve a cached evaluation whose deferred masses are still pending (or were
+    // orphaned by a newer evaluation) — force a fresh evaluation so volume/mass never stall at '…' (#1662).
+    if (cached.bodies.some(b => b.massRef !== undefined)) return null;
     const id = this.next++; this.latestEval = id;
     const hit: Extract<EvalResult, { ok: true }> = { ...cached, revision, wallTime: 0 };
     remembered(doc, hit);

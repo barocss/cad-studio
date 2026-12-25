@@ -578,5 +578,7 @@
   "analysis.map.halves": "Halves",
   "viewport.marquee.window": "L→R Window (Enclosed)",
   "viewport.marquee.crossing": "R→L Crossing (Touching)",
-  "viewport.gridScaleBadge": "Grid {step}"
+  "viewport.gridScaleBadge": "Grid {step}",
+  "statusBar.prevResultEvalFailed": "Previous result · model evaluation failed",
+  "statusBar.modelEvalFailed": "Model evaluation failed"
 }
