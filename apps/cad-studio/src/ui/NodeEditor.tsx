@@ -49,6 +49,7 @@ import { shouldEvaluateNodeEditorPreview, type useNodeEditorHistoryPreview } fro
 import { LinearSpanSpacing } from './LinearSpanSpacing';
 import { SweepHistoryInputs } from './SweepHistoryInputs';
 import { HoleHistoryInputs } from './HoleHistoryInputs';
+import { applyCylindricalHoleAngle, extractCylindricalHoleAngle } from '../app/holePlaneAngleEdit';
 import { editExtrudeTriangleLength, type FeatureTriangleRecoveries } from '../sketch/fixedTriangleEditor';
 import { inspectHistoryOpposingLength } from '../sketch/historyOpposingLength';
 import type { FeatureFailure } from '../app/failedFeature';
@@ -1424,6 +1425,85 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       </div>}
       {node?.kind === 'hole' && <HoleHistoryInputs hole={node} doc={doc} index={index} editableEnds={fieldKeySet.has('end')}
         drillDiameter={typed.dia ?? (diameterField?.kind === 'number' ? diameterField.get(draft) : undefined)} />}
+      {node?.kind === 'hole' && (() => {
+        const angleInfo = extractCylindricalHoleAngle(node, doc);
+        if (!angleInfo) return null;
+        return (
+          <label className="field" data-hole-reedit-angle="true">
+            <span>{t('viewport.gizmo.holeAngle')} (°)</span>
+            <input
+              type="number"
+              step={1}
+              min={-360}
+              max={360}
+              aria-label={`${t('viewport.gizmo.holeAngle')} (°)`}
+              disabled={ordinaryLocked || !!node.suppressed}
+              value={angleInfo.angleDeg}
+              onChange={e => {
+                const nextDeg = Number(e.target.value);
+                if (!Number.isFinite(nextDeg)) return;
+                retireEvaluation();
+                setDraft(current => current.map((item, k) => (
+                  k === index && item.kind === 'hole'
+                    ? applyCylindricalHoleAngle(item, nextDeg, angleInfo)
+                    : item
+                )));
+              }}
+            />
+          </label>
+        );
+      })()}
+      {node?.kind === 'shaft' && (() => {
+        const cx = Number(node.center?.[0] ?? 0);
+        const cy = Number(node.center?.[1] ?? 0);
+        const cz = Number(node.from ?? 0);
+        const updateShaftPlacement = (nextX: number, nextY: number, nextZ: number) => {
+          if (![nextX, nextY, nextZ].every(Number.isFinite)) return;
+          retireEvaluation();
+          setDraft(current => current.map((item, k) => (
+            k === index && item.kind === 'shaft'
+              ? { ...item, center: [nextX, nextY], ...(Math.abs(nextZ) > 1e-9 ? { from: nextZ } : { from: 0 }) }
+              : item
+          )));
+        };
+        return (
+          <div className="contents" data-shaft-reedit-placement="true">
+            <label className="field">
+              <span>Axis X (mm)</span>
+              <input
+                type="number"
+                step={1}
+                aria-label="Axis X (mm)"
+                disabled={ordinaryLocked || !!node.suppressed}
+                value={Number.isFinite(cx) ? cx : 0}
+                onChange={e => updateShaftPlacement(Number(e.target.value), cy, cz)}
+              />
+            </label>
+            <label className="field">
+              <span>Axis Y (mm)</span>
+              <input
+                type="number"
+                step={1}
+                aria-label="Axis Y (mm)"
+                disabled={ordinaryLocked || !!node.suppressed}
+                value={Number.isFinite(cy) ? cy : 0}
+                onChange={e => updateShaftPlacement(cx, Number(e.target.value), cz)}
+              />
+            </label>
+            <label className="field">
+              <span>Position Z (mm)</span>
+              <input
+                type="number"
+                step={1}
+                aria-label="Position Z (mm)"
+                disabled={ordinaryLocked || !!node.suppressed}
+                value={Number.isFinite(cz) ? cz : 0}
+                onChange={e => updateShaftPlacement(cx, cy, Number(e.target.value))}
+              />
+            </label>
+          </div>
+        );
+      })()}
       {node?.kind === 'extrude' && node.cutDepth === 'through' && !fieldKeySet.has('cutDepthMode') && <div className="field"><span>{t('nodeEditor.depth')}</span><span>{t('nodeEditor.throughAll')}</span></div>}
       {node?.kind === 'fillet' && node.radii && <FilletEndpointNotice locations={filletEndpoints ?? { reason: t('nodeEditor.filletEndpointsUnavailable') }} />}
       {filletType && <FilletTypeFields type={filletType} mode={draft[index]?.kind === 'fillet' && draft[index].radii ? 'varying' : 'constant'} section={node?.kind === 'fillet' ? node.section : undefined} continuity={node?.kind === 'fillet' ? node.continuity : undefined} hideSection={fieldKeySet.has('filletSection')} hideMode={fieldKeySet.has('filletRadiusMode')} fixed />}

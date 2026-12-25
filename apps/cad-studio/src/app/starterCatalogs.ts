@@ -32,6 +32,10 @@ export type StarterCatalogKind =
 
 export const STARTER_BEARING_ROWS = [
   { id: '608', designation: '608', bore: 8, outside: 22, width: 7, chamfer: 0.3, daMin: 10, daMax: 12, raMax: 0.3, estimate: true },
+  { id: '6000', designation: '6000', bore: 10, outside: 26, width: 8, chamfer: 0.3, daMin: 12, daMax: 13, raMax: 0.3, estimate: true },
+  { id: '6001', designation: '6001', bore: 12, outside: 28, width: 8, chamfer: 0.3, daMin: 14, daMax: 15.5, raMax: 0.3, estimate: true },
+  { id: '6002', designation: '6002', bore: 15, outside: 32, width: 9, chamfer: 0.3, daMin: 17, daMax: 19, raMax: 0.3, estimate: true },
+  { id: '6003', designation: '6003', bore: 17, outside: 35, width: 10, chamfer: 0.3, daMin: 19, daMax: 21, raMax: 0.3, estimate: true },
   { id: '6204', designation: '6204', bore: 20, outside: 47, width: 14, chamfer: 1.0, daMin: 25, daMax: 26.5, raMax: 1.0, estimate: true },
   { id: '6205', designation: '6205', bore: 25, outside: 52, width: 15, chamfer: 1.0, daMin: 30, daMax: 32, raMax: 1.0, estimate: true },
 ] as const;

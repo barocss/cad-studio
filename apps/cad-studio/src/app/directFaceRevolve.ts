@@ -24,6 +24,7 @@ import {
   wrapLinearPatternCommand,
   wrapMirrorCommand,
 } from './mcadAxisUnconstrainedCommands';
+import { resolveCoaxialHoleSnap } from './holePlaneAngleEdit';
 import {
   FRAME_MITER_COMMAND,
   wrapFrameCommand,
@@ -446,6 +447,36 @@ function wrapStudioExtrudeCommand(base: Command): Command {
 }
 
 const MCAD_AXIS_WRAPPED = new WeakMap<Command, Command>();
+const COAXIAL_SNAP_WRAPPED = new WeakMap<Command, Command>();
+
+function wrapCoaxialHoleSnapCommand(base: Command): Command {
+  return {
+    ...base,
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      const snap = resolveCoaxialHoleSnap(ctx);
+      if (!snap) return baseDefaults;
+      return {
+        ...baseDefaults,
+        x: snap.x,
+        y: snap.y,
+        z: snap.z,
+      };
+    },
+    onPick(ctx: Ctx, values: Values, hit) {
+      const snap = resolveCoaxialHoleSnap(ctx, hit);
+      if (snap) {
+        return {
+          ...values,
+          x: snap.x,
+          y: snap.y,
+          z: snap.z,
+        };
+      }
+      return base.onPick ? base.onPick(ctx, values, hit) : null;
+    },
+  };
+}
 
 /** Resolve Studio command wrappers (`revolve` direct face, `extrude` unexploded text, `union`/`difference`/`intersect` Combine HUD, `#1173` axis-unconstrained Hole/Pattern/Mirror, and solid-face open-sheet guards). */
 const FRAME_STUDIO_WRAPPED = new WeakMap<Command, Command>();
@@ -480,6 +511,15 @@ export function resolveStudioCommand(cmd: Command): Command {
           : wrapGussetCommand(cmd);
       FRAME_STUDIO_WRAPPED.set(cmd, wrapped);
       FRAME_STUDIO_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'fastener' || cmd.id === 'shaft') {
+    let wrapped = COAXIAL_SNAP_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapCoaxialHoleSnapCommand(cmd);
+      COAXIAL_SNAP_WRAPPED.set(cmd, wrapped);
+      COAXIAL_SNAP_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }

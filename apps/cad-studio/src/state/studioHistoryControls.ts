@@ -217,6 +217,7 @@ function classifyNodeBatch(
     const n = nodes[i];
     const kind = n?.kind;
     const madeCmd = n && 'made' in n ? n.made?.command : undefined;
+    if (madeCmd === 'fastener') return studioT(locale, 'cmd.fastener');
     if (kind === 'mirror' || madeCmd === 'mirror') return studioT(locale, 'history.feature.mirror');
     if (kind === 'offset-face' || madeCmd === 'offset-face') return studioT(locale, 'history.feature.offsetFace');
     if (madeCmd === 'pipe') return studioT(locale, 'history.feature.pipe');
@@ -277,6 +278,7 @@ const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'sweep-curve': 'history.feature.sweep',
   loft: 'history.feature.loft',
   mirror: 'history.feature.mirror',
+  fastener: 'cmd.fastener',
 });
 
 function classifyEditedOwningFeature(

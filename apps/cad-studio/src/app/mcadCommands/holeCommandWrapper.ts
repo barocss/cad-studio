@@ -7,6 +7,7 @@ import {
 } from '@barocss/cad-model/app';
 import {
   dimNumber,
+  isConstructionPlaneNode,
   withNode,
   type Axis,
   type DocPlane,
@@ -14,14 +15,20 @@ import {
   type StudioDoc,
 } from '@barocss/cad-model/doc';
 import {
+  cross,
+  evaluateConstructionPlaneNode,
   evaluateDoc,
   refusal,
+  type BodyResult,
   type Vec3,
 } from '@barocss/cad-model/engine';
+import { brepsForDoc } from '../../viewport/constructionPlaneGeometry';
+import { applyPlanarHoleTilt } from '../holePlaneAngleEdit';
 import {
   EPS,
   OK,
   dot3,
+  normalizeVec3,
   r1,
   r2,
   r6,
@@ -60,27 +67,107 @@ function drillPointHeight(radius: number, pointAngleDeg: number): number {
   return radius / Math.tan(halfRad);
 }
 
+interface ConstructionPlaneHoleOption {
+  readonly nodeIndex: number;
+  readonly value: string;
+  readonly label: string;
+  readonly origin: Vec3;
+  readonly normal: Vec3;
+  readonly xAxis: Vec3;
+  readonly yAxis: Vec3;
+}
+
+function listHoleConstructionPlanes(doc: StudioDoc): ConstructionPlaneHoleOption[] {
+  const out: ConstructionPlaneHoleOption[] = [];
+  const brepMap = brepsForDoc(doc);
+  for (let i = 0; i < doc.nodes.length; i++) {
+    const node = doc.nodes[i];
+    if (!isConstructionPlaneNode(node)) continue;
+    let evaluated;
+    try {
+      evaluated = evaluateConstructionPlaneNode(doc, i, undefined, brepMap);
+    } catch {
+      continue;
+    }
+    if (!evaluated) continue;
+    const normal = normalizeVec3(evaluated.plane.normal);
+    const xAxis = normalizeVec3(evaluated.plane.xAxis);
+    if (!normal || !xAxis) continue;
+    const yAxis = normalizeVec3(cross(normal, xAxis));
+    if (!yAxis) continue;
+    const kindLabel = node.kind.replace(/-/g, ' ');
+    const title = kindLabel[0].toUpperCase() + kindLabel.slice(1);
+    out.push({
+      nodeIndex: i,
+      value: `planeRef:${i}`,
+      label: `${title} #${i + 1}`,
+      origin: [evaluated.plane.origin[0], evaluated.plane.origin[1], evaluated.plane.origin[2]],
+      normal,
+      xAxis,
+      yAxis,
+    });
+  }
+  return out;
+}
+
+function resolveHoleTargetBody(ctx: Ctx): BodyResult | undefined {
+  if (ctx.selection.faces.length === 1) {
+    return ctx.bodies[ctx.selection.faces[0].body];
+  }
+  if (ctx.selection.bodies.length === 1) {
+    const b = ctx.bodies[ctx.selection.bodies[0]];
+    if (b && b.topology?.kind !== 'sheet') return b;
+  }
+  return ctx.bodies.find(b => b.topology?.kind !== 'sheet');
+}
+
+function resolveConstructionPlaneOption(
+  doc: StudioDoc,
+  values?: Values,
+): ConstructionPlaneHoleOption | null {
+  const planes = listHoleConstructionPlanes(doc);
+  if (planes.length === 0) return null;
+  const refVal = typeof values?.planeRef === 'string' ? values.planeRef : '';
+  return planes.find(p => p.value === refVal) ?? planes[planes.length - 1] ?? null;
+}
+
 /**
  * Wraps the base `hole` command to support:
  *   - Any oblique/tilted planar face (`face.kind === 'plane'`) via local `(origin, normal, xAxis)` `DocPlane`
+ *   - Construction planes (`plane-at-angle`, `offset-plane`, `midplane`) as direct entry planes (#1585)
+ *   - Planar hole axis tilt (`tiltX`, `tiltY`) and counterbore/countersink/pattern 3D handles (#1585)
  *   - `Blind with drill point` on all faces (`±X`, `±Y`, `±Z`, and oblique)
  *   - Concentric snapping via `onPick` when clicking a circular edge or cylindrical face
  */
 export function wrapHoleCommand(base: Command): Command {
   return {
     ...base,
-    hint: 'A round hole into any flat, tilted, or curved face: through, blind, drill point, counterbore, countersink or tapped (click circular edge for concentric snap)',
+    hint: 'A round hole into any planar face, cylindrical side face, or construction plane: through, blind, drill point, counterbore, countersink, or tapped (supports tilt and concentric snap)',
     available(ctx: Ctx) {
-      if (ctx.selection.faces.length !== 1) return base.available(ctx);
-      const f = ctx.selection.faces[0];
-      const body = ctx.bodies[f.body];
-      const face = body?.mesh.faces[f.face];
-      if (!body || !face) return base.available(ctx);
-      if (body.topology?.kind === 'sheet') return base.available(ctx);
-      if (face.kind !== 'plane') return base.available(ctx);
-      const frame = resolveHolePlaneFrame(face);
-      if (!frame) return base.available(ctx);
-      return frame.cardinal ? base.available(ctx) : OK;
+      if (ctx.selection.faces.length === 1) {
+        const f = ctx.selection.faces[0];
+        const body = ctx.bodies[f.body];
+        const face = body?.mesh.faces[f.face];
+        if (!body || !face) return base.available(ctx);
+        if (body.topology?.kind === 'sheet') return base.available(ctx);
+        if (face.kind !== 'plane') return base.available(ctx);
+        const frame = resolveHolePlaneFrame(face);
+        if (!frame) return base.available(ctx);
+        return frame.cardinal ? base.available(ctx) : OK;
+      }
+      // Allow direct entry on a Construction Plane (e.g. Plane at Angle 45°) when a solid body exists (#1585).
+      const targetBody = resolveHoleTargetBody(ctx);
+      if (targetBody && listHoleConstructionPlanes(ctx.doc).length > 0) {
+        return OK;
+      }
+      const res = base.available(ctx);
+      if (!res.ok) {
+        return {
+          ok: false,
+          reason: 'Select a planar face, cylindrical face, or construction plane where the hole goes in.',
+        };
+      }
+      return res;
     },
     fields(ctx: Ctx, values: Values): readonly Field[] {
       const f = ctx.selection.faces[0];
@@ -89,12 +176,27 @@ export function wrapHoleCommand(base: Command): Command {
         return base.fields(ctx, values);
       }
       const frame = face ? resolveHolePlaneFrame(face) : null;
+      const tiltFields: readonly Field[] = [
+        { key: 'tiltX', label: 'Tilt X', kind: 'deg', min: -60, max: 60, step: 1 },
+        { key: 'tiltY', label: 'Tilt Y', kind: 'deg', min: -60, max: 60, step: 1 },
+      ];
       if (frame?.cardinal && base.fields) {
-        return base.fields(ctx, values).map(field =>
+        const baseFields = base.fields(ctx, values).map(field =>
           field.key === 'type' ? { ...field, options: HOLE_TYPE_ALL_OPTIONS } : field,
         );
+        return [...baseFields, ...tiltFields];
       }
+      const constructionPlanes = !face ? listHoleConstructionPlanes(ctx.doc) : [];
+      const planeChoiceField: readonly Field[] = constructionPlanes.length > 0
+        ? [{
+            key: 'planeRef',
+            label: 'Reference plane',
+            kind: 'choice',
+            options: constructionPlanes.map(p => ({ value: p.value, label: p.label })),
+          }]
+        : [];
       return [
+        ...planeChoiceField,
         { key: 'type', label: 'Type', kind: 'choice', options: HOLE_TYPE_ALL_OPTIONS },
         { key: 'd', label: 'Diameter', kind: 'mm', min: 0.5 },
         { key: 'tend', label: 'Ends', kind: 'choice', options: HOLE_TEND_OPTIONS, when: v => v.type === 'tapped' || v.type === 'counterbore' || v.type === 'countersink' },
@@ -113,6 +215,7 @@ export function wrapHoleCommand(base: Command): Command {
         { key: 'ch', label: 'Counterbore depth', kind: 'mm', min: 0.5, when: v => v.type === 'counterbore' },
         { key: 'x', label: 'Centre U', kind: 'mm' },
         { key: 'y', label: 'Centre V', kind: 'mm' },
+        ...tiltFields,
       ];
     },
     defaults(ctx: Ctx): Values {
@@ -120,15 +223,29 @@ export function wrapHoleCommand(base: Command): Command {
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
       if (face && face.kind !== 'plane' && base.defaults) return base.defaults(ctx);
       const frame = face ? resolveHolePlaneFrame(face) : null;
-      if (frame?.cardinal && base.defaults) return base.defaults(ctx);
+      if (frame?.cardinal && base.defaults) {
+        return { ...base.defaults(ctx), tiltX: 0, tiltY: 0 };
+      }
+      const cp = !face ? resolveConstructionPlaneOption(ctx.doc) : null;
+      const activeFrame = frame ?? cp;
       let u = 0;
       let v = 0;
-      if (frame && ctx.pick) {
-        const rel: Vec3 = [ctx.pick[0] - frame.origin[0], ctx.pick[1] - frame.origin[1], ctx.pick[2] - frame.origin[2]];
-        u = r1(dot3(rel, frame.xAxis));
-        v = r1(dot3(rel, frame.yAxis));
+      if (activeFrame && ctx.pick) {
+        const rel: Vec3 = [ctx.pick[0] - activeFrame.origin[0], ctx.pick[1] - activeFrame.origin[1], ctx.pick[2] - activeFrame.origin[2]];
+        u = r1(dot3(rel, activeFrame.xAxis));
+        v = r1(dot3(rel, activeFrame.yAxis));
+      } else if (cp) {
+        const targetBody = resolveHoleTargetBody(ctx);
+        if (targetBody?.mesh.bounds) {
+          const { min, max } = targetBody.mesh.bounds;
+          const bc: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+          const rel: Vec3 = [bc[0] - cp.origin[0], bc[1] - cp.origin[1], bc[2] - cp.origin[2]];
+          u = r1(dot3(rel, cp.xAxis));
+          v = r1(dot3(rel, cp.yAxis));
+        }
       }
       return {
+        ...(cp ? { planeRef: cp.value } : {}),
         type: 'through',
         d: 8,
         depth: 6,
@@ -148,6 +265,8 @@ export function wrapHoleCommand(base: Command): Command {
         pb: 0,
         qa: 0,
         qb: 0,
+        tiltX: 0,
+        tiltY: 0,
       };
     },
     steps(ctx: Ctx, values: Values) {
@@ -157,9 +276,12 @@ export function wrapHoleCommand(base: Command): Command {
         return base.steps(ctx, values);
       }
       const frame = face ? resolveHolePlaneFrame(face) : null;
+      const cp = !face ? resolveConstructionPlaneOption(ctx.doc, values) : null;
       const baseSteps = frame?.cardinal && base.steps
         ? base.steps(ctx, values)
-        : [{ label: 'Entry face', text: face ? `${face.name.split('+')[0]} (oblique plane)` : 'Planar face', done: true }];
+        : cp
+          ? [{ label: 'Entry plane', text: cp.label, done: true }]
+          : [{ label: 'Entry face', text: face ? `${face.name.split('+')[0]} (oblique plane)` : 'Planar face', done: true }];
       if (values.concentricLabel) {
         return [...baseSteps, { label: 'Concentric', text: String(values.concentricLabel), done: true }];
       }
@@ -211,54 +333,163 @@ export function wrapHoleCommand(base: Command): Command {
       if (face && face.kind !== 'plane' && base.handles) {
         return base.handles(ctx, values);
       }
-      const frame = face ? resolveHolePlaneFrame(face) : null;
-      if (!frame) return [];
-      if (frame.cardinal && base.handles) return base.handles(ctx, values);
+      const faceFrame = face ? resolveHolePlaneFrame(face) : null;
+      const cp = !face ? resolveConstructionPlaneOption(ctx.doc, values) : null;
+      const activeFrame = faceFrame ?? cp;
+      if (!activeFrame) return [];
 
+      const out: CommandHandle[] = faceFrame?.cardinal && base.handles
+        ? [...base.handles(ctx, values)]
+        : [];
       const u = Number(values.x ?? 0);
       const v = Number(values.y ?? 0);
       const d = Number(values.d ?? 8);
-      const centre: Vec3 = [
-        frame.origin[0] + frame.xAxis[0] * u + frame.yAxis[0] * v,
-        frame.origin[1] + frame.xAxis[1] * u + frame.yAxis[1] * v,
-        frame.origin[2] + frame.xAxis[2] * u + frame.yAxis[2] * v,
-      ];
-      const rim: Vec3 = [
-        centre[0] + frame.xAxis[0] * (d / 2),
-        centre[1] + frame.xAxis[1] * (d / 2),
-        centre[2] + frame.xAxis[2] * (d / 2),
-      ];
-      const down: Vec3 = [-frame.normal[0], -frame.normal[1], -frame.normal[2]];
-      const out: CommandHandle[] = [
-        { key: 'x', at: centre, dir: frame.xAxis, pair: { key: 'y', dir: frame.yAxis } },
-        { key: 'd', at: rim, dir: frame.xAxis, scale: 2, min: 0.5, step: 0.5 },
-      ];
-      const addDepth = (key: string, by: number) => {
-        out.push({
-          key,
-          at: [centre[0] + down[0] * by, centre[1] + down[1] * by, centre[2] + down[2] * by],
-          dir: down,
-          min: 0.5,
-          step: 0.5,
-        });
-      };
-      if (values.type === 'blind' || ((values.type === 'tapped' || values.type === 'counterbore' || values.type === 'countersink') && values.tend === 'blind')) {
-        addDepth('depth', Number(values.depth ?? 6));
+      const centre: Vec3 = faceFrame?.cardinal
+        ? (() => {
+            const [a, b] = HOLE_CARDINAL_AXES[faceFrame.cardinal.axis];
+            const pt: Vec3 = [faceFrame.origin[0], faceFrame.origin[1], faceFrame.origin[2]];
+            pt[a] = u;
+            pt[b] = v;
+            return pt;
+          })()
+        : [
+            activeFrame.origin[0] + activeFrame.xAxis[0] * u + activeFrame.yAxis[0] * v,
+            activeFrame.origin[1] + activeFrame.xAxis[1] * u + activeFrame.yAxis[1] * v,
+            activeFrame.origin[2] + activeFrame.xAxis[2] * u + activeFrame.yAxis[2] * v,
+          ];
+      const down: Vec3 = [-activeFrame.normal[0], -activeFrame.normal[1], -activeFrame.normal[2]];
+
+      if (out.length === 0) {
+        const rim: Vec3 = [
+          centre[0] + activeFrame.xAxis[0] * (d / 2),
+          centre[1] + activeFrame.xAxis[1] * (d / 2),
+          centre[2] + activeFrame.xAxis[2] * (d / 2),
+        ];
+        out.push(
+          { key: 'x', at: centre, dir: activeFrame.xAxis, pair: { key: 'y', dir: activeFrame.yAxis } },
+          { key: 'd', at: rim, dir: activeFrame.xAxis, scale: 2, min: 0.5, step: 0.5 },
+        );
+        const addDepth = (key: string, by: number) => {
+          out.push({
+            key,
+            at: [centre[0] + down[0] * by, centre[1] + down[1] * by, centre[2] + down[2] * by],
+            dir: down,
+            min: 0.5,
+            step: 0.5,
+          });
+        };
+        if (values.type === 'blind' || ((values.type === 'tapped' || values.type === 'counterbore' || values.type === 'countersink') && values.tend === 'blind')) {
+          addDepth('depth', Number(values.depth ?? 6));
+        }
+        if (values.type === 'blind-drill') {
+          addDepth('drillDepth', Number(values.drillDepth ?? 6));
+        }
       }
-      if (values.type === 'blind-drill') {
-        addDepth('drillDepth', Number(values.drillDepth ?? 6));
+
+      // Add Counterbore / Countersink / Pattern 3D handles (#1585).
+      if (values.type === 'counterbore') {
+        const cd = Number(values.cd ?? d + 4);
+        const ch = Number(values.ch ?? 3);
+        if (Number.isFinite(cd) && !out.some(h => h.key === 'cd')) {
+          out.push({
+            key: 'cd',
+            at: [
+              centre[0] + activeFrame.yAxis[0] * (cd / 2),
+              centre[1] + activeFrame.yAxis[1] * (cd / 2),
+              centre[2] + activeFrame.yAxis[2] * (cd / 2),
+            ],
+            dir: activeFrame.yAxis,
+            scale: 2,
+            min: 1,
+            step: 0.5,
+          });
+        }
+        if (Number.isFinite(ch) && !out.some(h => h.key === 'ch')) {
+          out.push({
+            key: 'ch',
+            at: [
+              centre[0] + activeFrame.yAxis[0] * (cd / 2) + down[0] * ch,
+              centre[1] + activeFrame.yAxis[1] * (cd / 2) + down[1] * ch,
+              centre[2] + activeFrame.yAxis[2] * (cd / 2) + down[2] * ch,
+            ],
+            dir: down,
+            min: 0.5,
+            step: 0.5,
+          });
+        }
+      }
+      if (values.type === 'countersink') {
+        const csd = Number(values.csd ?? d + 4);
+        if (Number.isFinite(csd) && !out.some(h => h.key === 'csd')) {
+          out.push({
+            key: 'csd',
+            at: [
+              centre[0] + activeFrame.yAxis[0] * (csd / 2),
+              centre[1] + activeFrame.yAxis[1] * (csd / 2),
+              centre[2] + activeFrame.yAxis[2] * (csd / 2),
+            ],
+            dir: activeFrame.yAxis,
+            scale: 2,
+            min: 1,
+            step: 0.5,
+          });
+        }
+      }
+      if (values.type !== 'blind-drill' && values.pat === 'row') {
+        const pa = Number(values.pa ?? 10);
+        const pb = Number(values.pb ?? 0);
+        if (!out.some(h => h.key === 'pa')) {
+          out.push({
+            key: 'pa',
+            at: [
+              centre[0] + activeFrame.xAxis[0] * pa + activeFrame.yAxis[0] * pb,
+              centre[1] + activeFrame.xAxis[1] * pa + activeFrame.yAxis[1] * pb,
+              centre[2] + activeFrame.xAxis[2] * pa + activeFrame.yAxis[2] * pb,
+            ],
+            dir: activeFrame.xAxis,
+            pair: { key: 'pb', dir: activeFrame.yAxis },
+          });
+        }
+      }
+      if (values.type !== 'blind-drill' && values.pat === 'circle') {
+        const qa = Number(values.qa ?? 0);
+        const qb = Number(values.qb ?? 0);
+        if (!out.some(h => h.key === 'qa')) {
+          const boltCenter: Vec3 = faceFrame?.cardinal
+            ? (() => {
+                const [a, b] = HOLE_CARDINAL_AXES[faceFrame.cardinal.axis];
+                const pt: Vec3 = [faceFrame.origin[0], faceFrame.origin[1], faceFrame.origin[2]];
+                pt[a] = qa;
+                pt[b] = qb;
+                return pt;
+              })()
+            : [
+                activeFrame.origin[0] + activeFrame.xAxis[0] * qa + activeFrame.yAxis[0] * qb,
+                activeFrame.origin[1] + activeFrame.xAxis[1] * qa + activeFrame.yAxis[1] * qb,
+                activeFrame.origin[2] + activeFrame.xAxis[2] * qa + activeFrame.yAxis[2] * qb,
+              ];
+          out.push({
+            key: 'qa',
+            at: boltCenter,
+            dir: activeFrame.xAxis,
+            pair: { key: 'qb', dir: activeFrame.yAxis },
+          });
+        }
       }
       return out;
     },
     build(ctx: Ctx, values: Values): StudioDoc {
       const f = ctx.selection.faces[0];
-      const body = ctx.bodies[f.body];
-      const face = body.mesh.faces[f.face];
-      if (face.kind !== 'plane' && base.build) {
+      const body = f ? ctx.bodies[f.body] : resolveHoleTargetBody(ctx);
+      const face = f ? body?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane' && base.build) {
         return base.build(ctx, values);
       }
-      const frame = resolveHolePlaneFrame(face);
-      if (!frame) throw refusal('VALUE', 'Select a planar face for the hole.');
+      if (!body) throw refusal('VALUE', 'Select a planar face, cylindrical face, or construction plane on a solid body.');
+      const faceFrame = face ? resolveHolePlaneFrame(face) : null;
+      const cp = !face ? resolveConstructionPlaneOption(ctx.doc, values) : null;
+      const activeFrame = faceFrame ?? cp;
+      if (!activeFrame) throw refusal('VALUE', 'Select a planar face, cylindrical face, or construction plane for the hole.');
 
       // Guard counterbore depth against body thickness and blind hole depth on ALL planar faces
       // (both cardinal ±X/±Y/±Z and tilted faces) so oversized depths never pass silently (#1355).
@@ -287,7 +518,7 @@ export function wrapHoleCommand(base: Command): Command {
           const spanX = bounds.max[0] - bounds.min[0];
           const spanY = bounds.max[1] - bounds.min[1];
           const spanZ = bounds.max[2] - bounds.min[2];
-          const n = frame.normal;
+          const n = activeFrame.normal;
           const bodyThickness =
             Math.abs(n[0]) * spanX + Math.abs(n[1]) * spanY + Math.abs(n[2]) * spanZ;
           if (Number.isFinite(bodyThickness) && bodyThickness > 1e-3 && cbDepth >= bodyThickness - 1e-6) {
@@ -300,8 +531,11 @@ export function wrapHoleCommand(base: Command): Command {
         }
       }
 
-      const isLegacyTopDrill = frame.cardinal?.axis === 'z' && frame.cardinal.side === 'max';
-      if (frame.cardinal && (values.type !== 'blind-drill' || isLegacyTopDrill) && base.build) {
+      const tiltX = Number(values.tiltX ?? 0);
+      const tiltY = Number(values.tiltY ?? 0);
+      const hasTilt = (Number.isFinite(tiltX) && Math.abs(tiltX) >= 1e-6) || (Number.isFinite(tiltY) && Math.abs(tiltY) >= 1e-6);
+      const isLegacyTopDrill = faceFrame?.cardinal?.axis === 'z' && faceFrame.cardinal.side === 'max';
+      if (faceFrame?.cardinal && !hasTilt && (values.type !== 'blind-drill' || isLegacyTopDrill) && base.build) {
         return base.build(ctx, values);
       }
 
@@ -312,21 +546,33 @@ export function wrapHoleCommand(base: Command): Command {
       const radius = d / 2;
       const x = Number(values.x ?? 0);
       const y = Number(values.y ?? 0);
-      const plane: DocPlane = {
-        origin: frame.origin,
-        normal: frame.normal,
-        xAxis: frame.xAxis,
+      let plane: DocPlane = {
+        origin: activeFrame.origin,
+        normal: activeFrame.normal,
+        xAxis: activeFrame.xAxis,
       };
 
       let center: [number, number] = [x, y];
-      if (frame.cardinal) {
+      if (faceFrame?.cardinal) {
         // Map cardinal world coordinates (e.g. [y, z] for X face) into local (u, v) on `plane`
-        const [a, b] = HOLE_CARDINAL_AXES[frame.cardinal.axis];
-        const pt: Vec3 = [frame.origin[0], frame.origin[1], frame.origin[2]];
+        const [a, b] = HOLE_CARDINAL_AXES[faceFrame.cardinal.axis];
+        const pt: Vec3 = [faceFrame.origin[0], faceFrame.origin[1], faceFrame.origin[2]];
         pt[a] = x;
         pt[b] = y;
-        const rel: Vec3 = [pt[0] - frame.origin[0], pt[1] - frame.origin[1], pt[2] - frame.origin[2]];
-        center = [r6(dot3(rel, frame.xAxis)), r6(dot3(rel, frame.yAxis))];
+        const rel: Vec3 = [pt[0] - faceFrame.origin[0], pt[1] - faceFrame.origin[1], pt[2] - faceFrame.origin[2]];
+        center = [r6(dot3(rel, faceFrame.xAxis)), r6(dot3(rel, faceFrame.yAxis))];
+      }
+
+      if (hasTilt) {
+        // Anchor the tilted plane at the hole center so the entry point stays fixed while the drill axis tilts (#1585).
+        const yAx = activeFrame.yAxis;
+        const holeOrigin: Vec3 = [
+          r6(activeFrame.origin[0] + activeFrame.xAxis[0] * center[0] + yAx[0] * center[1]),
+          r6(activeFrame.origin[1] + activeFrame.xAxis[1] * center[0] + yAx[1] * center[1]),
+          r6(activeFrame.origin[2] + activeFrame.xAxis[2] * center[0] + yAx[2] * center[1]),
+        ];
+        plane = applyPlanarHoleTilt({ origin: holeOrigin, normal: plane.normal, xAxis: plane.xAxis }, tiltX, tiltY);
+        center = [0, 0];
       }
 
       let depth: number | undefined;
