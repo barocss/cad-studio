@@ -18,6 +18,9 @@ export function FilletPickedEdges({ active, onRemove, onLocate }: {
   const clearAll = () => { clear(); onRemove(active, CLEAR_ALL_FILLET_EDGES); };
   const edgeCount = active.ctx.selection.edges.length;
   const rejected = active.preview === 'error';
+  const rawRadius = active.values.radius ?? active.values.r;
+  const radiusNum = rawRadius !== undefined && rawRadius !== '' ? Number(rawRadius) : NaN;
+  const isNonPositiveRadius = rawRadius !== undefined && rawRadius !== '' && (!Number.isFinite(radiusNum) || radiusNum <= 0);
   useEffect(() => { hovered.current = null; focused.current = null; }, [active.cmd, active.ctx]);
   return (
     <div className="grid gap-1.5" data-fillet-picked-edges="true">
@@ -26,7 +29,9 @@ export function FilletPickedEdges({ active, onRemove, onLocate }: {
           data-fillet-rejected-edges="true"
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--studio-danger)]/40 bg-[var(--studio-danger-soft)] px-2.5 py-1.5 text-[12px]"
         >
-          <span className="text-foreground">{t('fillet.rejectedEdgesHint')}</span>
+          <span className="text-foreground">
+            {t(isNonPositiveRadius ? 'fillet.rejectedEdgesNonPositiveHint' : 'fillet.rejectedEdgesHint')}
+          </span>
           <Button
             type="button"
             variant="secondary"

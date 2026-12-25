@@ -226,6 +226,25 @@ export function resolveHudNumericStep(opts: {
   return shiftKey ? 0.1 : base;
 }
 
+/**
+ * Ensures the HTML range slider step divides `(curNum - sMin)` cleanly so initial values
+ * (e.g., Fillet `3 mm` with `min = 0.1`) never snap to a mismatched step like `3.1 mm` (#1753).
+ */
+export function alignHudSliderStep(sMin: number, sMax: number, sStep: number, curNum: number): number {
+  if (!(sStep > 0) || !Number.isFinite(sMin) || !Number.isFinite(sMax) || !Number.isFinite(curNum)) {
+    return sStep;
+  }
+  const isAligned = (step: number) => {
+    const q = (curNum - sMin) / step;
+    return Math.abs(q - Math.round(q)) <= 1e-6;
+  };
+  if (isAligned(sStep)) return sStep;
+  for (const candidate of [0.1, 0.05, 0.01]) {
+    if (candidate < sStep && isAligned(candidate)) return candidate;
+  }
+  return sStep;
+}
+
 /** Returns the number of simultaneously selected closed regions (> 1) for active Extrude / Revolve HUD readout (#1191). */
 export function resolveHudMultiRegionCount(active: Pick<Active, 'cmd' | 'ctx' | 'values'>): number {
   if (active.cmd.id !== 'extrude' && active.cmd.id !== 'revolve') return 0;
@@ -446,11 +465,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const domainFieldMeta = resolveHudFieldDomainMeta(active.cmd.id, field.key, locale, domainGuards.ribMaxAllowedMm);
     const specUnit = getCommandFieldUnit(active.cmd.id, field.key);
     const specBounds = getCommandFieldBounds(active.cmd.id, field.key);
-    const resolvedUnit = specUnit ?? (
-      field.kind === 'mm' || field.kind === 'deg' || field.kind === 'count' || field.kind === 'ratio'
-        ? field.kind
-        : undefined
-    );
+    const isEmbossDirectionComponent =
+      (active.cmd.id === 'surface-emboss' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-surface-emboss'))
+      && (field.key === 'dx' || field.key === 'dy' || field.key === 'dz');
+    const resolvedUnit = isEmbossDirectionComponent
+      ? undefined
+      : (specUnit ?? (
+          field.kind === 'mm' || field.kind === 'deg' || field.kind === 'count' || field.kind === 'ratio'
+            ? field.kind
+            : undefined
+        ));
     const bounds = {
       ...featureNumberBounds(numberRule),
       ...(specBounds?.min !== undefined ? { min: specBounds.min } : {}),
@@ -883,12 +907,18 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         );
         if (store.get()?.exprDrafts?.[field.key]) updateExprDraft(field.key, null);
       };
+      const effectiveMinBound =
+        domainFieldMeta.minOverride !== undefined
+          ? domainFieldMeta.minOverride
+          : bounds.min === 0 && typeof field.min === 'number' && Number.isFinite(field.min) && field.min > 0
+            ? field.min
+            : (bounds.min ?? field.min);
       const baseMinB =
         numberRule === 'open-unit'
           ? 0.05
           : numberRule === 'nonzero'
             ? -Infinity
-            : Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min ?? -Infinity);
+            : Number(effectiveMinBound ?? -Infinity);
       const baseMaxB =
         numberRule === 'open-unit'
           ? 0.95
@@ -1262,10 +1292,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             cur: curNum,
             numberRule,
           });
-          const sStep =
+          const baseStep =
             resolvedUnit === 'deg' && sMax === 360 && sMin === 1 && rawStep > 1
               ? 1
               : rawStep;
+          const sStep = alignHudSliderStep(sMin, sMax, baseStep, curNum);
           if (sMax > sMin) {
             sliderRow = (
               <span className="hud-slider-row" data-hud-slider={field.key}>
@@ -1354,7 +1385,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : selectionGuidance ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge]) : selectionGuidance.badge)
     : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis || pickingRevolveAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : zeroNeutral ? t('hud.status.unchanged') : t('hud.status.pickFace')) : t('hud.status.refused');
   const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
-  const hudTitle = active.fillet ? t('cmd.fillet') : combineTitleKey ? t(combineTitleKey) : localizedCommandTooltipLabel(active.cmd, t);
+  const liveEditCmd =
+    active.cmd.id === 'edit' && /^Edit Fillet R[\d.]+$/i.test(active.cmd.label) && active.values.r !== undefined && Number.isFinite(Number(active.values.r)) && Number(active.values.r) > 0
+      ? { ...active.cmd, label: `Edit Fillet R${Math.round(Number(active.values.r) * 1000) / 1000}` }
+      : active.cmd;
+  const hudTitle = active.fillet ? t('cmd.fillet') : combineTitleKey ? t(combineTitleKey) : localizedCommandTooltipLabel(liveEditCmd, t, locale);
   return (
     <div className="card hud" role="dialog" aria-label={hudTitle} data-cmd-id={active.cmd.id} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
       <div className="hud-title" data-inspector-drawer-header="true">

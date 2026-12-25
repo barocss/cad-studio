@@ -360,6 +360,15 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
         });
       }
     }
+    if (!sheetLoftedFlangeErrorSummary && active.values.forming !== 'formed') {
+      const rawBendR = active.values.r ?? active.values.bendRadius;
+      if (rawBendR !== undefined && rawBendR !== '') {
+        const rNum = Number(rawBendR);
+        if (!Number.isFinite(rNum) || rNum <= 0) {
+          sheetLoftedFlangeErrorSummary = studioT(locale, 'hud.loftedFlange.bendRadiusPositiveHint');
+        }
+      }
+    }
   }
 
   let extendSurfaceErrorSummary: string | null = null;

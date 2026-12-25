@@ -401,10 +401,29 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
     });
   }
 
-  const areaTop = Number.isFinite(flat.area) && flat.area > 1e-6 ? flat.area : w * h;
+  // Compute exact 2D area-weighted centroid of the triangulated developed blank so asymmetric L/U/T
+  // unfolded sheet bodies report their true center of mass rather than staying pinned to the base plate (#1760).
+  let triArea2Sum = 0;
+  let triCxSum = 0;
+  let triCySum = 0;
+  for (const [ai, bi, ci] of effectiveTris) {
+    const a = effectiveRing[ai]!;
+    const b = effectiveRing[bi]!;
+    const c = effectiveRing[ci]!;
+    const a2 = cross2D(a, b, c);
+    if (!Number.isFinite(a2)) continue;
+    triArea2Sum += a2;
+    triCxSum += a2 * (a[0] + b[0] + c[0]) / 3;
+    triCySum += a2 * (a[1] + b[1] + c[1]) / 3;
+  }
+  const unfoldedArea = Math.abs(triArea2Sum) * 0.5;
+  const comX = Math.abs(triArea2Sum) > 1e-9 && Number.isFinite(triCxSum / triArea2Sum) ? triCxSum / triArea2Sum : origCx;
+  const comY = Math.abs(triArea2Sum) > 1e-9 && Number.isFinite(triCySum / triArea2Sum) ? triCySum / triArea2Sum : origCy;
+  const comZ = (z0 + z1) * 0.5;
+  const areaTop = Number.isFinite(flat.area) && flat.area > 1e-6 ? flat.area : (unfoldedArea > 1e-6 ? unfoldedArea : w * h);
   const faces = [
-    { name: 'unfold.top', kind: 'planar' as const, normal: [0, 0, 1] as [number, number, number], area: areaTop, centroid: [origCx, origCy, z1] as [number, number, number] },
-    { name: 'unfold.bottom', kind: 'planar' as const, normal: [0, 0, -1] as [number, number, number], area: areaTop, centroid: [origCx, origCy, z0] as [number, number, number] },
+    { name: 'unfold.top', kind: 'planar' as const, normal: [0, 0, 1] as [number, number, number], area: areaTop, centroid: [comX, comY, z1] as [number, number, number] },
+    { name: 'unfold.bottom', kind: 'planar' as const, normal: [0, 0, -1] as [number, number, number], area: areaTop, centroid: [comX, comY, z0] as [number, number, number] },
     ...sideFaces,
   ];
 
@@ -413,7 +432,8 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
     ...body,
     // Override folded nativeBounds so inspector & fitBounds read the unfolded blank's exact extents (#1603).
     nativeBounds: unfoldedBounds,
-    centroid: [origCx, origCy, (z0 + z1) * 0.5] as [number, number, number],
+    centroid: [comX, comY, comZ] as [number, number, number],
+    volume: unfoldedArea > 1e-6 ? unfoldedArea * t : body.volume,
     mesh: {
       ...body.mesh,
       positions: new Float32Array(posList),

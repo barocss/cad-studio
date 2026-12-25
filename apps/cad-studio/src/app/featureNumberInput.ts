@@ -251,7 +251,10 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'mounting-boss' || node?.kind === 'lip-groove' || node?.kind === 'snap-fit' || node?.kind === 'snap-groove' || node?.kind === 'keyhole-slot' || node?.kind === 'captive-nut-slot' || node?.kind === 'panel-cutout' || node?.kind === 'cable-grommet' || node?.kind === 'vent' || node?.kind === 'web' || node?.kind === 'plastic-rest' || node?.kind === 'living-hinge' || node?.kind === 'frame-base-plate' || node?.kind === 'frame-lug' || node?.kind === 'frame-clamp' || node?.kind === 'frame-splice' || node?.kind === 'pipe-flange' || node?.kind === 'lobed-knob' || node?.kind === 'ratchet-wheel' || node?.kind === 'geneva-wheel' || node?.kind === 'handwheel' || node?.kind === 'eye-bolt' || node?.kind === 'shaft-collar' || node?.kind === 'bellcrank' || node?.kind === 't-slot-nut' || node?.kind === 'clevis-fork' || node?.kind === 'turnbuckle' || node?.kind === 'jaw-coupling' || node?.kind === 'pillow-block' || node?.kind === 'frame-corner-bracket' || node?.kind === 'wing-nut' || node?.kind === 'rod-end' || node?.kind === 'cell-grid') {
     return commandNumberRule(node.kind, key);
   }
-  if (node?.kind === 'hole' && node.depth !== undefined && key === 'depth') return 'positive';
+  if (node?.kind === 'hole') {
+    if (key === 'dia' || key === 'd' || key === 'cbDia' || key === 'cbDepth' || key === 'csk' || key === 'drillDepth') return 'positive';
+    if (node.depth !== undefined && key === 'depth') return 'positive';
+  }
   if (key.endsWith('linkedInsetMM')) return 'positive';
   if (node?.kind === 'extrude' && key === 'h') return isSketchAnchoredCut(nodes, index) ? 'positive' : commandNumberRule('extrude', key);
   if (node?.kind === 'thin-extrude' && (key === 'wallThickness' || key === 'h' || key === 'height2' || key === 'draft' || key === 'draft2')) return commandNumberRule('thin-extrude', key);

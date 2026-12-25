@@ -1,8 +1,9 @@
 import type { Command } from '@barocss/cad-model/app';
 import { RIBBON_SHORT_LABELS, ribbonShortLabel } from '../app/designRibbonDomains';
 import { summarizeCommandHint } from '../app/commandPrereq';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioTranslateFn } from '../i18n/StudioLocaleContext';
-import { STUDIO_I18N_DICTIONARY, type StudioI18nKey } from '../i18n/studioI18n';
+import { loadStudioLocale, STUDIO_I18N_DICTIONARY, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 
 /** Single source of truth for localized command labels (used by both Ribbon tiles and ToolButton data-tips). */
 export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -142,6 +143,7 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'sheet-unfold-3d': 'cmd.sheetUnfold3d',
   'sheet-flat-pattern': 'cmd.sheetFlatPattern',
   'frame-cut-list': 'cmd.frameCutList',
+  'derived-part': 'derivedPart.head',
   'sheet-extruded-hole': 'cmd.sheetExtrudedHole',
   'sheet-knockout': 'cmd.sheetKnockout',
   'sheet-perforate': 'cmd.sheetPerforate',
@@ -421,6 +423,7 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'sheet-unfold-3d': 'tooltip.sheetUnfold3d',
   'sheet-flat-pattern': 'tooltip.sheetFlatPattern',
   'frame-cut-list': 'tooltip.frameCutList',
+  'derived-part': 'derivedPart.desc',
   'sheet-extruded-hole': 'tooltip.sheetExtrudedHole',
   'sheet-knockout': 'tooltip.sheetKnockout',
   'sheet-perforate': 'tooltip.sheetPerforate',
@@ -585,9 +588,13 @@ const EDIT_CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.
   'Edit Surface emboss': 'cmd.editSurfaceEmboss',
 });
 
-export function localizedCommandTooltipLabel(c: Command, t: StudioTranslateFn): string {
+export function localizedCommandTooltipLabel(c: Command, t: StudioTranslateFn, locale?: StudioLocale): string {
   const key = CMD_TOOLTIP_LABEL_I18N_KEY[c.id] ?? CMD_LABEL_I18N_KEY[c.id] ?? EDIT_CMD_LABEL_I18N_KEY[c.label];
-  return key ? t(key) : c.label;
+  if (key) return t(key);
+  if (c.id === 'edit' && /^Edit\s+/i.test(c.label)) {
+    return formatTreeFeatureLabel(c.label, locale ?? loadStudioLocale());
+  }
+  return c.label;
 }
 
 export function localizedCommandTooltipDesc(c: Command, t: StudioTranslateFn, helpText?: string): string | undefined {

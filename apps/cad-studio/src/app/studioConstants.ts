@@ -112,6 +112,16 @@ export const OPEN_VERIFICATION_LABS_COMMAND: Command = {
   available: () => OK,
 };
 
+export const DERIVED_PART_COMMAND: Command = {
+  id: 'derived-part',
+  label: 'Derived Part',
+  icon: 'cad-solid',
+  group: 'create',
+  keywords: 'derived part mirror scale offset copy linked master child 파생 파트 대칭 복사 링크',
+  hint: 'Create a linked mirror, scaled, or offset copy of the active part',
+  available: () => OK,
+};
+
 export const TOGGLE_DOC_UNITS_COMMAND: Command = {
   id: 'toggle-doc-units',
   label: 'Switch Units (mm ↔ in)',
@@ -217,6 +227,7 @@ export const PALETTE_EXTRA = [
   MESH_REPAIR_COMMAND,
   CONVERGENT_MESH_COMMAND,
   SUBD_TO_NURBS_COMMAND,
+  DERIVED_PART_COMMAND,
   TOGGLE_DOC_UNITS_COMMAND,
   ADD_ASSEMBLY_MATE_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,

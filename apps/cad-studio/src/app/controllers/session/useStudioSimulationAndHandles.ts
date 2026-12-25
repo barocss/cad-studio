@@ -88,7 +88,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
     tnpReviewState, tnpHoverSelection, tnpHoveredCandidate, rebindTnpCandidate, start, dockDockedRef,
   } = tnpAndCommands;
   const {
-    ghost, proposalOverlay, onPick, placedMeasureContext, measureInstances, finishEdgeEditor, shellFaceEditor, refLocal, keepoutBodies, placedMeasureContextReady, viewBodiesRef, sectionPickRef, sectionVertexActions, toast, spec, sectionBoxRef, startInPlace, reviewTaskRun,
+    ghost, proposalOverlay, onPick, placedMeasureContext, measureInstances, finishEdgeEditor, shellFaceEditor, refLocal, keepoutBodies, placedMeasureContextReady, viewBodiesRef, sectionPickRef, sectionVertexActions, toast, spec, sectionBoxRef, startInPlace, reviewTaskRun, unfoldedSheetKeys,
   } = pickingAndDocuments;
   const {
     shownPreviewBodies, inspection, alignPreviewBodies, settleRef, mateFaces, stepAsk,
@@ -451,7 +451,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
       assemblyDraft: assembly.draft,
       instanceCount: instanceSel.length,
       snapStep,
-      idleEditDisabled: workspace === 'Simulate' || workspace === 'Manufacture' || Boolean(toast?.inputPick),
+      idleEditDisabled: workspace === 'Simulate' || workspace === 'Manufacture' || Boolean(toast?.inputPick) || unfoldedSheetKeys.size > 0,
     },
     enabled: {
       viewport: !cageEd.session && !skel.session && !section && previewMode === 'none',
@@ -608,7 +608,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
       || previewMode !== 'none' || cageEd.session || skel.session || inPlace
       || !fresh || busy || editNode !== null || workspace !== 'Design'
       || marker !== null || variants.showing || measure
-      || Boolean(notice?.inputPick)
+      || Boolean(notice?.inputPick) || unfoldedSheetKeys.size > 0
     ) {
       return [];
     }
@@ -624,7 +624,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
   }, [
     active, sketch, section, rendering, drawing, assembly.draft, instDrag,
     previewMode, cageEd.session, skel.session, inPlace, fresh, busy, editNode,
-    workspace, marker, variants.showing, measure, notice?.inputPick, ctx, smartEdgeMode, smartFaceMode, studioLocale,
+    workspace, marker, variants.showing, measure, notice?.inputPick, unfoldedSheetKeys.size, ctx, smartEdgeMode, smartFaceMode, studioLocale,
   ]);
 
   const smartDirectHandles: FeatureHandle[] = useMemo(() => {

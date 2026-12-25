@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server.edge';
 import { commands, editCommand, type Ctx } from '@barocss/cad-model/app';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { resolveFlatPatternForDoc } from '@barocss/cad-model/drawing';
@@ -298,4 +300,113 @@ test('#1651: sheet-corner-relief re-pick rebinds cleared slot, gizmo stays at cu
   assert.ok(Math.abs(unfoldedZ - 2) < 0.05, `expected unfolded blank Z ~ 2mm, got ${unfoldedZ}`);
   const fp = resolveFlatPatternForDoc(doc, { id: 'FP1', showBendLines: true, showBendNotes: true, includeBendTable: true }, res.bodies);
   assert.equal(fp.ok, true);
+});
+
+test('#1760: 3D Unfold computes true asymmetric CoM, corner-relief gizmo hides when idle, emboss dir is dimensionless, and lofted-flange r=0 diagnoses', async () => {
+  const { resolveIdleEditCommand, withSurfaceEmbossEditHandles } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { evaluateHudDomainGuards } = await import('../src/ui/hudDomainGuards');
+  const { NodeEditor } = await import('../src/ui/NodeEditor');
+  const { StudioLocaleProvider } = await import('../src/i18n/StudioLocaleContext');
+
+  // 1) Asymmetric L-shaped 2-flange sheet metal: 3D Unfold CoM must shift away from base-plate center (30, 20)
+  const sheetDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [60, 40] },
+      { kind: 'sheet-base', id: 'n1', sketch: 0, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 },
+      { kind: 'sheet-flange', id: 'n2', parent: { node: 1, side: 'solid' }, edges: ['n1.side0|n1.top'], length: 20, angle: 90 },
+      { kind: 'sheet-flange', id: 'n3', parent: { node: 2, side: 'solid' }, edges: ['n1.side1|n1.top'], length: 20, angle: 90 },
+    ],
+    outputs: { b1: { node: 3, side: 'solid' } },
+    nextId: 4,
+  };
+  const sheetRes = evaluateDoc(sheetDoc, 0);
+  assert.ok(sheetRes.ok && sheetRes.bodies.length === 1);
+  const unfolded = applyUnfoldedSheet3DOverride(sheetRes.bodies, new Set([sheetRes.bodies[0].key]));
+  assert.equal(unfolded.length, 1);
+  const com = unfolded[0].centroid!;
+  const distFromBaseCenter = Math.hypot(com[0] - 30, com[1] - 20);
+  assert.ok(distFromBaseCenter > 1.0, `expected asymmetric L-blank CoM to shift >1 mm from base center (30,20), got (${com[0]}, ${com[1]})`);
+  assert.ok(Math.abs(com[2] - 0.75) < 0.05, `expected flat blank CoM Z ~ 0.75 mm, got ${com[2]}`);
+
+  // 2) Corner relief gizmo must NOT linger when editNode === null (idle)
+  const reliefDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [60, 40] },
+      { kind: 'sheet-base', id: 'n1', sketch: 0, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 },
+      { kind: 'sheet-corner-relief', id: 'n2', parent: { node: 1, side: 'solid' }, edges: ['n1.side0|n1.side1'], shape: 'square', size: 3 },
+    ],
+    outputs: { b1: { node: 2, side: 'solid' } },
+    nextId: 3,
+  };
+  const reliefEval = evaluateDoc(reliefDoc, 0);
+  assert.ok(reliefEval.ok);
+  const idleCmd = resolveIdleEditCommand({
+    active: null,
+    sketch: null,
+    rendering: false,
+    drawing: false,
+    measure: null,
+    assemblyDraft: null,
+    instanceCount: 0,
+    selection: { faces: [], edges: [], bodies: [0] },
+    editNode: null,
+    bodies: reliefEval.bodies,
+    evaluated: { nodes: reliefDoc.nodes },
+    doc: reliefDoc,
+    marker: null,
+  });
+  assert.equal(idleCmd, null, 'sheet-corner-relief must not mount lingering idle gizmo when editNode is null');
+
+  // 3) Corner relief re-edit uses "Size (default R + T)" label matching create
+  const reliefEdit = withSheetCornerReliefEditCommand(editCommand(2, reliefDoc.nodes, reliefDoc)!, 2, reliefDoc.nodes);
+  const reliefFields = reliefEdit.fields!({ doc: reliefDoc, bodies: reliefEval.bodies, selection: { faces: [], edges: [], bodies: [0] } }, {});
+  assert.equal(reliefFields.find(f => f.key === 'size')?.label, 'Size (default R + T)');
+
+  // 4) Sheet-base NodeEditor must NOT render duplicate K-factor field alongside SheetUnfoldControls
+  const sheetBaseHtml = renderToString(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' },
+      createElement(NodeEditor, { nodes: sheetDoc.nodes, index: 1, parameters: {}, onApply() {}, onClose() {}, onRefuse() {} }),
+    ),
+  );
+  assert.ok(!sheetBaseHtml.includes('K-factor'), 'sheet-base NodeEditor must not render duplicate English K-factor field');
+
+  // 5) Surface emboss re-edit direction fields dx/dy/dz are dimensionless (kind: number, not mm) and expose source
+  const embossDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [40, 40] },
+      { kind: 'extrude', id: 'n1', sketch: 0, height: 10 },
+      { kind: 'surface-emboss', id: 'n2', parent: { node: 1, side: 'solid' }, faces: ['n1.top'], sketch: 0, mode: 'emboss', depth: 2, projection: 'along-direction' },
+    ],
+    outputs: { b1: { node: 2, side: 'solid' } },
+    nextId: 3,
+  };
+  const embossEdit = withSurfaceEmbossEditHandles(editCommand(2, embossDoc.nodes, embossDoc)!, 2, embossDoc.nodes);
+  const embossFields = embossEdit.fields!({ doc: embossDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, { mode: 'emboss', projection: 'along-direction' });
+  assert.ok(embossFields.some(f => f.key === 'source'), 'surface-emboss re-edit must expose source dropdown');
+  for (const k of ['dx', 'dy', 'dz']) {
+    assert.equal(embossFields.find(f => f.key === k)?.kind, 'number', `surface-emboss ${k} must be dimensionless (number, not mm)`);
+  }
+
+  // 6) Lofted flange bend radius = 0 in bent mode surfaces Korean diagnostic summary
+  const loftedCmd = commands.find(c => c.id === 'sheet-lofted-flange')!;
+  const loftedGuards = evaluateHudDomainGuards({
+    cmd: loftedCmd,
+    ctx: { doc: sheetDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    values: { forming: 'bent', t: 1.5, r: 0, baseW: 50, baseD: 50, topD: 30, height: 40 },
+    preview: 'error',
+  } as unknown as Active, 'ko');
+  assert.equal(loftedGuards.domainBlocked, true);
+  assert.ok(loftedGuards.domainErrorSummary?.includes('0 mm보다 큰 양수 굽힘 반지름'), `expected KO bend radius diagnostic, got: ${loftedGuards.domainErrorSummary}`);
 });

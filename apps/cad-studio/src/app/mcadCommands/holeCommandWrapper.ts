@@ -131,6 +131,43 @@ function resolveConstructionPlaneOption(
   return planes.find(p => p.value === refVal) ?? planes[planes.length - 1] ?? null;
 }
 
+function assertHoleLeavesSolidMaterial(
+  nextDoc: StudioDoc,
+  holeNodeIndex: number,
+  body: BodyResult,
+  normal: Vec3,
+): void {
+  const evaluated = evaluateDoc(nextDoc, 0);
+  if (!evaluated.ok) return;
+  const hit = evaluated.bodies.find(b => refOf(b).node === holeNodeIndex);
+  if (!hit || (typeof hit.volume === 'number' && !(hit.volume > 1e-9))) {
+    let safeHint = '';
+    const bounds = body.mesh.bounds;
+    if (bounds) {
+      const spanX = bounds.max[0] - bounds.min[0];
+      const spanY = bounds.max[1] - bounds.min[1];
+      const spanZ = bounds.max[2] - bounds.min[2];
+      const ax = Math.abs(normal[0]);
+      const ay = Math.abs(normal[1]);
+      const az = Math.abs(normal[2]);
+      const transverseMin =
+        az >= ax && az >= ay
+          ? Math.min(spanX, spanY)
+          : ax >= ay && ax >= az
+            ? Math.min(spanY, spanZ)
+            : Math.min(spanX, spanZ);
+      if (Number.isFinite(transverseMin) && transverseMin > 1) {
+        const safeMax = Math.max(0.5, Math.floor((transverseMin - 1) * 10) / 10);
+        safeHint = ` Safe max: ${safeMax} mm.`;
+      }
+    }
+    throw refusal(
+      'HOLE_SIZE',
+      `The hole removes the entire solid body: reduce the hole diameter so solid material remains.${safeHint}`,
+    );
+  }
+}
+
 /**
  * Wraps the base `hole` command to support:
  *   - Any oblique/tilted planar face (`face.kind === 'plane'`) via local `(origin, normal, xAxis)` `DocPlane`
@@ -537,7 +574,12 @@ export function wrapHoleCommand(base: Command): Command {
       const hasTilt = (Number.isFinite(tiltX) && Math.abs(tiltX) >= 1e-6) || (Number.isFinite(tiltY) && Math.abs(tiltY) >= 1e-6);
       const isLegacyTopDrill = faceFrame?.cardinal?.axis === 'z' && faceFrame.cardinal.side === 'max';
       if (faceFrame?.cardinal && !hasTilt && (values.type !== 'blind-drill' || isLegacyTopDrill) && base.build) {
-        return base.build(ctx, values);
+        const nextDoc = base.build(ctx, values);
+        const holeNodeIndex = nextDoc.nodes.length - 1;
+        if (holeNodeIndex >= 0 && nextDoc.nodes[holeNodeIndex]?.kind === 'hole') {
+          assertHoleLeavesSolidMaterial(nextDoc, holeNodeIndex, body, activeFrame.normal);
+        }
+        return nextDoc;
       }
 
       const d = Number(values.d);
@@ -650,13 +692,7 @@ export function wrapHoleCommand(base: Command): Command {
       };
       const nextDoc = withNode(ctx.doc, node);
       const holeNodeIndex = nextDoc.nodes.length - 1;
-      const evaluated = evaluateDoc(nextDoc, 0);
-      if (evaluated.ok) {
-        const hit = evaluated.bodies.find(b => refOf(b).node === holeNodeIndex);
-        if (!hit || (typeof hit.volume === 'number' && !(hit.volume > 1e-9))) {
-          throw refusal('HOLE_SIZE', 'The hole removes the entire solid body: reduce the hole diameter so solid material remains.');
-        }
-      }
+      assertHoleLeavesSolidMaterial(nextDoc, holeNodeIndex, body, plane.normal);
       return nextDoc;
     },
   };

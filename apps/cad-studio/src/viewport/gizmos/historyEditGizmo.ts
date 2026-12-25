@@ -279,6 +279,31 @@ export function withSurfaceEmbossEditHandles(
     : targetNode.text?.plane;
   return {
     ...baseEdit,
+    defaults: (c) => {
+      const base = baseEdit.defaults?.(c) ?? {};
+      return {
+        source: targetNode.text ? 'text' : 'sketch',
+        ...base,
+      };
+    },
+    fields: (c, v) => {
+      const raw = baseEdit.fields?.(c, v) ?? [];
+      const normalized = raw.map(f =>
+        (f.key === 'dx' || f.key === 'dy' || f.key === 'dz') && f.kind === 'mm'
+          ? { ...f, kind: 'number' as const }
+          : f,
+      );
+      if (normalized.some(f => f.key === 'source')) return normalized;
+      const sourceField = {
+        key: 'source',
+        label: 'Source',
+        kind: 'choice' as const,
+        options: targetNode.text
+          ? [{ value: 'text', label: 'Text' }]
+          : [{ value: 'sketch', label: 'Sketch' }],
+      };
+      return [sourceField, ...normalized];
+    },
     handles: (c, v) => {
       const existing = baseEdit.handles?.(c, v) ?? [];
       if (existing.length > 0 && !embossSketchPlane) return existing;
@@ -1741,7 +1766,11 @@ export function withSheetCornerReliefEditCommand(
       return { shape: targetNode.shape === 'round' ? 'round' : 'square', ...base };
     },
     fields: (c, v) => {
-      const base = baseEdit.fields?.(c, v) ?? [];
+      const base = (baseEdit.fields?.(c, v) ?? []).map(f =>
+        f.key === 'size' && f.label === 'Size'
+          ? { ...f, label: 'Size (default R + T)' }
+          : f,
+      );
       if (base.some(f => f.key === 'shape')) return base;
       return [
         {
@@ -2641,7 +2670,7 @@ export function resolveIdleEditCommand({
     return withSheetHemEditHandles(baseEdit, index, nodesForEdit);
   }
   if (baseEdit && targetNode?.kind === 'sheet-corner-relief') {
-    return withSheetCornerReliefEditCommand(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withSheetCornerReliefEditCommand(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'extend-surface') {
     return withExtendSurfaceEditHandles(baseEdit, index, nodesForEdit);

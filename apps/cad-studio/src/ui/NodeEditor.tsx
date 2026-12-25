@@ -1110,8 +1110,94 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   };
   const screwPitch = smoothScrewPitchField(draft, index), screwAngle = smoothScrewAngleField(draft, index);
   const rawEditable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
-  const deduplicatedEditable = filterCellGridDuplicateEditFields(draft[index], rawEditable);
-  const augmentedEditable = augmentCamEditFields(draft, index, augmentRailRevolveEditFields(draft, index, deduplicatedEditable));
+  const isSheetRuleNodeKind = draft[index]?.kind === 'sheet-base' || draft[index]?.kind === 'sheet-contour' || draft[index]?.kind === 'sheet-convert';
+  // `<SheetUnfoldControls>` already renders K-factor / Bend Deduction / Bend Allowance for sheet rule nodes (#1760).
+  const deduplicatedEditable = filterCellGridDuplicateEditFields(
+    draft[index],
+    isSheetRuleNodeKind ? rawEditable.filter(f => f.key !== 'k') : rawEditable,
+  ).map(f =>
+    draft[index]?.kind === 'sheet-corner-relief' && f.key === 'size' && f.label === 'Size'
+      ? { ...f, label: 'Size (default R + T)' }
+      : f,
+  );
+  const baseAugmentedEditable = augmentCamEditFields(draft, index, augmentRailRevolveEditFields(draft, index, deduplicatedEditable));
+  // Ensure `fillet` re-edit always exposes Section (Circular / Conic / G2) + rho/tension
+  // so users can switch fillet cross-section in History edit just like during creation (#1760).
+  const augmentedEditable: typeof rawEditable = (() => {
+    const curFillet = draft[index];
+    if (curFillet?.kind !== 'fillet' || baseAugmentedEditable.some(f => f.key === 'filletSection')) {
+      return baseAugmentedEditable;
+    }
+    const extra: typeof rawEditable = [
+      {
+        kind: 'choice' as const,
+        key: 'filletSection',
+        label: 'Section',
+        options: [
+          { value: 'circular', label: 'Circular (G1)' },
+          { value: 'conic', label: 'Conic (rho)' },
+          { value: 'g2', label: 'Curvature (G2)' },
+        ],
+        get: (ns: ModelNode[]) => {
+          const cur = ns[index];
+          if (cur?.kind !== 'fillet') return 'circular';
+          if (cur.section?.kind === 'conic') return 'conic';
+          if (cur.section?.kind === 'g2' || cur.continuity === 'g2' || cur.continuity === 'curvature') return 'g2';
+          return 'circular';
+        },
+        set: (ns: ModelNode[], v: string) =>
+          ns.map((n, k) => {
+            if (k !== index || n.kind !== 'fillet') return n;
+            const next = { ...n };
+            if (v === 'conic') {
+              next.section = { kind: 'conic', rho: n.section?.kind === 'conic' ? n.section.rho : 0.5 };
+              delete next.continuity;
+            } else if (v === 'g2') {
+              next.section = { kind: 'g2', tension: n.section?.kind === 'g2' ? n.section.tension : 0.5 };
+              next.continuity = 'g2';
+            } else {
+              delete next.section;
+              delete next.continuity;
+            }
+            return next;
+          }),
+      },
+    ];
+    if (curFillet.section?.kind === 'conic' && !baseAugmentedEditable.some(f => f.key === 'rho')) {
+      extra.push({
+        kind: 'number' as const,
+        key: 'rho',
+        label: 'Conic rho',
+        get: (ns: ModelNode[]) => {
+          const cur = ns[index];
+          return cur?.kind === 'fillet' && cur.section?.kind === 'conic' ? cur.section.rho : 0.5;
+        },
+        set: (ns: ModelNode[], v: number) =>
+          ns.map((n, k) =>
+            k === index && n.kind === 'fillet'
+              ? { ...n, section: { kind: 'conic' as const, rho: v } }
+              : n,
+          ),
+      });
+    } else if (curFillet.section?.kind === 'g2' && !baseAugmentedEditable.some(f => f.key === 'tension')) {
+      extra.push({
+        kind: 'number' as const,
+        key: 'tension',
+        label: 'G2 tension',
+        get: (ns: ModelNode[]) => {
+          const cur = ns[index];
+          return cur?.kind === 'fillet' && cur.section?.kind === 'g2' ? (cur.section.tension ?? 0.5) : 0.5;
+        },
+        set: (ns: ModelNode[], v: number) =>
+          ns.map((n, k) =>
+            k === index && n.kind === 'fillet'
+              ? { ...n, section: { kind: 'g2' as const, tension: v } }
+              : n,
+          ),
+      });
+    }
+    return [...baseAugmentedEditable, ...extra];
+  })();
   // Ensure `sheet-corner-relief` re-edit always exposes Shape (Square/Round) (#1397),
   // and `sheet-hem` re-edit always exposes Start/End offsets (`o0`/`o1`) (#1651).
   const editable: typeof rawEditable =
