@@ -65,9 +65,9 @@
 }
 
 .topbar-doctabs-slot {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  flex: 0 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
   max-width: min(380px, 30vw);
   height: 38px;
@@ -84,20 +84,36 @@
   right: auto;
   bottom: auto;
   top: auto;
+  width: 100%;
+  max-width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 38px;
   min-height: 38px;
   padding: 0 4px;
   gap: 4px;
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  overflow: hidden;
   background: transparent;
   border: 0;
   box-shadow: none;
 }
 
-.studio.ia-3panel .document-tab-strip button {
+.studio.ia-3panel .document-tab-strip button:not([data-doc-tab-close]) {
   height: 28px;
   border-radius: 6px;
+}
+
+.studio.ia-3panel .document-tab-strip button[data-doc-tab-close] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  max-height: 16px;
+  padding: 0;
+  align-self: center;
+  border-radius: 4px;
 }
 
 .studio.ia-3panel .document-tab-strip [data-slot='button'][class*='bg-secondary'] {
@@ -1683,7 +1699,17 @@
 }
 
 .studio.ia-3panel .topbar-doctabs-slot {
+  display: flex;
+  flex: 1 1 0%;
+  min-width: 0;
   max-width: min(520px, 42vw);
+  overflow: hidden;
+}
+
+@media (max-width: 1180px) {
+  .studio.ia-3panel .topbar-doctabs-slot {
+    max-width: min(300px, 28vw);
+  }
 }
 
 .studio.ia-3panel .document-tab-strip,
@@ -1698,16 +1724,28 @@
 }
 
 /* Move '+' button AFTER tabs, keep overflow dropdown visible, and hide 4-button reorder/duplicate/delete bar inside topbar tab strip */
-.studio.ia-3panel .topbar .document-tab-strip > div:first-child {
-  order: 3;
+.studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-scroll='left'] {
+  order: 0;
 }
 
-.studio.ia-3panel .topbar .document-tab-strip > div:nth-child(2) {
+.studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-scroll-strip='true'] {
   order: 1;
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-scroll='right'] {
+  order: 2;
 }
 
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-overflow-wrap='true'] {
-  order: 2;
+  order: 3;
+}
+
+.studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-add='true'] {
+  order: 4;
 }
 
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-actions='true'],
@@ -2664,8 +2702,6 @@
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail.ribbon-2tier,
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport,
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-row,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group-items,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-palette,
@@ -2674,6 +2710,24 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-pill-shell {
   height: 50px;
   overflow-y: visible;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 50px;
+  overflow: hidden;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-row,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-commands {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 50px;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
@@ -4389,16 +4443,28 @@
   border-left-color: rgba(45, 212, 191, 0.24);
 }
 
-/* Prevent <1280px 32px Mini-Pill vertical label ("Browser (1)") from clipping under global button overflow rule */
+/* Prevent <1280px 32px Mini-Pill vertical label ("Browser (1)" / "브라우저 (1)") from clipping under global button overflow rule */
 .studio.ia-3panel .left-nav-strip[data-browser-mini-pill='true'] .browser-mini-pill-trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 26px;
+  height: auto;
   min-height: 118px;
   max-height: none;
+  padding: 6px 2px;
+  gap: 6px;
   overflow: visible;
 }
 
 .studio.ia-3panel .left-nav-strip[data-browser-mini-pill='true'] .browser-mini-pill-label {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  line-height: 1.25;
   max-height: none;
   overflow: visible;
+  white-space: nowrap;
 }
 
 /* Unlayered overrides at the end of viewport-hud-layout.css cleanly win over @layer legacy and @layer utilities (#1005). */
@@ -4525,16 +4591,19 @@
   margin-left: 2px;
 }
 
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-right='1'],
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-right),
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.right) {
-  padding-right: 32px;
-}
-
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-left='1'],
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-left),
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.left) {
-  padding-left: 32px;
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-scroll-btn {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  height: 100%;
+  align-self: stretch;
+  background: var(--studio-panel);
+  z-index: 2;
 }
 
 @media (max-width: 1440px) {
@@ -4672,12 +4741,13 @@
   z-index: var(--z-popover);
 }
 
-/* Unified Viewport Top Notice / Banner Stack Slot (#1010):
-   Coordinates PluginReadOnlyBanner, FeatureFailureNotice, and StudioNoticeStack
-   in a single vertical flex column with 0px overlap and click-through viewport safety. */
+/* Unified Viewport Bottom-Center Notice / Banner Stack Slot:
+   Placed cleanly above the bottom status/history bar so Undo toasts ("Applied by the agent")
+   NEVER occlude the top Modeling Ribbon or sketch sub-toolbars. */
 .viewport-notice-slot {
   position: fixed;
-  top: max(156px, calc(var(--chrome-top, 166px) + 10px));
+  top: auto;
+  bottom: calc(var(--history-height, 0px) + var(--doc-tabs-height, 0px) + 56px);
   left: 16px;
   right: 16px;
   display: flex;
@@ -4748,21 +4818,6 @@
 
 .studio.ia-3panel .viewport-notice-slot:has(.toast.recovery) {
   z-index: var(--z-panel);
-}
-
-.studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .viewport-notice-slot {
-  top: 134px;
-}
-
-.studio.ia-3panel:has([data-sketch-modify-pill]) .viewport-notice-slot {
-  top: 174px;
-}
-
-.studio.ia-3panel:has(.quad-viewport-toolbar) .viewport-notice-slot {
-  top: max(
-    calc(var(--chrome-top, 166px) + 48px),
-    calc(var(--in-place-status-bottom, 0px) + 8px)
-  );
 }
 
 @media (max-width: 1024px) {

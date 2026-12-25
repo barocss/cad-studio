@@ -666,25 +666,33 @@
 }
 .instant-meta-spacer { flex: 1; }
 .instant-meta-btn {
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 4px;
-  border: 1px solid var(--line-soft);
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--studio-border, var(--line-soft));
+  background: var(--studio-surface-secondary, rgba(255, 255, 255, 0.04));
+  color: var(--text-2, var(--muted));
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .instant-meta-btn:hover,
 .instant-meta-btn.active {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--studio-border-strong, var(--line));
+  background: var(--studio-elevated, rgba(255, 255, 255, 0.09));
+  color: var(--text);
 }
 .instant-composer {
   margin-top: 0;
 }
-.instant-send-btn {
+.instant-send-btn,
+.chat-send-btn {
   flex: none;
+  height: 28px;
+  min-height: 28px;
 }
 .specs-brief-details {
   border-top: 1px solid var(--line-soft);

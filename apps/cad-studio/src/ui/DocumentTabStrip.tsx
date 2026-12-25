@@ -303,7 +303,7 @@ export function DocumentTabStrip({
       data-studio-locale={locale}
       className="document-tab-strip overflow-hidden min-w-0"
     >
-      <div className="relative shrink-0">
+      <div className="relative shrink-0" data-doc-tabs-add="true">
         <Button
           ref={addButtonRef}
           type="button"
@@ -357,6 +357,7 @@ export function DocumentTabStrip({
           type="button"
           variant="ghost"
           size="xs"
+          data-doc-tabs-scroll="left"
           className="h-6 shrink-0 px-1 text-[11px]"
           aria-label={t(locale, 'tabs.scrollLeftAria')}
           title={t(locale, 'tabs.scrollLeftAria')}
@@ -365,7 +366,11 @@ export function DocumentTabStrip({
           <Icon name="chevron_left" small className="h-3.5 w-3.5" />
         </Button>
       )}
-      <div ref={tabScrollRef} className="flex flex-1 min-w-0 h-full items-center gap-0.5 overflow-x-auto overflow-y-hidden scroll-px-2">
+      <div
+        ref={tabScrollRef}
+        data-doc-tabs-scroll-strip="true"
+        className="flex flex-1 min-w-0 h-full items-center gap-0.5 overflow-x-auto overflow-y-hidden scroll-px-2"
+      >
         {state.tabs.map((tab) => {
           const isActive = tab.id === state.activeTabId;
           if (editingTabId === tab.id) {
@@ -421,7 +426,7 @@ export function DocumentTabStrip({
                   data-doc-tab-close={tab.id}
                   aria-label={`${t(locale, 'tabs.closeTab')}: ${displayTitle}`}
                   title={t(locale, 'tabs.closeTab')}
-                  className="inline-flex h-4 w-4 ml-0.5 mr-1 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
+                  className="inline-flex h-4 w-4 ml-0.5 mr-1 shrink-0 self-center cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteTab(tab.id);
@@ -440,6 +445,7 @@ export function DocumentTabStrip({
           type="button"
           variant="ghost"
           size="xs"
+          data-doc-tabs-scroll="right"
           className="h-6 shrink-0 px-1 text-[11px]"
           aria-label={t(locale, 'tabs.scrollRightAria')}
           title={t(locale, 'tabs.scrollRightAria')}

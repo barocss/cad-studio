@@ -406,12 +406,12 @@
 
 .studio.ia-3panel .toolbar.command-ribbon .workspace-ribbon-viewport[data-overflow-right="1"] .model-commands,
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-command-viewport[data-overflow-right="1"] .ribbon-command-row {
-  padding-right: 36px;
+  padding-right: 6px;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .workspace-ribbon-viewport[data-overflow-left="1"] .model-commands,
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-command-viewport[data-overflow-left="1"] .ribbon-command-row {
-  padding-left: 36px;
+  padding-left: 6px;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-command-row {
@@ -419,10 +419,10 @@
   flex-direction: row;
   align-items: stretch;
   gap: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   height: 94px;
   padding: 5px 12px 3px;
-  scroll-padding-inline: 36px;
+  scroll-padding-inline: 16px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -434,30 +434,31 @@
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-scroll-btn {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: var(--z-hud);
-  width: 28px;
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  flex: 0 0 26px;
+  z-index: 2;
+  width: 26px;
+  align-self: stretch;
   border: 0;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--text);
+  background: var(--panel-solid);
   cursor: pointer;
   transition: color 120ms ease, background-color 120ms ease;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-scroll-left {
-  left: 0;
-  background: linear-gradient(to right, var(--panel-solid) 64%, transparent);
   border-right: 1px solid var(--line-soft);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-scroll-right {
-  right: 0;
-  background: linear-gradient(to left, var(--panel-solid) 64%, transparent);
   border-left: 1px solid var(--line-soft);
 }
 
@@ -2269,7 +2270,7 @@
   overflow-y: hidden;
 }
 
-.studio.ia-3panel .document-tab-strip button {
+.studio.ia-3panel .document-tab-strip button:not([data-doc-tab-close]) {
   height: 24px;
   max-height: 26px;
   line-height: 1;

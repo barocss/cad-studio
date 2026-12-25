@@ -1006,13 +1006,13 @@ export function VerificationLabsDrawer({
                     key={cat.id}
                     type="button"
                     size="xs"
-                    variant={active ? 'default' : 'ghost'}
+                    variant={active ? 'outline' : 'ghost'}
                     role="tab"
                     aria-selected={active}
                     data-cad-tab={`lab-cat-${cat.id}`}
                     className={`h-7 min-w-0 w-full justify-center truncate px-2 text-[12px] ${
                       active
-                        ? 'font-semibold shadow-xs'
+                        ? 'border-primary/60 bg-primary/15 font-semibold text-foreground shadow-xs hover:bg-primary/20'
                         : 'text-muted-foreground hover:text-foreground font-medium'
                     }`}
                     onClick={() => selectCategory(cat.id)}

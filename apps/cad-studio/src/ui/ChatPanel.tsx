@@ -507,7 +507,7 @@ export function ChatPanel(props: ChatPanelProps) {
         {props.onExploreVariants && (
           <button
             type="button"
-            className="tool small"
+            className="tool small h-7 w-7 min-h-7 min-w-7 shrink-0 p-0 inline-flex items-center justify-center"
             aria-label="Explore design variants"
             title="Compare parametric design variants in parallel"
             onClick={() => props.onExploreVariants?.(text.trim() || undefined)}
@@ -518,7 +518,7 @@ export function ChatPanel(props: ChatPanelProps) {
         {props.onSwitchToInspector && (
           <button
             type="button"
-            className="tool small min-h-8 min-w-8"
+            className="tool small h-7 w-7 min-h-7 min-w-7 shrink-0 p-0 inline-flex items-center justify-center"
             data-chat-swap-inspector="true"
             aria-label={t('chat.switchToInspector')}
             title={t('chat.switchToInspector')}
@@ -527,8 +527,8 @@ export function ChatPanel(props: ChatPanelProps) {
             <Icon name="tune" small />
           </button>
         )}
-        <button type="button" className="tool small min-h-8 min-w-8" aria-label={t('chat.newConversation')} title={t('chat.newConversation')} disabled={running || !messages.length} onClick={newConversation}><Icon name="restart_alt" small /></button>
-        <button type="button" className="tool small h-8 w-8 min-h-8 min-w-8" data-chat-close-btn="true" aria-label={t('chat.close')} title={t('chat.close')} onClick={props.onClose}><Icon name="close" small /></button>
+        <button type="button" className="tool small h-7 w-7 min-h-7 min-w-7 shrink-0 p-0 inline-flex items-center justify-center" aria-label={t('chat.newConversation')} title={t('chat.newConversation')} disabled={running || !messages.length} onClick={newConversation}><Icon name="restart_alt" small /></button>
+        <button type="button" className="tool small h-7 w-7 min-h-7 min-w-7 shrink-0 p-0 inline-flex items-center justify-center" data-chat-close-btn="true" aria-label={t('chat.close')} title={t('chat.close')} onClick={props.onClose}><Icon name="close" small /></button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--line-soft)] px-2.5 py-1.5">
         <Button
@@ -634,24 +634,24 @@ export function ChatPanel(props: ChatPanelProps) {
           <div className="chat-log" ref={log} aria-live="polite">
             {(browserSummary?.failed || browserProposal?.failed) && <div className="chat-msg notice" role="status">Browser tools are unavailable.</div>}
             {status && !enabled && <div className="chat-setup" role="note">
-              <b>External Agent Chat is off.</b>
+              <b>{t('chat.externalOffTitle')}</b>
               {status.reason ? <span>{status.reason}</span> : (
-                <span>Use the built-in Instant CAD Parametric Copilot right now, or connect BYOK / Cloud Trial.</span>
+                <span>{t('chat.externalOffHint')}</span>
               )}
               <div className="chat-setup-actions">
                 <Button type="button" size="xs" variant="default" onClick={() => setCopilotMode('instant')}>
-                  Open Instant CAD Copilot
+                  {t('chat.openInstantCopilot')}
                 </Button>
                 <Button type="button" size="xs" variant="outline" onClick={() => setRuntimePopoverOpen(true)}>
-                  BYOK / Cloud Trial
+                  {t('chat.byokCloudTrial')}
                 </Button>
                 <Button type="button" size="xs" variant="outline" disabled={runtime.probingLocal} onClick={() => { void runtime.refreshLocalStatus(); }}>
-                  {runtime.probingLocal ? 'Checking…' : 'Recheck MCP'}
+                  {runtime.probingLocal ? t('chat.checkingMcp') : t('chat.recheckMcp')}
                 </Button>
               </div>
               {!status.reason && (
                 <details className="small muted" style={{ marginTop: 4 }}>
-                  <summary style={{ cursor: 'pointer' }}>Local MCP / CLI setup</summary>
+                  <summary style={{ cursor: 'pointer' }}>{t('chat.localMcpCliSetup')}</summary>
                   <code style={{ display: 'block', marginTop: 4 }}>{START_CHAT_COMMAND}</code>
                 </details>
               )}
@@ -1029,7 +1029,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 <button type="button" className="chat-stop-btn" aria-label={t('a11y.chat.stopTurn')} onClick={stopActiveTurn}>Stop</button>
               </>
             ) : (
-              <button type="submit" className="primary chat-send-btn" aria-label={t('a11y.chat.sendMessage')} disabled={!enabled || !hasDraft || !!props.blocked}>Send</button>
+              <button type="submit" className="primary chat-send-btn h-7" aria-label={t('a11y.chat.sendMessage')} disabled={!enabled || !hasDraft || !!props.blocked}>{t('chat.send')}</button>
             )}
           </div>
         </div>

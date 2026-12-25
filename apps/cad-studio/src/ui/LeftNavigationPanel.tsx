@@ -220,7 +220,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
         >
           <ToolIconButton
             size="tiny"
-            className="browser-mini-pill-trigger"
+            className="browser-mini-pill-trigger h-auto min-h-[118px] w-[26px] flex-col justify-start gap-1.5 px-0.5 py-1.5 overflow-visible"
             aria-label={t('leftNav.expandBrowserAria')}
             data-browser-mini-expand="true"
             data-tip={miniPillTitle}

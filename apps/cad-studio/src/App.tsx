@@ -1409,7 +1409,13 @@ function StudioShell() {
         layout.setDockSheet(v => !v);
       }
     },
-    toggleChat: () => setChat(v => !v),
+    toggleChat: () => {
+      setChat(open => {
+        const next = !open;
+        if (next) layout.setDockSheet(false);
+        return next;
+      });
+    },
     openPlugins: () => setPluginsOpen(true),
     openMcpSetup: openAgentMcpSetup,
     documentDirty: { dirty: dirty || Boolean(inPlace), fileName },
@@ -1495,8 +1501,12 @@ function StudioShell() {
   }, [activeInspectorTask, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
   // #1488: Opening any feature editor from the bottom timeline or browser must switch back to Inspect,
   // dismiss Labs / Design Plugin drawers, and uncollapse the right dock so NodeEditor is immediately visible.
+  // Only react on editNode transitions so clicking AI Copilot while a feature editor is open never gets immediately reverted.
+  const prevEditNodeRef = useRef<number | null>(null);
   useEffect(() => {
-    if (editNode === null) return;
+    const prevEditNode = prevEditNodeRef.current;
+    prevEditNodeRef.current = editNode;
+    if (editNode === null || editNode === prevEditNode) return;
     if (chat && !proposalsForceChatSlot) {
       setChat(false);
     }
@@ -1514,8 +1524,14 @@ function StudioShell() {
   const inspectorAutoOpenFaceCount = inspectorAutoOpenCmdId
     ? active!.ctx.selection.faces.length
     : -1;
+  const inspectorAutoOpenKey = inspectorAutoOpenCmdId
+    ? `${inspectorAutoOpenCmdId}:${inspectorAutoOpenFaceCount}`
+    : null;
+  const prevInspectorAutoOpenKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!inspectorAutoOpenCmdId || inspectorAutoOpenFaceCount < 0) return;
+    const prevKey = prevInspectorAutoOpenKeyRef.current;
+    prevInspectorAutoOpenKeyRef.current = inspectorAutoOpenKey;
+    if (!inspectorAutoOpenKey || inspectorAutoOpenKey === prevKey) return;
     if (chat && !proposalsForceChatSlot) {
       setChat(false);
     }
@@ -1523,7 +1539,7 @@ function StudioShell() {
     setDockTab('inspect');
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
-  }, [inspectorAutoOpenCmdId, inspectorAutoOpenFaceCount, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  }, [inspectorAutoOpenKey, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
   const prevStepAskRef = useRef(false);
   useEffect(() => {
     const isOpen = Boolean(stepAsk);
@@ -1778,7 +1794,16 @@ function StudioShell() {
           }}
           history={historyControls}
           panels={{
-            chat: { open: chat, toggle: () => setChat(v => !v) },
+            chat: {
+              open: chat,
+              toggle: () => {
+                setChat(open => {
+                  const next = !open;
+                  if (next) layout.setDockSheet(false);
+                  return next;
+                });
+              },
+            },
             inspector: !dockHidden
               ? {
                   open: dockDocked ? !layout.dockCollapsed : layout.dockSheet,
@@ -2078,7 +2103,7 @@ function StudioShell() {
         docked={dockDocked}
         collapsed={layout.dockCollapsed && !activeCommandOrCut && !stepAsk}
         sheet={layout.dockSheet || (!dockDocked && (activeCommandOrCut || Boolean(stepAsk)))}
-        sheetRightOffset={chatColumnShown && !hudInInspector ? layout.chatShown : 0}
+        sheetRightOffset={chatColumnShown ? layout.chatShown : 0}
         hideStrip
         surface={hudInInspector ? 'command-hud' : c.cutDraft ? 'assembly-cut' : sketch ? 'sketch' : activeDockTab}
         onSheet={isOpen => { if (!isOpen) { cancelLocalCandidateReview(); cancelNativeReview(); } layout.setDockSheet(isOpen); }}
@@ -2332,7 +2357,7 @@ function StudioShell() {
       <ChatColumn
         side="right"
         hideCollapsedStrip
-        open={chat && !hudInInspector}
+        open={chat}
         width={layout.chatShown}
         onOpen={setChat}
         onWidth={layout.setChatWidth}

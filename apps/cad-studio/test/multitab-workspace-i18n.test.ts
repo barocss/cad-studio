@@ -208,3 +208,55 @@ test('#1479: document tab closable guard, close-other-tabs, per-tab active comma
   assert.match(ctrlSrc, /incoming\.savedActiveDoc === transition\.nextDoc/);
   assert.match(ctrlSrc, /restoredTabActiveRef\.current = \{ doc: transition\.nextDoc, cmd: restoredActive\.cmd \}/);
 });
+
+test('Studio UI header/tabs/ribbon overflow, AI Copilot toggle, VariantExplorer, ChatPanel, Toast, BOM, LeftPanel & theme polish', () => {
+  const readSrc = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
+
+  // 1. DocumentTabs clipping + crisp 16x16 square close button + RibbonToolbar flex scroll separation
+  const tabStripSrc = readSrc('src/ui/DocumentTabStrip.tsx');
+  assert.match(tabStripSrc, /data-doc-tabs-scroll-strip="true"/);
+  assert.match(tabStripSrc, /overflow-x-auto overflow-y-hidden/);
+  assert.match(tabStripSrc, /h-4 w-4 ml-0\.5 mr-1 shrink-0 self-center/);
+  assert.match(tabStripSrc, /rounded-sm/);
+
+  const hudCss = readSrc('src/ui/viewport-hud-layout.css');
+  assert.match(hudCss, /\.document-tab-strip button:not\(\[data-doc-tab-close\]\)/);
+  assert.match(hudCss, /\.document-tab-strip button\[data-doc-tab-close\]/);
+  assert.match(hudCss, /\.floating-pill-toolbar \.ribbon-scroll-btn\s*\{[\s\S]*?position:\s*relative;/);
+
+  // 2. [P0] AI Copilot toggle never reverted by editNode/inspector effects & ChatColumn opens cleanly
+  const appSrc = readSrc('src/App.tsx');
+  assert.match(appSrc, /const prevEditNodeRef = useRef<number \| null>\(null\);/);
+  assert.match(appSrc, /if \(editNode === null \|\| editNode === prevEditNode\) return;/);
+  assert.match(appSrc, /<ChatColumn[\s\S]*?open=\{chat\}/);
+
+  // 3. VariantExplorerOverlay stays clear of ChatPanel / Right Dock
+  const variantCss = readSrc('src/ui/variantExplorer.css');
+  assert.match(variantCss, /left:\s*max\(12px,\s*var\(--left-floating-end/);
+  assert.match(variantCss, /right:\s*max\(12px,\s*var\(--inspector-open-w/);
+
+  // 4. ChatPanel unified 28x28 header buttons, localized Agent Chat strings, no duplicate starter label
+  const chatSrc = readSrc('src/ui/ChatPanel.tsx');
+  assert.match(chatSrc, /h-7 w-7 min-h-7 min-w-7/);
+  assert.match(chatSrc, /t\('chat\.externalOffTitle'\)/);
+  assert.match(chatSrc, /t\('chat\.recheckMcp'\)/);
+  assert.match(chatSrc, /className="primary chat-send-btn h-7"[^>]*>\{t\('chat\.send'\)\}/);
+  assert.equal(t('ko', 'chat.externalOffTitle'), '외부 에이전트 채팅이 꺼져 있습니다.');
+  assert.equal(t('ko', 'chat.recheckMcp'), 'MCP 다시 확인');
+
+  const copilotSrc = readSrc('src/ui/LocalParametricCopilotPane.tsx');
+  assert.doesNotMatch(copilotSrc, /className="instant-starter-label"/);
+  assert.match(copilotSrc, /instant-meta-btn rounded-md border border-border\/60/);
+  assert.match(copilotSrc, /instant-send-btn chat-send-btn h-7/);
+
+  // 5. Bottom-center notice slot, bordered BOM export button + scrollable table, LeftPanel mini-pill & keep-all hint
+  assert.match(hudCss, /\.viewport-notice-slot\s*\{[\s\S]*?top:\s*auto;[\s\S]*?bottom:\s*calc\(/);
+  assert.match(hudCss, /\.browser-mini-pill-trigger\s*\{[\s\S]*?flex-direction:\s*column;[\s\S]*?height:\s*auto;/);
+
+  const bomSrc = readSrc('src/ui/BomPanel.tsx');
+  assert.match(bomSrc, /<Button variant="outline" size="sm" aria-label=\{t\('bom\.exportPurchaseList'\)\}/);
+  assert.match(bomSrc, /className="bom-table min-w-\[560px\] w-full"/);
+
+  const layersSrc = readSrc('src/ui/SketchLayersPanel.tsx');
+  assert.match(layersSrc, /\[word-break:keep-all\]/);
+});
