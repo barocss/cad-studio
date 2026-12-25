@@ -744,6 +744,12 @@ function buildDiagnosticSummary(
  * Resolves any `FeatureFailure` (with or without a #907 native `KernelDiagnostic`) into a complete
  * 3D-anchored `ResolvedFeatureDiagnostic` ready for viewport overlay, 1-click safe repair, and AI handoff.
  */
+const STANDALONE_PRIMITIVE_COMMANDS = new Set([
+  'box', 'cylinder', 'sphere', 'cone', 'torus', 'tube', 'wedge', 'prism', 'coil', 'capsule', 'ellipsoid',
+  'subd-box', 'subd-sphere', 'subd-cylinder', 'subd-cone', 'subd-torus', 'subd-tube', 'subd-plane',
+  'gear', 'internal-gear', 'bevel-gear', 'worm-pair', 'spring',
+]);
+
 export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): ResolvedFeatureDiagnostic {
   const { error, bodies, selection, commandId, values, featureIndex, node, origin = 'hud' } = input;
   const native = readNativeDiagnostic(error);
@@ -751,7 +757,8 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
   const fullText = `${error.title}. ${error.detail} ${error.hint}`;
 
   const parsedIds = parseEntityIdsFromText(fullText);
-  const selIds = selectionEntityIds(selection, bodies);
+  const isStandalonePrimitive = Boolean(commandId && STANDALONE_PRIMITIVE_COMMANDS.has(commandId)) || error.code === 'PRIMITIVE_SIZE';
+  const selIds = isStandalonePrimitive ? [] : selectionEntityIds(selection, bodies);
   const entityIds = native?.entityIds?.length
     ? [...native.entityIds]
     : parsedIds.length > 0

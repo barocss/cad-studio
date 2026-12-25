@@ -363,6 +363,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Taper angle': '테이퍼 각도',
   Handedness: '감김 방향',
   'Edit Coil': '코일 편집',
+  'Edit Torus': '토러스 편집',
   // Frames, Frame Members, End Cap, Gusset, Weld Bead (#1391)
   Skeleton: '골격',
   Section: '단면',

@@ -874,7 +874,68 @@ test('Wave 28B (#1550): sheet-bead depth=0 refusal never misattributes trailing 
     commandId: 'sheet-bead',
     values: { width: 8, depth: 0, draftAngle: 0, filletRadius: 0 },
   });
-  assert.notEqual(resolved.diagnostic.unit, 'deg', 'depth=0 refusal must not emit degree unit');
+  assert.equal(resolved.diagnostic.unit !== 'deg', true, 'depth=0 refusal must not emit degree unit');
   assert.equal(resolved.diagnostic.limit, undefined, 'depth=0 refusal must not fabricate 85° safe max');
   assert.equal(resolved.diagnostic.measured, 0);
+});
+
+test('Wave 35B (#1682): Torus refusal never leaks selected coil tag, single-edge Chamfer safe max avoids 8.1mm under-clamp, and Thicken direction flip clears stale normal fallback', async () => {
+  const { diagnoseFilletBottleneck } = await import('../src/app/filletTangentAndBottleneck');
+  const { shouldAllowClampedPreviewFallback } = await import('../src/state/useCommandPreview');
+
+  // 1. Torus self-intersection (r=15 >= R=10) with an unrelated selected Coil body must NOT attach coil as entity chip.
+  const block = rectanglePart(40, 40, 20);
+  const ev = evaluateDoc(block, 1);
+  assert.ok(ev.ok && ev.bodies.length === 1);
+  const coilBody = { ...ev.bodies[0]!, key: 'b0' };
+  const torusDiag = resolveFeatureDiagnostic({
+    error: {
+      title: 'Invalid dimensions',
+      hint: 'The tube radius must be smaller than the ring radius.',
+      detail: '[PRIMITIVE_SIZE] The tube radius must be smaller than the ring radius.',
+      code: 'PRIMITIVE_SIZE',
+    },
+    bodies: [coilBody],
+    doc: { ...block, nodes: [{ kind: 'sweep-curve', sketch: 0, name: 'coil', made: { command: 'coil', values: {} } } as never] },
+    selection: { bodies: [0], faces: [], edges: [] },
+    commandId: 'torus',
+    values: { R: 10, r: 15 },
+    origin: 'hud',
+  });
+  assert.equal(torusDiag.entities.length, 0, 'Standalone Torus PRIMITIVE_SIZE refusal must not attach unrelated selected coil body');
+
+  // 2. Single top edge on 40x40x20 mm box with 50 mm chamfer must NOT under-clamp to <= 8.1 mm (< half of 20 mm face height).
+  const topEdgeIdx = ev.bodies[0]!.mesh.edges.findIndex(
+    e => !e.boundary && Math.abs(e.a[2] - 20) < 0.1 && Math.abs(e.b[2] - 20) < 0.1,
+  );
+  assert.ok(topEdgeIdx >= 0);
+  const singleEdgeDiag = diagnoseFilletBottleneck(ev.bodies, [{ body: 0, edge: topEdgeIdx }], 50);
+  assert.ok(singleEdgeDiag, 'Expected bottleneck diagnostic for 50 mm on 40x40x20 box');
+  assert.ok(
+    singleEdgeDiag!.maxSafeRadiusMm > 15 && singleEdgeDiag!.maxSafeRadiusMm < 20,
+    `Single-edge chamfer safe max (${singleEdgeDiag!.maxSafeRadiusMm} mm) must exceed half of 20 mm face height (not 8.1 mm)`,
+  );
+
+  // 3. Thicken direction toggle (normal -> reverse) without probeVerifiedSafe must refuse clamped fallback (no stale outward preview, no "Apply valid value (normal)").
+  assert.equal(
+    shouldAllowClampedPreviewFallback({
+      commandId: 'thicken',
+      errorCode: 'THICKEN_FOLD',
+      values: { t: 25, side: 'reverse' },
+      fallbackValues: { t: 25, side: 'normal' },
+      probeVerifiedSafe: false,
+    }),
+    false,
+  );
+  // Once kernel-verified numeric safe repair (9.1 mm) succeeds for the new direction, fallback is allowed.
+  assert.equal(
+    shouldAllowClampedPreviewFallback({
+      commandId: 'thicken',
+      errorCode: 'THICKEN_FOLD',
+      values: { t: 25, side: 'reverse' },
+      fallbackValues: { t: 9.1, side: 'reverse' },
+      probeVerifiedSafe: true,
+    }),
+    true,
+  );
 });

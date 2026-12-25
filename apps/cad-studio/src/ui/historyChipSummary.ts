@@ -83,6 +83,12 @@ export function buildHistoryChipSummary(
   const madeLinear = node?.kind === 'union' && node.made?.command === 'linear-pattern' ? node.made : null;
   let label = resolveHollowFeatureLabel(doc.nodes, nodeIndex, locale)
     ?? formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
+  if (node?.kind === 'chamfer' && node.distance2 !== undefined) {
+    const d2Text = formatDimValue(node.distance2, doc.parameters)?.replace(/ mm$/, '');
+    if (d2Text && !label.includes('×')) {
+      label = `${label} × ${d2Text}`;
+    }
+  }
   if (pair2d && pair2d.secondary === nodeIndex) {
     const p1 = doc.nodes[pair2d.primary] as Extract<ModelNode, { kind: 'linear-pattern' }>;
     const p2 = doc.nodes[pair2d.secondary] as Extract<ModelNode, { kind: 'linear-pattern' }>;

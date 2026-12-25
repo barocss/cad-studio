@@ -20,6 +20,8 @@ import type { StudioNotice } from '../app/studioNotice';
 import type { ComponentProps } from 'react';
 import { dropStaleMade, nodeIndexOf, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { isParametricCoilNode } from '../app/coilHistoryEdit';
+import { isParametricTorusNode } from '../app/torusHistoryEdit';
+import { getSplitLinkedPlaneRef, syncSplitPlanesFromConstructionPlanes } from '../app/mcadCommands/splitPlaneCommandWrapper';
 import { preserveOpenPathSweepMade } from '../sketch/openPathSweepBridge';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
 import type { NodeEditor } from '../ui/NodeEditor';
@@ -69,6 +71,27 @@ export function preserveBoxMade(
     ) {
       changed = true;
       return { ...node, made: prev.made } as unknown as ModelNode;
+    }
+    // Preserve parametric Torus metadata across dropStaleMade (#1682).
+    if (
+      isParametricTorusNode(prev)
+      && node.kind === 'revolve'
+      && !isParametricTorusNode(node)
+    ) {
+      changed = true;
+      return { ...(node as Record<string, unknown>), made: prev.made } as unknown as ModelNode;
+    }
+    // Preserve associative Split Construction Plane link metadata across dropStaleMade (#1682).
+    const prevSplitMade = prev?.kind === 'split' ? (prev as { made?: unknown }).made : undefined;
+    if (
+      prev?.kind === 'split'
+      && getSplitLinkedPlaneRef(prev) !== null
+      && node.kind === 'split'
+      && getSplitLinkedPlaneRef(node) === null
+      && prevSplitMade
+    ) {
+      changed = true;
+      return { ...(node as Record<string, unknown>), made: prevSplitMade } as unknown as ModelNode;
     }
     // Preserve two-sided Extrude metadata across dropStaleMade / sketch edits (#1355).
     if (
@@ -255,10 +278,15 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
     if (cutProblem) return Promise.resolve(cutProblem);
     const hint = holePatternEditProblem(doc.nodes[editNode], patternEdit.nodes[editNode], doc.parameters);
     if (hint) return Promise.resolve({ title: 'The Hole pattern is invalid', hint, detail: '' });
-    const candidateNodes = syncLoftSectionsFromSourceSketches(
+    const loftSyncedNodes = syncLoftSectionsFromSourceSketches(
       workingDoc,
       workingDoc.nodes,
       patternEdit.nodes === nodes ? workingNodes : patternEdit.nodes,
+    );
+    const candidateNodes = syncSplitPlanesFromConstructionPlanes(
+      workingDoc,
+      workingDoc.nodes,
+      loftSyncedNodes,
     );
     const editedNodes = preserveBoxMade(
       workingDoc.nodes,
