@@ -53,6 +53,7 @@ import { ellipseMatches, type EllipseDef } from '@barocss/cad-model/sketch/ellip
 import { applyEllipse, ellipseConstraintRows } from './ellipsePanel';
 import { liveBand } from '@barocss/cad-model/sketch';
 import { SketchOutlineTranslation } from './SketchOutlineTranslation';
+import { getSketchGeometricConstraints, withSketchGeometricConstraints } from '../sketch/sketch2dTransformCore';
 import { SketchOutlineMirror } from './SketchOutlineMirror';
 import { SketchOutlineRotation } from './SketchOutlineRotation';
 import { SketchAssociativePatternsSection } from './SketchAssociativePatternsSection';
@@ -1413,8 +1414,35 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
       )}
       {s?.kind === 'polygon' && s.ellipse && ell && <EllipseSection s={s} def={s.ellipse} onShape={onShape} onError={setSplineError} />}
       {s?.kind === 'polygon' && s.spline && sketch.tool !== 'spline' && !s.pending && splineMatches(s) && <SplineSection s={s} def={s.spline} onShape={onShape} onFitShape={next => { if (canRecordOpenSplineFitPointDraft(sketch) && isOpenSplineFitPointChange(s, next)) onShape(next, undefined, { kind: 'open-spline-fit-point', source: s, doc: constraintDocument }); else onShape(next); }} onError={setSplineError} />}
-      {(constraints.length > 0 || (s && isShapeFixed(s))) && <>
-        <div className="card-title mt-2.5">{t('sketch.constraints.title')} · {constraints.length + (s && isShapeFixed(s) ? 1 : 0)}</div>
+      {(() => {
+        const persistedSymConstraints = getSketchGeometricConstraints(sketch).filter(c => c.kind === 'symmetric');
+        const totalConstraintCount = constraints.length + (s && isShapeFixed(s) ? 1 : 0) + persistedSymConstraints.length;
+        if (totalConstraintCount === 0) return null;
+        return <>
+        <div className="card-title mt-2.5">{t('sketch.constraints.title')} · {totalConstraintCount}</div>
+        {persistedSymConstraints.map(sym => (
+          <div className="kv items-center" key={sym.id} data-sketch-symmetric-constraint-row={sym.id}>
+            <span>⫰ {t('sketch.modify.pill.associative')}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <b>#{sym.shapeIndices[0]! + 1} ↔ #{sym.shapeIndices[1]! + 1}</b>
+              {onReplaceSketch && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-5 w-5 p-0 text-muted-foreground hover:text-destructive"
+                  aria-label={t('sketch.constraint.removeFixed')}
+                  onClick={() => {
+                    const remaining = getSketchGeometricConstraints(sketch).filter(c => c.id !== sym.id);
+                    onReplaceSketch(withSketchGeometricConstraints(sketch, remaining));
+                  }}
+                >
+                  ×
+                </Button>
+              )}
+            </span>
+          </div>
+        ))}
         {s && isShapeFixed(s) && (
           <div className="kv items-center" data-sketch-fixed-constraint-row="true">
             <span>{t('sketch.constraint.fix')}</span>
@@ -1460,7 +1488,8 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
                               : null;
           return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{detailKey ? t(detailKey) : c.detail}</b></div>;
         })}
-      </>}
+      </>;
+      })()}
       {textTools && (sketch.tool === 'text' || s?.kind === 'text') && (
         <SketchTextSection
           sketch={sketch}

@@ -149,15 +149,21 @@ export const FaceThreadControls = memo(function FaceThreadControls({
     const d = node.diameter !== undefined ? dimNumber(node.diameter, parameters) : matched?.majorDiameterMM;
     const p = node.pitch !== undefined ? dimNumber(node.pitch, parameters) : matched?.pitchMM;
     if (d && p) {
-      return formatThreadCallout({
-        designation: node.designation ?? matched?.designation ?? `M${d}x${p}`,
+      const matchesCatalog = Boolean(
+        matched
+        && Math.abs(d - matched.majorDiameterMM) < 1e-4
+        && Math.abs(p - matched.pitchMM) < 1e-4,
+      );
+      const raw = formatThreadCallout({
+        designation: matchesCatalog ? (node.designation ?? matched!.designation) : `M${Number(d.toFixed(3))}×${Number(p.toFixed(3))}`,
         hand: node.hand ?? 'right',
-        series: matched?.series,
+        series: matchesCatalog ? matched?.series : undefined,
         effectiveDepthMM: node.length !== undefined ? dimNumber(node.length, parameters) : undefined,
         fullLength: node.length === undefined,
       });
+      return raw.replace(/\u21a7/g, '↓');
     }
-    return node.designation ?? '';
+    return (node.designation ?? '').replace(/\u21a7/g, '↓');
   }, [node, parameters, matched]);
 
   return (
@@ -348,13 +354,14 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
     const d = Number(values.d) || matched?.majorDiameterMM;
     const p = Number(values.pitch) || matched?.pitchMM;
     if (d && p) {
-      return formatThreadCallout({
-        designation: matched?.designation ?? `M${d}x${p}`,
+      const raw = formatThreadCallout({
+        designation: matched?.designation ?? `M${Number(d.toFixed(3))}×${Number(p.toFixed(3))}`,
         hand: values.hand === 'left' ? 'left' : 'right',
         series: matched?.series,
         effectiveDepthMM: Number(values.len) > 0 ? Number(values.len) : undefined,
         fullLength: !(Number(values.len) > 0),
       });
+      return raw.replace(/\u21a7/g, '↓');
     }
     return '';
   }, [values.d, values.pitch, values.hand, values.len, matched]);

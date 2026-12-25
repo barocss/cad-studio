@@ -376,6 +376,8 @@
   "sketchToast.nothingToTrim": "그 위치에 자를 요소가 없습니다",
   "sketchToast.nothingToExtend": "그 위치에 연장할 요소가 없습니다",
   "sketchToast.nothingToSplit": "그 위치에 분할할 요소가 없습니다",
+  "sketchToast.splitApplied": "분할 완료",
+  "sketchToast.splitAppliedHint": "스케치 요소에 분할 정점을 생성했습니다.",
   "sketchToast.cannotTrimLine": "강조된 선을 자를 수 없습니다",
   "sketchToast.trimMidpointHint": "교차점이 선의 중점을 분할합니다. 자르기 도구로 제거할 부분을 클릭하세요.",
   "sketchToast.cannotMakeBand": "밴드를 만들 수 없습니다",

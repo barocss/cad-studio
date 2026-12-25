@@ -65,7 +65,9 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
     <>
       {visibleParams.map(([name, value]) => {
         const report = usedBy[name] ?? findParameterUsages(doc, name);
-        const totalUses = report.all.length;
+        const totalUses = new Set(
+          report.all.map(r => (r.nodeIndex !== undefined ? `node:${r.nodeIndex}` : r.id)),
+        ).size;
         const isSelected = activeParam === name;
         const storedExpr = exprs[name];
         const stagedExpr = exprDraft[name];

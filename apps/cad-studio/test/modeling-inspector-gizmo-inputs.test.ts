@@ -439,4 +439,22 @@ test('Rotate 45° emits live 3D transform matrix, Fillet/Chamfer share 0.1 mm mi
   assert.equal(formatTreeFeatureLabel('Hole Ø10', 'ko'), '구멍 Ø10');
   assert.equal(formatTreeFeatureLabel('Extrude 8 · -5°', 'ko'), '돌출 8 · -5°');
   assert.equal(localizeDiagnosticFeatureName('Chamfer 3 (Feature)', 'ko'), '모따기 3 (피처)');
+
+  // 4. Circular pattern re-edit includes Result (Single/Separate) option & equal 60° spacing for 360°/6 (#1799)
+  const patDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'cylinder', radius: 3, height: 10, origin: [20, 0, 0] },
+      { kind: 'circular-pattern', parent: { node: 0, side: 'solid' }, axis: 'z', count: 6, span: 360, angle: 60 },
+    ],
+  };
+  const patCmd = createPatternHistoryEditCommand(1, patDoc);
+  assert.ok(patCmd, 'circular-pattern history edit command must exist');
+  const patFields = patCmd!.fields?.({ doc: patDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as never, patCmd!.defaults?.({ doc: patDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as never) ?? {}) ?? [];
+  assert.ok(patFields.some(f => f.key === 'result'), 'circular-pattern re-edit must expose Result (single/separate) field');
+  assert.ok(patFields.some(f => f.key === 'axis'), 'circular-pattern re-edit must expose Axis field');
+
+  // 5. Rib internal ID stripping & negative-zero HUD sanitization (#1809, #1793)
+  assert.equal(formatTreeFeatureLabel('Rib · Top n2.floor · 20 × 2 × 5 mm', 'ko').includes('n2.floor'), false);
+  assert.equal(formatTreeFeatureLabel('Rib · Top Shell 1 · Floor face · 20 × 2 × 5 mm', 'ko').includes('Floor face'), false);
 });

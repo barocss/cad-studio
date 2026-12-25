@@ -376,6 +376,8 @@
   "sketchToast.nothingToTrim": "Nothing to trim there",
   "sketchToast.nothingToExtend": "Nothing to extend there",
   "sketchToast.nothingToSplit": "Nothing to split there",
+  "sketchToast.splitApplied": "Split complete",
+  "sketchToast.splitAppliedHint": "Inserted a split vertex on the sketch entity.",
   "sketchToast.cannotTrimLine": "Cannot trim the highlighted line",
   "sketchToast.trimMidpointHint": "A crossing splits the line at its midpoint. Use Trim and click the part to remove.",
   "sketchToast.cannotMakeBand": "Cannot make the band",

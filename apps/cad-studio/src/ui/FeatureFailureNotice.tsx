@@ -192,6 +192,16 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^The hole misses the body\.?$/i.test(trimmed) || /^Hole\b.*\bmisses the body\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.holeMissesBody');
   }
+  const cbDiaMatch = /^Near-side counterbore diameter\s*\(([^)]+)\)\s*must exceed the hole diameter\s*\(([^)]+)\)\.?$/i.exec(trimmed);
+  if (cbDiaMatch) {
+    return studioT(locale, 'diagnostic.validation.cbDiaMustExceedHole', { cbDia: cbDiaMatch[1], holeDia: cbDiaMatch[2] });
+  }
+  if (/^Thread pitch does not fit the available material\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.threadPitchTooLarge');
+  }
+  if (/^Reduce Pitch or increase the thread length\.?/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.threadPitchTooLargeHint');
+  }
   if (/^Invalid input\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.invalidInput');
   }

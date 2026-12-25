@@ -434,6 +434,86 @@ function preserveRectangleDrivingDimsOnPolygon(
 }
 
 /**
+ * Preserves horizontal/vertical (`hv`) edge constraints and surviving vertex `fix` rules
+ * when 2D Fillet or Chamfer promotes a Rectangle or modifies a Polygon corner (#1805).
+ */
+function preserveConstraintsOnCornerBlend(
+  source: SketchShape,
+  basePoly: Polygon,
+  resultPoly: Polygon,
+): Polygon {
+  const pts = resultPoly.points;
+  const n = pts.length;
+  const tol = 1e-3;
+
+  // 1. Preserve horizontal / vertical (`hv`) constraints on surviving straight edges
+  const hadHv = source.kind === 'rectangle' || Boolean(basePoly.hv?.h?.length || basePoly.hv?.v?.length);
+  let nextHv = resultPoly.hv;
+  if (hadHv && n >= 3) {
+    const hSet = new Set<number>(resultPoly.hv?.h ?? []);
+    const vSet = new Set<number>(resultPoly.hv?.v ?? []);
+    const edgeCount = resultPoly.closed ? n : n - 1;
+    for (let i = 0; i < edgeCount; i++) {
+      if (Math.abs(resultPoly.bulges?.[i] ?? 0) > EPS) continue;
+      const a = pts[i]!;
+      const b = pts[(i + 1) % n]!;
+      const dx = Math.abs(b[0] - a[0]);
+      const dy = Math.abs(b[1] - a[1]);
+      if (dy <= tol && dx > tol) {
+        if (source.kind === 'rectangle') {
+          hSet.add(i);
+        } else if (basePoly.hv?.h?.length) {
+          const matchedBaseH = basePoly.hv.h.some(bi => {
+            const ba = basePoly.points[bi];
+            const bb = basePoly.points[(bi + 1) % basePoly.points.length];
+            return ba && bb && Math.abs(ba[1] - a[1]) <= tol && Math.abs(bb[1] - b[1]) <= tol;
+          });
+          if (matchedBaseH) hSet.add(i);
+        }
+      } else if (dx <= tol && dy > tol) {
+        if (source.kind === 'rectangle') {
+          vSet.add(i);
+        } else if (basePoly.hv?.v?.length) {
+          const matchedBaseV = basePoly.hv.v.some(bi => {
+            const ba = basePoly.points[bi];
+            const bb = basePoly.points[(bi + 1) % basePoly.points.length];
+            return ba && bb && Math.abs(ba[0] - a[0]) <= tol && Math.abs(bb[0] - b[0]) <= tol;
+          });
+          if (matchedBaseV) vSet.add(i);
+        }
+      }
+    }
+    const hArr = [...hSet].sort((a, b) => a - b);
+    const vArr = [...vSet].sort((a, b) => a - b);
+    if (hArr.length > 0 || vArr.length > 0) {
+      nextHv = { h: hArr, v: vArr };
+    }
+  }
+
+  // 2. Preserve surviving vertex `fix` rules by 2D coordinate match (immune to index shifts)
+  const sourceFixRules = (basePoly.rules ?? []).filter(
+    (r): r is Extract<NonNullable<Polygon['rules']>[number], { kind: 'fix' }> => r.kind === 'fix',
+  );
+  const nextRules: NonNullable<Polygon['rules']>[number][] = (resultPoly.rules ?? []).filter(r => r.kind !== 'fix');
+  if (sourceFixRules.length > 0) {
+    for (const rule of sourceFixRules) {
+      const refPt = basePoly.points[rule.point] ?? rule.at;
+      if (!refPt) continue;
+      const newIdx = pts.findIndex(p => Math.hypot(p[0] - refPt[0], p[1] - refPt[1]) <= tol);
+      if (newIdx >= 0 && !nextRules.some(r => r.kind === 'fix' && r.point === newIdx)) {
+        nextRules.push({ kind: 'fix', point: newIdx, at: [pts[newIdx]![0], pts[newIdx]![1]] });
+      }
+    }
+  }
+
+  return {
+    ...resultPoly,
+    ...(nextHv ? { hv: nextHv } : {}),
+    ...(nextRules.length > 0 ? { rules: nextRules } : {}),
+  };
+}
+
+/**
  * Evaluates (for live preview or click commit) an exact analytic 2D corner fillet on `target`
  * with radius `radius` mm. Auto-promotes Rectangles to 4-vertex closed Polygons with exact circular arcs.
  */
@@ -464,11 +544,18 @@ export function evaluateInteractiveCornerFillet(
     baseVertexIndex = restored.vertexIndex;
     arcRefPoint = restored.sharpPoint;
   }
-  const applied = applyVertexCornerRadius(basePoly, [baseVertexIndex], radius);
+  const editableBasePoly: Polygon = basePoly.rules?.some(r => r.kind === 'fix' && r.point === baseVertexIndex)
+    ? { ...basePoly, rules: basePoly.rules.filter(r => !(r.kind === 'fix' && r.point === baseVertexIndex)) }
+    : basePoly;
+  const applied = applyVertexCornerRadius(editableBasePoly, [baseVertexIndex], radius);
   if (!applied.ok) {
     return { ok: false, target, radius, reason: localizeCornerFilletError(applied.reason, locale) };
   }
-  const preservedShape = preserveRectangleDrivingDimsOnPolygon(source, applied.shape);
+  const preservedShape = preserveConstraintsOnCornerBlend(
+    source,
+    basePoly,
+    preserveRectangleDrivingDimsOnPolygon(source, applied.shape),
+  );
   const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? preservedShape : s));
   return {
     ok: true,
@@ -504,11 +591,18 @@ export function evaluateInteractiveCornerChamfer(
   if (!promoted) {
     return { ok: false, target, radius: distanceMm, reason: studioT(locale, 'sketch.fillet.err.invalidCorner') };
   }
-  const result = chamferCorner(promoted.poly, target.vertexIndex, distanceMm);
+  const editableChamferPoly: Polygon = promoted.poly.rules?.some(r => r.kind === 'fix' && r.point === target.vertexIndex)
+    ? { ...promoted.poly, rules: promoted.poly.rules.filter(r => !(r.kind === 'fix' && r.point === target.vertexIndex)) }
+    : promoted.poly;
+  const result = chamferCorner(editableChamferPoly, target.vertexIndex, distanceMm);
   if ('error' in result) {
     return { ok: false, target, radius: distanceMm, reason: localizeCornerFilletError(result.error, locale) };
   }
-  const preservedShape = preserveRectangleDrivingDimsOnPolygon(src, result.shape);
+  const preservedShape = preserveConstraintsOnCornerBlend(
+    src,
+    promoted.poly,
+    preserveRectangleDrivingDimsOnPolygon(src, result.shape),
+  );
   const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? preservedShape : s));
   return {
     ok: true,

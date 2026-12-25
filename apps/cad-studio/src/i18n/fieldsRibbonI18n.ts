@@ -1268,6 +1268,11 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^SUBD PLANE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 평면 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^Snap-fit\b/i, '스냅핏')
     .replace(/\b(\d+)\s+ribs\b/gi, '리브 $1개')
+    .replace(/\s*·\s*Top\s+Shell\s+\d+\s*·\s*Floor face\b/gi, ' · 윗면 · 바닥면')
+    .replace(/\s*·\s*Bottom\s+Shell\s+\d+\s*·\s*Floor face\b/gi, ' · 아랫면 · 바닥면')
+    .replace(/\bTop\s+n\d+\.[A-Za-z0-9_.|@#-]+/gi, '윗면')
+    .replace(/\bBottom\s+n\d+\.[A-Za-z0-9_.|@#-]+/gi, '아랫면')
+    .replace(/\bn\d+\.[A-Za-z0-9_.|@#-]+\b/g, '')
     .replace(/·\s*Floor face\b/gi, '· 바닥면')
     .replace(/·\s*Top face\b/gi, '· 윗면')
     .replace(/·\s*Bottom face\b/gi, '· 아랫면')
@@ -1428,7 +1433,26 @@ export function translateHudFieldLabel(locale: StudioLocale, rawLabel: string): 
 }
 
 export function translateHudStepText(locale: StudioLocale, text: string): string {
-  const trimmedText = text.trim();
+  const trimmedText = text.trim().replace(/(^|[\s(,\[])-(0(?:\.0+)?)(?=$|[\s,)\]])/g, '$1$2');
+  if (/^Fitted open path$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.sweep.fittedOpenPath');
+  }
+  const cbDescMatch = /^Counterbore\s+Ø([\d.]+)\s*[×x]\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s+hole$/i.exec(trimmedText);
+  if (cbDescMatch) {
+    return studioT(locale, 'hud.hole.counterboreDesc', {
+      cbDia: cbDescMatch[1],
+      cbDepth: cbDescMatch[2],
+      holeDia: cbDescMatch[3],
+    });
+  }
+  const csDescMatch = /^Countersink\s+Ø([\d.]+)\s*[×x]\s*([\d.]+°)\s+on\s+a\s+Ø([\d.]+)\s+hole$/i.exec(trimmedText);
+  if (csDescMatch) {
+    return studioT(locale, 'hud.hole.countersinkDesc', {
+      csDia: csDescMatch[1],
+      csAngle: csDescMatch[2],
+      holeDia: csDescMatch[3],
+    });
+  }
   if (/^Select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.rib.selectFaceGuide');
   }
