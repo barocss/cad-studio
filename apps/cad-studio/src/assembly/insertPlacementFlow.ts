@@ -1,4 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateVolumes } from '@barocss/cad-model/engine';
 
 export type InsertFlowStep = 'place' | 'ground-prompt' | 'mate-prompt' | 'done';
 
@@ -80,4 +81,92 @@ export function groundInsertedInstanceInDoc(doc: StudioDoc, instanceId: string):
       inst.id === instanceId ? { ...inst, grounded: true as const } : inst,
     ),
   };
+}
+
+export type InsertedPartValidationResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly failedInstance: PartInstance;
+      readonly title: string;
+      readonly message: string;
+    };
+
+/**
+ * Validates that every candidate `PartInstance` builds cleanly in the CAD kernel BEFORE committing
+ * it to the assembly document, preventing ghost instances and false success notices (#1822).
+ */
+export function validateInsertedPartInstances(
+  instances: readonly PartInstance[],
+  maxDepth = 8,
+): InsertedPartValidationResult {
+  for (const inst of instances) {
+    const subDoc = inst.doc;
+    const hasNodes = Array.isArray(subDoc.nodes) && subDoc.nodes.length > 0;
+    const hasChildInstances = Array.isArray(subDoc.instances) && subDoc.instances.length > 0;
+    if (!hasNodes && !hasChildInstances) {
+      return {
+        ok: false,
+        failedInstance: inst,
+        title: 'Could not insert this part',
+        message: `${inst.name}: part document has no geometry.`,
+      };
+    }
+    if (hasNodes) {
+      const check = evaluateVolumes(subDoc, 'read');
+      if (!check.ok) {
+        const detail = check.error.detail || check.error.hint || check.error.title;
+        return {
+          ok: false,
+          failedInstance: inst,
+          title: check.error.title,
+          message: detail,
+        };
+      }
+    }
+    if (hasChildInstances && maxDepth > 0) {
+      const childCheck = validateInsertedPartInstances(subDoc.instances!, maxDepth - 1);
+      if (!childCheck.ok) {
+        return {
+          ...childCheck,
+          failedInstance: inst,
+        };
+      }
+    }
+  }
+  return { ok: true };
+}
+
+export interface CommitValidatedAssemblyInsertOptions {
+  readonly doc: StudioDoc;
+  readonly instances: readonly PartInstance[];
+  readonly onCommit: (next: StudioDoc) => void;
+  readonly onError: (title: string, message: string) => void;
+  readonly onSuccess?: (flow: InsertFlowState) => void;
+  readonly errorTitle?: string;
+}
+
+/**
+ * Validates candidate assembly instances before committing them to `doc.instances`.
+ * On kernel failure, commits nothing (zero ghost instance) and emits only `onError` (never `onSuccess`).
+ */
+export function commitValidatedAssemblyInsert({
+  doc,
+  instances,
+  onCommit,
+  onError,
+  onSuccess,
+  errorTitle = 'Could not insert this part',
+}: CommitValidatedAssemblyInsertOptions): boolean {
+  if (instances.length === 0) return false;
+  const validation = validateInsertedPartInstances(instances);
+  if (!validation.ok) {
+    onError(errorTitle, validation.message);
+    return false;
+  }
+  const existingCount = doc.instances?.length ?? 0;
+  onCommit({ ...doc, instances: [...(doc.instances ?? []), ...instances] });
+  const first = instances[0]!;
+  onSuccess?.(startInsertFlow(first.id, existingCount, first.position));
+  return true;
 }

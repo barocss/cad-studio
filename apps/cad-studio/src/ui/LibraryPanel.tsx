@@ -46,9 +46,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   advanceInsertFlow,
+  commitValidatedAssemblyInsert,
   groundInsertedInstanceInDoc,
   nextRepeatInsertPosition,
   startInsertFlow,
+  validateInsertedPartInstances,
   type InsertFlowState,
 } from '../assembly/insertPlacementFlow';
 import { freshPartId, revisionOf } from '@barocss/cad-model/assembly';
@@ -191,7 +193,15 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
       if (asInstance) {
         const existingCount = doc.instances?.length ?? 0;
         const nextInstances = result.doc.instances ?? [];
-        const insertedId = nextInstances[nextInstances.length - 1]?.id ?? part;
+        const inserted = nextInstances[nextInstances.length - 1];
+        if (inserted) {
+          const check = validateInsertedPartInstances([inserted]);
+          if (!check.ok) {
+            onError(t('library.errInsertTitle'), check.message);
+            return;
+          }
+        }
+        const insertedId = inserted?.id ?? part;
         setInsertFlow(startInsertFlow(insertedId, existingCount, [0, 0, 0]));
         setLastPlacedRef({ entry, part, selectedVariant });
       }
@@ -214,7 +224,15 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
         return;
       }
       const nextInstances = result.doc.instances ?? [];
-      const insertedId = nextInstances[nextInstances.length - 1]?.id ?? lastPlacedRef.part;
+      const inserted = nextInstances[nextInstances.length - 1];
+      if (inserted) {
+        const check = validateInsertedPartInstances([inserted]);
+        if (!check.ok) {
+          onError(t('library.errInsertTitle'), check.message);
+          return;
+        }
+      }
+      const insertedId = inserted?.id ?? lastPlacedRef.part;
       const nextPos = nextRepeatInsertPosition(insertFlow.position, 40, 20);
       setInsertFlow(advanceInsertFlow(insertFlow, 'repeat-insert', insertedId, nextPos));
       onCommit(result.doc);
@@ -322,10 +340,14 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                         data-library-insert-workspace-tab-split={tab.tabId}
                         onClick={() => {
                           const splitInstances = buildSplitBodyPartInstances(tab.doc, tab.title, partBodies, doc);
-                          if (splitInstances.length === 0) return;
-                          onCommit({ ...doc, instances: [...(doc.instances ?? []), ...splitInstances] });
-                          const first = splitInstances[0]!;
-                          setInsertFlow(startInsertFlow(first.id, (doc.instances?.length ?? 0), first.position));
+                          commitValidatedAssemblyInsert({
+                            doc,
+                            instances: splitInstances,
+                            onCommit,
+                            onError,
+                            onSuccess: setInsertFlow,
+                            errorTitle: t('library.errInsertTitle'),
+                          });
                         }}
                       >
                         <span>{t('library.insertBodiesSeparatelyCta')}</span>
@@ -341,8 +363,14 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                       onClick={() => {
                         const inst = buildActivePartInstance(tab.doc, tab.title, selectedCfg || undefined, doc, tab.tabId);
                         if (!inst) return;
-                        onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
-                        setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
+                        commitValidatedAssemblyInsert({
+                          doc,
+                          instances: [inst],
+                          onCommit,
+                          onError,
+                          onSuccess: setInsertFlow,
+                          errorTitle: t('library.errInsertTitle'),
+                        });
                       }}
                     >
                       <Icon name="add_box" small />
@@ -370,8 +398,14 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                           onClick={() => {
                             const inst = buildSingleBodyPartInstance(tab.doc, tab.title, body, doc);
                             if (!inst) return;
-                            onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
-                            setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
+                            commitValidatedAssemblyInsert({
+                              doc,
+                              instances: [inst],
+                              onCommit,
+                              onError,
+                              onSuccess: setInsertFlow,
+                              errorTitle: t('library.errInsertTitle'),
+                            });
                           }}
                         >
                           <Icon name="add_box" small />

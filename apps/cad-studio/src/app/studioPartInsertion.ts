@@ -9,6 +9,7 @@ import { insertedCurvePartProblem } from './directCurveCandidate';
 import { retireStudioNotice, type StudioNotice } from './studioNotice';
 import { formatNonOverlappingInsertNotice } from '../i18n/sketchFeatureUxI18n';
 import { loadStudioLocale } from '../i18n/studioI18n';
+import { validateInsertedPartInstances } from '../assembly/insertPlacementFlow';
 
 interface PartInsertionOwner {
   docNow: { readonly current: StudioDoc };
@@ -144,6 +145,10 @@ export function useStudioPartInsertion({
         rotation: [0, 0, 0],
         part: { id: freshPartId(doc), rev: revisionOf(parsed), source },
       };
+      const validation = validateInsertedPartInstances([instance]);
+      if (!validation.ok) {
+        throw new Error(validation.message);
+      }
       if (!commitInstances([...(doc.instances ?? []), instance], [instance.id])) return;
       if (placement[0] > 0) {
         const placedNotice = formatNonOverlappingInsertNotice(partName, placement, loadStudioLocale());
