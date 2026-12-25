@@ -45,6 +45,17 @@ export function commitStudioModel({ next, mode, source, changes }: ModelCommit):
   // Commands write an evaluated view. Whole files and proposal replay already carry authored state.
   if (!whole && !authored) next = carryOver(next, source.evaluated(), doc);
   if (capture) next = captureSignatures(next, bodies);
+  // Guard against pushing a no-op dummy "Change" undo entry when the document is structurally unchanged (#1551).
+  if (!whole && marker === null && next !== doc) {
+    try {
+      if (JSON.stringify(next) === JSON.stringify(doc)) {
+        changes.setEditNode(null);
+        return true;
+      }
+    } catch {
+      // Fall through to normal commit if serialization fails.
+    }
+  }
   changes.pushUndo();
   if (!changes.setDoc(next, whole)) return false;
 

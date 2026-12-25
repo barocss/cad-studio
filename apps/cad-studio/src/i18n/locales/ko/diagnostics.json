@@ -414,6 +414,7 @@
   "prereq.reason.sheetStraightEdge": "판금 바디 표면의 직선 모서리 1개를 선택하세요.",
   "hud.flange.angleRangeHint": "굽힘 각도는 {min}°~{max}° 범위여야 합니다.",
   "hud.hem.lengthLimitHint": "헴 길이({value} mm)가 플랜지 유효 길이 안전 한계({max} mm)를 초과해 본체와 자기교차합니다.",
+  "hud.hem.rollRadiusLimitHint": "말림 반지름({value} mm)이 플랜지/판 두께 안전 한계({max} mm)를 초과합니다.",
   "surface.error.extendDistanceTooLarge": "곡면 연장 거리({value} mm)가 안전 상한({max} mm)을 초과했습니다.",
   "surface.error.thickenFoldTitle": "두께가 곡률 반경을 초과해 곡면이 접힙니다",
   "surface.error.thickenFoldHint": "곡면의 곡률이 지정한 벽 두께보다 작아 오프셋 곡면이 접힙니다. 벽 두께를 줄여 다시 시도하세요.",

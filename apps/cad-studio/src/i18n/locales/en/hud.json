@@ -388,6 +388,8 @@
   "hud.field.legOutside": "Leg (outside)",
   "hud.field.widthAlongY": "Width (along Y)",
   "hud.field.louvers": "Louvers",
+  "hud.field.gussets": "Gussets",
+  "hud.repickCornerEdge": "Click to re-pick corner edge",
   "hud.field.sizeDefaultRT": "Size (default R + T)",
   "hud.field.centerPeak": "Center peak",
   "hud.field.pitch": "Pitch",

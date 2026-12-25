@@ -40,6 +40,7 @@ import { useHistoryReferenceActions } from '../../useHistoryReferenceActions';
 import { useStudioHeldReferences } from '../../useStudioHeldReferences';
 import { useStudioProfilePresentation } from '../../useStudioProfilePresentation';
 import { useStudioSheetPatterns } from '../../useStudioSheetPatterns';
+import { buildUnfoldedSheet3DBody } from '../../../sheet/sheetUnfold3d';
 import type { StudioSessionOptions, StudioLateBridgeRef } from './studioSessionTypes';
 import type { StudioCoreBootstrap } from './useStudioCoreBootstrap';
 import type { StudioDocumentLifecycle } from './useStudioDocumentLifecycle';
@@ -430,11 +431,19 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
   const toggleSheetUnfold3D = useCallback((bodyKey: string) => {
     setUnfoldedSheetKeys(prev => {
       const next = new Set(prev);
-      if (next.has(bodyKey)) next.delete(bodyKey);
-      else next.add(bodyKey);
+      if (next.has(bodyKey)) {
+        next.delete(bodyKey);
+        return next;
+      }
+      // Verify the 3D unfolded mesh can actually be built before flipping UI state to "Refold" (#1550).
+      const targetBody = bodiesRef.current.find(b => b.key === bodyKey);
+      if (!targetBody || !buildUnfoldedSheet3DBody(targetBody)) {
+        return prev;
+      }
+      next.add(bodyKey);
       return next;
     });
-  }, []);
+  }, [bodiesRef]);
   const { flatPatternOpen, setFlatView, loadBendTable, dialog: flatPattern } = useStudioSheetPatterns({
     source: sheetRuleSource,
     readCurrent: source => ({

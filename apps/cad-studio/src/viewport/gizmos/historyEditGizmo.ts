@@ -756,6 +756,317 @@ export function withVentEditHandles(
 }
 
 /**
+ * Attaches 3D move-cross, bore diameter, flat-span/key-depth, and mounting-ear handles to a
+ * `panel-cutout` history edit command so timeline/inspector re-edit matches creation (#1551).
+ */
+export function withPanelCutoutEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'panel-cutout') return baseEdit;
+  const baseDefaults = baseEdit.defaults;
+  const baseFields = baseEdit.fields;
+  const baseBuild = baseEdit.build;
+  return {
+    ...baseEdit,
+    defaults: (c) => {
+      const d = baseDefaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const center = cur?.kind === 'panel-cutout' && Array.isArray(cur.center) ? cur.center : targetNode.center;
+      const xNum = Array.isArray(center) ? Number(center[0]) : 0;
+      const yNum = Array.isArray(center) ? Number(center[1]) : 0;
+      return { ...d, x: Number.isFinite(xNum) ? xNum : 0, y: Number.isFinite(yNum) ? yNum : 0 };
+    },
+    fields: (c, v) => {
+      const f = baseFields?.(c, v) ?? [];
+      if (f.some(item => item.key === 'x')) return f;
+      return [...f, { key: 'x', label: 'Centre U', kind: 'mm' }, { key: 'y', label: 'Centre V', kind: 'mm' }];
+    },
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const x = Number(v.x), y = Number(v.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return next;
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => (k === index && item.kind === 'panel-cutout' ? { ...item, center: [x, y] as [number, number] } : item)),
+      };
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const fallbackCenter = Array.isArray(targetNode.center) ? targetNode.center : [0, 0];
+      const u = Number(v.x ?? fallbackCenter[0]);
+      const w = Number(v.y ?? fallbackCenter[1]);
+      const dia = Number(v.diameter ?? targetNode.diameter ?? 16);
+      const flat = Number(v.flatSpan ?? targetNode.flatSpan ?? dia * 0.85);
+      const keyD = Number(v.keyDepth ?? targetNode.keyDepth ?? 1.8);
+      const earDia = Number(v.mountHoleDiameter ?? targetNode.mountHoleDiameter ?? 0);
+      const earSpan = Number(v.mountHoleSpacing ?? targetNode.mountHoleSpacing ?? dia + 10);
+      const ang = (Number(v.angle ?? targetNode.angle ?? 0) * Math.PI) / 180;
+      if (![u, w, dia, flat, keyD, earDia, earSpan, ang].every(Number.isFinite)) return [];
+      const planeDist = face.centroid[0] * nAxis[0] + face.centroid[1] * nAxis[1] + face.centroid[2] * nAxis[2];
+      const base: Vec3 = [
+        u * uAxis[0] + w * vAxis[0] + planeDist * nAxis[0],
+        u * uAxis[1] + w * vAxis[1] + planeDist * nAxis[1],
+        u * uAxis[2] + w * vAxis[2] + planeDist * nAxis[2],
+      ];
+      const cosA = Math.cos(ang), sinA = Math.sin(ang);
+      const rotU: Vec3 = [
+        uAxis[0] * cosA + vAxis[0] * sinA,
+        uAxis[1] * cosA + vAxis[1] * sinA,
+        uAxis[2] * cosA + vAxis[2] * sinA,
+      ];
+      const rotV: Vec3 = [
+        -uAxis[0] * sinA + vAxis[0] * cosA,
+        -uAxis[1] * sinA + vAxis[1] * cosA,
+        -uAxis[2] * sinA + vAxis[2] * cosA,
+      ];
+      const r = dia / 2;
+      const style = String(v.style ?? targetNode.style ?? 'double-d');
+      const out: HandleSpec[] = [
+        { key: 'x', at: base, dir: uAxis, pair: { key: 'y', dir: vAxis } },
+        {
+          key: 'diameter',
+          at: [base[0] + rotU[0] * r, base[1] + rotU[1] * r, base[2] + rotU[2] * r],
+          dir: rotU,
+          min: 4,
+          scale: 2,
+        },
+      ];
+      if (style === 'keyed') {
+        out.push({
+          key: 'keyDepth',
+          at: [base[0] + rotV[0] * (r + keyD), base[1] + rotV[1] * (r + keyD), base[2] + rotV[2] * (r + keyD)],
+          dir: rotV,
+          min: 0.8,
+          scale: 1,
+        });
+      } else {
+        const yFlat = style === 'd-flat' ? flat - r : flat / 2;
+        out.push({
+          key: 'flatSpan',
+          at: [base[0] + rotV[0] * yFlat, base[1] + rotV[1] * yFlat, base[2] + rotV[2] * yFlat],
+          dir: rotV,
+          min: 2,
+          scale: style === 'd-flat' ? 1 : 2,
+        });
+      }
+      if (earDia > 0) {
+        out.push({
+          key: 'mountHoleSpacing',
+          at: [base[0] - rotU[0] * (earSpan / 2), base[1] - rotU[1] * (earSpan / 2), base[2] - rotU[2] * (earSpan / 2)],
+          dir: [-rotU[0], -rotU[1], -rotU[2]],
+          min: dia + earDia + 2,
+          scale: 2,
+        });
+      }
+      return out;
+    },
+  };
+}
+
+/**
+ * Attaches 3D move, height (with flipOnZero), and length drag handles to a `sheet-louver`
+ * history edit command so timeline/inspector re-edit matches creation (#1550).
+ */
+export function withSheetLouverEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-louver') return baseEdit;
+  const baseDefaults = baseEdit.defaults;
+  const baseFields = baseEdit.fields;
+  const baseBuild = baseEdit.build;
+  return {
+    ...baseEdit,
+    defaults: (c) => {
+      const d = baseDefaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const center = cur?.kind === 'sheet-louver' && Array.isArray(cur.center) ? cur.center : targetNode.center;
+      const uNum = Array.isArray(center) ? Number(center[0]) : 0;
+      const vNum = Array.isArray(center) ? Number(center[1]) : 0;
+      return { ...d, u: Number.isFinite(uNum) ? uNum : 0, v: Number.isFinite(vNum) ? vNum : 0 };
+    },
+    fields: (c, v) => {
+      const f = baseFields?.(c, v) ?? [];
+      if (f.some(item => item.key === 'u')) return f;
+      return [...f, { key: 'u', label: 'Centre U', kind: 'mm' }, { key: 'v', label: 'Centre V', kind: 'mm' }];
+    },
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const u = Number(v.u), vv = Number(v.v);
+      if (!Number.isFinite(u) || !Number.isFinite(vv)) return next;
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => (k === index && item.kind === 'sheet-louver' ? { ...item, center: [u, vv] as [number, number] } : item)),
+      };
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const fallbackCenter = Array.isArray(targetNode.center) ? targetNode.center : [0, 0];
+      const u = Number(v.u ?? fallbackCenter[0]);
+      const vv = Number(v.v ?? fallbackCenter[1]);
+      const length = Number(v.length ?? targetNode.length ?? 20);
+      const height = Number(v.height ?? targetNode.height ?? 4);
+      if (![u, vv, length, height].every(Number.isFinite)) return [];
+      const cPos: Vec3 = [
+        face.centroid[0] + uAxis[0] * u + vAxis[0] * vv,
+        face.centroid[1] + uAxis[1] * u + vAxis[1] * vv,
+        face.centroid[2] + uAxis[2] * u + vAxis[2] * vv,
+      ];
+      const sign = (v.direction ?? targetNode.direction) === 'down' ? -1 : 1;
+      const hDir: Vec3 = [nAxis[0] * sign, nAxis[1] * sign, nAxis[2] * sign];
+      return [
+        { key: 'u', at: cPos, dir: uAxis, pair: { key: 'v', dir: vAxis } },
+        {
+          key: 'height',
+          at: [cPos[0] + hDir[0] * height, cPos[1] + hDir[1] * height, cPos[2] + hDir[2] * height],
+          dir: hDir,
+          min: 1,
+          step: 0.5,
+          flipOnZero: { key: 'direction', normal: 'up', flipped: 'down', minAbs: 1 },
+        },
+        {
+          key: 'length',
+          at: [cPos[0] + uAxis[0] * (length / 2), cPos[1] + uAxis[1] * (length / 2), cPos[2] + uAxis[2] * (length / 2)],
+          dir: uAxis,
+          scale: 2,
+          min: 4,
+          step: 1,
+        },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches 3D offset, width, and leg1 drag handles to a `sheet-gusset` history edit command
+ * so timeline/inspector re-edit mounts the same bend-face gizmos as creation (#1550).
+ */
+export function withSheetGussetEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-gusset') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent?.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const faceName = targetNode.face;
+      const bendFace = ownerBody.mesh.faces.find(f =>
+        f.name === faceName || f.name.split('+')[0] === faceName,
+      ) ?? ownerBody.mesh.faces.find(f => f.exact?.kind === 'cylinder');
+      const width = Number(v.width ?? targetNode.width ?? 6);
+      const leg1 = Number(v.leg1 ?? targetNode.leg1 ?? 10);
+      const offset = Number(v.offset ?? targetNode.offset ?? 0);
+      if (![width, leg1, offset].every(Number.isFinite)) return [];
+      const rawAxis = bendFace?.exact?.kind === 'cylinder' ? bendFace.exact.a : [1, 0, 0];
+      const aLen = Math.hypot(rawAxis[0], rawAxis[1], rawAxis[2]) || 1;
+      const axis: Vec3 = [rawAxis[0] / aLen, rawAxis[1] / aLen, rawAxis[2] / aLen];
+      const rawN = bendFace?.normal ?? [0, 0, 1];
+      const nLen = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
+      const n: Vec3 = [rawN[0] / nLen, rawN[1] / nLen, rawN[2] / nLen];
+      const baseC: Vec3 = bendFace
+        ? [bendFace.centroid[0], bendFace.centroid[1], bendFace.centroid[2]]
+        : [
+            (ownerBody.mesh.bounds.min[0] + ownerBody.mesh.bounds.max[0]) * 0.5,
+            (ownerBody.mesh.bounds.min[1] + ownerBody.mesh.bounds.max[1]) * 0.5,
+            (ownerBody.mesh.bounds.min[2] + ownerBody.mesh.bounds.max[2]) * 0.5,
+          ];
+      const center: Vec3 = [
+        baseC[0] + axis[0] * offset,
+        baseC[1] + axis[1] * offset,
+        baseC[2] + axis[2] * offset,
+      ];
+      return [
+        { key: 'offset', at: center, dir: axis, step: 1 },
+        {
+          key: 'width',
+          at: [center[0] + axis[0] * (width / 2), center[1] + axis[1] * (width / 2), center[2] + axis[2] * (width / 2)],
+          dir: axis,
+          scale: 2,
+          min: 1,
+          step: 0.5,
+        },
+        {
+          key: 'leg1',
+          at: [center[0] + n[0] * (leg1 / 2), center[1] + n[1] * (leg1 / 2), center[2] + n[2] * (leg1 / 2)],
+          dir: n,
+          scale: 2,
+          min: 2,
+          step: 1,
+        },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches 3D depth (with flipOnZero) and width drag handles to a `sheet-bead` history edit
+ * command so timeline/inspector re-edit mounts the same gizmos as creation (#1550).
+ */
+export function withSheetBeadEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-bead') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const width = Number(v.width ?? targetNode.width ?? 8);
+      const depth = Number(v.depth ?? targetNode.depth ?? 2.5);
+      if (!Number.isFinite(width) || !Number.isFinite(depth)) return [];
+      const { vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const center: Vec3 = [face.centroid[0], face.centroid[1], face.centroid[2]];
+      const sign = (v.direction ?? targetNode.direction) === 'down' ? -1 : 1;
+      const depthDir: Vec3 = [nAxis[0] * sign, nAxis[1] * sign, nAxis[2] * sign];
+      return [
+        {
+          key: 'depth',
+          at: [center[0] + depthDir[0] * depth, center[1] + depthDir[1] * depth, center[2] + depthDir[2] * depth],
+          dir: depthDir,
+          min: 0.2,
+          step: 0.5,
+          flipOnZero: { key: 'direction', normal: 'up', flipped: 'down', minAbs: 0.2 },
+        },
+        {
+          key: 'width',
+          at: [center[0] + vAxis[0] * (width / 2), center[1] + vAxis[1] * (width / 2), center[2] + vAxis[2] * (width / 2)],
+          dir: vAxis,
+          scale: 2,
+          min: 0.5,
+          step: 0.5,
+        },
+      ];
+    },
+  };
+}
+
+/**
  * Attaches 3D length (and angle) drag handles to a `sheet-flange` history edit command so
  * timeline/inspector re-edit mounts the same in-canvas gizmos as creation (#1405).
  */
@@ -1555,6 +1866,18 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'vent') {
     return isEditingThisNode ? withVentEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'panel-cutout') {
+    return isEditingThisNode ? withPanelCutoutEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-louver') {
+    return isEditingThisNode ? withSheetLouverEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-gusset') {
+    return isEditingThisNode ? withSheetGussetEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-bead') {
+    return isEditingThisNode ? withSheetBeadEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'curve-body-pattern') {
     return isEditingThisNode ? withCurveBodyPatternEditHandles(baseEdit, index, doc) : null;

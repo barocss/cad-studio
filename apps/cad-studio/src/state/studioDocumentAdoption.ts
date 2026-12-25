@@ -84,18 +84,31 @@ export function adoptStudioDocument(owner: ChangeOwner, { edit, history, install
   if (intent) {
     const copied = history.clipboard.current;
     const current = docNow.current;
-    // Undo may restore the earlier ID counter. A new edit can then reuse the absent producer's ID.
-    if (copied && !Object.hasOwn(current.outputs, copied.key)
-      && !current.nodes.some((_, i) => featureId(current.nodes, i) === copied.featureId)
-      && next.nodes.some((_, i) => featureId(next.nodes, i) === copied.featureId)) {
-      history.clearBodyClipboard();
+    const isNoOpChange = !whole
+      && !replacement.current
+      && intent.entry.marker === null
+      && (() => {
+        if (intent.entry.doc === next) return true;
+        try {
+          return JSON.stringify(intent.entry.doc) === JSON.stringify(next);
+        } catch {
+          return false;
+        }
+      })();
+    if (!isNoOpChange) {
+      // Undo may restore the earlier ID counter. A new edit can then reuse the absent producer's ID.
+      if (copied && !Object.hasOwn(current.outputs, copied.key)
+        && !current.nodes.some((_, i) => featureId(current.nodes, i) === copied.featureId)
+        && next.nodes.some((_, i) => featureId(next.nodes, i) === copied.featureId)) {
+        history.clearBodyClipboard();
+      }
+      const identity = replacement.current?.identity;
+      const entry: WorkHistory<StudioDoc> = replacement.current
+        ? { ...intent.entry, documentBoundary: true, ...(identity ? { documentIdentity: identity } : {}) } : intent.entry;
+      history.setUndo(u => [...u.slice(-49), entry]);
+      history.setRedo([]);
+      workOwnership.current = reserveAcceptedChange(workOwnership.current, entry, next, intent.beforeInput);
     }
-    const identity = replacement.current?.identity;
-    const entry: WorkHistory<StudioDoc> = replacement.current
-      ? { ...intent.entry, documentBoundary: true, ...(identity ? { documentIdentity: identity } : {}) } : intent.entry;
-    history.setUndo(u => [...u.slice(-49), entry]);
-    history.setRedo([]);
-    workOwnership.current = reserveAcceptedChange(workOwnership.current, entry, next, intent.beforeInput);
   }
   const previous = docNow.current;
   const problems = install.referenceProblems.current.get(previous);

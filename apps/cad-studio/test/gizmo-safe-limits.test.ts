@@ -1667,3 +1667,159 @@ test('Wave 26B regressions (#1603, #1604, #1600, #1563): Sheet 3D unfold, Box po
   slice.patch({ undo: nextUndo });
   assert.deepEqual(slice.get().undo, ['a']);
 });
+
+test('Wave 28B (#1551 & #1550): Panel Cutout local UV origin & re-edit gizmo, Vent cutDepth min=0, no-op Undo guard, Sheet Louver/Gusset/Bead re-edit gizmos & bounds, Hem roll radius limit, Corner Relief snap', async () => {
+  const { resolveStudioCommand, resolveSheetCornerReliefSnappedCtx } = await import('../src/app/directFaceRevolve');
+  const { resolvePlasticFaceBoundViolation, resolveSheetHemMaxSafeRollRadiusMm } = await import('../src/app/gizmoSafeLimits');
+  const { commandNumberRule, historyNumberRule, featureNumberBounds } = await import('../src/app/featureNumberInput');
+  const {
+    withPanelCutoutEditHandles,
+    withSheetLouverEditHandles,
+    withSheetGussetEditHandles,
+    withSheetBeadEditHandles,
+  } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { commitStudioModel } = await import('../src/state/studioModelCommit');
+  const { emptyDoc, withNode } = await import('@barocss/cad-model/doc');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+
+  // 1. #1551.1: Panel Cutout on a 50x50x25 box shifted to y=[13, 63] normalizes right outer wall UV to [0, 50] x [0, 25].
+  let shiftedBox = emptyDoc();
+  shiftedBox = withNode(shiftedBox, { kind: 'sketch', profile: 'rectangle', min: [0, 13], max: [50, 63] });
+  shiftedBox = withNode(shiftedBox, { kind: 'extrude', sketch: 0, height: 25 });
+  const evBox = evaluateDoc(shiftedBox, 1, 4, false);
+  assert.equal(evBox.ok, true);
+  if (!evBox.ok) return;
+  const rightFaceIdx = evBox.bodies[0].mesh.faces.findIndex(f => f.normal[0] > 0.9);
+  assert.ok(rightFaceIdx >= 0, 'expected +X right outer wall face');
+
+  const nativeCutout = commands.find(c => c.id === 'panel-cutout')!;
+  const wrappedCutout = resolveStudioCommand(nativeCutout);
+  const cutoutCtx: Ctx = {
+    doc: shiftedBox,
+    bodies: evBox.bodies,
+    selection: { bodies: [], edges: [], faces: [{ body: 0, face: rightFaceIdx }] },
+  };
+  const cutoutDefs = wrappedCutout.defaults!(cutoutCtx);
+  assert.ok(Math.abs(Number(cutoutDefs.x) - 25) <= 0.5, `expected local center U ≈ 25, got ${cutoutDefs.x}`);
+  assert.ok(Math.abs(Number(cutoutDefs.y) - 12.5) <= 0.5, `expected local center V ≈ 12.5, got ${cutoutDefs.y}`);
+
+  // Entering local U=25, V=12.5 with diameter=16 must pass Safe Limit validation with ZERO violation.
+  const centeredActive = {
+    cmd: wrappedCutout,
+    ctx: cutoutCtx,
+    values: { ...cutoutDefs, diameter: 16, x: 25, y: 12.5 },
+    preview: 'ok',
+  } as unknown as Active;
+  assert.equal(resolvePlasticFaceBoundViolation(centeredActive, evBox.bodies), null, 'U=25, V=12.5 must be valid center on 50x25 wall');
+
+  // Building converts local (25, 12.5) back to world-projected UV (38, 12.5) for @barocss/cad-model.
+  const builtCutoutDoc = wrappedCutout.build!(cutoutCtx, { ...cutoutDefs, diameter: 16, x: 25, y: 12.5 });
+  const cutoutNode = builtCutoutDoc.nodes[builtCutoutDoc.nodes.length - 1];
+  assert.equal(cutoutNode?.kind, 'panel-cutout');
+  if (cutoutNode?.kind === 'panel-cutout') {
+    assert.ok(Math.abs(Number(cutoutNode.center[0]) - 38) < 1e-3, `expected world U=38, got ${cutoutNode.center[0]}`);
+    assert.ok(Math.abs(Number(cutoutNode.center[1]) - 12.5) < 1e-3, `expected world V=12.5, got ${cutoutNode.center[1]}`);
+  }
+
+  // 2. #1551.2: Panel Cutout re-edit mounts 3D move-cross + diameter + flatSpan handles.
+  const stubEdit: Command = {
+    id: 'edit',
+    label: 'Edit',
+    icon: 'cad-panel-cutout',
+    group: 'modify',
+    available: () => ({ ok: true }),
+    defaults: () => ({ diameter: 16, flatSpan: 13.6, style: 'double-d' }),
+    fields: () => [],
+    build: c => c.doc,
+  };
+  const cutoutEdit = withPanelCutoutEditHandles(stubEdit, builtCutoutDoc.nodes.length - 1, builtCutoutDoc.nodes);
+  const cutoutEditCtx: Ctx = { doc: builtCutoutDoc, bodies: evBox.bodies, selection: { bodies: [], edges: [], faces: [] } };
+  const cutoutHandles = cutoutEdit.handles!(cutoutEditCtx, cutoutEdit.defaults!(cutoutEditCtx));
+  assert.ok(cutoutHandles.some(h => h.key === 'x' && h.pair?.key === 'y'), 'panel-cutout re-edit must mount move-cross puck');
+  assert.ok(cutoutHandles.some(h => h.key === 'diameter'), 'panel-cutout re-edit must mount diameter arrow');
+  assert.ok(cutoutHandles.some(h => h.key === 'flatSpan'), 'panel-cutout re-edit must mount flatSpan arrow');
+
+  // 3. #1551.3: commitStudioModel must not push a dummy Undo entry for a structurally identical doc.
+  let undoPushed = 0;
+  let docSet = 0;
+  const clonedDoc = JSON.parse(JSON.stringify(shiftedBox));
+  const committed = commitStudioModel({
+    next: clonedDoc,
+    mode: { capture: false, whole: false, authored: true },
+    source: { doc: shiftedBox, marker: null, bodies: evBox.bodies, evaluated: () => shiftedBox },
+    changes: {
+      canChangeDocument: () => true,
+      pushUndo: () => { undoPushed++; },
+      setDoc: () => { docSet++; return true; },
+      setMarker: () => {},
+      setDirty: () => {},
+      setEditNode: () => {},
+      retireBodies: () => {},
+      setSelection: () => {},
+      setToast: () => {},
+    },
+  });
+  assert.equal(committed, true);
+  assert.equal(undoPushed, 0, 'no-op commit must not push a dummy Undo entry');
+  assert.equal(docSet, 0, 'no-op commit must not re-install an identical doc');
+
+  // 4. #1551.4: Vent cutDepth (`depth`) allows 0 (through-wall) in both create and re-edit.
+  assert.equal(commandNumberRule('vent', 'depth'), 'nonnegative-mm');
+  assert.equal(featureNumberBounds(commandNumberRule('vent', 'depth')).min, 0);
+  const ventNodes = [...shiftedBox.nodes, { kind: 'vent' as const, parent: { node: 1, side: 'solid' as const }, face: 'n1.top', center: [25, 25] as [number, number], pattern: 'linear' as const, sparWidth: 2, slotWidth: 3 }];
+  assert.equal(historyNumberRule(ventNodes, 2, 'depth'), 'nonnegative-mm');
+
+  // 5. #1550.1: Louver angle range (-180..180) & Louver/Gusset/Bead re-edit 3D gizmos.
+  assert.deepEqual(commandNumberRule('sheet-louver', 'angle'), { rangeMin: -180, rangeMax: 180, unit: 'deg' });
+  const louverNodes = [...shiftedBox.nodes, { kind: 'sheet-louver' as const, parent: { node: 1, side: 'solid' as const }, face: 'n1.top', center: [0, 0] as [number, number], length: 24, width: 8, height: 4.5, count: 3, angle: 0, direction: 'up' as const }];
+  assert.deepEqual(historyNumberRule(louverNodes, 2, 'angle'), { rangeMin: -180, rangeMax: 180, unit: 'deg' });
+  const louverEdit = withSheetLouverEditHandles(stubEdit, 2, louverNodes);
+  const louverHandles = louverEdit.handles!({ doc: { ...shiftedBox, nodes: louverNodes }, bodies: evBox.bodies, selection: { bodies: [], edges: [], faces: [] } }, louverEdit.defaults!({ doc: { ...shiftedBox, nodes: louverNodes }, bodies: evBox.bodies, selection: { bodies: [], edges: [], faces: [] } }));
+  assert.ok(louverHandles.some(h => h.key === 'u' && h.pair?.key === 'v'), 'sheet-louver re-edit must mount u/v move puck');
+  assert.ok(louverHandles.some(h => h.key === 'height'), 'sheet-louver re-edit must mount height arrow');
+  assert.ok(louverHandles.some(h => h.key === 'length'), 'sheet-louver re-edit must mount length arrow');
+
+  const gussetNodes = [...shiftedBox.nodes, { kind: 'sheet-gusset' as const, parent: { node: 1, side: 'solid' as const }, face: 'n1.top', width: 7, leg1: 10, offset: 0 }];
+  const gussetEdit = withSheetGussetEditHandles(stubEdit, 2, gussetNodes);
+  const gussetHandles = gussetEdit.handles!({ doc: { ...shiftedBox, nodes: gussetNodes }, bodies: evBox.bodies, selection: { bodies: [], edges: [], faces: [] } }, { width: 7, leg1: 10, offset: 0 });
+  assert.ok(gussetHandles.some(h => h.key === 'offset') && gussetHandles.some(h => h.key === 'width') && gussetHandles.some(h => h.key === 'leg1'), 'sheet-gusset re-edit must mount offset, width, and leg1 handles');
+
+  const beadNodes = [...shiftedBox.nodes, { kind: 'sheet-bead' as const, parent: { node: 1, side: 'solid' as const }, face: 'n1.top', width: 8, depth: 2.5, direction: 'up' as const }];
+  const beadEdit = withSheetBeadEditHandles(stubEdit, 2, beadNodes);
+  const beadHandles = beadEdit.handles!({ doc: { ...shiftedBox, nodes: beadNodes }, bodies: evBox.bodies, selection: { bodies: [], edges: [], faces: [] } }, { width: 8, depth: 2.5, direction: 'up' });
+  assert.ok(beadHandles.some(h => h.key === 'depth' && h.min === 0.2), 'sheet-bead re-edit must mount depth arrow with min=0.2');
+  assert.ok(beadHandles.some(h => h.key === 'width'), 'sheet-bead re-edit must mount width arrow');
+
+  // 6. #1550.2: Hem Rolled radius safe max caps oversized R30 on 20mm flange / 2mm sheet.
+  const hemBody = {
+    ...evBox.bodies[0],
+    sheet: { thickness: 2, bendRadius: 2, kFactor: 0.4 },
+  };
+  const hemDoc = {
+    ...shiftedBox,
+    nodes: [...shiftedBox.nodes, { kind: 'sheet-flange' as const, parent: { node: 1, side: 'solid' as const }, edges: ['e0'], length: 20, angle: 90 }],
+  };
+  const maxRollR = resolveSheetHemMaxSafeRollRadiusMm(
+    { cmd: { id: 'sheet-hem' }, values: { hemType: 'rolled', radius: 30 }, ctx: { doc: hemDoc, selection: { edges: [], faces: [], bodies: [] } } } as unknown as Active,
+    [hemBody],
+  );
+  assert.ok(maxRollR !== null && maxRollR <= 10, `expected rolled hem safe max radius <= 10 mm on 20 mm flange, got ${maxRollR}`);
+
+  // 7. #1550.3: Corner Relief auto-snaps a 16.5 mm vertical edge to its adjacent 2 mm thickness corner edge.
+  const mockSheetBody = {
+    ...hemBody,
+    mesh: {
+      ...hemBody.mesh,
+      edges: [
+        { a: [0, 0, 2] as [number, number, number], b: [0, 0, 18.5] as [number, number, number], straight: true, names: ['flange.vertical'] },
+        { a: [0, 0, 0] as [number, number, number], b: [0, 0, 2] as [number, number, number], straight: true, names: ['sheet.cornerThickness'] },
+      ],
+    },
+  };
+  const snappedCtx = resolveSheetCornerReliefSnappedCtx({
+    doc: hemDoc,
+    bodies: [mockSheetBody],
+    selection: { bodies: [], faces: [], edges: [{ body: 0, edge: 0 }] },
+  });
+  assert.equal(snappedCtx.selection.edges[0]?.edge, 1, 'Corner Relief must auto-snap long vertical flange edge to adjacent 2 mm thickness corner edge');
+});

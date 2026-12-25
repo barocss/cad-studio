@@ -388,6 +388,8 @@
   "hud.field.legOutside": "다리 (외측)",
   "hud.field.widthAlongY": "너비 (Y 방향)",
   "hud.field.louvers": "루버 수",
+  "hud.field.gussets": "거셋 수",
+  "hud.repickCornerEdge": "클릭하여 코너 모서리 다시 선택",
   "hud.field.sizeDefaultRT": "크기 (기본 R + T)",
   "hud.field.centerPeak": "중심 높이",
   "hud.field.pitch": "피치",

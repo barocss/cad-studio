@@ -1051,10 +1051,12 @@ function StudioShell() {
 
   const boundsBox = useMemo(() => {
     if (!fresh || !showBox) return null;
-    const shown = selBodies.length ? selBodies : bodies;
+    const shown = selBodies.length
+      ? selBodies.map(sb => viewportBodies.find(vb => vb.key === sb.key) ?? sb)
+      : viewportBodies;
     const box = shown.length ? boundsOf(shown) : null;
     return box ? { ...box, label: [0, 1, 2].map(k => fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100)).join(' × ') } : null;
-  }, [fresh, showBox, selBodies, bodies]);
+  }, [fresh, showBox, selBodies, viewportBodies]);
   const meshBodyKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const b of viewportBodies) {
@@ -1642,6 +1644,16 @@ function StudioShell() {
         onExpressionDraft={setHudExpressionDraft}
         onFilletType={changeFillet}
         onRemoveFilletEdge={removeFilletEdge}
+        onRepickStepEdge={owner => {
+          if (activeStore.get() !== owner) return;
+          c.setSelection(prev => ({ ...prev, edges: [] }));
+          c.setActive(cur => cur === owner ? {
+            ...cur,
+            ctx: { ...cur.ctx, selection: { ...cur.ctx.selection, edges: [] } },
+            preview: 'input',
+            error: undefined,
+          } : cur);
+        }}
         onSelectAllBodyEdges={selectAllBodyEdges}
         onToggleTangentPropagation={c.toggleTangentPropagation}
         onLocateFilletEdge={locateFilletEdge}

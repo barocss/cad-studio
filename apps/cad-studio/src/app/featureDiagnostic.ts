@@ -289,7 +289,34 @@ function parseNumericBoundsFromText(
   }
 
   if (maxMm) return { measured, limit: Number(maxMm[1]), unit: 'mm' };
-  if (maxDeg) return { measured, limit: Number(maxDeg[1]), unit: 'deg' };
+  if (maxDeg) {
+    const degLimit = Number(maxDeg[1]);
+    // Do not misattribute a trailing angle clause (e.g. "and draft angle under 85°") in a
+    // multi-parameter validation message when a non-angle length/depth/width field is the actual
+    // violated parameter (<= 0) and the draft/angle field itself is within bounds (#1550).
+    if (family !== 'draft') {
+      const nodeRecord = node as Record<string, unknown> | undefined;
+      const nonAngleKeys = ['depth', 'width', 'length', 'height', 'radius', 'diameter', 'size'] as const;
+      let violatedLength: number | undefined;
+      for (const k of nonAngleKeys) {
+        const raw = values?.[k] ?? nodeRecord?.[k];
+        if (typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '')) {
+          const n = Number(raw);
+          if (Number.isFinite(n) && n <= 0) {
+            violatedLength = n;
+            break;
+          }
+        }
+      }
+      const rawAngle = values?.draftAngle ?? values?.angle ?? values?.deg ?? nodeRecord?.draftAngle ?? nodeRecord?.angle;
+      const angleNum = (typeof rawAngle === 'number' || (typeof rawAngle === 'string' && rawAngle.trim() !== '')) ? Number(rawAngle) : NaN;
+      const angleWithinLimit = Number.isFinite(angleNum) && Math.abs(angleNum) < degLimit;
+      if (violatedLength !== undefined && angleWithinLimit) {
+        return { measured: violatedLength, unit: 'mm' };
+      }
+    }
+    return { measured, limit: degLimit, unit: 'deg' };
+  }
 
   // Pattern 3: Draft 45° hard limit
   if (family === 'draft' && measured !== undefined && Math.abs(measured) >= 45) {
