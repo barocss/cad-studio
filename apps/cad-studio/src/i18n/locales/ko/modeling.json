@@ -630,5 +630,16 @@
   "trimSurface.toolMode.plane": "절단 평면",
   "trimSurface.toolMode.body": "절단 곡면 / 바디",
   "trimSurface.toolBody": "절단 바디",
-  "trimSurface.keep.both": "양쪽 유지 (분할)"
+  "trimSurface.keep.both": "양쪽 유지 (분할)",
+  "machine.safeLimit.gearInterference": "Safe Limit: {at}°에서 치형 간섭이 감지되었습니다 (중심거리 {a} mm, 위상 {phase}°). 중심거리를 표준 {nominal} mm 부근으로 복원하거나 위상을 조정하세요.",
+  "machine.safeLimit.gearLowContact": "Safe Limit: 유효 물림률({cr})이 1.0 미만입니다 (치형 이탈). 중심거리를 {nominal} mm 방향으로 줄이세요.",
+  "machine.safeLimit.gearIncompatible": "Safe Limit: 기어가 정상적으로 맞물릴 수 없습니다 ({detail}). 중심거리를 {nominal} mm 부근으로 복원하세요.",
+  "machine.safeLimit.rackInterference": "Safe Limit: 피니언-랙 치형 간섭이 {at}°에서 감지되었습니다 (슬라이드 {slide} mm). 슬라이드를 0 mm 부근으로 되돌리거나 위상을 조정하세요.",
+  "machine.safeLimit.rackLowContact": "Safe Limit: 피니언-랙 유효 물림률({cr})이 1.0 미만입니다 (치형 이탈).",
+  "machine.safeLimit.rackIncompatible": "Safe Limit: 피니언과 랙이 정상적으로 맞물릴 수 없습니다 ({detail}).",
+  "machine.safeLimit.camRollerTooLarge": "Safe Limit: 롤러 반지름({roller} mm)은 기초원 반지름({base} mm)보다 작아야 합니다.",
+  "machine.safeLimit.camAnglesExceed": "Safe Limit: 상승 + 휴지 + 복귀 각도의 합({total}°)이 360°를 초과합니다.",
+  "machine.cam.withFollower": "팔로워 바디 동시 생성",
+  "machine.cam.withFollower.no": "캠 디스크만",
+  "machine.cam.withFollower.yes": "캠 + 팔로워 바디"
 }

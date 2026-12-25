@@ -630,5 +630,16 @@
   "trimSurface.toolMode.plane": "Cut plane",
   "trimSurface.toolMode.body": "Cutting surface / body",
   "trimSurface.toolBody": "Cutting body",
-  "trimSurface.keep.both": "Keep both (Split)"
+  "trimSurface.keep.both": "Keep both (Split)",
+  "machine.safeLimit.gearInterference": "Safe Limit: Tooth interference detected at {at}° (centre distance {a} mm, phase {phase}°). Restore centre distance near {nominal} mm or adjust phase.",
+  "machine.safeLimit.gearLowContact": "Safe Limit: Usable contact ratio ({cr}) is below 1.0 (teeth disengage). Reduce centre distance toward {nominal} mm.",
+  "machine.safeLimit.gearIncompatible": "Safe Limit: Gears cannot mesh cleanly ({detail}). Restore centre distance near {nominal} mm.",
+  "machine.safeLimit.rackInterference": "Safe Limit: Pinion-rack tooth interference detected at {at}° (slide {slide} mm). Reset slide near 0 mm or adjust module/phase.",
+  "machine.safeLimit.rackLowContact": "Safe Limit: Pinion-rack usable contact ratio ({cr}) is below 1.0 (teeth disengage).",
+  "machine.safeLimit.rackIncompatible": "Safe Limit: Pinion and rack cannot mesh cleanly ({detail}).",
+  "machine.safeLimit.camRollerTooLarge": "Safe Limit: Roller radius ({roller} mm) must be smaller than base circle radius ({base} mm).",
+  "machine.safeLimit.camAnglesExceed": "Safe Limit: Rise + Dwell + Return angles ({total}°) exceed 360°.",
+  "machine.cam.withFollower": "Create follower body",
+  "machine.cam.withFollower.no": "Cam disc only",
+  "machine.cam.withFollower.yes": "Cam + follower body"
 }

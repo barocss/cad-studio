@@ -8,6 +8,7 @@
 import {
   arcOf,
   isDefaultPlane,
+  sampleOutline,
   sketchShapesToTexts,
   withIds,
   type P2,
@@ -270,16 +271,21 @@ function shapeCentroidAndBounds(shape: SketchShape): { centroid: P2; radius: num
     return { centroid: [cx, cy], radius: Math.hypot(shape.b[0] - shape.a[0], shape.b[1] - shape.a[1]) * 0.5 + shape.r };
   }
   if (shape.kind === 'polygon' && shape.closed && shape.points.length >= 2) {
+    const hasCurved = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-6) || shape.beziers?.some(Boolean));
+    const sampled = hasCurved
+      ? sampleOutline(shape.points, shape.bulges, true, shape.beziers)
+      : shape.points;
+    if (sampled.length === 0) return null;
     let sx = 0;
     let sy = 0;
-    for (const p of shape.points) {
+    for (const p of sampled) {
       sx += p[0];
       sy += p[1];
     }
-    const cx = sx / shape.points.length;
-    const cy = sy / shape.points.length;
+    const cx = sx / sampled.length;
+    const cy = sy / sampled.length;
     let maxR = 0;
-    for (const p of shape.points) {
+    for (const p of sampled) {
       maxR = Math.max(maxR, Math.hypot(p[0] - cx, p[1] - cy));
     }
     return { centroid: [cx, cy], radius: maxR };

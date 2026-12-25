@@ -7,6 +7,7 @@ import {
   createPatternHistoryEditCommand,
   isPatternHistoryEditTarget,
 } from '../../app/mcadAxisUnconstrainedCommands';
+import { withRackEditHandles } from '../../app/mcadCommands/machineElementsCommands';
 import { resolveSketchNodePlane } from '../../app/splitToolPicker';
 import { brepsForDoc } from '../constructionPlaneGeometry';
 import type { SplitGizmoAxis, TransformGizmo } from '../gizmo';
@@ -1827,6 +1828,9 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'sheet-flange') {
     return withSheetFlangeEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'rack') {
+    return withRackEditHandles(baseEdit, index, nodesForEdit);
   }
   if (baseEdit && targetNode?.kind === 'sheet-hem') {
     return withSheetHemEditHandles(baseEdit, index, nodesForEdit);

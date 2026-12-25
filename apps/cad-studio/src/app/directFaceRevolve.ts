@@ -27,6 +27,12 @@ import {
   wrapLinearPatternCommand,
   wrapMirrorCommand,
 } from './mcadAxisUnconstrainedCommands';
+import {
+  wrapBeltDriveCommand,
+  wrapCamCommand,
+  wrapGearMeshCommand,
+  wrapGearRackCommand,
+} from './mcadCommands/machineElementsCommands';
 import { resolveCoaxialHoleSnap } from './holePlaneAngleEdit';
 import {
   FRAME_MITER_COMMAND,
@@ -862,6 +868,7 @@ function wrapStudioTrimSurfaceCommand(base: Command): Command {
 }
 
 const MCAD_AXIS_WRAPPED = new WeakMap<Command, Command>();
+const MACHINE_ELEMENT_WRAPPED = new WeakMap<Command, Command>();
 const COAXIAL_SNAP_WRAPPED = new WeakMap<Command, Command>();
 
 function wrapCoaxialHoleSnapCommand(base: Command): Command {
@@ -968,6 +975,26 @@ export function resolveStudioCommand(cmd: Command): Command {
                   : wrapMirrorCommand(cmd);
       MCAD_AXIS_WRAPPED.set(cmd, wrapped);
       MCAD_AXIS_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (
+    cmd.id === 'gear-mesh'
+    || cmd.id === 'gear-rack'
+    || cmd.id === 'cam'
+    || cmd.id === 'belt-drive'
+  ) {
+    let wrapped = MACHINE_ELEMENT_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = cmd.id === 'gear-mesh'
+        ? wrapGearMeshCommand(cmd)
+        : cmd.id === 'gear-rack'
+          ? wrapGearRackCommand(cmd)
+          : cmd.id === 'cam'
+            ? wrapCamCommand(cmd)
+            : wrapBeltDriveCommand(cmd);
+      MACHINE_ELEMENT_WRAPPED.set(cmd, wrapped);
+      MACHINE_ELEMENT_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }

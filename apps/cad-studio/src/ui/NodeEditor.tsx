@@ -63,6 +63,7 @@ import { featureNumberBounds, featureNumberInvalid, featureNumberRange, historyN
 import { getCommandFieldBounds, getCommandFieldUnit } from '../app/commandSpecRegistry';
 import { isExpressionText, isFeatureExpressionTriggerKey, shouldPromoteNumericInputToExpression } from '../app/mathExpression';
 import { evaluateExpressionDraft } from '../app/hudExpressionDraft';
+import { augmentCamEditFields, inspectMachineElementSafeLimit } from '../app/mcadCommands/machineElementsCommands';
 import type { HudExpressionDraft } from '../app/commandState';
 import {
   allocateNextDimensionSymbol,
@@ -1105,7 +1106,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const screwPitch = smoothScrewPitchField(draft, index), screwAngle = smoothScrewAngleField(draft, index);
   const rawEditable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
   const deduplicatedEditable = filterCellGridDuplicateEditFields(draft[index], rawEditable);
-  const augmentedEditable = augmentRailRevolveEditFields(draft, index, deduplicatedEditable);
+  const augmentedEditable = augmentCamEditFields(draft, index, augmentRailRevolveEditFields(draft, index, deduplicatedEditable));
   // Ensure `sheet-corner-relief` re-edit always exposes the Shape (Square/Round) selector (#1397).
   const editable: typeof rawEditable =
     draft[index]?.kind === 'sheet-corner-relief' && !augmentedEditable.some(f => f.key === 'shape')
@@ -1327,7 +1328,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     }),
   );
   const hasExprDraft = Object.keys(visibleExprDrafts).length > 0;
-  const hasInvalidNumber = staleOpposedLength || opposedLengths.size > 0 || !!splitProblem || hasMissingNumber || invalidCounts.length > 0 || invalidDimensions.length > 0 || !!countersinkProblem || Object.keys(interiorProblems).length > 0 || hasExprDraft;
+  const machineSafeLimit = inspectMachineElementSafeLimit(effectiveDoc as StudioDoc, draft, index);
+  const hasInvalidNumber = staleOpposedLength || opposedLengths.size > 0 || !!splitProblem || hasMissingNumber || invalidCounts.length > 0 || invalidDimensions.length > 0 || !!countersinkProblem || Object.keys(interiorProblems).length > 0 || hasExprDraft || machineSafeLimit?.severity === 'block';
   const resetDraft = () => {
     retireEvaluation();
     setDraft(nodes);
@@ -2398,6 +2400,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           data-cell-grid-wall-error="true"
         >
           {t('cellGrid.validation.wallExceedsCell', { wall: cellGridWallCheck.wallWidth, cell: cellGridWallCheck.cellSize })}
+        </div>
+      )}
+      {machineSafeLimit && (
+        <div
+          className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"
+          role="alert"
+          data-machine-safe-limit={machineSafeLimit.code}
+        >
+          {machineSafeLimit.message}
         </div>
       )}
       <div ref={failureArea} className={current?.error?.linkedInsetFeature ? 'scroll-mb-2' : undefined}>

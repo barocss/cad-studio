@@ -1,4 +1,4 @@
-import { type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { addSketchOffset, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { ellipseError, ellipseShape, type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
 import {
   EPS,
@@ -177,7 +177,39 @@ function offsetSingleShape(shape: SketchShape, signedDistance: number): SketchSh
         return shape.construction ? { ...created, construction: true } : created;
       }
     }
-    const hasCurves = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4)) || hasPolygonBeziers(shape);
+    const hasBezier = hasPolygonBeziers(shape);
+    const hasCurves = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4)) || hasBezier;
+    if (hasBezier) {
+      // Delegate cubic Bézier polygons (including 2-vertex crescents and sharp-cusp loops) to kernel
+      // `addSketchOffset` so curvature is preserved without self-intersecting miter spikes (#1544).
+      const kernelRes = addSketchOffset(
+        [shape],
+        undefined,
+        undefined,
+        0,
+        {
+          distance: Math.abs(signedDistance),
+          side: signedDistance > 0 ? 'out' : 'in',
+        },
+        {},
+        { skipProfileCheck: !shape.closed },
+      );
+      if (kernelRes.ok && kernelRes.shapes.length >= 2) {
+        const created = kernelRes.shapes[kernelRes.shapes.length - 1];
+        if (created && created.kind === 'polygon' && created.points.length >= 2) {
+          const cleaned: Polygon = {
+            ...created,
+            closed: shape.closed,
+            pending: false,
+            ...(shape.construction ? { construction: true } : {}),
+          };
+          const stripped = { ...cleaned } as Polygon & { offsetOf?: string; ids?: readonly string[] };
+          delete stripped.offsetOf;
+          delete stripped.ids;
+          return stripped;
+        }
+      }
+    }
     if (shape.closed) {
       const sourcePts: P2[] = hasCurves
         ? samplePolygonPoints(shape)
