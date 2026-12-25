@@ -318,4 +318,5 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Select a solid body in the viewport or Browser tree to mirror.': 'hud.guidance.hint.mirror',
   'Pick one or more target faces on a solid body.': 'hud.guidance.hint.surfaceEmboss',
   'Draw an open polyline or planar quadratic curve, then choose it in Path.': 'hud.guidance.hint.pathCutPattern',
+  'Select one planar face to cut the vent grill into.': 'hud.vent.pickFace',
 });

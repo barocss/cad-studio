@@ -245,6 +245,48 @@ export function alignHudSliderStep(sMin: number, sMax: number, sStep: number, cu
   return sStep;
 }
 
+/**
+ * Resolves the HUD header status pill (`statusClass`, `statusContract`, `statusLabelKey`)
+ * so client/domain validation refusals (e.g. Hole `d <= 0`, Boss `outerDiameter > faceSpan`)
+ * immediately show `'refused'` / `'invalid'` instead of staying stuck on `'evaluating…'` (#1912, #1890).
+ */
+export function resolveHudStatusBadgeState(input: {
+  readonly hasVisibleExprError: boolean;
+  readonly revolveAngleInvalid: boolean;
+  readonly draftAngleInvalid: boolean;
+  readonly domainRefused: boolean;
+  readonly hasExprDraft: boolean;
+  readonly hasSelectionGuidance: boolean;
+  readonly preview: Active['preview'];
+}): {
+  readonly statusClass: 'error' | 'busy' | 'input' | 'ok';
+  readonly statusContract: 'invalid' | 'stale' | 'empty' | 'ready' | 'busy';
+  readonly labelKind: 'invalid' | 'refused' | 'formula' | 'guidance' | 'evaluating' | 'preview' | 'input';
+} {
+  if (input.hasVisibleExprError || input.revolveAngleInvalid || input.draftAngleInvalid) {
+    return { statusClass: 'error', statusContract: 'invalid', labelKind: 'invalid' };
+  }
+  if (input.domainRefused) {
+    return { statusClass: 'error', statusContract: 'invalid', labelKind: 'refused' };
+  }
+  if (input.hasExprDraft) {
+    return { statusClass: 'busy', statusContract: 'stale', labelKind: 'formula' };
+  }
+  if (input.hasSelectionGuidance) {
+    return { statusClass: 'input', statusContract: 'empty', labelKind: 'guidance' };
+  }
+  if (input.preview === 'busy') {
+    return { statusClass: 'busy', statusContract: 'busy', labelKind: 'evaluating' };
+  }
+  if (input.preview === 'ok') {
+    return { statusClass: 'ok', statusContract: 'ready', labelKind: 'preview' };
+  }
+  if (input.preview === 'input') {
+    return { statusClass: 'input', statusContract: 'empty', labelKind: 'input' };
+  }
+  return { statusClass: 'error', statusContract: 'invalid', labelKind: 'refused' };
+}
+
 /** Returns the number of simultaneously selected closed regions (> 1) for active Extrude / Revolve HUD readout (#1191). */
 export function resolveHudMultiRegionCount(active: Pick<Active, 'cmd' | 'ctx' | 'values'>): number {
   if (active.cmd.id !== 'extrude' && active.cmd.id !== 'revolve') return 0;
@@ -1208,7 +1250,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       }
       const isQuickSliderField =
         (resolvedUnit === 'mm' || resolvedUnit === 'deg')
-        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
+        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'w', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
       const showQuickSlider =
         !editingExpr
         && isQuickSliderField
@@ -1378,12 +1420,37 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {suggestion && <span className="muted small col-span-2" id={suggestionId}>{t('hud.suggestedPrefix', { text: suggestion })}</span>}
     </label>;
   };
-  const statusClass = hasVisibleExprError || revolveAngleInvalid || draftAngleInvalid ? 'error' : hasExprDraft ? 'busy' : selectionGuidance ? 'input' : preview;
-  const statusContract = hasVisibleExprError || revolveAngleInvalid || draftAngleInvalid ? 'invalid' : hasExprDraft ? 'stale'
-    : selectionGuidance ? 'empty' : preview === 'ok' ? 'ready' : preview === 'error' ? 'invalid' : preview === 'busy' ? 'busy' : 'empty';
-  const statusLabel = hasVisibleExprError || revolveAngleInvalid || draftAngleInvalid ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
-    : selectionGuidance ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge]) : selectionGuidance.badge)
-    : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis || pickingRevolveAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : zeroNeutral ? t('hud.status.unchanged') : t('hud.status.pickFace')) : t('hud.status.refused');
+  const domainRefused =
+    domainGuards.domainBlocked
+    || Boolean(domainGuards.bossOversizeWarning)
+    || Boolean(cellGridHudError)
+    || hasInvalidPatternCount
+    || interiorInvalid
+    || Boolean(sectionProblem);
+  const statusBadge = resolveHudStatusBadgeState({
+    hasVisibleExprError,
+    revolveAngleInvalid,
+    draftAngleInvalid,
+    domainRefused,
+    hasExprDraft,
+    hasSelectionGuidance: Boolean(selectionGuidance),
+    preview,
+  });
+  const statusClass = statusBadge.statusClass;
+  const statusContract = statusBadge.statusContract;
+  const statusLabel = statusBadge.labelKind === 'invalid'
+    ? t('hud.status.invalid')
+    : statusBadge.labelKind === 'refused'
+      ? t('hud.status.refused')
+      : statusBadge.labelKind === 'formula'
+        ? t('hud.status.formula')
+        : statusBadge.labelKind === 'guidance'
+          ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance!.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance!.badge]) : selectionGuidance!.badge)
+          : statusBadge.labelKind === 'evaluating'
+            ? t('hud.status.evaluating')
+            : statusBadge.labelKind === 'preview'
+              ? t('hud.status.preview')
+              : (replacingAxis || pickingRevolveAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : zeroNeutral ? t('hud.status.unchanged') : t('hud.status.pickFace'));
   const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
   const liveEditCmd =
     active.cmd.id === 'edit' && /^Edit Fillet R[\d.]+$/i.test(active.cmd.label) && active.values.r !== undefined && Number.isFinite(Number(active.values.r)) && Number(active.values.r) > 0
@@ -1938,7 +2005,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           {HUD_GUIDANCE_HINT_I18N[selectionGuidance!.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance!.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance!.hint) ?? selectionGuidance!.hint)}
         </InspectorCallout>
       ) : (
-        preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (
+        preview === 'error' && view.error && !domainGuards.bossOversizeWarning && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (
           <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
         ) : applyShownBlocked && !extrudeFeedback && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
           <InspectorCallout

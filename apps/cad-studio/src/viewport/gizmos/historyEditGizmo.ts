@@ -4,7 +4,7 @@ import { toWorld } from '@barocss/cad-model/sketch';
 import { evaluateConstructionPlaneNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../app/coilHistoryEdit';
-import { isParametricTorusNode, torusHistoryEditCommand } from '../../app/torusHistoryEdit';
+import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../../app/torusHistoryEdit';
 import { syncSplitPlanesFromConstructionPlanes } from '../../app/mcadCommands/splitPlaneCommandWrapper';
 import {
   createPatternHistoryEditCommand,
@@ -2620,9 +2620,9 @@ export function resolveIdleEditCommand({
     const coilEdit = coilHistoryEditCommand(index, nodesForEdit);
     if (coilEdit) return coilEdit;
   }
-  if (isParametricTorusNode(targetNode)) {
-    const torusEdit = torusHistoryEditCommand(index, nodesForEdit);
-    if (torusEdit) return torusEdit;
+  if (isParametricRevolvePrimitiveNode(targetNode)) {
+    const primitiveEdit = revolvePrimitiveHistoryEditCommand(index, nodesForEdit);
+    if (primitiveEdit) return primitiveEdit;
   }
   // Only mount enclosure/surface re-edit handles while the feature editor is actively open (`editNode === index`)
   // so closing/canceling/applying the edit panel cleanly unmounts the 3D gizmo with zero ghost handles (#1452, #1444, #1480).

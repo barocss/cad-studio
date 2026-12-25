@@ -343,3 +343,69 @@ test('Wave 35B (#1682): Split Body links parametrically to Offset Plane, Torus r
   );
   assert.ok(secHandle && secHandle.key === 'distance2', 'Two-distance chamfer secondary handle must mount when profile is two-distance');
 });
+
+test('#1906: Sphere and Cone re-edit preserve native primitive fields instead of collapsing into Revolve', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const {
+    isParametricRevolvePrimitiveNode,
+    stampRevolvePrimitiveMade,
+    revolvePrimitiveHistoryEditCommand,
+  } = await import('../src/app/torusHistoryEdit');
+  const { historyNumberRule } = await import('../src/app/featureNumberInput');
+
+  const emptyCtx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+
+  // Sphere: create -> re-edit -> rebuild preserves native Sphere fields (r, x, y, z)
+  const sphereCmd = commands.find(c => c.id === 'sphere')!;
+  const sphereDefaults = { r: 12, x: 5, y: 10, z: 2 };
+  const sphereBuilt = stampRevolvePrimitiveMade(
+    'sphere',
+    sphereCmd.build!(emptyCtx, sphereDefaults),
+    0,
+    sphereDefaults,
+  );
+  const sphereNodeIdx = sphereBuilt.nodes.length - 1;
+  assert.equal(isParametricRevolvePrimitiveNode(sphereBuilt.nodes[sphereNodeIdx]), true);
+  assert.equal(historyNumberRule(sphereBuilt.nodes, sphereNodeIdx, 'r'), 'positive');
+  const sphereEditCmd = revolvePrimitiveHistoryEditCommand(sphereNodeIdx, sphereBuilt.nodes);
+  assert.ok(sphereEditCmd, 'Sphere must open dedicated parametric Sphere re-edit command');
+  assert.equal(sphereEditCmd!.label, 'Edit Sphere');
+  assert.equal(sphereEditCmd!.icon, 'cad-sphere');
+  const sphereEditDefaults = sphereEditCmd!.defaults!({ doc: sphereBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } });
+  assert.deepEqual(sphereEditDefaults, sphereDefaults);
+  const sphereEditFields = sphereEditCmd!.fields!({ doc: sphereBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, sphereEditDefaults);
+  assert.deepEqual(sphereEditFields.map(f => f.key), ['r', 'x', 'y', 'z'], 'Sphere re-edit must expose native Radius + Centre X/Y/Z fields, not Revolve Angle');
+  const sphereRebuilt = sphereEditCmd!.build!(
+    { doc: sphereBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    { r: 18, x: 5, y: 10, z: 2 },
+  );
+  assert.equal(isParametricRevolvePrimitiveNode(sphereRebuilt.nodes[sphereRebuilt.nodes.length - 1]), true);
+
+  // Cone: create -> re-edit -> rebuild preserves native Cone fields (r, rt, h, x, y, z)
+  const coneCmd = commands.find(c => c.id === 'cone')!;
+  const coneDefaults = { r: 14, rt: 4, h: 24, x: 0, y: 0, z: 0 };
+  const coneBuilt = stampRevolvePrimitiveMade(
+    'cone',
+    coneCmd.build!(emptyCtx, coneDefaults),
+    0,
+    coneDefaults,
+  );
+  const coneNodeIdx = coneBuilt.nodes.length - 1;
+  assert.equal(isParametricRevolvePrimitiveNode(coneBuilt.nodes[coneNodeIdx]), true);
+  assert.equal(historyNumberRule(coneBuilt.nodes, coneNodeIdx, 'r'), 'positive');
+  assert.equal(historyNumberRule(coneBuilt.nodes, coneNodeIdx, 'rt'), 'nonnegative-mm');
+  assert.equal(historyNumberRule(coneBuilt.nodes, coneNodeIdx, 'h'), 'positive');
+  const coneEditCmd = revolvePrimitiveHistoryEditCommand(coneNodeIdx, coneBuilt.nodes);
+  assert.ok(coneEditCmd, 'Cone must open dedicated parametric Cone re-edit command');
+  assert.equal(coneEditCmd!.label, 'Edit Cone');
+  assert.equal(coneEditCmd!.icon, 'cad-cone');
+  const coneEditDefaults = coneEditCmd!.defaults!({ doc: coneBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } });
+  assert.deepEqual(coneEditDefaults, coneDefaults);
+  const coneEditFields = coneEditCmd!.fields!({ doc: coneBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, coneEditDefaults);
+  assert.deepEqual(coneEditFields.map(f => f.key), ['r', 'rt', 'h', 'x', 'y', 'z'], 'Cone re-edit must expose native Base/Top radius, Height, Centre X/Y/Z fields, not Revolve Angle');
+  const coneRebuilt = coneEditCmd!.build!(
+    { doc: coneBuilt, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    { r: 16, rt: 6, h: 30, x: 0, y: 0, z: 0 },
+  );
+  assert.equal(isParametricRevolvePrimitiveNode(coneRebuilt.nodes[coneRebuilt.nodes.length - 1]), true);
+});

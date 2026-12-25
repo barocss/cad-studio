@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type MouseEvent, type RefObject } from '
 import { editCommand } from '@barocss/cad-model/app';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../app/coilHistoryEdit';
-import { isParametricTorusNode, torusHistoryEditCommand } from '../app/torusHistoryEdit';
+import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../app/torusHistoryEdit';
 import { createPatternHistoryEditCommand, isPatternHistoryEditTarget } from '../app/mcadAxisUnconstrainedCommands';
 import type { Active } from '../app/commandState';
 import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../viewport/gizmos/historyEditGizmo';
@@ -94,10 +94,10 @@ export function createHistoryFeatureNavigation({ doc, editNode, hasEditorDraft, 
           return;
         }
       }
-      if (isParametricTorusNode(node)) {
-        const torusCmd = torusHistoryEditCommand(index, doc.nodes);
-        if (torusCmd) {
-          changes.openCommand(torusCmd);
+      if (isParametricRevolvePrimitiveNode(node)) {
+        const primitiveCmd = revolvePrimitiveHistoryEditCommand(index, doc.nodes);
+        if (primitiveCmd) {
+          changes.openCommand(primitiveCmd);
           return;
         }
       }

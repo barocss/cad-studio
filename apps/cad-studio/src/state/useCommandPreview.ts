@@ -732,17 +732,26 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             return;
           }
         }
-        const rule = commandNumberRule(active.cmd.id, field.key, active.values.op, field);
+        const effectiveRuleCmdId =
+          active.cmd.id === 'edit' && active.cmd.icon === 'cad-sphere'
+            ? 'sphere'
+            : active.cmd.id === 'edit' && active.cmd.icon === 'cad-cone'
+              ? 'cone'
+              : active.cmd.id === 'edit' && active.cmd.icon === 'cad-torus'
+                ? 'torus'
+                : active.cmd.id;
+        const rule = commandNumberRule(effectiveRuleCmdId, field.key, active.values.op, field);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
-        if (isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet)) {
+        if (isZeroDeltaNeutralField(effectiveRuleCmdId, field.key, active.values, active.ctx, active.fillet)) {
           continue;
         }
         lifetime.current.retire();
+        abortInFlightPreview();
         previewRun.current.next = null;
         previewFor.current = null;
         setPreviewBodies(null);
         const locale = loadStudioLocale();
-        const isSphereRadius = (active.cmd.id === 'sphere' || active.cmd.id === 'subd-sphere') && field.key === 'r';
+        const isSphereRadius = (effectiveRuleCmdId === 'sphere' || effectiveRuleCmdId === 'subd-sphere') && field.key === 'r';
         const title = isSphereRadius
           ? studioT(locale, 'sphere.validation.positiveRadiusTitle')
           : studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) });
@@ -773,23 +782,28 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         setPreviewBodies(null);
         const locale = loadStudioLocale();
         const localizedField = translateHudFieldLabel(locale, plasticBoundViolation.fieldLabel);
-        const hint = plasticBoundViolation.kind === 'snap-fit-length'
-          ? studioT(locale, 'hud.plastic.snapFitLengthLimit', {
-              value: String(plasticBoundViolation.measured),
-              max: String(plasticBoundViolation.limit),
+        const hint = plasticBoundViolation.diagnosticCode === 'BOSS_BOUNDS_LIMIT'
+          ? studioT(locale, 'boss.validation.oversizedOuterDiameter', {
+              dia: plasticBoundViolation.measured,
+              span: plasticBoundViolation.faceSpanMm ?? plasticBoundViolation.limit,
             })
-          : plasticBoundViolation.kind === 'size'
-            ? studioT(locale, 'hud.plastic.faceBoundsSizeLimit', {
-                field: localizedField,
+          : plasticBoundViolation.kind === 'snap-fit-length'
+            ? studioT(locale, 'hud.plastic.snapFitLengthLimit', {
                 value: String(plasticBoundViolation.measured),
-                span: String(plasticBoundViolation.faceSpanMm ?? plasticBoundViolation.limit),
                 max: String(plasticBoundViolation.limit),
               })
-            : studioT(locale, 'hud.plastic.faceBoundsPositionLimit', {
-                field: localizedField,
-                value: String(plasticBoundViolation.measured),
-                safe: String(plasticBoundViolation.limit),
-              });
+            : plasticBoundViolation.kind === 'size'
+              ? studioT(locale, 'hud.plastic.faceBoundsSizeLimit', {
+                  field: localizedField,
+                  value: String(plasticBoundViolation.measured),
+                  span: String(plasticBoundViolation.faceSpanMm ?? plasticBoundViolation.limit),
+                  max: String(plasticBoundViolation.limit),
+                })
+              : studioT(locale, 'hud.plastic.faceBoundsPositionLimit', {
+                  field: localizedField,
+                  value: String(plasticBoundViolation.measured),
+                  safe: String(plasticBoundViolation.limit),
+                });
         setActive(a => a === active ? {
           ...a,
           preview: 'error',
@@ -952,7 +966,19 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           );
         } catch (error) {
           if (controller.signal.aborted || isPreviewAbortError(error)) return;
-          throw error;
+          const currentOnErr = activeStore.get();
+          if (live && currentOnErr?.cmd === cmd && currentOnErr.ctx === ctx && currentOnErr.values === values) {
+            previewFor.current = null;
+            setPreviewBodies(null);
+            setPreviewNodes?.(null);
+            setDragOverlay?.(null);
+            setPreviewInstances?.(null);
+            setPreviewProjectedCurves?.(null);
+            setActive(a => a && a.cmd === cmd && a.ctx === ctx && a.values === values
+              ? { ...a, preview: 'error', clampedPreview: undefined, error: commandBuildFailure(cmd.id, error, ctx) }
+              : a);
+          }
+          return;
         } finally {
           if (previewAbortRef.current === controller) previewAbortRef.current = null;
         }

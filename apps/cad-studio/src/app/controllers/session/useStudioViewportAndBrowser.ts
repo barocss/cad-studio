@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../coilHistoryEdit';
-import { isParametricTorusNode, torusHistoryEditCommand } from '../../torusHistoryEdit';
+import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../../torusHistoryEdit';
 import { createPatternHistoryEditCommand } from '../../mcadAxisUnconstrainedCommands';
 import { editCommand, DRAFT_EDIT, isExtrudeToFace, isReferencePlaneEdit, refOf, selectedBodies, bodyName } from '@barocss/cad-model/app';
 import { createHollowHistoryEditCommand, withFitMeshSectionEditHandles, withOffsetPlaneEditHandles, withOffsetSurfaceEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
@@ -529,16 +529,16 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
         return;
       }
     }
-    if (isParametricTorusNode(targetNode)) {
-      const torusCmd = torusHistoryEditCommand(index, docNow.current.nodes);
-      if (torusCmd) {
+    if (isParametricRevolvePrimitiveNode(targetNode)) {
+      const primitiveCmd = revolvePrimitiveHistoryEditCommand(index, docNow.current.nodes);
+      if (primitiveCmd) {
         setMarker(null);
         setEditNode(null);
         setActive(null);
         setPreviewBodies(null);
         if (layout.dockCollapsed) layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
-        setRestart(torusCmd);
+        setRestart(primitiveCmd);
         return;
       }
     }

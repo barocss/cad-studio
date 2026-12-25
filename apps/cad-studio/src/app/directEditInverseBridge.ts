@@ -10,7 +10,7 @@ import {
 } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { stampCoilMade } from './coilHistoryEdit';
-import { stampTorusMade } from './torusHistoryEdit';
+import { stampRevolvePrimitiveMade } from './torusHistoryEdit';
 import { syncSplitPlanesFromConstructionPlanes } from './mcadCommands/splitPlaneCommandWrapper';
 import type { Active } from './commandState';
 
@@ -335,9 +335,10 @@ export function buildStudioCommandDoc(
   if (active.cmd.id === 'coil') {
     return { doc: stampCoilMade(builtDoc, ctx.doc.nodes.length, values), inverse: null };
   }
-  // Preserve parametric Torus metadata on the created revolve so re-edit restores Ring/Tube radius (#1682).
-  if (active.cmd.id === 'torus') {
-    return { doc: stampTorusMade(builtDoc, ctx.doc.nodes.length, values), inverse: null };
+  // Preserve parametric Torus / Sphere / Cone metadata on the created revolve so re-edit
+  // restores the dedicated primitive UI instead of generic Revolve (#1682, #1906).
+  if (active.cmd.id === 'torus' || active.cmd.id === 'sphere' || active.cmd.id === 'cone') {
+    return { doc: stampRevolvePrimitiveMade(active.cmd.id, builtDoc, ctx.doc.nodes.length, values), inverse: null };
   }
   // Synchronize downstream plane-linked Split nodes when an upstream Construction Plane is edited (#1682).
   if (active.cmd.id === 'edit') {

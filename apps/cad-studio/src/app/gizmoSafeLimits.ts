@@ -1266,13 +1266,45 @@ export function resolvePlasticFaceBoundViolation(
 ): PlasticFaceBoundViolation | null {
   if (!active) return null;
   const id = active.cmd.id;
-  if (id !== 'snap-fit' && id !== 'vent' && id !== 'panel-cutout' && id !== 'plastic-rest') return null;
+  if (
+    id !== 'snap-fit'
+    && id !== 'vent'
+    && id !== 'panel-cutout'
+    && id !== 'plastic-rest'
+    && id !== 'mounting-boss'
+    && id !== 'boss'
+  ) return null;
   const uv = resolvePlanarFaceUVBounds(active, bodies);
   const fSel = active.ctx.selection.faces[0];
   const hostBounds = (fSel ? bodies[fSel.body]?.mesh?.bounds : bodies[0]?.mesh?.bounds) ?? null;
   const r1 = (v: number) => Math.round(v * 10) / 10;
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const clampSafe = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+  if (id === 'mounting-boss' || id === 'boss') {
+    const od = Number(active.values.outerDiameter);
+    if (Number.isFinite(od) && od > 0) {
+      let faceSpanMm: number | null = uv ? Math.min(uv.spanU, uv.spanV) : null;
+      if (faceSpanMm === null && hostBounds) {
+        const dx = Math.abs(hostBounds.max[0] - hostBounds.min[0]);
+        const dy = Math.abs(hostBounds.max[1] - hostBounds.min[1]);
+        const minSpan = Math.min(dx, dy);
+        if (Number.isFinite(minSpan) && minSpan > 1e-4) faceSpanMm = minSpan;
+      }
+      if (faceSpanMm !== null && faceSpanMm > 0 && od > faceSpanMm + 1e-4) {
+        return {
+          kind: 'size',
+          diagnosticCode: 'BOSS_BOUNDS_LIMIT',
+          fieldKey: 'outerDiameter',
+          fieldLabel: 'Outer Ø',
+          measured: r2(od),
+          limit: Math.max(0.4, Math.floor(faceSpanMm * 0.8 * 10) / 10),
+          faceSpanMm: r1(faceSpanMm),
+        };
+      }
+    }
+    return null;
+  }
 
   if (id === 'snap-fit') {
     const beamLen = Number(active.values.beamLength);
