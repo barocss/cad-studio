@@ -1,4 +1,4 @@
-import { dimNumber, type Dim } from '@barocss/cad-model/doc';
+import { dimNumber, parentsOf, type Dim } from '@barocss/cad-model/doc';
 import { featureLabel } from '@barocss/cad-model/doc';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { featureId } from '@barocss/cad-model/doc';
@@ -151,4 +151,76 @@ export function skeletonBoundsOf(
     bounds = mergeBounds(bounds, pointsBounds(item.points));
   }
   return bounds;
+}
+
+function surfacePatchMatchesSkeleton(
+  patchNode: Extract<ModelNode, { kind: 'surface-patch' }>,
+  skelPts: readonly Vec3[],
+): boolean {
+  const curves = patchNode.curves;
+  if (!curves?.length || skelPts.length < 3) return false;
+  let matched = 0;
+  for (const c of curves) {
+    const start =
+      'start' in c && Array.isArray(c.start) && c.start.length >= 3
+        ? (c.start as readonly number[])
+        : 'controlPoints' in c && Array.isArray(c.controlPoints) && c.controlPoints.length > 0
+          ? (c.controlPoints[0] as readonly number[])
+          : null;
+    if (!start) continue;
+    const hit = skelPts.some(
+      pt => Math.hypot(pt[0] - start[0], pt[1] - start[1], pt[2] - start[2]) <= 1e-2,
+    );
+    if (hit) matched++;
+  }
+  return matched >= 3 && matched === curves.length;
+}
+
+/**
+ * Returns `true` when any unsuppressed non-`sweep-curve` feature (e.g. `surface-patch`, `loft`,
+ * `frame`, `plane-along-path`) references `skeletonIndex` (#1678).
+ */
+export function isSkeletonReferencedOutsideSweep(
+  doc: Pick<StudioDoc, 'nodes' | 'parameters'>,
+  skeletonIndex: number,
+): boolean {
+  const skelNode = doc.nodes[skeletonIndex];
+  if (!skelNode || skelNode.kind !== 'skeleton') return false;
+  let resolvedPts: Vec3[] | null = null;
+  for (let i = 0; i < doc.nodes.length; i++) {
+    if (i === skeletonIndex) continue;
+    const node = doc.nodes[i];
+    if (!node || node.suppressed || node.kind === 'sweep-curve') continue;
+    if (parentsOf(node).includes(skeletonIndex)) return true;
+    const made = 'made' in node ? (node as { made?: { values?: Record<string, unknown> } }).made : undefined;
+    if (made?.values?.sourceSkeleton === skeletonIndex) return true;
+    if (node.kind === 'surface-patch') {
+      resolvedPts ??= resolveSkeletonPoints(skelNode, doc.parameters);
+      if (surfacePatchMatchesSkeleton(node, resolvedPts)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Determines whether `skeletonIndex` should stay visible in the top-level `3D Paths` browser folder:
+ * - Always visible when standalone (no `sweep-curve` owns it).
+ * - Always visible when shared with any other non-sweep feature (e.g. `Surface patch` + `Sweep 8×6`, #1678).
+ */
+export function isSkeletonVisibleInTopLevelTree(
+  doc: Pick<StudioDoc, 'nodes' | 'parameters'>,
+  skeletonIndex: number,
+): boolean {
+  let ownedBySweep = false;
+  for (let i = 0; i < doc.nodes.length; i++) {
+    const node = doc.nodes[i];
+    if (!node || node.suppressed || node.kind !== 'sweep-curve') continue;
+    const made = 'made' in node ? (node as { made?: { values?: Record<string, unknown> } }).made : undefined;
+    if (made?.values?.pathSkeleton === skeletonIndex) {
+      ownedBySweep = true;
+      break;
+    }
+  }
+  if (!ownedBySweep) return true;
+  return isSkeletonReferencedOutsideSweep(doc, skeletonIndex);
 }

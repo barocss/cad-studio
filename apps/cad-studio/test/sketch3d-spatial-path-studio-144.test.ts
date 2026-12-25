@@ -243,4 +243,80 @@ test('EN/KO locale parity for all sketch3d.* and liftTo3d i18n keys', () => {
     assert.ok(en[key]?.trim(), `en.json missing ${key}`);
     assert.ok(ko[key]?.trim(), `ko.json missing ${key}`);
   }
+  assert.ok(en['sketch3d.hint.curveOnFace']?.trim(), 'en.json missing sketch3d.hint.curveOnFace');
+  assert.ok(ko['sketch3d.hint.curveOnFace']?.trim(), 'ko.json missing sketch3d.hint.curveOnFace');
+});
+
+test('#1678: 3D Sketch inspector clearance, snap triad guard, shared Skeleton visibility, curveOnFace reset, and KO i18n/Undo toast', async () => {
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const { formatTreeFeatureLabel, translateNoticeText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { isSkeletonVisibleInTopLevelTree } = await import('../src/skeleton/skeletonBounds');
+  const { createSkeletonSurfacePatchCommand } = await import('../src/skeleton/skeletonPlanarLoop');
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+
+  // 1. Undo/Redo toast must NOT double-suffix "3D 패스 편집 편집"
+  const beforeSkelDoc = withNode(emptyDoc(), {
+    kind: 'skeleton',
+    points: [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 10]],
+    segments: [[0, 1], [1, 2], [2, 3], [3, 0]],
+  } as never);
+  const afterSkelDoc: StudioDoc = {
+    ...beforeSkelDoc,
+    nodes: [{
+      ...(beforeSkelDoc.nodes[0] as Extract<StudioDoc['nodes'][number], { kind: 'skeleton' }>),
+      points: [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 20]],
+    }],
+  };
+  assert.equal(describeHistoryAction(beforeSkelDoc, afterSkelDoc, 'ko'), '3D 패스 편집');
+  assert.equal(describeHistoryAction(beforeSkelDoc, afterSkelDoc, 'en'), '3D Path Edit');
+
+  // 2. Korean localization for Skeleton tree/timeline labels & Surface sweep/ruled hints
+  assert.equal(formatTreeFeatureLabel('Skeleton 3', 'ko'), '3D 패스 3');
+  assert.equal(formatTreeFeatureLabel('Skeleton · 4 points, 4 segments', 'ko'), '3D 패스 · 점 4개, 선분 4개');
+  assert.equal(formatTreeFeatureLabel('Thicken Surface patch · G1 2', 'ko'), '두께 주기 곡면 패치 · G1 2');
+  assert.equal(
+    translateNoticeText('ko', 'Select two sketches (Shift-click: Profile, then Path) for Sweep surface.'),
+    koMessages['surfaceSweep.pickTwoSketches'],
+  );
+  assert.equal(
+    translateNoticeText('ko', 'Select 1 or more edges on a single body for the ruled surface.'),
+    koMessages['ruledSurface.pickBodyEdges'],
+  );
+
+  // 3. Shared Skeleton (referenced by Surface patch + Sweep 8×6) stays visible in top-level 3D Paths tree
+  const sweptOnly = build3DSkeletonSweepDocument(beforeSkelDoc, 0, {
+    profileKind: 'rectangle',
+    widthMm: 8,
+    heightMm: 6,
+  });
+  assert.equal(sweptOnly.ok, true);
+  if (sweptOnly.ok) {
+    assert.equal(
+      isSkeletonVisibleInTopLevelTree(sweptOnly.nextDoc, 0),
+      false,
+      'Sweep-only skeleton remains owned under sweep body',
+    );
+    const patchCmd = createSkeletonSurfacePatchCommand(
+      { id: 'surface-patch', label: 'Surface patch', icon: 'cad-surface-patch', group: 'surface', available: () => ({ ok: true }), build: () => sweptOnly.nextDoc } as never,
+      [],
+      0,
+    );
+    const sharedDoc = patchCmd.build!({ doc: sweptOnly.nextDoc } as never, { continuity: 'G1', bulge: 0 });
+    assert.equal(
+      isSkeletonVisibleInTopLevelTree(sharedDoc, 0),
+      true,
+      'Shared skeleton referenced by both Surface patch and Sweep must remain visible in top-level 3D Paths tree',
+    );
+  }
+
+  // 4. Static invariants for inspector clearance CSS, snap triad guard, and curveOnFace reset/hint
+  const cssSrc = readFileSync(resolve(process.cwd(), 'src/ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(cssSrc, /\.dock:has\(\[data-inspector-surface='skeleton'\]\)/, 'Right inspector must clear SkeletonFloatingDock');
+  const marksSrc = readFileSync(resolve(process.cwd(), 'src/skeleton/SkeletonMarks.tsx'), 'utf8');
+  assert.match(marksSrc, /const triadInteractive = !hover\?\.snap/, 'Triad hit-testing must disable when 3D snap is active');
+  const editorSrc = readFileSync(resolve(process.cwd(), 'src/skeleton/useSkeletonEditor.tsx'), 'utf8');
+  assert.ok((editorSrc.match(/setCurveOnFace\(false\)/g)?.length ?? 0) >= 2, 'curveOnFace must reset on both begin() and end()');
+  const dockSrc = readFileSync(resolve(process.cwd(), 'src/ui/SkeletonFloatingDock.tsx'), 'utf8');
+  assert.match(dockSrc, /editor\.curveOnFace[\s\S]*?'sketch3d\.hint\.curveOnFace'/, 'Active curveOnFace must show dedicated surface-projection guide');
 });

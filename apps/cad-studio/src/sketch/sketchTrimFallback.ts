@@ -30,7 +30,8 @@ function isOpenStraightSegment(shape: SketchShape): shape is OpenPolygon {
     !shape.spline &&
     !shape.fromEllipse &&
     !shape.ellipse &&
-    !(shape.bulges?.some(b => Math.abs(b) > 1e-9))
+    !(shape.bulges?.some(b => Math.abs(b) > 1e-9)) &&
+    !(shape.beziers?.some(Boolean))
   );
 }
 
@@ -96,7 +97,7 @@ function extractBoundarySegments(
       const n = s.points.length;
       const count = s.closed ? n : n - 1;
       for (let i = 0; i < count; i++) {
-        if (Math.abs(s.bulges?.[i] ?? 0) > 1e-9) continue;
+        if (Math.abs(s.bulges?.[i] ?? 0) > 1e-9 || s.beziers?.[i]) continue;
         out.push([s.points[i], s.points[(i + 1) % n]]);
       }
     }
@@ -489,11 +490,27 @@ export function weldAndJoinTrimmedShapes(shapes: SketchShape[], weldTolMm = 1e-2
     const oldA = seg.a;
     const oldB = seg.b;
     const ptIdx = r.end === 'start' ? 0 : poly.points.length - 1;
+    const oldPt = poly.points[ptIdx]!;
+    const dx = nextPt[0] - oldPt[0];
+    const dy = nextPt[1] - oldPt[1];
     poly.points[ptIdx] = [nextPt[0], nextPt[1]];
     if (Math.abs(seg.bulge) > 1e-9 && poly.bulges) {
       const newA = r.end === 'start' ? nextPt : oldA;
       const newB = r.end === 'start' ? oldB : nextPt;
       poly.bulges[seg.edgeIdx] = recomputeArcBulgeForWeldedEndpoints(oldA, oldB, seg.bulge, newA, newB);
+    }
+    const bez = poly.beziers?.[seg.edgeIdx];
+    if (bez && poly.beziers && (Math.abs(dx) > 1e-12 || Math.abs(dy) > 1e-12)) {
+      const mutableBeziers = poly.beziers as PolygonBezierSeg[];
+      mutableBeziers[seg.edgeIdx] = r.end === 'start'
+        ? {
+            cp1: round6([bez.cp1[0] + dx, bez.cp1[1] + dy]),
+            cp2: [bez.cp2[0], bez.cp2[1]],
+          }
+        : {
+            cp1: [bez.cp1[0], bez.cp1[1]],
+            cp2: round6([bez.cp2[0] + dx, bez.cp2[1] + dy]),
+          };
     }
   };
 
@@ -736,7 +753,7 @@ export function preserveConstraintsAfterTrim(
       const sn = src.points.length;
       const srcSegCount = src.closed ? sn : sn - 1;
       for (let si = 0; si < srcSegCount; si++) {
-        if (Math.abs(src.bulges?.[si] ?? 0) > 1e-6) continue;
+        if (Math.abs(src.bulges?.[si] ?? 0) > 1e-6 || src.beziers?.[si]) continue;
         const srcA = src.points[si]!;
         const srcB = src.points[(si + 1) % sn]!;
         const srcHasH = Boolean(src.hv?.h?.includes(si));
@@ -744,7 +761,7 @@ export function preserveConstraintsAfterTrim(
         if (!srcHasH && !srcHasV) continue;
 
         for (let pi = 0; pi < segCount; pi++) {
-          if (Math.abs(piece.bulges?.[pi] ?? 0) > 1e-6) continue;
+          if (Math.abs(piece.bulges?.[pi] ?? 0) > 1e-6 || piece.beziers?.[pi]) continue;
           const pa = piece.points[pi]!;
           const pb = piece.points[(pi + 1) % n]!;
           if (!isSegmentContainedInEdge(pa, pb, srcA, srcB)) continue;
@@ -815,9 +832,9 @@ export function remapGeometricConstraintsAfterTrim(
         const aSegCount = aShape.closed ? an : an - 1;
         let overlaps = false;
         for (let si = 0; si < srcSegCount && !overlaps; si++) {
-          if (Math.abs(bShape.bulges?.[si] ?? 0) > 1e-6) continue;
+          if (Math.abs(bShape.bulges?.[si] ?? 0) > 1e-6 || bShape.beziers?.[si]) continue;
           for (let pi = 0; pi < aSegCount; pi++) {
-            if (Math.abs(aShape.bulges?.[pi] ?? 0) > 1e-6) continue;
+            if (Math.abs(aShape.bulges?.[pi] ?? 0) > 1e-6 || aShape.beziers?.[pi]) continue;
             if (isSegmentContainedInEdge(aShape.points[pi]!, aShape.points[(pi + 1) % an]!, bShape.points[si]!, bShape.points[(si + 1) % sn]!)) {
               overlaps = true;
               break;

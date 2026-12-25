@@ -357,14 +357,14 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
       {/* 3D Curve & Corner Fillet actions */}
       <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-background/50 p-2">
         <div className="flex items-center gap-1.5">
-          <label className="flex h-7 flex-1 items-center justify-between gap-1 rounded-md border border-border/70 bg-background px-2 text-[12px]">
-            <span className="text-muted-foreground">{t('sketch3d.filletRadius')}</span>
+          <label className="flex h-7 min-w-0 flex-1 items-center justify-between gap-1.5 rounded-md border border-border/70 bg-background px-2 text-[12px]">
+            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{t('sketch3d.filletRadius')}</span>
             <Input
               type="text"
               inputMode="decimal"
               aria-label={t('sketch3d.filletRadius')}
               value={filletDraft}
-              className="h-6 w-12 border-0 bg-transparent px-0 text-right font-mono text-[12px] shadow-none focus-visible:ring-0"
+              className="h-6 w-14 min-w-[3.25rem] border-0 bg-transparent px-0 text-right font-mono text-[12px] shadow-none focus-visible:ring-0"
               onChange={e => {
                 setFilletDraft(e.target.value);
                 const r = Number(e.target.value);
@@ -379,7 +379,7 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
             size="xs"
             disabled={!hasEligibleCorner}
             data-sketch3d-fillet-apply="true"
-            className="h-7 px-2.5 text-[12px]"
+            className="h-7 shrink-0 px-2.5 text-[12px]"
             onMouseDown={preventDockPointerFocus}
             onClick={() => editor.filletSelectedCorners(Number(filletDraft) || editor.filletRadiusMm)}
           >

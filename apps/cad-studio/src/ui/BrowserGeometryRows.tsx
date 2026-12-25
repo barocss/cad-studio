@@ -68,6 +68,9 @@ export interface SkeletonBrowserRowsProps {
 /** One skeleton row of the Model tree. */
 export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, onContextMenu, onDelete }: Omit<SkeletonBrowserRowsProps, 'items'> & { item: SkeletonBrowserRow }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const displayName = formatTreeFeatureLabel(item.name, locale);
+  const displayTitle = formatTreeFeatureLabel(item.title ?? item.name, locale);
   const active = selected?.includes(item.index) ? ' sel' : '';
   const hiddenClass = item.hidden ? ' hidden-obj' : '';
   const handleContextMenu = onContextMenu ? (event: MouseEvent<HTMLElement>) => {
@@ -79,7 +82,7 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
     <button
       type="button"
       className="ol-eye"
-      aria-label={item.hidden ? `Show ${item.name}` : `Hide ${item.name}`}
+      aria-label={item.hidden ? `Show ${displayName}` : `Hide ${displayName}`}
       aria-pressed={!!item.hidden}
       data-tip={item.hidden ? t('tree.row.show') : t('tree.row.hide')}
       onClick={() => onToggleHidden(item.key)}
@@ -89,13 +92,13 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
     <button
       type="button"
       className={'ol' + active + hiddenClass}
-      title={item.title ?? item.name}
+      title={displayTitle}
       onClick={event => onPick(item.index, event.shiftKey || event.metaKey || event.ctrlKey)}
       onDoubleClick={onEdit ? () => onEdit(item.index) : undefined}
       onContextMenu={handleContextMenu}
     >
       <Icon name="cad-sketch3d" small />
-      <span className="ol-label">{item.name}</span>
+      <span className="ol-label">{displayName}</span>
     </button>
     {onEdit && (
       <ToolIconButton

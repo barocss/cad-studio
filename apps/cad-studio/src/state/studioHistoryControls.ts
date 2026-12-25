@@ -303,7 +303,7 @@ function classifyEditedOwningFeature(
   beforeNodes: readonly StudioDoc['nodes'][number][],
   afterNodes: readonly StudioDoc['nodes'][number][],
   locale: StudioLocale,
-): string | null {
+): { readonly label: string; readonly alreadyAction?: boolean } | null {
   const changedIndices: number[] = [];
   for (let i = 0; i < afterNodes.length; i++) {
     if (beforeNodes[i] !== afterNodes[i] && stableJsonChanged(beforeNodes[i], afterNodes[i])) {
@@ -311,9 +311,10 @@ function classifyEditedOwningFeature(
     }
   }
   if (changedIndices.length === 0) return null;
-  // 3D Skeleton / 3D Pipe Path edit (#1572): editing a 3D path also updates the owned circle
+  // 3D Skeleton / 3D Pipe Path edit (#1572, #1678): editing a 3D path also updates the owned circle
   // section sketch plane and sweep-curve node. Prioritize the 3D path edit label so Undo/Redo
-  // toasts never mislabel 3D pipe path edits as "Edit Sketch · Circle".
+  // toasts never mislabel 3D pipe path edits as "Edit Sketch · Circle", and mark `alreadyAction`
+  // so `describeHistoryAction` never double-suffixes ("3D 패스 편집 편집").
   const changedSkelIdx = changedIndices.find(idx => afterNodes[idx]?.kind === 'skeleton');
   if (changedSkelIdx !== undefined) {
     const beforeSkel = beforeNodes[changedSkelIdx];
@@ -323,9 +324,9 @@ function classifyEditedOwningFeature(
       && afterSkel?.kind === 'skeleton'
       && afterSkel.points.length < beforeSkel.points.length
     ) {
-      return studioT(locale, 'history.feature.skeleton3dPathDeleteVertex');
+      return { label: studioT(locale, 'history.feature.skeleton3dPathDeleteVertex'), alreadyAction: true };
     }
-    return studioT(locale, 'history.feature.skeleton3dPathEdit');
+    return { label: studioT(locale, 'history.feature.skeleton3dPathEdit'), alreadyAction: true };
   }
   const maxChangedIdx = changedIndices[changedIndices.length - 1];
   for (let j = maxChangedIdx; j < afterNodes.length; j++) {
@@ -346,11 +347,11 @@ function classifyEditedOwningFeature(
       });
       if (allOwned) {
         const key = MADE_COMMAND_FEATURE_KEY[made.command];
-        if (key) return studioT(locale, key);
+        if (key) return { label: studioT(locale, key) };
       }
     }
     if (owner?.kind === 'offset-face' && changedIndices.length === 1 && j === changedIndices[0]) {
-      return studioT(locale, 'history.feature.offsetFace');
+      return { label: studioT(locale, 'history.feature.offsetFace') };
     }
   }
   return null;
@@ -414,7 +415,11 @@ export function describeHistoryAction(
   }
   if (after.nodes.length === before.nodes.length) {
     const editedOwner = classifyEditedOwningFeature(before.nodes, after.nodes, locale);
-    if (editedOwner) return studioT(locale, 'history.action.editFeature', { feature: editedOwner });
+    if (editedOwner) {
+      return editedOwner.alreadyAction
+        ? editedOwner.label
+        : studioT(locale, 'history.action.editFeature', { feature: editedOwner.label });
+    }
   }
   const base = describeChange(before, after);
   if (base !== 'change') {

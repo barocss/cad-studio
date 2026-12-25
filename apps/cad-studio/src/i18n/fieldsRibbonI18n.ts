@@ -1158,6 +1158,10 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Convert mesh to B-Rep$/i, '메시 → B-Rep 변환')
     .replace(/^CURVE PATTERN\b/i, '곡선 패턴')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
+    .replace(/\bSurface patch\b/gi, '곡면 패치')
+    .replace(/\bSkeleton\s*·\s*(\d+)\s+points?,\s*(\d+)\s+segments?\b/gi, '3D 패스 · 점 $1개, 선분 $2개')
+    .replace(/\bSkeleton\s+(\d+)\b/gi, '3D 패스 $1')
+    .replace(/^Skeleton\b/i, '3D 패스')
     .replace(/\bOffset plane\b/gi, '오프셋 평면')
     .replace(/\bby sketch\b/gi, '(스케치 기준)')
     .replace(/\bby surface\b/gi, '(곡면 기준)')
@@ -1349,6 +1353,12 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^Select two or more open or closed sketches\s*\(Shift-click\)\s*for Loft surface\.?$/i.test(trimmed)) {
     return studioT(locale, 'surfaceLoft.pickTwoSketches');
+  }
+  if (/^Select two sketches\s*\(Shift-click:\s*Profile,\s*then Path\)\s*for Sweep surface\.?$/i.test(trimmed)) {
+    return studioT(locale, 'surfaceSweep.pickTwoSketches');
+  }
+  if (/^Select 1 or more edges on a single body for the ruled surface\.?$/i.test(trimmed)) {
+    return studioT(locale, 'ruledSurface.pickBodyEdges');
   }
   const circularParamMatch = /^Circular parameter dependency detected:\s*(.+)$/i.exec(trimmed);
   if (circularParamMatch) {

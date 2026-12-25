@@ -409,7 +409,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
       const skelIdx = validSkeletonSel[0]!;
       const loopCurves = extractClosed3DSkeletonLoopCurves(doc.nodes[skelIdx], doc.parameters);
       if (loopCurves) {
-        effectiveCmd = createSkeletonSurfacePatchCommand(cmd, loopCurves);
+        effectiveCmd = createSkeletonSurfacePatchCommand(cmd, loopCurves, skelIdx);
       }
     }
     const launched = launchStudioCommand(effectiveCmd, initial, {

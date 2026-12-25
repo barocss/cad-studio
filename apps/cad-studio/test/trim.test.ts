@@ -315,3 +315,55 @@ test('#1634: weldAndJoinTrimmedShapes preserves, reverses (swapping cp1/cp2), an
     assert.ok(loopPoly.beziers?.[0] && loopPoly.beziers?.[1], 'Both cubic Bézier edges must be preserved');
   }
 });
+
+test('#1667: weldAndJoinTrimmedShapes shifts cubic Bézier control points on weld & preserveConstraintsAfterTrim skips Bézier edges', async () => {
+  const { weldAndJoinTrimmedShapes, preserveConstraintsAfterTrim } = await import('../src/sketch/sketchTrimFallback');
+
+  // 1. Welding two cubic Bézier chains with a 0.004 mm gap must shift adjacent cp2 / cp1 by the weld delta
+  const segA: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [10, 0]],
+    bulges: [0],
+    beziers: [{ cp1: [3, 6], cp2: [7, 6] }],
+  };
+  const segB: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[10.004, 0], [20, 0]],
+    bulges: [0],
+    beziers: [{ cp1: [13.004, -6], cp2: [17, -6] }],
+  };
+  const welded = weldAndJoinTrimmedShapes([segA, segB]);
+  assert.equal(welded.length, 1);
+  const wPoly = welded[0]!;
+  assert.equal(wPoly.kind, 'polygon');
+  if (wPoly.kind === 'polygon') {
+    assert.deepEqual(wPoly.points[1], [10.002, 0]);
+    assert.deepEqual(wPoly.beziers?.[0]?.cp2, [7.002, 6], 'segA cp2 must shift by +0.002 along X to preserve tangent');
+    assert.deepEqual(wPoly.beziers?.[1]?.cp1, [13.002, -6], 'segB cp1 must shift by -0.002 along X to preserve tangent');
+  }
+
+  // 2. preserveConstraintsAfterTrim must NEVER copy H/V from a cubic Bézier edge onto a straight trimmed piece
+  const srcWithBezierAndHv: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [20, 0]],
+    bulges: [0],
+    beziers: [{ cp1: [6, 10], cp2: [14, 10] }],
+    hv: { h: [0], v: [] },
+  };
+  const trimmedStraightPiece: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [10, 0]],
+    bulges: [0],
+  };
+  const preserved = preserveConstraintsAfterTrim([srcWithBezierAndHv], [trimmedStraightPiece]);
+  assert.equal(preserved.length, 1);
+  const outPiece = preserved[0]!;
+  assert.equal(outPiece.kind, 'polygon');
+  if (outPiece.kind === 'polygon') {
+    assert.equal(outPiece.hv, undefined, 'H/V constraint from cubic Bézier edge must not be copied onto straight piece');
+  }
+});

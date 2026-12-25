@@ -10,7 +10,7 @@ import { shouldKeepProfilesVisibleForActiveCommand } from '../commandFirstProfil
 import { resolveLeftPanelTreeModel } from '../studioLiveTreeModel';
 import { NARROW_VIEWPORT_BREAKPOINT } from '../../layout/useLayout';
 import { LeftNavigationPanel, type WorkbenchRailProps } from '../../ui/LeftNavigationPanel';
-import { findDependentOpenPathSweepsBySkeleton } from '../../sketch/openPathSweepBridge';
+import { isSkeletonVisibleInTopLevelTree } from '../../skeleton/skeletonBounds';
 import { ModelBrowser } from '../../ui/ModelBrowser';
 import { lazyNamed, SilentLazyBoundary } from '../resilientLazy';
 import { LocalVersionSnapshotsCard } from '../../storage/LocalVersionSnapshotsCard';
@@ -482,9 +482,9 @@ export function StudioLeftPanel({
               onDelete: (index, opener) => deleteNode(index, opener),
             },
             skeletons: {
-              // Owned 3D paths linked as `pathSkeleton` of a Pipe/Sweep body stay nested under their owning body
-              // instead of duplicating in a separate top-level SKELETONS section (#296 / #805).
-              items: skeletonItems.filter(item => findDependentOpenPathSweepsBySkeleton(doc, item.index).length === 0),
+              // Keep standalone AND shared 3D paths (e.g. referenced by Surface patch + Sweep) visible
+              // in the top-level 3D Paths folder so users can always re-select & re-edit them (#296, #1678).
+              items: skeletonItems.filter(item => isSkeletonVisibleInTopLevelTree(doc, item.index)),
               selected: skeletonSel,
               onPick: pickSkeleton,
               onToggleHidden: toggleSkeletonHidden,

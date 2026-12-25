@@ -178,8 +178,9 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
     { id: 'fillet', label: t('sketch3d.tool.fillet'), shortcut: 'F', icon: <Fillet3DIcon /> },
   ];
 
-  const hintKey =
-    editor.mode === 'draw'
+  const hintKey = editor.curveOnFace
+    ? 'sketch3d.hint.curveOnFace'
+    : editor.mode === 'draw'
       ? 'sketch3d.hint.draw'
       : editor.mode === 'rect3d'
         ? 'sketch3d.hint.rect'
@@ -222,7 +223,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-2 bottom-[168px] z-[18] flex max-w-[calc(100%-16px)] flex-col items-center gap-1.5 xl:bottom-[156px]"
+      className="pointer-events-none absolute inset-x-2 bottom-[168px] z-[21] flex max-w-[calc(100%-16px)] flex-col items-center gap-1.5 xl:bottom-[156px]"
       data-skeleton-floating-dock="true"
     >
       <div
