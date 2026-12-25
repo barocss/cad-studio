@@ -2314,6 +2314,235 @@ export function withCircularFeaturePatternEditHandles(
 }
 
 /**
+ * Attaches 3D section roll (`roll`) arc gizmo to `frame` history re-edit (#1684).
+ */
+export function withFrameEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'frame') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-frame',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.some(h => h.key === 'roll')) return existing;
+      const seg = targetNode.segments?.[0];
+      const [segA, segB] = seg ? (Array.isArray(seg) ? seg : [seg.from, seg.to]) : [-1, -1];
+      const p0Raw = segA >= 0 ? targetNode.points?.[segA] : undefined;
+      const p1Raw = segB >= 0 ? targetNode.points?.[segB] : undefined;
+      const params = c.doc.parameters ?? {};
+      const p0: Vec3 | null = p0Raw ? [dimNumber(p0Raw[0], params), dimNumber(p0Raw[1], params), dimNumber(p0Raw[2], params)] : null;
+      const p1: Vec3 | null = p1Raw ? [dimNumber(p1Raw[0], params), dimNumber(p1Raw[1], params), dimNumber(p1Raw[2], params)] : null;
+      if (!p0 || !p1 || !isFiniteVec3(p0) || !isFiniteVec3(p1)) return existing;
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1e-6) return existing;
+      const ux = dx / len, uy = dy / len, uz = dz / len;
+      const mid: Vec3 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
+      const refAxis: Vec3 = Math.abs(uz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      const nx = uy * refAxis[2] - uz * refAxis[1];
+      const ny = uz * refAxis[0] - ux * refAxis[2];
+      const nz = ux * refAxis[1] - uy * refAxis[0];
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      const from: Vec3 = [nx / nLen, ny / nLen, nz / nLen];
+      const rollDeg = parseOptionalNumber(v.roll) ?? (typeof targetNode.roll === 'number' ? targetNode.roll : 0);
+      const rad = rollDeg * Math.PI / 180;
+      const bx = uy * from[2] - uz * from[1], by = uz * from[0] - ux * from[2], bz = ux * from[1] - uy * from[0];
+      const dir: Vec3 = [from[0] * Math.cos(rad) + bx * Math.sin(rad), from[1] * Math.cos(rad) + by * Math.sin(rad), from[2] * Math.cos(rad) + bz * Math.sin(rad)];
+      const reach = Math.max(18, Math.min(45, len * 0.18));
+      return [
+        ...existing,
+        {
+          key: 'roll',
+          at: [mid[0] + dir[0] * reach, mid[1] + dir[1] * reach, mid[2] + dir[2] * reach],
+          dir,
+          arc: { centre: mid, axis: [ux, uy, uz], from },
+          min: -180,
+          max: 180,
+          step: 15,
+          unit: '°',
+        },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches 3D section roll (`roll`) arc gizmo and length (`len`) arrow gizmo to `frame-member` history re-edit (#1684).
+ */
+export function withFrameMemberEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'frame-member') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-frame-member',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      const params = c.doc.parameters ?? {};
+      const p0: Vec3 = [dimNumber(targetNode.start[0], params), dimNumber(targetNode.start[1], params), dimNumber(targetNode.start[2], params)];
+      const p1: Vec3 = [dimNumber(targetNode.end[0], params), dimNumber(targetNode.end[1], params), dimNumber(targetNode.end[2], params)];
+      if (!isFiniteVec3(p0) || !isFiniteVec3(p1)) return existing;
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1e-6) return existing;
+      const ux = dx / len, uy = dy / len, uz = dz / len;
+      const out: HandleSpec[] = [...existing];
+      if (!out.some(h => h.key === 'len')) {
+        out.push({ key: 'len', at: p1, dir: [ux, uy, uz], min: 1, step: 5 });
+      }
+      if (!out.some(h => h.key === 'roll')) {
+        const mid: Vec3 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
+        const refAxis: Vec3 = Math.abs(uz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+        const nx = uy * refAxis[2] - uz * refAxis[1];
+        const ny = uz * refAxis[0] - ux * refAxis[2];
+        const nz = ux * refAxis[1] - uy * refAxis[0];
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        const from: Vec3 = [nx / nLen, ny / nLen, nz / nLen];
+        const rollDeg = parseOptionalNumber(v.roll) ?? (typeof targetNode.roll === 'number' ? targetNode.roll : 0);
+        const rad = rollDeg * Math.PI / 180;
+        const bx = uy * from[2] - uz * from[1], by = uz * from[0] - ux * from[2], bz = ux * from[1] - uy * from[0];
+        const dir: Vec3 = [from[0] * Math.cos(rad) + bx * Math.sin(rad), from[1] * Math.cos(rad) + by * Math.sin(rad), from[2] * Math.cos(rad) + bz * Math.sin(rad)];
+        const reach = Math.max(18, Math.min(45, len * 0.18));
+        out.push({
+          key: 'roll',
+          at: [mid[0] + dir[0] * reach, mid[1] + dir[1] * reach, mid[2] + dir[2] * reach],
+          dir,
+          arc: { centre: mid, axis: [ux, uy, uz], from },
+          min: -180,
+          max: 180,
+          step: 15,
+          unit: '°',
+        });
+      }
+      return out;
+    },
+  };
+}
+
+/**
+ * Attaches 3D thickness arrow handle to `end-cap` history re-edit (#1684).
+ */
+export function withEndCapEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'end-cap') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-end-cap',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.some(h => h.key === 'thickness' || h.key === 't')) return existing;
+      const capBody = c.bodies.find(b => refOf(b).node === index);
+      if (!capBody) return existing;
+      const center = bodyBoundsCenter(capBody);
+      const face = capBody.mesh.faces.find(f => f.kind === 'plane') ?? capBody.mesh.faces[0];
+      const rawN = face?.normal ?? [0, 0, 1];
+      const nl = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
+      const dir: Vec3 = [rawN[0] / nl, rawN[1] / nl, rawN[2] / nl];
+      const at: Vec3 = face && isFiniteVec3(face.centroid) ? [face.centroid[0], face.centroid[1], face.centroid[2]] : center;
+      return [...existing, { key: 'thickness', at, dir, min: 0.5, max: 50, step: 0.5 }];
+    },
+  };
+}
+
+/**
+ * Attaches 3D leg length (`l1`, `l2`) arrow handles to `gusset` history re-edit (#1684).
+ */
+export function withGussetEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'gusset') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-gusset',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.some(h => h.key === 'l1') && existing.some(h => h.key === 'l2')) return existing;
+      const frameNode = typeof targetNode.frame === 'number' ? nodes[targetNode.frame] : undefined;
+      const params = c.doc.parameters ?? {};
+      const out: HandleSpec[] = [...existing];
+      if (frameNode?.kind === 'frame' && Array.isArray(targetNode.members) && targetNode.members.length === 2) {
+        const ptRaw = frameNode.points?.[targetNode.point];
+        const joint: Vec3 | null = ptRaw ? [dimNumber(ptRaw[0], params), dimNumber(ptRaw[1], params), dimNumber(ptRaw[2], params)] : null;
+        if (joint && isFiniteVec3(joint)) {
+          const legs: readonly [string, number][] = [['l1', targetNode.members[0]!], ['l2', targetNode.members[1]!]];
+          for (const [key, mIdx] of legs) {
+            if (out.some(h => h.key === key)) continue;
+            const seg = frameNode.segments?.[mIdx];
+            if (!seg) continue;
+            const [segA, segB] = Array.isArray(seg) ? seg : [seg.from, seg.to];
+            const otherIdx = segA === targetNode.point ? segB : segA;
+            const otherRaw = frameNode.points?.[otherIdx];
+            if (!otherRaw) continue;
+            const other: Vec3 = [dimNumber(otherRaw[0], params), dimNumber(otherRaw[1], params), dimNumber(otherRaw[2], params)];
+            if (!isFiniteVec3(other)) continue;
+            const dx = other[0] - joint[0], dy = other[1] - joint[1], dz = other[2] - joint[2];
+            const dist = Math.hypot(dx, dy, dz);
+            if (dist < 1e-6) continue;
+            const dir: Vec3 = [dx / dist, dy / dist, dz / dist];
+            const legLen = parseOptionalNumber(v[key]) ?? 40;
+            out.push({
+              key,
+              at: [joint[0] + dir[0] * legLen, joint[1] + dir[1] * legLen, joint[2] + dir[2] * legLen],
+              dir,
+              min: 5,
+              max: Math.max(20, Math.round(dist * 0.8)),
+              step: 1,
+            });
+          }
+          if (out.length > existing.length) return out;
+        }
+      }
+      const gussetBody = c.bodies.find(b => refOf(b).node === index);
+      if (!gussetBody) return existing;
+      const { min, max } = gussetBody.mesh.bounds;
+      const center = bodyBoundsCenter(gussetBody);
+      if (!out.some(h => h.key === 'l1')) out.push({ key: 'l1', at: [max[0], center[1], center[2]], dir: [1, 0, 0], min: 5, step: 1 });
+      if (!out.some(h => h.key === 'l2')) out.push({ key: 'l2', at: [center[0], max[1], center[2]], dir: [0, 1, 0], min: 5, step: 1 });
+      return out;
+    },
+  };
+}
+
+/**
+ * Attaches 3D weld leg size (`leg`) arrow handle to `weld-bead` history re-edit (#1684).
+ */
+export function withWeldBeadEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'weld-bead') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-weld-bead',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.some(h => h.key === 'leg')) return existing;
+      const beadBody = c.bodies.find(b => refOf(b).node === index);
+      if (!beadBody) return existing;
+      const center = bodyBoundsCenter(beadBody);
+      const { max } = beadBody.mesh.bounds;
+      return [...existing, { key: 'leg', at: [center[0], center[1], max[2]], dir: [0, 0, 1], min: 0.5, max: 30, step: 0.5 }];
+    },
+  };
+}
+
+/**
  * Resolves the idle-mode feature edit command for the currently selected body/feature,
  * including custom 3D handle builders for `coil`, `surface-emboss`, `offset-plane`,
  * `surface-extrude`, `mounting-boss`, `snap-fit`, `rib`, `face-dome`, `face-thread`, and `thicken`.
@@ -2462,6 +2691,21 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'sheet-lofted-flange') {
     return isEditingThisNode ? withSheetLoftedFlangeEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'frame') {
+    return isEditingThisNode ? withFrameEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'frame-member') {
+    return isEditingThisNode ? withFrameMemberEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'end-cap') {
+    return isEditingThisNode ? withEndCapEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'gusset') {
+    return isEditingThisNode ? withGussetEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'weld-bead') {
+    return isEditingThisNode ? withWeldBeadEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'curve-body-pattern') {
     return isEditingThisNode ? withCurveBodyPatternEditHandles(baseEdit, index, doc) : null;

@@ -209,7 +209,13 @@ export function ProductionSheetControls({
             })}
           >
             {SDK_ASSEMBLY_BOM_MODES.map(opt => (
-              <option key={opt.id} value={opt.id}>{opt.label}</option>
+              <option key={opt.id} value={opt.id}>
+                {opt.id === 'per-parent'
+                  ? t('assemble.bom.perParent')
+                  : opt.id === 'flat'
+                    ? t('assemble.bom.flat')
+                    : t('assemble.bom.indented')}
+              </option>
             ))}
           </NativeSelect>
         </label>

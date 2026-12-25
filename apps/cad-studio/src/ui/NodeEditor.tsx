@@ -1513,7 +1513,25 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   return (
     <div className="node-editor" onKeyDown={event => {
       if (event.key === 'Enter' && event.target instanceof HTMLElement && !event.target.closest('button')) {
-        apply(event.target);
+        const isInputField = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement;
+        if (event.metaKey || event.ctrlKey || !isInputField) {
+          event.preventDefault();
+          apply(event.target);
+        } else {
+          // Plain Enter inside a numeric/text input applies the field to live preview without closing the panel (#1683).
+          event.preventDefault();
+          event.stopPropagation();
+          const container = event.currentTarget;
+          const inputs = Array.from(container.querySelectorAll<HTMLElement>('input:not([disabled]):not([type="range"]), select:not([disabled])'));
+          const curIdx = inputs.indexOf(event.target);
+          const nextInput = curIdx >= 0 ? inputs[curIdx + 1] : undefined;
+          if (nextInput) {
+            nextInput.focus();
+            if (nextInput instanceof HTMLInputElement && nextInput.type !== 'range') nextInput.select();
+          } else {
+            event.target.blur();
+          }
+        }
       }
       else if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && hasDirtyDraft) {
         event.preventDefault();
@@ -2111,7 +2129,24 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               || (node?.kind === 'fit-mesh-section' && f.key === 'offset')
               || (node?.kind === 'offset-surface' && f.key === 'distance')
               || (node?.kind === 'offset-face' && (f.key === 'd' || f.key === 'distance'))
-              || (node?.kind === 'sheet-gusset' && f.key === 'offset');
+              || (node?.kind === 'sheet-gusset' && f.key === 'offset')
+              || (node?.kind === 'gusset' && f.key === 'offset');
+            const frameWallSafeMax = (node?.kind === 'frame' || node?.kind === 'frame-member') && f.key === 's.wall'
+              ? (() => {
+                  const sec = node.section;
+                  if (sec?.kind === 'rect-tube') {
+                    const span = Math.min(Number(sec.width) || 40, Number(sec.height) || 40);
+                    return Math.max(0.5, Math.floor((span / 2 - 0.5) * 10) / 10);
+                  }
+                  if (sec?.kind === 'round-tube') {
+                    const d = Number(sec.diameter) || 40;
+                    return Math.max(0.5, Math.floor((d / 2 - 0.5) * 10) / 10);
+                  }
+                  return null;
+                })()
+              : null;
+            const frameWallExceedsSection = frameWallSafeMax !== null && Number.isFinite(currentNumeric) && currentNumeric > frameWallSafeMax;
+            const isEndCapThickness = node?.kind === 'end-cap' && f.key === 'thickness';
             const thickenSafeMax = node?.kind === 'thicken' && (f.key === 't' || f.key === 'thickness')
               ? computeThickenHistorySafeMaxMm(draft, index, 'side' in node ? node.side : undefined)
               : null;
@@ -2181,11 +2216,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                               ? Math.max(5, Math.ceil(currentNumeric * 2))
                               : isKnurlDepth
                                 ? 3
-                                : thickenSafeMax !== null
-                                  ? thickenSafeMax
-                                  : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
-                                    ? Math.min(25, Math.max(10, Math.ceil(Math.abs(currentNumeric))))
-                                    : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                                : frameWallSafeMax !== null
+                                  ? frameWallSafeMax
+                                  : isEndCapThickness
+                                    ? 50
+                                    : thickenSafeMax !== null
+                                      ? thickenSafeMax
+                                      : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
+                                        ? Math.min(25, Math.max(10, Math.ceil(Math.abs(currentNumeric))))
+                                        : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;
@@ -2210,7 +2249,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 onUpdateDraft={setFieldExpr}
                 onCommit={(raw, promos) => commitFieldExpr(raw, promos)}
               />
-            : <input ref={element => element?.setCustomValidity(interiorProblem ?? ((rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? featureNumberRange(rule) + '.' : ''))} type="text" inputMode="decimal" aria-label={f.label} aria-describedby={extrudeFailure ? historyErrorId : description} aria-invalid={!!extrudeFailure || !!opposedLength || typed[f.key]?.trim() === '' || invalidCounts.includes(f) || invalidDimension || !!interiorProblem || failedGuideX || countersinkFieldInvalid || (f.key === 'olen2' && !!lengthProblem) || undefined} data-loft-guide-gap={failedGuideX || undefined} value={typed[f.key] ?? formatCleanNum(f.get(draft))} disabled={ordinaryLocked || !!boundParamName} onChange={e => {
+            : <input ref={element => element?.setCustomValidity(interiorProblem ?? ((rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? featureNumberRange(rule) + '.' : ''))} type="text" inputMode="decimal" aria-label={f.label} aria-describedby={extrudeFailure ? historyErrorId : description} aria-invalid={!!extrudeFailure || !!opposedLength || typed[f.key]?.trim() === '' || invalidCounts.includes(f) || invalidDimension || frameWallExceedsSection || !!interiorProblem || failedGuideX || countersinkFieldInvalid || (f.key === 'olen2' && !!lengthProblem) || undefined} data-loft-guide-gap={failedGuideX || undefined} value={typed[f.key] ?? formatCleanNum(f.get(draft))} disabled={ordinaryLocked || !!boundParamName} onChange={e => {
                 const nextText = e.target.value;
                 if (shouldPromoteNumericInputToExpression(nextText)) {
                   setFieldExpr({ text: nextText });

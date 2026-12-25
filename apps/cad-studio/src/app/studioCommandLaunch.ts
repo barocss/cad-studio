@@ -169,7 +169,8 @@ export function preferredPickFilterForPrereq(
   if (
     prereq.kind === 'body'
     || prereq.kind === 'bodies'
-    || /\bbod(?:y|ies)\b|바디/i.test(rawReason)
+    || prereq.kind === 'frame'
+    || /\bbod(?:y|ies)\b|\btwo members\b|\bframe members?\b|바디|프레임\s*부재/i.test(rawReason)
   ) {
     return 'body';
   }

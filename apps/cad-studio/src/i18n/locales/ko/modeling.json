@@ -659,5 +659,9 @@
   "machine.safeLimit.camAnglesExceed": "Safe Limit: 상승 + 휴지 + 복귀 각도의 합({total}°)이 360°를 초과합니다.",
   "machine.cam.withFollower": "팔로워 바디 동시 생성",
   "machine.cam.withFollower.no": "캠 디스크만",
-  "machine.cam.withFollower.yes": "캠 + 팔로워 바디"
+  "machine.cam.withFollower.yes": "캠 + 팔로워 바디",
+  "frame.notice.pickTwoMembersForGusset": "거셋으로 연결할 프레임 부재 2개를 선택하세요.",
+  "frame.notice.endCapDoesNotFit": "엔드 캡이 해당 부재 끝단에 맞지 않습니다. 엔드 캡은 직각(90°) 절단된 개방 끝단에만 배치할 수 있습니다.",
+  "frame.notice.buttJointGap": "맞댐 접합(Butt) 시 코너에 틈이 발생합니다. 마이터(45° 연귀) 접합을 사용하거나 부재 순서를 조정하세요.",
+  "frame.notice.bomMassEachLineWhole": "각 행의 질량은 해당 항목 전체 질량입니다 (부속 요소 질량은 상위 부품에 포함됨)."
 }
