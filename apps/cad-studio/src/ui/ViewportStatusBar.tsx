@@ -481,7 +481,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
               onClick={repeatCommand.onRepeat}
             >
               <Icon name="restart_alt" small />
-              <span>{repeatLabel}</span>
+              <span>{t('statusBar.repeatPrefix', { label: repeatLabel })}</span>
               <span className="mono repeat-status-key">{formatShortcutKbd(repeatCommand.shortcut)}</span>
             </button>
           )}

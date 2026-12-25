@@ -106,3 +106,67 @@ test('Ribbon portal and sheet/parts layout guards enforce ViewCube clearance, Es
   );
   assert.ok(clamped.left <= 900);
 });
+
+test('#1888 & #1898: Hole/LinearPattern invalid input guards block immediately and CircularPattern re-edit exposes Axis with 360/count angle', async () => {
+  const { createPatternHistoryEditCommand } = await import('../src/app/mcadCommands/patternHistoryEditCommand');
+  const { syncParametricMadeValues } = await import('../src/app/studioParameterActions');
+
+  const makeCmdActive = (id: string, values: Record<string, string | number>) => ({
+    cmd: { id, label: id, icon: id, hint: '', group: 'create', keywords: '', fields: () => [], defaults: () => ({}), build: () => ({}) },
+    values,
+    preview: 'ok',
+    ctx: { doc: { nodes: [], outputs: {}, parameters: {} }, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+  }) as unknown as Parameters<typeof evaluateHudDomainGuards>[0];
+
+  // #1888: Hole d <= 0 and Linear Pattern spacing <= 0 immediately trigger domainBlocked (no stuck 'evaluating...')
+  const zeroHole = evaluateHudDomainGuards(makeCmdActive('hole', { d: 0, type: 'simple' }), 'ko');
+  assert.equal(zeroHole.domainBlocked, true);
+  assert.ok(zeroHole.domainErrorSummary?.includes('0 mm'));
+
+  const badCsk = evaluateHudDomainGuards(makeCmdActive('hole', { d: 10, type: 'countersink', csd: 8 }), 'ko');
+  assert.equal(badCsk.domainBlocked, true);
+  assert.ok(badCsk.domainErrorSummary?.includes('카운터싱크'));
+
+  const negSpacing = evaluateHudDomainGuards(makeCmdActive('linear-pattern', { spacing: -10, count: 3 }), 'ko');
+  assert.equal(negSpacing.domainBlocked, true);
+  assert.ok(negSpacing.domainErrorSummary?.includes('0 mm'));
+
+  // #1898: Circular pattern re-edit exposes Axis and computes 360 / count (never 360 / (count - 1))
+  const patternDoc = {
+    format: 'barocss-cad-model',
+    schema: 4,
+    units: 'mm',
+    parameters: {},
+    outputs: { b0: { node: 2, side: 'solid' } },
+    nodes: [
+      { id: 'n1', kind: 'sketch', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] }, profile: 'circle', center: [15, 0], radius: 5 },
+      { id: 'n2', kind: 'extrude', sketch: 0, height: 10, made: { command: 'cylinder', values: { r: 5, h: 10 } } },
+      { id: 'n3', kind: 'circular-pattern', parent: { node: 1, side: 'solid' }, axis: 'z', angle: 90, count: 4, span: 360 },
+    ],
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+
+  const cmd = createPatternHistoryEditCommand(2, patternDoc);
+  assert.ok(cmd, 'circular-pattern history edit command should exist');
+  const fakeCtx = { doc: patternDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as unknown as Parameters<NonNullable<typeof cmd.fields>>[0];
+  const fields = cmd.fields ? cmd.fields(fakeCtx, { count: 4, span: 360, axis: 'z' }) : [];
+  assert.ok(fields.some(f => f.key === 'axis' || f.key === 'patternAxis'), 'circular-pattern re-edit must expose Axis field');
+  const built = cmd.build!(fakeCtx, { count: 4, span: 360, axis: 'x' });
+  const rebuiltNode = built.nodes[2];
+  assert.equal(rebuiltNode?.kind, 'circular-pattern');
+  if (rebuiltNode?.kind === 'circular-pattern') {
+    assert.equal(rebuiltNode.axis, 'x');
+    assert.equal(rebuiltNode.angle, 90);
+  }
+
+  // #1888: syncParametricMadeValues refreshes Cylinder made.values.r after radius edit
+  const editedCylDoc = {
+    ...patternDoc,
+    nodes: [
+      { ...patternDoc.nodes[0], radius: 10 },
+      patternDoc.nodes[1],
+    ],
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+  const synced = syncParametricMadeValues(editedCylDoc);
+  const extNode = synced.nodes[1];
+  assert.equal(extNode?.kind === 'extrude' && extNode.made?.values?.r, 10);
+});

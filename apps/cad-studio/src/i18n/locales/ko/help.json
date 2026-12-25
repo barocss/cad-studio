@@ -233,7 +233,7 @@
   "tooltip.fitClass": "원통 형상의 ISO 286 축/구멍 끼워맞춤 공차 등급을 검사합니다",
   "tooltip.fitPair": "결합되는 축과 구멍 쌍의 간극 또는 억지 끼워맞춤을 분석합니다",
   "tooltip.box": "파라메트릭 직육면체 박스 솔리드를 생성합니다",
-  "tooltip.cylinder": "파라메트릭 원기둥 실린더 솔리드를 생성합니다",
+  "tooltip.cylinder": "파라메트릭 원기둥 솔리드를 생성합니다",
   "tooltip.sphere": "파라메트릭 구 솔리드를 생성합니다",
   "tooltip.cone": "파라메트릭 원뿔 또는 원뿔대 솔리드를 생성합니다",
   "tooltip.torus": "파라메트릭 토러스 링 솔리드를 생성합니다",

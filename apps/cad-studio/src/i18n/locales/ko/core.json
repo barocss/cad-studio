@@ -714,5 +714,6 @@
   "robot.sample.four-bar.title": "4절 링크 기구 (Four-bar)",
   "robot.sample.four-bar.about": "크랭크를 돌리면 커플러와 로커가 함께 연동되는 1자유도 폐루프 링크 기구입니다.",
   "robot.sample.gear-joint.title": "기어 구동 조인트",
-  "robot.sample.gear-joint.about": "잇수 20 구동기어가 잇수 30 종동기어를 −2/3 비율로 역회전 구동하는 조인트입니다."
+  "robot.sample.gear-joint.about": "잇수 20 구동기어가 잇수 30 종동기어를 −2/3 비율로 역회전 구동하는 조인트입니다.",
+  "statusBar.repeatPrefix": "반복: {label}"
 }

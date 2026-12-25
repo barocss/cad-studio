@@ -1240,6 +1240,21 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/\b(\d+)\s+ribs\b/gi, '리브 $1개')
     .replace(/·\s*Floor face\b/gi, '· 바닥면')
     .replace(/·\s*Top face\b/gi, '· 윗면')
+    .replace(/·\s*Bottom face\b/gi, '· 아랫면')
+    .replace(/·\s*Front face\b/gi, '· 앞면')
+    .replace(/·\s*Back face\b/gi, '· 뒷면')
+    .replace(/·\s*Left face\b/gi, '· 왼쪽 면')
+    .replace(/·\s*Right face\b/gi, '· 오른쪽 면')
+    .replace(/·\s*Side\s+(\d+)\b/gi, '· 측면 $1')
+    .replace(/\bsolid\s+(\d+)\b/gi, '솔리드 $1')
+    .replace(/((?:구멍|카운터싱크|카운터보어|Hole)\s+Ø[\d.]+)\s+\(n\d+\)/g, '$1')
+    .replace(/원형 패턴\s+Pattern\s+(\d+)\b/gi, '원형 패턴 $1')
+    .replace(/\bCircular Pattern\s+(\d+)\b/gi, '원형 패턴 $1')
+    .replace(/\bChamfer\s+(\d+)\b/gi, '모따기 $1')
+    .replace(/\bHole\s+(\d+)\b/gi, '구멍 $1')
+    .replace(/^Countersunk\b/i, '카운터싱크')
+    .replace(/^Counterbored\b/i, '카운터보어')
+    .replace(/^Hole\b/i, '구멍')
     .replace(/^Simplify mesh to (\d+(?:\.\d+)?)%$/i, '메시 단순화 ($1%)')
     .replace(/^Simplify mesh to ([\d,]+) triangles$/i, '메시 단순화 ($1개 삼각형)')
     .replace(/^Convert mesh to B-Rep$/i, '메시 → B-Rep 변환')
@@ -1347,6 +1362,25 @@ export function translateHudFieldLabel(locale: StudioLocale, rawLabel: string): 
 
 export function translateHudStepText(locale: StudioLocale, text: string): string {
   const trimmedText = text.trim();
+  if (/^Select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.rib.selectFaceGuide');
+  }
+  const cbThrough = /^Ø([\d.]+)\s*×\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s+through\s+hole$/i.exec(trimmedText);
+  if (cbThrough) {
+    return studioT(locale, 'hud.hole.counterboreSummaryThrough', { cd: cbThrough[1], ch: cbThrough[2], d: cbThrough[3] });
+  }
+  const cbBlind = /^Ø([\d.]+)\s*×\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s*×\s*([\d.]+)\s+deep\s+hole$/i.exec(trimmedText);
+  if (cbBlind) {
+    return studioT(locale, 'hud.hole.counterboreSummaryBlind', { cd: cbBlind[1], ch: cbBlind[2], d: cbBlind[3], depth: cbBlind[4] });
+  }
+  const csThrough = /^Ø([\d.]+)\s*×\s*([\d.?]+)°\s+on\s+a\s+Ø([\d.]+)\s+hole$/i.exec(trimmedText);
+  if (csThrough) {
+    return studioT(locale, 'hud.hole.countersinkSummaryThrough', { csd: csThrough[1], csa: csThrough[2], d: csThrough[3] });
+  }
+  const csBlind = /^Ø([\d.]+)\s*×\s*([\d.?]+)°\s+on\s+a\s+Ø([\d.]+)\s*×\s*([\d.]+)\s+deep\s+hole$/i.exec(trimmedText);
+  if (csBlind) {
+    return studioT(locale, 'hud.hole.countersinkSummaryBlind', { csd: csBlind[1], csa: csBlind[2], d: csBlind[3], depth: csBlind[4] });
+  }
   const bareEdges = /^(\d+)\s+edges?\.?$/i.exec(trimmedText);
   if (bareEdges) return Number(bareEdges[1]) === 1 ? studioT(locale, 'selCtx.edgeOne') : studioT(locale, 'selCtx.edgeMany', { count: bareEdges[1] });
   const bareFaces = /^(\d+)\s+faces?\.?$/i.exec(trimmedText);
@@ -1593,6 +1627,18 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^(?:\[VALUE\]\s*)?Span must be between 1° and 360°\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.notice.patternSpanRange');
+  }
+  if (/^Select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.rib.selectFaceGuide');
+  }
+  if (/^These bodies could not be joined into one solid\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.booleanJoinFailed.title');
+  }
+  if (/^Overlap the bodies clearly or keep them apart;\s*avoid edge\/point-only contact\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.booleanJoinFailed.hint');
+  }
+  if (/^(?:\[HOLE_SIZE\]\s*)?The countersink must be wider than the hole\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.holeCountersinkWider.title');
   }
   if (/Surface emboss profile extends past the target face boundary/i.test(trimmed)) {
     return studioT(locale, 'emboss.error.profilePastBoundary');

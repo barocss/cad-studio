@@ -751,12 +751,19 @@ export class CpuRenderer implements ViewRenderer {
       const pos = mesh.positions, idx = mesh.indices, faceOf = mesh.faceOfVertex;
       const isSheet = d.body.family === 'surface' || d.body.topology?.kind === 'sheet';
       // Bias open sheet/surface bodies slightly closer in view-space depth so 0 mm Copy Surface never Z-fights its parent solid face (#1439).
+      const solidBiasIndex = !isSheet && d.index > 0 ? (d.index % 16) : 0;
       const projectBody = isSheet
         ? (p: Vec3): [number, number, number] => {
             const s = project(p);
             return [s[0], s[1], s[2] * 0.9985];
           }
-        : project;
+        : solidBiasIndex > 0
+          ? (p: Vec3): [number, number, number] => {
+              const s = project(p);
+              // Tiny deterministic per-body depth bias breaks coplanar Z-fighting between overlapping solids before Boolean (#1904).
+              return [s[0], s[1], this.currentOrtho ? s[2] + solidBiasIndex * 1e-3 : s[2] * (1 + solidBiasIndex * 2e-5)];
+            }
+          : project;
       const customBodyColor = d.index >= 0 ? view.bodyColors?.get(d.index) : undefined;
       const base: RGB = renderApp
         ? rgbOf(renderApp.color)

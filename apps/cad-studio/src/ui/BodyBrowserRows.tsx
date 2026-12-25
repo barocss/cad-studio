@@ -499,7 +499,9 @@ function renderPreservedBodyLabel(displayName: string, last: string | null, show
 
 function renderPreservedStepLabel(stepLabel: string) {
   const split = splitTrailingFeatureDimension(stepLabel);
-  if (!split.dimension) return <span className="ol-label">{stepLabel}</span>;
+  if (!split.dimension || split.prefix.length < 6 || split.dimension.length > 8) {
+    return <span className="ol-label">{stepLabel}</span>;
+  }
   return (
     <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
       <span style={OL_LABEL_TRUNCATE_STYLE}>{split.prefix}</span>

@@ -671,5 +671,6 @@
   "frame.field.pointAxis": "Point {index} {axis}",
   "inspector.note.frameMember": "Frame member {member} of {total}: point {from} → point {to}",
   "inspector.note.frameMemberMirrored": "Frame member {member} of {total}: point {from} → point {to}, mirrored",
-  "inspector.note.frameMemberOutput": "Frame member {member} ({total} output members): point {from} → point {to}"
+  "inspector.note.frameMemberOutput": "Frame member {member} ({total} output members): point {from} → point {to}",
+  "inspector.note.disconnectedPieces": "Contains {count} disconnected solid pieces grouped under one body."
 }

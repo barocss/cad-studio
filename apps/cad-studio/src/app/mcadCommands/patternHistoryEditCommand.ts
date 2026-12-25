@@ -62,8 +62,7 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
       ...raw,
       icon: 'cad-pattern-circular',
       fields: (_ctx, v) => {
-        const baseFields = raw.fields ? [...raw.fields(_ctx, v)] : [];
-        return baseFields.map(f => {
+        const baseFields = (raw.fields ? [...raw.fields(_ctx, v)] : []).map(f => {
           if (f.key === 'count') {
             return { ...f, kind: 'count' as const, min: 2, max: 64, step: 1 };
           }
@@ -72,6 +71,15 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
           }
           return f;
         });
+        if (!baseFields.some(f => f.key === 'axis' || f.key === 'patternAxis')) {
+          baseFields.unshift({
+            key: 'axis',
+            label: 'Axis',
+            kind: 'choice' as const,
+            options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }, { value: 'z', label: 'Z' }],
+          });
+        }
+        return baseFields;
       },
       defaults: ctx => ({
         ...(raw.defaults ? raw.defaults(ctx) : {}),
@@ -81,6 +89,27 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
         ...(py !== undefined && Number.isFinite(py) ? { pivotY: py } : {}),
         ...(pz !== undefined && Number.isFinite(pz) ? { pivotZ: pz } : {}),
       }),
+      build: (ctx, v) => {
+        if (!raw.build) return ctx.doc;
+        const built = raw.build(ctx, v);
+        const target = built.nodes[index];
+        if (!target || target.kind !== 'circular-pattern') return built;
+        const nextAxis = (v.axis === 'x' || v.axis === 'y' || v.axis === 'z') ? (v.axis as Axis) : target.axis;
+        const count = Math.max(2, Math.round(Number(v.count ?? target.count)));
+        const span = typeof target.span === 'number' && Number.isFinite(target.span)
+          ? target.span
+          : (Number.isFinite(Number(v.span)) ? Number(v.span) : 360);
+        // Full 360° circle uses equal angular division `360 / count` (never `360 / (count - 1)`, #1898).
+        const stepDeg = Math.round((span >= 360 ? 360 / count : span / Math.max(1, count - 1)) * 1e6) / 1e6;
+        const updated: ModelNode = {
+          ...target,
+          axis: nextAxis,
+          count,
+          angle: stepDeg,
+          ...(nextAxis !== node.axis ? { axisVector: undefined } : {}),
+        };
+        return { ...built, nodes: built.nodes.map((n, i) => (i === index ? updated : n)) };
+      },
     };
   }
 

@@ -1,7 +1,7 @@
 {
-  "hud.allEdgesAction": "전체 샤프 엣지 선택",
-  "hud.allEdgesCount": "전체 샤프 엣지 ({count}개)",
-  "hud.pickedEdgesHint": "{picked} / {total}개 샤프 엣지 선택됨",
+  "hud.allEdgesAction": "전체 날카로운 모서리 선택",
+  "hud.allEdgesCount": "전체 날카로운 모서리 ({count}개)",
+  "hud.pickedEdgesHint": "{picked} / {total}개 날카로운 모서리 선택됨",
   "hud.combine.swapTargetTool": "⇄ 대상 / 도구 바꾸기",
   "hud.mirror.pickPlane": "평면 선택",
   "hud.mirror.cancelPlanePick": "평면 선택 취소",
@@ -537,5 +537,16 @@
   "hud.guidance.frameHint": "뷰포트에서 스케치·3D 패스 또는 직선 모서리를 선택하거나 아래에서 프리셋 골격을 선택하세요.",
   "hud.guidance.hint.pathCutPattern": "열린 폴리라인이나 평면 2차 곡선을 그린 다음 경로에서 선택하세요.",
   "fillPattern.hint.snapshot": "스냅샷입니다. 원본 스케치를 편집해도 이 패턴은 바뀌지 않습니다. 업데이트하려면 새 스냅샷을 선택하세요.",
-  "fillPattern.hint.region": "영역은 이 기준점을 기준으로 판정합니다. 컷이 영역 경계를 넘을 수 있습니다."
+  "fillPattern.hint.region": "영역은 이 기준점을 기준으로 판정합니다. 컷이 영역 경계를 넘을 수 있습니다.",
+  "nodeEditor.editingRules": "편집 규칙",
+  "hud.rib.selectFaceGuide": "솔리드 바디에서 수평 평면(윗면, 아랫면 또는 쉘 바닥면) 1개를 선택하세요.",
+  "hud.hole.counterboreSummaryThrough": "관통 구멍 Ø{d} 위에 카운터보어 Ø{cd} × 깊이 {ch} mm",
+  "hud.hole.counterboreSummaryBlind": "깊이 {depth} mm 구멍 Ø{d} 위에 카운터보어 Ø{cd} × 깊이 {ch} mm",
+  "hud.hole.countersinkSummaryThrough": "구멍 Ø{d} 위에 카운터싱크 Ø{csd} × {csa}°",
+  "hud.hole.countersinkSummaryBlind": "깊이 {depth} mm 구멍 Ø{d} 위에 카운터싱크 Ø{csd} × {csa}°",
+  "hud.hole.validation.diameterPositive": "구멍 지름은 0 mm보다 커야 합니다.",
+  "hud.hole.validation.depthPositive": "구멍 깊이는 0 mm보다 커야 합니다.",
+  "hud.hole.validation.countersinkWider": "카운터싱크 지름은 구멍 지름보다 커야 합니다.",
+  "hud.hole.validation.counterboreWider": "카운터보어 지름은 구멍 지름보다 커야 합니다.",
+  "hud.pattern.validation.spacingPositive": "패턴 간격은 0 mm보다 커야 합니다."
 }

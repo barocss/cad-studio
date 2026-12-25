@@ -1523,6 +1523,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  scroll-padding-bottom: 72px;
 }
 
 .studio.ia-3panel .dock > .dock-scroll > .dock-body,
@@ -2382,6 +2383,8 @@
 .inspector-drawer-body {
   padding: 14px 14px 64px;
   gap: 10px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* Crisp 2-Column Horizontal Label + Control Grid with word-break: keep-all (zero awkward Korean mid-word wrapping!) */

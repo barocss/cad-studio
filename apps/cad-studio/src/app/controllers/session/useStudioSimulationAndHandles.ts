@@ -471,8 +471,10 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
   const currentHistorySource = () => docNow.current === doc && evaluatedRef.current === evaluated && ownsEvaluatedSource()
     && workerSessionNow.current === workerSession && openIntent.current === historyHandleOpen
     && markerNow.current === null && !shownVariant.current && !inPlaceNow.current;
+  const liveEditDoc: StudioDoc = editNode !== null && previewNodes ? { ...doc, nodes: [...previewNodes] } : doc;
+  const liveEditEvaluated: StudioDoc = editNode !== null && previewNodes ? { ...evaluated, nodes: [...previewNodes] } : evaluated;
   const { gizmo, handles: baseHandles, dragTransforms } = useStudioHistoryHandles({
-    model: { doc, evaluated, bodies, selection: visibleSelection, marker, editNode },
+    model: { doc: liveEditDoc, evaluated: liveEditEvaluated, bodies: shownPreviewBodies ?? bodies, selection: visibleSelection, marker, editNode },
     source: { commandDoc, engine, worker: workerSession, open: historyHandleOpen, scope: historyScope, variant: variants.showing, fresh, busy, instances: !!doc.instances?.length || !!instanceSel.length, inPlace: !!inPlace, nextRevision: () => revision.current++ },
     context: {
       sketch,

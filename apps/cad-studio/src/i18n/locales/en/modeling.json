@@ -670,5 +670,9 @@
   "frame.notice.pickTwoMembersForGusset": "Pick the two members of a frame the gusset joins.",
   "frame.notice.endCapDoesNotFit": "The end cap does not fit that end. A cap sits on a square-cut open end.",
   "frame.notice.buttJointGap": "Butt joint would leave a gap at this corner. Use a 45° miter joint or adjust member order.",
-  "frame.notice.bomMassEachLineWhole": "Each line's mass is its whole mass (an element's mass is included in its parent part's mass)."
+  "frame.notice.bomMassEachLineWhole": "Each line's mass is its whole mass (an element's mass is included in its parent part's mass).",
+  "entity.face.sideNum": "Side {n}",
+  "entity.filletEndpoint.start": "Start",
+  "entity.filletEndpoint.end": "End",
+  "body.name.solidOrdinal": "solid {n}"
 }

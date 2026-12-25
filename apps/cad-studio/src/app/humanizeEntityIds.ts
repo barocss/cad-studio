@@ -209,8 +209,8 @@ export function humanizePlaneAttachmentLabel(
 ): string {
   if (!sourceLabel) return sourceLabel;
   return sourceLabel
-    .replace(/\s*·\s*n\d+\.[A-Za-z0-9_@.-]+/g, '')
-    .replace(/\bn\d+\.[A-Za-z0-9_@.-]+\b/g, '')
+    .replace(/\s*·\s*n\d+\.[A-Za-z0-9_.|@#-]+/g, '')
+    .replace(/\bn\d+\.[A-Za-z0-9_.|@#-]+\b/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim()
     .replace(/\bTop\b/g, studioT(locale, 'attachment.face.top'))
@@ -250,8 +250,15 @@ export function formatStudioBodyName(
       raw = bodyName(doc, b);
     }
     return raw
+      .replace(/\s*·\s*n\d+\.[A-Za-z0-9_.|@#-]+/g, '')
+      .replace(/\bn\d+\.[A-Za-z0-9_.|@#-]+\b/g, '')
+      .replace(/\bTop\b/g, studioT(locale, 'attachment.face.top'))
+      .replace(/\bBottom\b/g, studioT(locale, 'attachment.face.bottom'))
+      .replace(/\bsolid\s+(\d+)\b/gi, (_m, n: string) => studioT(locale, 'body.name.solidOrdinal', { n }))
       .replace(/·\s*pos\b/gi, studioT(locale, 'body.side.pos'))
-      .replace(/·\s*neg\b/gi, studioT(locale, 'body.side.neg'));
+      .replace(/·\s*neg\b/gi, studioT(locale, 'body.side.neg'))
+      .replace(/\s{2,}/g, ' ')
+      .trim();
   };
 
   const base = baseNameFor(body);

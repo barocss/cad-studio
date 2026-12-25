@@ -33,6 +33,7 @@ import { useVariants } from '../../../state/useVariants';
 import { finishWork, settleWorkReservation } from '../../../state/workOwnership';
 import { useWorkingVersionComparison } from '../../../storage/useWorkingVersionComparison';
 import { sanitizeSelectionForBodies } from '../../tabSwitchSafety';
+import { syncParametricMadeValues } from '../../studioParameterActions';
 import { useEditChangeDiff, type EditChangeDiffSource } from '../../useEditChangeDiff';
 import { useCageEditor } from '../../../subd/useCageEditor';
 import { bomHasLinkedHousing } from '../../../ui/bomLinkedHousing';
@@ -300,8 +301,9 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
   const pushUndo = () => { undoFor.current = { entry: { doc: docNow.current, marker: markerNow.current }, scope: replacement.current?.scope ?? acceptanceScope, base: doc, beforeInput: evaluatedRef.current }; };
   const commit = useCallback((next: StudioDoc, capture = true, whole = false, authored = false) => {
     const prevDoc = doc;
+    const syncedNext = syncParametricMadeValues(next);
     const ok = commitStudioModel({
-      next, mode: { capture, whole, authored, keepLater: keepLaterOnRollback },
+      next: syncedNext, mode: { capture, whole, authored, keepLater: keepLaterOnRollback },
       source: { doc, marker, bodies, evaluated: () => evaluatedRef.current },
       changes: { canChangeDocument, pushUndo, setDoc, setMarker, setDirty, setEditNode, setSelection, setToast,
         retireBodies: () => { setBodies([]); claimBodies.current = true; } },

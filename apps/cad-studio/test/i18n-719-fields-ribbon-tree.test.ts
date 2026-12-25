@@ -335,4 +335,59 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(formatTreeFeatureLabel('Edit Sphere', 'ko'), '구 편집');
     assert.equal(formatTreeFeatureLabel('Edit Cone', 'ko'), '원뿔 편집');
   });
+
+  it('#1910, #1904, #1900, #1898 & #1888: localizes Rib guide, Hole summaries, Boolean join errors, Cylinder/Intersect terminology, and internal IDs', async () => {
+    const { translateHudStepText } = await import('../src/i18n/fieldsRibbonI18n');
+    const { humanizePlaneAttachmentLabel } = await import('../src/app/humanizeEntityIds');
+
+    // #1910: Rib guide, internal node IDs, Variable fillet endpoints
+    assert.equal(
+      translateHudStepText('ko', 'Select one horizontal planar face (top, bottom, or shell floor) on a solid body.'),
+      studioT('ko', 'hud.rib.selectFaceGuide'),
+    );
+    assert.equal(humanizePlaneAttachmentLabel('박스 · 리브 · Top n5.bottom|n5.side3', 'ko'), '박스 · 리브 · 윗면');
+    assert.equal(studioT('ko', 'entity.filletEndpoint.start'), '시작');
+    assert.equal(studioT('ko', 'entity.filletEndpoint.end'), '끝');
+    assert.equal(formatTreeFeatureLabel('Hole Ø6 (n2)', 'ko'), '구멍 Ø6');
+
+    // #1904: Unified Cylinder & Intersect terminology + sharp edge wording
+    assert.equal(studioT('ko', 'cmd.cylinder'), '원기둥');
+    assert.equal(studioT('ko', 'ctxMenu.cmd.intersect'), '교집합');
+    assert.ok(!studioT('ko', 'hud.pickedEdgesHint', { picked: 4, total: 24 }).includes('샤프 엣지'));
+
+    // #1900: Disconnected solid pieces note & solid ordinal
+    assert.equal(formatTreeFeatureLabel('Box · solid 1 · Pattern x3', 'ko'), '박스 · 솔리드 1 · Pattern x3');
+    assert.ok(studioT('ko', 'inspector.note.disconnectedPieces', { count: 3 }).includes('3개'));
+    assert.ok(studioT('en', 'inspector.note.disconnectedPieces', { count: 3 }).includes('3 disconnected'));
+
+    // #1898: Boolean join error, Chamfer/Circular Pattern chips, Promote button without raw C_CHF_1
+    assert.equal(
+      translateNoticeText('ko', 'These bodies could not be joined into one solid'),
+      studioT('ko', 'diagnostic.booleanJoinFailed.title'),
+    );
+    assert.equal(
+      translateNoticeText('ko', 'Overlap the bodies clearly or keep them apart; avoid edge/point-only contact.'),
+      studioT('ko', 'diagnostic.booleanJoinFailed.hint'),
+    );
+    assert.equal(formatTreeFeatureLabel('Circular Pattern 1', 'ko'), '원형 패턴 1');
+    assert.equal(formatTreeFeatureLabel('Chamfer 1', 'ko'), '모따기 1');
+    assert.ok(!studioT('ko', 'directMain.promoteBtn').includes('C_CHF'));
+
+    // #1888: Hole summaries, countersink error, Editing rules, status bar repeat prefix
+    assert.equal(
+      translateHudStepText('ko', 'Ø14 × 4 deep on a Ø8 through hole'),
+      '관통 구멍 Ø8 위에 카운터보어 Ø14 × 깊이 4 mm',
+    );
+    assert.equal(
+      translateHudStepText('ko', 'Ø16 × 90° on a Ø8 hole'),
+      '구멍 Ø8 위에 카운터싱크 Ø16 × 90°',
+    );
+    assert.equal(
+      translateNoticeText('ko', 'The countersink must be wider than the hole.'),
+      studioT('ko', 'diagnostic.holeCountersinkWider.title'),
+    );
+    assert.equal(formatTreeFeatureLabel('Countersunk Ø8', 'ko'), '카운터싱크 Ø8');
+    assert.equal(studioT('ko', 'nodeEditor.editingRules'), '편집 규칙');
+    assert.equal(studioT('ko', 'statusBar.repeatPrefix', { label: '원기둥' }), '반복: 원기둥');
+  });
 });
