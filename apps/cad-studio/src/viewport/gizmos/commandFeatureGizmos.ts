@@ -486,7 +486,7 @@ export function buildCommandFeatureGizmos(args: CommandFeatureGizmoArgs): {
     active?.cmd.id === 'edit' && editNode !== null ? evaluated.nodes[editNode] : undefined;
 
   const curvePatternGuideSpec: CurvePatternGuideSpec | null =
-    !sketch && active && !active.placing && (
+    !sketch && active && !active.placing && active.preview !== 'error' && (
       active.cmd.id === 'curve-body-pattern'
       || (active.cmd.id === 'edit' && (active.cmd.icon === 'cad-pattern-curve' || activeEditTargetNode?.kind === 'curve-body-pattern'))
     )

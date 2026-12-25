@@ -492,6 +492,7 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
     // selects the owning body if none is selected, and opens HistoryFeatureEditor in the right dock.
     projectionRequest.current++;
     cancelNativeReview();
+    core.setSelectedOriginPlane(null);
     setInstanceSel([]);
     setDirectSel([]);
     assembly.cancel();

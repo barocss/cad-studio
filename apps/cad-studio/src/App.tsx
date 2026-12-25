@@ -1836,7 +1836,11 @@ function StudioShell() {
           }}
           workspace={{
             active: workspace,
-            sketchPlane: fullSketchChrome && sketch ? planeLabel(sketch.plane) : undefined,
+            sketchPlane: fullSketchChrome && sketch
+              ? (sketch.anchor?.kind === 'construction' && sketch.anchor.planeRef !== undefined && doc.nodes[sketch.anchor.planeRef]
+                ? formatTreeFeatureLabel(featureLabel(doc.nodes[sketch.anchor.planeRef], sketch.anchor.planeRef, doc.nodes), studioLocale)
+                : planeLabel(sketch.plane))
+              : undefined,
             sketchDof: sketchRibbonDof,
             sketchHealth,
             sketchDiagnostics,

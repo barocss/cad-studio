@@ -192,6 +192,12 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select two solid bodies\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.twoSolidBodies');
   }
+  if (/^select one body to pattern along a curve\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.curvePatternBody');
+  }
+  if (/^select a b-rep edge or curve, or create a sketch\/skeleton\/curve first\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.planeAlongPathSource');
+  }
   if (/^select a solid body\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.solidBody');
   }

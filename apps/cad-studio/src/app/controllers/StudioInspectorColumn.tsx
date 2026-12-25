@@ -1207,7 +1207,10 @@ export function StudioInspectorColumn({
                 {openPathSweepTarget?.kind === 'live-edit' && (() => {
                   const { sweepIndex, meta } = openPathSweepTarget;
                   const closedOpts = listClosedProfileSketchOptions(doc, meta.pathSketch ?? undefined).filter(
-                    opt => opt.index < sweepIndex && opt.index !== meta.sectionSketch,
+                    opt =>
+                      opt.index < sweepIndex
+                      && opt.index !== meta.internalSectionSketch
+                      && (meta.profileKind === 'existing-sketch' || opt.index !== meta.sectionSketch),
                   );
                   return (
                     <div className="px-2.5 pt-2">

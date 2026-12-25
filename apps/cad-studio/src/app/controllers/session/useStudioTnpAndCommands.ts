@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findDependentOpenPathSweeps, isOpenPathSketchNode, type OpenPathSweepOptions } from '../../../sketch/openPathSweepBridge';
-import { prepareSketchLaunch } from '../../../sketch/sketchLaunch';
+import { prepareSketchLaunch, resolveActiveConstructionPlaneRef } from '../../../sketch/sketchLaunch';
+import { resolveDirect3DSweepLaunchTarget } from '../../../skeleton/skeletonCurveBridge';
 import { commands, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values, bodyName } from '@barocss/cad-model/app';
 import { nextUniqueMeshBodyName } from '../../../ui/meshToBrepFlowModel';
 import { isEarlierFeaturePatternSource, isFeaturePatternTargetKind, withNode, type ModelNode, type StudioDoc, featureLabel } from '@barocss/cad-model/doc';
@@ -330,18 +331,19 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
       return lateRefs.current.explodeSketchText();
     }
     if (autoFinishSketchForLaunchRef.current?.(cmd, initial)) return true;
-    // Scope 1 (#153) & Wave A (#174): Direct Ribbon `Sweep` / `Pipe` works on selected 3D skeleton, 3D edge(s), open sketch, or empty doc!
+    // Scope 1 (#153) & Wave A (#174) & #1687: Direct Ribbon `Sweep` / `Pipe` works on selected 3D skeleton,
+    // custom 2D closed section + 3D skeleton path, 3D edge(s), open sketch, or empty doc!
     if (!sketch && (cmd.id === 'sweep-curve' || cmd.id === 'pipe')) {
       const evaluatedSkeletonSelNow = lateRefs.current.getEvaluatedSkeletonSel();
-      const pickedSkeletonIdx = evaluatedSkeletonSelNow.length === 1 ? evaluatedSkeletonSelNow[0] : undefined;
-      if (pickedSkeletonIdx !== undefined && !selection.faces.length && !selection.bodies.length && !selection.edges.length) {
-        const pickedProfileSketch = selection.sketches?.length === 1 && !isOpenPathSketchNode(doc.nodes[selection.sketches[0]])
-          ? selection.sketches[0]
-          : undefined;
+      const liveDoc = docNow.current;
+      const direct3DSweep = resolveDirect3DSweepLaunchTarget(liveDoc, activeSelection, evaluatedSkeletonSelNow, cmd.id);
+      if (direct3DSweep) {
         setPalette(false);
-        return createSweepFrom3DSkeletonRef.current?.(pickedSkeletonIdx, {
-          profileKind: pickedProfileSketch !== undefined ? 'existing-sketch' : cmd.id === 'pipe' ? 'circle' : 'rectangle',
-          ...(pickedProfileSketch !== undefined ? { existingSketchIndex: pickedProfileSketch } : {}),
+        return createSweepFrom3DSkeletonRef.current?.(direct3DSweep.skeletonIndex, {
+          profileKind: direct3DSweep.profileKind,
+          ...(direct3DSweep.existingProfileSketchIndex !== undefined
+            ? { existingProfileSketchIndex: direct3DSweep.existingProfileSketchIndex }
+            : {}),
           diameterMm: 8,
           wallMm: 0,
           widthMm: 8,
@@ -358,7 +360,6 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           heightMm: 6,
         }) ?? false;
       }
-      const liveDoc = docNow.current;
       const pickedSketches = selection.sketches ?? [];
       const pickedOpenSketch = pickedSketches.find(idx => isOpenPathSketchNode(liveDoc.nodes[idx]))
         ?? (selection.sketchEdges && isOpenPathSketchNode(liveDoc.nodes[selection.sketchEdges.sketch])
@@ -415,7 +416,10 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
     const launched = launchStudioCommand(effectiveCmd, initial, {
       model: {
         doc, evaluated, ctx: activeCtx, selection: activeSelection, bodies, unavailable: modelUnavailable, fresh, busy, nativeVertexReady,
-        hasPlacedSelection: instanceSel.length > 0, activeConstructionPlane: editNode, activeDatumPlane: selectedOriginPlane, variant: variants.showing,
+        hasPlacedSelection: instanceSel.length > 0,
+        activeConstructionPlane: resolveActiveConstructionPlaneRef(doc, editNodeNow.current ?? editNode, activeStore.get()?.cmd),
+        activeDatumPlane: selectedOriginPlane,
+        variant: variants.showing,
       },
       owner: {
         begin: () => { const request = ++projectionRequest.current; cancelNativeReview(); return request; },
@@ -795,6 +799,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
     changes: {
       prepare: (index, node) => {
         projectionRequest.current++; cancelNativeReview();
+        setSelectedOriginPlane(null);
         setInstanceSel([]); setDirectSel([]); assembly.cancel();
         setBomOpen(false);
         setLibraryOpen(false);

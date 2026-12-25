@@ -70,6 +70,7 @@ import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
 const SKETCH_CONSTRAINT_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
@@ -916,7 +917,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                   {anchor.midpointPlane && <option value="midpoint">{t('sketch.panel.planeMidpoint')}</option>}
                   {planes.map(idx => (
                     <option key={`plane:${idx}`} value={`plane:${idx}`}>
-                      {featureLabel(constraintDocument.nodes[idx], idx, constraintDocument.nodes)}
+                      {formatTreeFeatureLabel(featureLabel(constraintDocument.nodes[idx], idx, constraintDocument.nodes), studioLocale)}
                     </option>
                   ))}
                   <option value="xy">{t('sketch.panel.planeXy')}</option><option value="xz">{t('sketch.panel.planeXz')}</option><option value="yz">{t('sketch.panel.planeYz')}</option>

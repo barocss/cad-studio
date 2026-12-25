@@ -89,6 +89,86 @@ test('#634: Pipe diameter 0 and -5 are rejected with localized message and no si
     ),
   );
   assert.match(html, /data-open-path-sweep-diameter="true"/);
+
+  // #1687: Open 3D path forces Auto frame law even if meta carried 'fixed', and disables submit when twist/scale out of bounds
+  const openFixedHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(OpenPathSweepCard, {
+        mode: 'live-edit',
+        isPathClosed: false,
+        initialMeta: {
+          profileKind: 'rectangle',
+          diameterMm: 8,
+          wallMm: 0,
+          widthMm: 8,
+          heightMm: 8,
+          twistDeg: 0,
+          scaleFactor: 1,
+          frameLawMode: 'fixed',
+          pathSketch: null,
+          pathSkeleton: 0,
+          sectionSketch: 1,
+          embeddedPath: null,
+        },
+      }),
+    ),
+  );
+  assert.match(openFixedHtml, /aria-checked="true"[^>]*data-open-path-sweep-frame="auto"/);
+  assert.doesNotMatch(openFixedHtml, /disabled=""[^>]*data-open-path-sweep-submit="true"/);
+
+  const invalidTwistHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(OpenPathSweepCard, {
+        mode: 'live-edit',
+        isPathClosed: false,
+        initialMeta: {
+          profileKind: 'rectangle',
+          diameterMm: 8,
+          wallMm: 0,
+          widthMm: 8,
+          heightMm: 8,
+          twistDeg: 1080,
+          scaleFactor: 1,
+          frameLawMode: 'auto',
+          pathSketch: null,
+          pathSkeleton: 0,
+          sectionSketch: 1,
+          embeddedPath: null,
+        },
+      }),
+    ),
+  );
+  assert.match(invalidTwistHtml, /disabled=""[^>]*data-open-path-sweep-submit="true"/);
+
+  const invalidScaleHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(OpenPathSweepCard, {
+        mode: 'live-edit',
+        isPathClosed: false,
+        initialMeta: {
+          profileKind: 'rectangle',
+          diameterMm: 8,
+          wallMm: 0,
+          widthMm: 8,
+          heightMm: 8,
+          twistDeg: 0,
+          scaleFactor: 0,
+          frameLawMode: 'auto',
+          pathSketch: null,
+          pathSkeleton: 0,
+          sectionSketch: 1,
+          embeddedPath: null,
+        },
+      }),
+    ),
+  );
+  assert.match(invalidScaleHtml, /disabled=""[^>]*data-open-path-sweep-submit="true"/);
 });
 
 // ---------------------------------------------------------------------------

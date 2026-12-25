@@ -360,7 +360,9 @@ export function useStudioSweepAndEdgeActions({ core, evalAndCommits, tnpAndComma
         return false;
       }
       setEditNode(null);
-      commit(built.nextDoc);
+      if (commit(built.nextDoc)) {
+        setEditNode(built.sweepNodeIndex);
+      }
       setSelection(prev => sanitizeSelectionForBodies(prev, []));
       const locale = loadStudioLocale();
       setToast({
