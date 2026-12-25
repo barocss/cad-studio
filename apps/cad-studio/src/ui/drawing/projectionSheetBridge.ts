@@ -8,7 +8,8 @@
  */
 import type { DxfUnits, DxfVersion } from '@barocss/cad';
 import type { AssemblyBomMode } from '@barocss/cad/assembly';
-import type { DrawingSettings, DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
+import type { DrawingSettings, DrawingViews, Resolved, SheetSection, SheetViewId } from '@barocss/cad-model/drawing';
+import { sectionDepth, type SectionCut } from '@barocss/cad-model/drawing/section';
 import { bodyMaterialOf, lookOf } from '@barocss/cad-model/app';
 import { partCutList } from '@barocss/cad-model/app/cutList';
 import type { StudioDoc } from '@barocss/cad-model/doc';
@@ -16,7 +17,7 @@ import { effectiveBodyDensity, readCustomBodyDensity } from '../massSummary';
 import { translateNodeChoiceLabel } from '../../i18n/fieldsRibbonI18n';
 import { t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { clipProjectionToRegion, renderDrawingSheetSvg, renderSvg } from '@barocss/cad-projection';
+import { clipProjectionToRegion, renderDrawingSheetSvg, renderSvg, type SectionViewCallout } from '@barocss/cad-projection';
 import {
   applyBreakViewToDocument,
   type BreakLineStyle,
@@ -34,6 +35,7 @@ import {
   type DrawingBalloon,
   type DrawingBomRow,
   type DrawingDetailView,
+  type DrawingDimension as ProjectionDrawingDimension,
   type DrawingPmiAnnotation,
   type DrawingProjectionAngle,
   type DrawingSectionHatch,
@@ -650,11 +652,55 @@ export function formatMassGrams(massGrams: number | undefined): string | undefin
   return `${massGrams.toFixed(1)} g`;
 }
 
-/** Converts Studio's active `DrawingViews` into a `@barocss/cad-projection` `ProjectionDocument`, applying Break View when enabled. */
+/** Canonical ISO 128 view ID for a projected Section cut (e.g. `SECTION A-A`). */
+export function projectionSectionViewId(sectionId: string): string {
+  const clean = sectionId.trim().toUpperCase() || 'A';
+  return `SECTION ${clean}-${clean}`;
+}
+
+const SECTION_CALLOUT_PARENT_VIEWS: Readonly<Record<'front' | 'top' | 'right', readonly ('front' | 'top' | 'right')[]>> = Object.freeze({
+  front: ['top', 'right'],
+  top: ['front', 'right'],
+  right: ['front', 'top'],
+});
+
+const DEFAULT_SECTION_CUT_PAD_MM = 6;
+const MIN_SECTION_DIM_CLEARANCE_MM = 10;
+
+export type ProjectionSectionInput = SheetSection | SectionCut;
+
+function normalizeValidSectionInputs(
+  cuts: readonly ProjectionSectionInput[] | undefined,
+): readonly SheetSection[] {
+  if (!cuts?.length) return [];
+  const out: SheetSection[] = [];
+  for (const cut of cuts) {
+    if ('result' in cut) {
+      if (cut.result.ok) {
+        out.push({
+          ...cut,
+          projection: cut.result.projection,
+          rings: cut.result.rings,
+          ringBodies: cut.result.ringBodies,
+          circleHatch: cut.result.circleHatch,
+        });
+      }
+    } else if (cut.projection) {
+      out.push(cut);
+    }
+  }
+  return out;
+}
+
+/**
+ * Converts Studio's active `DrawingViews` (plus any valid `SheetSection` / `SectionCut` views such as `SECTION A-A`)
+ * into a `@barocss/cad-projection` `ProjectionDocument`, applying Break View when enabled (#1830).
+ */
 export function buildProjectionDocumentFromViews(
   views: DrawingViews,
   settings: DrawingSettings,
   breakView?: ProjectionBreakViewConfig,
+  cuts?: readonly ProjectionSectionInput[],
 ): DrawingSheetInput['projection'] {
   const allowed = settings.views?.length
     ? new Set<string>(['front', 'top', ...settings.views])
@@ -668,6 +714,19 @@ export function buildProjectionDocumentFromViews(
   }
   if (!projectionViews.length && views.front) {
     projectionViews.push({ id: 'front', projection: views.front });
+  }
+  // Preserve active section views (e.g. SECTION A-A) when switching to ISO 128 production sheet (#1830).
+  const validCuts = normalizeValidSectionInputs(cuts);
+  for (const cut of validCuts) {
+    const id = projectionSectionViewId(cut.id);
+    if (projectionViews.some(v => v.id === id)) continue;
+    if (projectionViews.length >= 6) {
+      // Drop pictorial views first if needed to fit within computeSheetLayout's 6-view cap.
+      const pictorialIdx = projectionViews.findIndex(v => v.id === 'trimetric' || v.id === 'dimetric' || v.id === 'iso');
+      if (pictorialIdx >= 0) projectionViews.splice(pictorialIdx, 1);
+      else break;
+    }
+    projectionViews.push({ id, projection: cut.projection });
   }
   const baseDoc: DrawingSheetInput['projection'] = {
     views: projectionViews,
@@ -689,6 +748,196 @@ export function buildProjectionDocumentFromViews(
     }
   }
   return baseDoc;
+}
+
+/**
+ * Builds ISO 128 section hatches and cutting-plane callouts (`A-A`) for active `SheetSection` / `SectionCut` views
+ * so Section A-A geometry, hatching, and parent-view cut lines are preserved on ISO 128 sheets (#1830).
+ */
+export function buildProjectionSectionsForIso128(
+  views: DrawingViews,
+  settings: DrawingSettings,
+  cuts: readonly ProjectionSectionInput[] | undefined,
+  material: ProjectionHatchMaterialChoice | undefined,
+  includedViewIds: ReadonlySet<string>,
+): {
+  readonly sectionHatches: readonly DrawingSectionHatch[];
+  readonly sectionCallouts: readonly SectionViewCallout[];
+} {
+  const validCuts = normalizeValidSectionInputs(cuts);
+  if (validCuts.length === 0) {
+    return {
+      sectionHatches: buildProjectionSectionHatches(views, material),
+      sectionCallouts: [],
+    };
+  }
+
+  const effectiveMaterial: SectionHatchMaterial = material && material !== 'none' ? material : 'steel';
+  const preset = ISO_128_HATCH_PRESETS[effectiveMaterial] ?? ISO_128_HATCH_PRESETS.steel;
+  const sectionHatches: DrawingSectionHatch[] = [];
+  const sectionCallouts: SectionViewCallout[] = [];
+
+  for (const cut of validCuts) {
+    const secViewId = projectionSectionViewId(cut.id);
+    if (!cut.hideHatch && cut.rings.length > 0 && includedViewIds.has(secViewId)) {
+      sectionHatches.push({
+        viewId: secViewId,
+        loops: cut.rings,
+        material: effectiveMaterial,
+        angleDeg: preset.angleDeg,
+        spacingMm: preset.spacingMm,
+      });
+    }
+    if (cut.dir) continue;
+    const candidates = SECTION_CALLOUT_PARENT_VIEWS[cut.view] ?? ['top', 'front'];
+    const showing = candidates.find(id => includedViewIds.has(id) && views[id]);
+    if (!showing) continue;
+    const pr = views[showing];
+    if (!pr?.min || !pr?.max) continue;
+    const { k, sign, d } = sectionDepth(cut.view, settings.orientation);
+    const plane = sign * cut.at;
+    const across = Math.abs(pr.up[k]) > 0.5;
+    const arrowDir: readonly [number, number] = [
+      d[0] * pr.right[0] + d[1] * pr.right[1] + d[2] * pr.right[2],
+      d[0] * pr.up[0] + d[1] * pr.up[1] + d[2] * pr.up[2],
+    ];
+    if (across) {
+      const yCut = pr.up[k] * plane;
+      sectionCallouts.push({
+        kind: 'stepped-section',
+        viewId: showing,
+        label: cut.id,
+        path: [
+          [pr.min[0] - DEFAULT_SECTION_CUT_PAD_MM, yCut],
+          [pr.max[0] + DEFAULT_SECTION_CUT_PAD_MM, yCut],
+        ],
+        arrowDirection: arrowDir,
+      });
+    } else {
+      const xCut = pr.right[k] * plane;
+      sectionCallouts.push({
+        kind: 'stepped-section',
+        viewId: showing,
+        label: cut.id,
+        path: [
+          [xCut, pr.min[1] - DEFAULT_SECTION_CUT_PAD_MM],
+          [xCut, pr.max[1] + DEFAULT_SECTION_CUT_PAD_MM],
+        ],
+        arrowDirection: arrowDir,
+      });
+    }
+  }
+
+  return { sectionHatches, sectionCallouts };
+}
+
+/**
+ * Projects existing standard-sheet user/auto dimensions (`sheet.resolved`) onto the ISO 128 sheet
+ * and offsets vertical auto-dimensions away from horizontal section cut lines (`A-A`) sharing the
+ * same X margin so labels and cut-line arrows never overlap (#1830).
+ */
+export function buildProjectionDimensions(
+  views: DrawingViews,
+  resolvedDimensions: readonly Resolved[] | undefined,
+  includedViewIds: ReadonlySet<string>,
+  sectionCallouts: readonly SectionViewCallout[] = [],
+): readonly ProjectionDrawingDimension[] {
+  if (!resolvedDimensions?.length) return [];
+  const out: ProjectionDrawingDimension[] = [];
+
+  for (const r of resolvedDimensions) {
+    if (!r.ok) continue;
+    const rawViewId = r.dim.view;
+    const viewId = rawViewId.startsWith('section:')
+      ? projectionSectionViewId(rawViewId.slice('section:'.length))
+      : rawViewId;
+    if (!includedViewIds.has(viewId)) continue;
+
+    if (r.kind === 'linear') {
+      const axis = r.dim.orient;
+      const [ax, ay] = r.a;
+      const [bx, by] = r.b;
+      const [px, py] = r.dim.place;
+      let offset = 10;
+      if (axis === 'horizontal') {
+        const hiY = Math.max(ay, by);
+        const loY = Math.min(ay, by);
+        offset = py >= (loY + hiY) * 0.5
+          ? Math.max(6, py - hiY)
+          : -Math.max(6, loY - py);
+      } else if (axis === 'vertical') {
+        const hiX = Math.max(ax, bx);
+        const loX = Math.min(ax, bx);
+        offset = px >= (loX + hiX) * 0.5
+          ? Math.max(6, px - hiX)
+          : -Math.max(6, loX - px);
+
+        // Avoid overlap with horizontal section cut line (e.g. A-A on Top view) sharing the same X margin (#1830).
+        const proj = views[viewId as SheetViewId];
+        if (proj?.min && proj?.max) {
+          const minY = Math.min(ay, by);
+          const maxY = Math.max(ay, by);
+          for (const callout of sectionCallouts) {
+            if (callout.kind !== 'stepped-section' || callout.viewId !== viewId || callout.path.length < 2) continue;
+            const c0 = callout.path[0]!;
+            const c1 = callout.path[callout.path.length - 1]!;
+            const isHorizontalCut = Math.abs(c1[1] - c0[1]) < 1e-3;
+            if (!isHorizontalCut) continue;
+            const cutY = c0[1];
+            if (cutY < minY - 4 || cutY > maxY + 4) continue;
+            if (offset < 0) {
+              const cutLeftPad = Math.max(0, proj.min[0] - Math.min(c0[0], c1[0]));
+              const dimLeftX = loX + offset;
+              const cutLeftX = proj.min[0] - cutLeftPad;
+              if (Math.abs(dimLeftX - cutLeftX) < MIN_SECTION_DIM_CLEARANCE_MM) {
+                const neededX = cutLeftX - MIN_SECTION_DIM_CLEARANCE_MM;
+                offset = Math.min(offset, neededX - loX);
+              }
+            } else {
+              const cutRightPad = Math.max(0, Math.max(c0[0], c1[0]) - proj.max[0]);
+              const dimRightX = hiX + offset;
+              const cutRightX = proj.max[0] + cutRightPad;
+              if (Math.abs(dimRightX - cutRightX) < MIN_SECTION_DIM_CLEARANCE_MM) {
+                const neededX = cutRightX + MIN_SECTION_DIM_CLEARANCE_MM;
+                offset = Math.max(offset, neededX - hiX);
+              }
+            }
+          }
+        }
+      } else {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy);
+        if (len > 1e-6) {
+          const nx = -dy / len;
+          const ny = dx / len;
+          const raw = (px - ax) * nx + (py - ay) * ny;
+          offset = Math.abs(raw) >= 4 ? raw : (raw >= 0 ? 8 : -8);
+        }
+      }
+      out.push({
+        kind: 'linear',
+        viewId,
+        p1: r.a,
+        p2: r.b,
+        axis,
+        offset,
+        label: r.text,
+      });
+    } else if (r.kind === 'diameter' || r.kind === 'radius') {
+      const [px, py] = r.dim.place;
+      const angleDeg = Math.atan2(py - r.center[1], px - r.center[0]) * (180 / Math.PI);
+      out.push({
+        kind: r.kind,
+        viewId,
+        center: r.center,
+        radius: r.radius,
+        angleDeg: Number.isFinite(angleDeg) ? angleDeg : 45,
+        label: r.text,
+      });
+    }
+  }
+  return out;
 }
 
 export interface BreakViewPreviewResult {
@@ -806,6 +1055,10 @@ export interface ProjectionExportContext {
   readonly sheetLabel?: string;
   readonly doc?: StudioDoc;
   readonly bodies?: readonly BodyResult[];
+  /** Existing resolved user & auto dimensions from the standard sheet to preserve on ISO 128 sheets (#1830). */
+  readonly resolvedDimensions?: readonly Resolved[];
+  /** Active cut sections (e.g. Section A-A) from the standard sheet to preserve on ISO 128 sheets (#1830). */
+  readonly cuts?: readonly ProjectionSectionInput[];
 }
 
 /**
@@ -831,9 +1084,25 @@ export function resolveProjectionSheetScale(
   return 'auto';
 }
 
-function buildProductionSheetExtras(ctx: ProjectionExportContext) {
+function buildProductionSheetExtras(
+  ctx: ProjectionExportContext,
+  projection: DrawingSheetInput['projection'],
+) {
+  const includedViewIds = new Set(projection.views.map(v => v.id));
   const details = buildProjectionDetails(ctx.views, ctx.config.detailView);
-  const sectionHatches = buildProjectionSectionHatches(ctx.views, ctx.config.sectionHatchMaterial);
+  const { sectionHatches, sectionCallouts } = buildProjectionSectionsForIso128(
+    ctx.views,
+    ctx.settings,
+    ctx.cuts,
+    ctx.config.sectionHatchMaterial,
+    includedViewIds,
+  );
+  const dimensions = buildProjectionDimensions(
+    ctx.views,
+    ctx.resolvedDimensions,
+    includedViewIds,
+    sectionCallouts,
+  );
   const { bom, balloons } = buildProjectionBomAndBalloons(
     ctx.views,
     ctx.doc,
@@ -844,13 +1113,13 @@ function buildProductionSheetExtras(ctx: ProjectionExportContext) {
   const pmi = ctx.config.includeSemanticPmi
     ? buildSemanticPmiAnnotations(ctx.views, ctx.doc)
     : [];
-  return { details, sectionHatches, bom, balloons, pmi };
+  return { details, sectionHatches, sectionCallouts, dimensions, bom, balloons, pmi };
 }
 
-/** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) with 1:1 parity for Break View, Detail A, ISO 128 Hatch, BOM/Balloons, Semantic PMI & `dimensionTextHeightMm`. */
+/** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) with 1:1 parity for Break View, Detail A, ISO 128 Hatch, Sections, Dimensions, BOM/Balloons, Semantic PMI & `dimensionTextHeightMm`. */
 export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
-  const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
-  const extras = buildProductionSheetExtras(ctx);
+  const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView, ctx.cuts);
+  const extras = buildProductionSheetExtras(ctx, projection);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
@@ -861,7 +1130,13 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
   return renderDrawingSheetSvg(
-    { projection, titleBlock, ...(extras.pmi.length ? { pmi: extras.pmi } : {}) },
+    {
+      projection,
+      titleBlock,
+      ...(extras.dimensions.length ? { dimensions: extras.dimensions } : {}),
+      ...(extras.sectionCallouts.length ? { sectionCallouts: extras.sectionCallouts } : {}),
+      ...(extras.pmi.length ? { pmi: extras.pmi } : {}),
+    },
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
@@ -871,8 +1146,10 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
       autoCenterlines: ctx.config.autoCenterlines,
       fills: ctx.config.fills,
       dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
+      ...(extras.dimensions.length ? { dimensions: extras.dimensions } : {}),
       ...(extras.details.length ? { details: extras.details } : {}),
       ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
+      ...(extras.sectionCallouts.length ? { sectionCallouts: extras.sectionCallouts } : {}),
       ...(extras.bom.length ? { bom: extras.bom } : {}),
       ...(extras.balloons.length ? { balloons: extras.balloons } : {}),
       ...(extras.pmi.length ? { pmi: extras.pmi } : {}),
@@ -883,8 +1160,8 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
 
 /** Exports an ISO/ANSI pure-TS Vector PDF 1.4 engineering sheet via `@barocss/cad-projection/pdf` (1:1 parity with live SVG & DXF). */
 export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRenderResult {
-  const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
-  const extras = buildProductionSheetExtras(ctx);
+  const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView, ctx.cuts);
+  const extras = buildProductionSheetExtras(ctx, projection);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
@@ -895,7 +1172,13 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
   return renderPdf(
-    { projection, titleBlock, ...(extras.pmi.length ? { pmi: extras.pmi } : {}) },
+    {
+      projection,
+      titleBlock,
+      ...(extras.dimensions.length ? { dimensions: extras.dimensions } : {}),
+      ...(extras.sectionCallouts.length ? { sectionCallouts: extras.sectionCallouts } : {}),
+      ...(extras.pmi.length ? { pmi: extras.pmi } : {}),
+    },
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
@@ -905,8 +1188,10 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
       autoCenterlines: ctx.config.autoCenterlines,
       fills: ctx.config.fills,
       dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
+      ...(extras.dimensions.length ? { dimensions: extras.dimensions } : {}),
       ...(extras.details.length ? { details: extras.details } : {}),
       ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
+      ...(extras.sectionCallouts.length ? { sectionCallouts: extras.sectionCallouts } : {}),
       ...(extras.bom.length ? { bom: extras.bom } : {}),
       ...(extras.balloons.length ? { balloons: extras.balloons } : {}),
       ...(extras.pmi.length ? { pmi: extras.pmi } : {}),
@@ -919,7 +1204,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
 export function exportProjectionLayeredDxf(
   ctx: ProjectionExportContext & { readonly version: DxfVersion },
 ): DxfDrawingExportResult {
-  const fullProjection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
+  const fullProjection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView, ctx.cuts);
   // 1:1 CNC model space requires a single orthographic view (broken target view or front view by convention).
   const preferredId = ctx.config.breakView.enabled ? ctx.config.breakView.viewId : 'front';
   const projection = ctx.config.dxfMode === 'model'
@@ -930,7 +1215,7 @@ export function exportProjectionLayeredDxf(
         diagnostics: [],
       }
     : fullProjection;
-  const extras = buildProductionSheetExtras(ctx);
+  const extras = buildProductionSheetExtras(ctx, projection);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
@@ -941,7 +1226,12 @@ export function exportProjectionLayeredDxf(
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
   return exportDrawingDxf(
-    { projection, titleBlock },
+    {
+      projection,
+      titleBlock,
+      ...(extras.dimensions.length ? { dimensions: extras.dimensions } : {}),
+      ...(extras.sectionCallouts.length ? { sectionCallouts: extras.sectionCallouts } : {}),
+    },
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
@@ -953,8 +1243,10 @@ export function exportProjectionLayeredDxf(
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
       dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
+      ...(extras.dimensions.length ? { dimensions: extras.dimensions } : {}),
       ...(ctx.config.dxfMode === 'sheet' && extras.details.length ? { details: extras.details } : {}),
       ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
+      ...(ctx.config.dxfMode === 'sheet' && extras.sectionCallouts.length ? { sectionCallouts: extras.sectionCallouts } : {}),
       ...(ctx.config.dxfMode === 'sheet' && extras.bom.length ? { bom: extras.bom } : {}),
       ...(ctx.config.dxfMode === 'sheet' && extras.balloons.length ? { balloons: extras.balloons } : {}),
       titleBlock: ctx.config.dxfMode === 'sheet' ? titleBlock : false,

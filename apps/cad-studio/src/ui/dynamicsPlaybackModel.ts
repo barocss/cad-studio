@@ -4,6 +4,7 @@ import {
 } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import { advanceSimulationTime } from '../viewport/playbackTimeScale';
 
 export interface DynamicsSimulationConfig {
   /** Simulation duration in seconds (default: `1.5`). */
@@ -160,6 +161,70 @@ export function clampDynamicsCursor(t: number, durationS: number): number {
   if (!Number.isFinite(t) || t <= 0) return 0;
   if (t >= safeDuration) return safeDuration;
   return t;
+}
+
+export interface DynamicsPlaybackState {
+  readonly playing: boolean;
+  readonly cursorTimeS: number;
+}
+
+/**
+ * Resolves the effective meshed solid bodies for Forward Dynamics across both Part Studio tabs
+ * (`bodies`) and Assembly tabs (`assemblyBodies` from placed solid instances) (#1909).
+ */
+export function resolveDynamicsTargetBodies(
+  bodies: readonly BodyResult[],
+  assemblyBodies?: readonly BodyResult[],
+): readonly BodyResult[] {
+  const meshedBase = bodies.filter(b => b.mesh.indices.length > 0);
+  if (meshedBase.length > 0) return bodies;
+  const meshedAssembly = (assemblyBodies ?? []).filter(b => b.mesh.indices.length > 0);
+  return meshedAssembly.length > 0 ? meshedAssembly : bodies;
+}
+
+/**
+ * Pure Play/Pause state transition for Dynamics playback (#1909):
+ * - Clicking Pause stops cleanly at the exact current timestamp (never jumps backward or stays stuck).
+ * - Clicking Play at the end of the timeline restarts cleanly from `0`.
+ */
+export function toggleDynamicsPlaybackState(
+  state: DynamicsPlaybackState,
+  durationS: number,
+): DynamicsPlaybackState {
+  const safeDuration = Number.isFinite(durationS) && durationS > 0 ? durationS : 0;
+  const clamped = clampDynamicsCursor(state.cursorTimeS, safeDuration);
+  if (state.playing) {
+    return { playing: false, cursorTimeS: clamped };
+  }
+  if (safeDuration <= 0) {
+    return { playing: false, cursorTimeS: 0 };
+  }
+  const startAt = clamped >= safeDuration - 1e-6 ? 0 : clamped;
+  return { playing: true, cursorTimeS: startAt };
+}
+
+/**
+ * Pure single-frame step for Dynamics playback (#1909):
+ * - Never advances when paused.
+ * - Stops cleanly at `durationS` with `playing: false` when reaching the end.
+ */
+export function stepDynamicsPlaybackState(
+  state: DynamicsPlaybackState,
+  wallDeltaS: number,
+  timeScale: number,
+  durationS: number,
+): DynamicsPlaybackState & { readonly finished: boolean } {
+  const safeDuration = Number.isFinite(durationS) && durationS > 0 ? durationS : 0;
+  const clamped = clampDynamicsCursor(state.cursorTimeS, safeDuration);
+  if (!state.playing || safeDuration <= 0) {
+    return { playing: false, cursorTimeS: clamped, finished: false };
+  }
+  const safeDelta = Number.isFinite(wallDeltaS) ? Math.min(0.1, Math.max(0, wallDeltaS)) : 0;
+  const next = advanceSimulationTime(clamped, safeDelta, timeScale);
+  if (next >= safeDuration) {
+    return { playing: false, cursorTimeS: safeDuration, finished: true };
+  }
+  return { playing: true, cursorTimeS: clampDynamicsCursor(next, safeDuration), finished: false };
 }
 
 /** True iff `t` falls inside `[interval.startTimeS, interval.endTimeS]` (`StudioPlaybackTimeScale.antt: dynamics_contact_interval_containment`). */

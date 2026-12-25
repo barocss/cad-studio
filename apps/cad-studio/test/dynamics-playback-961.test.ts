@@ -7,16 +7,21 @@ import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { emptyDoc, rectanglePart } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext.tsx';
-import { STUDIO_LOCALE_STORAGE_KEY, type StudioLocale } from '../src/i18n/studioI18n.ts';
+import { STUDIO_LOCALE_STORAGE_KEY, t as studioT, type StudioLocale } from '../src/i18n/studioI18n.ts';
 import {
   buildDynamicsViewportTransforms,
   clampDynamicsCursor,
   isContactActiveAtTime,
   jumpToDynamicsEvent,
+  resolveDynamicsTargetBodies,
   runAssemblyDynamicsSimulation,
   sampleDynamicsFrameAt,
+  stepDynamicsPlaybackState,
+  toggleDynamicsPlaybackState,
 } from '../src/ui/dynamicsPlaybackModel.ts';
 import { SimulateWorkspacePanel } from '../src/ui/SimulateWorkspacePanel.tsx';
+import { computeJointPlaybackDeltaValue } from '../src/state/useJoints.ts';
+import { localizeMateConflictReason } from '../src/ui/MatePanel.tsx';
 
 test('#961 runAssemblyDynamicsSimulation runs real SDK forward dynamics and produces frames, contacts, torques, and events', () => {
   const doc = rectanglePart(64, 32, 16);
@@ -187,4 +192,131 @@ test('#961 simulate-dynamics.json EN/KO shard size < 40KB and 100% key + placeho
       `Placeholder mismatch for key "${key}"`,
     );
   }
+});
+
+test('#1909 Assembly Dynamics recognizes placed assembly solid instances when Part Studio bodies are empty', () => {
+  const partDoc = rectanglePart(64, 32, 16);
+  const evalRes = evaluateDoc(partDoc, 1, 8, false);
+  assert.ok(evalRes.ok);
+
+  const asmDoc = emptyDoc();
+  const resolved = resolveDynamicsTargetBodies([], evalRes.bodies);
+  assert.equal(resolved.length, evalRes.bodies.length);
+
+  const sim = runAssemblyDynamicsSimulation(asmDoc, resolved, {
+    durationS: 1.5,
+    gravityMPerS2: 9.81,
+    torqueLimitNm: 12,
+  });
+  assert.equal(sim.ok, true, 'Assembly Dynamics must run on placed assembly instance bodies');
+
+  const globalObj = globalThis as { window?: unknown };
+  const prevWindow = globalObj.window;
+  globalObj.window = {
+    localStorage: {
+      getItem: (key: string) => (key === STUDIO_LOCALE_STORAGE_KEY ? 'ko' : null),
+      setItem: () => {},
+    },
+  };
+  try {
+    const html = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SimulateWorkspacePanel, {
+          doc: asmDoc,
+          bodies: [],
+          assemblyBodies: evalRes.bodies,
+          selectedFaces: [],
+          mode: 'dynamics',
+          onMode: () => {},
+          outcome: null,
+          digitalTwinSession: null,
+          twinReplayIndex: 0,
+          onTwinReplayIndex: () => {},
+          overlayEnabled: true,
+          onOverlayEnabled: () => {},
+          onCommitStudy: () => {},
+          onSolve: () => {},
+          onClearResults: () => {},
+        }),
+      ),
+    );
+    assert.doesNotMatch(html, /data-dynamics-empty="true"/, 'Assembly tab with solid instances must NOT show empty-body block');
+    assert.doesNotMatch(html, /data-dynamics-run="true"[^>]*disabled/, '동역학 실행 button must be enabled for assembly instances');
+    assert.match(html, /동역학 실행/);
+  } finally {
+    if (prevWindow === undefined) delete globalObj.window;
+    else globalObj.window = prevWindow;
+  }
+});
+
+test('#1909 Revolute joint playback strictly clamps within [-45°, 45°] even with non-zero committed pose', () => {
+  const deg = Math.PI / 180;
+  const minRad = -45 * deg;
+  const maxRad = 45 * deg;
+  const revoluteJoint = {
+    type: 'revolute' as const,
+    limit: { lower: minRad, upper: maxRad },
+  };
+  // Simulate a prior committed pose of +10° (which previously caused playback to overshoot to +55° / 49.9°)
+  const committedRad = 10 * deg;
+  for (let elapsedMs = 0; elapsedMs <= 4000; elapsedMs += 25) {
+    const delta = computeJointPlaybackDeltaValue(revoluteJoint, elapsedMs, committedRad, 4000);
+    const displayedAbsRad = committedRad + delta;
+    const displayedAbsDeg = displayedAbsRad * (180 / Math.PI);
+    assert.ok(
+      displayedAbsDeg >= -45 - 1e-9 && displayedAbsDeg <= 45 + 1e-9,
+      `Revolute playback angle ${displayedAbsDeg.toFixed(3)}° at t=${elapsedMs}ms must stay strictly within [-45°, 45°]`,
+    );
+  }
+});
+
+test('#1909 Dynamics pause stops at exact current timestamp without jumping backward or staying stuck', () => {
+  const durationS = 1.5;
+  // Start playback from 0
+  let state = toggleDynamicsPlaybackState({ playing: false, cursorTimeS: 0 }, durationS);
+  assert.deepEqual(state, { playing: true, cursorTimeS: 0 });
+
+  // Advance a few frames
+  for (let i = 0; i < 8; i++) {
+    const stepped = stepDynamicsPlaybackState(state, 0.05, 1, durationS);
+    assert.equal(stepped.playing, true);
+    state = { playing: stepped.playing, cursorTimeS: stepped.cursorTimeS };
+  }
+  const timeBeforePause = state.cursorTimeS;
+  assert.ok(timeBeforePause > 0.35 && timeBeforePause < 0.45);
+
+  // Click Pause -> must freeze at exact timestamp and flip playing to false
+  const paused = toggleDynamicsPlaybackState(state, durationS);
+  assert.equal(paused.playing, false, 'Pause must flip playing to false so button returns to 재생/Play');
+  assert.equal(paused.cursorTimeS, timeBeforePause, 'Pause must preserve exact timestamp without jumping backward');
+
+  // Stale RAF tick after pause must not advance or jump
+  const staleStep = stepDynamicsPlaybackState(paused, 0.05, 1, durationS);
+  assert.equal(staleStep.playing, false);
+  assert.equal(staleStep.cursorTimeS, timeBeforePause);
+
+  // Resume from paused timestamp -> continues from timeBeforePause (not 0)
+  const resumed = toggleDynamicsPlaybackState(paused, durationS);
+  assert.equal(resumed.playing, true);
+  assert.equal(resumed.cursorTimeS, timeBeforePause);
+
+  // Reaching end stops cleanly and clicking Play from end restarts at 0
+  const atEnd = stepDynamicsPlaybackState({ playing: true, cursorTimeS: 1.48 }, 0.05, 1, durationS);
+  assert.equal(atEnd.playing, false);
+  assert.equal(atEnd.finished, true);
+  assert.equal(atEnd.cursorTimeS, durationS);
+
+  const restarted = toggleDynamicsPlaybackState({ playing: false, cursorTimeS: atEnd.cursorTimeS }, durationS);
+  assert.deepEqual(restarted, { playing: true, cursorTimeS: 0 });
+});
+
+test('#1909 Concentric mate error message is localized in EN and KO JSON', () => {
+  const raw = 'Concentric needs two round faces, cones or edges with an axis; or two spheres.';
+  const en = localizeMateConflictReason(raw, (k, vars) => studioT('en', k, vars));
+  const ko = localizeMateConflictReason(raw, (k, vars) => studioT('ko', k, vars));
+  assert.equal(en, raw);
+  assert.notEqual(ko, raw, 'KO localization must not fall back to raw English string');
+  assert.match(ko, /동심 메이트/);
 });

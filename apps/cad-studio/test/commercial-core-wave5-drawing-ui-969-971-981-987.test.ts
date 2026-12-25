@@ -10,11 +10,17 @@ import { buildSheet, layoutSheet, readDrawing, type DrawingViews } from '@barocs
 import { starterDoc } from '@barocss/cad-model/doc';
 import {
   buildProjectionDetails,
+  buildProjectionDimensions,
+  buildProjectionDocumentFromViews,
+  buildProjectionSectionsForIso128,
   DEFAULT_PROJECTION_DETAIL_VIEW,
   DEFAULT_PROJECTION_EXPORT_CONFIG,
   exportProjectionSheetSvg,
+  projectionSectionViewId,
   suggestDetailViewRegion,
 } from '../src/ui/drawing/projectionSheetBridge';
+import type { Resolved } from '@barocss/cad-model/drawing';
+import type { SectionCut } from '@barocss/cad-model/drawing/section';
 import { ProductionSheetControls } from '../src/ui/drawing/ProductionSheetControls';
 import { ExportActions } from '../src/ui/drawing/ExportActions';
 import { ParametersEquationExtras } from '../src/ui/ParametersEquationExtras';
@@ -241,5 +247,117 @@ describe('Wave 5 Commercial Core Hardening: 2D Drawing & UI/IA (#969, #971, #981
     assert.equal(t('ko', 'versions.branchesHeading'), '브랜치');
     assert.equal(t('ko', 'versions.releaseHeading'), '릴리즈 패키지');
     assert.equal(t('en', 'versions.documentsHeading'), 'DOCUMENTS');
+  });
+
+  it('#1830 ISO 128 production sheet preserves auto-dimensions, Section A-A view/hatch/callout, and offsets vertical dim from A-A cut line', () => {
+    const views = makeBracket01DrawingViews();
+    const settings = readDrawing({
+      sheet: 'A4',
+      orientation: 'y-',
+      projection: 'third',
+      hidden: true,
+      sections: [{ id: 'A', view: 'front', at: 16 }],
+    });
+    const topProj = views.top!;
+    const frontProj = views.front!;
+
+    const sectionCutA: SectionCut = {
+      id: 'A',
+      view: 'front',
+      at: 16,
+      result: {
+        ok: true,
+        projection: frontProj,
+        rings: [[
+          [frontProj.min[0] + 2, frontProj.min[1] + 2],
+          [frontProj.max[0] - 2, frontProj.min[1] + 2],
+          [frontProj.max[0] - 2, frontProj.max[1] - 2],
+          [frontProj.min[0] + 2, frontProj.max[1] - 2],
+        ]],
+        ringBodies: [0],
+      },
+    };
+
+    const resolvedDims: Resolved[] = [
+      {
+        ok: true,
+        kind: 'linear',
+        dim: {
+          id: 'dim-width',
+          view: 'front',
+          kind: 'linear',
+          a: { edge: 'e0', end: 0, at: [0, 0, 0] },
+          b: { edge: 'e0', end: 1, at: [64, 0, 0] },
+          orient: 'horizontal',
+          place: [32, frontProj.max[1] + 8],
+          auto: true,
+        },
+        a: [frontProj.min[0], frontProj.max[1]],
+        b: [frontProj.max[0], frontProj.max[1]],
+        value: 64,
+        text: '64',
+      },
+      {
+        ok: true,
+        kind: 'linear',
+        dim: {
+          id: 'dim-depth-left',
+          view: 'top',
+          kind: 'linear',
+          a: { edge: 'e1', end: 0, at: [0, 0, 0] },
+          b: { edge: 'e1', end: 1, at: [0, 32, 0] },
+          orient: 'vertical',
+          // Shares left margin near A-A cut line extension (~6 mm left of minX)
+          place: [topProj.min[0] - 6, (topProj.min[1] + topProj.max[1]) / 2],
+          auto: true,
+        },
+        a: [topProj.min[0], topProj.min[1]],
+        b: [topProj.min[0], topProj.max[1]],
+        value: 32,
+        text: '32',
+      },
+    ];
+
+    const docProj = buildProjectionDocumentFromViews(views, settings, undefined, [sectionCutA]);
+    const viewIds = new Set(docProj.views.map(v => v.id));
+    assert.ok(viewIds.has(projectionSectionViewId('A')), 'ISO 128 ProjectionDocument must include SECTION A-A view');
+
+    const { sectionHatches, sectionCallouts } = buildProjectionSectionsForIso128(
+      views,
+      settings,
+      [sectionCutA],
+      'none',
+      viewIds,
+    );
+    assert.ok(sectionHatches.some(h => h.viewId === projectionSectionViewId('A')), 'SECTION A-A hatch must be preserved');
+    assert.ok(sectionCallouts.some(c => c.kind === 'stepped-section' && c.label === 'A' && c.viewId === 'top'), 'A-A cutting plane callout on Top view must be preserved');
+
+    const projDims = buildProjectionDimensions(views, resolvedDims, viewIds, sectionCallouts);
+    assert.equal(projDims.length, 2, 'Both auto-dimensions must be preserved on ISO 128 sheet');
+    const topLeftDim = projDims.find(d => d.kind === 'linear' && d.viewId === 'top' && d.axis === 'vertical');
+    assert.ok(topLeftDim && topLeftDim.kind === 'linear', 'Top view left vertical auto-dimension must exist');
+    // A-A cut line extends 6 mm left of topProj.min[0]; vertical dim must clear it by >= 10 mm
+    assert.ok(
+      (topLeftDim.offset ?? 0) <= -16,
+      `Expected left vertical auto-dimension offset <= -16 to clear A-A cut line, got ${topLeftDim.offset}`,
+    );
+
+    const svg = exportProjectionSheetSvg({
+      views,
+      settings,
+      config: {
+        ...DEFAULT_PROJECTION_EXPORT_CONFIG,
+        detailView: { ...DEFAULT_PROJECTION_DETAIL_VIEW, enabled: true, id: 'A', parentId: 'front', scale: 2 },
+      },
+      title: 'Bracket 01',
+      date: '2026-12-25',
+      resolvedDimensions: resolvedDims,
+      cuts: [sectionCutA],
+    });
+    assert.match(svg, /data-role="dimensions"/, 'ISO 128 SVG must render preserved auto-dimensions');
+    assert.match(svg, />64</, 'ISO 128 SVG must preserve 64 width auto-dimension');
+    assert.match(svg, />32</, 'ISO 128 SVG must preserve 32 depth auto-dimension');
+    assert.match(svg, /SECTION A-A/, 'ISO 128 SVG must preserve SECTION A-A view');
+    assert.match(svg, /data-detail="A"/, 'ISO 128 SVG must still render Detail A');
   });
 });

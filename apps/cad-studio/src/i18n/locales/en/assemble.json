@@ -565,6 +565,7 @@
   "mate.conflict.closedLoopResidual": "Closed-loop mechanism cannot close (residual {residual} mm — check link lengths, axial offsets, or dead-center limits).",
   "mate.conflict.holdsAwayClosedLoop": "Conflicts with {mate}: holds {part} {dist} mm from where this mate puts it. Closed-loop mechanism cannot close (residual {residual} mm — check link lengths, axial offsets, or dead-center limits).",
   "mate.conflict.relaxToConcentric": "Avoid closed-loop over-constraint: close loop with Concentric mate",
+  "mate.conflict.concentricNeedsRoundFaces": "Concentric needs two round faces, cones or edges with an axis; or two spheres.",
   "steps.face.originXy": "Origin XY plane",
   "steps.face.originXz": "Origin XZ plane",
   "steps.face.originYz": "Origin YZ plane",

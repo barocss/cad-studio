@@ -875,11 +875,13 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         sheetLabel: `${current + 1} of ${sheetTotal}`,
         doc: model,
         bodies: sheetPipeline.bodies,
+        resolvedDimensions: sheet?.dimensions,
+        cuts,
       });
     } catch {
       return null;
     }
-  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams]);
+  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams, sheet?.dimensions, cuts]);
 
   return (
     <div className="dw" aria-label={t('drawWs.ws.ariaWorkspace')}>

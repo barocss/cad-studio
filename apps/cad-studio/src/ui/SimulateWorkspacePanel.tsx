@@ -81,6 +81,8 @@ export interface SimulateWorkspacePanelProps {
   doc: StudioDoc;
   docGeneration?: number;
   bodies: readonly BodyResult[];
+  /** Placed solid instance bodies when the active tab is an Assembly without Part Studio base bodies (#1909). */
+  assemblyBodies?: readonly BodyResult[];
   selectedFaces: readonly FaceRef[];
   mode: SimulationPanelMode;
   onMode(mode: SimulationPanelMode): void;
@@ -335,6 +337,7 @@ export function SimulateWorkspacePanel({
   doc,
   docGeneration,
   bodies,
+  assemblyBodies,
   selectedFaces,
   mode,
   onMode,
@@ -827,6 +830,7 @@ export function SimulateWorkspacePanel({
           doc={doc}
           docGeneration={docGeneration}
           bodies={bodies}
+          assemblyBodies={assemblyBodies}
           onTransformsChange={onDynamicsTransformsChange}
           onFocusBody={onFocusBody}
           onStatusChange={setDynamicsStatus}
