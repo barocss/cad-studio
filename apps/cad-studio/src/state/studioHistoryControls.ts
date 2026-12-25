@@ -6,6 +6,11 @@ import { isFrozenHistoryBaseNode } from '../app/historyReorderAndFreeze';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 import { resolveHollowFeatureLabel } from '../features/mesh/meshConversionAndHollowGuards';
+import {
+  isDrawingOnlyHistoryStep,
+  isDrawingUndoIsolationActive,
+  notifyDrawingUndoBlocked,
+} from '../drawing/drawingUndoIsolation';
 
 /** Format a keyboard shortcut string OS-aware (`⇧⌘Z`/`⌘Z` on macOS, `Ctrl+Shift+Z`/`Ctrl+Z` on Windows/Linux — #458). */
 export function formatOsShortcut(spec: string, isMac?: boolean): string {
@@ -24,15 +29,17 @@ interface EditorHistory {
 interface HistoryControlsOptions {
   document: {
     current: StudioDoc;
-    undo: readonly { doc: StudioDoc }[];
-    redo: readonly { doc: StudioDoc }[];
-    currentUndo?: { readonly current: readonly { doc: StudioDoc }[] };
-    currentRedo?: { readonly current: readonly { doc: StudioDoc }[] };
+    undo: readonly { doc: StudioDoc; documentBoundary?: boolean }[];
+    redo: readonly { doc: StudioDoc; documentBoundary?: boolean }[];
+    currentUndo?: { readonly current: readonly { doc: StudioDoc; documentBoundary?: boolean }[] };
+    currentRedo?: { readonly current: readonly { doc: StudioDoc; documentBoundary?: boolean }[] };
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>): void;
   };
   sketch: { editing: boolean; availability: HistoryAvailability | null; replay(forward: boolean): void };
   cage: EditorHistory | null;
   skeleton: EditorHistory | null;
+  /** Optional explicit override for 2D Drawing undo/redo isolation (#1606). Defaults to active DrawingWorkspace registration. */
+  drawing?: boolean;
 }
 
 function stableJsonChanged(a: unknown, b: unknown): boolean {
@@ -484,9 +491,10 @@ export function describeHistoryAction(
   return studioT(locale, 'history.action.change');
 }
 
-export function createStudioHistoryControls({ document, sketch, cage, skeleton }: HistoryControlsOptions) {
+export function createStudioHistoryControls({ document, sketch, cage, skeleton, drawing }: HistoryControlsOptions) {
   const locale = loadStudioLocale();
   const available = sketch.availability ?? cage?.availability ?? skeleton?.availability;
+  const drawingIsolated = !available && (drawing ?? isDrawingUndoIsolationActive());
   const draftLabel = cage
     ? studioT(locale, 'history.draft.cage')
     : skeleton
@@ -495,22 +503,38 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton }
         ? studioT(locale, 'history.draft.sketch')
         : null;
   const undo = document.undo.at(-1), redo = document.redo.at(-1);
+  const canUndoEntry = (entry: { doc: StudioDoc; documentBoundary?: boolean } | undefined): boolean => {
+    if (!entry) return false;
+    if (!drawingIsolated) return true;
+    return !entry.documentBoundary && isDrawingOnlyHistoryStep(entry.doc, document.current);
+  };
+  const canRedoEntry = (entry: { doc: StudioDoc; documentBoundary?: boolean } | undefined): boolean => {
+    if (!entry) return false;
+    if (!drawingIsolated) return true;
+    return !entry.documentBoundary && isDrawingOnlyHistoryStep(document.current, entry.doc);
+  };
+  const undoAllowed = canUndoEntry(undo);
+  const redoAllowed = canRedoEntry(redo);
   return {
     undo: {
-      disabled: available ? !available.undo : !undo,
+      disabled: available ? !available.undo : !undoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.undoAction', { action: draftLabel })
-        : undo
+        : undoAllowed && undo
           ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current, locale) })
-          : studioT(locale, 'history.nothingToUndo'),
+          : drawingIsolated
+            ? studioT(locale, 'drawWs.undo.nothingToUndo')
+            : studioT(locale, 'history.nothingToUndo'),
     },
     redo: {
-      disabled: available ? !available.redo : !redo,
+      disabled: available ? !available.redo : !redoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.redoAction', { action: draftLabel })
-        : redo
+        : redoAllowed && redo
           ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
-          : studioT(locale, 'history.nothingToRedo'),
+          : drawingIsolated
+            ? studioT(locale, 'drawWs.redo.nothingToRedo')
+            : studioT(locale, 'history.nothingToRedo'),
     },
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>) {
       const draft = cage ?? skeleton;
@@ -522,6 +546,13 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton }
       } else if (sketch.editing) {
         sketch.replay(forward);
       } else if (liveEntry) {
+        if (drawingIsolated) {
+          const allowed = forward ? canRedoEntry(liveEntry) : canUndoEntry(liveEntry);
+          if (!allowed) {
+            notifyDrawingUndoBlocked(forward ? 'redo' : 'undo');
+            return;
+          }
+        }
         document.replay(forward, event);
       }
     },

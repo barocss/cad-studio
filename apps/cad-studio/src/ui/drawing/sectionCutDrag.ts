@@ -35,6 +35,47 @@ export interface SectionCutHit {
 export interface DetailCropHit {
   detail: DrawingDetail;
   placement: ViewPlacement;
+  /** `'resize'` when grabbing the circumference of a circular detail crop; `'move'` when grabbing its center/interior (#1607). */
+  mode: 'move' | 'resize';
+}
+
+export interface SectionCutLineGeometry {
+  readonly id: string;
+  readonly showing: ViewId;
+  readonly across: boolean;
+  readonly a: XY;
+  readonly b: XY;
+  readonly mid: XY;
+}
+
+/** Compute sheet-space endpoints for a straight section cutting-plane line (for rendering interactive grab handles, #1607). */
+export function sectionCutLineGeometry(
+  layout: SheetLayout,
+  views: DrawingViews,
+  sec: DrawingSection,
+  orientation: Orientation | undefined,
+): SectionCutLineGeometry | null {
+  if (sec.dir || sec.steps) return null;
+  const { k, sign } = sectionDepth(sec.view, orientation);
+  const showing = CUT_SHOWN[sec.view].find(id => !layout.views[id].hidden);
+  if (!showing) return null;
+  const w = layout.views[showing], pr = views[showing];
+  if (!w || !pr) return null;
+  const pad = 11 / w.scale, across = Math.abs(pr.up[k]) > 0.5, plane = sign * sec.at;
+  const a = across
+    ? toSheet(w, [pr.min[0] - pad, pr.up[k] * plane])
+    : toSheet(w, [pr.right[k] * plane, pr.max[1] + pad]);
+  const b = across
+    ? toSheet(w, [pr.max[0] + pad, pr.up[k] * plane])
+    : toSheet(w, [pr.right[k] * plane, pr.min[1] - pad]);
+  return {
+    id: sec.id,
+    showing,
+    across,
+    a,
+    b,
+    mid: [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5],
+  };
 }
 
 function pointToSegmentDist(p: XY, a: XY, b: XY): number {
@@ -133,18 +174,33 @@ export function hitDetailCrop(
       const dx = Math.abs(q[0] - c[0]), dy = Math.abs(q[1] - c[1]);
       if (dx <= hw + tolMm && dy <= hh + tolMm) {
         const edgeDist = Math.abs(Math.max(dx - hw, dy - hh));
-        if (edgeDist < bestScore) { bestScore = edgeDist; best = { detail, placement: pl }; }
+        if (edgeDist < bestScore) { bestScore = edgeDist; best = { detail, placement: pl, mode: 'move' }; }
       }
     } else {
       const r = detail.radius * pl.scale;
       const dist = Math.hypot(q[0] - c[0], q[1] - c[1]);
       if (dist <= r + tolMm) {
         const edgeDist = Math.abs(dist - r);
-        if (edgeDist < bestScore) { bestScore = edgeDist; best = { detail, placement: pl }; }
+        const rimBand = Math.min(tolMm, Math.max(1.8, r * 0.28));
+        const mode: 'move' | 'resize' = edgeDist <= rimBand && r >= 3 ? 'resize' : 'move';
+        if (edgeDist < bestScore) { bestScore = edgeDist; best = { detail, placement: pl, mode }; }
       }
     }
   }
   return best;
+}
+
+/** Map a sheet pointer position to a new model-mm radius for a circular detail crop circumference drag (#1607). */
+export function detailCropRadiusFromDrag(
+  detail: DrawingDetail,
+  pointer: XY,
+  placement: ViewPlacement,
+  minRadiusMm = 2,
+): number {
+  const m = fromSheet(placement, pointer);
+  const raw = Math.hypot(m[0] - detail.center[0], m[1] - detail.center[1]);
+  const clamped = Math.max(minRadiusMm, raw);
+  return Math.round(clamped * 10) / 10;
 }
 
 /** Map a sheet drag delta to a new model-mm detail crop center, preserving exact start on zero movement. */

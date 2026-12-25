@@ -93,8 +93,8 @@ export function BreaksList({
       <Button variant="ghost" size="xs" aria-label={`Remove break ${k + 1}`} title="Remove this break" onClick={() => set(list.filter((_, i) => i !== k))}><Icon name="close" small /></Button>
     </div>)}
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button variant="ghost" className="self-start" aria-label="Add break" disabled={!offer} title="Leave the middle third of the part's longest axis out of the views (change its ends after)" onClick={() => { if (offer) set([...list, offer]); }}>{t('drawing.breaks.addBreak')}</Button>
-      <Button variant="outline" size="xs" className="self-start" aria-label="Preview safe break" disabled={!views} title="Preview a break interval that preserves projected holes, features, and dimension anchors across Front/Top/Right views" onClick={requestPreview}>{t('drawing.breaks.previewSafeBreak')}</Button>
+      <Button variant="ghost" className="self-start" aria-label={t('drawing.breaks.addBreak')} disabled={!offer} title={t('drawWs.breaks.addBreakTitle')} onClick={() => { if (offer) set([...list, offer]); }}>{t('drawing.breaks.addBreak')}</Button>
+      <Button variant="outline" size="xs" className="self-start" aria-label={t('drawing.breaks.previewSafeBreak')} disabled={!views} title={t('drawWs.breaks.previewSafeBreakTitle')} onClick={requestPreview}>{t('drawing.breaks.previewSafeBreak')}</Button>
     </div>
     {preview?.valid && preview.break && <div className="mt-1.5 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs space-y-1.5" role="group" aria-label="Safe break preview">
       <div className="font-medium text-amber-200">

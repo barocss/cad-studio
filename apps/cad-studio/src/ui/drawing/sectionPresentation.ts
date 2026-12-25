@@ -6,6 +6,7 @@ import {
   type SheetSection,
   type XY,
 } from '@barocss/cad-model/drawing';
+import type { StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 
 export interface SectionHatchOverride {
   readonly hidden?: boolean;
@@ -240,11 +241,98 @@ function resolveDetailCalloutCollisions(groups: Sheet['groups']): Sheet['groups'
   return changed ? nextGroups : groups;
 }
 
+const TITLE_BLOCK_LABEL_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
+  TITLE: 'drawWs.titleBlock.title',
+  SCALE: 'drawWs.titleBlock.scale',
+  UNITS: 'drawWs.titleBlock.units',
+  DATE: 'drawWs.titleBlock.date',
+  REV: 'drawWs.titleBlock.rev',
+  SHEET: 'drawWs.titleBlock.sheet',
+  'THIRD ANGLE': 'drawWs.titleBlock.thirdAngle',
+  'FIRST ANGLE': 'drawWs.titleBlock.firstAngle',
+  ORGANIZATION: 'drawWs.titleBlock.organization',
+  'DRAWING NUMBER': 'drawWs.titleBlock.drawingNumber',
+  'DRAWN BY': 'drawWs.titleBlock.drawnBy',
+  'CHECKED BY': 'drawWs.titleBlock.checkedBy',
+  MATERIAL: 'drawWs.titleBlock.material',
+  FINISH: 'drawWs.titleBlock.finish',
+});
+
+const VIEW_CAPTION_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
+  TOP: 'drawWs.caption.top',
+  FRONT: 'drawWs.caption.front',
+  RIGHT: 'drawWs.caption.right',
+  ISOMETRIC: 'drawWs.caption.iso',
+  DIMETRIC: 'drawWs.caption.dimetric',
+  TRIMETRIC: 'drawWs.caption.trimetric',
+});
+
+/** Localizes title-block header labels and view/section/detail captions on a built Sheet via i18n keys (#1608). */
+export function localizeDrawingSheetGroups(
+  groups: Sheet['groups'],
+  t: StudioTranslateFn,
+): Sheet['groups'] {
+  let changed = false;
+  const next = groups.map(g => {
+    let groupChanged = false;
+    const nextMarks = g.marks.map(m => {
+      if (m.kind !== 'text') return m;
+      if (g.role === 'title') {
+        const key = TITLE_BLOCK_LABEL_KEYS[m.text.trim().toUpperCase()];
+        if (key) {
+          const localized = t(key);
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        return m;
+      }
+      const trimmed = m.text.trim();
+      const viewKey = VIEW_CAPTION_KEYS[trimmed];
+      if (viewKey) {
+        const localized = t(viewKey);
+        if (localized !== m.text) {
+          groupChanged = true;
+          return { ...m, text: localized };
+        }
+        return m;
+      }
+      const secMatch = /^SECTION\s+([A-Z0-9]+[–-][A-Z0-9]+)(.*)$/.exec(trimmed);
+      if (secMatch) {
+        const localized = `${t('drawWs.caption.section', { id: secMatch[1]! })}${secMatch[2] ?? ''}`;
+        if (localized !== m.text) {
+          groupChanged = true;
+          return { ...m, text: localized };
+        }
+        return m;
+      }
+      const detMatch = /^DETAIL\s+([A-Z0-9]+)(.*)$/.exec(trimmed);
+      if (detMatch) {
+        const localized = `${t('drawWs.caption.detail', { id: detMatch[1]! })}${detMatch[2] ?? ''}`;
+        if (localized !== m.text) {
+          groupChanged = true;
+          return { ...m, text: localized };
+        }
+        return m;
+      }
+      return m;
+    });
+    if (groupChanged) {
+      changed = true;
+      return { ...g, marks: nextMarks };
+    }
+    return g;
+  });
+  return changed ? next : groups;
+}
+
 /**
  * Post-processes a built drawing `Sheet` to apply:
  * 1. Per-section hatch visibility, spacing (mm), and angle (deg) overrides (including Offset stepped sections).
- * 2. Broken-out (partial) section wavy break boundary and local hatch/edge clipping.
+ * 2. Broken-out (partial) section wavy break boundary clamped strictly inside the view box (preventing label overlap & ghost empty views, #1607).
  * 3. Automatic detail callout letter (`B`) collision avoidance against cutting-plane arrows (`A–A`).
+ * 4. Optional title block & view caption localization (#1608).
  */
 export function applyDrawingSheetPresentation(
   sheet: Sheet | null,
@@ -252,19 +340,27 @@ export function applyDrawingSheetPresentation(
     readonly sectionPresentation?: SectionPresentationMap;
     readonly layout?: SheetLayout | null;
     readonly sections?: readonly SheetSection[];
+    readonly t?: StudioTranslateFn;
   } = {},
 ): Sheet | null {
   if (!sheet) return null;
-  const { sectionPresentation, layout } = options;
+  const { sectionPresentation, layout, t } = options;
 
   let groups = sheet.groups;
   let mutated = false;
 
   if (sectionPresentation && Object.keys(sectionPresentation).length > 0) {
-    groups = groups.map(g => {
-      if (g.role !== 'section' || !g.id) return g;
+    const mapped: Sheet['groups'] = [];
+    for (const g of groups) {
+      if (g.role !== 'section' || !g.id) {
+        mapped.push(g);
+        continue;
+      }
       const entry = sectionPresentation[g.id];
-      if (!entry) return g;
+      if (!entry) {
+        mapped.push(g);
+        continue;
+      }
       let marks = g.marks;
       let groupChanged = false;
 
@@ -297,25 +393,51 @@ export function applyDrawingSheetPresentation(
         const placement = layout?.sections?.find(s => s.section === g.id)
           ?? sheet.sections?.find(s => s.id === g.id)?.placement;
         if (placement) {
-          const centerSheet = toSheet(placement, [entry.brokenOut.centerU, entry.brokenOut.centerV]);
-          const rSheet = Math.max(3, entry.brokenOut.radiusMm * placement.scale);
+          const [bx0, by0, bx1, by1] = placement.box;
+          const rawCenter = toSheet(placement, [entry.brokenOut.centerU, entry.brokenOut.centerV]);
+          const rawR = Math.max(3, entry.brokenOut.radiusMm * placement.scale);
+          // Clamp break loop strictly inside the view bounding box so ripple crests never overlap view labels (#1607).
+          const rippleMaxFactor = 1.15;
+          const maxRx = Math.max(2, ((bx1 - bx0) * 0.5 - 1.5) / rippleMaxFactor);
+          const maxRy = Math.max(2, ((by1 - by0) * 0.5 - 1.5) / rippleMaxFactor);
+          const rSheet = Math.max(2, Math.min(rawR, maxRx, maxRy));
+          const pad = rSheet * rippleMaxFactor + 0.5;
+          const cx = bx1 - bx0 > 2 * pad
+            ? Math.max(bx0 + pad, Math.min(bx1 - pad, rawCenter[0]))
+            : (bx0 + bx1) * 0.5;
+          const cy = by1 - by0 > 2 * pad
+            ? Math.max(by0 + pad, Math.min(by1 - pad, rawCenter[1]))
+            : (by0 + by1) * 0.5;
           const clippedMarks: Mark[] = [];
+          let hasGeometry = false;
           for (const m of marks) {
             if (m.kind === 'hatch') {
               const clippedRings = m.rings
-                .map(ring => clipRingToCircle(ring, centerSheet[0], centerSheet[1], rSheet))
+                .map(ring => clipRingToCircle(ring, cx, cy, rSheet))
                 .filter(ring => ring.length >= 3);
               if (clippedRings.length) {
                 clippedMarks.push({ ...m, rings: clippedRings });
+                hasGeometry = true;
               }
             } else if (m.kind === 'line') {
-              const seg = clipSegmentToRadius(m.a, m.b, centerSheet[0], centerSheet[1], rSheet);
-              if (seg) clippedMarks.push({ ...m, a: seg[0], b: seg[1] });
+              const seg = clipSegmentToRadius(m.a, m.b, cx, cy, rSheet);
+              if (seg) {
+                clippedMarks.push({ ...m, a: seg[0], b: seg[1] });
+                hasGeometry = true;
+              }
+            } else if (m.kind !== 'text') {
+              clippedMarks.push(m);
+              hasGeometry = true;
             } else {
               clippedMarks.push(m);
             }
           }
-          const breakLoop = buildBrokenOutLoop(centerSheet[0], centerSheet[1], rSheet, 28);
+          // Suppress empty text-only ghost SECTION groups when broken-out clipping yields no geometry (#1607).
+          if (!hasGeometry) {
+            mutated = true;
+            continue;
+          }
+          const breakLoop = buildBrokenOutLoop(cx, cy, rSheet, 28);
           clippedMarks.push({ kind: 'polyline', points: breakLoop, pen: 'thin' });
           marks = clippedMarks;
           groupChanged = true;
@@ -324,16 +446,26 @@ export function applyDrawingSheetPresentation(
 
       if (groupChanged) {
         mutated = true;
-        return { ...g, marks };
+        mapped.push({ ...g, marks });
+      } else {
+        mapped.push(g);
       }
-      return g;
-    });
+    }
+    groups = mapped;
   }
 
   const resolvedGroups = resolveDetailCalloutCollisions(groups);
   if (resolvedGroups !== groups) {
     groups = resolvedGroups;
     mutated = true;
+  }
+
+  if (t) {
+    const localizedGroups = localizeDrawingSheetGroups(groups, t);
+    if (localizedGroups !== groups) {
+      groups = localizedGroups;
+      mutated = true;
+    }
   }
 
   return mutated ? { ...sheet, groups } : sheet;

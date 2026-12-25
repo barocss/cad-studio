@@ -58,7 +58,7 @@ export function SheetScaleControl({ owner, value, automatic, onChange, label = '
     if (scale === value || onChange(scale)) setDraft(null);
   };
   return <>
-    <label className={FIELD}><span>{shownLabel}</span><NativeSelect className={`${CONTROL} min-w-[116px] shrink-0`} aria-label={label} value={value ?? automaticValue} onChange={e => { if (onChange(e.target.value === automaticValue ? undefined : Number(e.target.value))) setDraft(null); }}>
+    <label className={FIELD}><span>{shownLabel}</span><NativeSelect className={`${CONTROL} min-w-[116px] shrink-0`} aria-label={shownLabel} value={value ?? automaticValue} onChange={e => { if (onChange(e.target.value === automaticValue ? undefined : Number(e.target.value))) setDraft(null); }}>
       <option value={automaticValue}>{shownAuto}{automatic !== undefined && value === undefined ? ` (${scaleLabel(automatic)})` : ''}</option>
       {value !== undefined && !SHEET_SCALE_PRESETS.includes(value) && <option value={value}>{scaleLabel(value)} (custom)</option>}
       {SHEET_SCALE_PRESETS.map(s => <option key={s} value={s}>{scaleLabel(s)}</option>)}
