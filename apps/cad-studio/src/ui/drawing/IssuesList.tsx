@@ -23,6 +23,8 @@ export function localizeDrawingIssueMessage(raw: string, t: StudioTranslateFn): 
   if (dontFit) return t('drawWs.issues.viewsDontFit', { sheet: dontFit[1]! });
   const hole = /^(\d+) holes? (?:is|are) not located \(a position across or up is missing\)\.?$/i.exec(trimmed);
   if (hole) return t('drawWs.issues.holesUnlocated', { count: Number(hole[1]) });
+  const steps = /^(\d+) steps? (?:is|are) not located \(an inner edge['’]s position is missing\)\.?$/i.exec(trimmed);
+  if (steps) return t('drawWs.issues.stepsUnlocated', { count: Number(steps[1]) });
   const holeSize = /^(\d+) holes? (?:has|have) no size on the drawing\.?$/i.exec(trimmed);
   if (holeSize) return t('drawWs.issues.holesUnsized', { count: Number(holeSize[1]) });
   const overall = /^The part['’]s overall (.+?) (?:is|are) not given\.?$/i.exec(trimmed);

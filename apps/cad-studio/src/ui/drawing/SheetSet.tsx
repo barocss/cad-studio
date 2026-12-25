@@ -2,7 +2,7 @@
 // "Sheets" toggle in the panel: this sheet's name and delete, and for each view, removed section and detail the sheet it is
 // drawn on ("Move … to sheet"). The sheets' data and rules are the model's (cad-model drawing/sheets.ts); these only edit them.
 import { useState } from 'react';
-import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 import { nextSheetId, moveToSheet, removeSheet, sheetCount, sheetMap, sheetName, shownViews } from '@barocss/cad-model/drawing';
 import { sectionsOf, type DrawingSettings, type SheetViewId } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
@@ -22,11 +22,19 @@ const VIEW_NAME_KEY: Record<SheetViewId, StudioMessageKey> = {
   trimetric: 'drawWs.sheets.viewTrimetric',
 };
 
+export function localizeSheetTabName(rawName: string, t: StudioTranslateFn): string {
+  const m = /^Sheet\s+(\d+)$/i.exec(rawName.trim());
+  return m ? t('drawWs.sheets.sheetNumber', { n: Number(m[1]) }) : rawName;
+}
+
 /** The tabs: one for each sheet, and + to add one (a new empty sheet, shown at once). */
 export function SheetTabs({ whole, current, onSelect, onAdd }: { whole: DrawingSettings; current: number; onSelect(k: number): void; onAdd(): void }) {
   const t = useStudioT();
   return <div className="dw-sheets" role="tablist" aria-label={t('drawWs.sheets.ariaSheets')}>
-    {Array.from({ length: sheetCount(whole) }, (_, k) => <button key={k} role="tab" aria-selected={k === current} className={'dw-sheet-tab' + (k === current ? ' on' : '')} title={`${sheetName(whole, k)}: ${k === 0 ? whole.sheet : whole.sheets?.[k - 1]?.size ?? whole.sheet}`} onClick={() => onSelect(k)}>{sheetName(whole, k)}</button>)}
+    {Array.from({ length: sheetCount(whole) }, (_, k) => {
+      const label = localizeSheetTabName(sheetName(whole, k), t);
+      return <button key={k} role="tab" aria-selected={k === current} className={'dw-sheet-tab' + (k === current ? ' on' : '')} title={`${label}: ${k === 0 ? whole.sheet : whole.sheets?.[k - 1]?.size ?? whole.sheet}`} onClick={() => onSelect(k)}>{label}</button>;
+    })}
     <button className="dw-sheet-tab" aria-label={t('drawWs.sheets.ariaAddSheet')} title={t('drawWs.sheets.addSheetTitle')} onClick={onAdd}><Icon name="add" small /></button>
   </div>;
 }
@@ -75,7 +83,7 @@ export function SheetsMenu({ whole, current, onChange }: { whole: DrawingSetting
     <div className="dw-actions"><Button variant="ghost" size="xs" disabled={current === 0} aria-label={t('drawWs.sheets.deleteSheet')} title={current === 0 ? t('drawWs.sheets.firstSheetStays') : t('drawWs.sheets.deleteSheetTitle', { name: sheetName(whole, current) })} onClick={remove}><Icon name="delete" small /> {t('drawWs.sheets.deleteSheet')}</Button></div>
     {rows.map(r => <label key={r.ref} className={FIELD}><span>{r.name}</span>
       <NativeSelect className={CONTROL} aria-label={t('drawWs.sheets.ariaMoveToSheet', { name: r.name })} title={t('drawWs.sheets.moveToSheetTitle')} value={String((at.get(r.ref) ?? 0) + 1)} onChange={e => move(r.ref, Number(e.target.value) - 1)}>
-        {Array.from({ length: n }, (_, k) => <option key={k} value={k + 1}>{sheetName(whole, k)}</option>)}
+        {Array.from({ length: n }, (_, k) => <option key={k} value={k + 1}>{localizeSheetTabName(sheetName(whole, k), t)}</option>)}
       </NativeSelect></label>)}
     {note && <div className="empty" role="status" aria-label={t('drawWs.sheets.ariaMoveNote')} style={{ color: 'var(--warn)' }}>{note}</div>}
     <div className="empty">{t('drawWs.sheets.footerNote')}</div>

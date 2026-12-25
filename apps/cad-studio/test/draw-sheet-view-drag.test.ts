@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defaultDrawing, type DrawingDimension, type DrawingSettings, type SheetLayout } from '@barocss/cad-model/drawing';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import { defaultDrawing, layoutSheet, projectViews, type DrawingDimension, type DrawingSettings, type SheetLayout } from '@barocss/cad-model/drawing';
+import { starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { partSnapshot, type BodyResult } from '@barocss/cad-model/engine';
 import {
   clampTableAt,
   commitStandardViewDrag,
@@ -11,9 +12,12 @@ import {
   hitPlacedTable,
   hitStandardView,
   previewLayoutWithViewDelta,
+  resolveOrthographicDragDeltas,
 } from '../src/ui/drawing/sheetViewDrag';
 import { computeDimensionPaperAabbs } from '../src/ui/drawing/drawingAutoDimFit';
 import { applyUnfoldedSheet3DOverride, buildUnfoldedSheet3DBody } from '../src/sheet/sheetUnfold3d';
+import { isDrawingOnlyHistoryStep, registerDrawingUndoIsolation } from '../src/drawing/drawingUndoIsolation';
+import { createStudioHistoryControls } from '../src/state/studioHistoryControls';
 
 const LAYOUT: SheetLayout = {
   size: [297, 210],
@@ -113,4 +117,113 @@ test('#1441: computeDimensionPaperAabbs includes dimension extension lines & tex
   assert.match(sheetSettingsSrc, /placeSectionAvoidingDimensionOverlap/);
   const singleBodySrc = readFileSync(resolve(process.cwd(), 'src/ui/SelectionSingleBodyCard.tsx'), 'utf8');
   assert.match(singleBodySrc, /data-sheet-unfold-3d-toggle/);
+});
+
+test('#1606: Drawing undo isolation keeps consecutive view moves separate and blocks cross-contaminating 3D model features', () => {
+  const base3dDoc = starterDoc();
+  const docWithFillet: StudioDoc = {
+    ...base3dDoc,
+    nodes: [...base3dDoc.nodes, { kind: 'fillet', radius: 4, edges: [] } as unknown as StudioDoc['nodes'][number]],
+  };
+  const docAfterFrontMove: StudioDoc = {
+    ...docWithFillet,
+    drawing: commitStandardViewDrag(defaultDrawing(), 'front', [10, 5]),
+  };
+  const docAfterTopMove: StudioDoc = {
+    ...docAfterFrontMove,
+    drawing: commitStandardViewDrag(docAfterFrontMove.drawing!, 'top', [0, -8]),
+  };
+
+  // Pure drawing edits are isolated; 3D node edits are NOT drawing-only.
+  assert.equal(isDrawingOnlyHistoryStep(docWithFillet, docAfterFrontMove), true);
+  assert.equal(isDrawingOnlyHistoryStep(docAfterFrontMove, docAfterTopMove), true);
+  assert.equal(isDrawingOnlyHistoryStep(base3dDoc, docWithFillet), false);
+
+  let currentDoc = docAfterTopMove;
+  let undoStack = [{ doc: base3dDoc }, { doc: docWithFillet }, { doc: docAfterFrontMove }];
+  let redoStack: { doc: StudioDoc }[] = [];
+  const blockedDirections: string[] = [];
+  let replayCount = 0;
+
+  const dispose = registerDrawingUndoIsolation(dir => blockedDirections.push(dir));
+  try {
+    const makeControls = () => createStudioHistoryControls({
+      document: {
+        current: currentDoc,
+        undo: undoStack,
+        redo: redoStack,
+        replay: forward => {
+          replayCount += 1;
+          if (!forward) {
+            const popped = undoStack.pop();
+            if (popped) {
+              redoStack.push({ doc: currentDoc });
+              currentDoc = popped.doc;
+            }
+          }
+        },
+      },
+      sketch: { editing: false, availability: null, replay: () => {} },
+      cage: null,
+      skeleton: null,
+    });
+
+    // 1st Undo: reverses TOP move only
+    let ctrl = makeControls();
+    assert.equal(ctrl.undo.disabled, false);
+    ctrl.replay(false);
+    assert.equal(replayCount, 1);
+    assert.equal(currentDoc, docAfterFrontMove);
+
+    // 2nd Undo: reverses FRONT move only
+    ctrl = makeControls();
+    assert.equal(ctrl.undo.disabled, false);
+    ctrl.replay(false);
+    assert.equal(replayCount, 2);
+    assert.equal(currentDoc, docWithFillet);
+
+    // 3rd Undo: reaches 3D model feature (fillet) — MUST BE BLOCKED in Drawing workspace!
+    ctrl = makeControls();
+    assert.equal(ctrl.undo.disabled, true);
+    ctrl.replay(false);
+    assert.equal(replayCount, 2, '3D model feature must NEVER be undone from Drawing workspace');
+    assert.equal(currentDoc, docWithFillet);
+    assert.deepEqual(blockedDirections, ['undo']);
+  } finally {
+    dispose();
+  }
+});
+
+test('#1607: Orthographic projection alignment locks TOP in X and RIGHT in Y when moving FRONT, and 1:2 scale shrinks ISO proportionally', () => {
+  // Moving base view FRONT by [+12, -8] moves TOP by [+12, 0] and RIGHT by [0, -8]
+  assert.deepEqual(resolveOrthographicDragDeltas('front', [12, -8]), {
+    front: [12, -8],
+    top: [12, 0],
+    right: [0, -8],
+  });
+  const preview = previewLayoutWithViewDelta(LAYOUT, 'front', [12, -8]);
+  assert.equal(preview.views.front.origin[0], LAYOUT.views.front.origin[0] + 12);
+  assert.equal(preview.views.front.origin[1], LAYOUT.views.front.origin[1] - 8);
+  assert.equal(preview.views.top.origin[0], LAYOUT.views.top.origin[0] + 12);
+  assert.equal(preview.views.top.origin[1], LAYOUT.views.top.origin[1]);
+  assert.equal(preview.views.right.origin[0], LAYOUT.views.right.origin[0]);
+  assert.equal(preview.views.right.origin[1], LAYOUT.views.right.origin[1] - 8);
+
+  // Projected views constrain to their projection axis unless freeMove (Shift) is enabled
+  assert.deepEqual(resolveOrthographicDragDeltas('top', [15, -10]), { top: [0, -10] });
+  assert.deepEqual(resolveOrthographicDragDeltas('right', [15, -10]), { right: [15, 0] });
+  assert.deepEqual(resolveOrthographicDragDeltas('top', [15, -10], true), { top: [15, -10] });
+
+  // 1:2 sheet scale scales ISOMETRIC view proportionally (50% of 1:1 width & height)
+  const doc = starterDoc();
+  const snap = partSnapshot(doc);
+  const views = projectViews(snap.outputs.map(o => o.brep)).views;
+  const layout1 = layoutSheet(views, { ...defaultDrawing(), scale: 1 });
+  const layoutHalf = layoutSheet(views, { ...defaultDrawing(), scale: 0.5 });
+  const isoW1 = layout1.views.iso.box[2] - layout1.views.iso.box[0];
+  const isoH1 = layout1.views.iso.box[3] - layout1.views.iso.box[1];
+  const isoW2 = layoutHalf.views.iso.box[2] - layoutHalf.views.iso.box[0];
+  const isoH2 = layoutHalf.views.iso.box[3] - layoutHalf.views.iso.box[1];
+  assert.ok(Math.abs(isoW2 - isoW1 * 0.5) < 1e-3, `Expected ISO width ${isoW1 * 0.5}, got ${isoW2}`);
+  assert.ok(Math.abs(isoH2 - isoH1 * 0.5) < 1e-3, `Expected ISO height ${isoH1 * 0.5}, got ${isoH2}`);
 });

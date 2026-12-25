@@ -14,10 +14,13 @@ import { starterDoc } from '@barocss/cad-model/doc';
 import {
   commitSectionCutDrag,
   detailCropCenterFromDrag,
+  detailCropRadiusFromDrag,
   hitDetailCrop,
   hitSectionCutLine,
   sectionCutAtFromSheetPoint,
+  sectionCutLineGeometry,
 } from '../src/ui/drawing/sectionCutDrag';
+import { applyDrawingSheetPresentation } from '../src/ui/drawing/sectionPresentation';
 
 function setupBracketDrawing() {
   const doc = starterDoc();
@@ -81,4 +84,60 @@ test('hitDetailCrop and detailCropCenterFromDrag drag a Detail B crop circle on 
 
   // Stationary pointer preserves exact initial center.
   assert.deepEqual(detailCropCenterFromDrag(detail.center, rimPt, rimPt, hit.placement), [32, 16]);
+});
+
+test('#1607: Detail crop circumference hit resizes radius, interior hit moves, sectionCutLineGeometry returns handles, and broken-out section stays clamped inside box', () => {
+  const { views, settings, layout } = setupBracketDrawing();
+  const detail: DrawingDetail = { id: 'B', view: 'top', center: [32, 16], radius: 8 };
+  const sheet = buildSheet(views, layout, { ...settings, details: [detail] }, { title: 'Test', date: '2026-12-09' });
+  const top = layout.views.top;
+
+  // Rim hit => resize mode; interior center hit => move mode
+  const rimPt = toSheet(top, [40, 16]);
+  const centerPt = toSheet(top, [32, 16]);
+  const rimHit = hitDetailCrop(rimPt, layout, sheet, [detail]);
+  const centerHit = hitDetailCrop(centerPt, layout, sheet, [detail]);
+  assert.equal(rimHit?.mode, 'resize');
+  assert.equal(centerHit?.mode, 'move');
+
+  const resizedRadius = detailCropRadiusFromDrag(detail, toSheet(top, [46, 16]), rimHit!.placement);
+  assert.equal(resizedRadius, 14);
+
+  // Straight Section A–A cut line exposes sheet-space endpoints & midpoint for on-canvas drag handles
+  const section: DrawingSection = { id: 'A', view: 'front', at: 16 };
+  const geom = sectionCutLineGeometry(layout, views, section, settings.orientation);
+  assert.ok(geom);
+  assert.equal(geom.id, 'A');
+  assert.equal(geom.showing, 'top');
+
+  // Broken-out section wavy loop is strictly clamped inside the view box so it never overlaps labels below
+  const syntheticBox = [30, 100, 90, 125] as const;
+  const fakeLayout = {
+    ...layout,
+    sections: [{ id: 'section', section: 'A', of: 'front', scale: 1, origin: [60, 112.5], box: syntheticBox }],
+  } as unknown as typeof layout;
+  const fakeSheet = {
+    ...sheet,
+    groups: [
+      {
+        role: 'section',
+        id: 'A',
+        marks: [
+          { kind: 'line', a: [35, 112.5], b: [85, 112.5], pen: 'visible' },
+          { kind: 'text', at: [60, 130], text: 'SECTION A–A', size: 3.5, anchor: 'middle' },
+        ],
+      },
+    ],
+  } as unknown as typeof sheet;
+  const presented = applyDrawingSheetPresentation(fakeSheet, {
+    layout: fakeLayout,
+    sectionPresentation: { A: { brokenOut: { enabled: true, centerU: 0, centerV: 0, radiusMm: 40 } } },
+  });
+  const secGroup = presented?.groups.find(g => g.role === 'section' && g.id === 'A');
+  assert.ok(secGroup);
+  const breakPoly = secGroup.marks.find(m => m.kind === 'polyline');
+  assert.ok(breakPoly && breakPoly.kind === 'polyline');
+  for (const [, y] of breakPoly.points) {
+    assert.ok(y >= syntheticBox[1] && y <= syntheticBox[3], `Broken-out wave point y=${y} escaped box [${syntheticBox[1]}, ${syntheticBox[3]}]`);
+  }
 });

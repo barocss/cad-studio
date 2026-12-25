@@ -78,40 +78,95 @@ export function commitTableDrag(settings: DrawingSettings, tableId: string, at: 
   };
 }
 
-/** Shift a single view in a SheetLayout by `delta` (sheet mm) for instantaneous 60fps drag previews. */
-export function previewLayoutWithViewDelta(layout: SheetLayout, viewId: SheetViewId, delta: XY): SheetLayout {
-  const v = layout.views[viewId];
-  if (!v || v.hidden || (delta[0] === 0 && delta[1] === 0)) return layout;
-  const [dx, dy] = delta;
-  return {
-    ...layout,
-    views: {
-      ...layout.views,
-      [viewId]: {
-        ...v,
-        origin: [v.origin[0] + dx, v.origin[1] + dy] as XY,
-        box: [v.box[0] + dx, v.box[1] + dy, v.box[2] + dx, v.box[3] + dy] as [number, number, number, number],
-      },
-    },
-  };
+export interface ViewDragOptions {
+  /** When true (e.g. Shift-drag), bypasses orthographic projection alignment lock (#1607). */
+  readonly freeMove?: boolean;
 }
 
-/** Commit a dragged standard view's cumulative sheet offset into `settings.viewOffsets`. */
+/**
+ * Resolves sheet-mm drag deltas while enforcing 1st/3rd-angle orthographic projection alignment (#1607):
+ * - Moving base view `front` by `[dx, dy]` keeps `top` aligned in X (`[dx, 0]`) and `right` aligned in Y (`[0, dy]`).
+ * - Moving projected view `top` constrains motion to Y (`[0, dy]`) unless `freeMove` is enabled.
+ * - Moving projected view `right` constrains motion to X (`[dx, 0]`) unless `freeMove` is enabled.
+ * - Pictorial views (`iso`, `dimetric`, `trimetric`) always move freely.
+ */
+export function resolveOrthographicDragDeltas(
+  viewId: SheetViewId,
+  delta: XY,
+  freeMove = false,
+): Partial<Record<SheetViewId, XY>> {
+  const [dx, dy] = delta;
+  if (dx === 0 && dy === 0) return {};
+  if (freeMove || viewId === 'iso' || viewId === 'dimetric' || viewId === 'trimetric') {
+    return { [viewId]: [dx, dy] };
+  }
+  if (viewId === 'front') {
+    const out: Partial<Record<SheetViewId, XY>> = { front: [dx, dy] };
+    if (dx !== 0) out.top = [dx, 0];
+    if (dy !== 0) out.right = [0, dy];
+    return out;
+  }
+  if (viewId === 'top') {
+    return dy !== 0 ? { top: [0, dy] } : {};
+  }
+  if (viewId === 'right') {
+    return dx !== 0 ? { right: [dx, 0] } : {};
+  }
+  return { [viewId]: [dx, dy] };
+}
+
+/** Shift a view (and its orthographically locked projections) in a SheetLayout by `delta` (sheet mm) for instantaneous 60fps drag previews. */
+export function previewLayoutWithViewDelta(
+  layout: SheetLayout,
+  viewId: SheetViewId,
+  delta: XY,
+  options?: ViewDragOptions,
+): SheetLayout {
+  const v = layout.views[viewId];
+  if (!v || v.hidden || (delta[0] === 0 && delta[1] === 0)) return layout;
+  const deltas = resolveOrthographicDragDeltas(viewId, delta, options?.freeMove);
+  const entries = Object.entries(deltas) as Array<[SheetViewId, XY]>;
+  if (!entries.length) return layout;
+  let changed = false;
+  const nextViews = { ...layout.views };
+  for (const [id, [dx, dy]] of entries) {
+    const target = nextViews[id];
+    if (!target || target.hidden || (dx === 0 && dy === 0)) continue;
+    nextViews[id] = {
+      ...target,
+      origin: [target.origin[0] + dx, target.origin[1] + dy] as XY,
+      box: [target.box[0] + dx, target.box[1] + dy, target.box[2] + dx, target.box[3] + dy] as [number, number, number, number],
+    };
+    changed = true;
+  }
+  return changed ? { ...layout, views: nextViews } : layout;
+}
+
+/** Commit a dragged standard view's cumulative sheet offset (plus orthographically locked projections) into `settings.viewOffsets`. */
 export function commitStandardViewDrag(
   settings: DrawingSettings,
   viewId: SheetViewId,
   delta: XY,
+  options?: ViewDragOptions,
 ): DrawingSettings {
-  const prev = settings.viewOffsets?.[viewId] ?? [0, 0];
-  const dx = Math.round((prev[0] + delta[0]) * 10) / 10 || 0;
-  const dy = Math.round((prev[1] + delta[1]) * 10) / 10 || 0;
-  if (dx === prev[0] && dy === prev[1]) return settings;
+  const deltas = resolveOrthographicDragDeltas(viewId, delta, options?.freeMove);
+  const entries = Object.entries(deltas) as Array<[SheetViewId, XY]>;
+  if (!entries.length) return settings;
   const nextOffsets: Partial<Record<SheetViewId, XY>> = { ...(settings.viewOffsets ?? {}) };
-  if (dx === 0 && dy === 0) {
-    delete nextOffsets[viewId];
-  } else {
-    nextOffsets[viewId] = [dx, dy];
+  let changed = false;
+  for (const [id, [ddx, ddy]] of entries) {
+    const prev = nextOffsets[id] ?? [0, 0];
+    const dx = Math.round((prev[0] + ddx) * 10) / 10 || 0;
+    const dy = Math.round((prev[1] + ddy) * 10) / 10 || 0;
+    if (dx === prev[0] && dy === prev[1]) continue;
+    changed = true;
+    if (dx === 0 && dy === 0) {
+      delete nextOffsets[id];
+    } else {
+      nextOffsets[id] = [dx, dy];
+    }
   }
+  if (!changed) return settings;
   if (!Object.keys(nextOffsets).length) {
     const rest = { ...settings };
     delete rest.viewOffsets;

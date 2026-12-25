@@ -1,6 +1,6 @@
 import { wheelZoomFactor } from '../../viewport/wheelZoomPreference';
 import { commitDetailPaperDrag, detailPaperDragAt } from './detailPaperDrag';
-import { commitSectionCutDrag, detailCropCenterFromDrag, hitDetailCrop, hitSectionCutLine, sectionCutAtFromSheetPoint, type DetailCropHit, type SectionCutHit } from './sectionCutDrag';
+import { commitSectionCutDrag, detailCropCenterFromDrag, detailCropRadiusFromDrag, hitDetailCrop, hitSectionCutLine, sectionCutAtFromSheetPoint, type DetailCropHit, type SectionCutHit } from './sectionCutDrag';
 import { clampTableAt, commitStandardViewDrag, commitTableDrag, hitPlacedTable, hitStandardView } from './sheetViewDrag';
 import { editDetailCrop } from './detailCropEdit';
 import { drawingFixControlLoss } from '@barocss/cad-model/drawing/fixProtection';
@@ -65,14 +65,16 @@ export interface CreateDrawingPointerAndTableActionsContext {
   activeDimensionGroup: DimensionGroup | null;
   setSelectedTarget: import("react").Dispatch<import("react").SetStateAction<string | null>>;
   setSelectedFrame: import("react").Dispatch<import("react").SetStateAction<string | null>>;
+  setSelectedView: import("react").Dispatch<import("react").SetStateAction<SheetViewId | null>>;
+  svg: import("react").RefObject<SVGSVGElement | null>;
   radiusMove: { owner: object; dim: DrawingDimension; preview?: XY; } | null;
   setRadiusMove: import("react").Dispatch<import("react").SetStateAction<{ owner: object; dim: DrawingDimension; preview?: XY; } | null>>;
   jogDrag: { owner: object; dim: Extract<DrawingDimension, { kind: "linear"; }>; pointer: number; preview: LinearExtensionJog; } | null;
   setJogDrag: import("react").Dispatch<import("react").SetStateAction<{ owner: object; dim: Extract<DrawingDimension, { kind: "linear"; }>; pointer: number; preview: LinearExtensionJog; } | null>>;
   setMessage: import("react").Dispatch<import("react").SetStateAction<string | null>>;
   requestControlDeletion: (loss: string[], run: () => void) => void;
-  drag: DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; initialCenter: XY; initialPointer: XY; center: XY; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; } | { pan: XY; box: [number, number, number, number]; } | null;
-  setDrag: import("react").Dispatch<import("react").SetStateAction<DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; initialCenter: XY; initialPointer: XY; center: XY; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; } | { pan: XY; box: [number, number, number, number]; } | null>>;
+  drag: DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { standaloneFrame: string; original: Extract<DrawingFrame, { view: DimView }>; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; mode: "move" | "resize"; initialCenter: XY; initialPointer: XY; center: XY; radius: number; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; freeMove?: boolean; } | { pan: XY; box: [number, number, number, number]; } | null;
+  setDrag: import("react").Dispatch<import("react").SetStateAction<DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { standaloneFrame: string; original: Extract<DrawingFrame, { view: DimView }>; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; mode: "move" | "resize"; initialCenter: XY; initialPointer: XY; center: XY; radius: number; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; freeMove?: boolean; } | { pan: XY; box: [number, number, number, number]; } | null>>;
   clearDimensionGroup: () => void;
   setNoteDraft: import("react").Dispatch<import("react").SetStateAction<string | null>>;
   noteAttach: { note: DrawingNote; owner: object; choices?: { view: ViewId; points: DatumTargetPoint[]; }; } | null;
@@ -110,7 +112,7 @@ export interface CreateDrawingPointerAndTableActionsContext {
   };
 }
 export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAndTableActionsContext) {
-  const { sourceDoc, sourceCurrent, fileName, onToast, wholeSettings, current, settings, currentModel, bodies, views, busy, title, layout, bodyMassSources, sheet, activeMarkerRevision, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropOwner, liveCrop, tool, setTool, pending, setPending, setHover, selected, setSelected, setDimensionGroup, activeDimensionGroup, setSelectedTarget, setSelectedFrame, radiusMove, setRadiusMove, jogDrag, setJogDrag, setMessage, requestControlDeletion, drag, setDrag, clearDimensionGroup, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTolDraft, allInspectionResolved, W, setBox, viewBox, sheetPoint, mmPerPx, placementAt, hoverAt, placingAt, commitDims, resolveDimensionGroup, previewDimensionGroup, commitFrames, commitTargets, cancel, chooseNoteEndpoint, click, addNote, getLate } = ctx;
+  const { sourceDoc, sourceCurrent, fileName, onToast, wholeSettings, current, settings, currentModel, bodies, views, busy, title, layout, bodyMassSources, sheet, activeMarkerRevision, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropOwner, liveCrop, tool, setTool, pending, setPending, setHover, selected, setSelected, setDimensionGroup, activeDimensionGroup, setSelectedTarget, setSelectedFrame, setSelectedView, svg, radiusMove, setRadiusMove, jogDrag, setJogDrag, setMessage, requestControlDeletion, drag, setDrag, clearDimensionGroup, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTolDraft, allInspectionResolved, W, setBox, viewBox, sheetPoint, mmPerPx, placementAt, hoverAt, placingAt, commitDims, resolveDimensionGroup, previewDimensionGroup, commitFrames, commitTargets, cancel, chooseNoteEndpoint, click, addNote, getLate } = ctx;
   const onPointerDown = (e: React.PointerEvent) => {
     const { exportableSheet, liveExtensionOwner, currentRadiusMove, radiusPoint, checkRadiusOrigin, editRadius, selectedLinearGeom, currentJogDrag, changeExtensionJog } = getLate();
     if (e.button !== 0) return;
@@ -199,13 +201,19 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       const target = picked?.hasAttribute('data-dim') ? picked : undefined;
       if (!target?.matches('g.dimension') && !geomDim) clearDimensionGroup();
       const frameId = picked?.getAttribute('data-standalone-frame');
-      const frames = frameId ? (settings.frames ?? []).filter(frame => frame.dim === undefined && frame.id === frameId) : [];
-      if (frames.length === 1) { setSelected(null); setSelectedTarget(null); setSelectedFrame(frames[0].id); setDrag(null); return; }
+      const frames = frameId ? (settings.frames ?? []).filter((frame): frame is Extract<DrawingFrame, { view: DimView }> => frame.dim === undefined && frame.id === frameId) : [];
+      if (frames.length === 1) {
+        setSelected(null); setSelectedTarget(null); setSelectedView(null); setSelectedFrame(frames[0].id);
+        setDrag({ standaloneFrame: frames[0].id, original: frames[0], place: frames[0].place });
+        svg.current?.focus({ preventScroll: true });
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        return;
+      }
       setSelectedFrame(null);
       const targetId = picked?.getAttribute('data-datum-target');
       const targets = targetId ? (settings.datumTargets ?? []).filter(t => t.id === targetId) : [];
       if (targets.length === 1) {
-        setSelected(null); setSelectedTarget(targets[0].id); setDrag({ target: targets[0].id, original: targets[0], place: targets[0].place });
+        setSelected(null); setSelectedView(null); setSelectedTarget(targets[0].id); setDrag({ target: targets[0].id, original: targets[0], place: targets[0].place });
         (e.currentTarget as Element).setPointerCapture(e.pointerId); return;
       }
       setSelectedTarget(null);
@@ -215,26 +223,29 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       const sd = det && settings.details?.find(x => x.id === det.id);
       if (det && sd && qd) {
         const at = toSheet(det.placement, sd.center);
-        setSelected(null); setDrag({ detail: det.id, original: sd, owner: cropOwner, initialAt: at, initialPointer: qd, at, grab: [qd[0] - at[0], qd[1] - at[1]] }); (e.currentTarget as Element).setPointerCapture(e.pointerId); return;
+        setSelected(null); setSelectedView(null); setDrag({ detail: det.id, original: sd, owner: cropOwner, initialAt: at, initialPointer: qd, at, grab: [qd[0] - at[0], qd[1] - at[1]] }); (e.currentTarget as Element).setPointerCapture(e.pointerId); return;
       }
       // (DR-4: a removed section grabbed anywhere in its box moves it; its place is its box's centre.)
       const rem = !hasDimHit && qd ? sheet?.sections?.find(x => x.form === 'removed' && qd[0] >= x.placement.box[0] && qd[0] <= x.placement.box[2] && qd[1] >= x.placement.box[1] && qd[1] <= x.placement.box[3]) : undefined;
       if (rem && qd) {
         const b = rem.placement.box, at: XY = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-        setSelected(null); setDrag({ removed: rem.id, at, grab: [qd[0] - at[0], qd[1] - at[1]] }); (e.currentTarget as Element).setPointerCapture(e.pointerId); return;
+        setSelected(null); setSelectedView(null); setDrag({ removed: rem.id, at, grab: [qd[0] - at[0], qd[1] - at[1]] }); (e.currentTarget as Element).setPointerCapture(e.pointerId); return;
       }
-      // Direct drag of a detail crop circle/rectangle on its parent view.
+      // Direct drag of a detail crop circle/rectangle on its parent view (interior = move, circumference = resize radius, #1607).
       const cropHit = !hasDimHit && qd && layout && settings.details?.length
         ? hitDetailCrop(qd, layout, sheet, settings.details) : null;
       if (cropHit && qd) {
         setSelected(null);
+        setSelectedView(null);
         setDrag({
           detailCrop: cropHit.detail.id,
           original: cropHit.detail,
           owner: cropOwner,
+          mode: cropHit.mode,
           initialCenter: cropHit.detail.center,
           initialPointer: qd,
           center: cropHit.detail.center,
+          radius: cropHit.detail.radius,
           placement: cropHit.placement,
         });
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -245,6 +256,7 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
         ? hitSectionCutLine(qd, layout, views, sectionsOf(settings), settings.orientation) : null;
       if (secHit) {
         setSelected(null);
+        setSelectedView(null);
         setDrag({ sectionCut: secHit.section.id, original: secHit.section, hit: secHit, at: secHit.section.at });
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
         return;
@@ -305,24 +317,27 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       setSelected(d ? { kind: 'dimension', id: d.id } : n ? { kind: 'note', id: n.id } : ac ? { kind: 'arc-centerline', id: ac.id } : cmg ? { kind: 'center-mark-group', id: cmg.id } : cl ? { kind: 'bisector-centerline', id: cl.id } : vs ? { kind: 'virtual-sharp', id: vs.id } : com ? { kind: 'center-of-mass', id: com.id } : ord ? { kind: 'ordinate-group', id: ord.id } : bg ? { kind: 'baseline-group', id: bg.id } : ht ? { kind: 'hole-table', id: ht.id } : rm ? { kind: 'revision-marker', id: rm.id } : ii ? { kind: 'inspection-item', id: ii.id } : ec ? { kind: 'edge-condition', id: ec.id } : null);
       setNoteDraft(null); setTolDraft({});
       if (n) setNoteDraft(n.text);
-      if (d) setDrag({ id: d.id, place: d.place });
-      else if (ord) setDrag({ ordinate: ord.id, lineCoord: ord.lineCoord });
-      else if (bg) setDrag({ baseline: bg.id, lineCoord: bg.lineCoord });
-      else if (ec) setDrag({ edgeCondition: ec.id, place: ec.place });
-      else if (n && qd) setDrag({ note: n.id, at: n.at, grab: [qd[0] - n.at[0], qd[1] - n.at[1]] });
-      else if (rm && qd) setDrag({ revisionMarker: rm.id, at: rm.at, grab: [qd[0] - rm.at[0], qd[1] - rm.at[1]] });
-      else if (ii && qd) { const init: XY = ii.offset ?? [0, -6]; setDrag({ inspectionItem: ii.id, offset: init, startPointer: qd, initialOffset: init }); }
-      else if (ac || cmg || cl || vs || com || ht) return;
+      if (d) { setSelectedView(null); setDrag({ id: d.id, place: d.place }); }
+      else if (ord) { setSelectedView(null); setDrag({ ordinate: ord.id, lineCoord: ord.lineCoord }); }
+      else if (bg) { setSelectedView(null); setDrag({ baseline: bg.id, lineCoord: bg.lineCoord }); }
+      else if (ec) { setSelectedView(null); setDrag({ edgeCondition: ec.id, place: ec.place }); }
+      else if (n && qd) { setSelectedView(null); setDrag({ note: n.id, at: n.at, grab: [qd[0] - n.at[0], qd[1] - n.at[1]] }); }
+      else if (rm && qd) { setSelectedView(null); setDrag({ revisionMarker: rm.id, at: rm.at, grab: [qd[0] - rm.at[0], qd[1] - rm.at[1]] }); }
+      else if (ii && qd) { setSelectedView(null); const init: XY = ii.offset ?? [0, -6]; setDrag({ inspectionItem: ii.id, offset: init, startPointer: qd, initialOffset: init }); }
+      else if (ac || cmg || cl || vs || com || ht) { setSelectedView(null); return; }
       else {
         const tblHit = qd ? hitPlacedTable(qd, sheet?.tables, settings.tables) : null;
         if (tblHit && qd) {
+          setSelectedView(null);
           const at: XY = [tblHit.box[0], tblHit.box[1]];
           setDrag({ sheetTable: tblHit.id, box: tblHit.box, at, grab: [qd[0] - at[0], qd[1] - at[1]] });
         } else {
           const viewHit = qd && layout ? hitStandardView(qd, layout) : null;
           if (viewHit && qd) {
-            setDrag({ stdView: viewHit.id, startPointer: qd, delta: [0, 0] });
+            setSelectedView(viewHit.id);
+            setDrag({ stdView: viewHit.id, startPointer: qd, delta: [0, 0], freeMove: e.shiftKey });
           } else {
+            setSelectedView(null);
             setDrag({ pan: [e.clientX, e.clientY], box: [...viewBox] as [number, number, number, number] });
           }
         }
@@ -377,9 +392,21 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       });
       return;
     }
+    if (drag && 'standaloneFrame' in drag) {
+      const q = sheetPoint(e.clientX, e.clientY);
+      const placement = placementAt(drag.original.view);
+      if (q && placement) setDrag({ ...drag, place: fromSheet(placement, q) });
+      return;
+    }
     if (drag && 'detailCrop' in drag) {
       const q = sheetPoint(e.clientX, e.clientY);
-      if (q) setDrag({ ...drag, center: detailCropCenterFromDrag(drag.initialCenter, drag.initialPointer, q, drag.placement) });
+      if (q) {
+        if (drag.mode === 'resize') {
+          setDrag({ ...drag, radius: detailCropRadiusFromDrag(drag.original, q, drag.placement) });
+        } else {
+          setDrag({ ...drag, center: detailCropCenterFromDrag(drag.initialCenter, drag.initialPointer, q, drag.placement) });
+        }
+      }
       return;
     }
     if (drag && 'sectionCut' in drag) {
@@ -400,7 +427,7 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       if (q) {
         const dx = Math.round((q[0] - drag.startPointer[0]) * 10) / 10 || 0;
         const dy = Math.round((q[1] - drag.startPointer[1]) * 10) / 10 || 0;
-        setDrag({ ...drag, delta: [dx, dy] });
+        setDrag({ ...drag, delta: [dx, dy], freeMove: e.shiftKey });
       }
       return;
     }
@@ -489,6 +516,20 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       }
       setDrag(null); return;
     }
+    if (drag && 'standaloneFrame' in drag) {
+      const frames = (settings.frames ?? []).filter(f => f.dim === undefined && f.id === drag.standaloneFrame);
+      const currentFrame = frames[0];
+      if (frames.length === 1 && currentFrame === drag.original && views && !busy) {
+        const moved = Math.hypot(drag.place[0] - drag.original.place[0], drag.place[1] - drag.original.place[1]) > 0.1;
+        if (moved) {
+          const rounded: XY = [Math.round(drag.place[0] * 10) / 10, Math.round(drag.place[1] * 10) / 10];
+          if (commitFrames((settings.frames ?? []).map(f => f === currentFrame ? { ...currentFrame, place: rounded } : f))) {
+            setMessage(null);
+          }
+        }
+      }
+      setDrag(null); return;
+    }
     if (drag && 'target' in drag) {
       const targets = (settings.datumTargets ?? []).filter(t => t.id === drag.target), target = targets[0];
       if (targets.length === 1 && target === drag.original && views && !busy) {
@@ -505,15 +546,17 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
     }
     if (drag && 'detailCrop' in drag) {
       const live = liveCrop.current;
-      if (drag.owner === live.owner && live.ready && currentModel.current === live.model
-        && (drag.center[0] !== drag.original.center[0] || drag.center[1] !== drag.original.center[1])) {
+      const changed = drag.center[0] !== drag.original.center[0]
+        || drag.center[1] !== drag.original.center[1]
+        || drag.radius !== drag.original.radius;
+      if (drag.owner === live.owner && live.ready && currentModel.current === live.model && changed) {
         const res = editDetailCrop(
           settings,
           drag.original,
           {
             x: String(drag.center[0]),
             y: String(drag.center[1]),
-            radius: String(drag.original.radius),
+            radius: String(drag.radius),
             shape: drag.original.shape,
             ...(drag.original.width !== undefined ? { width: String(drag.original.width) } : {}),
             ...(drag.original.height !== undefined ? { height: String(drag.original.height) } : {}),
@@ -545,7 +588,7 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
     }
     if (drag && 'stdView' in drag) {
       if (Math.hypot(drag.delta[0], drag.delta[1]) >= 0.5) {
-        const next = commitStandardViewDrag(settings, drag.stdView, drag.delta);
+        const next = commitStandardViewDrag(settings, drag.stdView, drag.delta, { freeMove: drag.freeMove });
         if (next !== settings) {
           onChange(next);
           setMessage(null);

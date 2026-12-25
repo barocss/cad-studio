@@ -16,6 +16,7 @@ import { DetailsList } from './DetailsList';
 import { Button } from '@/components/ui/button';
 import { BreaksList } from './BreaksList';
 import { BreakViewControl } from './BreakViewControl';
+import { withTable } from './sheetShared';
 import { ProductionSheetControls } from './ProductionSheetControls';
 import { clampDimensionTextHeightMm } from './projectionSheetBridge';
 import { VIEW_IDS, type CircleSeparationMode, type DetailShape, type DrawingEdgeCondition, type DimView, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type ViewId, type XY } from '@barocss/cad-model/drawing';
@@ -94,7 +95,7 @@ export interface DrawingInspectorTabsBodyProps {
   setTargetDraft: import("react").Dispatch<import("react").SetStateAction<DatumTargetDraft>>;
   setRadiusMove: import("react").Dispatch<import("react").SetStateAction<{ owner: object; dim: DrawingDimension; preview?: XY; } | null>>;
   setMessage: import("react").Dispatch<import("react").SetStateAction<string | null>>;
-  setDrag: import("react").Dispatch<import("react").SetStateAction<DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; initialCenter: XY; initialPointer: XY; center: XY; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; } | { pan: XY; box: [number, number, number, number]; } | null>>;
+  setDrag: import("react").Dispatch<import("react").SetStateAction<DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { standaloneFrame: string; original: Extract<DrawingFrame, { view: DimView }>; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; mode: "move" | "resize"; initialCenter: XY; initialPointer: XY; center: XY; radius: number; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; freeMove?: boolean; } | { pan: XY; box: [number, number, number, number]; } | null>>;
   detailShape: DetailShape;
   setDetailShape: import("react").Dispatch<import("react").SetStateAction<DetailShape>>;
   noteDraft: string | null;
@@ -176,6 +177,12 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
           views={views}
           config={projectionConfig}
           onChange={next => a().setProjectionConfig(next)}
+          onSyncStandardBom={(enabled, showBalloons) => {
+            const withBomTable = withTable(settings, 'bom', enabled);
+            const { balloons: _prevBalloons, ...rest } = withBomTable;
+            void _prevBalloons;
+            a().onChange(enabled && showBalloons ? { ...rest, balloons: true } : rest);
+          }}
           onExportPdf={() => a().exportProjectionPdf()}
           onExportDxf={() => a().exportProjectionDxf()}
         />

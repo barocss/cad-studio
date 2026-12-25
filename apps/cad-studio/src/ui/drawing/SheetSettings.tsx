@@ -169,7 +169,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           </label>
         )}
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.frontFrom')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaFrontViewSide')} value={settings.orientation ?? 'y-'} onChange={e => void turnTo(e.target.value as Orientation)}>
-          {ORIENTATIONS.map(o => <option key={o} value={o}>{SIDE_NAMES[o]}</option>)}</NativeSelect></label>
+          {ORIENTATIONS.map(o => <option key={o} value={o}>{o === 'y-' ? t('drawWs.sheet.frontSideDefault') : SIDE_NAMES[o]}</option>)}</NativeSelect></label>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.projection')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaProjection')} value={settings.projection} onChange={e => onChange({ ...settings, projection: e.target.value as 'third' })}>
           <option value="third">{translateDrawing(locale, 'sheet.projThird')}</option><option value="first">{translateDrawing(locale, 'sheet.projFirst')}</option></NativeSelect></label>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.standard')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaStandard')} title={t('drawWs.sheet.standardTitle')} value={settings.standard ?? ''} onChange={e => { const { standard: _s, ...rest } = settings; void _s; onChange(e.target.value === 'iso' || e.target.value === 'asme' ? { ...rest, standard: e.target.value } : rest); }}>

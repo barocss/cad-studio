@@ -103,7 +103,7 @@ export interface CreateDrawingAnnotationActionsContext {
   setRadiusMove: import("react").Dispatch<import("react").SetStateAction<{ owner: object; dim: DrawingDimension; preview?: XY; } | null>>;
   setMessage: import("react").Dispatch<import("react").SetStateAction<string | null>>;
   requestControlDeletion: (loss: string[], run: () => void) => void;
-  setDrag: import("react").Dispatch<import("react").SetStateAction<DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; initialCenter: XY; initialPointer: XY; center: XY; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; } | { pan: XY; box: [number, number, number, number]; } | null>>;
+  setDrag: import("react").Dispatch<import("react").SetStateAction<DimensionGroupDrag | { id: string; place: XY; } | { ordinate: string; lineCoord: number; } | { baseline: string; lineCoord: number; } | { edgeCondition: string; place: XY; } | { target: string; original: DrawingDatumTarget; place: XY; } | { standaloneFrame: string; original: Extract<DrawingFrame, { view: DimView }>; place: XY; } | { note: string; at: XY; grab: XY; } | { revisionMarker: string; at: XY; grab: XY; } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY; } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY; } | { detailCrop: string; original: DrawingDetail; owner: object; mode: "move" | "resize"; initialCenter: XY; initialPointer: XY; center: XY; radius: number; placement: DetailCropHit["placement"]; } | { sectionCut: string; original: SectionCutHit["section"]; hit: SectionCutHit; at: number; } | { removed: string; at: XY; grab: XY; } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY; } | { stdView: SheetViewId; startPointer: XY; delta: XY; freeMove?: boolean; } | { pan: XY; box: [number, number, number, number]; } | null>>;
   detailShape: DetailShape;
   clearDimensionGroup: () => void;
   noteDraft: string | null;
@@ -157,15 +157,21 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
   };
   const commitFrames = (frames: DrawingFrame[]) => {
     if (!scopeRead.scope) { setMessage(scopeRead.error ?? 'Invalid drawing scope.'); return false; }
-    const mergedFrames = mergeSheet(wholeSettings, current, { ...settings, frames }).frames ?? [];
+    const cleaned = readFrames(frames) ?? [];
+    const { frames: _prevFrames, ...baseSettings } = settings;
+    void _prevFrames;
+    const nextSheet = cleaned.length ? { ...baseSettings, frames: cleaned } : baseSettings;
+    const mergedFrames = mergeSheet(wholeSettings, current, nextSheet).frames ?? [];
     const why = checkDrawingFrames({ frames: mergedFrames }, wholeSettings.frames ?? [])[0];
     if (why) { setMessage(why.message); return false; }
-    onChange({ ...settings, frames: readFrames(frames) }); return true;
+    return onChange(nextSheet);
   };
   const removeFrame = (frame: DrawingFrame) => {
     if (frame.dim !== undefined) return;
     requestControlDeletion(drawingFixControlLoss(settings, { kind: 'remove-frame', frame: frame.id }), () => {
-      if (commitFrames((settings.frames ?? []).filter(row => row !== frame))) { setSelectedFrame(null); setPending(null); setMessage(null); }
+      if (commitFrames((settings.frames ?? []).filter(row => row !== frame && row.id !== frame.id))) {
+        setSelectedFrame(null); setDrag(null); setPending(null); setMessage(null);
+      }
     });
   };
   const commitTargets = (datumTargets: DrawingDatumTarget[]) => {

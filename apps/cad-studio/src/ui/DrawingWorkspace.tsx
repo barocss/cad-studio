@@ -1,5 +1,6 @@
-import { type DetailCropHit, type SectionCutHit } from './drawing/sectionCutDrag';
+import { sectionCutLineGeometry, type DetailCropHit, type SectionCutHit } from './drawing/sectionCutDrag';
 import { commitTableDrag, previewLayoutWithViewDelta } from './drawing/sheetViewDrag';
+import { registerDrawingUndoIsolation } from '../drawing/drawingUndoIsolation';
 import { pickVisibleDetailRim } from './drawing/detailDiameterReattachment';
 import { drawingBrokenPick } from './drawing/drawingBrokenPick';
 import { editDetailCrop } from './drawing/detailCropEdit';
@@ -42,7 +43,7 @@ import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionRefer
 import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
 import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, formatMassGrams, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, resolveDrawingEffectiveMaterialLabel, shouldShowStaticDrawingPreview, totalDrawingMassGrams } from './drawing/projectionSheetBridge';
-import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
+import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingFrame, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
 import { resolveInitialDrawingSettings, translateDrawingCanvasMessage } from './drawing/initialDrawingScope';
 import { ShortcutHelp } from './ShortcutHelp';
 import { today, useDrawingSheet } from './useDrawingSheet';
@@ -94,6 +95,13 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
+  useEffect(() => registerDrawingUndoIsolation(direction => {
+    onToast({
+      title: t(direction === 'undo' ? 'drawWs.undo.boundaryTitle' : 'drawWs.redo.boundaryTitle'),
+      hint: t(direction === 'undo' ? 'drawWs.undo.boundaryHint' : 'drawWs.redo.boundaryHint'),
+      detail: '',
+    });
+  }), [onToast, t]);
   const wholeSettings = useMemo(
     () => resolveInitialDrawingSettings(rawWholeSettings, sourceDoc, sourceBodies),
     [rawWholeSettings, sourceDoc, sourceBodies],
@@ -183,6 +191,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const selectedDimensionIds = useMemo(() => activeDimensionGroup?.pair.map(dimension => dimension.id), [activeDimensionGroup]);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
   const [selectedFrame, setSelectedFrame] = useState<string | null>(null);
+  const [selectedView, setSelectedView] = useState<SheetViewId | null>(null);
   const [rimChoice, setRimChoice] = useState<{ view: DimView; projection: DrawingViews; settings: DrawingSettings; rims: readonly ProjectedEdge[] } | null>(null);
   const currentRimChoice = tool === 'diameter' && views && !busy && rimChoice?.projection === views && rimChoice.settings === settings ? rimChoice : null;
   const rimChoices = useRef<HTMLDivElement>(null);
@@ -242,7 +251,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     if (!loss.length) { run(); return; }
     setControlDeletion({ settings: wholeSettings, model, sheet: current, loss, run });
   };
-  const [drag, setDrag] = useState<DimensionGroupDrag | { id: string; place: XY } | { ordinate: string; lineCoord: number } | { baseline: string; lineCoord: number } | { edgeCondition: string; place: XY } | { target: string; original: DrawingDatumTarget; place: XY } | { note: string; at: XY; grab: XY } | { revisionMarker: string; at: XY; grab: XY } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY } | { detailCrop: string; original: DrawingDetail; owner: object; initialCenter: XY; initialPointer: XY; center: XY; placement: DetailCropHit['placement'] } | { sectionCut: string; original: SectionCutHit['section']; hit: SectionCutHit; at: number } | { removed: string; at: XY; grab: XY } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY } | { stdView: SheetViewId; startPointer: XY; delta: XY } | { pan: XY; box: [number, number, number, number] } | null>(null);
+  const [drag, setDrag] = useState<DimensionGroupDrag | { id: string; place: XY } | { ordinate: string; lineCoord: number } | { baseline: string; lineCoord: number } | { edgeCondition: string; place: XY } | { target: string; original: DrawingDatumTarget; place: XY } | { standaloneFrame: string; original: Extract<DrawingFrame, { view: DimView }>; place: XY } | { note: string; at: XY; grab: XY } | { revisionMarker: string; at: XY; grab: XY } | { inspectionItem: string; offset: XY; startPointer: XY; initialOffset: XY } | { detail: string; original: DrawingDetail; owner: object; initialAt: XY; initialPointer: XY; at: XY; grab: XY } | { detailCrop: string; original: DrawingDetail; owner: object; mode: 'move' | 'resize'; initialCenter: XY; initialPointer: XY; center: XY; radius: number; placement: DetailCropHit['placement'] } | { sectionCut: string; original: SectionCutHit['section']; hit: SectionCutHit; at: number } | { removed: string; at: XY; grab: XY } | { sheetTable: string; box: readonly [number, number, number, number]; at: XY; grab: XY } | { stdView: SheetViewId; startPointer: XY; delta: XY; freeMove?: boolean } | { pan: XY; box: [number, number, number, number] } | null>(null);
   const [detailShape, setDetailShape] = useState<DetailShape>('circle');
   const cancelDimensionGroupDrag = () => setDrag(current => current && 'dimensionGroup' in current ? null : current);
   const clearDimensionGroup = () => { setDimensionGroup(null); cancelDimensionGroupDrag(); };
@@ -265,7 +274,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   }, [typeNote, shownNote]);
   const svg = useRef<SVGSVGElement>(null);
   useEffect(() => {
-    setNoteAttach(null); setPending(pending => pending?.kind === 'detail-center' && pending.moving.parentSheet === current ? pending : null); setSelected(null); setDimensionGroup(null); setSelectedTarget(null); setSelectedFrame(null); setTargetChoices([]); setRimChoice(null); if (reattach) setTool('select'); setReattach(null); setReselectTarget(null); setHover(null); setDrag(null); setNoteDraft(null); setTolDraft({});
+    setNoteAttach(null); setPending(pending => pending?.kind === 'detail-center' && pending.moving.parentSheet === current ? pending : null); setSelected(null); setDimensionGroup(null); setSelectedTarget(null); setSelectedFrame(null); setSelectedView(null); setTargetChoices([]); setRimChoice(null); if (reattach) setTool('select'); setReattach(null); setReselectTarget(null); setHover(null); setDrag(null); setNoteDraft(null); setTolDraft({});
   }, [scopeKey, current]);
 
   const lostOccurrences = useMemo(() => scope.kind === 'assembly' && sheet ? occurrenceLosses(sheet.dimensions, model.instances) : [], [scope.kind, sheet, model.instances]);
@@ -351,8 +360,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     });
   }, []);
   const presentedSheet = useMemo(
-    () => applyDrawingSheetPresentation(sheet, { sectionPresentation, layout, sections: cuts }),
-    [sheet, sectionPresentation, layout, cuts],
+    () => applyDrawingSheetPresentation(sheet, { sectionPresentation, layout, sections: cuts, t }),
+    [sheet, sectionPresentation, layout, cuts, t],
   );
   const sheetMarkup = useMemo(() => presentedSheet ? sheetGroupsSvg(presentedSheet, selected, selectedTarget, selectedFrame, highlightedDimensionIds) : '',
     [presentedSheet, selected, selectedTarget, selectedFrame, highlightedDimensionIds]);
@@ -444,7 +453,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   /** Placing a dimension (its points picked): where it goes, read in its own view wherever the pointer is on the sheet —
    *  beyond the views' reach too (hoverAt finds a view only within 30 mm), so a click out on the paper places it. */
   const { placingAt, commitDims, changeDimensionTemplate, resolveDimensionGroup, previewDimensionGroup, commitFrames, removeFrame, commitTargets, cancel, startNoteAttach, chooseNoteEndpoint, chooseTarget, placeFrame, startCircleSeparationReselect, changeCircleSeparationMode, startCylinderDiameterReselect, startRadialThicknessReselect, startChamferReselect, startReattachment, cancelReattachment, confirmReattachment, startDiameter, click, removeDetail, addNote, removeNoteLeader, duplicateNote } = createDrawingAnnotationActions({ sourceDoc, wholeSettings, current, settings, scopeRead, scope, doc, model, currentModel, bodies, views, projectionCurrent, busy, title, cuts, layout, callout, threads, bom, tableContentOf, weldJoints, bodyFaces, bodyMassSources, svgSectionTextClearance, sheet, comBodyList, activeComBodyKey, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropReady, cropOwner, liveCrop, tool, setTool, circleGapMode, setCircleGapMode, ecDraft, pending, setPending, selected, setSelected, groupReady, setSelectedTarget, setSelectedFrame, setRimChoice, currentRimChoice, rimLabel, reattach, setReattach, currentReattachment, setTargetChoices, reselectTarget, setReselectTarget, targetDraft, selectAnnotationRow, setRadiusMove, setMessage, requestControlDeletion, setDrag, detailShape, clearDimensionGroup, noteDraft, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTypeNote, svg, lossByDimension, sheetPoint, mmPerPx, placementAt, projectionAt, getLate: () => ({ setInspectorTabState, focusChecksTargetTab }) });
-  const { onPointerDown, onPointerMove, onPointerUp, onWheel, commitCenterMarkGroup, toggleCenterMarkGroupLines, toggleCenterOfMassHidden, toggleOrdinateMemberJog, removeOrdinateMember, moveOrdinateBaseline, toggleOrdinateAutoSpace, removeBaselineMember, moveBaselineLine, commitHoleTable, renameHoleTableTag, moveHoleTableRow, nudgeHoleTable, nudgeRevisionMarker, toggleRevisionMarkerHidden, addInspectionItemForDim, renumberInspectionItem, recordInspectionBaseline, exportInspectionCsv, updateEdgeCondition, removeAnnotation } = createDrawingPointerAndTableActions({ sourceDoc, sourceCurrent, fileName, onToast, wholeSettings, current, settings, currentModel, bodies, views, busy, title, layout, bodyMassSources, sheet, activeMarkerRevision, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropOwner, liveCrop, tool, setTool, pending, setPending, setHover, selected, setSelected, setDimensionGroup, activeDimensionGroup, setSelectedTarget, setSelectedFrame, radiusMove, setRadiusMove, jogDrag, setJogDrag, setMessage, requestControlDeletion, drag, setDrag, clearDimensionGroup, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTolDraft, allInspectionResolved, W, setBox, viewBox, sheetPoint, mmPerPx, placementAt, hoverAt, placingAt, commitDims, resolveDimensionGroup, previewDimensionGroup, commitFrames, commitTargets, cancel, chooseNoteEndpoint, click, addNote, getLate: () => ({ exportableSheet, liveExtensionOwner, currentRadiusMove, radiusPoint, checkRadiusOrigin, editRadius, selectedLinearGeom, currentJogDrag, changeExtensionJog }) });
+  const { onPointerDown, onPointerMove, onPointerUp, onWheel, commitCenterMarkGroup, toggleCenterMarkGroupLines, toggleCenterOfMassHidden, toggleOrdinateMemberJog, removeOrdinateMember, moveOrdinateBaseline, toggleOrdinateAutoSpace, removeBaselineMember, moveBaselineLine, commitHoleTable, renameHoleTableTag, moveHoleTableRow, nudgeHoleTable, nudgeRevisionMarker, toggleRevisionMarkerHidden, addInspectionItemForDim, renumberInspectionItem, recordInspectionBaseline, exportInspectionCsv, updateEdgeCondition, removeAnnotation } = createDrawingPointerAndTableActions({ sourceDoc, sourceCurrent, fileName, onToast, wholeSettings, current, settings, currentModel, bodies, views, busy, title, layout, bodyMassSources, sheet, activeMarkerRevision, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropOwner, liveCrop, tool, setTool, pending, setPending, setHover, selected, setSelected, setDimensionGroup, activeDimensionGroup, setSelectedTarget, setSelectedFrame, setSelectedView, svg, radiusMove, setRadiusMove, jogDrag, setJogDrag, setMessage, requestControlDeletion, drag, setDrag, clearDimensionGroup, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTolDraft, allInspectionResolved, W, setBox, viewBox, sheetPoint, mmPerPx, placementAt, hoverAt, placingAt, commitDims, resolveDimensionGroup, previewDimensionGroup, commitFrames, commitTargets, cancel, chooseNoteEndpoint, click, addNote, getLate: () => ({ exportableSheet, liveExtensionOwner, currentRadiusMove, radiusPoint, checkRadiusOrigin, editRadius, selectedLinearGeom, currentJogDrag, changeExtensionJog }) });
   const activeKeymap = useActiveKeymap();
   const canDeleteSelection = drawingCanDeleteSelection({ tool, pending: !!pending || !!noteAttach || !!radiusMove, drag: !!drag, reattach: !!reattach, rimChoice: !!currentRimChoice, targetChoices: targetChoices.length, reselectTarget: !!reselectTarget, hasSelection: !!(selected || selectedTarget || selectedFrame) });
   useEffect(() => {
@@ -491,23 +500,24 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         if (jogDrag) { setJogDrag(null); setMessage(null); }
         else if (reattach) cancelReattachment();
         else if (noteAttach || pending || currentRimChoice || targetChoices.length || reselectTarget) cancel();
-        else { setSelected(null); setSelectedTarget(null); setSelectedFrame(null); setTool('select'); setMessage(null); }
+        else { setSelected(null); setSelectedTarget(null); setSelectedFrame(null); setSelectedView(null); setTool('select'); setMessage(null); }
         return;
       }
       if (matchedCmd === 'drawing.deleteSelection') {
-        if (!canDeleteSelection) { e.preventDefault(); return; }
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (!canDeleteSelection) return;
         if (selectedFrame) {
-          e.preventDefault();
           const frames = (settings.frames ?? []).filter(frame => frame.dim === undefined && frame.id === selectedFrame);
           if (frames.length === 1) removeFrame(frames[0]);
           return;
         }
         if (selectedTarget) {
-          e.preventDefault();
           if (commitTargets((settings.datumTargets ?? []).filter(t => t.id !== selectedTarget))) setSelectedTarget(null);
           return;
         }
-        if (selected) { e.preventDefault(); removeAnnotation(selected); return; }
+        if (selected) { removeAnnotation(selected); return; }
       }
       if (!e.shiftKey) {
         const next = TOOLS.find(item => item.key.toLowerCase() === e.key.toLowerCase());
@@ -596,30 +606,63 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     inspectedTarget, targetChoices, projectionActionOwner, selected, sourceCurrent, mmPerPx,
   });
 
+  const activeDisplayLayout = useMemo(
+    () => (layout && drag && 'stdView' in drag ? previewLayoutWithViewDelta(layout, drag.stdView, drag.delta, { freeMove: drag.freeMove }) : layout),
+    [layout, drag],
+  );
+  const activeSectionCutHandles = useMemo(() => {
+    if (!activeDisplayLayout || !views || tool !== 'select') return [];
+    const activeSecs = drag && 'sectionCut' in drag
+      ? sectionsOf(settings).map(s => (s.id === drag.sectionCut ? { ...s, at: drag.at } : s))
+      : sectionsOf(settings);
+    return activeSecs
+      .map(s => sectionCutLineGeometry(activeDisplayLayout, views, s, settings.orientation))
+      .filter((g): g is NonNullable<typeof g> => g !== null);
+  }, [activeDisplayLayout, views, settings, drag, tool]);
+
   // The dimension being dragged is drawn where it goes.
   const shownMarkup = useMemo(() => {
     if (!drag || 'pan' in drag || !views || !layout || !sheet) return sheetMarkup;
+    const renderPreviewSheet = (
+      built: NonNullable<typeof sheet>,
+      previewLayout = layout,
+      previewCuts = cuts,
+      sel = selected,
+      selTarget = selectedTarget,
+      selFrame = selectedFrame,
+      hlIds = highlightedDimensionIds,
+    ) => {
+      const styled = applyDrawingSheetPresentation(built, { sectionPresentation, layout: previewLayout, sections: previewCuts, t }) ?? built;
+      return sheetGroupsSvg(styled, sel, selTarget, selFrame, hlIds);
+    };
     if ('dimensionGroup' in drag) {
       if (drag.dimensionGroup !== activeDimensionGroup) return sheetMarkup;
       const moved = previewDimensionGroup(drag.dimensionGroup.pair, drag.scale, drag.paperDelta);
-      return moved ? sheetGroupsSvg(moved.preview, null, null, null, selectedDimensionIds) : sheetMarkup;
+      return moved ? renderPreviewSheet(moved.preview, layout, cuts, null, null, null, selectedDimensionIds ?? []) : sheetMarkup;
     }
-    if ('ordinate' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, ordinateGroups: (settings.ordinateGroups ?? []).map(g => g.id === drag.ordinate ? { ...g, lineCoord: drag.lineCoord } : g) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('baseline' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, baselineGroups: (settings.baselineGroups ?? []).map(g => g.id === drag.baseline ? { ...g, lineCoord: drag.lineCoord } : g) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('edgeCondition' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, edgeConditions: (settings.edgeConditions ?? []).map(ec => ec.id === drag.edgeCondition ? { ...ec, place: drag.place } : ec) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('target' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, datumTargets: (settings.datumTargets ?? []).map(t => t.id === drag.target ? { ...t, place: drag.place } : t) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('detailCrop' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, details: (settings.details ?? []).map(d => d.id === drag.detailCrop ? { ...d, center: drag.center } : d) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('sectionCut' in drag) return sheetGroupsSvg(buildSheet(views, layout, withSections(settings, sectionsOf(settings).map(x => x.id === drag.sectionCut ? { ...x, at: drag.at } : x)), { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts.map(c => c.id === drag.sectionCut ? { ...c, at: drag.at } : c)), selected, selectedTarget);
-    if ('sheetTable' in drag) return sheetGroupsSvg(buildSheet(views, layout, commitTableDrag(settings, drag.sheetTable, drag.at), { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('stdView' in drag) return sheetGroupsSvg(buildSheet(views, previewLayoutWithViewDelta(layout, drag.stdView, drag.delta), settings, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('detail' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, details: (settings.details ?? []).map(d => d.id === drag.detail ? { ...d, at: drag.at } : d) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('removed' in drag) return sheetGroupsSvg(buildSheet(views, layout, withSections(settings, sectionsOf(settings).map(x => x.id === drag.removed && x.removed ? { ...x, removed: { ...x.removed, at: drag.at } } : x)), { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('note' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, notes: (settings.notes ?? []).map(n => n.id === drag.note ? { ...n, at: drag.at } : n) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-    if ('revisionMarker' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, revisionMarkers: (settings.revisionMarkers ?? []).map(rm => rm.id === drag.revisionMarker ? { ...rm, at: drag.at } : rm) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget, selectedFrame, highlightedDimensionIds);
-    if ('inspectionItem' in drag) return sheetGroupsSvg(buildSheet(views, layout, { ...settings, inspectionItems: (settings.inspectionItems ?? []).map(ii => ii.id === drag.inspectionItem ? { ...ii, offset: drag.offset } : ii) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget, selectedFrame, highlightedDimensionIds);
+    if ('standaloneFrame' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, frames: (settings.frames ?? []).map(f => f.dim === undefined && f.id === drag.standaloneFrame ? { ...f, place: drag.place } : f) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('ordinate' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, ordinateGroups: (settings.ordinateGroups ?? []).map(g => g.id === drag.ordinate ? { ...g, lineCoord: drag.lineCoord } : g) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('baseline' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, baselineGroups: (settings.baselineGroups ?? []).map(g => g.id === drag.baseline ? { ...g, lineCoord: drag.lineCoord } : g) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('edgeCondition' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, edgeConditions: (settings.edgeConditions ?? []).map(ec => ec.id === drag.edgeCondition ? { ...ec, place: drag.place } : ec) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('target' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, datumTargets: (settings.datumTargets ?? []).map(t => t.id === drag.target ? { ...t, place: drag.place } : t) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('detailCrop' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, details: (settings.details ?? []).map(d => d.id === drag.detailCrop ? { ...d, center: drag.center, radius: drag.radius } : d) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('sectionCut' in drag) {
+      const nextCuts = cuts.map(c => c.id === drag.sectionCut ? { ...c, at: drag.at } : c);
+      return renderPreviewSheet(buildSheet(views, layout, withSections(settings, sectionsOf(settings).map(x => x.id === drag.sectionCut ? { ...x, at: drag.at } : x)), { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, nextCuts), layout, nextCuts);
+    }
+    if ('sheetTable' in drag) return renderPreviewSheet(buildSheet(views, layout, commitTableDrag(settings, drag.sheetTable, drag.at), { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('stdView' in drag) {
+      const nextLayout = activeDisplayLayout ?? previewLayoutWithViewDelta(layout, drag.stdView, drag.delta, { freeMove: drag.freeMove });
+      return renderPreviewSheet(buildSheet(views, nextLayout, settings, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), nextLayout);
+    }
+    if ('detail' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, details: (settings.details ?? []).map(d => d.id === drag.detail ? { ...d, at: drag.at } : d) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('removed' in drag) return renderPreviewSheet(buildSheet(views, layout, withSections(settings, sectionsOf(settings).map(x => x.id === drag.removed && x.removed ? { ...x, removed: { ...x.removed, at: drag.at } } : x)), { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('note' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, notes: (settings.notes ?? []).map(n => n.id === drag.note ? { ...n, at: drag.at } : n) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('revisionMarker' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, revisionMarkers: (settings.revisionMarkers ?? []).map(rm => rm.id === drag.revisionMarker ? { ...rm, at: drag.at } : rm) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+    if ('inspectionItem' in drag) return renderPreviewSheet(buildSheet(views, layout, { ...settings, inspectionItems: (settings.inspectionItems ?? []).map(ii => ii.id === drag.inspectionItem ? { ...ii, offset: drag.offset } : ii) }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
     const dims = settings.dimensions.map(d => d.id === drag.id ? (d.kind === 'linear' ? { ...d, place: drag.place, orient: orientFor(pointIn(projectionOf(views, sheet ?? undefined, d.view)!, d.a, bodyMassSources), pointIn(projectionOf(views, sheet ?? undefined, d.view)!, d.b, bodyMassSources), drag.place) } : { ...d, place: drag.place }) : d);
-    return sheetGroupsSvg(buildSheet(views, layout, { ...settings, dimensions: dims }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts), selected, selectedTarget);
-  }, [drag, views, layout, sheet, sheetMarkup, settings, title, selected, selectedTarget, weldJoints, bodyMassSources, bom, svgSectionTextClearance,
+    return renderPreviewSheet(buildSheet(views, layout, { ...settings, dimensions: dims }, { svgSectionTextClearance, title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, doc, ...(bom ? { bom } : {}) }, cuts));
+  }, [drag, views, layout, activeDisplayLayout, sheet, sheetMarkup, settings, title, selected, selectedTarget, selectedFrame, highlightedDimensionIds, sectionPresentation, cuts, t, weldJoints, bodyMassSources, bom, svgSectionTextClearance,
     activeDimensionGroup, selectedDimensionIds]);
 
   const localizedToolHint = (toolId: Tool): string => {
@@ -1039,7 +1082,46 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                 }} />
             </g>}
             {selectedTarget && !(drag && 'target' in drag) && sheet?.groups.filter(g => g.datumTarget && g.id === selectedTarget).length === 1 && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaSelectedTarget')} dangerouslySetInnerHTML={{ __html: marksSvg(sheet.groups.find(g => g.datumTarget && g.id === selectedTarget)!.marks) }} />}
-            {selectedFrame && sheet?.groups.filter(g => g.standaloneFrame && g.id === selectedFrame).length === 1 && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaSelectedFrame')} dangerouslySetInnerHTML={{ __html: marksSvg(sheet.groups.find(g => g.standaloneFrame && g.id === selectedFrame)!.marks) }} />}
+            {selectedFrame && !(drag && 'standaloneFrame' in drag) && sheet?.groups.filter(g => g.standaloneFrame && g.id === selectedFrame).length === 1 && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaSelectedFrame')} dangerouslySetInnerHTML={{ __html: marksSvg(sheet.groups.find(g => g.standaloneFrame && g.id === selectedFrame)!.marks) }} />}
+            {tool === 'select' && activeDisplayLayout && (() => {
+              const activeViewId = (drag && 'stdView' in drag ? drag.stdView : selectedView);
+              const vp = activeViewId ? activeDisplayLayout.views[activeViewId] : undefined;
+              if (!activeViewId || !vp || vp.hidden) return null;
+              const pad = 2.5;
+              const [bx0, by0, bx1, by1] = vp.box;
+              const x0 = bx0 - pad, y0 = by0 - pad, x1 = bx1 + pad, y1 = by1 + pad;
+              const hs = 2.2;
+              const frontVp = activeDisplayLayout.views.front;
+              const topVp = activeDisplayLayout.views.top;
+              const rightVp = activeDisplayLayout.views.right;
+              const showOrthoGuides = Boolean(drag && 'stdView' in drag && !drag.freeMove && (drag.stdView === 'front' || drag.stdView === 'top' || drag.stdView === 'right'));
+              return (
+                <g pointerEvents="none" data-selected-view={activeViewId} aria-label={t('drawWs.viewHandle.ariaSelected', { view: viewLabel(activeViewId) })}>
+                  <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="rgba(37, 99, 235, 0.04)" stroke="#2563eb" strokeWidth="0.45" strokeDasharray="2.5 1.5" />
+                  {([[x0, y0], [x1, y0], [x0, y1], [x1, y1]] as const).map(([cx, cy], idx) => (
+                    <rect key={idx} data-view-handle={`corner-${idx}`} x={cx - hs / 2} y={cy - hs / 2} width={hs} height={hs} fill="#ffffff" stroke="#2563eb" strokeWidth="0.4" />
+                  ))}
+                  <circle data-view-handle="move" cx={(x0 + x1) * 0.5} cy={y0} r={1.6} fill="#2563eb" stroke="#ffffff" strokeWidth="0.35" />
+                  {showOrthoGuides && frontVp && !frontVp.hidden && topVp && !topVp.hidden && (
+                    <line data-projection-guide="vertical" x1={frontVp.origin[0]} y1={Math.min(frontVp.box[1], topVp.box[1]) - 4} x2={frontVp.origin[0]} y2={Math.max(frontVp.box[3], topVp.box[3]) + 4} stroke="#2563eb" strokeWidth="0.3" strokeDasharray="2 2" opacity="0.7" />
+                  )}
+                  {showOrthoGuides && frontVp && !frontVp.hidden && rightVp && !rightVp.hidden && (
+                    <line data-projection-guide="horizontal" x1={Math.min(frontVp.box[0], rightVp.box[0]) - 4} y1={frontVp.origin[1]} x2={Math.max(frontVp.box[2], rightVp.box[2]) + 4} y2={frontVp.origin[1]} stroke="#2563eb" strokeWidth="0.3" strokeDasharray="2 2" opacity="0.7" />
+                  )}
+                </g>
+              );
+            })()}
+            {!!activeSectionCutHandles.length && (
+              <g pointerEvents="none" data-section-cut-handles="true">
+                {activeSectionCutHandles.map(h => (
+                  <g key={h.id} data-section-cut-handle={h.id}>
+                    <circle cx={h.mid[0]} cy={h.mid[1]} r={1.7} fill="#0284c7" stroke="#ffffff" strokeWidth="0.35" />
+                    <circle cx={h.a[0]} cy={h.a[1]} r={1.1} fill="#ffffff" stroke="#0284c7" strokeWidth="0.35" />
+                    <circle cx={h.b[0]} cy={h.b[1]} r={1.1} fill="#ffffff" stroke="#0284c7" strokeWidth="0.35" />
+                  </g>
+                ))}
+              </g>
+            )}
             {referenceInspection?.markup && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaRefPreview')} dangerouslySetInnerHTML={{ __html: referenceInspection.markup }} />}
             {!!breakPreviewBands.length && <g pointerEvents="none" aria-label={t('drawWs.ws.ariaSafeBreakPreview')}>
               {breakPreviewBands.map((band, idx) => <g key={`${band.view}-${idx}`} data-break-preview-view={band.view}>

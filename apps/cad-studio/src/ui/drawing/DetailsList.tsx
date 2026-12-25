@@ -14,6 +14,7 @@ import { detailScale } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 const parentName = (view: string) => view.startsWith('section:') ? `section ${view.slice(8)}–${view.slice(8)}` : `${view} view`;
 
@@ -43,13 +44,17 @@ export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop,
   const set = (next: DrawingSettings['details']) => { const rest = { ...settings }; delete rest.details; onChange(next?.length ? { ...rest, details: next } : rest); };
   return <>
     <div className="card-title">{t('drawing.section.detailsHeading')}
-      {setDetailShape && <span className="muted" style={{ marginLeft: 'auto', display: 'inline-flex', gap: 4 }}>
-        {(['circle', 'rect'] as const).map(mode => (
-          <Button key={mode} variant={detailShape === mode ? 'default' : 'ghost'} size="xs"
-            aria-label={`Detail crop shape ${mode === 'circle' ? 'Circle' : 'Rect'}`}
-            aria-pressed={detailShape === mode}
-            onClick={() => setDetailShape(mode)}>{t(mode === 'circle' ? 'drawing.details.shapeCircle' : 'drawing.details.shapeRect')}</Button>
-        ))}
+      {setDetailShape && <span className="muted" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        <span className="text-[11px]">{t('drawWs.details.cropShapeLabel')}</span>
+        {(['circle', 'rect'] as const).map(mode => {
+          const shapeText = t(mode === 'circle' ? 'drawing.details.shapeCircle' : 'drawing.details.shapeRect');
+          return (
+            <Button key={mode} variant={detailShape === mode ? 'default' : 'ghost'} size="xs"
+              aria-label={t('drawWs.details.ariaCropShape', { shape: shapeText })}
+              aria-pressed={detailShape === mode}
+              onClick={() => setDetailShape(mode)}>{shapeText}</Button>
+          );
+        })}
       </span>}
     </div>
     {list.map(d => {
@@ -66,6 +71,29 @@ export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop,
         <Button variant="ghost" size="xs" aria-label={`Reset detail ${d.id} paper position`} disabled={!d.at}
           title="Automatically place this detail on its assigned sheet. Preserves its crop, scale and annotations; does not shrink it if there is no room."
           onClick={() => onChange(resetDetailPaperPosition(settings, d))}>{t('drawing.details.autoPlace')}</Button>
+        {d.shape !== 'rect' && !crop.annotated.has(d.id) && (
+          <label className="flex items-center gap-1 text-[11px]" style={{ flexBasis: '100%' }}>
+            <span>{t('drawWs.details.radiusLabel')}</span>
+            <Input
+              type="number"
+              min={2}
+              step={0.5}
+              className={`${CONTROL} w-20 text-right font-mono`}
+              aria-label={t('drawWs.details.ariaRadius', { id: d.id })}
+              disabled={!crop.ready}
+              defaultValue={d.radius}
+              key={`${d.id}-r-${d.radius}`}
+              onBlur={e => {
+                const nextR = Number(e.target.value);
+                if (Number.isFinite(nextR) && nextR >= 2 && nextR !== d.radius) {
+                  crop.apply(d, { shape: 'circle', x: String(d.center[0]), y: String(d.center[1]), radius: String(nextR) }, crop.owner);
+                }
+              }}
+              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            />
+            <em>mm</em>
+          </label>
+        )}
         <DetailCropEditor detail={d} crop={crop} />
         {!shown && missing && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{detailMissingMessage(d, missing, t)}</div>}
       </div>;

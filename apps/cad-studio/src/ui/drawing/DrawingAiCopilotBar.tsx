@@ -74,7 +74,7 @@ export function DrawingAiCopilotBarView({
   const issueWord = issueCount === 1 ? t('drawing.aiBar.issueSingular') : t('drawing.aiBar.issuePlural');
 
   return (
-    <div className="card dw-ai-bar" role="toolbar" aria-label="AI Drawing actions">
+    <div className="card dw-ai-bar" role="toolbar" aria-label={t('drawWs.aiBar.ariaToolbar')}>
       <div className="dw-ai-group" data-ai-group="primary">
         <button
           type="button"
@@ -82,7 +82,7 @@ export function DrawingAiCopilotBarView({
           data-ai-action="auto-dim"
           data-ai-tier="primary"
           disabled={busy || !canAutoDimension}
-          aria-label="Auto-Dim"
+          aria-label={t('drawing.aiBar.autoDim')}
           title={
             canAutoDimension
               ? t('drawing.aiBar.autoDimDesc')
@@ -112,7 +112,7 @@ export function DrawingAiCopilotBarView({
             data-ai-action="auto-dim-ai"
             data-ai-tier="secondary"
             disabled={busy}
-            aria-label="Ask AI for layout & dimensioning"
+            aria-label={t('drawing.aiBar.askAiLayoutTip')}
             data-tip={t('drawing.aiBar.askAiLayoutTip')}
             data-tip-desc={t('drawing.aiBar.askAiLayoutDesc')}
             onClick={() => onAskDrawingAi(buildDrawingAutoDimPrompt(context))}
@@ -132,7 +132,7 @@ export function DrawingAiCopilotBarView({
             className="dw-ai-btn clean"
             data-ai-action="fix-issues"
             disabled
-            aria-label="0 drawing issues"
+            aria-label={t('drawing.aiBar.zeroIssues')}
             data-tip={t('drawing.aiBar.noIssuesTip')}
           >
             <Icon name="check_circle" small />
@@ -146,7 +146,7 @@ export function DrawingAiCopilotBarView({
               data-ai-action="fix-issues"
               data-ai-tier="primary"
               disabled={busy}
-              aria-label={`Fix ${issueCount} ${issueWord}`}
+              aria-label={t('drawWs.aiBar.ariaFixCount', { count: issueCount, word: issueWord })}
               data-tip={`${t('drawing.aiBar.fixVerb')} ${issueCount} ${issueWord}`}
               data-tip-desc={t('drawing.aiBar.fixIssuesDesc')}
               onClick={onFixIssues}
@@ -163,7 +163,7 @@ export function DrawingAiCopilotBarView({
                 data-ai-action="ask-ai-fix"
                 data-ai-tier="secondary"
                 disabled={busy}
-                aria-label="Ask AI to fix issues"
+                aria-label={t('drawing.aiBar.askAiToFix')}
                 data-tip={t('drawing.aiBar.askAiToFix')}
                 data-tip-desc={t('drawing.aiBar.askAiFixDesc')}
                 onClick={() => onAskDrawingAi(buildDrawingFixIssuesPrompt(context))}
@@ -179,7 +179,7 @@ export function DrawingAiCopilotBarView({
             className="dw-ai-btn warn"
             data-ai-action="ask-ai-fix"
             disabled={busy || !onAskDrawingAi}
-            aria-label={`Ask AI to fix ${issueCount} ${issueWord}`}
+            aria-label={t('drawWs.aiBar.ariaAskAiFixCount', { count: issueCount, word: issueWord })}
             data-tip={t('drawing.aiBar.askAiToFix')}
             data-tip-desc={t('drawing.aiBar.manualFixDesc')}
             onClick={() => onAskDrawingAi?.(buildDrawingFixIssuesPrompt(context))}
@@ -199,7 +199,7 @@ export function DrawingAiCopilotBarView({
         data-ai-action="gdt-review"
         data-ai-tier="secondary"
         disabled={busy || !onAskDrawingAi}
-        aria-label="AI GD&T & Review"
+        aria-label={t('drawWs.aiBar.ariaGdtReview')}
         data-tip={t('drawing.aiBar.gdtReview')}
         data-tip-desc={t('drawing.aiBar.gdtReviewDesc')}
         onClick={() => onAskDrawingAi?.(buildDrawingGdtReviewPrompt(context))}

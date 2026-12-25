@@ -29,14 +29,25 @@ export interface ProductionSheetControlsProps {
   readonly views: DrawingViews | null;
   readonly config: ProjectionSheetExportConfig;
   readonly onChange: (next: ProjectionSheetExportConfig) => void;
+  /** Syncs interactive BOM table & balloons onto the active Standard Sheet without isolating the user (#1606). */
+  readonly onSyncStandardBom?: (enabled: boolean, showBalloons: boolean) => void;
   readonly onExportPdf?: () => void;
   readonly onExportDxf?: () => void;
 }
+
+const HATCH_LABEL_KEY: Readonly<Partial<Record<ProjectionHatchMaterialChoice, Parameters<ReturnType<typeof useStudioT>>[0]>>> = Object.freeze({
+  none: 'drawWs.prod.hatch.none',
+  steel: 'drawWs.prod.hatch.steel',
+  aluminum: 'drawWs.prod.hatch.aluminum',
+  plastic: 'drawWs.prod.hatch.plastic',
+  brass: 'drawWs.prod.hatch.brass',
+});
 
 export function ProductionSheetControls({
   views,
   config,
   onChange,
+  onSyncStandardBom,
   onExportPdf,
   onExportDxf,
 }: ProductionSheetControlsProps) {
@@ -131,9 +142,10 @@ export function ProductionSheetControls({
             sectionHatchMaterial: e.target.value as ProjectionHatchMaterialChoice,
           })}
         >
-          {PROJECTION_HATCH_MATERIALS.map(opt => (
-            <option key={opt.id} value={opt.id}>{opt.label}</option>
-          ))}
+          {PROJECTION_HATCH_MATERIALS.map(opt => {
+            const key = HATCH_LABEL_KEY[opt.id];
+            return <option key={opt.id} value={opt.id}>{key ? t(key) : opt.label}</option>;
+          })}
         </NativeSelect>
       </label>
 
@@ -149,7 +161,11 @@ export function ProductionSheetControls({
               aria-pressed={bom.showBalloons}
               aria-label={t('drawing.prod.balloonsAria')}
               data-prod-balloons-toggle
-              onClick={() => onChange({ ...config, previewTab: 'production', bom: { ...bom, showBalloons: !bom.showBalloons } })}
+              onClick={() => {
+                const nextShowBalloons = !bom.showBalloons;
+                onSyncStandardBom?.(bom.enabled, nextShowBalloons);
+                onChange({ ...config, previewTab: onSyncStandardBom ? 'standard' : 'production', bom: { ...bom, showBalloons: nextShowBalloons } });
+              }}
             >
               {t('drawing.prod.balloons')}
             </Button>
@@ -162,11 +178,16 @@ export function ProductionSheetControls({
             aria-label={t('drawing.prod.bomToggleAria')}
             data-prod-bom-toggle
             disabled={!views}
-            onClick={() => onChange({
-              ...config,
-              previewTab: !bom.enabled ? 'production' : config.previewTab,
-              bom: { ...bom, enabled: !bom.enabled },
-            })}
+            onClick={() => {
+              const nextEnabled = !bom.enabled;
+              onSyncStandardBom?.(nextEnabled, bom.showBalloons);
+              onChange({
+                ...config,
+                // Keep interactive Standard Sheet active when BOM is synced onto it so dimensions, Section A–A, GD&T, and draggable BOM coexist (#1606).
+                previewTab: onSyncStandardBom ? 'standard' : (nextEnabled ? 'production' : config.previewTab),
+                bom: { ...bom, enabled: nextEnabled },
+              });
+            }}
           >
             {bom.enabled ? t('drawing.prod.bomOn') : t('drawing.prod.addBom')}
           </Button>
