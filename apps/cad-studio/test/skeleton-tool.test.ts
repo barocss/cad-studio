@@ -199,3 +199,22 @@ test('#1477 oversized 3D corner fillet radius clamps safely and reports appliedR
     assert.ok(res.appliedRadiusMm > 0 && res.appliedRadiusMm < 100 - 1e-3, `Expected clamped radius < 100 mm, got ${res.appliedRadiusMm}`);
   }
 });
+
+test('#1705 3D spline ΔXYZ commit routes through Catmull-Rom cubic-bezier builder and Sew Allow open surface localizes in KO', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { NODE_FIELD_LABEL_EXTRA_KO } = await import('../src/i18n/fieldsRibbonI18n');
+
+  const editorSrc = readFileSync(resolve(import.meta.dirname, '../src/skeleton/useSkeletonEditor.tsx'), 'utf8');
+  const deltaStart = editorSrc.indexOf('const commitDeltaPoint = useCallback');
+  const deltaEnd = editorSrc.indexOf('const insertMidpoint = useCallback', deltaStart);
+  assert.ok(deltaStart > 0 && deltaEnd > deltaStart);
+  const deltaBlock = editorSrc.slice(deltaStart, deltaEnd);
+  assert.match(deltaBlock, /ref\.current\.mode === 'spline3d'/);
+  assert.match(deltaBlock, /computeCatmullRomBezierChain3D/);
+  assert.match(deltaBlock, /kind:\s*'cubic-bezier'/);
+
+  assert.equal(NODE_FIELD_LABEL_EXTRA_KO['Allow open surface'], '열린 곡면 봉합 허용');
+  assert.equal(NODE_FIELD_LABEL_EXTRA_KO['Yes (keep open sheet if unclosed)'], '예 (닫히지 않으면 열린 곡면 유지)');
+  assert.equal(NODE_FIELD_LABEL_EXTRA_KO['No (require closed solid)'], '아니오 (닫힌 솔리드 필수)');
+});

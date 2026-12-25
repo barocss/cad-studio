@@ -97,6 +97,11 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Merge: '병합',
   'Cap ends': '양끝 막기',
   Closed: '닫힘',
+  'Allow open surface': '열린 곡면 봉합 허용',
+  'Yes (keep open sheet if unclosed)': '예 (닫히지 않으면 열린 곡면 유지)',
+  'No (require closed solid)': '아니오 (닫힌 솔리드 필수)',
+  Yes: '예',
+  No: '아니오',
   // Sheet metal & Patterns & General
   'Flange length': '플랜지 길이',
   'Bend radius': '굽힘 반지름',

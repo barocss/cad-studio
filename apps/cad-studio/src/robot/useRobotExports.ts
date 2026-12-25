@@ -15,12 +15,24 @@ import { instanceEvaluationCurrent, type InstanceEvaluationSource } from '../vie
 import { downloadBytes } from '../ui/files';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
-/** Localizes common robot export refusal/note strings emitted by the kernel (#1484). */
+/** Localizes common robot export refusal/note strings emitted by the kernel (#1484, #1705). */
 export function localizeRobotExportMessage(raw: string, locale: StudioLocale = loadStudioLocale()): string {
   const trimmed = raw.trim();
   const massless = /^(.+?):\s*no body with a volume:\s*massless\.?$/i.exec(trimmed);
   if (massless) {
     return studioT(locale, 'robot.export.refusal.massless', { link: massless[1]! });
+  }
+  const effortVel = /^(.+?):\s*no effort or velocity rating yet\s*\(export needs both\)\.?$/i.exec(trimmed);
+  if (effortVel) {
+    return studioT(locale, 'robot.export.note.effortVelocityDefault', { joint: effortVel[1]! });
+  }
+  const prismaticLim = /^(.+?):\s*a prismatic joint needs lower and upper limits for export\.?$/i.exec(trimmed);
+  if (prismaticLim) {
+    return studioT(locale, 'robot.export.note.prismaticLimits', { joint: prismaticLim[1]! });
+  }
+  const alumAssumed = /^(.+?):\s*a body without a material,\s*alumini?um assumed for its mass\.?$/i.exec(trimmed);
+  if (alumAssumed) {
+    return studioT(locale, 'robot.export.note.aluminiumAssumed', { link: alumAssumed[1]! });
   }
   if (/UsdPhysics has no attribute for a gear coupling/i.test(trimmed)) {
     return studioT(locale, 'robot.export.note.usdPhysicsCustom');

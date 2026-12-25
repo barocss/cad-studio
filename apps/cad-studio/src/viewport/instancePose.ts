@@ -44,6 +44,48 @@ export function mergeAbsoluteJointPose(
   return out;
 }
 
+/**
+ * Expands independent joint values through all mimic/gear couplings in `tree` so follower
+ * badges (`at X.X °`) stay synchronized both during live drag and after Apply commits (#1695, #1705).
+ */
+export function expandMimicJointValues(
+  tree: JointTree,
+  values: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) > MOTION_EPS) {
+      out[k] = v;
+    }
+  }
+  const hasMimic = tree.joints.some(j => Boolean(j.mimic));
+  if (!hasMimic || Object.keys(out).length === 0) return out;
+  try {
+    const fk = forwardKinematics(tree, out);
+    for (const [k, v] of Object.entries(fk.values)) {
+      if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) > MOTION_EPS) {
+        out[k] = v;
+      }
+    }
+  } catch {
+    // Fallback: direct linear mimic propagation if FK cannot evaluate a partial tree.
+    for (let pass = 0; pass < tree.joints.length; pass++) {
+      let changed = false;
+      for (const j of tree.joints) {
+        if (!j.mimic || j.cam) continue;
+        const lead = out[j.mimic.joint] ?? 0;
+        const derived = j.mimic.multiplier * lead + (j.mimic.offset ?? 0);
+        if (Number.isFinite(derived) && Math.abs(derived - (out[j.key] ?? 0)) > MOTION_EPS) {
+          out[j.key] = derived;
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+  }
+  return out;
+}
+
 /** Converts an absolute joint pose into a preview delta pose relative to `committed` (#1545). */
 export function subtractCommittedJointPose(
   absolutePose: Readonly<Record<string, number>>,
@@ -149,14 +191,20 @@ export function applyJointPoseToDoc(
 ): StudioDoc | null {
   const instances = doc.instances;
   if (!instances?.length) return null;
+  const mimicKeys = new Set(tree.joints.filter(j => Boolean(j.mimic)).map(j => j.key));
   const prevCommitted = readCommittedJointPose(doc);
   const targetAbsolute: Record<string, number> = {};
   for (const [k, v] of Object.entries(values)) {
+    if (mimicKeys.has(k)) continue;
     if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) > MOTION_EPS) {
       targetAbsolute[k] = v;
     }
   }
-  const deltaValues = subtractCommittedJointPose(targetAbsolute, prevCommitted);
+  const prevIndependent: Record<string, number> = {};
+  for (const [k, v] of Object.entries(prevCommitted)) {
+    if (!mimicKeys.has(k)) prevIndependent[k] = v;
+  }
+  const deltaValues = subtractCommittedJointPose(targetAbsolute, prevIndependent);
   const hasDelta = Object.keys(deltaValues).length > 0;
   const poseChanged = (() => {
     const keys = new Set([...Object.keys(prevCommitted), ...Object.keys(targetAbsolute)]);

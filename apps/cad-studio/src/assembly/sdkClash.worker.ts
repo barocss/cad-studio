@@ -2,7 +2,7 @@
 // Dedicated analysis worker lane (`sdkClash`) for asynchronous `@barocss/cad/assembly` pairwise interference
 // and minimum clearance evaluation off the UI render thread (#1088, #1107).
 import type { Matrix4 } from '@barocss/cad/assembly';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { dropBlobs, putKnownBlob, type BlobArray, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   buildAndSolveStudioSdkAssembly,
   buildStudioInstanceWorldMatrices,
@@ -19,13 +19,30 @@ export interface SdkClashWorkerRequest {
   readonly inferPressFitMaxDepthMm?: number;
   readonly computeExactVolume?: boolean;
   readonly instanceWorldMatrices?: Readonly<Record<string, Matrix4>>;
+  /** Snapshot of binary blobs referenced by `doc` / placed instances so healed/direct-modeled B-Reps evaluate identically to `clearance.worker` (#1695). */
+  readonly blobs?: readonly (readonly [string, BlobArray])[];
 }
 
 export type SdkClashWorkerReply =
   | ({ readonly id: number } & StudioSdkAssemblyClashEvaluation)
   | { readonly id: number; readonly error: string };
 
+let loadedClashBlobs = new Set<string>();
+
+function syncClashWorkerBlobs(blobs?: readonly (readonly [string, BlobArray])[]): void {
+  if (!blobs) return;
+  const keep = new Set<string>();
+  for (const [hash, data] of blobs) {
+    keep.add(hash);
+    putKnownBlob(hash, data);
+  }
+  const stale = [...loadedClashBlobs].filter(hash => !keep.has(hash));
+  if (stale.length > 0) dropBlobs(stale);
+  loadedClashBlobs = keep;
+}
+
 export function computeSdkClashForDoc(req: SdkClashWorkerRequest): StudioSdkAssemblyClashEvaluation {
+  syncClashWorkerBlobs(req.blobs);
   const hasExplicitWorldMatrices = req.instanceWorldMatrices !== undefined;
   const worldMatrices = req.instanceWorldMatrices ?? buildStudioInstanceWorldMatrices(req.doc);
   const built = buildAndSolveStudioSdkAssembly(req.doc, [], req.assemblyName, {

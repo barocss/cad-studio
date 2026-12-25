@@ -8,7 +8,7 @@ import { draftPath, timedMotion, type LoopMotionContext, type Motion } from '../
 import { gearLinesAt, poseKinematics } from '../state/useJoints';
 import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
 import { countRender } from '../devRenders';
-import { mergeAbsoluteJointPose, readCommittedJointPose } from '../viewport/instancePose';
+import { expandMimicJointValues, mergeAbsoluteJointPose, readCommittedJointPose } from '../viewport/instancePose';
 
 /**
  * The Joints card as the pose changes (R1c (3b)): subscribed to the pose, so a joint played renders this card in each
@@ -28,7 +28,7 @@ export function JointsPanelLive({ poseStore, tree, masses, motionState, ...rest 
   countRender('JointsPanelLive');
   const values = useStoreValue(poseStore), fk = poseKinematics(tree, values), shown = fk?.values ?? values;
   const committedPose = readCommittedJointPose(rest.doc);
-  const displayedValues = mergeAbsoluteJointPose(committedPose, shown);
+  const displayedValues = expandMimicJointValues(tree, mergeAbsoluteJointPose(committedPose, shown));
   const inputs = useStoreValue(motionState?.inputs ?? poseStore);
   const t = useStoreValue(motionState?.time ?? NO_TIME), m = motionState;
   // (The draft's length before it is frozen: from home through the waypoints to the pose shown; none away from home.)

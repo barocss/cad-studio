@@ -185,12 +185,13 @@ export function buildStudioInstanceWorldMatrices(
       const localMat = placementMatrix4Of(inst);
       const placedWorld = parentWorld ? multiplyMatrix4(parentWorld, localMat) : localMat;
 
-      let worldMat: Matrix4 = placedWorld;
+      const baseWorld: Matrix4 = !parentRawPath && solvedTransforms?.[safeId]
+        ? solvedTransforms[safeId]
+        : placedWorld;
+      let worldMat: Matrix4 = baseWorld;
       if (!parentRawPath && fkMap?.has(inst.id)) {
         const fkMotion = fkMap.get(inst.id)!;
-        worldMat = multiplyMatrix4(mat3AndPosToMatrix4(fkMotion.R, fkMotion.t), placedWorld);
-      } else if (!parentRawPath && solvedTransforms?.[safeId]) {
-        worldMat = solvedTransforms[safeId];
+        worldMat = multiplyMatrix4(mat3AndPosToMatrix4(fkMotion.R, fkMotion.t), baseWorld);
       }
 
       out[rawPath] = worldMat;
@@ -555,6 +556,38 @@ function countIndependentCoupledDrivenJoints(mates: readonly AssemblyMate[]): nu
     }
   }
   return drivenIds.size;
+}
+
+/**
+ * Counts independent coupler root joints whose driver mate was NOT explicitly locked by a user
+ * drive angle/distance, yet had its DOF locked by `@barocss/cad/assembly`'s `propagateKinematicCouplers`
+ * seeding `effectiveDrives` for both driver and driven mates (#1695, #1705).
+ */
+function countUndrivenPropagatedCouplerRoots(
+  mates: readonly AssemblyMate[],
+  couplerRecords?: readonly { readonly driverMateId: string; readonly drivenMateId: string }[],
+): number {
+  if (!couplerRecords || couplerRecords.length === 0) return 0;
+  const mateById = new Map<string, AssemblyMate>();
+  for (const mate of mates) mateById.set(mate.id, mate);
+  const drivenSet = new Set<string>();
+  const driverSet = new Set<string>();
+  for (const rec of couplerRecords) {
+    driverSet.add(rec.driverMateId);
+    drivenSet.add(rec.drivenMateId);
+  }
+  let undrivenRoots = 0;
+  for (const driverId of driverSet) {
+    if (drivenSet.has(driverId)) continue;
+    const driverMate = mateById.get(driverId) as
+      | { readonly angleDeg?: number; readonly distanceMm?: number }
+      | undefined;
+    const explicitlyDriven =
+      (typeof driverMate?.angleDeg === 'number' && Number.isFinite(driverMate.angleDeg))
+      || (typeof driverMate?.distanceMm === 'number' && Number.isFinite(driverMate.distanceMm));
+    if (!explicitlyDriven) undrivenRoots += 1;
+  }
+  return undrivenRoots;
 }
 
 /**
@@ -1165,18 +1198,32 @@ export function buildAndSolveStudioSdkAssembly(
   }
 
   const rawSolvedState = solveUnifiedAssembly(asm);
-  const coupledReduction = countIndependentCoupledDrivenJoints(asm.mates);
-  let effectiveDof = Math.max(0, rawSolvedState.dof - coupledReduction);
+  const couplerRecords = rawSolvedState.detail.couplerRecords ?? [];
+  const undrivenCouplerRoots = countUndrivenPropagatedCouplerRoots(asm.mates, couplerRecords);
+  let effectiveDof: number;
+  if (couplerRecords.length > 0) {
+    // `@barocss/cad/assembly` seeds `effectiveDrives` on both driver and driven mates of a coupler,
+    // locking 2 DOFs instead of 1 for an undriven coupler chain; restore +1 DOF per undriven root (#1695, #1705).
+    effectiveDof = Math.max(0, rawSolvedState.dof + undrivenCouplerRoots);
+  } else {
+    const coupledReduction = countIndependentCoupledDrivenJoints(asm.mates);
+    effectiveDof = Math.max(0, rawSolvedState.dof - coupledReduction);
+  }
   if (modelJointTree && modelJointTree.loops.length > 0) {
     const loopDof = computeClosedLoopEffectiveDof(doc, modelJointTree);
     effectiveDof = Math.min(effectiveDof, loopDof);
   }
-  const adjustedDetail: AssemblySolveResult = rawSolvedState.detail.degreesOfFreedom !== effectiveDof
-    ? { ...rawSolvedState.detail, degreesOfFreedom: effectiveDof }
-    : rawSolvedState.detail;
-  const solvedState: SolvedAssemblyState = rawSolvedState.dof !== effectiveDof
-    ? { ...rawSolvedState, dof: effectiveDof, detail: adjustedDetail }
-    : rawSolvedState;
+  const effectiveStatus = effectiveDof > 0 && rawSolvedState.status === 'fully-constrained'
+    ? 'under-constrained'
+    : rawSolvedState.status;
+  const adjustedDetail: AssemblySolveResult =
+    rawSolvedState.detail.degreesOfFreedom !== effectiveDof || rawSolvedState.detail.status !== effectiveStatus
+      ? { ...rawSolvedState.detail, degreesOfFreedom: effectiveDof, status: effectiveStatus }
+      : rawSolvedState.detail;
+  const solvedState: SolvedAssemblyState =
+    rawSolvedState.dof !== effectiveDof || rawSolvedState.status !== effectiveStatus
+      ? { ...rawSolvedState, dof: effectiveDof, status: effectiveStatus, detail: adjustedDetail }
+      : rawSolvedState;
   return { solved: adjustedDetail, solvedState, partMappings: mappings };
 }
 

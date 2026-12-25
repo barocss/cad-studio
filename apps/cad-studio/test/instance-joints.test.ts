@@ -225,3 +225,51 @@ test('#1545 sequential absolute joint pose commits (+45° → -30° → 0°) avo
   assert.deepEqual(readCommittedJointPose(docHome), {});
   assert.ok(Math.abs(docHome.instances![1].rotation[2]) < 1e-4);
 });
+
+test('#1695/#1705 mimic/gear follower angle propagates on Apply & expandMimicJointValues, robot export warnings localize in KO, and workspace bar wraps', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const { solveAssembly } = await import('@barocss/cad-model/assembly');
+  const { jointTreeOf } = await import('@barocss/cad-model/robot');
+  const { applyJointPoseToDoc, expandMimicJointValues, readCommittedJointPose } = await import('../src/viewport/instancePose');
+  const { localizeRobotExportMessage } = await import('../src/robot/useRobotExports');
+
+  const gripperDoc = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../src/samples/robots/gripper.bcad'), 'utf8'),
+  ) as StudioDoc;
+  const baseEv = evaluateDoc(gripperDoc);
+  assert.equal(baseEv.ok, true);
+  const instEvs = new Map(gripperDoc.instances!.map(i => [i.id, evaluateDoc(i.doc)]));
+  const faceTable = (p: string) => (p === 'base' ? (baseEv.ok ? baseEv.faceTable : undefined) : (instEvs.get(p)?.ok ? instEvs.get(p)!.faceTable : undefined));
+  const bodiesOf = (p: string) => (p === 'base' ? (baseEv.ok ? baseEv.bodies : []) : (instEvs.get(p)?.ok ? instEvs.get(p)!.bodies : []));
+  const solved = solveAssembly(gripperDoc.instances!, gripperDoc.mates ?? [], faceTable as never);
+  const tree = jointTreeOf(gripperDoc, solved, faceTable as never, p => bodiesOf(p).flatMap(b => (b.gear ? [b.gear] : [])));
+
+  const rad25 = (25 * Math.PI) / 180;
+  const committedDoc = applyJointPoseToDoc(gripperDoc, tree, { 'base~left': rad25 }, true);
+  assert.ok(committedDoc);
+  const committedPose = readCommittedJointPose(committedDoc);
+  const displayed = expandMimicJointValues(tree, committedPose);
+  assert.ok(Math.abs((displayed['base~left'] ?? 0) - rad25) < 1e-6, 'Driver joint must display +25°');
+  assert.ok(Math.abs((displayed['base~right'] ?? 0) + rad25) < 1e-6, 'Follower mimic joint must display -25°, never stuck at 0°');
+  const leftInst = committedDoc.instances!.find(i => i.id === 'left')!;
+  const rightInst = committedDoc.instances!.find(i => i.id === 'right')!;
+  assert.ok(Math.abs(leftInst.rotation[2] - 25) < 1e-3, `Expected left finger at +25°, got ${leftInst.rotation[2]}`);
+  assert.ok(Math.abs(rightInst.rotation[2] + 25) < 1e-3, `Expected right finger at -25°, got ${rightInst.rotation[2]}`);
+
+  // Robotics export notes localize cleanly in Korean (no raw "export needs both" or "aluminium assumed").
+  const koEffort = localizeRobotExportMessage('p1~p2: no effort or velocity rating yet (export needs both).', 'ko');
+  assert.doesNotMatch(koEffort, /export needs both/i);
+  assert.match(koEffort, /기본 정격값/);
+  const koAlum = localizeRobotExportMessage('T-slot profile 20 20×20: a body without a material, aluminium assumed for its mass.', 'ko');
+  assert.doesNotMatch(koAlum, /aluminium assumed/i);
+  assert.match(koAlum, /알루미늄/);
+
+  // Workspace summary bar uses flex-wrap so JSON 내보내기 does not clip, and MeasurementInspector hides raw (bN) IDs.
+  const wsPanelSrc = readFileSync(resolve(import.meta.dirname, '../src/robot/RobotWorkspacePanel.tsx'), 'utf8');
+  assert.match(wsPanelSrc, /flex-wrap[^>]*aria-label="Workspace summary"/);
+  const measureSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/MeasurementInspector.tsx'), 'utf8');
+  assert.doesNotMatch(measureSrc, /\$\{name\} \(\$\{key\}\)/);
+  assert.match(measureSrc, /\$\{name\} #\$\{rank\}/);
+});

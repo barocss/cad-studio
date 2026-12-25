@@ -632,10 +632,53 @@ export function useSkeletonEditor(
       const nextPt: V3 = [base[0] + dx, base[1] + dy, base[2] + dz];
       const newIdx = s.draft.points.length;
       const nextPoints: V3[] = [...s.draft.points, nextPt];
-      const nextSegments: [number, number][] =
-        anchorIdx !== null && Math.hypot(dx, dy, dz) > 1e-6
-          ? [...s.draft.segments, [anchorIdx, newIdx]]
-          : [...s.draft.segments];
+      const hasStep = anchorIdx !== null && Math.hypot(dx, dy, dz) > 1e-6;
+      const nextSegments: [number, number][] = hasStep
+        ? [...s.draft.segments, [anchorIdx, newIdx]]
+        : [...s.draft.segments];
+
+      if (ref.current.mode === 'spline3d') {
+        if (!hasStep) {
+          chain.current = newIdx;
+          spline3dChain.current = { pointIndices: [newIdx], segmentIndices: [] };
+          step({ ...s.draft, points: nextPoints });
+          select({ ...NO_SELECTION, points: [newIdx] });
+          return;
+        }
+        const nextSegIdx = nextSegments.length - 1;
+        const prevChain = spline3dChain.current;
+        const pointIndices =
+          prevChain.pointIndices.length > 0 && prevChain.pointIndices[prevChain.pointIndices.length - 1] === anchorIdx
+            ? [...prevChain.pointIndices, newIdx]
+            : [anchorIdx, newIdx];
+        const segmentIndices =
+          prevChain.pointIndices.length > 0 && prevChain.pointIndices[prevChain.pointIndices.length - 1] === anchorIdx
+            ? [...prevChain.segmentIndices, nextSegIdx]
+            : [nextSegIdx];
+        spline3dChain.current = { pointIndices, segmentIndices };
+        const fitPts = pointIndices.map(pi => nextPoints[pi]);
+        const bezChain = computeCatmullRomBezierChain3D(fitPts);
+        const nextCurves: (SkeletonSegmentCurve | null)[] = Array.from(
+          { length: nextSegments.length },
+          (_, k) => s.draft.curves?.[k] ?? null,
+        );
+        segmentIndices.forEach((segIdx, spanIdx) => {
+          const bez = bezChain[spanIdx];
+          if (bez) {
+            nextCurves[segIdx] = { kind: 'cubic-bezier', c1: bez.c1, c2: bez.c2, tangentSymmetry: 'mirror' };
+          }
+        });
+        chain.current = newIdx;
+        step({
+          ...s.draft,
+          points: nextPoints,
+          segments: nextSegments,
+          curves: nextCurves,
+        });
+        select({ ...NO_SELECTION, points: [newIdx] });
+        return;
+      }
+
       const nextCurves = s.draft.curves
         ? [...s.draft.curves, ...(nextSegments.length > s.draft.segments.length ? [null] : [])]
         : undefined;

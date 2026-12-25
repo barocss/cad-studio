@@ -69,13 +69,17 @@ export function ensureSolvedAssemblySnapshot(
   if (matchesSnapshotInputs(current, doc, bodies, normalizedName, jointFk)) {
     return current;
   }
-  const instanceWorldMatrices = bridge.buildStudioInstanceWorldMatrices(doc, jointFk);
+  const rawWorldMatrices = bridge.buildStudioInstanceWorldMatrices(doc, jointFk);
   const evaluation = bridge.evaluateStudioSdkAssemblyFast(doc, bodies, {
     assemblyName: normalizedName,
     bomMode: 'flat',
     explodeScale: 0,
-    instanceWorldMatrices,
+    instanceWorldMatrices: rawWorldMatrices,
   });
+  const instanceWorldMatrices =
+    evaluation && (doc.mates?.length ?? 0) > 0 && Object.keys(evaluation.solved.transforms).length > 0
+      ? bridge.buildStudioInstanceWorldMatrices(doc, jointFk, evaluation.solved.transforms)
+      : rawWorldMatrices;
   const next: SolvedAssemblyStoreSnapshot = Object.freeze({
     doc,
     bodies,

@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AssemblyBomMode, Matrix4 } from '@barocss/cad/assembly';
 import type { Selection } from '@barocss/cad-model/app';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { getBlob, type BlobArray, type StudioDoc } from '@barocss/cad-model/doc';
+import { clearanceBlobRefs } from '../viewport/clearanceBlobs';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { FkResult } from '@barocss/cad-model/robot';
 import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
@@ -163,19 +164,22 @@ export function AssemblySdkInspectorSection({
     readonly inferPressFit: boolean;
     readonly result: StudioSdkAssemblyClashEvaluation | null;
     readonly stampedResult: FreshnessStampedResult | null;
+    readonly error?: string | null;
   }>(() => (
     lastCachedSdkClash.docRef === doc
     && lastCachedSdkClash.matricesRef === workerWorldMatrices
     && lastCachedSdkClash.inferPressFit === inferPressFit
     && lastCachedSdkClash.result
       ? lastCachedSdkClash
-      : { docRef: null, matricesRef: null, inferPressFit: true, result: null, stampedResult: null }
+      : { docRef: null, matricesRef: null, inferPressFit: true, result: null, stampedResult: null, error: null }
   ));
+  const [clashRetrySeq, setClashRetrySeq] = useState(0);
 
   useEffect(() => {
     if (typeof Worker === 'undefined' || !baseFastReport) return;
     if (
-      lastCachedSdkClash.docRef === doc
+      clashRetrySeq === 0
+      && lastCachedSdkClash.docRef === doc
       && lastCachedSdkClash.matricesRef === workerWorldMatrices
       && lastCachedSdkClash.inferPressFit === inferPressFit
       && lastCachedSdkClash.result
@@ -198,38 +202,64 @@ export function AssemblySdkInspectorSection({
         inferPressFit,
         result: res,
         stampedResult: stampFor(res),
+        error: null,
       };
       lastCachedSdkClash = next;
       setAsyncClash(next);
     };
+    const commitClashError = (message: string) => {
+      setAsyncClash({
+        docRef: doc,
+        matricesRef: workerWorldMatrices,
+        inferPressFit,
+        result: null,
+        stampedResult: null,
+        error: message,
+      });
+    };
     const watchdog = globalThis.setTimeout(() => {
       if (cancelled) return;
       cancelled = true;
-      commitClash({ interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
+      commitClashError('Interference worker timed out');
       worker.terminate();
-    }, 8000);
+    }, 15000);
     worker.onmessage = (event: MessageEvent<SdkClashWorkerReply>) => {
       if (cancelled || event.data.id !== reqId) return;
       globalThis.clearTimeout(watchdog);
       if ('error' in event.data) {
-        commitClash({ interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
+        commitClashError(event.data.error || 'Interference worker error');
       } else {
         commitClash({ interference: event.data.interference, clearance: event.data.clearance });
       }
       worker.terminate();
     };
-    worker.onerror = () => {
+    worker.onerror = (event) => {
       if (cancelled) return;
       globalThis.clearTimeout(watchdog);
-      commitClash({ interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
+      commitClashError(event.message || 'Interference worker failed');
       worker.terminate();
     };
+    let blobs: [string, BlobArray][] | undefined;
+    try {
+      const refs = [...clearanceBlobRefs(doc)];
+      if (refs.length > 0) {
+        blobs = refs
+          .map(hash => {
+            const data = getBlob(hash);
+            return data ? ([hash, data] as [string, BlobArray]) : null;
+          })
+          .filter((entry): entry is [string, BlobArray] => entry !== null);
+      }
+    } catch {
+      blobs = undefined;
+    }
     const payload: SdkClashWorkerRequest = {
       id: reqId,
       doc,
       assemblyName: name || 'Studio Assembly',
       computeExactVolume: baseFastReport.bom.totalPartCount <= 24,
       instanceWorldMatrices: workerWorldMatrices,
+      ...(blobs && blobs.length > 0 ? { blobs } : {}),
       ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     };
     worker.postMessage(payload);
@@ -238,7 +268,7 @@ export function AssemblySdkInspectorSection({
       globalThis.clearTimeout(watchdog);
       worker.terminate();
     };
-  }, [doc, workerWorldMatrices, inferPressFit, baseFastReport]);
+  }, [doc, workerWorldMatrices, inferPressFit, baseFastReport, clashRetrySeq]);
 
   const sdkClashFreshness = !ssrFallbackClash && asyncClash.stampedResult
     ? evaluateResultFreshnessUi(
@@ -410,17 +440,20 @@ export function AssemblySdkInspectorSection({
       <div className="card-title flex items-center justify-between gap-1">
         <span>{t('assemble.panel.title')}</span>
         <Badge
-          variant={pairSummary.hasCollision ? 'destructive' : 'secondary'}
+          variant={asyncClash.error ? 'outline' : pairSummary.hasCollision ? 'destructive' : 'secondary'}
           data-sdk-interference-badge="true"
           data-sdk-clash-count={pairSummary.collisionPairCount}
           data-sdk-intentional-count={pairSummary.intentionalPairCount}
+          data-sdk-clash-error={asyncClash.error ? 'true' : undefined}
           className="font-mono text-[9.5px]"
         >
-          {pairSummary.hasCollision
-            ? t(explodePct > 0 ? 'assemble.panel.collisionsAssembled' : 'assemble.panel.collisions', { count: pairSummary.collisionPairCount })
-            : pairSummary.intentionalPairCount > 0
-              ? t('assemble.panel.pressFit', { count: pairSummary.intentionalPairCount })
-              : t('assemble.panel.zeroCollisions')}
+          {asyncClash.error
+            ? t('assemble.panel.clashRetry')
+            : pairSummary.hasCollision
+              ? t(explodePct > 0 ? 'assemble.panel.collisionsAssembled' : 'assemble.panel.collisions', { count: pairSummary.collisionPairCount })
+              : pairSummary.intentionalPairCount > 0
+                ? t('assemble.panel.pressFit', { count: pairSummary.intentionalPairCount })
+                : t('assemble.panel.zeroCollisions')}
         </Badge>
       </div>
       <div
@@ -469,6 +502,24 @@ export function AssemblySdkInspectorSection({
       </label>
 
       {/* Exact B-Rep Interference & Contact Pairs (#29179, barocss/cad#4970) */}
+      {asyncClash.error && (
+        <div
+          role="status"
+          data-sdk-clash-error-banner="true"
+          className="mt-1.5 flex items-center justify-between gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10.5px] text-amber-300"
+        >
+          <span className="min-w-0 truncate">{t('assemble.panel.clashFailed')}</span>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="h-5 shrink-0 px-1.5 text-[9.5px]"
+            onClick={() => setClashRetrySeq(s => s + 1)}
+          >
+            {t('assemble.panel.clashRetry')}
+          </Button>
+        </div>
+      )}
       {sdkClashFreshness?.status === 'stale' && (
         <div
           role="status"
