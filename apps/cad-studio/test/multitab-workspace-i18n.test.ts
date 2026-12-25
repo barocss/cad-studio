@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -126,7 +127,7 @@ test('#1335: new Part Studio tab isolates undo/redo stacks and invalidates cross
   assert.equal(rootMeta.undoStack?.length, 1);
   assert.equal(rootMeta.redoStack?.length, 1);
 
-  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(
     sessionSrc,
     /workOwnership\.current = invalidateWork\(workOwnership\.current\);/,
@@ -205,7 +206,7 @@ test('#1479: document tab closable guard, close-other-tabs, per-tab active comma
   assert.equal(restoredMeta.savedActiveDoc, back.nextDoc, 'savedActiveDoc must match transition.nextDoc on return');
 
   // Verify switchDocumentTabSlot uses savedActiveDoc and re-binds commandDoc after tab re-evaluation.
-  const ctrlSrc = readFileSync(resolve(process.cwd(), 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /incoming\.savedActiveDoc === transition\.nextDoc/);
   assert.match(ctrlSrc, /restoredTabActiveRef\.current = \{ doc: transition\.nextDoc, cmd: restoredActive\.cmd \}/);
 });

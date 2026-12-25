@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -48,10 +49,7 @@ test('#1141 & #1144 ShortcutHelp and SelectMenu are statically imported and Seam
 });
 
 test('#1142 Labs demo replacement detaches project binding into isolated sandbox with EN/KO restore copy', () => {
-  const controllerSrc = fs.readFileSync(
-    path.join(srcRoot, 'app/controllers/useStudioSessionController.ts'),
-    'utf8',
-  );
+  const controllerSrc = readSessionControllerSource();
   const appSrc = fs.readFileSync(path.join(srcRoot, 'App.tsx'), 'utf8');
   assert.match(controllerSrc, /const\s+commitFromLabs\s*=\s*useCallback\(/);
   assert.match(controllerSrc, /project\.detach\(\)/);

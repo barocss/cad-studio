@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -244,7 +245,7 @@ test('#1021: Empty Assemble workspace shows Empty Assembly onboarding & CTAs ins
 test('#1022: Workspace round-trip preserves per-kind active tab, isolates Design face selection, and persists Simulate/Render session state', () => {
   const overlaysSrc = readSrc('src/app/controllers/stageOverlays/useStageDocumentTabs.ts');
   assert.match(overlaysSrc, /lastTabIdByKindRef\.current\[targetKind\]/);
-  const ctrlSrc = readSrc('src/app/controllers/useStudioSessionController.ts');
+  const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /stashedDesignSelectionRef/);
 
   patchSimulatePanelSession({ advancedStudy: 'modal', draftDirection: '+x', draftForceText: '420' });

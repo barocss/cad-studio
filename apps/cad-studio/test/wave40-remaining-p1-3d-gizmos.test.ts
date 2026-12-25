@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -512,7 +513,7 @@ test('QA Wave 3B (#1344, #1343): Fillet/Chamfer edge midpoint anchor, Draft pull
   );
 
   // Verify smartDirectSpecs suppresses itself when notice?.inputPick is active (no Smart Edge Fillet hijack)
-  const ctrlSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/useStudioSessionController.ts'), 'utf8');
+  const ctrlSrc = readSessionControllerSource();
   assert.ok(ctrlSrc.includes('|| Boolean(notice?.inputPick)'), 'smartDirectSpecs must suppress when notice.inputPick is active');
 
   // Verify HUD EN/KO i18n keys for End radius (0: same) and Radius controls

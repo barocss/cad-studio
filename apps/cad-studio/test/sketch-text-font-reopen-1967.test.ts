@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,7 +10,7 @@ import { FontUpload } from '../src/app/fontUpload.ts';
 import { DEFAULT_SKETCH_FONT_NAME } from '../src/app/defaultSketchFont.ts';
 import { prepareSketchLaunch, resolveReopenedFaceOutline } from '../src/sketch/sketchLaunch.ts';
 
-const controllerSrc = readFileSync(resolve(process.cwd(), 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+const controllerSrc = readSessionControllerSource();
 
 test('#1967 bundled default Sketch Text font loads cleanly into a valid SketchTextShape', async () => {
   const fontPath = resolve(process.cwd(), 'public/fonts', DEFAULT_SKETCH_FONT_NAME);

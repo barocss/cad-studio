@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -130,7 +131,7 @@ test('#1335/#1336/#1342/#1345: seamless reload handoff preserves undo/redo, supp
   assert.equal(consumed.undoStack?.[1]?.doc.nodes.length, 1);
   assert.equal(consumed.redoStack?.length, 1);
 
-  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const sessionSrc = readSessionControllerSource();
   assert.match(sessionSrc, /seamlessChunkReloadInFlightRef\.current = true/, '#1345: suppress beforeunload only after seamless handoff succeeds');
   assert.match(sessionSrc, /if \(seamlessChunkReloadInFlightRef\.current\) return;/, '#1345: beforeunload must yield to active seamless chunk reload');
   assert.match(sessionSrc, /replaceDocRef\.current\(handoff\.doc, 'project'\)/, '#1336: seamless reload effect must use stable replaceDocRef so mount re-renders never abort restoration');

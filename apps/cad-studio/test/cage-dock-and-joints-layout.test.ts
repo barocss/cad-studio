@@ -1,3 +1,4 @@
+import { readSessionControllerSource } from './helpers/readSessionControllerSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { shouldAutoExpandDockForInspect } from '../src/app/workspaceIa';
 const studioRoot = resolve(import.meta.dirname, '..');
 
 test('useStudioSessionController auto-expands the Inspector dock when entering SubD cage edit mode', () => {
-  const src = readFileSync(resolve(studioRoot, 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  const src = readSessionControllerSource();
   assert.match(src, /const cageActive = cageEd\.session !== null;/);
   assert.match(src, /shouldAutoExpandDockForInspect\(prev, cageActive\)/);
   assert.equal(shouldAutoExpandDockForInspect(false, true), true);
