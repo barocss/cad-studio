@@ -306,9 +306,11 @@ export function useAssemblyStepReview({
     return !!r && !r.nestedHidden;
   });
   const createStep = () => {
+    const currentExplode = explodeStore.get();
+    const explodeOpt = currentExplode > 0 ? { explode: currentExplode } : {};
     const add = selectedOccurrences();
     if (add.length > 0) {
-      applyEdit(current => addAssemblyStep(current, { add }), () => setPosition(steps.length));
+      applyEdit(current => addAssemblyStep(current, { add, ...explodeOpt }), () => setPosition(steps.length));
       return;
     }
     const validBodyIndices = selectedBodyIndices.filter(idx => idx >= 0 && idx < bodies.length);
@@ -321,7 +323,7 @@ export function useAssemblyStepReview({
             const created = convertBodiesToInstances(current, bodies);
             pickedIds = validBodyIndices.map(idx => created[idx]?.id).filter((v): v is string => Boolean(v));
             const convertedDoc: StudioDoc = { ...current, nodes: [], instances: created };
-            return addAssemblyStep(convertedDoc, { add: pickedIds });
+            return addAssemblyStep(convertedDoc, { add: pickedIds, ...explodeOpt });
           },
           () => {
             setPosition(steps.length);
@@ -340,7 +342,7 @@ export function useAssemblyStepReview({
         .filter(Boolean)
         .join(', ');
       applyEdit(
-        current => addAssemblyStep(current, { ...(baseLabel ? { name: baseLabel } : {}), add: [] }),
+        current => addAssemblyStep(current, { ...(baseLabel ? { name: baseLabel } : {}), add: [], ...explodeOpt }),
         () => setPosition(steps.length),
       );
       return;

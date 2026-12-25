@@ -372,6 +372,8 @@ export interface ViewRenderer {
   setProposalOverlay?(view: import('../engine/client').ProposalOverlay | null): void;
   /** Overlay labels drawn by the engine (WebGPU only, G15) under a key — readouts, chips and drawings' texts. */
   setOverlayLabels?(key: string, labels: OverlayLabels | null): void;
+  /** Translucent red 3D interference overlap boxes for CPU/GPU clash highlight (#1625). */
+  setInterferenceBoxes?(boxes: readonly { readonly min: Vec3; readonly max: Vec3 }[] | null): void;
   /** Current submitted padded glyph quads; canvas-local CSS pixels, not occlusion proof. */
   overlayLabelBounds?(key: string, camera: OrbitCamera): import('./pmiGpuBounds').PmiGlyphSnapshot | null;
   /** The overlay lines and points shown, segments or points a key (G7, G8; for the flow). */

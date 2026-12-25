@@ -19,6 +19,7 @@ import {
 import { dispatchKey, type KeyboardBindings } from '../src/app/useStudioKeyboard';
 import { stepConnectionVisuals, type PlacedInstanceEntry } from '../src/app/stepConnectionHighlight';
 import { AssemblyStepsPanel } from '../src/ui/AssemblyStepsPanel';
+import { computeSafeExplodeOffsets } from '../src/viewport/assemblyExplode';
 import { PALETTE_EXTRA } from '../src/app/studioConstants';
 
 // Roadmap 10 ⑥: the Steps panel's pure rules — what a step hides, highlights and fades, its explode scale, its view, what a selection offers.
@@ -557,4 +558,54 @@ test('#827 prefersReducedMotion and AssemblyStepsPanel SSR playback, seek, repea
   }));
   assert.match(singleMarkup, /aria-label="Play steps"[^>]*disabled=""/);
   assert.match(singleMarkup, /aria-label="Seek assembly step"[^>]*disabled=""/);
+});
+
+test('#1625 per-part manual explode offset vectors scale cleanly and render in AssemblyStepsPanel', () => {
+  const mkBody = (min: [number, number, number], max: [number, number, number]) => ({
+    key: 'b',
+    mesh: { bounds: { min, max }, positions: new Float32Array(), normals: new Float32Array(), indices: new Uint32Array(), faces: [], edges: [] },
+  }) as any;
+  const manual = new Map<string, [number, number, number]>([['p1', [30, -10, 50]]]);
+  const offsetsHalf = computeSafeExplodeOffsets([], [
+    { id: 'p1', bodies: [mkBody([0, 0, 0], [10, 10, 10])] },
+    { id: 'p2', bodies: [mkBody([0, 0, 10], [10, 10, 20])] },
+  ], 0.5, manual);
+  assert.deepEqual(offsetsHalf.get('p1'), [15, -5, 25]);
+  assert.ok(offsetsHalf.has('p2'));
+
+  const singleStepDoc = addAssemblyStep(base, { name: 'Exploded Step', add: ['p1'], explode: 1 }).doc;
+  assert.equal(singleStepDoc.assemblySteps?.[0]?.explode, 1);
+  const panelMarkup = renderToStaticMarkup(createElement(AssemblyStepsPanel, {
+    doc: singleStepDoc,
+    index: 0,
+    offer: null,
+    faded: false,
+    problems: [],
+    onGo: () => {},
+    onFaded: () => {},
+    onNew: () => {},
+    onRename: () => {},
+    onNote: () => {},
+    onExplode: () => {},
+    onAddSelected: () => {},
+    onTransfer: () => {},
+    onTakeOut: () => {},
+    onCaptureView: () => {},
+    onResetView: () => {},
+    onClearView: () => {},
+    onMove: () => {},
+    onDelete: () => {},
+    onClose: () => {},
+    manualExplode: {
+      offsets: manual,
+      onSetOffset: () => {},
+      gizmoActive: true,
+      onToggleGizmo: () => {},
+    },
+  }));
+  assert.match(panelMarkup, /data-manual-explode-editor="true"/);
+  assert.match(panelMarkup, /data-manual-explode-gizmo-toggle="true"/);
+  assert.match(panelMarkup, /data-manual-explode-axis="x"/);
+  assert.match(panelMarkup, /data-manual-explode-axis="y"/);
+  assert.match(panelMarkup, /data-manual-explode-axis="z"/);
 });

@@ -82,6 +82,7 @@ import {
 } from './dimension3dPullOut';
 import { handleLayout, type FeatureHandle } from './gizmo';
 import { gizmoMarks } from './GizmoMarks';
+import { buildInterferenceOverlaySegments, type InterferenceBox3D } from '../assembly/liveJointInterference';
 import { contactStopMarks } from './ContactStopMarks';
 import type { ContactStopFeedback } from './gizmoContactStop';
 import { HandleValueBox } from './HandleValueBox';
@@ -409,6 +410,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   instancePreview?: { id: string; matrix: Float64Array } | null;
   /** Live Contact Stop visual feedback while gizmo drag contacts a wall or body (#1186). */
   contactStopFeedback?: ContactStopFeedback | null;
+  /** 3D red interference overlap boxes highlighted in both WebGPU & CPU renderers (#1625). */
+  interferenceHighlights?: readonly InterferenceBox3D[] | null;
   /** Active document parameters for evaluating Equation Curve sketch overlays. */
   sketchParameters?: Readonly<Record<string, number>>;
   /** Resolved axis-aligned bounds of currently visible skeletons so standalone/extending skeletons frame on Fit-to-View. */
@@ -1669,6 +1672,18 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       ? { positions: new Float32Array(pts), color: ACCENT_OF[themeName], size: 7, shape: 'circle', opacity: 0.95, over: true } : null);
     request();
   }, [scPtKey, themeName, backend]);
+  useEffect(() => {
+    const r = renderer.current; if (!r) return;
+    const boxes = !sketching && props.interferenceHighlights?.length ? props.interferenceHighlights : null;
+    r.setInterferenceBoxes?.(boxes);
+    if (r.setOverlayLines) {
+      r.setOverlayLines(
+        'interference:clash',
+        boxes ? { segments: buildInterferenceOverlaySegments(boxes), color: '#ef4444', width: 2.8, opacity: 1, over: true } : null,
+      );
+    }
+    request();
+  }, [props.interferenceHighlights, sketching, backend]);
   // (By content: the list is rebuilt on every render; the last one is kept while its content is the same.)
   const instanceFacesRef = useRef<readonly InstanceFace[]>([]);
   if (!sameInstanceFaces(instanceFacesRef.current, props.instanceFaces ?? [])) instanceFacesRef.current = props.instanceFaces ?? [];

@@ -1,4 +1,5 @@
 import { DockTab, DockTabs } from '@/components/ui/inspector';
+import { Button } from '@/components/ui/button';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lookKey } from '@barocss/cad-model/app';
 import type { PartInstance } from '@barocss/cad-model/doc';
@@ -330,7 +331,21 @@ export function StudioLeftPanel({
     [referenceCanvases.canvases],
   );
 
+  const [instanceMenu, setInstanceMenu] = useState<{ at: { x: number; y: number }; inst: PartInstance } | null>(null);
+  useEffect(() => {
+    if (!instanceMenu) return;
+    const close = () => setInstanceMenu(null);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [instanceMenu]);
+
   return (
+    <>
     <LeftNavigationPanel
       open={browserOpen}
       tab={leftPanelTab}
@@ -493,6 +508,10 @@ export function StudioLeftPanel({
               onEditInPlace: !inPlace ? startInPlace : undefined,
               onToggleHidden: toggleHidden,
               onToggleGhost: toggleGhost,
+              onContextMenu: (event, inst) => {
+                pickInstanceRow(inst.id, false);
+                setInstanceMenu({ at: { x: event.clientX, y: event.clientY }, inst });
+              },
             },
             cuts: { editing: cutDraft?.editing ?? null, onEdit: cutEditor.open, onDelete: deleteCut },
             direct: { selected: directSel, actions: { retarget: retargetActiveSweep, commit: commitDirect, selectGeometry: setDirectSel, selectModel: setSelection } },
@@ -595,5 +614,94 @@ export function StudioLeftPanel({
         </SilentLazyBoundary>
       ) : null}
     />
+    {instanceMenu && (() => {
+      const liveInst = doc.instances?.find(i => i.id === instanceMenu.inst.id) ?? instanceMenu.inst;
+      return (
+        <div
+          role="menu"
+          data-instance-context-menu="true"
+          data-instance-context-id={liveInst.id}
+          onPointerDown={e => e.stopPropagation()}
+          onContextMenu={e => e.preventDefault()}
+          className="fixed z-50 min-w-[168px] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+          style={{
+            left: Math.min(instanceMenu.at.x, typeof window !== 'undefined' ? window.innerWidth - 184 : instanceMenu.at.x),
+            top: Math.min(instanceMenu.at.y, typeof window !== 'undefined' ? window.innerHeight - 160 : instanceMenu.at.y),
+          }}
+        >
+          <div className="px-2 py-1 text-[11px] font-semibold text-muted-foreground truncate">
+            {liveInst.name}
+          </div>
+          {!liveInst.pattern && (
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              data-instance-ctx-action="ground"
+              className="w-full justify-start px-2 text-[12px]"
+              onClick={() => {
+                const why = c.assembly.ground(liveInst.id, !liveInst.grounded);
+                if (why) c.setToast({ title: t('toast.mateRefused'), hint: why, detail: '' });
+                setInstanceMenu(null);
+              }}
+            >
+              {liveInst.grounded ? t('tree.ctx.unground') : t('tree.ctx.ground')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            data-instance-ctx-action="show-mates"
+            className="w-full justify-start px-2 text-[12px]"
+            onClick={() => {
+              pickInstanceRow(liveInst.id, false);
+              const mate = c.assembly.mates.find(m => m.b.part.split('/')[0] === liveInst.id || m.a.part.split('/')[0] === liveInst.id);
+              if (mate) c.assembly.select(mate.id);
+              else c.assembly.start();
+              setInstanceMenu(null);
+            }}
+          >
+            {t('tree.ctx.showMates')}
+          </Button>
+          {!liveInst.pattern && (
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              data-instance-ctx-action="toggle-hidden"
+              className="w-full justify-start px-2 text-[12px]"
+              onClick={() => {
+                toggleHidden(liveInst);
+                setInstanceMenu(null);
+              }}
+            >
+              {liveInst.hidden ? t('tree.ctx.show') : t('tree.ctx.hide')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            data-instance-ctx-action="explode-move"
+            className="w-full justify-start px-2 text-[12px]"
+            onClick={() => {
+              pickInstanceRow(liveInst.id, false);
+              if (c.robotMotion.explodeStore.get() <= 0) c.robotMotion.explodeStore.set(1);
+              c.robotMotion.setManualExplodeGizmoActive(true);
+              c.openSteps();
+              setInstanceMenu(null);
+            }}
+          >
+            {t('tree.ctx.explodeMove')}
+          </Button>
+        </div>
+      );
+    })()}
+    </>
   );
 }

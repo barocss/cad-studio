@@ -10,10 +10,19 @@ import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import {
   canFlipMateForRecovery,
   computeInstanceDofBadge,
+  computeMateDraftPreviewTransforms,
   defaultPartForMateStep,
   evaluateMatePrerequisites,
+  filterCompatibleFaceEntries,
   formatFaceOptionLabels,
+  localizeJointProblemMessage,
+  mateKindAcceptsOriginPlane,
 } from '../src/assembly/mateUx';
+import {
+  DIRECT_INSTANCE_DRAG_DEADZONE_PX,
+  projectDirectInstanceDrag,
+  resolveDirectInstanceDragTarget,
+} from '../src/assembly/directInstanceDrag';
 import { convertBodiesToInstances, extractBodyDoc } from '../src/assembly/convertBodiesToInstances';
 import { faceLabel, MatePanel } from '../src/ui/MatePanel';
 import { InstanceHostRow } from '../src/ui/OutlinerInstances';
@@ -280,4 +289,64 @@ test('ASM-07: InstanceHostRow renders DOF badge pills and EN/KO i18n keys stay i
   for (const key of pr2Keys) {
     assert.ok(key in ko && ko[key].trim().length > 0, `missing KO translation for ${key}`);
   }
+});
+
+test('ASM-08 (#1625): Parallel/Perpendicular mate kinds, live flip preview transforms, Concentric creation axis dropdown, and direct body DOF drag', () => {
+  assert.equal(mateKindAcceptsOriginPlane('parallel'), true);
+  assert.equal(mateKindAcceptsOriginPlane('perpendicular'), true);
+  const faceTable: FaceTable = {
+    'n1.top': { kind: 'plane', origin: [0, 0, 10], normal: [0, 0, 1] },
+    'n1.hole0': { kind: 'cylinder', origin: [0, 0, 0], axis: [0, 0, 1], radius: 4, outer: false },
+  };
+  assert.deepEqual(filterCompatibleFaceEntries(['n1.top', 'n1.hole0'], faceTable, 'parallel').entries, ['n1.top', 'n1.hole0']);
+  assert.deepEqual(filterCompatibleFaceEntries(['n1.top', 'n1.hole0'], faceTable, 'perpendicular').entries, ['n1.top', 'n1.hole0']);
+
+  const baseInst = inst('p2', 'Moving');
+  const flippedInst: PartInstance = { ...baseInst, position: [0, 0, 20], rotation: [180, 0, 0] };
+  const previewMap = computeMateDraftPreviewTransforms([baseInst], [flippedInst]);
+  assert.ok(previewMap && previewMap.has('p2'));
+  assert.equal(computeMateDraftPreviewTransforms([baseInst], [baseInst]), null);
+
+  const concentricDraftHtml = renderToStaticMarkup(
+    createElement(MatePanel, {
+      assembly: {
+        mates: [],
+        problems: [],
+        freedom: {},
+        selected: null,
+        draft: { kind: 'concentric', distance: 10, angle: 90, flip: false, axisAlign: 'reversed', picks: [] },
+        tableFor: () => faceTable,
+        start: () => {},
+        cancel: () => {},
+        setDraft: () => {},
+        pickFace: () => {},
+        select: () => {},
+        edit: () => null,
+        remove: () => {},
+        lock: () => null,
+        ground: () => null,
+      } as any,
+      instances: [inst('p1', 'Base', true), baseInst],
+      onRefused: () => {},
+    }),
+  );
+  assert.match(concentricDraftHtml, /value="parallel"/);
+  assert.match(concentricDraftHtml, /value="perpendicular"/);
+  assert.match(concentricDraftHtml, /data-mate-draft-axes="true"/);
+
+  const localizedMultiDof = localizeJointProblemMessage(
+    { code: 'NOT_A_JOINT', message: 'part has more than one degree of freedom', parts: ['p2'] },
+    id => (id === 'p2' ? 'Link 2' : id),
+    (key, vars) => `${key}:${vars?.part ?? ''}`,
+  );
+  assert.equal(localizedMultiDof, 'jointsPanel.problem.notSingleDof:Link 2');
+
+  assert.equal(resolveDirectInstanceDragTarget(inst('p1', 'Fixed', true), [0, 0, 0], undefined, undefined), null);
+  const freeTarget = resolveDirectInstanceDragTarget(baseInst, [0, 0, 0], undefined, undefined);
+  assert.ok(freeTarget && freeTarget.moveAxes.length === 3);
+  const basis = { right: [1, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], forward: [0, 0, -1] as [number, number, number], mmPerPx: 0.5 };
+  assert.equal(projectDirectInstanceDrag(freeTarget!, DIRECT_INSTANCE_DRAG_DEADZONE_PX - 1, 0, basis), null);
+  const freeDrag = projectDirectInstanceDrag(freeTarget!, 20, -10, basis);
+  assert.ok(freeDrag && freeDrag.kind === 'move');
+  assert.ok(Math.abs(freeDrag.delta[0] - 10) < 1e-6 && Math.abs(freeDrag.delta[1] - 5) < 1e-6);
 });

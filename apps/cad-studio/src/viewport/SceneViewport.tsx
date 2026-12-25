@@ -41,6 +41,7 @@ export interface SceneViewportProps extends Omit<ViewportProps, 'instanceTransfo
 export interface ScenePoseInputs {
   poseStore: ValueStore<Record<string, number>>;
   explodeStore: ValueStore<number>;
+  manualExplodeStore?: ValueStore<ReadonlyMap<string, Vec3>>;
   jointTree: JointTree | null;
   bodies: BodyResult[];
   instancesPlaced: Parameters<typeof instancePoses>[1];
@@ -57,6 +58,7 @@ export interface LiveSection {
   handles(s: Section): NonNullable<ViewportProps['handles']>;
 }
 const NO_SECTION = createValueStore<Section | null>(null);
+const NO_MANUAL_EXPLODE = createValueStore<ReadonlyMap<string, Vec3>>(new Map());
 const NO_HOVER_BODY = createValueStore<number | null>(null);
 const NO_PEEK_TARGET = createValueStore<HiddenCursorHit | null>(null);
 
@@ -68,10 +70,11 @@ const NO_PEEK_TARGET = createValueStore<HiddenCursorHit | null>(null);
 export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>(function SceneViewport({ poses, liveSection, modelSelection, sketchActions, display, hoverBodyStore, peekTargetStore, ...props }, ref) {
   countRender('SceneViewport');
   const values = useStoreValue(poses.poseStore), explode = useStoreValue(poses.explodeStore);
+  const manualExplodeOffsets = useStoreValue(poses.manualExplodeStore ?? NO_MANUAL_EXPLODE);
   const fk = useMemo(() => poseKinematics(poses.jointTree, values), [poses.jointTree, values]);
   const basePoseMap = useMemo(
-    () => instancePoses(poses.bodies, poses.instancesPlaced, fk, explode, poses.jointTree?.base),
-    [poses.bodies, poses.instancesPlaced, fk, explode, poses.jointTree?.base],
+    () => instancePoses(poses.bodies, poses.instancesPlaced, fk, explode, poses.jointTree?.base, manualExplodeOffsets),
+    [poses.bodies, poses.instancesPlaced, fk, explode, poses.jointTree?.base, manualExplodeOffsets],
   );
   // Radial explode offsets for multi-body solid parts (root bodies with 0 or more instances, #561).
   const bodyExplodeOffsets = useMemo((): Map<number, Vec3> | undefined => {

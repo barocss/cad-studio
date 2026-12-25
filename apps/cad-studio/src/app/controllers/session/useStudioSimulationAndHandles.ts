@@ -6,6 +6,7 @@ import { type DrivenDimensionSpec, type StudioDoc, nextSerial, type SimulationSt
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { viewportInstanceSelection } from '../../../assembly/nestedSelection';
 import { buildDistanceMateHandle, distanceMatePreviewTransforms } from '../../../assembly/distanceMateHandle';
+import { computeMateDraftPreviewTransforms } from '../../../assembly/mateUx';
 import { avoidPlanarCutCylinderTangencyOnDrag } from '../../../viewport/holeDragTangentGuard';
 import { patternAutoFrameBounds } from '../../../viewport/patternAutoFrame';
 import { columnShown } from '../../../layout/ChatColumn';
@@ -752,13 +753,23 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
           : baseHandles),
     [smartDirectHandles, baseHandles, distanceMateHandle],
   );
+  const mateDraftPreviewTransforms = useMemo(
+    () => computeMateDraftPreviewTransforms(doc.instances, assembly.draft?.preview?.instances),
+    [doc.instances, assembly.draft?.preview?.instances],
+  );
   const effectiveCoupledTransforms = useMemo(() => {
     const mateTransforms = mateDistancePreview?.transforms ?? null;
-    if (coupledInstanceTransforms?.size && mateTransforms?.size) {
-      return new Map([...coupledInstanceTransforms, ...mateTransforms]);
+    const layers = [coupledInstanceTransforms, mateTransforms, mateDraftPreviewTransforms].filter(
+      (m): m is ReadonlyMap<string, Float64Array> => Boolean(m && m.size > 0),
+    );
+    if (layers.length === 0) return null;
+    if (layers.length === 1) return layers[0]!;
+    const merged = new Map<string, Float64Array>();
+    for (const layer of layers) {
+      for (const [k, v] of layer) merged.set(k, v);
     }
-    return mateTransforms ?? coupledInstanceTransforms;
-  }, [coupledInstanceTransforms, mateDistancePreview]);
+    return merged;
+  }, [coupledInstanceTransforms, mateDistancePreview, mateDraftPreviewTransforms]);
   sectionBoxRef.current = sectionBox;
   const framedPatternSession = useRef<object | null>(null);
   useEffect(() => {

@@ -124,6 +124,7 @@ import { findHiddenOrGhostUnderCursor, type HiddenCursorCandidateInstance, type 
 import { appendLassoPoint, enclosedSelectedSubEntities, findLassoEnclosedEntities, type DragSelectMode, type LassoEnclosedResult, type LassoSelectionMode } from './lassoSelection';
 import { collectSelectOtherCandidates, type SelectOtherCandidate } from './selectOther';
 import { raycastPlaceOnFaceViewport, type PlaceOnFaceViewportInput } from './placeOnFaceSurface';
+import { DIRECT_INSTANCE_DRAG_DEADZONE_PX, projectDirectInstanceDrag } from '../assembly/directInstanceDrag';
 import { edgePickRadius } from './edgePickRadius';
 import type { CageOverlay, Spot, ToolView, ViewportTool } from './Viewport';
 import {
@@ -2018,6 +2019,40 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         return;
       }
     }
+    if (
+      e.button === 0
+      && !e.shiftKey
+      && !e.altKey
+      && !e.ctrlKey
+      && propsRef.current.directInstanceDrag
+      && !sk1
+      && !propsRef.current.placing
+      && !propsRef.current.placeOnFace?.active
+      && !propsRef.current.measureActive
+      && !propsRef.current.cage
+      && !propsRef.current.printActive
+      && !propsRef.current.camActive
+      && !propsRef.current.render
+      && renderer.current
+    ) {
+      const hitInst = renderer.current.pickInstanceFace?.(x, y, camera.current) ?? null;
+      if (hitInst?.id) {
+        const target = propsRef.current.directInstanceDrag.resolveTarget(hitInst.id);
+        if (target) {
+          drag.current = {
+            mode: null,
+            x,
+            y,
+            moved: false,
+            x0: x,
+            y0: y,
+            pointerId: e.pointerId,
+            directInstanceTarget: target,
+          };
+          return;
+        }
+      }
+    }
     if (e.button === 0 && !e.shiftKey && !e.altKey && !e.ctrlKey && navAction !== 'nothing') {
       beginCameraDrag(navAction, x, y, w, h);
       return;
@@ -2265,6 +2300,36 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         applyGuardedZoom(factor, d.x0 ?? x, d.y0 ?? y, w, h);
       }
       d.x = x; d.y = y; d.moved = true; moving.current(); request(); return;
+    }
+    if (d.mode === 'direct-instance' || (d.directInstanceTarget && !d.mode && e.buttons === 1 && d.x0 !== undefined && d.y0 !== undefined)) {
+      const target = d.directInstanceTarget;
+      const ctrl = propsRef.current.directInstanceDrag;
+      if (!target || !ctrl || (d.pointerId !== undefined && d.pointerId !== e.pointerId)) return;
+      const dxPx = x - (d.x0 ?? x);
+      const dyPx = y - (d.y0 ?? y);
+      if (d.mode !== 'direct-instance') {
+        if (Math.hypot(dxPx, dyPx) < DIRECT_INSTANCE_DRAG_DEADZONE_PX) return;
+        clearHoldSelect();
+        d.mode = 'direct-instance';
+        d.moved = true;
+        setGizmoInteracting?.(true);
+        ctrl.onStart(target.instanceId, e.pointerId);
+        if (canvas.current) canvas.current.style.cursor = 'grabbing';
+      }
+      const basis = camera.current.basis();
+      const fovRad = camera.current.fovY || (32 * Math.PI) / 180;
+      const mmPerPx = (2 * Math.max(1e-3, camera.current.distance) * Math.tan(fovRad * 0.5)) / Math.max(1, h);
+      const nextDrag = projectDirectInstanceDrag(target, dxPx, dyPx, {
+        right: basis.right,
+        up: basis.up,
+        forward: basis.forward,
+        mmPerPx,
+      });
+      if (nextDrag) {
+        d.directInstanceLastDrag = nextDrag;
+        ctrl.onDrag(target.instanceId, nextDrag, false, e.pointerId);
+      }
+      d.x = x; d.y = y; request(); return;
     }
     if (d.mode === 'gizmo') {
       if (d.worldAngleDrag && !(e.buttons & 1)) { cancelGizmo('lostpointercapture', e.pointerId); return; }
@@ -2601,6 +2666,21 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     const smartDirectShiftClick = d.mode === 'gizmo' && !!d.handleSmart && !d.moved && (e.shiftKey || !!d.handleShiftStart) && Math.hypot(x - d.x, y - d.y) <= 5;
     const shiftPick = (d.mode === 'gizmo' && !!d.shiftPickHandle && !d.moved) || smartDirectShiftClick;
+    if (d.mode === 'direct-instance') {
+      setGizmoInteracting?.(false);
+      if (canvas.current) canvas.current.style.cursor = '';
+      const target = d.directInstanceTarget;
+      const ctrl = propsRef.current.directInstanceDrag;
+      if (target && ctrl) {
+        if (d.directInstanceLastDrag) {
+          ctrl.onDrag(target.instanceId, d.directInstanceLastDrag, true, e.pointerId);
+        } else {
+          ctrl.onCancel(target.instanceId, e.pointerId);
+        }
+      }
+      request();
+      return;
+    }
     if (d.mode === 'gizmo') setGizmoInteracting?.(false);
     if (d.mode === 'gizmo' && !shiftPick) {
       if (d.hit?.kind === 'move-along' && !d.moved && d.gizmo?.moveAlong?.onClick) {

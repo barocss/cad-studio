@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { BASE, MAX_STEP_EXPLODE, resolveOccurrence, stepsOf } from '@barocss/cad-model/assembly';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -176,7 +177,7 @@ function localizeStepProblem(raw: string, t: StudioTranslateFn): string {
   return raw;
 }
 
-export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer, textDraftScope, onTextDraftChange, faded, problems, connections = [], playing = false, repeat = false, speed = 1, reducedMotion = false, cameraOverridden = false, onSelectPart, onSelectConnectionPartner, selectedParts = [], selectionDisabled = false, onGo, onStepBy, onSeek, onPlay, onRepeat, onSpeed, onFaded, onNew, onRename, onNote, onExplode, onAddSelected, onTransfer, onTransferSelected, onTakeOut, onTakeOutSelected, onCaptureView, onResetView, onClearView, onMove, onDelete, onClose }: {
+export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer, textDraftScope, onTextDraftChange, faded, problems, connections = [], playing = false, repeat = false, speed = 1, reducedMotion = false, cameraOverridden = false, onSelectPart, onSelectConnectionPartner, selectedParts = [], selectionDisabled = false, onGo, onStepBy, onSeek, onPlay, onRepeat, onSpeed, onFaded, onNew, onRename, onNote, onExplode, onAddSelected, onTransfer, onTransferSelected, onTakeOut, onTakeOutSelected, onCaptureView, onResetView, onClearView, onMove, onDelete, onClose, manualExplode }: {
   doc: StudioDoc; index: number;
   /** The one selected part's step (to go to) or that it is in none. */
   offer: StepOffer;
@@ -205,6 +206,13 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
   onNew(): void; onRename(id: string, name: string): void; onNote(id: string, note: string): void; onExplode(id: string, scale: number): void;
   onAddSelected(id: string): void; onTransfer(id: string, part: string): void; onTransferSelected?(id: string): void; onTakeOut(id: string, part: string): void;
   onCaptureView(id: string): void; onResetView(): void; onClearView(id: string): void; onMove(id: string, to: number): void; onDelete(id: string): void; onClose(): void;
+  /** Per-part manual explode offset vector (X, Y, Z mm) & 3D triad gizmo control (#1625). */
+  manualExplode?: {
+    readonly offsets: ReadonlyMap<string, Vec3>;
+    readonly onSetOffset: (instanceId: string, offset: Vec3 | null) => void;
+    readonly gizmoActive: boolean;
+    readonly onToggleGizmo: () => void;
+  };
 }) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -474,6 +482,75 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
           </CollapsibleContent>
         </Collapsible>
       </>}
+      {manualExplode && (doc.instances?.length ?? 0) > 0 && (() => {
+        const instances = doc.instances!;
+        const targetId = selectedParts.find(id => instances.some(i => i.id === id)) ?? instances[0]!.id;
+        const vec: Vec3 = manualExplode.offsets.get(targetId) ?? [0, 0, 0];
+        const updateAxis = (axisIdx: 0 | 1 | 2, raw: string) => {
+          const v = Number(raw);
+          if (!Number.isFinite(v)) return;
+          const next: Vec3 = [vec[0], vec[1], vec[2]];
+          next[axisIdx] = v;
+          manualExplode.onSetOffset(targetId, next);
+        };
+        return (
+          <div className="mt-1.5 grid gap-1.5 rounded border border-border/70 bg-muted/20 p-2" data-manual-explode-editor="true">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-semibold text-foreground">{t('assemble.explode.manualTitle')}</span>
+              <Button
+                type="button"
+                size="xs"
+                variant={manualExplode.gizmoActive ? 'default' : 'outline'}
+                aria-pressed={manualExplode.gizmoActive}
+                data-manual-explode-gizmo-toggle="true"
+                onClick={manualExplode.onToggleGizmo}
+              >
+                {manualExplode.gizmoActive ? t('assemble.explode.manualGizmoActive') : t('assemble.explode.manualGizmoToggle')}
+              </Button>
+            </div>
+            <label className={FIELD}>
+              <span>{t('assemble.explode.manualPart')}</span>
+              <NativeSelect
+                aria-label={t('assemble.explode.manualPart')}
+                data-manual-explode-part="true"
+                className="min-w-0 flex-1"
+                value={targetId}
+                onChange={e => onSelectConnectionPartner?.(e.target.value)}
+              >
+                {instances.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
+              </NativeSelect>
+            </label>
+            <div className="grid grid-cols-3 gap-1">
+              {(['X', 'Y', 'Z'] as const).map((axis, idx) => (
+                <label key={axis} className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                  <span className="font-mono">{axis} (mm)</span>
+                  <Input
+                    type="number"
+                    step="1"
+                    aria-label={`Manual explode ${axis} mm`}
+                    data-manual-explode-axis={axis.toLowerCase()}
+                    className="h-6 px-1.5 text-right font-mono text-[11px]"
+                    value={String(Math.round(vec[idx]! * 100) / 100)}
+                    onChange={e => updateAxis(idx as 0 | 1 | 2, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                data-manual-explode-reset="true"
+                disabled={vec.every(v => Math.abs(v) < 1e-6)}
+                onClick={() => manualExplode.onSetOffset(targetId, null)}
+              >
+                {t('assemble.explode.manualReset')}
+              </Button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   </DockSection></aside>;
 }

@@ -7,6 +7,7 @@ import type { Vec3 } from '@barocss/cad-model/engine';
 import type { TransformGizmo } from '../viewport/gizmo';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveInstanceDragContactScope } from './contactSetsDrag';
+import { resolveDirectInstanceDragTarget, type DirectInstanceDragTarget } from './directInstanceDrag';
 
 type Gesture = { owner: string; pointerId: number };
 type Preview = { id: string; key: string; drag: InstanceDrag; coupledTransforms?: ReadonlyMap<string, Float64Array> | null } & (
@@ -27,6 +28,7 @@ interface Options {
   sourceCurrent(): boolean;
   commit(instances: PartInstance[]): boolean;
   commitAssembly?: (instances: PartInstance[], mates: Mate[]) => boolean;
+  onSelectInstance?: (id: string) => void;
   contactStop?: ContactStopController;
 }
 
@@ -67,7 +69,7 @@ export function resolveInstanceGizmoOrigin(
 
 // Preview a selected occurrence in world axes (or smoothly along its Path/Slot mate). A release commits through the normal assembly edit.
 export function useInstanceGizmo({
-  doc, selectedId, enabled, bodies, instanceBodies, freedom, freedomAxes, tableFor, documentSession, open, sourceCurrent, commit, commitAssembly, contactStop,
+  doc, selectedId, enabled, bodies, instanceBodies, freedom, freedomAxes, tableFor, documentSession, open, sourceCurrent, commit, commitAssembly, onSelectInstance, contactStop,
 }: Options) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const gestureNow = useRef<Gesture | null>(null);
@@ -86,7 +88,7 @@ export function useInstanceGizmo({
 
   const instDrag = preview && (preview.settling
     ? preview.documentSession === documentSession && doc.instances?.includes(preview.accepted) && instanceBodies.get(preview.id)?.key === preview.key
-    : preview.gesture.owner === owner) ? preview : null;
+    : preview.gesture.owner === owner || preview.gesture.owner.startsWith('direct-instance:')) ? preview : null;
 
   useLayoutEffect(() => {
     ownerNow.current = owner;
@@ -108,7 +110,88 @@ export function useInstanceGizmo({
   const instancePreview = useMemo(() => instDrag
     ? { id: instDrag.id, matrix: previewMatrix(instDrag.drag) } : null, [instDrag]);
 
-  if (!owner || !selected || !axes || !entry) return { instDrag, instancePreview, coupledTransforms: null, gizmo: null };
+  const directInstanceDrag = useMemo(() => {
+    if (!enabled || !(doc.instances?.length)) return null;
+    const resolveTarget = (instanceId: string): DirectInstanceDragTarget | null => {
+      const inst = doc.instances?.find(item => item.id === instanceId);
+      const partEntry = instanceBodies.get(instanceId);
+      if (!inst || !partEntry?.bodies.length) return null;
+      const origin = resolveInstanceGizmoOrigin(partEntry.bodies, inst.position);
+      return resolveDirectInstanceDragTarget(inst, origin, freedom[instanceId], freedomAxes?.[instanceId]);
+    };
+    return {
+      resolveTarget,
+      onStart: (instanceId: string, pointerId: number) => {
+        if (!sourceCurrent()) return;
+        const directOwner = `direct-instance:${instanceId}:${pointerId}`;
+        gestureNow.current = { owner: directOwner, pointerId };
+        contactStop?.clearFeedback();
+        setPreview(null);
+        if (selectedId !== instanceId) onSelectInstance?.(instanceId);
+      },
+      onCancel: (instanceId: string, pointerId: number) => {
+        const directOwner = `direct-instance:${instanceId}:${pointerId}`;
+        if (gestureNow.current?.owner === directOwner) {
+          gestureNow.current = null;
+          contactStop?.clearFeedback();
+          setPreview(current => current && !current.settling && current.gesture.owner === directOwner ? null : current);
+        }
+      },
+      onDrag: (instanceId: string, rawDrag: InstanceDrag, done: boolean, pointerId: number) => {
+        const directOwner = `direct-instance:${instanceId}:${pointerId}`;
+        const gesture = gestureNow.current;
+        if (!gesture || gesture.owner !== directOwner || !sourceCurrent()) return;
+        const inst = doc.instances?.find(item => item.id === instanceId);
+        const partEntry = instanceBodies.get(instanceId);
+        if (!inst || !partEntry?.bodies.length) return;
+        let drag: InstanceDrag = rawDrag;
+        if (drag.kind === 'move' && contactStop) {
+          const contactScope = resolveInstanceDragContactScope({
+            doc,
+            movingInstanceId: inst.id,
+            baseBodies: bodies,
+            instanceBodies,
+            toolbarSettings: contactStop.settings,
+          });
+          const clamped = contactStop.resolveMove({
+            moving: partEntry.bodies,
+            obstacles: contactScope.obstacles,
+            startOffset: [0, 0, 0],
+            targetOffset: drag.delta,
+            settingsOverride: {
+              enabled: contactScope.active,
+              clearanceMm: contactScope.clearanceMm,
+            },
+            movingInstanceName: contactScope.movingInstanceName,
+            hitInstanceNames: contactScope.bodyKeyToInstanceName,
+            contactSetMode: contactScope.source === 'contact-sets' && contactScope.mode !== 'none'
+              ? contactScope.mode
+              : undefined,
+          });
+          drag = { kind: 'move', delta: clamped };
+        }
+        const placement = { id: inst.id, key: partEntry.key, drag };
+        if (!done) {
+          setPreview({ ...placement, settling: false, gesture });
+          return;
+        }
+        gestureNow.current = null;
+        contactStop?.clearFeedback();
+        setPreview(null);
+        if (drag.kind === 'move' ? drag.delta.every(v => v === 0) : drag.kind === 'turn' ? drag.degrees === 0 : false) return;
+        const next = drag.kind === 'move'
+          ? movedInstance(inst, drag.delta)
+          : drag.kind === 'turn'
+            ? turnedInstance(inst, drag.axis, drag.degrees, drag.centre)
+            : { ...inst, position: drag.to.position, rotation: drag.to.rotation };
+        if (commit((doc.instances ?? []).map(item => item.id === inst.id ? next : item))) {
+          setPreview({ ...placement, settling: true, documentSession, accepted: next });
+        }
+      },
+    };
+  }, [enabled, doc, instanceBodies, freedom, freedomAxes, bodies, contactStop, selectedId, onSelectInstance, sourceCurrent, commit, documentSession]);
+
+  if (!owner || !selected || !axes || !entry) return { instDrag, instancePreview, coupledTransforms: null, gizmo: null, directInstanceDrag };
 
   const bounds = entry.bodies.map(body => body.mesh.bounds);
   const min = [0, 1, 2].map(axis => Math.min(...bounds.map(box => box.min[axis])));
@@ -307,5 +390,5 @@ export function useInstanceGizmo({
       place(gesture, { kind: 'turn', axis, degrees, centre }, done);
     },
   };
-  return { instDrag, instancePreview, coupledTransforms: instDrag?.coupledTransforms ?? null, gizmo };
+  return { instDrag, instancePreview, coupledTransforms: instDrag?.coupledTransforms ?? null, gizmo, directInstanceDrag };
 }

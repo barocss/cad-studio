@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { featureLabel, type ModelNode, type PartInstance } from '@barocss/cad-model/doc';
 import { isFlexibleInstance, type Freedom, type Mate, type Problem } from '@barocss/cad-model/assembly';
 import { computeInstanceDofBadge, type InstanceDofBadge } from '../assembly/mateUx';
@@ -24,6 +24,7 @@ interface HostRowProps {
   onEditInPlace?(id: string): void;
   onToggleHidden?(inst: PartInstance): void;
   onToggleGhost?(inst: PartInstance): void;
+  onContextMenu?(event: MouseEvent<HTMLElement>, inst: PartInstance): void;
   isolationAction?(inst: PartInstance): ReactNode;
 }
 
@@ -35,8 +36,15 @@ const DOF_BADGE_TONE: Record<InstanceDofBadge['kind'], string> = {
 };
 
 /** A top-level placed part's row. */
-export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, isOpen, dofBadge, onToggle, onPick, onEditInPlace, onToggleHidden, onToggleGhost, registerRow, isolationAction }: HostRowProps) {
+export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, isOpen, dofBadge, onToggle, onPick, onEditInPlace, onToggleHidden, onToggleGhost, onContextMenu, registerRow, isolationAction }: HostRowProps) {
   const t = useStudioT();
+  const handleContextMenu = onContextMenu
+    ? (event: MouseEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onContextMenu(event, inst);
+      }
+    : undefined;
   const flexBadge = inst.doc.instances?.length && isFlexibleInstance(inst);
   const dofTitle = dofBadge
     ? dofBadge.kind === 'grounded'
@@ -47,12 +55,12 @@ export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, i
           ? t('tree.dof.conflict')
           : t('tree.dof.under', { dof: dofBadge.dof, slides: dofBadge.slides, turns: dofBadge.turns })
     : undefined;
-  const button = <button data-browser-instance-path={inst.id} ref={row => registerRow?.(inst.id, row)} className={'ol instance' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')} title={`${inst.name} — Click to select; Ctrl/Cmd-click to toggle a part; double-click to edit in place`} onClick={e => onPick(inst.id, e.ctrlKey || e.metaKey)} onDoubleClick={e => { if (!onEditInPlace) return; e.stopPropagation(); onEditInPlace(inst.id); }}>
+  const button = <button data-browser-instance-path={inst.id} ref={row => registerRow?.(inst.id, row)} className={'ol instance' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')} title={`${inst.name} — Click to select; Ctrl/Cmd-click to toggle a part; double-click to edit in place`} onClick={e => onPick(inst.id, e.ctrlKey || e.metaKey)} onDoubleClick={e => { if (!onEditInPlace) return; e.stopPropagation(); onEditInPlace(inst.id); }} onContextMenu={handleContextMenu}>
     <Icon name={inst.hidden ? 'visibility_off' : inst.ghost ? 'ghost' : 'widgets'} small /><span className="ol-label" title={inst.name}>{inst.name}</span></button>;
   const expandable = hasNestedParts(inst);
   const opacityPct = inst.opacity !== undefined && inst.opacity < 1 ? Math.round(inst.opacity * 100) : null;
   const hasRowControls = expandable || flexBadge || !!dofBadge || !!isolationAction || !!onToggleHidden || !!onToggleGhost || opacityPct !== null;
-  return hasRowControls ? <div className={'ol-row' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')}>
+  return hasRowControls ? <div className={'ol-row' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')} onContextMenu={handleContextMenu}>
     {expandable && <button className="ol-caret" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the parts of ${inst.name}`} onClick={() => onToggle(inst.id)}><Icon name={isOpen ? 'expand_more' : 'chevron_right'} small /></button>}
     {onToggleHidden && !inst.pattern && <button className="ol-eye" aria-label={inst.hidden ? `Show ${inst.name}` : `Hide ${inst.name}`} data-tip={inst.hidden ? 'Show' : 'Hide'} onClick={() => onToggleHidden(inst)}><Icon name={inst.hidden ? 'visibility_off' : 'visibility'} small /></button>}
     {onToggleGhost && !inst.pattern && <button className={'ol-eye' + (inst.ghost ? ' on' : '')} aria-label={inst.ghost ? `Disable ghost on ${inst.name}` : `Ghost pass-through ${inst.name}`} aria-pressed={!!inst.ghost} data-tip={inst.ghost ? 'Disable ghost' : 'Ghost pass-through'} onClick={() => onToggleGhost(inst)}><Icon name="ghost" small /></button>}
@@ -97,6 +105,7 @@ export interface InstanceRowsProps {
   onEditInPlace?(id: string): void;
   onToggleHidden?(inst: PartInstance): void;
   onToggleGhost?(inst: PartInstance): void;
+  onContextMenu?(event: MouseEvent<HTMLElement>, inst: PartInstance): void;
   isolationAction?(inst: PartInstance): ReactNode;
   iconFor(node: ModelNode): string;
 }
@@ -119,7 +128,7 @@ export function renderInstanceTreeRow(props: InstanceRowsProps, state: ReturnTyp
       ? computeInstanceDofBadge(inst, props.dofFreedom, props.dofProblems, props.dofMates)
       : undefined;
     return <InstanceHostRow inst={inst} selected={state.selectedSet.has(inst.id)} isOpen={!!row.expanded} dofBadge={dofBadge} onToggle={props.onToggle} registerRow={props.registerRow}
-      onPick={props.onPick} onEditInPlace={props.onEditInPlace} onToggleHidden={props.onToggleHidden} onToggleGhost={props.onToggleGhost} isolationAction={props.isolationAction} />;
+      onPick={props.onPick} onEditInPlace={props.onEditInPlace} onToggleHidden={props.onToggleHidden} onToggleGhost={props.onToggleGhost} onContextMenu={props.onContextMenu} isolationAction={props.isolationAction} />;
   }
   if (data.kind === 'instance-nested') {
     const host = props.instances[data.instIndex];

@@ -31,6 +31,8 @@ export interface MateDraft {
   distance: number;
   angle: number;
   flip: boolean;
+  /** Axis alignment for concentric / slot / screw mates during creation (#1625). */
+  axisAlign?: 'either' | 'same' | 'reversed';
   orientation?: PathOrientation;
   ratio?: number;
   teethA?: number;
@@ -282,19 +284,26 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
           ? 'concentric'
           : d.kind === 'slider'
             ? (kinds.includes('concentric') ? 'concentric' : 'path')
-            : d.kind;
+            : d.kind === 'parallel' || d.kind === 'perpendicular'
+              ? 'angle'
+              : d.kind;
+    const resolvedAngle = d.kind === 'parallel' ? 0 : d.kind === 'perpendicular' ? 90 : d.angle;
+    const axisFlipPatch = (kind === 'concentric' || kind === 'slot' || kind === 'screw')
+      ? (d.axisAlign === 'reversed' ? { flip: true } : d.axisAlign === 'same' ? { flip: false } : {})
+      : {};
     const gearRatio = kind === 'gear'
       ? (d.teethA !== undefined && d.teethB !== undefined ? d.teethA / d.teethB : (d.ratio ?? 1))
       : undefined;
     const rawMate: Mate = {
       id: nextMateId(doc, mates.length + 1), kind, a: first.ref, b: second.ref,
       ...(kind === 'distance' ? { distance: d.distance } : {}),
-      ...(kind === 'angle' ? { angle: d.angle } : {}),
+      ...(kind === 'angle' ? { angle: resolvedAngle } : {}),
       ...(kind === 'path' ? { orientation: d.orientation ?? 'tangent', pathRatio: 0.5 } : {}),
-      ...(kind === 'slot' ? { pathRatio: 0.5 } : {}),
+      ...(kind === 'slot' ? { pathRatio: 0.5, ...axisFlipPatch } : {}),
+      ...(kind === 'concentric' ? axisFlipPatch : {}),
       ...(kind === 'gear' ? { ratio: gearRatio, ...(d.teethA !== undefined && d.teethB !== undefined ? { teethA: d.teethA, teethB: d.teethB } : {}), ...(d.reverse ? { reverse: true } : {}) } : {}),
       ...(kind === 'rack-pinion' ? { pitchRadius: d.pitchRadius ?? 20, ...(d.reverse ? { reverse: true } : {}) } : {}),
-      ...(kind === 'screw' ? { pitchMmPerRev: d.pitchMmPerRev ?? 2, ...(d.hand ? { hand: d.hand } : {}), ...(d.flip ? { flip: true } : {}) } : {}),
+      ...(kind === 'screw' ? { pitchMmPerRev: d.pitchMmPerRev ?? 2, ...(d.hand ? { hand: d.hand } : {}), ...(d.axisAlign ? axisFlipPatch : d.flip ? { flip: true } : {}) } : {}),
       ...(kind !== 'concentric' && kind !== 'slot' && kind !== 'screw' && kind !== 'gear' && kind !== 'rack-pinion' && d.flip ? { flip: true } : {}),
     };
     try {
