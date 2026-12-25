@@ -40,10 +40,10 @@ export interface SeesawBendingSectionProps {
 }
 
 const CHART_W = 280;
-const CHART_H = 114;
+const CHART_H = 118;
 const PAD_L = 28;
 const PAD_R = 10;
-const PAD_T = 12;
+const PAD_T = 16;
 const PAD_B = 18;
 const PLOT_W = CHART_W - PAD_L - PAD_R;
 const PLOT_H = CHART_H - PAD_T - PAD_B;
@@ -260,13 +260,14 @@ export function SeesawBendingSection({
               aria-label={t('simulate.forming.materialAria')}
               data-forming-material-select="true"
               className="h-7 w-full text-[12px]"
+              title={t(`simulate.forming.material.${materialId}` as Parameters<typeof t>[0])}
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {SEESAW_MATERIAL_OPTIONS.map(mat => (
                 <SelectItem key={mat.id} value={mat.id}>
-                  {mat.name}
+                  {t(`simulate.forming.material.${mat.id}` as Parameters<typeof t>[0])}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -354,7 +355,7 @@ export function SeesawBendingSection({
           {t('simulate.forming.minRadiusWarning', {
             radius: cycle.params.pinRadiusMm.toFixed(1),
             minRadius: cycle.springback.minBendRadiusMm.toFixed(2),
-            material: cycle.springback.materialName,
+            material: t(`simulate.forming.material.${materialId}` as Parameters<typeof t>[0]),
           })}
         </StatusBanner>
       )}
@@ -480,7 +481,7 @@ export function SeesawBendingSection({
         <PanelCard className="px-2 py-1.5">
           <div className="text-[11px] text-muted-foreground">{t('simulate.forming.metricPressForce')}</div>
           <div className={`text-[13px] font-semibold text-foreground ${NUM}`} data-forming-metric-press="true">
-            {activeFrame.pressForceKN.toFixed(2)} kN ({cycle.springback.pressTonnageTonf.toFixed(2)} t)
+            {activeFrame.pressForceKN.toFixed(2)} kN ({(activeFrame.pressForceKN / 9.80665).toFixed(2)} t)
           </div>
         </PanelCard>
         <PanelCard className="px-2 py-1.5">
@@ -499,9 +500,9 @@ export function SeesawBendingSection({
 
       {/* Synchronized SVG Stroke vs. Curl Angle & Force Chart */}
       <PanelCard className="flex flex-col gap-1" data-forming-chart-card="true">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold text-foreground">{t('simulate.forming.chartTitle')}</span>
-          <span className="text-[11px] text-muted-foreground">{t('simulate.forming.chartScrubHint')}</span>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[12px] font-semibold leading-tight text-foreground">{t('simulate.forming.chartTitle')}</span>
+          <span className="text-[10.5px] leading-tight text-muted-foreground">{t('simulate.forming.chartScrubHint')}</span>
         </div>
         <svg
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
@@ -521,8 +522,8 @@ export function SeesawBendingSection({
             data-forming-unload-zone="true"
           />
           <text
-            x={PAD_L + PLOT_W - 6}
-            y={PAD_T + 9}
+            x={PAD_L + PLOT_W - 4}
+            y={PAD_T - 4}
             textAnchor="end"
             fontSize={7.5}
             fill="#34d399"
@@ -638,8 +639,12 @@ export function SeesawBendingSection({
         {activeBendStep && (
           <div className="text-[11px] text-muted-foreground" data-forming-bend-step-detail="true">
             {t('simulate.forming.bendSeqStepDetail', {
-              flange: activeBendStep.flangeId,
-              side: activeBendStep.side,
+              flange: activeBendStep.flangeId === 'front-wall' || activeBendStep.flangeId === 'back-wall' || activeBendStep.flangeId === 'left-ear' || activeBendStep.flangeId === 'right-ear'
+                ? t(`simulate.forming.flange.${activeBendStep.flangeId}` as Parameters<typeof t>[0])
+                : activeBendStep.flangeId,
+              side: activeBendStep.side === 'front' || activeBendStep.side === 'back' || activeBendStep.side === 'left' || activeBendStep.side === 'right'
+                ? t(`simulate.forming.side.${activeBendStep.side}` as Parameters<typeof t>[0])
+                : activeBendStep.side,
               clearance: activeBendStep.clearanceMM.toFixed(1),
             })}
           </div>

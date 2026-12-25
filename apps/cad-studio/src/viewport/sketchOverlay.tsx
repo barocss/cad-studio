@@ -300,11 +300,15 @@ export function drawSketchOverlay({
     const p0 = P(a[0], a[1]);
     const p1 = P(b[0], b[1]);
     const [rawBx, rawBy] = computeHvBadgeScreenPosition(p0, p1, kind);
-    // In Dimension mode, keep horizontal 'H' badge clear of midpoint dimension pills (#1844).
-    const bx = isDimensionTool && kind === 'H' && Math.abs(p1[0] - p0[0]) >= 36
-      ? (p0[0] + p1[0]) * 0.5 + Math.min(44, Math.max(34, Math.abs(p1[0] - p0[0]) * 0.34))
+    // Keep horizontal/vertical constraint badges clear of midpoint dimension pills (#1844, #1834).
+    const segDx = Math.abs(p1[0] - p0[0]);
+    const segDy = Math.abs(p1[1] - p0[1]);
+    const bx = kind === 'H' && segDx >= 28
+      ? (p0[0] + p1[0]) * 0.5 + Math.min(44, Math.max(30, segDx * 0.34))
       : rawBx;
-    const by = rawBy;
+    const by = kind === 'V' && segDy >= 28
+      ? (p0[1] + p1[1]) * 0.5 - Math.min(34, Math.max(22, segDy * 0.3))
+      : rawBy;
     const badgeLocale = loadStudioLocale();
     const badgeText = studioT(badgeLocale, kind === 'H' ? 'sketch.badge.horizontal' : 'sketch.badge.vertical');
     const badgeWidth = badgeText.length > 1 ? 26 : 16;
@@ -1028,11 +1032,16 @@ export function drawSketchOverlay({
       if (len > 0) {
         const text = `${fmtLen(len)} mm · ${angleDeg}°`;
         const wChip = Math.max(88, text.length * 7.2 + 12);
-        const box = { x: m[0] - wChip / 2, y: m[1] + 9, width: wChip, height: 22 };
+        const pLast = P(last[0], last[1]);
+        const pCur = P(cur[0], cur[1]);
+        const screenLen = Math.hypot(pCur[0] - pLast[0], pCur[1] - pLast[1]);
+        // Push the live dimension chip clear of the orange endpoint handle when segment is short (#1834).
+        const yOffset = screenLen < 96 ? 24 : 12;
+        const box = { x: m[0] - wChip / 2, y: m[1] + yOffset, width: wChip, height: 22 };
         items.push(
           <g key="dlive-len-angle" className="dim live" data-dim="live-len-angle" data-sketch-live-dim="line">
             <rect {...box} rx={4} className="dim-chip" />
-            <text x={m[0]} y={m[1] + 24} textAnchor="middle" className="dim-text">{text}</text>
+            <text x={m[0]} y={m[1] + yOffset + 15} textAnchor="middle" className="dim-text">{text}</text>
           </g>,
         );
       }

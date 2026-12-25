@@ -217,8 +217,8 @@ function NumCell({
     if (Number.isFinite(n)) onCommit(n);
   };
   return (
-    <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-2 py-1 text-[12px]">
-      <span className="w-4 shrink-0 font-mono text-muted-foreground">{label}</span>
+    <label className="flex items-center gap-1.5 rounded border border-border/60 bg-background/60 pl-2.5 pr-2 py-1 text-[12px]">
+      <span className="w-5 shrink-0 font-mono text-muted-foreground">{label}</span>
       <Input
         type="number"
         step="any"

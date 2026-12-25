@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from '../ui/atoms';
 import { CHAT_STRIP } from './useLayout';
 
@@ -20,6 +21,7 @@ export function ChatColumn({ open, width, onOpen, onWidth, openProposals, decide
   /** When true, omits the collapsed 44px vertical strip when closed (AI is launched from the top navigation bar instead). */
   hideCollapsedStrip?: boolean;
 }) {
+  const t = useStudioT();
   const chat = open && content !== null, shown = columnShown(chat, openProposals, decided, decidedShown);
   const column = useRef<HTMLElement>(null), historyToggle = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -37,15 +39,15 @@ export function ChatColumn({ open, width, onOpen, onWidth, openProposals, decide
     const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
     handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up);
   };
-  const openButton = <button className="tool" aria-label="Open chat" title={content === null ? 'The chat opens in Model view' : 'Open AI Copilot (⌘L)'} disabled={content === null} onClick={() => onOpen(true)}><Icon name="chat" /></button>;
+  const openButton = <button className="tool" aria-label={t('chat.openAria')} title={content === null ? t('chat.openModelOnly') : t('chat.openTitle')} disabled={content === null} onClick={() => onOpen(true)}><Icon name="chat" /></button>;
   return <aside ref={column} onClickCapture={e => {
     const toggle = (e.target as Element).closest<HTMLElement>('[data-proposal-history-toggle]');
     historyToggle.current = toggle && e.currentTarget.contains(toggle) ? toggle : null;
-  }} className={'chat-col' + (side === 'right' ? ' chat-col-right' : '') + (shown ? ' open' : '')} data-focus-scope="chat" style={{ width: shown ? width : CHAT_STRIP }} aria-label="AI Copilot">
+  }} className={'chat-col' + (side === 'right' ? ' chat-col-right' : '') + (shown ? ' open' : '')} data-focus-scope="chat" style={{ width: shown ? width : CHAT_STRIP }} aria-label={t('chat.panelTitle')}>
     {shown ? <>
       {proposals}
       {chat ? <div className="chat-col-chat">{content}</div> : <div className="chat-col-closed">{openButton}</div>}
-      <div className={'chat-resize' + (side === 'right' ? ' chat-resize-left' : '')} role="separator" aria-orientation="vertical" aria-label="Resize chat" aria-valuenow={width} onPointerDown={drag} />
+      <div className={'chat-resize' + (side === 'right' ? ' chat-resize-left' : '')} role="separator" aria-orientation="vertical" aria-label={t('chat.resizeAria')} aria-valuenow={width} onPointerDown={drag} />
     </> : <div className="chat-strip">{openButton}
       {decided > 0 && <button className="tool" data-proposal-history-toggle aria-label="Show decided proposals" aria-pressed={false} title="Show the accepted and rejected proposals" onClick={onShowDecided}><Icon name="history" /></button>}</div>}
   </aside>;

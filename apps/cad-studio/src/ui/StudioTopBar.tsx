@@ -245,7 +245,8 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       titleInitialRef.current = file.name;
     }
   }, [file.name, titleEditing]);
-  const displayedFileName = titleEditing ? titleDraft : file.name;
+  const localizedFileName = file.name === 'Untitled' ? t('file.untitled') : file.name;
+  const displayedFileName = titleEditing ? titleDraft : localizedFileName;
   const hideModelTools = sketching || activeWorkspace === 'Render' || activeWorkspace === 'Draw';
   const { chat, inspector, library, plugins, parameters, versions, quickFit, route } = panels;
 
@@ -351,7 +352,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             titleInitialRef.current = file.name;
             titleEscapedRef.current = false;
             setTitleEditing(true);
-            setTitleDraft(file.name);
+            setTitleDraft(localizedFileName);
             titleSelectOnMouseUpRef.current = true;
             event.currentTarget.select();
           }}
@@ -516,7 +517,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                   data-sketch-diag-badge="true"
                   aria-label={t('sketch.dof.diagCountAria', { count: diagCount })}
                 >
-                  {`⚠ ${diagCount}`}
+                  {`⚠ ${t('sketch.dof.diagBadge', { count: diagCount })}`}
                 </span>
               )}
               <span className="ml-0.5 opacity-70" aria-hidden="true">▾</span>

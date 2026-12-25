@@ -580,9 +580,10 @@ export function VectorNetworkSketchBar({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className={regions.length === 1 || regions.some(r => Math.abs(r.area) >= 10000) ? 'grid grid-cols-1 gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
             {regions.map((region, idx) => {
               const selected = activeRegionIds.has(region.id);
+              const regionLabel = `${t('sketch.dof.regionLabel', { index: idx + 1 })} · ${Math.round(region.area)} mm²`;
               return (
                 <Button
                   key={region.id}
@@ -592,14 +593,14 @@ export function VectorNetworkSketchBar({
                   className={`h-[30px] justify-start gap-1.5 rounded-md px-2 text-[12px] font-medium ${selected ? 'border-sky-500/70 bg-sky-500/15 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                   data-region-id={region.id}
                   aria-pressed={selected}
-                  title={t('sketch.regions.regionChipTip')}
+                  title={regionLabel}
                   onClick={event => handleToggleRegion(region.id, event.shiftKey)}
                 >
                   <span
                     aria-hidden="true"
                     className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${selected ? 'bg-sky-400' : 'border border-muted-foreground/70 bg-transparent'}`}
                   />
-                  <span className="truncate font-mono text-[12px]">R{idx + 1} · {Math.round(region.area)} mm²</span>
+                  <span className="truncate font-mono text-[12px]">{regionLabel}</span>
                 </Button>
               );
             })}

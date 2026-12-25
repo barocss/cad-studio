@@ -655,5 +655,12 @@
   "sketch.pattern.err.invalidCount": "Pattern count must produce at least 2 instances (between 2 and 64).",
   "sketch.pattern.err.invalidAngle": "Pattern angle must be a valid finite number.",
   "sketch.pattern.err.invalidCenter": "Circular pattern center must be a valid 2D point.",
-  "sketch.dim.err.overConstrainedOpposite": "Over-constrained: opposite edge already has a driving dimension ({current} mm). Edit the existing dimension or enter ({value}) for a driven reference dimension."
+  "sketch.dim.err.overConstrainedOpposite": "Over-constrained: opposite edge already has a driving dimension ({current} mm). Edit the existing dimension or enter ({value}) for a driven reference dimension.",
+  "sketch.shape.bandShort": "Band",
+  "sketch.shape.outline": "Outline",
+  "sketch.dof.diagBadge": "{count} warning",
+  "sketch.dim.err.divByZero": "Division by zero in dimension formula.",
+  "sketch.dim.err.incomplete": "Incomplete dimension formula.",
+  "sketch.dim.err.missingParen": "Missing closing parenthesis.",
+  "sketch.dim.err.invalidFormula": "Invalid dimension formula."
 }

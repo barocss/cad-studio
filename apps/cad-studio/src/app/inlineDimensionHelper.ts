@@ -19,7 +19,39 @@ import {
   type InlineParameterAssignment,
 } from '@barocss/cad-model/engine';
 import type { Dim, ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { StagedDimensionPromotion } from './expressionReferenceBridge';
+
+/** Localize raw English dimension / parameter validation errors returned by kernel or formula parsers (#1834). */
+export function localizeInlineDimensionError(rawError: string | null | undefined): string | null {
+  if (!rawError) return null;
+  const trimmed = rawError.trim();
+  if (!trimmed) return null;
+  const locale = loadStudioLocale();
+  if (/^Value must be greater than zero\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.valueGtZero');
+  }
+  if (/^(?:Value must be positive|Dimension must evaluate to a positive number)\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.valuePositive');
+  }
+  const unknownParam = /^Unknown parameter(?:\s+or variable)?\s*[:\s]*["“']?([^"”'.]+)["”']?\.?$/i.exec(trimmed);
+  if (unknownParam?.[1]) {
+    return studioT(locale, 'mathExpr.unknownParameter', { name: unknownParam[1] });
+  }
+  if (/^Division by zero/i.test(trimmed)) {
+    return studioT(locale, 'sketch.dim.err.divByZero');
+  }
+  if (/^Incomplete dimension formula/i.test(trimmed)) {
+    return studioT(locale, 'sketch.dim.err.incomplete');
+  }
+  if (/^Missing closing parenthesis/i.test(trimmed)) {
+    return studioT(locale, 'sketch.dim.err.missingParen');
+  }
+  if (/^Invalid dimension formula/i.test(trimmed)) {
+    return studioT(locale, 'sketch.dim.err.invalidFormula');
+  }
+  return trimmed;
+}
 
 export {
   applyInlineParamToFeatureField,
@@ -131,7 +163,7 @@ export function evaluateInlineFieldInput(options: {
   });
 
   if (parsed.kind === 'empty' || parsed.kind === 'error') {
-    return { parsed, usedPromotions: [], previewText: null, error: parsed.error };
+    return { parsed, usedPromotions: [], previewText: null, error: localizeInlineDimensionError(parsed.error) };
   }
 
   const unitSuffix = unitKind === 'angle' ? '°' : unitKind === 'unitless' ? '' : ' mm';

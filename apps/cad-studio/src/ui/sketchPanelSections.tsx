@@ -412,6 +412,7 @@ export function EquationCurveSection({
 }
 /** A Bézier curve's control points (X, Y), applied on Enter or blur (D354). */
 export function BezierSection({ s, onShape, onError }: { s: Extract<SketchShape, { kind: 'bezier' }>; onShape(shape: SketchShape | null): void; onError(e: string | null): void }) {
+  const t = useStudioT();
   const set = (i: number, k: number, text: string) => {
     const v = Number(text); if (text === '' || !Number.isFinite(v)) return;
     const poles = s.poles.map((p, j) => j === i ? (k === 0 ? [v, p[1]] : [p[0], v]) as [number, number] : p);
@@ -419,7 +420,7 @@ export function BezierSection({ s, onShape, onError }: { s: Extract<SketchShape,
     const why = bezierError(poles); onError(why); if (!why) onShape({ ...s, poles });
   };
   return <>
-    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>BÉZIER <InfoTip title="Bézier curve" desc="Not part of profile; use Make curves for lofts/sweeps." auditId="sketch-bezier-help" /></div>
+    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.bezier.title')} <InfoTip title={t('sketch.bezier.helpTitle')} desc={t('sketch.bezier.helpDesc')} auditId="sketch-bezier-help" /></div>
     <div className="pts" role="group" aria-label="Bézier control points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr)' }}>
       <span /><span>X</span><span>Y</span>
       {s.poles.map((p, i) => [
@@ -485,21 +486,21 @@ export function BandSection({ sketch, make, edit, remove }: { sketch: SketchStat
   const why = live && 'error' in live ? live.error : null;
   const num = (text: string) => { const v = Number(text); return Number.isFinite(v) ? v : null; };
   if (!band) return <>
-    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>BAND <InfoTip title="Band" desc="Pick 2+ separate convex closed shapes; empty width fills." auditId="sketch-band-help" /></div>
-    <div className="kv">{picks} shape{picks === 1 ? '' : 's'} picked<b>{picks < 2 ? 'pick at least 2' : 'ready'}</b></div>
-    <label className={FIELD}><span>Offset</span><span className={NUM}><Input aria-label="Band offset" type="number" step="any" min={0} value={offset}
+    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.band.title')} <InfoTip title={t('sketch.band.title')} desc={t('sketch.band.helpDesc')} auditId="sketch-band-help" /></div>
+    <div className="kv">{t(picks === 1 ? 'sketch.band.pickedOne' : 'sketch.band.pickedMany', { count: picks })}<b>{picks < 2 ? t('sketch.band.pickAtLeastTwo') : t('sketch.band.ready')}</b></div>
+    <label className={FIELD}><span>{t('sketch.band.offset')}</span><span className={NUM}><Input aria-label={t('sketch.band.offset')} type="number" step="any" min={0} value={offset}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } }} onChange={e => setOffset(e.target.value)} /><em>mm</em></span></label>
-    <label className={FIELD}><span>Width</span><span className={NUM}><Input aria-label="Band width" type="number" step="any" min={0} placeholder="filled" value={width}
+    <label className={FIELD}><span>{t('sketch.band.width')}</span><span className={NUM}><Input aria-label={t('sketch.band.width')} type="number" step="any" min={0} placeholder={t('sketch.band.filled')} value={width}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } }} onChange={e => setWidth(e.target.value)} /><em>mm</em></span></label>
-    <Button type="button" variant="ghost" aria-label="Make band" disabled={picks < 2} data-tip={t('sketch.band.makeTip')} data-tip-desc={t('sketch.band.makeDesc')} onClick={() => make(num(offset) ?? 0, width.trim() === '' ? undefined : num(width) ?? undefined)}>{t('sketch.band.makeTip')}</Button>
+    <Button type="button" variant="default" size="sm" className="mt-1.5 w-full" aria-label={t('sketch.band.makeTip')} disabled={picks < 2} data-tip={t('sketch.band.makeTip')} data-tip-desc={t('sketch.band.makeDesc')} onClick={() => make(num(offset) ?? 0, width.trim() === '' ? undefined : num(width) ?? undefined)}>{t('sketch.band.makeTip')}</Button>
   </>;
   return <>
-    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>BAND · {band.sources.length} sources <InfoTip title="Band" desc="Enter applies; empty width fills; bound values edit in History." auditId="sketch-band-edit-help" /></div>
-    <div className="pts" role="group" aria-label="Band" style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
-      <span>Offset mm</span><DraftInput label="Band offset" value={String(typeof band.offset === 'number' ? round(band.offset) : band.offset === undefined ? 0 : '')} onCommit={t => { const v = num(t); if (v !== null && t.trim() !== '') edit({ offset: v }); }} />
-      <span>Width mm</span><DraftInput label="Band width" placeholder="filled" value={typeof band.width === 'number' ? String(round(band.width)) : ''} onCommit={t => edit({ width: t.trim() === '' ? null : num(t) })} />
+    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.band.titleSources', { count: band.sources.length })} <InfoTip title={t('sketch.band.title')} desc={t('sketch.band.editHelpDesc')} auditId="sketch-band-edit-help" /></div>
+    <div className="pts" role="group" aria-label={t('sketch.band.title')} style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+      <span>{t('sketch.band.offset')} mm</span><DraftInput label={t('sketch.band.offset')} value={String(typeof band.offset === 'number' ? round(band.offset) : band.offset === undefined ? 0 : '')} onCommit={val => { const v = num(val); if (v !== null && val.trim() !== '') edit({ offset: v }); }} />
+      <span>{t('sketch.band.width')} mm</span><DraftInput label={t('sketch.band.width')} placeholder={t('sketch.band.filled')} value={typeof band.width === 'number' ? String(round(band.width)) : ''} onCommit={val => edit({ width: val.trim() === '' ? null : num(val) })} />
     </div>
     {why && <p className="sk-band-err" role="alert">{why}</p>}
-    <Button type="button" variant="ghost" aria-label="Remove band" data-tip={t('sketch.band.removeTip')} data-tip-desc={t('sketch.band.removeDesc')} onClick={remove}>{t('sketch.band.removeTip')}</Button>
+    <Button type="button" variant="outline" size="sm" className="mt-1.5 w-full" aria-label={t('sketch.band.removeTip')} data-tip={t('sketch.band.removeTip')} data-tip-desc={t('sketch.band.removeDesc')} onClick={remove}>{t('sketch.band.removeTip')}</Button>
   </>;
 }

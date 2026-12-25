@@ -2873,6 +2873,15 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
             emit(committedSlot, false, 'slot-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
           }
+        } else if (sk.tool === 'ellipse' && ellipseDraft.current) {
+          const r = ellipseClick(ellipseDraft.current, c);
+          ellipseDraft.current = r.draft;
+          if (r.def) {
+            sketchDraft.current.alignment = null;
+            ellipseDraft.current = null;
+            propsRef.current.onSketchShape(ellipseShape(r.def), true, 'ellipse-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('ellipse-finish', e.shiftKey);
+          }
         }
       }
       request();
@@ -2948,6 +2957,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       clearCrossDim();
       request();
       return;
+    }
+    if (e.button === 0 && !d.mode && d.moved && propsRef.current.sketch?.tool === 'ellipse' && ellipseDraft.current) {
+      const skEllipse = propsRef.current.sketch;
+      const pEl = sketchPoint(x, y, w, h, skEllipse.plane);
+      if (pEl) {
+        const targetEl = sketchSnap(x, y, w, h, skEllipse, pEl, { bypassAlignment: e.altKey });
+        const cEl: [number, number] = targetEl?.at ?? [snap(pEl[0]), snap(pEl[1])];
+        const r = ellipseClick(ellipseDraft.current, cEl);
+        ellipseDraft.current = r.draft;
+        if (r.def) {
+          sketchDraft.current.alignment = null;
+          ellipseDraft.current = null;
+          propsRef.current.onSketchShape(ellipseShape(r.def), true, 'ellipse-finish');
+          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('ellipse-finish', e.shiftKey);
+        }
+        request();
+        return;
+      }
     }
     if ((d.mode && !shiftPick) || d.moved || e.button !== 0) return;
     if (focusPick.current) {

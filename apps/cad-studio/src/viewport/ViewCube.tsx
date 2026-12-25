@@ -99,12 +99,13 @@ const sameVec = (a: readonly number[], b: readonly number[]) => a[0] === b[0] &&
  */
 export const ViewCube = memo(ViewCubeView, (a: ViewCubeProps, b: ViewCubeProps) => sameVec(a.right, b.right) && sameVec(a.up, b.up) && sameVec(a.forward, b.forward));
 function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
+  const t = useStudioT();
   const [hot, setHot] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const c = SIZE / 2, P = (p: Vec3): [number, number] => [c + dot(p, right) * HALF, c - dot(p, up) * HALF];
   const toward = (n: Vec3) => -dot(n, forward);
   // Each face as its middle square, with eight bevel pieces round it (edges and corners) to click.
-  type Part = { id: string; key: string; from: Vec3; pts: [number, number][]; fullPts?: [number, number][]; depth: number; face?: string };
+  type Part = { id: string; key: string; from: Vec3; pts: [number, number][]; fullPts?: [number, number][]; depth: number; face?: string; faceLabel?: string };
   const parts: Part[] = [];
   for (const f of FACES) {
     if (toward(f.n) <= 0.02) continue;
@@ -112,6 +113,7 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
     const at = (u: number, v: number): Vec3 => { const p: Vec3 = [0, 0, 0]; p[k] = s; p[i] = u; p[j] = v; return p; };
     const fullPts = [at(-0.96, -0.96), at(0.96, -0.96), at(0.96, 0.96), at(-0.96, 0.96)].map(P);
     const cells = VIEW_CUBE_CELLS;
+    const localizedFaceLabel = t(`viewCube.face.${f.faceKey}` as ViewCubeFaceI18nKey);
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
       const [u0, u1, v0, v1] = [cells[a], cells[a + 1], cells[b], cells[b + 1]];
       const from: Vec3 = [...f.n] as Vec3;
@@ -119,12 +121,12 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
       if (b !== 1) from[j] = b === 0 ? -1 : 1;
       const id = from.map(x => x > 0 ? '+' : x < 0 ? '-' : '0').join('');
       const pts = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)].map(P);
-      parts.push({ id, key: `${f.label}${a}${b}`, from, pts, depth: toward(f.n), ...(a === 1 && b === 1 ? { face: f.label, fullPts } : {}) });
+      parts.push({ id, key: `${f.label}${a}${b}`, from, pts, depth: toward(f.n), ...(a === 1 && b === 1 ? { face: f.label, faceLabel: localizedFaceLabel, fullPts } : {}) });
     }
   }
   parts.sort((p, q) => p.depth - q.depth);
   return (
-    <div className="view-cube" role="group" aria-label="View cube">
+    <div className="view-cube" role="group" aria-label={t('viewCube.aria')}>
       <svg className="vc-orbit" width={SIZE} height={SIZE} aria-hidden="true"
         onPointerDown={e => { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, moved: false }; }}
         onPointerMove={e => { const d = drag.current; if (!d || !(e.buttons & 1)) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!d.moved && Math.hypot(dx, dy) < 3) return; d.moved = true; d.x = e.clientX; d.y = e.clientY; onOrbit(dx, dy); }}
@@ -150,7 +152,7 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
           // #1304, #1864: Reach full opacity by depth >= 0.38 so RIGHT/FRONT/TOP stay crisp & high-contrast.
           const labelOpacity = p.depth <= 0.22 ? 0 : Math.min(1, (p.depth - 0.22) / 0.16);
           return <text key={'l' + p.face} x={m[0]} y={m[1] + 3} textAnchor="middle" className="vc-label"
-            clipPath={`url(#vc-clip-${p.face})`} style={{ opacity: labelOpacity }}>{p.face}</text>;
+            clipPath={`url(#vc-clip-${p.face})`} style={{ opacity: labelOpacity }}>{p.faceLabel ?? p.face}</text>;
         })}
       </svg>
       <ViewCubeDirections onLook={onLook} />

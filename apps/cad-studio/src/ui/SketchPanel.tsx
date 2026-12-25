@@ -114,6 +114,7 @@ export const SKETCH_TOOL_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> 
   'Equation curve': 'ribbon.sketchToolLabel.equationCurve',
   Band: 'ribbon.sketchToolLabel.band',
   Polygon: 'sketch.tool.polygon',
+  Outline: 'sketch.shape.outline',
   Line: 'sketch.tool.line',
   Text: 'sketch.tool.text',
   Dimension: 'sketch.tool.dimension',
@@ -1458,7 +1459,32 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
                             : c.label === 'Closure' && c.detail === 'y-axis'
                               ? 'sketch.equation.closeY'
                               : null;
-          return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{detailKey ? t(detailKey) : c.detail}</b></div>;
+          let localizedDetail = detailKey ? t(detailKey) : c.detail;
+          if (!detailKey) {
+            const edgeDir = /^edge (\d+) (ccw|cw)$/i.exec(c.detail);
+            const edgeLen = /^edge (\d+) = (.+)$/i.exec(c.detail);
+            const edgeOnly = /^edge (\d+)$/i.exec(c.detail);
+            const pointOnly = /^point (\d+)$/i.exec(c.detail);
+            const arcRad = /^arc (\d+) = R(.+)$/i.exec(c.detail);
+            const equalArcs = /^arc (\d+) = arc (\d+)$/i.exec(c.detail);
+            const concentricArcs = /^arc (\d+) · arc (\d+)$/i.exec(c.detail);
+            if (edgeDir) {
+              localizedDetail = t(edgeDir[2].toLowerCase() === 'ccw' ? 'sketch.inferred.edgeCcw' : 'sketch.inferred.edgeCw', { index: edgeDir[1] });
+            } else if (edgeLen) {
+              localizedDetail = t('sketch.inferred.edgeLen', { index: edgeLen[1], value: edgeLen[2] });
+            } else if (edgeOnly) {
+              localizedDetail = t('sketch.inferred.edgeNum', { index: edgeOnly[1] });
+            } else if (pointOnly) {
+              localizedDetail = t('sketch.inferred.pointNum', { index: pointOnly[1] });
+            } else if (arcRad) {
+              localizedDetail = t('sketch.inferred.arcRad', { index: arcRad[1], value: arcRad[2] });
+            } else if (equalArcs) {
+              localizedDetail = t('sketch.inferred.equalArcs', { a: equalArcs[1], b: equalArcs[2] });
+            } else if (concentricArcs) {
+              localizedDetail = t('sketch.inferred.concentricArcs', { a: concentricArcs[1], b: concentricArcs[2] });
+            }
+          }
+          return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{localizedDetail}</b></div>;
         })}
       </>}
       {textTools && (sketch.tool === 'text' || s?.kind === 'text') && (

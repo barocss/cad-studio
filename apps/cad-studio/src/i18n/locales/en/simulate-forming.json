@@ -97,5 +97,19 @@
   "sheetLab.brake.kFactor": "K-Factor (R/t)",
   "sheetLab.brake.bendAllowance": "Bend Allowance",
   "sheetLab.brake.outsideSetback": "Outside Setback",
-  "sheetLab.brake.bendDeduction": "Bend Deduction"
+  "sheetLab.brake.bendDeduction": "Bend Deduction",
+  "simulate.forming.material.dc04-mild-steel": "DC04 / SPCC Cold-Rolled Steel",
+  "simulate.forming.material.ss304-stainless": "AISI 304 Stainless Steel (Annealed)",
+  "simulate.forming.material.al5052-o": "Aluminum 5052-O (Forming Grade)",
+  "simulate.forming.material.al6061-t6": "Aluminum 6061-T6 (Structural)",
+  "simulate.forming.material.c260-brass": "C260 Cartridge Brass (Annealed)",
+  "simulate.forming.material.ti6al4v-annealed": "Ti-6Al-4V Grade 5 Titanium",
+  "simulate.forming.flange.front-wall": "Front wall",
+  "simulate.forming.flange.back-wall": "Back wall",
+  "simulate.forming.flange.left-ear": "Left ear",
+  "simulate.forming.flange.right-ear": "Right ear",
+  "simulate.forming.side.front": "front",
+  "simulate.forming.side.back": "back",
+  "simulate.forming.side.left": "left",
+  "simulate.forming.side.right": "right"
 }

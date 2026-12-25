@@ -427,7 +427,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     else model.clearSelection();
     return;
   }
-  const isEnterKey = !event.isComposing && event.keyCode !== 229 && (key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter');
+  const isEnterKey = (key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') && ((!event.isComposing && event.keyCode !== 229) || (!modifier && !event.altKey && !event.shiftKey && !typing && hasActiveOpenSketchChain(draft)));
   if (isEnterKey && !modifier && sketch.applyAction()) { event.preventDefault(); return; }
   if (isEnterKey && !modifier && typeof HTMLButtonElement !== 'undefined' && target instanceof HTMLButtonElement && target.closest('[data-workspace-mode]')) return;
   if (isEnterKey && !dialog.paletteOpen && !(typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement && target.type === 'file')) {

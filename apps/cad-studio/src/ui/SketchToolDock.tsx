@@ -618,7 +618,7 @@ export function SketchToolDock({
             : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'equation-curve'
               ? t('sketch.shape.equationCurveShort')
               : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'band'
-                ? t('sketch.shape.band')
+                ? t('sketch.shape.bandShort')
                 : t('sketch.tool.line');
 
   const lineCurveGroupIcon =

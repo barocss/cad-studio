@@ -479,7 +479,7 @@ function InspectCommandRail({ command, surfaceAnalysis, sectionAnalysis }: Pick<
   const canSection = sectionAnalysis?.available ?? (ctx.bodies.length > 0 || (ctx.doc.instances?.length ?? 0) > 0);
   return (
     <div className="model-command-rail" data-rail-workspace="Inspect">
-      <WorkspaceCommandScrollStrip label="Inspect commands">
+      <WorkspaceCommandScrollStrip label={t('inspect.commandsAria')}>
         {measureCmd && (() => {
           const available = measureCmd.available(ctx);
           return <ToolButton key={measureCmd.id} c={measureCmd} ok={available.ok} reason={available.ok ? '' : available.reason}
@@ -541,7 +541,7 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
   };
   return (
     <div className="model-command-rail" data-rail-workspace="Simulate">
-      <WorkspaceCommandScrollStrip label="Simulate commands">
+      <WorkspaceCommandScrollStrip label={t('simulate.commandsAria')}>
         <ToolIconButton
           state={!activeId && simMode === 'fea' && simulateSession.advancedStudy === 'static' ? 'on' : 'idle'}
           className="model-command justify-start"

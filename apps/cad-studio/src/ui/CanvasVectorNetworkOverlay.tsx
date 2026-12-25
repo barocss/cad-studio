@@ -866,11 +866,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
-        return;
-      }
+      const isTextTarget = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));
+      if (isTextTarget) return;
+      const isPlainEnter = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter');
+      if ((event.isComposing || event.keyCode === 229) && !(isPlainEnter && hasActiveOpenSketchChain(latestSketchRef.current))) return;
       if (
         typeof document !== 'undefined'
         && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0)

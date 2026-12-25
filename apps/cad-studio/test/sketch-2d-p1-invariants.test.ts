@@ -21,9 +21,15 @@ import {
 } from '../src/viewport/crossShapeDimension';
 import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
 import {
+  ADAPTIVE_CONSTRAINT_CATALOG,
   applyAdaptiveConstraintWithConflictCheck,
   evaluateAdaptiveConstraintsForSelection,
 } from '../src/sketch/constraintContextBar';
+import { findSketchOpenEnds } from '../src/sketch/openEnds';
+import { analyzeSketchDiagnostics } from '../src/sketch/sketchDiagnostics';
+import { localizeInlineDimensionError } from '../src/app/inlineDimensionHelper';
+import { evaluateSeesawFrameAt, solveSeesawBendingCycle, DEFAULT_SEESAW_BENDING_PARAMS } from '../src/ui/seesawBendingModel';
+import { saveStudioLocale } from '../src/i18n/studioI18n';
 import {
   preserveConstraintsAfterTrim,
   remapGeometricConstraintsAfterTrim,
@@ -462,6 +468,55 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
         assert.ok(preview.area > 1000, `Expected positive subtracted area > 1000 mm², got ${preview.area}`);
         assert.ok(preview.loops.length >= 1, `Expected >= 1 loop, got ${preview.loops.length}`);
       }
+    });
+  });
+
+  describe('P2 QA regressions (#1841, #1836, #1834, #1826, #1831)', () => {
+    it('open Bézier curve reports 2 open endpoints consistently in openEnds and diagnostics (#1836)', () => {
+      const openBez: SketchShape = {
+        kind: 'bezier',
+        poles: [[0, 0], [10, 20], [30, 20], [40, 0]],
+      };
+      const sk = makeSketch([openBez], 0);
+      const openEnds = findSketchOpenEnds(sk);
+      const diag = analyzeSketchDiagnostics(sk);
+      assert.equal(openEnds.ends.length, 2, 'findSketchOpenEnds must report 2 open endpoints for open Bézier');
+      assert.equal(diag.openEndCount, 2, 'analyzeSketchDiagnostics must report 2 open endpoints for open Bézier');
+    });
+
+    it('Symmetry constraint uses standard BMP glyph ⇔ instead of missing tofu glyph ⟷ (#1826)', () => {
+      const sym = ADAPTIVE_CONSTRAINT_CATALOG.find(item => item.id === 'symmetric');
+      assert.ok(sym);
+      assert.notEqual(sym.glyph, '⟷');
+      assert.equal(sym.glyph, '⇔');
+    });
+
+    it('localizeInlineDimensionError translates English dimension/parameter errors into Korean (#1834)', () => {
+      saveStudioLocale('ko');
+      try {
+        const gtZero = localizeInlineDimensionError('Value must be greater than zero.');
+        const positive = localizeInlineDimensionError('Value must be positive.');
+        const unknown = localizeInlineDimensionError('Unknown parameter "w".');
+        assert.ok(gtZero && !/Value must be/i.test(gtZero), `Expected Korean error, got: ${gtZero}`);
+        assert.ok(positive && !/Value must be/i.test(positive), `Expected Korean error, got: ${positive}`);
+        assert.ok(unknown && !/Unknown parameter/i.test(unknown) && unknown.includes('w'), `Expected Korean error with "w", got: ${unknown}`);
+      } finally {
+        saveStudioLocale('en');
+      }
+    });
+
+    it('seesaw forming press force tonnage scales dynamically across stroke u instead of staying fixed (#1831)', () => {
+      const cycle = solveSeesawBendingCycle(DEFAULT_SEESAW_BENDING_PARAMS, 81);
+      const f0 = evaluateSeesawFrameAt(cycle.params, cycle.geometry, cycle.springback, 0);
+      const fMid = evaluateSeesawFrameAt(cycle.params, cycle.geometry, cycle.springback, 0.72);
+      const fEnd = evaluateSeesawFrameAt(cycle.params, cycle.geometry, cycle.springback, 1);
+      const t0 = Number((f0.pressForceKN / 9.80665).toFixed(2));
+      const tMid = Number((fMid.pressForceKN / 9.80665).toFixed(2));
+      const tEnd = Number((fEnd.pressForceKN / 9.80665).toFixed(2));
+      assert.equal(t0, 0);
+      assert.ok(tMid > 0.1, `Expected positive mid-stroke tonnage, got ${tMid}`);
+      assert.equal(tEnd, 0);
+      assert.notEqual(t0, tMid);
     });
   });
 });

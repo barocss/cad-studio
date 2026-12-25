@@ -83,7 +83,7 @@ export const ADAPTIVE_CONSTRAINT_CATALOG: readonly AdaptiveConstraintSpec[] = Ob
   Object.freeze({ id: 'perpendicular', glyph: '⊥', labelKey: 'sketch.constraint.perpendicular', shortLabelKey: 'sketch.constraint.short.perpendicular' }),
   Object.freeze({ id: 'tangent', glyph: '⌒', labelKey: 'sketch.constraint.tangent', shortLabelKey: 'sketch.constraint.short.tangent' }),
   Object.freeze({ id: 'equal', glyph: '=', labelKey: 'sketch.constraint.equal', shortLabelKey: 'sketch.constraint.short.equal' }),
-  Object.freeze({ id: 'symmetric', glyph: '⟷', labelKey: 'sketch.constraint.symmetric', shortLabelKey: 'sketch.constraint.short.symmetric' }),
+  Object.freeze({ id: 'symmetric', glyph: '⇔', labelKey: 'sketch.constraint.symmetric', shortLabelKey: 'sketch.constraint.short.symmetric' }),
   Object.freeze({ id: 'fix', glyph: '⚓', labelKey: 'sketch.constraint.fix', shortLabelKey: 'sketch.constraint.short.fix' }),
   Object.freeze({ id: 'distance', glyph: '↔', labelKey: 'sketch.constraint.distance', shortLabelKey: 'sketch.constraint.short.distance' }),
 ]);
