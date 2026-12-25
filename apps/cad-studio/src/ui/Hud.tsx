@@ -1940,7 +1940,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ) : (
         preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (
           <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
-        ) : applyShownBlocked && !extrudeFeedback && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
+        ) : applyShownBlocked && !extrudeFeedback && !sectionRecovery && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
           <InspectorCallout
             tone={preview === 'error' || revolveAngleInvalid || draftAngleInvalid ? 'warning' : 'info'}
             data-hud-apply-blocked-reason={

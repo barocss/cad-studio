@@ -160,6 +160,7 @@ export const COMMAND_SPEC_REGISTRY: readonly CommandSpec[] = Object.freeze([
       { key: 'tension', unit: 'ratio', bounds: { min: 0, max: 1, openUnit: true }, requiredInCreateAndReEdit: false },
       { key: 'shape', unit: 'enum', requiredInCreateAndReEdit: false },
       { key: 'overflow', unit: 'enum', requiredInCreateAndReEdit: true },
+      { key: 'cornerSolution', unit: 'enum', requiredInCreateAndReEdit: true },
     ],
     reeditGizmo: true,
     reeditGizmoKind: 'handles',
