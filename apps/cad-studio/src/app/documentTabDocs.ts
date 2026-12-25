@@ -37,6 +37,7 @@ export interface DocumentTabDocTransition {
   readonly nextDoc?: StudioDoc;
   readonly previousSlotId: string;
   readonly activeSlotId: string;
+  readonly deletedPreviousSlot?: boolean;
 }
 
 export type DocumentTabHistoryEntry = WorkHistory<StudioDoc>;
@@ -357,7 +358,7 @@ export function createDocumentTabDocStore<TBinding = unknown>(
       const nextDoc = docs.get(nextSlot) ?? emptyDoc();
       docs.set(nextSlot, nextDoc);
       activeSlotId = nextSlot;
-      return { changed: true, nextDoc, previousSlotId, activeSlotId };
+      return { changed: true, nextDoc, previousSlotId, activeSlotId, deletedPreviousSlot: true };
     },
   };
 }

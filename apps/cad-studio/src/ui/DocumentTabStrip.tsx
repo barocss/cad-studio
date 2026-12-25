@@ -39,7 +39,12 @@ const ADD_TAB_KINDS: readonly { kind: DocumentTabKind; key: 'tabs.part' | 'tabs.
   { kind: 'bom', key: 'tabs.bom' },
 ];
 
-export function formatDocumentTabTitle(tab: DocumentTab, locale: StudioLocale): string {
+export function formatDocumentTabTitle(tab: Pick<DocumentTab, 'title'>, locale: StudioLocale): string {
+  const copyMatch = /^(.*)\s+(Copy|사본)$/.exec(tab.title);
+  if (copyMatch) {
+    const baseTitle = formatDocumentTabTitle({ title: copyMatch[1]! }, locale);
+    return `${baseTitle} ${t(locale, 'tabs.copySuffix')}`;
+  }
   const partMatch = /^Part Studio\s+(\d+)$/.exec(tab.title);
   const asmMatch = /^Assembly\s+(\d+)$/.exec(tab.title);
   const dwgMatch = /^Drawing\s+(\d+)$/.exec(tab.title);
@@ -310,7 +315,7 @@ export function DocumentTabStrip({
 
   const beginRename = (tab: DocumentTab) => {
     setEditingTabId(tab.id);
-    setEditingTitle(tab.title);
+    setEditingTitle(formatDocumentTabTitle(tab, locale));
   };
 
   const commitRename = () => {
@@ -407,6 +412,7 @@ export function DocumentTabStrip({
                 autoFocus
                 aria-label={t(locale, 'tabs.rename')}
                 className="h-6 w-32 px-1.5 text-xs"
+                onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => setEditingTitle(e.target.value)}
                 onBlur={commitRename}
                 onKeyDown={(e) => {
