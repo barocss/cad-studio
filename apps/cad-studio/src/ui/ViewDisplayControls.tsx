@@ -583,16 +583,16 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                     )}
                   </div>
                   <div className="display-action-row">
-                    <Button size="sm" variant={isIsolated ? 'default' : 'outline'} aria-label={isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateSelection')} aria-pressed={isIsolated} className={`display-action-btn${isIsolated ? ' on' : ''}`}
+                    <Button size="sm" variant="outline" aria-label={isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateSelection')} aria-pressed={isIsolated} className={`display-action-btn${isIsolated ? ' on border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : ''}`}
                       disabled={!isIsolated && !!isolationReason} title={isIsolated ? t('viewport.display.restoreView') : isolationReason ?? t('viewport.display.isolateSelection')}
                       onClick={toggleIsolation}>{isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateShort')}</Button>
                     <Button
                       size="sm"
-                      variant={section ? 'default' : 'outline'}
+                      variant="outline"
                       aria-label={t('inspect.sectionView')}
                       aria-pressed={Boolean(section)}
                       data-display-section-toggle="true"
-                      className={`display-action-btn${section ? ' on' : ''}`}
+                      className={`display-action-btn${section ? ' on border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : ''}`}
                       title={t('viewport.sectionViewDesc')}
                       onClick={toggleSection}
                     >
@@ -600,19 +600,19 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       <span>{t('inspect.sectionView')}</span>
                     </Button>
                     {onTogglePeekHidden && (
-                      <Button size="sm" variant={peekHiddenActive ? 'default' : 'outline'} aria-label={t('viewport.display.peekHiddenAria')} aria-pressed={!!peekHiddenActive}
-                        className={`display-action-btn${peekHiddenActive ? ' on' : ''}`} title={t('viewport.display.peekHiddenAria')}
+                      <Button size="sm" variant="outline" aria-label={t('viewport.display.peekHiddenAria')} aria-pressed={!!peekHiddenActive}
+                        className={`display-action-btn${peekHiddenActive ? ' on border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : ''}`} title={t('viewport.display.peekHiddenAria')}
                         onClick={onTogglePeekHidden}>{t('viewport.display.peekHidden')}</Button>
                     )}
                     {setShowMeshWireframe && (
                       <Button
                         type="button"
                         size="sm"
-                        variant={showMeshWireframe ? 'default' : 'outline'}
+                        variant="outline"
                         aria-label={t('mesh.overlay.displayToggle')}
                         aria-pressed={showMeshWireframe}
                         data-display-mesh-wireframe="true"
-                        className={`display-action-btn${showMeshWireframe ? ' on' : ''}`}
+                        className={`display-action-btn${showMeshWireframe ? ' on border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : ''}`}
                         title={t('mesh.overlay.displayToggleTip')}
                         onClick={() => setShowMeshWireframe(prev => !prev)}
                       >
@@ -622,11 +622,11 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                     <Button
                       type="button"
                       size="sm"
-                      variant={ortho ? 'default' : 'outline'}
+                      variant="outline"
                       aria-label={t('viewport.display.projectionTip')}
                       aria-pressed={ortho}
                       data-display-projection-toggle="true"
-                      className={`display-action-btn${ortho ? ' on' : ''}`}
+                      className={`display-action-btn${ortho ? ' on border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : ''}`}
                       title={t('viewport.display.projectionTip')}
                       onKeyDown={keepViewToggleKeys}
                       onClick={() => viewport.current?.toggleOrtho()}
@@ -650,11 +650,11 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       <Button
                         type="button"
                         size="sm"
-                        variant={showGrid ? 'default' : 'outline'}
+                        variant="outline"
                         aria-label={t('viewport.display.globalGrid')}
                         aria-pressed={showGrid}
                         data-display-grid-toggle="true"
-                        className={`display-action-btn${showGrid ? ' on' : ''}`}
+                        className={`display-action-btn${showGrid ? ' on border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : ''}`}
                         title={t('viewport.display.globalGridTip')}
                         onClick={() => setShowGrid(prev => !prev)}
                       >
@@ -808,7 +808,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                 <div className="display-section">
                   <div className="display-section-title">{t('viewport.display.cameraInput')}</div>
                   <div className="display-section-grid">
-                    {wheelZoom && <Button size="sm" variant={wheelZoom.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.reverseWheelZoom')} aria-pressed={wheelZoom.enabled}
+                    {wheelZoom && <Button size="sm" variant={wheelZoom.enabled ? 'outline' : 'ghost'} className={wheelZoom.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.reverseWheelZoom')} aria-pressed={wheelZoom.enabled}
                       title="Reverse scroll zoom in Model and Sketch"
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                       onClick={() => sketchCameraAction(() => wheelZoom.set(!wheelZoom.enabled))}>{t('viewport.display.reverseWheelZoom')}</Button>}
@@ -821,7 +821,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       title="Customize Mouse Gesture Ring & repeat shortcut"
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                       onClick={() => mouseGesturePreferences.open()}>{t('viewport.display.mouseGesturesLabel', { label: mouseGesturePreferences.label })}</Button>}
-                    {quickMeasurement && <Button size="sm" variant={quickMeasurement.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.quickMeasurement')} aria-pressed={quickMeasurement.enabled}
+                    {quickMeasurement && <Button size="sm" variant={quickMeasurement.enabled ? 'outline' : 'ghost'} className={quickMeasurement.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.quickMeasurement')} aria-pressed={quickMeasurement.enabled}
                       title="Live selection metrics in viewport status bar"
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                       onClick={() => quickMeasurement.set(!quickMeasurement.enabled)}>{t('viewport.display.quickMeasurement')}</Button>}
@@ -832,17 +832,17 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                   <details className="display-section display-sketch-details" open={sketching}>
                     <summary className="display-section-title" aria-label={t('viewport.display.sketchSection')}>{sketching ? t('viewport.display.sketchActive') : t('viewport.display.sketchSection')}</summary>
                     <div className="display-section-grid">
-                      {sketchReopenCamera && <Button size="sm" variant={sketchReopenCamera.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.autoFrameSketches')} aria-pressed={sketchReopenCamera.enabled}
+                      {sketchReopenCamera && <Button size="sm" variant={sketchReopenCamera.enabled ? 'outline' : 'ghost'} className={sketchReopenCamera.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.autoFrameSketches')} aria-pressed={sketchReopenCamera.enabled}
                         title="Face and fit existing sketches when reopened"
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                         onClick={() => sketchCameraAction(() => sketchReopenCamera.set(!sketchReopenCamera.enabled))}>{t('viewport.display.autoFrameSketches')}</Button>}
                       {sketchReopenCamera && !sketchReopenCamera.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch camera preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-camera-session-only" /></span>}
-                      {autoScaleSketchOnFirstDimension && <Button size="sm" variant={autoScaleSketchOnFirstDimension.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.autoScaleFirstDim')} aria-pressed={autoScaleSketchOnFirstDimension.enabled}
+                      {autoScaleSketchOnFirstDimension && <Button size="sm" variant={autoScaleSketchOnFirstDimension.enabled ? 'outline' : 'ghost'} className={autoScaleSketchOnFirstDimension.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.autoScaleFirstDim')} aria-pressed={autoScaleSketchOnFirstDimension.enabled}
                         title="Scale sketch proportionally on its first dimension."
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                         onClick={() => autoScaleSketchOnFirstDimension.set(!autoScaleSketchOnFirstDimension.enabled)}>{t('viewport.display.autoScaleFirstDim')}</Button>}
                       {autoScaleSketchOnFirstDimension && !autoScaleSketchOnFirstDimension.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch first-dimension scale preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-first-dim-autoscale-session-only" /></span>}
-                      {sketchAlignmentGuides && <Button size="sm" variant={sketchAlignmentGuides.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.alignmentGuides')} aria-pressed={sketchAlignmentGuides.enabled}
+                      {sketchAlignmentGuides && <Button size="sm" variant={sketchAlignmentGuides.enabled ? 'outline' : 'ghost'} className={sketchAlignmentGuides.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.alignmentGuides')} aria-pressed={sketchAlignmentGuides.enabled}
                         title="Infer H/V alignment guides from sketch points"
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                         onClick={() => sketchAlignmentGuides.set(!sketchAlignmentGuides.enabled)}>{t('viewport.display.alignmentGuides')}</Button>}
@@ -857,7 +857,8 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       {quickstartOnStartup && (
                         <Button
                           size="sm"
-                          variant={quickstartOnStartup.enabled ? 'default' : 'ghost'}
+                          variant={quickstartOnStartup.enabled ? 'outline' : 'ghost'}
+                          className={quickstartOnStartup.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined}
                           aria-label={t('viewport.display.quickstartStartup')}
                           aria-pressed={quickstartOnStartup.enabled}
                           title="Show starter templates dock on startup"
@@ -871,7 +872,8 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       {developerLabs && (
                         <Button
                           size="sm"
-                          variant={developerLabs.enabled ? 'default' : 'ghost'}
+                          variant={developerLabs.enabled ? 'outline' : 'ghost'}
+                          className={developerLabs.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined}
                           aria-label={t('viewport.display.developerLabs')}
                           aria-pressed={developerLabs.enabled}
                           title="Show Verification & Engineering Labs tab (?labs=1)"

@@ -279,11 +279,11 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
     </div>
     {!data && error === null && <div className="empty" role="status">{t('bom.working')}</div>}
     {error !== null && <div className="empty warn" role="alert">{t('bom.errorPrefix')}: {error}</div>}
-    {!data && <div className="row-actions"><Button variant="ghost" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
+    {!data && <div className="row-actions"><Button variant="outline" size="sm" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
     {data && <>
       <div className="w-full overflow-x-auto">
-      <Table className="bom-table min-w-full" aria-label="BOM lines">
-        <TableHeader><TableRow><TableHead className="w-6 whitespace-nowrap">#</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap">{t('bom.col.item')}</TableHead><TableHead className="min-w-[2.5rem] whitespace-nowrap">{t('bom.col.qty')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('bom.col.material')}</TableHead><TableHead className="min-w-[3.25rem] whitespace-nowrap">{t('bom.col.row')}</TableHead><TableHead className="min-w-[4.75rem] whitespace-nowrap text-right">{t('bom.col.mass')}</TableHead><TableHead className="min-w-[4rem] whitespace-nowrap">{t('bom.col.source')}</TableHead><TableHead className="min-w-[4.5rem] whitespace-nowrap" /></TableRow></TableHeader>
+      <Table className="bom-table min-w-[560px] w-full" aria-label="BOM lines">
+        <TableHeader><TableRow><TableHead className="w-8 whitespace-nowrap">#</TableHead><TableHead className="min-w-[8.5rem] whitespace-nowrap">{t('bom.col.item')}</TableHead><TableHead className="min-w-[3rem] whitespace-nowrap">{t('bom.col.qty')}</TableHead><TableHead className="min-w-[7rem] whitespace-nowrap">{t('bom.col.material')}</TableHead><TableHead className="min-w-[4.5rem] whitespace-nowrap">{t('bom.col.row')}</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap text-right">{t('bom.col.mass')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('bom.col.source')}</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap" /></TableRow></TableHeader>
         <TableBody>{(() => {
           const seenPerKey = new Map<string, number>();
           return data.bom.lines.map((l, k) => {
@@ -381,7 +381,7 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
       <div className="muted small" aria-label="BOM totals">{t('bom.totals', { parts: resolveBomPartCount(data.bom), elements: data.bom.elementQty ?? 0, mass: fmt(data.bom.totalMass) })}</div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" className="size-3.5 accent-[var(--accent)]" aria-label="Purchase list with made parts" checked={withMade} onChange={e => setWithMade(e.currentTarget.checked)} /><span>{t('bom.withMadeParts')}</span></label>
-        <Button variant="ghost" aria-label={t('bom.exportPurchaseList')} onClick={csv}>{t('bom.exportPurchaseList')}</Button>
+        <Button variant="outline" size="sm" aria-label={t('bom.exportPurchaseList')} onClick={csv}>{t('bom.exportPurchaseList')}</Button>
       </div>
     </>}
   </aside>;

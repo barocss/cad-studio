@@ -231,23 +231,20 @@ export function LocalParametricCopilotPane({ doc, bodies, autonomy = 3, docParam
               {t('chat.starterPartsToggle', { count: COPILOT_PROMPT_PRESETS.length })}
             </Button>
             {startersExpanded && (
-              <>
-                <div className="instant-starter-label">{t('chat.starterParts')}</div>
-                <div className="instant-starter-grid" aria-label={t('chat.starterParts')}>
-                  {COPILOT_PROMPT_PRESETS.map(p => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className="instant-starter-card"
-                      title={p.prompt}
-                      onClick={() => submitPrompt(p.prompt, { forceFresh: true })}
-                    >
-                      <span className="instant-starter-card-title">{p.label}</span>
-                      <span className="instant-starter-card-prompt">{p.prompt}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
+              <div className="instant-starter-grid" aria-label={t('chat.starterParts')}>
+                {COPILOT_PROMPT_PRESETS.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="instant-starter-card"
+                    title={p.prompt}
+                    onClick={() => submitPrompt(p.prompt, { forceFresh: true })}
+                  >
+                    <span className="instant-starter-card-title">{p.label}</span>
+                    <span className="instant-starter-card-prompt">{p.prompt}</span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         ) : (
@@ -499,7 +496,7 @@ export function LocalParametricCopilotPane({ doc, bodies, autonomy = 3, docParam
           <div className="instant-composer-meta">
             <button
               type="button"
-              className={`instant-meta-btn${presetsOpen ? ' active' : ''}`}
+              className={`instant-meta-btn rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-[12px] hover:bg-muted${presetsOpen ? ' active' : ''}`}
               aria-label={t('a11y.copilot.toggleNewPart')}
               aria-expanded={presetsOpen}
               onClick={() => setPresetsOpen(o => !o)}
@@ -509,7 +506,7 @@ export function LocalParametricCopilotPane({ doc, bodies, autonomy = 3, docParam
             {undoStack.length > 0 && (
               <button
                 type="button"
-                className="instant-meta-btn"
+                className="instant-meta-btn rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-[12px] hover:bg-muted"
                 aria-label={t('chat.copilot.undoAria')}
                 onClick={undoLastCopilotChange}
               >
@@ -519,7 +516,7 @@ export function LocalParametricCopilotPane({ doc, bodies, autonomy = 3, docParam
             <span className="instant-meta-spacer" />
             <button
               type="button"
-              className="instant-meta-btn"
+              className="instant-meta-btn rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-[12px] hover:bg-muted"
               aria-label={t('chat.copilot.clearChatAria')}
               onClick={startNewChat}
             >
@@ -563,7 +560,7 @@ export function LocalParametricCopilotPane({ doc, bodies, autonomy = 3, docParam
               type="submit"
               size="xs"
               variant="default"
-              className="instant-send-btn chat-send-btn"
+              className="instant-send-btn chat-send-btn h-7 px-3 text-[12px]"
               disabled={busy || !input.trim()}
               aria-label={t('chat.send')}
             >

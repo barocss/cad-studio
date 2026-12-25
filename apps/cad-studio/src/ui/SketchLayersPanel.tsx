@@ -551,7 +551,7 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
         </div>
       )}
 
-      <div className="mt-auto border-t border-border/60 pt-2 text-[12px] text-muted-foreground">
+      <div className="mt-auto border-t border-border/60 pt-2 text-[12px] leading-relaxed text-muted-foreground [word-break:keep-all]">
         {t('sketch.layers.doubleClickHint')}
       </div>
     </section>

@@ -34,9 +34,9 @@
 }
 
 .variant-explorer-layer {
-  position: absolute;
-  left: calc(max(var(--rail-w, 0px), 56px) + 12px);
-  right: 12px;
+  position: fixed;
+  left: max(12px, var(--left-floating-end, 68px));
+  right: max(12px, var(--inspector-open-w, 16px));
   bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 48px);
   z-index: var(--z-panel);
   display: flex;
@@ -47,6 +47,9 @@
 .variant-explorer-panel {
   pointer-events: auto;
   width: min(840px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;

@@ -60,7 +60,7 @@ export function ChatIntegrationsPopover({
       <button
         ref={trigger}
         type="button"
-        className={'tool small chat-integrations-trigger' + (open ? ' open' : '') + (hasActiveGrant ? ' active' : '')}
+        className={'tool small chat-integrations-trigger h-7 w-7 min-h-7 min-w-7 shrink-0 p-0 inline-flex items-center justify-center' + (open ? ' open' : '') + (hasActiveGrant ? ' active' : '')}
         aria-label={overlayT(locale, 'integrations.title')}
         aria-haspopup="dialog"
         aria-expanded={open}
