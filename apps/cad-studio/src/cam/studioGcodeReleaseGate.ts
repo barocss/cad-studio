@@ -25,6 +25,7 @@ import {
   type WorkholdingPlanResult,
 } from '@barocss/cad-cae';
 import type {
+  CamClearanceHoleSpec,
   CamClearanceOptions,
   CamPostDialect,
   CamToolpath,
@@ -104,6 +105,48 @@ function localizedRefusalMessage(
   return detail ? `${base} (${detail})` : base;
 }
 
+const DRILL_HOLE_DIAMETER_TOL_MM = 0.05;
+
+/**
+ * Rejects any `OP: drill` toolpath that uses a non-drill cutter (e.g. flat endmill)
+ * or targets a hole whose diameter deviates from the drill diameter by > 0.05 mm (#1827).
+ */
+export function validateDrillToolpathHoleCompatibility(
+  toolpaths: readonly CamToolpath[],
+  clearanceHoles?: readonly CamClearanceHoleSpec[],
+): string[] {
+  const violations: string[] = [];
+  for (let ti = 0; ti < toolpaths.length; ti++) {
+    const tp = toolpaths[ti];
+    if (!tp || tp.operation !== 'drill') continue;
+    if (tp.tool.kind !== 'drill') {
+      violations.push(
+        `Drill operation #${ti + 1} uses non-drill tool (${tp.tool.kind} Ø${tp.tool.diameterMM.toFixed(2)} mm); use helical boring for endmills.`,
+      );
+    }
+    const candidateHoles: readonly CamClearanceHoleSpec[] = [
+      ...(tp.internalHoles ?? []),
+      ...(clearanceHoles ?? []),
+    ];
+    if (candidateHoles.length === 0) continue;
+    const plunges = tp.moves.filter((m) => m.kind === 'plunge');
+    for (const hole of candidateHoles) {
+      const diff = Math.abs(hole.diameterMM - tp.tool.diameterMM);
+      if (diff <= DRILL_HOLE_DIAMETER_TOL_MM) continue;
+      const hitRadius = Math.max(0.5, hole.diameterMM * 0.25);
+      const targetsHole =
+        (tp.internalHoles?.includes(hole) ?? false)
+        || plunges.some((m) => Math.hypot(m.x - hole.center[0], m.y - hole.center[1]) <= hitRadius);
+      if (targetsHole) {
+        violations.push(
+          `Drill tool Ø${tp.tool.diameterMM.toFixed(2)} mm does not match target hole Ø${hole.diameterMM.toFixed(2)} mm (|ΔD| = ${diff.toFixed(2)} mm > ${DRILL_HOLE_DIAMETER_TOL_MM} mm).`,
+        );
+      }
+    }
+  }
+  return violations;
+}
+
 function assertNonEmptyToolpaths(toolpaths: readonly CamToolpath[], locale: StudioLocale): void {
   if (!Array.isArray(toolpaths) || toolpaths.length === 0) {
     throw new StudioGcodeGateRefusalError('CAM_EMPTY_PROGRAM', localizedRefusalMessage('CAM_EMPTY_PROGRAM', locale));
@@ -177,6 +220,20 @@ export function emitStudioGatedGCode(input: StudioGatedGcodeInput): CamGCodeRele
       actor: (input.bypass.actor ?? '').trim() || 'studio-operator',
       timestampIso: input.bypass.timestampIso ?? new Date().toISOString(),
     };
+  }
+
+  if (mode === 'release' && !normalizedBypass) {
+    const drillViolations = validateDrillToolpathHoleCompatibility(
+      input.toolpaths,
+      input.clearance?.holes ?? input.verification?.clearance?.holes,
+    );
+    if (drillViolations.length > 0) {
+      throw new StudioGcodeGateRefusalError(
+        'CAM_GCODE_RELEASE_REFUSED',
+        localizedRefusalMessage('CAM_GCODE_RELEASE_REFUSED', locale, drillViolations.join('; ')),
+        drillViolations,
+      );
+    }
   }
 
   const verification: CamGCodeGateEvidenceInput | undefined =

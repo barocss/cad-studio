@@ -1,7 +1,7 @@
 import {
   computeChipLoadMM,
   computeSurfaceSpeedMPerMin,
-  generateDrillToolpath,
+  generateHelixBoreToolpath,
   generatePocketToolpath2D,
   generateProfileToolpath2D,
   type CamToolpath,
@@ -103,6 +103,7 @@ export interface CamToolpathEvalResult {
   readonly error: string | null;
   readonly programName: string;
   readonly toolpath: CamToolpath | null;
+  readonly toolpaths: readonly CamToolpath[];
   readonly gcode: string;
   readonly gcodeLines: number;
   readonly previewArtifact: CamGCodeReleaseArtifact | null;
@@ -241,6 +242,7 @@ export function evaluateCamToolpathPanel(
         }),
         programName,
         toolpath: null,
+        toolpaths: [],
         gcode: '',
         gcodeLines: 0,
         previewArtifact: null,
@@ -261,39 +263,35 @@ export function evaluateCamToolpathPanel(
 
     const toolpaths: CamToolpath[] = [toolpath];
 
-    // Include machinable internal B-Rep holes when machining the active viewport solid (#1423, #1676).
-    // Holes whose diameter <= current tool diameter are separated into `skippedHoles` so the outer
-    // contour and larger machinable holes still generate valid toolpaths with a clear warning.
+    // Include machinable internal B-Rep holes when machining the active viewport solid (#1423, #1676, #1827).
+    // All `machinableHoles` satisfy `hole.diameterMM > dia`, so we MUST interpolate them with helical boring
+    // (`OP: helix-bore`, orbit radius `R = (holeD - toolD) / 2`) using the active flat endmill rather than
+    // plunging an undersize `OP: drill` pass (#1827). This cuts the exact target diameter on both GRBL and Fanuc
+    // without requiring an ATC tool change or producing an undersized bore.
     if (input.presetId === 'active-doc-contour' && machinableHoles.length > 0) {
-      const holePoints: CamXY2D[] = machinableHoles.map((hole) => [hole.relX, hole.relY]);
-      const avgDia =
-        machinableHoles.reduce((acc, hole) => acc + hole.diameterMM, 0) / machinableHoles.length;
-      const maxHoleDepth = Math.max(
-        2,
-        Math.min(depth, ...machinableHoles.map((hole) => hole.depthMM)),
-      );
-      // Stock GRBL controllers do not support automatic tool changes (M06) and throw
-      // RangeError when >1 tool number is emitted in a single program (#1676).
-      // Reuse Tool #1 on GRBL (all `machinableHoles` already satisfy hole.diameterMM > dia);
-      // emit a dedicated Tool #2 drill on ATC dialects like Fanuc.
-      const holeTool =
-        input.dialect === 'grbl'
-          ? tool
-          : {
-              number: 2,
-              kind: 'drill' as const,
-              diameterMM: Math.max(1.5, Math.min(25, +avgDia.toFixed(2))),
-              flutes: 2,
-              fluteLengthMM: Math.max(20, maxHoleDepth + 8),
-            };
-      const drillPath = generateDrillToolpath(holeTool, cutParams, {
-        holes: holePoints,
-        topZMM: 0,
-        bottomZMM: -maxHoleDepth,
-        peckDepthMM: Math.max(1, Math.min(maxHoleDepth, stepdown)),
-        optimizeOrder: true,
-      });
-      toolpaths.push(drillPath);
+      const holesByDepth = new Map<number, CamDocHoleFeature[]>();
+      for (const hole of machinableHoles) {
+        const clampedDepth = Math.max(2, Math.min(depth, Number(hole.depthMM.toFixed(3))));
+        const bucket = holesByDepth.get(clampedDepth);
+        if (bucket) bucket.push(hole);
+        else holesByDepth.set(clampedDepth, [hole]);
+      }
+      const helixPitch = Math.max(0.5, Math.min(stepdown, dia * 0.25));
+      for (const [groupDepth, groupHoles] of holesByDepth.entries()) {
+        const helixPath = generateHelixBoreToolpath(tool, cutParams, {
+          holes: groupHoles.map((hole) => ({
+            center: [hole.relX, hole.relY] as CamXY2D,
+            diameterMM: hole.diameterMM,
+          })),
+          topZMM: 0,
+          bottomZMM: -groupDepth,
+          pitchMM: helixPitch,
+          segmentsPerTurn: 24,
+          cutDirection: 'climb',
+          finishFloorPass: true,
+        });
+        toolpaths.push(helixPath);
+      }
     }
 
     const stock = {
@@ -343,27 +341,29 @@ export function evaluateCamToolpathPanel(
         bypass,
       });
 
-    // Extract top-layer XY segments for clean, fast SVG rendering
+    // Extract XY segments across all generated operations for clean, fast SVG rendering
     const segments: CamSvgSegment[] = [];
     let minX = 0;
     let minY = 0;
     let maxX = w;
     let maxY = h;
-    for (let i = 1; i < toolpath.moves.length && segments.length < 220; i++) {
-      const prev = toolpath.moves[i - 1];
-      const cur = toolpath.moves[i];
-      if (Math.hypot(cur.x - prev.x, cur.y - prev.y) < 0.05) continue;
-      if (cur.x < minX) minX = cur.x;
-      if (cur.y < minY) minY = cur.y;
-      if (cur.x > maxX) maxX = cur.x;
-      if (cur.y > maxY) maxY = cur.y;
-      segments.push({
-        x1: prev.x,
-        y1: prev.y,
-        x2: cur.x,
-        y2: cur.y,
-        kind: cur.kind === 'rapid' ? 'rapid' : 'feed',
-      });
+    for (const tp of toolpaths) {
+      for (let i = 1; i < tp.moves.length && segments.length < 600; i++) {
+        const prev = tp.moves[i - 1];
+        const cur = tp.moves[i];
+        if (Math.hypot(cur.x - prev.x, cur.y - prev.y) < 0.05) continue;
+        if (cur.x < minX) minX = cur.x;
+        if (cur.y < minY) minY = cur.y;
+        if (cur.x > maxX) maxX = cur.x;
+        if (cur.y > maxY) maxY = cur.y;
+        segments.push({
+          x1: prev.x,
+          y1: prev.y,
+          x2: cur.x,
+          y2: cur.y,
+          kind: cur.kind === 'rapid' ? 'rapid' : 'feed',
+        });
+      }
     }
 
     return {
@@ -371,6 +371,7 @@ export function evaluateCamToolpathPanel(
       error: null,
       programName,
       toolpath,
+      toolpaths,
       gcode,
       gcodeLines: gcode.split('\n').length,
       previewArtifact,
@@ -405,6 +406,7 @@ export function evaluateCamToolpathPanel(
         : formatWorkspaceError(err, 'cam-25d', resolvedLocale),
       programName,
       toolpath: null,
+      toolpaths: [],
       gcode: '',
       gcodeLines: 0,
       previewArtifact: null,

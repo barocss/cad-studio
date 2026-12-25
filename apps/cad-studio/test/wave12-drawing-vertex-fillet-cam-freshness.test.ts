@@ -426,7 +426,7 @@ test('barocss/cad#4970 Studio consumers: FEA, Interference, and Clearance surfac
   const staleFeaUi = evaluateResultFreshnessUi(stampedFea, geomChangedDoc, 'freshness.feaStaleBanner', 'ko');
   assert.equal(staleFeaUi?.status, 'stale');
   assert.deepEqual(staleFeaUi?.staleInputs, ['model']);
-  assert.equal(staleFeaUi?.badgeText, 'STALE · 형상 변경됨');
+  assert.equal(staleFeaUi?.badgeText, '만료됨 · 형상 변경됨');
 
   const fakeOutcome = {
     ok: true as const,
@@ -474,7 +474,7 @@ test('barocss/cad#4970 Studio consumers: FEA, Interference, and Clearance surfac
   );
   assert.ok(feaHtmlKo.includes('data-simulate-status="STALE"'));
   assert.ok(feaHtmlKo.includes('data-simulate-freshness-stale="true"'));
-  assert.ok(feaHtmlKo.includes('STALE · 형상 변경됨'));
+  assert.ok(feaHtmlKo.includes('만료됨 · 형상 변경됨'));
 
   // Interference & Clearance pose change -> STALE (`포즈`)
   const poseA = [['inst-1', [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]]];
@@ -495,7 +495,7 @@ test('barocss/cad#4970 Studio consumers: FEA, Interference, and Clearance surfac
     ),
   );
   assert.ok(interfHtmlKo.includes('data-interference-freshness="stale"'));
-  assert.ok(interfHtmlKo.includes('STALE · 포즈 변경됨'));
+  assert.ok(interfHtmlKo.includes('만료됨 · 포즈 변경됨'));
 
   const stampedClear = stampStudioClearanceResult(solvedDoc, { near: 2, pairCount: 1 }, poseA);
   const clearHtmlKo = renderToStaticMarkup(
@@ -514,6 +514,6 @@ test('barocss/cad#4970 Studio consumers: FEA, Interference, and Clearance surfac
     ),
   );
   assert.ok(clearHtmlKo.includes('data-clearance-freshness="stale"'));
-  assert.ok(clearHtmlKo.includes('STALE · 포즈 변경됨'));
+  assert.ok(clearHtmlKo.includes('만료됨 · 포즈 변경됨'));
   assert.equal(studioT('en', 'freshness.badge.stale', { inputs: 'pose' }), 'STALE · pose changed');
 });

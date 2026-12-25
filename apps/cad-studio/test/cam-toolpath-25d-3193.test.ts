@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { generateDrillToolpath } from '@barocss/cad-cae/cam';
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { extractCamDocFeatures } from '../src/cam/camDocFeatures';
-import { StudioGcodeGateRefusalError } from '../src/cam/studioGcodeReleaseGate';
+import {
+  emitStudioGatedGCode,
+  StudioGcodeGateRefusalError,
+} from '../src/cam/studioGcodeReleaseGate';
 import {
   CAM_OP_PRESETS,
   CAM_TOOLPATH_DEFAULTS,
@@ -71,7 +75,87 @@ test('2.5D Milling active-doc-contour detects internal Ø8 hole and emits hole t
   assert.equal(res.valid, true, `active-doc-contour failed: ${res.error}`);
   assert.ok(res.detectedHoles.length >= 1);
   assert.ok(res.gcode.includes('X30') && res.gcode.includes('Y16'), 'Expected detected Ø8 hole coordinates (30, 16) in G-code');
-  assert.ok(res.gcode.includes('T2') || res.gcode.includes('M06'), 'Expected secondary drill toolpath tool change in Fanuc G-code');
+  assert.ok(res.gcode.includes('M06'), 'Expected Fanuc tool change header in G-code');
+  assert.ok(res.toolpaths.some((tp) => tp.operation === 'helix-bore'), 'Expected helix-bore operation for Ø8 hole with D6 flat endmill');
+  assert.ok(!res.toolpaths.some((tp) => tp.operation === 'drill'), 'Must not emit undersize OP: drill for Ø8 hole with D6 flat endmill');
+});
+
+test('#1827 active-doc-contour machines Ø8 hole with D6mm flat endmill via exact R=1.0mm helix-bore and refuses mismatched OP: drill at release gate', () => {
+  const doc = makeBracketDocWithHole();
+
+  // 1. GRBL & Fanuc active-solid with D6mm flat endmill on Ø8 hole -> exact helical bore at R = (8 - 6) / 2 = 1.0 mm
+  for (const dialect of ['grbl', 'fanuc'] as const) {
+    const res = evaluateCamToolpathPanel(doc, {
+      ...CAM_TOOLPATH_DEFAULTS,
+      presetId: 'active-doc-contour',
+      toolDiaMM: 6,
+      dialect,
+    });
+    assert.equal(res.valid, true, `${dialect} failed: ${res.error}`);
+    const helixOp = res.toolpaths.find((tp) => tp.operation === 'helix-bore');
+    assert.ok(helixOp, `${dialect}: expected helix-bore toolpath for Ø8 hole with D6 flat endmill`);
+    assert.equal(res.toolpaths.some((tp) => tp.operation === 'drill'), false, `${dialect}: must never emit OP: drill with D6 flat endmill for Ø8 hole`);
+    assert.ok(!res.gcode.includes('OP: drill'), `${dialect}: G-code must not contain undersize OP: drill`);
+
+    // Verify helical orbit radius around hole center (30, 16) is exact R = 1.0 mm (within 0.01 mm)
+    const feedRadii = helixOp!.moves
+      .filter((m) => m.kind === 'feed')
+      .map((m) => Math.hypot(m.x - 30, m.y - 16))
+      .filter((r) => r > 0.1);
+    assert.ok(feedRadii.length >= 24, `${dialect}: expected >= 24 helical interpolation feed moves`);
+    const maxRadius = Math.max(...feedRadii);
+    const minRadius = Math.min(...feedRadii);
+    assert.ok(Math.abs(maxRadius - 1.0) < 0.01, `${dialect}: expected max helix radius 1.0 mm, got ${maxRadius}`);
+    assert.ok(Math.abs(minRadius - 1.0) < 0.01, `${dialect}: expected min helix radius 1.0 mm, got ${minRadius}`);
+
+    // Release gate must pass cleanly for the exact helical-bore program
+    const verified = res.buildReleaseArtifact();
+    assert.equal(verified.policyState, 'releasable');
+    assert.equal(verified.notForProduction, false);
+  }
+
+  // 2. Release gate MUST reject any OP: drill using a flat-endmill or where |holeD - toolD| > 0.05 mm
+  const cutParams = {
+    spindleRpm: 12000,
+    feedRateMMPerMin: 1800,
+    plungeRateMMPerMin: 400,
+    safeZMM: 12,
+    retractZMM: 4,
+    stepdownMM: 2.5,
+  };
+  const undersizeEndmillDrill = generateDrillToolpath(
+    { number: 1, kind: 'flat-endmill', diameterMM: 6, flutes: 3, fluteLengthMM: 20 },
+    cutParams,
+    { holes: [[30, 16]], topZMM: 0, bottomZMM: -8, peckDepthMM: 2.5 },
+  );
+  assert.throws(
+    () => emitStudioGatedGCode({
+      toolpaths: [undersizeEndmillDrill],
+      dialect: 'grbl',
+      programName: 'BAD_ENDMILL_DRILL',
+      mode: 'release',
+      clearance: { holes: [{ center: [30, 16], diameterMM: 8 }] },
+    }),
+    (err: unknown) => err instanceof StudioGcodeGateRefusalError && err.code === 'CAM_GCODE_RELEASE_REFUSED',
+    'Release gate must refuse OP: drill with flat-endmill',
+  );
+
+  const mismatchedDrill = generateDrillToolpath(
+    { number: 2, kind: 'drill', diameterMM: 6, flutes: 2, fluteLengthMM: 25 },
+    cutParams,
+    { holes: [[30, 16]], topZMM: 0, bottomZMM: -8, peckDepthMM: 2.5 },
+  );
+  assert.throws(
+    () => emitStudioGatedGCode({
+      toolpaths: [mismatchedDrill],
+      dialect: 'grbl',
+      programName: 'BAD_DIAMETER_DRILL',
+      mode: 'release',
+      clearance: { holes: [{ center: [30, 16], diameterMM: 8 }] },
+    }),
+    (err: unknown) => err instanceof StudioGcodeGateRefusalError && err.code === 'CAM_GCODE_RELEASE_REFUSED',
+    'Release gate must refuse OP: drill when |holeD - toolD| > 0.05 mm',
+  );
 });
 
 test('2.5D Milling active-doc-contour skips undersized internal holes (Ø6 < Ø16 tool) with warning while machining outer + Ø18 hole (#1676)', () => {

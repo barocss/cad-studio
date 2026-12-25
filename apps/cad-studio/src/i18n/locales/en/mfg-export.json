@@ -252,6 +252,8 @@
   "simulate.probe.deformScale": "Deform Scale",
   "simulate.probe.deformedMaxPos": "Deformed Peak",
   "simulate.probe.legendRange": "Legend Range (MPa)",
+  "simulate.probe.sfUnit": "SF",
+  "simulate.materialSpecSummary": "E = {eGpa} GPa · ν = {nu} · Yield = {yieldMpa} MPa",
   "export.item.stl": "Export STL",
   "export.item.obj": "Export OBJ",
   "export.item.glb": "Export GLB",

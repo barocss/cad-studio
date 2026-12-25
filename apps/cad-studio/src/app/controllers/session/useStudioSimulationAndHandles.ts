@@ -184,18 +184,30 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
     const currentDoc = docNow.current;
     const study = studyOverride ?? currentDoc.simulation;
     if (!study) {
-      setSimulationOutcome({
-        ok: false,
+      const errOutcome = {
+        ok: false as const,
         message: 'Configure at least one Fixed Support and Force Load first.',
-        errorKey: 'simulate.error.configureFirst',
+        errorKey: 'simulate.error.configureFirst' as const,
+      };
+      setSimulationOutcome(errOutcome);
+      setToast({
+        title: studioT(studioLocale, 'simulate.solveFea'),
+        hint: studioT(studioLocale, errOutcome.errorKey),
+        detail: '',
       });
       return;
     }
     if (study.loads.some(l => !Number.isFinite(l.magnitudeN) || l.magnitudeN <= 0)) {
-      setSimulationOutcome({
-        ok: false,
+      const errOutcome = {
+        ok: false as const,
         message: 'Force magnitude must be a positive number (> 0 N).',
-        errorKey: 'simulate.error.invalidForce',
+        errorKey: 'simulate.error.invalidForce' as const,
+      };
+      setSimulationOutcome(errOutcome);
+      setToast({
+        title: studioT(studioLocale, 'simulate.solveFea'),
+        hint: studioT(studioLocale, errOutcome.errorKey),
+        detail: '',
       });
       return;
     }
@@ -212,9 +224,14 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
         setSimulationOverlayEnabled(true);
       } else {
         setSimulationOutcome(result);
+        setToast({
+          title: studioT(studioLocale, 'simulate.solveFea'),
+          hint: result.errorKey ? studioT(studioLocale, result.errorKey) : result.message,
+          detail: '',
+        });
       }
     });
-  }, [docNow, shownBodies]);
+  }, [docNow, setToast, shownBodies, studioLocale]);
   const clearSimulationResults = useCallback(() => {
     setSimulationOutcome(null);
   }, []);

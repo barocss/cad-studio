@@ -7,6 +7,7 @@ import { evaluateDoc } from '@barocss/cad-model/engine';
 import {
   parsePositiveForceInput,
   resolveSimulateDisabledTooltips,
+  resolveSimulationInvalidationOnPatch,
   SimulateWorkspacePanel,
 } from '../src/ui/SimulateWorkspacePanel.tsx';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext.tsx';
@@ -173,4 +174,70 @@ test('#977 Simulate negative/zero load input validation, disabled tooltips, and 
   assert.match(feaHtmlKo, /data-simulate-advanced-disclosure="true"/);
   assert.doesNotMatch(feaHtmlKo, /data-simulate-advanced-disclosure="true"[^>]*open/);
   assert.ok(feaHtmlKo.includes(studioT('ko', 'simulate.advancedSolverTitle')));
+});
+
+test('#1901 FEA panel prevents false reset banner before first solve, surfaces top-of-panel solve error, and localizes Yield/SF/STALE in KO', () => {
+  // 1. Adding first load before any valid FEA solve (outcome=null or outcome={ok:false}) must NOT emit an invalidation banner
+  const loadPatch = {
+    loads: [{
+      id: 'load-1',
+      target: { bodyKey: 'b1', face: 'n1.top', centroid: [32, 16, 12] as [number, number, number], normal: [0, 0, 1] as [number, number, number] },
+      magnitudeN: 100,
+      direction: '-z' as const,
+    }],
+  };
+  assert.equal(resolveSimulationInvalidationOnPatch(loadPatch, null), null);
+  assert.equal(
+    resolveSimulationInvalidationOnPatch(loadPatch, { ok: false, message: 'No load', errorKey: 'simulate.error.noLoadOrGravity' }),
+    null,
+  );
+  assert.equal(
+    resolveSimulationInvalidationOnPatch(loadPatch, { ok: true } as never),
+    'load',
+  );
+
+  // 2. Unconstrained solve error renders at top of FEA panel (above Material section) and KO localizes Yield & SF
+  const doc = rectanglePart(100, 20, 10);
+  const res = evaluateDoc(doc, 1, 8, false);
+  assert.ok(res.ok);
+
+  const errHtmlKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(SimulateWorkspacePanel, {
+        doc: {
+          ...doc,
+          simulation: {
+            material: 'aluminum-6061',
+            fixedFaces: [],
+            loads: [],
+          },
+        },
+        bodies: res.bodies,
+        selectedFaces: [],
+        mode: 'fea',
+        onMode: () => {},
+        outcome: { ok: false, message: 'Add load', errorKey: 'simulate.error.noFixedSupport' },
+        digitalTwinSession: null,
+        twinReplayIndex: 0,
+        onTwinReplayIndex: () => {},
+        overlayEnabled: false,
+        onOverlayEnabled: () => {},
+        onCommitStudy: () => {},
+        onSolve: () => {},
+        onClearResults: () => {},
+      }),
+    ),
+  );
+
+  const topErrIdx = errHtmlKo.indexOf('data-simulate-solve-error="true"');
+  const materialIdx = errHtmlKo.indexOf(studioT('ko', 'simulate.materialStudyTitle'));
+  assert.ok(topErrIdx > 0 && materialIdx > topErrIdx, 'Validation error banner must appear above the Material section (above the fold)');
+  assert.ok(errHtmlKo.includes(studioT('ko', 'simulate.error.noFixedSupport')));
+  assert.ok(errHtmlKo.includes('항복강도 = 276 MPa'), 'Material summary Yield must be localized in KO');
+  assert.ok(!errHtmlKo.includes('Yield ='), 'Raw English Yield label must not appear in KO FEA panel');
+  assert.ok(!errHtmlKo.includes('data-simulate-invalidated-notice='), 'No false previous-results-cleared banner before any valid solve');
+  assert.equal(studioT('ko', 'simulate.probe.sfUnit'), '안전율');
+  assert.equal(studioT('ko', 'freshness.badge.stale', { inputs: '형상' }), '만료됨 · 형상 변경됨');
 });

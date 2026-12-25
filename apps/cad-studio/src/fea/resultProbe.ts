@@ -42,6 +42,33 @@ export function findStressExtrema(samples: readonly FeaNodeSample[]): FeaFieldEx
 }
 
 /**
+ * Finds the minimum and maximum total displacement magnitude samples (`hypot(ux, uy, uz)`).
+ * Used to locate the true deformed peak node (e.g. cantilever free tip) in exact model mm (#1901).
+ */
+export function findDisplacementExtrema(samples: readonly FeaNodeSample[]): FeaFieldExtrema | null {
+  if (samples.length === 0) return null;
+  const dispMag = (s: FeaNodeSample): number =>
+    Math.hypot(s.displacement[0], s.displacement[1], s.displacement[2]);
+  let min = samples[0];
+  let max = samples[0];
+  let minMag = dispMag(min);
+  let maxMag = minMag;
+  for (let i = 1; i < samples.length; i += 1) {
+    const sample = samples[i];
+    const mag = dispMag(sample);
+    if (mag < minMag) {
+      min = sample;
+      minMag = mag;
+    }
+    if (mag > maxMag) {
+      max = sample;
+      maxMag = mag;
+    }
+  }
+  return { min, max };
+}
+
+/**
  * Finds the closest sampled node to a 3D click point for interactive result probing.
  */
 export function probeNearestNode(

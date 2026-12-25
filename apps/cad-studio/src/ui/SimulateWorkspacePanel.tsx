@@ -13,6 +13,7 @@ import {
   type MeshRunSnapshot,
 } from '../fea/meshConvergenceHint';
 import {
+  findDisplacementExtrema,
   findStressExtrema,
   probeNearestNode,
   scaleDeformedPosition,
@@ -209,6 +210,19 @@ export function isSimulationPatchSolverAffecting(patch: Partial<SimulationStudyD
     || patch.material !== undefined
     || patch.meshDivisions !== undefined
   );
+}
+
+/**
+ * Returns an invalidation reason ONLY when a prior valid solved FEA result (`outcome?.ok === true`)
+ * is being cleared by a solver-affecting edit (#1901). Never emits a "previous results cleared" notice
+ * before any FEA solve has succeeded (including when `outcome` is null or a prior validation error).
+ */
+export function resolveSimulationInvalidationOnPatch(
+  patch: Partial<SimulationStudyDoc>,
+  outcome: StudioSimulationOutcome | null,
+): SimulationInvalidationReason | null {
+  if (!outcome?.ok || !isSimulationPatchSolverAffecting(patch)) return null;
+  return classifySimulationInvalidationReason(patch);
 }
 
 /** Computes FEA status badge and validity so an unsolvable or stale study never displays a stale PASS result (#821, barocss/cad#4970). */
@@ -489,6 +503,10 @@ export function SimulateWorkspacePanel({
     () => (outcome?.ok && outcome.nodeSamples ? findStressExtrema(outcome.nodeSamples) : null),
     [outcome],
   );
+  const displacementExtrema = useMemo(
+    () => (outcome?.ok && outcome.nodeSamples ? findDisplacementExtrema(outcome.nodeSamples) : null),
+    [outcome],
+  );
 
   const currentSnapshot = useMemo<MeshRunSnapshot | null>(() => {
     if (!outcome?.ok || !outcome.meshTier) return null;
@@ -519,11 +537,14 @@ export function SimulateWorkspacePanel({
 
   const probedNode = useMemo(() => {
     if (!outcome?.ok || !outcome.nodeSamples || !outcome.nodeSamples.length) return null;
-    const target = probePoint ?? probeCoords ?? stressExtrema?.max.position ?? outcome.nodeSamples[0].position;
+    const defaultTarget = activeField === 'displacement'
+      ? (displacementExtrema?.max.position ?? stressExtrema?.max.position)
+      : stressExtrema?.max.position;
+    const target = probePoint ?? probeCoords ?? defaultTarget ?? outcome.nodeSamples[0].position;
     return probeNearestNode(outcome.nodeSamples, target);
-  }, [outcome, probePoint, probeCoords, stressExtrema]);
+  }, [outcome, activeField, probePoint, probeCoords, displacementExtrema, stressExtrema]);
 
-  const activeFieldUnit = activeField === 'displacement' ? 'mm' : activeField === 'safetyFactor' ? 'SF' : 'MPa';
+  const activeFieldUnit = activeField === 'displacement' ? 'mm' : activeField === 'safetyFactor' ? t('simulate.probe.sfUnit') : 'MPa';
   const activeFieldBounds = useMemo<[number, number]>(() => {
     if (!outcome?.ok) return [0, 1];
     const mapRange = outcome.scalarMaps[0]?.range;
@@ -543,12 +564,13 @@ export function SimulateWorkspacePanel({
   }, [activeField, onCustomLegendRangeChange]);
 
   const deformedPeakOutcome = useMemo(() => {
-    if (!stressExtrema) return null;
+    const peakNode = displacementExtrema?.max ?? stressExtrema?.max;
+    if (!peakNode) return null;
     const scaleNum = Number(deformScaleText);
     try {
       const pos = scaleDeformedPosition(
-        stressExtrema.max.position,
-        stressExtrema.max.displacement,
+        peakNode.position,
+        peakNode.displacement,
         scaleNum,
       );
       return { ok: true as const, position: pos, scaleNum };
@@ -558,7 +580,7 @@ export function SimulateWorkspacePanel({
         msg === 'simulate.error.invalidProbeVector' ? msg : 'simulate.error.invalidDeformationScale';
       return { ok: false as const, errorKey };
     }
-  }, [stressExtrema, deformScaleText]);
+  }, [displacementExtrema, stressExtrema, deformScaleText]);
 
   useEffect(() => {
     if (!onDeformScaleChange) return;
@@ -605,7 +627,8 @@ export function SimulateWorkspacePanel({
       setInvalidatedReason(null);
       onSolve(next);
     } else if (isSimulationPatchSolverAffecting(patch) && outcome) {
-      setInvalidatedReason(classifySimulationInvalidationReason(patch));
+      const reason = resolveSimulationInvalidationOnPatch(patch, outcome);
+      if (reason) setInvalidatedReason(reason);
       onClearResults();
     }
   };
@@ -999,6 +1022,11 @@ export function SimulateWorkspacePanel({
       )}
 
       {mode === 'fea' && <>
+      {outcome && !outcome.ok && (
+        <StatusBanner tone="danger" className="mt-1.5" data-simulate-solve-error="true">
+          {outcome.errorKey ? t(outcome.errorKey) : outcome.message}
+        </StatusBanner>
+      )}
       <div className="block" style={{ marginTop: 6 }}>
         <div className="block-title">{t('simulate.materialStudyTitle')}</div>
         <div className={FIELD}>
@@ -1018,7 +1046,11 @@ export function SimulateWorkspacePanel({
           </Select>
         </div>
         <div className="muted small" style={{ marginTop: 2 }}>
-          E = {(matSpec.youngsModulusMPa / 1000).toFixed(1)} GPa · ν = {matSpec.poissonsRatio} · Yield = {matSpec.yieldStrengthMPa} MPa
+          {t('simulate.materialSpecSummary', {
+            eGpa: (matSpec.youngsModulusMPa / 1000).toFixed(1),
+            nu: matSpec.poissonsRatio,
+            yieldMpa: matSpec.yieldStrengthMPa,
+          })}
         </div>
         {materialSync.warningKey && (
           <StatusBanner
@@ -1339,7 +1371,8 @@ export function SimulateWorkspacePanel({
                         updateLoadMagnitude(load.id, next.value);
                       } else if (outcome) {
                         // Immediately invalidate stale FEA results when load becomes <= 0 / empty / NaN (#1448).
-                        setInvalidatedReason('load');
+                        // Only flag "previous results cleared" if a valid solve existed (#1901).
+                        if (outcome.ok) setInvalidatedReason('load');
                         onClearResults();
                       }
                     }}
@@ -1609,7 +1642,7 @@ export function SimulateWorkspacePanel({
                 {probedNode && (
                   <PropertyRow
                     label={t('simulate.probe.nodeLabel', { id: probedNode.nodeId })}
-                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · ${Math.hypot(probedNode.displacement[0], probedNode.displacement[1], probedNode.displacement[2]).toFixed(3)} mm · SF ${formatFeaSafetyFactor(probedNode.safetyFactor)}`}
+                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · ${Math.hypot(probedNode.displacement[0], probedNode.displacement[1], probedNode.displacement[2]).toFixed(3)} mm · ${t('simulate.probe.sfUnit')} ${formatFeaSafetyFactor(probedNode.safetyFactor)}`}
                   />
                 )}
                 <span className="text-[10px] text-muted-foreground" data-simulate-probe-click-hint="true">
