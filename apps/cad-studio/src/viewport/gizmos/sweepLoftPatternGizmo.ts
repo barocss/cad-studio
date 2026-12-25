@@ -245,15 +245,19 @@ export function resolveLoftHandleSpecsFromNode(
   doc: StudioDoc | undefined,
   bodies: readonly BodyResult[],
 ): HandleSpec[] {
-  if (!node || !doc || node.kind !== 'surface-loft' || !Array.isArray(node.sections) || node.sections.length < 2) {
+  if (!node || !doc || (node.kind !== 'surface-loft' && node.kind !== 'loft') || !Array.isArray(node.sections) || node.sections.length < 2) {
     return [];
   }
+  const sketchIndices = node.sections
+    .map(sec => (typeof sec === 'number' ? sec : (sec && typeof sec === 'object' && 'sketch' in sec && typeof sec.sketch === 'number' ? sec.sketch : -1)))
+    .filter(idx => idx >= 0);
+  if (sketchIndices.length < 2) return [];
   return resolveLoftHandleSpecs(
     {
-      cmd: { id: 'surface-loft' },
+      cmd: { id: node.kind },
       ctx: {
         doc,
-        selection: { bodies: [], faces: [], edges: [], sketches: [...node.sections] },
+        selection: { bodies: [], faces: [], edges: [], sketches: sketchIndices },
       },
       values: {},
     },

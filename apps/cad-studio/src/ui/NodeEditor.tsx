@@ -59,6 +59,7 @@ import { editExtrudeTriangleLength, type FeatureTriangleRecoveries } from '../sk
 import { inspectHistoryOpposingLength } from '../sketch/historyOpposingLength';
 import type { FeatureFailure } from '../app/failedFeature';
 import { featureNumberBounds, featureNumberInvalid, featureNumberRange, historyNumberRule } from '../app/featureNumberInput';
+import { getCommandFieldBounds, getCommandFieldUnit } from '../app/commandSpecRegistry';
 import { isExpressionText, isFeatureExpressionTriggerKey, shouldPromoteNumericInputToExpression } from '../app/mathExpression';
 import { evaluateExpressionDraft } from '../app/hudExpressionDraft';
 import type { HudExpressionDraft } from '../app/commandState';
@@ -1870,14 +1871,22 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             )}
           </span>
           {f.kind === 'number' ? (() => {
-            const isCountField = Boolean(f.integerRange) || f.key === 'count' || f.key === 'count2';
+            const specUnit = node ? getCommandFieldUnit(node.kind, f.key) : undefined;
+            const specBounds = node ? getCommandFieldBounds(node.kind, f.key) : undefined;
+            const isCountField = specUnit === 'count' || Boolean(f.integerRange) || f.key === 'count' || f.key === 'count2';
             const displayUnit = isCountField
               ? undefined
-              : (node?.kind === 'sweep-curve' && /scale/i.test(`${f.key} ${f.label}`))
-                ? '×'
-                : (node?.kind === 'circular-pattern' && (f.key === 'span' || f.key === 'step' || f.key === 'spacing'))
-                  ? '°'
-                  : f.unit;
+              : specUnit === 'deg'
+                ? '°'
+                : specUnit === 'ratio'
+                  ? (rule === 'open-unit' ? undefined : '×')
+                  : specUnit === 'mm'
+                    ? 'mm'
+                    : (node?.kind === 'sweep-curve' && /scale/i.test(`${f.key} ${f.label}`))
+                      ? '×'
+                      : (node?.kind === 'circular-pattern' && (f.key === 'span' || f.key === 'step' || f.key === 'spacing'))
+                        ? '°'
+                        : f.unit;
             const fieldExpr = visibleExprDrafts[f.key];
             const exprError = fieldExpr?.error ?? null;
             const exprErrorId = exprError ? `history-expr-error-${f.key}` : undefined;
@@ -2035,30 +2044,34 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 || node?.kind === 'circular-feature-pattern'
                 || f.key === 'span'
               );
-            const sliderMin = isDraftAngleField
-              ? -44
-              : isPositiveFullAngleDeg
-                ? (numberBounds.min ?? 1)
-                : displayUnit === '°'
-                  ? (numberBounds.min ?? -360)
-                  : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
-                    ? 0.1
-                    : isKnurlDepth
-                      ? 0.15
-                      : (isSignedSurfaceOffset || rule === 'nonzero')
-                        ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
-                        : (numberBounds.min ?? 0.1);
-            const sliderMax = isDraftAngleField
-              ? 44
-              : isPositiveFullAngleDeg
-                ? (numberBounds.max ?? 360)
-                : displayUnit === '°'
+            const sliderMin = specBounds?.min !== undefined && displayUnit === '°'
+              ? specBounds.min
+              : isDraftAngleField
+                ? -44
+                : isPositiveFullAngleDeg
+                  ? (numberBounds.min ?? 1)
+                  : displayUnit === '°'
+                    ? (numberBounds.min ?? -360)
+                    : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                      ? 0.1
+                      : isKnurlDepth
+                        ? 0.15
+                        : (isSignedSurfaceOffset || rule === 'nonzero')
+                          ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
+                          : (specBounds?.min ?? numberBounds.min ?? 0.1);
+            const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
+              ? specBounds.max
+              : isDraftAngleField
+                ? 44
+                : isPositiveFullAngleDeg
                   ? (numberBounds.max ?? 360)
-                  : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
-                    ? Math.max(5, Math.ceil(currentNumeric * 2))
-                    : isKnurlDepth
-                      ? 3
-                      : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                  : displayUnit === '°'
+                    ? (numberBounds.max ?? 360)
+                    : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                      ? Math.max(5, Math.ceil(currentNumeric * 2))
+                      : isKnurlDepth
+                        ? 3
+                        : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;
@@ -2202,7 +2215,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   max={sliderMax}
                   step={sliderStep}
                   value={Math.min(sliderMax, Math.max(sliderMin, currentNumeric))}
-                  unit={f.unit === '°' ? '°' : f.unit === 'mm' ? 'mm' : ''}
+                  unit={displayUnit ?? ''}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;
                     if (rule === 'draft-angle' && rounded === 0) rounded = next >= 0 ? 1 : -1;

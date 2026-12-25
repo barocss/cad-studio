@@ -139,7 +139,11 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
         const axis1 = (v.axis === 'y' || v.axis === 'z' ? v.axis : 'x') as Axis;
         const dir1 = axisUnitVec(axis1);
         const s1 = Number(v.spacing ?? baseSpacing);
-        const out: CommandHandle[] = [{ key: 'spacing', at: [c[0] + dir1[0] * s1, c[1] + dir1[1] * s1, c[2] + dir1[2] * s1], dir: dir1 }];
+        const n1 = Math.max(2, Math.round(Number(v.count ?? baseCount)));
+        const out: CommandHandle[] = [
+          { key: 'spacing', at: [c[0] + dir1[0] * s1, c[1] + dir1[1] * s1, c[2] + dir1[2] * s1], dir: dir1 },
+          { key: 'count', at: [c[0] + dir1[0] * s1 * (n1 - 1), c[1] + dir1[1] * s1 * (n1 - 1), body.mesh.bounds.max[2] + 6], dir: dir1, min: 2, max: 24, step: 1, unit: '' },
+        ];
         const n2 = Number(v.count2 ?? 1);
         if (n2 > 1) {
           const axis2 = (v.axis2 === 'x' || v.axis2 === 'z' ? v.axis2 : 'y') as Axis;
@@ -279,7 +283,11 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
       const axis1 = (v.axis === 'y' || v.axis === 'z' ? v.axis : 'x') as Axis;
       const dir1 = axisUnitVec(axis1);
       const s1 = Number(v.spacing ?? initSpacing1);
-      const out: CommandHandle[] = [{ key: 'spacing', at: [c[0] + dir1[0] * s1, c[1] + dir1[1] * s1, c[2] + dir1[2] * s1], dir: dir1 }];
+      const n1 = Math.max(2, Math.round(Number(v.count ?? initCount1)));
+      const out: CommandHandle[] = [
+        { key: 'spacing', at: [c[0] + dir1[0] * s1, c[1] + dir1[1] * s1, c[2] + dir1[2] * s1], dir: dir1 },
+        { key: 'count', at: [c[0] + dir1[0] * s1 * (n1 - 1), c[1] + dir1[1] * s1 * (n1 - 1), body.mesh.bounds.max[2] + 6], dir: dir1, min: 2, max: 24, step: 1, unit: '' },
+      ];
       const n2 = Number(v.count2 ?? 1);
       if (n2 > 1) {
         const axis2 = (v.axis2 === 'x' || v.axis2 === 'z' ? v.axis2 : 'y') as Axis;
