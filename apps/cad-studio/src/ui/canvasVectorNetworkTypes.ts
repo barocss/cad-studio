@@ -94,15 +94,22 @@ export type DragState =
   | {
       readonly kind: 'circle-center';
       readonly shapeIndex: number;
-      readonly startPt: P2;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startPos: P2;
       readonly baseShapes: readonly SketchShape[];
+      moved: boolean;
     }
   | {
       readonly kind: 'circle-cardinal';
       readonly shapeIndex: number;
       readonly cardinalIndex: 0 | 1 | 2 | 3;
       readonly circle: Extract<SketchShape, { kind: 'circle' }>;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startPos: P2;
       readonly baseShapes: readonly SketchShape[];
+      moved: boolean;
     }
   | {
       readonly kind: 'slot-end';

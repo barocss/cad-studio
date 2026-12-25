@@ -1362,17 +1362,22 @@ export function flattenSketchBooleanGroup(
 
   if (options?.preserveSourcesAsConstruction) {
     const keptShapes: SketchShape[] = [];
-    const sourceIds: string[] = [];
+    const sourceIdByIndex = new Map<number, string>();
     allShapes.forEach((sh, idx) => {
       if (!sourceSet.has(idx)) {
         keptShapes.push(sh);
       } else {
         const asGuide = sh.construction ? sh : { ...sh, construction: true as const };
         const tagged = ensureShapeDerivedId(asGuide, `bool_${group.op}_src`);
-        sourceIds.push(tagged.id);
+        sourceIdByIndex.set(idx, tagged.id);
         keptShapes.push(tagged.shape);
       }
     });
+    // Preserve exact operand order from `uniqueSourceIndices` so non-commutative `subtract`
+    // (`A - B - C`) keeps its base operand FIRST on live preview and subsequent re-evaluations (#1576).
+    const sourceIds: string[] = uniqueSourceIndices
+      .map(idx => sourceIdByIndex.get(idx))
+      .filter((id): id is string => Boolean(id));
     const opId = `bool_${group.op}_${derivedTagCounter++}`;
     const resultIds: string[] = [];
     const taggedResults = flattenedPolygons.map(poly => {

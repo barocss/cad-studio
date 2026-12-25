@@ -231,9 +231,27 @@ export function VectorNetworkSketchBar({
       .map(sid => allShapes.find(sh => sh.ids?.[0] === sid))
       .filter((sh): sh is SketchShape => Boolean(sh))
       .map(sh => (sh.construction ? (({ construction: _c, ...rest }) => rest as SketchShape)(sh) : sh));
-    if (sources.length < 2) return null;
-    return evaluateSketchBoolean2D(activeLiveBooleanOp.kind, sources);
-  }, [activeLiveBooleanOp, allShapes]);
+    const evaluated = sources.length >= 2 ? evaluateSketchBoolean2D(activeLiveBooleanOp.kind, sources) : null;
+    if (evaluated && evaluated.ok && (evaluated.area > 0 || activeLiveBooleanOp.kind === 'intersect')) {
+      return evaluated;
+    }
+    // Fallback to actual live committed result contours in `allShapes` so the preview bar
+    // never contradicts the active Regions panel (`0 mm² · 루프 0개` when valid result loops exist, #1576).
+    const resultIdSet = new Set(activeLiveBooleanOp.resultIds);
+    const resultRegions = regions.filter(r => r.area > 0);
+    const matchingResultShapes = allShapes.filter(sh => sh.ids?.[0] && resultIdSet.has(sh.ids[0]) && !sh.construction);
+    if (matchingResultShapes.length > 0 && resultRegions.length > 0) {
+      const totalArea = resultRegions.reduce((sum, r) => sum + r.area, 0);
+      return {
+        ok: true as const,
+        op: activeLiveBooleanOp.kind,
+        loops: resultRegions.map(r => [...r.ring]),
+        area: totalArea,
+        dissolvedWalls: [],
+      };
+    }
+    return evaluated;
+  }, [activeLiveBooleanOp, allShapes, regions]);
 
   const handleToggleRegion = useCallback(
     (regionId: string, shiftKey: boolean) => {

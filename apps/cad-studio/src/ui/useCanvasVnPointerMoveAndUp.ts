@@ -7,7 +7,7 @@ import { applyCanvasDirectBend, applyInlineArcRadiusDimension, applyInlineSegmen
 import { applyInlineArcRadiusDimensionToShapes, applyInlineSegmentDimensionToShapes } from '../sketch/inlineSegmentDimension';
 import { findExactClosestPointOnSegment, findMidPathInsertTarget, findOpenEndpointWeldTarget, insertMidPathVertexOnSegment, weldOpenEndpoints, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { applyUniformSmartGap, detectSmartGapHandles, fitFreehandStrokeToVectorNetwork, scaleShapesProportionally } from '../sketch/sketchVectorWaveB';
-import { applyCircleDiameterDimension, applySlotLengthDimension, applySlotRadiusDimension, classifyOffsetDirectionForPoint, cloneSelectedShapes, computeAltRedlineGuides, computeScaledBox, computeSelectionBounds, computeShapeBounds, computeSmartAlignmentSnap, createRegularPolygonShape, hitTestSketchShape, mirrorCopyShapesAcrossLine, offsetSelectedShapes, promoteCircleToFourArcPolygon, resolveMirrorLineForCanvasClick, rotateSelectedShapes, scaleSelectedShapes, selectShapesInMarquee, snapPointToModelTargets, snapRotationAngleDeg, translateSelectedShapes, type Bounds2D, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { applyCircleDiameterDimension, applySlotLengthDimension, applySlotRadiusDimension, classifyOffsetDirectionForPoint, cloneSelectedShapes, computeAltRedlineGuides, computeScaledBox, computeSelectionBounds, computeShapeBounds, computeSmartAlignmentSnap, createRegularPolygonShape, hitTestSketchShape, isShapeFixed, mirrorCopyShapesAcrossLine, offsetSelectedShapes, resolveMirrorLineForCanvasClick, rotateSelectedShapes, scaleSelectedShapes, selectShapesInMarquee, snapPointToModelTargets, snapRotationAngleDeg, translateSelectedShapes, type Bounds2D, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { applyRectCornerRadius, resolveZoomAdaptiveSnapStep } from '../sketch/sketchUxV2';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { computeTouchLoupeState, TOUCH_ERGONOMICS_CONSTANTS, type TouchLoupeState } from '../sketch/sketchErgonomics';
@@ -549,25 +549,43 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       }
 
       if (drag.kind === 'circle-center') {
+        if (!drag.moved && Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) < 3.5) return;
         const baseCircle = drag.baseShapes[drag.shapeIndex];
-        let dx = pt[0] - drag.startPt[0];
-        let dy = pt[1] - drag.startPt[1];
-        if (baseCircle?.kind === 'circle') {
-          const rawCenter: P2 = [baseCircle.c[0] + dx, baseCircle.c[1] + dy];
-          const modelSnap = snapPointToModelTargets(rawCenter, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
-          dx = modelSnap.point[0] - baseCircle.c[0];
-          dy = modelSnap.point[1] - baseCircle.c[1];
-          setDragSnapGuides(modelSnap.guides);
-          setLockedModelSnaps(modelSnap.lockedPoints);
-        }
+        if (!baseCircle || baseCircle.kind !== 'circle' || isShapeFixed(baseCircle)) return;
+        drag.moved = true;
+        const deltaX = pt[0] - drag.startWorld[0];
+        const deltaY = pt[1] - drag.startWorld[1];
+        const rawCenter: P2 = [drag.startPos[0] + deltaX, drag.startPos[1] + deltaY];
+        const modelSnap = snapPointToModelTargets(rawCenter, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+        const dx = modelSnap.point[0] - drag.startPos[0];
+        const dy = modelSnap.point[1] - drag.startPos[1];
+        setDragSnapGuides(modelSnap.guides);
+        setLockedModelSnaps(modelSnap.lockedPoints);
         const translated = translateSelectedShapes(drag.baseShapes, [drag.shapeIndex], dx, dy);
         applyShapesUpdate(translated, { transient: true, activeIndex: drag.shapeIndex });
         return;
       }
 
       if (drag.kind === 'circle-cardinal') {
-        const promoted = promoteCircleToFourArcPolygon(drag.circle, drag.cardinalIndex, pt);
-        const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? promoted : sh));
+        if (!drag.moved && Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) < 3.5) return;
+        if (isShapeFixed(drag.circle)) return;
+        drag.moved = true;
+        const targetPt: P2 = [
+          drag.startPos[0] + (pt[0] - drag.startWorld[0]),
+          drag.startPos[1] + (pt[1] - drag.startWorld[1]),
+        ];
+        const modelSnap = snapPointToModelTargets(targetPt, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+        setDragSnapGuides(modelSnap.guides);
+        setLockedModelSnaps(modelSnap.lockedPoints);
+        const nextR = Math.max(
+          0.01,
+          Math.round(Math.hypot(modelSnap.point[0] - drag.circle.c[0], modelSnap.point[1] - drag.circle.c[1]) * 10000) / 10000,
+        );
+        const updatedCircle: Extract<SketchShape, { kind: 'circle' }> = {
+          ...drag.circle,
+          r: nextR,
+        };
+        const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updatedCircle : sh));
         applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
         return;
       }
@@ -841,8 +859,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           }
           setActiveRotationDeg(null);
         } else if (
-          drag.kind === 'circle-center' ||
-          drag.kind === 'circle-cardinal' ||
+          ((drag.kind === 'circle-center' || drag.kind === 'circle-cardinal') && drag.moved) ||
           drag.kind === 'slot-end' ||
           drag.kind === 'slot-radius' ||
           (drag.kind === 'corner' && drag.moved) ||
@@ -1031,6 +1048,10 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         setInlineDim(null);
         return;
       }
+      if (isShapeFixed(target)) {
+        setInlineDim(prev => (prev ? { ...prev, error: t('sketch.dim.fixConflictError') } : null));
+        return;
+      }
       const resized =
         inlineDim.kind === 'slot-length'
           ? applySlotLengthDimension(target, parsed.value)
@@ -1054,6 +1075,10 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       const target = shapes[inlineDim.shapeIndex];
       if (!target || target.kind !== 'circle') {
         setInlineDim(null);
+        return;
+      }
+      if (isShapeFixed(target)) {
+        setInlineDim(prev => (prev ? { ...prev, error: t('sketch.dim.fixConflictError') } : null));
         return;
       }
       const resized = applyCircleDiameterDimension(target, parsed.value);

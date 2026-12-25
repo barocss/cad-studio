@@ -1,11 +1,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { withIds, xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { profileOf, sketchShapes, withIds, xyPlane, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import {
+  evaluateSketchBoolean2D,
   flattenSketchBooleanGroup,
+  getActiveLiveSketchBooleanOp,
   resolveBooleanTargetIndices,
 } from '../src/sketch/vectorNetworkSketch';
-import { getSketchShapes, hitTestSketchShape } from '../src/sketch/sketch2dTransform';
+import {
+  getSketchGeometricConstraints,
+  getSketchShapes,
+  hitTestSketchShape,
+  withSketchGeometricConstraints,
+} from '../src/sketch/sketch2dTransform';
 import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
 import {
   resolvePreselectedParallelDimension,
@@ -16,9 +24,24 @@ import {
   applyAdaptiveConstraintWithConflictCheck,
   evaluateAdaptiveConstraintsForSelection,
 } from '../src/sketch/constraintContextBar';
-import { trimClickFallback } from '../src/sketch/sketchTrimFallback';
+import {
+  preserveConstraintsAfterTrim,
+  remapGeometricConstraintsAfterTrim,
+  trimClickFallback,
+} from '../src/sketch/sketchTrimFallback';
 import { collectFilletableSketchCorners, evaluateInteractiveCornerFillet, findFilletCornerTarget } from '../src/sketch/sketchCornerFillet';
 import { classifySketchRegionsForShade, toggleSketchRegionBossHole } from '../src/sketch/sketchRegionShade';
+import { restoreNativeSlotsOnReopen } from '../src/sketch/restoreNativeSlots';
+import { dragCircleHandle } from '../src/viewport/sketchPointDrag';
+import {
+  applyLinePointAutoConstraints,
+  attachAutoSnapGeometricConstraints,
+  propagateCoincidentEndpointDrag,
+} from '../src/sketch/autoSnapConstraints';
+import { isSelectionOnlySketchChange } from '../src/sketch/draftHistory';
+import { resolveUndoRedoDirection } from '../src/app/commands/inputArbitrator';
+import { applyInlineSegmentDimensionToShapes } from '../src/sketch/inlineSegmentDimension';
+import { importSketchToVectorNetwork } from '../src/sketch/canvasVectorNetwork';
 
 function makeSketch(shapes: SketchShape[], activeIndex = shapes.length - 1, extra: Partial<SketchState> = {}): SketchState {
   const shape = activeIndex >= 0 && activeIndex < shapes.length ? shapes[activeIndex]! : null;
@@ -272,6 +295,173 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
       assert.equal(res.ok, false);
       if (res.ok) return;
       assert.match(res.reason, /1\.6/, `Expected max fitting radius ~1.6 mm in refusal, got: ${res.reason}`);
+    });
+  });
+
+  describe('Wave 24A (#1588): Circle/Ellipse handles, Ellipse DOF, and multi-shape Ellipse reopen preservation', () => {
+    it('dragging a Circle rim preserves kind=circle and 3 DOF instead of collapsing into a polygon', () => {
+      const circle: Extract<SketchShape, { kind: 'circle' }> = { kind: 'circle', c: [0, 0], r: 10 };
+      const resized = dragCircleHandle(circle, 1, [15, 0]);
+      assert.ok(resized);
+      assert.equal(resized.kind, 'circle');
+      assert.equal(resized.r, 15);
+      const report = computeSketchDofReport(makeSketch([resized], 0));
+      assert.ok(report);
+      assert.equal(report.dof, 3);
+      assert.equal(report.status, 'under-constrained');
+    });
+
+    it('unconstrained Ellipse reports truthful 5 DOF (not false 0 DOF) and survives multi-shape Finish -> Reopen', () => {
+      const ell = ellipseShape({ center: [50, 10], rx: 20, ry: 10, angle: 15 });
+      const report = computeSketchDofReport(makeSketch([ell], 0));
+      assert.ok(report);
+      assert.equal(report.status, 'under-constrained');
+      assert.equal(report.dof, 5);
+
+      // Multi-shape Finish -> Reopen restores analytic ellipse metadata
+      const rect: SketchShape = { kind: 'rectangle', a: [-20, -10], b: [10, 10] };
+      const prof = profileOf([rect, ell], undefined, { allowNested: true });
+      assert.ok(!('error' in prof));
+      const reopened = sketchShapes(prof.node);
+      const restoredDone = restoreNativeSlotsOnReopen(reopened.done ?? []);
+      const restoredEll = restoredDone.find(sh => sh.kind === 'polygon' && sh.ellipse) as Polygon | undefined;
+      assert.ok(restoredEll?.ellipse, 'Reopened multi-shape ellipse must preserve analytic ellipse metadata');
+      assert.ok(Math.abs(restoredEll.ellipse.rx - 20) < 0.05);
+      assert.ok(Math.abs(restoredEll.ellipse.ry - 10) < 0.05);
+      assert.ok(Math.abs(restoredEll.ellipse.center[0] - 50) < 0.05);
+      assert.ok(Math.abs(restoredEll.ellipse.center[1] - 10) < 0.05);
+    });
+  });
+
+  describe('Wave 24A (#1589): Auto-snap persistent GCS constraints & Trim preserving manual constraints', () => {
+    it('applyLinePointAutoConstraints persists Origin Fix, H, and V constraints and preserves them across clicks', () => {
+      const p0 = applyLinePointAutoConstraints(null, [0, 0], { snapKind: 'origin' });
+      assert.equal(p0.rules?.some(r => r.kind === 'fix' && r.point === 0), true);
+
+      const p1 = applyLinePointAutoConstraints(p0, [30, 0], { snapKind: null });
+      assert.equal(p1.rules?.some(r => r.kind === 'fix' && r.point === 0), true);
+      assert.deepEqual(p1.hv?.h, [0]);
+
+      const p2 = applyLinePointAutoConstraints(p1, [30, 20], { snapKind: null });
+      assert.deepEqual(p2.hv?.h, [0]);
+      assert.deepEqual(p2.hv?.v, [1]);
+
+      // Shift suppresses auto-constraints
+      const suppressed = applyLinePointAutoConstraints(null, [0, 0], { snapKind: 'origin', suppressAutoConstraints: true });
+      assert.equal(suppressed.rules, undefined);
+    });
+
+    it('End/Middle auto-snap persists coincident/midpoint constraint and propagates coincident vertex drag', () => {
+      const line1: Polygon = { kind: 'polygon', points: [[0, 0], [30, 0]], closed: false, bulges: [0, 0], hv: { h: [0], v: [] } };
+      const line2: Polygon = { kind: 'polygon', points: [[30, 0], [45, 20]], closed: false, bulges: [0, 0] };
+      const baseSketch = makeSketch([line1, line2], 1);
+      const withCoinc = attachAutoSnapGeometricConstraints(baseSketch, line2, [30, 0], 'end', false);
+      const constraints = getSketchGeometricConstraints(withCoinc);
+      assert.equal(constraints.some(c => c.kind === 'coincident' && c.shapeIndices.includes(0) && c.shapeIndices.includes(1)), true);
+
+      // Dragging line1's right endpoint propagates to line2's coincident start point
+      const movedLine1: Polygon = { ...line1, points: [[0, 0], [40, 0]] };
+      const propagated = propagateCoincidentEndpointDrag([movedLine1, line2], 0, [30, 0], [40, 0], constraints);
+      const nextLine2 = propagated[1] as Polygon;
+      assert.deepEqual(nextLine2.points[0], [40, 0]);
+    });
+
+    it('preserveConstraintsAfterTrim keeps manual H/V and Fix constraints on split segments', () => {
+      const hLine: Polygon = {
+        kind: 'polygon',
+        points: [[0, 0], [60, 0]],
+        closed: false,
+        bulges: [0, 0],
+        hv: { h: [0], v: [] },
+        rules: [{ kind: 'fix', point: 0, at: [0, 0] }],
+      };
+      const circle: SketchShape = { kind: 'circle', c: [30, 0], r: 10 };
+      const leftPiece: Polygon = { kind: 'polygon', points: [[0, 0], [20, 0]], closed: false, bulges: [0, 0] };
+      const rightPiece: Polygon = { kind: 'polygon', points: [[40, 0], [60, 0]], closed: false, bulges: [0, 0] };
+
+      const preserved = preserveConstraintsAfterTrim([hLine, circle], [leftPiece, rightPiece, circle]);
+      const pLeft = preserved[0] as Polygon;
+      const pRight = preserved[1] as Polygon;
+      assert.deepEqual(pLeft.hv?.h, [0], 'Left split segment must inherit H constraint');
+      assert.deepEqual(pRight.hv?.h, [0], 'Right split segment must inherit H constraint');
+      assert.equal(pLeft.rules?.some(r => r.kind === 'fix' && r.point === 0), true, 'Left split segment must keep Origin Fix rule');
+
+      const beforeSk = withSketchGeometricConstraints(makeSketch([hLine, circle], 0), [
+        { id: 'c-par', kind: 'parallel', shapeIndices: [0, 1] },
+      ]);
+      const remappedSk = remapGeometricConstraintsAfterTrim(beforeSk, makeSketch(preserved, 0), [hLine, circle], preserved);
+      assert.ok(getSketchGeometricConstraints(remappedSk).length >= 1, 'Surviving cross-shape constraint must be remapped');
+    });
+  });
+
+  describe('Wave 24A (#1577): Selection-only Undo guard and Ctrl+Y / Korean IME Redo', () => {
+    it('isSelectionOnlySketchChange filters out pure shape activation / picked changes', () => {
+      const r1: SketchShape = { kind: 'rectangle', a: [0, 0], b: [20, 10] };
+      const c1: SketchShape = { kind: 'circle', c: [40, 0], r: 8 };
+      const before = makeSketch([r1, c1], 0);
+      const afterSelectClick = makeSketch([r1, c1], 1, { picked: [{ kind: 'circle', i: 0 }] });
+      assert.equal(isSelectionOnlySketchChange(before, afterSelectClick), true);
+
+      const afterGeometryEdit = makeSketch([r1, { kind: 'circle', c: [40, 0], r: 12 }], 1);
+      assert.equal(isSelectionOnlySketchChange(before, afterGeometryEdit), false);
+    });
+
+    it('resolveUndoRedoDirection recognizes Ctrl+Y, Cmd+Y, and Korean IME KeyY/KeyZ', () => {
+      assert.equal(resolveUndoRedoDirection({ key: 'y', code: 'KeyY', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }), 'redo');
+      assert.equal(resolveUndoRedoDirection({ key: 'ㅛ', code: 'KeyY', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }), 'redo');
+      assert.equal(resolveUndoRedoDirection({ key: 'y', code: 'KeyY', ctrlKey: false, metaKey: true, shiftKey: false, altKey: false }), 'redo');
+      assert.equal(resolveUndoRedoDirection({ key: 'ㅋ', code: 'KeyZ', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }), 'undo');
+      assert.equal(resolveUndoRedoDirection({ key: 'ㅋ', code: 'KeyZ', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false }), 'redo');
+    });
+  });
+
+  describe('Wave 24A (#1576): Fix constraint preserved on dimension edit & 3-shape subtract preview', () => {
+    it('refuses driving dimension edit on a Fix-locked open line instead of stripping Fix (DOF 0 -> 4)', () => {
+      const fixedLine: Polygon = {
+        kind: 'polygon',
+        points: [[0, 0], [27.9, 0]],
+        closed: false,
+        bulges: [0, 0],
+        hv: { h: [0], v: [] },
+        rules: [
+          { kind: 'fix', point: 0, at: [0, 0] },
+          { kind: 'fix', point: 1, at: [27.9, 0] },
+        ],
+      };
+      const sk = makeSketch([fixedLine], 0);
+      const net = importSketchToVectorNetwork(sk);
+      const seg = net.segments[0]!;
+      const res = applyInlineSegmentDimensionToShapes([fixedLine], net, seg.id, 40);
+      assert.equal(res.handled, true);
+      assert.equal(res.ok, false, 'Driving dimension on fully Fix-locked segment must be refused');
+    });
+
+    it('3-shape Live subtract preserves base-first operand order in sourceIds so preview never reports 0 mm²', () => {
+      const slot: SketchShape = { kind: 'slot', a: [-10, 0], b: [10, 0], r: 5 };
+      const circle: SketchShape = { kind: 'circle', c: [20, 0], r: 10 };
+      const rect: SketchShape = { kind: 'rectangle', a: [-30, -20], b: [30, 20] };
+      // Base shape `rect` is at index 2 (not index 0!)
+      const sk = makeSketch([slot, circle, rect], 2);
+      const res = flattenSketchBooleanGroup(
+        sk,
+        { id: 'bool-sub-3', op: 'subtract', sourceIndices: [2, 0, 1], active: true },
+        { preserveSourcesAsConstruction: true },
+      );
+      assert.equal(res.ok, true);
+      if (!res.ok) return;
+      const op = getActiveLiveSketchBooleanOp(res.next);
+      assert.ok(op);
+      const all = getSketchShapes(res.next);
+      const sources = op.sourceIds
+        .map(sid => all.find(sh => sh.ids?.[0] === sid))
+        .filter((sh): sh is SketchShape => Boolean(sh))
+        .map(sh => (sh.construction ? (({ construction: _c, ...rest }) => rest as SketchShape)(sh) : sh));
+      const preview = evaluateSketchBoolean2D('subtract', sources);
+      assert.equal(preview.ok, true, '3-shape subtract preview must succeed with base-first sourceIds');
+      if (preview.ok) {
+        assert.ok(preview.area > 1000, `Expected positive subtracted area > 1000 mm², got ${preview.area}`);
+        assert.ok(preview.loops.length >= 1, `Expected >= 1 loop, got ${preview.loops.length}`);
+      }
     });
   });
 });

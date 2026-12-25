@@ -18,7 +18,7 @@ import { resolveReopenedFaceOutline } from './sketchLaunch';
 import { readOwnedNativeEdges, ownsNativeEdgeCopy } from '../app/ownedNativeEdgeCopy';
 import { nativeEdgeCurveSource } from '../app/nativeEdgeCurveSource';
 import { directTrimRestriction } from './directTrimReadiness';
-import { trimClickFallback, weldAndJoinTrimmedShapes } from './sketchTrimFallback';
+import { preserveConstraintsAfterTrim, remapGeometricConstraintsAfterTrim, trimClickFallback, weldAndJoinTrimmedShapes } from './sketchTrimFallback';
 import { openChainFinishGuidance, unfinishedMaterialChains } from '../app/sketchOpenGuidance';
 import {
   localizeSketchOffsetError,
@@ -509,15 +509,17 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       editDim: null,
     });
   };
-  const replaceDraftShapes = (before: SketchState, shapes: SketchShape[]) => {
-    const prunedRefs = pruneProjectedRefsForShapes(getSketchProjectedRefs(before), shapes);
-    commitDraft(
-      before,
-      withSketchProjectedRefs(
-        { ...detachSketchLink(before), shape: null, done: shapes, activeOutlineIndex: undefined, picked: [], editDim: null },
-        prunedRefs,
-      ),
+  const replaceDraftShapes = (before: SketchState, shapes: SketchShape[], preserveTrimFrom?: readonly SketchShape[]) => {
+    const finalShapes = preserveTrimFrom ? preserveConstraintsAfterTrim(preserveTrimFrom, shapes) : shapes;
+    const prunedRefs = pruneProjectedRefsForShapes(getSketchProjectedRefs(before), finalShapes);
+    const baseNext = withSketchProjectedRefs(
+      { ...detachSketchLink(before), shape: null, done: finalShapes, activeOutlineIndex: undefined, picked: [], editDim: null },
+      prunedRefs,
     );
+    const finalNext = preserveTrimFrom
+      ? remapGeometricConstraintsAfterTrim(before, baseNext, preserveTrimFrom, finalShapes)
+      : baseNext;
+    commitDraft(before, finalNext);
   };
   const useFaceOutline = (asReferences: boolean) => {
     if (!sketch || !ownsSketch()) return;
@@ -543,7 +545,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if ('error' in plan) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimStroke'), hint: plan.error, detail: '', autoDismissMs: 3600 }); return; }
     if (plan.intervals.length) {
       setToast(null);
-      replaceDraftShapes(source.sketch, weldAndJoinTrimmedShapes(plan.shapes));
+      replaceDraftShapes(source.sketch, weldAndJoinTrimmedShapes(plan.shapes), sketchCutInputs(source.sketch).shapes);
     }
   };
   /** Trims, extends or splits the piece of the sketch at `at` (plane mm); open pieces meeting end to end join. */
@@ -574,7 +576,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       return;
     }
     setToast(null);
-    replaceDraftShapes(sketch, op === 'trim' ? weldAndJoinTrimmedShapes(r.shapes) : r.shapes);
+    replaceDraftShapes(sketch, op === 'trim' ? weldAndJoinTrimmedShapes(r.shapes) : r.shapes, op === 'trim' ? shapes : undefined);
   };
   const trimSelectedEdge = (active: SketchState) => {
     if (!sketch || !ownsSketch() || active.tool !== 'select' || active.shape?.kind !== 'polygon') return false;
@@ -597,7 +599,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       return false;
     }
     setToast(null);
-    replaceDraftShapes(sketch, weldAndJoinTrimmedShapes(result.shapes));
+    replaceDraftShapes(sketch, weldAndJoinTrimmedShapes(result.shapes), shapes);
     return true;
   };
   /** B1: Make band from the Band tool's picks (they become construction); refused with the reason, the sketch left as it is. */

@@ -1,4 +1,5 @@
-import { arcOf, type P2, type SketchShape } from '@barocss/cad-model/sketch';
+import { arcOf, type P2, type Polygon, type SketchShape } from '@barocss/cad-model/sketch';
+import { ellipseError, ellipseShape, normalAngle, type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
 
 const STRAIGHT_BULGE_TOL = 1e-4;
 const SEMICIRCLE_BULGE_TOL = 1e-3;
@@ -154,13 +155,99 @@ export function detectAnalyticSlotFromPolygon(
   };
 }
 
-/** Restore a single reopened sketch shape to a native `slot` if it is an exact analytic slot loop. */
-export function restoreNativeSlotShape(shape: SketchShape | null): SketchShape | null {
-  if (!shape) return null;
-  return detectAnalyticSlotFromPolygon(shape) ?? shape;
+/**
+ * Detect whether a closed high-segment curved polygon loop (e.g. reopened from multi-shape
+ * `sketchShapes(node)`) is an exact analytic Ellipse (`points.length >= 32` with tangent arcs
+ * lying on `(u/rx)^2 + (v/ry)^2 = 1`) and restore its `ellipse` + `fromEllipse` metadata (#1588).
+ */
+export function detectAnalyticEllipseFromPolygon(
+  shape: SketchShape | null | undefined,
+): Polygon | null {
+  if (!shape || shape.kind !== 'polygon') return null;
+  if (!shape.closed || shape.pending || shape.ellipse || shape.spline || shape.fromRectangle) return null;
+  const pts = shape.points as readonly P2[];
+  if (pts.length < 32 || !shape.bulges || shape.bulges.length !== pts.length) return null;
+  if (!shape.bulges.every(b => Number.isFinite(b) && Math.abs(b) > 1e-6)) return null;
+  const firstSign = Math.sign(shape.bulges[0]!);
+  if (!shape.bulges.every(b => Math.sign(b) === firstSign)) return null;
+
+  const n = pts.length;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < n; i++) {
+    cx += pts[i]![0];
+    cy += pts[i]![1];
+  }
+  cx /= n;
+  cy /= n;
+
+  // 2×2 covariance matrix eigenvectors recover exact principal axes of a uniformly sampled ellipse
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = pts[i]![0] - cx;
+    const dy = pts[i]![1] - cy;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
+  }
+  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const ux = Math.cos(theta);
+  const uy = Math.sin(theta);
+  const vx = -uy;
+  const vy = ux;
+
+  let rx = 0;
+  let ry = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = pts[i]![0] - cx;
+    const dy = pts[i]![1] - cy;
+    const pu = Math.abs(dx * ux + dy * uy);
+    const pv = Math.abs(dx * vx + dy * vy);
+    if (pu > rx) rx = pu;
+    if (pv > ry) ry = pv;
+  }
+  if (!(rx > MIN_EXTENT_MM) || !(ry > MIN_EXTENT_MM)) return null;
+  // Require non-circular aspect ratio difference so circles are never misclassified as ellipses
+  if (Math.abs(rx - ry) / Math.max(rx, ry) < 1e-3) return null;
+
+  // Verify every vertex lies on the analytic ellipse `(u/rx)^2 + (v/ry)^2 = 1` within tight tolerance
+  for (let i = 0; i < n; i++) {
+    const dx = pts[i]![0] - cx;
+    const dy = pts[i]![1] - cy;
+    const u = (dx * ux + dy * uy) / rx;
+    const v = (dx * vx + dy * vy) / ry;
+    const err = Math.abs(u * u + v * v - 1);
+    if (!Number.isFinite(err) || err > 2e-3) return null;
+  }
+
+  const def: EllipseDef = {
+    center: [round4(cx), round4(cy)],
+    rx: round4(rx),
+    ry: round4(ry),
+    angle: normalAngle(round4((theta * 180) / Math.PI)),
+  };
+  if (ellipseError(def) !== null) return null;
+  const restored = ellipseShape(def);
+  return {
+    ...restored,
+    fromEllipse: true,
+    ...(shape.ids ? { ids: [...shape.ids] } : {}),
+    ...(shape.construction ? { construction: true } : {}),
+    ...(shape.expressions ? { expressions: { ...shape.expressions } } : {}),
+    ...(shape.dimHints ? { dimHints: { ...shape.dimHints } } : {}),
+    ...(shape.pendingParams ? { pendingParams: { ...shape.pendingParams } } : {}),
+  };
 }
 
-/** Restore all exact analytic slot loops in a reopened sketch shape array back to native `slot` primitives (#1175). */
+/** Restore a single reopened sketch shape to a native `slot` or analytic `ellipse` if it matches. */
+export function restoreNativeSlotShape(shape: SketchShape | null): SketchShape | null {
+  if (!shape) return null;
+  return detectAnalyticSlotFromPolygon(shape) ?? detectAnalyticEllipseFromPolygon(shape) ?? shape;
+}
+
+/** Restore all exact analytic slot & ellipse loops in a reopened sketch shape array back to native primitives (#1175, #1588). */
 export function restoreNativeSlotsOnReopen(shapes: readonly SketchShape[]): SketchShape[] {
-  return shapes.map(sh => detectAnalyticSlotFromPolygon(sh) ?? sh);
+  return shapes.map(sh => detectAnalyticSlotFromPolygon(sh) ?? detectAnalyticEllipseFromPolygon(sh) ?? sh);
 }

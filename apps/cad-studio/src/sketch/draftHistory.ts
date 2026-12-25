@@ -3,6 +3,7 @@ import { wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import type { SketchProjectedRef, StudioDoc } from '@barocss/cad-model/doc';
 import { getSketchProjectedRefs, withSketchProjectedRefs } from './associativeProjection';
 import { getSketchDerivedOps, withSketchDerivedOps, type SketchDerivedOp } from './vectorNetworkSketch';
+import { getSketchGeometricConstraints, getSketchShapes, withSketchGeometricConstraints, type PersistedGeometricConstraint } from './sketch2dTransformCore';
 import { reopenedOrder } from '@barocss/cad-model/sketch';
 import { rectangleOutline } from '@barocss/cad-model/sketch';
 import { canonical } from '@barocss/cad-model/doc';
@@ -16,6 +17,7 @@ type DraftStep = Pick<SketchState, 'shape' | 'done' | 'selectedRegionIds' | 'ass
   doc: StudioDoc;
   projectedRefs?: readonly SketchProjectedRef[];
   derivedOps?: readonly SketchDerivedOp[];
+  geometricConstraints?: readonly PersistedGeometricConstraint[];
 };
 type SketchStep = OutlineStep | DraftStep;
 type RestoredStep = DraftStep | (OutlineStep & { parked?: { index: number; owner: SketchShape } });
@@ -32,13 +34,73 @@ function sameProjectedRefs(a: readonly SketchProjectedRef[] | undefined, b: read
   return la.length === lb.length && la.every((ref, idx) => ref.id === lb[idx]?.id && ref.broken === lb[idx]?.broken);
 }
 
+function sameGeometricConstraints(
+  a: readonly PersistedGeometricConstraint[] | undefined,
+  b: readonly PersistedGeometricConstraint[] | undefined,
+): boolean {
+  const la = a ?? [];
+  const lb = b ?? [];
+  if (la.length !== lb.length) return false;
+  return la.every((c, idx) => c === lb[idx] || canonical(c) === canonical(lb[idx]));
+}
+
+function sameDerivedOps(
+  a: readonly SketchDerivedOp[] | undefined,
+  b: readonly SketchDerivedOp[] | undefined,
+): boolean {
+  const la = a ?? [];
+  const lb = b ?? [];
+  if (la.length !== lb.length) return false;
+  return la.every((op, idx) => op === lb[idx] || canonical(op) === canonical(lb[idx]));
+}
+
+/**
+ * Returns true when transitioning from `before` to `after` only mutates transient selection /
+ * active-shape partitioning / tool state without changing authored geometry, regions, constraints,
+ * derived ops, projected refs, or offsets — so pure selection clicks NEVER pollute `draftHistory` (#1577).
+ */
+export function isSelectionOnlySketchChange(before: SketchState, after: SketchState): boolean {
+  if (before === after) return true;
+  if (
+    (before.plane !== after.plane && canonical(before.plane) !== canonical(after.plane))
+    || before.anchor !== after.anchor
+    || before.base !== after.base
+    || before.editNode !== after.editNode
+    || before.band !== after.band
+    || before.association !== after.association
+    || before.associationDetached !== after.associationDetached
+    || before.offsets !== after.offsets
+    || before.offsetSeq !== after.offsetSeq
+    || !sameSelectedRegionIds(before.selectedRegionIds, after.selectedRegionIds)
+    || !sameProjectedRefs(getSketchProjectedRefs(before), getSketchProjectedRefs(after))
+    || !sameGeometricConstraints(getSketchGeometricConstraints(before), getSketchGeometricConstraints(after))
+    || !sameDerivedOps(getSketchDerivedOps(before), getSketchDerivedOps(after))
+  ) {
+    return false;
+  }
+  const shapesA = getSketchShapes(before);
+  const shapesB = getSketchShapes(after);
+  if (shapesA.length !== shapesB.length) return false;
+  // Exact same sequence or 1-to-1 permutation of identical shape objects (e.g. shape <-> done swap on click)
+  if (shapesA.every((sh, idx) => sh === shapesB[idx] || canonical(sh) === canonical(shapesB[idx]))) {
+    return true;
+  }
+  const used = new Set<number>();
+  for (const shA of shapesA) {
+    const idx = shapesB.findIndex((shB, k) => !used.has(k) && (shA === shB || canonical(shA) === canonical(shB)));
+    if (idx < 0) return false;
+    used.add(idx);
+  }
+  return true;
+}
+
 export function outlineHistoryState(shape: SketchShape): OutlineStep {
   return { kind: 'outline', shape };
 }
 
 export function draftHistoryState(doc: StudioDoc, sketch: SketchState, shape = sketch.shape): DraftStep {
   return { kind: 'draft', doc, shape, done: sketch.done, selectedRegionIds: sketch.selectedRegionIds, plane: sketch.plane, anchor: sketch.anchor, base: sketch.base, editNode: sketch.editNode,
-    mainIds: sketch.mainIds, clearedSideIds: sketch.clearedSideIds, positional: sketch.positional, activeOutlineIndex: sketch.activeOutlineIndex, tool: sketch.tool, band: sketch.band, bandPicks: sketch.bandPicks, offsets: sketch.offsets, offsetSeq: sketch.offsetSeq, association: sketch.association, associationDetached: sketch.associationDetached, projectedRefs: getSketchProjectedRefs(sketch), derivedOps: getSketchDerivedOps(sketch) };
+    mainIds: sketch.mainIds, clearedSideIds: sketch.clearedSideIds, positional: sketch.positional, activeOutlineIndex: sketch.activeOutlineIndex, tool: sketch.tool, band: sketch.band, bandPicks: sketch.bandPicks, offsets: sketch.offsets, offsetSeq: sketch.offsetSeq, association: sketch.association, associationDetached: sketch.associationDetached, projectedRefs: getSketchProjectedRefs(sketch), derivedOps: getSketchDerivedOps(sketch), geometricConstraints: getSketchGeometricConstraints(sketch) };
 }
 
 function orderedMainDraft(step: Omit<DraftStep, 'kind' | 'doc'>): SketchShape[] | null {
@@ -210,6 +272,7 @@ function matches(expected: SketchStep, current: SketchStep): boolean {
     || expected.band !== current.band
     || !sameSelectedRegionIds(expected.selectedRegionIds, current.selectedRegionIds)
     || !sameProjectedRefs(expected.projectedRefs, current.projectedRefs)
+    || !sameGeometricConstraints(expected.geometricConstraints, current.geometricConstraints)
     || expected.association !== current.association || expected.associationDetached !== current.associationDetached) return false;
   if (sameSelectionPartition(expected, current)) return true;
   if (expected.activeOutlineIndex !== current.activeOutlineIndex) return false;
@@ -303,11 +366,14 @@ export function restoreDraftHistory(sketch: SketchState, step: RestoredStep): Sk
     const main = orderedMainDraft(sketch)?.[0];
     return main ? { ...restored, shape: null, done: sketch.done?.map(shape => shape === main ? step.shape : shape) } : restored;
   }
-  const restored = withSketchDerivedOps(
-    withSketchProjectedRefs({ ...sketch, shape: step.shape, done: step.done, selectedRegionIds: step.selectedRegionIds, mainIds: step.mainIds, clearedSideIds: step.clearedSideIds, positional: step.positional, activeOutlineIndex: step.activeOutlineIndex, plane: step.plane, anchor: step.anchor, base: step.base, band: step.band,
-      bandPicks: sketch.tool === 'band' ? step.bandPicks : undefined, offsets: step.offsets, offsetSeq: step.offsetSeq, association: step.association,
-      associationDetached: step.associationDetached, picked: [], editDim: null }, step.projectedRefs ?? []),
-    step.derivedOps ?? [],
+  const restored = withSketchGeometricConstraints(
+    withSketchDerivedOps(
+      withSketchProjectedRefs({ ...sketch, shape: step.shape, done: step.done, selectedRegionIds: step.selectedRegionIds, mainIds: step.mainIds, clearedSideIds: step.clearedSideIds, positional: step.positional, activeOutlineIndex: step.activeOutlineIndex, plane: step.plane, anchor: step.anchor, base: step.base, band: step.band,
+        bandPicks: sketch.tool === 'band' ? step.bandPicks : undefined, offsets: step.offsets, offsetSeq: step.offsetSeq, association: step.association,
+        associationDetached: step.associationDetached, picked: [], editDim: null }, step.projectedRefs ?? []),
+      step.derivedOps ?? [],
+    ),
+    step.geometricConstraints ?? [],
   );
   if (step.tool === sketch.tool || (sketch.tool !== 'select' && sketch.tool !== 'dimension')) return restored;
   const active = activateNewRectangle(step, sketch.tool);

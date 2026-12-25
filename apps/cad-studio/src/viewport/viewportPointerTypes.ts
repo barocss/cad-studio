@@ -183,7 +183,11 @@ export interface ViewportPointerProps {
   /** Grid step in mm for sketch points, placing and gizmo moves (0: off). */
   snapStep?: number;
   sketch: SketchState | null;
-  canvasVectorNetwork?: { readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void; readonly centerRectangleMode?: boolean };
+  canvasVectorNetwork?: {
+    readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void;
+    readonly centerRectangleMode?: boolean;
+    readonly onUpdateSketch?: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
+  };
   sketchParameters?: Readonly<Record<string, number>>;
   sketchAlignmentGuides?: boolean;
   sketchSnaps?: { twoPoint: TwoPointSnapInput; extension: ArcExtensionInput; crossingBodies?: readonly (BodyResult | undefined)[]; placed?: PlacedSketchSnapInput; objectKinds?: ObjectSnapKinds };

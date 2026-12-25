@@ -443,6 +443,7 @@
   "sketch.pen.closedLoopHint": "{count} vertices · ready for Paint Bucket & Extrude",
   "sketch.dim.drivenTitle": "Reference dimension ({value} mm)",
   "sketch.dim.drivenHint": "Non-driving reference · does not over-constrain geometry",
+  "sketch.dim.fixConflictError": "Fixed geometry cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).",
   "sketch3d.tool.arc": "3D Arc",
   "sketch3d.tool.spline": "3D Spline",
   "sketch3d.curveOnFace": "On Face",

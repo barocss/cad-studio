@@ -763,9 +763,57 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         if (event.target instanceof Element && event.target.closest('.model-dim-editor')) return;
         if (typeof document !== 'undefined' && document.querySelector('[data-sketch-precision-hud="true"][data-sketch-precision-active="true"]')) return;
         if (!event.repeat) dismissed = current.current.dialog.dismissInspection();
-        if (!dismissed) return;
-      } else if (event.key === 'Enter') {
+        if (!dismissed) {
+          // Intercept Esc for active Line / 3-pt Arc open chains even when a toolbar button retains focus (#1577).
+          const curSketch = current.current.sketch.current;
+          if (
+            curSketch
+            && !current.current.command.active
+            && !current.current.dialog.blocked
+            && !current.current.dialog.paletteOpen
+            && classifyFocusedWidget(event.target) !== 'text-input'
+            && hasActiveOpenSketchChain(curSketch)
+          ) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (typeof HTMLElement !== 'undefined' && event.target instanceof HTMLElement) {
+              event.target.blur();
+            }
+            if (!current.current.sketch.finishOpenChain?.()) {
+              current.current.sketch.update(s => finishActiveOpenSketchChain(s) ?? s);
+            }
+          }
+          return;
+        }
+      } else if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
         if (typeof document !== 'undefined' && document.querySelector('[data-sketch-precision-hud="true"][data-sketch-precision-active="true"]')) return;
+        // Intercept plain Enter for active Line / 3-pt Arc open chains (`선 끝내기 Enter`) even if a toolbar button has focus (#1577).
+        const curSketch = current.current.sketch.current;
+        if (
+          !event.repeat
+          && !event.metaKey
+          && !event.ctrlKey
+          && !event.altKey
+          && !event.shiftKey
+          && curSketch
+          && !current.current.command.active
+          && !current.current.dialog.blocked
+          && !current.current.dialog.paletteOpen
+          && classifyFocusedWidget(event.target) !== 'text-input'
+          && hasActiveOpenSketchChain(curSketch)
+          && curSketch.shape?.kind === 'polygon'
+          && curSketch.shape.points.length >= 2
+        ) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (typeof HTMLElement !== 'undefined' && event.target instanceof HTMLElement) {
+            event.target.blur();
+          }
+          if (!current.current.sketch.finishOpenChain?.()) {
+            current.current.sketch.update(s => finishActiveOpenSketchChain(s) ?? s);
+          }
+          return;
+        }
         if (!event.repeat) {
           sketchAction = event.target instanceof Element && event.target.hasAttribute('data-sketch-action');
           return;
