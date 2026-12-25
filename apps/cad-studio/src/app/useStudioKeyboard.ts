@@ -673,7 +673,13 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
     let sketchAction = false;
     const capture = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if (event.isComposing && !(event.metaKey || event.ctrlKey)) return;
+      const isPlainEnterCode =
+        !event.metaKey
+        && !event.ctrlKey
+        && !event.altKey
+        && !event.shiftKey
+        && (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter');
+      if (event.isComposing && !(event.metaKey || event.ctrlKey) && !(isPlainEnterCode && classifyFocusedWidget(event.target) !== 'text-input')) return;
       // #1301: Intercept Mod+K (Ctrl+K / Cmd+K, including Korean IME KeyK) in capture phase
       // so focused panels/inputs or browser omnibox shortcuts never swallow Command Palette open.
       if (

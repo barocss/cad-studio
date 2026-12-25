@@ -69,6 +69,7 @@ export interface StudioLeftPanelSketchLayersProps {
   readonly onHoverShape: (index: number | null) => void;
   readonly onRequestPathEdit: (index: number) => void;
   readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
+  readonly onSelectSketchTool?: (tool: 'select') => void;
   readonly onNotify?: (title: string, hint?: string) => void;
 }
 
@@ -405,6 +406,7 @@ export function StudioLeftPanel({
                 onHoverShape={sketchLayers.onHoverShape}
                 onRequestPathEdit={sketchLayers.onRequestPathEdit}
                 onUpdateSketch={sketchLayers.onUpdateSketch}
+                onSelectSketchTool={sketchLayers.onSelectSketchTool}
                 onNotify={sketchLayers.onNotify}
               />
               </Suspense>

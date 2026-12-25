@@ -148,8 +148,29 @@ export function TooltipLayer() {
       el.setAttribute('aria-describedby', previous ? previous + ' ' + descriptionId : descriptionId);
       show(el);
     };
+    let lastInteractionAt = 0;
+    let lastInteractionX = 0;
+    let lastInteractionY = 0;
+    const hide = () => { detach(); current = null; window.clearTimeout(timer); setTip(null); };
+    const markInteraction = (e: Event) => {
+      lastInteractionAt = Date.now();
+      if (e instanceof PointerEvent || e instanceof MouseEvent) {
+        lastInteractionX = e.clientX;
+        lastInteractionY = e.clientY;
+      }
+      hide();
+    };
     const over = (e: MouseEvent) => {
       if (described) return;
+      // Ignore synthetic mouseover fired immediately after a click/DOM transition (e.g. Finish Sketch
+      // mounting Design ribbon directly under a stationary pointer — #1840, #1866).
+      if (
+        lastInteractionAt > 0
+        && Date.now() - lastInteractionAt < 350
+        && Math.hypot(e.clientX - lastInteractionX, e.clientY - lastInteractionY) < 3
+      ) {
+        return;
+      }
       const raw = (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null;
       const openPortal = document.querySelector('[data-ribbon-portal="true"]');
       const blockedByOpenMenu =
@@ -166,7 +187,6 @@ export function TooltipLayer() {
         if (el.isConnected && el.getAttribute('aria-expanded') !== 'true') show(el);
       }, 280);
     };
-    const hide = () => { detach(); current = null; window.clearTimeout(timer); setTip(null); };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !current) return;
       // Remove the hover layer before Radix routes Escape to the active menu or dialog,
@@ -181,9 +201,12 @@ export function TooltipLayer() {
     document.addEventListener('focusin', focusIn);
     document.addEventListener('focusout', focusOut);
     document.addEventListener('mouseover', over);
-    document.addEventListener('pointerdown', hide, true);
-    document.addEventListener('click', hide, true);
-    document.addEventListener('mousedown', hide);
+    document.addEventListener('pointerdown', markInteraction, true);
+    document.addEventListener('click', markInteraction, true);
+    document.addEventListener('mousedown', markInteraction);
+    document.addEventListener('pointerleave', hide);
+    window.addEventListener('wheel', hide, { passive: true });
+    window.addEventListener('scroll', hide, true);
     window.addEventListener('blur', hide);
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
@@ -191,9 +214,12 @@ export function TooltipLayer() {
       document.removeEventListener('focusin', focusIn);
       document.removeEventListener('focusout', focusOut);
       document.removeEventListener('mouseover', over);
-      document.removeEventListener('pointerdown', hide, true);
-      document.removeEventListener('click', hide, true);
-      document.removeEventListener('mousedown', hide);
+      document.removeEventListener('pointerdown', markInteraction, true);
+      document.removeEventListener('click', markInteraction, true);
+      document.removeEventListener('mousedown', markInteraction);
+      document.removeEventListener('pointerleave', hide);
+      window.removeEventListener('wheel', hide);
+      window.removeEventListener('scroll', hide, true);
       window.removeEventListener('blur', hide);
       window.removeEventListener('keydown', onKeyDown, true);
       window.clearTimeout(timer);

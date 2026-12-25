@@ -1121,31 +1121,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
     ...sharedRibbonCommands,
   ];
 
-  const readyDomainIds = domainTileCommands
-    .filter(c => (c.id === 'extrude' ? extrudeRailHelp(ctx, current).ok : studioCommandAvailability(c, ctx).ok))
-    .map(c => c.id);
-  const readySig = readyDomainIds.join(',');
-
-  const prevReadyRef = useRef<{ domain: DesignRibbonDomainId; ready: Set<string> }>({
-    domain: effectiveDomain,
-    ready: new Set(readyDomainIds),
-  });
-  const [unlockedIds, setUnlockedIds] = useState<ReadonlySet<string>>(() => new Set());
-
-  useEffect(() => {
-    const currentReady = new Set(readySig ? readySig.split(',') : []);
-    if (prevReadyRef.current.domain !== effectiveDomain) {
-      prevReadyRef.current = { domain: effectiveDomain, ready: currentReady };
-      setUnlockedIds(prev => (prev.size > 0 ? new Set() : prev));
-      return;
-    }
-    const newlyUnlocked = [...currentReady].filter(id => !prevReadyRef.current.ready.has(id));
-    prevReadyRef.current = { domain: effectiveDomain, ready: currentReady };
-    if (newlyUnlocked.length === 0) return;
-    setUnlockedIds(new Set(newlyUnlocked));
-    const timer = globalThis.setTimeout(() => setUnlockedIds(new Set()), 900);
-    return () => globalThis.clearTimeout(timer);
-  }, [effectiveDomain, readySig]);
+  const unlockedIds = useRef<ReadonlySet<string>>(new Set()).current;
 
   const renderStackedTile = (c: Command) => {
     const available = studioCommandAvailability(c, ctx);

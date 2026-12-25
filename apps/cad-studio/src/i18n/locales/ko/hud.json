@@ -118,7 +118,7 @@
   "hud.choice.subtract": "빼기",
   "hud.choice.subtractKeepTool": "빼기 (도구 유지)",
   "hud.choice.intersect": "교차",
-  "hud.choice.oneSide": "한쪽",
+  "hud.choice.oneSide": "한쪽 방향",
   "hud.choice.symmetric": "대칭",
   "hud.choice.newBody": "새 바디",
   "hud.choice.joinToBody": "바디에 합치기",

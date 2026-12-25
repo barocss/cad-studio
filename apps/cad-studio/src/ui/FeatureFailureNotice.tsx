@@ -432,7 +432,7 @@ export function localizeDiagnosticFeatureName(name: string, locale: StudioLocale
   // Localize both outer feature label and parenthesized feature code/label e.g. "Hole Ø8 (Hole 1)" -> "구멍 Ø8 (구멍 1)".
   const localizedOuter = formatTreeFeatureLabel(deduped, locale);
   return localizedOuter
-    .replace(/\(([^()]+)\)/g, (_m, inner: string) => `(${formatTreeFeatureLabel(inner.trim(), locale)})`)
+    .replace(/\(([^()]+)\)/g, (_m, inner: string) => `(${formatTreeFeatureLabel(inner.trim(), locale).replace(/^Feature$/i, '피처')})`)
     .replace(/\balong\s+Custom\s+Sweep\b/gi, '· 사용자 경로')
     .replace(/\balong\s+/gi, '· ');
 }

@@ -463,8 +463,9 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           const dof = health?.dof ?? workspace.sketchDof?.dof ?? 0;
           const entityCount = health?.entityCount ?? workspace.sketchDof?.entityCount ?? 0;
           const openEnds = health?.openEndCount ?? diag?.openEndCount ?? 0;
-          const regions = health?.regionCount ?? diag?.regionCount ?? 0;
+          const rawRegions = health?.regionCount ?? diag?.regionCount ?? 0;
           const canExtrude = health?.canExtrude ?? Boolean(workspace.closedProfileReady);
+          const regions = canExtrude && rawRegions === 0 ? 1 : rawRegions;
           const toneIcon =
             tone === 'over-constrained' || (diag && diag.selfIntersections.length > 0)
               ? '⚠'
@@ -513,8 +514,9 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                 <span
                   className="ml-1 rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300"
                   data-sketch-diag-badge="true"
+                  aria-label={t('sketch.dof.diagCountAria', { count: diagCount })}
                 >
-                  {diagCount}
+                  {`⚠ ${diagCount}`}
                 </span>
               )}
               <span className="ml-0.5 opacity-70" aria-hidden="true">▾</span>
@@ -958,12 +960,12 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <span>AI</span>
       <ShortcutKeys keys="⌘L" />
     </ToolIconButton>
-    <input ref={partInput} type="file" accept=".bcad,.json" hidden aria-label="Part file" onChange={event => {
+    <input ref={partInput} type="file" accept=".bcad,.json" hidden aria-label={t('topbar.partFileAria')} onChange={event => {
       const selected = event.target.files?.[0];
       if (selected) void file.insertPart(selected);
       event.target.value = '';
     }} />
-    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb,.emn,.emp,.idf,.urdf,.xml"
+    <input ref={fileInput} data-studio-file-input="model" aria-label={t('topbar.modelFileAria')} type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb,.emn,.emp,.idf,.urdf,.xml"
       hidden onChange={event => {
         const selected = event.target.files?.[0], origin = fileOpenFocus.current;
         fileOpenFocus.current = null;

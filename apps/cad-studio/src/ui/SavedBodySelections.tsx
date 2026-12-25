@@ -93,7 +93,7 @@ export function SavedBodySelections({
       <label className="field">
         <span>{t('tree.selectionName')}</span>
         <input
-          aria-label="Saved selection name"
+          aria-label={t('tree.savedSelectionNameAria')}
           disabled={!!blocked}
           maxLength={MAX_NAMED_SELECTION_NAME_LENGTH}
           placeholder={t('tree.saved.placeholder')}

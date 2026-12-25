@@ -1080,8 +1080,12 @@ function StudioShell() {
     onHoverShape: setHoveredSketchShapeIndex,
     onRequestPathEdit: handleRequestSketchPathEdit,
     onUpdateSketch: updateSketchWithHistory,
+    onSelectSketchTool: (tool: 'select') => {
+      selectSketchTool(tool);
+      if (dockDocked && layout.dockCollapsed) layout.setDockCollapsed(false);
+    },
     onNotify: notifyCanvasVectorNetwork,
-  }), [handleRequestSketchPathEdit, hoveredSketchShapeIndex, notifyCanvasVectorNetwork, selectedSketchShapeIndices, updateSketchWithHistory]);
+  }), [dockDocked, handleRequestSketchPathEdit, hoveredSketchShapeIndex, layout, notifyCanvasVectorNetwork, selectSketchTool, selectedSketchShapeIndices, updateSketchWithHistory]);
 
   const [parametricProfileDraft, setParametricProfileDraft] = useState<ParametricProfileDraftState | null>(null);
   useEffect(() => {
@@ -2381,7 +2385,7 @@ function StudioShell() {
             title={t('hud.activeEditPrefix', {
               title: sketch.editNode !== undefined && doc.nodes[sketch.editNode]
                 ? featureLabel(doc.nodes[sketch.editNode], sketch.editNode, doc.nodes)
-                : `${t('cmd.sketch')} ${(c.marker ?? doc.nodes.length) + 1}`,
+                : `${t('cmd.sketch')} ${doc.nodes.slice(0, c.marker ?? doc.nodes.length).filter(n => n.kind === 'sketch').length + 1}`,
             })}
             subtitle={planeLabel(sketch.plane)}
             helpLabel={t('inspector.helpAria')}

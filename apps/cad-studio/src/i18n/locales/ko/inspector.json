@@ -270,6 +270,7 @@
   "tree.clearQuery": "조건 초기화",
   "tree.savedSelections": "저장된 바디 선택 ({count})",
   "tree.selectionName": "선택 이름",
+  "tree.savedSelectionNameAria": "저장된 선택 이름",
   "tree.saveCurrent": "현재 선택 저장 ({count})",
   "tree.selectMatchesDisabled": "일치하는 바디가 있는 검색 조건을 먼저 입력하세요",
   "tree.saveCurrentDisabled": "바디를 1개 이상 선택하고 이름을 입력하면 저장할 수 있습니다",

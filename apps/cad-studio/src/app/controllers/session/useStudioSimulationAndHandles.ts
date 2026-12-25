@@ -99,17 +99,20 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
 
   const effectiveCompareOverlay = compareOverlay ?? (ghost ? null : editChangeDiff.overlay);
   const liveMoveTransformActive = Boolean(
-    active?.cmd.id === 'move'
+    (active?.cmd.id === 'move' || active?.cmd.id === 'rotate')
     && !bodyDrag
     && (() => {
+      const settled = Boolean(shownPreviewBodies) && active.preview === 'ok' && previewFor.current === JSON.stringify(active.values);
+      if (settled) return false;
+      if (active.cmd.id === 'rotate') {
+        const angle = Number(active.values.angle ?? active.values.deg ?? 0);
+        return Number.isFinite(angle) && Math.abs(angle) > 1e-9;
+      }
       const dx = Number(active.values.x ?? 0);
       const dy = Number(active.values.y ?? 0);
       const dz = Number(active.values.z ?? 0);
       if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz)) return false;
-      const hasDelta = Math.abs(dx) > 1e-9 || Math.abs(dy) > 1e-9 || Math.abs(dz) > 1e-9;
-      if (!hasDelta) return false;
-      const settled = Boolean(shownPreviewBodies) && active.preview === 'ok' && previewFor.current === JSON.stringify(active.values);
-      return !settled;
+      return Math.abs(dx) > 1e-9 || Math.abs(dy) > 1e-9 || Math.abs(dz) > 1e-9;
     })(),
   );
   const appearance = useModelAppearance({

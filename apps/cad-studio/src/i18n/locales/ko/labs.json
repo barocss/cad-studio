@@ -210,7 +210,7 @@
   "v0523.sheet.ba90": "굽힘 보정 90°",
   "v0523.sheet.equivalent": "K = {k} · BA(90°) = {ba} mm · BD(90°) = {bd} mm",
   "v0523.sheet.outOfRange": "계산된 K-계수가 [0, 1] 범위를 벗어납니다. 물리적 허용 범위 내에서 입력하세요.",
-  "v0523.cots.title": "COTS 물성 · 충돌 프록시",
+  "v0523.cots.title": "표준 부품 물성 · 충돌 프록시",
   "v0523.cots.physicalTitle": "질량 · 무게중심 재정의",
   "v0523.cots.collisionTitle": "충돌 프록시",
   "v0523.cots.provenance": "출처",

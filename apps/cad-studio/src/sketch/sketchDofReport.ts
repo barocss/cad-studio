@@ -71,26 +71,29 @@ const EMPTY_ITEMS: readonly SketchDofItem[] = Object.freeze([]);
 const EMPTY_STRINGS: readonly string[] = Object.freeze([]);
 
 function formatDirectionVec(dx: number, dy: number): string {
-  if (Math.abs(dy) < AXIS_ALIGNMENT_TOL) return 'slides along X';
-  if (Math.abs(dx) < AXIS_ALIGNMENT_TOL) return 'slides along Y';
+  const locale = loadStudioLocale();
+  if (Math.abs(dy) < AXIS_ALIGNMENT_TOL) return studioT(locale, 'sketch.dof.slidesAlongX');
+  if (Math.abs(dx) < AXIS_ALIGNMENT_TOL) return studioT(locale, 'sketch.dof.slidesAlongY');
   const deg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
-  return `slides along ${deg}°`;
+  return studioT(locale, 'sketch.dof.slidesAlongDeg', { deg });
 }
 
 export function formatVertexFreedomDetail(vertex: GcsVertexFreedom): string {
-  if (vertex.freeDof >= 2) return '2 DOF (free X/Y)';
+  const locale = loadStudioLocale();
+  if (vertex.freeDof >= 2) return studioT(locale, 'sketch.dof.freeXY');
   if (vertex.freeDof === 1 && vertex.freeDirections.length > 0) {
     const [dx, dy] = vertex.freeDirections[0];
-    return `1 DOF (${formatDirectionVec(dx, dy)})`;
+    return studioT(locale, 'sketch.dof.oneDofDir', { dir: formatDirectionVec(dx, dy) });
   }
-  return '1 DOF';
+  return studioT(locale, 'sketch.dof.oneDof');
 }
 
 function formatMotionDetail(motion: SketchPointMotionLike | null | undefined): string {
-  if (!motion || motion.dimension === 0) return 'movable';
-  if (motion.dimension === 2) return '2 DOF (free X/Y)';
+  const locale = loadStudioLocale();
+  if (!motion || motion.dimension === 0) return studioT(locale, 'sketch.dof.movable');
+  if (motion.dimension === 2) return studioT(locale, 'sketch.dof.freeXY');
   const [dx, dy] = motion.direction;
-  return `1 DOF (${formatDirectionVec(dx, dy)})`;
+  return studioT(locale, 'sketch.dof.oneDofDir', { dir: formatDirectionVec(dx, dy) });
 }
 
 function expandZoomBox(
@@ -240,12 +243,13 @@ export function buildSketchDofReport({
       const hasH = Boolean(shape.expressions?.height) || hasDrivingDimHint(shape.dimHints?.height);
       const rectDof = Math.max(0, 4 - (fixed ? 2 : 0) - (hasW ? 1 : 0) - (hasH ? 1 : 0));
       const items: SketchDofItem[] = [];
+      const locale = loadStudioLocale();
       if (!fixed) {
         items.push(Object.freeze({
           id: 'point:0',
           kind: 'point',
-          label: 'Corner 1',
-          detail: 'free position (X/Y)',
+          label: studioT(locale, 'sketch.dof.corner1'),
+          detail: studioT(locale, 'sketch.dof.freePositionXY'),
           pick: { kind: 'point', i: 0 } as SketchPick,
           bounds: sketchEntityZoomBounds(shape, { kind: 'point', i: 0 }) ?? undefined,
         }));
@@ -254,8 +258,8 @@ export function buildSketchDofReport({
         items.push(Object.freeze({
           id: 'edge:0',
           kind: 'edge',
-          label: 'Width edge',
-          detail: 'set Width dimension',
+          label: studioT(locale, 'sketch.dof.widthEdge'),
+          detail: studioT(locale, 'sketch.dof.setWidthDim'),
           pick: { kind: 'edge', i: 0 } as SketchPick,
           bounds: sketchEntityZoomBounds(shape, { kind: 'edge', i: 0 }) ?? undefined,
         }));
@@ -264,8 +268,8 @@ export function buildSketchDofReport({
         items.push(Object.freeze({
           id: 'edge:1',
           kind: 'edge',
-          label: 'Height edge',
-          detail: 'set Height dimension',
+          label: studioT(locale, 'sketch.dof.heightEdge'),
+          detail: studioT(locale, 'sketch.dof.setHeightDim'),
           pick: { kind: 'edge', i: 1 } as SketchPick,
           bounds: sketchEntityZoomBounds(shape, { kind: 'edge', i: 1 }) ?? undefined,
         }));
@@ -413,7 +417,7 @@ export function buildSketchDofReport({
       items.push(Object.freeze({
         id,
         kind: 'point',
-        label: `Point P${v.pointIndex + 1}`,
+        label: studioT(loadStudioLocale(), 'sketch.dof.pointLabel', { index: v.pointIndex + 1 }),
         detail: formatVertexFreedomDetail(v),
         pick,
         bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,
@@ -432,7 +436,7 @@ export function buildSketchDofReport({
       items.push(Object.freeze({
         id,
         kind: 'point',
-        label: `Point P${pointIdx + 1}`,
+        label: studioT(loadStudioLocale(), 'sketch.dof.pointLabel', { index: pointIdx + 1 }),
         detail: formatMotionDetail(motion),
         pick,
         bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,

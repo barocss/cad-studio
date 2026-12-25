@@ -669,9 +669,12 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
         {(displayedHidden > 0 || historyRows) && <button className="hs-more" aria-label={historyRows ? t('historyBar.fewerSteps') : t('historyBar.moreSteps', { count: displayedHidden })} aria-expanded={historyRows}
           title={historyRows ? t('historyBar.showFewerSteps') : t('historyBar.showEveryStep')} onClick={() => setHistoryRows(o => !o)}>{historyRows ? t('historyBar.less') : '+' + displayedHidden}</button>}
         {!inlineMarkerRendered && markerButton}
-        {marker !== null && (
+        {marker !== null && (() => {
+          const visibleTotal = visibleNodeIndices.length;
+          const visibleCurrent = visibleNodeIndices.filter(idx => idx < markerAt).length;
+          return (
           <div className="history-rollback-banner" role="status" aria-label={t('historyBar.rollbackStatusAria')}>
-            <span>{t('historyBar.rolledBackTo', { current: markerAt, total: totalNodes })}</span>
+            <span>{t('historyBar.rolledBackTo', { current: visibleTotal > 0 ? visibleCurrent : markerAt, total: visibleTotal > 0 ? visibleTotal : totalNodes })}</span>
             {setKeepLater && (
               <label className="history-keep-later-toggle" data-keep-later-toggle="true" title={t('historyBar.keepLaterTitle')}>
                 <input
@@ -692,7 +695,8 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
               {t('historyBar.restoreEnd')}
             </button>
           </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );
