@@ -7,6 +7,15 @@ import { slotWidth } from '../sketch/slotWidth';
 import { isShapeFixed, setShapeFixed } from '../sketch/sketch2dTransform';
 import { slotCentre } from '../sketch/slotCentre';
 import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../sketch/sketchEdgeExtrude';
+import {
+  findSelectedParametricProfileGroup,
+  type ParametricProfileDraftState,
+  type SketchParametricProfileMeta,
+} from '../sketch/sketchParametricProfiles';
+import {
+  SketchParametricProfileEditCard,
+  SketchParametricProfilePanel,
+} from './SketchParametricProfilePanel';
 import { VertexPlaneSummary } from './VertexPlaneSummary';
 import { Icon } from './atoms';
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
@@ -118,7 +127,14 @@ type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
  * tangent joints stay tangent. The app settles every edit (see sketch/settle.ts) and reports `error`. O16: the contents
  * on shadcn (Input, NativeSelect, Button, FIELD); the shell (its title) and the chip toggles are the studio's.
  */
-export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverride, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel = false, selectedShapeIndices = [], autoLookAt, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; drawPromptOverride?: string; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; hasTransformPanel?: boolean; selectedShapeIndices?: readonly number[]; autoLookAt?: { readonly enabled: boolean; readonly onChange: (next: boolean) => void }; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverride, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel = false, selectedShapeIndices = [], autoLookAt, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools, parametricProfile }: { sketch: SketchState; drawPromptOverride?: string; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; hasTransformPanel?: boolean; selectedShapeIndices?: readonly number[]; autoLookAt?: { readonly enabled: boolean; readonly onChange: (next: boolean) => void }; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+  parametricProfile?: {
+    readonly draft: ParametricProfileDraftState | null;
+    readonly onChangeDraft: (next: ParametricProfileDraftState) => void;
+    readonly onOpenEdit: (meta: SketchParametricProfileMeta) => void;
+    readonly onApply: (draft: ParametricProfileDraftState) => void;
+    readonly onCancel: () => void;
+  };
   onTransformOutline?(owner: SketchState, doc: StudioDoc, candidate: SketchShape): boolean;
   onEditEllipseAxes?(): boolean;
   onFinishOpenPath?(): void;
@@ -172,6 +188,10 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
   }, [sketch.done, s]);
 
   const projectedRefs = useMemo(() => getSketchProjectedRefs(sketch), [sketch]);
+  const selectedParametricGroup = useMemo(
+    () => findSelectedParametricProfileGroup(sketch, selectedShapeIndices),
+    [sketch, selectedShapeIndices],
+  );
   const projectedStatuses = useMemo(
     () => inspectActiveSketchProjections(constraintDocument, sketch),
     [constraintDocument, sketch],
@@ -730,6 +750,21 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
       })()}
       {/* DOF is displayed ONLY ONCE in the top Focus Bar clickable pill (#117 — zero duplicate DOF banners here) */}
       {sketch.associationDetached && <p role="status">{t('sketch.panel.linkDetachedNotice')}</p>}
+
+      {parametricProfile?.draft && (
+        <SketchParametricProfilePanel
+          draft={parametricProfile.draft}
+          onChangeDraft={parametricProfile.onChangeDraft}
+          onApply={parametricProfile.onApply}
+          onCancel={parametricProfile.onCancel}
+        />
+      )}
+      {parametricProfile && !parametricProfile.draft && selectedParametricGroup && (
+        <SketchParametricProfileEditCard
+          group={selectedParametricGroup}
+          onEdit={() => parametricProfile.onOpenEdit(selectedParametricGroup.meta)}
+        />
+      )}
 
       {/* Progressive Disclosure Context 1: Single Vertex Selected (#94) */}
       {inspectorContext.kind === 'vertex' && s?.kind === 'polygon' && inspectorContext.vertexIndex !== null && s.points[inspectorContext.vertexIndex] && (() => {

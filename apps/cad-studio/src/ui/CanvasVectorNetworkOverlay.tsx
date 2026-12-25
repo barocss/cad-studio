@@ -80,6 +80,7 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly onChangeMode: (next: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
   readonly onTriggerTraceImage: () => void;
+  readonly onOpenParametricProfile?: (kind: import('@barocss/cad-model/sketch').ParametricSketchProfileKind) => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
   readonly onToggleConstruction: () => void;
   readonly onClearProfile: () => void;
@@ -148,6 +149,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   onChangeMode,
   onChangeSymmetryAxis,
   onTriggerTraceImage,
+  onOpenParametricProfile,
   onSelectSketchTool,
   onToggleConstruction,
   onClearProfile,
@@ -2894,6 +2896,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onChangeCanvasMode={onChangeMode}
         onChangeSymmetryAxis={onChangeSymmetryAxis}
         onTriggerTraceImage={onTriggerTraceImage}
+        onOpenParametricProfile={onOpenParametricProfile}
         onToggleConstruction={handleToggleSelectedConstruction}
         onClearProfile={handleClearProfileWithToast}
         onCycleSnapStep={onCycleSnapStep}

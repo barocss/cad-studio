@@ -1,4 +1,4 @@
-import { Profiler, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Profiler, Suspense, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { extractClosed3DSkeletonLoopCurves } from '../../skeleton/skeletonPlanarLoop';
@@ -123,6 +123,7 @@ export function StudioInspectorColumn({
   onRequestSketchPathEdit,
   canvasVectorMode,
   onChangeCanvasVectorMode,
+  sketchParametricProfile,
   selectedClearancePairKey,
   onSelectClearancePair,
   robotComOverlay,
@@ -137,6 +138,7 @@ export function StudioInspectorColumn({
   onRequestSketchPathEdit?: (index: number) => void;
   canvasVectorMode?: CanvasVectorTool | null;
   onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
+  sketchParametricProfile?: ComponentProps<typeof StudioSketchInspector>['parametricProfile'];
   selectedClearancePairKey?: string | null;
   onSelectClearancePair?: (pairKey: string | null) => void;
   robotComOverlay?: { enabled: boolean; onToggle(): void };
@@ -424,6 +426,7 @@ export function StudioInspectorColumn({
               onChange: c.navigationPreferences.setAutoLookAtSketch,
             }}
             onReplaceSketch={next => (onUpdateSketchTransform ?? setSketch)(() => next)}
+            parametricProfile={sketchParametricProfile}
             document={{ shown: doc, live: docNow }}
             constraints={constraintInspection}
             draft={{
