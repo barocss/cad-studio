@@ -188,3 +188,38 @@ test('#1625 live assembly interference detection, Contact Stop binary-search cla
   assert.equal(clamped.stopped, true);
   assert.ok(clamped.value <= 20 && clamped.value >= 19.9, `expected ~20, got ${clamped.value}`);
 });
+
+test('#1813 checkInterferencePairs culls far-apart tessellated bodies and times out stalled boolean probes instead of hanging', async () => {
+  const docA = rectanglePart(10, 10, 10);
+  const sketch2 = withNode(docA, { kind: 'sketch', profile: 'rectangle', min: [200, 0], max: [210, 10] });
+  const doc = withNode(sketch2, { kind: 'extrude', sketch: sketch2.nodes.length - 1, height: 10 });
+  const evaluated = evaluateDoc(doc, 1, 8, true);
+  assert.ok(evaluated.ok);
+  const tessellatedFar = evaluated.bodies.map(b => ({ ...b, nativeBounds: undefined, boundsBasis: 'display mesh' as const }));
+  let farProbes = 0;
+  const farRes = await checkInterferencePairs(doc, tessellatedFar, async probe => {
+    farProbes++;
+    return evaluateVolumes(probe, 'probe', probe.nodes.length - 1);
+  });
+  assert.ok(farRes);
+  assert.equal(farProbes, 0, 'far-apart tessellated bodies (> 1 mm apart) must be broadphase-culled');
+  assert.deepEqual(farRes.clashes, []);
+
+  // Overlapping pair whose boolean worker hangs must time out cleanly instead of hanging indefinitely
+  const overlapDoc = withNode(
+    withNode(docA, { kind: 'sketch', profile: 'rectangle', min: [5, 0], max: [15, 10] }),
+    { kind: 'extrude', sketch: 2, height: 10 },
+  );
+  const overlapEval = evaluateDoc(overlapDoc, 1, 8, true);
+  assert.ok(overlapEval.ok);
+  const stalledRes = await checkInterferencePairs(
+    overlapDoc,
+    overlapEval.bodies,
+    () => new Promise<VolumeReply>(() => {}),
+    () => true,
+    { pairTimeoutMs: 30 },
+  );
+  assert.ok(stalledRes);
+  assert.equal(stalledRes.failures.length, 1);
+  assert.match(stalledRes.failures[0]!.error.hint, /timed out/i);
+});

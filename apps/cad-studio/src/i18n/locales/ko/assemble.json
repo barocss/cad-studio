@@ -623,10 +623,10 @@
   "jointsPanel.actuator.modeMotor": "토크 / 모터",
   "jointsPanel.actuator.modePosition": "위치 제어",
   "jointsPanel.actuator.modeVelocity": "속도 제어",
-  "jointsPanel.actuator.damping": "감쇠 (Damping)",
-  "jointsPanel.actuator.friction": "마찰 (Friction)",
+  "jointsPanel.actuator.damping": "감쇠",
+  "jointsPanel.actuator.friction": "마찰",
   "jointsPanel.actuator.gearRatio": "기어비 (감속비)",
-  "jointsPanel.actuator.estopLimit": "E-Stop 한계",
+  "jointsPanel.actuator.estopLimit": "비상 정지 한계",
   "jointsPanel.frames.heading": "센서 · 도구 프레임 (TCP)",
   "jointsPanel.frames.empty": "부착된 센서 또는 도구 프레임이 없습니다.",
   "jointsPanel.frames.addTitle": "프레임 추가",
@@ -733,5 +733,8 @@
   "assemble.explode.manualReset": "초기화",
   "assemble.explode.manualGizmoActive": "3D 분해 기즈모 활성",
   "assemble.explode.manualGizmoToggle": "3D 분해 기즈모",
-  "bom.emptyAssemblyHint": "아직 배치된 부품이나 바디가 없습니다. 부품을 삽입하거나 솔리드를 생성하면 자재 명세서(BOM)가 표시됩니다."
+  "bom.emptyAssemblyHint": "아직 배치된 부품이나 바디가 없습니다. 부품을 삽입하거나 솔리드를 생성하면 자재 명세서(BOM)가 표시됩니다.",
+  "jointsPanel.intermediateLink": "중간 링크",
+  "robot.workspace.noLimitsError": "{joint}의 모션 한계가 설정되지 않았습니다. 작업공간 해석 전에 최소/최대 한계를 설정하세요.",
+  "mate.overconstrainedWarning": "과구속 경고: 이 메이트를 추가하면 {part} 부품의 남은 자유도가 모두 사라져 고정(0 DOF) 상태로 전환됩니다."
 }

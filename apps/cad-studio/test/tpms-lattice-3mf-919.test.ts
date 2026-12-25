@@ -4,7 +4,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import {
+  isLatticeAddedDrainHole,
+  resolveHollowFeatureLabel,
+} from '../src/features/mesh/meshConversionAndHollowGuards';
+import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import type { Ctx } from '@barocss/cad-model/app';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
@@ -299,4 +304,20 @@ test('#1416: validateTpmsLatticeParams flags out-of-range cellSize=0.1mm and iso
   });
   assert.equal(badRes.length, 1);
   assert.equal(badRes[0]!.field, 'resolution');
+});
+
+test('#1811: lattice-added drain hole is labeled separately from Hollow 2 mm and Mesh lattice localizes to Korean', () => {
+  const nodes = [
+    { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 32] },
+    { kind: 'extrude', sketch: 0, height: 8 },
+    { kind: 'shell', parent: { node: 1, side: 'solid' }, open: [], thickness: 2 },
+    { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [10, 10], radius: 2, axis: 'z', side: 'min', depth: 4 },
+    { kind: 'hole', parent: { node: 3, side: 'solid' }, center: [40, 10], radius: 2, axis: 'z', side: 'min', depth: 4 },
+    { kind: 'mesh', name: 'lattice', role: 'infill', unit: 'mm', representation: 'facets' },
+  ] as unknown as StudioDoc['nodes'];
+  assert.equal(isLatticeAddedDrainHole(nodes, 3), false);
+  assert.equal(isLatticeAddedDrainHole(nodes, 4), true);
+  assert.equal(resolveHollowFeatureLabel(nodes, 3, 'ko'), '속 비우기 2 mm');
+  assert.equal(resolveHollowFeatureLabel(nodes, 4, 'ko'), '격자 배수 구멍');
+  assert.equal(formatTreeFeatureLabel('Mesh lattice', 'ko'), '격자 채우기 (메시)');
 });

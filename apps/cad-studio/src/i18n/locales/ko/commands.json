@@ -763,5 +763,11 @@
   "cmd.toggleDocUnits": "단위 전환 (mm ↔ in)",
   "palette.sketchModeOnlyReason": "2D 스케치 편집 모드에서 사용할 수 있습니다.",
   "inspect.commandsAria": "검사 명령",
-  "simulate.commandsAria": "해석 명령"
+  "simulate.commandsAria": "해석 명령",
+  "mesh.overlay.action.latticeDrain": "격자 배수 구멍",
+  "weld.calloutAppliedTitle": "{kind} 용접 사양 기록됨",
+  "weld.calloutAppliedHint": "각장 {leg} mm 용접 사양이 프레임 용접표에 저장되었습니다(절단 목록·도면에 반영).",
+  "weld.calloutKind.corner": "코너",
+  "weld.calloutKind.groove": "그루브",
+  "cutList.exportedToast": "{file} 저장 완료"
 }

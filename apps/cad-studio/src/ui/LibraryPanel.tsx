@@ -480,9 +480,12 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
         data-insert-flow-step={insertFlow.step}
       >
         <div>
-          {insertFlow.step === 'ground-prompt'
-            ? t('library.insertFlow.groundPrompt', { id: insertFlow.insertedInstanceId })
-            : t('library.insertFlow.matePrompt', { id: insertFlow.insertedInstanceId, count: insertFlow.repeatCount })}
+          {(() => {
+            const instName = doc.instances?.find(i => i.id === insertFlow.insertedInstanceId)?.name ?? insertFlow.insertedInstanceId;
+            return insertFlow.step === 'ground-prompt'
+              ? t('library.insertFlow.groundPrompt', { id: instName })
+              : t('library.insertFlow.matePrompt', { id: instName, count: insertFlow.repeatCount });
+          })()}
         </div>
         <div className="flex flex-wrap gap-1">
           {insertFlow.step === 'ground-prompt' ? (

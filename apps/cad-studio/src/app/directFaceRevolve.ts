@@ -1271,6 +1271,14 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
+  if (cmd.id === 'split-bed') {
+    let wrapped = SPLIT_BED_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioSplitBedCommand(cmd);
+      SPLIT_BED_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (cmd.id === 'fit-mesh-section') {
     let wrapped = FIT_MESH_SECTION_STUDIO_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -1452,7 +1460,108 @@ function wrapPlanarRibCommand(base: Command): Command {
 
 const THICKEN_WRAPPED = new WeakMap<Command, Command>();
 const LATTICE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const SPLIT_BED_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const FIT_MESH_SECTION_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+const CUSTOM_BED_PRINTER_ID = 'custom-bed';
+
+/**
+ * Filters `ctx.bodies` for `split-bed` so an internal lattice infill mesh body does not shadow
+ * the outer solid part body when computing bed fit bounds (#1811).
+ */
+export function solidTargetCtxForSplitBed(ctx: Ctx): Ctx {
+  const isInfillMesh = (b: Ctx['bodies'][number]): boolean => {
+    const node = b.ref ? ctx.doc.nodes[b.ref.node] : undefined;
+    return node?.kind === 'mesh' && (node.role === 'infill' || node.name === 'lattice');
+  };
+  const selIdx = selectedBodies(ctx.selection);
+  if (selIdx.length === 1 && ctx.bodies[selIdx[0]] && !isInfillMesh(ctx.bodies[selIdx[0]]!)) {
+    return ctx;
+  }
+  const visibleSolids = ctx.bodies.filter(b => !lookOf(ctx.doc, b).hidden && b.family !== 'faceted' && !isInfillMesh(b));
+  if (visibleSolids.length === 1 && ctx.bodies.length > 1) {
+    return { ...ctx, bodies: visibleSolids, selection: { faces: [], edges: [], bodies: [0] } };
+  }
+  return ctx;
+}
+
+/**
+ * Wraps `split-bed` to:
+ * 1) Prefer the outer solid body over internal lattice infill meshes (#1811), and
+ * 2) Provide a `Custom bed size` option with explicit `Bed X / Bed Y / Bed Z` (mm) inputs
+ *    so users can test and split small parts on arbitrary printer volumes (#1811).
+ */
+export function wrapStudioSplitBedCommand(base: Command): Command {
+  const withCustomPrinter = (ctx: Ctx, values: Values): Ctx => {
+    const solidCtx = solidTargetCtxForSplitBed(ctx);
+    if (String(values.printer ?? '') !== CUSTOM_BED_PRINTER_ID) return solidCtx;
+    const bx = Number(values.bedX ?? 40);
+    const by = Number(values.bedY ?? 40);
+    const bz = Number(values.bedZ ?? 40);
+    if (!Number.isFinite(bx) || bx <= 0 || !Number.isFinite(by) || by <= 0 || !Number.isFinite(bz) || bz <= 0) {
+      throw refusal('BAD_VALUES', 'Custom bed size X, Y, and Z must be positive numbers (mm).');
+    }
+    const customProfile = {
+      id: CUSTOM_BED_PRINTER_ID,
+      label: `Custom (${bx}×${by}×${bz} mm)`,
+      process: solidCtx.doc.process ?? 'fdm',
+      buildVolume: [bx, by, bz] as [number, number, number],
+      layerHeight: 0.2,
+      source: 'user' as const,
+    };
+    const existing = (solidCtx.printers ?? []).filter(p => p.id !== CUSTOM_BED_PRINTER_ID);
+    return { ...solidCtx, printers: [...existing, customProfile] };
+  };
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      return base.available(solidTargetCtxForSplitBed(ctx));
+    },
+    defaults(ctx: Ctx) {
+      const solidCtx = solidTargetCtxForSplitBed(ctx);
+      const baseDefaults = base.defaults?.(solidCtx) ?? {};
+      return {
+        ...baseDefaults,
+        bedX: 40,
+        bedY: 40,
+        bedZ: 40,
+      };
+    },
+    fields(ctx: Ctx, values: Values) {
+      const solidCtx = solidTargetCtxForSplitBed(ctx);
+      const baseFields = base.fields?.(solidCtx, values) ?? [];
+      const out: Field[] = [];
+      for (const f of baseFields) {
+        if (f.key === 'printer' && f.kind === 'choice') {
+          out.push({
+            ...f,
+            options: [
+              ...f.options,
+              { value: CUSTOM_BED_PRINTER_ID, label: 'Custom bed size (X×Y×Z)' },
+            ],
+          });
+          if (String(values.printer ?? '') === CUSTOM_BED_PRINTER_ID) {
+            out.push(
+              { key: 'bedX', label: 'Bed X', kind: 'mm', min: 10 },
+              { key: 'bedY', label: 'Bed Y', kind: 'mm', min: 10 },
+              { key: 'bedZ', label: 'Bed Z', kind: 'mm', min: 10 },
+            );
+          }
+        } else {
+          out.push(f);
+        }
+      }
+      return out;
+    },
+    handles(ctx: Ctx, values: Values) {
+      return base.handles?.(solidTargetCtxForSplitBed(ctx), values) ?? [];
+    },
+    build(ctx: Ctx, values: Values) {
+      const nextCtx = withCustomPrinter(ctx, values);
+      return base.build!(nextCtx, values);
+    },
+  };
+}
 
 /**
  * Filters `ctx.bodies` to active (visible) bodies for `lattice` so hidden source solids left

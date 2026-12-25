@@ -28,6 +28,9 @@ import {
   validateJointLimitDraft,
 } from '../src/assembly/jointLimitEditor';
 import { buildJointPresetCompanionMate } from '../src/assembly/mateUx';
+import { formatJointPoseDraft } from '../src/ui/JointsPanel';
+import { formatJointDisplayLabel, localizeWorkspaceError } from '../src/robot/RobotWorkspacePanel';
+import { findMissingI18nKeys } from '../src/i18n/studioI18n';
 import { preflightDraftMotionLimits } from '../src/robotics/motionPreflight';
 import { JointsPanel } from '../src/ui/JointsPanel';
 import { MatePanel } from '../src/ui/MatePanel';
@@ -569,4 +572,98 @@ test('#1377 JointLimitEditor pre-fills defaults for unset joints so Save limits 
   );
   assert.match(mateHtml, /value="revolute"/);
   assert.match(mateHtml, /value="slider"/);
+});
+
+test('#1815 & #1807: fixed 0-DOF hides contradictory Angle 1 direct drive, near-zero IK residuals snap to 0, workspace errors localize without internal IDs, and EN/KO i18n parity holds', () => {
+  // 1) Near-zero IK residuals (e.g. 2.499687e-7) must format as "0" instead of clipped scientific notation
+  assert.equal(formatJointPoseDraft(2.499687e-7), '0');
+  assert.equal(formatJointPoseDraft(-5e-8), '0');
+  assert.equal(formatJointPoseDraft(12.123456789), '12.123456789');
+
+  // 2) Fixed 0-DOF assembly with an angle mate must NOT expose contradictory Multi-DOF direct drive sliders
+  const fixedTree: JointTree = {
+    version: 1,
+    base: 'inst1',
+    links: [
+      { id: 'inst1', part: 'inst1', name: 'Block Base' },
+      { id: 'inst2', part: 'inst2', name: 'Cylinder Shaft' },
+      { id: 'dummy1', part: null, name: 'dummy' },
+    ],
+    joints: [
+      {
+        key: 'inst1~inst2',
+        type: 'fixed',
+        parent: 'inst1',
+        child: 'inst2',
+        origin: [0, 0, 0],
+        axis: [0, 0, 1],
+        mates: ['m1', 'm2', 'm3'],
+      },
+    ],
+    loops: [],
+    couplings: [],
+    problems: [],
+    notes: [],
+  };
+  const fixedDoc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [makeInstance('inst1', 'Block Base', 0), makeInstance('inst2', 'Cylinder Shaft', 0)],
+    mates: [
+      { id: 'm3', kind: 'angle', angle: 150, a: { part: 'inst1', face: 'side0' }, b: { part: 'inst2', face: 'side0' } },
+    ],
+  };
+  const fixedHtml = renderToStaticMarkup(
+    React.createElement(JointsPanel, {
+      tree: fixedTree,
+      instances: fixedDoc.instances!,
+      doc: fixedDoc,
+      solverDof: 0,
+      onBase: () => {},
+      values: {},
+      onValue: () => {},
+      onHome: () => {},
+      playing: null,
+      onPlay: () => {},
+      gears: [],
+      onEditMate: () => null,
+    }),
+  );
+  assert.doesNotMatch(fixedHtml, /data-joints-multidof-controls/);
+
+  // 3) Workspace no-limits error localizes to KO/EN with human-readable joint label instead of raw p1~p2#1
+  const slideTree: JointTree = {
+    version: 1,
+    base: 'p1',
+    links: [
+      { id: 'p1', part: 'p1', name: 'T-slot profile 20' },
+      { id: 'p2', part: 'p2', name: 'End cap 20×20' },
+    ],
+    joints: [
+      {
+        key: 'p1~p2#1',
+        type: 'prismatic',
+        parent: 'p1',
+        child: 'p2',
+        origin: [0, 0, 0],
+        axis: [0, 1, 0],
+        mates: ['m1'],
+      },
+    ],
+    loops: [],
+    couplings: [],
+    problems: [],
+    notes: [],
+  };
+  const displayLabel = formatJointDisplayLabel(slideTree.joints[0]!, slideTree, [], 'ko');
+  assert.ok(displayLabel.includes('T-slot profile 20'));
+  assert.ok(displayLabel.includes('End cap 20×20'));
+  assert.ok(!displayLabel.includes('p1~p2#1'));
+
+  const koErr = localizeWorkspaceError('slide p1~p2#1 has no limits: its range is not known', slideTree, [], 'ko');
+  assert.ok(!koErr.includes('p1~p2#1'), `Expected internal ID stripped, got: ${koErr}`);
+  assert.ok(koErr.includes('한계'), `Expected Korean message, got: ${koErr}`);
+
+  // 4) 100% EN/KO i18n parity
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `i18n parity mismatch: ${JSON.stringify(parity)}`);
 });

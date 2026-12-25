@@ -227,13 +227,30 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       onDirectInverseApplied?.(built.inverse, doc);
     } else {
       const locale = loadStudioLocale();
-      const cmdLabel = localizedCommandTooltipLabel(active.cmd, (k, vars) => studioT(locale, k, vars));
-      setToast({
-        title: studioT(locale, 'hud.commandAppliedToast', { label: cmdLabel }),
-        hint: '',
-        detail: '',
-        autoDismissMs: 2200,
-      });
+      const prevWeldsLen = doc.frames?.welds?.length ?? 0;
+      const nextWelds = next.frames?.welds ?? [];
+      const isWeldCalloutCommit = active.cmd.id === 'weld-bead'
+        && next.nodes.length === doc.nodes.length
+        && (nextWelds.length >= prevWeldsLen)
+        && nextWelds.length > 0;
+      if (isWeldCalloutCommit) {
+        const latestWeld = nextWelds[nextWelds.length - 1]!;
+        const kindKey = latestWeld.notes === 'corner' ? 'weld.calloutKind.corner' : 'weld.calloutKind.groove';
+        setToast({
+          title: studioT(locale, 'weld.calloutAppliedTitle', { kind: studioT(locale, kindKey) }),
+          hint: studioT(locale, 'weld.calloutAppliedHint', { leg: String(latestWeld.size ?? active.values.leg ?? 3) }),
+          detail: '',
+          autoDismissMs: 3600,
+        });
+      } else {
+        const cmdLabel = localizedCommandTooltipLabel(active.cmd, (k, vars) => studioT(locale, k, vars));
+        setToast({
+          title: studioT(locale, 'hud.commandAppliedToast', { label: cmdLabel }),
+          hint: '',
+          detail: '',
+          autoDismissMs: 2200,
+        });
+      }
     }
     const clearSelection = shouldClearSelectionAfterApply(active.cmd.id);
     if (clearSelection) setSelection(emptySel);
