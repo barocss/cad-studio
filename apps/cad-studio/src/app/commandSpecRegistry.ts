@@ -173,8 +173,8 @@ export const COMMAND_SPEC_REGISTRY: readonly CommandSpec[] = Object.freeze([
     domain: 'core',
     historyNodeKinds: ['chamfer'],
     fields: [
-      { key: 'distance', reEditKeys: ['d'], unit: 'mm', bounds: { min: 0, positiveOnly: true }, requiredInCreateAndReEdit: true },
-      { key: 'distance2', reEditKeys: ['d2'], unit: 'mm', bounds: { min: 0, positiveOnly: true }, requiredInCreateAndReEdit: false },
+      { key: 'distance', reEditKeys: ['d'], unit: 'mm', bounds: { min: 0.1, positiveOnly: true }, requiredInCreateAndReEdit: true },
+      { key: 'distance2', reEditKeys: ['d2'], unit: 'mm', bounds: { min: 0.1, positiveOnly: true }, requiredInCreateAndReEdit: false },
       { key: 'angle', unit: 'deg', bounds: { min: 0, max: 90, positiveOnly: true }, requiredInCreateAndReEdit: false },
       { key: 'profile', reEditKeys: ['chamferProfile'], unit: 'enum', requiredInCreateAndReEdit: true },
       { key: 'overflow', unit: 'enum', requiredInCreateAndReEdit: true },

@@ -873,7 +873,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             {t('curvePattern.guideClickHint')}
           </span>
         </div>
-      ) : active.cmd.id === 'draft' && field.key === 'pull' && ['x', '-x', 'y', '-y', 'z', '-z'].includes(String(value ?? 'z')) ? (
+      ) : (active.cmd.id === 'draft' || active.cmd.id === 'draft-edit') && field.key === 'pull' && ['x', '-x', 'y', '-y', 'z', '-z'].includes(String(value ?? 'z')) ? (
         <div className="flex w-full items-center gap-1">
           <div className="min-w-0 flex-1">{selectEl}</div>
           <Button

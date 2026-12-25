@@ -1590,9 +1590,9 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .node-editor .check { width: 16px; height: 16px; justify-self: start; accent-color: var(--accent); }
 .node-editor .row-actions { display: flex; gap: 6px; }
 .node-editor .danger { align-self: flex-start; color: var(--warn); }
-.node-editor .num-box { min-width: 56px; }
-.node-editor .num input { box-sizing: border-box; width: 100%; padding-right: 34px; -moz-appearance: textfield; }
-.node-editor .num-box > em { top: 50%; right: 10px; transform: translateY(-50%); line-height: 1; }
+.node-editor .num-box { position: relative; min-width: 56px; }
+.node-editor .num input { box-sizing: border-box; width: 100%; padding-right: 36px; -moz-appearance: textfield; }
+.node-editor .num-box > em { top: 50%; right: 12px; transform: translateY(-50%); line-height: 1; }
 .node-editor .num input[data-loft-guide-gap] { border-color: var(--warn); }
 .node-editor .num input::-webkit-inner-spin-button, .node-editor .num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .render-panel .tabs { display: flex; gap: 2px; margin: 0 0 8px; padding: 2px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--studio-field, var(--bg)); }

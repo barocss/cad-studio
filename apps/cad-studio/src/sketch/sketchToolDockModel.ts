@@ -175,6 +175,25 @@ export function resolveModifyDockLabelKey(
   return 'sketch.dock.modify';
 }
 
+/** Resolve dynamic Slot 7 (`Modify ▾`) icon id so active sub-tools like Mirror never keep the Trim scissor icon (#1882). */
+export function resolveModifyDockIconId(
+  sketchTool: SketchTool,
+  canvasVectorMode: CanvasVectorTool | null,
+  activeModifyPill: ModifyInlinePillKind = null,
+): 'offset' | 'mirror' | 'pattern' | 'project-3d' | 'blend' | 'outline-stroke' | 'fillet' | 'scale' | 'extend' | 'split' | 'trim' {
+  if (activeModifyPill === 'offset') return 'offset';
+  if (activeModifyPill === 'mirror') return 'mirror';
+  if (activeModifyPill === 'pattern') return 'pattern';
+  if (activeModifyPill === 'project-3d') return 'project-3d';
+  if (activeModifyPill === 'blend') return 'blend';
+  if (activeModifyPill === 'outline-stroke') return 'outline-stroke';
+  if (canvasVectorMode === 'fillet') return 'fillet';
+  if (canvasVectorMode === 'scale') return 'scale';
+  if (sketchTool === 'extend') return 'extend';
+  if (sketchTool === 'split') return 'split';
+  return 'trim';
+}
+
 /**
  * Classify the Right Sketch Inspector into one of 4 progressive-disclosure modes
  * based on the current sketch selection (`sketch.picked`):

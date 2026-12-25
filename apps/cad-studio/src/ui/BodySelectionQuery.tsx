@@ -40,7 +40,7 @@ export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
         <label className="field">
           <span>{t('tree.bodyNameContains')}</span>
           <Input
-            aria-label="Body name contains"
+            aria-label={t('tree.bodyNameContains')}
             disabled={!!blocked}
             maxLength={BODY_SELECTION_QUERY_MAX}
             value={name}

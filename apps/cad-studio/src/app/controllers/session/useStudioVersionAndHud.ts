@@ -140,7 +140,7 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
         },
       });
     }
-  }, [pendingSketchLaunch, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, cancel, docNow, sketchSession.sketchActions, setToast, createOpenPathSweepFromDocSketch]);
+  }, [pendingSketchLaunch, sketch, doc, evaluated, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, cancel, docNow, sketchSession.sketchActions, setToast, createOpenPathSweepFromDocSketch]);
   useEffect(() => {
     if (!pendingBlankSketchDoc) return;
     if (sketch || doc !== pendingBlankSketchDoc) {

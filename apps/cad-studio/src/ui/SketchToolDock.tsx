@@ -21,6 +21,7 @@ import {
   MODIFY_FLYOUT_SECTIONS,
   MODIFY_FLYOUT_TOOLS,
   resolveActiveSketchDockSlot,
+  resolveModifyDockIconId,
   resolveModifyDockLabelKey,
   type FloatingConstraintAction,
   type ModifyInlinePillKind,
@@ -495,6 +496,7 @@ export function SketchToolDock({
 
   const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode, activeModifyPill);
   const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill) as StudioMessageKey);
+  const modifyDockIconId = resolveModifyDockIconId(sketch.tool, activeCanvasMode, activeModifyPill);
   const adaptiveConstraints = evaluateAdaptiveConstraintsForSelection(sketch, {
     selectedShapeIndices,
     isPathEditing,
@@ -1196,7 +1198,7 @@ export function SketchToolDock({
         {/* 7. Modify Flyout (Trim, Extend, Split, 2D Fillet, Offset, Mirror, 2D Pattern, Project 3D, 2D Loft, Outline, Trace Image, Snap, Lock) */}
         <div className="relative">
           <PillToolButton
-            icon={<Icon name="cad-sk-trim" />}
+            icon={modifyDockIconId === 'trim' ? <Icon name="cad-sk-trim" /> : <SketchFlyoutIcon id={modifyDockIconId} />}
             label={modifyDockLabel}
             active={activeSlot === 'modify'}
             hasMenu

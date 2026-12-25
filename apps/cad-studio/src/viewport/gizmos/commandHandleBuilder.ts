@@ -509,8 +509,12 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
     const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
     const value2 = pair ? Number(rawValue2) : NaN;
+    const rawFieldLabel =
+      field && handleCmd.id === 'chamfer' && field.key === 'distance' && active?.values?.profile === 'distance-angle'
+        ? 'Distance'
+        : field?.label;
     const label = field
-      ? localizeHandleLabel(commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label, activeLocale), activeLocale)
+      ? localizeHandleLabel(commandFieldLabel(handleCmd.id, active?.fillet, field.key, rawFieldLabel ?? field.label, activeLocale), activeLocale)
       : fallbackMeta!.label;
     const savedOffset = handleCmd.id === OFFSET_FACE_EDIT;
     if (savedOffset && (!active?.historyOffsetDistance || !readActive)) return EMPTY_HANDLES;

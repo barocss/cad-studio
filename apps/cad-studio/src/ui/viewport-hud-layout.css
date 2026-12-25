@@ -403,6 +403,11 @@
   background: var(--studio-warn);
 }
 
+.tree-status-dot.tree-status-suppressed {
+  background: var(--muted, #94a3b8);
+  opacity: 0.7;
+}
+
 .tree-status-dot.tree-status-failed {
   background: var(--studio-danger);
 }
@@ -425,6 +430,11 @@
 .tree-status-pill.tree-status-warning {
   background: var(--studio-warn-soft);
   color: var(--studio-warn);
+}
+
+.tree-status-pill.tree-status-suppressed {
+  background: color-mix(in srgb, var(--muted, #94a3b8) 18%, transparent);
+  color: var(--muted, #94a3b8);
 }
 
 .tree-status-pill.tree-status-failed {
@@ -768,6 +778,24 @@
 .studio.ia-3panel .dock:has([data-inspector-surface='skeleton']),
 .studio.ia-3panel .dock.sheet:has([data-inspector-surface='skeleton']) {
   bottom: 248px;
+}
+
+/* Prevent 1024x768 viewport overlap between left-nav, floating sketch pill, and right dock (#1866) */
+@media (max-width: 1180px), (max-height: 820px) {
+  .studio.ia-3panel .dock,
+  .studio.ia-3panel .dock.sheet {
+    top: 112px;
+    bottom: 48px;
+    max-height: calc(100vh - 160px);
+  }
+  .studio.ia-3panel .left-nav {
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+  .studio.ia-3panel .studio-floating-pill {
+    max-width: calc(100vw - 340px);
+    overflow-x: auto;
+  }
 }
 
 .studio.ia-3panel .dock > .dock-head,

@@ -3424,7 +3424,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const liveDragBox = draggingHandle && draggingHandle.onType && !draggingHandle.plane ? draggingHandle : undefined;
     const settledBox = !drag.current.mode && vb ? props.handles?.find(hd => mine(hd) && hd.onType && !hd.plane) : undefined;
     const activeEditingHandle = !drag.current.mode
-      ? props.handles?.find(hd => !!hd.editing && !!hd.onType && !hd.plane)
+      ? props.handles?.find(hd => !!hd.editing && !!hd.onType && !hd.plane && !/:p[xyz]$/.test(hd.id))
       : undefined;
     if (isSmartTransition && settledBox) {
       valueBox.current = { id: settledBox.id, owner: settledBox.owner, focus: true };

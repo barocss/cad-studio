@@ -316,8 +316,17 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const renderStep = (i: number, k: number) => {
     const stepNodes = doc.nodes.length ? doc.nodes : evaluated.nodes;
     const stepNode = stepNodes[k] ?? evaluated.nodes[k];
+    const rawStepLabel = featureLabel(stepNode, k, stepNodes);
+    const enrichedStepLabel =
+      stepNode?.kind === 'chamfer'
+      && typeof stepNode.distance === 'number'
+      && typeof stepNode.distance2 === 'number'
+      && Math.abs(stepNode.distance2 - stepNode.distance) > 1e-6
+      && !rawStepLabel.includes('×')
+        ? `${rawStepLabel} × ${Math.round(stepNode.distance2 * 100) / 100}`
+        : rawStepLabel;
     const stepLabel = resolveHollowFeatureLabel(stepNodes, k, locale)
-      ?? formatTreeFeatureLabel(featureLabel(stepNode, k, stepNodes), locale);
+      ?? formatTreeFeatureLabel(enrichedStepLabel, locale);
     const isReader = highlightedNodeSet.has(k);
     const canSuppressStep = Boolean(
       toggleSuppress
@@ -344,7 +353,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         onContextMenu={handleStepContextMenu}
         title={stepLabel}
       >
-        <span className={'tree-status-dot ' + (isSuppressed ? 'tree-status-warning' : 'tree-status-ok')} data-tree-status={isSuppressed ? 'warning' : 'ok'} aria-hidden="true" /><Icon name={iconFor(stepNode)} small />{renderPreservedStepLabel(stepLabel)}{isSuppressed && <span className="tree-status-pill tree-status-warning">{t('tree.status.warning')}</span>}
+        <span className={'tree-status-dot ' + (isSuppressed ? 'tree-status-suppressed' : 'tree-status-ok')} data-tree-status={isSuppressed ? 'suppressed' : 'ok'} aria-hidden="true" /><Icon name={iconFor(stepNode)} small />{renderPreservedStepLabel(stepLabel)}{isSuppressed && <span className="tree-status-pill tree-status-suppressed">{t('tree.status.suppressed')}</span>}
       </button>
       {canSuppressStep && (
         <ToolIconButton

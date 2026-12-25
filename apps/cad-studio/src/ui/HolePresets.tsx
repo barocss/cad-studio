@@ -96,7 +96,7 @@ export function HolePresets({ values, onUse, onReset }: Props) {
         <Button type="button" variant="outline" size="sm" disabled={!selected} onClick={useSelected}>{t('hud.holePresets.use')}</Button>
       </div>
       <div className="flex items-center gap-1.5">
-        <Input aria-label="Preset name" placeholder={t('hud.holePresets.namePlaceholder')} className={FIELD} maxLength={HOLE_PRESET_NAME_LIMIT}
+        <Input aria-label={t('hud.holePresets.namePlaceholder')} placeholder={t('hud.holePresets.namePlaceholder')} className={FIELD} maxLength={HOLE_PRESET_NAME_LIMIT}
           value={name} onChange={event => { setName(event.currentTarget.value); setMessage(''); }} />
         <Button type="button" variant="outline" size="sm" disabled={!name.trim()} onClick={() => changeName(false)}>{t('hud.holePresets.save')}</Button>
       </div>

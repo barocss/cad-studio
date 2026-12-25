@@ -409,3 +409,34 @@ test('#1906: Sphere and Cone re-edit preserve native primitive fields instead of
   );
   assert.equal(isParametricRevolvePrimitiveNode(coneRebuilt.nodes[coneRebuilt.nodes.length - 1]), true);
 });
+
+test('Rotate 45° emits live 3D transform matrix, Fillet/Chamfer share 0.1 mm min & safe repair, and Draft/Revolve/Fillet labels unify in KO (#1840, #1882, #1866, #1863, #1845)', async () => {
+  const { resolveLiveMovePreviewTransform } = await import('../src/viewport/useStudioHistoryHandles');
+  const { getCommandFieldBounds } = await import('../src/app/commandSpecRegistry');
+  const { CMD_LABEL_I18N_KEY } = await import('../src/ui/commandI18n');
+  const { formatTreeFeatureLabel, translateNodeFieldLabel, translateNodeChoiceLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { localizeDiagnosticFeatureName } = await import('../src/ui/FeatureFailureNotice');
+
+  // 1. Rotate 45° live 3D preview transform (#1882)
+  const rotRes = resolveLiveMovePreviewTransform({
+    active: { cmd: { id: 'rotate' } as never, values: { axis: 'z', angle: 45, px: 32, py: 16, pz: 4 }, preview: 'busy' },
+    cmdBody: 0,
+    bodyDrag: null,
+    previewBodies: null,
+  });
+  assert.equal(rotRes.usingLiveMoveTransform, true);
+  assert.ok(rotRes.transforms?.get(0), 'Rotate must produce an immediate 4x4 preview matrix');
+
+  // 2. Fillet & Chamfer symmetric 0.1 mm minimum bound (#1882)
+  assert.equal(getCommandFieldBounds('fillet', 'radius')?.min, 0.1);
+  assert.equal(getCommandFieldBounds('chamfer', 'distance')?.min, 0.1);
+  assert.equal(getCommandFieldBounds('chamfer', 'distance2')?.min, 0.1);
+
+  // 3. Draft re-edit header i18n key & unified KO field/option labels (#1845, #1863, #1882)
+  assert.equal(CMD_LABEL_I18N_KEY['draft-edit'], 'nodeEditor.editDraft');
+  assert.equal(translateNodeFieldLabel('ko', 'Face overflow'), '면 오버플로');
+  assert.equal(translateNodeChoiceLabel('ko', 'One side'), '한쪽 방향');
+  assert.equal(formatTreeFeatureLabel('Hole Ø10', 'ko'), '구멍 Ø10');
+  assert.equal(formatTreeFeatureLabel('Extrude 8 · -5°', 'ko'), '돌출 8 · -5°');
+  assert.equal(localizeDiagnosticFeatureName('Chamfer 3 (Feature)', 'ko'), '모따기 3 (피처)');
+});

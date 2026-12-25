@@ -34,3 +34,24 @@ test('matching ellipse status is concise and exact-curve guidance belongs to Mak
   assert.match(MAKE_CURVES_HELP, /sketch is kept/);
   assert.equal(JSON.stringify(shape), before);
 });
+
+test('self-intersecting bowtie 4-point polygon classifies as Polygon (not Rectangle) and Modify dock icon follows Mirror', async () => {
+  const { isTrueRectanglePolygon, classifySketchLayerItems } = await import('../src/ui/SketchLayersPanel');
+  const { resolveModifyDockIconId } = await import('../src/sketch/sketchToolDockModel');
+
+  // True axis-aligned & rotated rectangles
+  assert.equal(isTrueRectanglePolygon([[0, 0], [20, 0], [20, 10], [0, 10]]), true);
+  assert.equal(isTrueRectanglePolygon([[0, 0], [10, 10], [0, 20], [-10, 10]]), true);
+
+  // Self-intersecting figure-8 / bowtie 4-point loop must NOT be classified as a rectangle (#1866)
+  const bowtie: Polygon = { kind: 'polygon', closed: true, points: [[0, 0], [12, 6], [0, 6], [12, 0]] };
+  assert.equal(isTrueRectanglePolygon(bowtie.points), false);
+  const items = classifySketchLayerItems([bowtie]);
+  assert.equal(items[0]?.labelKey, 'sketch.shape.polygonShort');
+  assert.equal(items[0]?.glyph, 'polygon');
+
+  // Modify dock icon switches from Trim scissors to Mirror when Mirror pill is active (#1882)
+  assert.equal(resolveModifyDockIconId('trim', null, 'mirror'), 'mirror');
+  assert.equal(resolveModifyDockIconId('trim', null, 'offset'), 'offset');
+  assert.equal(resolveModifyDockIconId('trim', null, null), 'trim');
+});

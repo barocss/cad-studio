@@ -47,7 +47,38 @@ export interface SketchLayersPanelProps {
   readonly onHoverShape: (index: number | null) => void;
   readonly onRequestPathEdit: (index: number) => void;
   readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
+  readonly onSelectSketchTool?: (tool: 'select') => void;
   readonly onNotify?: (title: string, hint?: string) => void;
+}
+
+/**
+ * Exact analytic check that a 4-vertex closed polygon is a true non-self-intersecting rectangle
+ * (4 non-degenerate edges, all 4 consecutive angles orthogonal within tolerance, and all 4 corner
+ * cross products sharing the same non-zero winding sign — rejects bowties/figure-8s, #1866).
+ */
+export function isTrueRectanglePolygon(points: readonly (readonly [number, number])[]): boolean {
+  if (points.length !== 4) return false;
+  let windingSign = 0;
+  for (let i = 0; i < 4; i++) {
+    const prev = points[(i + 3) % 4];
+    const curr = points[i];
+    const next = points[(i + 1) % 4];
+    const e1x = curr[0] - prev[0];
+    const e1y = curr[1] - prev[1];
+    const e2x = next[0] - curr[0];
+    const e2y = next[1] - curr[1];
+    const len1 = Math.hypot(e1x, e1y);
+    const len2 = Math.hypot(e2x, e2y);
+    if (!Number.isFinite(len1) || !Number.isFinite(len2) || len1 < 1e-4 || len2 < 1e-4) return false;
+    const dot = (e1x * e2x + e1y * e2y) / (len1 * len2);
+    if (Math.abs(dot) > 1e-2) return false;
+    const cross = e1x * e2y - e1y * e2x;
+    if (Math.abs(cross) < 1e-6 * len1 * len2) return false;
+    const sign = cross > 0 ? 1 : -1;
+    if (windingSign === 0) windingSign = sign;
+    else if (windingSign !== sign) return false;
+  }
+  return windingSign !== 0;
 }
 
 function round1(v: number): string {
@@ -226,7 +257,7 @@ export function classifySketchLayerItems(
           isConstruction,
         };
       }
-      const isQuad = shape.points.length === 4 && !hasArcBulge && !hasBezier;
+      const isQuad = shape.points.length === 4 && !hasArcBulge && !hasBezier && isTrueRectanglePolygon(shape.points);
       const summaryText = bounds
         ? `${round1(bounds.width)}×${round1(bounds.height)}`
         : '';
@@ -367,6 +398,7 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
   onHoverShape,
   onRequestPathEdit,
   onUpdateSketch,
+  onSelectSketchTool,
   onNotify,
 }: SketchLayersPanelProps) {
   const t = useStudioT();
@@ -386,6 +418,9 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
         : [...selectedShapeIndices, index];
     } else {
       nextSel = [index];
+    }
+    if (sketch.tool !== 'select' && sketch.tool !== 'dimension') {
+      onSelectSketchTool?.('select');
     }
     onChangeSelectedShapes(nextSel);
     if (nextSel.length === 1) {

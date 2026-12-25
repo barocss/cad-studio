@@ -932,6 +932,21 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
       };
     }
   }
+  // Ensure Fillet and Chamfer symmetrically offer a 1-click `0.1 mm` safe-value button when radius/distance <= 0 (#1882).
+  if (!safeRepair && fieldKey && (family === 'fillet' || family === 'chamfer')) {
+    const rawVal = Number(values?.[fieldKey]);
+    if (Number.isFinite(rawVal) && rawVal <= 0) {
+      safeRepair = {
+        fieldKey,
+        label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', { value: formatDiagnosticValue(0.1, 'mm') }),
+        value: 0.1,
+        unit: 'mm',
+        measured: rawVal,
+        limit: 0.1,
+        source: 'geometry-bound',
+      };
+    }
+  }
 
   // Anchor 3D callout at diagnostic.location -> primary entity centroid -> midpoint of first segment -> body center.
   const firstSegment = entities.find(e => e.segments?.length)?.segments?.[0];

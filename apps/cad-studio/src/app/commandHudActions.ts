@@ -118,6 +118,7 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
     if (key === 'offsetMode' || key === DIRECT_INVERSE_MODE_KEY || current.cmd.id === 'split' || current.cmd.id === 'distribute' || (current.cmd.id === 'mirror' && key === 'pickPlane') || (current.cmd.id === 'revolve' && key === 'pickAxis')
       || (current.cmd.id === 'draft' && key === 'pull')
       || (current.cmd.id === 'place-on-face' && (key === 'clampToFace' || key === 'flip'))
+      || ((current.cmd.id === 'extrude' || current.cmd.id === 'revolve' || current.cmd.id === 'sweep' || current.cmd.id === 'loft') && key === 'op')
       || (current.cmd.id === 'extrude' && (key === 'region'
       || (key === 'depth' && (isExtrudeToFace(current.cmd.id, current.values) || value === 'to-face'))))) {
       clearApply();

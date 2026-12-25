@@ -309,7 +309,11 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   );
   const cornerRadiusValue = singleShape ? readShapeCornerRadius(singleShape) : null;
   const activeSmoothingPct = validIndices.length === 1 && smoothingDraft.idx === validIndices[0] ? smoothingDraft.pct : 0;
-  const singleKindKey = singleShape ? SHAPE_KIND_KEYS[singleShape.kind] : undefined;
+  const singleKindKey = singleShape
+    ? (singleShape.kind === 'polygon' && !singleShape.closed
+        ? 'sketch.layers.itemPath'
+        : SHAPE_KIND_KEYS[singleShape.kind])
+    : undefined;
   const countLabel =
     validIndices.length === 1
       ? singleKindKey

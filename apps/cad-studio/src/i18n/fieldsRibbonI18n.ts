@@ -231,7 +231,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Polygon prism': '다각 기둥',
   'Step roll-over': '단차 롤오버',
   'Keep top edge': '상단 모서리 유지',
-  'Face overflow': '면 경계 처리',
+  'Face overflow': '면 오버플로',
   'Corner solution': '코너 해법',
   Plane: '기준 평면',
   'Plane at': '평면 위치',
@@ -958,6 +958,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Worm gear', '웜 기어'],
   ['Linear pattern', '선형 패턴'],
   ['Circular pattern', '원형 패턴'],
+  ['Circular Pattern', '원형 패턴'],
   ['Curve pattern', '곡선 패턴'],
   ['Driven sketch', '구동 스케치'],
   ['Surface Extrude', '곡면 돌출'],
@@ -1036,7 +1037,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Smooth turn', '스무스 전환'],
   ['Ruled turn', '룰드 전환'],
   ['Pattern', '패턴'],
-  ['Circular', '원형 패턴'],
+  ['Circular', '원형'],
   ['mirror', '대칭 복사'],
   ['open-path-sweep', '파이프'],
   ['Pipe', '파이프'],
@@ -1270,6 +1271,13 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/·\s*Left face\b/gi, '· 왼쪽 면')
     .replace(/·\s*Right face\b/gi, '· 오른쪽 면')
     .replace(/·\s*Side\s+(\d+)\b/gi, '· 측면 $1')
+    .replace(/^Side\s+(\d+)\b/gi, '측면 $1')
+    .replace(/^Top face\b/gi, '윗면')
+    .replace(/^Bottom face\b/gi, '아랫면')
+    .replace(/^Front face\b/gi, '앞면')
+    .replace(/^Back face\b/gi, '뒷면')
+    .replace(/^Left face\b/gi, '왼쪽 면')
+    .replace(/^Right face\b/gi, '오른쪽 면')
     .replace(/\bsolid\s+(\d+)\b/gi, '솔리드 $1')
     .replace(/((?:구멍|카운터싱크|카운터보어|Hole)\s+Ø[\d.]+)\s+\(n\d+\)/g, '$1')
     .replace(/원형 패턴\s+Pattern\s+(\d+)\b/gi, '원형 패턴 $1')
@@ -1285,6 +1293,7 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Convert mesh to B-Rep$/i, '메시 → B-Rep 변환')
     .replace(/^CURVE PATTERN\b/i, '곡선 패턴')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
+    .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
     .replace(/\bSurface patch\b/gi, '곡면 패치')
     .replace(/\bSkeleton\s*·\s*(\d+)\s+points?,\s*(\d+)\s+segments?\b/gi, '3D 패스 · 점 $1개, 선분 $2개')
     .replace(/\bSkeleton\s+(\d+)\b/gi, '3D 패스 $1')
