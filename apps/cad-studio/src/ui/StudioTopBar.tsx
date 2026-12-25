@@ -947,7 +947,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     <ToolIconButton
       className="tool-labeled ai-nav-btn"
       state={chat.open ? 'on' : 'idle'}
-      aria-label="AI Copilot"
+      aria-label={t('topbar.aiCopilotTip')}
       aria-pressed={chat.open}
       data-tip={t('topbar.aiCopilotTip')}
       data-tip-key="⌘L"

@@ -106,9 +106,33 @@ export function paletteList(
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
-      if (c.id.startsWith('surface-') || c.id === 'thicken' || c.id === 'sew' || c.id === 'patch') {
-        for (const kw of [tr('ribbon.surface'), trKo ? trKo('ribbon.surface') : '', 'surface', '곡면']) {
+      if (
+        c.id.startsWith('surface-')
+        || c.id.endsWith('-surface')
+        || c.id === 'thicken'
+        || c.id === 'sew'
+        || c.id === 'patch'
+        || c.id === 'unstitch'
+        || c.id === 'boundary-fill'
+        || c.id === 'split-face'
+      ) {
+        for (const kw of [tr('ribbon.surface'), trKo ? trKo('ribbon.surface') : '', 'surface', '곡면', '서피스']) {
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'sew') {
+        for (const kw of ['스티치', 'stitch', '곡면 봉합', '서피스 봉합']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'offset-surface') {
+        for (const kw of ['곡면 오프셋', '서피스 오프셋', 'surface offset']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'extend-surface') {
+        for (const kw of ['곡면 연장', '서피스 연장', 'surface extend']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
       if (c.id.startsWith('sheet-') || c.id === 'flange' || c.id === 'flat-pattern') {

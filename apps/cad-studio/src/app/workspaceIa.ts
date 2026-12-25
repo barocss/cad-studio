@@ -110,7 +110,7 @@ export const DOMAIN_PACKS: readonly DomainPackMeta[] = [
     label: 'Surfacing',
     shortLabel: 'Surface',
     icon: 'waves',
-    commandIds: ['surface-patch', 'ruled-surface', 'trim-surface', 'extend-surface', 'sew', 'thicken', 'unstitch'],
+    commandIds: ['surface-patch', 'ruled-surface', 'offset-surface', 'band-surface', 'blend-surface', 'trim-surface', 'untrim-surface', 'extend-surface', 'split-face', 'reverse-surface', 'sew', 'thicken', 'boundary-fill', 'unstitch'],
   },
   {
     id: 'mesh',

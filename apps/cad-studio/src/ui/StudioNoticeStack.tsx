@@ -200,7 +200,7 @@ export function StudioNoticeStack({
         type="button"
         variant="outline"
         size="xs"
-        className={`pointer-events-auto ${sectionBarOpen ? 'mb-28' : 'mb-20'} mr-2 gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
+        className={`pointer-events-auto ${notice ? 'mb-32' : sectionBarOpen ? 'mb-28' : 'mb-20'} mr-2 gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
         data-recovery-reopen="true"
         aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
         onClick={() => setDeferredKey(null)}

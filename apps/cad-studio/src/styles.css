@@ -99,7 +99,7 @@ button { font: inherit; color: inherit; }
 .insp-metric { display: flex; flex-direction: column; gap: 3px; padding: 8px 9px; border-radius: 7px; border: 1px solid var(--line-soft); background: var(--studio-field, var(--bg)); min-width: 0; }
 .insp-metric-wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
 .insp-metric-label { font: 500 12px/1.2 var(--sans); color: var(--muted); }
-.insp-metric-val { font: 600 13px/1.25 var(--mono); color: var(--text); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-metric-val { font: 600 13px/1.4 var(--mono); color: var(--text); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 1px; }
 .insp-disclosures { display: flex; flex-direction: column; gap: 5px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
 .insp-accordion { margin: 0; border-radius: 7px; border: 1px solid var(--line-soft); background: var(--studio-field, var(--bg)); overflow: hidden; }
 .insp-accordion > summary { padding: 7px 10px; font: 500 13px/1.25 var(--sans); color: var(--text-2); cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: 6px; transition: background-color 120ms ease, color 120ms ease; }

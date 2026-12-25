@@ -474,5 +474,15 @@
   "diagnostic.camUndercutRoller": "Roller follower cam pitch curve is undercut: increase the base circle radius, reduce roller radius, or lengthen the rise angle.",
   "diagnostic.capEnd.title": "The end cap does not fit that end",
   "diagnostic.capEnd.hint": "A cap sits on a square end (not a mitre, butt, cope or trim); a plug (inset) needs a section with one bore.",
-  "diagnostic.capEnd.badge": "Geometry"
+  "diagnostic.capEnd.badge": "Geometry",
+  "diagnostic.splitMissesBody.title": "The split plane misses the body",
+  "diagnostic.splitMissesBody.hint": "Choose a position between the body's minimum and maximum along that axis.",
+  "prereq.reason.mirrorBody": "Select one solid or mesh body to mirror.",
+  "prereq.reason.extendSurfaceTarget": "Select an open sheet body or its boundary edges.",
+  "prereq.reason.surfaceExtrudeSource": "Finish an open or closed sketch (or pick a planar face) first.",
+  "prereq.reason.trimSurfaceBody": "Select a sheet body to trim (optionally plus a cutting body).",
+  "prereq.reason.surfaceEmbossFaces": "Pick one or more target faces on a solid body.",
+  "prereq.reason.sheetBendFace": "Pick one cylindrical bend face (inner or outer) of a sheet-metal body.",
+  "prereq.reason.sheetUnfold3D": "Create a sheet-metal plate, profile, or converted sheet body first to unfold in 3D.",
+  "prereq.reason.sheetFlatPattern": "Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern."
 }

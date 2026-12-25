@@ -905,9 +905,14 @@ export function augmentNodeEditorFields(
       out.push({ ...field, label: 'Height Z' });
       continue;
     }
-    // Unify Thicken side/direction label between creation ('Direction') and re-edit (#1563).
+    // Unify Thicken side/direction label and choice text between creation ('Direction' / 'Along the normal') and re-edit (#1563, #1884).
     if (node?.kind === 'thicken' && field.key === 'side') {
-      out.push({ ...field, label: 'Direction' });
+      if (field.kind === 'choice') {
+        const normalizedOptions = field.options.map(opt => (opt.value === 'normal' && opt.label === 'Normal' ? { ...opt, label: 'Along the normal' } : opt));
+        out.push({ ...field, label: 'Direction', options: normalizedOptions });
+      } else {
+        out.push({ ...field, label: 'Direction' });
+      }
       continue;
     }
     out.push(screwPitch && field.key === smoothLoftHeightKey ? screwPitch : field);
@@ -924,6 +929,29 @@ export function augmentNodeEditorFields(
   }
   if (loftGuideFields.length > 0) {
     out.push(...loftGuideFields);
+  }
+  // #1884: Expose Extend Surface boundary side ('u-max' | 'u-min' | 'v-max' | 'v-min') during re-edit when no explicit edges were picked.
+  if (node?.kind === 'extend-surface' && !node.edges?.length && !out.some(f => f.key === 'side')) {
+    out.push({
+      kind: 'choice',
+      key: 'side',
+      label: 'Boundary side (if no edges)',
+      options: [
+        { value: 'u-max', label: 'U max' },
+        { value: 'u-min', label: 'U min' },
+        { value: 'v-max', label: 'V max' },
+        { value: 'v-min', label: 'V min' },
+      ],
+      get: ns => {
+        const cur = ns[index];
+        return cur?.kind === 'extend-surface' ? (cur.side ?? 'u-max') : 'u-max';
+      },
+      set: (ns, val) => ns.map((item, k) => (
+        k === index && item.kind === 'extend-surface'
+          ? { ...item, side: (val === 'u-min' || val === 'v-max' || val === 'v-min' ? val : 'u-max') }
+          : item
+      )),
+    });
   }
   // #1600: Allow re-editing the pull direction on `split-face` features (syncing paired cylinder half-splits).
   if (node?.kind === 'split-face' && Array.isArray(node.pull) && !out.some(f => f.key === 'pullAxis')) {
@@ -2387,7 +2415,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                   ? 0.2
                                   : isZeroAllowedMm
                                     ? 0
-                                    : (isSignedSurfaceOffset || rule === 'nonzero')
+                                    : node?.kind === 'extend-surface' && f.key === 'distance'
+                                      ? 0.1
+                                      : (isSignedSurfaceOffset || rule === 'nonzero')
                                       ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
                                       : (specBounds?.min ?? numberBounds.min ?? 0.1);
             const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
@@ -2416,7 +2446,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                     ? 50
                                     : thickenSafeMax !== null
                                       ? thickenSafeMax
-                                      : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
+                                      : node?.kind === 'thicken' && (f.key === 't' || f.key === 'thickness')
+                                        ? Math.min(200, Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5)))
+                                        : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
                                         ? Math.min(25, Math.max(10, Math.ceil(Math.abs(currentNumeric))))
                                         : node?.kind === 'sheet-flange' && (f.key === 'bendRadius' || f.key === 'r')
                                           ? (() => {

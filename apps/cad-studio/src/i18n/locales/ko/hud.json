@@ -548,5 +548,10 @@
   "hud.hole.validation.depthPositive": "구멍 깊이는 0 mm보다 커야 합니다.",
   "hud.hole.validation.countersinkWider": "카운터싱크 지름은 구멍 지름보다 커야 합니다.",
   "hud.hole.validation.counterboreWider": "카운터보어 지름은 구멍 지름보다 커야 합니다.",
-  "hud.pattern.validation.spacingPositive": "패턴 간격은 0 mm보다 커야 합니다."
+  "hud.pattern.validation.spacingPositive": "패턴 간격은 0 mm보다 커야 합니다.",
+  "hud.choice.nonUniformXYZ": "비균일 (X / Y / Z)",
+  "hud.choice.uMax": "U 최대 (+U)",
+  "hud.choice.uMin": "U 최소 (-U)",
+  "hud.choice.vMax": "V 최대 (+V)",
+  "hud.choice.vMin": "V 최소 (-V)"
 }

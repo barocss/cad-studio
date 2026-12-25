@@ -525,8 +525,8 @@ export function ChatPanel(props: ChatPanelProps) {
           <button
             type="button"
             className="tool small h-7 w-7 min-h-7 min-w-7 shrink-0 p-0 inline-flex items-center justify-center"
-            aria-label="Explore design variants"
-            title="Compare parametric design variants in parallel"
+            aria-label={t('ribbon.variantsTip')}
+            title={t('ribbon.variantsExploreDesc')}
             onClick={() => props.onExploreVariants?.(text.trim() || undefined)}
           >
             <Icon name="widgets" small />

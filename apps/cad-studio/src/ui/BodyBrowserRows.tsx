@@ -268,8 +268,8 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       openBodyMenu(e, targetBodies, menuTitle);
     } : undefined;
     return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} data-body-selected={sel ? 'true' : undefined} onClick={e => { if (!(e.target as HTMLElement).closest('button, input, a')) pick(e); }} onContextMenu={handleBodyContextMenu} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
-      <button className="ol-caret" aria-label={open ? 'Hide its features' : 'Show its features'} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
-      <button className="ol-eye ol-eye-vis" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
+      <button className="ol-caret" aria-label={open ? t('tree.hideFeatures') : t('tree.showFeatures')} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
+      <button className="ol-eye ol-eye-vis" aria-label={look.hidden ? t('tree.showBody') : t('tree.hideBody')} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
         onClick={toggleVisibility}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
       <button className={'ol-eye ol-eye-ghost' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? `Disable ghost on ${name}` : `Ghost pass-through ${name}`} aria-pressed={!!look.ghost} data-tip={look.ghost ? t('tree.disableGhost') : t('tree.ghostPassThrough')}
         onClick={() => commitVisibility(withLook(doc, b, { ghost: !look.ghost }))}><Icon name="ghost" small /></button>

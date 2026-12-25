@@ -71,8 +71,8 @@ export function SweepHistoryInputs(props: Props) {
   const repLabel = localizeRepresentationLabel(sweepRepresentationLabel(sweep.mode, sweep.path), t);
   return <div role="group" aria-label={t('sweepInputs.group')}>
     <div className="field"><span>{t('sweepInputs.profile')}</span><span>{profileLabel(props, t('sweepInputs.unavailable'), locale)}</span></div>
-    <div className="field"><span>{t('sweepInputs.path')}</span><span className="min-w-0 break-all" tabIndex={0} title={sweep.name} aria-label={`${t('sweepInputs.path')}: ${sweep.name}`}
-      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{sweep.name} · {localizePathGeometryLabel(sweepPathGeometryLabel(sweep.path), t)} · {sourceKind}</span></div>
+    <div className="field"><span>{t('sweepInputs.path')}</span><span className="min-w-0 break-words" tabIndex={0} title={formatTreeFeatureLabel(sweep.name, locale)} aria-label={`${t('sweepInputs.path')}: ${formatTreeFeatureLabel(sweep.name, locale)}`}
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{formatTreeFeatureLabel(sweep.name, locale)} · {localizePathGeometryLabel(sweepPathGeometryLabel(sweep.path), t)} · {sourceKind}</span></div>
     <div className="field"><span>{t('sweepInputs.solidRepresentation')}</span><span>{repLabel}</span></div>
     {ends && <>
       <div className="field"><span>{t('sweepInputs.start')}</span><span>{ends[0]}</span></div>

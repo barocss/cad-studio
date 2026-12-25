@@ -383,6 +383,34 @@ export function adaptShortcutGlyphsForPlatform(text: string, isMac: boolean = is
     .replace(/⌫/g, 'Del');
 }
 
+/**
+ * Resolves Korean postposition templates (`을(를)`, `이(가)`, `은(는)`, `과(와)`)
+ * using the final Hangul syllable's jongseong (받침) before the particle (skipping quotes/brackets).
+ */
+export function resolveKoreanPostpositions(text: string): string {
+  if (!/(?:을\(를\)|이\(가\)|은\(는\)|과\(와\))/.test(text)) return text;
+  return text.replace(/(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, (match, _p1, offset: number) => {
+    let idx = offset - 1;
+    while (idx >= 0 && /[\s"'”’)\]}»›]/.test(text[idx]!)) idx--;
+    let hasBatchim = false;
+    if (idx >= 0) {
+      const ch = text[idx]!;
+      const code = ch.charCodeAt(0);
+      if (code >= 0xac00 && code <= 0xd7a3) {
+        hasBatchim = (code - 0xac00) % 28 !== 0;
+      } else if (/[0-9]/.test(ch)) {
+        hasBatchim = /[013678]/.test(ch);
+      } else if (/[lmnrLMNR]/.test(ch)) {
+        hasBatchim = true;
+      }
+    }
+    if (match === '을(를)') return hasBatchim ? '을' : '를';
+    if (match === '이(가)') return hasBatchim ? '이' : '가';
+    if (match === '은(는)') return hasBatchim ? '은' : '는';
+    return hasBatchim ? '과' : '와';
+  });
+}
+
 export function t(
   locale: StudioLocale,
   key: StudioMessageKey,
@@ -395,7 +423,8 @@ export function t(
       template = template.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), String(value));
     }
   }
-  return adaptShortcutGlyphsForPlatform(template);
+  const resolved = locale === 'ko' ? resolveKoreanPostpositions(template) : template;
+  return adaptShortcutGlyphsForPlatform(resolved);
 }
 
 const DIAGNOSTIC_CODE_MAP: Readonly<Record<string, StudioMessageKey>> = Object.freeze({

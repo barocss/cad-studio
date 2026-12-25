@@ -277,7 +277,7 @@ function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'varia
       state={variantsLauncher.open ? 'on' : 'idle'}
       className={'model-group-trigger ribbon-variants-btn' + (disabled ? ' opacity-45' : '')}
       disabled={disabled}
-      aria-label="Explore design variants"
+      aria-label={t('ribbon.variantsTip')}
       aria-pressed={variantsLauncher.open}
       data-tip={t('ribbon.variantsTip')}
       data-tip-key="Alt+V"
@@ -642,7 +642,7 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
             onPointerEnter={preloadPaletteChunk}
             onFocus={preloadPaletteChunk}
             onClick={openPalette}
-            aria-label="Command palette"
+            aria-label={t('palette.title')}
             data-tip={t('ribbon.paletteTip')}
             data-tip-key="Shift+Mod+K"
             data-tip-desc={t('ribbon.paletteDesc')}
@@ -826,7 +826,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             onPointerEnter={preloadPaletteChunk}
             onFocus={preloadPaletteChunk}
             onClick={openPalette}
-            aria-label="Command palette"
+            aria-label={t('palette.title')}
             title={t('ribbon.paletteTip')}
             data-tip={t('ribbon.paletteTip')}
             data-tip-key="Shift+Mod+K"
@@ -911,7 +911,7 @@ function ManufactureCommandRail({ command, manufactureControls, openPalette, var
             onPointerEnter={preloadPaletteChunk}
             onFocus={preloadPaletteChunk}
             onClick={openPalette}
-            aria-label="Command palette"
+            aria-label={t('palette.title')}
             data-tip={t('ribbon.paletteTip')}
             data-tip-key="Shift+Mod+K"
             data-tip-desc={t('ribbon.paletteDesc')}
@@ -1349,7 +1349,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
             onPointerEnter={preloadPaletteChunk}
             onFocus={preloadPaletteChunk}
             onClick={openPalette}
-            aria-label="Command palette"
+            aria-label={t('palette.title')}
           >
             <span>{t('ribbon.search')}</span>
             <ShortcutKeys keys="Shift+Mod+K" />
@@ -1368,14 +1368,15 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
         <div
           className="ribbon-group ribbon-return-solid-group z-[3] shrink-0 border-r border-border/60 bg-[var(--panel-solid,var(--background))] px-2 py-[5px]"
           role="group"
-          aria-label="Return to Solid"
+          aria-label={t('ribbon.returnSolid')}
         >
           <div className="ribbon-group-items">
             <ToolIconButton
               state="on"
               className="ribbon-tile shrink-0"
               data-return-solid-domain="true"
-              aria-label="Back to Solid"
+              aria-label={t('ribbon.returnSolid')}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => {
                 setActiveDomain('solid');
                 setOpenMenu(null);
