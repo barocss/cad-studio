@@ -6,6 +6,13 @@ import { switchTool } from '../../sketchControls';
 import { describeActiveGestureTrigger } from '../../../viewport/mouseGestureRing';
 import { createRepeatLastCommandEntry } from '../../repeatCommand';
 import {
+  createSketchModePaletteCommands,
+  parametricProfileKindForCommandId,
+  SKETCH_OPEN_MODIFY_PILL_EVENT,
+  SKETCH_OPEN_PARAMETRIC_PROFILE_EVENT,
+  SKETCH_PATTERN_2D_COMMAND_ID,
+} from '../../sketchPaletteCommands';
+import {
   createFluentSelectorPaletteCommands,
   createSelectionFilterPaletteCommands,
   isFluentSelectorCommandId,
@@ -369,12 +376,13 @@ export function StageModalPortals({
 
   const paletteExtra = useMemo(
     () => [
+      ...createSketchModePaletteCommands(studioLocale, Boolean(sketch)),
       ...PALETTE_EXTRA,
       ...createFluentSelectorPaletteCommands(),
       ...createSelectionFilterPaletteCommands(studioLocale),
       createRepeatLastCommandEntry(lastRepeatableTarget, repeatShortcutPref.shortcut),
     ],
-    [lastRepeatableTarget, repeatShortcutPref.shortcut, studioLocale],
+    [lastRepeatableTarget, repeatShortcutPref.shortcut, sketch, studioLocale],
   );
   const gestureTriggerSummary = useMemo(
     () => describeActiveGestureTrigger(mouseGesturePreferences.preferences, navigationPreferences.preferences),
@@ -395,6 +403,21 @@ export function StageModalPortals({
             ctx={ctx}
             execution={{ showingVariant: variants.showing, fresh, busy }}
             onRun={cmd => {
+              if (cmd.id === SKETCH_PATTERN_2D_COMMAND_ID) {
+                setPalette(false);
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent(SKETCH_OPEN_MODIFY_PILL_EVENT, { detail: 'pattern' }));
+                }
+                return;
+              }
+              const parametricKind = parametricProfileKindForCommandId(cmd.id);
+              if (parametricKind) {
+                setPalette(false);
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent(SKETCH_OPEN_PARAMETRIC_PROFILE_EVENT, { detail: parametricKind }));
+                }
+                return;
+              }
               if (cmd.id === DERIVED_PART_COMMAND.id) {
                 setPalette(false);
                 c.setLeftPanelTab('specs');

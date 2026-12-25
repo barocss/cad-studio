@@ -27,7 +27,7 @@ interface SketchDraftHistoryOptions {
 }
 
 type SketchEditOrigin = 'panel' | 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'
-  | 'line-point' | 'chord-circle' | 'ellipse-finish' | 'centre-arc-finish' | 'text-anchor' | 'placement-cancel'
+  | 'line-point' | 'spline-point' | 'chord-circle' | 'ellipse-finish' | 'centre-arc-finish' | 'text-anchor' | 'placement-cancel'
   | `${'rectangle' | 'circle' | 'slot' | 'arc'}-${'start' | 'preview' | 'finish'}`;
 
 /**
@@ -189,8 +189,8 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
         || prev.b[0] !== r.shape.b[0] || prev.b[1] !== r.shape.b[1]);
     const changedBezier = fromPanel && prev?.kind === 'bezier' && bezier && prev.poles.length === bezier.poles.length
       && prev.poles.some(([x, y], i) => x !== bezier.poles[i][0] || y !== bezier.poles[i][1]);
-    const changedEquation = fromPanel && prev?.kind === 'equation-curve' && r.shape?.kind === 'equation-curve'
-      && JSON.stringify(prev) !== JSON.stringify(r.shape);
+    const changedEquation = fromPanel && r.shape?.kind === 'equation-curve'
+      && (prev?.kind !== 'equation-curve' || JSON.stringify(prev) !== JSON.stringify(r.shape));
     const draftDoc = docNow.current, generation = sketchGeneration.current;
     const queued = queuedSketchHistory.current, rendered = renderedSketch.current;
     const draft = queued?.doc === draftDoc && queued.generation === generation ? queued.draft
@@ -212,6 +212,7 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       // belongs to Finish; silently skipping this state would break the earlier Undo chain.
       if (placementFinished) {
         sketchHistory.push(placement.before, draftHistoryState(draftDoc, next));
+        setHistoryVersion(v => v + 1);
       }
       setSketch(next);
       queuedSketchHistory.current = { doc: draftDoc, generation: sketchGeneration.current, draft: next };
@@ -223,8 +224,8 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     const recordEdit = !keep && ((isSettled(prev) && isSettled(r.shape)) || resizedRectangle || changedCircle || changedSlot || changedBezier || changedEquation);
     const geometryChanged = prev !== r.shape && JSON.stringify(prev) !== JSON.stringify(r.shape);
     const panelShapeEdit = fromPanel && !keep && (resizedRectangle || changedCircle || changedSlot || changedBezier || changedEquation);
-    const confirmedPlacement = origin === 'open-spline-fit-point' || origin === 'open-arc-radius' || origin === 'open-line-length' || origin === 'line-point' || origin === 'chord-circle' || origin === 'ellipse-finish' || origin === 'centre-arc-finish';
-    if (draft && (confirmedPlacement || panelShapeEdit || (recordEdit && (draft.association || draft.associationDetached || draft.offsets?.length || draft.patterns?.length || getSketchDerivedOps(draft).length > 0))) && (geometryChanged || keep)) {
+    const confirmedPlacement = origin === 'open-spline-fit-point' || origin === 'open-arc-radius' || origin === 'open-line-length' || origin === 'line-point' || origin === 'spline-point' || origin === 'chord-circle' || origin === 'ellipse-finish' || origin === 'centre-arc-finish';
+    if (draft && (confirmedPlacement || panelShapeEdit || changedEquation || (recordEdit && (draft.association || draft.associationDetached || draft.offsets?.length || draft.patterns?.length || getSketchDerivedOps(draft).length > 0))) && (geometryChanged || keep)) {
       const nextDone = keep ? joinOpen(draftShapeOrder({ ...draft, shape: keep })) : draft.done;
       const nextActiveIndex = keep ? undefined : draft.activeOutlineIndex;
       const synced = syncActiveDraftOffsets(draft, r.shape, nextDone, nextActiveIndex, draftDoc.parameters);
@@ -243,11 +244,13 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       sketchHistory.push(draftHistoryState(draftDoc, draft, prev), draftHistoryState(draftDoc, next));
       setSketch(next);
       queuedSketchHistory.current = { doc: draftDoc, generation: sketchGeneration.current, draft: next };
+      setHistoryVersion(v => v + 1);
       setSketchError(r.error, r.classification);
       return;
     }
     if (recordEdit && prev && r.shape) {
       sketchHistory.push(outlineHistoryState(prev), outlineHistoryState(r.shape));
+      setHistoryVersion(v => v + 1);
     }
     setSketchError(r.error, r.classification);
     setSketch(s => {
@@ -306,18 +309,23 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       setSketchError(null);
       setSketch(restored);
       queuedSketchHistory.current = { doc, generation: sketchGeneration.current, draft: restored };
+      setHistoryVersion(v => v + 1);
       return;
     }
     beforeReplay();
     const current = draftHistoryState(doc, draft, pending ? pending.shape : liveShape.current);
     const step = forward ? sketchHistory.redo(current) : sketchHistory.undo(current);
-    if (!step) return;
+    if (!step) {
+      setHistoryVersion(v => v + 1);
+      return;
+    }
     const next = finalizeSketchReplayState(draft, restoreDraftHistory(draft, step), forward);
     if (next.plane !== draft.plane) frameRestoredPlane(next.plane);
     liveShape.current = next.shape;
     setSketchError(null);
     setSketch(next);
     queuedSketchHistory.current = { doc, generation: sketchGeneration.current, draft: next };
+    setHistoryVersion(v => v + 1);
   };
 
   return { coordinateFeedback, sketchIssue, setSketchIssue, setSketchError, liveShape, renderedSketch,

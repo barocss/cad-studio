@@ -21,6 +21,7 @@ import {
   type SketchParametricProfileMeta,
 } from './sketch/sketchParametricProfiles';
 import { parametricProfileKindLabelKey } from './ui/SketchParametricProfilePanel';
+import { SKETCH_OPEN_PARAMETRIC_PROFILE_EVENT } from './app/sketchPaletteCommands';
 import { isSelectionOnlySketchChange } from './sketch/draftHistory';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
@@ -1091,7 +1092,20 @@ function StudioShell() {
     setParametricProfileDraft(createDefaultParametricProfileDraft(kind));
     setDesignPluginTab(null);
     setDockTab('inspect');
-  }, []);
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [dockDocked, layout]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOpenProfile = (event: Event) => {
+      const kind = (event as CustomEvent<ParametricSketchProfileKind>).detail;
+      if (!kind || !sketchLiveRef.current) return;
+      handleOpenParametricProfile(kind);
+    };
+    window.addEventListener(SKETCH_OPEN_PARAMETRIC_PROFILE_EVENT, onOpenProfile);
+    return () => window.removeEventListener(SKETCH_OPEN_PARAMETRIC_PROFILE_EVENT, onOpenProfile);
+  }, [handleOpenParametricProfile]);
 
   const handleOpenEditParametricProfile = useCallback((meta: SketchParametricProfileMeta) => {
     setParametricProfileDraft(draftFromParametricProfileMeta(meta));

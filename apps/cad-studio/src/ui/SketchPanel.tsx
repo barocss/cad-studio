@@ -95,6 +95,9 @@ const SKETCH_CONSTRAINT_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> =
   Length: 'sketch.constraints.length',
   Anchor: 'sketch.constraints.anchor',
   Arc: 'sketch.constraints.arc',
+  Equation: 'sketch.constraints.equation',
+  Domain: 'sketch.constraints.domain',
+  Closure: 'sketch.constraints.closure',
 });
 
 export const SKETCH_TOOL_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
@@ -1425,7 +1428,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
         )}
         {constraints.map((c, i) => {
           const key = SKETCH_CONSTRAINT_LABEL_KEYS[c.label];
-          const detailKey = c.detail === '2 edges'
+          const detailKey: StudioMessageKey | null = c.detail === '2 edges'
             ? 'sketch.inferred.twoEdges'
             : c.detail === '4 corners'
               ? 'sketch.inferred.fourCorners'
@@ -1433,7 +1436,19 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
                 ? 'sketch.inferred.fourJoints'
                 : c.detail === 'both ends'
                   ? 'sketch.inferred.bothEnds'
-                  : null;
+                  : c.detail === 'Parametric (x(t), y(t))'
+                    ? 'sketch.equation.parametric'
+                    : c.detail === 'Explicit y = f(x)'
+                      ? 'sketch.equation.explicit'
+                      : c.label === 'Closure' && c.detail === 'none'
+                        ? 'sketch.equation.closeNone'
+                        : c.label === 'Closure' && c.detail === 'chord'
+                          ? 'sketch.equation.closeChord'
+                          : c.label === 'Closure' && c.detail === 'x-axis'
+                            ? 'sketch.equation.closeX'
+                            : c.label === 'Closure' && c.detail === 'y-axis'
+                              ? 'sketch.equation.closeY'
+                              : null;
           return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{detailKey ? t(detailKey) : c.detail}</b></div>;
         })}
       </>}

@@ -228,7 +228,7 @@ export interface ViewportPointerProps {
   onPickChain?(body: number, edge: number): void;
   onPick(hit: { face: FaceRef | null; edge: EdgeRef | null; edgeMesh?: BodyResult['mesh']; faceMesh?: BodyResult['mesh']; point: Vec3 | null; endpointHint?: Vec3; direct?: string; instance?: string; instanceFace?: FaceRef; instanceCap?: { body: number }; vertex?: { body: number; at: Vec3 } }, additive: boolean): void;
   /** `fresh`: a new shape starts (the current one, if closed, is kept beside it). */
-  onSketchShape(shape: SketchShape | null, fresh?: boolean, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel'): void;
+  onSketchShape(shape: SketchShape | null, fresh?: boolean, origin?: 'line-point' | 'spline-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel'): void;
   /** Commit a Select-mode direct drag of a parked `sketch.done[doneIndex]` shape with draft undo history (#1384). */
   onSketchDoneShape?(doneIndex: number, shape: SketchShape): void;
   onDegenerateSketchAttempt?(kind: 'rectangle'): void;

@@ -19,6 +19,18 @@ import {
   syncSketchAssociativePatterns,
   updateSketchAssociativePattern,
 } from '../src/sketch/sketchPattern2d';
+import { clearProfileIdentity, prepareClearedProfile } from '../src/sketch/clearedProfileIdentity';
+import {
+  createSketchModePaletteCommands,
+  parametricProfileKindForCommandId,
+  SKETCH_PATTERN_2D_COMMAND_ID,
+} from '../src/app/sketchPaletteCommands';
+import {
+  createDefaultParametricProfileDraft,
+  evaluateParametricProfileDraft,
+  insertParametricProfileIntoSketch,
+  sanitizeParametricProfileError,
+} from '../src/sketch/sketchParametricProfiles';
 import { resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
 
 function makeBaseSketch(shapes: readonly SketchShape[]): SketchState {
@@ -314,4 +326,75 @@ test('Finish & Re-Enter Sketch Edit persists SketchNode.patterns and preserves l
   const finalShapes = getSketchShapes(syncedAfterReentry);
   assert.equal(finalShapes.length, 6);
   assert.ok(finalShapes.every(sh => sh.kind === 'circle' && sh.r === 6));
+});
+
+test('#1892: Clear All removes orphan patterns and pattern side IDs so Involute Gear finishes cleanly', () => {
+  const hole: SketchShape = { kind: 'circle', c: [10, 10], r: 3 };
+  const initial = makeBaseSketch([hole]);
+  const created = createAssociativeLinearPatternOnSketch(initial, {
+    targetIndices: [0],
+    countX: 2,
+    spacingX: 20,
+    countY: 1,
+    spacingY: 15,
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  assert.equal(created.sketch.patterns?.length, 1);
+
+  // Clear All must wipe orphan patterns and exclude pat_* generated IDs from clearedSideIds
+  const cleared = clearProfileIdentity(created.sketch);
+  assert.equal(cleared.patterns, undefined);
+  assert.equal(cleared.shape, null);
+  assert.deepEqual(cleared.done, []);
+  assert.ok(!(cleared.clearedSideIds ?? []).some(id => id.startsWith('pat_')));
+
+  // Inserting a 2D Involute Gear after Clear All must pass prepareClearedProfile without throwing
+  const gearDraft = createDefaultParametricProfileDraft('involute-gear');
+  const gearEval = evaluateParametricProfileDraft(gearDraft);
+  assert.equal(gearEval.ok, true);
+  if (!gearEval.ok) return;
+  const inserted = insertParametricProfileIntoSketch(cleared, gearEval.result.spec);
+  assert.equal(inserted.ok, true);
+  if (!inserted.ok) return;
+
+  const prepared = prepareClearedProfile(inserted.nextSketch);
+  assert.ok(getSketchShapes(prepared).length >= 1);
+
+  // Creating a new associative pattern after Clear All must also pass prepareClearedProfile
+  const postClearCircle = makeBaseSketch([{ kind: 'circle', c: [0, 0], r: 4 }]);
+  const postClearWithCleared: SketchState = { ...postClearCircle, clearedSideIds: cleared.clearedSideIds };
+  const repatterned = createAssociativeLinearPatternOnSketch(postClearWithCleared, {
+    targetIndices: [0],
+    countX: 2,
+    spacingX: 15,
+    countY: 1,
+    spacingY: 15,
+  });
+  assert.equal(repatterned.ok, true);
+  if (!repatterned.ok) return;
+  assert.doesNotThrow(() => prepareClearedProfile(repatterned.sketch));
+});
+
+test('#1892: Sketch Mode Command Palette registers 2D Pattern and all 4 standard 2D profiles + sanitizes [VALUE] errors', () => {
+  assert.equal(createSketchModePaletteCommands('ko', false).length, 0);
+  const koCmds = createSketchModePaletteCommands('ko', true);
+  assert.equal(koCmds.length, 5);
+  assert.ok(koCmds.some(c => c.id === SKETCH_PATTERN_2D_COMMAND_ID && c.label === '2D 패턴'));
+  assert.ok(koCmds.some(c => parametricProfileKindForCommandId(c.id) === 'involute-gear' && c.label === '2D 인벌류트 기어'));
+  assert.ok(koCmds.some(c => parametricProfileKindForCommandId(c.id) === 'bolt-circle'));
+  assert.ok(koCmds.some(c => parametricProfileKindForCommandId(c.id) === 'keyway-shaft'));
+  assert.ok(koCmds.some(c => parametricProfileKindForCommandId(c.id) === 'hex-nut'));
+
+  assert.equal(sanitizeParametricProfileError('[VALUE] Involute gear: bore too large'), 'Involute gear: bore too large');
+  const badGear = evaluateParametricProfileDraft({
+    ...createDefaultParametricProfileDraft('involute-gear'),
+    module: '2',
+    teeth: '12',
+    boreDiameter: '40',
+  });
+  assert.equal(badGear.ok, false);
+  if (!badGear.ok) {
+    assert.ok(!badGear.error.includes('[VALUE]'), `raw [VALUE] leaked: ${badGear.error}`);
+  }
 });

@@ -13,7 +13,9 @@ import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
+import { localizeEquationCurveError } from '../app/sketchControls';
 
 export type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
 
@@ -92,12 +94,13 @@ export function DraftInput({ label, value, placeholder, onCommit }: { label: str
 }
 
 type EquationCurveShape = Extract<SketchShape, { kind: 'equation-curve' }>;
-type EquationPreset = { id: string; label: string; shape: Omit<EquationCurveShape, 'kind'> };
+type EquationPreset = { id: string; label: string; labelKey: StudioMessageKey; shape: Omit<EquationCurveShape, 'kind'> };
 
 export const EQUATION_PRESETS: readonly EquationPreset[] = [
   {
     id: 'cam',
     label: 'Harmonic cam',
+    labelKey: 'sketch.equation.preset.cam',
     shape: {
       mode: 'parametric',
       xExpr: '20 * cos(t) + 4 * cos(3 * t)',
@@ -112,6 +115,7 @@ export const EQUATION_PRESETS: readonly EquationPreset[] = [
   {
     id: 'sine',
     label: 'Sine plate',
+    labelKey: 'sketch.equation.preset.sine',
     shape: {
       mode: 'explicit',
       yExpr: '10 * sin(x / 10) + 16',
@@ -125,6 +129,7 @@ export const EQUATION_PRESETS: readonly EquationPreset[] = [
   {
     id: 'foil',
     label: 'Teardrop foil',
+    labelKey: 'sketch.equation.preset.foil',
     shape: {
       mode: 'parametric',
       xExpr: '28 * (1 - cos(t))',
@@ -139,6 +144,7 @@ export const EQUATION_PRESETS: readonly EquationPreset[] = [
   {
     id: 'cosh',
     label: 'Hyperbolic arch',
+    labelKey: 'sketch.equation.preset.cosh',
     shape: {
       mode: 'explicit',
       yExpr: '22 - 4 * cosh(x / 18)',
@@ -163,6 +169,8 @@ export function EquationCurveSection({
   onShape(shape: SketchShape | null): void;
   onError(e: string | null): void;
 }) {
+  const t = useStudioT();
+  const locale = useStudioLocale();
   const initial = s ?? ({ kind: 'equation-curve', ...EQUATION_PRESETS[0].shape } as EquationCurveShape);
   const [mode, setMode] = useState<'parametric' | 'explicit'>(initial.mode);
   const [xExpr, setXExpr] = useState(initial.xExpr ?? '20 * cos(t)');
@@ -212,21 +220,21 @@ export function EquationCurveSection({
 
     const minEval = evaluateNumericExpressionDetailed(nextMinText, parameters);
     if (!minEval.ok) {
-      const msg = `${nextMode === 'parametric' ? 't min' : 'x min'}: ${minEval.error}`;
+      const msg = `${nextMode === 'parametric' ? 't min' : 'x min'}: ${localizeEquationCurveError(minEval.error, locale)}`;
       setLocalError(msg);
       onError(msg);
       return;
     }
     const maxEval = evaluateNumericExpressionDetailed(nextMaxText, parameters);
     if (!maxEval.ok) {
-      const msg = `${nextMode === 'parametric' ? 't max' : 'x max'}: ${maxEval.error}`;
+      const msg = `${nextMode === 'parametric' ? 't max' : 'x max'}: ${localizeEquationCurveError(maxEval.error, locale)}`;
       setLocalError(msg);
       onError(msg);
       return;
     }
     const parsedSamples = nextSamplesText.trim() === '' ? undefined : Number(nextSamplesText);
     if (parsedSamples !== undefined && (!Number.isInteger(parsedSamples) || parsedSamples < 8 || parsedSamples > 512)) {
-      const msg = 'Samples must be an integer between 8 and 512.';
+      const msg = t('sketch.equation.err.samples');
       setLocalError(msg);
       onError(msg);
       return;
@@ -256,15 +264,16 @@ export function EquationCurveSection({
         };
 
     if (!wellFormedEquationCurve(candidate)) {
-      const msg = 'Enter finite domain bounds and non-empty formulas.';
+      const msg = t('sketch.equationCurve.finiteBounds');
       setLocalError(msg);
       onError(msg);
       return;
     }
     const ev = evaluateEquationCurveShape(candidate, parameters);
     if (!ev.ok) {
-      setLocalError(ev.error);
-      onError(ev.error);
+      const localized = localizeEquationCurveError(ev.error, locale);
+      setLocalError(localized);
+      onError(localized);
       return;
     }
     setLocalError(null);
@@ -305,12 +314,11 @@ export function EquationCurveSection({
     }
   };
 
-  const t = useStudioT();
   return <>
     <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>
       {t('sketch.equation.title')} <InfoTip title={t('sketch.equation.infoTitle')} desc={t('sketch.equation.infoDesc')} auditId="sketch-equation-help" />
     </div>
-    <div className="flex flex-wrap gap-1" role="group" aria-label="Equation curve mode" style={{ marginBottom: 6 }}>
+    <div className="flex flex-wrap gap-1" role="group" aria-label={t('sketch.equation.modeGroupAria')} style={{ marginBottom: 6 }}>
       <button type="button" className={'chip' + (mode === 'parametric' ? ' on' : '')} aria-label={t('sketch.equation.parametric')} aria-pressed={mode === 'parametric'}
         onClick={() => {
           const nextUnit = rangeUnit === 'mm' || rangeUnit === 'cm' || rangeUnit === 'm' || rangeUnit === 'in' || rangeUnit === 'ft' ? rangeUnit : 'rad';
@@ -332,10 +340,13 @@ export function EquationCurveSection({
           if (s) applyCandidate({ mode: 'explicit', yExpr: nextY, maxText: nextMax, rangeUnit: nextUnit, close: nextClose });
         }}>{t('sketch.equation.explicit')}</button>
     </div>
-    <div className="flex flex-wrap gap-1" role="group" aria-label="Equation curve presets" style={{ marginBottom: 6 }}>
-      {EQUATION_PRESETS.map(p => (
-        <button key={p.id} type="button" className="chip" aria-label={p.label} title={p.label} onClick={() => applyPreset(p)}>{p.label}</button>
-      ))}
+    <div className="flex flex-wrap gap-1" role="group" aria-label={t('sketch.equation.presetsGroupAria')} style={{ marginBottom: 6 }}>
+      {EQUATION_PRESETS.map(p => {
+        const label = t(p.labelKey);
+        return (
+          <button key={p.id} type="button" className="chip" aria-label={label} title={label} onClick={() => applyPreset(p)}>{label}</button>
+        );
+      })}
     </div>
     {mode === 'parametric' ? <>
       <label className={FIELD}><span>x(t)</span>
@@ -385,7 +396,15 @@ export function EquationCurveSection({
       <Input aria-label="Curve samples" type="number" min={8} max={512} step={1} value={samplesText}
         onChange={e => setSamplesText(e.target.value)} onKeyDown={onEnterApply} />
     </label>
-    <Button type="button" variant="ghost" aria-label="Apply equation curve" onClick={() => applyCandidate()}>
+    <Button
+      type="button"
+      variant="default"
+      size="sm"
+      className="mt-1.5 h-8 w-full text-[12.5px] font-medium"
+      aria-label={t('sketch.equation.applyAria')}
+      data-sketch-equation-apply="true"
+      onClick={() => applyCandidate()}
+    >
       {s ? t('sketch.equation.update') : t('sketch.equation.apply')}
     </Button>
     {localError && <p className="sk-band-err" role="alert">{localError}</p>}

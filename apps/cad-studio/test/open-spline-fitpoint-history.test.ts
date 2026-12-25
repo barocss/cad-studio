@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {emptyDoc} from '@barocss/cad-model/doc';
 import {xyPlane} from '@barocss/cad-model/sketch';
-import {splineShape,respline,type SplineDef} from '@barocss/cad-model/sketch/spline';
+import {splineShape,splineOutline,respline,type SplineDef} from '@barocss/cad-model/sketch/spline';
 import type {SketchShape,SketchState} from '@barocss/cad-model/sketch';
 import {canRecordOpenSplineFitPointDraft as allowed,isOpenSplineFitPointChange as change} from '../src/sketch/openSplineFitPointHistory';
 import {createDraftHistory,draftHistoryState,restoreDraftHistory} from '../src/sketch/draftHistory';
@@ -81,4 +81,42 @@ test('whole-draft coordinate replay owns the exact document and shape, without c
  for(const owner of [draftHistoryState(emptyDoc(),c),draftHistoryState(doc,{...c,shape:structuredClone(c.shape)})]){
   const isolated=createDraftHistory();isolated.push(draftHistoryState(doc,b),draftHistoryState(doc,c));assert.equal(isolated.undo(owner),null);assert.equal(isolated.undo(draftHistoryState(doc,c)),null);
  }
+});
+
+test('#1825: Fit-Point Spline creation steps push onto draftHistory and Undo/Redo cleanly', () => {
+  const doc = emptyDoc();
+  const h = createDraftHistory();
+  const s0: SketchState = { plane: xyPlane(), tool: 'spline', shape: null, done: [] };
+  const p1: [number, number][] = [[0, 0]];
+  const p2: [number, number][] = [[0, 0], [30, 15]];
+  const p3: [number, number][] = [[0, 0], [30, 15], [60, 0]];
+  const s1: SketchState = { ...s0, shape: { kind: 'polygon', points: p1, bulges: [0], closed: false, fromSpline: true, spline: { fit: p1, closed: false } } };
+  const o2 = splineOutline(p2, false);
+  const s2: SketchState = { ...s0, shape: { kind: 'polygon', points: o2.points, bulges: o2.bulges, closed: false, fromSpline: true, spline: { fit: p2, closed: false } } };
+  const o3 = splineOutline(p3, false);
+  const s3: SketchState = { ...s0, shape: { kind: 'polygon', points: o3.points, bulges: o3.bulges, closed: false, fromSpline: true, spline: { fit: p3, closed: false } } };
+  const oClosed = splineOutline(p3, true);
+  const s4: SketchState = { ...s0, shape: { kind: 'polygon', points: oClosed.points, bulges: oClosed.bulges, closed: true, fromSpline: true, spline: { fit: p3, closed: true } } };
+
+  h.push(draftHistoryState(doc, s0), draftHistoryState(doc, s1));
+  h.push(draftHistoryState(doc, s1), draftHistoryState(doc, s2));
+  h.push(draftHistoryState(doc, s2), draftHistoryState(doc, s3));
+  h.push(draftHistoryState(doc, s3), draftHistoryState(doc, s4));
+
+  let cur: SketchState = s4;
+  assert.deepEqual(h.available(draftHistoryState(doc, cur)), { undo: true, redo: false });
+  for (const expected of [s3, s2, s1, s0]) {
+    const step = h.undo(draftHistoryState(doc, cur));
+    assert.ok(step);
+    cur = restoreDraftHistory(cur, step);
+    assert.equal(cur.shape, expected.shape);
+  }
+  assert.deepEqual(h.available(draftHistoryState(doc, cur)), { undo: false, redo: true });
+  for (const expected of [s1, s2, s3, s4]) {
+    const step = h.redo(draftHistoryState(doc, cur));
+    assert.ok(step);
+    cur = restoreDraftHistory(cur, step);
+    assert.equal(cur.shape, expected.shape);
+  }
+  assert.deepEqual(h.available(draftHistoryState(doc, cur)), { undo: true, redo: false });
 });

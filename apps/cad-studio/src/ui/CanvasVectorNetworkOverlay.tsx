@@ -11,6 +11,7 @@ import {
   createAssociativeCircularPatternOnSketch,
   createAssociativeLinearPatternOnSketch,
 } from '../sketch/sketchPattern2d';
+import { SKETCH_OPEN_MODIFY_PILL_EVENT } from '../app/sketchPaletteCommands';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
 import { applyShapesToSketch, clampRegularPolygonSides, computeShapeBounds, createRegularPolygonShape, DEFAULT_REGULAR_POLYGON_SIDES } from '../sketch/sketch2dTransform';
@@ -218,6 +219,19 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       setModifyTargetIndices(null);
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOpenModifyPill = (event: Event) => {
+      const detail = (event as CustomEvent<ModifyInlinePillKind>).detail;
+      if (!detail) return;
+      onSelectSketchTool('select');
+      onChangeMode('select');
+      handleChangeActiveModifyPill(detail);
+    };
+    window.addEventListener(SKETCH_OPEN_MODIFY_PILL_EVENT, onOpenModifyPill);
+    return () => window.removeEventListener(SKETCH_OPEN_MODIFY_PILL_EVENT, onOpenModifyPill);
+  }, [handleChangeActiveModifyPill, onChangeMode, onSelectSketchTool]);
 
   useEffect(() => {
     if (activeMode !== 'fillet' && filletFirstSegment !== null) {
