@@ -20,10 +20,10 @@ const DIRECTION_SIGNS = [-1, 0, 1] as const;
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 function directionGroups() {
-  const groups: { label: string; directions: { name: string; from: Vec3 }[] }[] = [
-    { label: 'Faces', directions: FACES.map(({ n, label }) => ({ name: label[0] + label.slice(1).toLowerCase(), from: n })) },
-    { label: 'Edges', directions: [] },
-    { label: 'Corners', directions: [] },
+  const groups: { key: 'faces' | 'edges' | 'corners'; labelKey: 'viewCube.group.faces' | 'viewCube.group.edges' | 'viewCube.group.corners'; directions: { name: string; from: Vec3 }[] }[] = [
+    { key: 'faces', labelKey: 'viewCube.group.faces', directions: FACES.map(({ n, label }) => ({ name: label[0] + label.slice(1).toLowerCase(), from: n })) },
+    { key: 'edges', labelKey: 'viewCube.group.edges', directions: [] },
+    { key: 'corners', labelKey: 'viewCube.group.corners', directions: [] },
   ];
   for (const x of DIRECTION_SIGNS) for (const y of DIRECTION_SIGNS) for (const z of DIRECTION_SIGNS) {
     const from: Vec3 = [x, y, z];
@@ -48,12 +48,15 @@ function ViewCubeDirections({ onLook }: { onLook(from: Vec3): void }) {
         <Icon name="expand_more" small />
       </ToolIconButton>
     </DropdownMenuTrigger>
-    <DropdownMenuContent portal={false} align="end" className="vc-directions-menu" aria-label={directionsAria} loop
+    <DropdownMenuContent align="end" className="vc-directions-menu z-[60]" aria-label={directionsAria} loop
       onKeyDown={event => event.stopPropagation()} onEscapeKeyDown={event => event.stopPropagation()}>
-      {DIRECTION_GROUPS.map(({ label, directions }) => <DropdownMenuGroup key={label} aria-label={label}>
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        {directions.map(({ name, from }) => <DropdownMenuItem key={name} onSelect={() => onLook(from)}>{name}</DropdownMenuItem>)}
-      </DropdownMenuGroup>)}
+      {DIRECTION_GROUPS.map(({ key, labelKey, directions }) => {
+        const groupLabel = t(labelKey);
+        return <DropdownMenuGroup key={key} aria-label={groupLabel}>
+          <DropdownMenuLabel>{groupLabel}</DropdownMenuLabel>
+          {directions.map(({ name, from }) => <DropdownMenuItem key={name} onSelect={() => onLook(from)}>{name}</DropdownMenuItem>)}
+        </DropdownMenuGroup>;
+      })}
     </DropdownMenuContent>
   </DropdownMenu>;
 }

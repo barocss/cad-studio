@@ -2006,7 +2006,22 @@ function StudioShell() {
               }}
               designPluginsAction={{
                 activeTab: !sketch && !active ? designPluginTab : null,
-                onOpen: handleOpenDesignPlugin,
+                onOpen: tab => {
+                  // Atomically clear conflicting inspector surfaces & switch dock tab on the very
+                  // first click so V-Carving / Mold / Convergent mounts immediately without a blank
+                  // Analysis & Notes panel (#1559).
+                  if (designPluginTab !== tab) {
+                    dismissExclusiveInspectors({ keepSelection: true });
+                    c.interference.close();
+                    c.setMeasure(null);
+                    c.setCutDraft(null);
+                    if (chat && !proposalsForceChatSlot) setChat(false);
+                    setDockTab('display');
+                    layout.setDockCollapsed(false);
+                    if (!dockDocked) layout.setDockSheet(true);
+                  }
+                  handleOpenDesignPlugin(tab);
+                },
               }}
               assembleActions={{
                 insertPartActive: libraryOpen,

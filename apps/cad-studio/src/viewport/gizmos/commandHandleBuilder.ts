@@ -482,7 +482,7 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
     const value2 = pair ? Number(rawValue2) : NaN;
     const label = field
-      ? localizeHandleLabel(commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label), activeLocale)
+      ? localizeHandleLabel(commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label, activeLocale), activeLocale)
       : fallbackMeta!.label;
     const savedOffset = handleCmd.id === OFFSET_FACE_EDIT;
     if (savedOffset && (!active?.historyOffsetDistance || !readActive)) return EMPTY_HANDLES;

@@ -3,6 +3,7 @@ import { dropStaleMade, type ModelNode, type StudioDoc } from '@barocss/cad-mode
 import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import type { WorkerOperationOptions } from '../engine/client';
 import { failedFeatureText, type FeatureFailure } from './failedFeature';
+import { rebindFaceHostedSketches } from '../state/faceHostedSketchRebind';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 function isPreviewAbortError(error: unknown): boolean {
@@ -94,7 +95,7 @@ export function useNodeEditorHistoryPreview(
       }
       setState({ scope: owner, result: { kind: 'pending' } });
       const timer = window.setTimeout(() => {
-        const candidate = buildNodeEditorPreviewDoc(doc, nodes);
+        const candidate = rebindFaceHostedSketches(doc, buildNodeEditorPreviewDoc(doc, nodes), index);
         const controller = new AbortController();
         abortRef.current?.abort();
         abortRef.current = controller;

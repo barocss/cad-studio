@@ -4,6 +4,7 @@ import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
 import { isCombineHudCommandId, resolveCombineOperationTitleKey } from '../app/combineCommand';
 import { DirectInverseHudChip } from './DirectInverseHudChip';
 import { commandFieldLabel } from '../app/commandFieldLabel';
+import { validateCellGridWallWidth } from '../app/detailToolsGuards';
 import { isThreadClearanceField } from './threadClearancePresets';
 import { evaluateHudDomainGuards, resolveHudFieldDomainMeta, resolveHudStepPlasticLabel } from './hudDomainGuards';
 import { HudAlignSpinControls, HudAllEdgesScopeBar, HudPlaceOnFaceControls, HudThreadClearancePresets } from './HudSecondaryControls';
@@ -348,10 +349,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     return !Number.isInteger(num) || num < minVal || num > maxVal;
   });
   const domainGuards = evaluateHudDomainGuards(active, locale);
+  const cellGridHudCheck = active.cmd.id === 'cell-grid'
+    ? validateCellGridWallWidth(active.values.cellSize, active.values.wallWidth ?? active.values.ribWidth ?? active.values.web)
+    : ({ valid: true } as const);
+  const cellGridHudError = !cellGridHudCheck.valid
+    ? t('cellGrid.validation.wallExceedsCell', { wall: cellGridHudCheck.wallWidth, cell: cellGridHudCheck.cellSize })
+    : null;
   const cmdCurrentlyAvailable = active.cmd.available(active.ctx).ok;
   const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable);
   const shellMissingSelection = active.cmd.id === 'shell' && Boolean(selectionGuidance);
-  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || hasInvalidPatternCount || domainGuards.domainBlocked || shellMissingSelection;
+  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || hasInvalidPatternCount || domainGuards.domainBlocked || shellMissingSelection || Boolean(cellGridHudError);
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
   const applyBlocked = active.preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(active));
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
@@ -407,7 +414,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     if (file && key) onFile?.(key, file);
   };
   const renderField = (input: Field, index: number) => {
-    const fieldBase = { ...input, label: commandFieldLabel(active.cmd.id, active.fillet, input.key, input.label) };
+    const fieldBase = { ...input, label: commandFieldLabel(active.cmd.id, active.fillet, input.key, input.label, locale) };
     const isBoundedPatternCount =
       fieldBase.kind === 'count'
       && (active.cmd.id === 'linear-pattern'
@@ -1843,6 +1850,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         )}
         <span className="grow" />
         {/* Keep native button activation from also reaching the window's Apply shortcut. */}
+        {cellGridHudError && (
+          <div
+            className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"
+            role="alert"
+            data-cell-grid-hud-wall-error="true"
+          >
+            {cellGridHudError}
+          </div>
+        )}
         {active.cmd.id === 'retaining-ring' && onFramePreview && <Button variant="ghost" disabled={preview !== 'ok'} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={() => onFramePreview(active)}>{t('hud.retainingRing.viewPreview')}</Button>}
         <Button variant="secondary" onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={onCancel}>{t('common.cancel')}</Button>
         <Button

@@ -7,7 +7,7 @@ import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cutAfter } from '@barocss/cad-model/doc';
 import type { EdgeRef, FaceRef } from './renderer';
-import { retainedSectionEdges, retainedSectionVertexIds, type SectionCornerMesh } from './sectionEdgePick';
+import { isSectionCapFace, resolveSectionSourceEdge, retainedSectionEdges, retainedSectionVertexIds, type SectionCornerMesh } from './sectionEdgePick';
 import { nativeVertexWitness } from './vertexPick';
 import type { Section } from './sectionView';
 
@@ -68,20 +68,44 @@ export function useSectionSelection({
 
   const pick: SectionPick = hit => {
     const none = { face: null, edge: null, cap: false };
-    if (!canPick || !exactView) return none;
+    if (!canPick || !section) return none;
+    const resolveSourceBodyIndex = (shownIndex: number): number => {
+      const shown = shownBodies[shownIndex];
+      if (!shown) return -1;
+      if (exactView) {
+        const key = sourceKeys?.get(shown.key);
+        if (key !== undefined) {
+          const byKey = sourceBodies.findIndex(source => source.key === key);
+          if (byKey >= 0) return byKey;
+        }
+      }
+      const directByKey = sourceBodies.findIndex(source => source.key === shown.key);
+      if (directByKey >= 0) return directByKey;
+      if (shown.ref) {
+        const byRef = sourceBodies.findIndex(source => source.ref?.node === shown.ref?.node && source.ref?.side === shown.ref?.side);
+        if (byRef >= 0) return byRef;
+      }
+      return -1;
+    };
     if (hit.edge) {
       const shown = shownBodies[hit.edge.body]?.mesh, edge = shown?.edges[hit.edge.edge];
-      if (edge?.faces.some(index => cutAfter(shown?.faces[index]?.name ?? '', cutFrom))) return { ...none, cap: true };
-      const source = edgesBySectionBody[hit.edge.body], original = source?.edges.get(hit.edge.edge);
-      return source && original !== undefined && !lookOf(doc, sourceBodies[source.body]).hidden
-        ? { ...none, edge: { body: source.body, edge: original } } : none;
+      if (edge?.faces.some(index => isSectionCapFace(shown?.faces[index], cutFrom))) return { ...none, cap: true };
+      const exactSource = exactView ? edgesBySectionBody[hit.edge.body] : null;
+      const exactOriginal = exactSource?.edges.get(hit.edge.edge);
+      if (exactSource && exactOriginal !== undefined && !lookOf(doc, sourceBodies[exactSource.body]).hidden) {
+        return { ...none, edge: { body: exactSource.body, edge: exactOriginal } };
+      }
+      const sourceBodyIdx = exactSource?.body ?? resolveSourceBodyIndex(hit.edge.body);
+      if (sourceBodyIdx < 0 || !shown || lookOf(doc, sourceBodies[sourceBodyIdx]).hidden) return none;
+      const resolved = resolveSectionSourceEdge(sourceBodies[sourceBodyIdx].mesh, shown, hit.edge.edge, cutFrom);
+      if (resolved.cap) return { ...none, cap: true };
+      return resolved.edge !== null ? { ...none, edge: { body: sourceBodyIdx, edge: resolved.edge } } : none;
     }
     if (!hit.face) return none;
     const shown = shownBodies[hit.face.body], face = shown?.mesh.faces[hit.face.face];
     if (!face) return none;
-    if (cutAfter(face.name, cutFrom)) return { ...none, cap: true };
-    const source = sourceKeys?.get(shown.key);
-    const body = sourceBodies.findIndex(candidate => candidate.key === source);
+    if (isSectionCapFace(face, cutFrom)) return { ...none, cap: true };
+    const body = resolveSourceBodyIndex(hit.face.body);
     if (body < 0 || lookOf(doc, sourceBodies[body]).hidden) return none;
     const matches = sourceBodies[body].mesh.faces.filter(candidate => candidate.name === face.name);
     return matches.length === 1 ? { ...none, face: { body, face: matches[0].index } } : none;

@@ -179,6 +179,8 @@
   "extrudeHelp.targetSketchRegionSelected": "Target: selected region of Sketch {index} ({id}) (selected). {guidance}",
   "extrudeHelp.targetSketchDefault": "Default target: Sketch {index} ({id}), the latest unused sketch. {guidance}",
   "extrudeHelp.targetSketchRegionDefault": "Default target: selected region of Sketch {index} ({id}), the latest unused sketch. {guidance}",
+  "fillet.field.startRadius": "Start radius",
+  "cellGrid.validation.wallExceedsCell": "Wall width ({wall} mm) must be smaller than Cell size ({cell} mm).",
   "fillet.pickFailure.title": "Selection not changed",
   "fillet.pickFailure.hint": "Choose an unchanged face or edge of the source body. Generated or ambiguous preview references cannot be selected.",
   "fillet.pickFailure.removeHint": "To remove an already picked edge, open Edit picked edges and choose Remove.",

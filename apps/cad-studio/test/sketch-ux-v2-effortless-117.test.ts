@@ -287,3 +287,64 @@ test('#587 instant post-draw numeric sizing captures digits even when draw tool 
   assert.equal(applyInstantPostDrawSize(circ, 0), null);
   assert.equal(applyInstantPostDrawSize(slot, -5, 10), null);
 });
+
+test('5-op overlapping sketch chain (Rectangle + Circle + Offset + Mirror + Fillet) preserves authored primitives across Finish -> Re-edit (#1557)', async () => {
+  const { resolveSmartAutoRegionProfile } = await import('../src/sketch/sketchUxV2');
+  const { captureAuthoredSketchSource, restoreAuthoredSketchSource } = await import('../src/sketch/authoredSketchSource');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+
+  // Rectangle 40x25 with top-left R3 fillet + Circle Ø18 on right edge + Offset Ø22 (with offsetOf) + Mirrored Circle Ø22
+  const shapes: SketchShape[] = [
+    {
+      kind: 'polygon',
+      closed: true,
+      points: [[-20, -12.5], [20, -12.5], [20, 12.5], [-17, 12.5], [-20, 9.5]],
+      bulges: [0, 0, 0, Math.tan(Math.PI / 8), 0],
+      ids: ['rect-fillet-0'],
+    },
+    { kind: 'circle', c: [20, 0], r: 9, ids: ['circle-1'] },
+    { kind: 'circle', c: [20, 0], r: 11, ids: ['circle-2'], offsetOf: 'off-1' } as SketchShape,
+    { kind: 'circle', c: [-20, 0], r: 11, ids: ['circle-3'] },
+  ];
+
+  const smart = resolveSmartAutoRegionProfile(shapes, {}, { allowNested: true });
+  assert.equal(smart.ok, true, 'overlapping 5-op chain must resolve cleanly');
+  if (!smart.ok) return;
+  assert.equal(smart.autoResolvedOverlap, true);
+
+  const authoredSource = captureAuthoredSketchSource(shapes, smart.node, { autoResolvedOverlap: smart.autoResolvedOverlap });
+  assert.ok(authoredSource, 'authored source primitives must be captured when overlapping shapes are merged');
+  assert.equal(authoredSource.shapes.length, 4);
+
+  // Verify the sketch node with authoredSource evaluates cleanly through the CAD kernel & Extrude
+  const sketchNode = { ...smart.node, authoredSource } as Parameters<typeof restoreAuthoredSketchSource>[0];
+  const evalRes = evaluateDoc(
+    {
+      format: 'barocss-cad-model',
+      schema: 3,
+      units: 'mm',
+      parameters: {},
+      nodes: [
+        sketchNode,
+        { kind: 'extrude', sketch: 0, height: 8 },
+      ],
+    },
+    0,
+  );
+  assert.equal(evalRes.ok, true, `SketchNode with authoredSource must evaluate cleanly: ${evalRes.ok ? '' : evalRes.error.detail}`);
+  if (evalRes.ok) {
+    assert.ok(evalRes.bodies.length >= 1 && (evalRes.bodies[0].volume ?? 0) > 1000);
+  }
+
+  // Reopen restores all 4 original primitives & offsetOf metadata instead of 2 baked polygons
+  const restored = restoreAuthoredSketchSource(sketchNode, { shape: null, done: [] });
+  assert.equal(restored.restored, true);
+  const allRestored = [...(restored.done ?? []), ...(restored.shape ? [restored.shape] : [])];
+  assert.equal(allRestored.length, 4, 'must restore all 4 original primitives');
+  assert.equal(allRestored.filter(s => s.kind === 'circle').length, 3, 'all 3 circles must remain native circles');
+  assert.equal(
+    allRestored.some(s => 'offsetOf' in s && (s as { offsetOf?: string }).offsetOf === 'off-1'),
+    true,
+    'associative offsetOf metadata must survive Finish -> Re-edit',
+  );
+});
