@@ -154,12 +154,14 @@ test('Wave 19B (#1500): IDF (.emn/.emp/.idf) import + Auto-Enclosure (generatePc
   assert.ok(fit.fitStatus === 'pass' || fit.fitStatus === 'fail' || fit.fitStatus === 'untested');
 });
 
-test('Wave 23A (#1525): Auto-Enclosure preserves existing 3D PCB + components, avoids duplicates, and Fit Check evaluates real PASS + clearance', async () => {
+test('Wave 23A (#1525, #1718): Auto-Enclosure builds parametric solid body preserving 3D PCB + components, avoids duplicates, and Fit Check evaluates real PASS + clearance', async () => {
   const { importIdfPcbDocument } = await import('../src/files/idfPcbImport');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
   const {
-    AUTO_ENCLOSURE_INSTANCE_ID,
+    AUTO_ENCLOSURE_BODY_KEY,
     AUTO_ENCLOSURE_INSTANCE_NAME,
     buildAutoEnclosureDocForPcb,
+    readAutoEnclosureParamsFromDoc,
     runPcbEnclosureFitCheckForDoc,
     summarizeFitReportClearanceMM,
   } = await import('../src/app/pcbEnclosureActions');
@@ -200,26 +202,30 @@ test('Wave 23A (#1525): Auto-Enclosure preserves existing 3D PCB + components, a
   const fitBefore = runPcbEnclosureFitCheckForDoc(idf.doc, merged.fitSpec);
   assert.equal(fitBefore.fitStatus, 'untested', 'PCB-only doc without enclosure must report untested');
 
-  // Auto-enclosure MUST preserve existing PCB board nodes and U1/J1 instances alongside Enclosure_Base
-  assert.equal(merged.doc.nodes.length, beforeNodeCount, 'PCB board nodes must be preserved');
+  // Auto-enclosure MUST append parametric solid nodes alongside PCB board and preserve U1/J1 instances (#1718)
+  assert.ok(merged.doc.nodes.length > beforeNodeCount, 'parametric enclosure nodes must be appended to timeline');
   assert.ok(merged.doc.pcb, 'doc.pcb metadata must be preserved');
+  assert.ok(AUTO_ENCLOSURE_BODY_KEY in merged.doc.outputs, 'Enclosure_Base must be a root solid body in doc.outputs');
+  assert.equal(merged.doc.bodies?.[AUTO_ENCLOSURE_BODY_KEY]?.name, AUTO_ENCLOSURE_INSTANCE_NAME);
+  assert.equal(
+    (merged.doc.instances ?? []).some(i => i.id === AUTO_ENCLOSURE_BODY_KEY),
+    false,
+    'Enclosure_Base must NOT be a static assembly instance',
+  );
   const mergedIds = (merged.doc.instances ?? []).map(i => i.id);
   for (const prevId of beforeInstIds) {
     assert.ok(mergedIds.includes(prevId), `existing PCB component ${prevId} must be preserved`);
   }
-  const encInst = (merged.doc.instances ?? []).find(i => i.id === AUTO_ENCLOSURE_INSTANCE_ID);
-  assert.ok(encInst, 'Enclosure_Base instance must be appended');
-  assert.equal(encInst.name, AUTO_ENCLOSURE_INSTANCE_NAME);
-  assert.equal(encInst.position[2], -merged.trayDimensionsMM.standoffTopZMM, 'enclosure standoffs must seat flush at PCB z=0');
+  const ev = evaluateDoc(merged.doc, 1, 4, false);
+  assert.ok(ev.ok && ev.bodies.length === 2, 'merged doc must evaluate to PCB board + Enclosure_Base solid bodies');
+  const encBody = ev.bodies.find(b => b.key === AUTO_ENCLOSURE_BODY_KEY);
+  assert.ok(encBody && encBody.mesh.faces.filter(f => f.kind === 'plane').length >= 10, 'Enclosure_Base must expose pickable planar outer faces');
 
-  // Re-running auto-enclosure must replace only Enclosure_Base without duplicating it
+  // Re-running auto-enclosure must replace enclosure nodes cleanly without duplicating bodies
   const merged2 = buildAutoEnclosureDocForPcb(merged.doc, { wallThicknessMM: 3.0 });
-  assert.equal(
-    (merged2.doc.instances ?? []).filter(i => i.id === AUTO_ENCLOSURE_INSTANCE_ID).length,
-    1,
-    're-running auto-enclosure must not duplicate Enclosure_Base',
-  );
-  assert.equal(merged2.doc.instances?.length, beforeInstIds.length + 1);
+  assert.equal(merged2.doc.nodes.length, merged.doc.nodes.length, 're-running auto-enclosure must replace existing enclosure nodes');
+  assert.equal(merged2.doc.instances?.length, beforeInstIds.length);
+  assert.equal(readAutoEnclosureParamsFromDoc(merged2.doc)?.wallThicknessMM, 3.0);
 
   // Fit check WITH both PCB and Enclosure_Base evaluates actual clearance & returns PASS (not UNTESTED)
   const fitAfter = runPcbEnclosureFitCheckForDoc(merged.doc, merged.fitSpec);
@@ -230,11 +236,12 @@ test('Wave 23A (#1525): Auto-Enclosure preserves existing 3D PCB + components, a
   assert.ok(minClr !== null && Number.isFinite(minClr) && minClr >= 0, `expected finite min clearance mm, got ${minClr}`);
 });
 
-test('Wave 24B (#1566): commitStudioModel preserves 3D PCB board bodies on Auto-Enclosure when doc.outputs is empty', async () => {
+test('Wave 24B (#1566, #1718): commitStudioModel commits parametric Auto-Enclosure atomically and supports clean Undo/Redo with full 3D mesh', async () => {
   const { importKicadPcbDocument } = await import('@barocss/cad-model/assembly');
   const { evaluateDoc } = await import('@barocss/cad-model/engine');
-  const { buildAutoEnclosureDocForPcb } = await import('../src/app/pcbEnclosureActions');
+  const { AUTO_ENCLOSURE_BODY_KEY, buildAutoEnclosureDocForPcb } = await import('../src/app/pcbEnclosureActions');
   const { commitStudioModel } = await import('../src/state/studioModelCommit');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
 
   const kicadSample = '(kicad_pcb (version 20240108) (general (thickness 1.6)) (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user)) (gr_rect (start 0 0) (end 60 40) (layer "Edge.Cuts")))';
   const built = importKicadPcbDocument(kicadSample, { fileName: 'Sensor_Carrier_4L.kicad_pcb', includeParametricComponents: true });
@@ -243,13 +250,12 @@ test('Wave 24B (#1566): commitStudioModel preserves 3D PCB board bodies on Auto-
   assert.ok(ev.ok && ev.bodies.length > 0, 'PCB board must evaluate to a 3D solid body');
 
   const merged = buildAutoEnclosureDocForPcb(built.doc);
-  assert.equal(merged.doc.nodes, built.doc.nodes, 'auto-enclosure must preserve root PCB nodes by reference');
 
   let retired = false;
   let committedDoc = built.doc;
   const ok = commitStudioModel({
     next: merged.doc,
-    mode: { capture: true, whole: false, authored: false, keepLater: true },
+    mode: { capture: false, whole: false, authored: true, keepLater: true },
     source: { doc: built.doc, marker: null, bodies: ev.bodies, evaluated: () => built.doc },
     changes: {
       canChangeDocument: () => true,
@@ -264,9 +270,18 @@ test('Wave 24B (#1566): commitStudioModel preserves 3D PCB board bodies on Auto-
     },
   });
   assert.equal(ok, true);
-  assert.equal(retired, false, 'commitStudioModel must NOT call retireBodies() when root nodes & params are unchanged');
-  assert.equal(committedDoc.nodes.length, built.doc.nodes.length);
-  assert.ok((committedDoc.instances ?? []).some(i => i.id === 'pcb_auto_enclosure_base'));
+  assert.equal(retired, false, 'commitStudioModel must NOT retire bodies when outputs are populated');
+  assert.ok(committedDoc.nodes.length > built.doc.nodes.length);
+  assert.ok(AUTO_ENCLOSURE_BODY_KEY in committedDoc.outputs);
+  assert.equal(describeHistoryAction(built.doc, committedDoc, 'ko'), 'PCB 자동 인클로저');
+  assert.equal(describeHistoryAction(built.doc, committedDoc, 'en'), 'PCB Auto-Enclosure');
+
+  // Redo / re-evaluation of committedDoc must restore BOTH PCB and Enclosure 3D meshes cleanly
+  const redoEv = evaluateDoc(committedDoc, 1, 4, false);
+  assert.ok(redoEv.ok && redoEv.bodies.length === 2, 'Redo must evaluate both PCB board and Enclosure_Base meshes');
+  for (const b of redoEv.bodies) {
+    assert.ok(b.mesh.positions.length > 0 && b.mesh.indices.length > 0, `body ${b.key} must have non-empty 3D mesh`);
+  }
 });
 
 test('#1702 importIdfPcbDocument preserves circular/polygon/arc outlines, cuts 3D drilled holes & cutouts, and parses IDF 2.0/3.0 BOTTOM placements', async () => {
@@ -376,4 +391,90 @@ test('#1702 importIdfPcbDocument preserves circular/polygon/arc outlines, cuts 3
   assert.equal(u3.side, 'BOTTOM');
   const u3Inst = (lRes.doc.instances ?? []).find(i => i.id === 'pcb_comp_U3');
   assert.ok(u3Inst && Math.abs(u3Inst.position[2] - (-3.5)) < 1e-6, 'IDF 3.0 BOTTOM component Z offset must shift below z=0');
+});
+
+test('#1718 KiCad keepout zones, grounded PCB components, and C1 ceiling-collision Fit Check FAIL after height override', async () => {
+  const { readFileSync } = await import('node:fs');
+  const {
+    buildKicadBoardStudioDoc,
+    evaluateKicadPcbSource,
+  } = await import('../../../packages/studio-plugin-labs-cae-showcase/src/ui/kicadPcbPanelModel');
+  const {
+    buildAutoEnclosureDocForPcb,
+    buildAutoEnclosureFromPcb,
+    runPcbEnclosureFitCheckForDoc,
+    updatePcbComponentHeight,
+  } = await import('../src/app/pcbEnclosureActions');
+
+  const kicadWithKeepoutAndC1 = `(kicad_pcb (version 20240108) (generator "pcbnew")
+    (general (thickness 1.6))
+    (title_block (title "Sensor Carrier 4L") (rev "2.1"))
+    (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user) (49 "F.Fab" user))
+    (gr_rect (start 100 100) (end 160 140) (layer "Edge.Cuts") (width 0.12))
+    (footprint "MountingHole:M3" (layer "F.Cu") (at 104 104)
+      (property "Reference" "MH1" (at 0 0))
+      (pad "1" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu"))
+    )
+    (footprint "Package_QFP:LQFP-32" (layer "F.Cu") (at 130 120 0)
+      (property "Reference" "U1" (at 0 -5))
+      (property "Value" "STM32F4" (at 0 5))
+      (fp_rect (start -4 -4) (end 4 4) (layer "F.Fab") (width 0.12))
+      (pad "1" smd rect (at -4.2 -1.5) (size 1.2 0.5) (layers "F.Cu" "F.Mask"))
+    )
+    (footprint "Capacitor_THT:CP_Radial_D10" (layer "F.Cu") (at 145 120 0)
+      (property "Reference" "C1" (at 0 -5))
+      (property "Value" "CAP_1000uF" (at 0 5))
+      (fp_rect (start -4 -4) (end 4 4) (layer "F.Fab") (width 0.12))
+      (pad "1" thru_hole circle (at -2 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask"))
+    )
+    (zone (layers "F.Cu")
+      (keepout (tracks not_allowed) (vias not_allowed) (copperpour not_allowed))
+      (polygon (pts (xy 105 105) (xy 118 105) (xy 118 118) (xy 105 118)))
+    )
+  )`;
+
+  // 1. Parse keepout zone in summary & 2D diagram
+  const evalRes = evaluateKicadPcbSource(kicadWithKeepoutAndC1);
+  assert.equal(evalRes.valid, true);
+  assert.equal(evalRes.keepoutCount, 1, 'KiCad keepout zone must be counted');
+  assert.equal(evalRes.diagram.keepouts.length, 1, 'KiCad keepout zone must appear in 2D SVG diagram');
+
+  // 2. Build 3D StudioDoc: keepout volume created in doc.references.keepouts and components are grounded
+  const built = buildKicadBoardStudioDoc(evalRes, { componentHeightOverrides: { C1: 16 } });
+  assert.equal(built.keepoutCount, 1);
+  assert.equal(built.doc.references?.keepouts.length, 1, 'keepout volume must populate doc.references.keepouts');
+  assert.equal(built.doc.references?.keepouts[0]?.frame.origin[2], 1.6, 'F.Cu keepout must sit above PCB top z=1.6');
+  assert.ok(
+    (built.doc.instances ?? []).every(inst => inst.grounded === true),
+    'imported PCB component instances must be grounded (no unconstrained -6 DOF warning)',
+  );
+
+  // 3. Auto-Enclosure + Fit Check passes at C1=16mm and includes keepout pair
+  const enc = buildAutoEnclosureDocForPcb(built.doc);
+  const fitPass = runPcbEnclosureFitCheckForDoc(enc.doc, enc.fitSpec);
+  assert.equal(fitPass.fitStatus, 'pass', `expected PASS at C1=16mm, got ${fitPass.fitStatus}`);
+  assert.ok(
+    fitPass.assemblyPairs.some(p => p.aPath === 'pcb_keepout_1' && p.status === 'clear'),
+    'keepout zone must be evaluated in PCB–Enclosure Fit Check',
+  );
+
+  // 4. Updating C1 height to 50mm (piercing enclosure ceiling) MUST immediately report FAIL
+  const tallDoc = updatePcbComponentHeight(enc.doc, 'C1', 50);
+  const freshFitSpec = buildAutoEnclosureFromPcb(tallDoc.pcb!).fitSpec;
+  const fitFail = runPcbEnclosureFitCheckForDoc(tallDoc, freshFitSpec);
+  assert.equal(fitFail.fitStatus, 'fail', 'C1=50mm piercing enclosure ceiling MUST return FAIL (never stale PASS)');
+  assert.ok(fitFail.summary.clashes >= 1);
+  assert.ok(
+    fitFail.assemblyPairs.some(p => p.status === 'overlap' && /ceiling/i.test(p.reason)),
+    'fit check pair must report enclosure ceiling height violation for C1',
+  );
+
+  // 5. Verify App.tsx clears interferenceHighlights on c.docGeneration change (New Document / switch)
+  const { resolve } = await import('node:path');
+  const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(
+    appSrc,
+    /useEffect\(\(\)\s*=>\s*\{\s*setInterferenceHighlights\(null\);[\s\S]*?\},\s*\[c\.docGeneration\]\)/,
+    'App.tsx must clear interferenceHighlights on c.docGeneration change',
+  );
 });

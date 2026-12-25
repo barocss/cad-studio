@@ -233,6 +233,7 @@ function classifyNodeBatch(
     const n = nodes[i];
     const kind = n?.kind;
     const madeCmd = n && 'made' in n ? n.made?.command : undefined;
+    if (madeCmd === 'pcb-auto-enclosure') return studioT(locale, 'history.feature.pcbAutoEnclosure');
     if (madeCmd === 'fastener') return studioT(locale, 'cmd.fastener');
     if (kind === 'mirror' || madeCmd === 'mirror') return studioT(locale, 'history.feature.mirror');
     if (kind === 'offset-face' || madeCmd === 'offset-face') return studioT(locale, 'history.feature.offsetFace');
@@ -297,6 +298,7 @@ const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'open-path-sweep': 'history.feature.pipe',
   mirror: 'history.feature.mirror',
   fastener: 'cmd.fastener',
+  'pcb-auto-enclosure': 'history.feature.pcbAutoEnclosure',
 });
 
 function classifyEditedOwningFeature(

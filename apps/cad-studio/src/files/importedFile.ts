@@ -1,6 +1,7 @@
 import { BarocssError, DEFAULT_REPAIR, inspectStepFlatnessPmi, isAbortError, meshBrepError, type StepPmiInspectionReport, type StepPresentationLossSummary } from '@barocss/cad';
 import { importKicadPcbDocumentAsync } from '@barocss/cad-model/assembly';
 import { importIdfPcbDocument } from './idfPcbImport';
+import { attachKicadKeepoutsAndGroundInstances } from '../app/pcbEnclosureActions';
 import { emptyDoc, withNode, type Side, type StudioDoc } from '@barocss/cad-model/doc';
 import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { StudioNotice } from '../app/studioNotice';
@@ -115,9 +116,10 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
         const built = await importKicadPcbDocumentAsync(source, { fileName: file.name, includeParametricComponents: true });
         if (!ownership.isCurrent()) return;
         setStage(null);
-        const pcb = built.doc.pcb!;
+        const enrichedDoc = attachKicadKeepoutsAndGroundInstances(built.doc, source);
+        const pcb = enrichedDoc.pcb!;
         const castCount = pcb.holes.filter(h => h.castellated).length;
-        onOpened(built.doc, pcb.titleBlock.title || name, () => {
+        onOpened(enrichedDoc, pcb.titleBlock.title || name, () => {
           setToast({
             title: 'KiCad PCB imported',
             hint: `${pcb.thicknessMM} mm board · ${pcb.layers.length} layers · ${pcb.holes.filter(h => h.selected).length} drills (${castCount} castellated) · ${pcb.components.length} components`,

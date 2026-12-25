@@ -523,6 +523,7 @@
   "history.feature.move": "Move",
   "history.feature.rotate": "Rotate",
   "history.feature.scale": "Scale",
+  "history.feature.pcbAutoEnclosure": "PCB Auto-Enclosure",
   "history.feature.combine": "Combine",
   "history.feature.union": "Union",
   "history.feature.cut": "Cut",

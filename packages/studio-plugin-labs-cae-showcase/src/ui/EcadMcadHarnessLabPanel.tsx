@@ -58,7 +58,7 @@ export interface EcadMcadHarnessLabPanelProps {
 type EcadLabTab = 'harness' | 'pcb-trace' | 'busbar' | 'rf-emi';
 type HarnessSubMode = 'loom' | 'kicad' | 'panel-io' | 'nailboard';
 
-export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelProps) {
+export function EcadMcadHarnessLabPanel({ doc, onCommit }: EcadMcadHarnessLabPanelProps) {
   const locale = useLabLocale();
   const lt = (text: string) => translateLabText(text, locale);
   const [tab, setTab] = useState<EcadLabTab>('harness');
@@ -300,7 +300,7 @@ export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelPro
             </Button>
           </div>
           {harnessSubMode === 'kicad' ? (
-            <KicadPcbSection onCommit={onCommit} />
+            <KicadPcbSection doc={doc} onCommit={onCommit} />
           ) : harnessSubMode === 'panel-io' ? (
             <ConnectorCutoutSection onCommit={onCommit} />
           ) : harnessSubMode === 'nailboard' ? (
