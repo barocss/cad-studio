@@ -8,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { StatusPill } from '@/components/ui/status-pill';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
-  advanceSimulationTime,
   DEFAULT_PLAYBACK_TIME_SCALE,
   formatTimeScaleBadge,
   formatTimeScaleMultiplier,
@@ -23,8 +22,11 @@ import {
   DEFAULT_DYNAMICS_CONFIG,
   isContactActiveAtTime,
   jumpToDynamicsEvent,
+  resolveDynamicsTargetBodies,
   runAssemblyDynamicsSimulation,
   sampleDynamicsFrameAt,
+  stepDynamicsPlaybackState,
+  toggleDynamicsPlaybackState,
   type DynamicsRunOutcome,
   type DynamicsSimulationResult,
 } from './dynamicsPlaybackModel';
@@ -34,6 +36,8 @@ export interface DynamicsPlaybackSectionProps {
   readonly doc: StudioDoc;
   readonly docGeneration?: number;
   readonly bodies: readonly BodyResult[];
+  /** Placed solid instance bodies when the active tab is an Assembly without Part Studio base bodies (#1909). */
+  readonly assemblyBodies?: readonly BodyResult[];
   readonly onTransformsChange?: (transforms: Map<number, Float64Array> | null) => void;
   readonly onFocusBody?: (bodyIndex: number, bodyKey: string) => void;
   readonly onStatusChange?: (status: { badge: string; good: boolean; warn: boolean }) => void;
@@ -54,6 +58,7 @@ export function DynamicsPlaybackSection({
   doc,
   docGeneration,
   bodies,
+  assemblyBodies,
   onTransformsChange,
   onFocusBody,
   onStatusChange,
@@ -70,19 +75,41 @@ export function DynamicsPlaybackSection({
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [highlightJointId, setHighlightJointId] = useState<string | null>(null);
   const lastRafRef = useRef<number | null>(null);
+  const rafIdRef = useRef<number>(0);
+  const playingRef = useRef<boolean>(false);
+  const cursorTimeRef = useRef<number>(0);
 
-  const hasMeshedBody = bodies.some(b => b.mesh.indices.length > 0);
+  const effectiveBodies = useMemo(
+    () => resolveDynamicsTargetBodies(bodies, assemblyBodies),
+    [bodies, assemblyBodies],
+  );
+  const hasMeshedBody = effectiveBodies.some(b => b.mesh.indices.length > 0);
   const result: DynamicsSimulationResult | null = outcome?.ok ? outcome : null;
+
+  const stopPlayback = useCallback(() => {
+    playingRef.current = false;
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = 0;
+    }
+    lastRafRef.current = null;
+    setPlaying(false);
+  }, []);
+
+  const setCursorImmediate = useCallback((nextTimeS: number) => {
+    cursorTimeRef.current = nextTimeS;
+    setCursorTimeS(nextTimeS);
+  }, []);
 
   // Reset playback state when document generation changes.
   useEffect(() => {
+    stopPlayback();
     setOutcome(null);
-    setCursorTimeS(0);
-    setPlaying(false);
+    setCursorImmediate(0);
     setActiveEventId(null);
     setHighlightJointId(null);
     onTransformsChange?.(null);
-  }, [docGeneration, onTransformsChange]);
+  }, [docGeneration, onTransformsChange, stopPlayback, setCursorImmediate]);
 
   // Ensure viewport transforms are cleanly restored when leaving Dynamics mode.
   useEffect(() => () => {
@@ -122,57 +149,95 @@ export function DynamicsPlaybackSection({
     });
   }, [hasMeshedBody, result, onStatusChange, t]);
 
-  // Animation loop honoring canonical playback timeScale (×0.1 – ×2).
+  // Animation loop honoring canonical playback timeScale (×0.1 – ×2) with clean pause semantics (#1909).
   useEffect(() => {
     if (!playing || !result || result.durationS <= 0) {
+      playingRef.current = false;
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
+      }
       lastRafRef.current = null;
       return;
     }
-    let rafId = 0;
+    let cancelled = false;
+    playingRef.current = true;
     const step = (nowMs: number) => {
+      if (cancelled || !playingRef.current) return;
       const prevMs = lastRafRef.current ?? nowMs;
       lastRafRef.current = nowMs;
       const wallDeltaS = Math.min(0.1, Math.max(0, (nowMs - prevMs) / 1000));
-      setCursorTimeS(prev => {
-        const next = advanceSimulationTime(prev, wallDeltaS, timeScale);
-        if (next >= result.durationS) {
-          setPlaying(false);
-          return result.durationS;
-        }
-        return clampDynamicsCursor(next, result.durationS);
-      });
-      rafId = requestAnimationFrame(step);
+      const stepped = stepDynamicsPlaybackState(
+        { playing: true, cursorTimeS: cursorTimeRef.current },
+        wallDeltaS,
+        timeScale,
+        result.durationS,
+      );
+      cursorTimeRef.current = stepped.cursorTimeS;
+      setCursorTimeS(stepped.cursorTimeS);
+      if (stepped.finished || !stepped.playing) {
+        playingRef.current = false;
+        rafIdRef.current = 0;
+        lastRafRef.current = null;
+        setPlaying(false);
+        return;
+      }
+      if (!cancelled && playingRef.current) {
+        rafIdRef.current = requestAnimationFrame(step);
+      }
     };
-    rafId = requestAnimationFrame(step);
+    rafIdRef.current = requestAnimationFrame(step);
     return () => {
-      cancelAnimationFrame(rafId);
+      cancelled = true;
+      playingRef.current = false;
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
+      }
       lastRafRef.current = null;
     };
   }, [playing, result, timeScale]);
 
   const handleRun = useCallback(() => {
+    stopPlayback();
     const durationS = Number(durationText);
     const gravityMPerS2 = Number(gravityText);
     const torqueLimitNm = Number(torqueLimitText);
-    const next = runAssemblyDynamicsSimulation(doc, bodies, {
+    const next = runAssemblyDynamicsSimulation(doc, effectiveBodies, {
       durationS: Number.isFinite(durationS) ? durationS : DEFAULT_DYNAMICS_CONFIG.durationS,
       gravityMPerS2: Number.isFinite(gravityMPerS2) ? gravityMPerS2 : DEFAULT_DYNAMICS_CONFIG.gravityMPerS2,
       torqueLimitNm: Number.isFinite(torqueLimitNm) ? torqueLimitNm : DEFAULT_DYNAMICS_CONFIG.torqueLimitNm,
     });
     setOutcome(next);
-    setCursorTimeS(0);
-    setPlaying(false);
+    setCursorImmediate(0);
     setActiveEventId(null);
     setHighlightJointId(null);
-  }, [doc, bodies, durationText, gravityText, torqueLimitText]);
+  }, [doc, effectiveBodies, durationText, gravityText, torqueLimitText, stopPlayback, setCursorImmediate]);
 
   const handleResetPose = useCallback(() => {
-    setPlaying(false);
-    setCursorTimeS(0);
+    stopPlayback();
+    setCursorImmediate(0);
     setActiveEventId(null);
     setHighlightJointId(null);
     onTransformsChange?.(null);
-  }, [onTransformsChange]);
+  }, [onTransformsChange, stopPlayback, setCursorImmediate]);
+
+  const handleTogglePlayPause = useCallback(() => {
+    if (!result || result.durationS <= 0) return;
+    const next = toggleDynamicsPlaybackState(
+      { playing: playingRef.current || playing, cursorTimeS: cursorTimeRef.current },
+      result.durationS,
+    );
+    if (!next.playing) {
+      stopPlayback();
+      setCursorImmediate(next.cursorTimeS);
+      return;
+    }
+    setCursorImmediate(next.cursorTimeS);
+    playingRef.current = true;
+    lastRafRef.current = null;
+    setPlaying(true);
+  }, [result, playing, stopPlayback, setCursorImmediate]);
 
   const handleChartClick = useCallback((event: React.MouseEvent<SVGSVGElement>) => {
     if (!result || result.durationS <= 0) return;
@@ -181,16 +246,16 @@ export function DynamicsPlaybackSection({
     const svgX = ((event.clientX - rect.left) / rect.width) * CHART_W;
     const ratio = (svgX - PAD_L) / PLOT_W;
     const nextTime = clampDynamicsCursor(ratio * result.durationS, result.durationS);
-    setPlaying(false);
-    setCursorTimeS(nextTime);
-  }, [result]);
+    stopPlayback();
+    setCursorImmediate(nextTime);
+  }, [result, stopPlayback, setCursorImmediate]);
 
   const handleJumpToEvent = useCallback((eventId: string) => {
     if (!result) return;
     const target = jumpToDynamicsEvent(result, eventId);
     if (!target) return;
-    setPlaying(false);
-    setCursorTimeS(target.time);
+    stopPlayback();
+    setCursorImmediate(target.time);
     setActiveEventId(target.event.id);
     setHighlightJointId(target.highlightJointId);
     const focusIndex = target.focusBodyIndices[0];
@@ -198,7 +263,7 @@ export function DynamicsPlaybackSection({
     if (focusIndex !== undefined && focusKey) {
       onFocusBody?.(focusIndex, focusKey);
     }
-  }, [result, onFocusBody]);
+  }, [result, onFocusBody, stopPlayback, setCursorImmediate]);
 
   // Precompute chart geometry when result is available.
   const chartModel = useMemo(() => {
@@ -337,12 +402,7 @@ export function DynamicsPlaybackSection({
                   size="xs"
                   variant={playing ? 'secondary' : 'default'}
                   data-dynamics-play-toggle="true"
-                  onClick={() => {
-                    if (!playing && cursorTimeS >= result.durationS) {
-                      setCursorTimeS(0);
-                    }
-                    setPlaying(p => !p);
-                  }}
+                  onClick={handleTogglePlayPause}
                 >
                   {playing ? t('simulate.dynamics.pause') : t('simulate.dynamics.play')}
                 </Button>
@@ -395,8 +455,8 @@ export function DynamicsPlaybackSection({
                 data-dynamics-scrub="true"
                 className="flex-1 cursor-pointer accent-primary"
                 onChange={e => {
-                  setPlaying(false);
-                  setCursorTimeS(clampDynamicsCursor(Number(e.target.value), result.durationS));
+                  stopPlayback();
+                  setCursorImmediate(clampDynamicsCursor(Number(e.target.value), result.durationS));
                 }}
               />
               <span className={`text-[11px] text-muted-foreground whitespace-nowrap ${NUM}`} data-dynamics-time-readout="true">

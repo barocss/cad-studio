@@ -764,37 +764,45 @@ export function StudioInspectorColumn({
           />
         )}
 
-        {surface === 'simulate' && (
-          <SimulateWorkspacePanel
-            doc={doc}
-            docGeneration={docGeneration}
-            bodies={bodies}
-            selectedFaces={selection.faces}
-            mode={simulationMode}
-            onMode={setSimulationMode}
-            outcome={simulationOutcome}
-            digitalTwinSession={digitalTwinSession}
-            twinReplayIndex={twinReplayIndex}
-            onTwinReplayIndex={setTwinReplayIndex}
-            overlayEnabled={simulationOverlayEnabled}
-            onOverlayEnabled={setSimulationOverlayEnabled}
-            onCommitStudy={commitSimulationStudy}
-            onSolve={runSimulationSolve}
-            onClearResults={clearSimulationResults}
-            onDynamicsTransformsChange={setDynamicsTransforms}
-            onCommitDoc={next => commit(next)}
-            deformScale={feaDeformScale}
-            onDeformScaleChange={setFeaDeformScale}
-            onCustomLegendRangeChange={setFeaCustomLegendRange}
-            probePoint={feaProbePoint}
-            onProbePointChange={setFeaProbePoint}
-            onFocusBody={bodyIndex => {
-              setSelection({ faces: [], edges: [], bodies: [bodyIndex] });
-              const bounds = bodies[bodyIndex]?.mesh?.bounds;
-              if (bounds) viewport.current?.fit(bounds);
-            }}
-          />
-        )}
+        {surface === 'simulate' && (() => {
+          const assemblyBodies = (doc.instances ?? [])
+            .filter(inst => !inst.hidden)
+            .flatMap(inst => instanceBodies.get(inst.id)?.bodies ?? []);
+          return (
+            <SimulateWorkspacePanel
+              doc={doc}
+              docGeneration={docGeneration}
+              bodies={bodies}
+              assemblyBodies={assemblyBodies}
+              selectedFaces={selection.faces}
+              mode={simulationMode}
+              onMode={setSimulationMode}
+              outcome={simulationOutcome}
+              digitalTwinSession={digitalTwinSession}
+              twinReplayIndex={twinReplayIndex}
+              onTwinReplayIndex={setTwinReplayIndex}
+              overlayEnabled={simulationOverlayEnabled}
+              onOverlayEnabled={setSimulationOverlayEnabled}
+              onCommitStudy={commitSimulationStudy}
+              onSolve={runSimulationSolve}
+              onClearResults={clearSimulationResults}
+              onDynamicsTransformsChange={setDynamicsTransforms}
+              onCommitDoc={next => commit(next)}
+              deformScale={feaDeformScale}
+              onDeformScaleChange={setFeaDeformScale}
+              onCustomLegendRangeChange={setFeaCustomLegendRange}
+              probePoint={feaProbePoint}
+              onProbePointChange={setFeaProbePoint}
+              onFocusBody={bodyIndex => {
+                if (bodies[bodyIndex]) {
+                  setSelection({ faces: [], edges: [], bodies: [bodyIndex] });
+                }
+                const bounds = bodies[bodyIndex]?.mesh?.bounds ?? assemblyBodies[bodyIndex]?.mesh?.bounds;
+                if (bounds) viewport.current?.fit(bounds);
+              }}
+            />
+          );
+        })()}
 
         {surface === 'library' && (
           <LibraryPanel

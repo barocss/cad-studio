@@ -87,6 +87,7 @@ export const QUICK_MATE_TYPES: readonly {
 
 const CLOSED_LOOP_RESIDUAL_RE = /\(?\s*closed-loop mechanism cannot close\s*\(residual\s+([\d.]+)\s*mm\b[^)]*\)\.?\s*\)?/i;
 const HOLDS_AWAY_RE = /^Conflicts with ([^:]+): (?:they hold|it holds) (.+?) ([\d.]+) mm from where this mate puts it\.?\s*(.*)$/i;
+const CONCENTRIC_NEEDS_ROUND_RE = /^Concentric needs two round faces, cones or edges with an axis; or two spheres\.?$/i;
 
 /** Returns true when a mate conflict message describes a closed-loop or axial over-constraint conflict (#1545). */
 export function isClosedLoopAxialConflictError(raw: string): boolean {
@@ -97,6 +98,9 @@ export function isClosedLoopAxialConflictError(raw: string): boolean {
 /** Mates: the list (pick one to edit or delete it), and "Add mate": a face that stays, then a face on the part to move. */
 export function localizeMateConflictReason(raw: string, t: StudioTranslateFn): string {
   const trimmed = raw.trim();
+  if (CONCENTRIC_NEEDS_ROUND_RE.test(trimmed)) {
+    return t('mate.conflict.concentricNeedsRoundFaces');
+  }
   const holds = HOLDS_AWAY_RE.exec(trimmed);
   if (holds) {
     const [, mate, part, dist, tail] = holds;

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createValueStore, useStoreValue, type ValueStore } from './valueStore';
 import { forwardKinematics, gearPairAt, sliderRange } from '@barocss/cad-model/robot';
 import { closeLoops, loopCloserOf, type LoopCloser } from '@barocss/cad-model/robot/loop';
-import type { JointTree } from '@barocss/cad-model/robot';
+import type { Joint, JointTree } from '@barocss/cad-model/robot';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { readCommittedJointPose } from '../viewport/instancePose';
 import type { WorkspaceMap } from '@barocss/cad-model/robot';
 import { timedPathOf, type Motion as SavedMotion } from '@barocss/cad-model/robot';
 import { refusal } from '@barocss/cad-model/engine';
@@ -94,6 +96,32 @@ function posesEqual(a: Readonly<Record<string, number>>, b: Readonly<Record<stri
     if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 1e-6) return false;
   }
   return true;
+}
+
+/**
+ * Computes a single-joint playback delta value relative to `committedValue`, strictly clamping
+ * the resulting absolute pose within `[min, max]` (including one-sided or symmetric joint limits)
+ * so revolute/prismatic playback never overshoots its configured range (#1909).
+ */
+export function computeJointPlaybackDeltaValue(
+  joint: Pick<Joint, 'type' | 'limit'>,
+  elapsedMs: number,
+  committedValue = 0,
+  periodMs = 4000,
+): number {
+  const r = sliderRange(joint as Joint);
+  const min = joint.limit?.lower !== undefined ? Math.max(r.min, joint.limit.lower) : r.min;
+  const max = joint.limit?.upper !== undefined ? Math.min(r.max, joint.limit.upper) : r.max;
+  const lo = Math.min(min, max);
+  const hi = Math.max(min, max);
+  const mid = (lo + hi) / 2;
+  const amp = (hi - lo) / 2;
+  const safePeriod = Number.isFinite(periodMs) && periodMs > 0 ? periodMs : 4000;
+  const safeElapsed = Number.isFinite(elapsedMs) ? elapsedMs : 0;
+  const rawAbs = mid + amp * Math.sin((2 * Math.PI * safeElapsed) / safePeriod);
+  const clampedAbs = Math.min(hi, Math.max(lo, rawAbs));
+  const base = Number.isFinite(committedValue) ? committedValue : 0;
+  return clampedAbs - base;
 }
 
 export function useJoints(jointTree: JointTree | null, subscribed: boolean, savedMotions?: readonly SavedMotion[], loopContext?: LoopMotionContext, onMotionError?: (error: unknown) => void, docIdentity?: object) {
@@ -193,10 +221,16 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
     if (jointTree?.loops.length) {
       setJointPlaying(null); onMotionError?.(refusal('LOOP_OPEN', 'single-joint preview does not close a loop; choose a supported motion instead')); return;
     }
-    const r = sliderRange(j), mid = (r.min + r.max) / 2, amp = (r.max - r.min) / 2, t0 = performance.now();
-    let frame = requestAnimationFrame(function step(now) { setJointValues(v => ({ ...v, [j.key]: mid + amp * Math.sin(2 * Math.PI * (now - t0) / 4000) })); frame = requestAnimationFrame(step); });
+    const committedDoc = (loopContext?.doc ?? docIdentity) as StudioDoc | undefined;
+    const committedBase = readCommittedJointPose(committedDoc)[j.key] ?? 0;
+    const t0 = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const nextDelta = computeJointPlaybackDeltaValue(j, now - t0, committedBase, 4000);
+      setJointValues(v => ({ ...v, [j.key]: nextDelta }));
+      frame = requestAnimationFrame(step);
+    });
     return () => cancelAnimationFrame(frame);
-  }, [jointPlaying, jointTree, onMotionError]);
+  }, [jointPlaying, jointTree, loopContext, docIdentity, onMotionError]);
   // (RS2: the motion played — the draft path, home through the waypoints to the pose shown, frozen as Play starts or the
   // scrubber moves — its time in a store of its own, so a frame renders the Joints card's live part and the viewport,
   // never the App. A slider moved, Home, or the waypoints changed stop it; nothing is saved.)

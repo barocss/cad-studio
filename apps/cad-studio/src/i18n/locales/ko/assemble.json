@@ -565,6 +565,7 @@
   "mate.conflict.closedLoopResidual": "폐루프 메커니즘을 닫을 수 없습니다(잔차 {residual} mm — 링크 길이, 축방향 오프셋 또는 사점 한계를 확인하세요).",
   "mate.conflict.holdsAwayClosedLoop": "{mate} 메이트와 충돌합니다: {part} 부품을 이 메이트 위치에서 {dist} mm 떨어진 곳에 구속하고 있습니다. 폐루프 메커니즘을 닫을 수 없습니다(잔차 {residual} mm — 링크 길이, 축방향 오프셋 또는 사점 한계를 확인하세요).",
   "mate.conflict.relaxToConcentric": "폐루프 과구속 방지: 동심(Concentric) 메이트로 루프 닫기",
+  "mate.conflict.concentricNeedsRoundFaces": "동심 메이트는 축이 있는 두 원형 면·원뿔·모서리 또는 두 구면이 필요합니다.",
   "steps.face.originXy": "기준 XY 평면",
   "steps.face.originXz": "기준 XZ 평면",
   "steps.face.originYz": "기준 YZ 평면",
