@@ -153,6 +153,7 @@ export interface SketchBrowserRowsProps {
   /** Replaces `selection.sketches` with an explicit ordered list (used for Shift+Click range selection in the Browser tree, #1623). */
   onSelectRange?(indices: readonly number[]): void;
   onEdit?(index: number): void;
+  onToggleSuppress?(index: number): void;
   onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }
@@ -195,7 +196,7 @@ export function resolveTreeSketchMultiSelection(
 }
 
 /** One free sketch row of the Model tree. */
-export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangePick, onEdit, onContextMenu, onDelete }: {
+export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangePick, onEdit, onToggleSuppress, onContextMenu, onDelete }: {
   doc?: StudioDoc;
   index: number;
   selected?: readonly number[];
@@ -203,13 +204,20 @@ export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangeP
   onPick(index: number, additive: boolean): void;
   onShiftRangePick?(index: number, toggleKey: boolean): void;
   onEdit?(index: number): void;
+  onToggleSuppress?(index: number): void;
   onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }) {
   const t = useStudioT();
+  const sketchNode = doc?.nodes[index];
+  const isSuppressed = Boolean(sketchNode?.suppressed);
+  const customName = sketchNode && 'name' in sketchNode && typeof sketchNode.name === 'string' && sketchNode.name.trim()
+    ? sketchNode.name.trim()
+    : null;
+  const displayLabel = customName ?? `${t('cmd.sketch')} ${index + 1}`;
   const active = selected?.includes(index) ? ' sel' : '';
   const isReader = readers.has(index);
-  const cls = active + (isReader ? ' param-reader-highlight' : '');
+  const cls = active + (isReader ? ' param-reader-highlight' : '') + (isSuppressed ? ' suppressed' : '');
   const projectionHealth = doc ? inspectCommittedSketchProjectionHealth(doc, index) : null;
   const brokenLinks = projectionHealth?.brokenCount ?? 0;
   const brokenTip = brokenLinks > 0 ? t('sketch.projectedLinks.brokenTreeTip', { count: brokenLinks }) : undefined;
@@ -228,6 +236,22 @@ export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangeP
   };
   return <div className={'ol-row' + cls} onClick={event => { if (!(event.target as HTMLElement).closest('button, input, a')) handleClick(event); }} onContextMenu={handleContextMenu}>
     <span className="tree-leaf-dot" aria-hidden="true" />
+    {onToggleSuppress && (
+      <button
+        type="button"
+        className={'ol-eye' + (isSuppressed ? ' off' : '')}
+        data-sketch-visibility={index}
+        aria-label={isSuppressed ? t('tree.show') : t('tree.hide')}
+        title={isSuppressed ? t('tree.show') : t('tree.hide')}
+        data-tip={isSuppressed ? t('tree.show') : t('tree.hide')}
+        onClick={event => {
+          event.stopPropagation();
+          onToggleSuppress(index);
+        }}
+      >
+        <Icon name={isSuppressed ? 'visibility_off' : 'visibility'} small />
+      </button>
+    )}
     <button
       type="button"
       data-node-index={index}
@@ -242,7 +266,7 @@ export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangeP
       onContextMenu={handleContextMenu}
     >
       <Icon name="cad-sketch" small />
-      <span className="ol-label">{t('cmd.sketch')} {index + 1}</span>
+      <span className="ol-label">{displayLabel}</span>
       {brokenLinks > 0 && (
         <span
           className="ml-auto shrink-0 text-[11px] font-medium text-amber-400"
@@ -273,12 +297,12 @@ export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangeP
   </div>;
 }
 
-export function SketchBrowserRows({ indices, selected, highlightedIndices, onPick, onEdit, onContextMenu, onDelete }: SketchBrowserRowsProps) {
+export function SketchBrowserRows({ indices, selected, highlightedIndices, onPick, onEdit, onToggleSuppress, onContextMenu, onDelete }: SketchBrowserRowsProps) {
   if (!indices.length) return null;
   const readerSet = new Set(highlightedIndices ?? []);
   return <>
     <div className="ol-head">Sketches</div>
-    {indices.map(index => <SketchRow key={'s' + index} index={index} selected={selected} readers={readerSet} onPick={onPick} onEdit={onEdit} onContextMenu={onContextMenu} onDelete={onDelete} />)}
+    {indices.map(index => <SketchRow key={'s' + index} index={index} selected={selected} readers={readerSet} onPick={onPick} onEdit={onEdit} onToggleSuppress={onToggleSuppress} onContextMenu={onContextMenu} onDelete={onDelete} />)}
   </>;
 }
 

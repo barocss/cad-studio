@@ -573,5 +573,6 @@
   "hud.loft.shiftClickSketches": "Shift-click 2 or more sketches",
   "hud.loft.sketchesSelected": "{count} sketches selected",
   "hud.field.surfaces": "Surfaces",
-  "hud.field.toleranceAuto": "Tolerance (0: automatic)"
+  "hud.field.toleranceAuto": "Tolerance (0: automatic)",
+  "hud.boolean.meshConvertsToSolidHint": "Combining faceted mesh bodies produces a B-Rep solid output. Use Convert to Mesh afterward if you need a faceted mesh."
 }

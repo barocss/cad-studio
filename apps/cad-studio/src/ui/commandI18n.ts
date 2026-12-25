@@ -153,6 +153,7 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'finger-joint': 'cmd.fingerJoint',
   dogbone: 'cmd.dogbone',
   'solid-to-mesh': 'cmd.solidToMesh',
+  'toggle-doc-units': 'cmd.toggleDocUnits',
   'mesh-repair': 'cmd.meshRepair',
   'convergent-mesh': 'cmd.convergentMesh',
   'subd-to-nurbs': 'cmd.subdToNurbs',

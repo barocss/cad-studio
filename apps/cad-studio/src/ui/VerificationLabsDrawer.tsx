@@ -3,6 +3,7 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -138,6 +139,16 @@ export function VerificationLabsDrawer({
   const comboRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const workbenchSearchRef = useRef<HTMLInputElement | null>(null);
+  const drawerStageRef = useRef<HTMLDivElement | null>(null);
+  const workbenchStageRef = useRef<HTMLDivElement | null>(null);
+  // Single persistent portal host so toggling Drawer <-> Workbench reparents the live DOM subtree
+  // without unmounting the active lab component or losing its execution results (#1905).
+  const labHostEl = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const el = document.createElement('div');
+    el.className = 'labs-persistent-host';
+    return el;
+  }, []);
 
   useEffect(() => subscribeStudioPluginHostV3(() => setHostTick(v => v + 1)), []);
 
@@ -178,6 +189,24 @@ export function VerificationLabsDrawer({
   }, [hostTick]);
 
   const isWorkbench = open && labChannelEnabled && mode === 'workbench';
+
+  useLayoutEffect(() => {
+    if (!labHostEl || !open || !labChannelEnabled) return;
+    const target = isWorkbench ? workbenchStageRef.current : drawerStageRef.current;
+    if (target && labHostEl.parentNode !== target) {
+      target.appendChild(labHostEl);
+    }
+  }, [isWorkbench, labChannelEnabled, labHostEl, open]);
+
+  const cleanupStaleSandboxOnLabSwitch = useCallback((nextLabId: VerificationLabId) => {
+    if (nextLabId === activeLab) return;
+    if (!sandboxOriginName || !onRestoreFromSandbox) return;
+    // Clear leftover assembly/kinematics instances (e.g. 5 parts from 3D Kinematics & Sweep)
+    // when switching to another lab so stale browser instances never mix across labs (#1905).
+    if ((doc.instances?.length ?? 0) > 0) {
+      onRestoreFromSandbox();
+    }
+  }, [activeLab, doc.instances?.length, onRestoreFromSandbox, sandboxOriginName]);
 
   const setPersistedMode = useCallback((next: LabsWorkbenchMode) => {
     setMode(next);
@@ -312,6 +341,7 @@ export function VerificationLabsDrawer({
       setScopeFilter(transition.nextScopeFilter);
     }
     if (transition.preferredLab) {
+      cleanupStaleSandboxOnLabSwitch(transition.preferredLab.id);
       setActiveLab(transition.preferredLab.id);
     }
     setSearchQuery('');
@@ -323,6 +353,7 @@ export function VerificationLabsDrawer({
       updateEnabledPacks(transition.nextPacks, transition.preferredLab);
       setSearchQuery('');
     } else if (transition.preferredLab && activeEntry.category !== nextCat) {
+      cleanupStaleSandboxOnLabSwitch(transition.preferredLab.id);
       setActiveLab(transition.preferredLab.id);
       setCategory(transition.preferredLab.category);
     }
@@ -360,6 +391,7 @@ export function VerificationLabsDrawer({
   };
 
   const pickLab = (entry: VerificationLabEntry) => {
+    cleanupStaleSandboxOnLabSwitch(entry.id);
     setActiveLab(entry.id);
     if (entry.category !== category) setCategory(entry.category);
     setComboOpen(false);
@@ -374,6 +406,7 @@ export function VerificationLabsDrawer({
       scopeFilter,
       enabledPacks,
     );
+    cleanupStaleSandboxOnLabSwitch(next.id);
     setActiveLab(next.id);
     if (next.category !== category) setCategory(next.category);
   };
@@ -544,6 +577,16 @@ export function VerificationLabsDrawer({
     return translated && translated !== key ? translated : entry.label;
   };
 
+  const localizedCategoryLabel = (catId: VerificationLabCategoryId): string => {
+    const key = ({
+      domain: 'labs.category.domain',
+      simulation: 'labs.category.simulation',
+      'ai-agents': 'labs.category.aiAgents',
+      kernel: 'labs.category.kernel',
+    } as const)[catId];
+    return t(key) || VERIFICATION_LAB_CATEGORY_LABELS[catId];
+  };
+
   const renderActiveLabContent = () => (
     <Suspense fallback={<div className="labs-workbench-loading">{t('labsWorkbench.loadingLab')}</div>}>
       {ActiveLabComponent ? (
@@ -705,7 +748,7 @@ export function VerificationLabsDrawer({
                               : 'border-border/70 bg-transparent text-foreground/80'
                           }`}
                         >
-                          <span>{cat.label}</span>
+                          <span>{localizedCategoryLabel(cat.id)}</span>
                           <span className="labs-chip-count">{canAutoEnableKernel ? '+16' : count}</span>
                         </Button>
                       );
@@ -801,7 +844,7 @@ export function VerificationLabsDrawer({
                       </h3>
                       {renderScopeBadge(activeEntry.scope)}
                       <Badge variant="outline" className="h-5 px-2 font-mono text-[11px] text-muted-foreground">
-                        {VERIFICATION_LAB_CATEGORY_LABELS[activeEntry.category]}
+                        {localizedCategoryLabel(activeEntry.category)}
                       </Badge>
                     </div>
                     <p className="m-0 mt-1 text-[13px] leading-relaxed text-muted-foreground">
@@ -839,8 +882,8 @@ export function VerificationLabsDrawer({
                   </div>
                 </div>
 
-                <div className="labs-workbench-stage">
-                  {renderActiveLabContent()}
+                <div className="labs-workbench-stage" ref={workbenchStageRef}>
+                  {!labHostEl ? renderActiveLabContent() : null}
                 </div>
               </main>
             </div>
@@ -1122,7 +1165,7 @@ export function VerificationLabsDrawer({
                             matches: drawerFiltered.entries.length,
                           })
                         : t('labsWorkbench.matchSummaryCategory', {
-                            category: VERIFICATION_LAB_CATEGORY_LABELS[category],
+                            category: localizedCategoryLabel(category),
                             matches: drawerFiltered.entries.length,
                           })}
                     </span>
@@ -1177,7 +1220,7 @@ export function VerificationLabsDrawer({
                                 {renderScopeBadge(entry.scope, true)}
                                 {drawerFiltered.isGlobalSearch && (
                                   <Badge variant="outline" className="h-4 shrink-0 px-1 font-mono text-[10px]">
-                                    {VERIFICATION_LAB_CATEGORY_LABELS[entry.category]}
+                                    {localizedCategoryLabel(entry.category)}
                                   </Badge>
                                 )}
                               </span>
@@ -1214,12 +1257,15 @@ export function VerificationLabsDrawer({
               data-active-verification-lab={activeLab}
               className="labs-workbench-stage break-words p-3"
             >
-              {renderActiveLabContent()}
+              <div ref={drawerStageRef}>
+                {!labHostEl ? renderActiveLabContent() : null}
+              </div>
             </PanelCard>
           </div>
         )}
       </div>
 
+      {open && labChannelEnabled && labHostEl ? createPortal(renderActiveLabContent(), labHostEl) : null}
       {workbenchPortal}
     </>
   );

@@ -127,6 +127,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
   const t = useStudioT();
   const excluded = !!sectionExclusion?.ids.length;
   const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
+  const [offsetDraft, setOffsetDraft] = useState<string | null>(null);
   const showAdvanced = advancedOpen || isSectionAdvancedMode(section, {
     facePick,
     vertexMoveActive: vertexMove?.active,
@@ -184,10 +185,24 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         const displayMax = Math.round(mmToDisplayUnit(range.upper, unitLabel) * displayPrecision) / displayPrecision;
         const displayStep = unitLabel === 'mm' ? 0.5 : unitLabel === 'in' ? 0.05 : unitLabel === 'cm' ? 0.1 : 0.001;
         const step = Math.max(0.1, Number(((range.upper - range.lower) / 100).toFixed(2)));
-        const applyVal = (v: number) => {
-          if (!Number.isFinite(v)) return;
+        const applyVal = (v: number): boolean => {
+          if (!Number.isFinite(v)) return false;
           const nextOffset = axis?.keep === 'negative' ? -v : v;
+          const span = projectedSectionSpan(box, p.normal);
+          if (!span || !(nextOffset > span[0] && nextOffset < span[1])) {
+            onProblem(t('sectionBar.spanUnavailable'));
+            return false;
+          }
           one(0, { ...p, offset: nextOffset });
+          return true;
+        };
+        const commitOffsetDraft = (raw: string) => {
+          const trimmed = raw.trim();
+          setOffsetDraft(null);
+          if (!trimmed) return;
+          const parsed = Number(trimmed);
+          if (!Number.isFinite(parsed)) return;
+          applyVal(displayUnitToMm(parsed, unitLabel));
         };
         return (
           <label className="inline-flex shrink-0 items-center gap-1 px-1 whitespace-nowrap" aria-label={t('sectionBar.offsetAria')}>
@@ -199,7 +214,10 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               step={step}
               value={clampedVal}
               className="h-4 w-16 accent-[var(--studio-accent-text)]"
-              onChange={event => applyVal(Number(event.currentTarget.value))}
+              onChange={event => {
+                setOffsetDraft(null);
+                applyVal(Number(event.currentTarget.value));
+              }}
             />
             <Input
               type="number"
@@ -208,9 +226,23 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               min={displayMin}
               max={displayMax}
               step={displayStep}
-              value={roundedDisplayVal}
+              value={offsetDraft ?? String(roundedDisplayVal)}
               className="h-6! w-14 px-1! font-mono text-[11px]! text-foreground"
-              onChange={event => applyVal(displayUnitToMm(Number(event.currentTarget.value), unitLabel))}
+              onChange={event => setOffsetDraft(event.currentTarget.value)}
+              onBlur={event => {
+                if (offsetDraft !== null) commitOffsetDraft(event.currentTarget.value);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  commitOffsetDraft(event.currentTarget.value);
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setOffsetDraft(null);
+                }
+              }}
             />
             <span className="mono small text-muted-foreground" data-section-offset-value="true" data-value={fmt(roundedDisplayVal)} data-unit={unitLabel}>{unitLabel}</span>
           </label>

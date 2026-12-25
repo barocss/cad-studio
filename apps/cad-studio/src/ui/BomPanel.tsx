@@ -260,6 +260,7 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
   const csv = () => { if (data && current.current === key) downloadBytes(new TextEncoder().encode(purchaseCsv(data, withMade)), `${name} purchase list.csv`, 'text/csv'); };
   const docDisplayName = (name ?? '').trim() || t('bom.untitledDoc');
   const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
+  const isEmptyDocument = doc.nodes.length === 0 && !isAssemblyDoc && !doc.direct?.objects?.length;
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   const frameCutList = useMemo(() => {
     if (bodies?.length && bodies.some(b => Boolean(b.cutPiece))) {
@@ -324,10 +325,15 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
         {isAssemblyDoc ? t('bom.docKind.assembly') : t('bom.docKind.part')}
       </Badge>
     </div>
-    {!data && error === null && <div className="empty" role="status">{t('bom.working')}</div>}
+    {!data && error === null && !isEmptyDocument && <div className="empty" role="status">{t('bom.working')}</div>}
     {error !== null && <div className="empty warn" role="alert">{t('bom.errorPrefix')}: {error}</div>}
-    {!data && <div className="row-actions"><Button variant="outline" size="sm" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
-    {data && <>
+    {isEmptyDocument && (
+      <div className="empty" role="status" data-bom-empty-assembly="true">
+        {t('bom.emptyAssemblyHint')}
+      </div>
+    )}
+    {!data && !isEmptyDocument && <div className="row-actions"><Button variant="outline" size="sm" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
+    {data && !isEmptyDocument && <>
       <div className="w-full overflow-x-auto">
       <Table className="bom-table min-w-[560px] w-full" aria-label="BOM lines">
         <TableHeader><TableRow><TableHead className="w-8 whitespace-nowrap">#</TableHead><TableHead className="min-w-[8.5rem] whitespace-nowrap">{t('bom.col.item')}</TableHead><TableHead className="min-w-[3rem] whitespace-nowrap">{t('bom.col.qty')}</TableHead><TableHead className="min-w-[7rem] whitespace-nowrap">{t('bom.col.material')}</TableHead><TableHead className="min-w-[4.5rem] whitespace-nowrap">{t('bom.col.row')}</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap text-right">{t('bom.col.mass')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('bom.col.source')}</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap" /></TableRow></TableHeader>

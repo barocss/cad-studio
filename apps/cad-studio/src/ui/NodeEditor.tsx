@@ -606,7 +606,7 @@ export function augmentNodeEditorFields(
       label: 'Scale type',
       options: [
         { value: 'uniform', label: 'Uniform' },
-        { value: 'non-uniform', label: 'Non-uniform' },
+        { value: 'non-uniform', label: 'Non-uniform (X / Y / Z)' },
       ],
       get: ns => {
         const cur = ns[index];
@@ -2088,26 +2088,6 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       </> : <Button variant="outline" size="sm" type="button" disabled={pending || changed || hasInvalidNumber || !sameDraftScope} onClick={() => { retireEvaluation(); edgeReplacement.start(); }}>{edgeReplacement.grouped ? 'Replace edges' : 'Replace edge'}</Button>)}
       {readingEnd && <div className="empty" role="status">Reading exact distance…</div>}
       {node?.kind === 'shaft' && node.steps.some(step => (step.grooves?.length ?? 0) > 1) && <p className="empty" role="status">Groove positions are editable only on steps with one groove. Moving multiple grooves past one another can change named references.</p>}
-      {hasMissingNumber && <div className="hud-error" role="status">Enter a number for {missingNumbers.map(field => field.label).join(', ')}.</div>}
-      {invalidCounts.map(field => {
-        const parsedCountLabel = splitFieldLabel(field.label);
-        const countLabelKey = NODE_FIELD_LABEL_I18N[parsedCountLabel.displayLabel];
-        const localizedCountLabel = countLabelKey
-          ? t(countLabelKey)
-          : (translateNodeEditorFieldLabel(parsedCountLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedCountLabel.displayLabel));
-        return (
-          <div key={field.key} className="hud-error" role="status">
-            {t('hud.validation.mustBeWholeNumberRange', {
-              label: localizedCountLabel,
-              min: field.integerRange!.min,
-              max: field.integerRange!.max,
-            })}
-          </div>
-        );
-      })}
-      {invalidDimensions.filter(({ rule }) => rule !== 'open-unit').map(({ field, rule }) => <div key={field.key} id={`history-invalid-${field.key}`} className="hud-error" role="status">{field.label} · {featureNumberRange(rule)}.</div>)}
-      {lengthProblem && <div className="hud-error" role="status">{lengthProblem}</div>}
-      {modeProblem && <div className="hud-error" role="status">{modeProblem}</div>}
       {node?.kind === 'align' && <>
         <div className="field"><span>{t('nodeEditor.sourceFace')}</span><span>{node.source.face}</span></div>
         {readAlignTargets ? <AlignHistoryTarget key={index} value={node.target} disabled={ordinaryLocked || !!node.suppressed} read={readAlignTargets}
@@ -2787,6 +2767,47 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       })()}
       {node?.kind === 'linear-span-pattern' && <LinearSpanSpacing span={node.span} count={node.count} />}
       {draft[index]?.kind === 'fill-feature-pattern' && <FillPatternHints />}
+      {hasMissingNumber && (
+        <div className="hud-error" role="status">
+          Enter a number for {missingNumbers.map(field => {
+            const parsed = splitFieldLabel(field.label);
+            const key = NODE_FIELD_LABEL_I18N[parsed.displayLabel];
+            return key
+              ? t(key)
+              : (translateNodeEditorFieldLabel(parsed.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsed.displayLabel));
+          }).join(', ')}.
+        </div>
+      )}
+      {invalidCounts.map(field => {
+        const parsedCountLabel = splitFieldLabel(field.label);
+        const countLabelKey = NODE_FIELD_LABEL_I18N[parsedCountLabel.displayLabel];
+        const localizedCountLabel = countLabelKey
+          ? t(countLabelKey)
+          : (translateNodeEditorFieldLabel(parsedCountLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedCountLabel.displayLabel));
+        return (
+          <div key={field.key} className="hud-error" role="status">
+            {t('hud.validation.mustBeWholeNumberRange', {
+              label: localizedCountLabel,
+              min: field.integerRange!.min,
+              max: field.integerRange!.max,
+            })}
+          </div>
+        );
+      })}
+      {invalidDimensions.filter(({ rule }) => rule !== 'open-unit').map(({ field, rule }) => {
+        const parsedDimLabel = splitFieldLabel(field.label);
+        const dimLabelKey = NODE_FIELD_LABEL_I18N[parsedDimLabel.displayLabel];
+        const localizedDimLabel = dimLabelKey
+          ? t(dimLabelKey)
+          : (translateNodeEditorFieldLabel(parsedDimLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedDimLabel.displayLabel));
+        return (
+          <div key={field.key} id={`history-invalid-${field.key}`} className="hud-error" role="status">
+            {localizedDimLabel} · {featureNumberRange(rule, locale)}.
+          </div>
+        );
+      })}
+      {lengthProblem && <div className="hud-error" role="status">{lengthProblem}</div>}
+      {modeProblem && <div className="hud-error" role="status">{modeProblem}</div>}
       {editorNotes.length > 0 && (
         <AuditDisclosure
           auditId="node-editor-notes"

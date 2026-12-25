@@ -573,5 +573,6 @@
   "hud.loft.shiftClickSketches": "Shift+클릭으로 스케치 2개 이상 선택",
   "hud.loft.sketchesSelected": "스케치 {count}개 선택됨",
   "hud.field.surfaces": "곡면",
-  "hud.field.toleranceAuto": "공차 (0: 자동)"
+  "hud.field.toleranceAuto": "공차 (0: 자동)",
+  "hud.boolean.meshConvertsToSolidHint": "메시 바디를 불리언 결합하면 결과는 솔리드(B-Rep) 바디로 변환됩니다. 메시 타입이 필요하면 완료 후 메시로 변환을 사용하세요."
 }

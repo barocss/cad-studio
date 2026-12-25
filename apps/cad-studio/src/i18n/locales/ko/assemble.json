@@ -732,5 +732,6 @@
   "assemble.explode.manualPart": "대상 부품",
   "assemble.explode.manualReset": "초기화",
   "assemble.explode.manualGizmoActive": "3D 분해 기즈모 활성",
-  "assemble.explode.manualGizmoToggle": "3D 분해 기즈모"
+  "assemble.explode.manualGizmoToggle": "3D 분해 기즈모",
+  "bom.emptyAssemblyHint": "아직 배치된 부품이나 바디가 없습니다. 부품을 삽입하거나 솔리드를 생성하면 자재 명세서(BOM)가 표시됩니다."
 }

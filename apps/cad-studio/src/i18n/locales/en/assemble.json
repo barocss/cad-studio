@@ -732,5 +732,6 @@
   "assemble.explode.manualPart": "Part",
   "assemble.explode.manualReset": "Reset",
   "assemble.explode.manualGizmoActive": "Explode 3D Gizmo Active",
-  "assemble.explode.manualGizmoToggle": "3D Explode Gizmo"
+  "assemble.explode.manualGizmoToggle": "3D Explode Gizmo",
+  "bom.emptyAssemblyHint": "No parts in this document yet. Insert parts or create a body to populate the BOM."
 }

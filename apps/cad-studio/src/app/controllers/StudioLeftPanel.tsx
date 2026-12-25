@@ -484,6 +484,7 @@ export function StudioLeftPanel({
                 setSelection({ faces: [], edges: [], bodies: [], sketches: [...indices] });
               },
               onEdit: index => sketchSession.sketchActions.editSketch(index),
+              onToggleSuppress: index => { void toggleSuppress(index); },
               onContextMenu: (event, index) => {
                 const opener = event.currentTarget instanceof HTMLButtonElement
                   ? event.currentTarget

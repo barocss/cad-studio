@@ -54,8 +54,8 @@ test('#1301: Ctrl+K capture intercept, Palette Enter + z-index above inspector, 
   const hudSrc = fs.readFileSync(path.join(srcRoot, 'ui/Hud.tsx'), 'utf8');
 
   assert.match(kbSrc, /event\.code === 'KeyK'/, 'capture listener must intercept Ctrl+K / Cmd+K including Korean IME');
-  assert.match(paletteSrc, /z-\[(70|100)\]/, 'Palette DialogContent must sit above right inspector drawer');
-  assert.match(paletteSrc, /onKeyDown=\{handlePaletteEnter\}/, 'Palette Command & CommandInput must execute highlighted command on Enter');
+  assert.match(paletteSrc, /z-\[(70|100|200)\]/, 'Palette DialogContent must sit above right inspector drawer');
+  assert.match(paletteSrc, /onKeyDown=\{handlePaletteKeyDown\}/, 'Palette Command & CommandInput must execute highlighted command on Enter');
   assert.match(paletteSrc, /c\.id\.startsWith\('render-'\)/, 'render-material-lighting must not be misclassified as Assembly via .includes("mate")');
   assert.match(hudSrc, /event\.code === 'NumpadEnter'/, 'HUD numeric input must handle Enter/NumpadEnter directly to apply');
 
@@ -71,4 +71,53 @@ test('#1301: Ctrl+K capture intercept, Palette Enter + z-index above inspector, 
     { mode: 'modeling', activeCommand: true, dialogBlocked: false, paletteOpen: false },
   );
   assert.equal(decision.action, 'dispatch-viewport');
+});
+
+test('Korean Ctrl+K search covers boolean, scale, equation curve, trim, sketch offset & localized Switch Units (#1870, #1860, #1874)', async () => {
+  const { createSketchModePaletteCommands } = await import('../src/app/sketchPaletteCommands');
+  const { TOGGLE_DOC_UNITS_COMMAND } = await import('../src/app/studioConstants');
+  const { localizedCommandTooltipLabel } = await import('../src/ui/commandI18n');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const { localizePrereqReason } = await import('../src/app/commandPrereq');
+  const { translateNodeChoiceLabel, translateNodeFieldLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+
+  const extra = [...createSketchModePaletteCommands('ko', false), TOGGLE_DOC_UNITS_COMMAND];
+  const allCmds = [...commands, ...extra];
+
+  // #1870: '불리언' returns boolean commands
+  const boolRows = paletteList('불리언', ctx, allCmds, undefined, 'ko');
+  assert.ok(boolRows.some(r => r.c.id === 'union'), '불리언 must match union');
+  assert.ok(boolRows.some(r => r.c.id === 'difference'), '불리언 must match difference');
+
+  // #1860: '스케일', '축척', '배율' all match scale
+  for (const q of ['스케일', '축척', '배율']) {
+    const rows = paletteList(q, ctx, allCmds, undefined, 'ko');
+    assert.ok(rows.some(r => r.c.id === 'scale'), `${q} must match scale`);
+  }
+
+  // #1874: '수식 곡선', '자르기', '스케치 오프셋' & localized '단위'
+  assert.ok(paletteList('수식 곡선', ctx, allCmds, undefined, 'ko').some(r => r.c.id === 'sketch-equation-curve'));
+  assert.ok(paletteList('자르기', ctx, allCmds, undefined, 'ko').some(r => r.c.id === 'sketch-trim'));
+  assert.ok(paletteList('스케치 오프셋', ctx, allCmds, undefined, 'ko').some(r => r.c.id === 'sketch-offset'));
+  assert.ok(paletteList('단위', ctx, allCmds, undefined, 'ko').some(r => r.c.id === 'toggle-doc-units'));
+  const unitsKoLabel = localizedCommandTooltipLabel(TOGGLE_DOC_UNITS_COMMAND, ((k: Parameters<typeof studioT>[1]) => studioT('ko', k)) as Parameters<typeof localizedCommandTooltipLabel>[1]);
+  assert.equal(unitsKoLabel, '단위 전환 (mm ↔ in)');
+
+  // #1860: Non-uniform choice & Scale X / TPMS field labels in KO
+  assert.equal(translateNodeChoiceLabel('ko', 'Non-uniform (X / Y / Z)'), '비균일 (X / Y / Z)');
+  assert.equal(translateNodeFieldLabel('ko', 'Scale X'), 'X 배율');
+  assert.equal(translateNodeFieldLabel('ko', 'TPMS type'), 'TPMS 유형');
+  assert.equal(translateNodeFieldLabel('ko', 'Band k'), '벽 두께 계수 k');
+
+  // #1874 & #1870: Loft and hollow/print prerequisite reasons localized in KO
+  assert.match(localizePrereqReason('Pick two or more flat solid faces or finished sketches (Shift-click to add sections).', 'ko'), /평면 솔리드 면/);
+  assert.match(localizePrereqReason('Hollow the part for printing first.', 'ko'), /내부 비우기/);
+
+  // #1874 & #1873: Units switch & material change Undo labels
+  const beforeDoc = emptyDoc();
+  const afterUnitsDoc = { ...beforeDoc, drawing: { units: 'inch' as const } };
+  assert.equal(describeHistoryAction(beforeDoc, afterUnitsDoc, 'ko'), '문서 단위 전환');
+  const afterMatDoc = { ...beforeDoc, bodies: { b0: { material: 'steel' } } };
+  assert.equal(describeHistoryAction(beforeDoc, afterMatDoc, 'ko'), '재질 변경');
 });

@@ -159,4 +159,19 @@ describe('#129 Labs Workbench Redesign: Scope Classification, EN/KO Summaries & 
     assert.equal(trademarkRx.test(drawerSrc), false, 'Zero third-party trademarks in VerificationLabsDrawer.tsx');
     assert.equal(trademarkRx.test(labsCssSlice), false, 'Zero third-party trademarks in Labs Workbench CSS');
   });
+
+  it('has 100% EN/KO lab title translations, persistent Drawer<->Workbench portal host, and sandbox instance cleanup (#1905)', () => {
+    for (const entry of VERIFICATION_LAB_ENTRIES) {
+      const labelKey = `labsWorkbench.label.${entry.id}` as Parameters<typeof translate>[1];
+      const enLabel = translate('en', labelKey);
+      const koLabel = translate('ko', labelKey);
+      assert.notEqual(enLabel, labelKey, `Missing EN label for ${entry.id}`);
+      assert.notEqual(koLabel, labelKey, `Missing KO label for ${entry.id}`);
+    }
+
+    const drawerSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/VerificationLabsDrawer.tsx'), 'utf8');
+    assert.match(drawerSrc, /labs-persistent-host/, 'Active lab must mount in a single persistent portal host to preserve results across Drawer<->Workbench');
+    assert.match(drawerSrc, /cleanupStaleSandboxOnLabSwitch/, 'Switching labs must clean up leftover assembly/kinematics sandbox instances');
+    assert.match(drawerSrc, /localizedCategoryLabel/, 'Category headers and dropdown summaries must use localized category labels');
+  });
 });

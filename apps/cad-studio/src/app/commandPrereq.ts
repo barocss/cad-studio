@@ -144,6 +144,18 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
     const section = libraryMatch[2].trim();
     return studioT(locale, 'prereq.reason.library', { section, noun });
   }
+  if (/^pick two or more flat solid faces or finished sketches\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.loftSections');
+  }
+  if (/^the part has several bodies\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.partHasSeveralBodies');
+  }
+  if (/^hollow the part for printing first\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.hollowForPrintingFirst');
+  }
+  if (/^select one solid body\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.hollowSolidBody');
+  }
   if (/^select an open surface or sheet body to thicken into a solid\.?$/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.thickenSurface');
   }

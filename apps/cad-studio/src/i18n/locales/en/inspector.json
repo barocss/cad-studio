@@ -463,7 +463,7 @@
   "history.action.syncDerivedLink": "Sync Derived Link",
   "history.action.breakDerivedLink": "Break Derived Link",
   "history.action.bodyLook": "body look",
-  "history.action.bodyMaterial": "material",
+  "history.action.bodyMaterial": "material change",
   "history.rollbackMarkerAria": "Roll forward to the end",
   "history.rollbackMarkerTitle": "Rollback marker · drag left/right to roll back or click to roll forward to the end",
   "inspector.material.selectAria": "Material",
@@ -680,5 +680,8 @@
   "inspector.note.disconnectedPieces": "Contains {count} disconnected solid pieces grouped under one body.",
   "body.name.sew": "Sew",
   "body.name.sewSolid": "Sewn Solid",
-  "body.name.customSweep": "Custom Sweep"
+  "body.name.customSweep": "Custom Sweep",
+  "history.action.switchUnits": "switch document units",
+  "history.menu.rename": "Rename",
+  "history.menu.renamePrompt": "Enter a new name"
 }

@@ -82,9 +82,24 @@ export function paletteList(
       if (tipLabel && tipLabel !== c.label) extraLabels.push(tipLabel);
       if (shortLabel && shortLabel !== c.label && shortLabel !== tipLabel) extraLabels.push(shortLabel);
       if (koTipLabel && koTipLabel !== c.label && !extraLabels.includes(koTipLabel)) extraLabels.push(koTipLabel);
-      if (c.id === 'union' || c.id === 'difference' || c.id === 'intersect') {
-        for (const kw of [tr('ribbon.combine'), trKo ? trKo('ribbon.combine') : '', 'boolean', 'combine']) {
+      if (c.id === 'union' || c.id === 'difference' || c.id === 'intersect' || c.id === 'subtract-keep-tool') {
+        for (const kw of [tr('ribbon.combine'), trKo ? trKo('ribbon.combine') : '', 'boolean', 'combine', '불리언', '부울', '불린', '결합']) {
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'scale') {
+        for (const kw of ['scale', '스케일', '축척', '배율', '크기 조절', '비율']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'lattice') {
+        for (const kw of ['TPMS', 'tpms', '격자', '래티스', '격자 채우기', 'gyroid']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'toggle-doc-units') {
+        for (const kw of ['단위', '단위 전환', '문서 단위', 'mm', 'in', 'inch', 'units', 'switch units']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
       if (c.id === 'end-cap') {
