@@ -720,5 +720,9 @@
   "robot.sample.four-bar.about": "A closed loop: turn the crank and the coupler and the rocker follow (one degree of freedom).",
   "robot.sample.gear-joint.title": "Gear-driven joint",
   "robot.sample.gear-joint.about": "A 20-tooth gear driving a 30-tooth one: the driven joint turns two thirds as far, the other way.",
-  "statusBar.repeatPrefix": "Repeat: {label}"
+  "statusBar.repeatPrefix": "Repeat: {label}",
+  "chat.openAria": "Open AI Copilot",
+  "chat.openTitle": "Open AI Copilot (⌘L)",
+  "chat.openModelOnly": "AI Copilot opens in Model view",
+  "chat.resizeAria": "Resize AI Copilot panel"
 }

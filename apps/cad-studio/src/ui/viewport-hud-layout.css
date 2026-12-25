@@ -3571,7 +3571,7 @@
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] {
   position: fixed;
-  top: 48px;
+  top: 52px;
   bottom: auto;
   left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
   right: auto;
@@ -3647,7 +3647,7 @@
 .studio.ia-3panel .smart-direct-pill[data-smart-direct-pill][data-has-mode-toggle='true']:not([data-inactive='true']) {
   display: inline-flex;
   position: fixed;
-  top: 124px;
+  top: 128px;
   left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
   right: auto;
   transform: translateX(-50%);
@@ -3660,7 +3660,7 @@
 }
 
 .studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .toast-stack {
-  top: 164px;
+  top: 168px;
 }
 
 /* Keep the worker progress bar cleanly below the 58px top floating CAD dock (52px..110px) with 0px overlap (#1895, #1853) */
@@ -5012,6 +5012,7 @@
 .studio.ia-3panel .viewport-notice-slot {
   left: var(--left-floating-end, 320px);
   right: var(--inspector-open-w, 324px);
+  z-index: var(--z-toast, 60);
 }
 
 .viewport-notice-slot > * {

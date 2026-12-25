@@ -599,5 +599,6 @@
   "viewport.constructionPlane.previewPrefix": "미리보기 · ",
   "viewport.constructionPlane.offsetPlane": "오프셋 평면",
   "statusBar.prevResultEvalFailed": "이전 형상 유지 · 모델 평가 실패",
-  "statusBar.modelEvalFailed": "모델 평가 실패"
+  "statusBar.modelEvalFailed": "모델 평가 실패",
+  "viewCube.aria": "뷰 큐브"
 }

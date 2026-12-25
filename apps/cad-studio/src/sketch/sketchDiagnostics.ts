@@ -637,6 +637,14 @@ export function analyzeSketchDiagnostics(
       const hasBulge = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-5));
       openEnds.push({ shapeIndex: i, end: 'start', point: start, otherPoint: end, pointCount: sh.points.length, hasBulge });
       openEnds.push({ shapeIndex: i, end: 'end', point: end, otherPoint: start, pointCount: sh.points.length, hasBulge });
+    } else if (sh.kind === 'bezier' && sh.poles.length >= 2) {
+      const start: P2 = [sh.poles[0]![0], sh.poles[0]![1]];
+      const last = sh.poles[sh.poles.length - 1]!;
+      const end: P2 = [last[0], last[1]];
+      if (dist2(start, end) > SKETCH_DIAGNOSTICS_CONSTANTS.coincidentTolMm) {
+        openEnds.push({ shapeIndex: i, end: 'start', point: start, otherPoint: end, pointCount: sh.poles.length, hasBulge: true });
+        openEnds.push({ shapeIndex: i, end: 'end', point: end, otherPoint: start, pointCount: sh.poles.length, hasBulge: true });
+      }
     }
   }
 

@@ -363,17 +363,19 @@ export function StudioInspectorColumn({
                   : null;
               if (hasSweepableShapeInSketchState(sketch)) {
                 return (
-                  <OpenPathSweepCard
-                    key={
-                      c.embeddedSweepSession.kind === 'edit'
-                        ? `embedded-edit-${c.embeddedSweepSession.sweepIndex}`
-                        : `embedded-create-${c.embeddedSweepSession.defaultProfileKind}`
-                    }
-                    mode="sketch-draft"
-                    defaultProfileKind={c.embeddedSweepSession.kind === 'create' ? c.embeddedSweepSession.defaultProfileKind : 'circle'}
-                    initialMeta={editMeta}
-                    onCreateSweep={c.launchOpenPathSweepFromSketch}
-                  />
+                  <Suspense fallback={null}>
+                    <OpenPathSweepCard
+                      key={
+                        c.embeddedSweepSession.kind === 'edit'
+                          ? `embedded-edit-${c.embeddedSweepSession.sweepIndex}`
+                          : `embedded-create-${c.embeddedSweepSession.defaultProfileKind}`
+                      }
+                      mode="sketch-draft"
+                      defaultProfileKind={c.embeddedSweepSession.kind === 'create' ? c.embeddedSweepSession.defaultProfileKind : 'circle'}
+                      initialMeta={editMeta}
+                      onCreateSweep={c.launchOpenPathSweepFromSketch}
+                    />
+                  </Suspense>
                 );
               }
               return null;
@@ -384,12 +386,14 @@ export function StudioInspectorColumn({
                 : undefined;
             if (linkedSweep && hasSweepableShapeInSketchState(sketch)) {
               return (
-                <OpenPathSweepCard
-                  key={`draft-linked-sweep-${linkedSweep.sweepIndex}`}
-                  mode="sketch-draft"
-                  initialMeta={linkedSweep.meta}
-                  onCreateSweep={c.launchOpenPathSweepFromSketch}
-                />
+                <Suspense fallback={null}>
+                  <OpenPathSweepCard
+                    key={`draft-linked-sweep-${linkedSweep.sweepIndex}`}
+                    mode="sketch-draft"
+                    initialMeta={linkedSweep.meta}
+                    onCreateSweep={c.launchOpenPathSweepFromSketch}
+                  />
+                </Suspense>
               );
             }
             const openPathTarget = (() => {
@@ -410,10 +414,12 @@ export function StudioInspectorColumn({
             })();
             if (openPathTarget) {
               return (
-                <OpenPathSweepCard
-                  mode="sketch-draft"
-                  onCreateSweep={c.launchOpenPathSweepFromSketch}
-                />
+                <Suspense fallback={null}>
+                  <OpenPathSweepCard
+                    mode="sketch-draft"
+                    onCreateSweep={c.launchOpenPathSweepFromSketch}
+                  />
+                </Suspense>
               );
             }
             return null;

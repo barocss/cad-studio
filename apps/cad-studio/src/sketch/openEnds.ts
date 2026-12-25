@@ -44,11 +44,24 @@ export function findSketchOpenEnds(sketch: SketchState): SketchOpenEndsReport {
   if (sketch.band) return EMPTY_OPEN_ENDS_REPORT;
   const { joined } = sketchFinishInputs(sketch);
   const openChains = unfinishedMaterialChains(joined);
-  if (!openChains.length) return EMPTY_OPEN_ENDS_REPORT;
+  const openBeziers = joined.filter(
+    (s): s is Extract<typeof s, { kind: 'bezier' }> =>
+      s.kind === 'bezier'
+      && !s.construction
+      && s.poles.length >= 2
+      && finitePoint(s.poles[0])
+      && finitePoint(s.poles[s.poles.length - 1])
+      && Math.hypot(
+        s.poles[s.poles.length - 1]![0] - s.poles[0]![0],
+        s.poles[s.poles.length - 1]![1] - s.poles[0]![1],
+      ) > 1e-4,
+  );
+  const totalOpen = openChains.length + openBeziers.length;
+  if (!totalOpen) return EMPTY_OPEN_ENDS_REPORT;
 
   const chains: SketchOpenEndChain[] = [];
   const ends: SketchOpenEnd[] = [];
-  const multi = openChains.length > 1;
+  const multi = totalOpen > 1;
 
   for (const [chainIndex, shape] of openChains.entries()) {
     const first = shape.points[0];
@@ -62,6 +75,19 @@ export function findSketchOpenEnds(sketch: SketchState): SketchOpenEndsReport {
     ends.push(
       { chainIndex, role: 'start', label: `${prefix}A`, point: start, pending },
       { chainIndex, role: 'end', label: `${prefix}B`, point: end, pending },
+    );
+  }
+  for (const [bIdx, shape] of openBeziers.entries()) {
+    const chainIndex = openChains.length + bIdx;
+    const first = shape.poles[0]!;
+    const last = shape.poles[shape.poles.length - 1]!;
+    const start: P2 = [first[0], first[1]];
+    const end: P2 = [last[0], last[1]];
+    const prefix = multi ? `Open ${chainIndex + 1}` : 'Open ';
+    chains.push({ chainIndex, start, end, pending: false });
+    ends.push(
+      { chainIndex, role: 'start', label: `${prefix}A`, point: start, pending: false },
+      { chainIndex, role: 'end', label: `${prefix}B`, point: end, pending: false },
     );
   }
   return { chains, ends };

@@ -761,5 +761,7 @@
   "cmd.assemblySteps": "어셈블리 단계",
   "tooltip.assemblySteps": "조립 순서 지침과 분해 조립 단계를 작성하고 단계별로 확인합니다.",
   "cmd.toggleDocUnits": "단위 전환 (mm ↔ in)",
-  "palette.sketchModeOnlyReason": "2D 스케치 편집 모드에서 사용할 수 있습니다."
+  "palette.sketchModeOnlyReason": "2D 스케치 편집 모드에서 사용할 수 있습니다.",
+  "inspect.commandsAria": "검사 명령",
+  "simulate.commandsAria": "해석 명령"
 }

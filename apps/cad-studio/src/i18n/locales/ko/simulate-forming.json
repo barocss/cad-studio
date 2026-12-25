@@ -97,5 +97,19 @@
   "sheetLab.brake.kFactor": "K-계수 (R/t)",
   "sheetLab.brake.bendAllowance": "절곡 여유 (BA)",
   "sheetLab.brake.outsideSetback": "외측 셋백 (OSSB)",
-  "sheetLab.brake.bendDeduction": "절곡 차감 (BD)"
+  "sheetLab.brake.bendDeduction": "절곡 차감 (BD)",
+  "simulate.forming.material.dc04-mild-steel": "DC04 / SPCC 냉연강판 (딥드로잉)",
+  "simulate.forming.material.ss304-stainless": "AISI 304 스테인리스강 (어닐링)",
+  "simulate.forming.material.al5052-o": "알루미늄 5052-O (성형용)",
+  "simulate.forming.material.al6061-t6": "알루미늄 6061-T6 (구조용)",
+  "simulate.forming.material.c260-brass": "C260 황동 (어닐링)",
+  "simulate.forming.material.ti6al4v-annealed": "Ti-6Al-4V 5등급 티타늄 (냉간 성형)",
+  "simulate.forming.flange.front-wall": "전면 벽",
+  "simulate.forming.flange.back-wall": "후면 벽",
+  "simulate.forming.flange.left-ear": "좌측 이어",
+  "simulate.forming.flange.right-ear": "우측 이어",
+  "simulate.forming.side.front": "전면",
+  "simulate.forming.side.back": "후면",
+  "simulate.forming.side.left": "좌측",
+  "simulate.forming.side.right": "우측"
 }

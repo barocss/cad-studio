@@ -599,5 +599,6 @@
   "viewport.constructionPlane.previewPrefix": "Preview · ",
   "viewport.constructionPlane.offsetPlane": "Offset plane",
   "statusBar.prevResultEvalFailed": "Previous result · model evaluation failed",
-  "statusBar.modelEvalFailed": "Model evaluation failed"
+  "statusBar.modelEvalFailed": "Model evaluation failed",
+  "viewCube.aria": "View cube"
 }

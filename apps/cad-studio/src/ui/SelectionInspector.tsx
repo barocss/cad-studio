@@ -769,9 +769,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                               aria-label={t('a11y.selection.selectBody', { name: breakdownDisplayName })}
                               data-part-breakdown-body={b.key}
                               onClick={() => selectBodyIndex(bIdx)}
-                              className="h-auto w-full justify-between gap-2 rounded px-2 py-1 text-left text-[11.5px] font-normal text-foreground/90 hover:bg-muted/70 border-0 bg-transparent"
+                              title={breakdownDisplayName}
+                              className="h-auto w-full flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded px-2 py-1.5 text-left text-[11.5px] font-normal text-foreground/90 hover:bg-muted/70 border-0 bg-transparent"
                             >
-                              <span className="truncate font-medium">{breakdownDisplayName}</span>
+                              <span className="min-w-0 break-words font-medium leading-snug">{breakdownDisplayName}</span>
                               <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                                 {bVol}{bMass ? ` · ${bMass}` : ''}
                               </span>

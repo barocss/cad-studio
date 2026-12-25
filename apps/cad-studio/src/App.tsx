@@ -1651,11 +1651,11 @@ function StudioShell() {
     !!(c.interference.result && fresh);
   const prevDedicatedSurfaceRef = useRef(hasDedicatedInspectorSurface);
   useEffect(() => {
-    if (prevDedicatedSurfaceRef.current && !hasDedicatedInspectorSurface && dockTab === 'display') {
+    if (prevDedicatedSurfaceRef.current && !hasDedicatedInspectorSurface && dockTab === 'display' && !inspectRailMode && !analysis) {
       setDockTab('inspect');
     }
     prevDedicatedSurfaceRef.current = hasDedicatedInspectorSurface;
-  }, [dockTab, hasDedicatedInspectorSurface]);
+  }, [analysis, dockTab, hasDedicatedInspectorSurface, inspectRailMode]);
 
   const developerMode = c.showDeveloperLabs || c.activeDomainPacks.has('developer');
   const hasInspectorSelection =
@@ -2136,7 +2136,17 @@ function StudioShell() {
         hiddenConstructionPlanes={hiddenConstructionPlanes}
         onToggleConstructionPlaneHidden={toggleConstructionPlaneHidden}
         inspectRailMode={inspectRailMode}
-        onChangeInspectRailMode={setInspectRailMode}
+        onChangeInspectRailMode={next => {
+          setInspectRailMode(next);
+          if (next) {
+            dismissExclusiveInspectors({ keepSelection: true });
+            setDesignPluginTab(null);
+            setDockTab('display');
+            if (chat && !proposalsForceChatSlot) setChat(false);
+            layout.setDockCollapsed(false);
+            if (!dockDocked) layout.setDockSheet(true);
+          }
+        }}
         pointerSelectMode={pointerSelectMode}
         onChangePointerSelectMode={setPointerSelectMode}
         sketchLayers={sketchLayersProps}
@@ -2218,6 +2228,12 @@ function StudioShell() {
                   if (mode) {
                     setMapHover(null);
                     setMouldSpread(0);
+                    dismissExclusiveInspectors({ keepSelection: true });
+                    setDesignPluginTab(null);
+                    setDockTab('display');
+                    if (chat && !proposalsForceChatSlot) setChat(false);
+                    layout.setDockCollapsed(false);
+                    if (!dockDocked) layout.setDockSheet(true);
                   }
                   setAnalysis(mode);
                 },

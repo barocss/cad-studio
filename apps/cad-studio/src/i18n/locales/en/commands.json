@@ -761,5 +761,7 @@
   "cmd.assemblySteps": "Assembly steps",
   "tooltip.assemblySteps": "Create and step through ordered assembly instructions and exploded build sequences.",
   "cmd.toggleDocUnits": "Switch Units (mm ↔ in)",
-  "palette.sketchModeOnlyReason": "Open or edit a 2D sketch to run this tool."
+  "palette.sketchModeOnlyReason": "Open or edit a 2D sketch to run this tool.",
+  "inspect.commandsAria": "Inspect commands",
+  "simulate.commandsAria": "Simulate commands"
 }

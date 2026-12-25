@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import { localizeInlineDimensionError } from '../app/inlineDimensionHelper';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { ELLIPSE_MIN_RATIO, ellipseError, normalAngle, reellipse } from '@barocss/cad-model/sketch/ellipse';
@@ -838,8 +839,18 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
             const appended = [...shapes, ...created];
             applyShapesUpdate(appended, { activeIndex: appended.length - 1 });
             onChangeSelectedShapes(created.map((_, i) => startIdx + i));
+            const localizedKind =
+              beautified.kind === 'line'
+                ? t('sketch.tool.line')
+                : beautified.kind === 'circle'
+                  ? t('sketch.shape.circle')
+                  : beautified.kind === 'rectangle'
+                    ? t('sketch.shape.rectangle')
+                    : beautified.kind === 'arc'
+                      ? t('sketch.tool.arc')
+                      : beautified.kind;
             onNotify?.(
-              t('sketch.inkBeautify.recognizedTitle', { kind: beautified.kind }),
+              t('sketch.inkBeautify.recognizedTitle', { kind: localizedKind }),
               beautified.summary,
             );
           } else {
@@ -977,7 +988,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
     if (!parsed.ok) {
       const displayError = /positive/i.test(parsed.reason)
         ? t('sketch.validation.dimensionPositive')
-        : parsed.reason;
+        : (localizeInlineDimensionError(parsed.reason) ?? parsed.reason);
       setInlineDim(prev => (prev ? { ...prev, error: displayError } : null));
       if (/positive/i.test(parsed.reason)) {
         onNotify?.(displayError);

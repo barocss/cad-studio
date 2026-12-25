@@ -655,5 +655,12 @@
   "sketch.pattern.err.invalidCount": "패턴 개수는 2개 이상(2~64)이어야 합니다.",
   "sketch.pattern.err.invalidAngle": "패턴 각도는 유효한 숫자여야 합니다.",
   "sketch.pattern.err.invalidCenter": "원형 패턴 중심은 유효한 2D 좌표여야 합니다.",
-  "sketch.dim.err.overConstrainedOpposite": "과구속: 반대쪽 변에 이미 구동 치수({current} mm)가 있습니다. 기존 치수를 수정하거나 ({value})처럼 괄호로 참조(Driven) 치수를 입력하세요."
+  "sketch.dim.err.overConstrainedOpposite": "과구속: 반대쪽 변에 이미 구동 치수({current} mm)가 있습니다. 기존 치수를 수정하거나 ({value})처럼 괄호로 참조(Driven) 치수를 입력하세요.",
+  "sketch.shape.bandShort": "밴드",
+  "sketch.shape.outline": "윤곽선",
+  "sketch.dof.diagBadge": "경고 {count}",
+  "sketch.dim.err.divByZero": "치수 수식에서 0으로 나눌 수 없습니다.",
+  "sketch.dim.err.incomplete": "완성되지 않은 치수 수식입니다.",
+  "sketch.dim.err.missingParen": "닫는 괄호 `)`가 누락되었습니다.",
+  "sketch.dim.err.invalidFormula": "올바르지 않은 치수 수식입니다."
 }

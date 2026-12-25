@@ -115,7 +115,9 @@ export function TooltipLayer() {
       described = null;
     };
     const show = (el: HTMLElement) => {
+      if (!el.isConnected) { hide(); return; }
       const rawBox = el.getBoundingClientRect();
+      if (rawBox.width <= 0 || rawBox.height <= 0) { hide(); return; }
       const portalMenu = el.closest('[data-ribbon-portal="true"]');
       const ribbon = portalMenu ? null : el.closest('.command-ribbon');
       const placement = computeTooltipPlacement({
@@ -188,6 +190,11 @@ export function TooltipLayer() {
       }, 280);
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
+        lastInteractionAt = Date.now();
+        if (current) hide();
+        return;
+      }
       if (event.key !== 'Escape' || !current) return;
       // Remove the hover layer before Radix routes Escape to the active menu or dialog,
       // falling back safely if invoked during an active React render/commit lifecycle.
@@ -198,6 +205,7 @@ export function TooltipLayer() {
       }
     };
     const focusOut = (event: FocusEvent) => { if (event.target === described) hide(); };
+    const onVisibility = () => { if (document.hidden) hide(); };
     document.addEventListener('focusin', focusIn);
     document.addEventListener('focusout', focusOut);
     document.addEventListener('mouseover', over);
@@ -205,6 +213,7 @@ export function TooltipLayer() {
     document.addEventListener('click', markInteraction, true);
     document.addEventListener('mousedown', markInteraction);
     document.addEventListener('pointerleave', hide);
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('wheel', hide, { passive: true });
     window.addEventListener('scroll', hide, true);
     window.addEventListener('blur', hide);
@@ -218,6 +227,7 @@ export function TooltipLayer() {
       document.removeEventListener('click', markInteraction, true);
       document.removeEventListener('mousedown', markInteraction);
       document.removeEventListener('pointerleave', hide);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('wheel', hide);
       window.removeEventListener('scroll', hide, true);
       window.removeEventListener('blur', hide);
