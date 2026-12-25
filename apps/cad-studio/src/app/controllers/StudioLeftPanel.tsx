@@ -549,6 +549,7 @@ export function StudioLeftPanel({
           <DesignTablePanel
             doc={doc}
             busy={busy}
+            modelUnavailable={c.modelUnavailable}
             resetScopeKey={docGeneration}
             onApplyDoc={commit}
             onNotice={setToast}

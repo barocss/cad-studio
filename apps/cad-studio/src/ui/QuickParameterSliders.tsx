@@ -111,12 +111,18 @@ export function QuickParameterSliders({
           next[name] = sliderBoundsForParameter(name, val);
           changed = true;
         } else if (val < existing.min || val > existing.max) {
-          next[name] = {
-            ...existing,
-            min: Math.min(existing.min, val),
-            max: Math.max(existing.max, val),
-          };
-          changed = true;
+          // Preserve positive-only dimension lower bounds (`existing.min > 0`) when an invalid
+          // zero/negative configuration value (e.g. w = 0 or w = -15) is applied (#1662).
+          const nextMin = existing.min > 0 && val <= 0 ? existing.min : Math.min(existing.min, val);
+          const nextMax = Math.max(existing.max, val);
+          if (nextMin !== existing.min || nextMax !== existing.max) {
+            next[name] = {
+              ...existing,
+              min: nextMin,
+              max: nextMax,
+            };
+            changed = true;
+          }
         }
       }
       return changed ? next : prev;

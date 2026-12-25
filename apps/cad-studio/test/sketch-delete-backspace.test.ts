@@ -271,6 +271,48 @@ describe('collectSketchBoxPicks & pickOpenPolygon', () => {
     assert.deepEqual(pickOpenPolygon(line, project, 41, 10), { kind: 'edge', i: 1 });
     assert.equal(pickOpenPolygon(line, project, 100, 100), null);
   });
+
+  it('#1653 preserves and remaps Polygon.beziers when deleting edges from a cubic Bézier polygon', () => {
+    const bezClosedPoly: Polygon = {
+      kind: 'polygon',
+      points: [[0, 0], [10, 0], [10, 10], [0, 10]],
+      closed: true,
+      pending: false,
+      beziers: [
+        { cp1: [3, 6], cp2: [7, 6] },
+        null,
+        { cp1: [7, 14], cp2: [3, 14] },
+        null,
+      ],
+    };
+
+    // Deleting edge 1 leaves single open chain with edges [2, 3, 0]
+    const singleDel = deleteSketchSelection(makeSketch({ shape: bezClosedPoly, picked: [{ kind: 'edge', i: 1 }] }));
+    assert.equal(singleDel.changed, true);
+    assert.equal(singleDel.next.shape?.kind, 'polygon');
+    if (singleDel.next.shape?.kind === 'polygon') {
+      assert.equal(singleDel.next.shape.closed, false);
+      assert.deepEqual(singleDel.next.shape.points, [[10, 10], [0, 10], [0, 0], [10, 0]]);
+      assert.deepEqual(singleDel.next.shape.beziers, [
+        { cp1: [7, 14], cp2: [3, 14] },
+        null,
+        { cp1: [3, 6], cp2: [7, 6] },
+      ]);
+    }
+
+    // Deleting edges 1 and 3 splits into two surviving open chains, each preserving its Bézier edge
+    const splitDel = deleteSketchSelection(makeSketch({
+      shape: bezClosedPoly,
+      picked: [{ kind: 'edge', i: 1 }, { kind: 'edge', i: 3 }],
+    }));
+    assert.equal(splitDel.changed, true);
+    const chains = [splitDel.next.shape, ...(splitDel.next.done ?? [])].filter(
+      (s): s is Polygon => s?.kind === 'polygon',
+    );
+    assert.equal(chains.length, 2);
+    assert.deepEqual(chains[0].beziers, [{ cp1: [7, 14], cp2: [3, 14] }]);
+    assert.deepEqual(chains[1].beziers, [{ cp1: [3, 6], cp2: [7, 6] }]);
+  });
 });
 
 describe('dispatchKey — Sketch Delete & Backspace shortcut', () => {

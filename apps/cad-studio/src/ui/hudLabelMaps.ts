@@ -160,6 +160,13 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Second direction': 'hud.field.secondDirection',
   'Second spacing': 'hud.field.secondSpacing',
   'Second count': 'hud.field.secondCount',
+  'Region snapshot': 'hud.field.regionSnapshot',
+  'Reference X': 'hud.field.referenceX',
+  'Reference Y': 'hud.field.referenceY',
+  'X spacing': 'hud.field.xSpacing',
+  'Y spacing': 'hud.field.ySpacing',
+  Columns: 'hud.field.columns',
+  Rows: 'hud.field.rows',
 });
 
 export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -238,6 +245,7 @@ export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Ob
   'Any direction': 'hud.choice.anyDirection',
   'Symmetric (parting plane)': 'hud.choice.symmetricParting',
   'Two sides (parting plane)': 'hud.choice.twoSidesParting',
+  'Fixed coordinate': 'hud.choice.fixedCoordinate',
 });
 
 export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -306,4 +314,5 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Shift-click two overlapping solid bodies to combine.': 'hud.guidance.hint.combine',
   'Select a solid body in the viewport or Browser tree to mirror.': 'hud.guidance.hint.mirror',
   'Pick one or more target faces on a solid body.': 'hud.guidance.hint.surfaceEmboss',
+  'Draw an open polyline or planar quadratic curve, then choose it in Path.': 'hud.guidance.hint.pathCutPattern',
 });

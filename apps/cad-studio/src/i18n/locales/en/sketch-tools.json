@@ -540,5 +540,9 @@
   "sketch.inferred.twoEdges": "2 edges",
   "sketch.inferred.fourCorners": "4 corners",
   "sketch.inferred.fourJoints": "4 joints",
-  "sketch.inferred.bothEnds": "both ends"
+  "sketch.inferred.bothEnds": "both ends",
+  "sketch.outline.linkFaceInset": "Link face outline + inset",
+  "sketch.outline.linkFaceInsetHint": "Uses Offset distance below as the inward inset (mm).",
+  "sketch.outline.out": "Out",
+  "sketch.outline.in": "In"
 }

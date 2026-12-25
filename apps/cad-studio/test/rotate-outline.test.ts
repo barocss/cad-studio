@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rotateOutline } from '../src/sketch/rotateOutline';
+import { mirrorOutline } from '../src/sketch/mirrorOutline';
+import { translateOutline } from '../src/sketch/translateOutline';
 import { settleShape } from '@barocss/cad-model/sketch';
 import { profileOf } from '@barocss/cad-model/sketch';
 import { xyPlane } from '@barocss/cad-model/sketch';
@@ -38,4 +40,23 @@ test('invalid numeric/range/collapsed/intersecting/short inputs are refused with
  for(const points of [[[0,0],[1,0],[2,0]],[[0,0],[1e-9,0],[1,2]],[[0,0],[4,4],[0,4],[4,0]],[[0,0],[NaN,0],[1,2]]]){
   const s=state();s.shape={...source,points:points as [number,number][],ids:undefined};const before=structuredClone(s);assert.ok('error' in rotateOutline(s,90,[0,0]));assert.deepEqual(s,before);
  }
+});
+test('#1664 rotateOutline, mirrorOutline, and translateOutline refuse polygons with cubic Bézier segments atomically',()=>{
+ const bezPoly:Extract<SketchShape,{kind:'polygon'}>={
+  ...source,
+  points:[[0,0],[40,0],[40,20],[0,20]],
+  beziers:[{cp1:[10,15],cp2:[30,15]},null,null,null],
+ };
+ const sk:SketchState={shape:structuredClone(bezPoly),tool:'select',plane:xyPlane(),done:[]};
+ const before=structuredClone(sk);
+ assert.ok('error' in rotateOutline(sk,90,[0,0]),'rotateOutline must refuse Polygon.beziers');
+ assert.ok('error' in mirrorOutline(sk,'x',20),'mirrorOutline must refuse Polygon.beziers');
+ assert.ok('error' in translateOutline(sk,10,5),'translateOutline must refuse Polygon.beziers');
+ assert.deepEqual(sk,before);
+
+ // All-null beziers array on a straight polygon remains admitted.
+ const straightWithNullBeziers:SketchState={shape:{...bezPoly,beziers:[null,null,null,null]},tool:'select',plane:xyPlane(),done:[]};
+ assert.ok('shape' in rotateOutline(straightWithNullBeziers,90,[0,0]));
+ assert.ok('shape' in mirrorOutline(straightWithNullBeziers,'x',20));
+ assert.ok('shape' in translateOutline(straightWithNullBeziers,10,5));
 });

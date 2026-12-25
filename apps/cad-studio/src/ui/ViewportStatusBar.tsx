@@ -10,7 +10,7 @@ import { formatGridStepInUnit, normalizeLengthUnit } from '../app/lengthUnitForm
 import { useExclusivePopover } from '../app/popoverBus';
 import { VIEWPORT_LAYER_Z_INDEX } from '../app/viewportLayerZIndex';
 import { formatShortcutBinding, formatShortcutKbd, type RepeatableTarget } from '../app/repeatCommand';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { CMD_LABEL_I18N_KEY } from './commandI18n';
 import { Icon } from './atoms';
 import { CursorReadout } from './CursorReadout';
@@ -121,6 +121,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   onToggleGrid,
 }: ViewportStatusBarProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const repeatLabel = repeatCommand?.target
     ? (() => {
         const key = repeatCommand.target.kind === 'command'
@@ -174,6 +175,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     viewportInstances,
     instanceEntries,
     placedBusy,
+    locale,
   });
 
   const sketchCount = freeSketchCount ?? doc.nodes.filter(n => n.kind === 'sketch' || n.kind === 'driven-sketch').length;

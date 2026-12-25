@@ -1,4 +1,5 @@
 import type { BodyResult } from '@barocss/cad-model/engine';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { bodyTopologyCounts } from './bodyTopologyLabel';
 
 export interface RenderedInstanceBodies {
@@ -22,6 +23,7 @@ export interface StatusBarReadoutInput {
   viewportInstances: readonly RenderedInstanceBodies[];
   instanceEntries: ReadonlyMap<string, EvaluatedInstanceTiming>;
   placedBusy: boolean;
+  locale?: StudioLocale;
 }
 
 export interface BrowserBodyReadoutInput {
@@ -89,7 +91,10 @@ export function resolveStatusBarReadout(input: StatusBarReadoutInput): string {
   const statusBusy = input.busy || (isAssemblyOnly && input.placedBusy);
   if (statusBusy) return input.busy && input.slow ? 'Working…' : 'Computing…';
   if (input.modelUnavailable) {
-    return input.rootBodiesCount ? 'Previous result · model evaluation failed' : 'Model evaluation failed';
+    const locale = input.locale ?? 'en';
+    return input.rootBodiesCount
+      ? studioT(locale, 'statusBar.prevResultEvalFailed')
+      : studioT(locale, 'statusBar.modelEvalFailed');
   }
   const renderedInstanceBodies = hasRootBodies ? [] : input.viewportInstances.flatMap(inst => inst.bodies);
   const useAssemblyBodies = !hasRootBodies && renderedInstanceBodies.length > 0;

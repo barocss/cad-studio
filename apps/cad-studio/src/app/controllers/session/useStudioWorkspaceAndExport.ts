@@ -399,7 +399,20 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
   }, [layout.setChatOpen, layout.setChatWidth, layout.setDockSheet, dismissRecovery, clearStepAsk, setCascade, setMeshAsk, setRepairAsk, setToast]);
 
   const historyControls = createStudioHistoryControls({
-    document: { current: doc, undo, redo, currentUndo: undoStackNow, currentRedo: redoStackNow, replay: (forward, event) => workspaceModeExit.switchWhenReady(() => { setEditNode(null); if (forward) doRedo(); else doUndo(); }, { event }) },
+    document: {
+      current: doc,
+      undo,
+      redo,
+      currentUndo: undoStackNow,
+      currentRedo: redoStackNow,
+      replay: (forward, event) =>
+        workspaceModeExit.switchWhenReady(() => {
+          core.reportNodeEditorDraft(null);
+          setEditNode(null);
+          if (forward) doRedo();
+          else doUndo();
+        }, { event }),
+    },
     sketch: {
       editing: !!sketch, availability: sketchSession.sketchHistoryAvailable, replay: forward => sketchSession.replaySketchHistory(forward, () => {
         setToast(null);

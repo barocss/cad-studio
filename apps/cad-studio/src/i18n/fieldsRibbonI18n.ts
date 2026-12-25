@@ -504,6 +504,15 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Gusset rib thickness': '거셋 리브 두께',
   'Slot travel (0: round)': '슬롯 이동 거리 (0: 원형)',
   'Holes per leg': '다리당 구멍 수',
+  // Fill / Path cut pattern & Box/Draft extras (#1662)
+  'Region snapshot': '영역 스냅샷',
+  'Reference X': '기준 X',
+  'Reference Y': '기준 Y',
+  'X spacing': 'X 간격',
+  'Y spacing': 'Y 간격',
+  Columns: '열 수',
+  Rows: '행 수',
+  'Height Z': '높이 Z',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -812,6 +821,7 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   // Bed Split (#1416)
   'Dowel (a separate pin)': '다웰 (별도 핀)',
   'Plug (a pin on one piece)': '플러그 (일체형 돌기 핀)',
+  'Fixed coordinate': '고정 좌표',
   // Direct Face Edit: Split Face & Defeature (#1417)
   'Parting / pull direction': '파팅 / 탈형 방향',
   'Projected curve': '투영 곡선',
@@ -845,6 +855,8 @@ export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object
  * while preserving numeric/code suffixes verbatim.
  */
 export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Object.freeze([
+  ['Fill cut pattern', '채우기 컷 패턴'],
+  ['Path cut pattern', '경로 컷 패턴'],
   ['Delete face · Heal through hole', '면 삭제 · 관통 구멍 치유'],
   ['Delete face · Heal fillet', '면 삭제 · 필렛 치유'],
   ['Delete face', '면 삭제'],
@@ -1045,7 +1057,17 @@ export function translateNodeFieldLabel(locale: StudioLocale, label: string): st
 }
 
 export function translateNodeChoiceLabel(locale: StudioLocale, label: string): string {
-  return ISSUE719_BATCH3_TABLES.choice[locale][label] ?? label;
+  // Never expose internal node IDs such as `(n2)` or `(n3)` in user-facing feature choice chips/selects (#1662).
+  const cleaned = label.replace(/\s*\(n\d+\)\s*$/i, '').trim();
+  const direct = ISSUE719_BATCH3_TABLES.choice[locale][cleaned];
+  if (direct) return direct;
+  if (locale === 'ko') {
+    const snapMatch = /^Sketch\s+(\d+)\s*\(snapshot\)$/i.exec(cleaned);
+    if (snapMatch) return `스케치 ${snapMatch[1]} (스냅샷)`;
+    const formatted = formatTreeFeatureLabel(cleaned, locale);
+    if (formatted !== cleaned) return formatted;
+  }
+  return cleaned;
 }
 
 export function translateNodeFieldHint(locale: StudioLocale, hint: string): string {
@@ -1304,6 +1326,10 @@ const NOTICE_TEXT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
     '삼각형 유지 비율은 1%에서 99% 사이여야 합니다.',
   'Target triangle count must be at least 4.':
     '목표 삼각형 수는 최소 4개 이상이어야 합니다.',
+  'Select a path curve first':
+    '먼저 경로 곡선을 선택하세요',
+  'Draw an open polyline or planar quadratic curve, then choose it in Path.':
+    '열린 폴리라인이나 평면 2차 곡선을 그린 다음 경로에서 선택하세요.',
 });
 
 const NOTICE_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({

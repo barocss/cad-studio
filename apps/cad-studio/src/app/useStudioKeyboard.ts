@@ -669,7 +669,8 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
     let dismissed = false;
     let sketchAction = false;
     const capture = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
+      if (event.defaultPrevented) return;
+      if (event.isComposing && !(event.metaKey || event.ctrlKey)) return;
       // #1301: Intercept Mod+K (Ctrl+K / Cmd+K, including Korean IME KeyK) in capture phase
       // so focused panels/inputs or browser omnibox shortcuts never swallow Command Palette open.
       if (
@@ -719,7 +720,7 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
       const captureUndoRedoDir = resolveUndoRedoDirection(event);
       const isNodeEditorNumericTarget = Boolean(
         event.target instanceof HTMLInputElement
-        && (event.target.inputMode === 'decimal' || event.target.type === 'number')
+        && (event.target.inputMode === 'decimal' || event.target.inputMode === 'numeric' || event.target.type === 'number')
         && (event.target.closest('.node-editor') || event.target.closest('[data-focus-scope="inspector"]')),
       );
       if (

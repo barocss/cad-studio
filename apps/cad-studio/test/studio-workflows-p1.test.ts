@@ -2438,3 +2438,71 @@ test('Wave 26A (#1572): Pivot Face works on offset-face box, Lift to 3D hides st
   assert.match(delLabelKo, /3D 패스 정점 삭제/, `expected 3D path vertex delete label, got "${delLabelKo}"`);
   assert.doesNotMatch(delLabelKo, /스케치\s*·\s*원/);
 });
+
+test('#1662: Design Table failed-badge/status-bar/toast i18n, positive slider guard, and Fill/Path cut pattern internal-ID stripping', async () => {
+  const { resolveStatusBarReadout } = await import('../src/ui/studioBodyReadout');
+  const { formatTreeFeatureLabel, translateNodeChoiceLabel, translateNodeFieldLabel, translateNoticeText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { localizeExtraValidationTitle } = await import('../src/ui/FeatureFailureNotice');
+
+  // 1. Status bar model evaluation failure readout localized in Korean and preserved in English
+  assert.equal(
+    resolveStatusBarReadout({
+      ortho: false, busy: false, slow: false, modelUnavailable: true,
+      rootBodiesCount: 1, shownBodies: [], lastMs: 0, hasInstances: false,
+      viewportInstances: [], instanceEntries: new Map(), placedBusy: false, locale: 'ko',
+    }),
+    '이전 형상 유지 · 모델 평가 실패',
+  );
+  assert.equal(
+    resolveStatusBarReadout({
+      ortho: false, busy: false, slow: false, modelUnavailable: true,
+      rootBodiesCount: 0, shownBodies: [], lastMs: 0, hasInstances: false,
+      viewportInstances: [], instanceEntries: new Map(), placedBusy: false, locale: 'ko',
+    }),
+    '모델 평가 실패',
+  );
+  assert.equal(
+    resolveStatusBarReadout({
+      ortho: false, busy: false, slow: false, modelUnavailable: true,
+      rootBodiesCount: 1, shownBodies: [], lastMs: 0, hasInstances: false,
+      viewportInstances: [], instanceEntries: new Map(), placedBusy: false,
+    }),
+    'Previous result · model evaluation failed',
+  );
+
+  // 2. Design Table evaluation error toast localization
+  assert.equal(localizeExtraValidationTitle('Sizes must be greater than zero', 'ko'), '크기는 0보다 커야 합니다');
+  assert.ok(localizeExtraValidationTitle('Every width, depth, height and radius needs a positive value.', 'ko'));
+
+  // 3. Internal node IDs (n2)/(n3) stripped for all locales + Korean pattern/field localization
+  assert.equal(translateNodeChoiceLabel('en', 'Hole Ø6 (n2)'), 'Hole Ø6');
+  assert.equal(translateNodeChoiceLabel('ko', 'Hole Ø6 (n2)'), '구멍 Ø6');
+  assert.equal(translateNodeChoiceLabel('ko', 'Hole Ø6 (n3)'), '구멍 Ø6');
+  assert.equal(translateNodeChoiceLabel('ko', 'Sketch 1 (snapshot)'), '스케치 1 (스냅샷)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Fixed coordinate'), '고정 좌표');
+  assert.equal(formatTreeFeatureLabel('Fill cut pattern 4 × 3', 'ko'), '채우기 컷 패턴 4 × 3');
+  assert.equal(formatTreeFeatureLabel('Path cut pattern ×4', 'ko'), '경로 컷 패턴 ×4');
+  assert.equal(translateNodeFieldLabel('ko', 'Region snapshot'), '영역 스냅샷');
+  assert.equal(translateNodeFieldLabel('ko', 'Reference X'), '기준 X');
+  assert.equal(translateNodeFieldLabel('ko', 'Reference Y'), '기준 Y');
+  assert.equal(translateNodeFieldLabel('ko', 'X spacing'), 'X 간격');
+  assert.equal(translateNodeFieldLabel('ko', 'Y spacing'), 'Y 간격');
+  assert.equal(translateNodeFieldLabel('ko', 'Columns'), '열 수');
+  assert.equal(translateNodeFieldLabel('ko', 'Rows'), '행 수');
+  assert.equal(translateNodeFieldLabel('ko', 'Height Z'), '높이 Z');
+  assert.equal(translateNoticeText('ko', 'Select a path curve first'), '먼저 경로 곡선을 선택하세요');
+  assert.equal(
+    translateNoticeText('ko', 'Draw an open polyline or planar quadratic curve, then choose it in Path.'),
+    '열린 폴리라인이나 평면 2차 곡선을 그린 다음 경로에서 선택하세요.',
+  );
+
+  // 4. DesignTablePanel hides activeBadge on failure & QuickParameterSliders preserves positive min bound
+  const dtSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/DesignTablePanel.tsx'), 'utf8');
+  assert.match(dtSrc, /const isFailed = evaluated\?\.ok === false \|\| \(isApplied && modelUnavailable\);/);
+  assert.match(dtSrc, /const showAppliedBadge = isApplied && !isFailed;/);
+  const sliderSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/QuickParameterSliders.tsx'), 'utf8');
+  assert.match(sliderSrc, /existing\.min > 0 && val <= 0 \? existing\.min : Math\.min\(existing\.min, val\)/);
+  const hintsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FillPatternHints.tsx'), 'utf8');
+  assert.match(hintsSrc, /fillPattern\.hint\.snapshot/);
+  assert.match(hintsSrc, /fillPattern\.hint\.region/);
+});

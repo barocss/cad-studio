@@ -40,7 +40,7 @@ export function rotateOutline(sketch:SketchState,degrees:number,pivot:readonly [
   const shape=sketch.shape;
   if(sketch.association||sketch.band||sketch.bandPicks?.length||(sketch.done??[]).some(s=>!s.construction))return ERR_ROTATE_SINGLE_OUTLINE;
   if(shape?.kind!=='polygon'||!shape.closed||shape.pending||shape.construction||shape.points.length<3||shape.points.length>16)return ERR_ROTATE_POLYGON;
-  if(!shape.hv||shape.bulges?.some(v=>v!==0)||shape.fromSpline||shape.spline||shape.fromEllipse||shape.ellipse||shape.circles?.length||shape.circleIds?.length||shape.rules?.length||shape.tangents?.length||shape.equalRadii?.length||shape.concentric?.length||Object.keys(shape.radii??{}).length)return ERR_ROTATE_CONSTRAINTS;
+  if(!shape.hv||shape.bulges?.some(v=>v!==0)||shape.beziers?.some(Boolean)||shape.fromSpline||shape.spline||shape.fromEllipse||shape.ellipse||shape.circles?.length||shape.circleIds?.length||shape.rules?.length||shape.tangents?.length||shape.equalRadii?.length||shape.concentric?.length||Object.keys(shape.radii??{}).length)return ERR_ROTATE_CONSTRAINTS;
   if(shape.ids&&(shape.ids.length!==shape.points.length||new Set(shape.ids).size!==shape.ids.length))return ERR_ROTATE_SIDE_IDS;
   if(!Number.isFinite(degrees)||!inRange(pivot))return ERR_ROTATE_FINITE_ARGS;
   const before=geometryError(shape.points);if(before)return {error:before};

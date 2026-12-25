@@ -275,12 +275,23 @@ function buildSurvivingChains(shape: Polygon, removedEdges: ReadonlySet<number>)
     points.push([endPoint[0], endPoint[1]]);
     const bulges = run.map(e => shape.bulges?.[e] ?? 0);
     const hasBulge = bulges.some(b => Math.abs(b) > 1e-12);
+    const beziers = run.map(e => {
+      const seg = shape.beziers?.[e];
+      return seg
+        ? {
+            cp1: [seg.cp1[0], seg.cp1[1]] as [number, number],
+            cp2: [seg.cp2[0], seg.cp2[1]] as [number, number],
+          }
+        : null;
+    });
+    const hasBezier = beziers.some(Boolean);
     return {
       kind: 'polygon',
       points,
       closed: false,
       pending: false,
       ...(hasBulge ? { bulges } : {}),
+      ...(hasBezier ? { beziers } : {}),
       ...(shape.construction ? { construction: true as const } : {}),
     };
   });

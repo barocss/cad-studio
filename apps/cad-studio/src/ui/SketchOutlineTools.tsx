@@ -296,7 +296,7 @@ export function SketchOutlineTools({
           <Button variant="ghost" aria-label="Face outline as references" data-tip={t('sketch.outline.refTip')} data-tip-desc={t('sketch.outline.refDesc')} onClick={() => onUseOutline(true)}>{t('sketch.outline.refTip')}</Button>
         </div>
       </>}
-      {canLinkInset && <><Button type="button" variant="ghost" data-sketch-action onClick={linkInset}>Link face outline + inset</Button><p>Uses Offset distance below as the inward inset (mm).</p></>}
+      {canLinkInset && <><Button type="button" variant="ghost" data-sketch-action onClick={linkInset}>{t('sketch.outline.linkFaceInset')}</Button><p>{t('sketch.outline.linkFaceInsetHint')}</p></>}
       {onOffset && (showOffsetFields || sketch.association || activeOffsets.length > 0) && <>
         <div className="card-title" style={{ marginTop: 10 }}>{t('sketch.outline.offsetSection')}</div>
         {sketch.association && <>
@@ -320,8 +320,8 @@ export function SketchOutlineTools({
                 if (canLinkInset && !event.repeat) linkInset();
               }}
               onChange={e => { setOffsetBy(e.target.value); setInsetRefusal(null); setOffsetRefusal(null); }} /><em>mm</em></span>
-            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset outward" data-tip={t('sketch.outline.offsetOutTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetOutDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('out')}>Out</Button>}
-            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset inward" data-tip={t('sketch.outline.offsetInTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetInDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('in')}>In</Button>}
+            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset outward" data-tip={t('sketch.outline.offsetOutTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetOutDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('out')}>{t('sketch.outline.out')}</Button>}
+            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset inward" data-tip={t('sketch.outline.offsetInTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetInDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('in')}>{t('sketch.outline.in')}</Button>}
           </div>
           {activeTarget && <div className="sk-offset mt-1 gap-1.5 flex-wrap items-center">
             <span className="num">

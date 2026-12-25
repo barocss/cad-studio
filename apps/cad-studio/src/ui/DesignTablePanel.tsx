@@ -45,6 +45,7 @@ import {
 export interface DesignTablePanelProps {
   readonly doc: StudioDoc;
   readonly busy?: boolean;
+  readonly modelUnavailable?: boolean;
   readonly resetScopeKey?: number | string;
   readonly onApplyDoc: (next: StudioDoc) => void;
   readonly onNotice?: (notice: StudioNotice) => void;
@@ -53,6 +54,7 @@ export interface DesignTablePanelProps {
 export function DesignTablePanel({
   doc,
   busy = false,
+  modelUnavailable = false,
   resetScopeKey = 0,
   onApplyDoc,
   onNotice,
@@ -445,6 +447,8 @@ export function DesignTablePanel({
                 const evaluated = variantByName.get(row.name);
                 const isExpanded = expandedRow === row.name;
                 const isApplied = activeAppliedName === row.name;
+                const isFailed = evaluated?.ok === false || (isApplied && modelUnavailable);
+                const showAppliedBadge = isApplied && !isFailed;
                 const suppressedCount = Object.values(row.suppressed ?? {}).filter(Boolean).length;
 
                 return (
@@ -467,13 +471,13 @@ export function DesignTablePanel({
                         </span>
                         <span className="truncate">{row.name === 'Baseline' ? t('designTable.baselineName') : row.name}</span>
                       </Button>
-                      {isApplied && (
+                      {showAppliedBadge && (
                         <Badge variant="default" className="shrink-0 px-1 py-0 text-[9px]">
                           {t('designTable.activeBadge')}
                         </Badge>
                       )}
 
-                      {evaluated && (
+                      {evaluated ? (
                         <span
                           className={`shrink-0 font-mono text-[10.5px] tabular-nums ${
                             evaluated.ok ? 'text-muted-foreground' : 'text-destructive'
@@ -483,7 +487,11 @@ export function DesignTablePanel({
                             ? `${evaluated.massG.toFixed(1)} g`
                             : t('designTable.failBadge')}
                         </span>
-                      )}
+                      ) : isFailed ? (
+                        <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-destructive">
+                          {t('designTable.failBadge')}
+                        </span>
+                      ) : null}
 
                       <Button
                         type="button"
