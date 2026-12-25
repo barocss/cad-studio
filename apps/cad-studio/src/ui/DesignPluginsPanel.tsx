@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { withLook } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Badge } from '@/components/ui/badge';
@@ -226,7 +227,9 @@ export function DesignPluginsPanel({
     if (!onCommitDoc || !convResult?.valid || !convResult.outputMesh) return;
     const base = selectedBodyName?.trim() || selectedBody?.key || 'Body';
     const name = `${base} (${t(CONVERGENT_OP_I18N[convResult.params.op])})`;
-    const nextDoc = appendMeshPayloadToDoc(doc, convResult.outputMesh, name);
+    // Auto-hide the replaced source mesh body so adding the Convergent result never causes Z-fighting (#1553).
+    const baseDoc = selectedBody ? withLook(doc, selectedBody, { hidden: true }) : doc;
+    const nextDoc = appendMeshPayloadToDoc(baseDoc, convResult.outputMesh, name);
     if (onCommitDoc(nextDoc)) {
       const hint = t('designPlugins.convergent.addedHint', {
         name,

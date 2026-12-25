@@ -92,12 +92,14 @@ export function evaluateHollowWallThicknessInput(
 
 export interface HollowDrainHoleMatch {
   readonly wallThicknessMm: number | null;
+  readonly shellNodeIndex: number | null;
+  readonly drainDiameterMm: number | null;
 }
 
 /**
  * Detects a drain `hole` node appended by `planHollow` (immediately following either a closed
  * `shell` with `open: []` or a voxel `cavity` mesh `difference`), walking back through chained
- * multi-cavity drain holes (#602).
+ * multi-cavity drain holes (#602, #1553).
  */
 export function detectHollowDrainHole(
   nodes: readonly ModelNode[],
@@ -105,6 +107,8 @@ export function detectHollowDrainHole(
 ): HollowDrainHoleMatch | null {
   const node = nodes[nodeIndex];
   if (!node || node.kind !== 'hole') return null;
+  const rawR = typeof node.radius === 'number' && Number.isFinite(node.radius) && node.radius > 0 ? node.radius : null;
+  const drainDiameterMm = rawR !== null ? Math.round(rawR * 2 * 1000) / 1000 : null;
   let cursor: number | undefined = node.parent?.node;
   const seen = new Set<number>([nodeIndex]);
   while (typeof cursor === 'number' && cursor >= 0 && cursor < nodes.length && !seen.has(cursor)) {
@@ -118,7 +122,7 @@ export function detectHollowDrainHole(
     if (parent.kind === 'shell' && Array.isArray(parent.open) && parent.open.length === 0) {
       const rawT = parent.thickness;
       const wallThicknessMm = typeof rawT === 'number' && Number.isFinite(rawT) && rawT > 0 ? rawT : null;
-      return { wallThicknessMm };
+      return { wallThicknessMm, shellNodeIndex: cursor, drainDiameterMm };
     }
     if (parent.kind === 'difference' && parent.tool && typeof parent.tool.node === 'number') {
       const toolNode = nodes[parent.tool.node];
@@ -127,12 +131,32 @@ export function detectHollowDrainHole(
           ? nodes[toolNode.parent.node]
           : toolNode;
       if (cavityNode?.kind === 'mesh' && cavityNode.name === 'cavity') {
-        return { wallThicknessMm: null };
+        return { wallThicknessMm: null, shellNodeIndex: null, drainDiameterMm };
       }
     }
     return null;
   }
   return null;
+}
+
+/**
+ * Returns `true` when `nodeIndex` is a closed internal `shell` (`open: []`) created by `planHollow`
+ * and owned by a subsequent Hollow drain `hole` node, so the timeline renders a single composite
+ * Hollow feature chip instead of two split nodes (`쉘` + `속 비우기`, #1553).
+ */
+export function isHollowOwnedShellNode(
+  nodes: readonly ModelNode[],
+  nodeIndex: number,
+): boolean {
+  const node = nodes[nodeIndex];
+  if (!node || node.kind !== 'shell' || !Array.isArray(node.open) || node.open.length !== 0) {
+    return false;
+  }
+  for (let i = nodeIndex + 1; i < nodes.length; i++) {
+    const match = detectHollowDrainHole(nodes, i);
+    if (match?.shellNodeIndex === nodeIndex) return true;
+  }
+  return false;
 }
 
 /**

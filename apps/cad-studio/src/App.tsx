@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from './ui/atoms';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { bodyName, commands } from '@barocss/cad-model/app';
+import { bodyName, commands, lookOf } from '@barocss/cad-model/app';
 import { featureLabel, setBlobStore } from '@barocss/cad-model/doc';
 import { boundsOf } from '@barocss/cad-model/engine';
 import { fmt, prefixDoc } from '@barocss/cad-model/doc';
@@ -2284,7 +2284,9 @@ function StudioShell() {
         ) : designPluginTab !== null && workspace === 'Design' && !sketch && !active && editNode === null && !hasDedicatedInspectorSurface ? (
           <Suspense fallback={null}>
             {(() => {
-              const pluginBody = selBodies[0] ?? (bodies.length === 1 ? bodies[0] : null);
+              const visiblePluginBodies = bodies.filter(b => !lookOf(doc, b).hidden);
+              const pluginBody = selBodies[0]
+                ?? (visiblePluginBodies.length === 1 ? visiblePluginBodies[0] : (bodies.length === 1 ? bodies[0] : null));
               const pluginBodyName = pluginBody
                 ? formatTreeFeatureLabel(bodyName(doc, pluginBody), studioLocale)
                 : null;

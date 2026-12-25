@@ -30,6 +30,7 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { Icon } from './atoms';
 import { buildHistoryChipSummary } from './historyChipSummary';
+import { isHollowOwnedShellNode } from '../features/mesh/meshConversionAndHollowGuards';
 import { rollbackMarkerFromPointerX, type HistoryChipSpan } from './historyRollbackDrag';
 import { HISTORY_CHIP_STRIDE_PX, useHorizontalVirtualWindow, VIRTUALIZATION_THRESHOLD } from './useVirtualWindow';
 
@@ -139,6 +140,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
     const indices: number[] = [];
     for (let i = 0; i < doc.nodes.length; i++) {
       if (innerSteps.has(i)) continue;
+      if (isHollowOwnedShellNode(doc.nodes, i)) continue;
       const n = doc.nodes[i];
       if ((n.kind === 'sketch' || n.kind === 'driven-sketch') && !freeSketchSet.has(i)) continue;
       indices.push(i);

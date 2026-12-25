@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import type { Selection } from '@barocss/cad-model/app';
+import { lookOf, type Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Vec3 } from '@barocss/cad-model/engine';
@@ -156,7 +156,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     return () => window.clearInterval(id);
   }, [largeAssemblyActive, getGpuDrivenStats]);
 
-  const authoritativeBodies = previewing ? bodies : shownBodies;
+  const rawAuthoritativeBodies = previewing ? bodies : shownBodies;
+  const visibleAuthoritativeBodies = useMemo(
+    () => rawAuthoritativeBodies.filter(b => !lookOf(doc, b).hidden),
+    [rawAuthoritativeBodies, doc],
+  );
+  const authoritativeBodies = visibleAuthoritativeBodies.length > 0 ? visibleAuthoritativeBodies : rawAuthoritativeBodies;
   const statusText = meshOccurrences ? `${ortho ? 'Orthographic' : 'Perspective'} · ${meshOccurrences.toLocaleString('en-US')} mesh occurrences` : resolveStatusBarReadout({
     ortho,
     busy,
@@ -185,6 +190,8 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     .replace(/^Orthographic\b/, t('statusBar.orthoShort'))
     .replace(/\b(\d+)\s+solids\b/g, (_m, n) => t('statusBar.solidsCount', { count: n }))
     .replace(/\b(\d+)\s+solid\b/g, (_m, n) => t('statusBar.solidCount', { count: n }))
+    .replace(/\b(\d+)\s+meshes\b/g, (_m, n) => t('statusBar.meshesCount', { count: n }))
+    .replace(/\b(\d+)\s+mesh\b/g, (_m, n) => t('statusBar.meshCount', { count: n }))
     .replace(/\b(\d+)\s+open surfaces\b/g, (_m, n) => t('statusBar.openSurfacesCount', { count: n }))
     .replace(/\b(\d+)\s+open surface\b/g, (_m, n) => t('statusBar.openSurfaceCount', { count: n }))
     .replace(/\b(\d+)\s+surfaces\b/g, (_m, n) => t('statusBar.surfacesCount', { count: n }))

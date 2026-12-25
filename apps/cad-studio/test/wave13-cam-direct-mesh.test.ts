@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc, starterDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, starterDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
 import { camPackage, type StockSolid } from '@barocss/cad-model/mfg';
-import { refOf } from '@barocss/cad-model/app';
+import { refOf, commands, withLook } from '@barocss/cad-model/app';
+import { resolveStudioCommand } from '../src/app/directFaceRevolve';
+import { detectHollowDrainHole, isHollowOwnedShellNode } from '../src/features/mesh/meshConversionAndHollowGuards';
+import { createHollowHistoryEditCommand, withFitMeshSectionEditHandles } from '../src/viewport/gizmos/historyEditGizmo';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { enMessages, koMessages } from '../src/i18n/locales/index';
 import { CamPanel, isCamPlaybackBlocked } from '../src/viewport/CamPanel';
@@ -340,4 +343,98 @@ test('Wave 13 (#1062): Imported mesh -> quality assessment -> Convert to Editabl
   const enKeys = Object.keys(enMessages).sort();
   const koKeys = Object.keys(koMessages).sort();
   assert.deepEqual(enKeys, koKeys);
+});
+
+test('Mesh workbench hidden-source lattice guard, single-node Hollow re-edit, and Section Fit 3D gizmo (#1553)', () => {
+  // 1. Lattice Fill ignores hidden source solid after Convert to Mesh instead of deadlocking with multi-body refusal.
+  const boxDoc = rectanglePart(30, 30, 30);
+  const evBox = evaluateDoc(boxDoc, 1);
+  assert.equal(evBox.ok, true);
+  if (!evBox.ok) return;
+  const origBody = evBox.bodies[0];
+  const hiddenBoxDoc = withLook(boxDoc, origBody, { hidden: true });
+  const convertedDoc = withNode(hiddenBoxDoc, {
+    kind: 'mesh',
+    name: 'Box Mesh',
+    unit: 'mm',
+    positions: Array.from(origBody.mesh.positions),
+    indices: Array.from(origBody.mesh.indices),
+    representation: 'facets',
+  } as never);
+  const evConv = evaluateDoc(convertedDoc, 2);
+  assert.equal(evConv.ok, true);
+  if (!evConv.ok) return;
+  assert.equal(evConv.bodies.length, 2);
+  const rawLattice = commands.find(c => c.id === 'lattice');
+  assert.ok(rawLattice);
+  const studioLattice = resolveStudioCommand(rawLattice!);
+  const latticeAvail = studioLattice.available({
+    doc: convertedDoc,
+    bodies: evConv.bodies,
+    selection: { bodies: [], faces: [], edges: [] },
+  } as never);
+  // Must NOT fail with multi-body error; should proceed to the hollowed-body check on the single visible mesh!
+  assert.equal(latticeAvail.ok, false);
+  if (!latticeAvail.ok) {
+    assert.doesNotMatch(latticeAvail.reason, /several bodies/i);
+  }
+
+  // 2. Hollow composite timeline collapse & full re-edit command (wall thickness, voxel size, drain diameter + 3D handles).
+  const hollowNodes = [
+    { kind: 'box', min: [0, 0, 0], max: [30, 30, 30] },
+    { kind: 'shell', parent: { node: 0, side: 'solid' }, thickness: 2, open: [] },
+    { kind: 'hole', parent: { node: 1, side: 'solid' }, face: 'n0.bottom', radius: 2, depth: 2.2, center: [15, 15] },
+  ] as unknown as StudioDoc['nodes'];
+  const hollowDoc = { ...emptyDoc(), nodes: hollowNodes } as StudioDoc;
+  const match = detectHollowDrainHole(hollowNodes, 2);
+  assert.ok(match);
+  assert.equal(match?.shellNodeIndex, 1);
+  assert.equal(match?.wallThicknessMm, 2);
+  assert.equal(match?.drainDiameterMm, 4);
+  assert.equal(isHollowOwnedShellNode(hollowNodes, 1), true);
+  assert.equal(isHollowOwnedShellNode(hollowNodes, 2), false);
+
+  const hollowEdit = createHollowHistoryEditCommand(2, hollowDoc);
+  assert.ok(hollowEdit);
+  const hollowFields = hollowEdit!.fields?.({ doc: hollowDoc, bodies: evBox.bodies, selection: { bodies: [], faces: [], edges: [] } } as never, {}) ?? [];
+  assert.deepEqual(hollowFields.map(f => f.key), ['t', 'h', 'drain']);
+  const hollowDefaults = hollowEdit!.defaults?.({ doc: hollowDoc, bodies: evBox.bodies, selection: { bodies: [], faces: [], edges: [] } } as never) ?? {};
+  assert.equal(hollowDefaults.t, 2);
+  assert.equal(hollowDefaults.drain, 4);
+  const hollowHandles = hollowEdit!.handles?.({ doc: hollowDoc, bodies: evBox.bodies, selection: { bodies: [], faces: [], edges: [] } } as never, hollowDefaults) ?? [];
+  assert.deepEqual(hollowHandles.map(h => h.key), ['t', 'drain']);
+  const updatedHollowDoc = hollowEdit!.build!({ doc: hollowDoc, bodies: evBox.bodies, selection: { bodies: [], faces: [], edges: [] } } as never, { t: 3.5, h: 0.5, drain: 6 });
+  assert.equal((updatedHollowDoc.nodes[1] as { thickness?: number }).thickness, 3.5);
+  assert.equal((updatedHollowDoc.nodes[2] as { radius?: number }).radius, 3);
+
+  // 3. Section Fit attaches symmetric signed 3D plane-offset arrow handle in both Create and Re-Edit.
+  const rawSectionFit = commands.find(c => c.id === 'fit-mesh-section');
+  assert.ok(rawSectionFit);
+  const studioSectionFit = resolveStudioCommand(rawSectionFit!);
+  const createHandles = studioSectionFit.handles?.({
+    doc: convertedDoc,
+    bodies: evConv.bodies,
+    selection: { bodies: [1], faces: [], edges: [] },
+  } as never, { plane: 'xy', offset: 0 }) ?? [];
+  assert.equal(createHandles.length, 1);
+  assert.equal(createHandles[0]!.key, 'offset');
+  assert.ok((createHandles[0]!.min ?? 0) < 0 && (createHandles[0]!.max ?? 0) > 0);
+
+  const secNodes = [
+    ...convertedDoc.nodes,
+    { kind: 'fit-mesh-section', parent: { node: 1, side: 'solid' }, plane: 'xy', offset: 15 },
+  ] as unknown as StudioDoc['nodes'];
+  const editSec = withFitMeshSectionEditHandles(
+    { id: 'edit', label: 'Edit Section Fit', icon: 'cad-sketch', group: 'modify', available: () => ({ ok: true }) },
+    secNodes.length - 1,
+    secNodes,
+  );
+  const editHandles = editSec.handles?.({
+    doc: { ...convertedDoc, nodes: secNodes },
+    bodies: evConv.bodies,
+    selection: { bodies: [], faces: [], edges: [] },
+  } as never, { plane: 'xy', offset: 0 }) ?? [];
+  assert.equal(editHandles.length, 1);
+  assert.equal(editHandles[0]!.key, 'offset');
+  assert.ok((editHandles[0]!.min ?? 0) < 0 && (editHandles[0]!.max ?? 0) > 0);
 });

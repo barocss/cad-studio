@@ -47,6 +47,7 @@ import { FillPatternHints } from './FillPatternHints';
 import { buildLoftHistoryGuideFields } from '../app/loftGuideCurves';
 import { FeatureFailureNotice } from './FeatureFailureNotice';
 import { applyDiagnosticSafeRepairToNodes, type ResolvedFeatureDiagnostic, type SafeLimitRepair } from '../app/featureDiagnostic';
+import { computeThickenHistorySafeMaxMm } from '../app/gizmoSafeLimits';
 import { featurePatternSourceFieldKey, savedCutPatternSource, savedCutPatternSourceIndex } from '../app/cutPatternSource';
 import { AlignHistoryTarget, type AlignTargetOption } from './AlignHistoryTarget';
 import type { useAlignHistoryPreview } from '../app/useAlignHistoryPreview';
@@ -2030,8 +2031,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   : 0.5;
             const isSignedSurfaceOffset =
               (node?.kind === 'trim-surface' && f.key === 'offset')
+              || (node?.kind === 'fit-mesh-section' && f.key === 'offset')
               || (node?.kind === 'offset-surface' && f.key === 'distance')
               || (node?.kind === 'offset-face' && (f.key === 'd' || f.key === 'distance'));
+            const thickenSafeMax = node?.kind === 'thicken' && (f.key === 't' || f.key === 'thickness')
+              ? computeThickenHistorySafeMaxMm(draft, index, 'side' in node ? node.side : undefined)
+              : null;
             const isKnurlDepth = node?.kind === 'face-knurl' && f.key === 'depth';
             const isDraftAngleField =
               rule === 'draft-angle'
@@ -2071,7 +2076,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                       ? Math.max(5, Math.ceil(currentNumeric * 2))
                       : isKnurlDepth
                         ? 3
-                        : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                        : thickenSafeMax !== null
+                          ? thickenSafeMax
+                          : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;

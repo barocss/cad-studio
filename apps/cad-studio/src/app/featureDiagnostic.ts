@@ -153,9 +153,16 @@ export function diagnosticMetricLabels(
       limit: studioT(locale, 'diagnostic.metric.weldTolerance'),
     };
   }
+  const isLowerBound =
+    diagnostic.measured !== undefined
+    && diagnostic.limit !== undefined
+    && Number.isFinite(diagnostic.measured)
+    && Number.isFinite(diagnostic.limit)
+    && diagnostic.measured < diagnostic.limit
+    && !(diagnostic.measured < 0 && diagnostic.limit < 0);
   return {
     measured: studioT(locale, measurementDefault === 'Requested' ? 'diagnostic.metric.requested' : 'diagnostic.metric.measured'),
-    limit: studioT(locale, 'diagnostic.metric.safeMax'),
+    limit: studioT(locale, isLowerBound ? 'diagnostic.metric.safeMin' : 'diagnostic.metric.safeMax'),
   };
 }
 
@@ -191,7 +198,7 @@ export function classifyDiagnosticFamily(
     if (cmd.includes('fillet') || cmd === 'full-round') return 'fillet';
     if (cmd === 'draft' || cmd === 'pivot-face') return 'draft';
     if (cmd === 'sew') return 'sew';
-    if (cmd === 'offset-face' || cmd === 'offset' || cmd === 'offset-face-edit') return 'offset';
+    if (cmd === 'offset-face' || cmd === 'offset-surface' || cmd === 'offset' || cmd === 'offset-face-edit') return 'offset';
     if (cmd.startsWith('frame')) return 'frame';
     return 'generic';
   }
@@ -437,6 +444,13 @@ function estimateGeometrySafeLimit(
     }
     return null;
   }
+  if (family === 'offset' && targetBody?.topology?.kind === 'sheet') {
+    const safe = computeSheetSafeMaxThicknessMm(targetBody, 'one');
+    if (safe !== null && safe > 0 && measured !== undefined && Number.isFinite(measured) && Math.abs(measured) > safe) {
+      return { limit: measured < 0 ? -safe : safe, unit: 'mm' };
+    }
+    return null;
+  }
   if (targetBody?.topology?.kind === 'sheet') return null;
 
   if (family === 'offset') {
@@ -597,7 +611,7 @@ function fieldKeyForFamily(family: DiagnosticFamily, values?: Values, node?: Mod
   }
   if (family === 'offset') {
     if (values) return 'd' in values ? 'd' : 'distance' in values ? 'distance' : null;
-    if (node) return node.kind === 'offset-face' ? 'distance' : null;
+    if (node) return node.kind === 'offset-face' || node.kind === 'offset-surface' ? 'distance' : null;
     return 'd';
   }
   if (family === 'sew') {

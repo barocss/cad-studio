@@ -2,6 +2,7 @@ import {
   bodyName,
   commands,
   extrudeProfile,
+  lookOf,
   revolveCommand,
   selectedBodies,
   type Command,
@@ -842,6 +843,22 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
+  if (cmd.id === 'lattice') {
+    let wrapped = LATTICE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioLatticeCommand(cmd);
+      LATTICE_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'fit-mesh-section') {
+    let wrapped = FIT_MESH_SECTION_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioFitMeshSectionCommand(cmd);
+      FIT_MESH_SECTION_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (SOLID_FACE_ONLY_COMMAND_IDS.has(cmd.id)) {
     let wrapped = SOLID_FACE_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -990,6 +1007,85 @@ function wrapPlanarRibCommand(base: Command): Command {
 }
 
 const THICKEN_WRAPPED = new WeakMap<Command, Command>();
+const LATTICE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const FIT_MESH_SECTION_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+/**
+ * Filters `ctx.bodies` to active (visible) bodies for `lattice` so hidden source solids left
+ * behind by Convert to Mesh or Convergent never trigger a false multi-body deadlock (#1553).
+ */
+function activeBodiesCtxForLattice(ctx: Ctx): Ctx {
+  const selIdx = selectedBodies(ctx.selection);
+  if (selIdx.length === 1 && ctx.bodies[selIdx[0]]) {
+    const picked = ctx.bodies[selIdx[0]];
+    if (!lookOf(ctx.doc, picked).hidden) {
+      return { ...ctx, bodies: [picked], selection: { faces: [], edges: [], bodies: [0] } };
+    }
+  }
+  const visible = ctx.bodies.filter(b => !lookOf(ctx.doc, b).hidden);
+  if (visible.length > 0 && visible.length < ctx.bodies.length) {
+    return { ...ctx, bodies: visible };
+  }
+  return ctx;
+}
+
+function wrapStudioLatticeCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      return base.available(activeBodiesCtxForLattice(ctx));
+    },
+    handles(ctx: Ctx, values: Values) {
+      return base.handles?.(activeBodiesCtxForLattice(ctx), values) ?? [];
+    },
+    build(ctx: Ctx, values: Values) {
+      return base.build!(activeBodiesCtxForLattice(ctx), values);
+    },
+  };
+}
+
+/**
+ * Attaches a 3D plane-offset arrow gizmo to `fit-mesh-section` along the chosen XY/XZ/YZ plane
+ * normal within the mesh body's symmetric bounding half-span (#1553).
+ */
+function wrapStudioFitMeshSectionCommand(base: Command): Command {
+  return {
+    ...base,
+    handles(ctx: Ctx, values: Values) {
+      const existing = base.handles?.(ctx, values) ?? [];
+      if (existing.length > 0) return existing;
+      const selIdx = selectedBodies(ctx.selection);
+      const target = (selIdx.length === 1 ? ctx.bodies[selIdx[0]] : undefined)
+        ?? ctx.bodies.find(b => b.family === 'faceted' && !lookOf(ctx.doc, b).hidden)
+        ?? ctx.bodies.find(b => !lookOf(ctx.doc, b).hidden)
+        ?? ctx.bodies[0];
+      if (!target) return [];
+      const { min, max } = target.mesh.bounds;
+      const cx = (min[0] + max[0]) / 2;
+      const cy = (min[1] + max[1]) / 2;
+      const cz = (min[2] + max[2]) / 2;
+      const plane = String(values.plane ?? 'xy');
+      const axisIdx = plane === 'yz' ? 0 : plane === 'xz' ? 1 : 2;
+      const dir: [number, number, number] = axisIdx === 0 ? [1, 0, 0] : axisIdx === 1 ? [0, 1, 0] : [0, 0, 1];
+      const halfSpan = Math.max(10, Math.ceil(((max[axisIdx] - min[axisIdx]) / 2) * 1.25));
+      const offset = Number(values.offset ?? 0);
+      const safeOffset = Number.isFinite(offset) ? offset : 0;
+      return [{
+        key: 'offset',
+        at: [
+          cx + dir[0] * safeOffset,
+          cy + dir[1] * safeOffset,
+          cz + dir[2] * safeOffset,
+        ],
+        dir,
+        min: -halfSpan,
+        max: halfSpan,
+        step: 0.5,
+        unit: 'mm',
+      }];
+    },
+  };
+}
 
 function selectedSheetBodyForThicken(ctx: Ctx) {
   const seen = new Set<number>();
