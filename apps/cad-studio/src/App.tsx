@@ -1602,7 +1602,7 @@ function StudioShell() {
             onAskAi={prompt => { exitQuickFit(); setChat(true); setChatOutbox({ id: Date.now(), text: prompt }); }}
             onExitQuickFit={exitQuickFit}
           />
-          {modelExports.stlAsk && <ModelExportDialogs controller={modelExports} />}
+          {(modelExports.stlAsk || modelExports.dxfAsk) && <ModelExportDialogs controller={modelExports} />}
         </Suspense>
         <ViewportNoticeSlot>
           <StudioNoticeStack

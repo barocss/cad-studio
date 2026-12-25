@@ -51,7 +51,8 @@ export function commitStudioModel({ next, mode, source, changes }: ModelCommit):
   changes.setMarker(null);
   changes.setDirty(true);
   changes.setEditNode(null);
-  const hasBodies = Object.keys(next.outputs).length > 0;
+  const sameRootModel = next.nodes === doc.nodes && next.parameters === doc.parameters;
+  const hasBodies = Object.keys(next.outputs).length > 0 || (sameRootModel && bodies.length > 0);
   if (!hasBodies) changes.retireBodies();
   if (whole) {
     if (!hasBodies) changes.setSelection(emptySel);

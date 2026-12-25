@@ -79,10 +79,16 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
 
   const undoEntry = useCallback((entry: Entry, source: StudioDoc, marker: number | null) => {
     const redoEntry = reverseHistoryEntry(entry, source, marker);
+    if (currentRedo) {
+      (currentRedo as { current: Entry[] }).current = [...currentRedo.current, redoEntry];
+    }
+    if (currentUndo) {
+      (currentUndo as { current: Entry[] }).current = currentUndo.current.slice(0, -1);
+    }
     setRedo(stack => [...stack, redoEntry]);
     setUndo(stack => stack.slice(0, -1));
     restoreHistoryEntry(entry);
-  }, [reverseHistoryEntry, restoreHistoryEntry, setRedo, setUndo]);
+  }, [currentUndo, currentRedo, reverseHistoryEntry, restoreHistoryEntry, setRedo, setUndo]);
 
   const doUndo = useCallback(() => {
     cancelReview();
@@ -124,6 +130,12 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
       entry.marker <= sourceDoc.nodes.length
         ? { ...entry, marker: null }
         : entry;
+    if (currentUndo) {
+      (currentUndo as { current: Entry[] }).current = [...currentUndo.current, nextUndoEntry];
+    }
+    if (currentRedo) {
+      (currentRedo as { current: Entry[] }).current = currentRedo.current.slice(0, -1);
+    }
     setUndo(stack => [...stack, nextUndoEntry]);
     setRedo(stack => stack.slice(0, -1));
     restoreHistoryEntry(restoredEntry);

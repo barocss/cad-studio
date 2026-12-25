@@ -33,6 +33,10 @@ import { clampGizmoAngle, parseOptionalNumber } from './shared';
 import { PATTERN_MAX_SAFE_COUNT } from '../../app/gizmoSafeLimits';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 import { readOpenPathSweepMeta, updateOpenPathSweepSection } from '../../sketch/openPathSweepBridge';
+import {
+  applyCylindricalHoleAngle,
+  extractCylindricalHoleAngle,
+} from '../../app/holePlaneAngleEdit';
 
 /**
  * Attaches guide-curve startOffset / spacing / count 3D arrow handles to a `curve-body-pattern`
@@ -964,6 +968,33 @@ export function resolveIdleEditCommand({
   // Only mount enclosure/surface re-edit handles while the feature editor is actively open (`editNode === index`)
   // so closing/canceling/applying the edit panel cleanly unmounts the 3D gizmo with zero ghost handles (#1452, #1444, #1480).
   const isEditingThisNode = editNode !== null && editNode === index;
+  if (baseEdit && targetNode?.kind === 'hole') {
+    const angleInfo = extractCylindricalHoleAngle(targetNode, doc, bodies);
+    if (angleInfo) {
+      return {
+        ...baseEdit,
+        defaults: c => ({
+          ...(baseEdit.defaults?.(c) ?? {}),
+          angleDeg: angleInfo.angleDeg,
+        }),
+        build: (c, v) => {
+          const built = baseEdit.build ? baseEdit.build(c, v) : c.doc;
+          const nextAngle = Number(v.angleDeg);
+          const updated = built.nodes[index];
+          if (Number.isFinite(nextAngle) && updated?.kind === 'hole') {
+            const currentInfo = extractCylindricalHoleAngle(updated, built, c.bodies) ?? angleInfo;
+            const rotated = applyCylindricalHoleAngle(updated, nextAngle, currentInfo);
+            if (rotated !== updated) {
+              const nextNodes = [...built.nodes];
+              nextNodes[index] = rotated;
+              return { ...built, nodes: nextNodes };
+            }
+          }
+          return built;
+        },
+      };
+    }
+  }
   if (baseEdit && targetNode?.kind === 'surface-emboss') {
     return isEditingThisNode ? withSurfaceEmbossEditHandles(baseEdit, index, nodesForEdit) : null;
   }
@@ -1283,6 +1314,34 @@ export function buildHistoryEditTransformGizmo({
           count,
           ...(dir2 && count2 && spacing2 && Math.abs(spacing2) >= 1e-4 ? { dir2, spacing2, count2 } : {}),
           color: '#38bdf8',
+        },
+      };
+    }
+  }
+
+  if (targetNode.kind === 'hole') {
+    const angleInfo = extractCylindricalHoleAngle(targetNode, doc, bodies ?? [editBody]);
+    if (angleInfo) {
+      const activeLocale = locale ?? loadStudioLocale();
+      return {
+        origin: angleInfo.origin,
+        turnRings: [{
+          id: 'hole-angle',
+          axis: angleInfo.axisDir,
+          radial: angleInfo.normal,
+          label: studioT(activeLocale, 'viewport.gizmo.holeAngle'),
+          color: '#38bdf8',
+          snapDeg: 5,
+          radiusScale: 1.2,
+          valueDeg: angleInfo.angleDeg,
+          rangeDeg: [-360, 360],
+        }],
+        onTurnRing: (_ringIndex, degrees, done) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          const startAngle = Number.isFinite(Number(from.angleDeg)) ? Number(from.angleDeg) : angleInfo.angleDeg;
+          const nextAngle = clampGizmoAngle(startAngle + degrees, -360, 360, 1);
+          startHistoryEdit({ angleDeg: nextAngle });
+          if (done) dragFrom.current = null;
         },
       };
     }

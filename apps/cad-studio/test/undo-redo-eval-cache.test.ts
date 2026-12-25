@@ -251,3 +251,60 @@ test('Drawing Korean (ko) i18n renders localized Drawing number, Circle/Rect, Ad
   assert.match(breakViewHtml, /파단 뷰 \(ISO 128-24\)/);
   assert.doesNotMatch(breakViewHtml, /Break View \(ISO 128-24\)/);
 });
+
+test('Wave 24B (#1564): Modelled helix bolt preserves fastenerHistoryEdit, Undo->Redo body evaluation, bearing starter rows 6000-6003, and coaxial hole snap', async () => {
+  const { commands, fastenerHistoryEdit } = await import('@barocss/cad-model/app');
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+  const sizesSample = (await import('@barocss/cad-model/samples/rows/fastener-sizes.json', { with: { type: 'json' } })).default;
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const { STARTER_BEARING_ROWS } = await import('../src/app/starterCatalogs');
+  const { resolveCoaxialHoleSnap } = await import('../src/app/holePlaneAngleEdit');
+
+  // 1. Modelled helix bolt parametric metadata & re-edit + Undo->Redo evaluation
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const fCmd = commands.find(c => c.id === 'fastener')!;
+  let doc0: StudioDoc = { ...emptyDoc(), fastenerSizes: sizesSample as unknown as StudioDoc['fastenerSizes'] };
+  const initCtx = { doc: doc0, bodies: [], selection: { faces: [], edges: [], vertices: [], bodies: [] } };
+  doc0 = boxCmd.build(initCtx, boxCmd.defaults!(initCtx));
+  const ev0 = evaluateDoc(doc0, 1, 4, false);
+  assert.ok(ev0.ok && ev0.bodies.length === 1);
+
+  const fCtx = { doc: doc0, bodies: ev0.bodies, selection: { faces: [], edges: [], vertices: [], bodies: [] } };
+  const doc1 = fCmd.build(fCtx, { ...fCmd.defaults!(fCtx), model: 'modelled' });
+  const ev1 = evaluateDoc(doc1, 2, 4, false);
+  assert.ok(ev1.ok && ev1.bodies.length === 2, 'Modelled helix bolt must evaluate to 2nd solid body');
+
+  const lastIdx = doc1.nodes.length - 1;
+  assert.equal(doc1.nodes[lastIdx]?.kind, 'thread');
+  const histEdit = fastenerHistoryEdit(lastIdx, doc1.nodes, doc1);
+  assert.ok(histEdit, 'Modelled helix bolt must remain re-editable via fastenerHistoryEdit');
+
+  // Undo (doc0) -> Redo (doc1) must restore both bodies cleanly
+  const evUndo = evaluateDoc(doc0, 3, 4, false);
+  assert.ok(evUndo.ok && evUndo.bodies.length === 1);
+  const evRedo = evaluateDoc(doc1, 4, 4, false);
+  assert.ok(evRedo.ok && evRedo.bodies.length === 2, 'Redo must restore Modelled helix bolt solid body');
+  const redoLabelKo = describeHistoryAction(doc0, doc1, 'ko');
+  assert.notEqual(redoLabelKo, '변경', 'Redo label for Modelled bolt must not degrade to generic "변경"');
+
+  // 2. Starter bearing rows include 6000, 6001, 6002, 6003 (Ø10/Ø12/Ø15/Ø17)
+  const bearingIds = new Set(STARTER_BEARING_ROWS.map(r => r.id));
+  for (const id of ['608', '6000', '6001', '6002', '6003', '6204', '6205']) {
+    assert.ok(bearingIds.has(id), `STARTER_BEARING_ROWS must include ISO bearing ${id}`);
+  }
+
+  // 3. Coaxial hole snap resolves circular edge / cylindrical face center + top Z
+  const holeCmd = commands.find(c => c.id === 'hole')!;
+  const topFaceIdx = ev0.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const hCtx = { doc: doc0, bodies: ev0.bodies, selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], vertices: [], bodies: [] } };
+  const docWithHole = holeCmd.build(hCtx, { ...holeCmd.defaults!(hCtx), d: 6.6, x: 10.9, y: 12.7 });
+  const evWithHole = evaluateDoc(docWithHole, 5, 4, false);
+  assert.ok(evWithHole.ok && evWithHole.bodies.length === 1);
+  const circEdgeIdx = evWithHole.bodies[0]!.mesh.edges.findIndex(e => !!e.nativeCircle && Math.abs(e.nativeCircle.centre[2] - 16) < 0.5);
+  assert.ok(circEdgeIdx >= 0, 'top circular hole edge must exist');
+  const snap = resolveCoaxialHoleSnap(
+    { bodies: evWithHole.bodies, selection: { faces: [], edges: [{ body: 0, edge: circEdgeIdx }], vertices: [], bodies: [] } },
+  );
+  assert.ok(snap, 'resolveCoaxialHoleSnap must snap to circular hole edge');
+  assert.ok(Math.abs(snap.x - 10.9) < 0.1 && Math.abs(snap.y - 12.7) < 0.1 && Math.abs(snap.z - 16) < 0.1);
+});

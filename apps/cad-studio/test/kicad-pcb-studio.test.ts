@@ -229,3 +229,42 @@ test('Wave 23A (#1525): Auto-Enclosure preserves existing 3D PCB + components, a
   const minClr = summarizeFitReportClearanceMM(fitAfter);
   assert.ok(minClr !== null && Number.isFinite(minClr) && minClr >= 0, `expected finite min clearance mm, got ${minClr}`);
 });
+
+test('Wave 24B (#1566): commitStudioModel preserves 3D PCB board bodies on Auto-Enclosure when doc.outputs is empty', async () => {
+  const { importKicadPcbDocument } = await import('@barocss/cad-model/assembly');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const { buildAutoEnclosureDocForPcb } = await import('../src/app/pcbEnclosureActions');
+  const { commitStudioModel } = await import('../src/state/studioModelCommit');
+
+  const kicadSample = '(kicad_pcb (version 20240108) (general (thickness 1.6)) (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user)) (gr_rect (start 0 0) (end 60 40) (layer "Edge.Cuts")))';
+  const built = importKicadPcbDocument(kicadSample, { fileName: 'Sensor_Carrier_4L.kicad_pcb', includeParametricComponents: true });
+  assert.equal(Object.keys(built.doc.outputs).length, 0, 'importKicadPcbDocument leaves root doc.outputs empty');
+  const ev = evaluateDoc(built.doc, 1, 4, false);
+  assert.ok(ev.ok && ev.bodies.length > 0, 'PCB board must evaluate to a 3D solid body');
+
+  const merged = buildAutoEnclosureDocForPcb(built.doc);
+  assert.equal(merged.doc.nodes, built.doc.nodes, 'auto-enclosure must preserve root PCB nodes by reference');
+
+  let retired = false;
+  let committedDoc = built.doc;
+  const ok = commitStudioModel({
+    next: merged.doc,
+    mode: { capture: true, whole: false, authored: false, keepLater: true },
+    source: { doc: built.doc, marker: null, bodies: ev.bodies, evaluated: () => built.doc },
+    changes: {
+      canChangeDocument: () => true,
+      pushUndo: () => {},
+      setDoc: next => { committedDoc = next; return true; },
+      setMarker: () => {},
+      setDirty: () => {},
+      setEditNode: () => {},
+      retireBodies: () => { retired = true; },
+      setSelection: () => {},
+      setToast: () => {},
+    },
+  });
+  assert.equal(ok, true);
+  assert.equal(retired, false, 'commitStudioModel must NOT call retireBodies() when root nodes & params are unchanged');
+  assert.equal(committedDoc.nodes.length, built.doc.nodes.length);
+  assert.ok((committedDoc.instances ?? []).some(i => i.id === 'pcb_auto_enclosure_base'));
+});

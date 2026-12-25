@@ -68,6 +68,7 @@ const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\bopen surfaces?\b.*\bcannot\b|\buse trim for open surfaces\b|솔리드\s*바디/, meta: { kind: 'body', badge: 'Solid', pillKey: 'prereq.pill.solidBody', action: 'pick' } },
   { pattern: /\bsurfaces?\b|\bopen sheets?\b|\bsheet bod(?:y|ies)\b|\bsheet boundar(?:y|ies)\b|열린\s*시트|시트\s*바디|곡면\s*바디|곡면(?:을|이)/, meta: { kind: 'surface', badge: 'Surf', pillKey: 'prereq.pill.surface', action: 'pick' } },
   { pattern: /\bedges?\b|\bcorners?\b|모서리|코너/, meta: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', action: 'pick' } },
+  { pattern: /\bplanar face,\s*cylindrical face,\s*or construction plane\b|평면\s*면,\s*원통\s*측면\s*또는\s*기준\s*평면/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.holeTarget', action: 'pick' } },
   { pattern: /\bflat faces?\b|\bplanar faces?\b|평면\s*면/, meta: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', action: 'pick' } },
   { pattern: /\bfaces?\b|\bwalls?\b|\bcaps?\b|\bplanar\b|\bflat\b|평면|면(?:을|이)/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', action: 'pick' } },
   { pattern: /\bbod(?:y|ies)\b|\bsolids?\b|\bmesh(?:es)?\b|\bparts?\b|\btext feature\b|\bhistory\b|바디|솔리드|메시|파트/, meta: { kind: 'body', badge: 'Body', pillKey: 'prereq.pill.body', action: 'pick' } },
@@ -224,7 +225,7 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^pick a flat face or a finished sketch\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.extrudeFaceOrSketch');
   }
-  if (/^select the flat face where the hole goes in\b/i.test(cleaned)) {
+  if (/^select (?:the flat face|a planar face, cylindrical face, or construction plane) where the hole goes in\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.holeFace');
   }
   if (/^select edges, a face, or a single solid body to chamfer\b/i.test(cleaned)) {
