@@ -529,5 +529,16 @@
   "sketch.modify.chamferDistance": "거리",
   "sketch3d.constraints.group": "3D 치수 및 구속",
   "sketch3d.constraints.lengthDim": "치수",
-  "sketch3d.constraints.alignAxis": "선분을 {axis}축으로 정렬"
+  "sketch3d.constraints.alignAxis": "선분을 {axis}축으로 정렬",
+  "sketch.circleChord.button": "두 점으로 원 그리기",
+  "sketch.circleChord.pickFirst": "원 위의 첫 번째 점을 선택하세요.",
+  "sketch.circleChord.pickSecond": "원 위의 두 번째 점을 선택하세요.",
+  "sketch.circleChord.radiusLabel": "반지름 (mm)",
+  "sketch.circleChord.useCircle": "원 {index} 사용",
+  "sketch.circleChord.cancel": "원 취소",
+  "sketch.input.numberOrFormulaTip": "숫자를 입력하거나 =를 눌러 파라미터/수식을 만드세요",
+  "sketch.inferred.twoEdges": "모서리 2개",
+  "sketch.inferred.fourCorners": "코너 4개",
+  "sketch.inferred.fourJoints": "접점 4개",
+  "sketch.inferred.bothEnds": "양 끝단"
 }

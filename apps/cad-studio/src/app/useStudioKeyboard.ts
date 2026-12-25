@@ -61,6 +61,8 @@ interface KeyboardModel {
   commitDirect: (next: DirectGeometry, selection: string[]) => void;
   deleteSelection: () => void;
   clearSelection: () => void;
+  /** Select all free sketches (when sketches are focused or no bodies exist) or all visible bodies via Ctrl/Cmd+A (#1623). */
+  selectAll?: () => boolean;
   fit: ViewportHandle['fit'];
   notice: (notice: StudioNotice) => void;
 }
@@ -345,6 +347,10 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     if (directIds.length > 0 && doc.direct) {
       event.preventDefault();
       model.commitDirect(doc.direct, directIds);
+      return;
+    }
+    if (model.selectAll?.()) {
+      event.preventDefault();
       return;
     }
   }

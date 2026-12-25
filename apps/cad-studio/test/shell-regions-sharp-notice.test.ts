@@ -94,3 +94,38 @@ test('#733: SHELL_NOT_CLOSED renders localized Korean guidance and badge', () =>
   assert.match(koHtml, /벽 두께를 줄이거나 필렛·모따기 전에 쉘을 먼저 적용/);
   assert.match(koHtml, /오프셋 제한/);
 });
+
+test('#1623: SHELL_REGIONS_SHARP on a multi-section Ruled Loft without Fillet/Chamfer shows Smooth Loft guidance instead of Fillet/Chamfer advice', () => {
+  const error: FeatureFailure = {
+    code: 'SHELL_REGIONS_SHARP',
+    title: 'Shell cannot cross this sharp edge',
+    hint: 'SHELL_REGIONS_SHARP: remove sharp regions before applying Shell.',
+    detail: '[SHELL_REGIONS_SHARP] shell: faces n8.side0 and n8.side1 of two smooth regions meet at a sharp edge (at 0, 0, 20): shelling there is not supported yet',
+  };
+  const ruledLoftDoc = {
+    format: 1,
+    schema: 1,
+    nextId: 10,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20] },
+      { id: 'n1', kind: 'sketch', profile: 'circle', center: [0, 0], radius: 12 },
+      { id: 'n2', kind: 'sketch', profile: 'rectangle', min: [-8, -8], max: [8, 8] },
+      { id: 'n3', kind: 'loft', sections: [{ sketch: 0, z: 0 }, { sketch: 1, z: 20 }, { sketch: 2, z: 45 }], from: [0, 1, 2] },
+    ],
+  } as const;
+
+  const koHtml = withLocaleStorage('ko', () =>
+    renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(FeatureFailureNotice, { error, doc: ruledLoftDoc as never }),
+      ),
+    ),
+  );
+  assert.match(koHtml, /다단 직선\(Ruled\) 로프트/);
+  assert.match(koHtml, /부드럽게\(Smooth\)/);
+  assert.doesNotMatch(koHtml, /필렛·모따기를 적용하기 전에 먼저 쉘/);
+});

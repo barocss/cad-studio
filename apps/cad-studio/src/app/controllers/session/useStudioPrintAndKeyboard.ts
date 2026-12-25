@@ -51,7 +51,7 @@ export function useStudioPrintAndKeyboard({ core, lifecycle, evalAndCommits, tnp
     navPrefsOpen, navigationPreferences, spaceHeldRef, spaceUsedRef, spaceDownAtRef, setSpacePanActive, keymapPreferences, repeatShortcutPref, repeatLastCommand, selectSketchTool, toggleSketchConstruction, lookAtSketchPlane, sketchSession, canStartQuickDraw, startQuickDrawOnFace, quickDrawSession, quickDrawHasClosedProfile, cancelQuickDraw, commitQuickDrawSolid,
   } = sketchAndGestures;
   const {
-    stage, cascade, heldDraftFace, shellFaceEditor, finishEdgeEditor, evaluatedSkeletonSel, deleteSelection, save, sectionVertexActions,
+    stage, cascade, heldDraftFace, shellFaceEditor, finishEdgeEditor, evaluatedSkeletonSel, deleteSelection, save, sectionVertexActions, freeSketches,
   } = pickingAndDocuments;
   const {
     modelExports, stepAsk, clearStepAsk, historyControls, armedPickNoticeRef,
@@ -335,6 +335,17 @@ export function useStudioPrintAndKeyboard({ core, lifecycle, evalAndCommits, tnp
       doc, evaluated, bodiesFor, bodies, marker, clipboard, chatSelection, selection, directSelection: directSel, skeletonSelection: evaluatedSkeletonSel,
       canChange: canChangeDocument, commit, commitDirect, deleteSelection,
       clearSelection: () => { setSelection(emptySel); setInstanceSel([]); setDirectSel([]); setSkeletonSel([]); },
+      selectAll: () => {
+        if (freeSketches.length > 0 && ((selection.sketches?.length ?? 0) > 0 || bodies.length === 0)) {
+          core.setEditNode(null);
+          setDirectSel([]);
+          setInstanceSel([]);
+          setSkeletonSel([]);
+          setSelection({ ...emptySel, sketches: [...freeSketches] });
+          return true;
+        }
+        return false;
+      },
       fit: bounds => viewport.current?.fit(bounds), notice: setToast,
     },
     drawing, save, replayHistory: historyControls.replay,

@@ -33,6 +33,7 @@ import { applyInlineParameterBatch, renameParameter } from '@barocss/cad-model/e
 import { applyPromotedModelDimsToNodes } from '../viewport/modelSketchDimensions';
 import { isRectangleFinishResize, isRectangleFinishHeightResize, proveRectangleFinishResize } from './rectangleFinishResize';
 import { rebindFaceHostedSketches } from './faceHostedSketchRebind';
+import { syncLoftSectionsFromSourceSketches } from './loftSectionSync';
 import { runTnpRematchCheck, type TnpReviewQueueItem } from '../app/tnpReviewQueue';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
@@ -254,11 +255,16 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
     if (cutProblem) return Promise.resolve(cutProblem);
     const hint = holePatternEditProblem(doc.nodes[editNode], patternEdit.nodes[editNode], doc.parameters);
     if (hint) return Promise.resolve({ title: 'The Hole pattern is invalid', hint, detail: '' });
+    const candidateNodes = syncLoftSectionsFromSourceSketches(
+      workingDoc,
+      workingDoc.nodes,
+      patternEdit.nodes === nodes ? workingNodes : patternEdit.nodes,
+    );
     const editedNodes = preserveBoxMade(
       workingDoc.nodes,
       preserveOpenPathSweepMade(
         workingDoc.nodes,
-        dropStaleMade(workingDoc.nodes, patternEdit.nodes === nodes ? workingNodes : patternEdit.nodes),
+        dropStaleMade(workingDoc.nodes, candidateNodes),
       ),
     );
     const previousSplit = workingDoc.nodes[editNode], nextSplit = editedNodes[editNode];

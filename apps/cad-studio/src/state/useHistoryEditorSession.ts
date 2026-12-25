@@ -20,8 +20,12 @@ export function useHistoryEditorSession(doc: StudioDoc, openIntent: RefObject<Op
   const opener = useRef<HistoryOpener | null>(null);
   const editNodeNow = useRef(editNode);
   editNodeNow.current = editNode;
-  const nodeEditorDraft = useRef<object | null>(null);
-  const reportNodeEditorDraft = useCallback((draft: object | null) => { nodeEditorDraft.current = draft; }, []);
+  const nodeEditorDraft = useRef<{ reset?: () => void } | null>(null);
+  const [hasNodeEditorDraft, setHasNodeEditorDraft] = useState(false);
+  const reportNodeEditorDraft = useCallback((draft: { reset?: () => void } | null) => {
+    nodeEditorDraft.current = draft;
+    setHasNodeEditorDraft(prev => (prev === Boolean(draft) ? prev : Boolean(draft)));
+  }, []);
 
   const setEditNode = useCallback((index: number | null) => {
     opener.current = null;
@@ -48,7 +52,7 @@ export function useHistoryEditorSession(doc: StudioDoc, openIntent: RefObject<Op
     setIndex(null);
   };
 
-  return { editNode, editNodeNow, setEditNode, nodeEditorDraft, reportNodeEditorDraft, openFromHistory,
+  return { editNode, editNodeNow, setEditNode, nodeEditorDraft, hasNodeEditorDraft, reportNodeEditorDraft, openFromHistory,
     closeHistoryEditor, restoreEditorFocusAfterClose };
 }
 

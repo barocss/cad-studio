@@ -451,6 +451,12 @@ export function StudioLeftPanel({
               selected: selection.sketches,
               highlightedIndices: highlightedReaders?.nodeIndices,
               onPick: pickProfile,
+              onSelectRange: indices => {
+                setEditNode(null);
+                setDirectSel([]);
+                setInstanceSel([]);
+                setSelection({ faces: [], edges: [], bodies: [], sketches: [...indices] });
+              },
               onEdit: index => sketchSession.sketchActions.editSketch(index),
               onContextMenu: (event, index) => {
                 const opener = event.currentTarget instanceof HTMLButtonElement

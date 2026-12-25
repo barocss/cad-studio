@@ -437,6 +437,7 @@
   "history.draft.cage": "케이지 편집",
   "history.draft.sketch3d": "3D 스케치 편집",
   "history.draft.sketch": "스케치 편집",
+  "history.draft.feature": "피처 편집",
   "history.stoppedTitle": "중지됨",
   "history.stoppedRevertedHint": "계산이 중지되었고 변경 사항이 되돌려졌습니다.",
   "history.stoppedKeptHint": "계산이 중지되었으며 관련 없는 변경은 되돌려지지 않았습니다.",

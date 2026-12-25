@@ -440,7 +440,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                 type="number"
                 step="any"
                 min={min}
-                title={exprSpec ? 'Enter number, or press = to create parameter / formula' : undefined}
+                title={exprSpec ? t('sketch.input.numberOrFormulaTip') : undefined}
                 {...liveNumber(id, value, set)}
                 onKeyDown={exprSpec ? e => {
                   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1388,7 +1388,16 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         )}
         {constraints.map((c, i) => {
           const key = SKETCH_CONSTRAINT_LABEL_KEYS[c.label];
-          return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{c.detail}</b></div>;
+          const detailKey = c.detail === '2 edges'
+            ? 'sketch.inferred.twoEdges'
+            : c.detail === '4 corners'
+              ? 'sketch.inferred.fourCorners'
+              : c.detail === '4 joints'
+                ? 'sketch.inferred.fourJoints'
+                : c.detail === 'both ends'
+                  ? 'sketch.inferred.bothEnds'
+                  : null;
+          return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{detailKey ? t(detailKey) : c.detail}</b></div>;
         })}
       </>}
       {textTools && (sketch.tool === 'text' || s?.kind === 'text') && (

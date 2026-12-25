@@ -85,11 +85,38 @@ export const QUICK_MATE_TYPES: readonly {
   { kind: 'distance', label: 'Offset', labelKey: 'mate.quick.distance' },
 ];
 
+const CLOSED_LOOP_RESIDUAL_RE = /\(?\s*closed-loop mechanism cannot close\s*\(residual\s+([\d.]+)\s*mm\b[^)]*\)\.?\s*\)?/i;
+const HOLDS_AWAY_RE = /^Conflicts with ([^:]+): (?:they hold|it holds) (.+?) ([\d.]+) mm from where this mate puts it\.?\s*(.*)$/i;
+
+/** Returns true when a mate conflict message describes a closed-loop or axial over-constraint conflict (#1545). */
+export function isClosedLoopAxialConflictError(raw: string): boolean {
+  const trimmed = raw.trim();
+  return CLOSED_LOOP_RESIDUAL_RE.test(trimmed) || HOLDS_AWAY_RE.test(trimmed);
+}
+
 /** Mates: the list (pick one to edit or delete it), and "Add mate": a face that stays, then a face on the part to move. */
 export function localizeMateConflictReason(raw: string, t: StudioTranslateFn): string {
-  const m = /^Conflicts with ([^:]+): they hold (.+?) ([\d.]+) mm from where this mate puts it\.?$/i.exec(raw.trim());
-  if (m) {
-    return t('mate.conflict.holdsAway', { mate: m[1]!, part: m[2]!, dist: m[3]! });
+  const trimmed = raw.trim();
+  const holds = HOLDS_AWAY_RE.exec(trimmed);
+  if (holds) {
+    const [, mate, part, dist, tail] = holds;
+    const loopMatch = tail ? CLOSED_LOOP_RESIDUAL_RE.exec(tail) : null;
+    if (loopMatch) {
+      return t('mate.conflict.holdsAwayClosedLoop', {
+        mate: mate!,
+        part: part!,
+        dist: dist!,
+        residual: loopMatch[1]!,
+      });
+    }
+    if (!tail) {
+      return t('mate.conflict.holdsAway', { mate: mate!, part: part!, dist: dist! });
+    }
+    return `${t('mate.conflict.holdsAway', { mate: mate!, part: part!, dist: dist! })} ${tail}`;
+  }
+  const loopOnly = CLOSED_LOOP_RESIDUAL_RE.exec(trimmed);
+  if (loopOnly) {
+    return t('mate.conflict.closedLoopResidual', { residual: loopOnly[1]! });
   }
   return raw;
 }
@@ -308,6 +335,20 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
               </div>
             </div>
             <div className="hud-error-hint">{localizeMateConflictReason(draft.error, t)}</div>
+            {isClosedLoopAxialConflictError(draft.error) && draft.kind !== 'concentric' && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  data-mate-relax-concentric="true"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => assembly.setDraft({ kind: 'concentric', error: undefined })}
+                >
+                  {t('mate.conflict.relaxToConcentric')}
+                </Button>
+              </div>
+            )}
           </div>
         )}
         {draft.kind === 'universal' && <div className="empty" aria-label="Universal axes">{t('mate.draftHelp.universal')}</div>}
@@ -388,7 +429,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             return (
               <div key={p.mate} className="mate-conflict-item">
                 <div className="text-[12px] leading-snug">
-                  <b className="font-semibold text-foreground">{label}</b>: {p.reason}
+                  <b className="font-semibold text-foreground">{label}</b>: {localizeMateConflictReason(p.reason, t)}
                 </div>
                 {mate && (
                   <div className="mate-conflict-refs mono">
@@ -523,7 +564,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           : m.kind === 'screw' ? ` · P=${fmt(m.pitchMmPerRev ?? 0)} mm ${m.hand === 'left' ? 'LH' : 'RH'}${m.driveAngle !== undefined ? ` · ${fmt(Math.round(m.driveAngle * 100) / 100)}°` : m.driveDistance !== undefined ? ` · ${fmt(Math.round(m.driveDistance * 100) / 100)} mm` : ''}`
           : '';
         return <button key={m.id} className={'ol mate' + (sel?.id === m.id ? ' sel' : '')} style={p ? { color: 'var(--warn)' } : undefined}
-          title={p ? p.reason : `${refText(m.a)} → ${refText(m.b)}`} onClick={() => assembly.select(sel?.id === m.id ? null : m.id)}>
+          title={p ? localizeMateConflictReason(p.reason, t) : `${refText(m.a)} → ${refText(m.b)}`} onClick={() => assembly.select(sel?.id === m.id ? null : m.id)}>
           <Icon name={p ? 'link_off'
             : m.kind === 'concentric' ? 'radio_button_checked'
             : m.kind === 'distance' ? 'straighten'

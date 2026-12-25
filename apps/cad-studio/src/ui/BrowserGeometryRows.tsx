@@ -147,18 +147,58 @@ export interface SketchBrowserRowsProps {
   selected?: readonly number[];
   highlightedIndices?: readonly number[];
   onPick(index: number, additive: boolean): void;
+  /** Replaces `selection.sketches` with an explicit ordered list (used for Shift+Click range selection in the Browser tree, #1623). */
+  onSelectRange?(indices: readonly number[]): void;
   onEdit?(index: number): void;
   onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }
 
+/**
+ * Resolves Browser-tree multi-sketch selection for plain click, Ctrl/Cmd+Click toggle,
+ * and Shift+Click contiguous range selection across `allIndices` (#1623).
+ */
+export function resolveTreeSketchMultiSelection(
+  allIndices: readonly number[],
+  currentSelected: readonly number[],
+  clickedIndex: number,
+  anchorIndex: number | null,
+  opts: { readonly shiftKey: boolean; readonly toggleKey: boolean },
+): number[] {
+  if (opts.shiftKey) {
+    const anchor = anchorIndex ?? currentSelected.at(-1) ?? clickedIndex;
+    const fromPos = allIndices.indexOf(anchor);
+    const toPos = allIndices.indexOf(clickedIndex);
+    if (fromPos >= 0 && toPos >= 0) {
+      const start = Math.min(fromPos, toPos);
+      const end = Math.max(fromPos, toPos);
+      const range = allIndices.slice(start, end + 1);
+      if (opts.toggleKey) {
+        const merged = [...currentSelected];
+        for (const idx of range) {
+          if (!merged.includes(idx)) merged.push(idx);
+        }
+        return merged;
+      }
+      return range;
+    }
+  }
+  if (opts.toggleKey) {
+    return currentSelected.includes(clickedIndex)
+      ? currentSelected.filter(idx => idx !== clickedIndex)
+      : [...currentSelected, clickedIndex];
+  }
+  return [clickedIndex];
+}
+
 /** One free sketch row of the Model tree. */
-export function SketchRow({ doc, index, selected, readers, onPick, onEdit, onContextMenu, onDelete }: {
+export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangePick, onEdit, onContextMenu, onDelete }: {
   doc?: StudioDoc;
   index: number;
   selected?: readonly number[];
   readers: ReadonlySet<number>;
   onPick(index: number, additive: boolean): void;
+  onShiftRangePick?(index: number, toggleKey: boolean): void;
   onEdit?(index: number): void;
   onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
@@ -175,7 +215,15 @@ export function SketchRow({ doc, index, selected, readers, onPick, onEdit, onCon
     event.stopPropagation();
     onContextMenu(event, index);
   } : undefined;
-  return <div className={'ol-row' + cls} onContextMenu={handleContextMenu}>
+  const handleClick = (event: MouseEvent<HTMLElement>) => {
+    const toggleKey = event.metaKey || event.ctrlKey;
+    if (event.shiftKey && onShiftRangePick) {
+      onShiftRangePick(index, toggleKey);
+      return;
+    }
+    onPick(index, event.shiftKey || toggleKey);
+  };
+  return <div className={'ol-row' + cls} onClick={event => { if (!(event.target as HTMLElement).closest('button, input, a')) handleClick(event); }} onContextMenu={handleContextMenu}>
     <span className="tree-leaf-dot" aria-hidden="true" />
     <button
       type="button"
@@ -186,7 +234,7 @@ export function SketchRow({ doc, index, selected, readers, onPick, onEdit, onCon
       title={brokenTip}
       data-tip={brokenTip}
       className={'ol' + cls}
-      onClick={event => onPick(index, event.shiftKey || event.metaKey || event.ctrlKey)}
+      onClick={handleClick}
       onDoubleClick={onEdit ? () => onEdit(index) : undefined}
       onContextMenu={handleContextMenu}
     >

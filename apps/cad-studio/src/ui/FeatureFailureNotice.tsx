@@ -62,6 +62,20 @@ function isTextReliefFeature(failedFeature: string | undefined): boolean {
 }
 
 
+/** Returns true when `doc` contains a multi-section Ruled Loft and no Fillet/Chamfer features (#1623). */
+export function isRuledLoftWithoutFinishDoc(doc?: StudioDoc): boolean {
+  if (!doc?.nodes?.length) return false;
+  let hasRuledMultiLoft = false;
+  for (const node of doc.nodes) {
+    if (node.suppressed) continue;
+    if (node.kind === 'fillet' || node.kind === 'chamfer') return false;
+    if (node.kind === 'loft' && !node.smooth && Array.isArray(node.sections) && node.sections.length >= 3) {
+      hasRuledMultiLoft = true;
+    }
+  }
+  return hasRuledMultiLoft;
+}
+
 export function localizeValidationFieldLabel(field: string, locale: StudioLocale): string {
   const trimmed = field.trim();
   const key = VALIDATION_FIELD_KEYS[trimmed.toLowerCase()];
@@ -609,7 +623,7 @@ export function FeatureFailureNotice({
     : isOpeningShellLimit
       ? t('diagnostic.shellOpeningLimit.hint')
       : isRawSharpRegionsFailure
-        ? t('diagnostic.shellRegionsSharp.hint')
+        ? t(isRuledLoftWithoutFinishDoc(doc) ? 'diagnostic.shellRegionsSharp.loftRuledHint' : 'diagnostic.shellRegionsSharp.hint')
         : isShellNotClosedDefault
           ? t('diagnostic.shellNotClosed.hint')
           : isEdgeNotSheetFailure

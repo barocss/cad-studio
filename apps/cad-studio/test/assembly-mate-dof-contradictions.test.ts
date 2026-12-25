@@ -166,3 +166,17 @@ test('814 Studio hook: coupled 2-hole concentric + coincident tracks DOF, refuse
     f.cleanup();
   }
 });
+
+test('#1545: 4-bar closed-loop axial over-constraint conflict localizes in Korean and enables one-click Concentric relaxation', async () => {
+  const { isClosedLoopAxialConflictError, localizeMateConflictReason } = await import('../src/ui/MatePanel');
+  const { STUDIO_I18N_DICTIONARY, t: studioT } = await import('../src/i18n/studioI18n');
+  const raw = 'Conflicts with Concentric 5 and Coincident 6: they hold Angle bracket 20 21 mm from where this mate puts it. (closed-loop mechanism cannot close (residual 4.9 mm — check link lengths or dead-center limits).)';
+  assert.equal(isClosedLoopAxialConflictError(raw), true);
+  const ko = localizeMateConflictReason(raw, (key, vars) => studioT('ko', key, vars));
+  assert.match(ko, /Concentric 5 and Coincident 6 메이트와 충돌합니다/);
+  assert.match(ko, /21 mm/);
+  assert.match(ko, /폐루프 메커니즘을 닫을 수 없습니다/);
+  assert.match(ko, /4\.9 mm/);
+  assert.doesNotMatch(ko, /Conflicts with|from where this mate puts it|closed-loop mechanism cannot close/);
+  assert.ok(STUDIO_I18N_DICTIONARY.ko['mate.conflict.relaxToConcentric'].includes('동심(Concentric)'));
+});
