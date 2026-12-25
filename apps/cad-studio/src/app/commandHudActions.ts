@@ -99,7 +99,13 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       if (!owner || current.cmd !== owner.cmd || current.ctx !== owner.ctx || current.values !== owner.values
         || !current.independentExtrude.ownsModel()) return;
       const target = currentExtrudeJoin(extrudeJoinContext(current), current.values);
-      if (value !== 'new' && (!target || value !== `join:${target.targetKey}`)) return;
+      const isLegacyJoinValue = typeof value === 'string' && value.startsWith('join:');
+      if (
+        value !== 'new'
+        && value !== 'join'
+        && value !== 'cut'
+        && (!isLegacyJoinValue || !target || value !== `join:${target.targetKey}`)
+      ) return;
       clearApply();
       clearRepeat();
     }

@@ -63,9 +63,9 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
     data-tip-focus={focusHelp || undefined}
     disabled={isStrictDisabled ? !ok : undefined}
     title={resolvedTitle}
-    aria-disabled={focusHelp || isStrictDisabled ? !ok : undefined}
+    aria-disabled={isStrictDisabled ? !ok : undefined}
     onClick={event => {
-      const blocked = (focusHelp || isStrictDisabled) && !ok;
+      const blocked = isStrictDisabled && !ok;
       if (!blocked) onStart(c, event);
     }}
     onPointerDown={onPointerDown}

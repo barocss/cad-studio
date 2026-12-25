@@ -644,6 +644,7 @@
   "sweepInputs.rep.faceted": "Faceted",
   "sweepInputs.rep.analytic": "Analytic",
   "sweepInputs.rep.exact": "Exact",
+  "sweepInputs.degreeNurbs": "Degree {degree} NURBS",
   "trimSurface.toolMode": "Trim Tool",
   "trimSurface.toolMode.plane": "Cut plane",
   "trimSurface.toolMode.body": "Cutting surface / body",

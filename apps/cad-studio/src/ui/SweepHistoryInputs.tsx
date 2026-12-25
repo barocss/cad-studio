@@ -47,6 +47,14 @@ function localizeRepresentationLabel(raw: string, t: ReturnType<typeof useStudio
   return raw;
 }
 
+function localizePathGeometryLabel(raw: string, t: ReturnType<typeof useStudioT>): string {
+  const nurbsMatch = /^Degree\s+(\d+)\s+NURBS$/i.exec(raw.trim());
+  if (nurbsMatch) {
+    return t('sweepInputs.degreeNurbs', { degree: nurbsMatch[1] });
+  }
+  return raw;
+}
+
 export function SweepHistoryInputs(props: Props) {
   const { sweep } = props;
   const t = useStudioT();
@@ -64,7 +72,7 @@ export function SweepHistoryInputs(props: Props) {
   return <div role="group" aria-label={t('sweepInputs.group')}>
     <div className="field"><span>{t('sweepInputs.profile')}</span><span>{profileLabel(props, t('sweepInputs.unavailable'), locale)}</span></div>
     <div className="field"><span>{t('sweepInputs.path')}</span><span className="min-w-0 break-all" tabIndex={0} title={sweep.name} aria-label={`${t('sweepInputs.path')}: ${sweep.name}`}
-      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{sweep.name} · {sweepPathGeometryLabel(sweep.path)} · {sourceKind}</span></div>
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{sweep.name} · {localizePathGeometryLabel(sweepPathGeometryLabel(sweep.path), t)} · {sourceKind}</span></div>
     <div className="field"><span>{t('sweepInputs.solidRepresentation')}</span><span>{repLabel}</span></div>
     {ends && <>
       <div className="field"><span>{t('sweepInputs.start')}</span><span>{ends[0]}</span></div>

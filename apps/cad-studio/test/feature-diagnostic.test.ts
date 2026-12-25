@@ -27,6 +27,9 @@ import { commands, editCommand } from '@barocss/cad-model/app';
 import { contextMenuCommands } from '../src/ui/ContextMenu';
 import { resolveNodeEditorApplyDisabledReason } from '../src/ui/NodeEditor';
 import { formatNodeEditorApplyDisabledReason } from '../src/i18n/sketchFeatureUxI18n';
+import { humanizeFaceName } from '../src/app/humanizeEntityIds';
+import { translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
+import { resolveHudQuickSliderFallbackMax } from '../src/ui/hudDomainGuards';
 
 test('consumes native #907 KernelDiagnostic for Shell wall collapse, locates 3D face, and repairs deterministically', () => {
   const plate = rectanglePart(20, 12, 8);
@@ -974,4 +977,60 @@ test('#1896 localizes curved-face zero-thickness boolean tangent error in KO and
     }),
   );
   assert.doesNotMatch(html, /0 mm.*0 mm/, 'FeatureFailureNotice must not render nonsensical 0 mm / 0 mm metric pair');
+});
+
+test('#1895 humanizes pattern-instance face IDs (n6_p4.bottom), unifies fillet safeMax display, caps extreme slider range, and localizes notices', () => {
+  const doc = rectanglePart(60, 40, 12);
+  const label = humanizeFaceName('n6_p4.bottom', doc);
+  assert.doesNotMatch(label, /n6_p4/i, 'raw internal n6_p4 token must never leak to UI');
+  assert.match(label, /Bottom face/i);
+
+  // Unified fillet safeMax: error card metric must match safeRepair.value (7.51 mm) rather than raw kd.limit (7.56 mm)
+  const filletResolved = resolveFeatureDiagnostic({
+    error: {
+      title: 'Fillet radius too large',
+      hint: 'Radius must be strictly smaller than that face.',
+      detail: 'RADIUS_EXCEEDS_CURVATURE',
+      diagnostic: {
+        diagnosticCode: 'RADIUS_EXCEEDS_CURVATURE',
+        measured: 50,
+        limit: 7.56,
+        unit: 'mm',
+      },
+    },
+    bodies: [],
+    commandId: 'fillet',
+    values: { radius: 50 },
+    origin: 'hud',
+  });
+  assert.equal(filletResolved.safeRepair?.value, 7.51);
+  const filletHtml = renderToStaticMarkup(
+    createElement(FeatureFailureNotice, {
+      error: {
+        title: 'Fillet radius too large',
+        hint: 'Radius must be strictly smaller than that face.',
+        detail: 'RADIUS_EXCEEDS_CURVATURE',
+      },
+      diagnostic: filletResolved,
+      onApplySafeRepair: () => {},
+    }),
+  );
+  assert.match(filletHtml, /7\.51 mm/);
+  assert.doesNotMatch(filletHtml, /7\.56 mm/);
+
+  // Extreme extrude distance (9999 mm) slider fallback max must stay capped at CadPartLimits.length (10000), not 24998
+  assert.equal(
+    resolveHudQuickSliderFallbackMax({
+      cmdId: 'extrude',
+      fieldKey: 'h',
+      curNum: 9999,
+      previewError: false,
+    }),
+    10000,
+  );
+
+  // Korean localization of kernel build failure toast & pattern refusal (#1853, #1895)
+  assert.match(translateNoticeText('ko', 'The kernel could not build this'), /커널/);
+  assert.match(translateNoticeText('ko', 'Undo the last change, or adjust the values and try again.'), /실행 취소/);
+  assert.match(translateNoticeText('ko', 'Select one body to pattern.'), /바디 1개/);
 });
