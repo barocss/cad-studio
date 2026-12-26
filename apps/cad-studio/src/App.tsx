@@ -2614,9 +2614,7 @@ function StudioShell() {
                   instancingSummary: summarizeStudioInstancesBatching(doc),
                   mapsReason: viewBackend === 'webgl2'
                     ? t('view.analysisMapWebglDesc')
-                    : viewBackend === 'cpu'
-                      ? t('view.analysisMapCpuDesc')
-                      : undefined,
+                    : undefined,
                 }}
                 annotations={{ enabled: pmiEnabled, onEnabledChange: setPmiEnabled, reason: pmiReason, error: pmiSheet.error, busy: pmiSheet.busy, items: pmiItems, sheetOnly: pmiSheet.annotations?.left.length, selected: pmiSelected }}
               />

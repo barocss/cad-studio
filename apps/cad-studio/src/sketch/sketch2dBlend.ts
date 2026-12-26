@@ -209,14 +209,31 @@ export function buildTwoCircleTangentLoft2D(
       readonly ok: false;
       readonly reasonKey: StudioMessageKey;
     } {
-  const r1 = c1.r;
-  const r2 = c2.r;
+  const c1x = c1?.c?.[0];
+  const c1y = c1?.c?.[1];
+  const c2x = c2?.c?.[0];
+  const c2y = c2?.c?.[1];
+  const r1 = c1?.r;
+  const r2 = c2?.r;
+  if (
+    !Number.isFinite(c1x) ||
+    !Number.isFinite(c1y) ||
+    !Number.isFinite(c2x) ||
+    !Number.isFinite(c2y) ||
+    !Number.isFinite(r1) ||
+    !Number.isFinite(r2)
+  ) {
+    return { ok: false, reasonKey: 'sketch.blend.errUnsupportedPair' };
+  }
   if (!(r1 > EPS && r2 > EPS)) {
     return { ok: false, reasonKey: 'sketch.blend.errInvalidCurve' };
   }
-  const dx = c2.c[0] - c1.c[0];
-  const dy = c2.c[1] - c1.c[1];
+  const dx = c2x - c1x;
+  const dy = c2y - c1y;
   const d = Math.hypot(dx, dy);
+  if (!Number.isFinite(d)) {
+    return { ok: false, reasonKey: 'sketch.blend.errUnsupportedPair' };
+  }
   if (d <= Math.abs(r1 - r2) + 1e-4) {
     return { ok: false, reasonKey: 'sketch.blend.errNestedCircles' };
   }

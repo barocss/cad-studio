@@ -692,6 +692,7 @@
   "cmd.internalGear": "내접 기어",
   "cmd.bevelGear": "베벨 기어",
   "cmd.wormPair": "웜 기어",
+  "cmd.wormWheel": "웜 휠",
   "cmd.sprocket": "스프로킷",
   "cmd.pulley": "풀리",
   "cmd.beltDrive": "벨트 드라이브",

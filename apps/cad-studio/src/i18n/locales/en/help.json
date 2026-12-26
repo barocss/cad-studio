@@ -293,6 +293,7 @@
   "tooltip.internalGear": "Generate an internal ring gear",
   "tooltip.bevelGear": "Generate a bevel gear",
   "tooltip.wormPair": "Generate a worm and worm-wheel gear pair",
+  "tooltip.wormWheel": "Generate a throated or cylindrical worm wheel",
   "tooltip.sprocket": "Generate a roller-chain sprocket",
   "tooltip.pulley": "Generate a belt or timing pulley",
   "tooltip.beltDrive": "Generate a multi-pulley belt drive layout",

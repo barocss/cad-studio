@@ -692,6 +692,7 @@
   "cmd.internalGear": "Internal Gear",
   "cmd.bevelGear": "Bevel Gear",
   "cmd.wormPair": "Worm Gear",
+  "cmd.wormWheel": "Worm Wheel",
   "cmd.sprocket": "Sprocket",
   "cmd.pulley": "Pulley",
   "cmd.beltDrive": "Belt Drive",

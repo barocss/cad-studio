@@ -15,11 +15,60 @@ import { HUD_FIELD_LABEL_I18N } from '../ui/hudLabelMaps';
 export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
   // Gear & Transmission
   Module: '모듈',
+  'Module (heel)': '모듈 (대단)',
   Teeth: '잇수',
   'Tooth count': '잇수',
+  "Mate's teeth": '상대 기어 잇수',
+  'Shaft angle Σ': '축각 Σ',
+  'Pressure angle α': '압력각 α',
+  '20° (ISO standard)': '20° (ISO 표준)',
+  'Pitch cone angle δ': '피치 원추각 δ',
   'Face width': '치폭',
   'Pressure angle': '압력각',
   'Helix angle': '비틀림각',
+  'Spiral angle β': '스파이럴 각도 β',
+  'Spiral angle β (0 straight; above 0: an ideal model)': '스파이럴 각도 β (0: 직선 베벨, 초과: 이상 모델)',
+  'Cutter radius (0: the mean cone distance, an estimate)': '커터 반지름 (0: 평균 원추 거리, 추정치)',
+  'Backlash (thinner by)': '백래시 (이두께 감소)',
+  'Thinner by': '이두께 감소',
+  'Axial module': '축방향 모듈',
+  Starts: '줄 수',
+  'Worm reference Ø': '웜 기준 지름',
+  'Wheel teeth': '웜 휠 잇수',
+  'Wheel face width': '웜 휠 치폭',
+  'Wheel bore': '웜 휠 보어',
+  'Worm bore': '웜 보어',
+  'Mating worm starts': '맞물림 웜 줄 수',
+  'Mating worm Ø': '맞물림 웜 지름',
+  'Chain row': '체인 규격 행',
+  'Belt row': '벨트 규격 행',
+  'Tip Ø (prefilled ¾ of the way to the point)': '이끝원 지름 (권장값 자동 입력)',
+  'Tooth width': '치폭',
+  "Seat Ø (at least the roller's)": '시트 지름 (롤러 지름 이상)',
+  // Shaft, Bearing & Fastener (#1810)
+  Steps: '단 수',
+  'Shoulder fillets': '어깨 필렛',
+  'Shoulder fillets (0: none)': '어깨 필렛 (0: 없음)',
+  'End chamfers': '끝단 모따기',
+  'End chamfers (0: none)': '끝단 모따기 (0: 없음)',
+  'Keyseat on step': '키홈 위치 단',
+  'Bearing row': '베어링 규격 행',
+  'On step': '배치 단',
+  'Against the shoulder at': '어깨 맞닿음 기준',
+  "The step's end": '단의 끝',
+  "The step's start": '단의 시작',
+  Housing: '하우징',
+  'Shaft seat class': '축 끼워맞춤 등급',
+  'Housing seat class': '하우징 끼워맞춤 등급',
+  Part: '부품',
+  Thread: '나사 표현',
+  Joint: '결합 방식',
+  'On its own': '단독 배치',
+  'Cosmetic (drawn)': '표기용 (간략)',
+  'Seat at Z': '안착 위치 Z',
+  Insert: '삽입 위치',
+  'Into this part': '현재 파트에 삽입',
+  Hole: '구멍',
   'Pitch diameter': '피치원 지름',
   'Pitch Ø': '피치원 지름',
   'Root fillet': '이뿌리 필렛',
@@ -1127,6 +1176,19 @@ export function translateNodeFieldLabel(locale: StudioLocale, label: string): st
     if (guideMidMatch) {
       return studioT(locale, 'loft.field.guideMiddle', { index: guideMidMatch[1], axis: guideMidMatch[2] });
     }
+    const stepDiaMatch = /^Step (\d+)\s*Ø$/.exec(label);
+    if (stepDiaMatch) {
+      return studioT(locale, 'parts.field.stepDia', { step: stepDiaMatch[1] });
+    }
+    const stepLenMatch = /^Step (\d+)\s+length$/i.exec(label);
+    if (stepLenMatch) {
+      return studioT(locale, 'parts.field.stepLength', { step: stepLenMatch[1] });
+    }
+    const zeroSuffixMatch = /^(.+?)\s*\(0:\s*(?:none|없음)\)$/i.exec(label);
+    if (zeroSuffixMatch) {
+      const base = translateNodeFieldLabel(locale, zeroSuffixMatch[1].trim());
+      return studioT(locale, 'parts.field.zeroNone', { base });
+    }
   }
   return label;
 }
@@ -1241,6 +1303,19 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Rest\b/i, '받침대')
     .replace(/^Connector opening for\s+(.+)$/i, '커넥터 개구부 ($1)')
     .replace(/^Connector body in\s+(.+)$/i, '커넥터 본체 ($1)')
+    .replace(/^Throated worm wheel\s+(.+)$/i, '스로티드 웜 휠 $1')
+    .replace(/^Cylindrical worm wheel\s+(.+)$/i, '원통형 웜 휠 $1')
+    .replace(/^Worm wheel\s+(.+)$/i, '웜 휠 $1')
+    .replace(/^Worm\s+(ZI|ZA)\s+(.+)$/i, '웜 기어 $1 $2')
+    .replace(/^Sprocket\s+(z\d+)\s+for\s+([^,]+),\s*tip\s*(Ø[\d.]+)$/i, '스프로킷 $1 ($2, 이끝 $3)')
+    .replace(/^Sprocket\s+(.+)$/i, '스프로킷 $1')
+    .replace(/^Bearing\s+(.+?)\s+on step\s+(\d+)$/i, '베어링 $1 ($2단)')
+    .replace(/^Shaft\s+(\d+)\s+steps\s+(.+),\s*keyed$/i, '축 $1단 $2 (키홈)')
+    .replace(/^Shaft\s+(\d+)\s+steps\s+(.+)$/i, '축 $1단 $2')
+    .replace(/^Shaft\s+([\d.]+)\s*mm:\s*(.+)$/i, '축 $1 mm: $2')
+    .replace(/^Hex head bolt\s+(.+)$/i, '육각 머리 볼트 $1')
+    .replace(/^Bolt\s+(.+)$/i, '볼트 $1')
+    .replace(/^([a-z0-9_-]+)\s+on features\s+(\d+)\s+and\s+(\d+)$/i, '$1 벨트·체인 (피처 $2 · $3)')
     .replace(/^CONVERT TO SHEET\b/i, '판금 변환')
     .replace(/^Convert to Sheet\b/i, '판금 변환')
     .replace(/^LOFTED FLANGE\b/i, '로프트 플랜지')

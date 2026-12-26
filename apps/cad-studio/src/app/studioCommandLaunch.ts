@@ -392,6 +392,17 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
     view.clearActiveCommand?.();
     const prereq = classifyCommandPrereq(avail.reason, locale);
     const catalogKind = prereq.action === 'library' ? catalogKindForCommand(cmd.id) : null;
+    // Auto-preload starter DRIVES catalog on first Sprocket / Pulley launch so users never hit an
+    // empty-library wall before configuring teeth/profile (#1814).
+    if (
+      prereq.action === 'library'
+      && catalogKind === 'drives'
+      && (cmd.id === 'sprocket' || cmd.id === 'pulley')
+      && view.onLoadStarterCatalog
+    ) {
+      view.onLoadStarterCatalog('drives', cmd);
+      return true;
+    }
     const starter = starterCommandForPrereq(cmd.id, avail.reason, doc, locale);
     const action = prereq.action === 'library' && catalogKind && view.onLoadStarterCatalog
       ? { label: studioT(locale, 'prereq.action.loadStarter', { name: localizedStarterCatalogLabel(catalogKind, locale) }), run: () => view.onLoadStarterCatalog!(catalogKind, cmd) }

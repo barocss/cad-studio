@@ -11,7 +11,10 @@ import {
   CAM_OP_PRESETS,
   CAM_TOOLPATH_DEFAULTS,
   evaluateCamToolpathPanel,
+  resolveDefaultCamOpPresetId,
 } from '../src/ui/camToolpath25dPanelModel';
+import { humanizeCamStatusMessage } from '../src/viewport/CamPanel';
+import { t as studioT } from '../src/i18n/studioI18n';
 
 function makeBracketDocWithHole(): StudioDoc {
   let doc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [60, 32] });
@@ -188,4 +191,17 @@ test('2.5D Milling active-doc-contour skips undersized internal holes (Ø6 < Ø1
   assert.match(res.skippedHolesWarning!, /Ø5\.0 mm/);
   assert.ok(res.gcode.includes('X65') && res.gcode.includes('Y18'), 'Expected machinable Ø18 hole in G-code');
   assert.ok(!res.gcode.includes('X110'), 'Skipped Ø6 hole must not be drilled with oversized tool');
+});
+
+test('#1808 CAM Beta defaults to active-doc-contour for solid docs and localizes root-part-only status in KO', () => {
+  assert.equal(resolveDefaultCamOpPresetId(emptyDoc()), 'pocket-mold-cavity');
+  const bracket = makeBracketDocWithHole();
+  assert.equal(resolveDefaultCamOpPresetId(bracket), 'active-doc-contour');
+
+  const koT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof humanizeCamStatusMessage>[1];
+  const localized = humanizeCamStatusMessage(
+    'The CNC preview supports the root part. Placed assemblies are not supported.',
+    koT,
+  );
+  assert.ok(localized && localized.includes('루트 파트'), `Expected Korean CAM status, got: ${localized}`);
 });

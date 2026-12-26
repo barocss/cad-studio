@@ -19,16 +19,16 @@ export function ORingRows({ doc, onCommit, onError }: { doc: StudioDoc; onCommit
     try { const j = JSON.parse(await file.text()) as unknown; apply(Array.isArray(j) ? j : [j]); }
     catch (cause) { onError(t('plastic.oring.readErrorTitle'), formatOringKernelError(cause instanceof Error ? cause.message : String(cause), locale)); }
   };
-  return <section aria-label="O-ring rows">
-    <div className="card-title" style={{ marginTop: 8 }}>O-RINGS</div>
-    {!rows.length && <RowsEmpty none="No O-ring rows" holds="JSON: dash, inside diameter, cross-section; each citing its source or marked an estimate." />}
+  return <section aria-label={t('parts.rows.oring.aria')}>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('parts.header.orings')}</div>
+    {!rows.length && <RowsEmpty none={t('parts.rows.oring.emptyNone')} holds={t('parts.rows.oring.emptyHolds')} />}
     {rows.map(r => <div key={r.id} className={ROW} aria-label={`O-ring row ${r.id}`}>
-      <span title={r.source ?? 'an estimate'}><b>{r.dash ?? r.id}</b> <span className="muted small">ID {r.insideDiameter} × CS {r.crossSection} · {r.source ?? 'estimate'}</span></span>
-      <Button variant="ghost" aria-label={`Remove O-ring row ${r.id}`} title="Remove the row" onClick={() => apply([], [r.id])}><Icon name="delete" small /></Button>
+      <span title={r.source ?? t('parts.rows.oring.estimateTooltip')}><b>{r.dash ?? r.id}</b> <span className="muted small">ID {r.insideDiameter} × CS {r.crossSection} · {r.source ?? t('parts.rows.oring.estimate')}</span></span>
+      <Button variant="ghost" aria-label={`Remove O-ring row ${r.id}`} title={t('parts.rows.oring.removeTitle')} onClick={() => apply([], [r.id])}><Icon name="delete" small /></Button>
     </div>)}
     <div className="flex flex-wrap gap-1">
-      <Button variant="ghost" aria-label="Load sample O-rings" title="Load starter AS568 O-ring estimates (-012, -112, -214) — verify before manufacture" onClick={() => apply([...STARTER_ORING_ROWS])}>Load sample O-rings</Button>
-      <Button variant="ghost" asChild><label className="file-button">Add an O-ring rows file…<input type="file" accept="application/json,.json" aria-label="O-ring rows file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
+      <Button variant="ghost" aria-label={t('parts.rows.oring.loadSample')} title={t('parts.rows.oring.loadSampleTitle')} onClick={() => apply([...STARTER_ORING_ROWS])}>{t('parts.rows.oring.loadSample')}</Button>
+      <Button variant="ghost" asChild><label className="file-button">{t('parts.rows.oring.addFile')}<input type="file" accept="application/json,.json" aria-label={t('parts.rows.oring.fileAria')} hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
     </div>
   </section>;
 }

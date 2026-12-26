@@ -7,7 +7,7 @@ import {
   WorkspaceKpiGrid,
   WorkspaceReportExportBar,
 } from '../src/ui/WorkspaceKpiCard';
-import { MapLegend } from '../src/ui/MapLegend';
+import { formatMapLegendValue, MapLegend } from '../src/ui/MapLegend';
 
 test('WorkspaceKpiGrid renders unified KPI cards with badges and tones across Simulate and Manufacture', () => {
   const simHtml = renderToStaticMarkup(
@@ -72,4 +72,11 @@ test('MapLegend applies safe viewport clearance bounds and data-map-legend marke
   assert.match(html, /data-map-legend="true"/);
   assert.match(html, /calc\(100vw - 380px\)/);
   assert.match(html, /42\.5 MPa/);
+});
+
+test('#1812 MapLegend formats displacement (3 decimals) & Von Mises (1 decimal >=10) consistently with FEA KPI cards', () => {
+  assert.equal(formatMapLegendValue(0.1412, 'mm'), '0.141');
+  assert.equal(formatMapLegendValue(0, 'mm'), '0.000');
+  assert.equal(formatMapLegendValue(23.84, 'MPa'), '23.8');
+  assert.equal(formatMapLegendValue(42.5, 'MPa'), '42.5');
 });

@@ -481,20 +481,43 @@ export function DynamicsPlaybackSection({
               className="w-full cursor-pointer select-none rounded border border-border/50 bg-background/50"
               onClick={handleChartClick}
             >
-              {/* Contact intervals shaded along time axis */}
+              {/* Contact intervals: render sustained full-span contact as a clean bottom strip + peak impulse tick so the chart background stays readable (#1812) */}
               {chartModel.contactRects.map(rect => {
                 const active = isContactActiveAtTime(rect.interval, sampled.timeS);
+                const isSustained = rect.width >= PLOT_W * 0.75;
+                const peakX = chartModel.xOf(rect.interval.peakTimeS);
                 return (
-                  <rect
-                    key={rect.id}
-                    x={rect.x}
-                    y={PAD_T}
-                    width={rect.width}
-                    height={PLOT_H}
-                    fill={active ? 'rgba(245, 158, 11, 0.32)' : 'rgba(245, 158, 11, 0.14)'}
-                    data-dynamics-contact-band={rect.id}
-                    data-active={active ? 'true' : 'false'}
-                  />
+                  <g key={rect.id}>
+                    {!isSustained && (
+                      <rect
+                        x={rect.x}
+                        y={PAD_T}
+                        width={rect.width}
+                        height={PLOT_H}
+                        fill={active ? 'rgba(245, 158, 11, 0.22)' : 'rgba(245, 158, 11, 0.10)'}
+                      />
+                    )}
+                    <rect
+                      x={rect.x}
+                      y={PAD_T + PLOT_H - 6}
+                      width={rect.width}
+                      height={6}
+                      rx={1.5}
+                      fill={active ? 'rgba(245, 158, 11, 0.75)' : 'rgba(245, 158, 11, 0.42)'}
+                      data-dynamics-contact-band={rect.id}
+                      data-active={active ? 'true' : 'false'}
+                      data-sustained={isSustained ? 'true' : 'false'}
+                    />
+                    <line
+                      x1={peakX}
+                      y1={PAD_T + PLOT_H - 12}
+                      x2={peakX}
+                      y2={PAD_T + PLOT_H}
+                      stroke="#f59e0b"
+                      strokeWidth={1.5}
+                      data-dynamics-contact-peak={rect.id}
+                    />
+                  </g>
                 );
               })}
 

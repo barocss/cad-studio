@@ -483,7 +483,13 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
             }),
             detail: '',
             inputPick: retryCommand,
+            autoDismissMs: 3200,
           });
+          if (kind === 'drives' && (retryCommand.id === 'sprocket' || retryCommand.id === 'pulley')) {
+            window.setTimeout(() => {
+              lateRefs.current.start(retryCommand);
+            }, 0);
+          }
         },
         onStartCommandId: commandId => {
           setToast(null);

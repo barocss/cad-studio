@@ -35,7 +35,9 @@ import {
 } from './mcadAxisUnconstrainedCommands';
 import { wrapSplitCommand } from './mcadCommands/splitPlaneCommandWrapper';
 import {
+  wrapBearingCommand,
   wrapBeltDriveCommand,
+  wrapBevelGearCommand,
   wrapCamCommand,
   wrapGearMeshCommand,
   wrapGearRackCommand,
@@ -1189,6 +1191,8 @@ export function resolveStudioCommand(cmd: Command): Command {
     || cmd.id === 'gear-rack'
     || cmd.id === 'cam'
     || cmd.id === 'belt-drive'
+    || cmd.id === 'bevel-gear'
+    || cmd.id === 'bearing'
   ) {
     let wrapped = MACHINE_ELEMENT_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -1198,7 +1202,11 @@ export function resolveStudioCommand(cmd: Command): Command {
           ? wrapGearRackCommand(cmd)
           : cmd.id === 'cam'
             ? wrapCamCommand(cmd)
-            : wrapBeltDriveCommand(cmd);
+            : cmd.id === 'belt-drive'
+              ? wrapBeltDriveCommand(cmd)
+              : cmd.id === 'bevel-gear'
+                ? wrapBevelGearCommand(cmd)
+                : wrapBearingCommand(cmd);
       MACHINE_ELEMENT_WRAPPED.set(cmd, wrapped);
       MACHINE_ELEMENT_WRAPPED.set(wrapped, wrapped);
     }

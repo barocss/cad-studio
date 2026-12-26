@@ -125,6 +125,15 @@ export function getCamOpPreset(id: CamOpPresetId): CamOpPresetMeta {
   return CAM_OP_PRESETS.find((p) => p.id === id) ?? CAM_OP_PRESETS[0];
 }
 
+/**
+ * Selects the default 2.5D CAM operation preset for a document (#1808):
+ * when the active document contains a solid (e.g. Bracket-01), default to `'active-doc-contour'`
+ * so the preview and G-code match the actual part geometry instead of a fixed 60×40×8 demo pocket.
+ */
+export function resolveDefaultCamOpPresetId(doc: StudioDoc): CamOpPresetId {
+  return extractCamDocFeatures(doc).hasSolid ? 'active-doc-contour' : CAM_TOOLPATH_DEFAULTS.presetId;
+}
+
 export function evaluateCamToolpathPanel(
   doc: StudioDoc,
   input: CamToolpathInput,

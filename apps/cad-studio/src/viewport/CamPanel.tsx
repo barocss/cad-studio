@@ -96,8 +96,30 @@ export interface CamStockControls {
 /** Humanizes raw kernel CAM refusal codes (e.g. STOCK_NONE_LOADED / set_stock, CAM_BURIED) for UI display. */
 export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTranslateFn): string | undefined {
   if (!raw) return raw;
-  if (/^No solid to preview\.?$/i.test(raw.trim())) {
+  const trimmed = raw.trim();
+  if (/^No solid to preview\.?$/i.test(trimmed)) {
     return t('cam.error.noSolid');
+  }
+  if (/The CNC preview supports the root part\. Placed assemblies are not supported\./i.test(trimmed)) {
+    return t('cam.error.rootPartOnly');
+  }
+  if (/^The CNC preview is available in Model view\.?$/i.test(trimmed)) {
+    return t('cam.error.modelViewOnly');
+  }
+  if (/^Hide reference parts and keep-outs to preview CNC removal/i.test(trimmed)) {
+    return t('cam.error.hideReferenceParts');
+  }
+  if (/^Finish the current edit to preview CNC removal\.?$/i.test(trimmed)) {
+    return t('cam.error.finishEdit');
+  }
+  if (/^Close Section view to preview CNC removal\.?$/i.test(trimmed)) {
+    return t('cam.error.closeSection');
+  }
+  if (/^Close the current analysis or direct-geometry display to preview CNC removal\.?$/i.test(trimmed)) {
+    return t('cam.error.closeAnalysis');
+  }
+  if (/^Pending\s*·\s*waiting for current geometry\.?$/i.test(trimmed)) {
+    return t('cam.pending');
   }
   if (/STOCK_NONE_LOADED|\bset_stock\b/i.test(raw)) {
     return t('cam.error.noStock');
@@ -370,7 +392,16 @@ export function CamPanel({
             size="xs"
             data-cam-auto-stock="true"
             disabled={!stock.partSize}
-            onClick={() => stock.onAutoSet(5)}
+            onClick={() => {
+              if (stock.partSize) {
+                setBlockDims([
+                  Math.ceil(stock.partSize[0] + 10),
+                  Math.ceil(stock.partSize[1] + 10),
+                  Math.ceil(stock.partSize[2] + 6),
+                ]);
+              }
+              stock.onAutoSet(5);
+            }}
           >
             {t('cam.stock.autoSet')}
           </Button>
@@ -916,7 +947,7 @@ export function CamPanel({
             <span>{t('cam.ops.timelineLabel')}</span>
             {activeOpSegment && (
               <span className="font-mono text-[10.5px] text-foreground" data-cam-op-active-label="true">
-                {activeOpSegment.name} · {Math.round(activeOpSegment.startFraction * 100)}–{Math.round(activeOpSegment.endFraction * 100)}%
+                {displayOpName(activeOpSegment)} · {Math.round(activeOpSegment.startFraction * 100)}–{Math.round(activeOpSegment.endFraction * 100)}%
               </span>
             )}
           </div>
@@ -925,6 +956,7 @@ export function CamPanel({
               const spanPct = Math.max(4, (seg.endFraction - seg.startFraction) * 100);
               const isSelected = inspectedOpEval?.op.id === seg.opId;
               const segColor = OP_KIND_COLOR[seg.kind].segment;
+              const segLabel = displayOpName(seg);
               return (
                 <Button
                   key={seg.opId}
@@ -933,10 +965,10 @@ export function CamPanel({
                   size="xs"
                   data-cam-op-segment={seg.opId}
                   aria-label={t('cam.ops.timelineJumpAria', {
-                    name: seg.name,
+                    name: segLabel,
                     pct: Math.round((seg.endFraction - seg.startFraction) * 100),
                   })}
-                  title={`${seg.name} (${seg.estimatedTimeS.toFixed(1)} s)`}
+                  title={`${segLabel} (${seg.estimatedTimeS.toFixed(1)} s)`}
                   className={`h-full min-w-0 rounded-xs p-0 ${segColor} ${isSelected ? 'ring-1 ring-foreground' : ''}`}
                   style={{ width: `${spanPct.toFixed(2)}%` }}
                   onClick={() => jumpToOperation(seg.opId)}

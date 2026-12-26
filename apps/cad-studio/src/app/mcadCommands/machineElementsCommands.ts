@@ -1090,3 +1090,128 @@ export function wrapBeltDriveCommand(base: Command): Command {
     },
   };
 }
+
+/**
+ * Exact spherical pitch cone angle δ (degrees) for a bevel gear pair:
+ * tan δ = sin Σ / (z_mate / z + cos Σ).
+ */
+export function bevelPitchConeAngleDeg(
+  teeth: number,
+  mateTeeth: number,
+  shaftAngleDeg = 90,
+): number {
+  const z = Math.max(5, Number.isFinite(teeth) ? teeth : 20);
+  const zm = Math.max(5, Number.isFinite(mateTeeth) ? mateTeeth : 40);
+  const sigma = Math.max(1, Math.min(179, Number.isFinite(shaftAngleDeg) ? shaftAngleDeg : 90));
+  const rad = (sigma * Math.PI) / 180;
+  const deltaRad = Math.atan2(Math.sin(rad), zm / z + Math.cos(rad));
+  return Number(((deltaRad * 180) / Math.PI).toFixed(2));
+}
+
+/**
+ * Inverse pitch cone angle helper: given `(teeth, pitchConeAngleDeg, shaftAngleDeg)`,
+ * returns the integer `mateTeeth` (clamped `[5, 200]`) whose pitch cone best matches `δ`.
+ */
+export function bevelMateTeethForPitchConeAngle(
+  teeth: number,
+  pitchConeAngleDeg: number,
+  shaftAngleDeg = 90,
+): number {
+  const z = Math.max(5, Number.isFinite(teeth) ? teeth : 20);
+  const sigma = Math.max(1, Math.min(179, Number.isFinite(shaftAngleDeg) ? shaftAngleDeg : 90));
+  const delta = Math.max(5, Math.min(sigma - 5, Number.isFinite(pitchConeAngleDeg) ? pitchConeAngleDeg : 45));
+  const sRad = (sigma * Math.PI) / 180;
+  const dRad = (delta * Math.PI) / 180;
+  const tanD = Math.tan(dRad);
+  if (!(tanD > 1e-6)) return 200;
+  const ratio = Math.sin(sRad) / tanD - Math.cos(sRad);
+  return Math.max(5, Math.min(200, Math.round(z * ratio)));
+}
+
+/**
+ * Wrap `bevel-gear` so the creation HUD exposes standard Pressure angle α (20° ISO) and
+ * Pitch cone angle δ (°) inputs (#1814). Editing `coneAngle` analytically updates `mate` teeth
+ * to match the requested pitch cone geometry.
+ */
+export function wrapBevelGearCommand(base: Command): Command {
+  return {
+    ...base,
+    fields(ctx: Ctx, values: Values): readonly Field[] {
+      const baseFields = base.fields ? [...base.fields(ctx, values)] : [];
+      const extraFields: Field[] = [
+        {
+          key: 'pressureAngle',
+          label: 'Pressure angle α',
+          kind: 'choice',
+          options: [
+            { value: '20', label: '20° (ISO standard)' },
+          ],
+        },
+        {
+          key: 'coneAngle',
+          label: 'Pitch cone angle δ',
+          kind: 'deg',
+          min: 5,
+          max: 85,
+          step: 0.5,
+        },
+      ];
+      const sigmaIdx = baseFields.findIndex(f => f.key === 'sigma');
+      if (sigmaIdx >= 0) {
+        baseFields.splice(sigmaIdx + 1, 0, ...extraFields);
+        return baseFields;
+      }
+      return [...baseFields, ...extraFields];
+    },
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      const teeth = Number(baseDefaults.teeth ?? 20);
+      const mate = Number(baseDefaults.mate ?? 40);
+      const sigma = Number(baseDefaults.sigma ?? 90);
+      return {
+        ...baseDefaults,
+        pressureAngle: '20',
+        coneAngle: bevelPitchConeAngleDeg(teeth, mate, sigma),
+      };
+    },
+    build(ctx: Ctx, values: Values): StudioDoc {
+      const teeth = Number(values.teeth ?? 20);
+      const mate = Number(values.mate ?? 40);
+      const sigma = Number(values.sigma ?? 90);
+      const expectedCone = bevelPitchConeAngleDeg(teeth, mate, sigma);
+      const rawCone = Number(values.coneAngle);
+      const effectiveMate =
+        Number.isFinite(rawCone) && Math.abs(rawCone - expectedCone) > 0.25
+          ? bevelMateTeethForPitchConeAngle(teeth, rawCone, sigma)
+          : mate;
+      return base.build ? base.build(ctx, { ...values, mate: effectiveMate }) : ctx.doc;
+    },
+  };
+}
+
+/**
+ * Wrap `bearing` so newly created rolling bearings default to Steel (`7.85 g/cm³`, ~155.4 g for 6204)
+ * instead of Aluminium 6061 (`2.7 g/cm³`), consistent with steel fasteners and chains (#1810).
+ */
+export function wrapBearingCommand(base: Command): Command {
+  return {
+    ...base,
+    build(ctx: Ctx, values: Values): StudioDoc {
+      const nextDoc = base.build ? base.build(ctx, values) : ctx.doc;
+      const bearingIdx = nextDoc.nodes.length - 1;
+      const bearingNode = nextDoc.nodes[bearingIdx];
+      if (bearingNode?.kind !== 'bearing') return nextDoc;
+      const key = bodyKey({ node: bearingIdx, side: 'solid' }, nextDoc.nodes);
+      return {
+        ...nextDoc,
+        bodies: {
+          ...nextDoc.bodies,
+          [key]: {
+            ...(nextDoc.bodies?.[key] ?? {}),
+            material: 'steel',
+          },
+        },
+      };
+    },
+  };
+}

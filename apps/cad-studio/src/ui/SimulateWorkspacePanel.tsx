@@ -61,6 +61,7 @@ import { PanelCard, StatusBanner } from '@/components/ui/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusPill } from '@/components/ui/status-pill';
 import { FIELD, NUM, TICK } from './panelStyles';
+import { formatMapLegendValue } from './MapLegend';
 import {
   formatWorkspaceReportCsv,
   WorkspaceKpiGrid,
@@ -1581,7 +1582,7 @@ export function SimulateWorkspacePanel({
                 {
                   id: 'von-mises',
                   label: t('simulate.kpi.vonMises'),
-                  value: `${outcome.fea.maxVonMisesMPa >= 10000 ? outcome.fea.maxVonMisesMPa.toExponential(1) : outcome.fea.maxVonMisesMPa.toFixed(1)} MPa`,
+                  value: `${formatMapLegendValue(outcome.fea.maxVonMisesMPa, 'MPa')} MPa`,
                   sub: t('simulate.kpi.yieldSub', { mpa: outcome.material.yieldStrengthMPa }),
                   tone: outcome.fea.converged && outcome.fea.maxVonMisesMPa <= outcome.material.yieldStrengthMPa ? 'neutral' : 'error',
                 },
@@ -1714,7 +1715,7 @@ export function SimulateWorkspacePanel({
                   <Input
                     type="number"
                     aria-label={`${t('simulate.probe.legendRangeUnit', { unit: activeFieldUnit })} min`}
-                    placeholder={activeFieldBounds[0].toFixed(2)}
+                    placeholder={formatMapLegendValue(activeFieldBounds[0], activeFieldUnit)}
                     className={`h-7 text-xs ${legendRangeValidation && !legendRangeValidation.valid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                     value={legendMinText}
                     onChange={e => setLegendMinText(e.target.value)}
@@ -1723,7 +1724,7 @@ export function SimulateWorkspacePanel({
                   <Input
                     type="number"
                     aria-label={`${t('simulate.probe.legendRangeUnit', { unit: activeFieldUnit })} max`}
-                    placeholder={activeFieldBounds[1].toFixed(2)}
+                    placeholder={formatMapLegendValue(activeFieldBounds[1], activeFieldUnit)}
                     className={`h-7 text-xs ${legendRangeValidation && !legendRangeValidation.valid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                     value={legendMaxText}
                     onChange={e => setLegendMaxText(e.target.value)}
@@ -1737,7 +1738,7 @@ export function SimulateWorkspacePanel({
                 ) : legendRangeValidation?.valid ? (
                   <PropertyRow
                     label={t('simulate.probe.legendRangeUnit', { unit: activeFieldUnit })}
-                    value={`${legendRangeValidation.range.min.toFixed(2)} – ${legendRangeValidation.range.max.toFixed(2)} ${activeFieldUnit}`}
+                    value={`${formatMapLegendValue(legendRangeValidation.range.min, activeFieldUnit)} – ${formatMapLegendValue(legendRangeValidation.range.max, activeFieldUnit)} ${activeFieldUnit}`}
                   />
                 ) : null}
                 <div className="flex gap-1">
