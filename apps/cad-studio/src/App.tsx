@@ -26,7 +26,7 @@ import { isSelectionOnlySketchChange } from './sketch/draftHistory';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
 import { emptySel } from './app/studioConstants';
-import { middlePlane } from './viewport/sectionView';
+import { axisPlane, middlePlane } from './viewport/sectionView';
 import {
   computeCurvatureProbeSample,
   computeDraftAreaSummary,
@@ -2017,6 +2017,15 @@ function StudioShell() {
               c.setSelection(emptySel);
               c.setSectionFacePick(null);
               c.setSection({ mode: 'plane', planes: [plane] });
+            }}
+            onApplySectionPlane={sec => {
+              c.setSectionFacePick(null);
+              if (!sec) {
+                c.setSection(null);
+                return;
+              }
+              c.setSelection(emptySel);
+              c.setSection({ mode: 'plane', planes: [axisPlane(sec.axis, sec.offset, 'positive')] });
             }}
             onRunFea={() => {
               void import('./viewport/simulationFea').then(({ buildAutoCantileverStudy }) => {
