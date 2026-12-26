@@ -81,12 +81,26 @@ export function formatBarocadCodeFirstPrompt(
   return parts.join('\n\n');
 }
 
+/** Builds a visual self-critique prompt with the current BaroCAD source and B-Rep telemetry. */
+export function formatBarocadSelfImprovePrompt(
+  currentSource: string,
+  telemetrySummary: string,
+): string {
+  return [
+    BAROCAD_SYSTEM_PROMPT,
+    `Current BaroCAD model:\n\`\`\`barocad\n${currentSource.trim()}\n\`\`\``,
+    `Live B-Rep diagnostics:\n${telemetrySummary}`,
+    'Visual Self-Improve Request:\nInspect the attached live 3D render screenshot of your BaroCAD model. Identify visual or geometric defects (e.g. missing/tiny wheels, blocky silhouette, intersecting parts, flat lighting, harsh exposure) and output ONE improved ```barocad``` block with better proportions, smoother curves (`loft`/`fillet`/`mirror`), and tuned `material` and `render:` settings.',
+  ].join('\n\n');
+}
+
 export interface StreamBuildChatTurnOptions {
   readonly prompt: string;
   readonly doc: StudioDoc;
   readonly turns: readonly string[];
   readonly activePin?: BuildPin | null;
   readonly codeFirst?: boolean;
+  readonly includeViewportSnapshot?: boolean;
   readonly session?: string;
   readonly blobs?: ChatBlobs;
   readonly captureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
@@ -119,6 +133,7 @@ export async function streamBuildChatTurn(
     turns,
     activePin,
     codeFirst,
+    includeViewportSnapshot,
     session,
     blobs = newChatBlobs(),
     captureViewportSnapshot,
@@ -130,7 +145,7 @@ export async function streamBuildChatTurn(
   } = options;
 
   let viewportSnapshot: ViewportSnapshot | undefined;
-  if (!codeFirst && captureViewportSnapshot) {
+  if ((!codeFirst || includeViewportSnapshot) && captureViewportSnapshot) {
     try {
       const snap = await captureViewportSnapshot();
       if (snap) viewportSnapshot = snap;

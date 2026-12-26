@@ -34,6 +34,8 @@ export interface BuildChatPaneProps {
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
   readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onSelfImproveBarocad?: (messageId: string) => void;
+  readonly onDownloadBarocad?: (source: string) => void;
 }
 
 export function BuildChatPane({
@@ -58,6 +60,8 @@ export function BuildChatPane({
   onToggleCritiqueItem,
   onApplyCritique,
   onUpdateBarocadParam,
+  onSelfImproveBarocad,
+  onDownloadBarocad,
 }: BuildChatPaneProps) {
   const t = useStudioT();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -236,6 +240,7 @@ export function BuildChatPane({
                     message={msg}
                     isPillsCollapsed={Boolean(collapsedPills[msg.id])}
                     canUndo={canUndo}
+                    streaming={streaming}
                     onTogglePills={() =>
                       setCollapsedPills(prev => ({ ...prev, [msg.id]: !prev[msg.id] }))
                     }
@@ -245,6 +250,8 @@ export function BuildChatPane({
                     onToggleCritiqueItem={onToggleCritiqueItem}
                     onApplyCritique={onApplyCritique}
                     onUpdateBarocadParam={onUpdateBarocadParam}
+                    onSelfImproveBarocad={onSelfImproveBarocad}
+                    onDownloadBarocad={onDownloadBarocad}
                   />
                 </div>
               )}
@@ -349,7 +356,7 @@ export function BuildChatPane({
           ref={fileInputRef}
           type="file"
           hidden
-          accept=".bcad,.step,.stp,.stl,.3mf,.obj,.igs,.iges,.dxf,.json"
+          accept=".barocad,.bcad,.step,.stp,.stl,.3mf,.obj,.igs,.iges,.dxf,.json"
           onChange={event => {
             const file = event.target.files?.[0];
             if (file) onImportFile(file);

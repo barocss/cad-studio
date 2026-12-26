@@ -54,6 +54,8 @@ export interface BuildStagePillsProps {
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
+  readonly onExportBarocad?: () => void;
+  readonly canExportBarocad?: boolean;
 }
 
 export function BuildStagePills({
@@ -85,6 +87,8 @@ export function BuildStagePills({
   onExportStep,
   onExportThreeMf,
   onExportStl,
+  onExportBarocad,
+  canExportBarocad,
 }: BuildStagePillsProps) {
   const t = useStudioT();
   const feaOk = simulationOutcome?.ok ? simulationOutcome : null;
@@ -410,6 +414,19 @@ export function BuildStagePills({
             >
               {t('buildMode.exportStl')}
             </Button>
+            {onExportBarocad && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={!canExportBarocad}
+                onClick={onExportBarocad}
+                className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#7db4ff] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
+                data-build-export-barocad="true"
+              >
+                {t('buildMode.exportBarocad')}
+              </Button>
+            )}
           </div>
         )}
       </div>

@@ -12,6 +12,7 @@ import {
   runBuildChatPrompt,
 } from '../src/buildMode/buildChatEngine';
 import {
+  applyBarocadRenderSpec,
   applyBuildLookPreset,
   applyCritiqueItemsToRender,
   buildLookVariantCards,
@@ -19,14 +20,17 @@ import {
 } from '../src/buildMode/buildLookPresets';
 import {
   BAROCAD_SYSTEM_PROMPT,
+  buildBarocadDownloadFilename,
   compileBarocad,
   evaluateBarocadExpr,
   extractBarocadBlock,
+  formatKernelEvalError,
   stripBarocadBlock,
   updateBarocadParam,
 } from '../src/buildMode/barocadCompiler';
 import {
   formatBarocadCodeFirstPrompt,
+  formatBarocadSelfImprovePrompt,
   formatPromptWithPinMetadata,
   isLocalInstantShortcutPrompt,
   probeBuildChatConnection,
@@ -424,4 +428,243 @@ check sin(pi / 2) == 1
     assert.ok(bad.errors.length >= 1);
     assert.match(bad.errors[0], /Line 1:.*unknown_var/);
   }
+});
+
+test('BaroCAD v2 compiles material + render: blocks and maps them cleanly to RenderSettings', () => {
+  const dsl = `
+param len = 120 [80..200]
+material paint base="#1d4ed8" metalness=0.85 roughness=0.22
+material rubber base="#1f2937" metalness=0.05 roughness=0.78
+
+render:
+  look dark-rim
+  exposure 1.18
+  rim 0.92
+  roughness 0.28
+  camera iso
+
+part body material=paint:
+  box hull size=[len, 60, 24] at=[0, 0, 18]
+  cylinder tire r=14 h=12 axis=y at=[40, 32, 14] material=rubber
+`;
+
+  const res = compileBarocad(dsl, 'Studio Car');
+  assert.equal(res.ok, true, !res.ok ? res.errors.join('; ') : '');
+  if (!res.ok) return;
+
+  assert.equal(res.materials.length, 2);
+  assert.equal(res.render?.look, 'dark-rim');
+  assert.equal(res.render?.exposure, 1.18);
+  assert.equal(res.render?.rim, 0.92);
+  assert.equal(res.render?.roughness, 0.28);
+  assert.equal(res.render?.camera, 'iso');
+  assert.ok(res.render?.bodyAppearances && Object.keys(res.render.bodyAppearances).length === 2);
+
+  const mapped = applyBarocadRenderSpec(defaultRender(), res.render!);
+  assert.equal(mapped.nextLookPreset, 'dark-rim');
+  assert.equal(mapped.nextRender.environment.exposure, 1.18);
+  assert.equal(mapped.nextRender.lights[1]?.intensity, 0.92);
+  assert.equal(mapped.nextRender.defaultAppearance.roughness, 0.28);
+  assert.equal(Object.keys(mapped.nextRender.appearances).length, 2);
+  const paintApp = Object.values(mapped.nextRender.appearances).find(a => a.color === '#1d4ed8');
+  assert.ok(paintApp);
+  assert.equal(paintApp?.metallic, 0.85);
+  assert.equal(paintApp?.roughness, 0.22);
+
+  // Also verify warm-hero look mapping
+  const warmMapped = applyBarocadRenderSpec(defaultRender(), { look: 'warm-hero', exposure: 1.05 });
+  assert.equal(warmMapped.nextLookPreset, 'cad-clay');
+  assert.equal(warmMapped.nextRender.environment.post?.grade, 'warm');
+  assert.equal(warmMapped.nextRender.environment.exposure, 1.05);
+});
+
+test('BaroCAD v2 loft across 2+ sketches and mirror across xz evaluate into valid B-Rep bodies', () => {
+  const dsl = `
+material body_paint base="#0ea5e9" metalness=0.8 roughness=0.25
+material wing_carbon base="#111827" metalness=0.2 roughness=0.45
+
+# Smooth 3-section loft along Z
+sketch s_base on xy at=[0, 0, 0]:
+  rect w=80 h=40
+sketch s_mid on xy at=[0, 0, 18]:
+  rect w=64 h=34
+sketch s_top on xy at=[0, 0, 34]:
+  rect w=36 h=20
+loft sculpted_hull from [s_base, s_mid, s_top] smooth=true material=body_paint
+
+# Symmetric side pod mirrored across xz (left +Y -> both +Y and -Y)
+box pod_left size=[46, 12, 14] at=[0, 28, 12] material=wing_carbon
+mirror side_pods from pod_left across xz
+`;
+
+  const res = compileBarocad(dsl, 'Loft & Mirror Test');
+  assert.equal(res.ok, true, !res.ok ? res.errors.join('; ') : '');
+  if (!res.ok) return;
+
+  assert.equal(res.kernelErrors.length, 0);
+  const evalRes = evaluateDoc(res.doc, 1);
+  assert.equal(evalRes.ok, true);
+  assert.equal(evalRes.bodies.length, 2, `Expected 2 bodies (loft + mirrored pair), got ${evalRes.bodies.length}`);
+  for (const b of evalRes.bodies) {
+    assert.ok(typeof b.volume === 'number' && b.volume > 1000, `Expected substantial positive volume for ${b.key}, got ${b.volume}`);
+  }
+  // Mirrored pod pair volume should be 2 * (46 * 12 * 14) = 15456 mm^3
+  const podBody = evalRes.bodies.find(b => Math.abs((b.volume ?? 0) - 15456) < 200);
+  assert.ok(podBody, `Expected mirrored side pods volume ~15456 mm^3, got volumes: ${evalRes.bodies.map(b => b.volume).join(', ')}`);
+});
+
+test('wheel_r parameter update (18 -> 23) preserves all 4 wheels with strictly larger bounding box and valid B-Rep', () => {
+  const carDsl = `
+param len = 190 [140..260]
+param width = 88 [64..120]
+param wheelbase = 112 [80..150]
+param wheel_r = 18 [12..26]
+param wheel_w = 13 [8..20]
+param track_y = width / 2 - 4
+
+material paint base="#0b3d91" metalness=0.82 roughness=0.22
+material rubber base="#1f2937" metalness=0.05 roughness=0.78
+material alloy base="#d1d5db" metalness=0.92 roughness=0.20
+
+part chassis material=paint:
+  box body size=[len, width*0.86, 26] at=[0, 0, wheel_r + 10]
+
+part wheel:
+  cylinder tire r=wheel_r h=wheel_w axis=y material=rubber
+  cylinder rim r=wheel_r*0.62 h=wheel_w+1 axis=y material=alloy
+
+place wheel as wheel_fl at=[wheelbase/2, track_y, wheel_r]
+place wheel as wheel_fr at=[wheelbase/2, -track_y, wheel_r]
+place wheel as wheel_rl at=[-wheelbase/2, track_y, wheel_r]
+place wheel as wheel_rr at=[-wheelbase/2, -track_y, wheel_r]
+check wheel_r * 2 < wheelbase * 0.6
+`;
+
+  const bboxExtentZ = (doc: ReturnType<typeof emptyDoc>) => {
+    const ev = evaluateDoc(doc, 1);
+    assert.equal(ev.ok, true);
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const b of ev.bodies) {
+      const pos = b.mesh.positions;
+      for (let i = 2; i < pos.length; i += 3) {
+        if (pos[i] < minZ) minZ = pos[i];
+        if (pos[i] > maxZ) maxZ = pos[i];
+      }
+    }
+    return { bodyCount: ev.bodies.length, heightZ: maxZ - minZ, bodies: ev.bodies };
+  };
+
+  const before = compileBarocad(carDsl, 'Sports Car');
+  assert.equal(before.ok, true);
+  if (!before.ok) return;
+  const stats18 = bboxExtentZ(before.doc);
+  // 1 chassis + 4 * (tire + rim) = 9 bodies
+  assert.equal(stats18.bodyCount, 9);
+
+  const updatedSource = updateBarocadParam(carDsl, 'wheel_r', 23);
+  const after = compileBarocad(updatedSource, 'Sports Car');
+  assert.equal(after.ok, true, !after.ok ? after.errors.join('; ') : '');
+  if (!after.ok) return;
+
+  assert.equal(after.params.find(p => p.name === 'wheel_r')?.value, 23);
+  assert.equal(after.kernelErrors.length, 0);
+  const stats23 = bboxExtentZ(after.doc);
+  assert.equal(stats23.bodyCount, stats18.bodyCount, 'All 4 wheels (tire + rim) must survive wheel_r 18 -> 23');
+  assert.ok(stats23.heightZ > stats18.heightZ + 4, `Expected taller Z bbox at wheel_r=23 (${stats23.heightZ} vs ${stats18.heightZ})`);
+  for (const b of stats23.bodies) {
+    assert.ok(typeof b.volume === 'number' && b.volume > 0, `Expected positive volume for ${b.key}`);
+  }
+});
+
+test('B-Rep kernel error detection and visual AI self-improve snapshot bridge work cleanly', async () => {
+  // FriendlyError detail extraction for auto-heal
+  assert.equal(
+    formatKernelEvalError({ title: 'Kernel refused', detail: 'torus self-intersects', feature: 'n3' }),
+    '[n3] torus self-intersects',
+  );
+
+  // Invalid torus (r >= R) fails cleanly with actionable error
+  const badTorus = compileBarocad('torus t R=10 r=12 axis=y');
+  assert.equal(badTorus.ok, false);
+  if (!badTorus.ok) {
+    assert.match(badTorus.errors[0], /torus requires 0 < r < R/);
+  }
+
+  // Self-improve prompt includes source + telemetry + visual critique instructions
+  const prompt = formatBarocadSelfImprovePrompt('box b size=[40,40,20]', '- Bodies: 1 (OK)');
+  assert.ok(prompt.includes('box b size=[40,40,20]'));
+  assert.ok(prompt.includes('- Bodies: 1 (OK)'));
+  assert.ok(prompt.includes('Visual Self-Improve Request'));
+
+  // streamBuildChatTurn attaches viewportSnapshot when includeViewportSnapshot=true even with codeFirst=true
+  let capturedSnapSent = false;
+  let codeFirstSent = false;
+  await streamBuildChatTurn({
+    prompt,
+    doc: emptyDoc(),
+    turns: [prompt],
+    codeFirst: true,
+    includeViewportSnapshot: true,
+    captureViewportSnapshot: async () => ({
+      media_type: 'image/png',
+      data: 'iVBORw0KGgo=',
+      width: 640,
+      height: 360,
+      camera: { target: [0, 0, 0], distance: 100, yaw: 0.7, pitch: 0.5, fovY: 45, ortho: false },
+    }),
+    onTextDelta: () => {},
+    onToolStep: () => {},
+    runTurnFn: async opts => {
+      capturedSnapSent = Boolean(opts.viewportSnapshot?.data);
+      codeFirstSent = opts.codeFirst === true;
+      return { type: 'done', end: 'done' };
+    },
+  });
+  assert.equal(codeFirstSent, true);
+  assert.equal(capturedSnapSent, true, 'Self-Improve turn must attach live viewport snapshot in codeFirst mode');
+});
+
+test('.barocad file download filename and export -> re-compile round-trip preserve full model fidelity', () => {
+  assert.equal(buildBarocadDownloadFilename('Bugatti V2.step'), 'Bugatti-V2.barocad');
+  assert.equal(buildBarocadDownloadFilename('my_car.barocad'), 'my_car.barocad');
+  assert.equal(buildBarocadDownloadFilename('   '), 'model.barocad');
+
+  const source = `# Round-trip test model
+param span = 90 [60..140]
+param thickness = 14 [8..24]
+
+material frame_al base="#cbd5e1" metalness=0.9 roughness=0.25
+
+render:
+  look studio-white
+  exposure 1.06
+  rim 0.75
+  roughness 0.32
+  camera iso
+
+part bracket material=frame_al:
+  box base size=[span, 36, thickness] at=[0, 0, thickness/2]
+  cylinder boss r=10 h=thickness+6 axis=z at=[span/4, 0, (thickness+6)/2]
+
+check span > thickness * 3
+`;
+
+  const first = compileBarocad(source, 'bracket.barocad');
+  assert.equal(first.ok, true);
+  if (!first.ok) return;
+
+  // Simulate UTF-8 export & reload
+  const exportedUtf8 = new TextDecoder().decode(new TextEncoder().encode(source));
+  const reloaded = compileBarocad(exportedUtf8, buildBarocadDownloadFilename('bracket'));
+  assert.equal(reloaded.ok, true);
+  if (!reloaded.ok) return;
+
+  assert.deepEqual(reloaded.parts, first.parts);
+  assert.deepEqual(reloaded.params, first.params);
+  assert.deepEqual(reloaded.checks, first.checks);
+  assert.deepEqual(reloaded.materials, first.materials);
+  assert.deepEqual(reloaded.render, first.render);
+  assert.equal(reloaded.evaluatedBodyCount, first.evaluatedBodyCount);
+  assert.equal(reloaded.kernelErrors.length, 0);
 });

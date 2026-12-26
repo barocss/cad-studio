@@ -13,6 +13,7 @@
   "buildMode.exportStep": "STEP 내보내기",
   "buildMode.exportThreeMf": "3MF 내보내기",
   "buildMode.exportStl": "STL 내보내기",
+  "buildMode.exportBarocad": ".barocad 다운로드",
 
   "buildMode.tab.view": "보기",
   "buildMode.tab.try": "동작 테스트",
@@ -141,6 +142,14 @@
   "buildMode.barocad.checksPassed": "검증 {passed}/{total}",
   "buildMode.barocad.showCode": "코드 보기",
   "buildMode.barocad.hideCode": "코드 숨기기",
-  "buildMode.barocad.healing": "BaroCAD 문법 자동 수정 중…",
+  "buildMode.barocad.selfImprove": "AI 개선",
+  "buildMode.barocad.improving": "실시간 3D 렌더 분석 및 개선 중…",
+  "buildMode.barocad.download": "다운로드 .barocad",
+  "buildMode.barocad.imported": "{name} 파일({parts}개 파트)을 불러와 B-Rep 솔리드를 검증했습니다. 아래 파라미터를 조정하거나 AI에게 수정을 요청해 보세요.",
+  "buildMode.barocad.importFailed": "{name} 파일을 불러올 수 없습니다: {error}",
+  "buildMode.barocad.paramInvalid": "{param} = {value} 값을 적용할 수 없습니다: {error}",
+  "buildMode.barocad.selfImproveNeedLive": "시각적 AI 개선을 실행하려면 Antigravity 실시간 또는 Gemini 실시간 서버가 연결되어야 합니다.",
+  "buildMode.barocad.selfImproveUserLabel": "실시간 3D 렌더를 분석해 형상 비율, 곡면 디테일, 스튜디오 조명을 개선해 줘.",
+  "buildMode.barocad.healing": "BaroCAD B-Rep 오류 자동 수정 중…",
   "buildMode.barocad.compileError": "BaroCAD 컴파일 오류: {error}"
 }

@@ -1,9 +1,10 @@
-import type { Appearance, RenderSettings } from '@barocss/cad-model/doc';
+import type { Appearance, Hex, RenderSettings } from '@barocss/cad-model/doc';
 import {
   applyStudioLightingPreset,
   ENGINEERING_MATERIAL_SWATCHES,
   NO_POST,
 } from '../ui/renderPanelPresets';
+import type { BarocadRenderSpec } from './barocadCompiler';
 import type {
   BuildCritiqueItem,
   BuildCritiquePatchKind,
@@ -353,4 +354,82 @@ export function applyCritiqueItemsToRender(
     if (item.checked) applyOne(item.patchKind, item);
   }
   return { nextRender: next, diffs };
+}
+
+/**
+ * Applies a BaroCAD v2 `render:` block + `material` PBR overrides onto live `RenderSettings`.
+ */
+export function applyBarocadRenderSpec(
+  current: RenderSettings,
+  spec: BarocadRenderSpec,
+): { readonly nextRender: RenderSettings; readonly nextLookPreset?: BuildLookPreset } {
+  let next: RenderSettings = {
+    ...current,
+    defaultAppearance: { ...current.defaultAppearance },
+    appearances: { ...current.appearances },
+    lights: current.lights.map(l => ({ ...l })),
+    environment: { ...current.environment },
+  };
+  let nextLookPreset: BuildLookPreset | undefined;
+
+  if (spec.look) {
+    if (spec.look === 'warm-hero') {
+      const { nextRender } = applyBuildLookPreset(next, 'cad-clay', 'titanium');
+      next = {
+        ...nextRender,
+        lights: nextRender.lights.map((light, idx) =>
+          idx === 0 ? { ...light, color: '#fff0db' as Hex } : { ...light },
+        ),
+        environment: {
+          ...nextRender.environment,
+          post: {
+            ...(nextRender.environment.post ?? NO_POST),
+            grade: 'warm',
+            saturation: 1.06,
+          },
+        },
+      };
+      nextLookPreset = 'cad-clay';
+    } else {
+      const { nextRender } = applyBuildLookPreset(next, spec.look);
+      next = nextRender;
+      nextLookPreset = spec.look;
+    }
+  }
+
+  if (typeof spec.exposure === 'number' && Number.isFinite(spec.exposure)) {
+    next = {
+      ...next,
+      environment: { ...next.environment, exposure: round2(spec.exposure) },
+    };
+  }
+
+  if (typeof spec.rim === 'number' && Number.isFinite(spec.rim)) {
+    next = {
+      ...next,
+      lights: next.lights.map((l, idx) => (idx === 1 ? { ...l, intensity: round2(spec.rim!) } : l)),
+    };
+  }
+
+  if (typeof spec.roughness === 'number' && Number.isFinite(spec.roughness)) {
+    next = {
+      ...next,
+      defaultAppearance: { ...next.defaultAppearance, roughness: round2(spec.roughness) },
+    };
+  }
+
+  if (spec.bodyAppearances && Object.keys(spec.bodyAppearances).length > 0) {
+    const appearances: Record<string, Appearance> = {};
+    for (const [key, mat] of Object.entries(spec.bodyAppearances)) {
+      appearances[key] = {
+        color: mat.color as Hex,
+        metallic: mat.metallic ?? next.defaultAppearance.metallic,
+        roughness: mat.roughness ?? next.defaultAppearance.roughness,
+        opacity: mat.opacity ?? 1,
+      };
+    }
+    next = { ...next, appearances };
+  }
+
+  return { nextRender: next, nextLookPreset };
 }

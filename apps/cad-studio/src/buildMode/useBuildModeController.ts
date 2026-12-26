@@ -7,15 +7,19 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { tryApplyIncrementalDocModification } from '../chat/localParametricTransport';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
-import { applyBuildLookPreset, applyCritiqueItemsToRender } from './buildLookPresets';
+import { applyBarocadRenderSpec, applyBuildLookPreset, applyCritiqueItemsToRender } from './buildLookPresets';
 import {
+  buildBarocadDownloadFilename,
   compileBarocad,
   extractBarocadBlock,
+  formatKernelEvalError,
   stripBarocadBlock,
   updateBarocadParam,
+  type BarocadCompileResult,
 } from './barocadCompiler';
 import {
   formatBarocadCodeFirstPrompt,
+  formatBarocadSelfImprovePrompt,
   isLocalInstantShortcutPrompt,
   probeBuildChatConnection,
   streamBuildChatTurn,
@@ -230,6 +234,111 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onCommitDoc, onCommitRender, onExportStep, onExportStl, onExportThreeMf, onResetView, render, t,
   ]);
 
+  const verifyCompiledBarocad = useCallback((compiled: BarocadCompileResult): {
+    readonly ok: true;
+    readonly compiled: Extract<BarocadCompileResult, { readonly ok: true }>;
+    readonly verifiedBodies: readonly BodyResult[];
+  } | {
+    readonly ok: false;
+    readonly errors: readonly string[];
+  } => {
+    if (!compiled.ok) {
+      const merged = [...compiled.errors, ...compiled.kernelErrors.filter(e => !compiled.errors.includes(e))];
+      return { ok: false, errors: merged };
+    }
+    const evalRes = evaluateDoc(compiled.doc, 1);
+    if (!evalRes.ok || evalRes.bodies.length === 0) {
+      const kernelErr = !evalRes.ok ? formatKernelEvalError(evalRes.error) : 'Script evaluated to 0 solid bodies';
+      return { ok: false, errors: [...compiled.kernelErrors, kernelErr] };
+    }
+    if (compiled.kernelErrors.length > 0) {
+      return { ok: false, errors: compiled.kernelErrors };
+    }
+    return { ok: true, compiled, verifiedBodies: evalRes.bodies };
+  }, []);
+
+  const commitBarocadResultToMessage = useCallback((
+    streamMsgId: string,
+    code: string,
+    compiled: Extract<BarocadCompileResult, { readonly ok: true }>,
+    verifiedBodies: readonly BodyResult[],
+    proseText: string,
+  ) => {
+    onCommitDoc(compiled.doc);
+    if (compiled.render) {
+      const { nextRender, nextLookPreset } = applyBarocadRenderSpec(render, compiled.render);
+      onCommitRender(nextRender);
+      if (nextLookPreset) setLookPreset(nextLookPreset);
+    }
+    setCurrentBarocadSource(code);
+    setHistoryVersion(v => v + 1);
+    window.setTimeout(() => onResetView(), 120);
+    const pills = computeBuildVerificationPills(verifiedBodies, t);
+    setMessages(prev => prev.map(m => (
+      m.id === streamMsgId
+        ? {
+            ...m,
+            text: proseText || t('buildMode.reply.createdPart', { name: fileName }),
+            verificationPills: pills,
+            barocad: {
+              source: code,
+              params: compiled.params,
+              parts: compiled.parts,
+              checks: compiled.checks,
+              nodeCount: compiled.nodeCount,
+              ...(compiled.warnings.length > 0 ? { warnings: compiled.warnings } : {}),
+            },
+          }
+        : m
+    )));
+  }, [fileName, onCommitDoc, onCommitRender, onResetView, render, t]);
+
+  const healBarocadIfNeeded = useCallback(async (
+    initialCode: string,
+    initialText: string,
+    streamMsgId: string,
+    priorTurns: readonly string[],
+    session: string | undefined,
+  ): Promise<{
+    readonly code: string;
+    readonly text: string;
+    readonly verified: ReturnType<typeof verifyCompiledBarocad>;
+  }> => {
+    let code = initialCode;
+    let text = initialText;
+    let verified = verifyCompiledBarocad(compileBarocad(code, fileName));
+    if (!verified.ok) {
+      setActiveToolLabel(t('buildMode.barocad.healing'));
+      const healPrompt = [
+        'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
+        verified.errors.map(e => `- ${e}`).join('\n'),
+        'Please fix the geometry/syntax errors (keep torus r < R*0.45 and fillet radii safely small) and output ONE corrected ```barocad ... ``` block.',
+      ].join('\n\n');
+      const healed = await streamBuildChatTurn({
+        prompt: healPrompt,
+        doc,
+        turns: [...priorTurns, healPrompt],
+        codeFirst: true,
+        session: session ?? chatSessionRef.current,
+        blobs: chatBlobsRef.current,
+        onTextDelta: fullText => {
+          setMessages(prev => prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)));
+        },
+        onToolStep: () => {},
+      });
+      if (healed.session) chatSessionRef.current = healed.session;
+      if (healed.ok) {
+        text = healed.text;
+        const healedCode = extractBarocadBlock(healed.text);
+        if (healedCode) {
+          code = healedCode;
+          verified = verifyCompiledBarocad(compileBarocad(healedCode, fileName));
+        }
+      }
+    }
+    return { code, text, verified };
+  }, [doc, fileName, t, verifyCompiledBarocad]);
+
   const handleSendPrompt = useCallback((rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed || streaming) return;
@@ -260,7 +369,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     const codeFirstPrompt = formatBarocadCodeFirstPrompt(trimmed, currentBarocadSource, pinForTurn);
 
     void (async () => {
-      let result = await streamBuildChatTurn({
+      const result = await streamBuildChatTurn({
         prompt: codeFirstPrompt,
         doc,
         turns: priorTurns,
@@ -302,75 +411,27 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         return;
       }
 
-      let code = extractBarocadBlock(result.text);
-      if (code) {
-        let compiled = compileBarocad(code, fileName);
-        if (!compiled.ok) {
-          setActiveToolLabel(t('buildMode.barocad.healing'));
-          const healPrompt = [
-            'The previous BaroCAD script failed to compile with these errors:',
-            compiled.errors.map(e => `- ${e}`).join('\n'),
-            'Please fix the errors and output ONE corrected ```barocad ... ``` block.',
-          ].join('\n\n');
-          const healed = await streamBuildChatTurn({
-            prompt: healPrompt,
-            doc,
-            turns: [...priorTurns, healPrompt],
-            codeFirst: true,
-            session: result.session ?? chatSessionRef.current,
-            blobs: chatBlobsRef.current,
-            onTextDelta: fullText => {
-              setMessages(prev => prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)));
-            },
-            onToolStep: () => {},
-          });
-          if (healed.session) chatSessionRef.current = healed.session;
-          if (healed.ok) {
-            result = healed;
-            const healedCode = extractBarocadBlock(healed.text);
-            if (healedCode) {
-              code = healedCode;
-              compiled = compileBarocad(healedCode, fileName);
-            }
-          }
-        }
-
+      const initialCode = extractBarocadBlock(result.text);
+      if (initialCode) {
+        const { code, text, verified } = await healBarocadIfNeeded(
+          initialCode,
+          result.text,
+          streamMsgId,
+          priorTurns,
+          result.session,
+        );
         setStreaming(false);
         setActiveToolLabel(null);
 
-        if (compiled.ok) {
-          onCommitDoc(compiled.doc);
-          setCurrentBarocadSource(code);
-          setHistoryVersion(v => v + 1);
-          window.setTimeout(() => onResetView(), 120);
-          const evalRes = evaluateDoc(compiled.doc, 1);
-          const verifiedBodies = evalRes.ok ? evalRes.bodies : bodies;
-          const pills = computeBuildVerificationPills(verifiedBodies, t);
-          const prose = stripBarocadBlock(result.text);
-          setMessages(prev => prev.map(m => (
-            m.id === streamMsgId
-              ? {
-                  ...m,
-                  text: prose || t('buildMode.reply.createdPart', { name: fileName }),
-                  verificationPills: pills,
-                  barocad: {
-                    source: code!,
-                    params: compiled.params,
-                    parts: compiled.parts,
-                    checks: compiled.checks,
-                    nodeCount: compiled.nodeCount,
-                    ...(compiled.warnings.length > 0 ? { warnings: compiled.warnings } : {}),
-                  },
-                }
-              : m
-          )));
+        if (verified.ok) {
+          commitBarocadResultToMessage(streamMsgId, code, verified.compiled, verified.verifiedBodies, stripBarocadBlock(text));
           return;
         }
 
-        const compileErrText = t('buildMode.barocad.compileError', { error: compiled.errors[0] ?? 'Invalid BaroCAD' });
+        const compileErrText = t('buildMode.barocad.compileError', { error: verified.errors[0] ?? 'Invalid BaroCAD' });
         setMessages(prev => prev.map(m => (
           m.id === streamMsgId
-            ? { ...m, text: `${stripBarocadBlock(result.text)}\n\n${compileErrText}`.trim(), isError: true }
+            ? { ...m, text: `${stripBarocadBlock(text)}\n\n${compileErrText}`.trim(), isError: true }
             : m
         )));
         return;
@@ -397,8 +458,103 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       )));
     })();
   }, [
-    activePin, applyDeterministicResult, bodies, connection.mode, currentBarocadSource, doc, fileName,
-    messages, onCaptureViewportSnapshot, onCommitDoc, onResetView, streaming, t,
+    activePin, applyDeterministicResult, bodies, commitBarocadResultToMessage, connection.mode,
+    currentBarocadSource, doc, fileName, healBarocadIfNeeded, messages,
+    onCaptureViewportSnapshot, onCommitDoc, onResetView, streaming, t,
+  ]);
+
+  const handleSelfImproveBarocad = useCallback((messageId: string) => {
+    if (streaming) return;
+    if (connection.mode !== 'gemini-live') {
+      onNotify(t('buildMode.barocad.selfImprove'), t('buildMode.barocad.selfImproveNeedLive'));
+      return;
+    }
+    const targetMsg = messages.find(m => m.id === messageId);
+    const baseSource = targetMsg?.barocad?.source ?? currentBarocadSource;
+    if (!baseSource) return;
+
+    void captureBefore();
+    const pills = computeBuildVerificationPills(bodies, t);
+    const telemetrySummary = pills.map(p => `- ${p.label}: ${p.value} (${p.ok ? 'OK' : 'WARN'})`).join('\n');
+    const improvePrompt = formatBarocadSelfImprovePrompt(baseSource, telemetrySummary);
+    const userLabel = t('buildMode.barocad.selfImproveUserLabel');
+    const userMsg: BuildChatMessage = {
+      id: `user-improve-${Date.now()}`,
+      role: 'user',
+      text: userLabel,
+      timestamp: Date.now(),
+    };
+    const streamMsgId = `stream-improve-${Date.now()}`;
+    const priorTurns = [...messages.filter(m => m.role === 'user').map(m => m.text), userLabel];
+    setMessages(prev => [...prev, userMsg, { id: streamMsgId, role: 'assistant', text: '', toolSteps: [], timestamp: Date.now() }]);
+    setStreaming(true);
+    setActiveToolLabel(t('buildMode.barocad.improving'));
+
+    void (async () => {
+      const result = await streamBuildChatTurn({
+        prompt: improvePrompt,
+        doc,
+        turns: priorTurns,
+        codeFirst: true,
+        includeViewportSnapshot: true,
+        session: chatSessionRef.current,
+        blobs: chatBlobsRef.current,
+        captureViewportSnapshot: onCaptureViewportSnapshot,
+        onTextDelta: fullText => {
+          setMessages(prev => prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)));
+        },
+        onToolStep: () => {},
+      });
+
+      if (result.session) chatSessionRef.current = result.session;
+      if (!result.ok) {
+        setStreaming(false);
+        setActiveToolLabel(null);
+        const errorDetail = result.error?.trim() || t('buildMode.reply.serverErrorUnknown');
+        const errorText = t('buildMode.reply.serverError', { error: errorDetail });
+        setMessages(prev => prev.map(m => (
+          m.id === streamMsgId
+            ? { ...m, text: m.text ? `${m.text}\n\n${errorText}` : errorText, isError: true }
+            : m
+        )));
+        return;
+      }
+
+      const initialCode = extractBarocadBlock(result.text);
+      if (!initialCode) {
+        setStreaming(false);
+        setActiveToolLabel(null);
+        setMessages(prev => prev.map(m => (
+          m.id === streamMsgId ? { ...m, text: result.text || t('buildMode.reply.serverErrorUnknown') } : m
+        )));
+        return;
+      }
+
+      const { code, text, verified } = await healBarocadIfNeeded(
+        initialCode,
+        result.text,
+        streamMsgId,
+        priorTurns,
+        result.session,
+      );
+      setStreaming(false);
+      setActiveToolLabel(null);
+
+      if (verified.ok) {
+        commitBarocadResultToMessage(streamMsgId, code, verified.compiled, verified.verifiedBodies, stripBarocadBlock(text));
+        return;
+      }
+
+      const compileErrText = t('buildMode.barocad.compileError', { error: verified.errors[0] ?? 'Invalid BaroCAD' });
+      setMessages(prev => prev.map(m => (
+        m.id === streamMsgId
+          ? { ...m, text: `${stripBarocadBlock(text)}\n\n${compileErrText}`.trim(), isError: true }
+          : m
+      )));
+    })();
+  }, [
+    bodies, captureBefore, commitBarocadResultToMessage, connection.mode, currentBarocadSource,
+    doc, healBarocadIfNeeded, messages, onCaptureViewportSnapshot, onNotify, streaming, t,
   ]);
 
   const handleUpdateBarocadParam = useCallback((messageId: string, paramName: string, newValue: number) => {
@@ -407,12 +563,27 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     if (!baseSource || !Number.isFinite(newValue)) return;
     const nextSource = updateBarocadParam(baseSource, paramName, newValue);
     const compiled = compileBarocad(nextSource, fileName);
-    if (!compiled.ok) return;
-    onCommitDoc(compiled.doc);
+    const verified = verifyCompiledBarocad(compiled);
+    if (!verified.ok) {
+      onNotify(
+        paramName,
+        t('buildMode.barocad.paramInvalid', {
+          param: paramName,
+          value: newValue,
+          error: verified.errors[0] ?? 'Invalid value',
+        }),
+      );
+      return;
+    }
+    onCommitDoc(verified.compiled.doc);
+    if (verified.compiled.render) {
+      const { nextRender, nextLookPreset } = applyBarocadRenderSpec(render, verified.compiled.render);
+      onCommitRender(nextRender);
+      if (nextLookPreset) setLookPreset(nextLookPreset);
+    }
     setCurrentBarocadSource(nextSource);
     setHistoryVersion(v => v + 1);
-    const evalRes = evaluateDoc(compiled.doc, 1);
-    const pills = computeBuildVerificationPills(evalRes.ok ? evalRes.bodies : bodies, t);
+    const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
     setMessages(prev => prev.map(m => (
       m.id === messageId && m.barocad
         ? {
@@ -420,16 +591,75 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
             verificationPills: pills,
             barocad: {
               source: nextSource,
-              params: compiled.params,
-              parts: compiled.parts,
-              checks: compiled.checks,
-              nodeCount: compiled.nodeCount,
-              ...(compiled.warnings.length > 0 ? { warnings: compiled.warnings } : {}),
+              params: verified.compiled.params,
+              parts: verified.compiled.parts,
+              checks: verified.compiled.checks,
+              nodeCount: verified.compiled.nodeCount,
+              ...(verified.compiled.warnings.length > 0 ? { warnings: verified.compiled.warnings } : {}),
             },
           }
         : m
     )));
-  }, [bodies, currentBarocadSource, fileName, messages, onCommitDoc, t]);
+  }, [currentBarocadSource, fileName, messages, onCommitDoc, onCommitRender, onNotify, render, t, verifyCompiledBarocad]);
+
+  const handleDownloadBarocad = useCallback((sourceOverride?: string) => {
+    const source = sourceOverride ?? currentBarocadSource;
+    if (!source) return;
+    const blob = new Blob([source], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = buildBarocadDownloadFilename(fileName);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, [currentBarocadSource, fileName]);
+
+  const handleImportBarocadFile = useCallback((file: File) => {
+    void file.text().then(text => {
+      const compiled = compileBarocad(text, file.name);
+      const verified = verifyCompiledBarocad(compiled);
+      if (!verified.ok) {
+        onNotify(
+          file.name,
+          t('buildMode.barocad.importFailed', {
+            name: file.name,
+            error: verified.errors[0] ?? 'Invalid BaroCAD',
+          }),
+        );
+        return;
+      }
+      onCommitDoc(verified.compiled.doc);
+      if (verified.compiled.render) {
+        const { nextRender, nextLookPreset } = applyBarocadRenderSpec(render, verified.compiled.render);
+        onCommitRender(nextRender);
+        if (nextLookPreset) setLookPreset(nextLookPreset);
+      }
+      setCurrentBarocadSource(text);
+      setHistoryVersion(v => v + 1);
+      window.setTimeout(() => onResetView(), 120);
+      const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
+      setMessages(prev => [
+        ...prev,
+        {
+          id: `import-barocad-${Date.now()}`,
+          role: 'assistant',
+          text: t('buildMode.barocad.imported', { name: file.name, parts: verified.compiled.parts.length }),
+          verificationPills: pills,
+          barocad: {
+            source: text,
+            params: verified.compiled.params,
+            parts: verified.compiled.parts,
+            checks: verified.compiled.checks,
+            nodeCount: verified.compiled.nodeCount,
+            ...(verified.compiled.warnings.length > 0 ? { warnings: verified.compiled.warnings } : {}),
+          },
+          timestamp: Date.now(),
+        },
+      ]);
+    });
+  }, [onCommitDoc, onCommitRender, onNotify, onResetView, render, t, verifyCompiledBarocad]);
 
   const handleSelectLookPreset = useCallback((preset: BuildLookPreset) => {
     void captureBefore();
@@ -524,13 +754,14 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   return {
     connection, streaming, activeToolLabel, activeTab, lookPreset, explodePct,
     pinDropArmed, pins, activePin, activePinId, beforeSnapshotUrl, splitCompareOpen,
-    draftPrompt, messages, tryStatusNote, feaRunning, historyVersion,
+    draftPrompt, messages, tryStatusNote, feaRunning, historyVersion, currentBarocadSource,
     stability, buildPlate, assemblySteps,
     setDraftPrompt, setActivePinId, setPinDropArmed, setExplodePct,
     handleChangeTab, handleSendPrompt, handleNewBuild, handleSelectLookPreset,
     handleSelectVariant, handleToggleCritiqueItem, handleApplyCritique,
     handlePlacePin, handleToggleSplitCompare, handlePlayGravity, handlePushTest,
     handleResetPhysics, handleRunStressTest, handleApplyReinforceFillet,
-    handleUpdateBarocadParam,
+    handleUpdateBarocadParam, handleSelfImproveBarocad, handleDownloadBarocad,
+    handleImportBarocadFile,
   };
 }
