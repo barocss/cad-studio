@@ -1,6 +1,7 @@
 import { featureLabel, type ConfigurationDesignTable, type ConfigurationRow, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { syncParametricMadeValues } from '../app/studioParameterActions';
+import { evaluateNumericExpressionDetailed } from '../app/mathExpression';
 import type { StudioLocale } from '../i18n/studioI18n';
 import {
   applyDesignConfiguration,
@@ -107,16 +108,76 @@ export function captureCurrentSuppressedFeatures(
  * Reads `doc.designTable.rows` first, migrates legacy `doc.configurations` transparently,
  * and falls back to a single `Baseline` row when neither exists.
  */
+export interface DesignTableMaterialPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly densityGPerCm3: number;
+}
+
+export const DESIGN_TABLE_MATERIAL_PRESETS: readonly DesignTableMaterialPreset[] = Object.freeze([
+  { id: 'al-6061', label: 'Aluminum 6061', densityGPerCm3: 2.7 },
+  { id: 'steel-1018', label: 'Mild Steel 1018', densityGPerCm3: 7.85 },
+  { id: 'ss-304', label: 'Stainless 304', densityGPerCm3: 8.0 },
+  { id: 'brass-c360', label: 'Brass C360', densityGPerCm3: 8.5 },
+  { id: 'abs', label: 'ABS', densityGPerCm3: 1.04 },
+  { id: 'pa12', label: 'Nylon PA12', densityGPerCm3: 1.01 },
+]);
+
+/** Evaluates document `parameterExpressions` topologically against a configuration row (#1708). */
+export function resolveDesignRowEffectiveParameters(
+  doc: Pick<StudioDoc, 'parameters' | 'parameterExpressions'>,
+  row: DesignConfigurationRow,
+  overriddenExprKeys?: ReadonlySet<string>,
+): {
+  readonly effectiveParams: Record<string, number>;
+  readonly formulaKeys: ReadonlySet<string>;
+} {
+  const exprs = doc.parameterExpressions ?? {};
+  const formulaKeys = new Set<string>(
+    Object.keys(exprs).filter((k) => typeof exprs[k] === 'string' && exprs[k]!.trim().length > 0),
+  );
+  const resolved: Record<string, number> = {
+    ...doc.parameters,
+    ...row.parameters,
+  };
+  const activeExprKeys = [...formulaKeys].filter((k) => !overriddenExprKeys?.has(k));
+  const maxPasses = Math.max(1, activeExprKeys.length + 1);
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let changed = false;
+    for (const key of activeExprKeys) {
+      const expr = exprs[key]!;
+      const ev = evaluateNumericExpressionDetailed(expr, resolved);
+      if (ev.ok && Number.isFinite(ev.value)) {
+        const rounded = Math.round(ev.value * 1e6) / 1e6;
+        if (resolved[key] !== rounded) {
+          resolved[key] = rounded;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  return { effectiveParams: resolved, formulaKeys };
+}
+
 export function readUnifiedConfigurationRows(doc: StudioDoc): DesignConfigurationRow[] {
   const tableRows = doc.designTable?.rows;
   if (Array.isArray(tableRows) && tableRows.length > 0) {
-    return tableRows.map((row) => ({
-      name: row.name,
-      parameters: { ...doc.parameters, ...(row.parameters ?? {}) },
-      ...(row.suppressedFeatures && Object.keys(row.suppressedFeatures).length > 0
-        ? { suppressed: { ...row.suppressedFeatures } }
-        : {}),
-    }));
+    return tableRows.map((row) => {
+      const propMaterial = typeof row.properties?.material === 'string' ? row.properties.material : undefined;
+      const propDensity = typeof row.properties?.densityGPerCm3 === 'number' && Number.isFinite(row.properties.densityGPerCm3) && row.properties.densityGPerCm3 > 0
+        ? row.properties.densityGPerCm3
+        : undefined;
+      return {
+        name: row.name,
+        ...(propMaterial ? { material: propMaterial } : {}),
+        ...(propDensity !== undefined ? { densityGPerCm3: propDensity } : {}),
+        parameters: { ...doc.parameters, ...(row.parameters ?? {}) },
+        ...(row.suppressedFeatures && Object.keys(row.suppressedFeatures).length > 0
+          ? { suppressed: { ...row.suppressedFeatures } }
+          : {}),
+      };
+    });
   }
 
   const saved = doc.configurations ?? {};
@@ -171,6 +232,19 @@ export function syncRowsToDocDesignTable(
       nextRow.suppressedFeatures = { ...row.suppressed };
     } else {
       delete nextRow.suppressedFeatures;
+    }
+    const nextProps: Record<string, string | number | boolean> = { ...(prev?.properties ?? {}) };
+    if (row.material) nextProps.material = row.material;
+    else delete nextProps.material;
+    if (row.densityGPerCm3 !== undefined && Number.isFinite(row.densityGPerCm3) && row.densityGPerCm3 > 0) {
+      nextProps.densityGPerCm3 = row.densityGPerCm3;
+    } else {
+      delete nextProps.densityGPerCm3;
+    }
+    if (Object.keys(nextProps).length > 0) {
+      nextRow.properties = nextProps;
+    } else {
+      delete nextRow.properties;
     }
     return nextRow;
   });
@@ -345,17 +419,34 @@ export function runDesignTableEvaluation(
 }
 
 /** Apply a configuration row onto the active StudioDoc (without mutating input), explicitly restoring unsuppressed features. */
-export function materializeDesignRow(doc: StudioDoc, row: DesignConfigurationRow): StudioDoc {
+export function materializeDesignRow(
+  doc: StudioDoc,
+  row: DesignConfigurationRow,
+  overriddenExprKeys?: ReadonlySet<string>,
+): StudioDoc {
   const fullSuppressed: Record<string, boolean> = { ...(row.suppressed ?? EMPTY_SUPPRESSED) };
   for (const feat of extractSuppressibleFeatures(doc)) {
     if (!Object.hasOwn(fullSuppressed, feat.key)) {
       fullSuppressed[feat.key] = false;
     }
   }
-  return syncParametricMadeValues(applyDesignConfiguration(doc, {
+  const { effectiveParams } = resolveDesignRowEffectiveParameters(doc, row, overriddenExprKeys);
+  const applied = applyDesignConfiguration(doc, {
     ...row,
+    parameters: effectiveParams,
     suppressed: fullSuppressed,
-  }));
+  });
+  let nextDoc = applied;
+  if (overriddenExprKeys && overriddenExprKeys.size > 0) {
+    const nextParams = { ...applied.parameters };
+    for (const key of overriddenExprKeys) {
+      if (Object.hasOwn(row.parameters, key) && Number.isFinite(row.parameters[key]!)) {
+        nextParams[key] = row.parameters[key]!;
+      }
+    }
+    nextDoc = { ...applied, parameters: nextParams };
+  }
+  return syncParametricMadeValues(nextDoc);
 }
 
 /** Compare two evaluated configurations cleanly, returning null if either is absent. */

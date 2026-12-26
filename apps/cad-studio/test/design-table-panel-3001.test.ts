@@ -4,6 +4,7 @@ import { emptyDoc, starterDoc, withNode, type StudioDoc } from '@barocss/cad-mod
 import {
   captureCurrentSuppressedFeatures,
   createBlankConfigurationRow,
+  DESIGN_TABLE_MATERIAL_PRESETS,
   exportRowsToCsv,
   extractSuppressibleFeatures,
   formatBboxMM,
@@ -11,10 +12,13 @@ import {
   generateQuickFamilyRows,
   importRowsFromCsv,
   materializeDesignRow,
+  readUnifiedConfigurationRows,
+  resolveDesignRowEffectiveParameters,
   runDesignTableEvaluation,
   safeDiffConfigurations,
   seedDesignTableRows,
   setRowParameterValue,
+  syncRowsToDocDesignTable,
   toggleRowFeatureSuppression,
 } from '../src/ui/designTablePanelModel';
 
@@ -165,4 +169,44 @@ test('captureCurrentSuppressedFeatures preserves tree feature suppression when s
   assert.equal(Boolean(docB.nodes[2].suppressed), false, 'Config B should unsuppress hole');
   const docA = materializeDesignRow(docB, cfgA);
   assert.equal(Boolean(docA.nodes[2].suppressed), true, 'Config A must restore hole suppression');
+});
+
+test('#1708: DesignTable evaluates dependent formulas (D = W * 0.75, H = D / 2), supports override & material persistence', () => {
+  let doc: StudioDoc = {
+    ...emptyDoc(),
+    parameters: { W: 80, D: 60, H: 30 },
+    parameterExpressions: { D: 'W * 0.75', H: 'D / 2' },
+  };
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [{ name: 'W' }, { name: 'D' }] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: { name: 'H' } });
+
+  const steel = DESIGN_TABLE_MATERIAL_PRESETS.find((m) => m.id === 'steel-1018')!;
+  const heavyRow = {
+    name: 'Heavy',
+    material: steel.label,
+    densityGPerCm3: steel.densityGPerCm3,
+    parameters: { W: 120, D: 69, H: 30 },
+  };
+
+  // Without override: formula evaluates W=120 -> D=90, H=45 (never stale 69 / 30)
+  const { effectiveParams, formulaKeys } = resolveDesignRowEffectiveParameters(doc, heavyRow);
+  assert.ok(formulaKeys.has('D') && formulaKeys.has('H'));
+  assert.equal(effectiveParams.W, 120);
+  assert.equal(effectiveParams.D, 90);
+  assert.equal(effectiveParams.H, 45);
+
+  const materializedFormula = materializeDesignRow(doc, heavyRow);
+  assert.equal(materializedFormula.parameters.D, 90);
+  assert.equal(materializedFormula.parameters.H, 45);
+
+  // With explicit override on D: D stays 100 while H follows D / 2 = 50 -> overridden D kept on apply
+  const overridden = materializeDesignRow(doc, { ...heavyRow, parameters: { W: 120, D: 100, H: 30 } }, new Set(['D']));
+  assert.equal(overridden.parameters.D, 100);
+
+  // Material & activeConfigurationId persist cleanly across doc round-trip
+  const synced = syncRowsToDocDesignTable(doc, [heavyRow], 'Heavy');
+  assert.ok(synced.designTable?.activeConfigurationId);
+  const roundTripped = readUnifiedConfigurationRows(synced);
+  assert.equal(roundTripped[0]?.material, steel.label);
+  assert.equal(roundTripped[0]?.densityGPerCm3, steel.densityGPerCm3);
 });

@@ -296,5 +296,13 @@
   "mate.error.pitchRadiusPositive": "Enter a positive finite pitch radius (mm).",
   "mate.action.suppress": "Suppress",
   "mate.action.unsuppress": "Unsuppress",
-  "mate.status.suppressed": "Suppressed"
+  "mate.status.suppressed": "Suppressed",
+  "designTable.formulaBadge": "fx",
+  "designTable.formulaReadonlyTip": "Computed from formula: {expr}",
+  "designTable.overrideFormulaBtn": "Override",
+  "designTable.useFormulaBtn": "Use formula",
+  "designTable.overrideFormulaTip": "Use a fixed value instead of the formula in this configuration",
+  "designTable.useFormulaTip": "Revert to formula-driven computed value",
+  "designTable.materialLabel": "Material",
+  "designTable.materialDefault": "Document default"
 }

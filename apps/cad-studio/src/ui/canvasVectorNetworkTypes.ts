@@ -62,6 +62,7 @@ export type DragState =
       readonly startPt: P2;
       readonly baseShapes: readonly SketchShape[];
       readonly movingIndices: readonly number[];
+      readonly plainClickIndex?: number;
       readonly altDuplicated: boolean;
       readonly moved: boolean;
       readonly lastDx: number;

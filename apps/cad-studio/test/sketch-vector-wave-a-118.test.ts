@@ -150,6 +150,29 @@ test('#118 open-endpoint drag Auto-Weld + Join Selection (⌘J) + Smooth Join', 
   assert.equal(smoothJoin.joinedKind, 'cubic-bezier');
   const bridge = smoothJoin.next.segments.find(s => s.kind === 'cubic-bezier');
   assert.ok(bridge && bridge.tangentStart && bridge.tangentEnd);
+
+  // #1724: Join must never fall back to unselected open chains when closed shape(s) are explicitly selected
+  const withClosedScope: CanvasVectorNetwork = {
+    vertices: [
+      ...openTwo.vertices,
+      { id: 'c1', x: 0, y: 20, tangentSymmetry: 'independent', sourceShapeIndex: 2 },
+      { id: 'c2', x: 10, y: 20, tangentSymmetry: 'independent', sourceShapeIndex: 2 },
+      { id: 'c3', x: 10, y: 30, tangentSymmetry: 'independent', sourceShapeIndex: 2 },
+    ],
+    segments: [
+      ...openTwo.segments,
+      { id: 'cs1', startVertexId: 'c1', endVertexId: 'c2', kind: 'line', sourceShapeIndex: 2 },
+      { id: 'cs2', startVertexId: 'c2', endVertexId: 'c3', kind: 'line', sourceShapeIndex: 2 },
+      { id: 'cs3', startVertexId: 'c3', endVertexId: 'c1', kind: 'line', sourceShapeIndex: 2 },
+    ],
+    activeVertexId: null,
+    selectedVertexIds: [],
+    selectedSegmentIds: [],
+    activeTool: 'select',
+    nextIdCounter: 20,
+  };
+  const blockedJoin = joinVectorNetworkSelection(withClosedScope, { allowedShapeIndices: [2] });
+  assert.equal(blockedJoin.ok, false, 'Join with only closed shape selected must refuse instead of closing unselected open path');
 });
 
 test('#118 Delete & Heal Vertex (⇧⌫) preserves closed loops and smooth Bézier curvature', () => {

@@ -158,6 +158,9 @@ export function parsePrecisionExpression(
   if (field.positiveOnly && value <= 1e-6) {
     return { ok: false, error: studioT(loadStudioLocale(), 'sketch.validation.dimensionPositive') };
   }
+  if (field.unit === 'mm' && Math.abs(value) > 10000) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'sketch.reason.dimensionMaxLimit', { max: 10000 }) };
+  }
   const isPlainNumber = PLAIN_NUMBER_RE.test(exprBody) && scale === 1;
   return {
     ok: true,

@@ -715,7 +715,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
   const handleJoinSelection = useCallback(
     (smooth = false) => {
-      const res = joinVectorNetworkSelection(networkRef.current, { smooth });
+      const res = joinVectorNetworkSelection(networkRef.current, {
+        smooth,
+        allowedShapeIndices: validSelectedIndices.length > 0 ? validSelectedIndices : undefined,
+      });
       if (!res.ok) {
         onNotify?.(t('sketch.modify.join'), res.reason);
         return;
@@ -730,7 +733,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         res.joinedKind === 'cubic-bezier' ? 'Smooth G1 Cubic Bézier' : undefined,
       );
     },
-    [commitNetworkToSketch, onNotify, t],
+    [commitNetworkToSketch, onNotify, t, validSelectedIndices],
   );
 
   const handleOutlineStrokeSelected = useCallback(
@@ -971,6 +974,17 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
       const action = resolveSketchPhysicalKeyAction(event);
       if (!action) return;
+
+      if (action.kind === 'select-all') {
+        if (shapes.length > 0 && !spacePanActive) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          onChangeMode('select');
+          onSelectSketchTool('select');
+          onChangeSelectedShapes(shapes.map((_, i) => i));
+        }
+        return;
+      }
 
       if (action.kind === 'finish-sketch') {
         if (onFinishSketch) {
@@ -1968,6 +1982,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                 startPt: pt,
                 baseShapes: shapes,
                 movingIndices: movableIndices,
+                plainClickIndex: event.shiftKey ? undefined : hitIdx,
                 altDuplicated: false,
                 moved: false,
                 lastDx: 0,

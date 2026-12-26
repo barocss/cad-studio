@@ -279,14 +279,23 @@ function openEndpointOutwardTangent(net: CanvasVectorNetwork, vertexId: string):
  */
 export function joinVectorNetworkSelection(
   net: CanvasVectorNetwork,
-  opts: { readonly smooth?: boolean; readonly weldTolMm?: number } = {},
+  opts: {
+    readonly smooth?: boolean;
+    readonly weldTolMm?: number;
+    readonly allowedShapeIndices?: readonly number[];
+  } = {},
 ): {
   readonly ok: true;
   readonly next: CanvasVectorNetwork;
   readonly joinedKind: 'weld' | 'line' | 'cubic-bezier';
   readonly endpointIds: readonly [string, string];
 } | { readonly ok: false; readonly reason: string } {
-  const { smooth = false, weldTolMm = 1.0 } = opts;
+  const { smooth = false, weldTolMm = 1.0, allowedShapeIndices } = opts;
+  const allowedSet = allowedShapeIndices && allowedShapeIndices.length > 0
+    ? new Set(allowedShapeIndices)
+    : null;
+  const inAllowedScope = (v: VectorNetworkVertex) =>
+    !allowedSet || (v.sourceShapeIndex !== undefined && allowedSet.has(v.sourceShapeIndex));
 
   const selectedOpen = net.selectedVertexIds.filter(id => vertexDegree(net, id) === 1);
   let pair: [string, string] | null = null;
@@ -294,9 +303,14 @@ export function joinVectorNetworkSelection(
   if (selectedOpen.length >= 2) {
     pair = [selectedOpen[0], selectedOpen[1]];
   } else {
-    const allOpen = net.vertices.filter(v => vertexDegree(net, v.id) === 1);
+    const allOpen = net.vertices.filter(v => vertexDegree(net, v.id) === 1 && inAllowedScope(v));
     if (allOpen.length < 2) {
-      return { ok: false, reason: srT('sketch.reason.joinNeedTwoOpenEnds') };
+      return {
+        ok: false,
+        reason: allowedSet
+          ? srT('sketch.reason.joinNeedSelectedOpenEnds')
+          : srT('sketch.reason.joinNeedTwoOpenEnds'),
+      };
     }
     let bestDist = Infinity;
     for (let i = 0; i < allOpen.length; i++) {

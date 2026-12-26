@@ -1748,15 +1748,17 @@
 
 .studio.ia-3panel .topbar-doctabs-slot {
   display: flex;
-  flex: 1 1 0%;
-  min-width: 140px;
-  max-width: min(520px, 42vw);
+  flex: 1 1 240px;
+  min-width: 240px;
+  max-width: min(560px, 44vw);
   overflow: hidden;
 }
 
 @media (max-width: 1180px) {
   .studio.ia-3panel .topbar-doctabs-slot {
-    max-width: min(300px, 28vw);
+    flex: 1 1 180px;
+    min-width: 180px;
+    max-width: min(360px, 34vw);
   }
 }
 
@@ -1810,6 +1812,7 @@
 
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-add='true'] {
   order: 4;
+  flex-shrink: 0;
 }
 
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-actions='true'],

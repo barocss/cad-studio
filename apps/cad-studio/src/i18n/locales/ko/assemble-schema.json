@@ -296,5 +296,13 @@
   "mate.error.pitchRadiusPositive": "0보다 큰 유한한 피치 반지름(mm)을 입력하세요.",
   "mate.action.suppress": "억제",
   "mate.action.unsuppress": "억제 해제",
-  "mate.status.suppressed": "억제됨"
+  "mate.status.suppressed": "억제됨",
+  "designTable.formulaBadge": "fx",
+  "designTable.formulaReadonlyTip": "수식 자동 계산값: {expr}",
+  "designTable.overrideFormulaBtn": "고정값",
+  "designTable.useFormulaBtn": "수식 사용",
+  "designTable.overrideFormulaTip": "이 구성에서 수식 대신 고정값을 사용합니다",
+  "designTable.useFormulaTip": "수식 자동 계산값으로 되돌립니다",
+  "designTable.materialLabel": "재질",
+  "designTable.materialDefault": "문서 기본 재질"
 }

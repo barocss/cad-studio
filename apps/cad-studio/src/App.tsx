@@ -2769,7 +2769,7 @@ function StudioShell() {
             data-inspector-drawer-header="true"
             title={t('hud.activeEditPrefix', {
               title: sketch.editNode !== undefined && doc.nodes[sketch.editNode]
-                ? featureLabel(doc.nodes[sketch.editNode], sketch.editNode, doc.nodes)
+                ? formatTreeFeatureLabel(featureLabel(doc.nodes[sketch.editNode], sketch.editNode, doc.nodes), studioLocale)
                 : `${t('cmd.sketch')} ${doc.nodes.slice(0, c.marker ?? doc.nodes.length).filter(n => n.kind === 'sketch').length + 1}`,
             })}
             subtitle={planeLabel(sketch.plane)}

@@ -220,6 +220,7 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
       setConstraintConflict(null);
       setPendingConstraintId(null);
       const nextSketch = { ...res.next, picked: [] };
+      latestSketchRef.current = nextSketch;
       onUpdateSketch(() => nextSketch);
       // Immediately resync vector network overlay handles after GCS constraint solve (#1785).
       const syncedNet = unifySketchVectorNetwork(nextSketch).network;
@@ -252,6 +253,7 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
         return;
       }
       setConstraintConflict(null);
+      latestSketchRef.current = res.next;
       onUpdateSketch(() => res.next);
       onNotify?.(t(alternative.labelKey), res.summary);
     },

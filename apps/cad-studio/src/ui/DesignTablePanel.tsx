@@ -24,8 +24,10 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { StudioNotice } from '../app/studioNotice';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
   createBlankConfigurationRow,
+  DESIGN_TABLE_MATERIAL_PRESETS,
   exportRowsToCsv,
   extractSuppressibleFeatures,
   formatBboxMM,
@@ -34,6 +36,7 @@ import {
   parseDesignTableCsvChecked,
   type DesignTableCsvErrorCode,
   materializeDesignRow,
+  resolveDesignRowEffectiveParameters,
   runDesignTableEvaluation,
   safeDiffConfigurations,
   seedDesignTableRows,
@@ -49,6 +52,15 @@ export interface DesignTablePanelProps {
   readonly resetScopeKey?: number | string;
   readonly onApplyDoc: (next: StudioDoc) => boolean | void;
   readonly onNotice?: (notice: StudioNotice) => void;
+}
+
+function resolvePersistedActiveName(doc: StudioDoc): string | null {
+  const activeId = doc.designTable?.activeConfigurationId;
+  if (!activeId) return null;
+  const matched = doc.designTable?.rows?.find(
+    (r) => r.rowId === activeId || r.id === activeId || r.name === activeId,
+  );
+  return matched ? matched.name : null;
 }
 
 export function DesignTablePanel({
@@ -68,7 +80,8 @@ export function DesignTablePanel({
   const [report, setReport] = useState<DesignTableEvaluationReport | null>(null);
   const [audit, setAudit] = useState<DesignTableEnvelopeAudit | null>(null);
   const [maxMassText, setMaxMassText] = useState('');
-  const [activeAppliedName, setActiveAppliedName] = useState<string | null>(null);
+  const [activeAppliedName, setActiveAppliedName] = useState<string | null>(() => resolvePersistedActiveName(doc));
+  const [overriddenExprKeysByRow, setOverriddenExprKeysByRow] = useState<Record<string, readonly string[]>>({});
   const [compareBase, setCompareBase] = useState<string>('');
   const [compareTarget, setCompareTarget] = useState<string>('');
   const [csvOpen, setCsvOpen] = useState(false);
@@ -89,7 +102,7 @@ export function DesignTablePanel({
       setRows(seedDesignTableRows(doc));
       setReport(null);
       setAudit(null);
-      setActiveAppliedName(null);
+      setActiveAppliedName(resolvePersistedActiveName(doc));
       setExpandedRowIdx(null);
       setPendingDeleteIdx(null);
       setErrorText(null);
@@ -98,14 +111,8 @@ export function DesignTablePanel({
     // Keep Design Table rows in sync with Parameters > Configurations Single Source of Truth (#1465).
     const unified = seedDesignTableRows(doc);
     setRows((prev) => (JSON.stringify(prev) === JSON.stringify(unified) ? prev : unified));
-    const activeId = doc.designTable?.activeConfigurationId;
-    if (activeId) {
-      const matched = doc.designTable?.rows?.find((r) => r.rowId === activeId || r.id === activeId);
-      setActiveAppliedName(matched ? matched.name : null);
-    } else {
-      // Clear applied badge when Undo reverts activeConfigurationId (#1872).
-      setActiveAppliedName(null);
-    }
+    // Preserve/clear applied badge across workspace switches & Undo (#1708, #1872).
+    setActiveAppliedName(resolvePersistedActiveName(doc));
   }, [doc, resetScopeKey, persistedConfigSig]);
 
   // Open Design Table panel when triggered from Ctrl+K Command Palette (#1465).
@@ -194,7 +201,8 @@ export function DesignTablePanel({
   const handleApplyRow = (row: DesignConfigurationRow) => {
     setErrorText(null);
     try {
-      const materialized = materializeDesignRow(doc, row);
+      const overrides = new Set(overriddenExprKeysByRow[row.name] ?? []);
+      const materialized = materializeDesignRow(doc, row, overrides);
       const nextDoc = syncRowsToDocDesignTable(materialized, rows, row.name);
       const applied = onApplyDoc(nextDoc);
       if (applied === false) return;
@@ -244,6 +252,34 @@ export function DesignTablePanel({
     const val = Number(raw);
     if (!Number.isFinite(val)) return;
     const nextRows = rows.map((r, i) => (i === index ? setRowParameterValue(r, param, val) : r));
+    persistRows(nextRows);
+  };
+
+  const handleToggleExprOverride = (rowName: string, param: string, nextOverride: boolean, computedValue: number) => {
+    setOverriddenExprKeysByRow((prev) => {
+      const cur = new Set(prev[rowName] ?? []);
+      if (nextOverride) cur.add(param);
+      else cur.delete(param);
+      return { ...prev, [rowName]: [...cur] };
+    });
+    if (nextOverride) {
+      const nextRows = rows.map((r) => (r.name === rowName ? setRowParameterValue(r, param, computedValue) : r));
+      persistRows(nextRows);
+    }
+  };
+
+  const handleMaterialChange = (index: number, materialId: string) => {
+    const preset = materialId ? DESIGN_TABLE_MATERIAL_PRESETS.find((m) => m.id === materialId) : undefined;
+    const nextRows = rows.map((r, i) => {
+      if (i !== index) return r;
+      if (!preset) {
+        const rest = { ...r };
+        delete rest.material;
+        delete rest.densityGPerCm3;
+        return rest;
+      }
+      return { ...r, material: preset.label, densityGPerCm3: preset.densityGPerCm3 };
+    });
     persistRows(nextRows);
   };
 
@@ -602,28 +638,93 @@ export function DesignTablePanel({
                           />
                         </label>
 
-                        {paramKeys.length > 0 && (
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                              {t('designTable.parametersHead')}
-                            </span>
-                            {paramKeys.map((p) => (
-                              <label
-                                key={p}
-                                className="flex items-center justify-between gap-2 text-xs text-foreground/85"
-                              >
-                                <span className="truncate font-mono">{p}</span>
-                                <Input
-                                  type="number"
-                                  step="0.5"
-                                  value={row.parameters[p] ?? doc.parameters[p] ?? 0}
-                                  onChange={(e) => handleParamChange(idx, p, e.target.value)}
-                                  className="h-6 w-20 shrink-0 px-1.5 font-mono text-[11px]"
-                                />
-                              </label>
+                        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="shrink-0">{t('designTable.materialLabel')}</span>
+                          <NativeSelect
+                            aria-label={`${displayRowName} ${t('designTable.materialLabel')}`}
+                            data-cad-design-row-material={row.name}
+                            value={DESIGN_TABLE_MATERIAL_PRESETS.find((m) => m.label === row.material)?.id ?? ''}
+                            onChange={(e) => handleMaterialChange(idx, e.target.value)}
+                            className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs text-foreground"
+                          >
+                            <option value="">{t('designTable.materialDefault')}</option>
+                            {DESIGN_TABLE_MATERIAL_PRESETS.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.label} ({m.densityGPerCm3.toFixed(2)} g/cm³)
+                              </option>
                             ))}
-                          </div>
-                        )}
+                          </NativeSelect>
+                        </label>
+
+                        {paramKeys.length > 0 && (() => {
+                          const rowOverrides = new Set(overriddenExprKeysByRow[row.name] ?? []);
+                          const { effectiveParams, formulaKeys } = resolveDesignRowEffectiveParameters(doc, row, rowOverrides);
+                          const exprs = doc.parameterExpressions ?? {};
+                          return (
+                            <div className="flex flex-col gap-1">
+                              <span className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                {t('designTable.parametersHead')}
+                              </span>
+                              {paramKeys.map((p) => {
+                                const isFormula = formulaKeys.has(p);
+                                const isOverridden = rowOverrides.has(p);
+                                const isReadOnlyFormula = isFormula && !isOverridden;
+                                const exprStr = exprs[p] ?? '';
+                                const shownVal = isReadOnlyFormula
+                                  ? (effectiveParams[p] ?? doc.parameters[p] ?? 0)
+                                  : (row.parameters[p] ?? doc.parameters[p] ?? 0);
+                                return (
+                                  <div
+                                    key={p}
+                                    className="flex items-center justify-between gap-1.5 text-xs text-foreground/85"
+                                  >
+                                    <span className="flex min-w-0 items-center gap-1 truncate font-mono">
+                                      <span className="truncate">{p}</span>
+                                      {isFormula && (
+                                        <Badge
+                                          variant={isReadOnlyFormula ? 'secondary' : 'outline'}
+                                          className="h-4 shrink-0 px-1 font-mono text-[9.5px]"
+                                          title={t('designTable.formulaReadonlyTip', { expr: exprStr })}
+                                        >
+                                          {t('designTable.formulaBadge')}
+                                        </Badge>
+                                      )}
+                                    </span>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      {isFormula && (
+                                        <Button
+                                          type="button"
+                                          size="xs"
+                                          variant={isOverridden ? 'secondary' : 'ghost'}
+                                          className="h-5 px-1 text-[10px]"
+                                          data-cad-design-override-btn={`${row.name}:${p}`}
+                                          title={isOverridden ? t('designTable.useFormulaTip') : t('designTable.overrideFormulaTip')}
+                                          onClick={() => handleToggleExprOverride(row.name, p, !isOverridden, shownVal)}
+                                        >
+                                          {isOverridden ? t('designTable.useFormulaBtn') : t('designTable.overrideFormulaBtn')}
+                                        </Button>
+                                      )}
+                                      <Input
+                                        type="number"
+                                        step="0.5"
+                                        readOnly={isReadOnlyFormula}
+                                        aria-readonly={isReadOnlyFormula || undefined}
+                                        aria-label={`${displayRowName} ${p}`}
+                                        data-cad-design-param={`${row.name}:${p}`}
+                                        value={shownVal}
+                                        title={isReadOnlyFormula ? t('designTable.formulaReadonlyTip', { expr: exprStr }) : undefined}
+                                        onChange={(e) => {
+                                          if (!isReadOnlyFormula) handleParamChange(idx, p, e.target.value);
+                                        }}
+                                        className={`h-6 w-20 shrink-0 px-1.5 font-mono text-[11px] ${isReadOnlyFormula ? 'bg-muted/50 text-muted-foreground' : ''}`}
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
 
                         {features.length > 0 && (
                           <div className="flex flex-col gap-1">

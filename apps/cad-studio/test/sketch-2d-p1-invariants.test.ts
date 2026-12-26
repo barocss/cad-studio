@@ -30,6 +30,8 @@ import {
 import { findSketchOpenEnds } from '../src/sketch/openEnds';
 import { analyzeSketchDiagnostics } from '../src/sketch/sketchDiagnostics';
 import { localizeInlineDimensionError } from '../src/app/inlineDimensionHelper';
+import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n';
+import { createPrecisionDrawState, parsePrecisionExpression } from '../src/sketch/precisionDrawInput';
 import { evaluateSeesawFrameAt, solveSeesawBendingCycle, DEFAULT_SEESAW_BENDING_PARAMS } from '../src/ui/seesawBendingModel';
 import { saveStudioLocale } from '../src/i18n/studioI18n';
 import {
@@ -563,6 +565,20 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
       assert.ok(tMid > 0.1, `Expected positive mid-stroke tonnage, got ${tMid}`);
       assert.equal(tEnd, 0);
       assert.notEqual(t0, tMid);
+    });
+
+    it('localizes Sketch - rectangle header and enforces 10000 mm max sketch precision limit (#1710)', () => {
+      assert.equal(formatTreeFeatureLabel('Sketch - rectangle', 'ko'), '스케치 · 사각형');
+      assert.equal(formatTreeFeatureLabel('Sketch - circle', 'ko'), '스케치 · 원');
+      const rectState = createPrecisionDrawState('rectangle');
+      const huge = parsePrecisionExpression('99999', {}, rectState.fields[0]!);
+      assert.equal(huge.ok, false);
+      if (!huge.ok) {
+        assert.ok(huge.error.includes('10000'), `Expected max limit message, got: ${huge.error}`);
+      }
+      const valid = parsePrecisionExpression('20', {}, rectState.fields[0]!);
+      assert.equal(valid.ok, true);
+      if (valid.ok) assert.equal(valid.value, 20);
     });
   });
 });
