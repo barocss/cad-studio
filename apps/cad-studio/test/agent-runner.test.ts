@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -12,6 +12,7 @@ import { evaluateDoc } from '@barocss/cad-model/engine';
 import { DYNAMIC_TOOL_BUDGET_CHARS } from '@barocss/cad-model/chat';
 import {
   agyArgs,
+  agyMcpAddArgs,
   createAgyRunner,
   createChatServer,
   formatChatServerRuntimeLabel,
@@ -611,25 +612,35 @@ test('DirectAiRunner persists real geometry edits verifiable by cad-model evalua
   }
 });
 
-function fakeAgy(onTurn: (args: string[], settingsPath: string | undefined, statePath: string | undefined) => (string | (() => void))[]) {
-  const spawned: { command: string; args: string[]; cwd: string; settings?: Record<string, any> }[] = [];
+function fakeAgy(onTurn: (args: string[], statePath: string | undefined) => (string | (() => void))[]) {
+  const spawned: { command: string; args: string[]; cwd: string }[] = [];
+  let registeredStatePath: string | undefined;
+  let registeredMcpScript: string | undefined;
   const spawn: CliSpawn = (command, args, opts) => {
     const child = new EventEmitter() as any;
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
     child.kill = () => { child.killed = true; child.stdout.end(); child.emit('close', null); };
-    const settingsIdx = args.indexOf('--settings');
-    const settingsPath = settingsIdx >= 0 ? args[settingsIdx + 1] : undefined;
-    const settings = settingsPath && existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, 'utf8')) : undefined;
-    const statePath = settings?.mcpServers?.cad?.env?.CAD_CHAT_STATE as string | undefined;
-    spawned.push({ command, args, cwd: opts.cwd, settings });
+    spawned.push({ command, args, cwd: opts.cwd });
+    if (args[0] === 'mcp' && args[1] === 'add') {
+      const serverIdx = args.indexOf('barocss-cad');
+      if (serverIdx >= 0) {
+        registeredMcpScript = args[serverIdx + 2];
+        registeredStatePath = args[serverIdx + 3];
+      }
+    }
     setImmediate(() => {
       if (args[0] === '--version') {
         child.stdout.end('1.6.4\n');
         child.emit('close', 0);
         return;
       }
-      for (const step of onTurn(args, settingsPath, statePath)) {
+      if (args[0] === 'mcp' && args[1] === 'add') {
+        child.stdout.end('Added MCP server "barocss-cad" (stdio)\n');
+        child.emit('close', 0);
+        return;
+      }
+      for (const step of onTurn(args, registeredStatePath)) {
         if (typeof step === 'function') step();
         else child.stdout.write(step + '\n');
       }
@@ -638,36 +649,51 @@ function fakeAgy(onTurn: (args: string[], settingsPath: string | undefined, stat
     });
     return child;
   };
-  return { spawn, spawned };
+  return {
+    spawn,
+    spawned,
+    get registeredStatePath() { return registeredStatePath; },
+    get registeredMcpScript() { return registeredMcpScript; },
+  };
 }
 
-test('agyArgs builds print-mode stream-json CLI arguments with optional conversation, model, and settings', () => {
+test('agyArgs builds print-mode stream-json CLI arguments without --settings and agyMcpAddArgs places flags before server name', () => {
   assert.deepEqual(
     agyArgs({ prompt: 'Create a 40x20x10 box' }),
     ['-p', 'Create a 40x20x10 box', '--output-format', 'stream-json', '--disable-slash-commands', '--mode', 'auto'],
   );
-  assert.deepEqual(
-    agyArgs({
-      prompt: 'Add a chamfer',
-      session: 'conv-123',
-      model: 'gemini-4-carbon',
-      settingsPath: '/tmp/agy-settings.json',
-    }),
-    [
-      '-p', 'Add a chamfer',
-      '--output-format', 'stream-json',
-      '--disable-slash-commands',
-      '--mode', 'auto',
-      '--conversation', 'conv-123',
-      '--model', 'gemini-4-carbon',
-      '--settings', '/tmp/agy-settings.json',
-    ],
-  );
+  const fullArgs = agyArgs({
+    prompt: 'Add a chamfer',
+    session: 'conv-123',
+    model: 'gemini-4-carbon',
+    skipPermissions: true,
+  });
+  assert.deepEqual(fullArgs, [
+    '-p', 'Add a chamfer',
+    '--output-format', 'stream-json',
+    '--disable-slash-commands',
+    '--mode', 'auto',
+    '--dangerously-skip-permissions',
+    '--conversation', 'conv-123',
+    '--model', 'gemini-4-carbon',
+  ]);
+  assert.ok(!fullArgs.includes('--settings'));
   // Default model sentinel is omitted so agy uses the account default.
   assert.ok(!agyArgs({ prompt: 'hi', model: 'default' }).includes('--model'));
+
+  const mcpArgs = agyMcpAddArgs({
+    mcpScript: '/mock/cadMcp.mjs',
+    statePath: '/tmp/state.json',
+    env: { CAD_CHAT_STATE: '/tmp/state.json', CAD_AUTONOMY: '3' },
+  });
+  const nameIdx = mcpArgs.indexOf('barocss-cad');
+  assert.ok(nameIdx > 0, 'barocss-cad server name must be present');
+  assert.deepEqual(mcpArgs.slice(0, 4), ['mcp', 'add', '-t', 'stdio']);
+  assert.ok(mcpArgs.indexOf('-e') < nameIdx, 'env flags must precede <name>');
+  assert.deepEqual(mcpArgs.slice(nameIdx), ['barocss-cad', process.execPath, '/mock/cadMcp.mjs', '/tmp/state.json']);
 });
 
-test('parseAgyStreamLine parses init, step_update (text, thinking, tool), and result (usage + error)', () => {
+test('parseAgyStreamLine parses init, step_update (text, thinking, agy call_mcp_tool, legacy tool), and result (usage + error)', () => {
   const init = parseAgyStreamLine(JSON.stringify({
     event: 'init',
     conversation_id: 'conv-abc',
@@ -690,6 +716,49 @@ test('parseAgyStreamLine parses init, step_update (text, thinking, tool), and re
     { type: 'reasoning', delta: 'Checking dimensions...' },
     { type: 'text', delta: 'Building the plate.' },
   ]);
+
+  // Real agy CLI stream-json format: step_type="tool", tool_name="call_mcp_tool", tool_info.parameters
+  const agyMcpTool = parseAgyStreamLine(JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 10,
+      state: 'DONE',
+      step_type: 'tool',
+      tool_name: 'call_mcp_tool',
+      tool_info: {
+        name: 'call_mcp_tool',
+        parameters: {
+          ServerName: 'barocss-cad',
+          ToolName: 'model',
+          Arguments: { source: 'const b = box({w: 20, d: 20, h: 10});' },
+        },
+        output: JSON.stringify({ ok: true, calls: [{ did: 'Box 20×20×10' }] }),
+      },
+    },
+  }));
+  assert.equal(agyMcpTool?.toolCompleted, true);
+  assert.equal(agyMcpTool?.events.length, 1);
+  const agyToolEv = agyMcpTool?.events[0] as Extract<ChatServerEvent, { type: 'tool' }>;
+  assert.equal(agyToolEv.type, 'tool');
+  assert.equal(agyToolEv.name, 'model');
+  assert.equal(agyToolEv.isError, false);
+
+  // Internal schema read_file calls are ignored so chat doesn't spam non-CAD tools.
+  const schemaRead = parseAgyStreamLine(JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 2,
+      state: 'DONE',
+      step_type: 'tool',
+      tool_name: 'read_file',
+      tool_info: {
+        name: 'read_file',
+        parameters: { Path: '/Users/user/.gemini/antigravity-cli/mcp/barocss-cad/model.json' },
+        output: '1 lines, 2549 bytes',
+      },
+    },
+  }));
+  assert.deepEqual(schemaRead?.events, []);
 
   const toolDone = parseAgyStreamLine(JSON.stringify({
     event: 'step_update',
@@ -736,7 +805,7 @@ test('parseAgyStreamLine parses init, step_update (text, thinking, tool), and re
   assert.equal(errRes?.error, 'Quota exceeded');
 });
 
-test('createAgyRunner streams SSE events, writes image attachments, passes MCP settings, and emits updated StudioDoc', async () => {
+test('createAgyRunner registers MCP via agy mcp add, streams SSE events, writes image attachments, and emits updated StudioDoc', async () => {
   const plate = rectanglePart(64, 32, 8);
   const withHole = withNode(plate, { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [6, 6], radius: 4 });
   const work = scratch();
@@ -744,8 +813,10 @@ test('createAgyRunner streams SSE events, writes image attachments, passes MCP s
   writeFileSync(statePath, JSON.stringify({ doc: plate, changed: false } satisfies StateFile));
 
   let observedImagePath: string | undefined;
-  const fake = fakeAgy((args, _settingsPath, stPath) => {
+  let observedPrompt = '';
+  const fake = fakeAgy((args, stPath) => {
     const promptText = args[args.indexOf('-p') + 1] ?? '';
+    observedPrompt = promptText;
     const match = promptText.match(/- ([^\n]+\.png)/);
     if (match) {
       observedImagePath = match[1];
@@ -762,10 +833,17 @@ test('createAgyRunner streams SSE events, writes image attachments, passes MCP s
         step_update: {
           step_index: 2,
           state: 'DONE',
-          step_type: 'tool_call',
-          tool_name: 'mcp__cad__features',
-          tool_input: { action: 'command', command: 'hole' },
-          tool_output: JSON.stringify({ ok: true, did: 'Hole', bodies: [{ key: 'b1', volume: 15982 }] }),
+          step_type: 'tool',
+          tool_name: 'call_mcp_tool',
+          tool_info: {
+            name: 'call_mcp_tool',
+            parameters: {
+              ServerName: 'barocss-cad',
+              ToolName: 'features',
+              Arguments: { action: 'command', command: 'hole' },
+            },
+            output: JSON.stringify({ ok: true, did: 'Hole', bodies: [{ key: 'b1', volume: 15982 }] }),
+          },
         },
       }),
       JSON.stringify({ event: 'step_update', step_update: { step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Added the hole.' } }),
@@ -816,9 +894,17 @@ test('createAgyRunner streams SSE events, writes image attachments, passes MCP s
     assert.deepEqual(doneEv.doc, withHole);
     assert.deepEqual(doneEv.usage, { input_tokens: 500, output_tokens: 45, cache_read_input_tokens: 100 });
 
-    const turnSpawn = fake.spawned[1];
+    const mcpSpawn = fake.spawned[1];
+    assert.equal(mcpSpawn.command, '/mock/bin/agy');
+    assert.deepEqual(mcpSpawn.args.slice(0, 4), ['mcp', 'add', '-t', 'stdio']);
+    assert.equal(fake.registeredMcpScript, '/mock/cadMcp.mjs');
+    assert.equal(fake.registeredStatePath, statePath);
+
+    const turnSpawn = fake.spawned[2];
     assert.equal(turnSpawn.command, '/mock/bin/agy');
-    assert.equal(turnSpawn.settings?.mcpServers?.cad?.args?.[0], '/mock/cadMcp.mjs');
+    assert.ok(!turnSpawn.args.includes('--settings'), 'agy -p must NOT pass --settings');
+    assert.ok(turnSpawn.args.includes('--dangerously-skip-permissions'), 'agy -p passes --dangerously-skip-permissions for MCP tools');
+    assert.match(observedPrompt, /BaroCSS CAD Studio Mode/);
     assert.ok(observedImagePath && !existsSync(observedImagePath), 'temp image attachment cleaned up after turn');
   } finally {
     rmSync(work, { recursive: true, force: true });

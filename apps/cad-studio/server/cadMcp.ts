@@ -188,4 +188,6 @@ export function registerTeamLibraries(dir: string | undefined): number {
   try { for (const name of readdirSync(dir).filter(x => x.endsWith('.json') && !x.endsWith('.check.json'))) { try { registerLibrary(JSON.parse(readFileSync(join(dir, name), 'utf8')), 'team'); n++; } catch { /* skipped */ } } } catch { /* no folder */ }
   return n;
 }
-if (process.env.CAD_CHAT_STATE) { registerTeamLibraries(process.env.CAD_TEAM_LIBRARIES); void serveMcp(process.env.CAD_CHAT_STATE, process.stdin, process.stdout, process.env.CAD_CHAT_TASK_RUN_ROOT); }
+const cliStateArg = process.argv[1]?.endsWith('cadMcp.mjs') && process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : undefined;
+const stateArg = process.env.CAD_CHAT_STATE || cliStateArg;
+if (stateArg) { registerTeamLibraries(process.env.CAD_TEAM_LIBRARIES); void serveMcp(stateArg, process.stdin, process.stdout, process.env.CAD_CHAT_TASK_RUN_ROOT); }

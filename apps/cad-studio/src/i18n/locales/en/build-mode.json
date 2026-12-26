@@ -107,6 +107,8 @@
   "buildMode.reply.switchedBuild": "Switched to Build It mode with print mass, time estimate, and 1-click STEP / 3MF / STL export.",
   "buildMode.reply.exportTriggered": "Triggered {format} export for the active model.",
   "buildMode.reply.fallback": "I can build parts (phone stand, bracket, enclosure, box, cylinder), add fillets/chamfers/holes, refine studio looks, run physics or stress tests, and export STEP/3MF.",
+  "buildMode.reply.serverError": "Could not complete the AI build turn: {error}",
+  "buildMode.reply.serverErrorUnknown": "Local chat server returned an unexpected error.",
 
   "buildMode.part.phoneStand": "Desk Phone Stand",
   "buildMode.part.bracket": "NEMA-17 Motor Bracket",
@@ -131,5 +133,6 @@
   "buildMode.status.geminiLive": "Gemini Live",
   "buildMode.status.localInstant": "Local Instant",
   "buildMode.status.streaming": "Building with Gemini…",
+  "buildMode.status.streamingAgy": "Antigravity is building your 3D model...",
   "buildMode.status.toolStep": "Tool: {name}"
 }

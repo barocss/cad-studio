@@ -242,6 +242,7 @@ test('buildChatSseBridge probes status, formats pin context, and streams SSE tur
   const updatedDoc = starterDoc();
   const deltas: string[] = [];
   const tools: string[] = [];
+  const liveDocs: unknown[] = [];
   const res = await streamBuildChatTurn({
     prompt: 'Build custom stand',
     doc: emptyDoc(),
@@ -249,6 +250,7 @@ test('buildChatSseBridge probes status, formats pin context, and streams SSE tur
     activePin: pin,
     onTextDelta: txt => deltas.push(txt),
     onToolStep: name => tools.push(name),
+    onDocUpdate: next => liveDocs.push(next),
     runTurnFn: async opts => {
       opts.onEvent({ type: 'tool', name: 'create_extrude', input: {}, summary: 'Created base', isError: false });
       opts.onEvent({ type: 'state', doc: updatedDoc });
@@ -264,6 +266,18 @@ test('buildChatSseBridge probes status, formats pin context, and streams SSE tur
   assert.equal(res.session, 'sess-1');
   assert.deepEqual(tools, ['create_extrude']);
   assert.deepEqual(deltas, ['Built ', 'Built custom stand.']);
+  assert.deepEqual(liveDocs, [updatedDoc]);
+
+  const errRes = await streamBuildChatTurn({
+    prompt: 'Build a car',
+    doc: emptyDoc(),
+    turns: ['Build a car'],
+    onTextDelta: () => {},
+    onToolStep: () => {},
+    runTurnFn: async () => ({ type: 'done', end: 'error', error: 'agy exited 1' }),
+  });
+  assert.equal(errRes.ok, false);
+  assert.equal(errRes.error, 'agy exited 1');
 });
 
 test('mode persistence, look presets, and stability/build-plate telemetry behave accurately', () => {

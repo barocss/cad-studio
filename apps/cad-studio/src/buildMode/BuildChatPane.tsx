@@ -201,7 +201,34 @@ export function BuildChatPane({
                   <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                 </div>
               ) : (
-                <div className="w-full space-y-2.5 rounded-2xl rounded-bl-sm border border-[#232836] bg-[#191d28] px-3.5 py-3 text-[13px] leading-relaxed text-[#e2e8f0]">
+                <div
+                  className={
+                    msg.isError
+                      ? 'w-full space-y-2.5 rounded-2xl rounded-bl-sm border border-rose-500/40 bg-rose-500/10 px-3.5 py-3 text-[13px] leading-relaxed text-rose-200'
+                      : 'w-full space-y-2.5 rounded-2xl rounded-bl-sm border border-[#232836] bg-[#191d28] px-3.5 py-3 text-[13px] leading-relaxed text-[#e2e8f0]'
+                  }
+                  data-build-msg-error={msg.isError ? 'true' : undefined}
+                >
+                  {msg.toolSteps && msg.toolSteps.length > 0 && (
+                    <div className="flex flex-col gap-1" data-build-tool-steps="true">
+                      {msg.toolSteps.map((step, idx) => (
+                        <div
+                          key={`${step.name}-${idx}`}
+                          className={
+                            step.isError
+                              ? 'inline-flex items-center gap-1.5 text-[11px] font-mono text-rose-300'
+                              : 'inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-300/90'
+                          }
+                        >
+                          <span>{step.isError ? '✕' : '✓'}</span>
+                          <span className="font-semibold">{step.name}</span>
+                          {step.summary && (
+                            <span className="truncate text-[#94a3b8]">{step.summary}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {msg.text && <p className="whitespace-pre-wrap break-words">{msg.text}</p>}
                   <BuildChatCards
                     message={msg}
@@ -231,7 +258,9 @@ export function BuildChatPane({
             <span>
               {activeToolLabel
                 ? t('buildMode.status.toolStep', { name: activeToolLabel })
-                : t('buildMode.status.streaming')}
+                : connection.mode === 'gemini-live' && connection.runtime === 'agy'
+                  ? t('buildMode.status.streamingAgy')
+                  : t('buildMode.status.streaming')}
             </span>
           </div>
         )}

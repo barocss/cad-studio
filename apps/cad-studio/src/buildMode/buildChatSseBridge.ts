@@ -75,7 +75,8 @@ export interface StreamBuildChatTurnOptions {
   readonly captureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
   readonly signal?: AbortSignal;
   readonly onTextDelta: (fullText: string) => void;
-  readonly onToolStep: (toolName: string, summary: string) => void;
+  readonly onToolStep: (toolName: string, summary: string, isError?: boolean) => void;
+  readonly onDocUpdate?: (doc: StudioDoc) => void;
   readonly runTurnFn?: typeof runServerTurn;
 }
 
@@ -106,6 +107,7 @@ export async function streamBuildChatTurn(
     signal,
     onTextDelta,
     onToolStep,
+    onDocUpdate,
     runTurnFn = runServerTurn,
   } = options;
 
@@ -135,9 +137,10 @@ export async function streamBuildChatTurn(
         accText += event.delta;
         onTextDelta(accText);
       } else if (event.type === 'tool') {
-        onToolStep(event.name, event.summary);
+        onToolStep(event.name, event.summary, event.isError);
       } else if (event.type === 'state' && event.doc) {
         latestDoc = event.doc;
+        onDocUpdate?.(event.doc);
       }
     },
   });
