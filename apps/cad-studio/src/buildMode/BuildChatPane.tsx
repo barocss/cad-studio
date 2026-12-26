@@ -55,6 +55,7 @@ export interface BuildChatPaneProps {
   readonly connection: BuildChatConnectionState;
   readonly streaming: boolean;
   readonly activeToolLabel: string | null;
+  readonly streamingSculptLabel?: string | null;
   readonly messages: readonly BuildChatMessage[];
   readonly activePin: BuildPin | null;
   readonly draftPrompt: string;
@@ -75,6 +76,8 @@ export interface BuildChatPaneProps {
   readonly onDecompileCurrentDoc?: () => void;
   readonly onDownloadBarocad?: (source: string) => void;
   readonly onLoadBarocadSample?: (sampleId: BuildSampleId) => void;
+  readonly canReplay?: boolean;
+  readonly onReplayBarocad?: () => void;
 }
 
 export function BuildChatPane({
@@ -88,6 +91,7 @@ export function BuildChatPane({
   connection,
   streaming,
   activeToolLabel,
+  streamingSculptLabel = null,
   messages,
   activePin,
   draftPrompt,
@@ -108,6 +112,8 @@ export function BuildChatPane({
   onDecompileCurrentDoc,
   onDownloadBarocad,
   onLoadBarocadSample,
+  canReplay,
+  onReplayBarocad,
 }: BuildChatPaneProps) {
   const t = useStudioT();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -528,6 +534,8 @@ export function BuildChatPane({
                     onEditBarocadSource={onEditBarocadSource}
                     onSelfImproveBarocad={onSelfImproveBarocad}
                     onDownloadBarocad={onDownloadBarocad}
+                    canReplay={canReplay}
+                    onReplayBarocad={onReplayBarocad}
                   />
                 </div>
               )}
@@ -542,11 +550,13 @@ export function BuildChatPane({
           >
             <span className="size-2 animate-pulse rounded-full bg-[#3b82f6]" />
             <span>
-              {activeToolLabel
-                ? t('buildMode.status.toolStep', { name: activeToolLabel })
-                : connection.mode === 'gemini-live' && connection.runtime === 'agy'
-                  ? t('buildMode.status.streamingAgy')
-                  : t('buildMode.status.streaming')}
+              {streamingSculptLabel
+                ? streamingSculptLabel
+                : activeToolLabel
+                  ? t('buildMode.status.toolStep', { name: activeToolLabel })
+                  : connection.mode === 'gemini-live' && connection.runtime === 'agy'
+                    ? t('buildMode.status.streamingAgy')
+                    : t('buildMode.status.streaming')}
             </span>
           </div>
         )}

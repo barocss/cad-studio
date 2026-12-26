@@ -89,6 +89,8 @@ function BarocadCodeCard({
   messageId,
   barocad,
   streaming,
+  canReplay,
+  onReplay,
   onUpdateParam,
   onEditSource,
   onSelfImprove,
@@ -97,6 +99,8 @@ function BarocadCodeCard({
   readonly messageId: string;
   readonly barocad: BuildBarocadCardData;
   readonly streaming?: boolean;
+  readonly canReplay?: boolean;
+  readonly onReplay?: () => void;
   readonly onUpdateParam?: (messageId: string, paramName: string, value: number) => void;
   readonly onEditSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImprove?: (messageId: string) => void;
@@ -183,7 +187,20 @@ function BarocadCodeCard({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          {onReplay && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={streaming || canReplay === false}
+              className="h-6 border-primary/45 bg-primary/15 px-2 text-[11px] font-medium text-[#7db4ff] hover:bg-primary/25 hover:text-white disabled:opacity-40"
+              onClick={onReplay}
+              data-build-card-replay="true"
+            >
+              {t('buildMode.replay.cardBtn')}
+            </Button>
+          )}
           {onSelfImprove && (
             <Button
               type="button"
@@ -357,6 +374,8 @@ export interface BuildChatCardsProps {
   readonly onEditBarocadSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImproveBarocad?: (messageId: string) => void;
   readonly onDownloadBarocad?: (source: string) => void;
+  readonly canReplay?: boolean;
+  readonly onReplayBarocad?: () => void;
 }
 
 export function BuildChatCards({
@@ -374,6 +393,8 @@ export function BuildChatCards({
   onEditBarocadSource,
   onSelfImproveBarocad,
   onDownloadBarocad,
+  canReplay,
+  onReplayBarocad,
 }: BuildChatCardsProps) {
   const t = useStudioT();
 
@@ -384,6 +405,8 @@ export function BuildChatCards({
           messageId={message.id}
           barocad={message.barocad}
           streaming={streaming}
+          canReplay={canReplay}
+          onReplay={onReplayBarocad}
           onUpdateParam={onUpdateBarocadParam}
           onEditSource={onEditBarocadSource}
           onSelfImprove={onSelfImproveBarocad}

@@ -50,6 +50,16 @@ export interface BuildArtifactStageProps {
   readonly activeCameraPreset?: BuildCameraPreset | null;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
   readonly onResetView: () => void;
+  readonly canReplay?: boolean;
+  readonly replayOpen?: boolean;
+  readonly replayPlaying?: boolean;
+  readonly replayStepNumber?: number;
+  readonly replayTotalSteps?: number;
+  readonly replayStepLabel?: string;
+  readonly onToggleViewReplay?: () => void;
+  readonly onToggleReplayPlay?: () => void;
+  readonly onScrubReplayStep?: (stepNumber: number) => void;
+  readonly onCloseReplay?: () => void;
   readonly stability: BuildStabilitySummary;
   readonly tryStatusNote: string | null;
   readonly pushLoadKg?: number;
@@ -117,6 +127,16 @@ export function BuildArtifactStage({
   activeCameraPreset,
   onSetCameraView,
   onResetView,
+  canReplay,
+  replayOpen,
+  replayPlaying,
+  replayStepNumber,
+  replayTotalSteps,
+  replayStepLabel,
+  onToggleViewReplay,
+  onToggleReplayPlay,
+  onScrubReplayStep,
+  onCloseReplay,
   stability,
   tryStatusNote,
   pushLoadKg,
@@ -167,10 +187,10 @@ export function BuildArtifactStage({
   }, [exportMenuOpen]);
 
   useEffect(() => {
-    if (activeTab !== 'view' && partsOpen) {
+    if ((activeTab !== 'view' || replayOpen) && partsOpen) {
       setPartsOpen(false);
     }
-  }, [activeTab, partsOpen]);
+  }, [activeTab, partsOpen, replayOpen]);
 
   const handleStageOverlayClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!pinDropArmed || !stageRef.current) return;
@@ -429,6 +449,16 @@ export function BuildArtifactStage({
         activeCameraPreset={activeCameraPreset}
         onSetCameraView={onSetCameraView}
         onResetView={onResetView}
+        canReplay={canReplay}
+        replayOpen={replayOpen}
+        replayPlaying={replayPlaying}
+        replayStepNumber={replayStepNumber}
+        replayTotalSteps={replayTotalSteps}
+        replayStepLabel={replayStepLabel}
+        onToggleViewReplay={onToggleViewReplay}
+        onToggleReplayPlay={onToggleReplayPlay}
+        onScrubReplayStep={onScrubReplayStep}
+        onCloseReplay={onCloseReplay}
         stability={stability}
         tryStatusNote={tryStatusNote}
         pushLoadKg={pushLoadKg}

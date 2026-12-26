@@ -27,6 +27,7 @@ import {
 import { useBuildBarocadActions } from './controller/useBuildBarocadActions';
 import { useBuildMatesAndPhysics } from './controller/useBuildMatesAndPhysics';
 import { useBuildPartFilters } from './controller/useBuildPartFilters';
+import { useBuildProgressiveReplay } from './controller/useBuildProgressiveReplay';
 import { useBuildStageControls } from './controller/useBuildStageControls';
 import { useBuildVersionHistory } from './controller/useBuildVersionHistory';
 
@@ -40,6 +41,7 @@ export interface UseBuildModeControllerOptions {
   readonly simulationOutcome: StudioSimulationOutcome | null;
   readonly onCommitDoc: (nextDoc: StudioDoc) => void;
   readonly onCommitRender: (nextRender: RenderSettings) => void;
+  readonly onPreviewStreamingDoc?: (previewDoc: StudioDoc | null) => void;
   readonly onNewBuild: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -78,6 +80,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     simulationOutcome,
     onCommitDoc,
     onCommitRender,
+    onPreviewStreamingDoc,
     onNewBuild,
     onUndo,
     onRedo,
@@ -246,6 +249,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const {
     streaming,
     activeToolLabel,
+    streamingSculptLabel,
     handleSendPrompt,
     handleSelfImproveBarocad,
     handleUpdateBarocadParam,
@@ -285,6 +289,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onResetViewRef: stage.onResetViewRef,
     onCommitDoc,
     onCommitRender,
+    onPreviewStreamingDoc,
     onApplySectionPlane,
     onCaptureViewportSnapshot,
     onExportStep,
@@ -292,7 +297,16 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onExportStl,
     onExportDxf,
     onNotify,
+    locale,
     t,
+  });
+
+  const replay = useBuildProgressiveReplay({
+    doc,
+    locale,
+    streaming,
+    setActiveTab,
+    onPreviewStreamingDoc,
   });
 
   const handleChangeTab = useCallback(
@@ -352,6 +366,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   ]);
 
   const handleNewBuild = useCallback(() => {
+    replay.handleCloseReplay();
     onNewBuild();
     handleShowAllParts();
     onClearMeasure?.();
@@ -368,6 +383,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onClearMeasure,
     onExplodeFactor,
     onNewBuild,
+    replay,
     resetBarocadSession,
     resetMatesAndPhysics,
     resetVersionHistory,
@@ -378,6 +394,19 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     connection,
     streaming,
     activeToolLabel,
+    streamingSculptLabel,
+    canReplay: replay.canReplay,
+    replayOpen: replay.replayOpen,
+    replayPlaying: replay.replayPlaying,
+    replayStepIdx: replay.replayStepIdx,
+    replayStepNumber: replay.replayStepNumber,
+    replayTotalSteps: replay.replayTotalSteps,
+    replayStepLabel: replay.replayStepLabel,
+    handleStartReplay: replay.handleStartReplay,
+    handleToggleViewReplay: replay.handleToggleViewReplay,
+    handleToggleReplayPlay: replay.handleToggleReplayPlay,
+    handleScrubReplayStep: replay.handleScrubReplayStep,
+    handleCloseReplay: replay.handleCloseReplay,
     activeTab,
     lookPreset: stage.lookPreset,
     explodePct: stage.explodePct,

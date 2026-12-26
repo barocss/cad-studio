@@ -90,6 +90,11 @@ import {
   sampleGravityDropKinematics,
   sampleLateralPushKinematics,
 } from '../src/buildMode/controller/buildPhysicsSandbox';
+import {
+  buildReplayPrefixDoc,
+  computeSolidReplayCheckpoints,
+  extractStreamingBarocadPrefix,
+} from '../src/buildMode/controller/buildProgressiveReplay';
 
 const makeT = (locale: StudioLocale): BuildTranslateFn =>
   (key: StudioMessageKey, vars?: Readonly<Record<string, string | number>>) => studioT(locale, key, vars);
@@ -1750,9 +1755,11 @@ test('useBuildModeController is <= 520 lines with strictly acyclic controller/* 
   const subFiles = fs.readdirSync(subDir).filter(f => f.endsWith('.ts')).sort();
   assert.deepEqual(subFiles, [
     'buildPhysicsSandbox.ts',
+    'buildProgressiveReplay.ts',
     'useBuildBarocadActions.ts',
     'useBuildMatesAndPhysics.ts',
     'useBuildPartFilters.ts',
+    'useBuildProgressiveReplay.ts',
     'useBuildStageControls.ts',
     'useBuildVersionHistory.ts',
   ]);
@@ -2330,4 +2337,217 @@ test('refineCurvedDisplayResult attaches smoothDetail (> 20k verts, chord < 3.0 
     maxCurvedSideChordMm > 0 && maxCurvedSideChordMm < 3.0,
     `Expected smooth helix curved side chord < 3.0 mm, got ${maxCurvedSideChordMm.toFixed(3)} mm`,
   );
+});
+
+test('extractStreamingBarocadPrefix progressively compiles unclosed streaming .barocad prefixes (1 body -> 2 bodies -> 4 bodies) while trimming incomplete lines and empty block headers', () => {
+  // No fence or no complete line yet -> null
+  assert.equal(extractStreamingBarocadPrefix('Designing your multi-part stand now...'), null);
+  assert.equal(extractStreamingBarocadPrefix('```barocad\nparam w = 80'), null);
+  assert.equal(
+    extractStreamingBarocadPrefix('```barocad\npart base:\n  sketch sk on xy:\n'),
+    null,
+    'Only empty nested block headers without body lines must return null',
+  );
+
+  // Prefix 1: 1 body + trailing empty `part deck:` header + half-typed `  box tr` line
+  const streamStage1 = [
+    'Designing an articulated rig:',
+    '```barocad',
+    'param w = 90 [60..140]',
+    'material slate base="#334155" metalness=0.72 roughness=0.28',
+    'material cobalt base="#2563eb" metalness=0.18 roughness=0.24 clearcoat=0.34',
+    'part base material=slate:',
+    '  box plate size=[w, 60, 8] at=[0, 0, 4]',
+    '  chamfer plate d=1.2 edges=top',
+    'part deck material=cobalt:',
+    '  box tr',
+  ].join('\n');
+
+  const p1 = extractStreamingBarocadPrefix(streamStage1);
+  assert.ok(p1, 'Expected valid prefix at stage 1');
+  assert.equal(p1!.closed, false);
+  assert.equal(p1!.source.includes('part deck'), false, 'Empty part deck: header must be trimmed');
+  assert.equal(p1!.source.includes('box tr'), false, 'Partial trailing line must be dropped');
+  assert.equal(p1!.latestFeatureLine, 'chamfer plate d=1.2 edges=top');
+
+  const c1 = compileBarocad(p1!.source, 'Streaming Rig');
+  assert.equal(c1.ok, true, !c1.ok ? c1.errors.join('; ') : '');
+  if (!c1.ok) return;
+  assert.equal(c1.evaluatedBodyCount, 1);
+
+  // Prefix 2: 2 bodies + trailing empty nested `sketch` & `render:` headers + partial line
+  const streamStage2 = [
+    'Designing an articulated rig:',
+    '```barocad',
+    'param w = 90 [60..140]',
+    'material slate base="#334155" metalness=0.72 roughness=0.28',
+    'material cobalt base="#2563eb" metalness=0.18 roughness=0.24 clearcoat=0.34',
+    'part base material=slate:',
+    '  box plate size=[w, 60, 8] at=[0, 0, 4]',
+    '  chamfer plate d=1.2 edges=top',
+    'part deck material=cobalt:',
+    '  box tray size=[w, 48, 6] at=[0, 0, 32]',
+    'partturret:',
+    'render:',
+    '  look studio-wh',
+  ]
+    .join('\n')
+    .replace('partturret:', 'part turret:\n  sketch s0 on xy:');
+
+  const p2 = extractStreamingBarocadPrefix(streamStage2);
+  assert.ok(p2, 'Expected valid prefix at stage 2');
+  assert.equal(p2!.closed, false);
+  assert.equal(p2!.source.includes('part turret'), false, 'Nested empty part+sketch headers must be trimmed');
+  assert.equal(p2!.source.includes('render:'), false, 'Empty render: header must be trimmed');
+  assert.equal(p2!.latestFeatureLine, 'box tray size=[w, 48, 6] at=[0, 0, 32]');
+
+  const c2 = compileBarocad(p2!.source, 'Streaming Rig');
+  assert.equal(c2.ok, true, !c2.ok ? c2.errors.join('; ') : '');
+  if (!c2.ok) return;
+  assert.equal(c2.evaluatedBodyCount, 2);
+  assert.ok(c2.doc.nodes.length > c1.doc.nodes.length);
+
+  // Prefix 3: 4 bodies + trailing empty `study load_check:` header + partial `  fix bot`
+  const streamStage3 = [
+    'Designing an articulated rig:',
+    '```barocad',
+    'param w = 90 [60..140]',
+    'material slate base="#334155" metalness=0.72 roughness=0.28',
+    'material cobalt base="#2563eb" metalness=0.18 roughness=0.24 clearcoat=0.34',
+    'part base material=slate:',
+    '  box plate size=[w, 60, 8] at=[0, 0, 4]',
+    '  chamfer plate d=1.2 edges=top',
+    'part deck material=cobalt:',
+    '  box tray size=[w, 48, 6] at=[0, 0, 32]',
+    'part pillars material=slate:',
+    '  cylinder post_l r=5 h=20 axis=z at=[-30, 0, 18]',
+    '  cylinder post_r r=5 h=20 axis=z at=[30, 0, 18]',
+    'subassembly unused_sub:',
+    'study load_check:',
+    '  fix bot',
+  ].join('\n');
+
+  const p3 = extractStreamingBarocadPrefix(streamStage3);
+  assert.ok(p3, 'Expected valid prefix at stage 3');
+  assert.equal(p3!.closed, false);
+  assert.equal(p3!.source.includes('subassembly'), false);
+  assert.equal(p3!.source.includes('study load_check'), false);
+
+  const c3 = compileBarocad(p3!.source, 'Streaming Rig');
+  assert.equal(c3.ok, true, !c3.ok ? c3.errors.join('; ') : '');
+  if (!c3.ok) return;
+  assert.equal(c3.evaluatedBodyCount, 4);
+  assert.ok(c3.doc.nodes.length > c2.doc.nodes.length);
+
+  // Closed fence when AI finishes block and appends summary prose
+  const closedStream = `${p3!.source.replace(/^/, 'Here is the model:\n```barocad\n')}\n\`\`\`\nAll 4 parts verified!`;
+  const pClosed = extractStreamingBarocadPrefix(closedStream);
+  assert.ok(pClosed);
+  assert.equal(pClosed!.closed, true);
+  const cClosed = compileBarocad(pClosed!.source, 'Streaming Rig');
+  assert.equal(cClosed.ok && cClosed.evaluatedBodyCount, 4);
+});
+
+test('computeSolidReplayCheckpoints and buildReplayPrefixDoc coalesce 2D sketches and produce strictly increasing, visibly distinct B-Rep checkpoints 1..M on engraved-enclosure and coil-damper', () => {
+  assert.deepEqual(computeSolidReplayCheckpoints(emptyDoc(), 'ko'), []);
+
+  for (const sampleId of ['engraved-enclosure', 'coil-damper'] as const) {
+    const sample = findBuildSampleById(sampleId);
+    assert.ok(sample, `Expected sample ${sampleId}`);
+    const compiled = compileBarocad(sample!.barocadSource, sampleId);
+    assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+    if (!compiled.ok) continue;
+
+    const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+    const checkpointsKo = computeSolidReplayCheckpoints(nextDoc, 'ko');
+    const checkpointsEn = computeSolidReplayCheckpoints(nextDoc, 'en');
+
+    assert.equal(checkpointsKo.length, checkpointsEn.length);
+    assert.ok(
+      checkpointsKo.length >= 6 && checkpointsKo.length < nextDoc.nodes.length,
+      `Expected coalesced checkpoints on ${sampleId} (6 <= M < ${nextDoc.nodes.length}), got M=${checkpointsKo.length}`,
+    );
+    assert.equal(
+      checkpointsKo[checkpointsKo.length - 1]!.nodeCount,
+      nextDoc.nodes.length,
+      `Final checkpoint M/M on ${sampleId} must cover all ${nextDoc.nodes.length} nodes`,
+    );
+
+    let prevNodeCount = 0;
+    let prevGeomSignature = '';
+
+    for (let i = 0; i < checkpointsKo.length; i++) {
+      const cpKo = checkpointsKo[i]!;
+      const cpEn = checkpointsEn[i]!;
+      assert.equal(cpKo.stepNumber, i + 1);
+      assert.equal(cpEn.stepNumber, i + 1);
+      assert.ok(
+        cpKo.nodeCount > prevNodeCount && cpKo.nodeCount <= nextDoc.nodes.length,
+        `Checkpoint ${i + 1} nodeCount (${cpKo.nodeCount}) must strictly exceed ${prevNodeCount}`,
+      );
+      prevNodeCount = cpKo.nodeCount;
+
+      // Never terminate a checkpoint on a bare 2D sketch node
+      const terminalNode = nextDoc.nodes[cpKo.nodeCount - 1]!;
+      assert.notEqual(
+        terminalNode.kind,
+        'sketch',
+        `Checkpoint ${i + 1} on ${sampleId} must never end on a bare 2D sketch node`,
+      );
+      assert.ok(cpKo.label.trim().length > 0 && !/sketch|스케치/i.test(cpKo.label));
+      assert.ok(cpEn.label.trim().length > 0 && !/sketch/i.test(cpEn.label));
+
+      const stepDoc = buildReplayPrefixDoc(nextDoc, cpKo.nodeCount);
+      const stepEval = evaluateDoc(stepDoc, 1);
+      assert.equal(
+        stepEval.ok,
+        true,
+        `Replay step ${cpKo.stepNumber}/${checkpointsKo.length} (${cpEn.label}) failed B-Rep evaluation`,
+      );
+      if (!stepEval.ok) continue;
+
+      assert.ok(
+        stepEval.bodies.length >= 1,
+        `Replay step ${cpKo.stepNumber} on ${sampleId} must yield >= 1 solid body`,
+      );
+
+      // Every surviving body in stepDoc must preserve its PBR appearance & body look color
+      for (const body of stepEval.bodies) {
+        assert.ok((body.volume ?? 0) > 0, `Expected positive volume at step ${cpKo.stepNumber} body ${body.key}`);
+        assert.ok(
+          Boolean(stepDoc.bodies?.[body.key]?.color) || Boolean(stepDoc.render?.appearances?.[body.key]),
+          `Expected preserved PBR appearance / body color for ${body.key} at replay step ${cpKo.stepNumber} on ${sampleId}`,
+        );
+      }
+
+      // Every single replay step 1..M must produce a real 3D geometry change
+      const geomSignature = stepEval.bodies
+        .map(b => [
+          b.mesh.faces.length,
+          Math.round((b.volume ?? 0) * 10),
+          ...b.mesh.bounds.min.map(v => v.toFixed(2)),
+          ...b.mesh.bounds.max.map(v => v.toFixed(2)),
+        ].join(':'))
+        .join('|');
+      assert.notEqual(
+        geomSignature,
+        prevGeomSignature,
+        `Replay step ${cpKo.stepNumber}/${checkpointsKo.length} (${cpEn.label}) on ${sampleId} produced no visible 3D geometry change`,
+      );
+      prevGeomSignature = geomSignature;
+    }
+
+    if (sampleId === 'engraved-enclosure') {
+      assert.equal(
+        checkpointsKo.some(cp => cp.label.includes('음각 각인')),
+        true,
+        'Expected localized KO engrave checkpoint label on engraved-enclosure',
+      );
+      assert.equal(
+        checkpointsKo.some(cp => cp.label.includes('양각 각인')),
+        true,
+        'Expected localized KO emboss checkpoint label on engraved-enclosure',
+      );
+    }
+  }
 });

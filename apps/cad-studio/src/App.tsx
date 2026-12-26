@@ -2,9 +2,9 @@ import { Button } from '@/components/ui/button';
 import { Icon } from './ui/atoms';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { bodyName, commands, lookOf } from '@barocss/cad-model/app';
-import { featureLabel, setBlobStore } from '@barocss/cad-model/doc';
-import { boundsOf } from '@barocss/cad-model/engine';
+import { bodyName, commands, lookKeyChain, lookOf, rgbOf } from '@barocss/cad-model/app';
+import { featureLabel, setBlobStore, type StudioDoc } from '@barocss/cad-model/doc';
+import { boundsOf, type BodyResult } from '@barocss/cad-model/engine';
 import { fmt, prefixDoc } from '@barocss/cad-model/doc';
 import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/doc';
 import { detectSketchRegions, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
@@ -207,6 +207,12 @@ function StudioShell() {
   const [buildTurntableActive, setBuildTurntableActive] = useState(false);
   const [buildHiddenBodyKeys, setBuildHiddenBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [buildIsolatedBodyKeys, setBuildIsolatedBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [buildPreviewOverride, setBuildPreviewOverride] = useState<{
+    readonly doc: StudioDoc;
+    readonly bodies: BodyResult[];
+  } | null>(null);
+  const buildPreviewSeqRef = useRef(0);
+  const buildCommitHandoffDocRef = useRef<StudioDoc | null>(null);
   const setBuildMode = useCallback((next: boolean) => {
     setBuildModeState(next);
     persistBuildModePreference(next);
@@ -1301,12 +1307,64 @@ function StudioShell() {
     commit,
   });
 
+  const activeBuildPreview = buildMode ? buildPreviewOverride : null;
+  const handleBuildPreviewStreamingDoc = useCallback(
+    (previewDoc: StudioDoc | null) => {
+      const seq = ++buildPreviewSeqRef.current;
+      if (!previewDoc) {
+        if (!buildCommitHandoffDocRef.current) {
+          setBuildPreviewOverride(null);
+        }
+        return;
+      }
+      buildCommitHandoffDocRef.current = null;
+      void engine
+        .preview(previewDoc, revision.current++)
+        .then(reply => {
+          if (buildPreviewSeqRef.current !== seq || !reply?.ok) return;
+          setBuildPreviewOverride({ doc: previewDoc, bodies: reply.bodies });
+        })
+        .catch(() => {});
+    },
+    [engine, revision],
+  );
+  useEffect(() => {
+    if (!buildMode) {
+      buildCommitHandoffDocRef.current = null;
+      if (buildPreviewOverride !== null) setBuildPreviewOverride(null);
+      return;
+    }
+    if (buildCommitHandoffDocRef.current && evaluated === buildCommitHandoffDocRef.current) {
+      buildCommitHandoffDocRef.current = null;
+      setBuildPreviewOverride(null);
+    }
+  }, [buildMode, buildPreviewOverride, evaluated]);
+
+  const effectiveViewportBodies = activeBuildPreview ? activeBuildPreview.bodies : viewportBodies;
+  const buildPreviewAppearance = useMemo(() => {
+    if (!activeBuildPreview) return null;
+    const pDoc = activeBuildPreview.doc;
+    const pBodies = activeBuildPreview.bodies;
+    const colors = new Map<number, [number, number, number]>();
+    const materials = new Map<number, string>();
+    const lookKeys = new Map<number, string>();
+    pBodies.forEach((b, i) => {
+      const look = lookOf(pDoc, b);
+      if (look.color) colors.set(i, rgbOf(look.color));
+      if (look.material) materials.set(i, look.material);
+      const chain = lookKeyChain(pDoc.nodes, b);
+      const matched = chain.find(k => Boolean(pDoc.render?.appearances?.[k]));
+      lookKeys.set(i, matched ?? chain[0]!);
+    });
+    return { colors, materials, lookKeys };
+  }, [activeBuildPreview]);
+
   const buildBodyFilter = useMemo(
     () =>
       buildMode && (buildHiddenBodyKeys.size > 0 || buildIsolatedBodyKeys.size > 0)
-        ? resolveViewportBodyFilterIndices(viewportBodies, buildHiddenBodyKeys, buildIsolatedBodyKeys)
+        ? resolveViewportBodyFilterIndices(effectiveViewportBodies, buildHiddenBodyKeys, buildIsolatedBodyKeys)
         : null,
-    [buildMode, viewportBodies, buildHiddenBodyKeys, buildIsolatedBodyKeys],
+    [buildMode, effectiveViewportBodies, buildHiddenBodyKeys, buildIsolatedBodyKeys],
   );
   const effectiveViewportHiddenBodies = useMemo(
     () =>
@@ -1344,7 +1402,7 @@ function StudioShell() {
       meshBodyKeys={meshBodyKeys}
       onBackend={setViewBackend}
       modelUnavailable={modelUnavailable}
-      bodies={viewportBodies}
+      bodies={effectiveViewportBodies}
       bodyNames={c.bodyNames}
       dragSelectMode={c.dragSelectMode}
       modelSelection={modelSelection}
@@ -1407,7 +1465,7 @@ function StudioShell() {
       contactLinks={robotMotion.contactShown && robotMotion.motionContact ? robotMotion.motionContact.links : undefined}
       connectionHighlights={connectionHighlights}
       stepConnectionOverlay={stepConnectionOverlay}
-      render={rendering || (buildMode && !printEnabled) ? render : null}
+      render={rendering || (buildMode && !printEnabled) ? (activeBuildPreview?.doc.render ?? render) : null}
       analysis={rendering ? null : viewAnalysis}
       curvatureProbe={analysis === 'curvature' ? hoverCurvatureProbe : null}
       onCurvatureProbe={setHoverCurvatureProbe}
@@ -1460,9 +1518,9 @@ function StudioShell() {
       placeOnFace={placeOnFace.viewport}
       directInstanceDrag={c.directInstanceDrag}
       placeOnFaceIndicator={placeOnFace.indicator}
-      bodyColors={bodyColors}
-      bodyMaterials={bodyMaterials}
-      bodyLookKeys={bodyLookKeys}
+      bodyColors={buildPreviewAppearance ? buildPreviewAppearance.colors : bodyColors}
+      bodyMaterials={buildPreviewAppearance ? buildPreviewAppearance.materials : bodyMaterials}
+      bodyLookKeys={buildPreviewAppearance ? buildPreviewAppearance.lookKeys : bodyLookKeys}
       faceColors={faceColors}
       hiddenBodies={effectiveViewportHiddenBodies}
       snapStep={snapStep}
@@ -2041,7 +2099,7 @@ function StudioShell() {
           <BarocssBuildWorkspace
             fileName={c.effectiveTopBarFileName}
             doc={doc}
-            bodies={shownBodies}
+            bodies={activeBuildPreview ? activeBuildPreview.bodies : shownBodies}
             render={render}
             viewport={viewportElement}
             canUndo={!historyControls.undo.disabled}
@@ -2092,13 +2150,31 @@ function StudioShell() {
               if (printEnabled) choosePreview('none');
             }}
             simulationOutcome={c.simulationOutcome}
-            onCommitDoc={nextDoc => { commit(nextDoc); }}
+            onCommitDoc={nextDoc => {
+              ++buildPreviewSeqRef.current;
+              buildCommitHandoffDocRef.current = buildPreviewOverride ? nextDoc : null;
+              commit(nextDoc);
+            }}
             onCommitRender={nextRender => { c.commitRender(nextRender); }}
+            onPreviewStreamingDoc={handleBuildPreviewStreamingDoc}
             onNewBuild={() => {
+              ++buildPreviewSeqRef.current;
+              buildCommitHandoffDocRef.current = null;
+              setBuildPreviewOverride(null);
               documentEntry.newPart({ currentTarget: null } as unknown as React.MouseEvent<HTMLButtonElement>);
             }}
-            onUndo={() => { historyControls.replay(false); }}
-            onRedo={() => { historyControls.replay(true); }}
+            onUndo={() => {
+              ++buildPreviewSeqRef.current;
+              buildCommitHandoffDocRef.current = null;
+              setBuildPreviewOverride(null);
+              historyControls.replay(false);
+            }}
+            onRedo={() => {
+              ++buildPreviewSeqRef.current;
+              buildCommitHandoffDocRef.current = null;
+              setBuildPreviewOverride(null);
+              historyControls.replay(true);
+            }}
             onExplodeFactor={factor => { robotMotion.explodeStore.set(factor); }}
             onToggleSection={() => {
               if (c.section) {
@@ -2155,6 +2231,9 @@ function StudioShell() {
               return snap.ok ? snap.snapshot : null;
             }}
             onExitToCad={() => {
+              ++buildPreviewSeqRef.current;
+              buildCommitHandoffDocRef.current = null;
+              setBuildPreviewOverride(null);
               setBuildTurntableActive(false);
               setBuildMateTransforms(null);
               setBuildHiddenBodyKeys(new Set());
