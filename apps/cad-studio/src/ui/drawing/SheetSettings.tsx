@@ -266,6 +266,21 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           </CollapsibleContent>
         </Collapsible>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.hiddenLines')}</span><Checkbox className={TICK} aria-label={t('drawWs.sheet.ariaHiddenLines')} checked={settings.hidden} onChange={e => onChange({ ...settings, hidden: e.target.checked })} /></label>
+        <label className={FIELD} title={t('drawing.sheet.includeOpenSheetsTip')}>
+          <span>{t('drawing.sheet.includeOpenSheets')}</span>
+          <Checkbox
+            className={TICK}
+            data-drawing-include-open-sheets="true"
+            aria-label={t('drawing.sheet.includeOpenSheets')}
+            checked={Boolean((settings as DrawingSettings & { includeOpenSheets?: boolean }).includeOpenSheets)}
+            onChange={e => {
+              const next = { ...(settings as DrawingSettings & { includeOpenSheets?: boolean }) };
+              if (e.target.checked) next.includeOpenSheets = true;
+              else delete next.includeOpenSheets;
+              onChange(next);
+            }}
+          />
+        </label>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.sectionAA')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.sectionAA')} disabled={heldA} title={heldA ? t('drawWs.sheet.sectionHeldTitle') : undefined} checked={!!sectionA} onChange={e => {
           const rest = sectionList.filter(x => !(x.id === 'A' && x.view === 'front'));
           // By default through the middle of the part, front to back.

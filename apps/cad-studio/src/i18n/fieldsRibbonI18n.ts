@@ -1300,6 +1300,11 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Default') return studioT(locale, 'hud.option.default');
   if (cleaned === 'In a row') return studioT(locale, 'hud.choice.inARow');
   if (cleaned === 'On a circle') return studioT(locale, 'hud.choice.onACircle');
+  if (cleaned === 'G1 (tangent)' || cleaned === 'G1 tangent') return studioT(locale, 'hud.choice.g1Tangent');
+  if (cleaned === 'C0 (position)' || cleaned === 'C0 position') return studioT(locale, 'hud.choice.c0Position');
+  if (cleaned === 'Reverse normal') return studioT(locale, 'surface.reverseNormal.label');
+  if (cleaned === 'Edit Band surface') return studioT(locale, 'surface.band.editTitle');
+  if (cleaned === 'Keep') return studioT(locale, 'surface.band.repickKeep');
   if (cleaned === 'Along the normal' || cleaned === 'Normal') return studioT(locale, 'hud.choice.alongNormal');
   if (cleaned === 'Against it' || cleaned === 'Reverse') return studioT(locale, 'hud.choice.againstNormal');
   if (cleaned === 'Both sides') return studioT(locale, 'hud.choice.bothSides');
@@ -1363,6 +1368,9 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Mesh\s+/i, '메시 ')
     .replace(/\bExtrude surface\b/gi, '곡면 돌출')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
+    .replace(/\bBoundary fill solid\b/gi, '경계 채우기 솔리드')
+    .replace(/^경계 채우기\s+solid\b/i, '경계 채우기 솔리드')
+    .replace(/\bReverse normal\b/gi, '법선 반전')
     .replace(/^(?:Sew|봉합)\s+(\d+)\s+surfaces?\b/i, '곡면 $1개 봉합')
     .replace(/^(?:Unstitch|분리)\s+(\d+)\s+faces?\b/i, '면 $1개 분리')
     .replace(/^(?:Unstitch|분리)\s+surface\b/i, '곡면 분리')
@@ -1644,6 +1652,9 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   const trimmedText = text.trim().replace(/(^|[\s(,\[])-(0(?:\.0+)?)(?=$|[\s,)\]])/g, '$1$2');
   if (/^Fitted open path$/i.test(trimmedText)) {
     return studioT(locale, 'hud.sweep.fittedOpenPath');
+  }
+  if (/^Select an open sheet surface body to flip its normal orientation\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'surface.reverseNormal.selectGuide');
   }
   const cbDescMatch = /^Counterbore\s+Ø([\d.]+)\s*[×x]\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s+hole$/i.exec(trimmedText);
   if (cbDescMatch) {

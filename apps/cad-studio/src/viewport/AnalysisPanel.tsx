@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { SurfaceAnalysisAxis, SurfaceAnalysisPullAxis } from '@barocss/gpu/viewer';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
@@ -24,6 +25,7 @@ interface ClassACheckSnapshot {
   readonly combPoints: string;
   readonly g1Pass: boolean;
   readonly g2Pass: boolean;
+  readonly targetName?: string;
 }
 
 export type SurfaceAnalysis = 'zebra' | 'draft' | 'curvature' | 'overhang';
@@ -58,7 +60,36 @@ const CURVATURE_METRICS: readonly (readonly [StudioCurvatureMetric, StudioMessag
   ['radius', 'analysis.curvature.radius'],
 ]);
 
-async function runQuickClassACheck(): Promise<ClassACheckSnapshot> {
+export function isSceneStrictlyPlanarForClassA(bodies: readonly BodyResult[] | undefined): boolean {
+  if (!bodies || bodies.length === 0) return false;
+  let faceCount = 0;
+  for (const body of bodies) {
+    const faces = body?.mesh?.faces;
+    if (!faces || faces.length === 0) continue;
+    for (const face of faces) {
+      faceCount += 1;
+      if (face.kind !== 'plane') return false;
+    }
+  }
+  return faceCount > 0;
+}
+
+export async function runQuickClassACheck(
+  bodies?: readonly BodyResult[],
+  targetName?: string,
+): Promise<ClassACheckSnapshot> {
+  if (isSceneStrictlyPlanarForClassA(bodies)) {
+    return {
+      beforeG1Deg: 0,
+      afterG1Deg: 0,
+      afterG2Err: 0,
+      combPeakK: 0,
+      combPoints: '4,28 156,28',
+      g1Pass: true,
+      g2Pass: true,
+      ...(targetName ? { targetName } : {}),
+    };
+  }
   const { matchClassABoundary, buildCurvatureComb } = await import('@barocss/gpu');
   const makePatch = (xOffset: number, crown: number): import('@barocss/gpu').ClassABezierPatch => {
     const controlPoints: [number, number, number][] = [];
@@ -96,6 +127,7 @@ async function runQuickClassACheck(): Promise<ClassACheckSnapshot> {
     combPoints,
     g1Pass: afterG1Deg <= 0.05,
     g2Pass: afterG2Err <= 0.005,
+    ...(targetName ? { targetName } : {}),
   };
 }
 
@@ -103,8 +135,10 @@ async function runQuickClassACheck(): Promise<ClassACheckSnapshot> {
  * The Analysis preview's settings (G12e): the surface analysis and the analysis map, the same choices the view bar's
  * Analyse and Maps buttons step through. Built strictly with `@barocss/studio-ui` primitives.
  */
-export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map, onMap, printing, pull, mapsReason, dfmSummary, instancingSummary, draftSummary, curvatureProbe }: {
+export function AnalysisPanel({ analysis, onAnalysis, bodies, targetName, settings, onSettings, map, onMap, printing, pull, mapsReason, dfmSummary, instancingSummary, draftSummary, curvatureProbe }: {
   analysis: SurfaceAnalysis | null; onAnalysis(value: SurfaceAnalysis | null): void;
+  bodies?: readonly BodyResult[];
+  targetName?: string;
   settings?: SurfaceAnalysisSettings; onSettings?(patch: Partial<SurfaceAnalysisSettings>): void;
   map: AnalysisMap | null; onMap(value: AnalysisMap | null): void;
   printing: boolean; pull: boolean; mapsReason?: string;
@@ -141,7 +175,7 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
   ];
   const triggerClassA = () => {
     setClassABusy(true);
-    void runQuickClassACheck()
+    void runQuickClassACheck(bodies, targetName ?? t('analysis.classA.allBodies'))
       .then(res => setClassA(res))
       .finally(() => setClassABusy(false));
   };
@@ -385,6 +419,11 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
         </Button>
         {classA && (
           <div className="analysis-class-a-result" data-class-a-result="true">
+            {classA.targetName && (
+              <div className="muted text-[11px] truncate" data-class-a-target="true">
+                {t('analysis.classA.targetLabel', { name: classA.targetName })}
+              </div>
+            )}
             <div className="analysis-class-a-metrics">
               <span className={classA.g1Pass ? 'analysis-badge-pass' : 'analysis-badge-warn'}>
                 G1 {classA.g1Pass ? '✓' : '!'} {classA.afterG1Deg}°

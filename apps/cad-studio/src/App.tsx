@@ -1777,6 +1777,7 @@ function StudioShell() {
     !!c.insetReview ||
     !!c.midpointReview ||
     c.measurementReadouts.hasActiveMeasurement ||
+    Boolean(c.measure) ||
     !!c.bridge.shown ||
     !!c.directFill.shown ||
     (c.directSel.length > 0 && !!doc.direct) ||
@@ -1827,6 +1828,7 @@ function StudioShell() {
     || Boolean(c.cutDraft)
     || editNode !== null
     || c.measurementReadouts.hasActiveMeasurement
+    || Boolean(c.measure)
     || Boolean(c.interference.result && fresh);
   const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || hasDedicatedInspectorSurface;
   const prevActiveCommandOrCutRef = useRef(false);
@@ -1845,7 +1847,7 @@ function StudioShell() {
   // even if another inspector task was already active before entering Measure (#1973).
   const prevMeasureActiveRef = useRef(false);
   useEffect(() => {
-    const activeNow = Boolean(c.measurementReadouts.hasActiveMeasurement);
+    const activeNow = Boolean(c.measurementReadouts.hasActiveMeasurement || c.measure);
     const wasActive = prevMeasureActiveRef.current;
     prevMeasureActiveRef.current = activeNow;
     if (!activeNow || wasActive) return;
@@ -2561,6 +2563,7 @@ function StudioShell() {
                     const occluded = libraryOpen || bomOpen || rebuildOpen || variantsOpen
                       || c.stepsShown || !!c.cutDraft || !!c.assembly.draft
                       || c.measurementReadouts.hasActiveMeasurement
+                      || Boolean(c.measure)
                       || previewMode === 'clearance' || instanceSel.length > 0
                       || Boolean(c.interference.result && fresh);
                     const willShow = !activeDomainPacks.has('robotics') || occluded;
@@ -2945,6 +2948,8 @@ function StudioShell() {
                 clearance={{ resetKey: doc, near: clearanceNear, onNear: setClearanceNear, display: clearanceDisplay, reason: clearanceReason, labels: clearanceLabels }}
                 analysis={{
                   analysis,
+                  bodies,
+                  targetName: bodies.length === 1 ? bodyName(doc, bodies[0]!) : undefined,
                   onAnalysis: a => { if (a) { setMapHover(null); setMouldSpread(0); setToast(null); } setAnalysis(a); },
                   settings: surfaceAnalysisSettings,
                   onSettings: patch => setSurfaceAnalysisSettings(prev => ({ ...prev, ...patch })),

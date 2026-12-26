@@ -4,8 +4,9 @@ import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../app/coilHistoryEdit';
 import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../app/torusHistoryEdit';
 import { createPatternHistoryEditCommand, isPatternHistoryEditTarget } from '../app/mcadAxisUnconstrainedCommands';
+import { createMirrorHistoryEditCommand, isMirrorHistoryNode } from '../app/mirrorHistoryEditEnhance';
 import type { Active } from '../app/commandState';
-import { withExtendSurfaceEditHandles, withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../viewport/gizmos/historyEditGizmo';
+import { withBandSurfaceEditCommand, withExtendSurfaceEditHandles, withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../viewport/gizmos/historyEditGizmo';
 import { returnEditorFocus } from '../ui/editorReturnFocus';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';
 import type { OpenScope } from './openOwnership';
@@ -121,6 +122,13 @@ export function createHistoryFeatureNavigation({ doc, editNode, hasEditorDraft, 
           return;
         }
       }
+      if (isMirrorHistoryNode(doc, index)) {
+        const mirrorCmd = createMirrorHistoryEditCommand(doc, index);
+        if (mirrorCmd) {
+          changes.openCommand(mirrorCmd);
+          return;
+        }
+      }
       if (node.kind === 'text' || node.kind === 'text-relief' || node.kind === 'cylindrical-wrap' || node.kind === 'band-surface' || node.kind === 'blend-surface' || node.kind === 'project-curve' || node.kind === 'surface-emboss' || node.kind === 'offset-plane' || node.kind === 'extend-surface' || node.kind === 'surface-extrude' || node.kind === 'trim-surface') {
         const rawCommand = editCommand(index, doc.nodes, doc);
         const command = rawCommand && node.kind === 'surface-emboss'
@@ -133,7 +141,9 @@ export function createHistoryFeatureNavigation({ doc, editNode, hasEditorDraft, 
               ? withSurfaceExtrudeEditHandles(rawCommand, index, doc.nodes)
               : rawCommand && node.kind === 'trim-surface'
                 ? withTrimSurfaceEditCommand(rawCommand, index, doc.nodes)
-                : rawCommand;
+                : rawCommand && node.kind === 'band-surface'
+                  ? withBandSurfaceEditCommand(rawCommand, index, doc.nodes)
+                  : rawCommand;
         if (command) {
           changes.openCommand(command);
           return;

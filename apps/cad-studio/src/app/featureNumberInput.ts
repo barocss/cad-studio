@@ -104,6 +104,7 @@ export function commandNumberRule(
   if (command === 'web' && key === 'margin') return 'nonnegative-mm';
   if (command === 'plastic-rest' && (key === 'width' || key === 'length' || key === 'height' || key === 'rimWidth' || key === 'recessDepth')) return 'positive';
   if (command === 'plastic-rest' && key === 'cornerRadius') return 'nonnegative-mm';
+  if (command === 'plastic-rest' && key === 'draft') return { rangeMin: 0, rangeMax: 25, unit: 'deg' };
   if (command === 'living-hinge' && (key === 'hingeLength' || key === 'hingeWidth' || key === 'slitWidth' || key === 'slitPitch' || key === 'bridgeWidth')) return 'positive';
   if (command === 'living-hinge' && key === 'depth') return 'nonnegative-mm';
   if (command === 'frame-base-plate' && (key === 'width' || key === 'length' || key === 'thickness' || key === 'boltHoleDiameter' || key === 'boltMargin')) return 'positive';

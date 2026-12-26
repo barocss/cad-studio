@@ -495,7 +495,7 @@ export function DocumentTabStrip({
             size="xs"
             data-testid="document-tab-overflow-btn"
             data-doc-tabs-overflow="true"
-            className="h-6 gap-0.5 px-1.5 text-[12px] font-medium"
+            className="h-6 min-w-fit shrink-0 gap-0.5 whitespace-nowrap px-2 text-[12px] font-medium"
             aria-label={
               overflowStats.hiddenCount > 0
                 ? t(locale, 'tabs.overflowMoreAria', { count: state.tabs.length, hidden: overflowStats.hiddenCount })

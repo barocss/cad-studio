@@ -116,6 +116,8 @@ const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fr
   Diameter: 'nodeEditor.field.diameter',
   Angle: 'nodeEditor.field.angle',
   Thickness: 'nodeEditor.field.thickness',
+  Continuity: 'hud.field.continuity',
+  Bulge: 'hud.field.bulge',
   Louvers: 'hud.field.louvers',
   Gussets: 'hud.field.gussets',
 });
@@ -1818,10 +1820,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   // so users can switch fillet cross-section in History edit just like during creation (#1760).
   const augmentedEditable: typeof rawEditable = (() => {
     const curFillet = draft[index];
-    if (curFillet?.kind !== 'fillet' || sanitizedAugmentedEditable.some(f => f.key === 'filletSection')) {
-      return sanitizedAugmentedEditable;
-    }
-    const extra: typeof rawEditable = [
+    if (curFillet?.kind === 'fillet' && !sanitizedAugmentedEditable.some(f => f.key === 'filletSection')) {
+      const extra: typeof rawEditable = [
       {
         kind: 'choice' as const,
         key: 'filletSection',
@@ -1888,8 +1888,214 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               : n,
           ),
       });
+      }
+      return [...sanitizedAugmentedEditable, ...extra];
     }
-    return [...sanitizedAugmentedEditable, ...extra];
+    if (curFillet?.kind === 'boundary-fill') {
+      const bfFields: EditField[] = [...sanitizedAugmentedEditable];
+      if (!bfFields.some(f => f.key === 'cell')) {
+        bfFields.push({
+          kind: 'choice',
+          key: 'cell',
+          label: studioT(locale, 'boundaryFill.field.cell'),
+          options: [
+            { value: 'largest', label: studioT(locale, 'boundaryFill.cell.largest') },
+            { value: 'outer-added', label: studioT(locale, 'boundaryFill.cell.outerAdded') },
+            { value: 'all', label: studioT(locale, 'boundaryFill.cell.all') },
+          ],
+          get: ns => {
+            const cur = ns[index];
+            if (cur?.kind !== 'boundary-fill') return 'largest';
+            return cur.select === 'outer-added' || cur.select === 'all' ? cur.select : 'largest';
+          },
+          set: (ns, value) => ns.map((n, k) => (k === index && n.kind === 'boundary-fill'
+            ? { ...n, select: (value === 'outer-added' || value === 'all' ? value : 'largest') }
+            : n)),
+        });
+      }
+      if (!bfFields.some(f => f.key === 'capPlane')) {
+        bfFields.push({
+          kind: 'choice',
+          key: 'capPlane',
+          label: studioT(locale, 'boundaryFill.field.capPlane'),
+          options: [
+            { value: 'none', label: studioT(locale, 'boundaryFill.cap.none') },
+            { value: 'z', label: studioT(locale, 'boundaryFill.cap.z') },
+            { value: 'x', label: studioT(locale, 'boundaryFill.cap.x') },
+            { value: 'y', label: studioT(locale, 'boundaryFill.cap.y') },
+          ],
+          get: ns => {
+            const cur = ns[index];
+            if (cur?.kind !== 'boundary-fill') return 'none';
+            const plane = cur.tools.find(tool => tool.kind === 'plane');
+            if (!plane || plane.kind !== 'plane') return 'none';
+            const ax = Math.abs(plane.normal[0]);
+            const ay = Math.abs(plane.normal[1]);
+            const az = Math.abs(plane.normal[2]);
+            if (ax >= ay && ax >= az) return 'x';
+            if (ay >= ax && ay >= az) return 'y';
+            return 'z';
+          },
+          set: (ns, value) => ns.map((n, k) => {
+            if (k !== index || n.kind !== 'boundary-fill') return n;
+            const nonPlanes = n.tools.filter(tool => tool.kind !== 'plane');
+            if (value === 'none') return { ...n, tools: nonPlanes };
+            const existingPlane = n.tools.find(tool => tool.kind === 'plane');
+            const prevOffset = existingPlane && existingPlane.kind === 'plane'
+              ? (Math.abs(existingPlane.normal[0]) > 0.5 ? existingPlane.origin[0] : Math.abs(existingPlane.normal[1]) > 0.5 ? existingPlane.origin[1] : existingPlane.origin[2])
+              : 0;
+            const normal: [number, number, number] = value === 'x' ? [1, 0, 0] : value === 'y' ? [0, 1, 0] : [0, 0, 1];
+            const origin: [number, number, number] = value === 'x' ? [prevOffset, 0, 0] : value === 'y' ? [0, prevOffset, 0] : [0, 0, prevOffset];
+            return { ...n, tools: [...nonPlanes, { kind: 'plane' as const, origin, normal }] };
+          }),
+        });
+      }
+      const curPlane = curFillet.tools.find(tool => tool.kind === 'plane');
+      if (curPlane && !bfFields.some(f => f.key === 'planeOffset')) {
+        bfFields.push({
+          kind: 'number',
+          key: 'planeOffset',
+          label: studioT(locale, 'boundaryFill.field.planeOffset'),
+          get: ns => {
+            const cur = ns[index];
+            if (cur?.kind !== 'boundary-fill') return 0;
+            const plane = cur.tools.find(tool => tool.kind === 'plane');
+            if (!plane || plane.kind !== 'plane') return 0;
+            if (Math.abs(plane.normal[0]) >= Math.abs(plane.normal[1]) && Math.abs(plane.normal[0]) >= Math.abs(plane.normal[2])) return plane.origin[0];
+            if (Math.abs(plane.normal[1]) >= Math.abs(plane.normal[0]) && Math.abs(plane.normal[1]) >= Math.abs(plane.normal[2])) return plane.origin[1];
+            return plane.origin[2];
+          },
+          set: (ns, value) => ns.map((n, k) => {
+            if (k !== index || n.kind !== 'boundary-fill') return n;
+            return {
+              ...n,
+              tools: n.tools.map(tool => {
+                if (tool.kind !== 'plane') return tool;
+                if (Math.abs(tool.normal[0]) >= Math.abs(tool.normal[1]) && Math.abs(tool.normal[0]) >= Math.abs(tool.normal[2])) {
+                  return { ...tool, origin: [value, tool.origin[1], tool.origin[2]] as [number, number, number] };
+                }
+                if (Math.abs(tool.normal[1]) >= Math.abs(tool.normal[0]) && Math.abs(tool.normal[1]) >= Math.abs(tool.normal[2])) {
+                  return { ...tool, origin: [tool.origin[0], value, tool.origin[2]] as [number, number, number] };
+                }
+                return { ...tool, origin: [tool.origin[0], tool.origin[1], value] as [number, number, number] };
+              }),
+            };
+          }),
+        });
+      }
+      if (!bfFields.some(f => f.key === 'consume')) {
+        bfFields.push({
+          kind: 'choice',
+          key: 'consume',
+          label: studioT(locale, 'boundaryFill.field.consume'),
+          options: [
+            { value: 'no', label: studioT(locale, 'boundaryFill.consume.no') },
+            { value: 'yes', label: studioT(locale, 'boundaryFill.consume.yes') },
+          ],
+          get: ns => {
+            const cur = ns[index];
+            return cur?.kind === 'boundary-fill' && cur.consume ? 'yes' : 'no';
+          },
+          set: (ns, value) => ns.map((n, k) => (k === index && n.kind === 'boundary-fill'
+            ? { ...n, consume: value === 'yes' }
+            : n)),
+        });
+      }
+      return bfFields;
+    }
+    if (curFillet?.kind === 'defeature') {
+      const dfFields = sanitizedAugmentedEditable.map(f =>
+        f.key === 'chamferMaxWidth'
+          ? { ...f, label: studioT(locale, 'defeature.field.chamferMaxWidthHint') }
+          : f,
+      );
+      if (!dfFields.some(f => f.key === 'keepSelectedFaces')) {
+        dfFields.push({
+          kind: 'choice',
+          key: 'keepSelectedFaces',
+          label: studioT(locale, 'defeature.field.keepSelectedFaces'),
+          options: [
+            { value: 'no', label: studioT(locale, 'defeature.keep.no') },
+            { value: 'yes', label: studioT(locale, 'defeature.keep.yes') },
+          ],
+          get: ns => {
+            const cur = ns[index];
+            return cur?.kind === 'defeature' && Array.isArray(cur.keepFaces) && cur.keepFaces.length > 0 ? 'yes' : 'no';
+          },
+          set: (ns, value) => ns.map((n, k) => {
+            if (k !== index || n.kind !== 'defeature') return n;
+            if (value === 'yes') {
+              const savedKeep = (n as { keepFaces?: string[] }).keepFaces;
+              const fallback = (nodes[index]?.kind === 'defeature' ? (nodes[index] as { keepFaces?: string[] }).keepFaces : undefined) ?? [];
+              return { ...n, keepFaces: savedKeep?.length ? savedKeep : fallback };
+            }
+            const next = { ...n };
+            delete next.keepFaces;
+            return next;
+          }),
+        });
+      }
+      return dfFields;
+    }
+    if (curFillet?.kind === 'transform-face' && curFillet.mode === 'rotate') {
+      const rfFields: EditField[] = [...sanitizedAugmentedEditable];
+      const readPivot = (ns: readonly ModelNode[], axisIdx: 0 | 1 | 2) => {
+        const cur = ns[index];
+        if (cur?.kind !== 'transform-face' || !Array.isArray(cur.pivot)) return 0;
+        const val = dimNumber(cur.pivot[axisIdx], effectiveParameters);
+        return Number.isFinite(val) ? val : 0;
+      };
+      const setPivot = (ns: readonly ModelNode[], axisIdx: 0 | 1 | 2, v: number) =>
+        ns.map((n, k) => {
+          if (k !== index || n.kind !== 'transform-face') return n;
+          const prev: [number, number, number] = Array.isArray(n.pivot)
+            ? [
+                Number(dimNumber(n.pivot[0], effectiveParameters)) || 0,
+                Number(dimNumber(n.pivot[1], effectiveParameters)) || 0,
+                Number(dimNumber(n.pivot[2], effectiveParameters)) || 0,
+              ]
+            : [0, 0, 0];
+          prev[axisIdx] = v;
+          return { ...n, pivot: prev };
+        });
+      const readAxis = (ns: readonly ModelNode[], axisIdx: 0 | 1 | 2) => {
+        const cur = ns[index];
+        if (cur?.kind !== 'transform-face') return axisIdx === 2 ? 1 : 0;
+        if (cur.axis === 'x') return axisIdx === 0 ? 1 : 0;
+        if (cur.axis === 'y') return axisIdx === 1 ? 1 : 0;
+        if (cur.axis === 'z') return axisIdx === 2 ? 1 : 0;
+        if (Array.isArray(cur.axis)) {
+          const val = dimNumber(cur.axis[axisIdx], effectiveParameters);
+          return Number.isFinite(val) ? val : (axisIdx === 2 ? 1 : 0);
+        }
+        return axisIdx === 2 ? 1 : 0;
+      };
+      const setAxis = (ns: readonly ModelNode[], axisIdx: 0 | 1 | 2, v: number) =>
+        ns.map((n, k) => {
+          if (k !== index || n.kind !== 'transform-face') return n;
+          const prev: [number, number, number] = Array.isArray(n.axis)
+            ? [
+                Number(dimNumber(n.axis[0], effectiveParameters)) || 0,
+                Number(dimNumber(n.axis[1], effectiveParameters)) || 0,
+                Number(dimNumber(n.axis[2], effectiveParameters)) || 0,
+              ]
+            : n.axis === 'x' ? [1, 0, 0] : n.axis === 'y' ? [0, 1, 0] : [0, 0, 1];
+          prev[axisIdx] = v;
+          return { ...n, axis: prev };
+        });
+      if (!rfFields.some(f => f.key === 'px')) {
+        rfFields.push(
+          { kind: 'number', key: 'px', label: studioT(locale, 'transformFace.field.pivotX'), get: ns => readPivot(ns, 0), set: (ns, v) => setPivot(ns, 0, v) },
+          { kind: 'number', key: 'py', label: studioT(locale, 'transformFace.field.pivotY'), get: ns => readPivot(ns, 1), set: (ns, v) => setPivot(ns, 1, v) },
+          { kind: 'number', key: 'pz', label: studioT(locale, 'transformFace.field.pivotZ'), get: ns => readPivot(ns, 2), set: (ns, v) => setPivot(ns, 2, v) },
+          { kind: 'number', key: 'ax', label: studioT(locale, 'transformFace.field.axisX'), get: ns => readAxis(ns, 0), set: (ns, v) => setAxis(ns, 0, v) },
+          { kind: 'number', key: 'ay', label: studioT(locale, 'transformFace.field.axisY'), get: ns => readAxis(ns, 1), set: (ns, v) => setAxis(ns, 1, v) },
+          { kind: 'number', key: 'az', label: studioT(locale, 'transformFace.field.axisZ'), get: ns => readAxis(ns, 2), set: (ns, v) => setAxis(ns, 2, v) },
+        );
+      }
+      return rfFields;
+    }
+    return sanitizedAugmentedEditable;
   })();
   // Ensure `sheet-corner-relief` re-edit always exposes Shape (Square/Round) (#1397),
   // and `sheet-hem` re-edit always exposes Start/End offsets (`o0`/`o1`) (#1651).
@@ -2477,11 +2683,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       }
     }}>
       <div className="card-title" style={{ marginTop: 10 }}>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span>{t('nodeEditor.editFeature')}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="shrink-0">{t('nodeEditor.editFeature')}</span>
           {activeFeatureTitle && (
             <span
-              className="truncate rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground/90"
+              className="max-w-full whitespace-normal break-words rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground/90"
               data-node-editor-target-name={activeFeatureTitle}
               data-node-editor-target-id={activeFeatureCode}
               title={activeFeatureCode ? `${activeFeatureTitle} (${activeFeatureCode})` : activeFeatureTitle}
@@ -2954,7 +3160,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           </span>
         </div>
       )}
-      {node?.kind === 'thicken' && (() => {
+      {(node?.kind === 'thicken' || node?.kind === 'reverse-surface') && (() => {
         const parentIdx = node.parent?.node;
         const parentNode = typeof parentIdx === 'number' ? draft[parentIdx] : undefined;
         const parentLabel = parentNode
@@ -2967,6 +3173,46 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           </div>
         );
       })()}
+      {node?.kind === 'defeature' && (() => {
+        const detectedChamfers = draft.slice(0, index).flatMap(item => {
+          if (item.kind !== 'chamfer' || item.suppressed) return [];
+          const leg = dimNumber(item.distance, effectiveParameters);
+          if (!Number.isFinite(leg) || leg <= 0) return [];
+          const hyp = Math.round(leg * Math.SQRT2 * 100) / 100;
+          return [`W=${hyp} mm (D=${Math.round(leg * 100) / 100} mm)`];
+        });
+        if (detectedChamfers.length === 0) return null;
+        return (
+          <div
+            className="rounded border border-border/70 bg-muted/40 px-2 py-1 text-[11.5px] text-muted-foreground"
+            data-defeature-detected-chamfers="true"
+          >
+            {t('defeature.detectedChamfers', { summary: detectedChamfers.join(', ') })}
+          </div>
+        );
+      })()}
+      {node?.kind === 'transform-face' && node.mode === 'rotate' && (
+        <div className="flex items-center gap-1" data-transform-face-axis-presets="true">
+          {([
+            ['x', 'transformFace.preset.xAxis'],
+            ['y', 'transformFace.preset.yAxis'],
+            ['z', 'transformFace.preset.zAxis'],
+          ] as const).map(([axisKey, labelKey]) => (
+            <Button
+              key={axisKey}
+              type="button"
+              variant="outline"
+              size="xs"
+              className="h-6 flex-1 text-[11px]"
+              onClick={() => {
+                setDraft(prev => prev.map((n, k) => (k === index && n.kind === 'transform-face' ? { ...n, axis: axisKey } : n)));
+              }}
+            >
+              {t(labelKey)}
+            </Button>
+          ))}
+        </div>
+      )}
       {node?.kind === 'mesh' && fields.length === 0 && (
         <div
           className="rounded-md border border-border bg-muted/40 px-2.5 py-2 text-[12px] leading-snug text-muted-foreground"

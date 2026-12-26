@@ -501,7 +501,7 @@
   "cmd.trimSurface": "Trim",
   "cmd.untrimSurface": "Untrim",
   "cmd.extendSurface": "Extend",
-  "cmd.reverseSurface": "Flip",
+  "cmd.reverseSurface": "Reverse normal",
   "cmd.sew": "Sew",
   "cmd.unstitchSurface": "Unstitch",
   "cmd.capSurface": "Cap",

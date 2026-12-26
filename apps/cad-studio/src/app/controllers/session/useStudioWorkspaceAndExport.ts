@@ -542,12 +542,22 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     explodeView: evalAndCommits.robotMotion.explodeHistory,
     inspection: inspectionHistory,
     labsSandboxActive: Boolean(labsDemoOrigin),
-    featureDraft: editNode !== null && (hasNodeEditorDraft || canRedoNodeEditorDraft)
+    featureDraft: editNode !== null
       ? {
           dirty: hasNodeEditorDraft,
           canRedo: canRedoNodeEditorDraft,
+          isolated: true,
           undo: () => nodeEditorDraft.current?.reset?.(),
           redo: () => nodeEditorDraft.current?.redo?.(),
+          onIsolatedBoundary: () => {
+            const locale = loadStudioLocale();
+            setToast({
+              title: studioT(locale, 'nodeEditor.draftUndoIsolatedTitle'),
+              hint: studioT(locale, 'nodeEditor.draftUndoIsolatedHint'),
+              detail: '',
+              autoDismissMs: 3200,
+            });
+          },
         }
       : null,
   });
