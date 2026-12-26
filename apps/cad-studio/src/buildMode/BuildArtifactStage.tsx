@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
 import type {
   BuildLookPreset,
   BuildPin,
@@ -37,6 +38,12 @@ export interface BuildArtifactStageProps {
   readonly onPlayGravity: () => void;
   readonly onPushTest: () => void;
   readonly onResetPhysics: () => void;
+  readonly mates?: readonly BarocadMateSpec[];
+  readonly mateValues?: Readonly<Record<string, number>>;
+  readonly matePlaying?: boolean;
+  readonly onMateValueChange?: (mateId: string, value: number) => void;
+  readonly onToggleMatePlaying?: () => void;
+  readonly studies?: readonly BarocadStudySpec[];
   readonly simulationOutcome: StudioSimulationOutcome | null;
   readonly feaRunning: boolean;
   readonly onRunStressTest: () => void;
@@ -76,6 +83,12 @@ export function BuildArtifactStage({
   onPlayGravity,
   onPushTest,
   onResetPhysics,
+  mates,
+  mateValues,
+  matePlaying,
+  onMateValueChange,
+  onToggleMatePlaying,
+  studies,
   simulationOutcome,
   feaRunning,
   onRunStressTest,
@@ -338,6 +351,12 @@ export function BuildArtifactStage({
         onPlayGravity={onPlayGravity}
         onPushTest={onPushTest}
         onResetPhysics={onResetPhysics}
+        mates={mates}
+        mateValues={mateValues}
+        matePlaying={matePlaying}
+        onMateValueChange={onMateValueChange}
+        onToggleMatePlaying={onToggleMatePlaying}
+        studies={studies}
         simulationOutcome={simulationOutcome}
         feaRunning={feaRunning}
         onRunStressTest={onRunStressTest}

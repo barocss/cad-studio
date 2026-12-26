@@ -3,7 +3,7 @@ import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
-import type { BarocadRenderSectionSpec } from './barocadCompiler';
+import type { BarocadRenderSectionSpec, BarocadStudySpec } from './barocadCompiler';
 import { BuildChatPane } from './BuildChatPane';
 import { BuildArtifactStage } from './BuildArtifactStage';
 import { useBuildModeController } from './useBuildModeController';
@@ -26,7 +26,8 @@ export interface BarocssBuildWorkspaceProps {
   readonly onExplodeFactor: (factor: number) => void;
   readonly onToggleSection: () => void;
   readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
-  readonly onRunFea: () => void;
+  readonly onApplyBodyTransforms?: (transforms: Map<number, Float64Array> | null) => void;
+  readonly onRunFea: (study?: BarocadStudySpec) => void;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
@@ -56,6 +57,7 @@ export function BarocssBuildWorkspace({
   onExplodeFactor,
   onToggleSection,
   onApplySectionPlane,
+  onApplyBodyTransforms,
   onRunFea,
   onExportStep,
   onExportThreeMf,
@@ -85,6 +87,7 @@ export function BarocssBuildWorkspace({
     onRedo,
     onExplodeFactor,
     onApplySectionPlane,
+    onApplyBodyTransforms,
     onRunFea,
     onExportStep,
     onExportThreeMf,
@@ -190,6 +193,12 @@ export function BarocssBuildWorkspace({
         onPlayGravity={ctrl.handlePlayGravity}
         onPushTest={ctrl.handlePushTest}
         onResetPhysics={ctrl.handleResetPhysics}
+        mates={ctrl.compiledMates}
+        mateValues={ctrl.mateValues}
+        matePlaying={ctrl.matePlaying}
+        onMateValueChange={ctrl.handleSetMateValue}
+        onToggleMatePlaying={ctrl.handleToggleMatePlaying}
+        studies={ctrl.compiledStudies}
         simulationOutcome={simulationOutcome}
         feaRunning={ctrl.feaRunning}
         onRunStressTest={ctrl.handleRunStressTest}
