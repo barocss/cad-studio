@@ -811,8 +811,8 @@ export function resolveSurfaceEmbossMaxSafeDepthMm(
 /** Maximum safe surface extension distance (mm) to prevent runaway geometry blowup (#1405). */
 export const EXTEND_SURFACE_MAX_SAFE_MM = 5000;
 
-/** Maximum quads per side for `subd-box` to prevent runaway cage generation & UI stalls (#1857). */
-export const SUBD_BOX_MAX_QUADS_PER_SIDE = 12;
+/** Maximum quads per side for `subd-box` to prevent runaway cage generation & UI stalls (#1857, #1698). */
+export const SUBD_BOX_MAX_QUADS_PER_SIDE = 10;
 
 export type SubdBoxValidationIssue =
   | { readonly kind: 'dimensions'; readonly fieldKey: 'w' | 'd' | 'h'; readonly value: number }

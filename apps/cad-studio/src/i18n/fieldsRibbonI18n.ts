@@ -1322,6 +1322,12 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Outer wall') return studioT(locale, 'hud.lipGroove.outerWall');
   if (cleaned === 'Inner') return studioT(locale, 'hud.lipGroove.innerShort');
   if (cleaned === 'Outer') return studioT(locale, 'hud.lipGroove.outerShort');
+  if (cleaned === 'Surface') return studioT(locale, 'cap.result.surface');
+  if (cleaned === 'Solid (close volume)') return studioT(locale, 'cap.result.solid');
+  if (cleaned === 'Preserve facets') return studioT(locale, 'mesh.convert.preserveFacets');
+  if (cleaned === 'Triangulate planar') return studioT(locale, 'mesh.convert.triangulatePlanar');
+  if (cleaned === 'Keep tools') return studioT(locale, 'boundaryFill.consume.no');
+  if (cleaned === 'Consume tools') return studioT(locale, 'boundaryFill.consume.yes');
   if (cleaned === 'Yes (keep open sheet if unclosed)') return studioT(locale, 'hud.sew.allowOpenYes');
   if (cleaned === 'No (require closed solid)') return studioT(locale, 'hud.sew.allowOpenNo');
   if (cleaned === 'Custom / Picked X, Y, Z') return studioT(locale, 'hud.option.customPickedXyz');

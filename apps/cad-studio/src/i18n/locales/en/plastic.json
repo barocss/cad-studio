@@ -8,5 +8,6 @@
   "plastic.oring.widthPositive": "O-ring groove width must be greater than 0 mm.",
   "plastic.oring.invalidParam": "Invalid O-ring groove parameter.",
   "plastic.oring.rowRefusedTitle": "O-ring row refused",
-  "plastic.oring.readErrorTitle": "Could not read the O-ring rows"
+  "plastic.oring.readErrorTitle": "Could not read the O-ring rows",
+  "plastic.rib.draftAngle": "Draft angle"
 }

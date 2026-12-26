@@ -332,8 +332,8 @@ export function resolveSelectedFeatureHero({
           labelKey: 'inspector.hero.angle',
           value: round3(node.angle),
           unit: '°',
-          min: 0.1,
-          max: 60,
+          min: -44,
+          max: 44,
           step: 0.5,
           editable: true,
         });

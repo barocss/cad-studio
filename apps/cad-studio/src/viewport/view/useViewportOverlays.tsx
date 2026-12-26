@@ -345,7 +345,7 @@ export function useViewportOverlays({
       };
     })();
     const valueEditor = boxed && boxedAt
-      ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxedVal} unit={boxed.unit ?? ''} at={boxedAt} width={w} height={h} bounds={stageVisibleBox(c)} avoidRect={hudAvoidRect} autoFocus={shouldFocus} dragging={!!liveDragBox} onType={boxed.onType!} />
+      ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxedVal} unit={boxed.unit ?? ''} at={boxedAt} width={w} height={h} bounds={stageVisibleBox(c)} avoidRect={hudAvoidRect} autoFocus={shouldFocus} dragging={!!liveDragBox} onType={boxed.onType!} onConfirm={() => { valueBox.current = null; }} />
       : null;
     if (props.gizmo || props.handles?.length) {
       const g = drag.current.mode === 'gizmo' ? drag.current : null, hit = g?.hit;

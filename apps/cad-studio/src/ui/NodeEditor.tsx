@@ -120,6 +120,9 @@ const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fr
   Bulge: 'hud.field.bulge',
   Louvers: 'hud.field.louvers',
   Gussets: 'hud.field.gussets',
+  'Planar angle': 'mesh.convert.planarAngle',
+  'Smooth angle': 'mesh.convert.smoothAngle',
+  'Unrecognized regions': 'mesh.convert.unrecognizedRegions',
 });
 export interface InlineParameterBatchItem {
   assignments: { name: string; value: number; expr: string | null }[];
@@ -588,13 +591,14 @@ export function augmentNodeEditorFields(
     }
     if (node.kind === 'union' || node.kind === 'difference' || node.kind === 'intersect') {
       if (!editable.some(f => f.key === 'keepTool')) {
+        const uiLocale = loadStudioLocale();
         out.push({
           kind: 'choice',
           key: 'combineKeepTool',
-          label: 'Keep tool body',
+          label: studioT(uiLocale, 'combine.field.keepTool'),
           options: [
-            { value: 'no', label: 'Consume tool' },
-            { value: 'yes', label: 'Keep tool' },
+            { value: 'no', label: studioT(uiLocale, 'combine.keepTool.no') },
+            { value: 'yes', label: studioT(uiLocale, 'combine.keepTool.yes') },
           ],
           get: ns => {
             const cur = ns[index];
@@ -1126,9 +1130,108 @@ export function augmentNodeEditorFields(
       );
     }
   }
-  // #1395: Expose initial SubD Box dimensions and division count during history re-edit.
+  // #1698: Expose TPMS type, cell size, band k, and voxel size when re-editing a lattice infill mesh node.
+  if (node?.kind === 'mesh' && (node.role === 'infill' || node.name === 'lattice')) {
+    const made = (node as { made?: { command?: string; values?: Record<string, unknown> } }).made;
+    if (made?.command === 'lattice' && made.values && !out.some(f => f.key === 'cell')) {
+      const uiLocale = loadStudioLocale();
+      const latticeCmd = commandById('lattice');
+      const rebuildLattice = (ns: readonly ModelNode[], patch: Record<string, string | number>): ModelNode[] => {
+        const cur = ns[index];
+        if (!cur || cur.kind !== 'mesh' || !latticeCmd?.build) return [...ns];
+        const curMade = (cur as { made?: { command?: string; values?: Record<string, unknown> } }).made;
+        const baseVals = (curMade?.values ?? {}) as Record<string, unknown>;
+        const nextVals = {
+          kind: String(baseVals.kind ?? 'gyroid'),
+          cell: Number(baseVals.cell ?? 8),
+          thickness: Number(baseVals.thickness ?? 0.6),
+          h: Number(baseVals.h ?? 0.5),
+          ...patch,
+        };
+        if (!(nextVals.cell >= 2 && nextVals.thickness > 0 && nextVals.thickness < 1.5 && nextVals.h > 0)) return [...ns];
+        try {
+          const priorNodes = ns.slice(0, index);
+          const parentDoc: StudioDoc = {
+            format: 'barocss-cad-model',
+            schema: 3,
+            units: 'mm',
+            nodes: priorNodes,
+            parameters: {},
+            outputs: {},
+          };
+          const built = latticeCmd.build(
+            { doc: parentDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+            nextVals,
+          );
+          const rebuilt = built.nodes[built.nodes.length - 1];
+          if (!rebuilt || rebuilt.kind !== 'mesh') return [...ns];
+          return ns.map((item, k) => (k === index
+            ? ({
+                ...cur,
+                blob: rebuilt.blob,
+                ...(rebuilt.pieces !== undefined ? { pieces: rebuilt.pieces } : {}),
+                made: { command: 'lattice', values: nextVals },
+              } as ModelNode)
+            : item));
+        } catch {
+          return [...ns];
+        }
+      };
+      const readLatticeStr = (ns: readonly ModelNode[], key: string, fallback: string): string => {
+        const cur = ns[index];
+        const curMade = cur && (cur as { made?: { values?: Record<string, unknown> } }).made;
+        return curMade?.values && typeof curMade.values[key] === 'string' ? String(curMade.values[key]) : fallback;
+      };
+      const readLatticeNum = (ns: readonly ModelNode[], key: string, fallback: number): number => {
+        const cur = ns[index];
+        const curMade = cur && (cur as { made?: { values?: Record<string, unknown> } }).made;
+        const raw = Number(curMade?.values?.[key]);
+        return Number.isFinite(raw) ? raw : fallback;
+      };
+      out.push(
+        {
+          kind: 'choice',
+          key: 'kind',
+          label: studioT(uiLocale, 'mesh.lattice.kind'),
+          options: [
+            { value: 'gyroid', label: studioT(uiLocale, 'mesh.lattice.kind.gyroid') },
+            { value: 'schwarz-p', label: studioT(uiLocale, 'mesh.lattice.kind.schwarz-p') },
+            { value: 'schwarz-d', label: studioT(uiLocale, 'mesh.lattice.kind.schwarz-d') },
+            { value: 'lidinoid', label: studioT(uiLocale, 'mesh.lattice.kind.lidinoid') },
+          ],
+          get: ns => readLatticeStr(ns, 'kind', 'gyroid'),
+          set: (ns, v) => rebuildLattice(ns, { kind: v }),
+        },
+        { kind: 'number', key: 'cell', label: studioT(uiLocale, 'mesh.lattice.cell'), unit: 'mm', get: ns => readLatticeNum(ns, 'cell', 8), set: (ns, v) => rebuildLattice(ns, { cell: v }) },
+        { kind: 'number', key: 'thickness', label: studioT(uiLocale, 'mesh.lattice.bandK'), get: ns => readLatticeNum(ns, 'thickness', 0.6), set: (ns, v) => rebuildLattice(ns, { thickness: v }) },
+        { kind: 'number', key: 'h', label: studioT(uiLocale, 'mesh.lattice.voxel'), unit: 'mm', get: ns => readLatticeNum(ns, 'h', 0.5), set: (ns, v) => rebuildLattice(ns, { h: v }) },
+      );
+    }
+  }
+  // #1713: Preserve Unrecognized regions (Preserve facets / Triangulate planar) during convert-mesh-to-cad re-edit.
+  if (node?.kind === 'convert-mesh-to-cad' && !out.some(f => f.key === 'keepUnrecognizedFacets')) {
+    const uiLocale = loadStudioLocale();
+    out.push({
+      kind: 'choice',
+      key: 'keepUnrecognizedFacets',
+      label: studioT(uiLocale, 'mesh.convert.unrecognizedRegions'),
+      options: [
+        { value: 'keep', label: studioT(uiLocale, 'mesh.convert.preserveFacets') },
+        { value: 'planar', label: studioT(uiLocale, 'mesh.convert.triangulatePlanar') },
+      ],
+      get: ns => {
+        const cur = ns[index];
+        return cur?.kind === 'convert-mesh-to-cad' && cur.keepUnrecognizedFacets === false ? 'planar' : 'keep';
+      },
+      set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'convert-mesh-to-cad'
+        ? { ...item, keepUnrecognizedFacets: v !== 'planar' }
+        : item)),
+    });
+  }
+  // #1395, #1698: Expose ALL 7 SubD Box creation parameters (W/D/H, divisions 1..10, center X/Y, position Z) during history re-edit.
   if (node?.kind === 'subd' && node.made?.command === 'subd-box' && node.made.values && !out.some(f => f.key === 'w')) {
     const subdBoxCmd = commandById('subd-box');
+    const uiLocale = loadStudioLocale();
     const rebuildSubdBox = (ns: readonly ModelNode[], patch: Record<string, number>): ModelNode[] => {
       const cur = ns[index];
       if (!cur || cur.kind !== 'subd' || cur.made?.command !== 'subd-box' || !subdBoxCmd?.build) return [...ns];
@@ -1137,13 +1240,13 @@ export function augmentNodeEditorFields(
         w: Number(baseVals.w ?? 30),
         d: Number(baseVals.d ?? 20),
         h: Number(baseVals.h ?? 16),
-        n: Math.max(1, Math.min(8, Math.round(Number(baseVals.n ?? 3)))),
+        n: Math.max(1, Math.min(10, Math.round(Number(baseVals.n ?? 3)))),
         x: Number(baseVals.x ?? 0),
         y: Number(baseVals.y ?? 0),
         z: Number(baseVals.z ?? 0),
         ...patch,
       };
-      if (!(nextVals.w > 0 && nextVals.d > 0 && nextVals.h > 0 && nextVals.n >= 1)) return [...ns];
+      if (!(nextVals.w > 0 && nextVals.d > 0 && nextVals.h > 0 && nextVals.n >= 1 && nextVals.n <= 10)) return [...ns];
       try {
         const stubDoc: StudioDoc = {
           format: 'barocss-cad-model',
@@ -1180,7 +1283,10 @@ export function augmentNodeEditorFields(
       { kind: 'number', key: 'w', label: 'Width', unit: 'mm', get: ns => readSubdBoxVal(ns, 'w', 30), set: (ns, v) => rebuildSubdBox(ns, { w: v }) },
       { kind: 'number', key: 'd', label: 'Depth', unit: 'mm', get: ns => readSubdBoxVal(ns, 'd', 20), set: (ns, v) => rebuildSubdBox(ns, { d: v }) },
       { kind: 'number', key: 'h', label: 'Height', unit: 'mm', get: ns => readSubdBoxVal(ns, 'h', 16), set: (ns, v) => rebuildSubdBox(ns, { h: v }) },
-      { kind: 'number', key: 'n', label: 'Divisions', integerRange: { min: 1, max: 8 }, get: ns => readSubdBoxVal(ns, 'n', 3), set: (ns, v) => rebuildSubdBox(ns, { n: Math.round(v) }) },
+      { kind: 'number', key: 'n', label: 'Divisions', integerRange: { min: 1, max: 10 }, get: ns => readSubdBoxVal(ns, 'n', 3), set: (ns, v) => rebuildSubdBox(ns, { n: Math.round(v) }) },
+      { kind: 'number', key: 'x', label: studioT(uiLocale, 'subd.field.centerX'), unit: 'mm', get: ns => readSubdBoxVal(ns, 'x', 0), set: (ns, v) => rebuildSubdBox(ns, { x: v }) },
+      { kind: 'number', key: 'y', label: studioT(uiLocale, 'subd.field.centerY'), unit: 'mm', get: ns => readSubdBoxVal(ns, 'y', 0), set: (ns, v) => rebuildSubdBox(ns, { y: v }) },
+      { kind: 'number', key: 'z', label: studioT(uiLocale, 'subd.field.positionZ'), unit: 'mm', get: ns => readSubdBoxVal(ns, 'z', 0), set: (ns, v) => rebuildSubdBox(ns, { z: v }) },
     );
   }
   if (node?.kind === 'bevel-gear') {
@@ -1824,15 +1930,16 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const augmentedEditable: typeof rawEditable = (() => {
     const curFillet = draft[index];
     if (curFillet?.kind === 'fillet' && !sanitizedAugmentedEditable.some(f => f.key === 'filletSection')) {
+      const uiLocale = loadStudioLocale();
       const extra: typeof rawEditable = [
       {
         kind: 'choice' as const,
         key: 'filletSection',
-        label: 'Section',
+        label: studioT(uiLocale, 'fillet.section.label'),
         options: [
-          { value: 'circular', label: 'Circular (G1)' },
-          { value: 'conic', label: 'Conic (rho)' },
-          { value: 'g2', label: 'Curvature (G2)' },
+          { value: 'circular', label: studioT(uiLocale, 'fillet.section.circular') },
+          { value: 'conic', label: studioT(uiLocale, 'fillet.section.conic') },
+          { value: 'g2', label: studioT(uiLocale, 'fillet.section.g2') },
         ],
         get: (ns: ModelNode[]) => {
           const cur = ns[index];
@@ -2604,7 +2711,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     nodes: draft,
   } as unknown as StudioDoc).nodes;
   const headerNode = hasInvalidNumber && original ? original : (syncedDraftNodes[index] ?? node);
-  const activeFeatureTitle = headerNode ? formatTreeFeatureLabel(featureLabel(headerNode, index, syncedDraftNodes), locale) : '';
+  const rawActiveFeatureTitle = headerNode ? formatTreeFeatureLabel(featureLabel(headerNode, index, syncedDraftNodes), locale) : '';
+  const activeFeatureTitle = headerNode?.kind === 'subd' && rawActiveFeatureTitle && !/\bSubD\b/i.test(rawActiveFeatureTitle)
+    ? `${t('subd.badge')} ${rawActiveFeatureTitle}`
+    : rawActiveFeatureTitle;
   const activeFeatureCode = node ? featureId(nodes, index) : '';
   const cellGridWallCheck = validateCellGridNodeWallWidth(node, effectiveParameters);
   const cellGridWallInvalid = !cellGridWallCheck.valid;
@@ -3533,7 +3643,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isDraftAngleField =
               rule === 'draft-angle'
               || node?.kind === 'draft'
-              || f.key === 'draft';
+              || (f.key === 'draft' && node?.kind !== 'mounting-boss' && node?.kind !== 'plastic-rest' && specBounds?.min === undefined);
             const isPositiveFullAngleDeg =
               displayUnit === '°' && (
                 node?.kind === 'revolve'

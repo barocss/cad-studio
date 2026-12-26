@@ -9,6 +9,7 @@ import { splitFieldLabel } from './fieldLabel';
 import { validateCellGridWallWidth } from '../app/detailToolsGuards';
 import { isThreadClearanceField } from './threadClearancePresets';
 import { evaluateHudDomainGuards, resolveHudFieldDomainMeta, resolveHudQuickSliderFallbackMax, resolveHudStepPlasticLabel } from './hudDomainGuards';
+import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import { HudAlignSpinControls, HudAllEdgesScopeBar, HudPlaceOnFaceControls, HudThreadClearancePresets } from './HudSecondaryControls';
 import { HudFaceThreadControls } from './sheetAndThreadControls';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
@@ -1635,6 +1636,26 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
           const resolvedStepText = (() => {
             if (pathError) return rawStepText;
+            // Unify Chamfer/Fillet face-perimeter header count with HudAllEdgesScopeBar's canonical sharp-edge count (#1711).
+            if (
+              (active.cmd.id === 'chamfer' || active.fillet?.type === 'edge')
+              && step.label === 'Edges'
+              && active.ctx.selection.edges.length === 0
+              && active.ctx.selection.faces.length > 0
+            ) {
+              const targetIdx = resolveActiveTargetBodyIndex(active.ctx.bodies, active.ctx.selection);
+              const targetBody = targetIdx !== null ? active.ctx.bodies[targetIdx] : undefined;
+              if (targetIdx !== null && targetBody?.mesh) {
+                const faceSet = new Set(active.ctx.selection.faces.filter(f => f.body === targetIdx).map(f => f.face));
+                const sharpCount = collectSharpBodyEdges(targetBody, targetIdx).filter(se => {
+                  const me = targetBody.mesh?.edges[se.edge];
+                  return me && (faceSet.has(me.faces[0]) || faceSet.has(me.faces[1]));
+                }).length;
+                if (sharpCount > 0) {
+                  return t('hud.stepText.edgesRoundPickedFace', { count: sharpCount });
+                }
+              }
+            }
             if (active.cmd.id === 'split' && step.label === 'Sketch curve') {
               const skIdx = Number(active.values.toolSketch);
               const skNode = Number.isInteger(skIdx) ? active.ctx.doc.nodes[skIdx] : undefined;
@@ -1697,6 +1718,45 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
+      {active.fillet?.type === 'face' && (() => {
+        const picked = active.ctx.selection.faces;
+        const slotLabel = (idx: number) => {
+          const ref = picked[idx];
+          if (!ref) return '—';
+          const rawName = active.ctx.bodies[ref.body]?.mesh.faces[ref.face]?.name;
+          return rawName ? translateHudStepText(locale, humanizeFaceName(rawName, active.ctx.doc)) : `#${ref.face + 1}`;
+        };
+        return (
+          <div className="mb-1.5 grid grid-cols-2 gap-1.5" role="group" aria-label={t('cmd.faceFillet')} data-face-fillet-slots="true">
+            {[0, 1].map(idx => {
+              const filled = Boolean(picked[idx]);
+              const isNext = (idx === 0 && picked.length === 0) || (idx === 1 && picked.length === 1);
+              return (
+                <div
+                  key={idx}
+                  data-face-fillet-slot={idx === 0 ? 'A' : 'B'}
+                  data-slot-active={isNext ? 'true' : 'false'}
+                  className={
+                    'flex min-w-0 flex-col gap-0.5 rounded border px-2 py-1 text-[11.5px] '
+                    + (isNext
+                      ? 'border-primary bg-primary/10 text-foreground'
+                      : filled
+                        ? 'border-border bg-muted/40 text-foreground'
+                        : 'border-border/60 bg-background/40 text-muted-foreground')
+                  }
+                >
+                  <span className="text-[10.5px] font-semibold text-muted-foreground">
+                    {t(idx === 0 ? 'fillet.face.slotA' : 'fillet.face.slotB')}
+                  </span>
+                  <span className="truncate font-medium" title={slotLabel(idx)}>
+                    {slotLabel(idx)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
       {active.cmd.id === 'sheet-path-flange' && (
         <div
           className="mb-1.5 flex flex-col gap-1 rounded-md border border-border/70 bg-background/50 p-1.5"

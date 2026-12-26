@@ -337,13 +337,11 @@ export function withSurfaceEmbossEditHandles(
       const { min, max } = ownerBody.mesh.bounds;
       const fallbackCentroid: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
       const baseNormal: Vec3 = resolveEmbossOutwardDirection(face, embossSketchPlane);
-      const centroid: Vec3 = face?.exact?.kind === 'cylinder' && embossSketchPlane?.origin
-        ? [embossSketchPlane.origin[0], embossSketchPlane.origin[1], embossSketchPlane.origin[2]]
-        : face
-          ? [face.centroid[0], face.centroid[1], face.centroid[2]]
-          : embossSketchPlane?.origin
-            ? [embossSketchPlane.origin[0], embossSketchPlane.origin[1], embossSketchPlane.origin[2]]
-            : fallbackCentroid;
+      const centroid: Vec3 = face
+        ? [face.centroid[0], face.centroid[1], face.centroid[2]]
+        : embossSketchPlane?.origin && Math.hypot(embossSketchPlane.origin[0], embossSketchPlane.origin[1], embossSketchPlane.origin[2]) > 1e-4
+          ? [embossSketchPlane.origin[0], embossSketchPlane.origin[1], embossSketchPlane.origin[2]]
+          : fallbackCentroid;
 
       if (v.mode !== 'split-face') {
         const depth = Number(v.depth ?? 2);

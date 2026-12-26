@@ -220,7 +220,12 @@ export function paletteList(
         }
       }
       if (c.id === 'draft') {
-        for (const kw of ['구배', '빼기 구배', '드래프트', '경사', 'taper']) {
+        for (const kw of ['구배', '빼기 구배', '발구배', '드래프트', '경사', 'taper']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'face-fillet') {
+        for (const kw of ['필렛 면', '면 필렛', '페이스 필렛', 'face fillet', '필렛', 'fillet']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }

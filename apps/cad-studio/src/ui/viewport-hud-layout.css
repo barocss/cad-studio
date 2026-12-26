@@ -4741,10 +4741,11 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-return-solid-group {
   position: relative;
   flex: 0 0 auto;
-  background: var(--panel-solid, var(--studio-elevated, var(--background)));
+  background: var(--studio-panel, var(--card));
   border-right: 1px solid var(--studio-border-subtle);
   padding: 0 6px 0 2px;
   margin-right: 2px;
+  overflow: hidden;
   isolation: isolate;
   z-index: 6;
 }

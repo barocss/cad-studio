@@ -57,25 +57,26 @@ export function FilletPickedEdges({ active, onRemove, onLocate }: {
           {t('hud.fillet.editPickedEdges')}
         </summary>
         <ul className="m-0 mt-1.5 flex list-none flex-wrap gap-1.5 p-0">
-          {active.ctx.selection.edges.map(edge => {
+          {active.ctx.selection.edges.map((edge, idx) => {
             const names = active.ctx.bodies[edge.body]?.mesh.edges[edge.edge]?.names.join(', ');
             if (!names) return null;
+            const chipLabel = t('fillet.edgeChipLabel', { index: idx + 1 });
             return (
               <li
                 key={`${edge.body}:${edge.edge}`}
                 className="pick-target-chip focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
                 tabIndex={0}
-                aria-label={t('hud.fillet.locateEdge', { names })}
+                aria-label={t('hud.fillet.locateEdge', { names: chipLabel })}
                 onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
                 onPointerEnter={() => { hovered.current = edge; publish(); }}
                 onPointerLeave={() => { hovered.current = null; publish(); }}
                 onFocus={() => { focused.current = edge; onLocate?.(active, edge); }}
                 onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = null; publish(); } }}
               >
-                <span className="min-w-0 max-w-[196px] truncate" title={names}>{names}</span>
+                <span className="min-w-0 max-w-[196px] truncate" title={chipLabel}>{chipLabel}</span>
                 <ToolIconButton
                   size="tiny"
-                  aria-label={t('hud.fillet.removeEdge', { names })}
+                  aria-label={t('hud.fillet.removeEdge', { names: chipLabel })}
                   title={t('hud.fillet.remove')}
                   onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
                   onClick={() => onRemove(active, edge)}

@@ -1123,3 +1123,56 @@ test('#1772/#1771: thicken safe max over cylinder offset surface, Along-the-norm
   assert.match(nodeEditorSrc, /data-combine-swap-bodies="true"/);
   assert.match(nodeEditorSrc, /node\?\.kind === 'thicken' && f\.key === 'side'/);
 });
+
+test('arrives-with fillet safe max, palette aliases, and KO localization for mesh/fillet/cap/boundary-fill (#1713, #1703, #1698)', () => {
+  // 1. Parse kernel `arrives with R10.4` bound into safeRepair (10.4 mm) (#1703)
+  const doc = rectanglePart(30, 20, 10);
+  const res = evaluateDoc(doc, 0);
+  assert.ok(res.ok);
+  const diag = resolveFeatureDiagnostic({
+    error: {
+      title: 'The kernel could not build this',
+      hint: 'edge Edge (Side 1 / Face): a fillet of 20 mm runs off its faces near (14.713, -6.004, 7.85); rolling over the next face arrives with R10.4',
+      detail: '',
+      code: 'RADIUS_EXCEEDS_FACE',
+    },
+    bodies: res.bodies,
+    doc,
+    commandId: 'fillet',
+    values: { radius: 20 },
+  });
+  assert.equal(diag.diagnostic.limit, 10.4);
+  assert.equal(diag.safeRepair?.value, 10.4);
+
+  // 2. Ctrl+K matches `구배`, `발구배`, `드래프트` -> draft; `필렛 면`, `면 필렛`, `페이스 필렛` -> face-fillet; `완전 라운드 필렛` -> full-round
+  const emptyCtx = { doc, bodies: res.bodies, curves: [], selection: { bodies: [], faces: [], edges: [] } } as never;
+  for (const q of ['구배', '발구배', '드래프트']) {
+    const hits = paletteList(q, emptyCtx, commands, undefined, 'ko');
+    assert.ok(hits.some(h => h.c.id === 'draft'), `Ctrl+K query "${q}" must match draft`);
+  }
+  for (const q of ['필렛 면', '면 필렛', '페이스 필렛']) {
+    const hits = paletteList(q, emptyCtx, commands, undefined, 'ko');
+    assert.ok(hits.some(h => h.c.id === 'face-fillet'), `Ctrl+K query "${q}" must match face-fillet`);
+  }
+  assert.ok(
+    paletteList('완전 라운드 필렛', emptyCtx, commands, undefined, 'ko').some(h => h.c.id === 'full-round'),
+    'Ctrl+K must match full-round',
+  );
+
+  // 3. Choice label localization for cap-surface, mesh-to-brep, and boundary-fill
+  assert.equal(translateNodeChoiceLabel('ko', 'Surface'), '곡면 (열린 시트)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Solid (close volume)'), '솔리드 (체적 닫기)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Preserve facets'), '패싯 유지');
+  assert.equal(translateNodeChoiceLabel('ko', 'Triangulate planar'), '평면 삼각 분할');
+  assert.equal(translateNodeChoiceLabel('ko', 'Keep tools'), '도구 유지');
+  assert.equal(translateNodeChoiceLabel('ko', 'Consume tools'), '도구 소모');
+
+  // 4. NodeEditor preserves convert-mesh-to-cad unrecognized regions, 7 subd-box params (1..10), and lattice re-edit
+  const nodeEditorSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEditorSrc, /node\?\.kind === 'convert-mesh-to-cad' && !out\.some\(f => f\.key === 'keepUnrecognizedFacets'\)/);
+  assert.match(nodeEditorSrc, /integerRange: \{ min: 1, max: 10 \}/);
+  assert.match(nodeEditorSrc, /key: 'x', label: studioT\(uiLocale, 'subd\.field\.centerX'\)/);
+  assert.match(nodeEditorSrc, /key: 'z', label: studioT\(uiLocale, 'subd\.field\.positionZ'\)/);
+  assert.match(nodeEditorSrc, /made\?\.command === 'lattice'/);
+  assert.match(nodeEditorSrc, /f\.key === 'draft' && node\?\.kind !== 'mounting-boss' && node\?\.kind !== 'plastic-rest'/);
+});

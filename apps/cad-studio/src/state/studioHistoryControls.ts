@@ -301,6 +301,19 @@ function classifyNodeBatch(
     const hollowLabel = resolveHollowFeatureLabel(allNodes, allNodes.length - 1, locale);
     if (hollowLabel) return hollowLabel;
   }
+  // Split-to-bed macro emits split plane(s) + dowel/plug bore holes + circular sketch + pin extrude(s) (#1713).
+  if (
+    nodes.length >= 4
+    && nodes.some(n => n.kind === 'split')
+    && nodes.some(n => n.kind === 'hole')
+    && nodes.some(n => n.kind === 'extrude')
+    && nodes.some(n => n.kind === 'sketch' && 'profile' in n && n.profile === 'circle')
+  ) {
+    return studioT(locale, 'cmd.splitBed');
+  }
+  if (nodes.some(n => n.kind === 'mesh' && (n.role === 'infill' || n.name === 'lattice'))) {
+    return studioT(locale, 'cmd.lattice');
+  }
   for (let i = nodes.length - 1; i >= 0; i--) {
     const n = nodes[i];
     const kind = n?.kind;
