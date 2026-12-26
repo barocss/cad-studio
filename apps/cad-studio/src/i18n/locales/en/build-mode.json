@@ -186,7 +186,7 @@
   "buildMode.barocad.editCode": "Edit",
   "buildMode.barocad.applyCode": "Apply",
   "buildMode.barocad.cancelEdit": "Cancel",
-  "buildMode.barocad.editHint": "⌘↵ / Ctrl+Enter to apply",
+  "buildMode.barocad.editHint": "⌘↵ to apply",
   "buildMode.barocad.editPlaceholder": "Edit .barocad source…",
   "buildMode.barocad.selfImprove": "AI Improve",
   "buildMode.barocad.improving": "Critiquing live 3D render…",

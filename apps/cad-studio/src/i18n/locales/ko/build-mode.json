@@ -186,7 +186,7 @@
   "buildMode.barocad.editCode": "편집",
   "buildMode.barocad.applyCode": "적용",
   "buildMode.barocad.cancelEdit": "취소",
-  "buildMode.barocad.editHint": "⌘↵ / Ctrl+Enter로 적용",
+  "buildMode.barocad.editHint": "⌘↵로 적용",
   "buildMode.barocad.editPlaceholder": ".barocad 코드를 편집하세요…",
   "buildMode.barocad.selfImprove": "AI 개선",
   "buildMode.barocad.improving": "실시간 3D 렌더 분석 및 개선 중…",
@@ -263,7 +263,7 @@
   "buildMode.sample.engravedEnclosure.tags": "v6 양각·음각 텍스트 · 쉘 · 나사산 포트",
   "buildMode.sample.engravedEnclosure.prompt": "104×72×36 mm 슬레이트 알루미늄 방수 센서 하우징을 설계해 줘. 두께 3.2 mm 상단 개방 쉘 본체 양옆에 Ø5.2 mm 볼트 홀 마운팅 플랜지를 달고 전면에 \"IP67\" 음각 각인을 새긴 뒤, 상면에 \"BARO\" 양각 로고가 들어간 코발트 커버(수직 슬라이더 메이트)와 M11 내부 나사산 황동 케이블 포트를 결합해 줘.",
 
-  "buildMode.sample.modularRover.title": "모듈형 4륜 탐사 로버 보기에셈블리",
+  "buildMode.sample.modularRover.title": "모듈형 4륜 탐사 로버 어셈블리",
   "buildMode.sample.modularRover.tags": "v6 서브어셈블리 · 4륜 보기 · 회전 메이트",
   "buildMode.sample.modularRover.prompt": "148×82 mm 에어로스페이스 화이트 메인 데크와 네이비 솔라 패널, 전면에 \"V6\" 양각 마킹이 새겨진 티타늄 카메라 마스트를 갖춘 모듈형 4륜 탐사 로버를 설계해 줘. 티타늄 허브와 Ø36 mm 러버 타이어 2개를 묶은 로커-보기 서브어셈블리를 좌우 대칭 배치하고 ±18° 회전 서스펜션 메이트를 연결해 줘."
 }
