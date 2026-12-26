@@ -17,7 +17,7 @@ import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
 import { displayUnitToMm, mmToDisplayUnit, normalizeLengthUnit, type DisplayLengthUnit } from '../app/lengthUnitFormat';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
-import { humanizeRawAssemblyEntityId } from '../assembly/instanceDisplayLabels';
+import { buildDisambiguatedInstanceNameMap, humanizeRawAssemblyEntityId, isRawInternalBodyId } from '../assembly/instanceDisplayLabels';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioLocale } from '../i18n/studioI18n';
 import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
@@ -822,9 +822,21 @@ function InterferenceResults({ doc, bodies, clashes, setSelection, onHighlightIn
     onHighlightInterference(boxes.length > 0 ? boxes : null);
     return () => { onHighlightInterference(null); };
   }, [bodies, clashes, activePairKey, onHighlightInterference]);
-  const names = bodies.map(body => formatLocalizedBodyTreeName(doc, body, bodies, locale));
   const fallbackPartWord = t('assemble.instance.unnamedPart');
   const removedSuffix = t('assemble.instance.removedSuffix');
+  const disambiguatedInstances = buildDisambiguatedInstanceNameMap(doc.instances);
+  const names = bodies.map(body => {
+    const slashIdx = body.key.indexOf('/');
+    if (slashIdx > 0) {
+      const instId = body.key.slice(0, slashIdx);
+      const suffix = body.key.slice(slashIdx + 1);
+      const instLabel = disambiguatedInstances.get(instId)
+        ?? doc.instances?.find(i => i.id === instId)?.name
+        ?? humanizeRawAssemblyEntityId(instId, fallbackPartWord);
+      return !suffix || isRawInternalBodyId(suffix) ? instLabel : `${instLabel} · ${suffix}`;
+    }
+    return formatLocalizedBodyTreeName(doc, body, bodies, locale);
+  });
   const label = (index: number, key: string) => {
     const name = names[index];
     if (name === undefined) {

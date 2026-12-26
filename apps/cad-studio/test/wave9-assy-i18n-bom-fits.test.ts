@@ -630,3 +630,130 @@ test('#1758 InterferenceInspector highlights clashes in CPU viewport, StepExport
   assert.match(mateSrc, /ariaName="pitch radius" unit="mm" min=\{0\.1\}/);
   assert.match(editorsSrc, /ariaName="pitch radius" unit="mm" min=\{0\.1\}/);
 });
+
+test('#1758/#1776 follow-up: end-to-end mate Suppress/Unsuppress updates solver/DOF/UI, duplicate instances disambiguate #1/#2 with mm³, and Esc blurs ribbon opener', async () => {
+  const { activeMatesOnly, isMateSuppressed } = await import('../src/assembly/mateSuppression.ts');
+  const { groundSelection } = await import('../src/assembly/groundSelection.ts');
+  const { translateSelection } = await import('../src/assembly/translateSelection.ts');
+  const { MatePanel } = await import('../src/ui/MatePanel.tsx');
+  const { InterferenceInspector } = await import('../src/ui/MeasurementInspector.tsx');
+
+  // 1. Mate suppression filters mates across solver, groundSelection, translateSelection & SDK DOF.
+  const box = rectanglePart(20, 20, 10);
+  const mateActive = {
+    id: 'm1',
+    kind: 'lock' as const,
+    a: { part: 'inst3', face: '' },
+    b: { part: 'inst4', face: '' },
+    rel: { position: [25, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] },
+  };
+  const mateSuppressed = { ...mateActive, suppressed: true };
+  assert.equal(isMateSuppressed(mateActive), false);
+  assert.equal(isMateSuppressed(mateSuppressed), true);
+  assert.equal(activeMatesOnly([mateActive, mateSuppressed]).length, 1);
+
+  const dupDoc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [
+      { id: 'inst3', name: 'Part Studio 7', doc: box, position: [0, 0, 0], rotation: [0, 0, 0], grounded: true },
+      { id: 'inst4', name: 'Part Studio 7', doc: box, position: [10, 0, 0], rotation: [0, 0, 0] },
+      { id: 'inst5', name: 'Spacer', doc: box, position: [60, 0, 0], rotation: [0, 0, 0] },
+    ],
+    mates: [mateActive],
+  };
+  const suppressedDoc: StudioDoc = { ...dupDoc, mates: [mateSuppressed] };
+  assert.ok(groundSelection(dupDoc, ['inst4'], true).error, 'active mate blocks grounding moving part');
+  assert.ok(!groundSelection(suppressedDoc, ['inst4'], true).error, 'suppressed mate allows grounding');
+  assert.match(translateSelection(dupDoc, ['inst4', 'inst5'], [5, 0, 0]).error ?? '', /connected by a mate/, 'active mate blocks group translate');
+  assert.ok(!translateSelection(suppressedDoc, ['inst4', 'inst5'], [5, 0, 0]).error, 'suppressed mate allows translate');
+
+  const activeSdk = evaluateStudioSdkAssemblyFast(dupDoc, [], { bomMode: 'flat' });
+  const suppressedSdk = evaluateStudioSdkAssemblyFast(suppressedDoc, [], { bomMode: 'flat' });
+  assert.ok(activeSdk && suppressedSdk);
+  assert.ok(suppressedSdk.solvedState.dof > activeSdk.solvedState.dof, `expected DOF to increase when lock mate is suppressed (${activeSdk.solvedState.dof} -> ${suppressedSdk.solvedState.dof})`);
+
+  // 2. MatePanel renders suppressed row badge & MateEditor exposes Suppress / Unsuppress button.
+  const mateHtml = renderKo(
+    createElement(MatePanel, {
+      assembly: {
+        mates: [mateSuppressed],
+        problems: [],
+        tables: new Map(),
+        tableFor: () => undefined,
+        freedom: {},
+        freedomAxes: {},
+        draft: null,
+        selected: 'm1',
+        currentDraft: () => null,
+        resetSession: () => ({ discardedDraft: false }),
+        start: noop,
+        cancel: noop,
+        setDraft: noop,
+        select: noop,
+        applyDraft: () => false,
+        clearSecondPick: noop,
+        pick: () => false,
+        lock: () => null,
+        pickFace: noop,
+        stagePick: noop,
+        edit: () => null,
+        toggleSuppress: noop,
+        remove: noop,
+        ground: () => null,
+        groundMany: () => null,
+        without: () => [],
+        highlight: { faces: [], instanceFaces: [], instances: [] },
+      },
+      instances: dupDoc.instances!,
+      onRefused: noop,
+    }),
+  );
+  assert.match(mateHtml, /data-mate-suppressed="true"/);
+  assert.match(mateHtml, /억제됨/);
+  assert.match(mateHtml, /data-mate-suppress-toggle="m1"/);
+  assert.match(mateHtml, /억제 해제/);
+
+  // 3. Duplicate Part Studio 7 instances disambiguate to #1 / #2 in BOTH Clearance & InterferenceInspector with mm³ (never mm²).
+  const disambig = buildDisambiguatedInstanceNameMap(dupDoc.instances);
+  const clrLabels = new Map<string, string>([
+    ['inst3/', disambig.get('inst3')!],
+    ['inst4/', disambig.get('inst4')!],
+  ]);
+  const aName = formatClearancePairPartName('inst3/b1', clrLabels, '부품');
+  const bName = formatClearancePairPartName('inst4/b1', clrLabels, '부품');
+  assert.notEqual(aName, bName);
+  assert.match(aName, /#1/);
+  assert.match(bName, /#2/);
+
+  const evBox = evaluateDoc(box, 1);
+  assert.equal(evBox.ok, true);
+  if (evBox.ok) {
+    const clashBodies = [
+      { ...evBox.bodies[0]!, key: 'inst3/b1', instance: 'inst3' },
+      { ...evBox.bodies[0]!, key: 'inst4/b1', instance: 'inst4' },
+    ];
+    const clashHtml = renderKo(
+      createElement(InterferenceInspector, {
+        doc: dupDoc,
+        bodies: clashBodies,
+        clashes: {
+          checked: ['inst3/b1', 'inst4/b1'],
+          scope: 'all',
+          pairs: 1,
+          clashes: [{ a: 'inst3/b1', b: 'inst4/b1', volume: 0 }],
+          failures: [],
+        },
+        setClashes: noop,
+        setSelection: noop,
+      }),
+    );
+    assert.match(clashHtml, /#1/);
+    assert.match(clashHtml, /#2/);
+    assert.match(clashHtml, /mm³/);
+    assert.doesNotMatch(clashHtml, /mm²/);
+  }
+
+  // 4. Esc cancel blurs top ribbon opener button in useStudioCommandEntry (no stuck focus highlight on 구멍).
+  const entrySrc = readFileSync(resolve('src/app/useStudioCommandEntry.ts'), 'utf8');
+  assert.match(entrySrc, /document\.activeElement\.closest\('nav\[aria-label="Tools"\]'\)\)[\s\S]{0,80}\.blur\(\)/);
+});

@@ -293,5 +293,8 @@
   "bandSurface.error.multiLoopFace": "선택한 면에 여러 개의 모서리 루프가 있습니다. 모서리를 직접 선택하세요.",
   "bandSurface.error.alreadyOnSideA": "해당 모서리는 이미 A측에 포함되어 있습니다.",
   "mate.error.rackDirection": "래크가 래크 앤 피니언 메이트가 요구하는 방향으로 이동할 수 없습니다. 슬라이더 축을 피니언 축과 수직이고 피치원에 접하도록 정렬하세요.",
-  "mate.error.pitchRadiusPositive": "0보다 큰 유한한 피치 반지름(mm)을 입력하세요."
+  "mate.error.pitchRadiusPositive": "0보다 큰 유한한 피치 반지름(mm)을 입력하세요.",
+  "mate.action.suppress": "억제",
+  "mate.action.unsuppress": "억제 해제",
+  "mate.status.suppressed": "억제됨"
 }

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { validateBallOptions, validateFastenedOptions, validateUniversalOptions, validateCylindricalOptions, validatePathOptions, validateSlotOptions, validateGearOptions, validateRackPinionOptions, validateScrewOptions } from '@barocss/cad-model/assembly/connectors';
+import { activeMatesOnly, isMateSuppressed, type MateWithSuppression } from './mateSuppression';
 import { groundSelection } from './groundSelection';
 import { FaceClient } from './faceClient';
 import { flattenAssembly } from '@barocss/cad-model/engine';
@@ -109,6 +110,7 @@ export interface Assembly {
   stagePick(ref: MateRef): void;
   /** Changes a mate, re-solving; the reason when it cannot be met (nothing changes then). */
   edit(id: string, patch: Partial<Mate>): string | null;
+  toggleSuppress(id: string): void;
   remove(id: string): void;
   /** Fixes an instance in place or frees it; the reason when a mate still moves it. */
   ground(id: string, on: boolean): string | null;
@@ -125,7 +127,7 @@ export interface Assembly {
 /** Match the model's precommit pattern refusal using the Studio's current face tables. */
 function patternMateRefusal(doc: StudioDoc, mate: Mate, mates: Mate[], instances: PartInstance[], tableFor: (part: string) => FaceTable | undefined): string | null {
   if (!doc.instancePatterns?.length) return null;
-  const out = resolved({ ...doc, instances, mates }, next => solveAssembly(next.instances!, next.mates!, tableFor, doc.instances));
+  const out = resolved({ ...doc, instances, mates: activeMatesOnly(mates) }, next => solveAssembly(next.instances!, next.mates!, tableFor, doc.instances));
   if (out.last?.pending) return FACES_PENDING;
   return unsettledRefusal(out.problems, mate.id, doc, hostOf(mate.a.part), hostOf(mate.b.part))?.message ?? null;
 }
@@ -249,7 +251,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
 
   const solve = useCallback((list: readonly PartInstance[], ms: readonly Mate[]) => facesPending()
     ? { instances: [...list], problems: EMPTY_PROBLEMS, pending: true, freedom: EMPTY_FREEDOM }
-    : solveAssembly(list, ms, tableFor), [tableFor, facesPending]);
+    : solveAssembly(list, activeMatesOnly(ms), tableFor), [tableFor, facesPending]);
 
   // Re-solve after every change (a typed placement, a mate, an edited part): a mated instance follows, and
   // one whose part moved is carried along with it. The result replaces the document in place (it is the
@@ -260,14 +262,15 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       setSolvedState({ key: documentKey, problems: EMPTY_PROBLEMS, freedom: EMPTY_FREEDOM, freedomAxes: EMPTY_FREEDOM_AXES });
       return;
     }
-    if (!mates.length) {
+    const activeMates = activeMatesOnly(mates);
+    if (!activeMates.length) {
       setSolvedState({ key: documentKey, problems: EMPTY_PROBLEMS, freedom: EMPTY_FREEDOM, freedomAxes: EMPTY_FREEDOM_AXES });
       lastSolved.current = instances;
       return;
     }
     // (One settled solve through the patterns: written back only when it differs, never when a pattern does not settle —
     // that is shown as a problem — so the placements it writes are its own fixed point and the effect stops.)
-    const out = resolved({ ...doc, instances, mates: [...mates] }, d => solveAssembly(d.instances!, d.mates!, tableFor, lastSolved.current));
+    const out = resolved({ ...doc, instances, mates: activeMates }, d => solveAssembly(d.instances!, d.mates!, tableFor, lastSolved.current));
     if (!out.last || out.last.pending) return;
     lastSolved.current = out.instances ?? instances;
     setSolvedState({ key: documentKey, problems: out.problems, freedom: out.last.freedom, freedomAxes: out.last.freedomAxes ?? EMPTY_FREEDOM_AXES });
@@ -654,6 +657,21 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       if (patternWhy) return patternWhy;
       commit(r.instances, [...mates, mate]); setSelected(mate.id); return null;
     },
+    toggleSuppress: id => {
+      if (!Object.is(currentDocumentKey.current, documentKey)) return;
+      const target = mates.find(m => m.id === id);
+      if (!target) return;
+      const nextSuppressed = !isMateSuppressed(target);
+      const next = mates.map(m => {
+        if (m.id !== id) return m;
+        if (nextSuppressed) return { ...m, suppressed: true } as MateWithSuppression;
+        const copy = { ...m } as MateWithSuppression;
+        delete copy.suppressed;
+        return copy;
+      });
+      const r = activeMatesOnly(next).length && !facesPending() ? solve(instances, next) : null;
+      commit(r && !r.pending ? r.instances : instances, next);
+    },
     remove: id => {
       if (!Object.is(currentDocumentKey.current, documentKey)) return;
       const next = mates.filter(m => m.id !== id);
@@ -663,7 +681,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     },
     ground: (id, on) => {
       if (!Object.is(currentDocumentKey.current, documentKey) || facesPending()) return FACES_PENDING;
-      const by = mates.filter(m => hostOf(m.b.part) === id);
+      const by = activeMatesOnly(mates).filter(m => hostOf(m.b.part) === id);
       if (on && by.length) return `${by.length} mate${by.length > 1 ? 's' : ''} move${by.length > 1 ? '' : 's'} this part. Delete ${by.length > 1 ? 'them' : 'it'} first, or fix the other part instead.`;
       commit(instances.map(i => i.id === id ? { ...i, grounded: on || undefined } : i), mates); return null;
     },

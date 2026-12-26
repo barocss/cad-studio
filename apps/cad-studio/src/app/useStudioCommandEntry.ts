@@ -50,14 +50,17 @@ export function useStudioCommandEntry(openIntent: RefObject<OpenScope>, readActi
     }
   }, []);
   const holeCloseFocus = useCallback((active: Active | null) => {
-    if (active?.cmd.id !== 'hole' || !document.activeElement?.closest('.hud')) return;
+    if (active?.cmd.id !== 'hole') return;
     const opener = holeOpener.current;
+    holeOpener.current = null;
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('nav[aria-label="Tools"]')) {
+      document.activeElement.blur();
+    }
+    if (!document.activeElement?.closest('.hud')) return;
     const scope = openIntent.current;
     requestAnimationFrame(() => {
       if (openIntent.current !== scope || readActive() || document.activeElement !== document.body) return;
-      const fallback = document.querySelector<HTMLElement>('[data-workspace-mode] button:first-child');
-      const target = opener?.isConnected && !opener.closest('[hidden]') ? opener : fallback;
-      target?.focus();
+      if (opener?.isConnected && opener === document.activeElement) opener.blur();
     });
   }, [openIntent, readActive]);
   const restoreOpener = useCallback((active: Active | null) => {

@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { FriendlyError } from '@barocss/cad-model/engine';
+import { activeMatesOnly } from '../assembly/mateSuppression';
 import { BASE } from '@barocss/cad-model/assembly';
 import { jointTreeOf } from '@barocss/cad-model/robot';
 import { treeInertia } from '@barocss/cad-model/robot';
@@ -69,10 +70,11 @@ export function resolveEffectiveRobotDoc(doc: StudioDoc, bodies: readonly BodyRe
   if (!doc.instances?.length) return doc;
   const currentBase = doc.robot?.base;
   if (currentBase && doc.instances.some(i => i.id === currentBase)) return doc;
-  const baseUsedInMates = (doc.mates ?? []).some(m => m.a.part === BASE || m.b.part === BASE);
-  if (bodies.length > 0 && (baseUsedInMates || !doc.mates?.length)) return doc;
+  const activeMates = activeMatesOnly(doc.mates);
+  const baseUsedInMates = activeMates.some(m => m.a.part === BASE || m.b.part === BASE);
+  if (bodies.length > 0 && (baseUsedInMates || !activeMates.length)) return doc;
   const matedIds = new Set<string>();
-  for (const m of doc.mates ?? []) {
+  for (const m of activeMates) {
     if (m.a.part !== BASE) matedIds.add(m.a.part);
     if (m.b.part !== BASE) matedIds.add(m.b.part);
   }
@@ -91,8 +93,15 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
   const { doc, bodies, instanceBodies, instanceSources, fresh, busy, massReady } = model;
   const effectiveRobotDoc = useMemo(() => resolveEffectiveRobotDoc(doc, bodies), [doc, bodies]);
   // The assembly as a robot (RM1): its joint tree from the solved instances, the faces read, the parts' gears.
-  const jointTree = useMemo(() => !effectiveRobotDoc.mates?.length || !effectiveRobotDoc.instances?.length ? null : jointTreeOf(effectiveRobotDoc, { instances: effectiveRobotDoc.instances, problems: assembly.problems }, p => assembly.tables.get(p),
-    p => (p === BASE ? bodies : instanceBodies.get(p)?.bodies ?? []).flatMap(b => (b.gear ? [b.gear] : []))), [effectiveRobotDoc, assembly.problems, assembly.tables, bodies, instanceBodies]);
+  const jointTree = useMemo(() => {
+    const activeMates = activeMatesOnly(effectiveRobotDoc.mates);
+    if (!activeMates.length || !effectiveRobotDoc.instances?.length) return null;
+    const solverDoc = activeMates.length === effectiveRobotDoc.mates?.length
+      ? effectiveRobotDoc
+      : { ...effectiveRobotDoc, mates: activeMates };
+    return jointTreeOf(solverDoc, { instances: effectiveRobotDoc.instances, problems: assembly.problems }, p => assembly.tables.get(p),
+      p => (p === BASE ? bodies : instanceBodies.get(p)?.bodies ?? []).flatMap(b => (b.gear ? [b.gear] : [])));
+  }, [effectiveRobotDoc, assembly.problems, assembly.tables, bodies, instanceBodies]);
   // (Every placed part evaluated with its bodies: until then the robot's masses, exports and sweeps wait, RM6 — a part
   // not yet evaluated is not massless.)
   const robotReady = fresh && !busy && massReady && (doc.instances ?? []).every(i => instanceEvaluationCurrent(instanceBodies.get(i.id), i, instanceSources.get(i.id)));

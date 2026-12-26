@@ -1,3 +1,4 @@
+import { activeMatesOnly } from './mateSuppression';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { alignMove, gizmoAxes, movedInstance, previewMatrix, turnedInstance, type InstanceDrag } from '@barocss/cad-model/assembly';
 import { BASE, projectInstanceOnPathOrSlot, solveAssembly, solveMechanicalLinkDrag, type FaceTable, type Freedom, type FreedomAxes, type Mate } from '@barocss/cad-model/assembly';
@@ -206,11 +207,11 @@ export function useInstanceGizmo({
     : [0, 0, 0];
 
   const hostPart = (p: string) => p.split('/')[0];
-  const pathSlotMates = (doc.mates ?? []).filter(m => (m.kind === 'path' || m.kind === 'slot') && hostPart(m.b.part) === selected.id);
+  const pathSlotMates = activeMatesOnly(doc.mates).filter(m => (m.kind === 'path' || m.kind === 'slot') && hostPart(m.b.part) === selected.id);
   const solvePathSlotDrag = (candidate: PartInstance): { instances: PartInstance[]; mates: Mate[]; solved: PartInstance } | null => {
     if (!pathSlotMates.length || !tableFor) return null;
     const mates = doc.mates ?? [];
-    const freeMates = mates.map(m => pathSlotMates.includes(m)
+    const freeMates = activeMatesOnly(mates).map(m => pathSlotMates.includes(m)
       ? { ...m, pathDistance: undefined, pathRatio: undefined }
       : m);
     const list = (doc.instances ?? []).map(i => i.id === selected.id ? candidate : i);
@@ -270,7 +271,7 @@ export function useInstanceGizmo({
         return;
       }
     }
-    const hasLinkMates = (doc.mates ?? []).some(
+    const hasLinkMates = activeMatesOnly(doc.mates).some(
       m => (m.kind === 'gear' || m.kind === 'rack-pinion' || m.kind === 'screw')
         && (hostPart(m.a.part) === selected.id || hostPart(m.b.part) === selected.id),
     );
@@ -278,7 +279,7 @@ export function useInstanceGizmo({
       const candidate = drag.kind === 'move' ? movedInstance(selected, drag.delta) : turnedInstance(selected, drag.axis, drag.degrees, drag.centre);
       const constrained = solveMechanicalLinkDrag({
         instances: doc.instances ?? [],
-        mates: doc.mates ?? [],
+        mates: activeMatesOnly(doc.mates),
         draggedId: selected.id,
         candidatePose: { position: candidate.position, rotation: candidate.rotation },
         tables: tableFor,

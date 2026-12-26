@@ -293,5 +293,8 @@
   "bandSurface.error.multiLoopFace": "That face has several loops of edges. Pick edges directly instead.",
   "bandSurface.error.alreadyOnSideA": "That edge is already on side A.",
   "mate.error.rackDirection": "The rack cannot slide along the direction required by the rack-and-pinion mate. Align the slider axis perpendicular to the pinion axis and tangent to the pitch circle.",
-  "mate.error.pitchRadiusPositive": "Enter a positive finite pitch radius (mm)."
+  "mate.error.pitchRadiusPositive": "Enter a positive finite pitch radius (mm).",
+  "mate.action.suppress": "Suppress",
+  "mate.action.unsuppress": "Unsuppress",
+  "mate.status.suppressed": "Suppressed"
 }
