@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { BarocadMateSpec, BarocadStudySpec } from '../barocadCompiler';
+import type {
+  BarocadGearInstanceSpec,
+  BarocadMateSpec,
+  BarocadStudySpec,
+} from '../barocadCompiler';
 import {
   clampMateValuesAgainstCollision,
   getArticulatedMates,
@@ -35,6 +39,7 @@ export function useBuildMatesAndPhysics({
   t,
 }: UseBuildMatesAndPhysicsOptions) {
   const [compiledMates, setCompiledMates] = useState<readonly BarocadMateSpec[]>([]);
+  const [compiledGears, setCompiledGears] = useState<readonly BarocadGearInstanceSpec[]>([]);
   const [mateValues, setMateValues] = useState<Readonly<Record<string, number>>>({});
   const [matePlaying, setMatePlaying] = useState(false);
   const [compiledStudies, setCompiledStudies] = useState<readonly BarocadStudySpec[]>([]);
@@ -60,8 +65,8 @@ export function useBuildMatesAndPhysics({
   const articulatedMates = useMemo(() => getArticulatedMates(compiledMates), [compiledMates]);
   const physicsMetrics = useMemo(() => computePhysicsAssemblyMetrics(bodies), [bodies]);
   const collisionClamp = useMemo(
-    () => clampMateValuesAgainstCollision(compiledMates, mateValues, bodies, doc),
-    [bodies, compiledMates, doc, mateValues],
+    () => clampMateValuesAgainstCollision(compiledMates, mateValues, bodies, doc, compiledGears),
+    [bodies, compiledGears, compiledMates, doc, mateValues],
   );
   const clampedMates = collisionClamp.clampedMates;
 
@@ -78,13 +83,18 @@ export function useBuildMatesAndPhysics({
   }, [articulatedMates, clampedMates, t]);
 
   const syncCompiledMatesAndStudies = useCallback(
-    (mates: readonly BarocadMateSpec[], studies: readonly BarocadStudySpec[]) => {
+    (
+      mates: readonly BarocadMateSpec[],
+      studies: readonly BarocadStudySpec[],
+      gears: readonly BarocadGearInstanceSpec[] = [],
+    ) => {
       cancelPhysicsRaf();
       setPhysicsMode('idle');
       setPhysicsTipped(false);
       setPhysicsTransform(null);
       setCompiledMates(mates);
       setCompiledStudies(studies);
+      setCompiledGears(gears);
       const nextArticulated = getArticulatedMates(mates);
       if (nextArticulated.length === 0) {
         setMatePlaying(false);
@@ -115,9 +125,10 @@ export function useBuildMatesAndPhysics({
       collisionClamp.effectiveValues,
       bodies,
       doc,
+      compiledGears,
     );
     onApplyBodyTransformsRef.current?.(transforms);
-  }, [bodies, collisionClamp.effectiveValues, compiledMates, doc, physicsTransform]);
+  }, [bodies, collisionClamp.effectiveValues, compiledGears, compiledMates, doc, physicsTransform]);
 
   useEffect(
     () => () => {
@@ -304,6 +315,7 @@ export function useBuildMatesAndPhysics({
     setPhysicsTransform(null);
     setTryStatusNote(null);
     setCompiledMates([]);
+    setCompiledGears([]);
     setMateValues({});
     setMatePlaying(false);
     setCompiledStudies([]);
@@ -312,6 +324,7 @@ export function useBuildMatesAndPhysics({
 
   return {
     compiledMates,
+    compiledGears,
     mateValues,
     clampedMates,
     matePlaying,

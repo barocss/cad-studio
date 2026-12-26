@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { defaultRender, emptyDoc, starterDoc } from '@barocss/cad-model/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import { defaultRender, emptyDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
 import { t as studioT, type StudioLocale, type StudioMessageKey } from '../src/i18n/studioI18n';
 import {
   computeBuildPlateSummary,
@@ -71,11 +73,17 @@ import {
   buildMateBodyTransforms,
   buildSimulationStudyFromBarocad,
   clampMateValuesAgainstCollision,
+  decompileAndVerifyStudioDoc,
   getArticulatedMates,
   getMateLimits,
+  getOrEvaluateCompiledDoc,
+  getOrEvaluateStudioDoc,
   recompileBarocadEditSource,
+  registerDocGearMetadata,
   resolveTurntableActiveFromRenderSpec,
+  verifyCompiledBarocad,
 } from '../src/buildMode/barocadRuntimeWiring';
+import { useBuildBarocadActions } from '../src/buildMode/controller/useBuildBarocadActions';
 import {
   findCoupledGearFollowers,
   findCoupledLinearFollowers,
@@ -3598,4 +3606,382 @@ test('flagship aircraft-carrier mega-assembly showcase evaluates 35-45 watertigh
     );
     assert.equal(rep.bodyCount, evalRes.bodies.length);
   }
+});
+
+test('getOrEvaluateCompiledDoc, verifyCompiledBarocad, and recompileBarocadEditSource reuse compiled.evalResult and WeakMap cache without duplicate evaluateDoc calls', () => {
+  const dsl = `
+param w = 48 [24..96]
+render:
+  look studio-white
+  exposure 1.05
+part block:
+  box b size=[w, 30, 16] at=[0, 0, 8]
+`;
+
+  const compiled = compileBarocad(dsl, 'EvalCacheCheck');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  // 1. WeakMap cache path (when compiled.evalResult is absent on v0.5.116):
+  // verifyCompiledBarocad -> getOrEvaluateCompiledDoc -> getOrEvaluateStudioDoc must evaluate at most ONCE.
+  let evalCount = 0;
+  const countingEval = (d: StudioDoc, rev: number): EvalResult => {
+    evalCount += 1;
+    return evaluateDoc(d, rev);
+  };
+
+  const verified1 = verifyCompiledBarocad(compiled, countingEval);
+  assert.equal(verified1.ok, true);
+  assert.equal(evalCount, 1, 'First verifyCompiledBarocad on uncached doc must evaluate once');
+
+  const verified2 = verifyCompiledBarocad(compiled, countingEval);
+  assert.equal(verified2.ok, true);
+  const cachedRes = getOrEvaluateCompiledDoc(compiled, countingEval);
+  const cachedStudioRes = getOrEvaluateStudioDoc(compiled.doc, countingEval);
+  assert.equal(cachedRes.ok, true);
+  assert.equal(cachedStudioRes, cachedRes);
+  assert.equal(evalCount, 1, 'Subsequent verify/getOrEvaluate calls on the same StudioDoc must run 0 extra evaluations');
+
+  // 2. Embedded compiled.evalResult fast-path (forward-compatible with @barocss/barocad v0.5.117+):
+  // must run 0 evaluateDoc calls and prime WeakMap for compiled.doc.
+  const freshCompiled = compileBarocad('box cube size=[20, 20, 20]', 'EmbeddedEvalCheck');
+  assert.equal(freshCompiled.ok, true);
+  if (!freshCompiled.ok) return;
+  const preEvaluated = evaluateDoc(freshCompiled.doc, 1);
+  assert.equal(preEvaluated.ok, true);
+  if (!preEvaluated.ok) return;
+  const compiledWithEmbeddedEval = {
+    ...freshCompiled,
+    evalResult: preEvaluated,
+  };
+  let embeddedEvalCalls = 0;
+  const neverCalledEval = (d: StudioDoc, rev: number): EvalResult => {
+    embeddedEvalCalls += 1;
+    return evaluateDoc(d, rev);
+  };
+  const verifiedEmbedded = verifyCompiledBarocad(compiledWithEmbeddedEval, neverCalledEval);
+  assert.equal(verifiedEmbedded.ok, true);
+  if (verifiedEmbedded.ok) {
+    assert.equal(verifiedEmbedded.verifiedBodies, preEvaluated.bodies);
+  }
+  assert.equal(getOrEvaluateStudioDoc(freshCompiled.doc, neverCalledEval), preEvaluated);
+  assert.equal(embeddedEvalCalls, 0, 'compiled.evalResult must bypass evaluateDoc completely (0 calls)');
+
+  // 3. recompileBarocadEditSource propagates WeakMap cache onto atomic render-wrapped nextDoc
+  let recompileEvalCalls = 0;
+  const recompileCountingEval = (d: StudioDoc, rev: number): EvalResult => {
+    recompileEvalCalls += 1;
+    return evaluateDoc(d, rev);
+  };
+  const recompiled = recompileBarocadEditSource(dsl, 'EvalCacheEdit', defaultRender(), recompileCountingEval);
+  assert.equal(recompiled.ok, true);
+  if (!recompiled.ok) return;
+  assert.equal(recompileEvalCalls, 1);
+  const nextDocEval = getOrEvaluateStudioDoc(recompiled.nextDoc, recompileCountingEval);
+  assert.equal(nextDocEval.ok, true);
+  assert.equal(recompileEvalCalls, 1, 'Render-wrapped nextDoc from recompileBarocadEditSource must reuse cached EvalResult');
+});
+
+test('handleDecompileCurrentDoc preserves existing currentBarocadSource on failed recompile and updates only on verified compile', () => {
+  // 1. Pure decompileAndVerifyStudioDoc unit verification for failing recompile
+  const validDoc = starterDoc();
+  let failEvalCalls = 0;
+  const failedDecompile = decompileAndVerifyStudioDoc(validDoc, 'BrokenDecompile', {
+    decompileFn: () => 'box invalid_box size=[unknown_decompile_ident, 10, 10]',
+    evaluateFn: (d, rev) => {
+      failEvalCalls += 1;
+      return evaluateDoc(d, rev);
+    },
+  });
+  assert.equal(failedDecompile.ok, false);
+  assert.equal(failEvalCalls, 0, 'Failed compile during decompile must not run evaluateDoc');
+  if (!failedDecompile.ok) {
+    assert.ok(failedDecompile.errors.some(e => e.includes('unknown_decompile_ident')));
+  }
+
+  // 2. Full React hook verification of useBuildBarocadActions.handleDecompileCurrentDoc
+  const runDecompileHookTurn = (targetDoc: StudioDoc, initialBarocadSource: string | null) => {
+    let currentSource = initialBarocadSource;
+    let setSourceCallCount = 0;
+    let messages: readonly import('../src/buildMode/buildModeTypes').BuildChatMessage[] = [];
+    let snapshotsRecorded = 0;
+    const actionsRef: { current: ReturnType<typeof useBuildBarocadActions> | null } = {
+      current: null,
+    };
+
+    function Harness() {
+      actionsRef.current = useBuildBarocadActions({
+        fileName: 'PreserveTest',
+        doc: targetDoc,
+        bodies: [],
+        render: defaultRender(),
+        connection: { mode: 'local-instant' },
+        currentBarocadSource: currentSource,
+        setCurrentBarocadSource: next => {
+          setSourceCallCount += 1;
+          currentSource = typeof next === 'function' ? next(currentSource) : next;
+        },
+        lookPreset: 'dark-rim',
+        setLookPreset: () => {},
+        setActiveTab: () => {},
+        setTurntableActive: () => {},
+        setDraftPrompt: () => {},
+        activePin: null,
+        setActivePinId: () => {},
+        messages,
+        setMessages: updater => {
+          messages = typeof updater === 'function' ? updater(messages) : updater;
+        },
+        compiledMates: [],
+        compiledStudies: [],
+        syncCompiledMatesAndStudies: () => {},
+        recordVersionSnapshot: () => {
+          snapshotsRecorded += 1;
+        },
+        setHistoryVersion: () => {},
+        handleShowAllParts: () => {},
+        handlePlayGravity: () => {},
+        handleRunStressTest: () => {},
+        captureBefore: async () => {},
+        pendingAutoFrameRef: { current: false },
+        onResetViewRef: { current: () => {} },
+        onCommitDoc: () => {},
+        onCommitRender: () => {},
+        onExportStep: () => {},
+        onExportThreeMf: () => {},
+        onExportStl: () => {},
+        onNotify: () => {},
+        locale: 'en',
+        t: makeT('en'),
+      });
+      return null;
+    }
+
+    renderToStaticMarkup(createElement(Harness));
+    assert.ok(actionsRef.current, 'Expected useBuildBarocadActions hook return');
+    actionsRef.current.handleDecompileCurrentDoc();
+    return { currentSource, setSourceCallCount, messages, snapshotsRecorded };
+  };
+
+  // Case A: Broken doc whose decompilation produces 0 geometry nodes -> compileBarocad returns ok: false
+  const priorValidSource = 'param w = 40\npart keep_me:\n  box b size=[w, 20, 10]';
+  const uncompilableDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [{ kind: 'sketch', profile: 'rect', width: 20, height: 10 } as unknown as StudioDoc['nodes'][number]],
+  };
+  const failedTurn = runDecompileHookTurn(uncompilableDoc, priorValidSource);
+  assert.equal(
+    failedTurn.currentSource,
+    priorValidSource,
+    'Failed decompile must NOT overwrite existing valid currentBarocadSource',
+  );
+  assert.equal(failedTurn.setSourceCallCount, 0, 'setCurrentBarocadSource must not be called when !compiled.ok');
+  assert.equal(failedTurn.snapshotsRecorded, 0);
+  assert.equal(failedTurn.messages.length, 1);
+  assert.ok((failedTurn.messages[0]?.barocad?.warnings?.length ?? 0) >= 1);
+
+  // Case B: Valid starterDoc decompiles & compiles -> currentBarocadSource updates cleanly
+  const okTurn = runDecompileHookTurn(validDoc, priorValidSource);
+  assert.equal(okTurn.setSourceCallCount, 1);
+  assert.notEqual(okTurn.currentSource, priorValidSource);
+  assert.ok(okTurn.currentSource && okTurn.currentSource.length > 0);
+  assert.equal(okTurn.snapshotsRecorded, 1);
+  assert.equal(okTurn.messages.length, 1);
+  assert.equal(okTurn.messages[0]?.verificationPills?.every(p => p.ok), true);
+});
+
+test('explicit gear mates without axis= inherit x and y revolute drive / gear metadata axes and consume compiled.gears without mesh re-inference', () => {
+  const applyMat4 = (m: Float64Array, p: readonly [number, number, number]): [number, number, number] => [
+    m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!,
+    m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!,
+    m[2]! * p[0] + m[6]! * p[1] + m[10]! * p[2] + m[14]!,
+  ];
+
+  // 1. Axis = X meshing & separated explicit `mate link gear g1 g2` (omitting `axis=`)
+  for (const centerY of [36, 84] as const) {
+    const xAxisDsl = `
+part frame:
+  box base size=[100, 20, 20] at=[0, 0, -25]
+gear g1 teeth=12 module=2 h=8 rot=[0, 90, 0] at=[0, 0, 0]
+gear g2 teeth=24 module=2 h=8 rot=[0, 90, 0] at=[0, ${centerY}, 0]
+mate drv revolute frame g1 axis=x
+mate link gear g1 g2
+`;
+    const compiled = compileBarocad(xAxisDsl, `X-Axis Gear Link y=${centerY}`);
+    assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+    if (!compiled.ok) return;
+
+    assert.equal(compiled.gears.length, 2);
+    assert.deepEqual(compiled.gears[0]?.axis, [1, 0, 0]);
+    assert.deepEqual(compiled.gears[1]?.axis, [1, 0, 0]);
+    assert.equal(compiled.mates[1]?.axis, undefined, 'Explicit gear mate omits axis=');
+
+    const verified = verifyCompiledBarocad(compiled);
+    assert.equal(verified.ok, true);
+    if (!verified.ok) return;
+
+    // Strip doc.nodes completely so detectInvoluteGearBody would return null for every body —
+    // proving findCoupledGearFollowers / buildMateBodyTransforms consume compiled.gears directly!
+    const strippedNodesDoc: StudioDoc = {
+      ...compiled.doc,
+      nodes: [],
+    };
+
+    const g1Idx = verified.verifiedBodies.findIndex(b => compiled.doc.bodies?.[b.key]?.name === 'g1');
+    const g2Idx = verified.verifiedBodies.findIndex(b => compiled.doc.bodies?.[b.key]?.name === 'g2');
+    assert.ok(g1Idx >= 0 && g2Idx >= 0);
+
+    // Also verify raw gear mate without pre-populated ratio (`ratio: undefined`) computes exact -12/24 = -0.5 from compiled.gears
+    const matesWithoutPreRatio = [
+      compiled.mates[0]!,
+      { id: 'link', kind: 'gear' as const, partA: 'g1', partB: 'g2' },
+    ];
+    const followers = findCoupledGearFollowers(
+      matesWithoutPreRatio[0]!,
+      [g1Idx],
+      verified.verifiedBodies,
+      strippedNodesDoc,
+      matesWithoutPreRatio,
+      compiled.gears,
+    );
+    assert.equal(followers.length, 1, `Expected g2 coupled on axis=x (centerY=${centerY}) from compiled.gears`);
+    assert.equal(followers[0]!.bodyIndex, g2Idx);
+    assert.equal(followers[0]!.axis, 'x');
+    assert.ok(Math.abs(followers[0]!.ratio - (-0.5)) < 1e-9, `Expected ratio -0.5, got ${followers[0]!.ratio}`);
+    assert.deepEqual(followers[0]!.pivot, [0, centerY, 0]);
+
+    // Verify registered WeakMap on compiled.doc works automatically without explicit gearHints argument
+    registerDocGearMetadata(strippedNodesDoc, compiled.gears);
+    const transforms = buildMateBodyTransforms(
+      compiled.mates,
+      { drv: 40 },
+      verified.verifiedBodies,
+      strippedNodesDoc,
+    );
+    assert.ok(transforms);
+    const g1Mat = transforms!.get(g1Idx)!;
+    const g2Mat = transforms!.get(g2Idx)!;
+    assert.ok(g1Mat && g2Mat);
+
+    // g1 rotates +40 deg around X at [0, 0, 0]; g2 rotates -20 deg around X at [0, centerY, 0]
+    const rad20 = (-20 * Math.PI) / 180;
+    assert.ok(Math.abs(g2Mat[0]! - 1) < 1e-12);
+    assert.ok(Math.abs(g2Mat[5]! - Math.cos(rad20)) < 1e-9);
+    assert.ok(Math.abs(g2Mat[6]! - Math.sin(rad20)) < 1e-9);
+    assert.ok(Math.abs(g2Mat[9]! - (-Math.sin(rad20))) < 1e-9);
+    assert.ok(Math.abs(g2Mat[10]! - Math.cos(rad20)) < 1e-9);
+
+    const movedPivot = applyMat4(g2Mat, [0, centerY, 0]);
+    assert.ok(
+      Math.hypot(movedPivot[0], movedPivot[1] - centerY, movedPivot[2]) < 1e-9,
+      `g2 X-axis pivot [0, ${centerY}, 0] must remain stationary, got [${movedPivot.join(', ')}]`,
+    );
+
+    if (centerY === 36) {
+      // At pitch-point [0, 12, 0], both gears roll in +Z with matching tangent displacement
+      const contactFromG1 = applyMat4(g1Mat, [0, 12, 0]);
+      const contactFromG2 = applyMat4(g2Mat, [0, 12, 0]);
+      assert.ok(contactFromG1[2] > 0 && contactFromG2[2] > 0, 'Both meshing X-axis gears must roll toward +Z at contact');
+      const clampX = clampMateValuesAgainstCollision(
+        compiled.mates,
+        { drv: 40 },
+        verified.verifiedBodies,
+        strippedNodesDoc,
+      );
+      assert.equal(clampX.clampedMates.drv?.collided, false);
+      assert.equal(clampX.effectiveValues.drv, 40);
+    }
+  }
+
+  // 2. Axis = Y meshing & separated explicit `mate link gear g1 g2` (omitting `axis=`) + explicit mismatched axis guard
+  for (const centerX of [36, 84] as const) {
+    const yAxisDsl = `
+part frame:
+  box base size=[20, 100, 20] at=[0, 0, -25]
+gear g1 teeth=12 module=2 h=8 rot=[-90, 0, 0] at=[0, 0, 0]
+gear g2 teeth=24 module=2 h=8 rot=[-90, 0, 0] at=[${centerX}, 0, 0]
+gear g_other teeth=16 module=2 h=8 at=[0, 0, 45]
+mate drv revolute frame g1 axis=y
+mate link gear g1 g2
+mate wrong_axis_link gear g1 g_other axis=z
+`;
+    const compiled = compileBarocad(yAxisDsl, `Y-Axis Gear Link x=${centerX}`);
+    assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+    if (!compiled.ok) return;
+
+    const verified = verifyCompiledBarocad(compiled);
+    assert.equal(verified.ok, true);
+    if (!verified.ok) return;
+
+    const g1Idx = verified.verifiedBodies.findIndex(b => compiled.doc.bodies?.[b.key]?.name === 'g1');
+    const g2Idx = verified.verifiedBodies.findIndex(b => compiled.doc.bodies?.[b.key]?.name === 'g2');
+    const gOtherIdx = verified.verifiedBodies.findIndex(b => compiled.doc.bodies?.[b.key]?.name === 'g_other');
+    assert.ok(g1Idx >= 0 && g2Idx >= 0 && gOtherIdx >= 0);
+
+    const transforms = buildMateBodyTransforms(
+      compiled.mates,
+      { drv: 40 },
+      verified.verifiedBodies,
+      compiled.doc,
+      compiled.gears,
+    );
+    assert.ok(transforms);
+    assert.equal(transforms!.has(gOtherIdx), false, 'Explicit axis=z gear mate must NOT fire when driving axis=y');
+
+    const g2Mat = transforms!.get(g2Idx)!;
+    assert.ok(g2Mat, `Expected Y-axis transform on g2 (centerX=${centerX})`);
+    const radNeg20 = (-20 * Math.PI) / 180;
+    assert.ok(Math.abs(g2Mat[0]! - Math.cos(radNeg20)) < 1e-9);
+    assert.ok(Math.abs(g2Mat[2]! - (-Math.sin(radNeg20))) < 1e-9);
+    assert.ok(Math.abs(g2Mat[5]! - 1) < 1e-12);
+    assert.ok(Math.abs(g2Mat[8]! - Math.sin(radNeg20)) < 1e-9);
+    assert.ok(Math.abs(g2Mat[10]! - Math.cos(radNeg20)) < 1e-9);
+
+    const movedPivot = applyMat4(g2Mat, [centerX, 0, 0]);
+    assert.ok(
+      Math.hypot(movedPivot[0] - centerX, movedPivot[1], movedPivot[2]) < 1e-9,
+      `g2 Y-axis pivot [${centerX}, 0, 0] must remain stationary`,
+    );
+  }
+
+  // 3. Flipped extrude normal on g2 (`rot=[0, -90, 0]` -> axis=[-1, 0, 0]) + non-gear belt pulley axis inheritance
+  const flippedAndPulleyDsl = `
+part frame:
+  box base size=[100, 20, 20] at=[0, 0, -25]
+gear g1 teeth=12 module=2 h=8 rot=[0, 90, 0] at=[0, 0, 0]
+gear g2 teeth=24 module=2 h=8 rot=[0, -90, 0] at=[0, 80, 0]
+part pulley_out:
+  cylinder drum r=10 h=8 axis=x at=[0, 120, 0]
+mate drv revolute frame g1 axis=x
+mate link_flipped gear g1 g2
+mate link_pulley gear g2 pulley_out ratio=0.5
+`;
+  const flippedCompiled = compileBarocad(flippedAndPulleyDsl, 'Flipped X Gear + Pulley');
+  assert.equal(flippedCompiled.ok, true, !flippedCompiled.ok ? flippedCompiled.errors.join('; ') : '');
+  if (!flippedCompiled.ok) return;
+  const flippedVerified = verifyCompiledBarocad(flippedCompiled);
+  assert.equal(flippedVerified.ok, true);
+  if (!flippedVerified.ok) return;
+
+  const fg1Idx = flippedVerified.verifiedBodies.findIndex(b => flippedCompiled.doc.bodies?.[b.key]?.name === 'g1');
+  const fg2Idx = flippedVerified.verifiedBodies.findIndex(b => flippedCompiled.doc.bodies?.[b.key]?.name === 'g2');
+  const pulleyIdx = flippedVerified.verifiedBodies.findIndex(b =>
+    (flippedCompiled.doc.bodies?.[b.key]?.name ?? '').startsWith('pulley_out.'),
+  );
+  const flippedFollowers = findCoupledGearFollowers(
+    flippedCompiled.mates[0]!,
+    [fg1Idx],
+    flippedVerified.verifiedBodies,
+    flippedCompiled.doc,
+    flippedCompiled.mates,
+    flippedCompiled.gears,
+  );
+  const fg2Spec = flippedFollowers.find(f => f.bodyIndex === fg2Idx);
+  const pulleySpec = flippedFollowers.find(f => f.bodyIndex === pulleyIdx);
+  assert.ok(fg2Spec, 'Expected flipped-normal X-axis gear g2 follower');
+  assert.ok(Math.abs(fg2Spec!.ratio - (-0.5)) < 1e-9, `Expected world +X ratio -0.5 even with -X extrude normal, got ${fg2Spec!.ratio}`);
+  assert.equal(fg2Spec!.axis, 'x');
+  assert.ok(pulleySpec, 'Expected non-gear pulley follower inheriting axis=x');
+  assert.ok(Math.abs(pulleySpec!.ratio - (-0.25)) < 1e-9, `Expected chained pulley ratio -0.25, got ${pulleySpec!.ratio}`);
+  assert.equal(pulleySpec!.axis, 'x');
 });

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import { emptyDoc, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
-import type { BarocadMateSpec, BarocadStudySpec } from '../barocadCompiler';
+import type {
+  BarocadGearInstanceSpec,
+  BarocadMateSpec,
+  BarocadStudySpec,
+} from '../barocadCompiler';
+import { registerDocGearMetadata } from '../barocadRuntimeWiring';
 import type {
   BuildLookPreset,
   BuildTranslateFn,
@@ -21,12 +26,14 @@ export interface RecordVersionSnapshotInput {
   readonly lookPreset?: BuildLookPreset;
   readonly mates?: readonly BarocadMateSpec[];
   readonly studies?: readonly BarocadStudySpec[];
+  readonly gears?: readonly BarocadGearInstanceSpec[];
 }
 
 export interface UseBuildVersionHistoryOptions {
   readonly doc: StudioDoc;
   readonly render: RenderSettings;
   readonly bodyCount: number;
+  readonly compiledGears?: readonly BarocadGearInstanceSpec[];
   readonly pendingAutoFrameRef: MutableRefObject<boolean>;
   readonly onResetViewRef: MutableRefObject<() => void>;
   readonly onCommitDoc: (nextDoc: StudioDoc) => void;
@@ -36,6 +43,7 @@ export interface UseBuildVersionHistoryOptions {
   readonly onSyncCompiledMatesAndStudies: (
     mates: readonly BarocadMateSpec[],
     studies: readonly BarocadStudySpec[],
+    gears?: readonly BarocadGearInstanceSpec[],
   ) => void;
   readonly onShowAllParts: () => void;
   readonly onNotify: (title: string, hint: string) => void;
@@ -46,6 +54,7 @@ export function useBuildVersionHistory({
   doc,
   render,
   bodyCount,
+  compiledGears,
   pendingAutoFrameRef,
   onResetViewRef,
   onCommitDoc,
@@ -94,15 +103,22 @@ export function useBuildVersionHistory({
   const effectiveActiveVersionId = activeSnapshot?.id ?? null;
   const activeVersionNumber = activeSnapshot?.versionNumber ?? Math.max(1, historyVersion);
 
-  const recordVersionSnapshot = useCallback((input: RecordVersionSnapshotInput) => {
-    setVersionSnapshots(prev => {
-      const next = appendVersionSnapshot(prev, input);
-      const newest = next[next.length - 1];
-      if (newest) setActiveVersionId(newest.id);
-      return next;
-    });
-    setHistoryVersion(v => v + 1);
-  }, []);
+  const recordVersionSnapshot = useCallback(
+    (input: RecordVersionSnapshotInput) => {
+      const mergedInput =
+        input.gears !== undefined || !compiledGears || compiledGears.length === 0
+          ? input
+          : { ...input, gears: compiledGears };
+      setVersionSnapshots(prev => {
+        const next = appendVersionSnapshot(prev, mergedInput);
+        const newest = next[next.length - 1];
+        if (newest) setActiveVersionId(newest.id);
+        return next;
+      });
+      setHistoryVersion(v => v + 1);
+    },
+    [compiledGears],
+  );
 
   const handleRestoreVersion = useCallback(
     (snapshotId: string) => {
@@ -111,11 +127,12 @@ export function useBuildVersionHistory({
       setActiveVersionId(snap.id);
       pendingAutoFrameRef.current = true;
       const restoredDoc: StudioDoc = { ...snap.doc, render: snap.render };
+      registerDocGearMetadata(restoredDoc, snap.gears);
       onCommitDoc(restoredDoc);
       onCommitRender(snap.render);
       if (snap.lookPreset) onSetLookPreset(snap.lookPreset);
       onSetCurrentBarocadSource(snap.barocadSource);
-      onSyncCompiledMatesAndStudies(snap.mates ?? [], snap.studies ?? []);
+      onSyncCompiledMatesAndStudies(snap.mates ?? [], snap.studies ?? [], snap.gears ?? []);
       onShowAllParts();
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {

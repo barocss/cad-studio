@@ -7,14 +7,21 @@ import type {
   SimulationStudyDoc,
   StudioDoc,
 } from '@barocss/cad-model/doc';
-import { evaluateDoc, type BodyResult, type DisplayFace } from '@barocss/cad-model/engine';
+import {
+  evaluateDoc,
+  type BodyResult,
+  type DisplayFace,
+  type EvalResult,
+} from '@barocss/cad-model/engine';
 import { buildAutoCantileverStudy } from '../viewport/simulationFea';
 import { buildAtomicBarocadDoc } from './buildLookPresets';
 import {
   compileBarocad,
+  decompileStudioDocToBarocad,
   formatKernelEvalError,
   type BarocadCompileResult,
   type BarocadFaceDirection,
+  type BarocadGearInstanceSpec,
   type BarocadMateSpec,
   type BarocadRenderSpec,
   type BarocadStudyMaterial,
@@ -29,15 +36,126 @@ import {
   findCoupledGearFollowers,
   findCoupledLinearFollowers,
   makeAxialScaleAroundAnchorMat4,
+  registerDocGearMetadata,
   type ClampMateValuesResult,
   type MateCollisionClampEntry,
 } from './mateCollisionGuard';
 
 export {
   clampMateValuesAgainstCollision,
+  registerDocGearMetadata,
   type ClampMateValuesResult,
   type MateCollisionClampEntry,
 };
+
+const STUDIO_DOC_EVAL_CACHE = new WeakMap<StudioDoc, EvalResult>();
+
+export function cacheStudioDocEvaluation(doc: StudioDoc, evalResult: EvalResult): void {
+  STUDIO_DOC_EVAL_CACHE.set(doc, evalResult);
+}
+
+export function getOrEvaluateStudioDoc(
+  doc: StudioDoc,
+  evaluateFn: (doc: StudioDoc, rev: number) => EvalResult = evaluateDoc,
+): EvalResult {
+  const cached = STUDIO_DOC_EVAL_CACHE.get(doc);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const computed = evaluateFn(doc, 1);
+  STUDIO_DOC_EVAL_CACHE.set(doc, computed);
+  return computed;
+}
+
+export function getOrEvaluateCompiledDoc(
+  compiled: Extract<BarocadCompileResult, { readonly ok: true }>,
+  evaluateFn: (doc: StudioDoc, rev: number) => EvalResult = evaluateDoc,
+): EvalResult {
+  const embedded = (compiled as { readonly evalResult?: EvalResult }).evalResult;
+  if (embedded && typeof embedded.ok === 'boolean') {
+    STUDIO_DOC_EVAL_CACHE.set(compiled.doc, embedded);
+    return embedded;
+  }
+  return getOrEvaluateStudioDoc(compiled.doc, evaluateFn);
+}
+
+export type VerifiedBarocadCompileResult =
+  | {
+      readonly ok: true;
+      readonly compiled: Extract<BarocadCompileResult, { readonly ok: true }>;
+      readonly verifiedBodies: readonly BodyResult[];
+    }
+  | {
+      readonly ok: false;
+      readonly errors: readonly string[];
+    };
+
+export function verifyCompiledBarocad(
+  compiled: BarocadCompileResult,
+  evaluateFn: (doc: StudioDoc, rev: number) => EvalResult = evaluateDoc,
+): VerifiedBarocadCompileResult {
+  if (!compiled.ok) {
+    const merged = [
+      ...compiled.errors,
+      ...compiled.kernelErrors.filter(e => !compiled.errors.includes(e)),
+    ];
+    return { ok: false, errors: merged };
+  }
+  registerDocGearMetadata(compiled.doc, compiled.gears);
+  const evalRes = getOrEvaluateCompiledDoc(compiled, evaluateFn);
+  if (!evalRes.ok || evalRes.bodies.length === 0) {
+    const kernelErr = !evalRes.ok
+      ? formatKernelEvalError(evalRes.error)
+      : 'Script evaluated to 0 solid bodies';
+    return { ok: false, errors: [...compiled.kernelErrors, kernelErr] };
+  }
+  if (compiled.kernelErrors.length > 0) {
+    return { ok: false, errors: compiled.kernelErrors };
+  }
+  return { ok: true, compiled, verifiedBodies: evalRes.bodies };
+}
+
+export type DecompileStudioDocResult =
+  | {
+      readonly ok: true;
+      readonly source: string;
+      readonly compiled: Extract<BarocadCompileResult, { readonly ok: true }>;
+      readonly verifiedBodies: readonly BodyResult[];
+    }
+  | {
+      readonly ok: false;
+      readonly source: string;
+      readonly errors: readonly string[];
+    };
+
+export function decompileAndVerifyStudioDoc(
+  doc: StudioDoc,
+  fileName: string,
+  deps?: {
+    readonly decompileFn?: (doc: StudioDoc) => string;
+    readonly compileFn?: (source: string, fileName?: string) => BarocadCompileResult;
+    readonly evaluateFn?: (doc: StudioDoc, rev: number) => EvalResult;
+  },
+): DecompileStudioDocResult {
+  const decompileFn = deps?.decompileFn ?? decompileStudioDocToBarocad;
+  const compileFn = deps?.compileFn ?? compileBarocad;
+  const source = decompileFn(doc);
+  const compiled = compileFn(source, fileName);
+  const verified = verifyCompiledBarocad(compiled, deps?.evaluateFn);
+  if (!verified.ok) {
+    return {
+      ok: false,
+      source,
+      errors: verified.errors,
+    };
+  }
+  return {
+    ok: true,
+    source,
+    compiled: verified.compiled,
+    verifiedBodies: verified.verifiedBodies,
+  };
+}
 
 export type ArticulatedBarocadMate = BarocadMateSpec & {
   readonly kind: 'revolute' | 'slider' | 'cylindrical';
@@ -137,6 +255,7 @@ export function buildMateBodyTransforms(
   mateValues: Readonly<Record<string, number>>,
   bodies: readonly BodyResult[],
   doc: StudioDoc,
+  gearHints?: readonly BarocadGearInstanceSpec[],
 ): Map<number, Float64Array> | null {
   const articulated = getArticulatedMates(mates);
   if (articulated.length === 0 || bodies.length === 0) return null;
@@ -197,6 +316,7 @@ export function buildMateBodyTransforms(
       bodies,
       doc,
       mates,
+      gearHints,
     );
     for (const follower of coupledFollowers) {
       const followerMat = makeRotationAroundPivotMat4(
@@ -214,6 +334,7 @@ export function buildMateBodyTransforms(
       bodies,
       doc,
       mates,
+      gearHints,
     );
     for (const linear of coupledLinearFollowers) {
       const linearMat = makeTranslationMat4(
@@ -413,46 +534,31 @@ export function recompileBarocadEditSource(
   source: string,
   fileName: string,
   currentRender: RenderSettings,
+  evaluateFn: (doc: StudioDoc, rev: number) => EvalResult = evaluateDoc,
 ): RecompileBarocadSourceResult {
   const compiled = compileBarocad(source, fileName);
-  if (!compiled.ok) {
-    const merged = [
-      ...compiled.errors,
-      ...compiled.kernelErrors.filter(e => !compiled.errors.includes(e)),
-    ];
+  const verified = verifyCompiledBarocad(compiled, evaluateFn);
+  if (!verified.ok) {
     return {
       ok: false,
-      errors: merged,
-      error: merged.join('\n') || 'Invalid BaroCAD source',
-    };
-  }
-  const evalRes = evaluateDoc(compiled.doc, 1);
-  if (!evalRes.ok || evalRes.bodies.length === 0) {
-    const kernelErr = !evalRes.ok
-      ? formatKernelEvalError(evalRes.error)
-      : 'Script evaluated to 0 solid bodies';
-    const errors = [...compiled.kernelErrors, kernelErr];
-    return { ok: false, errors, error: errors.join('\n') };
-  }
-  if (compiled.kernelErrors.length > 0) {
-    return {
-      ok: false,
-      errors: compiled.kernelErrors,
-      error: compiled.kernelErrors.join('\n'),
+      errors: verified.errors,
+      error: verified.errors.join('\n') || 'Invalid BaroCAD source',
     };
   }
   const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
-    compiled.doc,
+    verified.compiled.doc,
     currentRender,
-    compiled.render,
+    verified.compiled.render,
   );
-  const nextTurntableActive = compiled.render?.turntable
-    ? Boolean(compiled.render.turntable.enabled)
+  cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled, evaluateFn));
+  registerDocGearMetadata(nextDoc, verified.compiled.gears);
+  const nextTurntableActive = verified.compiled.render?.turntable
+    ? Boolean(verified.compiled.render.turntable.enabled)
     : undefined;
   return {
     ok: true,
-    compiled,
-    verifiedBodies: evalRes.bodies,
+    compiled: verified.compiled,
+    verifiedBodies: verified.verifiedBodies,
     nextDoc,
     nextLookPreset,
     nextTurntableActive,

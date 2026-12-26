@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { featureLabel, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { getOrEvaluateStudioDoc } from './barocadRuntimeWiring';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import { tryApplyIncrementalDocModification } from '../chat/localParametricTransport';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
@@ -153,6 +154,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
   const {
     compiledMates,
+    compiledGears,
     mateValues,
     clampedMates,
     matePlaying,
@@ -190,6 +192,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     doc,
     render,
     bodyCount: bodies.length,
+    compiledGears,
     pendingAutoFrameRef: pendingAutoFrameBridgeRef,
     onResetViewRef: onResetViewBridgeRef,
     onCommitDoc,
@@ -337,7 +340,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       return;
     }
     onCommitDoc(result.doc);
-    const evalNext = evaluateDoc(result.doc, 1);
+    const evalNext = getOrEvaluateStudioDoc(result.doc);
     const nextBodies = evalNext.ok ? evalNext.bodies : bodies;
     recordVersionSnapshot({
       label: `fillet ${result.valueMm} mm`,
