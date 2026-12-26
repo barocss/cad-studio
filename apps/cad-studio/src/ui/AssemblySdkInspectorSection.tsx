@@ -32,6 +32,7 @@ import {
   evaluateStudioSdkAssemblyClash,
   evaluateStudioSdkAssemblyFast,
   exportStudioSdkAssemblyStep,
+  inferMeshingGearIntentionalPairs,
   SDK_ASSEMBLY_BOM_MODES,
   type StudioSdkAssemblyClashEvaluation,
 } from '../assembly/sdkAssemblyBridge';
@@ -271,8 +272,10 @@ export function AssemblySdkInspectorSection({
       instanceWorldMatrices: baseInstanceWorldMatrices,
       lockToWorldMatrices: true,
     });
+    const intentional = inferPressFit ? inferMeshingGearIntentionalPairs(doc) : undefined;
     return evaluateStudioSdkAssemblyClash(locked?.solved ?? baseFastReport.solved, {
       computeExactVolume: true,
+      ...(intentional?.length ? { intentional } : {}),
       ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     });
   }, [baseFastReport, doc, bodies, name, baseInstanceWorldMatrices, inferPressFit]);

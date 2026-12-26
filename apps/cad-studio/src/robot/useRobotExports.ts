@@ -13,6 +13,7 @@ import { sourceBytes, sourceRecord } from '@barocss/cad-model/team/source';
 import type { Assembly } from '../assembly/useAssembly';
 import { instanceEvaluationCurrent, type InstanceEvaluationSource } from '../viewport/instanceEvaluation';
 import { downloadBytes } from '../ui/files';
+import { localizeMotionRefusalMessage } from '../ui/JointsPanel';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 /** Localizes common robot export refusal/note strings emitted by the kernel (#1484, #1705). */
@@ -125,8 +126,23 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
   }), [jointTree, robotReady, doc, bodies, instanceBodies]);
   const reportMotionError = useCallback((error: unknown) => {
     const locale = loadStudioLocale();
-    onNotice({ title: studioT(locale, 'robot.motion.refusedTitle'), hint: error instanceof Error ? error.message : String(error), detail: '' });
-  }, [onNotice]);
+    const raw = error instanceof Error ? error.message : String(error);
+    const linkNameOf = (id: string) =>
+      id === BASE
+        ? studioT(locale, 'jointsPanel.basePart')
+        : (doc.instances?.find(x => x.id === id)?.name
+          ?? jointTree?.links.find(l => l.id === id)?.name
+          ?? id);
+    const hint = jointTree
+      ? localizeMotionRefusalMessage(
+          raw,
+          jointTree,
+          linkNameOf,
+          (k, v) => studioT(locale, k as Parameters<typeof studioT>[1], v as never),
+        )
+      : raw;
+    onNotice({ title: studioT(locale, 'robot.motion.refusedTitle'), hint, detail: '' });
+  }, [doc.instances, jointTree, onNotice]);
   /** A robot part for the exports (RM4–RM9c): the bodies as placed, so each part's placement is the identity here. */
   const robotPartOf = (p: string) => {
     if (p === BASE) return { doc, bodies, position: [0, 0, 0], rotation: [0, 0, 0] };

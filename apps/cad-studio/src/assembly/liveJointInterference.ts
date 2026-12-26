@@ -25,10 +25,18 @@ export interface InterferencePartBoundsInput {
   readonly id: string;
   readonly name: string;
   readonly bodies: readonly BodyResult[];
-  readonly transform?: Float64Array | null;
+  readonly transform?: ArrayLike<number> | null;
 }
 
-/** Transforms a body's axis-aligned bounding box by a column-major 4×4 matrix. */
+function isRowMajorRigid4x4(M: ArrayLike<number>): boolean {
+  const rowTrans = Math.abs(M[3] ?? 0) + Math.abs(M[7] ?? 0) + Math.abs(M[11] ?? 0);
+  const colTrans = Math.abs(M[12] ?? 0) + Math.abs(M[13] ?? 0) + Math.abs(M[14] ?? 0);
+  if (rowTrans > 1e-9 && colTrans < 1e-9) return true;
+  if (colTrans > 1e-9 && rowTrans < 1e-9) return false;
+  return Array.isArray(M);
+}
+
+/** Transforms a body's axis-aligned bounding box by a 4×4 rigid matrix (column-major Float64Array or row-major Matrix4). */
 export function transformBounds3D(
   min: readonly number[],
   max: readonly number[],
@@ -38,6 +46,7 @@ export function transformBounds3D(
   if (!M || M.length < 16) {
     return { min: [min[0]!, min[1]!, min[2]!], max: [max[0]!, max[1]!, max[2]!] };
   }
+  const rowMajor = isRowMajorRigid4x4(M);
   const outMin: Vec3 = [Infinity, Infinity, Infinity];
   const outMax: Vec3 = [-Infinity, -Infinity, -Infinity];
   const xs = [min[0]!, max[0]!];
@@ -46,9 +55,15 @@ export function transformBounds3D(
   for (const x of xs) {
     for (const y of ys) {
       for (const z of zs) {
-        const tx = M[0]! * x + M[4]! * y + M[8]! * z + M[12]!;
-        const ty = M[1]! * x + M[5]! * y + M[9]! * z + M[13]!;
-        const tz = M[2]! * x + M[6]! * y + M[10]! * z + M[14]!;
+        const tx = rowMajor
+          ? M[0]! * x + M[1]! * y + M[2]! * z + M[3]!
+          : M[0]! * x + M[4]! * y + M[8]! * z + M[12]!;
+        const ty = rowMajor
+          ? M[4]! * x + M[5]! * y + M[6]! * z + M[7]!
+          : M[1]! * x + M[5]! * y + M[9]! * z + M[13]!;
+        const tz = rowMajor
+          ? M[8]! * x + M[9]! * y + M[10]! * z + M[11]!
+          : M[2]! * x + M[6]! * y + M[10]! * z + M[14]!;
         if (tx < outMin[0]) outMin[0] = tx;
         if (ty < outMin[1]) outMin[1] = ty;
         if (tz < outMin[2]) outMin[2] = tz;
@@ -85,14 +100,52 @@ export function intersectBoxes3D(
   };
 }
 
-function unionBodyBounds(bodies: readonly BodyResult[], transform?: Float64Array | null): InterferenceBox3D | null {
+function boundsFromTransformedPositions(
+  positions: ArrayLike<number>,
+  M: ArrayLike<number>,
+): InterferenceBox3D | null {
+  if (positions.length < 3 || M.length < 16) return null;
+  const rowMajor = isRowMajorRigid4x4(M);
+  const outMin: Vec3 = [Infinity, Infinity, Infinity];
+  const outMax: Vec3 = [-Infinity, -Infinity, -Infinity];
+  let count = 0;
+  for (let v = 0; v + 2 < positions.length; v += 3) {
+    const x = positions[v]!;
+    const y = positions[v + 1]!;
+    const z = positions[v + 2]!;
+    const tx = rowMajor
+      ? M[0]! * x + M[1]! * y + M[2]! * z + M[3]!
+      : M[0]! * x + M[4]! * y + M[8]! * z + M[12]!;
+    const ty = rowMajor
+      ? M[4]! * x + M[5]! * y + M[6]! * z + M[7]!
+      : M[1]! * x + M[5]! * y + M[9]! * z + M[13]!;
+    const tz = rowMajor
+      ? M[8]! * x + M[9]! * y + M[10]! * z + M[11]!
+      : M[2]! * x + M[6]! * y + M[10]! * z + M[14]!;
+    if (!Number.isFinite(tx) || !Number.isFinite(ty) || !Number.isFinite(tz)) continue;
+    count++;
+    if (tx < outMin[0]) outMin[0] = tx;
+    if (ty < outMin[1]) outMin[1] = ty;
+    if (tz < outMin[2]) outMin[2] = tz;
+    if (tx > outMax[0]) outMax[0] = tx;
+    if (ty > outMax[1]) outMax[1] = ty;
+    if (tz > outMax[2]) outMax[2] = tz;
+  }
+  return count > 0 ? { min: outMin, max: outMax } : null;
+}
+
+function unionBodyBounds(bodies: readonly BodyResult[], transform?: ArrayLike<number> | null): InterferenceBox3D | null {
   let outMin: Vec3 = [Infinity, Infinity, Infinity];
   let outMax: Vec3 = [-Infinity, -Infinity, -Infinity];
   let any = false;
   for (const body of bodies) {
+    const positions = body?.mesh?.positions;
+    const exactVertexBox =
+      transform && transform.length >= 16 && positions && positions.length >= 3
+        ? boundsFromTransformedPositions(positions, transform)
+        : null;
     const b = body?.mesh?.bounds;
-    if (!b) continue;
-    const tb = transformBounds3D(b.min, b.max, transform);
+    const tb = exactVertexBox ?? (b ? transformBounds3D(b.min, b.max, transform) : null);
     if (!tb) continue;
     any = true;
     outMin = [Math.min(outMin[0], tb.min[0]), Math.min(outMin[1], tb.min[1]), Math.min(outMin[2], tb.min[2])];

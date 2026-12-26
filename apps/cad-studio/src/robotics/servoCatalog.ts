@@ -161,6 +161,13 @@ export function findServoById(servoId: string): HobbyServoSpec | undefined {
   return HOBBY_SERVO_CATALOG.find(s => s.id === servoId);
 }
 
+/** Resolves a localized display label for a built-in hobby servo specification. */
+export function localizeServoLabel(servo: Pick<HobbyServoSpec, 'id' | 'label'>, locale: StudioLocale = 'en'): string {
+  const key = `servoCatalog.item.${servo.id}` as StudioMessageKey;
+  const translated = t(locale, key);
+  return translated && translated !== key ? translated : servo.label;
+}
+
 /**
  * Validates and builds a mate-ready mounting bracket draft payload for a selected hobby servo.
  * Rejects invalid, zero, negative, non-finite, or oversized inputs explicitly instead of clamping.

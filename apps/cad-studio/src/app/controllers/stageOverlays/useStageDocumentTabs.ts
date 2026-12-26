@@ -86,6 +86,51 @@ export function useStageDocumentTabs(
         tabSlots: store?.snapshotAllDocs(currentDoc),
       };
     },
+    onDocumentOpened(openedDoc: StudioDoc, openedName: string) {
+      const store = tabDocsRef.current;
+      if (!store) return;
+      const trimmedName = openedName.trim();
+      const targetDocKey = trimmedName || 'untitled';
+      restoredDocTabKeyRef.current = targetDocKey === docTabKey ? null : targetDocKey;
+      const baseTabs = loadDocumentTabs(targetDocKey);
+      const isAssemblyDoc = (openedDoc.instances?.length ?? 0) > 0;
+      const preferredKind: DocumentTabKind = isAssemblyDoc ? 'assembly' : 'part';
+      const targetTab =
+        baseTabs.tabs.find(t => t.kind === preferredKind)
+        ?? baseTabs.tabs.find(t => isDocOwningTabKind(t.kind))
+        ?? baseTabs.tabs[0];
+      const alignedTabs = targetTab && targetTab.id !== baseTabs.activeTabId
+        ? selectDocumentTab(baseTabs, targetTab.id)
+        : baseTabs;
+      documentTabsRef.current = alignedTabs;
+      lastTabIdByKindRef.current = {};
+      if (targetTab) {
+        lastTabIdByKindRef.current[targetTab.kind] = targetTab.id;
+      }
+      const activeSlot = documentSlotForTab(targetTab) ?? ROOT_DOC_SLOT_ID;
+      store.reset(alignedTabs);
+      store.hydrateAllDocs(
+        activeSlot === ROOT_DOC_SLOT_ID
+          ? { [ROOT_DOC_SLOT_ID]: openedDoc }
+          : { [ROOT_DOC_SLOT_ID]: emptyDoc(), [activeSlot]: openedDoc },
+        activeSlot,
+      );
+      const isCustomDocName =
+        Boolean(trimmedName) && trimmedName !== 'Untitled' && trimmedName !== 'Bracket-01';
+      if (activeSlot !== ROOT_DOC_SLOT_ID && isCustomDocName) {
+        store.setSlotMeta(activeSlot, { savedFileName: trimmedName });
+        c.setActiveSlotTitleOverride({ slotId: activeSlot, title: trimmedName });
+      } else if (activeSlot === ROOT_DOC_SLOT_ID) {
+        c.setActiveSlotTitleOverride(null);
+      }
+      saveDocumentTabs(targetDocKey, alignedTabs);
+      setDocumentTabs(alignedTabs);
+      if (isAssemblyDoc && workspace !== 'Assemble') {
+        c.requestWorkspace('Assemble');
+      } else if (!isAssemblyDoc && workspace === 'Assemble') {
+        c.requestWorkspace('Design');
+      }
+    },
     renameActiveTab(nextTitle: string) {
       const trimmed = nextTitle.trim();
       const tabsState = documentTabsRef.current;
@@ -364,11 +409,11 @@ export function useStageDocumentTabs(
       const curDoc = c.docNow.current;
       const targetDoc = tabDocsRef.current.getDocForTab(match, curDoc);
       // An opened assembly/robot document (which may include both base-part `nodes` and `instances`,
-      // e.g. SCARA, 6R, Four-bar, Gantry) arriving while `Part Studio 1` is active must hydrate the
-      // empty `Assembly 1` slot instead of being swapped away for an empty assembly (#1875, #1881).
+      // e.g. SCARA, 6R, Four-bar, Gantry) arriving while a non-assembly tab is active must hydrate the
+      // empty `Assembly 1` slot instead of being swapped away for an empty assembly (#1875, #1881, #2022).
       const isOpenedAssemblyOnly =
         match.kind === 'assembly'
-        && current?.kind === 'part'
+        && current?.kind !== 'assembly'
         && (curDoc.instances?.length ?? 0) > 0
         && targetDoc.nodes.length === 0
         && !(targetDoc.instances?.length);

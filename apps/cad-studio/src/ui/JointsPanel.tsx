@@ -49,6 +49,7 @@ import {
 } from '../assembly/robotPanelModel';
 import { localizeJointProblemMessage, localizeLinkMassIssueMessage } from '../assembly/mateUx';
 import { checkDofParity, preflightDraftMotionLimits } from '../robotics/motionPreflight';
+import { resolveClosedLoopJointRoles } from '../state/useJoints';
 
 const axisText = (a: readonly number[]) => { const k = a.findIndex(x => Math.abs(Math.abs(x) - 1) < 1e-9); return k >= 0 ? `${a[k] < 0 ? '−' : '+'}${'XYZ'[k]}` : `[${a.map(x => x.toFixed(3)).join(', ')}]`; };
 // (Conventions §2: a turning joint's range in degrees and its velocity in °/s, a slide's in mm and mm/s; each number to 4 significant figures.)
@@ -155,9 +156,17 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
     onRecordPoseUndo?.(startPose);
   };
   const massLinks = links?.filter(l => l.part !== null) ?? [];
+  const loopRoles = resolveClosedLoopJointRoles(tree, doc);
   const movableJoints = tree.joints.filter(j => j.type !== 'fixed' && !j.mimic);
+  const independentMovableJoints = movableJoints.filter(j => !loopRoles.dependents.has(j.key));
   const estimatedTreeDof = (() => {
     if (tree.loops.length === 0) return movableJoints.length;
+    if (loopRoles.drivers.size > 0) {
+      const nonLoopMovable = movableJoints.filter(
+        j => !loopRoles.drivers.has(j.key) && !loopRoles.dependents.has(j.key),
+      ).length;
+      return loopRoles.drivers.size + nonLoopMovable;
+    }
     const allRevolute = movableJoints.length > 0 && movableJoints.every(j => j.type !== 'prismatic');
     let planarParallel = allRevolute;
     if (planarParallel && movableJoints.length > 1) {
@@ -177,13 +186,28 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
   })();
   const dofParity = checkDofParity(estimatedTreeDof, solverDof ?? estimatedTreeDof);
   const draftLimitPreflight = preflightDraftMotionLimits(
-    movableJoints.map(j => ({ jointId: j.key, min: j.limit?.lower, max: j.limit?.upper })),
+    independentMovableJoints.map(j => {
+      const continuousRated =
+        j.type === 'continuous'
+        && typeof j.limit?.velocity === 'number'
+        && Number.isFinite(j.limit.velocity)
+        && j.limit.velocity > 0;
+      return {
+        jointId: j.key,
+        min: j.limit?.lower ?? (continuousRated ? -Math.PI : undefined),
+        max: j.limit?.upper ?? (continuousRated ? Math.PI : undefined),
+      };
+    }),
   );
   const name = (link: string) => {
     if (link === BASE) return t('jointsPanel.basePart');
     const linkEntry = tree.links.find(l => l.id === link);
     if (linkEntry?.part === null) return t('jointsPanel.intermediateLink');
     return linkEntry?.name ?? instances.find(i => i.id === link)?.name ?? link;
+  };
+  const jointPairLabel = (jointKey: string) => {
+    const found = tree.joints.find(x => x.key === jointKey);
+    return found ? `${name(found.parent)} → ${name(found.child)}` : jointKey;
   };
   return (
     <aside className="card props" aria-label="Joints">
@@ -252,13 +276,16 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       {tree.joints.map(j => {
         const r = sliderRange(j), turn = j.type !== 'prismatic', v = values[j.key] ?? 0, shown = turn ? v * DEG : v;
         const limitOpen = editingLimitKey === j.key;
+        const loopDriverKey = loopRoles.dependents.get(j.key);
+        const isLoopDependent = loopDriverKey !== undefined;
+        const isLockedFollower = Boolean(j.mimic) || isLoopDependent;
         return (
-          <div key={j.key} data-joint-row={j.key} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
-            <div className="flex items-center justify-between gap-1.5 py-0.5 text-[11px]">
-              <span className="min-w-0 flex-1 truncate font-medium" title={`${name(j.parent)} → ${name(j.child)}`}>
+          <div key={j.key} data-joint-row={j.key} data-joint-dependent={isLockedFollower ? 'true' : undefined} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
+            <div className="flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 py-0.5 text-[11px]">
+              <span className="min-w-[8rem] flex-1 break-words font-medium leading-snug" data-joint-name={j.key} title={`${name(j.parent)} → ${name(j.child)}`}>
                 {name(j.parent)} → {name(j.child)}
               </span>
-              {onEditLimit && j.type !== 'fixed' && (
+              {onEditLimit && j.type !== 'fixed' && !isLoopDependent && (
                 <Button
                   type="button"
                   variant={limitOpen ? 'secondary' : 'ghost'}
@@ -273,23 +300,36 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
                 </Button>
               )}
             </div>
-            <div className="muted flex items-center justify-between gap-1 text-[10.5px] leading-snug">
-              <b className="font-mono font-medium text-foreground/85 whitespace-nowrap">
-                {t(`jointsPanel.type.${j.type}` as const)}{j.type !== 'fixed' ? ` ${axisText(j.axis)}` : ''}
+            <div className="muted flex flex-wrap items-center gap-1.5 text-[10.5px] leading-snug">
+              <b className="shrink-0 rounded bg-muted/40 px-1.5 py-0.5 font-medium text-foreground/90">
+                {t(`jointsPanel.type.${j.type}` as const)}
               </b>
+              {j.type !== 'fixed' && (
+                <span className="font-mono text-foreground/85 break-all">{axisText(j.axis)}</span>
+              )}
+              {isLockedFollower && (
+                <span
+                  className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--studio-accent-text)]"
+                  data-joint-dependent-badge={j.key}
+                >
+                  {t('jointsPanel.loopDependentBadge')}
+                </span>
+              )}
             </div>
-            {(j.mimic || j.limit) && (
+            {(j.mimic || isLoopDependent || j.limit) && (
               <div className="muted text-[11px] leading-snug" data-joint-limit-summary={j.key}>
                 {j.mimic
                   ? (j.cam
-                      ? t('jointsPanel.mimicFollowsCam', { joint: j.mimic.joint, mate: j.cam.mate })
+                      ? t('jointsPanel.mimicFollowsCam', { joint: jointPairLabel(j.mimic.joint), mate: j.cam.mate })
                       : t('jointsPanel.mimicFollows', { joint: j.mimic.joint, ratio: j.mimic.multiplier.toFixed(4) }))
-                  : null}
-                {j.mimic && j.limit ? ' · ' : null}
+                  : isLoopDependent
+                    ? t('jointsPanel.loopDependentFollows', { joint: jointPairLabel(loopDriverKey) })
+                    : null}
+                {(j.mimic || isLoopDependent) && j.limit ? ' · ' : null}
                 {j.limit ? limitText(j.limit, j.type) : null}
               </div>
             )}
-            {onEditLimit && j.type !== 'fixed' && limitOpen && (
+            {onEditLimit && j.type !== 'fixed' && !isLoopDependent && limitOpen && (
               <JointLimitEditor
                 joint={j}
                 doc={doc}
@@ -307,7 +347,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
                   : t('jointsPanel.holdingGravityForce', { value: fmtTorque(holding[j.key] ?? 0), unit: 'N' })}
               </div>
             )}
-            {j.type !== 'fixed' && !j.mimic && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {j.type !== 'fixed' && !isLockedFollower && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <input type="range" aria-label={`Joint ${j.key} value`} min={r.min} max={r.max} step="any" value={v} style={{ flex: 1 }}
                 onPointerDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
                 onKeyDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
@@ -321,8 +361,8 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
               <span className="muted" style={{ minWidth: 64, textAlign: 'right' }}>{shown.toFixed(1)} {turn ? '°' : 'mm'}</span>
               <Button variant="ghost" aria-label={`Play joint ${j.key}`} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
             </div>}
-            {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} playing={playing === j.key || Boolean(motion?.playing)} resetKey={homeReset} onValue={onValue} onCommitJointPose={onCommitJointPose} />}
-            {j.mimic && <div className="kv muted">{t('jointsPanel.mimicAt', { value: (turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1), unit: turn ? '°' : 'mm' })}</div>}
+            {j.type !== 'fixed' && !isLockedFollower && <JointPoseInput joint={j} doc={doc} value={v} playing={playing === j.key || Boolean(motion?.playing)} resetKey={homeReset} onValue={onValue} onCommitJointPose={onCommitJointPose} />}
+            {isLockedFollower && <div className="kv muted">{t('jointsPanel.mimicAt', { value: (turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1), unit: turn ? '°' : 'mm' })}</div>}
           </div>
         );
       })}
@@ -363,7 +403,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             </Button>
           </div>
           {ikOpen && (
-            <RobotTcpIkEditor tree={tree} currentPose={values} nameOf={name} onApplyPose={onApplyPose} />
+            <RobotTcpIkEditor tree={tree} doc={doc} resetKey={homeReset} currentPose={values} nameOf={name} onApplyPose={onApplyPose} />
           )}
         </div>
       )}
@@ -382,7 +422,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       {motion && motionControls && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px]" aria-label="Motion">
         <NativeSelect className="w-full max-w-full truncate" aria-label="Motion choice" value={motionControls.choice ?? ''} onChange={e => motionControls.onChoose(e.target.value || null)} style={{ flexBasis: '100%' }}>
           <option value="">{t('jointsPanel.draftMotion')}</option>
-          {motionControls.saved.map(n => <option key={n} value={n}>{n}</option>)}
+          {motionControls.saved.map(n => <option key={n} value={n}>{localizeSavedMotionName(n, key => t(key as Parameters<typeof t>[0]))}</option>)}
         </NativeSelect>
         <Button variant="ghost" aria-label={motion.playing ? 'Pause motion' : 'Play motion'} disabled={!ready || !(motion.duration > 0)}
           title="Play the motion: from home through the waypoints to the pose shown, each move within the joints' velocity limits" onClick={motion.playing ? motionControls.onPause : motionControls.onPlay}>{motion.playing ? '⏸' : '▶'}</Button>
@@ -469,9 +509,9 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       {path && <div className={path.contact || path.uncertified ? 'hud-error' : 'kv muted'} role="status" aria-label="Path check">{path.text}</div>}
       {workspacePanel}
       <div className="flex flex-wrap gap-1">{tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Joints home" onClick={() => { setHomeReset(previous => previous + 1); onHome(); }}>{t('jointsPanel.home')}</Button>}
-        {onAddWaypoint && Object.values(values).some(v => v !== 0) && <Button variant="secondary" size="sm" aria-label="Add waypoint" title="Record this pose as a waypoint: Check path goes through the waypoints in order, then to the pose shown" onClick={onAddWaypoint}>{t('jointsPanel.addWaypoint')}</Button>}
+        {onAddWaypoint && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Add waypoint" title="Record this pose as a waypoint: Check path goes through the waypoints in order, then to the pose shown" onClick={onAddWaypoint}>{t('jointsPanel.addWaypoint')}</Button>}
         {onClearWaypoints && waypoints > 0 && <Button variant="secondary" size="sm" aria-label="Clear waypoints" onClick={onClearWaypoints}>{t('jointsPanel.clearWaypoints', { count: waypoints })}</Button>}
-        {onCheckPath && (waypoints > 0 || Object.values(values).some(v => v !== 0)) && <Button variant="secondary" size="sm" aria-label="Check path" disabled={!ready} title="Sweep the timed path from the solved pose (through the waypoints) to this one for collisions between links: the time of impact, or the whole path certified" onClick={onCheckPath}>{t('jointsPanel.checkPath')}</Button>}
+        {onCheckPath && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Check path" disabled={!ready} title="Sweep the timed path from the solved pose (through the waypoints) to this one for collisions between links: the time of impact, or the whole path certified" onClick={onCheckPath}>{t('jointsPanel.checkPath')}</Button>}
         {onExportUrdf && <Button variant="secondary" size="sm" aria-label="Export URDF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportUrdf}>{t('jointsPanel.exportUrdf')}</Button>}
         {onExportMjcf && <Button variant="secondary" size="sm" aria-label="Export MJCF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportMjcf}>{t('jointsPanel.exportMjcf')}</Button>}
         {onExportSdf && <Button variant="secondary" size="sm" aria-label="Export SDF" disabled={!ready} title={ready ? 'SDFormat 1.11 (Gazebo): links, inertia, meshes, joints, a loop as a ball joint' : 'The parts are still being evaluated'} onClick={onExportSdf}>{t('jointsPanel.exportSdf')}</Button>}
@@ -669,10 +709,79 @@ export function formatJointPoseDraft(value: number): string {
   return String(Object.is(clean, -0) ? 0 : clean);
 }
 
+const BUILTIN_PRESET_MOTION_KEYS: Readonly<Record<string, string>> = Object.freeze({
+  wave: 'jointsPanel.presetMotion.wave',
+  pick: 'jointsPanel.presetMotion.pick',
+  reach: 'jointsPanel.presetMotion.reach',
+  box: 'jointsPanel.presetMotion.box',
+  'look around': 'jointsPanel.presetMotion.look_around',
+  grip: 'jointsPanel.presetMotion.grip',
+  crank: 'jointsPanel.presetMotion.crank',
+  turn: 'jointsPanel.presetMotion.turn',
+});
+
+export function localizeSavedMotionName(rawName: string, t: (key: string) => string): string {
+  const key = BUILTIN_PRESET_MOTION_KEYS[rawName.trim().toLowerCase()];
+  if (!key) return rawName;
+  const translated = t(key);
+  return translated && translated !== key ? translated : rawName;
+}
+
+/**
+ * Localizes raw kernel motion/path refusal strings (`[LIMITS_MISSING]`, `[LIMITS_BAD]`,
+ * `[JOINT_LIMIT]`, `[JOINT_MIMIC]`, `[LOOP_OPEN]`, `[NO_CLOSURE]`, `[DEAD_POINT]`, `[BRANCH_FLIP]`)
+ * and resolves raw internal joint IDs (`base~g2`, `p1~p2#0`) to human-readable part-pair labels (#2027).
+ */
+export function localizeMotionRefusalMessage(
+  rawProblem: string,
+  tree: JointTree,
+  nameOf: (linkId: string) => string,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+  withPrefix = false,
+): string {
+  const trimmed = rawProblem.trim();
+  const codeMatch = /^\[([A-Z_]+)\]\s*(.*)$/.exec(trimmed);
+  const code = codeMatch?.[1] ?? '';
+  const body = (codeMatch ? codeMatch[2]! : trimmed).trim();
+  const formatJointToken = (jointKey: string): string =>
+    formatMissingLimitJoints([jointKey], tree.joints, nameOf, k => t(k));
+
+  let localized = body;
+  const limMissingMatch = /^joint\s+([^\s]+)\s+has no velocity and acceleration limits/i.exec(body);
+  if (code === 'LIMITS_MISSING' || limMissingMatch) {
+    const jointKey = limMissingMatch?.[1];
+    const jointsLabel = jointKey ? formatJointToken(jointKey) : body;
+    localized = t('jointsPanel.motionRefused.limitsMissing', { joints: jointsLabel });
+  } else if (code === 'LIMITS_BAD') {
+    const badKeyMatch = /^([^\s:.]+)/.exec(body);
+    const jointsLabel = badKeyMatch?.[1] ? formatJointToken(badKeyMatch[1]) : body;
+    localized = t('jointsPanel.motionRefused.limitsBad', { joints: jointsLabel });
+  } else if (code === 'JOINT_LIMIT') {
+    const jlMatch = /(?:follower\s+)?([^\s=]+)\s*=/.exec(body);
+    const jointLabel = jlMatch?.[1] ? formatJointToken(jlMatch[1]) : body;
+    localized = t('jointsPanel.motionRefused.jointLimit', { joint: jointLabel });
+  } else if (code === 'JOINT_MIMIC') {
+    const jmMatch = /(?::\s*)?([^\s:]+)\s+follows\s+([^\s(]+)/i.exec(body);
+    localized = t('jointsPanel.motionRefused.jointMimic', {
+      joint: jmMatch?.[1] ? formatJointToken(jmMatch[1]) : body,
+      leader: jmMatch?.[2] ? formatJointToken(jmMatch[2]) : '',
+    });
+  } else if (code === 'LOOP_OPEN' || code === 'LOOP_PASSIVE') {
+    localized = t('jointsPanel.motionRefused.loopOpen');
+  } else if (code === 'NO_CLOSURE') {
+    localized = t('jointsPanel.motionRefused.noClosure');
+  } else if (code === 'BRANCH_FLIP' || code === 'DEAD_POINT') {
+    localized = t('jointsPanel.motionRefused.branchFlip');
+  }
+
+  return withPrefix ? t('jointsPanel.motionRefused.prefix', { reason: localized }) : localized;
+}
+
 /** Explicit numeric preview input. Values and bounds arrive in core radians/mm. */
-function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCommitJointPose }: { joint: Joint; value: number; playing?: boolean; resetKey: number; onValue(key: string, value: number): void; onCommitJointPose?(key: string, value: number): void }) {
+function JointPoseInput({ joint, doc, value, playing = false, resetKey, onValue, onCommitJointPose }: { joint: Joint; doc?: StudioDoc; value: number; playing?: boolean; resetKey: number; onValue(key: string, value: number): void; onCommitJointPose?(key: string, value: number): void }) {
   const t = useStudioT();
   const turn = joint.type !== 'prismatic', shown = turn ? value * DEG : value, unit = turn ? t('jointsPanel.unit.deg') : 'mm';
+  const ariaUnit = turn ? 'degree' : 'mm';
   const shownDraft = playing
     ? formatJointPoseLive(shown)
     : formatJointPoseDraft(shown);
@@ -682,7 +791,7 @@ function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCo
   const errorId = useId(), lower = joint.limit?.lower, upper = joint.limit?.upper;
   useEffect(() => {
     baselineRef.current = 0;
-  }, [resetKey, joint.key]);
+  }, [resetKey, joint.key, doc]);
   useEffect(() => {
     // When joint playback stops, snap the displayed pose to 0.1°/0.1mm so badge and input stay in 1:1 sync (#1411).
     if (wasPlayingRef.current && !playing) {
@@ -694,7 +803,7 @@ function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCo
     }
     wasPlayingRef.current = playing;
   }, [playing, joint, value, turn, onValue]);
-  useEffect(() => { setDraft(shownDraft); setError(null); }, [resetKey, shownDraft, value, playing, joint.key, joint.type, lower, upper]);
+  useEffect(() => { setDraft(shownDraft); setError(null); }, [resetKey, doc, shownDraft, value, playing, joint.key, joint.type, lower, upper]);
   const cancel = () => {
     setError(null);
     if (draft !== shownDraft) {
@@ -728,7 +837,8 @@ function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCo
   return <div className="min-w-0 py-0.5 text-[11px]" onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
     <div className="flex flex-wrap items-center gap-1">
       <label className="flex min-w-0 flex-1 items-center gap-1"><span className="shrink-0 whitespace-nowrap">{t('jointsPanel.pose', { unit })}</span>
-        <Input type="number" step="any" className="min-w-0 w-24" aria-label={`Joint ${joint.key} pose (${unit})`}
+        <Input type="number" step="any" autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other"
+          className="min-w-[4.75rem] w-24 flex-1 font-mono tabular-nums" aria-label={`Joint ${joint.key} pose (${ariaUnit})`}
           aria-invalid={error !== null} aria-describedby={error ? errorId : undefined} value={draft}
           onChange={event => { setDraft(event.target.value); setError(null); }} onKeyDown={event => {
             event.stopPropagation();
@@ -1150,11 +1260,15 @@ function RobotFrameEditor({
 /** Live Assembly TCP Inverse Kinematics (IK) target editor (#1482). */
 function RobotTcpIkEditor({
   tree,
+  doc,
+  resetKey = 0,
   currentPose,
   nameOf,
   onApplyPose,
 }: {
   tree: JointTree;
+  doc?: StudioDoc;
+  resetKey?: number;
   currentPose: Readonly<Record<string, number>>;
   nameOf(linkId: string): string;
   onApplyPose(pose: Record<string, number>): void;
@@ -1171,6 +1285,19 @@ function RobotTcpIkEditor({
 
   const parseRef = (key: string): { kind: 'frame'; name: string } | { kind: 'link'; id: string } =>
     key.startsWith('frame:') ? { kind: 'frame', name: key.slice(6) } : { kind: 'link', id: key.slice(5) };
+
+  // Reset stale IK convergence banner / undo pose when Home Pose is clicked or document switches (#2025).
+  useEffect(() => {
+    setPrevPose(null);
+    setStatus(null);
+    setError(null);
+    const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), {});
+    if (pos) {
+      setX(mm1(pos[0]));
+      setY(mm1(pos[1]));
+      setZ(mm1(pos[2]));
+    }
+  }, [resetKey, doc]);
 
   // When the kinematic tree updates (e.g. a new frame is saved or base link changes) and the
   // currently selected target no longer exists or is stuck on a fixed link while a movable target exists,

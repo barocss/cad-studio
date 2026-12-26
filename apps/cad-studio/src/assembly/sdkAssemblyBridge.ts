@@ -36,7 +36,7 @@ import { BASE, looksDocOf, pathLengthOf, solveAssembly as solveModelAssembly, ty
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { placementOf, type BodyResult } from '@barocss/cad-model/engine';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
-import { jointTreeOf, type FkResult, type JointTree } from '@barocss/cad-model/robot';
+import { gearPairAt, jointTreeOf, type FkResult, type JointTree } from '@barocss/cad-model/robot';
 import { loopCloserOf } from '@barocss/cad-model/robot/loop';
 import { resolveAnchoredInstanceMotions } from '../viewport/instancePose';
 import { cachedEvaluateDoc, cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
@@ -157,8 +157,29 @@ export function buildStudioInstanceWorldMatrices(
   jointFk?: FkResult | null,
   solvedTransforms?: Readonly<Record<string, Matrix4>>,
 ): Readonly<Record<string, Matrix4>> {
-  const topInstances = doc.instances ?? [];
+  let topInstances = doc.instances ?? [];
   if (topInstances.length === 0) return Object.freeze({});
+  if (!solvedTransforms && (doc.mates?.length ?? 0) > 0) {
+    try {
+      const rootTable = doc.nodes.length > 0 || doc.direct?.objects?.length ? safeFaceTableOf(doc) : undefined;
+      const instTables = new Map<string, FaceTable>();
+      for (const inst of topInstances) {
+        const tbl = safeFaceTableOf(inst.doc);
+        if (tbl) instTables.set(inst.id, tbl);
+      }
+      const modelSolved = solveModelAssembly(
+        topInstances,
+        doc.mates!,
+        part => (part === BASE || part === 'root' || part === 'base' ? rootTable : instTables.get(part)),
+        topInstances,
+      );
+      if (!modelSolved.pending && modelSolved.instances.length === topInstances.length) {
+        topInstances = modelSolved.instances;
+      }
+    } catch {
+      // Keep authored instance placements if model-level mate settling fails.
+    }
+  }
   const fkMap = jointFk
     ? resolveAnchoredInstanceMotions(
         topInstances.map(i => i.id),
@@ -236,17 +257,31 @@ function safeFaceTableOf(doc: StudioDoc): FaceTable | undefined {
   return cachedFaceTableOf(doc);
 }
 
+function normalizeCanonicalPartBaseName(rawName: string | undefined): string {
+  const trimmed = (rawName ?? '').trim();
+  if (!trimmed) return '';
+  if (/^[a-z]$/i.test(trimmed) || /^(?:inst|p)[_-]?\d+$/i.test(trimmed)) return '';
+  return trimmed
+    .replace(/\s+#\d+$/, '')
+    .replace(/\s+\(\d+\)$/, '')
+    .trim()
+    .toLowerCase();
+}
+
 function canonicalInstanceShapeKey(
   instDoc: StudioDoc,
   effectiveMaterial?: string,
   effectiveDensityKgM3?: number,
+  instanceName?: string,
 ): string {
   const params = Object.keys(instDoc.parameters ?? {})
     .sort()
     .map(k => [k, instDoc.parameters[k]]);
+  const normalizedName = normalizeCanonicalPartBaseName(instanceName);
   return JSON.stringify({
     nodes: instDoc.nodes,
     parameters: params,
+    ...(normalizedName ? { baseName: normalizedName } : {}),
     ...(effectiveMaterial ? { material: effectiveMaterial } : {}),
     ...(effectiveDensityKgM3 !== undefined ? { density: Math.round(effectiveDensityKgM3 * 1000) / 1000 } : {}),
   });
@@ -424,13 +459,13 @@ function addInstanceToAssembly(
       0,
     );
     const explicitNumber = inst.partNumber || inst.doc.drawing?.titleBlock?.number;
-    const shapeKey = canonicalInstanceShapeKey(inst.doc, matInfo.material, matInfo.densityKgM3);
-    let canonical = explicitNumber ? undefined : canonicalByShape.get(shapeKey);
     const rawName = inst.name || safeId;
+    const shapeKey = canonicalInstanceShapeKey(inst.doc, matInfo.material, matInfo.densityKgM3, rawName);
+    let canonical = explicitNumber ? undefined : canonicalByShape.get(shapeKey);
     const partNumber = explicitNumber
       ?? canonical?.partNumber
       ?? rawName.toUpperCase().replace(/\s+/g, '-');
-    const displayName = canonical?.name ?? rawName;
+    const displayName = rawName;
     if (!explicitNumber && !canonical) {
       canonical = { name: displayName, partNumber };
       canonicalByShape.set(shapeKey, canonical);
@@ -467,10 +502,19 @@ function resolveRootBodyMeta(
   rawFeatureKey: string,
   fallbackLabel: string,
 ): { readonly name: string; readonly locked: boolean } {
+  const hasNamedAssemblyFallback =
+    (doc.instances?.length ?? 0) > 0
+    && Boolean(fallbackLabel.trim())
+    && fallbackLabel.trim() !== 'Studio Assembly';
+  const isGenericAssemblyPrimitive = (label: string | undefined): boolean =>
+    hasNamedAssemblyFallback && Boolean(label && /^(?:box|cylinder|sphere|cone|torus)\b/i.test(label));
   if (body) {
     const look = lookOf(doc, body);
     const resolved = bodyName(doc, body)?.trim();
-    const isGenericFeature = !look.name && Boolean(resolved && /^(?:extrude|revolve|loft|sweep|boolean|union|difference|fillet|chamfer|shell|move|rotate)\b/i.test(resolved));
+    const isGenericFeature =
+      !look.name
+      && (Boolean(resolved && /^(?:extrude|revolve|loft|sweep|boolean|union|difference|fillet|chamfer|shell|move|rotate)\b/i.test(resolved))
+        || isGenericAssemblyPrimitive(resolved));
     return {
       name: !isGenericFeature && resolved ? resolved : (look.name?.trim() || fallbackLabel),
       locked: isBodyLocked(doc, body),
@@ -483,12 +527,12 @@ function resolveRootBodyMeta(
   const match = /^b(\d+)/.exec(rawFeatureKey);
   if (match) {
     const nodeIdx = Number(match[1]);
-    const node = doc.nodes[nodeIdx] as { readonly name?: string } | undefined;
+    const node = doc.nodes[nodeIdx] as { readonly name?: string; readonly made?: { readonly command?: string } } | undefined;
     const nodeLook = doc.bodies?.[`b${nodeIdx}`] as ExtendedBodyLook | undefined;
     if (nodeLook?.name?.trim()) {
       return { name: nodeLook.name.trim(), locked: Boolean(nodeLook.locked) };
     }
-    if (node?.name?.trim()) {
+    if (node?.name?.trim() && !isGenericAssemblyPrimitive(node.name.trim())) {
       return { name: node.name.trim(), locked: Boolean(directLook?.locked ?? nodeLook?.locked) };
     }
   }
@@ -1216,9 +1260,17 @@ export function buildAndSolveStudioSdkAssembly(
     const loopDof = computeClosedLoopEffectiveDof(doc, modelJointTree);
     effectiveDof = Math.min(effectiveDof, loopDof);
   }
+  const isAcyclicOpenLoopJointTree =
+    !options.preserveRawMateKinds
+    && modelJointTree !== null
+    && modelJointTree.loops.length === 0
+    && modelJointTree.problems.length === 0
+    && effectiveDof > 0;
   const effectiveStatus = effectiveDof > 0 && rawSolvedState.status === 'fully-constrained'
     ? 'under-constrained'
-    : rawSolvedState.status;
+    : isAcyclicOpenLoopJointTree && rawSolvedState.status === 'over-constrained'
+      ? 'under-constrained'
+      : rawSolvedState.status;
   const adjustedDetail: AssemblySolveResult =
     rawSolvedState.detail.degreesOfFreedom !== effectiveDof || rawSolvedState.detail.status !== effectiveStatus
       ? { ...rawSolvedState.detail, degreesOfFreedom: effectiveDof, status: effectiveStatus }
@@ -1390,6 +1442,90 @@ export function evaluateStudioSdkAssemblyFast(
   }
 }
 
+/**
+ * Infers intentional gear-tooth engagement pairs (`AssemblyIntentionalInterference[]`) for meshing
+ * gear couplings in `doc` (both explicit `kind === 'gear'` mates and implicit `jointTreeOf` gear meshes
+ * whose tooth phase holds). Used when `inferPressFitMaxDepthMm` is enabled so `간섭 검사` and
+ * `실시간 간섭 감지` report identical clash counts on meshing gear trains (#2021, #2027).
+ */
+export function inferMeshingGearIntentionalPairs(
+  doc: StudioDoc,
+  jointValues: Readonly<Record<string, number>> = {},
+): readonly AssemblyIntentionalInterference[] {
+  const instances = doc.instances ?? [];
+  if (instances.length === 0) return [];
+  const out = new Map<string, AssemblyIntentionalInterference>();
+  const toSafePartId = (partRef: string): string | null => {
+    if (!partRef || partRef === BASE || partRef === 'root' || partRef === 'base') {
+      return doc.nodes.length > 0 ? 'body_1' : null;
+    }
+    const found = instances.find(i => i.id === partRef);
+    return found ? found.id.replace(/[^A-Za-z0-9_-]/g, '_') : partRef.replace(/[^A-Za-z0-9_-]/g, '_');
+  };
+  const addPair = (partA: string | null, partB: string | null) => {
+    if (!partA || !partB || partA === partB) return;
+    const key = partA < partB ? `${partA}\0${partB}` : `${partB}\0${partA}`;
+    if (!out.has(key)) {
+      out.set(key, {
+        idA: partA,
+        idB: partB,
+        kind: 'press-fit',
+        maxDepthMm: 12,
+      });
+    }
+  };
+  for (const mate of doc.mates ?? []) {
+    if (mate.kind === 'gear') {
+      addPair(toSafePartId(mate.a.part), toSafePartId(mate.b.part));
+    }
+  }
+  if ((doc.mates?.length ?? 0) > 0) {
+    try {
+      const rootTable = doc.nodes.length > 0 ? safeFaceTableOf(doc) : undefined;
+      const instTables = new Map<string, FaceTable>();
+      for (const inst of instances) {
+        const tbl = safeFaceTableOf(inst.doc);
+        if (tbl) instTables.set(inst.id, tbl);
+      }
+      const tableLookup = (part: string) =>
+        part === BASE || part === 'root' || part === 'base' ? rootTable : instTables.get(part);
+      const modelSolved = solveModelAssembly(instances, doc.mates!, tableLookup, instances);
+      const tree = jointTreeOf(
+        { ...doc, instances: modelSolved.instances },
+        modelSolved,
+        tableLookup,
+        part => {
+          const targetDoc =
+            part === BASE || part === 'root' || part === 'base'
+              ? doc
+              : instances.find(i => i.id === part)?.doc;
+          if (!targetDoc) return [];
+          const ev = cachedEvaluateDoc(targetDoc);
+          return ev.ok ? ev.bodies.flatMap(b => (b.gear ? [b.gear] : [])) : [];
+        },
+      );
+      if (tree.couplings.length > 0) {
+        const childByKey = new Map(tree.joints.map(j => [j.key, j.child]));
+        for (const c of tree.couplings) {
+          const at = gearPairAt(c, jointValues);
+          const home = gearPairAt(c, {});
+          const d = Math.abs(at.phase - home.phase);
+          const held = Math.min(d, 360 / c.g2.spec.teeth - d) < 1e-6;
+          if (!held) continue;
+          const childA = childByKey.get(c.leader);
+          const childB = childByKey.get(c.follower);
+          if (childA && childB) {
+            addPair(toSafePartId(childA), toSafePartId(childB));
+          }
+        }
+      }
+    } catch {
+      // Skip implicit gear discovery on partial drafts.
+    }
+  }
+  return [...out.values()];
+}
+
 /** Evaluates pairwise interference and derived surface clearance for an already-solved assembly (#1088). */
 export function evaluateStudioSdkAssemblyClash(
   solved: AssemblySolveResult,
@@ -1426,9 +1562,17 @@ export function evaluateStudioSdkAssembly(
   try {
     const fast = evaluateStudioSdkAssemblyFast(doc, bodies, options);
     if (!fast) return null;
+    const inferredGears =
+      options.inferPressFitMaxDepthMm !== undefined && options.inferPressFitMaxDepthMm > 0
+        ? inferMeshingGearIntentionalPairs(doc)
+        : [];
+    const combinedIntentional =
+      options.intentional?.length || inferredGears.length
+        ? [...(options.intentional ?? []), ...inferredGears]
+        : undefined;
     const clash = evaluateStudioSdkAssemblyClash(fast.solved, {
       computeExactVolume: options.computeExactVolume ?? true,
-      intentional: options.intentional,
+      intentional: combinedIntentional,
       inferPressFitMaxDepthMm: options.inferPressFitMaxDepthMm,
     });
     return { ...fast, ...clash };

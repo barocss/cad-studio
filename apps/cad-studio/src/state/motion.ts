@@ -30,9 +30,37 @@ export function pathLimits(tree: JointTree): { limits: Record<string, JointLimit
   return { limits, assumed };
 }
 
+/**
+ * Strips fixed and mimic-follower joint keys from a waypoint/pose map so timed paths only drive
+ * independent moving joints (`poseAt` and `forwardKinematics` derive mimic followers automatically).
+ */
+export function independentMotionPose(
+  tree: JointTree,
+  pose: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const independent = new Set(
+    tree.joints.filter(j => j.type !== 'fixed' && !j.mimic).map(j => j.key),
+  );
+  const out: Record<string, number> = {};
+  for (const [key, val] of Object.entries(pose)) {
+    if (independent.has(key) && Number.isFinite(val)) {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
 /** The draft motion, unsaved: from home through the waypoints recorded to the pose shown, as Check path goes. */
 export function draftPath(tree: JointTree, waypoints: readonly Readonly<Record<string, number>>[], pose: Readonly<Record<string, number>>): TimedPath {
-  return { waypoints: [{}, ...waypoints, pose], profile: 'trapezoid', limits: pathLimits(tree).limits };
+  return {
+    waypoints: [
+      {},
+      ...waypoints.map(w => independentMotionPose(tree, w)),
+      independentMotionPose(tree, pose),
+    ],
+    profile: 'trapezoid',
+    limits: pathLimits(tree).limits,
+  };
 }
 
 /** A path to play: the path and its length (s). */
