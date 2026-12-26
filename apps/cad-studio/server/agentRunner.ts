@@ -13,6 +13,7 @@ import { captureOp, type TurnOp } from '@barocss/cad-model/chat';
 import type { NameSelection } from '@barocss/cad-model/chat';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { PROMPT_CHARS } from '@barocss/cad-model/chat/proposals';
+export { PROMPT_CHARS };
 import { readTaskRunOffer, isTaskRunFindingSelection, type TaskRunOffer } from '../src/chat/taskRunOffer';
 import { faceDiagnosisMatchesDocument, isFaceDiagnosisSelection } from '../src/chat/faceDiagnosis';
 import { registerTeamLibraries, stateFileStore } from './cadMcp';
@@ -21,7 +22,7 @@ import { readSelectedNativeCheck, SELECTED_NATIVE_CHECK } from './taskRun/native
 import { readSelectedApprovalForTurn, SELECTED_APPROVAL_EVIDENCE, SELECTED_FOLLOW_UP_REPAIR } from './selectedApprovalEvidence';
 import { readSelectedFaceDiagnosis, SELECTED_FACE_DIAGNOSIS } from './selectedFaceDiagnosis';
 
-export type AgentRuntimeMode = 'cli' | 'direct';
+export type AgentRuntimeMode = 'agy' | 'direct' | 'cli';
 
 export interface TurnImage {
   media_type: string;

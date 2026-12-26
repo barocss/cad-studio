@@ -1,7 +1,8 @@
 import { receivePersonRowFiles, type RowFileInput } from '@barocss/cad-model/doc';
-// The chat's local server: delegates each turn to a provider-agnostic AgentTurnRunner — either the
-// local `claude` CLI + stdio MCP adapter (`cliRunner.ts`) or the in-process Direct AI SDK adapter
-// (`directAiRunner.ts`) — streaming unified server-sent events back to the browser:
+// The chat's local server: delegates each turn to a provider-agnostic AgentTurnRunner — by default
+// the local Antigravity CLI (`agyRunner.ts`), or the in-process Direct AI SDK adapter
+// (`directAiRunner.ts`, when `CAD_STUDIO_AI_RUNTIME=direct`), or the legacy `cli` adapter —
+// streaming unified server-sent events back to the browser:
 //   text {delta} · reasoning {delta} · tool {name, input, summary, isError} · state {doc} · done {doc?, selection?, session, end, error?}
 // Start it with `pnpm chat`.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,10 +35,11 @@ import {
   type ViewportSnapshot,
 } from '../src/chat/viewportSnapshot';
 import { summarize, type AgentRuntimeMode, type AgentTurnRunner, type ChatServerEvent, type TurnImage, type TurnUsage } from './agentRunner';
+import { agyArgs, createAgyRunner, parseAgyStreamLine, resolveAgyBinary } from './agyRunner';
 import { claudeArgs, createCliRunner, DEFAULT_MODEL, MAX_TURNS, resolveConfiguredMaxTurns, userMessage, type CliSpawn } from './cliRunner';
 import { createDirectAiRunner, resolveDirectAiConfig, type DirectAiRunnerOptions } from './directAiRunner';
 
-export { DEFAULT_MODEL, MAX_TURNS, claudeArgs, userMessage, summarize, resolveDirectAiConfig };
+export { DEFAULT_MODEL, MAX_TURNS, agyArgs, parseAgyStreamLine, createAgyRunner, resolveAgyBinary, claudeArgs, userMessage, summarize, resolveDirectAiConfig };
 export type { AgentRuntimeMode, AgentTurnRunner, ChatServerEvent, TurnImage, TurnUsage };
 
 const MAX_BODY = 32 * 1024 * 1024;
@@ -47,7 +49,9 @@ export const MAX_IMAGES = 4;
 const MAX_IMAGE_BASE64 = 6 * 1024 * 1024;
 
 export interface ChatServerOptions {
-  /** The `claude` executable (default: `claude` on PATH, or CAD_STUDIO_CLAUDE). */
+  /** The `agy` executable (default: `agy` on PATH, `~/.local/bin/agy`, or CAD_STUDIO_AGY). */
+  agy?: string;
+  /** Legacy `claude` executable (used only when `runtime: 'cli'`). */
   claude?: string;
   /** The bundled MCP server script run with Node. */
   mcpScript: string;
@@ -61,7 +65,7 @@ export interface ChatServerOptions {
   teamLibraries?: string;
   /** Private root for local task runs, set by the server operator. */
   taskRunDir?: string;
-  /** Explicit runtime selection ('cli' | 'direct'); defaults to CAD_STUDIO_AI_RUNTIME or 'cli'. */
+  /** Explicit runtime selection ('agy' | 'direct' | 'cli'); defaults to CAD_STUDIO_AI_RUNTIME or 'agy'. */
   runtime?: AgentRuntimeMode;
   /** Options forwarded to the Direct AI SDK runner when `runtime === 'direct'`. */
   direct?: DirectAiRunnerOptions;
@@ -81,14 +85,25 @@ export function resolveConfiguredOrigins(explicit?: readonly string[], envValue 
   return [...new Set([...DEFAULT_ORIGINS, ...extra])];
 }
 
+/** Resolves the active chat server runtime (`agy` by default, or `direct` / `cli` when explicitly set). */
+export function resolveChatServerRuntime(explicit?: AgentRuntimeMode, env: NodeJS.ProcessEnv = process.env): AgentRuntimeMode {
+  if (explicit) return explicit;
+  const raw = env.CAD_STUDIO_AI_RUNTIME?.trim().toLowerCase();
+  if (raw === 'direct') return 'direct';
+  if (raw === 'cli') return 'cli';
+  return 'agy';
+}
+
 /** Formats the active chat server runtime label for startup diagnostics. */
 export function formatChatServerRuntimeLabel(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.CAD_STUDIO_AI_RUNTIME?.trim().toLowerCase() === 'direct') {
+  const runtime = resolveChatServerRuntime(undefined, env);
+  if (runtime === 'direct') {
     const cfg = resolveDirectAiConfig({ env });
     const models = cfg.fastModel === cfg.complexModel ? cfg.complexModel : `${cfg.fastModel} + ${cfg.complexModel}`;
     return `direct: ${cfg.provider} / ${models}`;
   }
-  return 'claude CLI';
+  if (runtime === 'cli') return 'claude CLI';
+  return 'agy CLI';
 }
 
 /**
@@ -148,21 +163,28 @@ const sendJson = (res: ServerResponse, status: number, body: unknown) => { res.s
 export function createChatServer(options: ChatServerOptions) {
   const workDir = options.workDir ?? join(tmpdir(), 'cad-studio-chat');
   mkdirSync(workDir, { recursive: true });
-  const runtime: AgentRuntimeMode = options.runtime
-    ?? (process.env.CAD_STUDIO_AI_RUNTIME?.trim().toLowerCase() === 'direct' ? 'direct' : 'cli');
+  const runtime: AgentRuntimeMode = resolveChatServerRuntime(options.runtime);
   const runner: AgentTurnRunner = options.runner ?? (runtime === 'direct'
     ? createDirectAiRunner({
         ...(options.model ? { model: options.model } : {}),
         ...(options.workspaceMode ? { workspaceMode: options.workspaceMode } : {}),
         ...options.direct,
       })
-    : createCliRunner({
-        claude: options.claude,
-        mcpScript: options.mcpScript,
-        model: options.model,
-        spawn: options.spawn,
-        workDir,
-      }));
+    : runtime === 'cli'
+      ? createCliRunner({
+          claude: options.claude,
+          mcpScript: options.mcpScript,
+          model: options.model,
+          spawn: options.spawn,
+          workDir,
+        })
+      : createAgyRunner({
+          agy: options.agy,
+          mcpScript: options.mcpScript,
+          model: options.model,
+          spawn: options.spawn,
+          workDir,
+        }));
 
   // Conversations' mesh blobs on disk (D45): the last four conversations, an hour unused at most.
   const blobSessions = new Map<string, { dir: string; at: number; have: Map<string, { dtype: BlobType; path: string }> }>();

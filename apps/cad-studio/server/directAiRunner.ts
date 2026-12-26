@@ -202,7 +202,7 @@ export function resolveDirectAiConfig(options: DirectAiRunnerOptions = {}): Reso
     dynamicSchemas,
     maxTurns,
     configured,
-    ...(configured ? {} : { reason: `Direct AI runtime (${provider}) is not configured. Set ${keyVar} or switch CAD_STUDIO_AI_RUNTIME=cli.` }),
+    ...(configured ? {} : { reason: `Direct AI runtime (${provider}) is not configured. Set ${keyVar} or switch CAD_STUDIO_AI_RUNTIME=agy.` }),
   };
 }
 

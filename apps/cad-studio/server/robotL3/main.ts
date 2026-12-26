@@ -82,7 +82,7 @@ async function oneRun(k: number, o: { claude: string; mcpScript: string; cli: st
   const env = { CAD_ROBOT_L3: '1', CAD_ROBOT_L3_DUTY: dutyPath, CAD_ROBOT_L3_LOG: logPath, CAD_MAX_BUDGET_USD: String(RUN_BUDGET_USD), ...(o.costEnv ? { CAD_SCRIPTED_COST_USD: o.costEnv } : {}) };
   const was = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
-  const handler = createChatServer({ claude: o.claude, model: MODEL, mcpScript: o.mcpScript, workDir: o.dir, origins: [ORIGIN] });
+  const handler = createChatServer({ runtime: 'cli', claude: o.claude, model: MODEL, mcpScript: o.mcpScript, workDir: o.dir, origins: [ORIGIN] });
   const server: Server = createServer((req, res) => { void handler(req, res); });
   await new Promise<void>(res => server.listen(0, '127.0.0.1', res));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`, abort = new AbortController(), timer = setTimeout(() => abort.abort(), WALL_MS);

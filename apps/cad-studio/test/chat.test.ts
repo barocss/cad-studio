@@ -469,7 +469,7 @@ test('the chat server sends a state only when a tool changed the part since the 
     use('t4', 'features'), () => writeFileSync(statePath, JSON.stringify({ doc: two, changed: true, version: 2 })), result('t4'),
     JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', session_id: sid }),
   ]);
-  const srv = await serve(createChatServer({ mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: scratch() }));
+  const srv = await serve(createChatServer({ runtime: 'cli', mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: scratch() }));
   try {
     const { events } = await turn(srv.url, { text: 'two holes', doc: plate });
     assert.deepEqual(events.map(e => e.type), ['tool', 'state', 'tool', 'tool', 'tool', 'state', 'done']);
@@ -491,7 +491,7 @@ test('the chat server runs the claude CLI with only the studio tools and streams
     JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', session_id: sid }),
   ]);
   const work = scratch();
-  const srv = await serve(createChatServer({ mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: work }));
+  const srv = await serve(createChatServer({ runtime: 'cli', mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: work }));
   try {
     assert.deepEqual(await (await fetch(`${srv.url}/status`, { headers: STUDIO })).json(), { enabled: true, model: 'claude-opus-5-5', via: '2.1.283 (Claude Code)' });
     assert.equal((await turn(srv.url, { text: '' })).status, 400);
@@ -534,7 +534,7 @@ test('the chat server keeps missing CLI paths local, reports failed turns, and k
   const failure = new Error('spawn ' + executable + ' ENOENT');
   const diagnostic = t.mock.method(console, 'error', () => {});
   const missing = (() => { const c = new EventEmitter() as any; c.stdout = new PassThrough(); c.stderr = new PassThrough(); setImmediate(() => c.emit('error', failure)); return c; }) as any;
-  let srv = await serve(createChatServer({ mcpScript: 'x', claude: executable, spawn: missing, workDir: scratch() }));
+  let srv = await serve(createChatServer({ runtime: 'cli', mcpScript: 'x', claude: executable, spawn: missing, workDir: scratch() }));
   try {
     const st = await (await fetch(`${srv.url}/status`, { headers: STUDIO })).json();
     assert.equal(st.enabled, false); assert.match(st.reason, /claude auth login/);
@@ -543,20 +543,20 @@ test('the chat server keeps missing CLI paths local, reports failed turns, and k
     assert.deepEqual(events, [{ type: 'done', end: 'error', error: 'Could not start Claude Code. Check the installation and restart the chat server.' }]);
     assert.equal(diagnostic.mock.calls[0]?.arguments[1], failure);
   } finally { await srv.close(); }
-  srv = await serve(createChatServer({ mcpScript: 'x', claude: executable, spawn: () => { throw failure; }, workDir: scratch() }));
+  srv = await serve(createChatServer({ runtime: 'cli', mcpScript: 'x', claude: executable, spawn: () => { throw failure; }, workDir: scratch() }));
   try {
     const { events } = await turn(srv.url, { text: 'hi', doc: emptyDoc() });
     assert.deepEqual(events, [{ type: 'done', end: 'error', error: 'Could not start Claude Code. Check the installation and restart the chat server.' }]);
     assert.equal(diagnostic.mock.calls[1]?.arguments[1], failure);
   } finally { await srv.close(); }
   const capped = fakeClaude(() => [JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, session_id: 's1' })]);
-  srv = await serve(createChatServer({ mcpScript: 'x', spawn: capped.spawn, workDir: scratch() }));
+  srv = await serve(createChatServer({ runtime: 'cli', mcpScript: 'x', spawn: capped.spawn, workDir: scratch() }));
   try {
     const { events } = await turn(srv.url, { text: 'hi', doc: emptyDoc() });
     assert.deepEqual(events, [{ type: 'done', session: 's1', end: 'error', error: 'Stopped after 24 steps.' }]);
   } finally { await srv.close(); }
   const slow = fakeClaude(() => Array.from({ length: 200 }, () => JSON.stringify({ type: 'system', subtype: 'status' })));
-  srv = await serve(createChatServer({ mcpScript: 'x', spawn: slow.spawn, workDir: scratch() }));
+  srv = await serve(createChatServer({ runtime: 'cli', mcpScript: 'x', spawn: slow.spawn, workDir: scratch() }));
   try {
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 60);
@@ -723,7 +723,7 @@ function rawStatus(url: string, host: string) {
 
 test('the chat server refuses other sites: Origin or Host must be the studio’s, and turns must be JSON', async () => {
   const fake = fakeClaude(() => [JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's' })]);
-  const srv = await serve(createChatServer({ mcpScript: 'x', spawn: fake.spawn, workDir: scratch() }));
+  const srv = await serve(createChatServer({ runtime: 'cli', mcpScript: 'x', spawn: fake.spawn, workDir: scratch() }));
   const post = (headers: Record<string, string>, body = JSON.stringify({ text: 'hi', doc: emptyDoc() })) => fetch(`${srv.url}/turn`, { method: 'POST', headers, body });
   try {
     // Another page in the browser: a "simple" text/plain POST, or JSON, from its own origin.
@@ -743,7 +743,7 @@ test('the chat server refuses other sites: Origin or Host must be the studio’s
     assert.equal(fake.spawned.filter(p => p.args[0] !== '--version').length, 1);
   } finally { await srv.close(); }
   // Allowed origins are configurable.
-  const other = await serve(createChatServer({ mcpScript: 'x', spawn: fake.spawn, workDir: scratch(), origins: ['http://127.0.0.1:52033'] }));
+  const other = await serve(createChatServer({ runtime: 'cli', mcpScript: 'x', spawn: fake.spawn, workDir: scratch(), origins: ['http://127.0.0.1:52033'] }));
   try {
     assert.equal((await fetch(`${other.url}/status`, { headers: { origin: 'http://127.0.0.1:52033' } })).status, 200);
     assert.equal((await fetch(`${other.url}/status`, { headers: STUDIO })).status, 403);
@@ -969,7 +969,7 @@ test('mesh blobs reach the chat server once a conversation: later turns name the
   const seen: string[] = [];
   const fake = fakeClaude((_, statePath) => { const s = JSON.parse(readFileSync(statePath, 'utf8')); seen.push(JSON.stringify((s.blobFiles ?? []).map((b: { hash: string; dtype: string }) => [b.hash.slice(0, 6), b.dtype]))); return [JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 's' })]; });
   const work = scratch(), session = 'abcdef0123456789';
-  const srv = await serve(createChatServer({ mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: work }));
+  const srv = await serve(createChatServer({ runtime: 'cli', mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: work }));
   try {
     const blobs = blobsAsBase64(doc);
     // The first turn carries them; the next names them only, and is served from what was kept.

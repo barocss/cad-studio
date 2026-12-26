@@ -17,7 +17,7 @@ import type { TurnEvent } from '../src/chat/client';
 
 const root = process.cwd(), ORIGIN = 'http://o17c.localhost';
 async function turn(claude: string): Promise<string> {
-  const handler = createChatServer({ claude, mcpScript: '/nonexistent/cadMcp.mjs', workDir: mkdtempSync(join(tmpdir(), 'o17c-')), origins: [ORIGIN] });
+  const handler = createChatServer({ runtime: 'cli', claude, mcpScript: '/nonexistent/cadMcp.mjs', workDir: mkdtempSync(join(tmpdir(), 'o17c-')), origins: [ORIGIN] });
   const server: Server = createServer((req, res) => { void handler(req, res); });
   await new Promise<void>(res => server.listen(0, '127.0.0.1', res));
   try {
