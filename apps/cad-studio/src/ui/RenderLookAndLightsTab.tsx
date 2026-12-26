@@ -93,8 +93,29 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
             </div>
           </div>
           <label className={FIELD}><span>{t('render.preset')}</span>
-            <NativeSelect className={CONTROL} aria-label={t('render.preset')} value={preset} onChange={e => { const p = APPEARANCES.find(x => x.id === e.target.value); if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance }); }}>
+            <NativeSelect
+              className={CONTROL}
+              aria-label={t('render.preset')}
+              value={preset}
+              onChange={e => {
+                const val = e.target.value;
+                if (val.startsWith('swatch:')) {
+                  const sw = ENGINEERING_MATERIAL_SWATCHES.find(x => `swatch:${x.id}` === val);
+                  if (sw) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...sw.appearance });
+                  return;
+                }
+                const p = APPEARANCES.find(x => x.id === val);
+                if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance });
+              }}
+            >
               <option value="">{t('render.custom')}</option>
+              <optgroup label={t('render.quickMaterials')}>
+                {ENGINEERING_MATERIAL_SWATCHES.map(sw => (
+                  <option key={`swatch:${sw.id}`} value={`swatch:${sw.id}`}>
+                    {t(`render.swatch.${sw.id}` as 'render.swatch.brushed-aluminum') || sw.label}
+                  </option>
+                ))}
+              </optgroup>
               {APPEARANCES.map(p => (
                 <option key={p.id} value={p.id}>
                   {t(`render.preset.${p.id}` as 'render.preset.look-aluminium') || p.label}

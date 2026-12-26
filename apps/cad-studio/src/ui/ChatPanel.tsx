@@ -2,7 +2,7 @@
 // preview. Turns run on the chat server (the claude CLI with the studio's tools); the part changes here
 // only through `onCommit`, once per turn, so one undo takes a turn back. O17: the messages are the AI SDK's (useChat,
 // chat/useStudioChat), each part drawn by the chat's components (components/ai).
-import { Fragment, Suspense, lazy, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import type { NameSelection } from '@barocss/cad-model/chat';
@@ -33,7 +33,8 @@ import { useBrowserPartProposal, type BrowserPartProposalSource } from '../chat/
 import { compactLocalPaths } from '../chat/localPathDisplay';
 import type { StudioMessage } from '../chat/transport';
 import { isLocalTaskRunHost, type SavedTaskRunPlan, type TaskRunChatOutput, type TaskRunCheckpointRequest, type TaskRunFindingSelection, type TaskRunLaunch, type TaskRunReplanSelection, type TaskRunReviewRequest, type TaskRunStatus } from '../chat/taskRunOffer';
-const TaskRunApprovalHistory = lazy(() => import('./TaskRunApprovalHistory').then(m => ({ default: m.TaskRunApprovalHistory })));
+import { lazyNamed } from '../app/resilientLazy';
+const TaskRunApprovalHistory = lazyNamed(() => import('./TaskRunApprovalHistory'), 'TaskRunApprovalHistory');
 import { ChatIntegrationsPopover } from './ChatIntegrationsPopover';
 import type { RequirementEvidence } from '@barocss/cad-model/chat';
 import type { WorkingApprovalChecks } from '../files/workingApprovalChecks';

@@ -10,7 +10,7 @@ import { triangleMesh } from '@barocss/cad-model/engine';
 import { refOf } from '@barocss/cad-model/app';
 import type { TransformGizmo } from '../viewport/gizmo';
 import type { CageOverlay } from '../viewport/Viewport';
-import { dragged, cageEdgeSlideDirections, fullCage, previewTriangles, redoSession, runOp, select, setCreaseWeight as applyCreaseWeight, startSession, undoSession, validationOf, type CageHit, type CageMode, type CageOp, type CageSession } from '@barocss/cad-model/subd/cageEdit';
+import { dragged, cageEdgeSlideDirections, fullCage, previewTriangles, redoSession, runOp, select, setCreaseWeight as applyCreaseWeight, startSession, undoSession, validationOf, type CageHit, type CageMode, type CageOp, type CageSession, type StudioCage } from '@barocss/cad-model/subd/cageEdit';
 import { cageLocalDirection } from '@barocss/cad-model/subd/cageLocalDirection';
 import { scale } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
@@ -74,11 +74,175 @@ export function averageSelectedFaceNormal(
 }
 
 /**
+ * Collects all cage elements matching `mode` inside the screen marquee rectangle `[lx, hx] × [ly, hy]`.
+ * - Window mode (`crossing === false`): every vertex of the element lies inside the box.
+ * - Crossing mode (`crossing === true`): at least one vertex of the element lies inside the box.
+ */
+export function pickCageInBox(
+  cage: StudioCage,
+  project: (p: [number, number, number]) => [number, number, number],
+  lx: number,
+  ly: number,
+  hx: number,
+  hy: number,
+  mode: CageMode,
+  crossing: boolean,
+): CageHit[] {
+  const pos = cage.positions;
+  const nv = Math.floor(pos.length / 3);
+  const inside = new Uint8Array(nv);
+  for (let i = 0; i < nv; i++) {
+    const q = project([pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]);
+    if (Number.isFinite(q[0]) && Number.isFinite(q[1]) && q[0] >= lx && q[0] <= hx && q[1] >= ly && q[1] <= hy) {
+      inside[i] = 1;
+    }
+  }
+  if (mode === 'vertex') {
+    const hits: CageHit[] = [];
+    for (let i = 0; i < nv; i++) {
+      if (inside[i]) hits.push({ kind: 'vertex', v: i });
+    }
+    return hits;
+  }
+  if (mode === 'edge') {
+    const seen = new Set<string>();
+    const hits: CageHit[] = [];
+    for (const face of cage.faces) {
+      for (let i = 0; i < face.length; i++) {
+        const a = face[i]!;
+        const b = face[(i + 1) % face.length]!;
+        const lo = a < b ? a : b;
+        const hi = a < b ? b : a;
+        const key = `${lo}:${hi}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const match = crossing ? (inside[lo] === 1 || inside[hi] === 1) : (inside[lo] === 1 && inside[hi] === 1);
+        if (match) hits.push({ kind: 'edge', a: lo, b: hi });
+      }
+    }
+    return hits;
+  }
+  const hits: CageHit[] = [];
+  for (let fi = 0; fi < cage.faces.length; fi++) {
+    const face = cage.faces[fi]!;
+    let insideCount = 0;
+    for (const v of face) {
+      if (inside[v]) insideCount++;
+    }
+    const match = crossing ? insideCount > 0 : (face.length > 0 && insideCount === face.length);
+    if (match) hits.push({ kind: 'face', f: fi });
+  }
+  return hits;
+}
+
+/**
+ * Selects all open boundary edges of `session.cage` (switches mode to `'edge'`).
+ * Zero geometry mutation — preserves cage Undo/Redo stacks (#2003).
+ */
+export function selectCageBoundaryEdges(session: CageSession): CageSession {
+  const v = validationOf(session);
+  if (v.boundaryEdges.length === 0) return session;
+  return {
+    ...session,
+    mode: 'edge',
+    sel: {
+      vertices: [],
+      edges: v.boundaryEdges.map(([a, b]) => [a, b] as [number, number]),
+      faces: [],
+    },
+  };
+}
+
+/**
+ * Applies a batch of box-selected hits to `session`, preserving existing selection when `additive` is true.
+ */
+export function applyCageBoxSelection(
+  session: CageSession,
+  hits: readonly CageHit[],
+  additive: boolean,
+): CageSession {
+  if (hits.length === 0) {
+    return additive ? session : { ...session, sel: { vertices: [], edges: [], faces: [] } };
+  }
+  const baseSel = additive ? session.sel : { vertices: [], edges: [], faces: [] };
+  const firstKind = hits[0]!.kind;
+  if (firstKind === 'vertex') {
+    const set = new Set(baseSel.vertices);
+    for (const h of hits) {
+      if (h.kind === 'vertex') set.add(h.v);
+    }
+    return { ...session, mode: 'vertex', sel: { vertices: [...set], edges: [], faces: [] } };
+  }
+  if (firstKind === 'edge') {
+    const keyOf = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+    const seen = new Set(baseSel.edges.map(([a, b]) => keyOf(a, b)));
+    const edges = [...baseSel.edges];
+    for (const h of hits) {
+      if (h.kind !== 'edge') continue;
+      const k = keyOf(h.a, h.b);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      edges.push([h.a, h.b]);
+    }
+    return { ...session, mode: 'edge', sel: { vertices: [], edges, faces: [] } };
+  }
+  const set = new Set(baseSel.faces);
+  for (const h of hits) {
+    if (h.kind === 'face') set.add(h.f);
+  }
+  return { ...session, mode: 'face', sel: { vertices: [], edges: [], faces: [...set] } };
+}
+
+/**
+ * Checks whether exactly two disjoint cage faces are selected so Bridge can delete both caps and bridge
+ * their resulting boundary loops in one atomic undoable step (#2003).
+ */
+export function canBridgeTwoSelectedFaces(session: CageSession): boolean {
+  if (session.sel.edges.length > 0 || session.sel.faces.length !== 2) return false;
+  const fA = session.cage.faces[session.sel.faces[0]!];
+  const fB = session.cage.faces[session.sel.faces[1]!];
+  if (!fA || !fB || fA.length < 3 || fB.length < 3 || fA.length !== fB.length) return false;
+  const vertsA = new Set(fA);
+  return fB.every(v => !vertsA.has(v));
+}
+
+/**
  * Runs a SubD cage op; for `extrude`, immediately offsets the new cap along its outward face normal
  * so the cage is valid manifold geometry on click (zero degenerate 0-height faces, #540) while keeping
  * one single Undo entry and leaving the gizmo ready for further drag or numeric refinement.
+ * For `bridge` with 2 disjoint opposing faces selected, removes both caps and bridges their rims in
+ * one single Undo entry (#2003).
  */
 export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): CageSession {
+  if (op === 'bridge' && canBridgeTwoSelectedFaces(session)) {
+    const prevBoundary = new Set(
+      validationOf(session).boundaryEdges.map(([a, b]) => (a < b ? `${a}:${b}` : `${b}:${a}`)),
+    );
+    const deleted = runOp(session, 'delete');
+    const newBoundaryEdges = validationOf(deleted).boundaryEdges.filter(([a, b]) => {
+      const k = a < b ? `${a}:${b}` : `${b}:${a}`;
+      return !prevBoundary.has(k);
+    });
+    const bridgeEdges = newBoundaryEdges.length > 0 ? newBoundaryEdges : validationOf(deleted).boundaryEdges;
+    const bridged = runOp(
+      {
+        ...deleted,
+        mode: 'edge',
+        sel: {
+          vertices: [],
+          edges: bridgeEdges.map(([a, b]) => [a, b] as [number, number]),
+          faces: [],
+        },
+      },
+      'bridge',
+    );
+    // Collapse the intermediate delete step into one single Undo entry pointing at the original session snapshot.
+    return {
+      ...bridged,
+      undo: [...session.undo, { cage: session.cage, mirror: session.mirror, sel: session.sel }],
+      redo: [],
+    };
+  }
   const next = runOp(session, op);
   if (op !== 'extrude') return next;
   let dir: [number, number, number] = [0, 0, 1];
@@ -127,7 +291,13 @@ export interface CageEditor {
   overlay: CageOverlay | null;
   pickDepth: 'front' | 'back';
   setPickDepth(depth: 'front' | 'back'): void;
+  multiSelect: boolean;
+  setMultiSelect(next: boolean): void;
+  toggleMultiSelect(): void;
+  selectBoundaryEdges(): number;
+  notifyHint(title: string, hint: string): void;
   onPick(hit: CageHit | null, additive: boolean, grow?: 'loop' | 'ring'): void;
+  onPickMany(hits: readonly CageHit[], additive: boolean): void;
   gizmo: TransformGizmo | null;
   /** The bodies to show: the edited node's body replaced by the preview or the exact body of the session's cage. */
   shown(bodies: BodyResult[]): BodyResult[];
@@ -149,6 +319,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
   const previewActive = !!loopDraft || !!transformDraft || !!insetDraft || !!bevelDraft || !!thickenDraft || !!flattenDraft;
   const slideSourceChanged = loopDraft?.kind === 'slide' && loopDraft.doc !== doc;
   const [pickDepth, setPickDepth] = useState<'front' | 'back'>('front');
+  const [multiSelect, setMultiSelect] = useState(false);
   const from = useRef<ModelNode | null>(null);
   const sourceCurrent = !!session && doc.nodes[session.node] === from.current;
   const { gizmo, live, dragging, extruding, influence, isDragging, cancel: cancelDrag, reset: resetDrag, settings: dragSettings } = useCageGizmo(session, doc, sourceCurrent && !previewActive, setSession, fail);
@@ -215,7 +386,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     if (policy === 'refuse' || n?.kind !== 'subd') return false;
     if (policy === 'keep') return true;
     from.current = n;
-    resetDrag(); setPickDepth('front'); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null);
+    resetDrag(); setPickDepth('front'); setMultiSelect(false); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null);
     setSession(startSession(node, n.cage, n.mirror)); setExact(null); setBuildReceipt(null); return true;
   }, [doc.nodes, session, resetDrag]);
   const guard = useCallback((f: (s: CageSession) => CageSession) => {
@@ -305,7 +476,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
 
   // (A move keeps the topology: the session's validation stands; an extrusion's is the dragged cage's.)
   const baseValidation = useMemo(() => session ? validationOf(session) : null, [session]);
-  const overlay = useMemo((): CageOverlay | null => live ? { cage: live.cage, mode: live.mode, pickDepth, sel: live.sel, validation: extruding ? validationOf(live) : baseValidation!, influence, mirrored: live.mirror ? (() => { const full = mirrorCage(live.cage, live.mirror); return { positions: [...full.positions], faces: full.faces.slice(live.cage.faces.length).map(f => [...f]) } as never; })() : null } : null, [live, extruding, influence, baseValidation, pickDepth]);
+  const overlay = useMemo((): CageOverlay | null => live ? { cage: live.cage, mode: live.mode, pickDepth, multiSelect, sel: live.sel, validation: extruding ? validationOf(live) : baseValidation!, influence, mirrored: live.mirror ? (() => { const full = mirrorCage(live.cage, live.mirror); return { positions: [...full.positions], faces: full.faces.slice(live.cage.faces.length).map(f => [...f]) } as never; })() : null } : null, [live, extruding, influence, baseValidation, pickDepth, multiSelect]);
 
   // The body while dragged, or in Box mode: triangles straight from the cage (or its quick limit preview).
   const quick = useMemo(() => {
@@ -354,6 +525,24 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     return true;
   }, [session, doc, isDragging, buildReceipt, commit, withCage, fail, previewActive, cancelDrag]);
   const cancel = useCallback(() => { cancelDrag(); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null); setSession(null); setExact(null); setBuildReceipt(null); from.current = null; }, [cancelDrag]);
+  const selectBoundaryEdges = useCallback((): number => {
+    if (!session || previewActive) return 0;
+    const v = validationOf(session);
+    if (v.boundaryEdges.length === 0) {
+      const locale = loadStudioLocale();
+      fail(
+        studioT(locale, 'cage.op.selectBoundaryEdges'),
+        studioT(locale, 'cage.op.selectBoundaryEdgesNone'),
+      );
+      return 0;
+    }
+    guard(selectCageBoundaryEdges);
+    return v.boundaryEdges.length;
+  }, [session, previewActive, fail, guard]);
+  const toggleMultiSelect = useCallback(() => setMultiSelect(prev => !prev), []);
+  const onPickMany = useCallback((hits: readonly CageHit[], additive: boolean) => {
+    guard(s => applyCageBoxSelection(s, hits, additive));
+  }, [guard]);
   const onKey = useCallback((e: KeyboardEvent, keymap: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES): boolean => {
     if (!session) return false;
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
@@ -364,6 +553,12 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     }
     if (typing) return false;
     if (e.key === 'Enter') { e.preventDefault(); done(); return true; }
+    // Handle `Shift+B` (`select.boundaryEdges`) with `event.code` so Korean IME works identically (#2003).
+    if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'KeyB' || e.key.toLowerCase() === 'b')) {
+      e.preventDefault();
+      selectBoundaryEdges();
+      return true;
+    }
     // (Esc clears the pick; with nothing picked it leaves — but not by throwing steps away: those need Cancel or Done, D84.)
     if (e.key === 'Escape') {
       if (isDragging()) { e.preventDefault(); cancelDrag(); }
@@ -407,10 +602,11 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     const op = matched ? subdCommandToOp[matched] : undefined;
     if (op) { e.preventDefault(); if (op === 'insert-loop') previewLoop('0.5'); else guard(s => runCageOpWithInitialOffset(s, op)); return true; }
     return false;
-  }, [session, done, cancel, guard, fail, previewActive, loopDraft, transformDraft, bevelDraft, thickenDraft, flattenDraft, cancelLoop, cancelTransform, cancelBevel, cancelThicken, cancelFlatten, cancelInset, previewLoop, isDragging, cancelDrag, toggleSmooth, setMode]);
+  }, [session, done, cancel, guard, fail, previewActive, loopDraft, transformDraft, bevelDraft, thickenDraft, flattenDraft, cancelLoop, cancelTransform, cancelBevel, cancelThicken, cancelFlatten, cancelInset, previewLoop, isDragging, cancelDrag, toggleSmooth, setMode, selectBoundaryEdges]);
 
   return {
     session, previewActive, dragging, dragSettings, doneReadiness, selfIntersectionCount, begin, overlay, gizmo, shown, previewMs, pickDepth, setPickDepth,
+    multiSelect, setMultiSelect, toggleMultiSelect, selectBoundaryEdges, notifyHint: fail,
     insetDraft, insetReady: !!insetDraft && !insetDraft.error && exactReadiness.ok, previewInset, applyInset, cancelInset,
     bevelDraft, bevelReady: !!bevelDraft && !bevelDraft.error && exactReadiness.ok, previewBevel, applyBevel, cancelBevel,
     thickenDraft, thickenReady: !!thickenDraft && !thickenDraft.error && exactReadiness.ok, previewThicken, applyThicken, cancelThicken,
@@ -418,6 +614,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     transformDraft, transformReady: !!transformDraft && !transformDraft.error && exactReadiness.ok, previewTransform, applyTransform, cancelTransform,
     loopDraft, loopStatus: exactReadiness.reason, loopReady, beginSlide, previewLoop, applyLoop, cancelLoop,
     onPick: (hit, additive, grow) => guard(s => select(s, hit, additive, grow)),
+    onPickMany,
     setMode, toggleSmooth,
     op: o => { if (previewActive) return; if (o === 'insert-loop') previewLoop('0.5'); else guard(s => runCageOpWithInitialOffset(s, o)); },
     setCreaseWeight: percent => { if (previewActive) return; guard(s => applyCreaseWeight(s, percent)); },

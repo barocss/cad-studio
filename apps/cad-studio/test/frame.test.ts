@@ -465,7 +465,7 @@ test('#1683 & #1684 Structural Frames: miter undo isolation, member pick filter,
   assert.ok(plates.some(p => p.kind === 'gusset' && p.quantity === 1), 'Cut List must collect gusset accessory plate');
   assert.equal(formatCutListSectionLabel('rect-tube 40 × 40 × 3', 'ko'), '사각 강관 40 × 40 × 3');
   assert.equal(cutText({ end: 'start', point: 0, kind: 'butt', mitre: 0, bevel: null, gap: 1 } as never, 'ko'), '맞댐 0° · 간격 1 mm');
-  assert.equal(formatTreeFeatureLabel('Frame RHS 40×40×3 · 4 members', 'ko'), '프레임 RHS 40×40×3 · 4개 부재');
+  assert.equal(formatTreeFeatureLabel('Frame RHS 40×40×3 · 4 members', 'ko'), '프레임 사각강관 40×40×3 · 4개 부재');
   assert.equal(formatTreeFeatureLabel("End cap in member 1's start, 4 thick", 'ko'), '엔드 캡 (부재 1 시작, 두께 4 mm)');
   assert.equal(formatTreeFeatureLabel('Weld bead 3 on gusset n2', 'ko'), '용접 비드 3 mm (거셋 n2)');
   assert.equal(translateNodeFieldLabel('ko', 'Leg along first member'), '첫 번째 부재 다리 길이');
@@ -493,4 +493,49 @@ test('#1851 Frame rect-tube outerRadius proportional clamp & K-factor KO consist
   // K-factor terminology consistency in KO
   assert.equal(studioT('ko', 'hud.field.kFactor'), 'K-팩터');
   assert.ok(studioT('ko', 'hud.field.kFactorEstimate').startsWith('K-팩터'));
+});
+
+test('#2005 & #1988: Cut List includes standalone base plate, formatStudioBodyName avoids RHS mislabel, and weld/end-cap KO localization', async () => {
+  const { collectCutListAccessoryPlates } = await import('../src/ui/CutListDialog');
+  const { formatStudioBodyName } = await import('../src/app/humanizeEntityIds');
+  const { formatTreeFeatureLabel, translateNodeChoiceLabel, translateNoticeText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { overlayT } = await import('../src/i18n/overlayMenusI18n');
+
+  const doc = {
+    version: 1,
+    nodes: [
+      { kind: 'frame', skeleton: 0, members: [], segments: [], section: { kind: 'rect-tube', width: 40, height: 40, wall: 3 } },
+      { kind: 'end-cap', member: 0, end: 'start', fit: 'over', thickness: 4 },
+      { kind: 'frame-base-plate', parent: { node: 0, side: 'part0' }, face: 'end', center: [0, 0], width: 68, length: 200, thickness: 8, boltPattern: '4-bolt', join: false },
+      { kind: 'frame-base-plate', parent: { node: 0, side: 'part1' }, face: 'end', center: [0, 0], width: 68, length: 200, thickness: 8, boltPattern: '4-bolt', join: true },
+    ],
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+  const bodies = [
+    { key: 'b1', ref: { node: 1, side: 'solid' }, volume: 6276.3893, cutPiece: undefined },
+    { key: 'b2', ref: { node: 2, side: 'solid' }, volume: 106040, cutPiece: undefined },
+    { key: 'b3', ref: { node: 3, side: 'solid' }, volume: 106040, cutPiece: undefined },
+  ] as unknown as import('@barocss/cad-model/engine').BodyResult[];
+
+  // Standalone base-plate (join: false) is included; joined base-plate (join: true) is excluded to avoid double-counting.
+  const plates = collectCutListAccessoryPlates(doc, bodies, '6061-T6');
+  assert.equal(plates.length, 2);
+  const endCap = plates.find(p => p.kind === 'end-cap');
+  const basePlate = plates.find(p => p.kind === 'base-plate');
+  assert.ok(endCap && Math.abs(endCap.massEach - 16.946) < 0.05, `unexpected end cap mass: ${endCap?.massEach}`);
+  assert.ok(basePlate && Math.abs(basePlate.massEach - 286.308) < 0.5, `unexpected base plate mass: ${basePlate?.massEach}`);
+  assert.equal(overlayT('ko', 'cutList.plate.basePlate'), '베이스 플레이트');
+
+  // Standalone base plate body name must resolve to localized base plate label, NOT parent frame RHS.
+  const bpName = formatStudioBodyName(doc, bodies[1]!, bodies, 'ko');
+  assert.ok(bpName.includes('베이스 플레이트'), `expected localized base plate name, got: ${bpName}`);
+  assert.ok(!bpName.includes('RHS'), `must not leak raw RHS: ${bpName}`);
+
+  // End cap `over`, weld bead choice & refusal diagnostics, and Convert Mesh To Cad localization (#1988, #2004).
+  assert.equal(formatTreeFeatureLabel("End cap over member 2's end, 4 thick", 'ko'), '엔드 캡 (외측, 부재 2 끝, 두께 4 mm)');
+  assert.equal(formatTreeFeatureLabel('Convert Mesh To Cad 1', 'ko'), '메시 B-Rep 변환 1');
+  assert.equal(translateNodeChoiceLabel('ko', 'Fillet (square / gusset)'), '필렛 (직각 / 거셋)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Groove (mitre)'), '그루브 (마이터)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Corner (end cap)'), '코너 (엔드 캡)');
+  assert.ok(translateNoticeText('ko', "The bead's seam is not flat").includes('평면'));
+  assert.ok(translateNoticeText('ko', 'A coped or envelope-trimmed end meets its member along a curve: a fillet bead there is not modelled.').includes('코핑'));
 });

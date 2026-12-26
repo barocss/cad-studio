@@ -296,6 +296,7 @@ export interface ViewportPointerProps {
   /** A tool on the pointer and the overlay (G17: the 3D skeleton sketch), or none. */
   tool?: ViewportTool | null;
   onPickCage?(hit: CageHit | null, additive: boolean, grow?: 'loop' | 'ring'): void;
+  onPickCageMany?(hits: readonly CageHit[], additive: boolean): void;
 }
 
 export interface PointerInput {

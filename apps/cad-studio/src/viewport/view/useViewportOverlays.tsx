@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { toWorld } from '@barocss/cad-model/sketch';
@@ -33,9 +33,8 @@ import {
   buildTnpReviewAndTriadOverlays,
 } from './viewportModelOverlays';
 
-const CanvasVectorNetworkOverlay = lazy(() =>
-  import('../../ui/CanvasVectorNetworkOverlay').then(m => ({ default: m.CanvasVectorNetworkOverlay })),
-);
+import { lazyNamed } from '../../app/resilientLazy';
+const CanvasVectorNetworkOverlay = lazyNamed(() => import('../../ui/CanvasVectorNetworkOverlay'), 'CanvasVectorNetworkOverlay');
 
 export interface UseViewportOverlaysArgs {
   sourceProps: ViewportProps;

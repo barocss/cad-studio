@@ -91,7 +91,7 @@ export const TPMS_LATTICE_DEFAULTS: TpmsLatticeParams = Object.freeze({
   kind: 'gyroid',
   mode: 'sheet',
   cellSizeMM: 10,
-  isoThreshold: 0.35,
+  isoThreshold: 0.5,
   resolution: 12,
   maxOverhangDeg: 45,
   fallbackBoxMM: Object.freeze([20, 20, 20] as const),
@@ -400,6 +400,91 @@ export async function buildThreeMfZipArchive(
       data: encoder.encode(pkg.files[name] ?? ''),
     }));
   return writeZip(entries, new Date(0));
+}
+
+export interface SingleBodyTpmsResolution {
+  readonly lattice: TpmsLatticeResult;
+  readonly adjustedThreshold: number | null;
+  readonly switchedToNetwork: boolean;
+  readonly originalComponents: number;
+}
+
+const SINGLE_BODY_THRESHOLD_CANDIDATES = [0.45, 0.5, 0.55, 0.65, 0.8, 0.9] as const;
+
+/**
+ * Ensures adding a TPMS lattice to a Studio document always yields one unified connected
+ * mesh body instead of exploding into dozens of disconnected islands (e.g. 105 pinched
+ * gyroid sheet bubbles at `isoThreshold = 0.35`, #2004).
+ */
+export function resolveSingleBodyTpmsLattice(
+  params: TpmsLatticeParams,
+  bounds: TpmsBoundsTuple,
+  currentLattice: TpmsLatticeResult,
+  currentPrintability: AmPrintabilityReport | null,
+): SingleBodyTpmsResolution {
+  const originalComponents = currentPrintability?.indexedComponentCount ?? 1;
+  if (originalComponents <= 1) {
+    return {
+      lattice: currentLattice,
+      adjustedThreshold: null,
+      switchedToNetwork: false,
+      originalComponents,
+    };
+  }
+  const amOptions: AmPrintabilityOptions = {
+    buildDirection: [0, 0, 1],
+    maxOverhangDeg: params.maxOverhangDeg,
+    bedToleranceMM: 0.2,
+  };
+  for (const candidate of SINGLE_BODY_THRESHOLD_CANDIDATES) {
+    if (candidate <= params.isoThreshold + 1e-6) continue;
+    const trial = generateTpmsLatticeMesh({
+      kind: params.kind,
+      mode: params.mode,
+      bounds,
+      cellSizeMM: params.cellSizeMM,
+      isoThreshold: candidate,
+      resolution: [params.resolution, params.resolution, params.resolution],
+    });
+    if (trial.triangleCount <= 0) continue;
+    const report = analyzeAmPrintability(trial, amOptions);
+    if (report.indexedComponentCount === 1) {
+      return {
+        lattice: trial,
+        adjustedThreshold: candidate,
+        switchedToNetwork: false,
+        originalComponents,
+      };
+    }
+  }
+  if (params.mode !== 'network') {
+    for (const candidate of [params.isoThreshold, 0.35, 0.2, 0.05]) {
+      const trial = generateTpmsLatticeMesh({
+        kind: params.kind,
+        mode: 'network',
+        bounds,
+        cellSizeMM: params.cellSizeMM,
+        isoThreshold: candidate,
+        resolution: [params.resolution, params.resolution, params.resolution],
+      });
+      if (trial.triangleCount <= 0) continue;
+      const report = analyzeAmPrintability(trial, amOptions);
+      if (report.indexedComponentCount === 1) {
+        return {
+          lattice: trial,
+          adjustedThreshold: Math.abs(candidate - params.isoThreshold) > 1e-6 ? candidate : null,
+          switchedToNetwork: true,
+          originalComponents,
+        };
+      }
+    }
+  }
+  return {
+    lattice: currentLattice,
+    adjustedThreshold: null,
+    switchedToNetwork: false,
+    originalComponents,
+  };
 }
 
 export function appendTpmsLatticeToDoc(

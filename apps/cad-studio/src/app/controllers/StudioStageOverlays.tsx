@@ -87,8 +87,12 @@ export function StudioStageOverlays({
   }, [cascade?.all, dependencyHoverNode, dependencyNode, highlightedReaders?.nodeIndices]);
 
   const docTabs = useStageDocumentTabs(c);
+  const activeTab = docTabs.documentTabs.tabs.find(tab => tab.id === docTabs.documentTabs.activeTabId);
   const activeDocName =
-    docTabs.documentTabs.tabs.find(tab => tab.id === docTabs.documentTabs.activeTabId)?.title?.trim() || c.fileName;
+    c.activeSlotTitleOverride?.title?.trim()
+    || activeTab?.title?.trim()
+    || c.effectiveTopBarFileName?.trim()
+    || c.fileName;
 
   return (
     <>

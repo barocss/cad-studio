@@ -25,6 +25,7 @@ import { readDocCamOperations, readDocStockHeightMm } from '../cam/camDocSetup';
 import { CamPanel } from '../viewport/CamPanel';
 import { PrintPanel } from '../viewport/PrintPanel';
 import { TpmsLatticePanel } from './TpmsLatticePanel';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import type { MapKind } from '../viewport/scalarMaps';
 import { Icon } from './atoms';
 import { commandIconName } from './commandIcons';
@@ -305,6 +306,7 @@ export function ManufactureWorkspacePanel({
   onFocusFinding,
 }: ManufactureWorkspacePanelProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const [costQuote, setCostQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   const [showAllDomains, setShowAllDomains] = useState(false);
   const [showAdvancedCam, setShowAdvancedCam] = useState(false);
@@ -520,8 +522,7 @@ export function ManufactureWorkspacePanel({
                   selectedBodyName={(() => {
                     const b = bodies[0];
                     if (!b) return null;
-                    const node = b.ref !== undefined ? doc.nodes[b.ref.node] : undefined;
-                    return (node && 'name' in node && typeof node.name === 'string' && node.name.trim()) ? node.name : b.key;
+                    return formatStudioBodyName(doc, b, bodies, locale);
                   })()}
                 />
               </PanelCard>

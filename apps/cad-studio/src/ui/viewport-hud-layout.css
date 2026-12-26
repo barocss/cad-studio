@@ -2432,7 +2432,8 @@
 
 .hud-body,
 .inspector-drawer-body {
-  padding: 14px 14px 64px;
+  padding: 14px 14px 88px;
+  scroll-padding-bottom: 88px;
   gap: 10px;
   word-break: keep-all;
   overflow-wrap: break-word;

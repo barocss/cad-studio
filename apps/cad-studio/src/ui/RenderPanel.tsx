@@ -288,8 +288,9 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   };
   // (A preset is the look's material — colour, metal, roughness, opacity and G15a's finish, coat and film; a texture or
   // a shader on top leaves it chosen. Choosing one replaces all of those, so a finish never carries over to one without.)
-  const preset = APPEARANCES.find(p => PRESET_KEYS.every(k => JSON.stringify(p.appearance[k]) === JSON.stringify(current[k])))?.id ?? '';
   const activeSwatchId = matchEngineeringSwatch(current);
+  const matchedAppearanceId = APPEARANCES.find(p => PRESET_KEYS.every(k => JSON.stringify(p.appearance[k]) === JSON.stringify(current[k])))?.id ?? '';
+  const preset = activeSwatchId ? `swatch:${activeSwatchId}` : matchedAppearanceId;
   const activeLightingPresetId = matchStudioLightingPreset(render);
   const applyLightingPreset = (presetId: StudioLightingPresetId) => {
     setShadowErrors({});

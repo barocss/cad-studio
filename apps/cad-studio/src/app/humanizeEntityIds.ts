@@ -1,4 +1,4 @@
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { bodyName, lookOf, refOf } from '@barocss/cad-model/app';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
@@ -303,6 +303,12 @@ export function formatStudioBodyName(
       raw = studioT(locale, 'body.name.loft');
     } else if (top && top.kind === 'sew') {
       raw = studioT(locale, b.topology?.kind === 'solid' ? 'body.name.sewSolid' : 'body.name.sew');
+    } else if (
+      top
+      && (top.kind === 'frame-base-plate' || top.kind === 'frame-lug' || top.kind === 'frame-clamp' || top.kind === 'frame-splice')
+      && !top.join
+    ) {
+      raw = formatTreeFeatureLabel(featureLabel(top, ref.node, doc.nodes), locale);
     } else {
       raw = bodyName(doc, b);
       if (top && top.kind === 'pulley' && typeof top.grooves === 'number' && top.grooves > 1 && !/\bgrooves?\b|홈/.test(raw)) {

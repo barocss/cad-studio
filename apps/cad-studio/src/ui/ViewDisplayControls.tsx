@@ -1,6 +1,7 @@
 import type { useStudioInspectionViews } from '../app/useStudioInspectionViews';
-import { Profiler, Suspense, lazy, useEffect, useState, type ComponentProps, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
-const NamedInspectionViews = lazy(() => import('./NamedInspectionViews').then(m => ({ default: m.NamedInspectionViews })));
+import { Profiler, Suspense, useEffect, useState, type ComponentProps, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
+import { lazyNamed } from '../app/resilientLazy';
+const NamedInspectionViews = lazyNamed(() => import('./NamedInspectionViews'), 'NamedInspectionViews');
 import { Button } from '@/components/ui/button';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { Input } from '@/components/ui/input';
@@ -40,9 +41,9 @@ import { ContactStopToolbarChip } from './ContactStopControl';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { useExclusivePopover } from '../app/popoverBus';
 import { SectionBar } from './SectionBar';
-const MapLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.MapLegend })));
-const MouldLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.MouldLegend })));
-const ThicknessUnavailableLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.ThicknessUnavailableLegend })));
+const MapLegend = lazyNamed(() => import('./MapLegend'), 'MapLegend');
+const MouldLegend = lazyNamed(() => import('./MapLegend'), 'MouldLegend');
+const ThicknessUnavailableLegend = lazyNamed(() => import('./MapLegend'), 'ThicknessUnavailableLegend');
 import { SelectMenu } from './SelectMenu';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

@@ -120,6 +120,9 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Measure from': '측정 시작점',
   Extension: '연장 거리',
   'Cut through': '관통 절단',
+  'Fillet (square / gusset)': '필렛 (직각 / 거셋)',
+  'Groove (mitre)': '그루브 (마이터)',
+  'Corner (end cap)': '코너 (엔드 캡)',
   'Through all': '전체 관통',
   'Top face': '윗면',
   'Bottom face': '아랫면',
@@ -401,9 +404,6 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Boundary side (if no edges)': '경계 변 (모서리 미선택 시)',
   'Boundary side': '경계 방향',
   'Bead type': '비드 유형',
-  'Fillet (square / gusset)': '필렛 (직각 / 거셋)',
-  'Groove (mitre)': '그루브 (마이터)',
-  'Corner (end cap)': '코너 (엔드 캡)',
   'Custom bed size (X×Y×Z)': '사용자 지정 베드 크기 (X×Y×Z)',
   'Open belt (standard)': '오픈 벨트 (표준)',
   'Belt layout': '벨트 구성',
@@ -631,6 +631,9 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'Keep second': '두 번째 유지',
   Remove: '제거',
   'Cut through': '관통 절단',
+  'Fillet (square / gusset)': '필렛 (직각 / 거셋)',
+  'Groove (mitre)': '그루브 (마이터)',
+  'Corner (end cap)': '코너 (엔드 캡)',
   'Through all': '전체 관통',
   'Up to face': '면까지',
   Blind: '지정 깊이',
@@ -1285,6 +1288,7 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/^Mesh\s+lattice\b/i, '격자 채우기 (메시)')
     .replace(/^Mesh\s+/i, '메시 ')
     .replace(/\bExtrude surface\b/gi, '곡면 돌출')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
@@ -1294,7 +1298,24 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Frame\s+(.+?)\s*·\s*slope\s+([\d.+-]+)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · 기울기 $2 · $3개 부재')
     .replace(/^Frame\s+(.+?)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · $2개 부재')
     .replace(/^Frame\s+/i, '프레임 ')
-    .replace(/^End cap in member\s+(\d+)(?:'s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n, end, th) => `엔드 캡 (부재 ${n} ${end.toLowerCase() === 'start' ? '시작' : '끝'}, 두께 ${th} mm)`)
+    .replace(/\bRHS\b/g, '사각강관')
+    .replace(/\bSHS\b/g, '정사각강관')
+    .replace(/\bCHS\b/g, '원형강관')
+    .replace(/\bConvert Mesh To Cad\b/gi, '메시 B-Rep 변환')
+    .replace(/^Base plate\s+(.+?)\s*\(([^)]+)\)$/i, (_m, dims: string, bolts: string) => {
+      const boltsKo = bolts
+        .replace(/^4-bolt$/i, '4볼트')
+        .replace(/^2-bolt$/i, '2볼트')
+        .replace(/^blank$/i, '무공');
+      return `베이스 플레이트 ${dims} (${boltsKo})`;
+    })
+    .replace(/^Base plate\s+/i, '베이스 플레이트 ')
+    .replace(/^End cap in member\s+(\d+)(?:'s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n: string, end: string, th: string) =>
+      `엔드 캡 (부재 ${n} ${end.toLowerCase() === 'start' ? '시작' : '끝'}, 두께 ${th} mm)`,
+    )
+    .replace(/^End cap over member\s+(\d+)(?:'s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n: string, end: string, th: string) =>
+      `엔드 캡 (외측, 부재 ${n} ${end.toLowerCase() === 'start' ? '시작' : '끝'}, 두께 ${th} mm)`,
+    )
     .replace(/^(?:Gusset|거셋)\s+(.+?)\s+at point\s+(\d+)\s+of\s+(n\d+)\b/i, '거셋 $1 (지점 $2 · $3)')
     .replace(/^Weld bead\s+([\d.]+)\s+on gusset\s+(n\d+)\b/i, '용접 비드 $1 mm (거셋 $2)')
     .replace(/^Weld bead\s+([\d.]+)\s+on\s+(.+)$/i, '용접 비드 $1 mm ($2)')
@@ -1366,7 +1387,6 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     })
     .replace(/^(?:Lip|립)\s+([\d.]+)\s*×\s*([\d.]+)\s*\((inner|outer)\)$/i, (_m, h, t, s) => `립 ${h} × ${t} (${/^inner$/i.test(s) ? '안쪽' : '바깥쪽'})`)
     .replace(/^(?:Groove|그루브|홈)\s+([\d.]+)\s*×\s*([\d.]+)\s*\((inner|outer)\)$/i, (_m, h, t, s) => `그루브 ${h} × ${t} (${/^inner$/i.test(s) ? '안쪽' : '바깥쪽'})`)
-    .replace(/^Mesh\s+lattice\b/i, '격자 채우기 (메시)')
     .replace(/^SUBD CONE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원뿔 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD TORUS\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원환체 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD TUBE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 튜브 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
@@ -1745,6 +1765,12 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^The end cap does not fit that end\b/i.test(trimmed)) {
     return studioT(locale, 'frame.notice.endCapDoesNotFit');
+  }
+  if (/^The bead['’]s seam is not flat\.?$/i.test(trimmed)) {
+    return studioT(locale, 'mesh.error.beadSeamNotPlanar');
+  }
+  if (/^A coped or envelope-trimmed end meets its member along a curve:\s*a fillet bead there is not modelled\.?$/i.test(trimmed)) {
+    return studioT(locale, 'mesh.error.beadCopedCurveHint');
   }
   if (/^Butt joint would leave a gap\b/i.test(trimmed)) {
     return studioT(locale, 'frame.notice.buttJointGap');

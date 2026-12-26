@@ -24,6 +24,7 @@ import {
   clampTpmsLatticeParams,
   classifyPrintabilityReport,
   formatByteSizeCompact,
+  resolveSingleBodyTpmsLattice,
   resolveTpmsBoundsFromBody,
   runTpmsLatticeWorkflow,
   validateTpmsLatticeParams,
@@ -320,4 +321,32 @@ test('#1811: lattice-added drain hole is labeled separately from Hollow 2 mm and
   assert.equal(resolveHollowFeatureLabel(nodes, 3, 'ko'), '속 비우기 2 mm');
   assert.equal(resolveHollowFeatureLabel(nodes, 4, 'ko'), '격자 배수 구멍');
   assert.equal(formatTreeFeatureLabel('Mesh lattice', 'ko'), '격자 채우기 (메시)');
+});
+
+test('#2004: default TPMS gyroid sheet and isoThreshold=0.35 resolve to 1 single unified connected mesh body with clean KO particle', async () => {
+  const { evaluatePart } = await import('@barocss/cad-model/engine');
+  const defRes = runTpmsLatticeWorkflow({}, { bodyBounds: { min: [0, 0, 0], max: [40, 30, 20] } });
+  assert.equal(defRes.valid, true);
+  assert.equal(defRes.printability?.indexedComponentCount, 1, 'default TPMS gyroid sheet must be 1 connected component');
+
+  // Exact Round 41 repro parameters: gyroid, sheet, cell 10, isoThreshold 0.35, res 12 (raw output = 105 bubbles)
+  const rawRes = runTpmsLatticeWorkflow(
+    { kind: 'gyroid', mode: 'sheet', cellSizeMM: 10, isoThreshold: 0.35, resolution: 12 },
+    { bodyBounds: { min: [0, 0, 0], max: [40, 30, 20] } },
+  );
+  assert.equal(rawRes.valid, true);
+  assert.ok((rawRes.printability?.indexedComponentCount ?? 0) > 1, 'raw 0.35 sheet fixture should have >1 components');
+  const unified = resolveSingleBodyTpmsLattice(rawRes.params, rawRes.bounds, rawRes.lattice!, rawRes.printability);
+  assert.ok(unified.adjustedThreshold !== null || unified.switchedToNetwork);
+  const doc = appendTpmsLatticeToDoc(emptyDoc(), unified.lattice, '박스 TPMS (자이로이드)');
+  assert.equal(doc.nodes.length, 1);
+  const evalRes = await evaluatePart(doc, 1);
+  assert.equal(evalRes.ok, true, `expected single unified mesh body, got: ${evalRes.ok ? 'ok' : evalRes.error.detail}`);
+  if (evalRes.ok) {
+    assert.equal(evalRes.bodies.length, 1, 'TPMS lattice must produce exactly 1 unified mesh body');
+  }
+
+  const koMeshLattice = JSON.parse(fs.readFileSync(path.join(LOCALES_ROOT, 'ko/mesh-lattice.json'), 'utf8')) as Record<string, string>;
+  assert.ok(koMeshLattice['tpmsLattice.addedToSceneHint']?.includes('개)가'), 'KO particle after 개 must be 가, not 이');
+  assert.ok(!koMeshLattice['tpmsLattice.addedToSceneHint']?.includes('개)이'));
 });

@@ -147,6 +147,7 @@ import {
 import { registerDefaultCadExtensions } from '@barocss/cad-worker';
 import { viewportRecoveryToast, type ViewportRecoveryNotice } from './viewport/viewportRecovery';
 import { SilentLazyBoundary, lazyNamed } from './app/resilientLazy';
+import { formatStudioBodyName } from './app/humanizeEntityIds';
 import { loadExportRuntime } from './files/exportRuntimeLoader';
 import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
 
@@ -1469,6 +1470,7 @@ function StudioShell() {
       gizmo={cageInputActive ? cageEd.gizmo : manualExplodeGizmo ?? routeGizmo ?? gizmo ?? sketchTransformGizmo ?? (distanceMatePreview && ghost?.after && placedPreviewEnabled ? null : instGizmo) ?? poleEditor.gizmo}
       cage={cageInputActive ? cageEd.overlay : null}
       onPickCage={cageInputActive ? cageEd.onPick : undefined}
+      onPickCageMany={cageInputActive ? cageEd.onPickMany : undefined}
       tool={referenceCanvases.tool ?? skel.tool}
       canvases={referenceCanvases.viewportCanvases}
       tracePreview={referenceCanvases.tracePreview}
@@ -2883,8 +2885,7 @@ function StudioShell() {
               selectedBodyName={(() => {
                 const b = selBodies[0];
                 if (!b) return null;
-                const node = b.ref !== undefined ? doc.nodes[b.ref.node] : undefined;
-                return (node && 'name' in node && typeof node.name === 'string' && node.name.trim()) ? node.name : b.key;
+                return formatStudioBodyName(doc, b, bodies, studioLocale);
               })()}
               onCommitDoc={nextDoc => commit(nextDoc)}
               onNotify={notifyCanvasVectorNetwork}

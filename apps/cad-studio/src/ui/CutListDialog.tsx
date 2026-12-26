@@ -63,14 +63,14 @@ export function cutText(e: CutEnd, locale: StudioLocale = 'en'): string {
 }
 
 export interface CutListAccessoryPlate {
-  readonly kind: 'end-cap' | 'gusset';
+  readonly kind: 'end-cap' | 'gusset' | 'base-plate';
   readonly spec: string;
   readonly quantity: number;
   readonly massEach: number;
   readonly material: string;
 }
 
-/** Collects End Cap and Gusset accessory plate bodies so Cut List reflects their count and mass (#1684). */
+/** Collects End Cap, Gusset, and standalone Base Plate accessory bodies so Cut List matches Part Overview count and mass (#1684, #2005). */
 export function collectCutListAccessoryPlates(
   doc: StudioDoc | undefined,
   bodies: readonly BodyResult[] | undefined,
@@ -87,23 +87,28 @@ export function collectCutListAccessoryPlates(
   for (const body of bodies) {
     if (body.cutPiece) continue;
     const node = body.ref ? doc.nodes[body.ref.node] : undefined;
-    if (!node || (node.kind !== 'end-cap' && node.kind !== 'gusset') || node.suppressed) continue;
+    if (!node || node.suppressed) continue;
+    const isBasePlate = node.kind === 'frame-base-plate' && !node.join;
+    if (node.kind !== 'end-cap' && node.kind !== 'gusset' && !isBasePlate) continue;
     const lookMat = doc.bodies?.[body.key]?.material;
     const matObj = findMat(lookMat) ?? findMat(fallbackMaterial);
     const density = matObj?.density ?? defaultDensity;
     const massEach = body.volume !== null && Number.isFinite(body.volume) && body.volume > 0
       ? Math.round((body.volume * density / 1000) * 1000) / 1000
       : 0;
+    const plateKind: CutListAccessoryPlate['kind'] = isBasePlate ? 'base-plate' : (node.kind as 'end-cap' | 'gusset');
     const spec = node.kind === 'end-cap'
       ? `${f3(Number(node.thickness) || 0)} mm`
-      : `${f3(Number(node.legs?.[0]) || 0)} × ${f3(Number(node.legs?.[1]) || 0)} × ${f3(Number(node.thickness) || 0)} mm`;
+      : node.kind === 'frame-base-plate'
+        ? `${f3(Number(node.width) || 0)} × ${f3(Number(node.length) || 0)} × ${f3(Number(node.thickness) || 0)} mm`
+        : `${f3(Number(node.legs?.[0]) || 0)} × ${f3(Number(node.legs?.[1]) || 0)} × ${f3(Number(node.thickness) || 0)} mm`;
     const matLabel = matObj?.label ?? fallbackMaterial;
-    const key = `${node.kind}|${spec}|${matLabel}`;
+    const key = `${plateKind}|${spec}|${matLabel}`;
     const existing = groups.get(key);
     if (existing) {
       groups.set(key, { ...existing, quantity: existing.quantity + 1 });
     } else {
-      groups.set(key, { kind: node.kind, spec, quantity: 1, massEach, material: matLabel });
+      groups.set(key, { kind: plateKind, spec, quantity: 1, massEach, material: matLabel });
     }
   }
   return [...groups.values()];
@@ -218,7 +223,7 @@ export function CutListDialog({
                 {plates.map((p, idx) => (
                   <TableRow key={idx}>
                     <TableCell>{p.quantity}</TableCell>
-                    <TableCell>{overlayT(locale, p.kind === 'end-cap' ? 'cutList.plate.endCap' : 'cutList.plate.gusset')} ({p.spec})</TableCell>
+                    <TableCell>{overlayT(locale, p.kind === 'end-cap' ? 'cutList.plate.endCap' : p.kind === 'base-plate' ? 'cutList.plate.basePlate' : 'cutList.plate.gusset')} ({p.spec})</TableCell>
                     <TableCell>{translateNodeChoiceLabel(locale, p.material)}</TableCell>
                     <TableCell>{f3(p.massEach)} g</TableCell>
                   </TableRow>

@@ -442,3 +442,28 @@ test('#1964 Ribbon Repair Mesh action launches repairMesh cleanly, renders MeshF
     else (globalThis as Record<string, unknown>).localStorage = prevStorage;
   }
 });
+
+test('#2001: loadPalette resolves Palette export and zero raw React.lazy(.then(m => ({ default: ... }))) remain in src/', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { loadPalette } = await import('../src/app/controllers/stageOverlays/StageModalPortals');
+  const mod = await loadPalette();
+  assert.equal(typeof mod?.Palette, 'function', 'loadPalette must resolve named Palette component');
+
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(entry.name)) {
+        const text = fs.readFileSync(full, 'utf8');
+        if (/\blazy\s*\(\s*\(\)\s*=>\s*import\(/.test(text)) {
+          offenders.push(path.relative(srcRoot, full));
+        }
+      }
+    }
+  };
+  walk(srcRoot);
+  assert.deepEqual(offenders, [], `Expected all lazy imports to use resilient lazyNamed(), found: ${offenders.join(', ')}`);
+});

@@ -7,6 +7,7 @@ import { useStoreValue, type ValueStore } from '../../../state/valueStore';
 import type { HiddenCursorHit } from '../../../viewport/hiddenUnderCursor';
 import { useStudioT } from '../../../i18n/StudioLocaleContext';
 import { t as studioT, type StudioLocale } from '../../../i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../../../i18n/fieldsRibbonI18n';
 import type { SmartDirectHandleSpec } from '../../../viewport/smartDirectManipulator';
 import { onBlockRender } from '../../../devRenders';
 import { ContextualActionChips } from '../../../ui/ContextualActionChips';
@@ -261,7 +262,14 @@ export function StageWorkspaceAndChromeOverlays({
               time={time}
               playing={playing}
               bodyKey={b?.key ?? null}
-              bodyLabel={node && ref ? featureLabel(node, ref.node, evaluated.nodes) : b?.key ?? ''}
+              bodyLabel={(() => {
+                const rawLabel = node && ref ? featureLabel(node, ref.node, evaluated.nodes) : b?.key ?? '';
+                if (/^b\d+(_.+)?$/.test(rawLabel)) {
+                  const idx = Number(/^b(\d+)/.exec(rawLabel)?.[1] ?? '0');
+                  return `${studioT(studioLocale, 'drawAnnot.com.bodyLabel')} ${idx + 1}`;
+                }
+                return formatTreeFeatureLabel(rawLabel, studioLocale);
+              })()}
               onTime={t => { setPlaying(false); setTime(t); }}
               onPlay={play}
               onChange={a => commitRender({ ...render, animation: a })}

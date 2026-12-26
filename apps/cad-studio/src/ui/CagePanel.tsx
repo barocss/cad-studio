@@ -7,7 +7,7 @@ import { CageTransformControls } from './CageTransformControls';
 // R8.2 (D81): the cage editor's panel — mode, Box/Smooth, the operations on the selection, the mirror, what the
 // validation flags, the session's undo, and Done / Cancel. O16: its operations, fields and actions on shadcn (Button,
 // NativeSelect, FIELD); the Pick and Show toggles stay the studio's segmented buttons.
-import type { CageEditor } from '../subd/useCageEditor';
+import { canBridgeTwoSelectedFaces, type CageEditor } from '../subd/useCageEditor';
 import { cageBoundaryReadiness, selectedCageEdges, selectedVertices, selectionCentre, validationOf, type CageMode, type CageOp } from '@barocss/cad-model/subd/cageEdit';
 import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
@@ -62,10 +62,32 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
   const avgCreaseWeight = pickedEdges.length ? Math.round(pickedEdges.reduce((sum, edge) => sum + edge.weight, 0) / pickedEdges.length) : 0;
   const [creaseDraft, setCreaseDraft] = useState<string>(String(avgCreaseWeight));
   const [creaseOutOfRange, setCreaseOutOfRange] = useState(false);
+  const [blockedOpHint, setBlockedOpHint] = useState<string | null>(null);
   useEffect(() => {
     setCreaseDraft(String(avgCreaseWeight));
     setCreaseOutOfRange(false);
   }, [avgCreaseWeight]);
+  useEffect(() => {
+    setBlockedOpHint(null);
+  }, [s.sel.vertices, s.sel.edges, s.sel.faces]);
+
+  const localizeBoundaryReason = (op: 'fill' | 'bridge', reason: string): string => {
+    const low = reason.toLowerCase();
+    if (op === 'bridge') {
+      if (low.includes('two separate boundary loops')) return t('cage.reason.bridgeEmpty');
+      if (low.includes('interior edges')) return t('cage.reason.bridgeInterior');
+      if (low.includes('not one of each')) return t('cage.reason.bridgeMixedKind');
+      if (low.includes('matching edge counts')) return t('cage.reason.bridgeCountMismatch');
+      if (low.includes('share vertices')) return t('cage.reason.bridgeSharedVertex');
+      if (low.includes('bridge will attempt')) return t('cage.reason.bridgeReady');
+      return t('cage.reason.bridgeTwoNeeded');
+    }
+    if (low.includes('one complete hole boundary')) return t('cage.reason.fillEmpty');
+    if (low.includes('open chain cannot')) return t('cage.reason.fillOpenChain');
+    if (low.includes('interior edges')) return t('cage.reason.bridgeInterior');
+    if (low.includes('fill will attempt')) return t('cage.reason.fillReady');
+    return reason;
+  };
   const localFrames = s.mode === 'edge' ? EDGE_DRAG_FRAMES : FACE_DRAG_FRAMES;
   const chosenFrame = localFrames.find(frame => frame.value === dragSettings.dragFrame);
   const pivot = dragSettings.pivot;
@@ -84,6 +106,43 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
       <button key={m} className={focusClass} style={s.mode === m ? activeStyle : undefined} aria-label={t(`cage.mode.${m}`)} aria-pressed={s.mode === m} data-tip={`${m[0].toUpperCase()}${m.slice(1)}s`} data-tip-desc={`Key ${i + 1}`} onClick={() => editor.setMode(m)}>{t(`cage.mode.${m}`)}</button>)}</div>
     <div className="seg" role="group" aria-label="Next overlapping pick">{(['front', 'back'] as const).map(depth =>
       <button key={depth} className={focusClass} aria-label={depth === 'front' ? t('cage.pick.front') : t('cage.pick.back')} aria-pressed={editor.pickDepth === depth} style={editor.pickDepth === depth ? activeStyle : undefined} onClick={() => editor.setPickDepth(depth)}>{depth === 'front' ? t('cage.pick.front') : t('cage.pick.back')}</button>)}</div>
+    <div className="flex flex-wrap gap-1" data-cage-selection-helpers="true">
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-pressed={editor.multiSelect}
+        data-cage-multi-select-toggle="true"
+        data-tip={t('cage.multiSelect')}
+        data-tip-desc={t('cage.multiSelectTip')}
+        className={editor.multiSelect ? 'border-primary bg-primary/15 text-foreground font-semibold' : undefined}
+        onClick={() => editor.toggleMultiSelect()}
+      >
+        {t('cage.multiSelect')}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        data-cage-select-boundary-btn="true"
+        data-tip={`${t('cage.op.selectBoundaryEdges')} (Shift+B)`}
+        data-tip-desc={v.boundaryEdges.length > 0 ? t('cage.op.selectBoundaryEdgesTip') : t('cage.op.selectBoundaryEdgesNone')}
+        aria-disabled={v.boundaryEdges.length === 0 || undefined}
+        className={v.boundaryEdges.length === 0 ? 'opacity-50 cursor-not-allowed' : undefined}
+        onClick={() => {
+          if (v.boundaryEdges.length === 0) {
+            const msg = t('cage.op.selectBoundaryEdgesNone');
+            setBlockedOpHint(msg);
+            editor.notifyHint(t('cage.op.selectBoundaryEdges'), msg);
+            return;
+          }
+          setBlockedOpHint(null);
+          editor.selectBoundaryEdges();
+        }}
+      >
+        {t('cage.op.selectBoundaryEdges')}
+      </Button>
+    </div>
     <div className="muted small">{t('cage.pick.hint')}</div>
     <div className="seg" role="group" aria-label="Show">
       <button className={focusClass} style={!s.smooth ? activeStyle : undefined} aria-label={t('cage.show.box')} aria-pressed={!s.smooth} data-tip="Box" data-tip-desc="The cage as it is (Tab)" onClick={() => s.smooth && editor.toggleSmooth()}>{t('cage.show.box')}</button>
@@ -180,13 +239,45 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
     </div>}
     <div className="cage-ops">{OPS.map(o => {
       if (o.op === 'select-linked-within-creases' && s.mode !== 'face') return null;
-      const readiness = o.op === 'select-path' ? { ok: s.mode === 'vertex' && s.sel.vertices.length === 2, reason: 'Pick exactly two vertices (Shift-click the second). Select the fewest-edge path, not the shortest distance.' } : o.op === 'fill' || o.op === 'bridge' ? cageBoundaryReadiness(s, o.op) : o.op === 'weld-near' ? { ok: selectedVertices(s).length >= 2, reason: selectedVertices(s).length < 2 ? 'Pick at least two vertices (or edges/faces containing them) before Weld near.' : 'Merge picked vertices within 0.01 mm.' } : null;
+      const localizedLabel = t(o.labelKey);
+      const readiness = o.op === 'select-path'
+        ? { ok: s.mode === 'vertex' && s.sel.vertices.length === 2, reason: t('cage.reason.selectPath') }
+        : o.op === 'bridge'
+          ? (canBridgeTwoSelectedFaces(s)
+              ? { ok: true, reason: t('cage.reason.bridgeReady') }
+              : (() => {
+                  const r = cageBoundaryReadiness(s, 'bridge');
+                  return { ok: r.ok, reason: localizeBoundaryReason('bridge', r.reason) };
+                })())
+          : o.op === 'fill'
+            ? (() => {
+                const r = cageBoundaryReadiness(s, 'fill');
+                return { ok: r.ok, reason: localizeBoundaryReason('fill', r.reason) };
+              })()
+            : o.op === 'weld-near'
+              ? { ok: selectedVertices(s).length >= 2, reason: selectedVertices(s).length < 2 ? t('cage.reason.weldNearNeeded') : t('cage.reason.weldNearReady') }
+              : null;
       const blocked = readiness ? !readiness.ok : !n && o.op !== 'weld-near';
-      return <Button key={o.op} variant="ghost" aria-label={o.label} data-tip={o.label + (o.key ? ` (${o.key})` : '')} data-tip-desc={o.tip}
+      return <Button key={o.op} variant="ghost" aria-label={localizedLabel} title={readiness && !readiness.ok ? readiness.reason : o.tip} data-tip={localizedLabel + (o.key ? ` (${o.key})` : '')} data-tip-desc={o.tip}
         data-tip-off={readiness && !readiness.ok ? readiness.reason : undefined} data-tip-focus={readiness ? true : undefined}
         aria-description={readiness?.reason} aria-disabled={readiness ? blocked : undefined} className={readiness && blocked ? 'opacity-50 cursor-not-allowed' : undefined}
-        onClick={() => { if (!blocked) editor.op(o.op); }} disabled={!readiness && blocked}>{t(o.labelKey)}</Button>;
+        onClick={() => {
+          if (blocked) {
+            if (readiness) {
+              setBlockedOpHint(readiness.reason);
+              editor.notifyHint(localizedLabel, readiness.reason);
+            }
+            return;
+          }
+          setBlockedOpHint(null);
+          editor.op(o.op);
+        }} disabled={!readiness && blocked}>{localizedLabel}</Button>;
     })}</div>
+    {blockedOpHint && (
+      <div className="warn small rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 break-keep" role="status" data-cage-op-hint="true">
+        {blockedOpHint}
+      </div>
+    )}
     {(() => {
       const totalCageCorners = s.cage.faces.reduce((sum, f) => sum + f.length, 0);
       const subdivideAtCap = totalCageCorners > CAGE_SUBDIVIDE_CORNER_CAP;
@@ -278,12 +369,14 @@ export function CageChecks({ validation: v, faces, previewMs }: {
   validation: ReturnType<typeof validationOf>; faces: number; previewMs: number | null;
 }) {
   const t = useStudioT();
-  const active = [v.ngons.length ? `${v.ngons.length} n-gons (tinted)` : '',
-    v.boundaryEdges.length ? `${v.boundaryEdges.length} open edges` : '',
-    v.darts.length ? `${v.darts.length} darts` : ''].filter(Boolean).join(' · ');
+  const active = [
+    v.ngons.length ? t('cage.checks.ngons', { count: v.ngons.length }) : '',
+    v.boundaryEdges.length ? t('cage.checks.openEdges', { count: v.boundaryEdges.length }) : '',
+    v.darts.length ? t('cage.checks.darts', { count: v.darts.length }) : '',
+  ].filter(Boolean).join(' · ');
   const dartsSegment = v.darts.length ? t('cage.details.darts', { count: v.darts.length }) : '';
   return <div className="cage-checks" aria-label="Cage checks">
-    {!v.valid && <div className="warn" role="status">Not a manifold: {v.nonManifoldEdges.length} edges, {v.nonManifoldVertices.length} vertices (red)</div>}
+    {!v.valid && <div className="warn" role="status">{t('cage.checks.nonManifold', { edges: v.nonManifoldEdges.length, vertices: v.nonManifoldVertices.length })}</div>}
     {active && <div className="muted small" role="status">{active}</div>}
     <details>
       <summary className={focusClass}>{t('cage.details.summary')}</summary>
