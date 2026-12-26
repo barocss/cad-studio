@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { BarocadParam } from './barocadCompiler';
 import type {
   BuildBarocadCardData,
   BuildChatMessage,
@@ -11,14 +12,91 @@ import type {
   BuildVariantCard,
 } from './buildModeTypes';
 
+function formatParamValue(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+}
+
+function BarocadParamInput({
+  param,
+  onCommit,
+}: {
+  readonly param: BarocadParam;
+  readonly onCommit: (value: number) => void;
+}) {
+  const formatted = formatParamValue(param.value);
+  const [draft, setDraft] = useState(formatted);
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    setDraft(formatParamValue(param.value));
+  }, [param.value]);
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    const nextVal = Number(trimmed);
+    if (!trimmed || !Number.isFinite(nextVal) || nextVal <= 0) {
+      setDraft(formatParamValue(param.value));
+      return;
+    }
+    if (Math.abs(nextVal - param.value) > 1e-6) {
+      onCommit(nextVal);
+    } else {
+      setDraft(formatParamValue(param.value));
+    }
+  };
+
+  return (
+    <Input
+      type="number"
+      value={draft}
+      min={param.min}
+      max={param.max}
+      step="any"
+      aria-label={param.name}
+      data-build-barocad-param={param.name}
+      className="h-6 w-16 border-[#2c3448] bg-[#0f131d] px-1.5 py-0 text-right font-mono text-[11px] text-[#f1f5f9]"
+      onChange={event => {
+        cancelledRef.current = false;
+        setDraft(event.target.value);
+      }}
+      onBlur={() => {
+        if (cancelledRef.current) {
+          cancelledRef.current = false;
+          return;
+        }
+        commit();
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          cancelledRef.current = false;
+          commit();
+          event.currentTarget.blur();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          cancelledRef.current = true;
+          setDraft(formatParamValue(param.value));
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 function BarocadCodeCard({
   messageId,
   barocad,
+  streaming,
   onUpdateParam,
+  onSelfImprove,
+  onDownload,
 }: {
   readonly messageId: string;
   readonly barocad: BuildBarocadCardData;
+  readonly streaming?: boolean;
   readonly onUpdateParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onSelfImprove?: (messageId: string) => void;
+  readonly onDownload?: (source: string) => void;
 }) {
   const t = useStudioT();
   const [codeExpanded, setCodeExpanded] = useState(false);
@@ -29,7 +107,7 @@ function BarocadCodeCard({
       className="space-y-2 rounded-xl border border-[#2a3142] bg-[#121622] p-2.5"
       data-build-barocad-card="true"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1 rounded-md border border-[#3b82f6]/40 bg-[#3b82f6]/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#7db4ff]">
             {t('buildMode.barocad.title')}
@@ -56,16 +134,43 @@ function BarocadCodeCard({
             </span>
           )}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-6 px-1.5 text-[11px] font-medium text-[#7db4ff] hover:bg-[#1e2638] hover:text-white"
-          onClick={() => setCodeExpanded(v => !v)}
-          data-build-barocad-toggle="true"
-        >
-          {codeExpanded ? t('buildMode.barocad.hideCode') : t('buildMode.barocad.showCode')}
-        </Button>
+        <div className="flex items-center gap-1">
+          {onSelfImprove && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={streaming}
+              className="h-6 border-[#3b82f6]/40 bg-[#3b82f6]/15 px-2 text-[11px] font-medium text-[#7db4ff] hover:bg-[#3b82f6]/25 hover:text-white disabled:opacity-40"
+              onClick={() => onSelfImprove(messageId)}
+              data-build-barocad-improve="true"
+            >
+              {t('buildMode.barocad.selfImprove')}
+            </Button>
+          )}
+          {onDownload && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="h-6 border-[#2a3142] bg-[#1a2030] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
+              onClick={() => onDownload(barocad.source)}
+              data-build-barocad-download="true"
+            >
+              {t('buildMode.barocad.download')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-6 px-1.5 text-[11px] font-medium text-[#7db4ff] hover:bg-[#1e2638] hover:text-white"
+            onClick={() => setCodeExpanded(v => !v)}
+            data-build-barocad-toggle="true"
+          >
+            {codeExpanded ? t('buildMode.barocad.hideCode') : t('buildMode.barocad.showCode')}
+          </Button>
+        </div>
       </div>
 
       {barocad.params.length > 0 && (
@@ -78,19 +183,9 @@ function BarocadCodeCard({
               <span className="truncate font-mono text-[11px] text-[#94a3b8]" title={p.name}>
                 {p.name}
               </span>
-              <Input
-                type="number"
-                value={Number.isInteger(p.value) ? String(p.value) : String(Math.round(p.value * 100) / 100)}
-                min={p.min}
-                max={p.max}
-                step="any"
-                className="h-6 w-16 border-[#2c3448] bg-[#0f131d] px-1.5 py-0 text-right font-mono text-[11px] text-[#f1f5f9]"
-                onChange={event => {
-                  const nextVal = Number(event.target.value);
-                  if (Number.isFinite(nextVal) && nextVal > 0) {
-                    onUpdateParam?.(messageId, p.name, nextVal);
-                  }
-                }}
+              <BarocadParamInput
+                param={p}
+                onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
               />
             </div>
           ))}
@@ -131,6 +226,7 @@ export interface BuildChatCardsProps {
   readonly message: BuildChatMessage;
   readonly isPillsCollapsed: boolean;
   readonly canUndo: boolean;
+  readonly streaming?: boolean;
   readonly onTogglePills: () => void;
   readonly onUndo: () => void;
   readonly onSelectVariant: (messageId: string, variant: BuildVariantCard) => void;
@@ -138,12 +234,15 @@ export interface BuildChatCardsProps {
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
   readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onSelfImproveBarocad?: (messageId: string) => void;
+  readonly onDownloadBarocad?: (source: string) => void;
 }
 
 export function BuildChatCards({
   message,
   isPillsCollapsed,
   canUndo,
+  streaming,
   onTogglePills,
   onUndo,
   onSelectVariant,
@@ -151,6 +250,8 @@ export function BuildChatCards({
   onToggleCritiqueItem,
   onApplyCritique,
   onUpdateBarocadParam,
+  onSelfImproveBarocad,
+  onDownloadBarocad,
 }: BuildChatCardsProps) {
   const t = useStudioT();
 
@@ -160,7 +261,10 @@ export function BuildChatCards({
         <BarocadCodeCard
           messageId={message.id}
           barocad={message.barocad}
+          streaming={streaming}
           onUpdateParam={onUpdateBarocadParam}
+          onSelfImprove={onSelfImproveBarocad}
+          onDownload={onDownloadBarocad}
         />
       )}
       {message.verificationPills && message.verificationPills.length > 0 && (

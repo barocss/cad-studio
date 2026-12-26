@@ -46,6 +46,8 @@ export interface BuildArtifactStageProps {
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
+  readonly onExportBarocad?: () => void;
+  readonly canExportBarocad?: boolean;
   readonly onExitToCad: () => void;
 }
 
@@ -83,6 +85,8 @@ export function BuildArtifactStage({
   onExportStep,
   onExportThreeMf,
   onExportStl,
+  onExportBarocad,
+  canExportBarocad,
   onExitToCad,
 }: BuildArtifactStageProps) {
   const t = useStudioT();
@@ -345,6 +349,8 @@ export function BuildArtifactStage({
         onExportStep={onExportStep}
         onExportThreeMf={onExportThreeMf}
         onExportStl={onExportStl}
+        onExportBarocad={onExportBarocad}
+        canExportBarocad={canExportBarocad}
       />
     </section>
   );

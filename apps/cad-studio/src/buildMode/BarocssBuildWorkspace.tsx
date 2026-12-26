@@ -133,12 +133,20 @@ export function BarocssBuildWorkspace({
           onNewBuild={ctrl.handleNewBuild}
           onUndo={onUndo}
           onClearActivePin={() => ctrl.setActivePinId(null)}
-          onImportFile={onImportFile}
+          onImportFile={file => {
+            if (/\.barocad$/i.test(file.name)) {
+              ctrl.handleImportBarocadFile(file);
+            } else {
+              onImportFile(file);
+            }
+          }}
           onSelectVariant={ctrl.handleSelectVariant}
           onRefineVariant={variant => ctrl.setDraftPrompt(`${variant.title}: `)}
           onToggleCritiqueItem={ctrl.handleToggleCritiqueItem}
           onApplyCritique={ctrl.handleApplyCritique}
           onUpdateBarocadParam={ctrl.handleUpdateBarocadParam}
+          onSelfImproveBarocad={ctrl.handleSelfImproveBarocad}
+          onDownloadBarocad={ctrl.handleDownloadBarocad}
         />
       </div>
 
@@ -186,6 +194,8 @@ export function BarocssBuildWorkspace({
         onExportStep={onExportStep}
         onExportThreeMf={onExportThreeMf}
         onExportStl={onExportStl}
+        onExportBarocad={() => ctrl.handleDownloadBarocad()}
+        canExportBarocad={Boolean(ctrl.currentBarocadSource)}
         onExitToCad={onExitToCad}
       />
     </div>

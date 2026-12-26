@@ -13,6 +13,7 @@
   "buildMode.exportStep": "Export STEP",
   "buildMode.exportThreeMf": "Export 3MF",
   "buildMode.exportStl": "Export STL",
+  "buildMode.exportBarocad": "Download .barocad",
 
   "buildMode.tab.view": "View",
   "buildMode.tab.try": "Try It",
@@ -141,6 +142,14 @@
   "buildMode.barocad.checksPassed": "{passed}/{total} checks",
   "buildMode.barocad.showCode": "Code",
   "buildMode.barocad.hideCode": "Hide Code",
-  "buildMode.barocad.healing": "Auto-fixing BaroCAD syntax…",
+  "buildMode.barocad.selfImprove": "AI Improve",
+  "buildMode.barocad.improving": "Critiquing live 3D render…",
+  "buildMode.barocad.download": "Download .barocad",
+  "buildMode.barocad.imported": "Loaded {name} ({parts} parts) and verified the B-Rep solid. Edit parameters below or ask AI to refine it.",
+  "buildMode.barocad.importFailed": "Could not load {name}: {error}",
+  "buildMode.barocad.paramInvalid": "Could not apply {param} = {value}: {error}",
+  "buildMode.barocad.selfImproveNeedLive": "Connect Antigravity Live or Gemini Live to run visual AI self-improvement.",
+  "buildMode.barocad.selfImproveUserLabel": "Inspect the live 3D render and improve geometry, proportions, and studio lighting.",
+  "buildMode.barocad.healing": "Auto-fixing BaroCAD B-Rep errors…",
   "buildMode.barocad.compileError": "BaroCAD compile error: {error}"
 }
