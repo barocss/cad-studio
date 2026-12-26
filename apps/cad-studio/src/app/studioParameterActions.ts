@@ -28,10 +28,10 @@ export function syncParametricMadeValues(doc: StudioDoc): StudioDoc {
       }
       return node;
     }
-    if (node.kind === 'union' && node.made?.command === 'fastener' && node.made.values && Array.isArray((node as { parts?: unknown[] }).parts)) {
-      const parts = (node as { parts: { node: number }[] }).parts;
+    if (node.kind === 'union' && node.made?.command === 'fastener' && node.made.values) {
+      const refs = [node.left, node.right];
       let maxShaftLen: number | null = null;
-      for (const p of parts) {
+      for (const p of refs) {
         const ref = doc.nodes[p?.node];
         if (ref && ref.kind === 'extrude') {
           const h = round6(Math.abs(dimNumber(ref.height, params)));
