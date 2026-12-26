@@ -257,13 +257,21 @@
   "buildMode.samples.sectionTitle": "쇼케이스 샘플 & 상세 프롬프트",
   "buildMode.samples.sectionSub": "프롬프트를 선택해 치수·재질을 원하는 대로 수정하거나, 검증된 .barocad 샘플을 즉시 로드하고 AI 생성을 실행해 보세요.",
   "buildMode.samples.toggleBtn": "샘플 프롬프트",
-  "buildMode.samples.toggleTip": "검증된 8종 BaroCAD 쇼케이스 샘플 및 상세 프롬프트 열기",
+  "buildMode.samples.toggleTip": "검증된 10종 BaroCAD 쇼케이스 샘플 및 상세 프롬프트 열기",
   "buildMode.samples.drawerTitle": "쇼케이스 샘플 ({count})",
   "buildMode.samples.closeDrawer": "샘플 목록 닫기",
   "buildMode.samples.selectPrompt": "프롬프트 선택",
   "buildMode.samples.instantLoad": "⚡ 샘플 로드",
   "buildMode.samples.aiGenerate": "▶ AI 생성",
   "buildMode.samples.loadedReply": "검증된 쇼케이스 샘플 “{title}”({parts}개 파트, 파라미터 {params}개)을 즉시 로드하고 B-Rep 솔리드를 검증했습니다. 아래 파라미터·코드를 수정하거나 오른쪽 탭에서 동작 및 응력 해석을 실행해 보세요.",
+
+  "buildMode.sample.winterGarden.title": "빅토리아 유리 돔 온실 (53m 1:100)",
+  "buildMode.sample.winterGarden.tags": "v8 유리 돔 · 12× 중공 파이프 리브 · 도면 쇼릴",
+  "buildMode.sample.winterGarden.prompt": "53m 빅토리아 유리 돔 온실(1:100 스케일, 530×110 mm)을 BaroCAD v8 문법으로 설계해 줘. 코너 반경 R16 라임스톤 석재 기단(polygon corner_r) 위에 반투명 중공 유리 돔(dome r=68 wall=1.6)과 따뜻한 내부 발광 랜턴을 세우고, repeat 12 circular로 원형 배열한 주철 중공 파이프 자오선 리브와 좌우 대칭 정원 화단 및 동·서 배럴 볼트 중공 아치 윙(repeat 4 linear)을 다크 림 조명으로 구성해 줘.",
+
+  "buildMode.sample.planetaryManifold.title": "인볼류트 유성 기어 & 배관 매니폴드",
+  "buildMode.sample.planetaryManifold.tags": "v8 인볼류트 기어 · 중공 파이프 · 유리 돔",
+  "buildMode.sample.planetaryManifold.prompt": "모듈 2.2 인볼류트 선 기어(18치)와 repeat 3 circular로 맞물려 공전 배치된 브론즈 유성 기어 3개(12치)를 갖춘 유성 기어 감속기 매니폴드를 설계해 줘. let 수식으로 공전 반경을 계산하고, 코너 아크 R14 슬레이트 캐리어 베이스 위에 R10 엘보 중공 구리 윤활 파이프(pipe wall=0.8 corner_r=10)와 반투명 점검 유리 돔 커버, 회전 메이트 및 220 N 토크 응력 해석을 포함해 줘.",
 
   "buildMode.sample.laptopStand.title": "접이식 알루미늄 노트북 스탠드",
   "buildMode.sample.laptopStand.tags": "회전 힌지 메이트 · 20N 응력 해석 · 알루미늄",

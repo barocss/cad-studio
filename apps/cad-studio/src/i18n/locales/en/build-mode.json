@@ -257,13 +257,21 @@
   "buildMode.samples.sectionTitle": "Showcase Samples & Rich Prompts",
   "buildMode.samples.sectionSub": "Select a prompt to customize dimensions, load a verified .barocad model instantly, or generate live with AI.",
   "buildMode.samples.toggleBtn": "Samples",
-  "buildMode.samples.toggleTip": "Browse 8 verified BaroCAD showcase samples and rich prompts",
+  "buildMode.samples.toggleTip": "Browse 10 verified BaroCAD showcase samples and rich prompts",
   "buildMode.samples.drawerTitle": "Showcase Samples ({count})",
   "buildMode.samples.closeDrawer": "Close sample picker",
   "buildMode.samples.selectPrompt": "Select Prompt",
   "buildMode.samples.instantLoad": "⚡ Instant Sample",
   "buildMode.samples.aiGenerate": "▶ AI Generate",
   "buildMode.samples.loadedReply": "Loaded verified showcase sample “{title}” ({parts} parts, {params} params) in instant B-Rep mode. Adjust parameters below, edit the .barocad code, or test motion and FEA on the right.",
+
+  "buildMode.sample.winterGarden.title": "Victorian Glass Winter Garden",
+  "buildMode.sample.winterGarden.tags": "v8 Glass Dome · 12× Pipe Ribs · Blueprint",
+  "buildMode.sample.winterGarden.prompt": "Design a 1:100 scale 53 m Victorian Glass Winter Garden (530×110 mm) in BaroCAD v8 with an R16 rounded-corner limestone terrace plinth (polygon corner_r), a translucent hollow glass dome (r=68, wall=1.6) over a warm glowing interior lantern, 12 circular-repeated wrought-iron hollow pipe meridian ribs, mirrored parterre hedges, and linear-repeated East/West barrel-vault pipe wings under Dark Rim lighting.",
+
+  "buildMode.sample.planetaryManifold.title": "Planetary Gear & Pipe Manifold",
+  "buildMode.sample.planetaryManifold.tags": "v8 Involute Gear · Hollow Pipe · Sight Dome",
+  "buildMode.sample.planetaryManifold.prompt": "Model a module-2.2 involute planetary gearset and lubrication manifold in BaroCAD v8 using let pitch-orbit formulas, an 18-tooth steel sun gear meshing with 3 circular-repeated 12-tooth bronze planet gears on an R14 rounded-corner carrier flange, a bent R10 hollow copper oil pipe (wall=0.8), a translucent sight-glass dome cover, a revolute spin mate, and a 220 N steel torque FEA study.",
 
   "buildMode.sample.laptopStand.title": "Articulated Laptop Stand",
   "buildMode.sample.laptopStand.tags": "Revolute Mate · 20N FEA · Brushed Al",

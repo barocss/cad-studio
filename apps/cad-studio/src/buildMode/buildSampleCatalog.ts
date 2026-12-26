@@ -1,6 +1,8 @@
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export type BuildSampleId =
+  | 'winter-garden'
+  | 'planetary-manifold'
   | 'laptop-stand'
   | 'ceramic-carafe'
   | 'gear-wheel'
@@ -20,6 +22,132 @@ export interface BuildSampleItem {
 }
 
 export const BUILD_SAMPLE_CATALOG: readonly BuildSampleItem[] = [
+  {
+    id: 'winter-garden',
+    icon: 'architecture',
+    titleKey: 'buildMode.sample.winterGarden.title',
+    tagsKey: 'buildMode.sample.winterGarden.tags',
+    promptKey: 'buildMode.sample.winterGarden.prompt',
+    barocadSource: `param total_len = 530 [400..700]
+param wing_span = 110 [80..160]
+param drum_h = 36 [24..60]
+param dome_r = 68 [50..95]
+
+let half_len = total_len / 2
+let half_wing = wing_span / 2
+let rib_r = dome_r + 1.1
+let rib_mid_xy = rib_r * cos(rad(45))
+let rib_mid_z = drum_h + rib_r * sin(rad(45))
+let rib_top_xy = 9
+let rib_top_z = drum_h + sqrt(rib_r * rib_r - rib_top_xy * rib_top_xy)
+let arch_step = 38
+let arch_start_x = dome_r + 26
+
+material limestone base="#d6d3d1" metalness=0.06 roughness=0.72
+material wrought_iron base="#1e293b" metalness=0.88 roughness=0.32
+material dome_glass base="#bae6fd" metalness=0.08 roughness=0.08 opacity=0.32 clearcoat=0.65
+material lantern_glow base="#fbbf24" metalness=0.10 roughness=0.22 emissive="#f59e0b"
+material parterre_hedge base="#15803d" metalness=0.05 roughness=0.78
+
+render:
+  look dark-rim
+  exposure 1.16
+  rim 0.92
+  roughness 0.24
+  camera iso
+
+part stone_plinth material=limestone:
+  sketch plinth_sk on xy:
+    polygon [[-half_len, -half_wing - 12], [half_len, -half_wing - 12], [half_len, half_wing + 12], [-half_len, half_wing + 12]] corner_r=16
+  extrude slab from plinth_sk depth=6
+
+part parterre_beds material=parterre_hedge:
+  box hedge_ne size=[68, 22, 4] at=[arch_start_x + arch_step*1.5, half_wing*0.44, 8]
+  mirror hedge_nw from hedge_ne across yz
+  box hedge_se size=[68, 22, 4] at=[arch_start_x + arch_step*1.5, -half_wing*0.44, 8]
+  mirror hedge_sw from hedge_se across yz
+
+part central_rotunda:
+  cylinder warm_lantern r=8 h=drum_h + 16 axis=z at=[0, 0, 6 + (drum_h + 16)/2] material=lantern_glow
+  pipe drum_ring path=[[dome_r, 0, drum_h], [0, dome_r, drum_h], [-dome_r, 0, drum_h], [0, -dome_r, drum_h], [dome_r, 0, drum_h]] r=1.8 wall=0.5 smooth=true material=wrought_iron
+  dome glass_cupola r=dome_r wall=1.6 at=[0, 0, drum_h] material=dome_glass
+  torus oculus_ring R=9 r=1.5 axis=z at=[0, 0, rib_top_z] material=wrought_iron
+
+part dome_rib material=wrought_iron:
+  pipe meridian path=[[rib_r, 0, 6], [rib_r, 0, drum_h], [rib_mid_xy, 0, rib_mid_z], [rib_top_xy, 0, rib_top_z]] r=1.1 wall=0.35 smooth=true
+
+part wing_arch material=wrought_iron:
+  pipe vault path=[[0, -half_wing, 6], [0, -half_wing, drum_h], [0, 0, drum_h + half_wing * 0.70], [0, half_wing, drum_h], [0, half_wing, 6]] r=1.2 wall=0.35 corner_r=14
+
+repeat 12 circular axis=z:
+  place dome_rib as rib
+
+repeat 4 linear step=[arch_step, 0, 0]:
+  place wing_arch as east_arch at=[arch_start_x, 0, 0]
+
+repeat 4 linear step=[-arch_step, 0, 0]:
+  place wing_arch as west_arch at=[-arch_start_x, 0, 0]
+
+check arch_start_x + 3 * arch_step < half_len`,
+  },
+  {
+    id: 'planetary-manifold',
+    icon: 'precision_manufacturing',
+    titleKey: 'buildMode.sample.planetaryManifold.title',
+    tagsKey: 'buildMode.sample.planetaryManifold.tags',
+    promptKey: 'buildMode.sample.planetaryManifold.prompt',
+    barocadSource: `param mod = 2.2 [1.5..3.2]
+param sun_teeth = 18 [12..28]
+param planet_teeth = 12 [8..20]
+param gear_h = 12 [8..20]
+
+let orbit_r = (sun_teeth + planet_teeth) * mod / 2
+let carrier_r = orbit_r + planet_teeth * mod / 2 + 12
+let dome_z = 8 + gear_h + 2
+
+material alloy_steel base="#94a3b8" metalness=0.90 roughness=0.22
+material bronze_planet base="#d97706" metalness=0.88 roughness=0.24
+material slate_carrier base="#1e293b" metalness=0.76 roughness=0.30
+material copper_pipe base="#ea580c" metalness=0.90 roughness=0.20
+material sight_glass base="#e0f2fe" metalness=0.06 roughness=0.08 opacity=0.30 clearcoat=0.70
+
+render:
+  look studio-white
+  exposure 1.10
+  rim 0.84
+  roughness 0.24
+  camera iso
+
+part carrier_base material=slate_carrier:
+  sketch flange_sk on xy:
+    polygon [[-carrier_r, -carrier_r*0.78], [carrier_r, -carrier_r*0.78], [carrier_r, carrier_r*0.78], [-carrier_r, carrier_r*0.78]] corner_r=14
+  extrude base_plate from flange_sk depth=8
+  hole base_plate d=10 through=true at=[0, 0, 4] axis=z
+
+part sun_drive material=alloy_steel:
+  gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 8]
+
+part planet_pinion material=bronze_planet:
+  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 8]
+
+part lube_manifold material=copper_pipe:
+  pipe oil_line path=[[-carrier_r + 10, -carrier_r*0.62, 8], [-carrier_r + 10, -carrier_r*0.62, dome_z + 20], [0, 0, dome_z + 20]] r=3.2 wall=0.8 corner_r=10
+
+part inspection_bell material=sight_glass:
+  dome sight_dome r=orbit_r + 10 wall=1.8 at=[0, 0, dome_z]
+
+repeat 3 circular axis=z:
+  place planet_pinion as planet_unit at=[orbit_r, 0, 0]
+
+mate sun_spin revolute carrier_base sun_drive axis=z at=[0, 0, 8] limits=[-180, 180]
+
+study gear_torque_220n:
+  material steel
+  fix bottom
+  load 220 on right dir=[0, 1, 0]
+
+check orbit_r > sun_teeth * mod / 2`,
+  },
   {
     id: 'laptop-stand',
     icon: 'layers',
