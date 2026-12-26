@@ -284,6 +284,16 @@ export function BuildChatPane({
   const displayName = fileName === 'Untitled' ? t('file.untitled') : fileName;
   const canOpenVersionMenu = Boolean(onRestoreVersion && versionSnapshots.length > 0);
   const canSend = !streaming && (Boolean(draftPrompt.trim()) || pendingImages.length > 0);
+  const connectionStatusLabel =
+    connection.mode === 'gemini-live'
+      ? connection.runtime === 'agy'
+        ? t('buildMode.status.antigravityLive')
+        : t('buildMode.status.geminiLive')
+      : t('buildMode.status.localInstant');
+  const connectionTooltip =
+    connection.mode === 'gemini-live' && connection.model
+      ? `${connectionStatusLabel} (${connection.model})`
+      : connectionStatusLabel;
 
   return (
     <aside
@@ -305,13 +315,13 @@ export function BuildChatPane({
       )}
 
       {/* Minimal Header */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-[#232836] px-3">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[#232836] px-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
           <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#3b82f6]/15 text-[#7db4ff]">
             <Icon name="deployed_code" small />
           </span>
           <span
-            className="min-w-[64px] truncate text-[13px] font-semibold tracking-tight text-[#f3f6fb]"
+            className="min-w-[36px] shrink truncate text-[13px] font-semibold tracking-tight text-[#f3f6fb]"
             title={displayName}
           >
             {displayName}
@@ -329,8 +339,8 @@ export function BuildChatPane({
               }}
               className={
                 versionMenuOpen
-                  ? 'h-6 gap-0.5 rounded-full border-primary bg-primary/20 px-2 font-mono text-[11px] font-semibold text-white'
-                  : 'h-6 gap-0.5 rounded-full border-[#2a3142] bg-[#1c2130] px-2 font-mono text-[11px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:text-white'
+                  ? 'h-6 gap-0.5 rounded-full border-primary bg-primary/20 px-1.5 font-mono text-[11px] font-semibold text-white'
+                  : 'h-6 gap-0.5 rounded-full border-[#2a3142] bg-[#1c2130] px-1.5 font-mono text-[11px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:text-white'
               }
               title={t('buildMode.versionTip', { count: featureCount })}
               data-build-version-pill="true"
@@ -352,26 +362,20 @@ export function BuildChatPane({
           <span
             className={
               connection.mode === 'gemini-live'
-                ? 'inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300'
-                : 'inline-flex shrink-0 items-center gap-1 rounded-full border border-[#2a3142] bg-[#1b202d] px-1.5 py-0.5 text-[11px] font-medium text-[#94a3b8]'
+                ? 'inline-flex min-w-0 max-w-[118px] shrink items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300'
+                : 'inline-flex min-w-0 max-w-[118px] shrink items-center gap-1 rounded-full border border-[#2a3142] bg-[#1b202d] px-1.5 py-0.5 text-[11px] font-medium text-[#94a3b8]'
             }
             data-build-connection-pill={connection.mode}
-            title={connection.mode === 'gemini-live' && connection.model ? connection.model : undefined}
+            title={connectionTooltip}
           >
             <span
               className={
                 connection.mode === 'gemini-live'
-                  ? 'size-1.5 rounded-full bg-emerald-400'
-                  : 'size-1.5 rounded-full bg-slate-500'
+                  ? 'size-1.5 shrink-0 rounded-full bg-emerald-400'
+                  : 'size-1.5 shrink-0 rounded-full bg-slate-500'
               }
             />
-            <span>
-              {connection.mode === 'gemini-live'
-                ? connection.runtime === 'agy'
-                  ? t('buildMode.status.antigravityLive')
-                  : t('buildMode.status.geminiLive')
-                : t('buildMode.status.localInstant')}
-            </span>
+            <span className="truncate">{connectionStatusLabel}</span>
           </span>
         </div>
 
@@ -381,7 +385,7 @@ export function BuildChatPane({
               type="button"
               variant="outline"
               size="xs"
-              className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#7db4ff] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
+              className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-1.5 text-[12px] font-medium text-[#7db4ff] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
               disabled={streaming || featureCount === 0}
               onClick={onDecompileCurrentDoc}
               data-build-decompile-btn="true"
@@ -408,7 +412,7 @@ export function BuildChatPane({
             type="button"
             variant="outline"
             size="xs"
-            className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
+            className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-1.5 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
             onClick={() => {
               setPendingImages([]);
               onNewBuild();

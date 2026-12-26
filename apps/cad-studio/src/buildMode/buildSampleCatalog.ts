@@ -31,8 +31,8 @@ param base_d = 180 [140..240]
 param plate_t = 6 [4..10]
 param deck_h = 68 [45..110]
 
-material brushed_al base="#cbd5e1" metalness=0.88 roughness=0.24 clearcoat=0.35
-material grip_pad base="#1e293b" metalness=0.08 roughness=0.78
+material brushed_al base="#cbd5e1" metalness=0.88 roughness=0.26
+material grip_pad base="#1e293b" metalness=0.06 roughness=0.78
 
 render:
   look studio-white
@@ -46,13 +46,13 @@ part base material=brushed_al:
   hole foot_plate d=28 through=true at=[-52, 0, plate_t/2] axis=z
   hole foot_plate d=28 through=true at=[52, 0, plate_t/2] axis=z
   chamfer foot_plate d=1.2 edges=top
-  box rear_riser size=[base_w*0.72, 14, deck_h] at=[0, -base_d/2 + 16, deck_h/2]
+  box rear_riser size=[base_w*0.72, 14, deck_h*0.68] at=[0, -base_d/2 + 16, deck_h*0.34]
 
 part deck material=brushed_al:
   box tray size=[base_w, base_d*0.86, plate_t] at=[0, 6, deck_h + plate_t/2] rot=[14, 0, 0]
-  box front_lip size=[base_w*0.64, 10, 14] at=[0, base_d*0.42, deck_h - 10] material=grip_pad
+  box front_lip size=[base_w*0.64, 10, 14] at=[0, -base_d*0.32, deck_h - 6] rot=[14, 0, 0] material=grip_pad
 
-mate tilt_hinge revolute base deck axis=x at=[0, -base_d/2 + 16, deck_h] limits=[-15, 35]
+mate tilt_hinge revolute base deck axis=x at=[0, -base_d/2 + 20, deck_h*0.72 + 1] limits=[-15, 35]
 
 study load_20n:
   material aluminum
@@ -153,8 +153,8 @@ param arm_w = 14 [10..22]
 param deck_t = 4 [3..7]
 param motor_r = 14 [10..20]
 
-material weave_carbon base="#1e293b" metalness=0.24 roughness=0.42
-material cobalt_alloy base="#2563eb" metalness=0.86 roughness=0.20
+material weave_carbon base="#1e293b" metalness=0.14 roughness=0.38 clearcoat=0.28
+material cobalt_alloy base="#2563eb" metalness=0.86 roughness=0.22
 material stator_copper base="#ea580c" metalness=0.88 roughness=0.25
 
 render:
@@ -201,8 +201,8 @@ param case_h = 11 [8..16]
 param dial_r = 17.5 [14..22]
 param crown_d = 6.4 [4.8..8.4]
 
-material brushed_ti base="#94a3b8" metalness=0.88 roughness=0.22 clearcoat=0.3
-material dial_navy base="#0f172a" metalness=0.35 roughness=0.28 clearcoat=0.85
+material brushed_ti base="#94a3b8" metalness=0.88 roughness=0.24
+material dial_navy base="#0f172a" metalness=0.12 roughness=0.26 clearcoat=0.65
 material rose_crown base="#d97706" metalness=0.92 roughness=0.18
 
 render:
@@ -216,18 +216,18 @@ render:
 part case_body material=brushed_ti:
   cylinder mid_case r=case_r h=case_h axis=z at=[0, 0, case_h/2]
   chamfer mid_case d=1.1 edges=top
-  cylinder crown_tube r=crown_d*0.58 h=4.2 axis=y at=[0, -case_r - 1.2, case_h/2]
-  thread crown_tube d=crown_d*0.76 pitch=1.4 length=3.2 internal=true axis=y at=[0, -case_r - 1.4, case_h/2]
+  cylinder crown_tube r=crown_d*0.58 h=4.2 axis=x at=[case_r + 1.2, 0, case_h/2]
+  thread crown_tube d=crown_d*0.82 pitch=1.2 length=4.6 internal=true axis=x at=[case_r + 1.2, 0, case_h/2]
   cylinder dial_plate r=dial_r h=1.6 axis=z at=[0, 0, case_h - 0.6] material=dial_navy
   torus bezel_ring R=dial_r + 1.4 r=1.3 axis=z at=[0, 0, case_h + 0.4]
   box lug_pair_l size=[10, 4.2, 5.5] at=[0, case_r + 2.5, 4.5]
   mirror lugs_top from lug_pair_l across xz
 
 part crown_assembly material=rose_crown:
-  cylinder stem r=crown_d*0.32 h=5.5 axis=y at=[0, -case_r - 2.6, case_h/2]
-  cylinder head r=crown_d*0.62 h=3.4 axis=y at=[0, -case_r - 5.8, case_h/2]
+  cylinder stem r=crown_d*0.23 h=5.0 axis=x at=[case_r + 2.9, 0, case_h/2]
+  cylinder head r=crown_d*0.62 h=3.4 axis=x at=[case_r + 5.6, 0, case_h/2]
 
-mate crown_pull slider case_body crown_assembly axis=y limits=[-3.5, 0]
+mate crown_pull slider case_body crown_assembly axis=x limits=[0, 3.5]
 
 check case_r > dial_r + 2
 check crown_d < case_h`,
@@ -244,7 +244,7 @@ param pitch = 14 [9.5..22]
 param turns = 4 [3..6]
 param rod_r = 6.5 [4.5..10]
 
-material spring_cobalt base="#2563eb" metalness=0.72 roughness=0.26 clearcoat=0.55
+material spring_cobalt base="#1d4ed8" metalness=0.12 roughness=0.24 clearcoat=0.36
 material anodized_dark base="#1e293b" metalness=0.78 roughness=0.28
 material chrome_rod base="#e2e8f0" metalness=0.96 roughness=0.12
 
@@ -256,16 +256,17 @@ render:
   camera iso
 
 part damper_body material=anodized_dark:
-  cylinder reservoir r=coil_r - wire_r - 2.4 h=turns * pitch * 0.58 axis=z at=[0, 0, turns * pitch * 0.29]
+  cylinder reservoir r=coil_r - wire_r - 2.4 h=turns * pitch * 0.72 axis=z at=[0, 0, turns * pitch * 0.36]
+  shell reservoir t=2.2 open=top
   cylinder lower_perch r=coil_r + wire_r + 2 h=6 axis=z at=[0, 0, 9]
   thread lower_perch d=(coil_r - wire_r - 2.0)*2 pitch=2.5 length=5.0 internal=true axis=z at=[0, 0, 9]
 
 part coil_spring material=spring_cobalt:
-  helix main_coil r=coil_r pitch=pitch turns=turns wire=wire_r at=[0, 0, 14 + (turns * pitch)/2]
+  helix main_coil r=coil_r pitch=pitch turns=turns wire=wire_r at=[0, 0, 12 + wire_r + (turns * pitch)/2]
 
 part upper_mount material=anodized_dark:
-  cylinder piston_rod r=rod_r h=turns * pitch * 0.62 axis=z at=[0, 0, 14 + turns * pitch * 0.72] material=chrome_rod
-  cylinder top_perch r=coil_r + wire_r + 2 h=7 axis=z at=[0, 0, 16 + turns * pitch]
+  cylinder piston_rod r=rod_r h=turns * pitch * 0.86 axis=z at=[0, 0, 12 + 2*wire_r + turns * pitch * 0.57] material=chrome_rod
+  cylinder top_perch r=coil_r + wire_r + 2 h=7 axis=z at=[0, 0, 15.5 + 2*wire_r + turns * pitch]
 
 mate damper_stroke slider damper_body upper_mount axis=z limits=[-12, 10]
 
@@ -290,7 +291,7 @@ param wall = 3.2 [2.2..5.5]
 param lid_t = 5 [3.5..8]
 
 material slate_housing base="#334155" metalness=0.68 roughness=0.32
-material cobalt_lid base="#1d4ed8" metalness=0.78 roughness=0.24 clearcoat=0.45
+material cobalt_lid base="#1d4ed8" metalness=0.14 roughness=0.26 clearcoat=0.38
 material brass_gland base="#d97706" metalness=0.88 roughness=0.22
 
 render:
@@ -335,8 +336,8 @@ param bogie_span = 76 [56..110]
 param wheel_r = 18 [13..26]
 param wheel_w = 13 [9..20]
 
-material rover_white base="#e2e8f0" metalness=0.25 roughness=0.34 clearcoat=0.4
-material solar_navy base="#1e3a8a" metalness=0.65 roughness=0.20 clearcoat=0.8
+material rover_white base="#e2e8f0" metalness=0.12 roughness=0.34 clearcoat=0.38
+material solar_navy base="#1e3a8a" metalness=0.15 roughness=0.20 clearcoat=0.72
 material tire_rubber base="#1f2937" metalness=0.06 roughness=0.82
 material ti_frame base="#94a3b8" metalness=0.88 roughness=0.24
 
