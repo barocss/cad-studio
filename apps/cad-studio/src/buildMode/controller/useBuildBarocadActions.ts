@@ -10,6 +10,7 @@ import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { newChatBlobs, type ChatBlobs } from '../../chat/client';
 import type { ViewportSnapshot } from '../../chat/viewportSnapshot';
+import type { StudioLocale } from '../../i18n/studioI18n';
 import {
   buildBarocadDownloadFilename,
   compileBarocad,
@@ -45,6 +46,11 @@ import type {
   BuildTranslateFn,
 } from '../buildModeTypes';
 import { findBuildSampleById, type BuildSampleId } from '../buildSampleCatalog';
+import {
+  computeSolidReplayCheckpoints,
+  extractStreamingBarocadPrefix,
+  LIVE_SCULPT_THROTTLE_MS,
+} from './buildProgressiveReplay';
 import type { RecordVersionSnapshotInput } from './useBuildVersionHistory';
 
 export interface UseBuildBarocadActionsOptions {
@@ -80,6 +86,7 @@ export interface UseBuildBarocadActionsOptions {
   readonly onResetViewRef: MutableRefObject<() => void>;
   readonly onCommitDoc: (nextDoc: StudioDoc) => void;
   readonly onCommitRender: (nextRender: RenderSettings) => void;
+  readonly onPreviewStreamingDoc?: (previewDoc: StudioDoc | null) => void;
   readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
   readonly onCaptureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
   readonly onExportStep: () => void;
@@ -87,6 +94,7 @@ export interface UseBuildBarocadActionsOptions {
   readonly onExportStl: () => void;
   readonly onExportDxf?: () => void;
   readonly onNotify: (title: string, hint: string) => void;
+  readonly locale: StudioLocale;
   readonly t: BuildTranslateFn;
 }
 
@@ -120,6 +128,7 @@ export function useBuildBarocadActions({
   onResetViewRef,
   onCommitDoc,
   onCommitRender,
+  onPreviewStreamingDoc,
   onApplySectionPlane,
   onCaptureViewportSnapshot,
   onExportStep,
@@ -127,12 +136,87 @@ export function useBuildBarocadActions({
   onExportStl,
   onExportDxf,
   onNotify,
+  locale,
   t,
 }: UseBuildBarocadActionsOptions) {
   const chatBlobsRef = useRef<ChatBlobs>(newChatBlobs());
   const chatSessionRef = useRef<string | undefined>(undefined);
   const [streaming, setStreaming] = useState(false);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
+  const [streamingSculptLabel, setStreamingSculptLabel] = useState<string | null>(null);
+
+  const createProgressiveStreamSculptor = useCallback(() => {
+    let latestText = '';
+    let lastCompiledLineCount = 0;
+    let lastPreviewNodeCount = 0;
+    let lastPreviewBodyCount = 0;
+    let lastFlushMs = 0;
+    let timerId: number | null = null;
+    let disposed = false;
+
+    const flush = () => {
+      timerId = null;
+      if (disposed) return;
+      lastFlushMs = performance.now();
+      const prefix = extractStreamingBarocadPrefix(latestText);
+      if (!prefix) return;
+      const lineCount = prefix.source.split('\n').length;
+      if (lineCount === lastCompiledLineCount) return;
+      lastCompiledLineCount = lineCount;
+
+      const compiled = compileBarocad(prefix.source, fileName);
+      if (
+        compiled.ok
+        && compiled.kernelErrors.length === 0
+        && compiled.evaluatedBodyCount > 0
+        && compiled.doc.nodes.length > lastPreviewNodeCount
+      ) {
+        lastPreviewNodeCount = compiled.doc.nodes.length;
+        const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, render, compiled.render);
+        if (compiled.evaluatedBodyCount > lastPreviewBodyCount) {
+          lastPreviewBodyCount = compiled.evaluatedBodyCount;
+          pendingAutoFrameRef.current = true;
+        }
+        onPreviewStreamingDoc?.(nextDoc);
+        const featureCount =
+          computeSolidReplayCheckpoints(nextDoc, locale).length || compiled.doc.nodes.length;
+        setStreamingSculptLabel(
+          t('buildMode.status.liveSculpting', {
+            count: featureCount,
+            line: prefix.latestFeatureLine || 'barocad',
+          }),
+        );
+      }
+    };
+
+    return {
+      onDelta(fullText: string) {
+        if (disposed) return;
+        latestText = fullText;
+        const elapsed = performance.now() - lastFlushMs;
+        if (elapsed >= LIVE_SCULPT_THROTTLE_MS) {
+          if (timerId !== null) {
+            window.clearTimeout(timerId);
+            timerId = null;
+          }
+          flush();
+        } else if (timerId === null) {
+          timerId = window.setTimeout(flush, Math.max(16, LIVE_SCULPT_THROTTLE_MS - elapsed));
+        }
+      },
+      pauseStatus() {
+        setStreamingSculptLabel(null);
+      },
+      finish() {
+        disposed = true;
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        setStreamingSculptLabel(null);
+      },
+    };
+  }, [fileName, locale, onPreviewStreamingDoc, pendingAutoFrameRef, render, t]);
 
   const applyDeterministicResult = useCallback(
     (trimmed: string, pinForTurn: BuildPin | null, replaceMsgId?: string) => {
@@ -282,6 +366,7 @@ export function useBuildBarocadActions({
       );
       pendingAutoFrameRef.current = true;
       onCommitDoc(nextDoc);
+      onPreviewStreamingDoc?.(null);
       const effectiveLook = nextLookPreset ?? lookPreset;
       if (nextLookPreset) setLookPreset(nextLookPreset);
       if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
@@ -324,9 +409,11 @@ export function useBuildBarocadActions({
       lookPreset,
       onApplySectionPlane,
       onCommitDoc,
+      onPreviewStreamingDoc,
       pendingAutoFrameRef,
       recordVersionSnapshot,
       render,
+      setCurrentBarocadSource,
       setLookPreset,
       setMessages,
       setTurntableActive,
@@ -428,7 +515,9 @@ export function useBuildBarocadActions({
       ]);
       setStreaming(true);
       setActiveToolLabel(null);
+      setStreamingSculptLabel(null);
       let committedLiveDoc: StudioDoc | undefined;
+      const sculptor = createProgressiveStreamSculptor();
 
       const codeFirstPrompt = formatBarocadCodeFirstPrompt(
         trimmed,
@@ -452,6 +541,7 @@ export function useBuildBarocadActions({
           blobs: chatBlobsRef.current,
           captureViewportSnapshot: onCaptureViewportSnapshot,
           onTextDelta: fullText => {
+            sculptor.onDelta(fullText);
             setMessages(prev =>
               prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)),
             );
@@ -482,6 +572,8 @@ export function useBuildBarocadActions({
 
         if (result.session) chatSessionRef.current = result.session;
         if (!result.ok) {
+          sculptor.finish();
+          onPreviewStreamingDoc?.(null);
           setStreaming(false);
           setActiveToolLabel(null);
           const errorDetail = result.error?.trim() || t('buildMode.reply.serverErrorUnknown');
@@ -498,6 +590,7 @@ export function useBuildBarocadActions({
 
         const initialCode = extractBarocadBlock(result.text);
         if (initialCode) {
+          sculptor.pauseStatus();
           const { code, text, verified } = await healBarocadIfNeeded(
             initialCode,
             result.text,
@@ -505,6 +598,7 @@ export function useBuildBarocadActions({
             priorTurns,
             result.session,
           );
+          sculptor.finish();
           setStreaming(false);
           setActiveToolLabel(null);
 
@@ -520,6 +614,7 @@ export function useBuildBarocadActions({
             return;
           }
 
+          onPreviewStreamingDoc?.(null);
           const compileErrText = t('buildMode.barocad.compileError', {
             error: verified.errors[0] ?? 'Invalid BaroCAD',
           });
@@ -537,6 +632,7 @@ export function useBuildBarocadActions({
           return;
         }
 
+        sculptor.finish();
         setStreaming(false);
         setActiveToolLabel(null);
         let verifiedBodies = bodies;
@@ -545,6 +641,7 @@ export function useBuildBarocadActions({
           pendingAutoFrameRef.current = true;
           onCommitDoc(result.nextDoc);
         }
+        onPreviewStreamingDoc?.(null);
         if (finalDoc) {
           const evalRes = evaluateDoc(finalDoc, 1);
           if (evalRes.ok) verifiedBodies = evalRes.bodies;
@@ -581,6 +678,7 @@ export function useBuildBarocadActions({
       compiledMates,
       compiledStudies,
       connection.mode,
+      createProgressiveStreamSculptor,
       currentBarocadSource,
       doc,
       fileName,
@@ -589,6 +687,7 @@ export function useBuildBarocadActions({
       messages,
       onCaptureViewportSnapshot,
       onCommitDoc,
+      onPreviewStreamingDoc,
       pendingAutoFrameRef,
       recordVersionSnapshot,
       render,
@@ -634,6 +733,8 @@ export function useBuildBarocadActions({
       ]);
       setStreaming(true);
       setActiveToolLabel(t('buildMode.barocad.improving'));
+      setStreamingSculptLabel(null);
+      const sculptor = createProgressiveStreamSculptor();
 
       void (async () => {
         const result = await streamBuildChatTurn({
@@ -646,6 +747,7 @@ export function useBuildBarocadActions({
           blobs: chatBlobsRef.current,
           captureViewportSnapshot: onCaptureViewportSnapshot,
           onTextDelta: fullText => {
+            sculptor.onDelta(fullText);
             setMessages(prev =>
               prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)),
             );
@@ -655,6 +757,8 @@ export function useBuildBarocadActions({
 
         if (result.session) chatSessionRef.current = result.session;
         if (!result.ok) {
+          sculptor.finish();
+          onPreviewStreamingDoc?.(null);
           setStreaming(false);
           setActiveToolLabel(null);
           const errorDetail = result.error?.trim() || t('buildMode.reply.serverErrorUnknown');
@@ -671,6 +775,8 @@ export function useBuildBarocadActions({
 
         const initialCode = extractBarocadBlock(result.text);
         if (!initialCode) {
+          sculptor.finish();
+          onPreviewStreamingDoc?.(null);
           setStreaming(false);
           setActiveToolLabel(null);
           setMessages(prev =>
@@ -683,6 +789,7 @@ export function useBuildBarocadActions({
           return;
         }
 
+        sculptor.pauseStatus();
         const { code, text, verified } = await healBarocadIfNeeded(
           initialCode,
           result.text,
@@ -690,6 +797,7 @@ export function useBuildBarocadActions({
           priorTurns,
           result.session,
         );
+        sculptor.finish();
         setStreaming(false);
         setActiveToolLabel(null);
 
@@ -703,6 +811,8 @@ export function useBuildBarocadActions({
           );
           return;
         }
+
+        onPreviewStreamingDoc?.(null);
 
         const compileErrText = t('buildMode.barocad.compileError', {
           error: verified.errors[0] ?? 'Invalid BaroCAD',
@@ -725,12 +835,14 @@ export function useBuildBarocadActions({
       captureBefore,
       commitBarocadResultToMessage,
       connection.mode,
+      createProgressiveStreamSculptor,
       currentBarocadSource,
       doc,
       healBarocadIfNeeded,
       messages,
       onCaptureViewportSnapshot,
       onNotify,
+      onPreviewStreamingDoc,
       setMessages,
       streaming,
       t,
@@ -867,9 +979,11 @@ export function useBuildBarocadActions({
       lookPreset,
       onApplySectionPlane,
       onCommitDoc,
+      onPreviewStreamingDoc,
       pendingAutoFrameRef,
       recordVersionSnapshot,
       render,
+      setCurrentBarocadSource,
       setLookPreset,
       setMessages,
       setTurntableActive,
@@ -1089,6 +1203,7 @@ export function useBuildBarocadActions({
       );
       pendingAutoFrameRef.current = true;
       onCommitDoc(nextDoc);
+      onPreviewStreamingDoc?.(null);
       const effectiveLook = nextLookPreset ?? lookPreset;
       if (nextLookPreset) setLookPreset(nextLookPreset);
       onApplySectionPlane?.(verified.compiled.render?.section ?? null);
@@ -1159,12 +1274,15 @@ export function useBuildBarocadActions({
 
   const resetBarocadSession = useCallback(() => {
     setCurrentBarocadSource(null);
+    setStreamingSculptLabel(null);
+    onPreviewStreamingDoc?.(null);
     chatSessionRef.current = undefined;
-  }, [setCurrentBarocadSource]);
+  }, [onPreviewStreamingDoc, setCurrentBarocadSource]);
 
   return {
     streaming,
     activeToolLabel,
+    streamingSculptLabel,
     handleSendPrompt,
     handleSelfImproveBarocad,
     handleUpdateBarocadParam,

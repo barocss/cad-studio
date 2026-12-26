@@ -85,6 +85,16 @@ export interface BuildStagePillsProps {
   readonly activeCameraPreset?: BuildCameraPreset | null;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
   readonly onResetView: () => void;
+  readonly canReplay?: boolean;
+  readonly replayOpen?: boolean;
+  readonly replayPlaying?: boolean;
+  readonly replayStepNumber?: number;
+  readonly replayTotalSteps?: number;
+  readonly replayStepLabel?: string;
+  readonly onToggleViewReplay?: () => void;
+  readonly onToggleReplayPlay?: () => void;
+  readonly onScrubReplayStep?: (stepNumber: number) => void;
+  readonly onCloseReplay?: () => void;
   readonly stability: BuildStabilitySummary;
   readonly tryStatusNote: string | null;
   readonly pushLoadKg?: number;
@@ -148,6 +158,16 @@ export function BuildStagePills({
   activeCameraPreset = null,
   onSetCameraView,
   onResetView,
+  canReplay = false,
+  replayOpen = false,
+  replayPlaying = false,
+  replayStepNumber = 1,
+  replayTotalSteps = 0,
+  replayStepLabel = '',
+  onToggleViewReplay,
+  onToggleReplayPlay,
+  onScrubReplayStep,
+  onCloseReplay,
   stability,
   tryStatusNote,
   pushLoadKg = 1.5,
@@ -353,7 +373,69 @@ export function BuildStagePills({
       )}
 
       {/* Floating Bottom Glass Pill per Tab */}
-      <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex justify-center">
+      <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex flex-col items-center gap-2">
+        {replayOpen && replayTotalSteps >= 2 && (
+          <div
+            className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border border-primary/45 bg-[#131826]/95 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            data-build-replay-bar="true"
+          >
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              onClick={onToggleReplayPlay}
+              aria-label={
+                replayPlaying
+                  ? t('buildMode.replay.pauseAria')
+                  : t('buildMode.replay.playAria')
+              }
+              className="h-7 w-7 bg-[#3b82f6] p-0 text-white hover:bg-[#2563eb]"
+              data-build-replay-play="true"
+            >
+              <Icon name={replayPlaying ? 'pause' : 'play_arrow'} small />
+            </Button>
+
+            <span
+              className="max-w-[260px] truncate rounded-lg border border-primary/35 bg-primary/15 px-2.5 py-1 font-mono text-[12px] font-medium text-[#7db4ff]"
+              title={t('buildMode.replay.stepBadge', {
+                current: replayStepNumber,
+                total: replayTotalSteps,
+                label: replayStepLabel,
+              })}
+              data-build-replay-step-badge="true"
+            >
+              {t('buildMode.replay.stepBadge', {
+                current: replayStepNumber,
+                total: replayTotalSteps,
+                label: replayStepLabel,
+              })}
+            </span>
+
+            <Slider
+              min={1}
+              max={replayTotalSteps}
+              step={1}
+              value={replayStepNumber}
+              aria-label={t('buildMode.replay.sliderAria')}
+              onChange={event => onScrubReplayStep?.(Number(event.target.value))}
+              className="w-36"
+              data-build-replay-slider="true"
+            />
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={onCloseReplay}
+              aria-label={t('buildMode.replay.closeAria')}
+              className="h-7 w-7 p-0 text-[#94a3b8] hover:bg-[#1e2638] hover:text-white"
+              data-build-replay-close="true"
+            >
+              <Icon name="close" small />
+            </Button>
+          </div>
+        )}
+
         {activeTab === 'view' && (
           <div
             className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
@@ -485,6 +567,26 @@ export function BuildStagePills({
                 }
               >
                 {t('buildMode.view.turntable')}
+              </Button>
+            )}
+
+            {onToggleViewReplay && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={!canReplay && !replayOpen}
+                aria-pressed={replayOpen}
+                onClick={onToggleViewReplay}
+                data-build-view-replay-btn="true"
+                className={
+                  replayOpen
+                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white disabled:opacity-40'
+                }
+              >
+                <Icon name="play_arrow" small />
+                <span>{t('buildMode.replay.viewBtn')}</span>
               </Button>
             )}
 

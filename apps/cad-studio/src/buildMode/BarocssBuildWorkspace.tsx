@@ -34,6 +34,7 @@ export interface BarocssBuildWorkspaceProps {
   readonly simulationOutcome: StudioSimulationOutcome | null;
   readonly onCommitDoc: (nextDoc: StudioDoc) => void;
   readonly onCommitRender: (nextRender: RenderSettings) => void;
+  readonly onPreviewStreamingDoc?: (previewDoc: StudioDoc | null) => void;
   readonly onNewBuild: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -78,6 +79,7 @@ export function BarocssBuildWorkspace({
   simulationOutcome,
   onCommitDoc,
   onCommitRender,
+  onPreviewStreamingDoc,
   onNewBuild,
   onUndo,
   onRedo,
@@ -112,6 +114,7 @@ export function BarocssBuildWorkspace({
     simulationOutcome,
     onCommitDoc,
     onCommitRender,
+    onPreviewStreamingDoc,
     onNewBuild,
     onUndo,
     onRedo,
@@ -173,6 +176,7 @@ export function BarocssBuildWorkspace({
           connection={ctrl.connection}
           streaming={ctrl.streaming}
           activeToolLabel={ctrl.activeToolLabel}
+          streamingSculptLabel={ctrl.streamingSculptLabel}
           messages={ctrl.messages}
           activePin={ctrl.activePin}
           draftPrompt={ctrl.draftPrompt}
@@ -199,6 +203,8 @@ export function BarocssBuildWorkspace({
           onDecompileCurrentDoc={ctrl.handleDecompileCurrentDoc}
           onDownloadBarocad={ctrl.handleDownloadBarocad}
           onLoadBarocadSample={ctrl.handleLoadBarocadSample}
+          canReplay={ctrl.canReplay}
+          onReplayBarocad={ctrl.handleStartReplay}
         />
       </div>
 
@@ -250,6 +256,16 @@ export function BarocssBuildWorkspace({
         activeCameraPreset={ctrl.activeCameraPreset}
         onSetCameraView={ctrl.handleSetCameraView}
         onResetView={onResetView}
+        canReplay={ctrl.canReplay}
+        replayOpen={ctrl.replayOpen}
+        replayPlaying={ctrl.replayPlaying}
+        replayStepNumber={ctrl.replayStepNumber}
+        replayTotalSteps={ctrl.replayTotalSteps}
+        replayStepLabel={ctrl.replayStepLabel}
+        onToggleViewReplay={ctrl.handleToggleViewReplay}
+        onToggleReplayPlay={ctrl.handleToggleReplayPlay}
+        onScrubReplayStep={ctrl.handleScrubReplayStep}
+        onCloseReplay={ctrl.handleCloseReplay}
         stability={ctrl.stability}
         tryStatusNote={ctrl.tryStatusNote}
         pushLoadKg={ctrl.pushLoadKg}
