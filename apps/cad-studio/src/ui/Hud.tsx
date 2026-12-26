@@ -1322,7 +1322,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               || active.cmd.id === 'circular-feature-pattern'
             );
           const sMax = isSignedSurfaceOffset
-            ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
+            ? (Math.abs(curNum) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(curNum) * 1.2) / 10) * 10))
             : specBounds?.max !== undefined && resolvedUnit === 'deg'
               ? specBounds.max
               : Number.isFinite(rawMax) && Number(rawMax) <= 360

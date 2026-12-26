@@ -50,6 +50,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
   parameters,
   disabled = false,
   onPatch,
+  onSubmitPatch,
 }: {
   readonly node: ModelNode | undefined;
   readonly nodes?: readonly ModelNode[];
@@ -57,6 +58,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
   readonly parameters: Readonly<Record<string, number>>;
   readonly disabled?: boolean;
   readonly onPatch: (next: ModelNode) => void;
+  readonly onSubmitPatch?: (next: ModelNode, opener?: HTMLElement | null) => void;
 }) {
   const t = useStudioT();
   if (!node) return null;
@@ -465,7 +467,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
 
   // 6. Sheet Metal Unfold Method: K-Factor | Bend Deduction | Bend Allowance (#3868)
   if (node.kind === 'sheet-base' || node.kind === 'sheet-contour' || node.kind === 'sheet-convert') {
-    return <SheetUnfoldControls node={node} parameters={parameters} disabled={disabled} onPatch={onPatch} />;
+    return <SheetUnfoldControls node={node} parameters={parameters} disabled={disabled} onPatch={onPatch} onSubmitPatch={onSubmitPatch} />;
   }
 
   // 7. Cell-Grid Custom Sketch + Anisotropic Pitch + Stagger / Flip / Clip (#3861)

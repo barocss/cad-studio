@@ -34,11 +34,13 @@ export const SheetUnfoldControls = memo(function SheetUnfoldControls({
   parameters,
   disabled,
   onPatch,
+  onSubmitPatch,
 }: {
   readonly node: SheetRuleNode;
   readonly parameters: Readonly<Record<string, number>>;
   readonly disabled: boolean;
   readonly onPatch: (next: ModelNode) => void;
+  readonly onSubmitPatch?: (next: ModelNode, opener?: HTMLElement | null) => void;
 }) {
   const t = useStudioT();
   const [method, setMethod] = useState<SheetUnfoldMethod>('k_factor');
@@ -114,6 +116,16 @@ export const SheetUnfoldControls = memo(function SheetUnfoldControls({
             setErrorMsg(null);
             onPatch(res.node);
             return true;
+          }}
+          onSubmit={(v, opener) => {
+            if (!onSubmitPatch) return;
+            const res = applySheetUnfoldMethod(node, { unfoldMethod: method, value: v }, parameters);
+            if (!res.ok) {
+              setErrorMsg(res.error || t('v0523.sheet.outOfRange'));
+              return;
+            }
+            setErrorMsg(null);
+            onSubmitPatch(res.node, opener);
           }}
         />
       </label>

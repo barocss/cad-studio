@@ -4,9 +4,9 @@ import { useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { changeDrawingScope } from '@barocss/cad-model/drawing';
-import { defaultSectionCutAt } from './sectionDefaults';
-import { ORIENTATIONS, VIEWS, scaleLabel, sheetSections, type Orientation } from '@barocss/cad-model/drawing';
-import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, nextSectionId, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing';
+import { defaultSectionCutAt, nextAvailableSectionId } from './sectionDefaults';
+import { ORIENTATIONS, scaleLabel, sheetSections, type Orientation } from '@barocss/cad-model/drawing';
+import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing';
 import { INCH_FRACTION_DENOMINATORS, type InchFractionDenominator } from '@barocss/cad-model/drawing';
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
@@ -87,7 +87,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
   };
   const visibleRoughnessCallouts = srSetup.trim() ? calloutsForSetup(srCallouts, srSetup.trim()) : srCallouts;
   const reserved = reservedSectionLetters(wholeSettings);
-  const heldA = !sectionA && reserved.has('A');
+  const heldA = !sectionA && (reserved.has('A') || sectionList.some(x => x.id === 'A' && x.view !== 'front'));
   return <>
         <div className="card-title">{translateDrawing(locale, 'sheet.heading')} {busy && views && <span className="muted">{translateDrawing(locale, 'sheet.updating')}</span>}</div>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.scope')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaScope')} disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : scope.body ? `body:${scope.body.key}` : 'part'} onChange={e => {
@@ -216,7 +216,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           return <div key={x.id} className="flex flex-col"><div className={FIELD} aria-label={t('drawWs.sheet.ariaSection', { id: x.id })}>
             <span>{t('drawWs.sheet.sectionLabel', { id: x.id })}</span>
             <NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaSectionView', { id: x.id })} value={x.view} onChange={e => { const view = e.target.value as SectionViewId, at = defaultSectionCutAt(views, bodies, view, settings.orientation); if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
-              {SECTION_VIEWS.map(v => <option key={v} value={v}>{VIEWS[v].label.toLowerCase()}</option>)}</NativeSelect>
+              {SECTION_VIEWS.map(v => <option key={v} value={v}>{translateDrawingViewLabel(locale, v)}</option>)}</NativeSelect>
             <span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label={t('drawWs.sheet.ariaSectionAt', { id: x.id })} value={sectionAt?.id === x.id ? sectionAt.text : x.at}
               onChange={e => setSectionAt({ id: x.id, text: e.target.value })}
               onBlur={() => { const v = Number(sectionAt?.text); if (sectionAt?.id === x.id && sectionAt.text.trim() !== '' && Number.isFinite(v)) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, at: v } : y))); setSectionAt(null); }}
@@ -231,7 +231,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           const view: SectionViewId = sectionList.some(x => x.view === 'top') ? 'right' : 'top', at = defaultSectionCutAt(views, bodies, view, settings.orientation);
           // (A is the front's, by its checkbox above: added sections take B on.)
           if (at !== null && views) {
-            const id = nextSectionId([{ id: 'A', view: 'front', at: 0 }, ...sectionList], [...(wholeSettings.details ?? []).map(d => d.id), ...reserved]);
+            const id = nextAvailableSectionId(sectionList, wholeSettings, reserved);
             const nextList = [...sectionList, { id, view, at }];
             onChange(placeSectionAvoidingDimensionOverlap(settings, views, nextList, id));
           }

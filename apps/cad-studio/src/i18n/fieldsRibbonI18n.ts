@@ -1048,6 +1048,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Flange', '플랜지'],
   ['Gusset', '거셋'],
   ['Louver', '루버'],
+  ['Sheet Base', '판금 베이스'],
   ['Dimple', '딤플'],
   ['Bead', '비드'],
   ['Hem', '헴'],
@@ -1392,6 +1393,9 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Counterbored\b/i, '카운터보어')
     .replace(/^Hole\b/i, '구멍')
     .replace(/\bOffset surface\b/gi, '곡면 오프셋')
+    .replace(/\bCopy surface\s*\(\s*(\d+)\s+faces?\s*\)/gi, '곡면 복사 (면 $1개)')
+    .replace(/\bCopy surface\b/gi, '곡면 복사')
+    .replace(/\bSheet Base\b/gi, '판금 베이스')
     .replace(/^Simplify mesh to (\d+(?:\.\d+)?)%$/i, '메시 단순화 ($1%)')
     .replace(/^Simplify mesh to ([\d,]+) triangles$/i, '메시 단순화 ($1개 삼각형)')
     .replace(/^Convert mesh to B-Rep$/i, '메시 → B-Rep 변환')

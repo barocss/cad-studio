@@ -1,7 +1,46 @@
-import { sectionDepth, type Orientation } from '@barocss/cad-model/drawing';
+import { nextSectionId, sectionDepth, type Orientation } from '@barocss/cad-model/drawing';
 import { sectionMiddle } from '@barocss/cad-model/drawing';
-import type { DrawingViews, SectionViewId } from '@barocss/cad-model/drawing';
+import type { DrawingSection, DrawingSettings, DrawingViews, SectionViewId } from '@barocss/cad-model/drawing';
 import type { BodyResult } from '@barocss/cad-model/engine';
+
+/**
+ * Picks the lowest unused section letter across `sectionList`, detail callouts, and reserved letters
+ * from other sheets (#2052). Reuses `A` when `section A-A` is unchecked and unreserved rather than
+ * silently skipping straight to `B-B`.
+ */
+export function nextAvailableSectionId(
+  sectionList: readonly DrawingSection[],
+  wholeSettings: Pick<DrawingSettings, 'details'>,
+  reserved: Iterable<string>,
+): string {
+  const taken = [...(wholeSettings.details ?? []).map(d => d.id), ...reserved];
+  return nextSectionId([...sectionList], taken);
+}
+
+export interface TitleBlockPropertiesStripRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly splitX: number;
+}
+
+/**
+ * Places the `MAT / MASS` summary strip strictly above `layout.title[1]` (which already includes
+ * `TITLE_EXTRA_HEIGHT` when `titleBlock.template === 'extended'`), guaranteeing zero overlap with
+ * `ORGANIZATION`, `DRAWING NUMBER`, `DRAWN BY`, or `DATE` cells (#2052).
+ */
+export function resolveTitleBlockPropertiesStripRect(
+  titleRect: readonly [number, number, number, number],
+  stripHeight = 8,
+): TitleBlockPropertiesStripRect {
+  const [tx0, ty0, tx1] = titleRect;
+  const width = Math.max(90, tx1 - tx0);
+  const splitX = tx1 - Math.min(40, width * 0.35);
+  const height = Math.max(1, stripHeight);
+  const y = Math.max(10, ty0 - height);
+  return { x: tx0, y, width, height, splitX };
+}
 
 export interface SectionDepthBounds {
   /** World axis index (0=X, 1=Y, 2=Z). */

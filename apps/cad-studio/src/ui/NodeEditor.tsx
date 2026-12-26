@@ -2168,12 +2168,13 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           event.preventDefault();
           event.stopPropagation();
           const container = event.currentTarget;
-          const inputs = Array.from(container.querySelectorAll<HTMLElement>('input:not([disabled]):not([type="range"]), select:not([disabled])'));
+          const inputs = Array.from(container.querySelectorAll<HTMLElement>('input:not([disabled]):not([type="range"])'));
           const curIdx = inputs.indexOf(event.target);
           const nextInput = curIdx >= 0 ? inputs[curIdx + 1] : undefined;
-          if (nextInput) {
+          // Never auto-focus a select dropdown on Enter, which can open its popup unexpectedly (#2019).
+          if (nextInput instanceof HTMLInputElement && nextInput.type !== 'range') {
             nextInput.focus();
-            if (nextInput instanceof HTMLInputElement && nextInput.type !== 'range') nextInput.select();
+            nextInput.select();
           } else {
             event.target.blur();
           }
@@ -2352,6 +2353,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         onPatch={patched => {
           retireEvaluation();
           setDraft(current => current.map((item, k) => (k === index ? patched : item)));
+        }}
+        onSubmitPatch={(patched, opener) => {
+          const nextDraft = draft.map((item, k) => (k === index ? patched : item));
+          setDraft(nextDraft);
+          apply(opener ?? undefined, nextDraft);
         }}
       />
       {doc && node?.kind === 'sketch' && node.projectedRefs && node.projectedRefs.length > 0 && (() => {
@@ -2887,13 +2893,13 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                 ? 0.15
                                 : isSheetBeadDepth
                                   ? 0.2
-                                  : isZeroAllowedMm
-                                    ? 0
-                                    : node?.kind === 'extend-surface' && f.key === 'distance'
-                                      ? 0.1
-                                      : (isSignedSurfaceOffset || rule === 'nonzero')
-                                      ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
-                                      : (specBounds?.min ?? numberBounds.min ?? 0.1);
+                                  : (isSignedSurfaceOffset || rule === 'nonzero')
+                                    ? -(Math.abs(currentNumeric) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(currentNumeric) * 1.2) / 10) * 10))
+                                    : isZeroAllowedMm
+                                      ? 0
+                                      : node?.kind === 'extend-surface' && f.key === 'distance'
+                                        ? 0.1
+                                        : (specBounds?.min ?? numberBounds.min ?? 0.1);
             const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
               ? specBounds.max
               : isSheetFlangeAngle
@@ -2930,9 +2936,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                               const geoCap = Number.isFinite(flangeLen) && flangeLen > 0 ? Math.max(25, Math.floor(flangeLen)) : 25;
                                               return (extrudeFailure || invalidDimension) ? geoCap : Math.min(geoCap, Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5)));
                                             })()
-                                          : (extrudeFailure || invalidDimension)
-                                            ? 25
-                                            : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                                          : isSignedSurfaceOffset
+                                            ? (Math.abs(currentNumeric) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(currentNumeric) * 1.2) / 10) * 10))
+                                            : (extrudeFailure || invalidDimension)
+                                              ? 25
+                                              : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;

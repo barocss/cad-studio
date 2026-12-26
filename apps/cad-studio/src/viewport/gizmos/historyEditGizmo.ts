@@ -1701,10 +1701,73 @@ export function withSheetFlangeEditHandles(
       const cx = (min[0] + max[0]) / 2;
       const cy = (min[1] + max[1]) / 2;
       const dirSign = v.direction === 'down' || targetNode.flip ? -1 : 1;
-      // Locate an edge matching the flange's stored edge name or fall back to top/bottom rim.
+      const nodePrefix = `${targetNode.id ?? `n${index}`}.`;
+      const norm3 = (vec: Vec3): Vec3 | null => {
+        const len = Math.hypot(vec[0], vec[1], vec[2]);
+        return len > 1e-6 && Number.isFinite(len) ? [vec[0] / len, vec[1] / len, vec[2] / len] : null;
+      };
+      const cross3 = (a: Vec3, b: Vec3): Vec3 => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+      ];
+
+      // Resolve the actual built flange faces/edges (`nX.tip`, `nX.leg.outer`, `nX.leg.inner`) so re-edit
+      // gizmos stay locked onto the real flange tip & bend hinge regardless of which edge was bent (#2036).
+      const tipFace = ownerBody.mesh.faces.find(f => f.name === `${nodePrefix}tip` || f.nativePlaneName === `${nodePrefix}tip`);
+      const legFace = ownerBody.mesh.faces.find(f => f.name === `${nodePrefix}leg.outer` || f.nativePlaneName === `${nodePrefix}leg.outer`)
+        ?? ownerBody.mesh.faces.find(f => f.name === `${nodePrefix}leg.inner` || f.nativePlaneName === `${nodePrefix}leg.inner`);
+      const tipEdge = ownerBody.mesh.edges.find(e =>
+        e.names.some(nm => nm.includes(`${nodePrefix}tip`) && (nm.includes(`${nodePrefix}leg.outer`) || nm.includes(`${nodePrefix}leg.inner`))),
+      );
+      if (tipFace || legFace || tipEdge) {
+        const tipCenter: Vec3 = tipFace
+          ? [tipFace.centroid[0], tipFace.centroid[1], tipFace.centroid[2]]
+          : [(tipEdge!.a[0] + tipEdge!.b[0]) / 2, (tipEdge!.a[1] + tipEdge!.b[1]) / 2, (tipEdge!.a[2] + tipEdge!.b[2]) / 2];
+        const edgeAxis: Vec3 = tipEdge
+          ? (norm3([tipEdge.b[0] - tipEdge.a[0], tipEdge.b[1] - tipEdge.a[1], tipEdge.b[2] - tipEdge.a[2]]) ?? [1, 0, 0])
+          : [1, 0, 0];
+        let legDir: Vec3 | null = null;
+        if (tipFace) {
+          legDir = norm3([tipFace.normal[0], tipFace.normal[1], tipFace.normal[2]]);
+        }
+        if (!legDir && legFace) {
+          const dx = tipCenter[0] - legFace.centroid[0];
+          const dy = tipCenter[1] - legFace.centroid[1];
+          const dz = tipCenter[2] - legFace.centroid[2];
+          const proj = dx * edgeAxis[0] + dy * edgeAxis[1] + dz * edgeAxis[2];
+          legDir = norm3([dx - proj * edgeAxis[0], dy - proj * edgeAxis[1], dz - proj * edgeAxis[2]]);
+        }
+        const resolvedLegDir: Vec3 = legDir ?? [0, 0, dirSign];
+        const hingeAnchor: Vec3 = [
+          tipCenter[0] - resolvedLegDir[0] * length,
+          tipCenter[1] - resolvedLegDir[1] * length,
+          tipCenter[2] - resolvedLegDir[2] * length,
+        ];
+        const legNormal = legFace ? norm3([legFace.normal[0], legFace.normal[1], legFace.normal[2]]) : null;
+        const swingDir = legNormal ?? norm3(cross3(edgeAxis, resolvedLegDir)) ?? [0, 1, 0];
+        const half = Math.max(8, length * 0.5);
+        return [
+          { key: 'length', at: tipCenter, dir: resolvedLegDir, min: 1, step: 1 },
+          {
+            key: 'angle',
+            at: [
+              hingeAnchor[0] + resolvedLegDir[0] * half,
+              hingeAnchor[1] + resolvedLegDir[1] * half,
+              hingeAnchor[2] + resolvedLegDir[2] * half,
+            ],
+            dir: swingDir,
+            min: 1,
+            max: 179,
+            step: 1,
+          },
+        ];
+      }
+
+      // Fallback when built flange face names aren't present (e.g. synthetic preview stubs).
       const edgeName = targetNode.edges?.[0];
       const matchedEdge = edgeName
-        ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
+        ? ownerBody.mesh.edges.find(e => e.names.some(nm => nm === edgeName || nm.split('|').includes(edgeName)))
         : undefined;
       const anchor: Vec3 = matchedEdge
         ? [

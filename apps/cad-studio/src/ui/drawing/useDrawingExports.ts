@@ -326,10 +326,13 @@ export function useDrawingExports({
       return;
     }
     const localizeViewId = (id: string) => {
-      if (id === 'front') return studioT(locale, 'drawWs.caption.front');
-      if (id === 'top') return studioT(locale, 'drawWs.caption.top');
-      if (id === 'right') return studioT(locale, 'drawWs.caption.right');
-      if (id === 'iso') return studioT(locale, 'drawWs.caption.iso');
+      const lower = id.trim().toLowerCase();
+      if (lower === 'front') return studioT(locale, 'drawWs.caption.front');
+      if (lower === 'top') return studioT(locale, 'drawWs.caption.top');
+      if (lower === 'right') return studioT(locale, 'drawWs.caption.right');
+      if (lower === 'iso' || lower === 'isometric') return studioT(locale, 'drawWs.caption.iso');
+      if (lower === 'dimetric') return studioT(locale, 'drawWs.caption.dimetric');
+      if (lower === 'trimetric') return studioT(locale, 'drawWs.caption.trimetric');
       return id;
     };
     const side = base.views !== views && pick ? `, ${SIDE_NAMES[pick.orientation]} (${pick.why})` : '';

@@ -838,7 +838,8 @@ export function resolveSheetHemMaxSafeLengthMm(
   const bendRadius = body.sheet?.bendRadius ?? thickness;
   const bendClearance = bendRadius + thickness * 1.5;
 
-  // Prefer the exact flange leg length from the face adjacent to the picked edge.
+  // Prefer the exact flange/plate skin leg span adjacent to the picked edge (excluding L-shaped thickness rim faces
+  // whose centroids drift inward on flanged plates and falsely trigger 1 mm hem limits, #2036).
   if (edgePick && body.mesh.edges[edgePick.edge]) {
     const edge = body.mesh.edges[edgePick.edge]!;
     const ex = edge.b[0] - edge.a[0];
@@ -852,27 +853,88 @@ export function resolveSheetHemMaxSafeLengthMm(
         (edge.a[1] + edge.b[1]) * 0.5,
         (edge.a[2] + edge.b[2]) * 0.5,
       ] as const;
-      // Find planar skin faces adjacent to this edge whose span perpendicular to the edge is > 2 * thickness.
-      let bestLegSpan = Infinity;
+      const ptDist = (p: readonly number[], q: readonly number[]) =>
+        Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      const perpDistFromEdgeLine = (p: readonly number[]) => {
+        const dx = p[0] - edge.a[0];
+        const dy = p[1] - edge.a[1];
+        const dz = p[2] - edge.a[2];
+        const proj = dx * eDir[0] + dy * eDir[1] + dz * eDir[2];
+        return Math.hypot(dx - proj * eDir[0], dy - proj * eDir[1], dz - proj * eDir[2]);
+      };
+      const thicknessTol = thickness * 1.5;
+      const endpointTol = Math.max(1e-3, thickness * 0.05);
+
+      const candidateFaces: Array<{ idx: number; face: (typeof body.mesh.faces)[number] }> = [];
       const edgeNames = new Set(edge.names.flatMap(n => n.split('|')));
-      for (const f of body.mesh.faces) {
+      for (let fi = 0; fi < body.mesh.faces.length; fi++) {
+        const f = body.mesh.faces[fi]!;
         if (f.kind !== 'plane') continue;
+        const listedInEdge = Array.isArray(edge.faces) && edge.faces.includes(fi);
         const matchesName = edgeNames.has(f.name) || (f.nativePlaneName ? edgeNames.has(f.nativePlaneName) : false);
-        if (!matchesName) continue;
-        // Distance from edge midpoint to face centroid along direction perpendicular to edge.
+        if (listedInEdge || matchesName) candidateFaces.push({ idx: fi, face: f });
+      }
+
+      // First pass: measure actual perpendicular skin span from edges incident to `edge.a`/`edge.b`.
+      // Any face whose incident perpendicular edge has length <= 1.5 * thickness is a sheet thickness rim face,
+      // NOT the sheet skin face that the hem folds onto.
+      let bestSkinSpan = Infinity;
+      for (const { idx: fi, face: f } of candidateFaces) {
+        const fKeys = new Set<string>([f.name]);
+        if (f.nativePlaneName) fKeys.add(f.nativePlaneName);
+        let hasThinIncident = false;
+        let maxIncidentSpan = 0;
+        let foundIncident = false;
+        for (let ei = 0; ei < body.mesh.edges.length; ei++) {
+          if (ei === edgePick.edge) continue;
+          const other = body.mesh.edges[ei]!;
+          const onFace = (Array.isArray(other.faces) && other.faces.includes(fi))
+            || other.names.some(n => n.split('|').some(part => fKeys.has(part)));
+          if (!onFace) continue;
+          const sharesA = ptDist(other.a, edge.a) <= endpointTol || ptDist(other.b, edge.a) <= endpointTol;
+          const sharesB = ptDist(other.a, edge.b) <= endpointTol || ptDist(other.b, edge.b) <= endpointTol;
+          if (!sharesA && !sharesB) continue;
+          const ox = other.b[0] - other.a[0];
+          const oy = other.b[1] - other.a[1];
+          const oz = other.b[2] - other.a[2];
+          const oLen = Math.hypot(ox, oy, oz);
+          if (oLen <= 1e-6) continue;
+          const dotParallel = Math.abs((ox * eDir[0] + oy * eDir[1] + oz * eDir[2]) / oLen);
+          if (dotParallel > 0.98) continue;
+          foundIncident = true;
+          const farPt = sharesA
+            ? (ptDist(other.a, edge.a) <= endpointTol ? other.b : other.a)
+            : (ptDist(other.a, edge.b) <= endpointTol ? other.b : other.a);
+          const span = perpDistFromEdgeLine(farPt);
+          if (oLen <= thicknessTol || span <= thicknessTol) {
+            hasThinIncident = true;
+            break;
+          }
+          if (span > maxIncidentSpan) maxIncidentSpan = span;
+        }
+        if (foundIncident && !hasThinIncident && maxIncidentSpan > thicknessTol && maxIncidentSpan < bestSkinSpan) {
+          bestSkinSpan = maxIncidentSpan;
+        }
+      }
+      if (Number.isFinite(bestSkinSpan) && bestSkinSpan < Infinity) {
+        return Math.max(1, Math.floor((bestSkinSpan - bendClearance) * 10) / 10);
+      }
+
+      // Fallback when incident edge topology is unavailable: use centroid perpendicular distance.
+      let bestLegSpan = Infinity;
+      for (const { face: f } of candidateFaces) {
         const dx = f.centroid[0] - mid[0];
         const dy = f.centroid[1] - mid[1];
         const dz = f.centroid[2] - mid[2];
         const proj = dx * eDir[0] + dy * eDir[1] + dz * eDir[2];
         const perp = Math.hypot(dx - proj * eDir[0], dy - proj * eDir[1], dz - proj * eDir[2]);
         const fullLeg = perp * 2;
-        if (fullLeg > thickness * 1.5 && fullLeg < bestLegSpan) {
+        if (fullLeg > thicknessTol && fullLeg < bestLegSpan) {
           bestLegSpan = fullLeg;
         }
       }
       if (Number.isFinite(bestLegSpan) && bestLegSpan < Infinity) {
-        const safe = Math.max(1, Math.floor((bestLegSpan - bendClearance) * 10) / 10);
-        return safe;
+        return Math.max(1, Math.floor((bestLegSpan - bendClearance) * 10) / 10);
       }
     }
   }

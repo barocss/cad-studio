@@ -4220,7 +4220,13 @@
 .studio.ia-3panel[data-cad-workspace='Draw'] [data-recovery-reopen='true'],
 .studio.ia-3panel:has(.dw-panel) [data-recovery-reopen='true'] {
   right: 332px;
-  bottom: 40px;
+  bottom: 52px;
+}
+
+.studio.ia-3panel[data-cad-workspace='Draw']:has(.toast-stack > .toast:not(.recovery)) [data-recovery-reopen='true'],
+.studio.ia-3panel:has(.dw-panel):has(.toast-stack > .toast:not(.recovery)) [data-recovery-reopen='true'] {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .studio.ia-3panel[data-cad-workspace='Render'] [data-recovery-reopen='true'] {
@@ -4706,11 +4712,12 @@
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-return-solid-group {
   flex: 0 0 auto;
-  background: var(--studio-panel, var(--panel-solid));
+  background: var(--panel-solid, var(--studio-elevated, var(--background)));
   border-right: 1px solid var(--studio-border-subtle);
   padding: 0 6px 0 2px;
   margin-right: 2px;
-  z-index: 3;
+  isolation: isolate;
+  z-index: 4;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-scroll-btn {

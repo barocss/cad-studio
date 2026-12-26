@@ -305,7 +305,7 @@
   "flatPattern.condRounded": "둥글게",
   "flatPattern.ownFlange": "개별 플랜지 {id}",
   "flatPattern.inheritedFrom": "{id}에서 상속",
-  "flatPattern.ruleSourceK": "두께 및 K-계수: {id}",
+  "flatPattern.ruleSourceK": "두께 및 K-팩터: {id}",
   "flatPattern.ruleSourceTable": "두께 및 굽힘 표: {id}",
   "mesh.convert.title": "컨버전트 솔리드 변환",
   "mesh.convert.eligible": "컨버전트 솔리드로 변환할 수 있습니다 (삼각형 {count}개).",

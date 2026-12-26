@@ -3,7 +3,7 @@ import { coilHistoryEditCommand, isParametricCoilNode } from '../../coilHistoryE
 import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../../torusHistoryEdit';
 import { createPatternHistoryEditCommand } from '../../mcadAxisUnconstrainedCommands';
 import { editCommand, DRAFT_EDIT, isExtrudeToFace, isReferencePlaneEdit, refOf, selectedBodies, bodyName } from '@barocss/cad-model/app';
-import { createHollowHistoryEditCommand, withFitMeshSectionEditHandles, withOffsetPlaneEditHandles, withOffsetSurfaceEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
+import { createHollowHistoryEditCommand, withExtendSurfaceEditHandles, withFitMeshSectionEditHandles, withOffsetPlaneEditHandles, withOffsetSurfaceEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
 import { detectHollowDrainHole } from '../../../features/mesh/meshConversionAndHollowGuards';
 import { shouldAutoFitLoadedDocument } from '../../projectOpenFit';
 import { shouldAllowOpenSketchForCommand } from '../../../sketch/openPathSweepBridge';
@@ -576,6 +576,7 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
       targetNode?.kind === 'surface-emboss'
       || targetNode?.kind === 'offset-plane'
       || targetNode?.kind === 'offset-surface'
+      || targetNode?.kind === 'extend-surface'
       || targetNode?.kind === 'fit-mesh-section'
       || targetNode?.kind === 'surface-extrude'
       || targetNode?.kind === 'trim-surface'
@@ -598,7 +599,9 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
             ? withOffsetPlaneEditHandles(rawCmd, index, docNow.current.nodes)
             : targetNode.kind === 'offset-surface'
               ? withOffsetSurfaceEditHandles(rawCmd, index, docNow.current.nodes)
-              : targetNode.kind === 'fit-mesh-section'
+              : targetNode.kind === 'extend-surface'
+                ? withExtendSurfaceEditHandles(rawCmd, index, docNow.current.nodes)
+                : targetNode.kind === 'fit-mesh-section'
                 ? withFitMeshSectionEditHandles(rawCmd, index, docNow.current.nodes)
                 : targetNode.kind === 'surface-extrude'
                   ? withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes)
