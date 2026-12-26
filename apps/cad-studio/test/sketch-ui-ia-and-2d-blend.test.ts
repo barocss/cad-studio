@@ -415,7 +415,14 @@ test('2D Sketch UI/IA (4): Open-chain close/end helpers, de-trapped Select (V), 
     'CAD Entity Select (activeMode === null) must NOT be hijacked by isSelectDirect 8-handle transform box',
   );
 
-  const dockSrc = fs.readFileSync(path.join(srcRoot, 'ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = [
+    'ui/SketchToolDock.tsx',
+    'ui/sketchDock/SketchDockDrawTools.tsx',
+    'ui/sketchDock/SketchDockContextBars.tsx',
+    'ui/sketchDock/SketchDockPatternAndAdvancePills.tsx',
+  ]
+    .map(rel => fs.readFileSync(path.join(srcRoot, rel), 'utf8'))
+    .join('\n');
   assert.ok(dockSrc.includes('data-sketch-dock-flyout="select"'));
   assert.ok(dockSrc.includes('data-sketch-dock-flyout="rect"'));
   assert.ok(dockSrc.includes('data-sketch-dock-flyout="arc"'));
