@@ -61,7 +61,7 @@ function makePngBlob(width: number, height: number, extraBytes = 0): Blob {
 
 function fakeClaude() {
   const spawned: { args: string[]; stdin: string; env: NodeJS.ProcessEnv; stateFile?: string }[] = [];
-  const spawn = (_command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; stdin?: boolean }) => {
+  const spawn = (_command: string, args: string[], _options: { cwd: string; env: NodeJS.ProcessEnv; stdin?: boolean }) => {
     const child = new EventEmitter() as any;
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
@@ -328,7 +328,7 @@ test('mode-aware guidance keeps sketch, drawing, render, and open command HUD no
 test('chatServer injects StudioTurnContext and live viewport snapshot, and enforces L1 propose-only in sketch/HUD modes', async () => {
   const doc = rectanglePart(40, 20, 6);
   const fake = fakeClaude();
-  const srv = await serve(createChatServer({ mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: scratch() }));
+  const srv = await serve(createChatServer({ runtime: 'cli', mcpScript: '/x/cadMcp.mjs', spawn: fake.spawn, workDir: scratch() }));
   const snapshot: ViewportSnapshot = {
     media_type: 'image/png',
     data: Buffer.from(makePngBytes(320, 240)).toString('base64'),

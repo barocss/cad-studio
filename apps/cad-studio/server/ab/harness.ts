@@ -79,7 +79,7 @@ export async function oracleOf(doc: StudioDoc, brief: Brief, variant: number): P
 
 /** Runs every brief × arm × run, one at a time. */
 export async function runAb(o: AbOptions): Promise<RunResult[]> {
-  const handler = createChatServer({ claude: o.claude, ...(o.model ? { model: o.model } : {}), mcpScript: o.mcpScript, workDir: o.workDir, origins: [ORIGIN] });
+  const handler = createChatServer({ runtime: 'cli', claude: o.claude, ...(o.model ? { model: o.model } : {}), mcpScript: o.mcpScript, workDir: o.workDir, origins: [ORIGIN] });
   const server: Server = createServer((req, res) => { void handler(req, res); });
   await new Promise<void>(res => server.listen(0, '127.0.0.1', res));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

@@ -1,14 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { MockLanguageModelV3, simulateReadableStream } from 'ai/test';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { DYNAMIC_TOOL_BUDGET_CHARS } from '@barocss/cad-model/chat';
-import { createChatServer, formatChatServerRuntimeLabel, resolveConfiguredOrigins, stateNote } from '../server/chatServer';
+import {
+  agyArgs,
+  createAgyRunner,
+  createChatServer,
+  formatChatServerRuntimeLabel,
+  parseAgyStreamLine,
+  resolveChatServerRuntime,
+  resolveConfiguredOrigins,
+  stateNote,
+} from '../server/chatServer';
+import type { CliSpawn } from '../server/cliRunner';
 import type { ChatServerEvent } from '../server/agentRunner';
 import {
   buildAnthropicRequestBody,
@@ -386,7 +398,12 @@ test('intent routing and multi-provider env resolution cover Anthropic, Gemini, 
     formatChatServerRuntimeLabel({ CAD_STUDIO_AI_RUNTIME: 'direct', GEMINI_API_KEY: 'gm-test' }),
     'direct: google / gemini-helium + gemini-4-carbon',
   );
-  assert.equal(formatChatServerRuntimeLabel({}), 'claude CLI');
+  assert.equal(formatChatServerRuntimeLabel({}), 'agy CLI');
+  assert.equal(formatChatServerRuntimeLabel({ CAD_STUDIO_AI_RUNTIME: 'agy' }), 'agy CLI');
+  assert.equal(formatChatServerRuntimeLabel({ CAD_STUDIO_AI_RUNTIME: 'cli' }), 'claude CLI');
+  assert.equal(resolveChatServerRuntime(undefined, {}), 'agy');
+  assert.equal(resolveChatServerRuntime(undefined, { CAD_STUDIO_AI_RUNTIME: 'direct' }), 'direct');
+  assert.equal(resolveChatServerRuntime(undefined, { CAD_STUDIO_AI_RUNTIME: 'cli' }), 'cli');
   assert.deepEqual(
     resolveConfiguredOrigins(undefined, 'http://127.0.0.1:52030/, http://localhost:52030'),
     [
@@ -590,6 +607,261 @@ test('DirectAiRunner persists real geometry edits verifiable by cad-model evalua
     assert.ok(ev.ok);
     assert.ok(Math.abs((ev.bodies[0].volume ?? 0) - 40 * 20 * 25) < 1e-6);
   } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+function fakeAgy(onTurn: (args: string[], settingsPath: string | undefined, statePath: string | undefined) => (string | (() => void))[]) {
+  const spawned: { command: string; args: string[]; cwd: string; settings?: Record<string, any> }[] = [];
+  const spawn: CliSpawn = (command, args, opts) => {
+    const child = new EventEmitter() as any;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => { child.killed = true; child.stdout.end(); child.emit('close', null); };
+    const settingsIdx = args.indexOf('--settings');
+    const settingsPath = settingsIdx >= 0 ? args[settingsIdx + 1] : undefined;
+    const settings = settingsPath && existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, 'utf8')) : undefined;
+    const statePath = settings?.mcpServers?.cad?.env?.CAD_CHAT_STATE as string | undefined;
+    spawned.push({ command, args, cwd: opts.cwd, settings });
+    setImmediate(() => {
+      if (args[0] === '--version') {
+        child.stdout.end('1.6.4\n');
+        child.emit('close', 0);
+        return;
+      }
+      for (const step of onTurn(args, settingsPath, statePath)) {
+        if (typeof step === 'function') step();
+        else child.stdout.write(step + '\n');
+      }
+      child.stdout.end();
+      child.emit('close', 0);
+    });
+    return child;
+  };
+  return { spawn, spawned };
+}
+
+test('agyArgs builds print-mode stream-json CLI arguments with optional conversation, model, and settings', () => {
+  assert.deepEqual(
+    agyArgs({ prompt: 'Create a 40x20x10 box' }),
+    ['-p', 'Create a 40x20x10 box', '--output-format', 'stream-json', '--disable-slash-commands', '--mode', 'auto'],
+  );
+  assert.deepEqual(
+    agyArgs({
+      prompt: 'Add a chamfer',
+      session: 'conv-123',
+      model: 'gemini-4-carbon',
+      settingsPath: '/tmp/agy-settings.json',
+    }),
+    [
+      '-p', 'Add a chamfer',
+      '--output-format', 'stream-json',
+      '--disable-slash-commands',
+      '--mode', 'auto',
+      '--conversation', 'conv-123',
+      '--model', 'gemini-4-carbon',
+      '--settings', '/tmp/agy-settings.json',
+    ],
+  );
+  // Default model sentinel is omitted so agy uses the account default.
+  assert.ok(!agyArgs({ prompt: 'hi', model: 'default' }).includes('--model'));
+});
+
+test('parseAgyStreamLine parses init, step_update (text, thinking, tool), and result (usage + error)', () => {
+  const init = parseAgyStreamLine(JSON.stringify({
+    event: 'init',
+    conversation_id: 'conv-abc',
+    init: { model: 'default' },
+  }));
+  assert.equal(init?.sessionId, 'conv-abc');
+  assert.deepEqual(init?.events, []);
+
+  const step = parseAgyStreamLine(JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 1,
+      state: 'ACTIVE',
+      step_type: 'agent_response',
+      thinking_delta: 'Checking dimensions...',
+      text_delta: 'Building the plate.',
+    },
+  }));
+  assert.deepEqual(step?.events, [
+    { type: 'reasoning', delta: 'Checking dimensions...' },
+    { type: 'text', delta: 'Building the plate.' },
+  ]);
+
+  const toolDone = parseAgyStreamLine(JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 2,
+      state: 'DONE',
+      step_type: 'mcp_tool_call',
+      tool_name: 'mcp__cad__features',
+      tool_input: { action: 'command', command: 'hole', values: { d: 8 } },
+      tool_output: JSON.stringify({ ok: true, did: 'Hole {"d":8}', bodies: [{ key: 'b1', volume: 1200 }] }),
+    },
+  }));
+  assert.equal(toolDone?.toolCompleted, true);
+  assert.equal(toolDone?.events.length, 1);
+  assert.equal(toolDone?.events[0].type, 'tool');
+  const toolEv = toolDone?.events[0] as Extract<ChatServerEvent, { type: 'tool' }>;
+  assert.equal(toolEv.name, 'features');
+  assert.equal(toolEv.isError, false);
+  assert.match(toolEv.summary, /Hole/);
+
+  const okRes = parseAgyStreamLine(JSON.stringify({
+    event: 'result',
+    result: {
+      conversation_id: 'conv-abc',
+      status: 'SUCCESS',
+      response: 'Building the plate.',
+      duration_seconds: 1.4,
+      usage: { input_tokens: 1200, output_tokens: 150, cache_read_tokens: 300, total_tokens: 1350 },
+    },
+  }));
+  assert.equal(okRes?.sessionId, 'conv-abc');
+  assert.equal(okRes?.status, 'SUCCESS');
+  assert.deepEqual(okRes?.usage, { input_tokens: 1200, output_tokens: 150, cache_read_input_tokens: 300 });
+
+  const errRes = parseAgyStreamLine(JSON.stringify({
+    event: 'result',
+    result: {
+      conversation_id: 'conv-abc',
+      status: 'ERROR',
+      error: 'Quota exceeded',
+    },
+  }));
+  assert.equal(errRes?.status, 'ERROR');
+  assert.equal(errRes?.error, 'Quota exceeded');
+});
+
+test('createAgyRunner streams SSE events, writes image attachments, passes MCP settings, and emits updated StudioDoc', async () => {
+  const plate = rectanglePart(64, 32, 8);
+  const withHole = withNode(plate, { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [6, 6], radius: 4 });
+  const work = scratch();
+  const statePath = join(work, 'state.json');
+  writeFileSync(statePath, JSON.stringify({ doc: plate, changed: false } satisfies StateFile));
+
+  let observedImagePath: string | undefined;
+  const fake = fakeAgy((args, _settingsPath, stPath) => {
+    const promptText = args[args.indexOf('-p') + 1] ?? '';
+    const match = promptText.match(/- ([^\n]+\.png)/);
+    if (match) {
+      observedImagePath = match[1];
+      assert.ok(existsSync(observedImagePath), 'attached image file exists during agy turn');
+    }
+    return [
+      JSON.stringify({ event: 'init', conversation_id: 'agy-conv-1', init: {} }),
+      JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'ACTIVE', step_type: 'agent_response', thinking_delta: 'Adding hole...' } }),
+      () => {
+        if (stPath) writeFileSync(stPath, JSON.stringify({ doc: withHole, changed: true, version: 1, selection: { faces: ['n1.top'], edges: [], bodies: [] } }));
+      },
+      JSON.stringify({
+        event: 'step_update',
+        step_update: {
+          step_index: 2,
+          state: 'DONE',
+          step_type: 'tool_call',
+          tool_name: 'mcp__cad__features',
+          tool_input: { action: 'command', command: 'hole' },
+          tool_output: JSON.stringify({ ok: true, did: 'Hole', bodies: [{ key: 'b1', volume: 15982 }] }),
+        },
+      }),
+      JSON.stringify({ event: 'step_update', step_update: { step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Added the hole.' } }),
+      JSON.stringify({
+        event: 'result',
+        result: {
+          conversation_id: 'agy-conv-1',
+          status: 'SUCCESS',
+          response: 'Added the hole.',
+          usage: { input_tokens: 500, output_tokens: 45, cache_read_tokens: 100 },
+        },
+      }),
+    ];
+  });
+
+  const runner = createAgyRunner({
+    agy: '/mock/bin/agy',
+    mcpScript: '/mock/cadMcp.mjs',
+    spawn: fake.spawn,
+    workDir: work,
+  });
+
+  try {
+    const status = await runner.status();
+    assert.deepEqual(status, { enabled: true, model: 'default', via: 'agy CLI', runtime: 'agy' });
+
+    const events: ChatServerEvent[] = [];
+    const pngBase64 = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+    await runner.runTurn({
+      statePath,
+      workDir: work,
+      prompt: 'Add a hole here',
+      rawText: 'Add a hole here',
+      authoredText: 'Add a hole here',
+      doc: plate,
+      images: [{ media_type: 'image/png', data: pngBase64 }],
+      autonomyLevel: 3,
+      approvalRequested: false,
+      selectedTools: {},
+    }, { emit: e => events.push(e), signal: new AbortController().signal });
+
+    assert.deepEqual(events.map(e => e.type), ['reasoning', 'tool', 'state', 'text', 'done']);
+    const stateEv = events[2] as Extract<ChatServerEvent, { type: 'state' }>;
+    assert.deepEqual(stateEv.doc, withHole);
+    const doneEv = events[4] as Extract<ChatServerEvent, { type: 'done' }>;
+    assert.equal(doneEv.end, 'done');
+    assert.equal(doneEv.session, 'agy-conv-1');
+    assert.deepEqual(doneEv.doc, withHole);
+    assert.deepEqual(doneEv.usage, { input_tokens: 500, output_tokens: 45, cache_read_input_tokens: 100 });
+
+    const turnSpawn = fake.spawned[1];
+    assert.equal(turnSpawn.command, '/mock/bin/agy');
+    assert.equal(turnSpawn.settings?.mcpServers?.cad?.args?.[0], '/mock/cadMcp.mjs');
+    assert.ok(observedImagePath && !existsSync(observedImagePath), 'temp image attachment cleaned up after turn');
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('createChatServer defaults to runtime agy and never spawns claude', async () => {
+  const work = scratch();
+  const fake = fakeAgy(() => [
+    JSON.stringify({ event: 'init', conversation_id: 'agy-default-1', init: {} }),
+    JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Hello from agy!' } }),
+    JSON.stringify({ event: 'result', result: { conversation_id: 'agy-default-1', status: 'SUCCESS', response: 'Hello from agy!' } }),
+  ]);
+
+  const srv = await serve(createChatServer({
+    agy: '/mock/bin/agy',
+    mcpScript: '/mock/cadMcp.mjs',
+    spawn: fake.spawn,
+    workDir: work,
+  }));
+
+  try {
+    const status = await (await fetch(`${srv.url}/status`, { headers: { origin: STUDIO_HEADERS.origin } })).json();
+    assert.equal(status.enabled, true);
+    assert.equal(status.runtime, 'agy');
+    assert.equal(status.via, 'agy CLI');
+
+    const res = await fetch(`${srv.url}/turn`, {
+      method: 'POST',
+      headers: STUDIO_HEADERS,
+      body: JSON.stringify({ text: 'Say hello', doc: emptyDoc() }),
+    });
+    assert.equal(res.status, 200);
+    const events: TurnEvent[] = [];
+    eventParser(e => events.push(e))(await res.text());
+    assert.deepEqual(events.map(e => e.type), ['text', 'done']);
+    assert.equal((events[0] as Extract<TurnEvent, { type: 'text' }>).delta, 'Hello from agy!');
+    assert.equal((events[1] as Extract<TurnEvent, { type: 'done' }>).session, 'agy-default-1');
+
+    assert.ok(fake.spawned.length >= 2);
+    assert.ok(fake.spawned.every(s => s.command === '/mock/bin/agy' && !s.command.includes('claude')));
+  } finally {
+    await srv.close();
     rmSync(work, { recursive: true, force: true });
   }
 });
