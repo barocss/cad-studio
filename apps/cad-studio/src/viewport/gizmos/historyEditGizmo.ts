@@ -2289,7 +2289,7 @@ export function withExtendSurfaceEditHandles(
 }
 
 /**
- * Attaches a 3D rotational arc handle to a `plane-at-angle` history edit command (#1586).
+ * Attaches a 3D rotational arc handle to a `plane-at-angle` history edit command (#1586, #1763).
  */
 export function withAngledPlaneEditHandles(
   baseEdit: Command,
@@ -2311,10 +2311,17 @@ export function withAngledPlaneEditHandles(
             (body.mesh.bounds.min[2] + body.mesh.bounds.max[2]) / 2,
           ]
         : [0, 0, 0];
-      const axisRaw = 'axis' in targetNode ? String(targetNode.axis ?? 'z') : 'z';
-      const axis: Vec3 = axisRaw === 'x' ? [1, 0, 0] : axisRaw === 'y' ? [0, 1, 0] : [0, 0, 1];
-      const radial: Vec3 = axisRaw === 'x' ? [0, 1, 0] : [1, 0, 0];
-      const angleKey = baseEdit.fields?.(c, v)?.find(f => f.kind === 'deg')?.key ?? 'angle';
+      const rawAxis = (targetNode as { axis?: unknown }).axis;
+      let axisKey = 'z';
+      if (typeof rawAxis === 'string') {
+        axisKey = rawAxis.toLowerCase();
+      } else if (rawAxis && typeof rawAxis === 'object' && 'kind' in rawAxis) {
+        const obj = rawAxis as { kind?: string; axis?: string };
+        if (obj.kind === 'datum' && typeof obj.axis === 'string') axisKey = obj.axis.toLowerCase();
+      }
+      const axis: Vec3 = axisKey === 'x' ? [1, 0, 0] : axisKey === 'y' ? [0, 1, 0] : [0, 0, 1];
+      const radial: Vec3 = axisKey === 'x' ? [0, 1, 0] : [1, 0, 0];
+      const angleKey = baseEdit.fields?.(c, v)?.find(f => f.kind === 'deg')?.key ?? 'angleDeg';
       return [{
         key: angleKey,
         at: [origin[0] + radial[0] * 18, origin[1] + radial[1] * 18, origin[2] + radial[2] * 18],
@@ -2323,6 +2330,134 @@ export function withAngledPlaneEditHandles(
         min: -360,
         max: 360,
         step: 1,
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D rotational arc handle to a `tangent-plane` history edit command (#1763).
+ */
+export function withTangentPlaneEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'tangent-plane') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const body = c.bodies[0];
+      const origin: Vec3 = body
+        ? [
+            (body.mesh.bounds.min[0] + body.mesh.bounds.max[0]) / 2,
+            (body.mesh.bounds.min[1] + body.mesh.bounds.max[1]) / 2,
+            (body.mesh.bounds.min[2] + body.mesh.bounds.max[2]) / 2,
+          ]
+        : [0, 0, 0];
+      const radius = body
+        ? Math.max(8, Math.min(28, Math.hypot(body.mesh.bounds.max[0] - body.mesh.bounds.min[0], body.mesh.bounds.max[1] - body.mesh.bounds.min[1]) * 0.5 + 4))
+        : 18;
+      const angleDeg = Number(v.angleDeg ?? (targetNode as { angleDeg?: number }).angleDeg ?? 0);
+      const rad = (Number.isFinite(angleDeg) ? angleDeg : 0) * (Math.PI / 180);
+      const at: Vec3 = [origin[0] + Math.cos(rad) * radius, origin[1] + Math.sin(rad) * radius, origin[2]];
+      return [{
+        key: 'angleDeg',
+        at,
+        dir: [0, 0, 1],
+        arc: { centre: origin, axis: [0, 0, 1], from: [1, 0, 0] },
+        min: -360,
+        max: 360,
+        step: 1,
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches the orange vertical depth arrow handle + inline depth input chip to a `text-relief`
+ * history edit command so re-edit matches creation 1:1 (#1764).
+ */
+export function withTextReliefEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'text-relief') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent?.node)
+        ?? c.bodies[0];
+      const faceName = targetNode.faces?.[0];
+      const targetFace = ownerBody && faceName
+        ? ownerBody.mesh.faces.find(f => f.name === faceName || f.name.startsWith(`${faceName}+`))
+        : undefined;
+      const z = targetFace?.centroid?.[2] ?? ownerBody?.mesh.bounds.max[2] ?? 0;
+      const rawX = Number(v.x ?? (Array.isArray(targetNode.at) ? targetNode.at[0] : 0));
+      const rawY = Number(v.y ?? (Array.isArray(targetNode.at) ? targetNode.at[1] : 0));
+      const x = Number.isFinite(rawX) ? rawX : (targetFace?.centroid?.[0] ?? 0);
+      const y = Number.isFinite(rawY) ? rawY : (targetFace?.centroid?.[1] ?? 0);
+      const rawDepth = Number(v.depth ?? targetNode.depth ?? 2);
+      const depth = Number.isFinite(rawDepth) ? Math.abs(rawDepth) : 2;
+      const sign = (v.mode ?? targetNode.mode) === 'engrave' ? -1 : 1;
+      return [{
+        key: 'depth',
+        at: [x, y, z + sign * depth],
+        dir: [0, 0, sign],
+        min: 0.1,
+        max: 10000,
+        step: 0.25,
+        unit: 'mm',
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches the radial height arrow handle to a `cylindrical-wrap` history edit command (#1764).
+ */
+export function withCylindricalWrapEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'cylindrical-wrap') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent?.node)
+        ?? c.bodies[0];
+      const faceName = targetNode.faces?.[0];
+      const displayFace = ownerBody?.mesh.faces.find(f => faceName && (f.name === faceName || f.name.startsWith(`${faceName}+`)))
+        ?? ownerBody?.mesh.faces.find(f => f.kind === 'curved');
+      if (!displayFace) return [];
+      const h = Number(v.height ?? targetNode.height ?? 5);
+      if (!Number.isFinite(h)) return [];
+      const nLen = Math.hypot(displayFace.normal[0], displayFace.normal[1], displayFace.normal[2]);
+      const dir: Vec3 = nLen > 1e-6
+        ? [displayFace.normal[0] / nLen, displayFace.normal[1] / nLen, displayFace.normal[2] / nLen]
+        : [0, 1, 0];
+      const cPt = displayFace.centroid;
+      return [{
+        key: 'height',
+        at: [cPt[0] + dir[0] * h, cPt[1] + dir[1] * h, cPt[2] + dir[2] * h],
+        dir,
+        min: 0.1,
+        max: 10000,
+        step: 0.5,
+        unit: 'mm',
       }];
     },
   };
@@ -2939,6 +3074,9 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'plane-at-angle') {
     return isEditingThisNode ? withAngledPlaneEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'tangent-plane') {
+    return isEditingThisNode ? withTangentPlaneEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'offset-surface') {
     return isEditingThisNode ? withOffsetSurfaceEditHandles(baseEdit, index, nodesForEdit) : null;

@@ -716,6 +716,8 @@ export function FeatureFailureNotice({
     }
     const limitMatch = /^Lengths are limited to ±?([0-9.,]+)\s*mm\.?$/i.exec(hint);
     if (limitMatch) return t('diagnostic.validation.lengthLimit', { limit: limitMatch[1] });
+    const exprSyntaxMatch = /^Invalid expression syntax:\s*"?([^"]+)"?\.?$/i.exec(hint);
+    if (exprSyntaxMatch) return t('diagnostic.validation.invalidExpressionSyntax', { expr: exprSyntaxMatch[1]! });
     if (/a wall t > 0,\s*a voxel 0 < h/i.test(hint)) {
       return t('diagnostic.print.hollowParamsInvalid');
     }
@@ -765,6 +767,8 @@ export function FeatureFailureNotice({
     ? t('diagnostic.fastenerSizeRow.title')
     : isLoftSectionsMustClimb
     ? t('diagnostic.loftMustClimb.title')
+    : textReliefRefusal?.code === 'MISSING_GLYPH'
+    ? t('plastic.textRelief.refusal.missingGlyphTitle')
     : isOpeningShellLimit
     ? t('diagnostic.shellOpeningLimit.title')
     : isRawSharpRegionsFailure

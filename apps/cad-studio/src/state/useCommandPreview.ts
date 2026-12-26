@@ -34,6 +34,7 @@ import {
   PATTERN_MAX_SAFE_COUNT,
   resolveDirectMoveEdgeSafeLimit,
   resolveDomeMaxSafeHeightMm,
+  resolveDomeUiMaxSafeHeightMm,
   resolvePlasticFaceBoundViolation,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
@@ -795,7 +796,8 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         }
         if (active.cmd.id === 'face-dome' && field.key === 'height') {
           const rawHeight = Number(active.values[field.key]);
-          const maxHeight = resolveDomeMaxSafeHeightMm(active, active.ctx.bodies);
+          const maxHeight = resolveDomeUiMaxSafeHeightMm(active, active.ctx.bodies)
+            ?? resolveDomeMaxSafeHeightMm(active, active.ctx.bodies);
           if (maxHeight !== null && Number.isFinite(rawHeight) && rawHeight > maxHeight) {
             lifetime.current.retire();
             previewRun.current.next = null;

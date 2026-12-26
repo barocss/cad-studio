@@ -213,6 +213,7 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
       }
     }
     const run = async () => {
+      const evalStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (edit?.roundedInset) {
         // Detach stores the exact profile used to build the linked base.
         const verified = await engine.verifyStoredInsets(edit.roundedInset === 'detach' ? edit.base : edit.next);
@@ -278,7 +279,12 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
         setParameterEdit(null);
         return;
       }
-      setBusy(false); onProgress?.(null); reportDuration(result.wallTime * 1000);
+      setBusy(false); onProgress?.(null);
+      const elapsedMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - evalStartMs;
+      const reportedMs = Number.isFinite(result.wallTime) && result.wallTime > 0
+        ? result.wallTime * 1000
+        : Math.max(0.5, elapsedMs);
+      reportDuration(reportedMs);
       rebuildStore.set({ doc: evaluated, result });
       if (result.ok) {
         evaluationEvidence.remember(key, result);

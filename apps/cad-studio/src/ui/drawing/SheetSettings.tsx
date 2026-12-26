@@ -74,7 +74,7 @@ export function isSectionCutWithinViewBounds(
   return { ok: true };
 }
 
-export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange }: {
+export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange, surfaceRoughnessCallouts, onSurfaceRoughnessCalloutsChange }: {
   sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies']; bom?: Sheet['bom'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
   /** The scope changed: what was picked or dragged on the sheet is let go. */ onScopeChanged(): void; turnTo(o: Orientation): Promise<void>;
@@ -84,6 +84,8 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
   onDimensionTextHeightChange?(heightMm: number): void;
   sectionPresentation?: SectionPresentationMap;
   onSectionPresentationChange?(sectionId: string, next: SectionPresentationEntry | undefined): void;
+  surfaceRoughnessCallouts?: readonly SurfaceRoughnessCallout[];
+  onSurfaceRoughnessCalloutsChange?(next: readonly SurfaceRoughnessCallout[]): void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -117,10 +119,15 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
   const [srTarget, setSrTarget] = useState<string>('');
   const [srSetup, setSrSetup] = useState<string>('');
   const [srError, setSrError] = useState<string | null>(null);
-  const [srCallouts, setSrCallouts] = useState<readonly SurfaceRoughnessCallout[]>([]);
+  const [localSrCallouts, setLocalSrCallouts] = useState<readonly SurfaceRoughnessCallout[]>([]);
+  const srCallouts = surfaceRoughnessCallouts ?? localSrCallouts;
+  const updateSrCallouts = (next: readonly SurfaceRoughnessCallout[]) => {
+    if (onSurfaceRoughnessCalloutsChange) onSurfaceRoughnessCalloutsChange(next);
+    else setLocalSrCallouts(next);
+  };
   const handleAddRoughnessCallout = () => {
     const baseCallout: SurfaceRoughnessCallout = {
-      id: `sr-${srCallouts.length + 1}`,
+      id: `sr-${Date.now().toString(36)}-${srCallouts.length + 1}`,
       targetRef: srTarget,
       metric: srMetric,
       valueUm: Number(srValue),
@@ -132,7 +139,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
       return;
     }
     const nextCallout = bindCalloutToSetup(baseCallout, srSetup);
-    setSrCallouts(prev => [...prev, nextCallout]);
+    updateSrCallouts([...srCallouts, nextCallout]);
     setSrTarget('');
     setSrError(null);
   };
@@ -501,7 +508,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
                     variant="ghost"
                     size="xs"
                     aria-label={t('surfaceRoughness.remove')}
-                    onClick={() => setSrCallouts(prev => prev.filter(c => c.id !== callout.id))}
+                    onClick={() => updateSrCallouts(srCallouts.filter(c => c.id !== callout.id))}
                   >
                     <Icon name="close" small />
                   </Button>

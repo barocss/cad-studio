@@ -564,6 +564,51 @@ export function resolveDomeMaxSafeHeightMm(
 }
 
 /**
+ * UI-safe Dome height cap matching the physical slider ceiling (`<= 0.625 × minFaceSpan`, e.g.
+ * `25 mm` on a `40×40 mm` box and `18.7 mm` on a `Ø30 mm` cylinder) so oversized `50 mm` domes
+ * are proactively blocked with localized Safe Limit guidance (#1764).
+ */
+export function resolveDomeUiMaxSafeHeightMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  const broad = resolveDomeMaxSafeHeightMm(active, bodies);
+  if (broad === null || !active) return broad;
+  const fSel = active.ctx.selection.faces[0];
+  if (!fSel) return broad;
+  const body = bodies[fSel.body];
+  const face = body?.mesh.faces[fSel.face];
+  if (!body || !face) return broad;
+  const { positions, faceOfVertex } = body.mesh;
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  let count = 0;
+  for (let i = 0; i < faceOfVertex.length; i++) {
+    if (faceOfVertex[i] !== fSel.face) continue;
+    const x = positions[3 * i];
+    const y = positions[3 * i + 1];
+    const z = positions[3 * i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+    count++;
+  }
+  const spans = count >= 3 && Number.isFinite(minX)
+    ? [maxX - minX, maxY - minY, maxZ - minZ].filter(s => s > 0.25)
+    : [];
+  const minSpan = spans.length >= 2
+    ? Math.min(...spans)
+    : (Number.isFinite(face.area) && face.area > 1e-6 ? 2 * Math.sqrt(face.area / Math.PI) : 0);
+  if (!(minSpan > 0.25)) return broad;
+  const uiCap = Math.max(1, Math.floor(minSpan * 0.625 * 10) / 10);
+  return Math.min(broad, uiCap);
+}
+
+/**
  * Computes the maximum safe Thicken wall thickness (mm) for an open curved/cylindrical sheet body
  * so thickening inward/both does not self-fold across a tight curvature radius (#1372).
  */
