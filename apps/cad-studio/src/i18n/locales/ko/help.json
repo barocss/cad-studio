@@ -293,6 +293,7 @@
   "tooltip.internalGear": "내접 링 기어 생성",
   "tooltip.bevelGear": "베벨 기어 생성",
   "tooltip.wormPair": "웜 및 웜 휠 기어 쌍 생성",
+  "tooltip.wormWheel": "스로티드 또는 원통형 웜 휠 생성",
   "tooltip.sprocket": "롤러 체인 스프로킷 생성",
   "tooltip.pulley": "벨트 또는 타이밍 풀리 생성",
   "tooltip.beltDrive": "다중 풀리 벨트 드라이브 배치 생성",

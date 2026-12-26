@@ -20,7 +20,46 @@ function labelled(map: ScalarMap, lo: number, span: number): ScalarMap['threshol
   }
   return out;
 }
-const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+/** Formats scalar map legend values consistently with FEA KPI cards (#1812). */
+export function formatMapLegendValue(v: number, unit?: string): string {
+  const abs = Math.abs(v);
+  if (unit === 'mm') {
+    if (abs >= 100) return v.toFixed(0);
+    if (abs >= 10) return v.toFixed(1);
+    if (abs === 0) return '0.000';
+    return v.toFixed(3);
+  }
+  if (unit === 'MPa') {
+    if (abs >= 10000) return v.toExponential(1);
+    if (abs >= 10) return v.toFixed(1);
+    return v.toFixed(2);
+  }
+  return abs >= 100 ? v.toFixed(0) : abs >= 10 ? v.toFixed(1) : v.toFixed(2);
+}
+
+const FEA_LEGEND_MATERIAL_KEYS: Readonly<Record<string, 'simulate.mat.aluminum6061' | 'simulate.mat.steelA36' | 'simulate.mat.stainless304' | 'simulate.mat.titaniumTi6Al4V' | 'simulate.mat.abs'>> = Object.freeze({
+  'aluminum 6061-t6': 'simulate.mat.aluminum6061',
+  'al 6061-t6': 'simulate.mat.aluminum6061',
+  'structural steel a36': 'simulate.mat.steelA36',
+  'steel a36': 'simulate.mat.steelA36',
+  'stainless steel 304': 'simulate.mat.stainless304',
+  'titanium ti-6al-4v': 'simulate.mat.titaniumTi6Al4V',
+  'abs thermoplastic': 'simulate.mat.abs',
+  'abs polymer': 'simulate.mat.abs',
+});
+
+function localizeLegendMaterial(raw: string, t: ReturnType<typeof useStudioT>): string {
+  const key = FEA_LEGEND_MATERIAL_KEYS[raw.trim().toLowerCase()];
+  return key ? t(key) : raw;
+}
+
+function localizeThresholdLabel(raw: string, t: ReturnType<typeof useStudioT>): string {
+  const trimmed = raw.trim();
+  if (/^yield$/i.test(trimmed)) return t('simulate.kpi.yieldSub', { mpa: '' }).replace(/\s*MPa\s*$/i, '').trim();
+  const yieldEq = /^yield\s*=\s*([0-9.]+)\s*mpa$/i.exec(trimmed);
+  if (yieldEq) return t('simulate.kpi.yieldSub', { mpa: yieldEq[1]! });
+  return raw;
+}
 
 const MAP_LEGEND_SAFE_STYLE = {
   maxWidth: 'min(236px, calc(100vw - 380px))',
@@ -37,7 +76,7 @@ function localizeLegendTitle(rawTitle: string, t: ReturnType<typeof useStudioT>)
   }
   if (rawTitle.startsWith('Von Mises Stress · ')) {
     const mat = rawTitle.slice('Von Mises Stress · '.length);
-    return t('simulate.legend.vonMisesWithMaterial', { material: mat });
+    return t('simulate.legend.vonMisesWithMaterial', { material: localizeLegendMaterial(mat, t) });
   }
   if (rawTitle === 'Von Mises Stress') {
     return t('simulate.legend.vonMises');
@@ -53,6 +92,7 @@ export const MapLegend = memo(function MapLegend({ map, hover, hoverStore, scope
   const gradient = `linear-gradient(to right, ${map.legend.stops.map(([v, c]) => `${c} ${at(v)}`).join(', ')})`;
   const displayTitle = localizeLegendTitle(map.legend.title, t);
   const displayScope = scope === 'Body mesh' ? t('simulate.legend.scopeBodyMesh') : scope;
+  const fmt = (v: number) => formatMapLegendValue(v, map.unit);
   const hiLabel = map.unit === 'SF' && map.above ? `≥ ${fmt(hi)} ${map.unit}` : `${fmt(hi)} ${map.unit}`;
   return (
     <div className="card map-legend" data-map-legend="true" style={MAP_LEGEND_SAFE_STYLE} role="group" aria-label={t('simulate.legend.ariaLabel')}>
@@ -60,9 +100,9 @@ export const MapLegend = memo(function MapLegend({ map, hover, hoverStore, scope
       <div className="map-legend-bar">
         <div className="map-legend-ramp" style={{ background: gradient }} />
         {map.above && <div className="map-legend-past" style={{ background: map.above }} title="past the range" />}
-        {map.thresholds.map(t => <div key={t.label} className="map-legend-mark" style={{ left: at(t.value) }} title={`${t.label}: ${fmt(t.value)} ${map.unit}`} />)}
+        {map.thresholds.map(th => <div key={th.label} className="map-legend-mark" style={{ left: at(th.value) }} title={`${localizeThresholdLabel(th.label, t)}: ${fmt(th.value)} ${map.unit}`} />)}
       </div>
-      <div className="map-legend-scale mono"><span>{fmt(lo)}</span>{labelled(map, lo, span).map(t => <span key={t.label} style={{ left: at(t.value) }}>{fmt(t.value)}</span>)}<span>{hiLabel}</span></div>
+      <div className="map-legend-scale mono"><span>{fmt(lo)}</span>{labelled(map, lo, span).map(th => <span key={th.label} style={{ left: at(th.value) }}>{fmt(th.value)}</span>)}<span>{hiLabel}</span></div>
       {note && <div className="muted small" aria-label="Map unmeasured note">{note}</div>}
     </div>
   );

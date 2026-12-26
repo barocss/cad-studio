@@ -225,6 +225,28 @@ test('2D Sketch UI/IA (2): Analytic 2-Circle Tangent Loft computes exact G1 bita
   if (!nested.ok) {
     assert.equal(nested.reasonKey, 'sketch.blend.errNestedCircles');
   }
+
+  // Non-finite center/radius refusal (#1804)
+  for (const [bad1, bad2] of [
+    [
+      { kind: 'circle', c: [Number.NaN, 0], r: 5 },
+      { kind: 'circle', c: [20, 0], r: 5 },
+    ],
+    [
+      { kind: 'circle', c: [0, Number.POSITIVE_INFINITY], r: 5 },
+      { kind: 'circle', c: [20, 0], r: 5 },
+    ],
+    [
+      { kind: 'circle', c: [0, 0], r: Number.NaN },
+      { kind: 'circle', c: [20, 0], r: 5 },
+    ],
+  ] as [Extract<SketchShape, { kind: 'circle' }>, Extract<SketchShape, { kind: 'circle' }>][]) {
+    const res = buildTwoCircleTangentLoft2D(bad1, bad2);
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.reasonKey, 'sketch.blend.errUnsupportedPair');
+    }
+  }
 });
 
 test('2D Sketch UI/IA (3): Analytic 2-Open-Curve G1 Bridge & Closed 2D Loft + 2-Polygon Loft + Multi-Step Lifecycle & Undo/Redo', () => {

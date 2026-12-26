@@ -160,6 +160,18 @@ export function sanitizeKernelDetailText(
   if (/is not a planar skin face|must be a planar skin face/i.test(stripped)) {
     return studioT(locale, 'diagnostic.edgeNotSheet.skinPlanarDetail');
   }
+  if (/^The bearing['’]s seat does not match it\b/i.test(stripped)) {
+    return studioT(locale, 'diagnostic.validation.bearingSeatMismatchTitle');
+  }
+  if (/^Model the seat at the bearing['’]s bore\b/i.test(stripped)) {
+    return studioT(locale, 'diagnostic.validation.bearingSeatMismatchHint');
+  }
+  if (/gear:\s*module must be a number of mm above 0/i.test(stripped)) {
+    return studioT(locale, 'diagnostic.validation.gearModuleRange');
+  }
+  if (/gear:\s*teeth must be an integer/i.test(stripped)) {
+    return studioT(locale, 'diagnostic.validation.gearTeethRange');
+  }
 
   const withoutParenBodyKey = replaceInternalBodyIds(stripped, locale);
   const humanized = humanizeHudStepText(withoutParenBodyKey, doc);
@@ -204,6 +216,18 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   }
   if (/^Invalid input\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.invalidInput');
+  }
+  if (/^The bearing['’]s seat does not match it\b/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.bearingSeatMismatchTitle');
+  }
+  if (/^Model the seat at the bearing['’]s bore\b/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.bearingSeatMismatchHint');
+  }
+  if (/gear:\s*module must be a number of mm above 0/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.gearModuleRange');
+  }
+  if (/gear:\s*teeth must be an integer/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.gearTeethRange');
   }
   if (/^(?:Pick|Select)\s+a\s+face\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.pickFace');

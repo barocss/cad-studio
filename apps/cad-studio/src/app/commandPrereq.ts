@@ -86,7 +86,9 @@ const KO_LIBRARY_CATALOG_NOUNS: Readonly<Record<string, string>> = {
   fastener: '파스너 규격',
   mount: '마운트',
   'o-ring': 'O-링',
-  drive: '구동부',
+  drive: '구동계',
+  belt: '벨트·구동계',
+  chain: '체인·구동계',
   connector: '커넥터',
   'retaining ring': '리테이닝 링',
 };
@@ -140,7 +142,7 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
     return studioT(locale, 'prereq.reason.solidToMesh');
   }
   const libraryMatch = cleaned.match(
-    /^load your (bearing|fastener|mount|o-ring|drive|connector|retaining ring)s?\s+(?:rows|sizes) first \(library panel,\s*([^)]+)\): none is built in\.?$/i,
+    /^load your (bearing|fastener|mount|o-ring|drive|belt|chain|connector|retaining ring)s?\s+(?:rows|sizes) first \(library panel,\s*([^)]+)\): none is built in\.?$/i,
   );
   if (libraryMatch) {
     const noun = KO_LIBRARY_CATALOG_NOUNS[libraryMatch[1].toLowerCase()] ?? libraryMatch[1];

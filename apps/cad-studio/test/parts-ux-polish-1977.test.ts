@@ -7,9 +7,13 @@ import { classifyCommandPrereq } from '../src/app/commandPrereq.ts';
 import { PARTS_MECHANISM_SPLITS } from '../src/app/designRibbonDomains.ts';
 import {
   augmentCamEditFields,
+  bevelMateTeethForPitchConeAngle,
+  bevelPitchConeAngleDeg,
   inspectMachineElementSafeLimit,
   withRackEditHandles,
+  wrapBearingCommand,
   wrapBeltDriveCommand,
+  wrapBevelGearCommand,
   wrapCamCommand,
   wrapGearMeshCommand,
   wrapGearRackCommand,
@@ -246,4 +250,76 @@ test('#1548 Drives: starter timing-belt rows (gt2-2m, htd-5m) and non-Aluminum b
   const chainMat = bodyMaterialOf(chainDoc, chainEv.bodies[2]!);
   assert.equal(chainMat.assumed, false);
   assert.equal(chainMat.material.id, 'steel', 'chain body must default to steel (7.85 g/cm³)');
+});
+
+test('#1810 & #1814 Bearing defaults to steel (7.85 g/cm³), Bevel gear exposes pressure & pitch cone angles, and Sprocket auto-preloads DRIVES', () => {
+  // 1. Bearing 6204 defaults to steel (7.85 g/cm³), matching bolts/chains (#1810)
+  const loadedBearings = loadStarterCatalogKind(emptyDoc(), 'bearings');
+  assert.ok('doc' in loadedBearings);
+  const shaftCmd = commandById('shaft')!;
+  const shaftCtx: Ctx = { doc: loadedBearings.doc, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const withShaft = shaftCmd.build!(shaftCtx, shaftCmd.defaults!(shaftCtx));
+  const shaftEv = evaluateDoc(withShaft, 1);
+  assert.ok(shaftEv.ok && shaftEv.bodies.length === 1);
+  const bearingCmd = wrapBearingCommand(commandById('bearing')!);
+  const bearingCtx: Ctx = { doc: withShaft, bodies: shaftEv.bodies, selection: { bodies: [0], faces: [], edges: [] } };
+  const bDef = bearingCmd.defaults!(bearingCtx);
+  const bearingDoc = bearingCmd.build!(bearingCtx, { ...bDef, row: '6204' });
+  const bearingEv = evaluateDoc(bearingDoc, 1);
+  assert.ok(bearingEv.ok && bearingEv.bodies.length === 2);
+  const bearingMat = bodyMaterialOf(bearingDoc, bearingEv.bodies[1]!);
+  assert.equal(bearingMat.assumed, false, 'bearing material must be explicitly assigned');
+  assert.equal(bearingMat.material.id, 'steel', 'bearing 6204 must default to steel (7.85 g/cm³)');
+
+  // 2. Bevel gear exposes Pressure angle α and Pitch cone angle δ (#1814)
+  const bevelCmd = wrapBevelGearCommand(commandById('bevel-gear')!);
+  const emptyCtx: Ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const bevelDef = bevelCmd.defaults!(emptyCtx);
+  const bevelFields = bevelCmd.fields!(emptyCtx, bevelDef);
+  assert.ok(bevelFields.some(f => f.key === 'pressureAngle'), 'bevel-gear must expose pressureAngle field');
+  assert.ok(bevelFields.some(f => f.key === 'coneAngle'), 'bevel-gear must expose coneAngle field');
+  assert.equal(bevelPitchConeAngleDeg(20, 20, 90), 45);
+  assert.equal(bevelMateTeethForPitchConeAngle(20, 45, 90), 20);
+  const miterDoc = bevelCmd.build!(emptyCtx, { ...bevelDef, teeth: 20, mate: 40, sigma: 90, coneAngle: 45 });
+  const miterNode = miterDoc.nodes[miterDoc.nodes.length - 1];
+  assert.equal(miterNode?.kind, 'bevel-gear');
+  if (miterNode?.kind === 'bevel-gear') {
+    assert.equal(miterNode.mateTeeth, 20, 'setting pitch cone angle 45° must analytically update mateTeeth to 20');
+  }
+
+  // 3. Sprocket with empty DRIVES auto-preloads starter drives instead of blocking (#1814)
+  const loadedKinds: StarterCatalogKind[] = [];
+  const launched = launchStudioCommand(commandById('sprocket')!, undefined, {
+    model: { doc: emptyDoc(), evaluated: emptyDoc(), ctx: emptyCtx, selection: emptyCtx.selection, bodies: [], unavailable: false, fresh: true, busy: false, nativeVertexReady: false, hasPlacedSelection: false },
+    owner: { begin: () => 1, canChangeDocument: () => true, canUseEarlierCut: () => false, cutIntent: () => null, canStartLinkedInset: () => true },
+    view: {
+      closePalette: () => {},
+      closeWorkspaceDrafts: () => {},
+      notice: () => {},
+      clearInputNotice: () => {},
+      onLoadStarterCatalog: kind => loadedKinds.push(kind),
+    },
+    entry: {
+      derived: () => { throw new Error('unused'); },
+      switchHeldCage: () => false,
+      sketch: () => {},
+      sketch3D: () => {},
+      steps: () => {},
+      cut: () => {},
+      interference: () => {},
+      cage: () => {},
+      measureReady: () => false,
+      measure: () => {},
+      immediate: () => {},
+      feature: () => { throw new Error('unused'); },
+      select: () => {},
+      activate: () => {},
+    },
+  });
+  assert.equal(launched, true, 'Sprocket should auto-load starter drives and return true');
+  assert.deepEqual(loadedKinds, ['drives']);
+
+  // 4. Belt library prereq reason translates cleanly in KO (#1814)
+  const beltPrereq = classifyCommandPrereq('Load your belt rows first (Library panel, DRIVES): none is built in.', 'ko');
+  assert.ok(beltPrereq.reason.includes('라이브러리 패널'), `Expected Korean library prereq, got: ${beltPrereq.reason}`);
 });

@@ -187,8 +187,30 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       {(() => {
         const rawStatus = reason ?? state.error;
         if (rawStatus) {
-          if (/^No visible solid mesh to preview\.?$/i.test(rawStatus.trim())) {
+          const trimmed = rawStatus.trim();
+          if (/^No visible solid mesh to preview\.?$/i.test(trimmed)) {
             return t('mfg.print.noVisibleSolidMesh');
+          }
+          if (/Print layers currently support root part solids\. Placed assemblies are not supported\./i.test(trimmed)) {
+            return t('mfg.print.rootPartOnly');
+          }
+          if (/^Print layers are available in Model view\.?$/i.test(trimmed)) {
+            return t('mfg.print.modelViewOnly');
+          }
+          if (/^Hide reference parts and keep-outs to preview print layers/i.test(trimmed)) {
+            return t('mfg.print.hideReferenceParts');
+          }
+          if (/^Finish the current edit to preview print layers\.?$/i.test(trimmed)) {
+            return t('mfg.print.finishEdit');
+          }
+          if (/^Close Section view to preview print layers/i.test(trimmed)) {
+            return t('mfg.print.closeSection');
+          }
+          if (/^Close the current analysis or direct-geometry display to preview print layers\.?$/i.test(trimmed)) {
+            return t('mfg.print.closeAnalysis');
+          }
+          if (/^Pending\s*·\s*waiting for current geometry\.?$/i.test(trimmed)) {
+            return t('mfg.print.layersPending');
           }
           return rawStatus;
         }

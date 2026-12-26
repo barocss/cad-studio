@@ -39,6 +39,10 @@ import { pairedRacetrackCavityDepthField, rectangularSweepCavityWidthField } fro
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';
 import { smoothScrewAngleField, smoothScrewAngleKey, smoothScrewPitchField } from '@barocss/cad-model/app/smoothLoftTurn';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import {
+  bevelMateTeethForPitchConeAngle,
+  bevelPitchConeAngleDeg,
+} from '../app/mcadCommands/machineElementsCommands';
 import { Icon } from './atoms';
 import { AuditDisclosure } from './AuditDisclosure';
 import { InfoTip } from './InfoTip';
@@ -1130,6 +1134,37 @@ export function augmentNodeEditorFields(
       { kind: 'number', key: 'h', label: 'Height', unit: 'mm', get: ns => readSubdBoxVal(ns, 'h', 16), set: (ns, v) => rebuildSubdBox(ns, { h: v }) },
       { kind: 'number', key: 'n', label: 'Divisions', integerRange: { min: 1, max: 8 }, get: ns => readSubdBoxVal(ns, 'n', 3), set: (ns, v) => rebuildSubdBox(ns, { n: Math.round(v) }) },
     );
+  }
+  if (node?.kind === 'bevel-gear') {
+    if (!editable.some(f => f.key === 'pressureAngle')) {
+      out.push({
+        kind: 'choice',
+        key: 'pressureAngle',
+        label: 'Pressure angle α',
+        options: [{ value: '20', label: '20° (ISO standard)' }],
+        get: () => '20',
+        set: ns => [...ns],
+      });
+    }
+    if (!editable.some(f => f.key === 'coneAngle')) {
+      out.push({
+        kind: 'number',
+        key: 'coneAngle',
+        label: 'Pitch cone angle δ',
+        unit: '°',
+        get: ns => {
+          const cur = ns[index];
+          return cur?.kind === 'bevel-gear'
+            ? bevelPitchConeAngleDeg(cur.teeth, cur.mateTeeth, cur.shaftAngle ?? 90)
+            : NaN;
+        },
+        set: (ns, v) => ns.map((item, k) => {
+          if (k !== index || item.kind !== 'bevel-gear') return item;
+          const nextMate = bevelMateTeethForPitchConeAngle(item.teeth, v, item.shaftAngle ?? 90);
+          return { ...item, mateTeeth: nextMate };
+        }),
+      });
+    }
   }
   if (node?.kind === 'worm-wheel') {
     if (!editable.some(f => f.key === 'x')) {

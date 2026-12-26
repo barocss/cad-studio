@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ import {
   CAM_TOOLPATH_DEFAULTS,
   evaluateCamToolpathPanel,
   getCamOpPreset,
+  resolveDefaultCamOpPresetId,
   type CamOpPresetId,
 } from './camToolpath25dPanelModel';
 import { SurfaceLaceZMapSection } from './SurfaceLaceZMapSection';
@@ -37,9 +38,15 @@ export function CamToolpath25dSection({
   const locale = useStudioLocale();
   const t = useStudioT();
   const [camMode, setCamMode] = useState<'cam-25d' | 'lace-3d' | 'drill'>('cam-25d');
-  const [presetId, setPresetId] = useState<CamOpPresetId>(
-    CAM_TOOLPATH_DEFAULTS.presetId,
+  const [presetId, setPresetId] = useState<CamOpPresetId>(() =>
+    resolveDefaultCamOpPresetId(doc),
   );
+  const presetTouchedRef = useRef(false);
+  useEffect(() => {
+    if (presetTouchedRef.current) return;
+    const resolved = resolveDefaultCamOpPresetId(doc);
+    setPresetId((prev) => (prev === resolved ? prev : resolved));
+  }, [doc]);
   const [toolDiaMM, setToolDiaMM] = useState<number>(
     CAM_TOOLPATH_DEFAULTS.toolDiaMM,
   );
@@ -61,6 +68,7 @@ export function CamToolpath25dSection({
   const [limitNotice, setLimitNotice] = useState<string | null>(null);
 
   const selectPreset = (nextId: CamOpPresetId) => {
+    presetTouchedRef.current = true;
     const p = getCamOpPreset(nextId);
     setPresetId(nextId);
     setToolDiaMM(p.defaultToolDiaMM);
@@ -179,7 +187,11 @@ export function CamToolpath25dSection({
             >
               {CAM_OP_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.id === 'active-doc-contour' ? t('cam25d.preset.activeSolid') : p.label}
+                  {p.id === 'active-doc-contour'
+                    ? t('cam25d.preset.activeSolid')
+                    : p.id === 'pocket-mold-cavity'
+                      ? t('cam25d.preset.moldCavity')
+                      : t('cam25d.preset.outerPlate')}
                 </option>
               ))}
             </NativeSelect>

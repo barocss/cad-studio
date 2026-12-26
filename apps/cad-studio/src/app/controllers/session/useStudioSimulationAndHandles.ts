@@ -159,6 +159,15 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
       setDynamicsTransforms(null);
     }
   }, [workspace, simulationMode]);
+  // When Undo/Redo removes FEA supports or loads (e.g. undoing Auto-Setup & Solve, #1812),
+  // clear stale simulation outcome and viewport overlay so the UI reverts cleanly.
+  useEffect(() => {
+    const sim = doc.simulation;
+    if (!sim || sim.fixedFaces.length === 0 || sim.loads.length === 0) {
+      setSimulationOutcome(prev => (prev ? null : prev));
+      setFeaProbePoint(prev => (prev ? null : prev));
+    }
+  }, [doc.simulation]);
   const commitSimulationStudy = useCallback((nextStudy: SimulationStudyDoc) => {
     const current = docNow.current;
     const prevStudy = current.simulation;
@@ -181,7 +190,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
       setDocState(updatedDoc);
       return;
     }
-    commit({ ...current, simulation: nextStudy });
+    commit({ ...current, simulation: nextStudy }, false, false, true);
   }, [commit, docNow, setDocState]);
   const runSimulationSolve = useCallback((studyOverride?: SimulationStudyDoc) => {
     const currentDoc = docNow.current;
@@ -228,7 +237,9 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
         setToast({
           title: studioT(studioLocale, 'simulate.toast.solveCompleteTitle'),
           hint: studioT(studioLocale, 'simulate.toast.solveCompleteHint', {
-            stress: result.fea.maxVonMisesMPa.toFixed(1),
+            stress: result.fea.maxVonMisesMPa >= 100
+              ? result.fea.maxVonMisesMPa.toFixed(1)
+              : result.fea.maxVonMisesMPa.toFixed(2),
             sf: result.fea.minSafetyFactor.toFixed(2),
             disp: result.fea.maxDisplacementMM.toFixed(3),
           }),

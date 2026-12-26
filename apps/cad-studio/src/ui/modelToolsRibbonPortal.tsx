@@ -89,6 +89,13 @@ export const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey
   'mesh-convert-split': 'ribbon.splitSection.meshReverse',
   'mesh-lattice-split': 'ribbon.splitSection.meshLattice',
   'solid-rib': 'ribbon.section.ribWeb',
+  'parts-gear': 'parts.header.gears',
+  'parts-drive': 'parts.header.drives',
+  'parts-shaft': 'parts.header.shaftAndHub',
+  'parts-bearing': 'parts.header.bearingsAndPins',
+  'parts-fastener': 'parts.header.fastenersAndAnchors',
+  'parts-handles': 'parts.header.knobsAndHandwheels',
+  'parts-mounts': 'parts.header.mountsFlangesCollars',
 });
 
 
