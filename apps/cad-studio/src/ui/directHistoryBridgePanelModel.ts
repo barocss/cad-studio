@@ -187,6 +187,51 @@ export function canPromoteDirectNode(
   return findAllPromotableDirectNodes(doc).find(item => item.index === nodeIndex) ?? null;
 }
 
+/** Formats raw JSON kernel error payloads into clean human-readable messages (#1970). */
+export function formatDirectBridgeError(err: unknown, locale: 'en' | 'ko' = 'en'): string {
+  const raw = (err instanceof Error ? err.message : String(err)).trim();
+  if (!raw) return locale === 'ko' ? '직접 모델링 작업을 적용할 수 없습니다.' : 'Could not apply direct edit.';
+  if (raw === 'Push/pull distance must be a non-zero number.') {
+    return locale === 'ko'
+      ? '밀기/당기기 거리는 0이 아닌 숫자여야 합니다.'
+      : raw;
+  }
+  if (raw === 'Select an output body first.') {
+    return locale === 'ko' ? '먼저 대상 바디를 선택하세요.' : raw;
+  }
+  if (raw === 'Select a planar face to push/pull.') {
+    return locale === 'ko' ? '밀기/당기기를 적용할 평면을 선택하세요.' : raw;
+  }
+  // Parse embedded JSON kernel refusal payloads (e.g. `Direct-to-History edit failed evaluation: {"title":...,"detail":...}`).
+  const jsonStart = raw.indexOf('{');
+  const jsonEnd = raw.lastIndexOf('}');
+  if (jsonStart >= 0 && jsonEnd > jsonStart) {
+    try {
+      const parsed = JSON.parse(raw.slice(jsonStart, jsonEnd + 1)) as {
+        readonly title?: unknown;
+        readonly detail?: unknown;
+        readonly hint?: unknown;
+        readonly code?: unknown;
+      };
+      const detail = typeof parsed.detail === 'string' ? parsed.detail.trim() : '';
+      const hint = typeof parsed.hint === 'string' ? parsed.hint.trim() : '';
+      if (detail) {
+        const cleaned = detail.replace(/^\[[A-Z_]+\]\s*/, '').trim();
+        if (locale === 'ko' && /distance must be a finite nonzero native length/i.test(cleaned)) {
+          return '면 오프셋 거리가 허용 범위를 벗어났습니다. 0이 아닌 유한한 길이(mm)를 입력하세요.';
+        }
+        return hint ? `${cleaned} (${hint})` : cleaned;
+      }
+      if (typeof parsed.title === 'string' && parsed.title.trim()) {
+        return parsed.title.trim();
+      }
+    } catch {
+      // Fall through to plain message cleanup below.
+    }
+  }
+  return raw.replace(/^\[[A-Z_]+\]\s*/, '').trim();
+}
+
 /** Apply a coalescing direct face push-pull into History (with optional named parameter binding). */
 export function runDirectPushPull(
   doc: StudioDoc,

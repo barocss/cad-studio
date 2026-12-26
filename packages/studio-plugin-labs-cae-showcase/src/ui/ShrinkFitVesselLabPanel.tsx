@@ -119,9 +119,26 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
     setLiqViscCp(p.input.viscosityCp ?? 1.0);
   };
 
+  const shrinkValidationError = (() => {
+    if (!Number.isFinite(nomDiaMM) || nomDiaMM < 8) {
+      return 'Nominal diameter must be at least 8 mm.';
+    }
+    if (!Number.isFinite(hubOuterMM) || hubOuterMM <= nomDiaMM) {
+      return `Hub OD (${hubOuterMM} mm) must be strictly greater than Nom Ø (${nomDiaMM} mm).`;
+    }
+    if (!Number.isFinite(shaftBoreMM) || shaftBoreMM < 0 || shaftBoreMM >= nomDiaMM) {
+      return `Shaft bore (${shaftBoreMM} mm) must be non-negative and smaller than Nom Ø (${nomDiaMM} mm).`;
+    }
+    if (!Number.isFinite(interferenceMM) || interferenceMM <= 0 || interferenceMM >= nomDiaMM * 0.05) {
+      return 'Interference fit δ must be positive and less than 5% of nominal diameter.';
+    }
+    return null;
+  })();
+
   const shrinkResult = useMemo(() => {
+    if (shrinkValidationError) return null;
     try {
-      return runShrinkFitCalculation({
+      const res = runShrinkFitCalculation({
         shaftMaterialId: shaftMat,
         hubMaterialId: hubMat,
         nominalDiameterMM: nomDiaMM,
@@ -131,10 +148,20 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
         diametralInterferenceMM: interferenceMM,
         slipFrictionMu: frictionMu,
       });
+      if (
+        !Number.isFinite(res.interfacePressureMPa)
+        || res.interfacePressureMPa <= 0
+        || !Number.isFinite(res.slipTorqueCapacityNm)
+        || !Number.isFinite(res.hubYieldSafetyFactor)
+        || !Number.isFinite(res.shaftYieldSafetyFactor)
+      ) {
+        return null;
+      }
+      return res;
     } catch {
       return null;
     }
-  }, [shaftMat, hubMat, nomDiaMM, hubOuterMM, shaftBoreMM, engageMM, interferenceMM, frictionMu]);
+  }, [shrinkValidationError, shaftMat, hubMat, nomDiaMM, hubOuterMM, shaftBoreMM, engageMM, interferenceMM, frictionMu]);
 
   const vesselResult = useMemo(() => {
     try {
@@ -261,9 +288,10 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                 <Input
                   type="number"
                   min="8"
+                  max={Math.max(8, hubOuterMM - 1)}
                   step="2"
                   value={nomDiaMM}
-                  onChange={e => setNomDiaMM(Math.max(8, Number(e.target.value) || 40))}
+                  onChange={e => setNomDiaMM(Number(e.target.value))}
                   className="h-6 px-1.5 font-mono text-[11px]"
                 />
               </label>
@@ -271,10 +299,10 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                 <span>Hub OD (mm)</span>
                 <Input
                   type="number"
-                  min={nomDiaMM + 4}
+                  min={Math.max(12, nomDiaMM + 1)}
                   step="4"
                   value={hubOuterMM}
-                  onChange={e => setHubOuterMM(Math.max(nomDiaMM + 4, Number(e.target.value) || 70))}
+                  onChange={e => setHubOuterMM(Number(e.target.value))}
                   className="h-6 px-1.5 font-mono text-[11px]"
                 />
               </label>
@@ -283,9 +311,10 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                 <Input
                   type="number"
                   min="0"
+                  max={Math.max(0, nomDiaMM - 1)}
                   step="2"
                   value={shaftBoreMM}
-                  onChange={e => setShaftBoreMM(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={e => setShaftBoreMM(Number(e.target.value))}
                   className="h-6 px-1.5 font-mono text-[11px]"
                 />
               </label>
@@ -329,7 +358,20 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
             </div>
           </InspectorSection>
 
-          {shrinkResult && (
+          {shrinkValidationError ? (
+            <InspectorSection
+              title="Contact Pressure, Torque &amp; Oven Temp"
+              meta={
+                <Badge variant="destructive" className="font-mono text-[10px]" data-shrink-fit-status="invalid">
+                  FIT FAIL
+                </Badge>
+              }
+            >
+              <div role="alert" className="rounded border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive">
+                {shrinkValidationError}
+              </div>
+            </InspectorSection>
+          ) : shrinkResult && (
             <InspectorSection
               title="Contact Pressure, Torque &amp; Oven Temp"
               meta={
@@ -645,11 +687,11 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
             meta={
               prvMode === 'gas' && gasPrvResult ? (
                 <Badge variant="secondary" className="font-mono text-[10px]">
-                  Orifice {gasPrvResult.selectedOrifice} ({(gasPrvResult.orificeUtilizationPct ?? 0).toFixed(0)}%)
+                  {`Orifice ${gasPrvResult.selectedOrifice} (${(gasPrvResult.orificeUtilizationPct ?? 0).toFixed(0)}%)`}
                 </Badge>
               ) : liqPrvResult ? (
                 <Badge variant="secondary" className="font-mono text-[10px]">
-                  Orifice {liqPrvResult.selectedOrifice} ({(liqPrvResult.orificeUtilizationPct ?? 0).toFixed(0)}%)
+                  {`Orifice ${liqPrvResult.selectedOrifice} (${(liqPrvResult.orificeUtilizationPct ?? 0).toFixed(0)}%)`}
                 </Badge>
               ) : null
             }

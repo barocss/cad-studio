@@ -19,10 +19,11 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
   PUSH_PULL_STEP_PRESETS,
   findPromotableDirectNodes,
+  formatDirectBridgeError,
   listDocumentOutputKeys,
   listOutputFaceOptions,
   runDirectPushPull,
@@ -40,6 +41,7 @@ export interface DirectModelingLabPanelProps {
 type DirectLabTab = 'hybrid-bridge' | 'relief' | 'auto-reblend' | 'facet-csg';
 
 export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanelProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const [tab, setTab] = useState<DirectLabTab>('hybrid-bridge');
 
@@ -71,6 +73,12 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
     }
   }, [faceOptions, faceName]);
 
+  // Clear stale error/status notices whenever the document changes (e.g. Undo/Redo, #1970).
+  useEffect(() => {
+    setErrorText(null);
+    setStatusNote(null);
+  }, [doc]);
+
   // Existing G1/G2 Auto-Reblend suite state
   const [stageId, setStageId] = useState<DirectModelingStageId>('top-g1-g2-reblend');
   const [report, setReport] = useState<DirectModelingStressReport | null>(null);
@@ -90,13 +98,19 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
       onCommit(res.doc);
       setStatusNote(
         res.outcome === 'coalesced'
-          ? `Coalesced into existing direct edit (${res.parameterName ?? 'numeric'})`
+          ? (locale === 'ko'
+              ? `기존 직접 편집에 병합됨 (${res.parameterName ?? '수치'})`
+              : `Coalesced into existing direct edit (${res.parameterName ?? 'numeric'})`)
           : res.outcome === 'cancelled-noop'
-            ? 'Edit cancelled back to zero (removed no-op node)'
-            : `Appended direct push-pull${res.parameterName ? ` bound to ${res.parameterName}` : ''}`,
+            ? (locale === 'ko'
+                ? '변경이 0으로 취소되었습니다 (변경 없음 노드 제거)'
+                : 'Edit cancelled back to zero (removed no-op node)')
+            : (locale === 'ko'
+                ? `면 오프셋 적용됨${res.parameterName ? ` (파라미터 ${res.parameterName} 연결)` : ''}`
+                : `Appended direct push-pull${res.parameterName ? ` bound to ${res.parameterName}` : ''}`),
       );
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      setErrorText(formatDirectBridgeError(err, locale));
     }
   };
 
@@ -108,7 +122,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
       onCommit(next);
       setStatusNote(`Promoted feature to live parameter ${defaultParam}`);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      setErrorText(formatDirectBridgeError(err, locale));
     }
   };
 
@@ -120,7 +134,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
       onCommit(res.doc);
       setStatusNote(`Frozen ${res.collapsedNodeCount} history features into 1 lossless base-feature B-rep`);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      setErrorText(formatDirectBridgeError(err, locale));
     }
   };
 

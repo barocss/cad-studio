@@ -91,7 +91,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Boss Ø': '보스 지름',
   'Base Ø': '바닥 지름',
   'Top Ø': '상단 지름',
-  'Outer Ø': '외경',
+  'Outer Ø': '외경 Ø',
   'Inner Ø': '내경',
   'Hole Ø': '구멍 지름',
   'Screw Ø': '나사 지름',
@@ -263,17 +263,18 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Mount holes Ø': '장착 구멍 Ø',
   'Mount holes Ø (0: none)': '장착 구멍 Ø (0: 없음)',
   'Mount hole spacing': '장착 구멍 간격',
-  'Cut depth': '절단 깊이',
-  'Cut depth (0 = through)': '절단 깊이 (0 = 관통)',
+  'Cut depth': '절삭 깊이',
+  'Cut depth (0 = through)': '절삭 깊이 (0 = 관통)',
+  'Cut depth (0: through)': '절삭 깊이 (0: 관통)',
   'Bore diameter': '내경 지름',
   'Width / Ø': '너비 / 지름',
   'Height / depth': '높이 / 깊이',
   'Corner radius': '모서리 반지름',
-  'Rim width': '테두리 폭',
+  'Rim width': '테두리 너비',
   'Recess depth': '오목 깊이',
   'Key width': '키 폭',
   'Key depth': '키 깊이',
-  'Slot width': '슬롯 폭',
+  'Slot width': '슬롯 너비',
   'Rail height': '레일 높이',
   'Rail width': '레일 폭',
   'Lead-in': '진입부 길이',
@@ -519,7 +520,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Second count': '2차 개수',
   'Pilot hole Ø': '파일럿 구멍 Ø',
   'Hole depth': '구멍 깊이',
-  'Radial ribs': '방사형 리브',
+  'Radial ribs': '방사형 리브 수',
   'Rib height': '리브 높이',
   'Rib length': '리브 길이',
   'Rib angle': '리브 각도',
@@ -1225,6 +1226,8 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Linear slots' || cleaned === 'Linear') return studioT(locale, 'hud.vent.pattern.linear');
   if (cleaned === 'Honeycomb') return studioT(locale, 'hud.vent.pattern.honeycomb');
   if (cleaned === 'Radial rings' || cleaned === 'Radial') return studioT(locale, 'hud.vent.pattern.radial');
+  if (cleaned === 'Rectangle') return locale === 'ko' ? '직사각형' : 'Rectangle';
+  if (cleaned === 'Circle') return locale === 'ko' ? '원형' : 'Circle';
   if (cleaned === 'Lip (raised)') return studioT(locale, 'hud.lipGroove.lipRaised');
   if (cleaned === 'Groove (recessed)') return studioT(locale, 'hud.lipGroove.grooveRecessed');
   if (cleaned === 'Lip') return studioT(locale, 'hud.lipGroove.lipShort');
@@ -1357,6 +1360,12 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^SUBD BOX\b/i, 'SubD 박스')
     .replace(/^SUBD SPHERE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 구 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD CYLINDER\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원통 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
+    .replace(/^(?:Vent|통풍구)\s*\((linear|honeycomb|radial)\)\s*([\d.]+)\s*mm$/i, (_m, p, sw) => {
+      const pKo = /^linear$/i.test(p) ? '선형' : /^honeycomb$/i.test(p) ? '벌집형' : '방사형';
+      return `통풍구 (${pKo}) ${sw} mm`;
+    })
+    .replace(/^(?:Lip|립)\s+([\d.]+)\s*×\s*([\d.]+)\s*\((inner|outer)\)$/i, (_m, h, t, s) => `립 ${h} × ${t} (${/^inner$/i.test(s) ? '안쪽' : '바깥쪽'})`)
+    .replace(/^(?:Groove|그루브|홈)\s+([\d.]+)\s*×\s*([\d.]+)\s*\((inner|outer)\)$/i, (_m, h, t, s) => `그루브 ${h} × ${t} (${/^inner$/i.test(s) ? '안쪽' : '바깥쪽'})`)
     .replace(/^Mesh\s+lattice\b/i, '격자 채우기 (메시)')
     .replace(/^SUBD CONE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원뿔 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD TORUS\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원환체 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)

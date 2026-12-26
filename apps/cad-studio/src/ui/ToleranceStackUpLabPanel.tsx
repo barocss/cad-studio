@@ -419,9 +419,11 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                         type="number"
                         step="0.05"
                         min="0"
-                        value={row.plusTol}
+                        value={String(row.plusTol)}
                         onChange={(e) => {
-                          const v = Math.max(0, Number(e.target.value) || 0);
+                          const normalized = e.target.value.replace(/^0+(?=\d)/, '');
+                          const parsed = Number(normalized);
+                          const v = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
                           updateRow(idx, { plusTol: v, minusTol: v });
                         }}
                         className="h-6 px-1.5 font-mono text-[10.5px]"

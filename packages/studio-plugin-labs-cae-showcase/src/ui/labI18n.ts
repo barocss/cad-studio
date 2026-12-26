@@ -465,6 +465,7 @@ const PHRASE_REPLACEMENTS: readonly (readonly [RegExp, string])[] = [
   [/\bDamping\b/g, '감쇠'],
   [/\bMass\b/g, '질량'],
   [/\bFlow\b/g, '유량'],
+  [/\bOrifice\b/g, '오리피스'],
   [/\bRatio\b/g, '비율'],
   [/\bLife\b/g, '수명'],
   [/\bOK\b/g, '정상'],

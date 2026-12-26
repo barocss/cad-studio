@@ -81,6 +81,19 @@ const NODE_EDITOR_EXTRA_FIELD_KO: Readonly<Record<string, string>> = Object.free
   Diameter: '지름',
   Angle: '각도',
   Thickness: '두께',
+  'Outer Ø': '외경 Ø',
+  'Radial ribs': '방사형 리브 수',
+  'Base thickness': '밑면 두께',
+  'Retention angle': '걸림 각도',
+  'Rim width': '테두리 너비',
+  'Spar width': '살대 너비',
+  'Slot width': '슬롯 너비',
+  'Cut depth (0: through)': '절삭 깊이 (0: 관통)',
+  'Lip height': '립 높이',
+  'Lip thickness': '립 두께',
+  'Boundary shape': '경계 형상',
+  'Centre U': '중심 U',
+  'Centre V': '중심 V',
 });
 
 const NODE_EDITOR_EXTRA_FIELD_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({

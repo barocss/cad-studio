@@ -5,7 +5,7 @@
   "tolLab.tab.isoFits": "ISO 286",
   "tolLab.vsa.title": "3D 파라메트릭 공차 VSA",
   "tolLab.vsa.emptyDescPrefix": "현재 파트에 이름 지정된 파라미터가 없습니다.",
-  "tolLab.vsa.emptySpecsTab": "사양",
+  "tolLab.vsa.emptySpecsTab": "속성",
   "tolLab.vsa.emptyDescSuffix": "탭에서 파라미터를 추가하거나 파라메트릭 마운팅 플랜지를 불러와 정확한 B-rep 야코비안 민감도, 최악 조건(WC), RSS, Halton 준몬테카를로 및 Cp/Cpk 공정 능력 해석을 실행하세요.",
   "tolLab.vsa.loadDemo": "파라메트릭 플랜지 불러오기 및 VSA 실행",
   "tolLab.vsa.responseSection": "응답 및 샘플링",

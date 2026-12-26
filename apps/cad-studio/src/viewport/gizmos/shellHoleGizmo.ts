@@ -106,7 +106,9 @@ export function resolveShellThicknessHandleSpec(
   const key = values.thickness !== undefined && values.t === undefined ? 'thickness' : 't';
   const thickness = parseOptionalNumber(values[key]) ?? 2;
 
-  const facePick = active.ctx?.selection?.faces?.[0];
+  const targetBody = targetBodyOf(active, bodies);
+  const targetBodyIdx = targetBody ? bodies.indexOf(targetBody) : -1;
+  const facePick = active.ctx?.selection?.faces?.find(f => targetBodyIdx < 0 || f.body === targetBodyIdx);
   const pickedFace = facePick ? bodies[facePick.body]?.mesh.faces[facePick.face] : undefined;
   if (pickedFace && isFiniteVec3(pickedFace.centroid)) {
     const normal = normalizeVec3(pickedFace.normal) ?? [0, 0, 1];
@@ -125,7 +127,7 @@ export function resolveShellThicknessHandleSpec(
     };
   }
 
-  const body = targetBodyOf(active, bodies);
+  const body = targetBody;
   const bounds = body?.mesh?.bounds;
   if (!bounds || !isFiniteVec3(bounds.min) || !isFiniteVec3(bounds.max)) return null;
   const cx = (bounds.min[0] + bounds.max[0]) / 2;
