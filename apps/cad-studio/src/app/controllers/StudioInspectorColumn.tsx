@@ -1408,6 +1408,26 @@ export function StudioInspectorColumn({
                         editSketch: sketchSession.sketchActions.editSketch,
                         replaceAxis: replaceRevolveAxis ? () => void startRevolveAxisReplacement() : undefined,
                         editPivotFace: editPivotFace ? () => void editPivotFace() : undefined,
+                        editGuideSketch: sketchIdx => {
+                          setEditNode(null);
+                          sketchSession.sketchActions.editSketch(sketchIdx, doc, { enterPathEdit: true });
+                        },
+                        editGuideSkeleton: c.openSkeletonEditor
+                          ? skeletonIdx => {
+                              setEditNode(null);
+                              c.openSkeletonEditor(skeletonIdx);
+                            }
+                          : undefined,
+                        createGuideSketch: () => {
+                          setEditNode(null);
+                          const sketchCmd = commands.find(item => item.id === 'sketch');
+                          if (sketchCmd) start(sketchCmd);
+                        },
+                        create3DGuideSketch: () => {
+                          setEditNode(null);
+                          const sketch3dCmd = commands.find(item => item.id === 'sketch3d');
+                          if (sketch3dCmd) start(sketch3dCmd);
+                        },
                       }}
                       inset={{
                         roundedPending: !!parameterEdit?.roundedInset,

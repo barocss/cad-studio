@@ -526,5 +526,18 @@
   "cam.error.noMachinableFeaturesGate": "No machinable pockets, holes, or steps were detected on the active block — G-code release is disabled until machinable features are modeled.",
   "cam.error.noMovesRefusedAndSkipped": "No CNC moves: {refused} operation(s) refused by {dia} tool and {skipped} feature(s) not machined. Select a smaller tool.",
   "cam.error.noMovesRefused": "No CNC moves: {refused} operation(s) refused by {dia} tool. Select a smaller tool.",
-  "cam.error.noMovesSkipped": "No CNC moves: {skipped} feature(s) not machined in this preview."
+  "cam.error.noMovesSkipped": "No CNC moves: {skipped} feature(s) not machined in this preview.",
+  "mfg.lca.mat.aluminum-6061": "Aluminum 6061-T6 (Primary)",
+  "mfg.lca.mat.aluminum-6061-recycled": "Aluminum 6061-T6 (Recycled)",
+  "mfg.lca.mat.steel-1018": "Mild Steel 1018",
+  "mfg.lca.mat.stainless-304": "Stainless Steel 304",
+  "mfg.lca.mat.titanium-ti6al4v": "Titanium Ti-6Al-4V",
+  "mfg.lca.mat.abs": "ABS Thermoplastic",
+  "mfg.lca.mat.nylon-pa12": "Nylon PA12",
+  "mfg.lca.mat.bio-pa11": "Bio-Polyamide PA11 (Castor)",
+  "mfg.lca.alt.baseline": "Current Selection",
+  "mfg.lca.alt.recycled-al-nordic": "Recycled Al 6061 · Nordic Hydro",
+  "mfg.lca.alt.bio-pa11-sls": "Bio-PA11 · SLS Additive",
+  "mfg.lca.alt.steel-1018-cnc": "Mild Steel 1018 · CNC",
+  "mfg.lca.creditBadge": "credit"
 }

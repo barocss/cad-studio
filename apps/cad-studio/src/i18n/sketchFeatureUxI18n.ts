@@ -94,6 +94,9 @@ const NODE_EDITOR_EXTRA_FIELD_KO: Readonly<Record<string, string>> = Object.free
   'Boundary shape': '경계 형상',
   'Centre U': '중심 U',
   'Centre V': '중심 V',
+  'Region snapshot': '영역 스냅샷',
+  'Border margin': '테두리 여백',
+  Path: '경로',
 });
 
 const NODE_EDITOR_EXTRA_FIELD_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({

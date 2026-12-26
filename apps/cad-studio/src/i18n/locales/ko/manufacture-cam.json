@@ -526,5 +526,18 @@
   "cam.error.noMachinableFeaturesGate": "현재 파트(단순 외곽 블록)에서 가공 가능한 포켓·구멍·단차 피처가 검출되지 않아 G-code 내보내기가 비활성화되었습니다.",
   "cam.error.noMovesRefusedAndSkipped": "생성된 CNC 경로 없음: {dia} 공구로 {refused}개 연산이 거부되었고 {skipped}개 피처가 제외되었습니다. 더 작은 공구를 선택하세요.",
   "cam.error.noMovesRefused": "생성된 CNC 경로 없음: {dia} 공구로 {refused}개 연산이 거부되었습니다. 더 작은 공구를 선택하세요.",
-  "cam.error.noMovesSkipped": "생성된 CNC 경로 없음: 이 미리보기에서 {skipped}개 피처는 가공 대상이 아닙니다."
+  "cam.error.noMovesSkipped": "생성된 CNC 경로 없음: 이 미리보기에서 {skipped}개 피처는 가공 대상이 아닙니다.",
+  "mfg.lca.mat.aluminum-6061": "알루미늄 6061-T6 (신재)",
+  "mfg.lca.mat.aluminum-6061-recycled": "알루미늄 6061-T6 (재활용)",
+  "mfg.lca.mat.steel-1018": "연강 1018",
+  "mfg.lca.mat.stainless-304": "스테인리스강 304",
+  "mfg.lca.mat.titanium-ti6al4v": "티타늄 Ti-6Al-4V",
+  "mfg.lca.mat.abs": "ABS 열가소성 수지",
+  "mfg.lca.mat.nylon-pa12": "나일론 PA12",
+  "mfg.lca.mat.bio-pa11": "바이오 PA11 (피마자유 기반)",
+  "mfg.lca.alt.baseline": "현재 선택",
+  "mfg.lca.alt.recycled-al-nordic": "재활용 Al 6061 · 수력 제련",
+  "mfg.lca.alt.bio-pa11-sls": "바이오 PA11 · SLS 적층",
+  "mfg.lca.alt.steel-1018-cnc": "연강 1018 · CNC",
+  "mfg.lca.creditBadge": "상쇄"
 }

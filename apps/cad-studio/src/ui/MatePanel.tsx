@@ -300,7 +300,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             </ul>
           </div>
         )}
-        {draft.kind === 'distance' && <NumberField label={t('mate.field.distance')} ariaName="distance" min={0} value={draft.distance} onCommit={v => assembly.setDraft({ distance: v })} />}
+        {draft.kind === 'distance' && <NumberField label={t('mate.field.distance')} ariaName="distance" min={0} max={10000} value={draft.distance} onCommit={v => assembly.setDraft({ distance: v })} />}
         {draft.kind === 'angle' && <NumberField label={t('mate.field.angle')} ariaName="angle" unit="°" min={0} max={180} value={draft.angle} onCommit={v => assembly.setDraft({ angle: v })} />}
         {draft.kind === 'gear' && (
           <>
@@ -313,8 +313,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
               const ta = draft.teethA ?? 20;
               assembly.setDraft({ teethA: ta, teethB: v, ratio: v > 0 ? ta / v : 1 });
             }} />
-            <label className="field check-row"><span>{t('mate.field.reverseInternal')}</span>
-              <Checkbox className={TICK} aria-label="Draft gear reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
+            <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label="Draft gear reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /><span>{t('mate.field.reverseInternal')}</span></label>
             <div className="empty" aria-label="Draft gear direction">
               {t(draft.reverse ? 'mate.freedom.gearInternal' : 'mate.freedom.gearExternal', {
                 ratio: fmt(Math.round((draft.teethA && draft.teethB ? draft.teethA / draft.teethB : (draft.ratio ?? 1)) * 10000) / 10000),
@@ -325,8 +324,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         {draft.kind === 'rack-pinion' && (
           <>
             <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />
-            <label className="field check-row"><span>{t('mate.field.reverse')}</span>
-              <Checkbox className={TICK} aria-label="Draft rack-pinion reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
+            <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label="Draft rack-pinion reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /><span>{t('mate.field.reverse')}</span></label>
           </>
         )}
         {draft.kind === 'screw' && (
@@ -359,8 +357,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
               <option value="reversed">{t('mate.field.axesReversed')}</option>
             </NativeSelect></label>
         )}
-        {draft.kind !== 'concentric' && draft.kind !== 'revolute' && draft.kind !== 'slider' && draft.kind !== 'slot' && draft.kind !== 'screw' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="field check-row"><span>{t('mate.field.flip')}</span>
-          <Checkbox className={TICK} aria-label="Mate flip" data-mate-draft-flip="true" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
+        {draft.kind !== 'concentric' && draft.kind !== 'revolute' && draft.kind !== 'slider' && draft.kind !== 'slot' && draft.kind !== 'screw' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label="Mate flip" data-mate-draft-flip="true" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /><span>{t('mate.field.flip')}</span></label>}
         <div className="kv">{t('mate.slot.stays')} <b>{draft.picks[0] ? refText(draft.picks[0].ref) : t('mate.slot.clickFace')}</b></div>
         <div className="kv">{t('mate.slot.moves')} <b>{draft.picks[1] ? refText(draft.picks[1].ref) : draft.picks[0] ? t('mate.slot.clickOtherFace') : '—'}</b></div>
         {draft.error && (

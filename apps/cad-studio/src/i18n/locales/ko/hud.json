@@ -618,5 +618,14 @@
   "hud.threadClearance.tightHint": "반경 공차 0.10 mm (정밀 레진 출력)",
   "hud.threadClearance.standardHint": "반경 공차 0.15 mm (보정된 FDM 출력)",
   "hud.threadClearance.looseHint": "반경 공차 0.25 mm (손조립/여유 공차)",
-  "hud.thread.diameterMismatchWarn": "선택한 규격 {designation}(Ø{nominal}, 탭 드릴 Ø{tapDrill} mm)이 구멍 내경(Ø{bore} mm)과 맞지 않습니다."
+  "hud.thread.diameterMismatchWarn": "선택한 규격 {designation}(Ø{nominal}, 탭 드릴 Ø{tapDrill} mm)이 구멍 내경(Ø{bore} mm)과 맞지 않습니다.",
+  "hud.choice.circle": "원형",
+  "hud.pattern.currentRegionSnapshot": "현재 영역 스냅샷",
+  "hud.pattern.borderMargin": "테두리 여백",
+  "hud.pattern.path": "경로",
+  "hud.pattern.guideCurve": "가이드 곡선",
+  "hud.pattern.editGuideSketch": "가이드 스케치 편집",
+  "hud.pattern.add2dSketch": "+ 2D 스케치",
+  "hud.pattern.add3dSketch": "+ 3D 스케치",
+  "hud.pattern.selectFeatureSource": "억제되지 않은 컷·구멍·돌출 보스 또는 디테일 피처의 현재 결과를 선택하세요."
 }

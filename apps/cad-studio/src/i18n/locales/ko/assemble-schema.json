@@ -245,6 +245,7 @@
   "mate.guide.valueError": "메이트 입력값 범위를 확인하세요",
   "mate.error.angleRange": "0°에서 180° 사이의 각도를 입력하세요.",
   "mate.error.distanceNonNegative": "0 mm 이상의 거리를 입력하세요.",
+  "mate.error.distanceRange": "0 mm에서 10000 mm 사이의 거리를 입력하세요.",
   "mate.error.distanceFinite": "거리를 입력하세요.",
   "robot.export.needJointTitle": "로봇 내보내기에 필요한 조인트가 없습니다",
   "robot.export.needJointHint": "URDF / MJCF로 내보내기 전에 두 부품 사이에 메이트(회전·슬라이더 등)를 추가해 조인트를 구성하세요.",
@@ -254,5 +255,17 @@
   "mate.aria.type": "메이트 유형",
   "mate.aria.planeOf": "기준면 부품",
   "mate.aria.referencePart": "기준 부품",
-  "mate.aria.referenceGeometry": "기준 형상"
+  "mate.aria.referenceGeometry": "기준 형상",
+  "directBridge.error.fallback": "직접 모델링 작업을 적용할 수 없습니다.",
+  "directBridge.error.nonZero": "밀기/당기기 거리는 0이 아닌 숫자여야 합니다.",
+  "directBridge.error.selectBody": "먼저 대상 바디를 선택하세요.",
+  "directBridge.error.selectFace": "밀기/당기기를 적용할 평면을 선택하세요.",
+  "directBridge.error.offsetRange": "면 오프셋 거리가 허용 범위를 벗어났습니다. 0이 아닌 유한한 길이(mm)를 입력하세요.",
+  "directBridge.status.coalesced": "기존 직접 편집에 병합됨 ({param})",
+  "directBridge.status.cancelledNoop": "변경이 0으로 취소되었습니다 (변경 없음 노드 제거)",
+  "directBridge.status.appended": "면 오프셋 적용됨",
+  "directBridge.status.appendedBound": "면 오프셋 적용됨 (파라미터 {param} 연결)",
+  "directBridge.status.numeric": "수치",
+  "bom.col.action": "구분",
+  "clearance.invalidRange": "0보다 크고 {max} mm 이하인 거리를 입력하세요 (현재 기준: {near} mm)."
 }

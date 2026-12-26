@@ -880,7 +880,7 @@ export function AssemblySdkInspectorSection({
         <Slider
           min={0}
           max={100}
-          step={10}
+          step={5}
           aria-label={t('assemble.panel.explodeFactor')}
           data-sdk-explode-slider
           value={explodePct}

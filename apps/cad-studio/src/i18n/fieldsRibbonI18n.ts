@@ -590,8 +590,10 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Gusset rib thickness': '거셋 리브 두께',
   'Slot travel (0: round)': '슬롯 이동 거리 (0: 원형)',
   'Holes per leg': '다리당 구멍 수',
-  // Fill / Path cut pattern & Box/Draft extras (#1662)
+  // Fill / Path cut pattern & Box/Draft extras (#1662, #1976)
   'Region snapshot': '영역 스냅샷',
+  'Border margin': '테두리 여백',
+  Path: '경로',
   'Reference X': '기준 X',
   'Reference Y': '기준 Y',
   'X spacing': 'X 간격',
@@ -1229,8 +1231,9 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Linear slots' || cleaned === 'Linear') return studioT(locale, 'hud.vent.pattern.linear');
   if (cleaned === 'Honeycomb') return studioT(locale, 'hud.vent.pattern.honeycomb');
   if (cleaned === 'Radial rings' || cleaned === 'Radial') return studioT(locale, 'hud.vent.pattern.radial');
-  if (cleaned === 'Rectangle') return locale === 'ko' ? '직사각형' : 'Rectangle';
-  if (cleaned === 'Circle') return locale === 'ko' ? '원형' : 'Circle';
+  if (cleaned === 'Rectangle') return studioT(locale, 'hud.choice.rectangle');
+  if (cleaned === 'Circle') return studioT(locale, 'hud.choice.circle');
+  if (cleaned === 'Current region snapshot') return studioT(locale, 'hud.pattern.currentRegionSnapshot');
   if (cleaned === 'Lip (raised)') return studioT(locale, 'hud.lipGroove.lipRaised');
   if (cleaned === 'Groove (recessed)') return studioT(locale, 'hud.lipGroove.grooveRecessed');
   if (cleaned === 'Lip') return studioT(locale, 'hud.lipGroove.lipShort');
@@ -1390,6 +1393,9 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     })
     .replace(/^(?:Lip|립)\s+([\d.]+)\s*×\s*([\d.]+)\s*\((inner|outer)\)$/i, (_m, h, t, s) => `립 ${h} × ${t} (${/^inner$/i.test(s) ? '안쪽' : '바깥쪽'})`)
     .replace(/^(?:Groove|그루브|홈)\s+([\d.]+)\s*×\s*([\d.]+)\s*\((inner|outer)\)$/i, (_m, h, t, s) => `그루브 ${h} × ${t} (${/^inner$/i.test(s) ? '안쪽' : '바깥쪽'})`)
+    .replace(/^Hole\s+(\d+)$/i, '구멍 $1')
+    .replace(/^Hole\s+Ø([\d.]+)/i, '구멍 Ø$1')
+    .replace(/^SKETCH\s*·\s*POLYGON$/i, '스케치 · 다각형')
     .replace(/^SUBD CONE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원뿔 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD TORUS\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원환체 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD TUBE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 튜브 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
@@ -1756,6 +1762,9 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^Select one body to pattern\.?$/i.test(trimmed)) {
     return studioT(locale, 'prereq.reason.patternOneBody');
+  }
+  if (/^Select the current result of an unsuppressed cut, hole, union boss, or detail feature\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.pattern.selectFeatureSource');
   }
   if (/^Select one planar face to cut the vent grill into\.?$/i.test(trimmed)) {
     return studioT(locale, 'hud.vent.pickFace');

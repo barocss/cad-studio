@@ -64,7 +64,7 @@ test('clearing and sequential replacement never appends the old committed value;
   try {
     for (const draft of ['', '0', '0.', '0.3', '0.35']) {
       h.type(draft); assert.equal(input(h.render()).value, draft); assert.deepEqual(h.commits, []);
-      assert.match(text(h.render()), /Analysis uses 0.301 mm/);
+      assert.match(text(h.render()), /(?:Analysis uses|active:) 0\.301 mm/);
     }
     assert.match(text(h.render()), /Not applied/); assert.equal(input(h.render())['aria-invalid'], undefined);
     h.key('Enter'); assert.deepEqual(h.commits, [0.35]); assert.equal(input(h.render()).value, '0.35');
@@ -76,11 +76,11 @@ test('clearing and sequential replacement never appends the old committed value;
 test('invalid drafts stay visibly unapplied with a linked positive condition and the actual committed analysis band', () => {
   const h = fixture();
   try {
-    for (const draft of ['', ' ', '0', '-1', 'Infinity', 'NaN', '1e']) {
+    for (const draft of ['', ' ', '0', '-1', '99999', String(Number.MAX_VALUE), 'Infinity', 'NaN', '1e']) {
       h.type(draft); h.key('Enter'); h.blur(); const view = h.render(), field = input(view);
       assert.equal(field.value, draft); assert.equal(field['aria-invalid'], true);
       const status = elements(view).find(element => element.props.id === field['aria-describedby']); assert.ok(status);
-      assert.equal(status.props.role, 'status'); assert.equal(text(status), 'Enter a finite positive clearance. Analysis uses 0.301 mm.');
+      assert.equal(status.props.role, 'alert'); assert.equal(text(status), 'Enter a distance between 0 and 10000 mm (active: 0.301 mm).');
       assert.deepEqual(h.commits, []); assert.equal(h.props.near, 0.301);
     }
     h.key('Escape'); h.blur(); assert.equal(input(h.render()).value, '0.301'); assert.deepEqual(h.commits, []);
@@ -104,9 +104,9 @@ test('document ownership and committed band changes reset drafts, not ordinary w
 test('exact positive values commit without rounding and rejected commits never masquerade as saved', () => {
   const h = fixture();
   try {
-    for (const draft of ['0.0001', '13.9', '14', '20', '0.12345678901234568', String(Number.MIN_VALUE), String(Number.MAX_VALUE)]) {
+    for (const draft of ['0.0001', '13.9', '14', '20', '0.12345678901234568', String(Number.MIN_VALUE), '10000']) {
       h.type(draft); h.key('Enter'); assert.equal(h.commits.at(-1), Number(draft)); assert.equal(h.props.near, Number(draft));
-      assert.equal(input(h.render()).min, Number.MIN_VALUE); assert.equal(input(h.render()).step, 'any');
+      assert.equal(input(h.render()).min, Number.MIN_VALUE); assert.equal(input(h.render()).max, 10000); assert.equal(input(h.render()).step, 'any');
     }
   } finally { h.cleanup(); }
   const refused = fixture(false);

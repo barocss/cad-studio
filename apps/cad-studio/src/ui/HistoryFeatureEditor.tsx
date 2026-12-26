@@ -35,7 +35,8 @@ interface Props {
   model: ApplyOptions['model'] & { commandDoc: StudioDoc; workerSession: number; effectiveParameters?: Readonly<Record<string, number>> };
   owner: ApplyOptions['owner'] & { hasDraft(): boolean; ownsEvaluatedSource(): boolean; bodies(): Ctx['bodies'] };
   commands: { ctx: Ctx; discardFeatureDraft(): void; closeForCommand(): void;
-    setActive: Dispatch<SetStateAction<Active | null>>; editSketch(index: number): void; replaceAxis?(): void; editPivotFace?(): void };
+    setActive: Dispatch<SetStateAction<Active | null>>; editSketch(index: number): void; replaceAxis?(): void; editPivotFace?(): void;
+    editGuideSketch?(index: number): void; editGuideSkeleton?(index: number): void; createGuideSketch?(): void; create3DGuideSketch?(): void };
   inset: { roundedPending: boolean; detach: ApplyOptions['changes']['applyRoundedInsetEdit'];
     problem?: string; relink: Editor['onRelinkInset'] };
   editor: Pick<Editor, 'onFilletStations' | 'filletEndpoints' | 'alignPreview' | 'nodeEditorPreview' | 'oppositeRadiusPreview' | 'readAlignTargets' |
@@ -48,7 +49,7 @@ interface Props {
 export function HistoryFeatureEditor({ model, owner, commands, inset, editor, worker,
   changes, onNotice: setToast }: Props) {
   const { doc, evaluated, commandDoc, editNode, fresh, busy, workerSession, effectiveParameters } = model;
-  const { ctx, discardFeatureDraft, closeForCommand, setActive, editSketch, replaceAxis, editPivotFace } = commands;
+  const { ctx, discardFeatureDraft, closeForCommand, setActive, editSketch, replaceAxis, editPivotFace, editGuideSketch, editGuideSkeleton, createGuideSketch, create3DGuideSketch } = commands;
   const { ownsEvaluatedSource } = owner;
   const { canChangeDocument } = changes;
   const savedCommand = () => fastenerHistoryEdit(editNode, commandDoc.nodes, commandDoc)?.command ?? mountHistoryEdit(commandDoc, editNode) ?? connectorHistoryEdit(commandDoc, editNode) ?? subdPrimitiveHistoryEdit(commandDoc, editNode) ?? enhanceMirrorHistoryEditCommand(mirrorHistoryEdit(commandDoc, editNode), commandDoc, editNode) ?? createMirrorHistoryEditCommand(commandDoc, editNode) ?? sweepHistoryEdit(commandDoc, editNode) ?? loftSectionHistoryEdit(commandDoc, editNode) ?? sheetReliefCornerHistoryEdit(commandDoc, editNode) ?? editSavedReplaceFaceCommand(commandDoc, editNode);
@@ -97,6 +98,10 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
         editSketch(s);
       };
     })()} onReplaceAxis={replaceAxis}
+    onEditGuideSketch={editGuideSketch}
+    onEditGuideSkeleton={editGuideSkeleton}
+    onCreateGuideSketch={createGuideSketch}
+    onCreate3DGuideSketch={create3DGuideSketch}
     savedFeatureEdit={savedFeature ? { label: localizeSavedFeatureLabel(savedFeature.label), start: () => startSavedFeature(savedWidth ? () => savedWidth : savedCommand) } : undefined}
     savedPathEdit={savedPath ? { label: savedPath.label, start: () => startSavedFeature(() => sweepPathHistoryEdit(commandDoc, editNode)) } : undefined}
     savedPartialRadiusSourceEdit={savedPartialRadiusSource ? { label: savedPartialRadiusSource.label, start: () => startSavedFeature(() => savedPartialRadiusSource) } : undefined}

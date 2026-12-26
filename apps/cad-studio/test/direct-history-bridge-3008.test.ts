@@ -137,3 +137,28 @@ test('#1574 single-body commutative reorder, partial History Freeze/Unfreeze, an
   assert.match(labelKo, /구멍/, `expected inserted Hole label in Korean, got: ${labelKo}`);
   assert.doesNotMatch(labelKo, /모따기/, `must NOT report tail Chamfer label, got: ${labelKo}`);
 });
+
+test('formatDirectBridgeError resolves KO/EN messages via JSON i18n shards with zero inline locale branching', async () => {
+  const { formatDirectBridgeError } = await import('../src/ui/directHistoryBridgePanelModel');
+  assert.equal(formatDirectBridgeError('', 'ko'), '직접 모델링 작업을 적용할 수 없습니다.');
+  assert.equal(formatDirectBridgeError('', 'en'), 'Could not apply direct edit.');
+  assert.equal(
+    formatDirectBridgeError(new Error('Push/pull distance must be a non-zero number.'), 'ko'),
+    '밀기/당기기 거리는 0이 아닌 숫자여야 합니다.',
+  );
+  assert.equal(
+    formatDirectBridgeError(new Error('Select an output body first.'), 'ko'),
+    '먼저 대상 바디를 선택하세요.',
+  );
+  assert.equal(
+    formatDirectBridgeError(new Error('Select a planar face to push/pull.'), 'ko'),
+    '밀기/당기기를 적용할 평면을 선택하세요.',
+  );
+  assert.equal(
+    formatDirectBridgeError(
+      new Error('Direct-to-History edit failed evaluation: {"detail":"[VALUE] distance must be a finite nonzero native length"}'),
+      'ko',
+    ),
+    '면 오프셋 거리가 허용 범위를 벗어났습니다. 0이 아닌 유한한 길이(mm)를 입력하세요.',
+  );
+});

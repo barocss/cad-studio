@@ -618,5 +618,14 @@
   "hud.threadClearance.tightHint": "0.10 mm radial clearance (fine resin print)",
   "hud.threadClearance.standardHint": "0.15 mm radial clearance (calibrated FDM print)",
   "hud.threadClearance.looseHint": "0.25 mm radial clearance (easy hand-spin)",
-  "hud.thread.diameterMismatchWarn": "Selected thread {designation} (Ø{nominal}, tap drill Ø{tapDrill} mm) does not match hole bore Ø{bore} mm."
+  "hud.thread.diameterMismatchWarn": "Selected thread {designation} (Ø{nominal}, tap drill Ø{tapDrill} mm) does not match hole bore Ø{bore} mm.",
+  "hud.choice.circle": "Circle",
+  "hud.pattern.currentRegionSnapshot": "Current region snapshot",
+  "hud.pattern.borderMargin": "Border margin",
+  "hud.pattern.path": "Path",
+  "hud.pattern.guideCurve": "Guide curve",
+  "hud.pattern.editGuideSketch": "Edit guide sketch",
+  "hud.pattern.add2dSketch": "+ 2D sketch",
+  "hud.pattern.add3dSketch": "+ 3D sketch",
+  "hud.pattern.selectFeatureSource": "Select the current result of an unsuppressed cut, hole, union boss, or detail feature."
 }

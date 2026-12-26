@@ -1481,7 +1481,7 @@ export function resolveNodeEditorApplyDisabledReason(state: {
   return null;
 }
 
-export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, onApply, onClose, onEditSketch, onRelinkInset, insetRelinkProblem, onDetachInset, insetSourceWidth, onDelete, onToggleSuppress, readFaceEndDistance, onPickEndFace, onReplaceAxis, onEditOffset, onEditDraft, onEditSharedHoleLayout, savedFeatureEdit, savedPathEdit, savedReliefShapeEdit, savedPartialRadiusSourceEdit, readAlignTargets, alignPreview, nodeEditorPreview, oppositeRadiusPreview, edgeReplacement, draftFaceReplacement, shellFaceReplacement, parameters, onRefuse, bearingAssembly, doc, onDraft, onAskAiRepair, onDiagnosticError, pending = false, pendingLabel }: { onFilletStations?(draft: FilletStationDraft): () => void; filletEndpoints?: FilletEndpoints | null; nodes: ModelNode[]; index: number; onApply(nodes: ModelNode[], ownsDraft: () => boolean, sourceWidth?: number, inlineParams?: InlineParameterBatchItem): void | Promise<FeatureFailure | undefined>; onClose(): void; onEditSketch?(): void; onRelinkInset?: { start(opener: HTMLButtonElement): void; cancel(): void; reviewing: boolean }; insetRelinkProblem?: string; onDetachInset?(): void; insetSourceWidth?: number; onDelete?(opener: HTMLElement): void; onToggleSuppress?(): void; readFaceEndDistance?(): Promise<FaceEndDistanceReply>; onPickEndFace?(): void; onReplaceAxis?(): void; onEditOffset?(): void; onEditDraft?(): void; onEditSharedHoleLayout?(): void; savedFeatureEdit?: { label: string; start(): void }; savedPathEdit?: { label: string; start(): void }; savedReliefShapeEdit?: { label: string; start(): void }; savedPartialRadiusSourceEdit?: { label: string; start(): void }; readAlignTargets?(): Promise<AlignTargetOption[]>; alignPreview?: ReturnType<typeof useAlignHistoryPreview>; nodeEditorPreview?: ReturnType<typeof useNodeEditorHistoryPreview>; oppositeRadiusPreview?: ReturnType<typeof useOppositeFlangeRadiusPreview>; edgeReplacement?: HeldFinishEdgeEditor; draftFaceReplacement?: HeldDraftFaceEditor; shellFaceReplacement?: HeldShellFaceEditor; parameters: Record<string, number>; onRefuse(message: string): void; bearingAssembly?: BearingAssemblyInput; doc?: StudioDoc; onDraft?(owner: NodeEditorDraftController | null): void; onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void; onDiagnosticError?(failure: FeatureFailure | null, node?: ModelNode, featureIndex?: number): void; pending?: boolean; pendingLabel?: string }) {
+export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, onApply, onClose, onEditSketch, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, onRelinkInset, insetRelinkProblem, onDetachInset, insetSourceWidth, onDelete, onToggleSuppress, readFaceEndDistance, onPickEndFace, onReplaceAxis, onEditOffset, onEditDraft, onEditSharedHoleLayout, savedFeatureEdit, savedPathEdit, savedReliefShapeEdit, savedPartialRadiusSourceEdit, readAlignTargets, alignPreview, nodeEditorPreview, oppositeRadiusPreview, edgeReplacement, draftFaceReplacement, shellFaceReplacement, parameters, onRefuse, bearingAssembly, doc, onDraft, onAskAiRepair, onDiagnosticError, pending = false, pendingLabel }: { onFilletStations?(draft: FilletStationDraft): () => void; filletEndpoints?: FilletEndpoints | null; nodes: ModelNode[]; index: number; onApply(nodes: ModelNode[], ownsDraft: () => boolean, sourceWidth?: number, inlineParams?: InlineParameterBatchItem): void | Promise<FeatureFailure | undefined>; onClose(): void; onEditSketch?(): void; onEditGuideSketch?(index: number): void; onEditGuideSkeleton?(index: number): void; onCreateGuideSketch?(): void; onCreate3DGuideSketch?(): void; onRelinkInset?: { start(opener: HTMLButtonElement): void; cancel(): void; reviewing: boolean }; insetRelinkProblem?: string; onDetachInset?(): void; insetSourceWidth?: number; onDelete?(opener: HTMLElement): void; onToggleSuppress?(): void; readFaceEndDistance?(): Promise<FaceEndDistanceReply>; onPickEndFace?(): void; onReplaceAxis?(): void; onEditOffset?(): void; onEditDraft?(): void; onEditSharedHoleLayout?(): void; savedFeatureEdit?: { label: string; start(): void }; savedPathEdit?: { label: string; start(): void }; savedReliefShapeEdit?: { label: string; start(): void }; savedPartialRadiusSourceEdit?: { label: string; start(): void }; readAlignTargets?(): Promise<AlignTargetOption[]>; alignPreview?: ReturnType<typeof useAlignHistoryPreview>; nodeEditorPreview?: ReturnType<typeof useNodeEditorHistoryPreview>; oppositeRadiusPreview?: ReturnType<typeof useOppositeFlangeRadiusPreview>; edgeReplacement?: HeldFinishEdgeEditor; draftFaceReplacement?: HeldDraftFaceEditor; shellFaceReplacement?: HeldShellFaceEditor; parameters: Record<string, number>; onRefuse(message: string): void; bearingAssembly?: BearingAssemblyInput; doc?: StudioDoc; onDraft?(owner: NodeEditorDraftController | null): void; onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void; onDiagnosticError?(failure: FeatureFailure | null, node?: ModelNode, featureIndex?: number): void; pending?: boolean; pendingLabel?: string }) {
   // The draft is the whole node list: a sketch dimension changes the sketch the feature is made from.
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -2600,7 +2600,129 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           }} /> : <div className="field"><span>{'plane' in node.target ? 'Target plane' : 'Target face'}</span><span>{'plane' in node.target ? `Plane #${node.target.plane + 1}` : node.target.face}</span></div>}
       </>}
       {drillTotalDepth !== null && Number.isFinite(drillTotalDepth) && <div className="field"><span>{t('nodeEditor.totalDepth')}</span><span>{drillTotalDepth.toFixed(3)} mm · 118° point</span></div>}
-      {cutSource && <div className="field"><span>{t(cutSourceFieldKey)}</span><span>{cutSource}</span></div>}
+      {cutSource && (
+        <div className="field">
+          <span>{t(cutSourceFieldKey)}</span>
+          <span>{formatTreeFeatureLabel(cutSource.replace(/\s*\(n\d+\)\s*$/i, ''), locale)}</span>
+        </div>
+      )}
+      {node?.kind === 'curve-body-pattern' && (() => {
+        const pathObj = (node.path && typeof node.path === 'object' ? node.path : null) as { sketch?: unknown; skeleton?: unknown } | null;
+        const activeSketchIdx = typeof pathObj?.sketch === 'number' && Number.isInteger(pathObj.sketch) ? pathObj.sketch : null;
+        const activeSkeletonIdx = typeof pathObj?.skeleton === 'number' && Number.isInteger(pathObj.skeleton) ? pathObj.skeleton : null;
+        const guideValue = activeSketchIdx !== null
+          ? `sketch:${activeSketchIdx}`
+          : activeSkeletonIdx !== null
+            ? `skeleton:${activeSkeletonIdx}`
+            : '';
+        const guideCandidates: { value: string; label: string }[] = [];
+        for (let i = 0; i < Math.min(index, draft.length); i++) {
+          const cand = draft[i];
+          if (!cand || cand.suppressed) continue;
+          if (cand.kind === 'sketch' || cand.kind === 'driven-sketch') {
+            let lbl: string = cand.kind;
+            try { lbl = featureLabel(cand, i, draft); } catch { /* fallback to kind */ }
+            guideCandidates.push({ value: `sketch:${i}`, label: `#${i + 1} ${formatTreeFeatureLabel(lbl, locale)}` });
+          } else if (cand.kind === 'skeleton') {
+            let lbl: string = cand.kind;
+            try { lbl = featureLabel(cand, i, draft); } catch { /* fallback to kind */ }
+            guideCandidates.push({ value: `skeleton:${i}`, label: `#${i + 1} ${formatTreeFeatureLabel(lbl, locale)}` });
+          }
+        }
+        const selectedCandidate = guideCandidates.find(opt => opt.value === guideValue);
+        return (
+          <div
+            className="mb-1.5 flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 p-2"
+            data-node-editor-curve-guide="true"
+          >
+            <div className="text-[12px] font-medium text-foreground">{t('hud.pattern.guideCurve')}</div>
+            <Select
+              value={guideValue}
+              disabled={ordinaryLocked || !!node.suppressed || guideCandidates.length === 0}
+              onValueChange={next => {
+                if (next.startsWith('sketch:')) {
+                  const skIdx = Number(next.slice('sketch:'.length));
+                  if (Number.isInteger(skIdx)) {
+                    retireEvaluation();
+                    setDraft(current => current.map((item, k) => k === index && item.kind === 'curve-body-pattern' ? { ...item, path: { sketch: skIdx } } : item));
+                  }
+                } else if (next.startsWith('skeleton:')) {
+                  const skIdx = Number(next.slice('skeleton:'.length));
+                  if (Number.isInteger(skIdx)) {
+                    retireEvaluation();
+                    setDraft(current => current.map((item, k) => k === index && item.kind === 'curve-body-pattern' ? { ...item, path: { skeleton: skIdx } } : item));
+                  }
+                }
+              }}
+            >
+              <SelectTrigger className="h-7 w-full text-[12px]" aria-label={t('hud.pattern.guideCurve')} data-node-editor-curve-guide-select="true">
+                <SelectValue>
+                  {selectedCandidate ? selectedCandidate.label : (guideValue || '—')}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {guideCandidates.map(opt => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {activeSketchIdx !== null && onEditGuideSketch && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-7 w-full whitespace-nowrap text-[12px]"
+                data-node-editor-edit-guide-sketch="true"
+                onClick={() => onEditGuideSketch(activeSketchIdx)}
+              >
+                {t('hud.pattern.editGuideSketch')}
+              </Button>
+            )}
+            {activeSkeletonIdx !== null && onEditGuideSkeleton && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-7 w-full whitespace-nowrap text-[12px]"
+                data-node-editor-edit-guide-skeleton="true"
+                onClick={() => onEditGuideSkeleton(activeSkeletonIdx)}
+              >
+                {t('hud.pattern.editGuideSketch')}
+              </Button>
+            )}
+            {(onCreateGuideSketch || onCreate3DGuideSketch) && (
+              <div className="grid grid-cols-2 gap-1.5">
+                {onCreateGuideSketch && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 whitespace-nowrap px-1.5 text-[11px]"
+                    data-node-editor-new-guide-sketch="true"
+                    onClick={onCreateGuideSketch}
+                  >
+                    {t('hud.pattern.add2dSketch')}
+                  </Button>
+                )}
+                {onCreate3DGuideSketch && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 whitespace-nowrap px-1.5 text-[11px]"
+                    data-node-editor-new-guide-3d-sketch="true"
+                    onClick={onCreate3DGuideSketch}
+                  >
+                    {t('hud.pattern.add3dSketch')}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
       {(node?.kind === 'fillet' || node?.kind === 'chamfer') && node.edges.length > 0 && (
         <div className="field" data-node-editor-target-edges={node.edges.length}>
           <span>{t('nodeEditor.targetEdges')}</span>
@@ -2747,7 +2869,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                       ? '×'
                       : (node?.kind === 'circular-pattern' && (f.key === 'span' || f.key === 'step' || f.key === 'spacing'))
                         ? '°'
-                        : f.unit;
+                        : (node?.kind === 'fill-feature-pattern' && f.key === 'margin')
+                          ? 'mm'
+                          : f.unit;
             const fieldExpr = visibleExprDrafts[f.key];
             const exprError = fieldExpr?.error ?? null;
             const exprErrorId = exprError ? `history-expr-error-${f.key}` : undefined;
@@ -2968,7 +3092,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                   ? 0.2
                                   : (isSignedSurfaceOffset || rule === 'nonzero')
                                     ? -(Math.abs(currentNumeric) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(currentNumeric) * 1.2) / 10) * 10))
-                                    : isZeroAllowedMm
+                                    : (isZeroAllowedMm
+                                        || (node?.kind === 'fill-feature-pattern' && (f.key === 'spacingX' || f.key === 'spacingY' || f.key === 'margin'))
+                                        || (node?.kind === 'curve-feature-pattern' && f.key === 'spacing'))
                                       ? 0
                                       : node?.kind === 'extend-surface' && f.key === 'distance'
                                         ? 0.1

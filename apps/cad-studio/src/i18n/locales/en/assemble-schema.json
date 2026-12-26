@@ -245,6 +245,7 @@
   "mate.guide.valueError": "Check the mate value range",
   "mate.error.angleRange": "Enter an angle from 0° to 180°.",
   "mate.error.distanceNonNegative": "Enter a distance of 0 mm or greater.",
+  "mate.error.distanceRange": "Enter a distance from 0 to 10000 mm.",
   "mate.error.distanceFinite": "Enter a distance.",
   "robot.export.needJointTitle": "No movable joints for robot export",
   "robot.export.needJointHint": "Add a mate (e.g. Revolute or Slider) between two parts before exporting URDF / MJCF.",
@@ -254,5 +255,17 @@
   "mate.aria.type": "Mate type",
   "mate.aria.planeOf": "Plane of",
   "mate.aria.referencePart": "Reference part",
-  "mate.aria.referenceGeometry": "Reference geometry"
+  "mate.aria.referenceGeometry": "Reference geometry",
+  "directBridge.error.fallback": "Could not apply direct edit.",
+  "directBridge.error.nonZero": "Push/pull distance must be a non-zero number.",
+  "directBridge.error.selectBody": "Select an output body first.",
+  "directBridge.error.selectFace": "Select a planar face to push/pull.",
+  "directBridge.error.offsetRange": "Offset distance is out of range. Enter a finite non-zero length (mm).",
+  "directBridge.status.coalesced": "Coalesced into existing direct edit ({param})",
+  "directBridge.status.cancelledNoop": "Edit cancelled back to zero (removed no-op node)",
+  "directBridge.status.appended": "Appended direct push-pull",
+  "directBridge.status.appendedBound": "Appended direct push-pull (bound to {param})",
+  "directBridge.status.numeric": "numeric",
+  "bom.col.action": "Type / Action",
+  "clearance.invalidRange": "Enter a distance between 0 and {max} mm (active: {near} mm)."
 }
