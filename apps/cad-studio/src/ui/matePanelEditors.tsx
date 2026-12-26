@@ -1,3 +1,4 @@
+import { isMateSuppressed } from '../assembly/mateSuppression';
 import { ConnectorEditor } from './MateConnector';
 import { withConnector, type Connector } from '@barocss/cad-model/assembly/connectors';
 import { useEffect, useState } from 'react';
@@ -98,13 +99,15 @@ export function faceLabel(name: string, table: FaceTable | undefined, t?: Studio
 }
 
 
-export function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPart, onUnfix, onEdit, onDelete }: {
+export function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPart, onUnfix, onToggleSuppress, onEdit, onDelete }: {
   mate: Mate; instances: PartInstance[]; problem?: string; tableFor(part: string): FaceTable | undefined; refText(r: MateRef): string;
   t: StudioTranslateFn;
   groundedPart?: PartInstance;
   onUnfix?(id: string): void;
+  onToggleSuppress?(): void;
   onEdit(patch: Partial<Mate>): void; onDelete(): void;
 }) {
+  const suppressed = isMateSuppressed(mate);
   const fa = tableFor(mate.a.part)?.[mate.a.face], fb = tableFor(mate.b.part)?.[mate.b.face];
   let compatibleKinds: MateKind[] = [mate.kind];
   if (fa && fb) { try { compatibleKinds = mateKindsOf({ a: mate.a, b: mate.b }, { a: fa, b: fb }); } catch { /* Keep the selected kind visible for an invalid saved connector. */ } }
@@ -271,7 +274,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       )}
       {mate.kind === 'rack-pinion' && (
         <div className="grid gap-1.5" aria-label="Rack-pinion link controls">
-          <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" value={rackR} onCommit={v => onEdit({ pitchRadius: v })} />
+          <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" min={0.1} max={10000} value={rackR} onCommit={v => onEdit({ pitchRadius: v })} />
           <label className="field check-row"><span>{t('mate.field.reverse')}</span>
             <Checkbox className={TICK} aria-label="Rack-pinion reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>
@@ -390,7 +393,21 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
           </div>
         </div>
       )}
-      <div className="flex flex-wrap gap-1"><Button variant="ghost" onClick={onDelete}>{t('mate.action.delete')}</Button></div>
+      <div className="flex flex-wrap gap-1">
+        {onToggleSuppress && (
+          <Button
+            type="button"
+            variant={suppressed ? 'secondary' : 'outline'}
+            size="sm"
+            aria-pressed={suppressed}
+            data-mate-suppress-toggle={mate.id}
+            onClick={onToggleSuppress}
+          >
+            {t(suppressed ? 'mate.action.unsuppress' : 'mate.action.suppress')}
+          </Button>
+        )}
+        <Button variant="ghost" onClick={onDelete}>{t('mate.action.delete')}</Button>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
+import { activeMatesOnly } from './mateSuppression';
 import { guardGhostReferenceMutation } from './ghostReferenceWorkflow';
 
 // Linked housing depends on both owner and target world poses, including unselected owners.
@@ -34,7 +35,7 @@ export function translateSelection(doc: StudioDoc, ids: readonly string[], delta
     if (!ghostGuard.allowed) return { error: `${part.name} is a locked ghost reference. Unpin it before moving.` };
     if (part.grounded || part.hidden) return { error: `${part.name} is fixed or hidden. Unfix and show it before moving this selection.` };
     if (part.pattern || doc.instancePatterns?.some(p => p.seed === id)) return { error: `${part.name} belongs to a pattern. Move its seed separately or edit the pattern.` };
-    if (doc.mates?.some(m => hostOf(m.a.part) === id || hostOf(m.b.part) === id)) return { error: `${part.name} is connected by a mate. Move constrained parts separately.` };
+    if (activeMatesOnly(doc.mates).some(m => hostOf(m.a.part) === id || hostOf(m.b.part) === id)) return { error: `${part.name} is connected by a mate. Move constrained parts separately.` };
     if (part.doc.instances?.length || part.doc.robot || part.joints || doc.robot) return ERR_STATIC_PARTS_ONLY;
     if (doc.assemblyCuts?.some(c => c.targets.some(target => hostOf(target) === id))) return { error: `${part.name} has an assembly cut. Move cut targets separately.` };
     const position = part.position.map((v, k) => v + delta[k]) as PartInstance['position'];

@@ -3,6 +3,7 @@ import type { PartInstance } from '@barocss/cad-model/doc';
 import { fmt } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
 import { BASE, KIND_LABEL, mateLabel, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand } from '@barocss/cad-model/assembly';
+import { isMateSuppressed } from '../assembly/mateSuppression';
 import type { Assembly } from '../assembly/useAssembly';
 import { canFlipMateForRecovery, evaluateMatePrerequisites, mateKindAcceptsOriginPlane, type MateDraftKind } from '../assembly/mateUx';
 import { applyMateRematch, buildBrokenMateDiagnostics, selectTopThreeMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
@@ -93,6 +94,8 @@ const HOLDS_AWAY_RE = /^Conflicts with ([^:]+): (?:they hold|it holds) (.+?) ([\
 const CONCENTRIC_NEEDS_ROUND_RE = /^Concentric needs two round faces, cones or edges with an axis; or two spheres\.?$/i;
 const ANGLE_RANGE_ERROR_RE = /^Enter an angle from 0° to 180°\.?$/i;
 const DISTANCE_REQUIRED_ERROR_RE = /^Enter a distance\.?$/i;
+const RACK_DIRECTION_ERROR_RE = /cannot slide along the rack direction/i;
+const PITCH_RADIUS_ERROR_RE = /pitchRadius must be a finite positive number/i;
 
 /** Returns true when a mate conflict message describes a closed-loop or axial over-constraint conflict (#1545). */
 export function isClosedLoopAxialConflictError(raw: string): boolean {
@@ -108,6 +111,12 @@ export function localizeMateConflictReason(raw: string, t: StudioTranslateFn): s
   }
   if (DISTANCE_REQUIRED_ERROR_RE.test(trimmed)) {
     return t('mate.error.distanceFinite');
+  }
+  if (RACK_DIRECTION_ERROR_RE.test(trimmed)) {
+    return t('mate.error.rackDirection');
+  }
+  if (PITCH_RADIUS_ERROR_RE.test(trimmed)) {
+    return t('mate.error.pitchRadiusPositive');
   }
   if (CONCENTRIC_NEEDS_ROUND_RE.test(trimmed)) {
     return t('mate.conflict.concentricNeedsRoundFaces');
@@ -323,7 +332,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         )}
         {draft.kind === 'rack-pinion' && (
           <>
-            <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />
+            <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" min={0.1} max={10000} value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />
             <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label="Draft rack-pinion reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /><span>{t('mate.field.reverse')}</span></label>
           </>
         )}
@@ -602,6 +611,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
       )}
       {mates.map((m, i) => {
         const p = problemOf(m.id);
+        const suppressed = isMateSuppressed(m);
         const gearRatio = m.kind === 'gear' ? (m.ratio ?? (m.teethA && m.teethB ? m.teethA / m.teethB : 1)) : 1;
         const summary = m.kind === 'distance' ? ` · ${fmt(m.distance ?? 0)} mm`
           : m.kind === 'angle' ? ` · ${fmt(m.angle ?? 0)}°`
@@ -610,9 +620,11 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           : m.kind === 'rack-pinion' ? ` · R=${fmt(m.pitchRadius ?? 0)} mm${m.reverse ? ' rev' : ''}${m.driveDistance !== undefined ? ` · ${fmt(Math.round(m.driveDistance * 100) / 100)} mm` : m.driveAngle !== undefined ? ` · ${fmt(Math.round(m.driveAngle * 100) / 100)}°` : ''}`
           : m.kind === 'screw' ? ` · P=${fmt(m.pitchMmPerRev ?? 0)} mm ${m.hand === 'left' ? 'LH' : 'RH'}${m.driveAngle !== undefined ? ` · ${fmt(Math.round(m.driveAngle * 100) / 100)}°` : m.driveDistance !== undefined ? ` · ${fmt(Math.round(m.driveDistance * 100) / 100)} mm` : ''}`
           : '';
-        return <button key={m.id} className={'ol mate' + (sel?.id === m.id ? ' sel' : '')} style={p ? { color: 'var(--warn)' } : undefined}
-          title={p ? localizeMateConflictReason(p.reason, t) : `${refText(m.a)} → ${refText(m.b)}`} onClick={() => assembly.select(sel?.id === m.id ? null : m.id)}>
-          <Icon name={p ? 'link_off'
+        return <button key={m.id} className={'ol mate' + (sel?.id === m.id ? ' sel' : '') + (suppressed ? ' opacity-60' : '')} style={p && !suppressed ? { color: 'var(--warn)' } : undefined}
+          data-mate-suppressed={suppressed ? 'true' : undefined}
+          title={p && !suppressed ? localizeMateConflictReason(p.reason, t) : `${refText(m.a)} → ${refText(m.b)}`} onClick={() => assembly.select(sel?.id === m.id ? null : m.id)}>
+          <Icon name={p && !suppressed ? 'link_off'
+            : suppressed ? 'visibility_off'
             : m.kind === 'concentric' ? 'radio_button_checked'
             : m.kind === 'distance' ? 'straighten'
             : m.kind === 'angle' ? 'square_foot'
@@ -624,11 +636,12 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             : m.kind === 'rack-pinion' ? 'swap_horiz'
             : m.kind === 'screw' ? 'refresh'
             : 'link'} small />
-          <span className="min-w-0 truncate">{mateLabel(m, i)}{summary}<span className="muted"> · {partName(m.b.part)}</span></span></button>;
+          <span className={`min-w-0 truncate ${suppressed ? 'line-through' : ''}`}>{mateLabel(m, i)}{summary}<span className="muted"> · {partName(m.b.part)}</span>{suppressed && <span className="muted"> · {t('mate.status.suppressed')}</span>}</span></button>;
       })}
       {sel && <MateEditor key={sel.id} mate={sel} instances={instances} problem={problemOf(sel.id)?.reason} tableFor={tableFor} refText={refText} t={t}
         groundedPart={groundedInMate(sel)}
         onUnfix={id => { const why = assembly.ground(id, false); if (why) onRefused(why); }}
+        onToggleSuppress={() => assembly.toggleSuppress(sel.id)}
         onEdit={patch => { const why = assembly.edit(sel.id, patch); if (why) onRefused(why); }} onDelete={() => assembly.remove(sel.id)} />}
       {!mates.length && !draft && <div className="empty">{t('mate.empty.none')}</div>}
       {!!mates.length && <div className="empty" style={{ marginTop: 6 }}>{t('mate.empty.footer')}</div>}

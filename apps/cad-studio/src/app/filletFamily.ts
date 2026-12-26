@@ -63,10 +63,27 @@ export function newFilletActive(type: FilletType, context: Ctx, initial?: Values
   };
 }
 export function nodeFilletType(node?: ModelNode): FilletType | null { return node ? filletType(node.kind) : null; }
-/** Keep only one presentation row; the original best-ranked member remains the action for a nonempty query. */
+/** Collapse to one presentation row on an empty query; keep all matching fillet variants visible during search (#1759). */
 export function filletPaletteRows<T extends { c: Command }>(rows: readonly T[], query: string, context?: Ctx): T[] {
-  let added = false; const out: T[] = [], edge = !query.trim() ? rows.find(r => r.c.id === 'fillet') : undefined;
-  for (const row of rows) { if (!filletType(row.c.id)) { out.push(row); continue; } if (added) continue; added = true; const selected = edge ?? row; out.push(context ? { ...selected, a: filletLaunchAvailability(context, filletType(selected.c.id)!) } : selected); }
+  const hasQuery = Boolean(query.trim());
+  let added = false;
+  const out: T[] = [];
+  const edge = !hasQuery ? rows.find(r => r.c.id === 'fillet') : undefined;
+  for (const row of rows) {
+    const fType = filletType(row.c.id);
+    if (!fType) {
+      out.push(row);
+      continue;
+    }
+    if (!hasQuery) {
+      if (added) continue;
+      added = true;
+      const selected = edge ?? row;
+      out.push(context ? { ...selected, a: filletLaunchAvailability(context, filletType(selected.c.id)!) } : selected);
+      continue;
+    }
+    out.push(context ? { ...row, a: filletLaunchAvailability(context, fType) } : row);
+  }
   return out;
 }
 export function pickedFilletSelection(active: Active, hit: { face: { body: number; face: number } | null; edge: { body: number; edge: number } | null }, additive: boolean): Selection | null {

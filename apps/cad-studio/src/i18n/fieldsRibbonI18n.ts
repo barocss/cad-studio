@@ -596,6 +596,11 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Region snapshot': '영역 스냅샷',
   'Border margin': '테두리 여백',
   Path: '경로',
+  Along: '방향',
+  Rail: '레일',
+  Output: '출력 형식',
+  Chain: '체인',
+  'Re-pick': '다시 선택',
   'Reference X': '기준 X',
   'Reference Y': '기준 Y',
   'X spacing': 'X 간격',
@@ -1271,6 +1276,15 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Rectangle') return studioT(locale, 'hud.choice.rectangle');
   if (cleaned === 'Circle') return studioT(locale, 'hud.choice.circle');
   if (cleaned === 'Current region snapshot') return studioT(locale, 'hud.pattern.currentRegionSnapshot');
+  if (cleaned === 'Longer side') return studioT(locale, 'fullRound.choice.longerSide');
+  if (cleaned === 'Radial proportional') return studioT(locale, 'railRevolve.choice.radialProportional');
+  if (cleaned === 'Solid body') return studioT(locale, 'railRevolve.choice.solidBody');
+  if (cleaned === 'Sheet surface') return studioT(locale, 'railRevolve.choice.sheetSurface');
+  if (cleaned === 'Tangent chain') return studioT(locale, 'bandSurface.choice.tangentChain');
+  if (cleaned === 'Single edge') return studioT(locale, 'bandSurface.choice.singleEdge');
+  if (cleaned === 'Keep') return studioT(locale, 'bandSurface.choice.keep');
+  if (cleaned === 'Side A (click)') return studioT(locale, 'bandSurface.choice.sideA');
+  if (cleaned === 'Side B (click)') return studioT(locale, 'bandSurface.choice.sideB');
   if (cleaned === 'Lip (raised)') return studioT(locale, 'hud.lipGroove.lipRaised');
   if (cleaned === 'Groove (recessed)') return studioT(locale, 'hud.lipGroove.grooveRecessed');
   if (cleaned === 'Lip') return studioT(locale, 'hud.lipGroove.lipShort');
@@ -1844,6 +1858,27 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^Select the current result of an unsuppressed cut, hole, union boss, or detail feature\.?$/i.test(trimmed)) {
     return studioT(locale, 'hud.pattern.selectFeatureSource');
+  }
+  if (/^A full round takes flat top faces,\s*facing up \(\+Z\)\.?$/i.test(trimmed)) {
+    return studioT(locale, 'fullRound.error.topFacesOnly');
+  }
+  if (/^Pick the edges of the first chain \(or a face for all its edges\)\.?$/i.test(trimmed)) {
+    return studioT(locale, 'bandSurface.hint.firstChain');
+  }
+  if (/^B:\s*click the second chain/i.test(trimmed)) {
+    return studioT(locale, 'bandSurface.hint.secondChain');
+  }
+  if (/^Pairing:\s*once both chains are picked/i.test(trimmed)) {
+    return studioT(locale, 'bandSurface.hint.pairing');
+  }
+  if (/^That face has several loops of edges/i.test(trimmed)) {
+    return studioT(locale, 'bandSurface.error.multiLoopFace');
+  }
+  if (/^That edge is already on side A/i.test(trimmed)) {
+    return studioT(locale, 'bandSurface.error.alreadyOnSideA');
+  }
+  if (/^Edit Band surface$/i.test(trimmed)) {
+    return studioT(locale, 'bandSurface.editTitle');
   }
   if (/^Select one planar face to cut the vent grill into\.?$/i.test(trimmed)) {
     return studioT(locale, 'hud.vent.pickFace');

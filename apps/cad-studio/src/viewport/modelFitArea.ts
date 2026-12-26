@@ -24,7 +24,7 @@ export function modelFitArea(canvas: HTMLCanvasElement): CameraFitArea | undefin
   const top = Math.max(
     box.top,
     ...(isHorizontalRibbon && toolbarBox ? [toolbarBox.bottom] : []),
-    ...panels('.topbar, .view-cube, [data-floating-pill-toolbar]').map(rect => rect.bottom),
+    ...panels('.topbar').map(rect => rect.bottom),
   ) + PADDING;
   const bottom = Math.min(
     box.bottom,

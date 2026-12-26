@@ -13,6 +13,7 @@ import type { ViewportHandle } from '../viewport/Viewport';
 import { commandLaunchContext } from './commandLaunchContext';
 import type { Active } from './commandState';
 import { DEFAULT_HUD_TEXT } from './defaultSketchFont';
+import { isClosedProfileSketchNode } from '../sketch/openPathSweepBridge';
 import { CHAMFER_ALL_LAUNCHER, FILLET_ALL_LAUNCHER, newFilletActive, type FilletType } from './filletFamily';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { clampVentDefaultsToFaceBounds } from './gizmoSafeLimits';
@@ -180,6 +181,21 @@ function wrapThreePointPlaneCommand(base: Command): Command {
   };
 }
 
+export function resolveDefaultRailRevolveOrder(
+  doc: StudioDoc,
+  sketchIndices: readonly number[],
+): 'ab' | 'ba' {
+  if (sketchIndices.length !== 2) return 'ab';
+  const first = doc.nodes[sketchIndices[0]!];
+  const second = doc.nodes[sketchIndices[1]!];
+  // When one sketch is a closed loop (rail) and the other is an open curve (profile),
+  // automatically pair Open Profile around Closed Rail instead of blindly using selection order (#1759).
+  if (isClosedProfileSketchNode(first) && !isClosedProfileSketchNode(second)) {
+    return 'ba';
+  }
+  return 'ab';
+}
+
 export function useStudioCommandEntry(openIntent: RefObject<OpenScope>, readActive: () => Active | null,
   restoreEditorFocusAfterClose: (button: HTMLElement | null) => void) {
   const extrudeOpener = useRef<HTMLElement | null>(null);
@@ -195,14 +211,17 @@ export function useStudioCommandEntry(openIntent: RefObject<OpenScope>, readActi
     }
   }, []);
   const holeCloseFocus = useCallback((active: Active | null) => {
-    if (active?.cmd.id !== 'hole' || !document.activeElement?.closest('.hud')) return;
+    if (active?.cmd.id !== 'hole') return;
     const opener = holeOpener.current;
+    holeOpener.current = null;
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('nav[aria-label="Tools"]')) {
+      document.activeElement.blur();
+    }
+    if (!document.activeElement?.closest('.hud')) return;
     const scope = openIntent.current;
     requestAnimationFrame(() => {
       if (openIntent.current !== scope || readActive() || document.activeElement !== document.body) return;
-      const fallback = document.querySelector<HTMLElement>('[data-workspace-mode] button:first-child');
-      const target = opener?.isConnected && !opener.closest('[hidden]') ? opener : fallback;
-      target?.focus();
+      if (opener?.isConnected && opener === document.activeElement) opener.blur();
     });
   }, [openIntent, readActive]);
   const restoreOpener = useCallback((active: Active | null) => {
@@ -307,6 +326,10 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
   const ownsModel = cmd.id === 'extrude' && join.available && isIndependentExtrudeJoinProfile(startCtx)
     ? join.captureOwner() : undefined;
   const values = prePickedReplaceValues ?? { ...(cmd.defaults?.(startCtx) ?? {}), ...initial };
+  const selectedSketches = 'sketches' in startCtx.selection ? startCtx.selection.sketches : undefined;
+  if (cmd.id === 'rail-revolve' && initial?.order === undefined && Array.isArray(selectedSketches) && selectedSketches.length === 2) {
+    values.order = resolveDefaultRailRevolveOrder(startCtx.doc, selectedSketches);
+  }
   if (cmd.id === 'vent' && initial?.x === undefined && initial?.y === undefined) {
     const clampedVent = clampVentDefaultsToFaceBounds(startCtx, values);
     Object.assign(values, clampedVent);

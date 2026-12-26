@@ -4,6 +4,7 @@
  * `measureMinClearance`, `generateAssemblyBom` `indented | flat | per-parent`,
  * `computeExplodedTransforms`, and `exportSolvedAssemblyStep`).
  */
+import { activeMatesOnly, isMateSuppressed } from './mateSuppression';
 import { brepMassProperties, type Brep } from '@barocss/cad';
 import {
   checkAssemblyInterference,
@@ -161,7 +162,8 @@ export function buildStudioInstanceWorldMatrices(
 ): Readonly<Record<string, Matrix4>> {
   let topInstances = doc.instances ?? [];
   if (topInstances.length === 0) return Object.freeze({});
-  if (!solvedTransforms && (doc.mates?.length ?? 0) > 0) {
+  const activeDocMates = activeMatesOnly(doc.mates);
+  if (!solvedTransforms && activeDocMates.length > 0) {
     try {
       const rootTable = doc.nodes.length > 0 || doc.direct?.objects?.length ? safeFaceTableOf(doc) : undefined;
       const instTables = new Map<string, FaceTable>();
@@ -171,7 +173,7 @@ export function buildStudioInstanceWorldMatrices(
       }
       const modelSolved = solveModelAssembly(
         topInstances,
-        doc.mates!,
+        activeDocMates,
         part => (part === BASE || part === 'root' || part === 'base' ? rootTable : instTables.get(part)),
         topInstances,
       );
@@ -848,6 +850,7 @@ export function buildAndSolveStudioSdkAssembly(
     const resolvedMates: ResolvedMate[] = [];
     for (let i = 0; i < (doc.mates?.length ?? 0); i++) {
       const mate = doc.mates![i];
+      if (isMateSuppressed(mate)) continue;
       const partA = resolveMatePartId(mate.a.part);
       const partB = resolveMatePartId(mate.b.part);
       if (!partA || !partB || partA === partB) continue;
@@ -1217,9 +1220,10 @@ export function buildAndSolveStudioSdkAssembly(
             ? faceTables.get('body_1')
             : faceTables.get(instancePartId.get(part) ?? part)
         );
-        const modelSolved = solveModelAssembly(doc.instances!, doc.mates ?? [], tableLookup);
+        const activeMates = activeMatesOnly(doc.mates);
+        const modelSolved = solveModelAssembly(doc.instances!, activeMates, tableLookup);
         const tree = jointTreeOf(
-          doc,
+          activeMates.length === doc.mates?.length ? doc : { ...doc, mates: activeMates },
           modelSolved,
           tableLookup,
           part => {
@@ -1495,12 +1499,13 @@ export function inferMeshingGearIntentionalPairs(
       });
     }
   };
-  for (const mate of doc.mates ?? []) {
+  const activeMates = activeMatesOnly(doc.mates);
+  for (const mate of activeMates) {
     if (mate.kind === 'gear') {
       addPair(toSafePartId(mate.a.part), toSafePartId(mate.b.part));
     }
   }
-  if ((doc.mates?.length ?? 0) > 0) {
+  if (activeMates.length > 0) {
     try {
       const rootTable = doc.nodes.length > 0 ? safeFaceTableOf(doc) : undefined;
       const instTables = new Map<string, FaceTable>();
@@ -1510,9 +1515,9 @@ export function inferMeshingGearIntentionalPairs(
       }
       const tableLookup = (part: string) =>
         part === BASE || part === 'root' || part === 'base' ? rootTable : instTables.get(part);
-      const modelSolved = solveModelAssembly(instances, doc.mates!, tableLookup, instances);
+      const modelSolved = solveModelAssembly(instances, activeMates, tableLookup, instances);
       const tree = jointTreeOf(
-        { ...doc, instances: modelSolved.instances },
+        { ...doc, instances: modelSolved.instances, mates: activeMates },
         modelSolved,
         tableLookup,
         part => {

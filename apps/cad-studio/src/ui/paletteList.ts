@@ -199,6 +199,11 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'full-round') {
+        for (const kw of ['완전 라운드', '완전 라운드 필렛', '풀 라운드', '불노즈', 'full round', '필렛', 'fillet']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === 'draft' || c.id === 'split' || c.id === 'subtract-keep-tool' || c.id === 'workspace-open-manufacture') {
         for (const kw of ['금형', '금형 분할', '파팅', '파팅 라인', 'mold', 'mould']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
