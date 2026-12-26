@@ -9,6 +9,8 @@ import { isSectionCutWithinViewBounds } from '../src/ui/drawing/SheetSettings';
 import { enrichBomLinesMaterial } from '../src/ui/useDrawingSheet';
 import { relayoutDrawingTableGroups } from '../src/ui/drawing/sectionPresentation';
 import { sheetsPdfWithUnicodeOutlines } from '../src/ui/drawing/unicodeOutlinePdf';
+import { capAndClampAutoDimensions } from '../src/ui/drawing/drawingAutoDimFit';
+import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import { tableLayout } from '@barocss/cad-model/drawing/table';
 import type { Sheet, SheetLayout } from '@barocss/cad-model/drawing';
 import { t as studioT } from '../src/i18n/studioI18n';
@@ -148,4 +150,61 @@ test('ExportActions and SheetSettings use draft string input so 0 never becomes 
   assert.match(settingsSrc, /onFocus=\{e => e\.currentTarget\.select\(\)\}/);
   assert.equal(studioT('ko', 'drawing.defaultNoteText'), '주석');
   assert.equal(studioT('ko', 'drawing.dim.orient.horizontal'), '수평');
+});
+
+test('A4->A3 sheet change reports drawing sheet undo label, Hangul PDF stays warning-free, and auto-dim preserves overall depth', () => {
+  // 1. Sheet size change (A4 -> A3) with dimension relayout reports drawing sheet, not drawing dimension (#2002)
+  const beforeSheet = {
+    format: 'barocss-cad-model',
+    schema: 4,
+    parameters: {},
+    nodes: [],
+    drawing: { sheet: 'A4', dimensions: [{ id: 'd1', offset: 10 }] },
+  } as never;
+  const afterSheet = {
+    format: 'barocss-cad-model',
+    schema: 4,
+    parameters: {},
+    nodes: [],
+    drawing: { sheet: 'A3', dimensions: [{ id: 'd1', offset: 18 }] },
+  } as never;
+  assert.equal(describeHistoryAction(beforeSheet, afterSheet, 'ko'), '도면 시트');
+  assert.equal(describeHistoryAction(beforeSheet, afterSheet, 'en'), 'drawing sheet');
+
+  // 2. Auto-dimension capAndClampAutoDimensions synthesizes overall Y-depth on top view when missing (#2002)
+  const views = {
+    front: { min: [0, 0] as [number, number], max: [80, 20] as [number, number], lines: [], circles: [], arcs: [], hidden: [], edges: [] },
+    top: {
+      min: [0, 0] as [number, number],
+      max: [80, 40] as [number, number],
+      right: [1, 0, 0] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+      lines: [],
+      circles: [],
+      arcs: [],
+      hidden: [],
+      edges: [
+        { name: 'e0', kind: 'line', pieces: [{ visible: true, points: [[0, 0], [80, 0]] }], ends: [[0, 0, 0], [80, 0, 0]] },
+        { name: 'e1', kind: 'line', pieces: [{ visible: true, points: [[0, 40], [80, 40]] }], ends: [[0, 40, 0], [80, 40, 0]] },
+      ],
+    },
+    right: { min: [0, 0] as [number, number], max: [40, 20] as [number, number], lines: [], circles: [], arcs: [], hidden: [], edges: [] },
+    iso: { min: [0, 0] as [number, number], max: [80, 60] as [number, number], lines: [], circles: [], arcs: [], hidden: [], edges: [] },
+  } as never;
+  const res = capAndClampAutoDimensions({
+    sheet: 'A3',
+    projection: 'third',
+    dimensions: [
+      { id: 'd1', kind: 'linear', view: 'front', orient: 'horizontal', a: [0, 0], b: [80, 0], place: [40, 28], auto: true },
+    ],
+  } as never, views, []);
+  const hasTopDepth = (res.settings.dimensions ?? []).some(
+    d => d.kind === 'linear' && d.view === 'top' && d.orient === 'vertical',
+  );
+  assert.equal(hasTopDepth, true, 'capAndClampAutoDimensions must ensure overall Y-depth on top view');
+
+  // 3. Even if pdfTextMode is explicitly 'text', exportPdf routes missing Hangul glyphs through sheetsPdfWithUnicodeOutlines (#2002)
+  const exportHookSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/drawing/useDrawingExports.ts'), 'utf8');
+  assert.match(exportHookSrc, /pdfTextMode === 'outline' \|\| all\.some\(page => pdfMissing\(page, \{ textMode: 'text' \}\)\.length > 0\)/);
+  assert.match(exportHookSrc, /sheetsPdfWithUnicodeOutlines\(all, title\)/);
 });

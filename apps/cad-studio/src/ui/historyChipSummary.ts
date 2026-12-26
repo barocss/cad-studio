@@ -108,8 +108,8 @@ export function buildHistoryChipSummary(
         : formatTreeFeatureLabel(`Linear pattern ${c1}×`, locale);
   }
   const stepTag = visiblePosition && visiblePosition.total > 0
-    ? `Step ${visiblePosition.index + 1} / ${visiblePosition.total}`
-    : `Step ${nodeIndex + 1} / ${doc.nodes.length}`;
+    ? studioT(locale, 'historyBar.stepTag', { current: visiblePosition.index + 1, total: visiblePosition.total })
+    : studioT(locale, 'historyBar.stepTag', { current: nodeIndex + 1, total: doc.nodes.length });
   const dims = extractNodeDimSummary(node, doc);
 
   const statuses: string[] = [];

@@ -481,7 +481,7 @@ export function augmentNodeEditorFields(
         if (!mustInclude.has(i) && !isUpstreamBodyCandidate(cand)) continue;
         let lbl: string = cand.kind;
         try { lbl = featureLabel(cand, i, ns); } catch { /* fallback to kind */ }
-        opts.push({ value: String(i), label: `#${i + 1} ${lbl}` });
+        opts.push({ value: String(i), label: formatTreeFeatureLabel(lbl, loadStudioLocale()) });
       }
       return opts;
     };
@@ -584,7 +584,7 @@ export function augmentNodeEditorFields(
         },
       });
     }
-    if (node.kind === 'difference' || node.kind === 'intersect') {
+    if (node.kind === 'union' || node.kind === 'difference' || node.kind === 'intersect') {
       if (!editable.some(f => f.key === 'keepTool')) {
         out.push({
           kind: 'choice',
@@ -594,13 +594,16 @@ export function augmentNodeEditorFields(
             { value: 'no', label: 'Consume tool' },
             { value: 'yes', label: 'Keep tool' },
           ],
-          get: ns => ((ns[index]?.kind === 'difference' || ns[index]?.kind === 'intersect') && ns[index].keepTool ? 'yes' : 'no'),
+          get: ns => {
+            const cur = ns[index];
+            return cur && (cur.kind === 'union' || cur.kind === 'difference' || cur.kind === 'intersect') && (cur as { keepTool?: boolean }).keepTool ? 'yes' : 'no';
+          },
           set: (ns, value) => ns.map((item, k) => {
-            if (k !== index || (item.kind !== 'difference' && item.kind !== 'intersect')) return item;
-            if (value === 'yes') return { ...item, keepTool: true };
-            const next = { ...item };
+            if (k !== index || (item.kind !== 'union' && item.kind !== 'difference' && item.kind !== 'intersect')) return item;
+            if (value === 'yes') return { ...item, keepTool: true } as ModelNode;
+            const next = { ...item } as Record<string, unknown>;
             delete next.keepTool;
-            return next;
+            return next as ModelNode;
           }),
         });
       }
@@ -2533,31 +2536,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const parentLabel = parentNode
           ? formatTreeFeatureLabel(featureLabel(parentNode, parentIdx!, draft), locale)
           : (typeof parentIdx === 'number' ? `#${parentIdx + 1}` : '—');
-        const flipThickenSide = () => {
-          retireEvaluation();
-          setDraft(current => current.map((item, k) => {
-            if (k !== index || item.kind !== 'thicken') return item;
-            const nextSide = item.side === 'reverse' ? 'normal' : item.side === 'normal' || !item.side ? 'reverse' : 'normal';
-            return { ...item, side: nextSide };
-          }));
-        };
         return (
           <div className="field" data-node-editor-thicken-target="true">
             <span>{t('nodeEditor.targetSurface')}</span>
-            <span className="flex min-w-0 items-center justify-between gap-1.5">
-              <span className="truncate text-[12px] text-muted-foreground" title={parentLabel}>{parentLabel}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                className="h-6 shrink-0 px-1.5 text-[11px]"
-                data-thicken-flip-direction="true"
-                title={t('hud.thicken.flipDirectionTip')}
-                onClick={flipThickenSide}
-              >
-                ⇄
-              </Button>
-            </span>
+            <span className="truncate text-[12px] text-muted-foreground" title={parentLabel}>{parentLabel}</span>
           </div>
         );
       })()}
@@ -3129,7 +3111,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             {!exprError && exprHint && <span id={exprHintId} className="muted small col-span-2">{exprHint}</span>}
             </>;
           })()
-            : f.kind === 'choice' ? <Select
+            : f.kind === 'choice' ? (
+              <div className="flex min-w-0 items-center gap-1">
+              <Select
                 disabled={ordinaryLocked}
                 value={(selectedGuide ?? f.get(draft)) || '__empty__'}
                 onValueChange={rawVal => {
@@ -3173,7 +3157,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   aria-label={f.label}
                   aria-invalid={refusedHistoryField || undefined}
                   aria-describedby={refusedHistoryField ? historyErrorId : undefined}
-                  className="h-7 text-[12px]"
+                  className="h-7 min-w-0 flex-1 text-[12px]"
                 >
                   <SelectValue>
                     {(() => {
@@ -3191,6 +3175,50 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   ))}
                 </SelectContent>
               </Select>
+              {node?.kind === 'thicken' && f.key === 'side' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="h-7 shrink-0 px-2 text-[11px]"
+                  data-thicken-flip-direction="true"
+                  title={t('hud.thicken.flipDirectionTip')}
+                  onClick={() => {
+                    retireEvaluation();
+                    setDraft(current => current.map((item, k) => {
+                      if (k !== index || item.kind !== 'thicken') return item;
+                      const nextSide = item.side === 'reverse' ? 'normal' : item.side === 'normal' || !item.side ? 'reverse' : 'normal';
+                      return { ...item, side: nextSide };
+                    }));
+                  }}
+                >
+                  ⇄
+                </Button>
+              )}
+              {f.key === 'combineTool' && (node?.kind === 'union' || node?.kind === 'difference' || node?.kind === 'intersect') && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="h-7 shrink-0 px-2 text-[11px]"
+                  data-combine-swap-bodies="true"
+                  title={t('combine.swapTargetTool')}
+                  aria-label={t('combine.swapTargetTool')}
+                  onClick={() => {
+                    retireEvaluation();
+                    setDraft(current => current.map((item, k) => {
+                      if (k !== index) return item;
+                      if (item.kind === 'difference') return { ...item, parent: item.tool, tool: item.parent };
+                      if (item.kind === 'union' || item.kind === 'intersect') return { ...item, left: item.right, right: item.left };
+                      return item;
+                    }));
+                  }}
+                >
+                  ⇄
+                </Button>
+              )}
+              </div>
+            )
             : <input type="checkbox" className="check" disabled={ordinaryLocked} aria-label={f.label} checked={f.get(draft)} onChange={e => { retireEvaluation(); setDraft(d => f.set(d, e.target.checked)); }} />}
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}

@@ -87,6 +87,21 @@ export function paletteList(
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'union') {
+        for (const kw of ['합집합', '합치기', '더하기', 'union', 'join']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'difference' || c.id === 'subtract-keep-tool') {
+        for (const kw of ['차집합', '빼기', '잘라내기', 'subtract', 'cut']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'intersect') {
+        for (const kw of ['교집합', '교차', '겹침', 'intersect', 'overlap']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === 'scale') {
         for (const kw of ['scale', '스케일', '축척', '배율', '크기 조절', '비율']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

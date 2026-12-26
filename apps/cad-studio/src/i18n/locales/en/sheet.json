@@ -191,5 +191,12 @@
   "labs.webmcp.loaded": "Loaded {label}",
   "labs.webmcp.applied": "APPLIED ({id}): {label} · Vol {vol} mm³ · 0 open proposals",
   "labs.webmcp.refused": "REFUSED [{code}]: {message}",
-  "labs.webmcp.matrixStatus": "Matrix {status}: {summary}"
+  "labs.webmcp.matrixStatus": "Matrix {status}: {summary}",
+  "historyBar.stepTag": "Step {current} / {total}",
+  "boolean.error.disconnectedUnionTitle": "Bodies do not touch or overlap",
+  "boolean.error.disconnectedUnion": "The selected bodies do not form a single connected solid ({count} separate pieces). Move them so their faces or volumes overlap before running Union.",
+  "combine.swapTargetTool": "Swap target / tool",
+  "combine.keepToolBody": "Keep tool body",
+  "combine.consumeTool": "Consume tool",
+  "combine.keepTool": "Keep tool"
 }

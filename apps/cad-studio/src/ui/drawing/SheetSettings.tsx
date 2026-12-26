@@ -20,7 +20,7 @@ import {
 } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
 import { applySheetScaleChange, SheetScaleControl } from './SheetScaleControl';
-import { fitDrawingScaleChange, placeSectionAvoidingDimensionOverlap } from './drawingAutoDimFit';
+import { capAndClampAutoDimensions, fitDrawingScaleChange, placeSectionAvoidingDimensionOverlap } from './drawingAutoDimFit';
 import { SectionKind } from './SectionKind';
 import type { SectionPresentationEntry, SectionPresentationMap } from './sectionPresentation';
 import { DrawingBodyScopeControls } from './DrawingBodyScopeControls';
@@ -169,7 +169,10 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           <option value="assembly">{translateDrawing(locale, 'sheet.scopeAssembly')}</option>
         </NativeSelect></label>
         <DrawingBodyScopeControls state={bodyScope} sourceDoc={sourceDoc} settings={settings} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.ws.scopeUnchanged'), hint, detail: '' })} onChanged={onScopeChanged} />
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.size')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaSize')} value={settings.sheet} onChange={e => onChange({ ...settings, sheet: e.target.value as 'A4' })}>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.size')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaSize')} value={settings.sheet} onChange={e => {
+          const nextSettings = { ...settings, sheet: e.target.value as 'A4' };
+          onChange(views ? capAndClampAutoDimensions(nextSettings, views, cutsMade ? sheetSections(cutsMade) : []).settings : nextSettings);
+        }}>
           <option value="A4">{translateDrawing(locale, 'sheet.sizeA4')}</option><option value="A3">{translateDrawing(locale, 'sheet.sizeA3')}</option></NativeSelect></label>
         <SheetScaleControl
           owner={settings}

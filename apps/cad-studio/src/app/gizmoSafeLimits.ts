@@ -630,6 +630,31 @@ export function computeThickenHistorySafeMaxMm(
       cur = parent.parent?.node;
       continue;
     }
+    // Resolve curved cylindrical radius when thickening an offset surface extracted from a solid Cylinder (#1772).
+    const rawParent = parent as { kind: string; radius?: unknown; made?: { command?: string; values?: Record<string, unknown> } };
+    if (rawParent.kind === 'cylinder' && typeof rawParent.radius === 'number' && Number.isFinite(rawParent.radius) && rawParent.radius > 1e-4) {
+      const effR = Math.max(0.2, rawParent.radius + offsetAdjust);
+      const factor = (side ?? ('side' in node ? node.side : undefined)) === 'both' ? 1.84 : 0.92;
+      return Math.max(0.2, Math.floor(effR * factor * 10) / 10);
+    }
+    if (parent.kind === 'extrude' && parent.made?.command === 'cylinder' && parent.made.values) {
+      const rawR = Number((parent.made.values as Record<string, unknown>).r ?? (parent.made.values as Record<string, unknown>).radius);
+      const rawD = Number((parent.made.values as Record<string, unknown>).d ?? (parent.made.values as Record<string, unknown>).diameter);
+      const baseR = Number.isFinite(rawR) && rawR > 1e-4 ? rawR : (Number.isFinite(rawD) && rawD > 1e-4 ? rawD / 2 : NaN);
+      if (Number.isFinite(baseR) && baseR > 1e-4) {
+        const effR = Math.max(0.2, baseR + offsetAdjust);
+        const factor = (side ?? ('side' in node ? node.side : undefined)) === 'both' ? 1.84 : 0.92;
+        return Math.max(0.2, Math.floor(effR * factor * 10) / 10);
+      }
+    }
+    if (parent.kind === 'extrude' && typeof parent.sketch === 'number') {
+      const sk = nodes[parent.sketch];
+      if (sk?.kind === 'sketch' && sk.profile === 'circle' && typeof sk.radius === 'number' && Number.isFinite(sk.radius) && sk.radius > 1e-4) {
+        const effR = Math.max(0.2, sk.radius + offsetAdjust);
+        const factor = (side ?? ('side' in node ? node.side : undefined)) === 'both' ? 1.84 : 0.92;
+        return Math.max(0.2, Math.floor(effR * factor * 10) / 10);
+      }
+    }
     if (parent.kind === 'surface-extrude' || parent.kind === 'surface-revolve') {
       const skIdx = typeof parent.sketch === 'number' ? parent.sketch : -1;
       const sk = skIdx >= 0 ? nodes[skIdx] : undefined;

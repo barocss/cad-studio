@@ -241,6 +241,10 @@ function describeDrawingEntryChange(
   if (scaleChanged) {
     return studioT(locale, 'history.action.drawingScale');
   }
+  // Sheet format/metadata changes (`A4 -> A3`) often relayout/clamp dimensions; report sheet change instead of dimension (#2002).
+  if (sheetMetaChanged && !scaleChanged) {
+    return studioT(locale, 'history.action.drawingSheet');
+  }
   if (viewsChanged) {
     return studioT(locale, 'history.action.drawingViewMove');
   }

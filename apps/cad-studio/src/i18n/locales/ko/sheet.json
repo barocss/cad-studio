@@ -191,5 +191,12 @@
   "labs.webmcp.loaded": "{label} 로드됨",
   "labs.webmcp.applied": "적용됨 ({id}): {label} · 부피 {vol} mm³ · 열린 제안 0건",
   "labs.webmcp.refused": "거부됨 [{code}]: {message}",
-  "labs.webmcp.matrixStatus": "매트릭스 {status}: {summary}"
+  "labs.webmcp.matrixStatus": "매트릭스 {status}: {summary}",
+  "historyBar.stepTag": "단계 {current} / {total}",
+  "boolean.error.disconnectedUnionTitle": "선택한 바디가 서로 연결되지 않음",
+  "boolean.error.disconnectedUnion": "선택한 바디들이 하나의 연결된 솔리드를 이루지 않습니다({count}개의 분리된 조각). 합집합을 실행하기 전에 면이나 부피가 겹치도록 이동하세요.",
+  "combine.swapTargetTool": "대상 / 도구 바꾸기",
+  "combine.keepToolBody": "도구 유지",
+  "combine.consumeTool": "도구 소모",
+  "combine.keepTool": "도구 유지"
 }

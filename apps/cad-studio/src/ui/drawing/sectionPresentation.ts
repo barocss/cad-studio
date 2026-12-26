@@ -330,12 +330,18 @@ function resolveViewCaptionDimensionCollisions(groups: Sheet['groups']): Sheet['
       for (const dy of [4.5, 7.5, 10.5]) {
         candidates.push([m.at[0], m.at[1] + dy]);
       }
-      // Candidate 4: place cleanly above the view's top edge (ideal for TOP / 평면도 sitting above FRONT)
+      // Candidate 4: place cleanly above the view's top edge (ideal for TOP / 평면도 sitting above FRONT on A3 1:1)
       if (vBox) {
-        candidates.push([m.at[0], Math.max(6, vBox[1] - 2.2)]);
+        candidates.push([m.at[0], Math.max(6, vBox[1] - 2.8)]);
+        candidates.push([vBox[0] - 8, vBox[3] + 4.5]);
       }
-      // Candidate 5..6: horizontal nudge away from centered dimension callout
-      candidates.push([m.at[0] - 16, m.at[1]], [m.at[0] + 16, m.at[1]]);
+      // Candidate 5..8: horizontal nudge away from centered dimension callout
+      candidates.push(
+        [m.at[0] - 16, m.at[1]],
+        [m.at[0] + 16, m.at[1]],
+        [m.at[0] - 24, m.at[1]],
+        [m.at[0] + 24, m.at[1]],
+      );
 
       for (const candAt of candidates) {
         const probe: Extract<Mark, { kind: 'text' }> = { ...m, at: candAt };

@@ -28,6 +28,11 @@ import { contextMenuCommands } from '../src/ui/ContextMenu';
 import { resolveNodeEditorApplyDisabledReason } from '../src/ui/NodeEditor';
 import { formatNodeEditorApplyDisabledReason } from '../src/i18n/sketchFeatureUxI18n';
 import { humanizeFaceName } from '../src/app/humanizeEntityIds';
+import { translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
+import { paletteList } from '../src/ui/paletteList';
+import { t as studioT } from '../src/i18n/studioI18n';
+import fs from 'node:fs';
+import path from 'node:path';
 import { translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
 import { resolveHudQuickSliderFallbackMax } from '../src/ui/hudDomainGuards';
 
@@ -1078,4 +1083,43 @@ test('#1795/#1794/#1792/#1790 regressions: standalone drivetrain diagnostics, ca
   // #1790: CAM empty-solid status is localized in Korean.
   const koT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as never;
   assert.equal(humanizeCamStatusMessage('No solid to preview.', koT), studioT('ko', 'cam.error.noSolid'));
+});
+
+test('#1772/#1771: thicken safe max over cylinder offset surface, Along-the-normal KO, safe-value unification, disconnected union KO, and Ctrl+K aliases', () => {
+  // 1. Cylinder R10 -> Offset surface +5 mm -> Thicken inward/both safe max = 13.8 / 27.6 mm (#1772)
+  const nodes = [
+    { id: 'n0', kind: 'cylinder', radius: 10, height: 30 },
+    { id: 'n1', kind: 'offset-surface', parent: { node: 0, side: 'solid' }, distance: 5, flip: false },
+    { id: 'n2', kind: 'thicken', parent: { node: 1, side: 'sheet' }, thickness: 2, side: 'reverse' },
+  ] as never;
+  assert.equal(computeThickenHistorySafeMaxMm(nodes, 2, 'reverse'), 13.8);
+  assert.equal(computeThickenHistorySafeMaxMm(nodes, 2, 'both'), 27.6);
+
+  // 2. Along the normal / Against it / Both sides localized cleanly in KO (#1772)
+  assert.equal(translateNodeChoiceLabel('ko', 'Along the normal'), '법선 방향');
+  assert.equal(translateNodeChoiceLabel('ko', 'Against it'), '법선 반대 방향');
+  assert.equal(translateNodeChoiceLabel('ko', 'Both sides'), '양방향');
+
+  // 3. Safe-limit button text unified to `안전값 적용` across diagnostics & hud (#1772)
+  assert.equal(studioT('ko', 'hud.applyValidValue', { value: '13.8 mm' }), '안전값 적용 (13.8 mm)');
+  assert.equal(studioT('ko', 'hud.applyClamped'), '안전값 적용');
+  assert.equal(studioT('ko', 'hud.applyClampedValue', { value: '13.8 mm' }), '안전값 적용 (13.8 mm)');
+
+  // 4. Disconnected Union refusal localized in KO (#1771)
+  const rawUnionErr = 'The selected bodies do not form a single connected solid (2 separate pieces): move them so their faces or volumes overlap before running Union.';
+  assert.equal(localizeExtraValidationTitle(rawUnionErr, 'ko'), '선택한 바디가 서로 연결되지 않음');
+  assert.match(localizeExtraValidationHint(rawUnionErr, 'ko') ?? '', /2개의 분리된 조각/);
+
+  // 5. Ctrl+K palette matches Korean aliases `교집합` -> intersect and `스티치` -> sew (#1771)
+  const emptyCtx = { doc: rectanglePart(10, 10, 5), bodies: [], curves: [], selection: { bodies: [], faces: [], edges: [] } } as never;
+  const intersectHits = paletteList('교집합', emptyCtx, commands, undefined, 'ko');
+  assert.ok(intersectHits.some(h => h.c.id === 'intersect'), 'Ctrl+K `교집합` must find intersect command');
+  const sewHits = paletteList('스티치', emptyCtx, commands, undefined, 'ko');
+  assert.ok(sewHits.some(h => h.c.id === 'sew'), 'Ctrl+K `스티치` must find sew command');
+
+  // 6. NodeEditor exposes keepTool & swap button for union and places thicken flip beside side select (#1771, #1772)
+  const nodeEditorSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEditorSrc, /if \(node\.kind === 'union' \|\| node\.kind === 'difference' \|\| node\.kind === 'intersect'\)/);
+  assert.match(nodeEditorSrc, /data-combine-swap-bodies="true"/);
+  assert.match(nodeEditorSrc, /node\?\.kind === 'thicken' && f\.key === 'side'/);
 });

@@ -3577,7 +3577,7 @@
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] {
   position: fixed;
-  top: 52px;
+  top: calc(var(--topbar-h, 38px) + 14px);
   bottom: auto;
   left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
   right: auto;
@@ -3586,6 +3586,19 @@
   max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px));
   z-index: var(--z-hud);
   overflow: visible;
+}
+
+.studio.ia-3panel .viewport .sketch-bottom-hint-pill {
+  position: relative;
+  z-index: 45;
+  margin-top: 6px;
+  word-break: keep-all;
+}
+
+.history-rollback-banner,
+.tooltip-layer .tooltip,
+[role='tooltip'] {
+  word-break: keep-all;
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true']:has([aria-expanded='true']) {
