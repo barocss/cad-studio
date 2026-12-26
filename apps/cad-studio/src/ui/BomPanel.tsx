@@ -42,6 +42,100 @@ function unwrapBaseFeatureLabel(raw: string): string {
   return match && match[1] ? match[1].trim() : trimmed;
 }
 
+function normalizeDistinctBomInstanceBaseName(rawName: string | undefined): {
+  readonly groupKey: string;
+  readonly displayName: string;
+} {
+  const cleaned = unwrapBaseFeatureLabel(rawName ?? '');
+  if (!cleaned || GENERIC_BOM_ITEM_RE.test(cleaned)) {
+    return { groupKey: '', displayName: '' };
+  }
+  if (/^[a-z]$/i.test(cleaned) || /^(?:inst|p)[_-]?\d+$/i.test(cleaned)) {
+    return { groupKey: '', displayName: '' };
+  }
+  const displayName = cleaned
+    .replace(/\s+#\d+$/, '')
+    .replace(/\s+\(\d+\)$/, '')
+    .trim();
+  return {
+    groupKey: displayName.toLowerCase(),
+    displayName,
+  };
+}
+
+/**
+ * Splits top-level merged `bomPanelData` placed-part rows when the referenced `doc.instances`
+ * carry distinct semantic role/link names (e.g. `left finger` vs `right finger`, `link 1`..`link 6`),
+ * while preserving quantity rollup for identical-named copies (`Bolt #1` + `Bolt #2`) and
+ * single-letter placeholder links (`a` + `b` in 2R arm) (#2021, #2022).
+ */
+export function expandDistinctNamedInstanceBomLines<
+  T extends {
+    readonly item: string;
+    readonly qty: number;
+    readonly mass?: number;
+    readonly parts: readonly string[];
+    readonly kind?: string;
+    readonly plate?: unknown;
+    readonly parent?: string;
+    readonly level?: number;
+  },
+>(lines: readonly T[], doc: StudioDoc): T[] {
+  const instances = doc.instances ?? [];
+  if (instances.length < 2) return [...lines];
+  let changed = false;
+  const out: T[] = [];
+  for (const line of lines) {
+    if (
+      line.kind !== undefined
+      || Boolean(line.plate)
+      || Boolean(line.parent)
+      || Boolean(line.level)
+      || line.parts.length <= 1
+    ) {
+      out.push(line);
+      continue;
+    }
+    const groups = new Map<string, { displayName: string; partRefs: string[] }>();
+    for (const partRef of line.parts) {
+      const instId = partRef.split(':')[0] ?? partRef;
+      const inst = instances.find(item => item.id === instId || item.id === partRef);
+      const { groupKey, displayName } = normalizeDistinctBomInstanceBaseName(inst?.name);
+      const key = groupKey || '__default__';
+      const existing = groups.get(key);
+      if (existing) {
+        existing.partRefs.push(partRef);
+      } else {
+        groups.set(key, {
+          displayName: displayName || line.item,
+          partRefs: [partRef],
+        });
+      }
+    }
+    if (groups.size <= 1) {
+      out.push(line);
+      continue;
+    }
+    changed = true;
+    const totalParts = line.parts.length;
+    for (const group of groups.values()) {
+      const groupQty = group.partRefs.length;
+      const groupMass =
+        typeof line.mass === 'number' && Number.isFinite(line.mass) && totalParts > 0
+          ? (line.mass * groupQty) / totalParts
+          : line.mass;
+      out.push({
+        ...line,
+        item: group.displayName,
+        parts: group.partRefs,
+        qty: groupQty,
+        ...(groupMass !== undefined ? { mass: groupMass } : {}),
+      });
+    }
+  }
+  return changed ? out : [...lines];
+}
+
 /**
  * Resolves a human-readable, disambiguated BOM item label (#826, #834):
  * - Replaces placeholder names (`Untitled #n`, `b1`, `Base feature`, `기본 피처`) with the real
@@ -249,9 +343,13 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
     });
     return () => { live = false; };
   }, [doc, name, key]);
+  const displayLines = useMemo(
+    () => (data ? expandDistinctNamedInstanceBomLines(data.bom.lines, doc) : []),
+    [data, doc],
+  );
   const itemCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const line of data?.bom.lines ?? []) {
+    for (const line of displayLines) {
       const baseResolved = resolveBomDisplayItemName(line, {
         doc,
         viewParts: data?.view.parts,
@@ -261,7 +359,7 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
       counts.set(baseResolved.label, (counts.get(baseResolved.label) ?? 0) + 1);
     }
     return counts;
-  }, [data, doc, name, t]);
+  }, [data, displayLines, doc, name, t]);
   const why = (parts: readonly string[]) => (data?.view.elements ?? []).filter(e => parts.includes(`${e.part}:${e.item}`)).flatMap(e => e.why).filter((w, i, a) => a.indexOf(w) === i).join('; ');
   const parentName = (path: string) => data?.view.parts.find(p => p.id === path)?.name ?? path;
   const choose = (parts: readonly string[], c: Choice) => {
@@ -271,7 +369,12 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
   const toggle = (parts: readonly string[], current: Choice, label: string) => (
     <NativeSelect aria-label={`Bought or made: ${label}`} value={current} title={`Bought or made${copies(parts.length)}; Default: by its kind`} onChange={e => choose(parts, e.currentTarget.value as Choice)}>
       <option value="bought">{t('bom.choice.bought')}</option><option value="made">{t('bom.choice.made')}</option><option value="default">{t('bom.choice.default')}</option></NativeSelect>);
-  const csv = () => { if (data && current.current === key) downloadBytes(new TextEncoder().encode(purchaseCsv(data, withMade)), `${name} purchase list.csv`, 'text/csv'); };
+  const csv = () => {
+    if (data && current.current === key) {
+      const effectiveData = { ...data, bom: { ...data.bom, lines: displayLines } };
+      downloadBytes(new TextEncoder().encode(purchaseCsv(effectiveData, withMade)), `${name} purchase list.csv`, 'text/csv');
+    }
+  };
   const docDisplayName = (name ?? '').trim() || t('bom.untitledDoc');
   const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
   const isEmptyDocument = doc.nodes.length === 0 && !isAssemblyDoc && !doc.direct?.objects?.length;
@@ -349,11 +452,11 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
     {!data && !isEmptyDocument && <div className="row-actions"><Button variant="outline" size="sm" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
     {data && !isEmptyDocument && <>
       <div className="w-full overflow-x-auto">
-      <Table className="bom-table table-auto min-w-[560px] w-full" aria-label="BOM lines">
+      <Table className="bom-table min-w-[560px] w-full" style={{ tableLayout: 'auto' }} aria-label="BOM lines">
         <TableHeader><TableRow><TableHead className="w-8 whitespace-nowrap">#</TableHead><TableHead className="min-w-[8.5rem] whitespace-nowrap">{t('bom.col.item')}</TableHead><TableHead className="w-12 min-w-[3rem] whitespace-nowrap">{t('bom.col.qty')}</TableHead><TableHead className="min-w-[7rem] whitespace-nowrap">{t('bom.col.material')}</TableHead><TableHead className="w-[4.5rem] min-w-[4.5rem] whitespace-nowrap">{t('bom.col.row')}</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap text-right">{t('bom.col.mass')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('bom.col.source')}</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap" /></TableRow></TableHeader>
         <TableBody>{(() => {
           const seenPerKey = new Map<string, number>();
-          return data.bom.lines.map((l, k) => {
+          return displayLines.map((l, k) => {
           // (A plate — a gusset, an end cap — may be set bought too: a laser-cut plate ordered in, FRk1.)
           // (F9: a placed fastener is bought as a part of its own — no element to mark made; its estimate's reason from its part.)
           const fastener = l.kind === 'fastener', element = (l.kind !== undefined && !fastener) || !!l.plate;

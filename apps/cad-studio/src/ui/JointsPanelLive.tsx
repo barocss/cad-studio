@@ -1,14 +1,16 @@
 import type { ComponentProps } from 'react';
+import { BASE } from '@barocss/cad-model/assembly';
 import { gravityTorques } from '@barocss/cad-model/robot';
 import type { JointTree } from '@barocss/cad-model/robot';
 import { framePoses } from '@barocss/cad-model/robot/frames';
 import type { FkResult } from '@barocss/cad-model/robot';
-import { JointsPanel, type FrameReadout, type MotionControls } from './JointsPanel';
+import { JointsPanel, localizeMotionRefusalMessage, type FrameReadout, type MotionControls } from './JointsPanel';
 import { draftPath, timedMotion, type LoopMotionContext, type Motion } from '../state/motion';
 import { gearLinesAt, poseKinematics } from '../state/useJoints';
 import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
 import { countRender } from '../devRenders';
 import { expandMimicJointValues, mergeAbsoluteJointPose, readCommittedJointPose } from '../viewport/instancePose';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 /**
  * The Joints card as the pose changes (R1c (3b)): subscribed to the pose, so a joint played renders this card in each
@@ -26,6 +28,7 @@ export function JointsPanelLive({ poseStore, tree, masses, motionState, ...rest 
     chosenDuration?: number; chosenProblem?: string };
 }) {
   countRender('JointsPanelLive');
+  const tr = useStudioT();
   const values = useStoreValue(poseStore), fk = poseKinematics(tree, values), shown = fk?.values ?? values;
   const committedPose = readCommittedJointPose(rest.doc);
   const displayedValues = expandMimicJointValues(tree, mergeAbsoluteJointPose(committedPose, shown));
@@ -37,9 +40,24 @@ export function JointsPanelLive({ poseStore, tree, masses, motionState, ...rest 
   const duration = !m ? 0 : m.motion ? m.motion.duration : m.controls.choice !== null ? m.chosenDuration ?? 0 : draft?.duration ?? 0;
   const problem = m?.controls.choice !== null ? m?.chosenProblem : draft?.problem;
   const motion = m && (m.motion || duration > 0 || m.controls.saved.length || problem) ? { t, duration, playing: m.playing, loop: m.loop, speed: m.speed, contact: m.contact } : null;
+  const nameOf = (link: string) => {
+    if (link === BASE) return tr('jointsPanel.basePart');
+    const linkEntry = tree.links.find(l => l.id === link);
+    if (linkEntry?.part === null) return tr('jointsPanel.intermediateLink');
+    return linkEntry?.name ?? rest.instances.find(i => i.id === link)?.name ?? link;
+  };
+  const localizedProblem = problem
+    ? localizeMotionRefusalMessage(
+        problem,
+        tree,
+        nameOf,
+        (key, vars) => tr(key as Parameters<typeof tr>[0], vars as never),
+        true,
+      )
+    : null;
   return <><JointsPanel {...rest} tree={tree} values={displayedValues} gears={gearLinesAt(tree, fk)} frames={frameReadouts(tree, fk)} holding={masses ? gravityTorques(tree, masses, shown).torques : undefined}
     motion={motion} motionControls={m?.controls} />
-    {problem && <div className="hud-error" role="alert">Motion refused: {problem}</div>}</>;
+    {localizedProblem && <div className="hud-error" role="alert">{localizedProblem}</div>}</>;
 }
 const NO_TIME = createValueStore(0);
 /** The draft motion's length (s), 0 when it can't be timed. */

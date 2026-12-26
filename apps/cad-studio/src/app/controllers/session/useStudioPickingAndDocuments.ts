@@ -568,6 +568,9 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
         effectiveSaveName: rootName,
         displayLabel: rootName,
       },
+    onDocumentOpened: (openedDoc, openedName) => {
+      tabSessionBridgeRef.current?.onDocumentOpened?.(openedDoc, openedName);
+    },
     buildSaveRecoveryMeta: (rootName, savedDoc) =>
       tabSessionBridgeRef.current?.buildRecoveryMeta(rootName, savedDoc),
     onSlotSaveCompleted: (identity, savedDoc) => {

@@ -9,6 +9,7 @@ import {
   EMPTY_SDK_CLEARANCE,
   EMPTY_SDK_INTERFERENCE,
   evaluateStudioSdkAssemblyClash,
+  inferMeshingGearIntentionalPairs,
   type StudioSdkAssemblyClashEvaluation,
 } from './sdkAssemblyBridge';
 
@@ -54,8 +55,13 @@ export function computeSdkClashForDoc(req: SdkClashWorkerRequest): StudioSdkAsse
   }
   const partCount = built.solved.resolvedBodies.length;
   const computeExactVolume = req.computeExactVolume ?? (partCount <= 24);
+  const intentional =
+    req.inferPressFitMaxDepthMm !== undefined && req.inferPressFitMaxDepthMm > 0
+      ? inferMeshingGearIntentionalPairs(req.doc)
+      : undefined;
   return evaluateStudioSdkAssemblyClash(built.solved, {
     computeExactVolume,
+    ...(intentional?.length ? { intentional } : {}),
     inferPressFitMaxDepthMm: req.inferPressFitMaxDepthMm,
   });
 }

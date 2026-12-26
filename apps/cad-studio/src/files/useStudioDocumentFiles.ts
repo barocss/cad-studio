@@ -95,6 +95,7 @@ interface StudioDocumentFileOptions {
   getUnappliedSaveHint?(): string | null;
   onUnconfirmedSave?(): void;
   resolveSaveIdentity?(rootName: string): TabSlotSaveIdentity;
+  onDocumentOpened?(openedDoc: StudioDoc, openedName: string): void;
   buildSaveRecoveryMeta?(rootName: string, savedDoc: StudioDoc): RecoveryMeta | undefined;
   onSlotSaveCompleted?(identity: TabSlotSaveIdentity, savedDoc: StudioDoc): boolean;
   beginPlacedOpen?(doc: StudioDoc, fit: () => void): boolean;
@@ -108,7 +109,7 @@ const CANDIDATE_REVIEW_REFUSED = 'Could not review the worker candidate';
 const CANDIDATE_DECISION_REFUSED = 'Candidate decision refused';
 
 /** File actions use the App's current document, dispatch and Worker ownership. */
-export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getInstanceBodies, getUnappliedSaveHint, onUnconfirmedSave, resolveSaveIdentity, buildSaveRecoveryMeta, onSlotSaveCompleted, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
+export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getInstanceBodies, getUnappliedSaveHint, onUnconfirmedSave, resolveSaveIdentity, onDocumentOpened, buildSaveRecoveryMeta, onSlotSaveCompleted, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
   const { doc, docNow, fileNameNow, recoveryDoc, project } = document;
   const { saveAcceptanceScope, saveDocumentToken, beginOpenIntent, currentOpenScope, isOpenCurrent, sessionBlocked, canOpenImport } = ownership;
   const { engine, workerSessionNow, nextRevision, stopImport } = worker;
@@ -408,7 +409,9 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
     if (!canOpenImport()) { sessionBlocked('opening an import'); return false; }
     if (!replaceDoc(next) || docNow.current !== next) return false;
     setToast(retireDocumentOpenNotice);
-    setFileName(name); setDirty(true); fitImportedLater(); return true;
+    setFileName(name);
+    onDocumentOpened?.(next, name);
+    setDirty(true); fitImportedLater(); return true;
   };
   const meshImport = useMeshImport({ doc, engine, captureOwner: captureImportOwner,
     onStop: stopImport,
@@ -498,6 +501,7 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
     if (!replaceDoc(next) || docNow.current !== next) return false;
     setToast(retireDocumentOpenNotice);
     setFileName(name);
+    onDocumentOpened?.(next, name);
     setDirty(false);
     fitImportedLater();
     return true;
@@ -830,7 +834,9 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
         const acceptedDoc = { ...source, ...(source.render ? { render: readRender(source.render) } : {}), ...(normalizedDrawing ? { drawing: normalizedDrawing } : {}) };
         ownership.requestNativeOpen(() => {
           if (!owner.isCurrent() || !replaceDoc(acceptedDoc)) return;
-          setFileName(restored.name || stripPackAndGoExtension(file.name));
+          const nextFileName = restored.name || stripPackAndGoExtension(file.name);
+          setFileName(nextFileName);
+          onDocumentOpened?.(acceptedDoc, nextFileName);
           setDirty(false);
           if (restored.versionLog) void project.importVersionLog?.(restored.versionLog);
           const s = restored.manifest.summary;
@@ -897,7 +903,9 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       if (read.cachedBodies?.length) stageInstantOpenBodies(acceptedDoc, read.cachedBodies);
       ownership.requestNativeOpen(() => {
         if (!owner.isCurrent() || !replaceDoc(acceptedDoc)) return;
-        setFileName(file.name.replace(/\.(bcad|json)$/i, ''));
+        const nextFileName = file.name.replace(/\.(bcad|json)$/i, '');
+        setFileName(nextFileName);
+        onDocumentOpened?.(acceptedDoc, nextFileName);
         setDirty(read.notes.length > 0 || prepared !== undefined);
         if (prepared) rememberRefProblems(acceptedDoc, prepared.problems);
         const accepted = currentOpenScope(), dispatch = saveDocumentToken.current;

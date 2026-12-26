@@ -20,6 +20,7 @@ import {
   filterServoCatalog,
   findServoById,
   HOBBY_SERVO_CATALOG,
+  localizeServoLabel,
   SERVO_BRACKET_CLEARANCE_BOUNDS,
   SERVO_BRACKET_WALL_BOUNDS,
   servoSpecToJointSettings,
@@ -131,7 +132,7 @@ export function RobotWorkspacePanel({ tree, instances = [], readBodies, ready, w
       const jointLabel = targetJoint ? formatJointDisplayLabel(targetJoint, tree, instances, locale) : jointKey;
       setServoStatus(
         t(locale, 'servoCatalog.appliedNotice', {
-          servo: servo.label,
+          servo: localizeServoLabel(servo, locale),
           joint: jointLabel,
           lower: settings.lower ?? -90,
           upper: settings.upper ?? 90,
@@ -258,7 +259,7 @@ export function RobotWorkspacePanel({ tree, instances = [], readBodies, ready, w
           >
             {filteredServos.map(servo => (
               <option key={servo.id} value={servo.id}>
-                {servo.label} ({servo.stallTorqueKgCm} kg·cm · {Math.round(60 / servo.noLoadSpeedSecPer60Deg)} °/s)
+                {localizeServoLabel(servo, locale)} ({servo.stallTorqueKgCm} kg·cm · {Math.round(60 / servo.noLoadSpeedSecPer60Deg)} °/s)
               </option>
             ))}
           </NativeSelect>

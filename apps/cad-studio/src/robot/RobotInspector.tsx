@@ -7,10 +7,11 @@ import { motionOf } from '@barocss/cad-model/robot';
 import { sweepLinks } from '@barocss/cad-model/robot';
 import { sweepTimed, type TimedSweep } from '@barocss/cad-model/robot/ccd';
 import { collectRobotPartMeshes, type EngineClient } from '../engine/client';
+import { localizeMotionRefusalMessage } from '../ui/JointsPanel';
 import { JointsPanelLive } from '../ui/JointsPanelLive';
-import { draftPath, pathLimits, refuseMotionSweep, timedMotion, type LoopMotionContext } from '../state/motion';
+import { draftPath, independentMotionPose, pathLimits, refuseMotionSweep, timedMotion, type LoopMotionContext } from '../state/motion';
 import { gearLinesAt, poseKinematics, solveInteractiveJointPose, type useJoints } from '../state/useJoints';
-import { loopCloserOf } from '@barocss/cad-model/robot/loop';
+import { closureOfDoc, loopCloserOf } from '@barocss/cad-model/robot/loop';
 import type { RobotExportController } from './useRobotExports';
 import { applyJointLimitToDoc, clampJointPoseToSettings, type JointSettingsWithActuator } from '../assembly/jointLimitEditor';
 import {
@@ -112,6 +113,13 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         ignoredPairs.add(canonicalInterferencePairKey(j.parent, j.child));
       }
     }
+    for (const loop of jointTree.loops) {
+      const [partA, partB] = loop.parts;
+      if (partA && partB && partA !== partB) {
+        if (!ignoredPairs) ignoredPairs = new Set<string>();
+        ignoredPairs.add(canonicalInterferencePairKey(partA, partB));
+      }
+    }
     if (jointTree.couplings.length > 0) {
       const jointChildByKey = new Map(jointTree.joints.map(j => [j.key, j.child]));
       for (const g of gearLinesAt(jointTree, fk)) {
@@ -209,14 +217,22 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           // via `closeLoops` before baking placements so pin joints never detach on Apply (#1881).
           if (jointTree.loops.length > 0 && loopMotionContext) {
             let closer: ReturnType<typeof loopCloserOf> | null = null;
+            let planarClosure: ReturnType<typeof closureOfDoc> | null = null;
             try {
               closer = loopCloserOf(loopMotionContext.doc, jointTree);
             } catch {
               closer = null;
             }
+            if (jointTree.loops.length === 1) {
+              try {
+                planarClosure = closureOfDoc(loopMotionContext.doc, jointTree, jointTree.loops[0]!);
+              } catch {
+                planarClosure = null;
+              }
+            }
             if (closer) {
               const targetDelta = subtractCommittedJointPose(nextAbsolute, committedPose);
-              const solved = solveInteractiveJointPose(jointTree, prevDelta, targetDelta, closer);
+              const solved = solveInteractiveJointPose(jointTree, prevDelta, targetDelta, closer, planarClosure);
               if (!solved.ok) {
                 reportMotionError(solved.error);
                 return;
@@ -302,11 +318,24 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
             saved: (doc.robot?.motions ?? []).map(m => m.name), choice: motionChoice, onChoose: setMotionChoice,
             // (The draft kept in the document: replacing one of the same name; an undo step, the file dirty.)
             onSave: name => {
+              const loc = loadStudioLocale();
+              const linkNameOf = (id: string) =>
+                id === BASE
+                  ? studioT(loc, 'jointsPanel.basePart')
+                  : (jointTree.links.find(l => l.id === id)?.name ?? doc.instances?.find(i => i.id === id)?.name ?? id);
               let path; try {
                 const draft = draftPath(jointTree, jointWaypoints, readJointInputs());
                 if (jointTree.loops.length) timedMotion(draft, loopMotionContext);
                 path = motionOf(jointTree, draft);
-              } catch (e) { setToast({ title: studioT(loadStudioLocale(), 'robot.motion.saveFailed'), hint: e instanceof Error ? e.message : String(e), detail: '' }); return; }
+              } catch (e) {
+                const raw = e instanceof Error ? e.message : String(e);
+                setToast({
+                  title: studioT(loc, 'robot.motion.saveFailed'),
+                  hint: localizeMotionRefusalMessage(raw, jointTree, linkNameOf, (k, v) => studioT(loc, k as Parameters<typeof studioT>[1], v as never)),
+                  detail: '',
+                });
+                return;
+              }
               if (!canChangeDocument()) return;
               const robot = { ...(doc.robot ?? { version: 1 as const }) };
               robot.motions = [...(robot.motions ?? []).filter(m => m.name !== name), { name, path }];
@@ -314,11 +343,10 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
             } } }}
         onExportUrdf={exportUrdfFile}
         waypoints={jointWaypoints.length} onAddWaypoint={() => {
-          const v = readJointInputs();
+          const v = independentMotionPose(jointTree, readJointInputs());
           try {
             if (jointTree.loops.length) timedMotion(draftPath(jointTree, jointWaypoints, v), loopMotionContext);
-            const fk = jointTree.loops.length ? null : poseKinematics(jointTree, v);
-            setJointWaypoints(w => [...w, { ...(fk?.values ?? v) }]);
+            setJointWaypoints(w => [...w, { ...v }]);
           } catch (error) { reportMotionError(error); }
         }} onClearWaypoints={() => { setJointWaypoints([]); setPathCheck(null); }}
         workspacePanel={<RobotWorkspacePanel tree={jointTree} instances={doc.instances ?? []} readBodies={p => p === BASE ? bodies : instanceBodies.get(p)?.bodies}
@@ -346,10 +374,30 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         path={pathCheck} ready={robotReady}
         onCheckPath={() => {
           const activeLocale = loadStudioLocale();
+          const linkNameOf = (id: string) =>
+            id === BASE
+              ? studioT(activeLocale, 'jointsPanel.basePart')
+              : (jointTree.links.find(l => l.id === id)?.name ?? doc.instances?.find(i => i.id === id)?.name ?? id);
           try { refuseMotionSweep(jointTree); }
-          catch (error) { setToast({ title: studioT(activeLocale, 'robot.path.refusedTitle'), hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
+          catch (error) {
+            const raw = error instanceof Error ? error.message : String(error);
+            setToast({
+              title: studioT(activeLocale, 'robot.path.refusedTitle'),
+              hint: localizeMotionRefusalMessage(raw, jointTree, linkNameOf, (k, v) => studioT(activeLocale, k as Parameters<typeof studioT>[1], v as never)),
+              detail: '',
+            });
+            return;
+          }
           const { limits, assumed } = pathLimits(jointTree);
-          const path = { waypoints: [{}, ...jointWaypoints, poseStore.get()], profile: 'trapezoid' as const, limits };
+          const path = {
+            waypoints: [
+              {},
+              ...jointWaypoints.map(w => independentMotionPose(jointTree, w)),
+              independentMotionPose(jointTree, poseStore.get()),
+            ],
+            profile: 'trapezoid' as const,
+            limits,
+          };
           const formatSweep = (r: TimedSweep) => {
             const loc = loadStudioLocale();
             const name = (l: string) => jointTree.links.find(x => x.id === l)?.name ?? l, total = r.segments.reduce((t, g) => t + g.duration, 0), n = r.segments.length;

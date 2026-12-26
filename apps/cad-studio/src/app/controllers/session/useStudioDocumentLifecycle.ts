@@ -125,6 +125,7 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
   const tabSessionBridgeRef = useRef<{
     getActiveIdentity(rootFileName: string): TabSlotSaveIdentity;
     buildRecoveryMeta(rootFileName: string, currentDoc: StudioDoc): RecoveryMeta | undefined;
+    onDocumentOpened?(openedDoc: StudioDoc, openedName: string): void;
     renameActiveTab?(nextTitle: string): boolean;
     listWorkspacePartTabs?(currentDoc: StudioDoc): readonly { readonly tabId: string; readonly title: string; readonly doc: StudioDoc; readonly isActive: boolean }[];
     createPartTabWithDoc?(nextDoc: StudioDoc, title?: string): { readonly tabId: string; readonly title: string } | null;

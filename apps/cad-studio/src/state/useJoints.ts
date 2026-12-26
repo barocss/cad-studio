@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createValueStore, useStoreValue, type ValueStore } from './valueStore';
 import { forwardKinematics, gearPairAt, sliderRange } from '@barocss/cad-model/robot';
-import { closeLoops, loopCloserOf, type LoopCloser } from '@barocss/cad-model/robot/loop';
+import { closeLoop, closeLoops, closureOfDoc, loopCloserOf, loopJointsOf, type Closure, type LoopCloser } from '@barocss/cad-model/robot/loop';
 import type { Joint, JointTree } from '@barocss/cad-model/robot';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { readCommittedJointPose } from '../viewport/instancePose';
@@ -29,39 +29,125 @@ function safeLoopCloserOf(doc: LoopMotionContext['doc'], tree: JointTree): LoopC
   }
 }
 
+function safePlanarClosureOf(doc: StudioDoc | undefined, tree: JointTree): Closure | null {
+  if (!doc || tree.loops.length !== 1) return null;
+  try {
+    return closureOfDoc(doc, tree, tree.loops[0]!);
+  } catch {
+    return null;
+  }
+}
+
+export interface ClosedLoopJointRoles {
+  readonly drivers: ReadonlySet<string>;
+  /** Maps each passive loop-closure joint key to its primary driver joint key. */
+  readonly dependents: ReadonlyMap<string, string>;
+}
+
+/**
+ * Classifies closed-loop joints into independent driver(s) vs dependent loop-closure joint(s) (#2020).
+ * Uses Jacobian-rank `loopCloserOf(doc, tree)` when `doc` is available, with a deterministic
+ * topological fallback (base-mounted free loop joints first) for isolated tree-only renders.
+ */
+export function resolveClosedLoopJointRoles(
+  tree: JointTree | null | undefined,
+  doc?: StudioDoc,
+): ClosedLoopJointRoles {
+  if (!tree || tree.loops.length === 0) {
+    return { drivers: new Set(), dependents: new Map() };
+  }
+  if (doc) {
+    const closer = safeLoopCloserOf(doc, tree);
+    if (closer && closer.drivers.length > 0) {
+      const drivers = new Set(closer.drivers);
+      const primaryDriver = closer.drivers[0]!;
+      const dependents = new Map<string, string>();
+      for (const key of closer.free) {
+        if (!drivers.has(key)) {
+          dependents.set(key, primaryDriver);
+        }
+      }
+      return { drivers, dependents };
+    }
+  }
+  const { free } = loopJointsOf(tree);
+  if (free.length === 0) {
+    return { drivers: new Set(), dependents: new Map() };
+  }
+  const movable = tree.joints.filter(j => j.type !== 'fixed' && !j.mimic);
+  const allRevolute = movable.length > 0 && movable.every(j => j.type !== 'prismatic');
+  let planarParallel = allRevolute;
+  if (planarParallel && movable.length > 1) {
+    const a0 = movable[0]!.axis;
+    const len0 = Math.hypot(a0[0] ?? 0, a0[1] ?? 0, a0[2] ?? 0) || 1;
+    for (let i = 1; i < movable.length; i++) {
+      const ai = movable[i]!.axis;
+      const leni = Math.hypot(ai[0] ?? 0, ai[1] ?? 0, ai[2] ?? 0) || 1;
+      const dot = ((a0[0] ?? 0) * (ai[0] ?? 0) + (a0[1] ?? 0) * (ai[1] ?? 0) + (a0[2] ?? 0) * (ai[2] ?? 0)) / (len0 * leni);
+      if (Math.abs(dot) < 0.999) {
+        planarParallel = false;
+        break;
+      }
+    }
+  }
+  const estFreedom = Math.max(1, free.length - (planarParallel ? 2 : 3) * tree.loops.length);
+  const byKey = new Map(tree.joints.map(j => [j.key, j]));
+  const sortedCandidates = [...free].sort((ka, kb) => {
+    const baseA = byKey.get(ka)?.parent === tree.base ? 0 : 1;
+    const baseB = byKey.get(kb)?.parent === tree.base ? 0 : 1;
+    return baseA - baseB;
+  });
+  const chosen = sortedCandidates.slice(0, estFreedom);
+  const drivers = new Set(chosen);
+  const primaryDriver = chosen[0]!;
+  const dependents = new Map<string, string>();
+  for (const key of free) {
+    if (!drivers.has(key)) dependents.set(key, primaryDriver);
+  }
+  return { drivers, dependents };
+}
+
 /**
  * Solves interactive joint slider updates on closed kinematic loops (e.g., 4-bar linkage)
- * via `@barocss/cad-model/robot`'s `closeLoops` continuation solver so follower links articulate
- * instead of rigidly detaching (#1499).
+ * via exact branch-preserving planar pin closure (`closeLoop`) when applicable, falling back to
+ * `@barocss/cad-model/robot`'s `closeLoops` continuation solver so follower links articulate
+ * smoothly on the assembled branch without detaching (#1499, #2020).
  */
 export function solveInteractiveJointPose(
   tree: JointTree,
   prevPose: Readonly<Record<string, number>>,
   nextInputs: Readonly<Record<string, number>>,
-  loopCloser: LoopCloser | null,
+  loopCloser?: LoopCloser | null,
+  planarClosure?: Closure | null,
+  doc?: StudioDoc,
 ): { readonly ok: true; readonly pose: Record<string, number>; readonly inputs: Record<string, number> } | { readonly ok: false; readonly error: unknown } {
-  if (!tree.loops.length || !loopCloser) {
+  const effectiveCloser = loopCloser !== undefined ? loopCloser : (doc ? safeLoopCloserOf(doc, tree) : null);
+  const effectivePlanar = planarClosure !== undefined ? planarClosure : (doc ? safePlanarClosureOf(doc, tree) : null);
+  if (!tree.loops.length || !effectiveCloser) {
     return { ok: true, pose: { ...nextInputs }, inputs: { ...nextInputs } };
   }
   const hasNonZero = Object.values(nextInputs).some(v => Math.abs(v) > 1e-12);
   if (!hasNonZero) {
     return { ok: true, pose: {}, inputs: {} };
   }
-  const freeSet = new Set(loopCloser.free);
-  const changedLoopKeys: string[] = [];
-  for (const key of loopCloser.free) {
+  const freeSet = new Set(effectiveCloser.free);
+  const canonicalDriverSet = new Set(effectiveCloser.drivers);
+  const changedCanonicalDrivers: string[] = [];
+  const changedOtherLoopKeys: string[] = [];
+  for (const key of effectiveCloser.free) {
     const nextVal = nextInputs[key] ?? 0;
     const prevVal = prevPose[key] ?? 0;
     if (Math.abs(nextVal - prevVal) > 1e-12) {
-      changedLoopKeys.push(key);
+      if (canonicalDriverSet.has(key)) changedCanonicalDrivers.push(key);
+      else changedOtherLoopKeys.push(key);
     }
   }
-  const freedom = Math.max(0, loopCloser.freedom);
+  const freedom = Math.max(0, effectiveCloser.freedom);
   const driverKeys: string[] = [];
-  for (const key of changedLoopKeys) {
+  for (const key of [...changedCanonicalDrivers, ...changedOtherLoopKeys]) {
     if (driverKeys.length < freedom) driverKeys.push(key);
   }
-  for (const key of loopCloser.drivers) {
+  for (const key of effectiveCloser.drivers) {
     if (driverKeys.length >= freedom) break;
     if (!driverKeys.includes(key)) driverKeys.push(key);
   }
@@ -77,8 +163,26 @@ export function solveInteractiveJointPose(
   for (const key of driverKeys) {
     drivers[key] = nextInputs[key] ?? prevPose[key] ?? 0;
   }
+  if (effectivePlanar && driverKeys.length === 1) {
+    const driverKey = driverKeys[0]!;
+    try {
+      const closedPlanar = closeLoop(tree, effectivePlanar, driverKey, drivers[driverKey]!, prevPose);
+      const mergedPose: Record<string, number> = { ...nextInputs, ...closedPlanar.q };
+      const cleanInputs: Record<string, number> = {};
+      for (const [k, v] of Object.entries(nextInputs)) {
+        if (!freeSet.has(k) || k in drivers) cleanInputs[k] = v;
+      }
+      return { ok: true, pose: mergedPose, inputs: cleanInputs };
+    } catch (planarErr) {
+      const code = (planarErr as { readonly code?: string } | undefined)?.code;
+      if (code === 'NO_CLOSURE' || code === 'BRANCH_FLIP') {
+        return { ok: false, error: planarErr };
+      }
+      // Fall through to general spatial continuation solver for non-planar/decomposed cases.
+    }
+  }
   try {
-    const closed = closeLoops(tree, loopCloser, drivers, prevPose);
+    const closed = closeLoops(tree, effectiveCloser, drivers, prevPose);
     const mergedPose: Record<string, number> = { ...nextInputs, ...closed.q };
     const cleanInputs: Record<string, number> = {};
     for (const [k, v] of Object.entries(nextInputs)) {
@@ -133,12 +237,16 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
     () => (jointTree && jointTree.loops.length > 0 && loopContext ? safeLoopCloserOf(loopContext.doc, jointTree) : null),
     [jointTree, loopContext],
   );
+  const planarClosure = useMemo(
+    () => (jointTree && jointTree.loops.length === 1 && loopContext ? safePlanarClosureOf(loopContext.doc, jointTree) : null),
+    [jointTree, loopContext],
+  );
   const setJointValues = useCallback<ValueStore<Record<string, number>>['set']>(next => {
     const prevPose = poseStore.get();
     const prevInputs = jointInputStore.get();
     const candidate = typeof next === 'function' ? next(prevPose) : next;
     if (jointTree && jointTree.loops.length > 0 && loopCloser) {
-      const solved = solveInteractiveJointPose(jointTree, prevPose, candidate, loopCloser);
+      const solved = solveInteractiveJointPose(jointTree, prevPose, candidate, loopCloser, planarClosure);
       if (solved.ok) {
         jointInputStore.set(solved.inputs);
         poseStore.set(solved.pose);
@@ -149,7 +257,7 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
     }
     jointInputStore.set(typeof next === 'function' ? next(prevInputs) : next);
     poseStore.set(jointInputStore.get());
-  }, [jointInputStore, poseStore, jointTree, loopCloser, onMotionError]);
+  }, [jointInputStore, poseStore, jointTree, loopCloser, planarClosure, onMotionError]);
   const [jointPlaying, setJointPlaying] = useState<string | null>(null);
   const [poseUndo, setPoseUndo] = useState<Record<string, number>[]>([]);
   const [poseRedo, setPoseRedo] = useState<Record<string, number>[]>([]);

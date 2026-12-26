@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { classifyInterferencePair, evaluateSampleHomePose } from '../src/assembly/interferenceTriage';
 import { checkDofParity, preflightDraftMotionLimits } from '../src/robotics/motionPreflight';
 import { formatJointPoseLive, formatMissingLimitJoints } from '../src/ui/JointsPanel';
@@ -524,4 +526,429 @@ test('Wave 23A (#1526): Static gravity accepts 1-DOF revolute assembly, IK defau
   assert.equal(labels.length, 2);
   assert.ok(labels[0]!.text.includes('CoM · T-slot'));
   assert.ok(labels[1]!.text.includes('CoM · Angle bracket 20'));
+});
+
+test('Robot samples & assembly kinematics P1 cluster (#2020, #2021, #2022, #2024, #2025, #2026, #2027): unified clash parity, open-loop DOF status, 4-bar loop closure & dependent lock, gear motion limits, non-truncating joint header & distinct BOM rows', async () => {
+  const { StudioLocaleProvider } = await import('../src/i18n/StudioLocaleContext');
+  const { t } = await import('../src/i18n/studioI18n');
+  const { evaluateDoc, placementOf } = await import('@barocss/cad-model/engine');
+  type BodyResultType = import('@barocss/cad-model/engine').BodyResult;
+  const { cachedFaceTableOf } = await import('../src/ui/cachedDocSnapshot');
+  const { BASE, solveAssembly } = await import('@barocss/cad-model/assembly');
+  const { forwardKinematics, gearPairAt, jointTreeOf } = await import('@barocss/cad-model/robot');
+  const { draftPath, timedMotion } = await import('../src/state/motion');
+  const { resolveClosedLoopJointRoles, solveInteractiveJointPose } = await import('../src/state/useJoints');
+  const { JointsPanel, localizeMotionRefusalMessage } = await import('../src/ui/JointsPanel');
+  const { canonicalInterferencePairKey, evaluateLiveAssemblyInterference } = await import('../src/assembly/liveJointInterference');
+  const { buildStudioInstanceWorldMatrices, evaluateStudioSdkAssembly } = await import('../src/assembly/sdkAssemblyBridge');
+  const { computeSdkClashForDoc } = await import('../src/assembly/sdkClash.worker');
+  const { ensureSolvedAssemblySnapshot } = await import('../src/assembly/useSolvedAssemblyState');
+  const { resolveAnchoredInstanceMotions } = await import('../src/viewport/instancePose');
+  const { expandDistinctNamedInstanceBomLines } = await import('../src/ui/BomPanel');
+  const { HOBBY_SERVO_CATALOG, localizeServoLabel } = await import('../src/robotics/servoCatalog');
+
+  const studioRoot = resolve(import.meta.dirname, '..');
+  const loadRobotSample = (stem: string) => {
+    const raw = JSON.parse(readFileSync(resolve(studioRoot, `src/samples/robots/${stem}.bcad`), 'utf8')) as StudioDoc;
+    const baseEval = raw.nodes.length > 0 ? evaluateDoc(raw, 1, 8, false) : { ok: true as const, bodies: [] as BodyResultType[] };
+    assert.equal(baseEval.ok, true, `${stem} base evaluation must succeed`);
+    const baseBodies: BodyResultType[] = baseEval.ok ? baseEval.bodies : [];
+    const baseTable = raw.nodes.length > 0 ? cachedFaceTableOf(raw) : undefined;
+    const instBodies = new Map<string, BodyResultType[]>();
+    const instTables = new Map<string, ReturnType<typeof cachedFaceTableOf>>();
+    for (const inst of raw.instances ?? []) {
+      const ev = evaluateDoc(inst.doc, 1, 8, false);
+      assert.equal(ev.ok, true, `${stem} instance ${inst.id} evaluation must succeed`);
+      if (ev.ok) instBodies.set(inst.id, ev.bodies);
+      instTables.set(inst.id, cachedFaceTableOf(inst.doc));
+    }
+    const tableLookup = (p: string) => (p === BASE ? baseTable : instTables.get(p));
+    const solved = solveAssembly(raw.instances ?? [], raw.mates ?? [], tableLookup, raw.instances ?? []);
+    const tree = jointTreeOf(
+      { ...raw, instances: solved.instances },
+      solved,
+      tableLookup,
+      p => (p === BASE ? baseBodies : instBodies.get(p) ?? []).flatMap(b => (b.gear ? [b.gear] : [])),
+    );
+
+    const evaluateBothClashesAtPose = (poseValues: Record<string, number>) => {
+      const fk = forwardKinematics(tree, poseValues);
+      const hasPose = Object.keys(poseValues).length > 0;
+      const snap = ensureSolvedAssemblySnapshot(
+        { buildStudioInstanceWorldMatrices, evaluateStudioSdkAssemblyFast },
+        raw,
+        baseBodies,
+        stem,
+        hasPose ? fk : null,
+      );
+      const sdkClash = computeSdkClashForDoc({
+        id: 1,
+        doc: raw,
+        assemblyName: stem,
+        computeExactVolume: true,
+        instanceWorldMatrices: snap.instanceWorldMatrices,
+        inferPressFitMaxDepthMm: 0.05,
+      });
+
+      // Build live joint interference input matching RobotInspector.tsx
+      const anchoredMotions = resolveAnchoredInstanceMotions(
+        solved.instances.map(i => i.id),
+        fk,
+        {
+          hasBaseBodies: baseBodies.length > 0,
+          baseLinkId: raw.robot?.base,
+          groundedIds: solved.instances.filter(i => i.grounded).map(i => i.id),
+        },
+      );
+      const composeMat4 = (
+        R: ArrayLike<number>,
+        tr: ArrayLike<number>,
+        m: ArrayLike<number>,
+        pt: ArrayLike<number>,
+      ): readonly number[] => [
+        R[0]! * m[0]! + R[1]! * m[3]! + R[2]! * m[6]!,
+        R[0]! * m[1]! + R[1]! * m[4]! + R[2]! * m[7]!,
+        R[0]! * m[2]! + R[1]! * m[5]! + R[2]! * m[8]!,
+        R[0]! * pt[0]! + R[1]! * pt[1]! + R[2]! * pt[2]! + tr[0]!,
+        R[3]! * m[0]! + R[4]! * m[3]! + R[5]! * m[6]!,
+        R[3]! * m[1]! + R[4]! * m[4]! + R[5]! * m[7]!,
+        R[3]! * m[2]! + R[4]! * m[5]! + R[5]! * m[8]!,
+        R[3]! * pt[0]! + R[4]! * pt[1]! + R[5]! * pt[2]! + tr[1]!,
+        R[6]! * m[0]! + R[7]! * m[3]! + R[8]! * m[6]!,
+        R[6]! * m[1]! + R[7]! * m[4]! + R[8]! * m[7]!,
+        R[6]! * m[2]! + R[7]! * m[5]! + R[8]! * m[8]!,
+        R[6]! * pt[0]! + R[7]! * pt[1]! + R[8]! * pt[2]! + tr[2]!,
+        0, 0, 0, 1,
+      ];
+      const parts: Array<{ id: string; name: string; bodies: typeof baseBodies; transform?: readonly number[] }> = [];
+      if (baseBodies.length > 0) {
+        parts.push({ id: BASE, name: stem, bodies: baseBodies });
+      }
+      for (const inst of solved.instances) {
+        const bs = instBodies.get(inst.id);
+        if (!bs?.length) continue;
+        const p = placementOf(inst);
+        const motion = anchoredMotions.get(inst.id);
+        const worldMatrix = motion
+          ? composeMat4(motion.R, motion.t, p.m, p.t)
+          : [p.m[0], p.m[1], p.m[2], p.t[0], p.m[3], p.m[4], p.m[5], p.t[1], p.m[6], p.m[7], p.m[8], p.t[2], 0, 0, 0, 1];
+        parts.push({ id: inst.id, name: inst.name || inst.id, bodies: bs, transform: worldMatrix });
+      }
+      const ignored = new Set<string>();
+      for (const j of tree.joints) {
+        ignored.add(canonicalInterferencePairKey(j.parent, j.child));
+      }
+      for (const lp of tree.loops) {
+        if (lp.parts.length >= 2) {
+          ignored.add(canonicalInterferencePairKey(lp.parts[0]!, lp.parts[1]!));
+        }
+      }
+      const childByKey = new Map(tree.joints.map(j => [j.key, j.child]));
+      for (const c of tree.couplings) {
+        const at = gearPairAt(c, fk.values);
+        const home = gearPairAt(c, {});
+        const d = Math.abs(at.phase - home.phase);
+        const held = Math.min(d, 360 / c.g2.spec.teeth - d) < 1e-6;
+        if (held) {
+          const a = childByKey.get(c.leader);
+          const b = childByKey.get(c.follower);
+          if (a && b) ignored.add(canonicalInterferencePairKey(a, b));
+        }
+      }
+      for (const m of raw.mates ?? []) {
+        if (m.kind === 'gear') {
+          ignored.add(canonicalInterferencePairKey(m.a.part, m.b.part));
+        }
+      }
+      const liveClash = evaluateLiveAssemblyInterference(parts, 0.05, ignored);
+      return { fk, snap, sdkClash, liveClash };
+    };
+
+    return { raw, baseBodies, solved, tree, evaluateBothClashesAtPose };
+  };
+
+  const DEG = Math.PI / 180;
+
+  // 1. Unified 0-clash parity at Home & Driven Poses across built-in robot samples (#2021, #2022, #2024, #2025, #2026)
+  const gantry = loadRobotSample('gantry-ppp');
+  const gantryHome = gantry.evaluateBothClashesAtPose({});
+  assert.equal(gantryHome.liveClash.clashCount, 0, 'gantry-ppp home live clash must be 0');
+  assert.equal(gantryHome.sdkClash.interference.collisionPairCount, 0, 'gantry-ppp home SDK clash must be 0 (no Z=0 4000 mm³ reset)');
+  const gantryMoved = gantry.evaluateBothClashesAtPose({ 'base~x': 100, 'x~y': 60, 'y~z': 25 });
+  assert.equal(gantryMoved.liveClash.clashCount, 0);
+  assert.equal(gantryMoved.sdkClash.interference.collisionPairCount, 0);
+
+  const gripper = loadRobotSample('gripper');
+  for (const pose of [{}, { 'base~left': 30 * DEG }] as Record<string, number>[]) {
+    const res = gripper.evaluateBothClashesAtPose(pose);
+    assert.equal(res.liveClash.clashCount, 0, 'gripper live clash must be 0 when meshing teeth hold phase');
+    assert.equal(res.sdkClash.interference.collisionPairCount, 0, 'gripper SDK clash must match live clash (0 collisions)');
+  }
+
+  const panTilt = loadRobotSample('pan-tilt');
+  const panTiltRot = panTilt.evaluateBothClashesAtPose({ 'base~pan': 30 * DEG, 'pan~head': 30 * DEG });
+  assert.equal(panTiltRot.liveClash.clashCount, 0, 'pan-tilt +30° concentric rotation must have 0 AABB-bloat false clashes');
+  assert.equal(panTiltRot.sdkClash.interference.collisionPairCount, 0);
+
+  const scara = loadRobotSample('scara');
+  const scaraRot = scara.evaluateBothClashesAtPose({ 'base~arm1': 30 * DEG, 'arm1~arm2': 30 * DEG, 'arm2~quill': -20, 'quill~tool': 45 * DEG });
+  assert.equal(scaraRot.liveClash.clashCount, 0, 'scara rotated pose must have 0 false clashes');
+  assert.equal(scaraRot.sdkClash.interference.collisionPairCount, 0);
+
+  const arm6r = loadRobotSample('arm-6r');
+  const arm6rRot = arm6r.evaluateBothClashesAtPose({ 'base~l1': 45 * DEG, 'l1~l2': 30 * DEG });
+  assert.equal(arm6rRot.liveClash.clashCount, 0, 'arm-6r +45°/+30° rotation must have 0 live clashes');
+  assert.equal(arm6rRot.sdkClash.interference.collisionPairCount, 0, 'arm-6r +45°/+30° rotation must have 0 double-FK SDK clashes');
+
+  const arm2r = loadRobotSample('arm-2r');
+  const arm2rRot = arm2r.evaluateBothClashesAtPose({ 'base~a': 30 * DEG, 'a~b': -45 * DEG });
+  assert.equal(arm2rRot.liveClash.clashCount, 0);
+  assert.equal(arm2rRot.sdkClash.interference.collisionPairCount, 0);
+
+  // 2. Open-loop serial chains (gantry-ppp DOF 3, scara DOF 4) never report false 중복 구속 (#2024, #2025)
+  assert.equal(gantryHome.snap.evaluation?.solvedState.dof, 3);
+  assert.equal(gantryHome.snap.evaluation?.solvedState.status, 'under-constrained');
+  assert.equal(
+    resolveMechanismSolverDisplay({
+      rawOverConstrained: gantryHome.snap.evaluation?.solved.status === 'over-constrained',
+      movableJointCount: 3,
+      motionPass: true,
+      dof: 3,
+      kinematicLoopCount: 0,
+    }).state,
+    'movable',
+  );
+  const scaraHome = scara.evaluateBothClashesAtPose({});
+  assert.equal(scaraHome.snap.evaluation?.solvedState.dof, 4);
+  assert.equal(scaraHome.snap.evaluation?.solvedState.status, 'under-constrained');
+  assert.equal(
+    resolveMechanismSolverDisplay({
+      rawOverConstrained: true,
+      movableJointCount: 4,
+      motionPass: true,
+      dof: 4,
+      kinematicLoopCount: 0,
+    }).state,
+    'movable',
+  );
+
+  // 3. Closed-loop Four-bar linkage pin-closure kinematics & dependent joint locking (#2020)
+  const fourBar = loadRobotSample('four-bar');
+  const roles = resolveClosedLoopJointRoles(fourBar.tree, fourBar.raw);
+  assert.deepEqual([...roles.drivers], ['base~crank']);
+  assert.deepEqual([...roles.dependents.keys()].sort(), ['base~rocker', 'crank~coupler']);
+  assert.equal(roles.dependents.get('base~rocker'), 'base~crank');
+  assert.equal(roles.dependents.get('crank~coupler'), 'base~crank');
+
+  const solved30 = solveInteractiveJointPose(
+    fourBar.tree,
+    {},
+    { 'base~crank': 30 * DEG },
+    undefined,
+    undefined,
+    fourBar.raw,
+  );
+  assert.equal(solved30.ok, true, 'driving base~crank to +30° must close the 4-bar loop');
+  if (solved30.ok) {
+    assert.ok(Math.abs((solved30.pose['base~crank'] ?? 0) - 30 * DEG) < 1e-9);
+    assert.ok(Math.abs(solved30.pose['crank~coupler'] ?? 0) > 1e-3, 'coupler joint angle must solve non-zero');
+    assert.ok(Math.abs(solved30.pose['base~rocker'] ?? 0) > 1e-3, 'rocker joint angle must solve non-zero (rocker must move!)');
+    // Verify coupler↔rocker world pin coincidence at +30° (home world pin of coupler & rocker must stay coincident)
+    const homeCouplerInst = fourBar.solved.instances.find(i => i.id === 'coupler')!;
+    const couplerTable = cachedFaceTableOf(homeCouplerInst.doc);
+    const loopMate = (fourBar.raw.mates ?? []).find(m => m.id === fourBar.tree.loops[0]?.mates[0]);
+    const couplerFaceName = loopMate?.a.part === 'coupler' ? loopMate.a.face : loopMate?.b.face;
+    const couplerFace = couplerFaceName ? couplerTable?.[couplerFaceName] : undefined;
+    assert.ok(couplerFace && couplerFace.kind === 'cylinder', 'four-bar closure pin must be a cylindrical face');
+    const cp = placementOf(homeCouplerInst);
+    const homePinWorld: [number, number, number] = [
+      cp.m[0]! * couplerFace.point[0] + cp.m[1]! * couplerFace.point[1] + cp.m[2]! * couplerFace.point[2] + cp.t[0]!,
+      cp.m[3]! * couplerFace.point[0] + cp.m[4]! * couplerFace.point[1] + cp.m[5]! * couplerFace.point[2] + cp.t[1]!,
+      cp.m[6]! * couplerFace.point[0] + cp.m[7]! * couplerFace.point[1] + cp.m[8]! * couplerFace.point[2] + cp.t[2]!,
+    ];
+    const fk30 = forwardKinematics(fourBar.tree, solved30.pose);
+    const mA = fk30.motions.get('coupler')!;
+    const mB = fk30.motions.get('rocker')!;
+    const worldPoint = (m: { R: ArrayLike<number>; t: ArrayLike<number> }, p: ArrayLike<number>) => [
+      m.R[0]! * p[0]! + m.R[1]! * p[1]! + m.R[2]! * p[2]! + m.t[0]!,
+      m.R[3]! * p[0]! + m.R[4]! * p[1]! + m.R[5]! * p[2]! + m.t[1]!,
+      m.R[6]! * p[0]! + m.R[7]! * p[1]! + m.R[8]! * p[2]! + m.t[2]!,
+    ] as const;
+    const pCoupler = worldPoint(mA, homePinWorld);
+    const pRocker = worldPoint(mB, homePinWorld);
+    const pinGapMm = Math.hypot(pCoupler[0] - pRocker[0], pCoupler[1] - pRocker[1], pCoupler[2] - pRocker[2]);
+    assert.ok(pinGapMm < 1e-5, `coupler↔rocker pin must remain closed within 1e-5 mm, got ${pinGapMm}`);
+    const fbClash = fourBar.evaluateBothClashesAtPose(solved30.pose);
+    assert.equal(fbClash.liveClash.clashCount, 0);
+    assert.equal(fbClash.sdkClash.interference.collisionPairCount, 0);
+  }
+
+  const fourBarHtml = renderToStaticMarkup(
+    React.createElement(StudioLocaleProvider, {
+      initialLocale: 'ko',
+      children: React.createElement(JointsPanel, {
+        tree: fourBar.tree,
+        instances: fourBar.solved.instances,
+        doc: fourBar.raw,
+        onBase: () => {},
+        values: {},
+        onValue: () => {},
+        onHome: () => {},
+        playing: null,
+        onPlay: () => {},
+        gears: [],
+        ready: true,
+      }),
+    }),
+  );
+  assert.equal((fourBarHtml.match(/data-joint-dependent="true"/g) ?? []).length, 2, 'crank→coupler and base→rocker must be locked as dependent');
+  assert.equal((fourBarHtml.match(/aria-label="Joint [^"]+ pose \(degree\)"/g) ?? []).length, 1, 'only driver base~crank may expose an editable pose input');
+
+  // 4. Gear-driven joint default limits, mimic follower exclusion from draftPath, and KO refusal/servo localization (#2027)
+  const gearJoint = loadRobotSample('gear-joint');
+  const g1 = gearJoint.tree.joints.find(j => j.key === 'base~g1');
+  assert.ok(g1?.limit?.lower !== undefined && g1?.limit?.upper !== undefined, 'gear-joint base~g1 must define lower/upper limits');
+  assert.ok((g1?.limit?.velocity ?? 0) > 0, 'gear-joint base~g1 must define positive velocity limit');
+  const gearAt60 = gearJoint.evaluateBothClashesAtPose({ 'base~g1': 60 * DEG });
+  assert.equal(gearAt60.liveClash.clashCount, 0);
+  assert.equal(gearAt60.sdkClash.interference.collisionPairCount, 0);
+  // fk.values includes mimic follower base~g2 (-40°); draftPath + timedMotion must strip followers and succeed cleanly!
+  assert.ok('base~g2' in gearAt60.fk.values, 'fk.values includes mimic follower base~g2');
+  const gearDraft = draftPath(gearJoint.tree, [], gearAt60.fk.values);
+  assert.deepEqual(Object.keys(gearDraft.waypoints[1] ?? {}), ['base~g1'], 'mimic follower base~g2 must be stripped from draft waypoints');
+  const gearTimed = timedMotion(gearDraft, { doc: gearJoint.raw, tree: gearJoint.tree });
+  assert.ok(gearTimed.duration > 0, `gear-joint +60° timedMotion must succeed with positive duration, got ${gearTimed.duration}`);
+
+  const trKo = (k: string, vars?: Record<string, string | number>) => t('ko', k as Parameters<typeof t>[1], vars as never);
+  const localizedRefusal = localizeMotionRefusalMessage(
+    '[LIMITS_MISSING] joint base~g2 has no velocity and acceleration limits',
+    gearJoint.tree,
+    id => (id === BASE ? '베이스 파트' : gearJoint.raw.instances?.find(i => i.id === id)?.name ?? id),
+    trKo,
+    true,
+  );
+  assert.doesNotMatch(localizedRefusal, /LIMITS_MISSING|base~g2|Motion refused/i);
+  assert.match(localizedRefusal, /모션 실행 거부/);
+  assert.match(localizedRefusal, /베이스 파트 ↔ g2 \(연속 회전 \+Z\)/);
+
+  for (const servo of HOBBY_SERVO_CATALOG) {
+    const koLabel = localizeServoLabel(servo, 'ko');
+    assert.notEqual(koLabel, servo.label, `servo ${servo.id} must have distinct KO label`);
+    assert.match(koLabel, /서보/);
+  }
+  assert.equal(t('ko', 'jointsPanel.poseError.aboveMax', { max: 360, unit: '°' }), '값은 최대 360 ° 이하여야 합니다.');
+
+  // 5. Joint card header non-truncating Row 1 names on rotated axis vectors & Home pose preserving Add Waypoint / Check Path (#2022, #2025, #2026, #2027)
+  const rotatedArm6rTree = {
+    ...arm6r.tree,
+    joints: arm6r.tree.joints.map((j, idx) => (
+      idx >= 1
+        ? { ...j, axis: [0.353553, 0.353553, -0.866025] as [number, number, number] }
+        : j
+    )),
+  };
+  const arm6rHomeHtml = renderToStaticMarkup(
+    React.createElement(StudioLocaleProvider, {
+      initialLocale: 'ko',
+      children: React.createElement(JointsPanel, {
+        tree: rotatedArm6rTree,
+        instances: arm6r.solved.instances,
+        doc: arm6r.raw,
+        onBase: () => {},
+        values: {},
+        onValue: () => {},
+        onHome: () => {},
+        onAddWaypoint: () => {},
+        onCheckPath: () => {},
+        playing: null,
+        onPlay: () => {},
+        gears: [],
+        ready: true,
+      }),
+    }),
+  );
+  for (const expectedPair of [
+    '베이스 파트 → link 1',
+    'link 1 → link 2',
+    'link 2 → link 3',
+    'link 3 → link 4',
+    'link 4 → link 5',
+    'link 5 → link 6',
+  ]) {
+    assert.ok(arm6rHomeHtml.includes(expectedPair), `Joint card header must preserve full readable "${expectedPair}"`);
+  }
+  assert.match(arm6rHomeHtml, /\[0\.354, 0\.354, -0\.866\]/);
+  assert.match(arm6rHomeHtml, /min-w-\[4\.75rem\]/);
+  assert.match(arm6rHomeHtml, /경유지 추가/, 'Add Waypoint button must remain visible at Home pose');
+  assert.match(arm6rHomeHtml, /경로 간섭 검사/, 'Check Path button must remain visible at Home pose');
+
+  // 6. Distinct instance names in BOM / SDK BOM, arm-2r placeholder rollup preserved, Mass (g) header, and 1st-click open tab sync (#2021, #2022, #2024)
+  assert.equal(t('ko', 'bom.col.mass'), '질량 (g)');
+  assert.equal(t('en', 'bom.col.mass'), 'Mass (g)');
+  assert.equal(t('ko', 'assemble.panel.colMass'), '질량 (g)');
+  assert.equal(t('en', 'assemble.panel.colMass'), 'Mass (g)');
+
+  const gripperSdk = evaluateStudioSdkAssembly(gripper.raw, gripper.baseBodies, {
+    assemblyName: 'gripper',
+    bomMode: 'flat',
+    inferPressFitMaxDepthMm: 0.05,
+  });
+  assert.ok(gripperSdk);
+  assert.deepEqual(
+    gripperSdk.bom.rows.map(r => `${r.name}:${r.quantity}`).sort(),
+    ['gripper:1', 'left finger:1', 'right finger:1'],
+  );
+
+  const arm6rSdk = evaluateStudioSdkAssembly(arm6r.raw, arm6r.baseBodies, {
+    assemblyName: 'arm-6r',
+    bomMode: 'flat',
+    inferPressFitMaxDepthMm: 0.05,
+  });
+  assert.ok(arm6rSdk);
+  assert.ok(!arm6rSdk.bom.rows.some(r => r.name === 'Box'), 'root assembly body must use assemblyName arm-6r instead of generic Box');
+  for (let i = 1; i <= 6; i++) {
+    const linkName = `link ${i}`;
+    const matchedRow = arm6rSdk.bom.rows.find(r => r.name === linkName);
+    assert.equal(matchedRow?.quantity, 1, `arm-6r SDK BOM must list ${linkName} distinctly with quantity 1`);
+  }
+
+  const arm2rSdk = evaluateStudioSdkAssembly(arm2r.raw, arm2r.baseBodies, {
+    assemblyName: '2R planar arm',
+    bomMode: 'flat',
+  });
+  assert.ok(arm2rSdk);
+  assert.equal(arm2rSdk.bom.rows.find(r => r.name === 'a')?.quantity, 2, 'single-letter placeholder links a & b still roll up to Qty 2 (#521)');
+
+  const expandedGripperBom = expandDistinctNamedInstanceBomLines(
+    [{ item: 'left finger', qty: 2, mass: 50.8, parts: ['left', 'right'] }],
+    gripper.raw,
+  );
+  assert.equal(expandedGripperBom.length, 2);
+  assert.deepEqual(
+    expandedGripperBom.map(l => ({ item: l.item, qty: l.qty, mass: Number((l.mass ?? 0).toFixed(1)) })),
+    [
+      { item: 'left finger', qty: 1, mass: 25.4 },
+      { item: 'right finger', qty: 1, mass: 25.4 },
+    ],
+  );
+
+  const boltCopiesDoc = {
+    ...gripper.raw,
+    instances: [
+      { id: 'b1', name: 'M4 Bolt #1', doc: rectanglePart(6, 6, 12) },
+      { id: 'b2', name: 'M4 Bolt #2', doc: rectanglePart(6, 6, 12) },
+    ],
+  } as StudioDoc;
+  const keptRolledUp = expandDistinctNamedInstanceBomLines(
+    [{ item: 'M4 Bolt', qty: 2, mass: 12, parts: ['b1', 'b2'] }],
+    boltCopiesDoc,
+  );
+  assert.equal(keptRolledUp.length, 1);
+  assert.equal(keptRolledUp[0]?.qty, 2);
+
+  const stageTabsSrc = readFileSync(resolve(studioRoot, 'src/app/controllers/stageOverlays/useStageDocumentTabs.ts'), 'utf8');
+  const docFilesSrc = readFileSync(resolve(studioRoot, 'src/files/useStudioDocumentFiles.ts'), 'utf8');
+  assert.match(stageTabsSrc, /onDocumentOpened\(openedDoc: StudioDoc, openedName: string\)/);
+  assert.match(stageTabsSrc, /current\?\.kind !== 'assembly'/);
+  assert.match(docFilesSrc, /onDocumentOpened\?\.\(acceptedDoc, nextFileName\)/);
 });
