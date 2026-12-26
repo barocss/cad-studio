@@ -67,7 +67,7 @@ export function localizeStepLoss(loss: string, t: StudioTranslateFn): string {
 }
 
 /** One preparation panel in the existing right dock; only Export downloads. */
-export function StepExportPanel({ controller }: { controller: ModelExportController }) {
+export function StepExportPanel({ controller, explodePct = 0 }: { controller: ModelExportController; explodePct?: number }) {
   const t = useStudioT();
   const { editablePreview, stepPreview: step, exportFileStem, changeExportFileStem, clearStepAsk, exportStepFile, downloadStep } = controller;
   if (editablePreview) return <EditableStepCopyPanel controller={controller} preview={editablePreview} />;
@@ -162,6 +162,15 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
       )}
     </div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="min-w-0 break-words text-right">{t('stepExport.unitsValue')}</b></div>
+    {explodePct > 0 && (
+      <div
+        role="note"
+        data-step-explode-coord-notice="true"
+        className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-foreground"
+      >
+        {t('stepExport.explodeAssembledNote', { pct: Math.round(explodePct) })}
+      </div>
+    )}
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.rootBodies')}</span>
       <Select value={step.rootScope} onValueChange={val => void exportStepFile(step.meshes, val as typeof step.rootScope)}>
         <SelectTrigger size="sm" className="h-7 min-w-0 max-w-[160px] flex-1 text-[12px]" aria-label="STEP root body scope">

@@ -97,6 +97,12 @@ const NODE_EDITOR_EXTRA_FIELD_KO: Readonly<Record<string, string>> = Object.free
   'Region snapshot': '영역 스냅샷',
   'Border margin': '테두리 여백',
   Path: '경로',
+  Along: '방향',
+  'Profile along rail': '레일 기준 프로파일',
+  Rail: '레일',
+  Output: '출력 형식',
+  Chain: '체인',
+  'Re-pick': '다시 선택',
 });
 
 const NODE_EDITOR_EXTRA_FIELD_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({

@@ -33,6 +33,38 @@ function localizeMeasureEntityLabel(raw: string, t: StudioTranslateFn): string {
 }
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
+import type { InterferenceBox3D } from '../assembly/liveJointInterference';
+
+function computeOverlapBoxes(
+  bodies: readonly BodyResult[],
+  clashes: readonly { readonly a: string; readonly b: string }[],
+  activePairKey: string | null,
+): InterferenceBox3D[] {
+  const boxes: InterferenceBox3D[] = [];
+  for (const clash of clashes) {
+    const key = JSON.stringify([clash.a, clash.b]);
+    if (activePairKey !== null && key !== activePairKey) continue;
+    const ba = bodies.find(body => body.key === clash.a);
+    const bb = bodies.find(body => body.key === clash.b);
+    if (!ba || !bb) continue;
+    const aMin = ba.mesh.bounds.min, aMax = ba.mesh.bounds.max;
+    const bMin = bb.mesh.bounds.min, bMax = bb.mesh.bounds.max;
+    const min: [number, number, number] = [
+      Math.max(aMin[0], bMin[0]),
+      Math.max(aMin[1], bMin[1]),
+      Math.max(aMin[2], bMin[2]),
+    ];
+    const max: [number, number, number] = [
+      Math.min(aMax[0], bMax[0]),
+      Math.min(aMax[1], bMax[1]),
+      Math.min(aMax[2], bMax[2]),
+    ];
+    if (min[0] <= max[0] && min[1] <= max[1] && min[2] <= max[2]) {
+      boxes.push({ min, max });
+    }
+  }
+  return boxes;
+}
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
 import {
   computeBoreCenterInfo,
@@ -740,8 +772,8 @@ export function PinnedMeasurement({ distance, onClear, onSendToAi }: { distance:
 }
 
 export type InterferenceResult = InterferenceReport | 'busy';
-interface InterferenceInspectorProps { doc: StudioDoc; bodies: BodyResult[]; clashes: InterferenceResult; setClashes(value: null): void; setSelection: Dispatch<SetStateAction<Selection>>; poseOverride?: unknown }
-export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSelection, poseOverride }: InterferenceInspectorProps) {
+interface InterferenceInspectorProps { doc: StudioDoc; bodies: BodyResult[]; clashes: InterferenceResult; setClashes(value: null): void; setSelection: Dispatch<SetStateAction<Selection>>; poseOverride?: unknown; onHighlightInterference?: (boxes: readonly InterferenceBox3D[] | null) => void }
+export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSelection, poseOverride, onHighlightInterference }: InterferenceInspectorProps) {
   const locale = useStudioLocale();
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
@@ -766,12 +798,12 @@ export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSel
       </div>
     )}
     {clashes === 'busy' ? <div className="empty">{ti('interference.checking')}</div>
-      : <InterferenceResults doc={doc} bodies={bodies} clashes={clashes} setSelection={setSelection} />}
+      : <InterferenceResults doc={doc} bodies={bodies} clashes={clashes} setSelection={setSelection} onHighlightInterference={onHighlightInterference} />}
   </aside>;
 }
 
 /** Report display owns its transient ordering, not calculation or selection authority. */
-function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<InterferenceInspectorProps, 'clashes' | 'setClashes'> & { clashes: InterferenceReport }) {
+function InterferenceResults({ doc, bodies, clashes, setSelection, onHighlightInterference }: Omit<InterferenceInspectorProps, 'clashes' | 'setClashes'> & { clashes: InterferenceReport }) {
   const locale = useStudioLocale();
   const t = useStudioT();
   const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
@@ -784,6 +816,12 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
     setState({ report: clashes, order: 'original' });
     if (activePairKey !== null) setActivePairKey(null);
   }
+  useEffect(() => {
+    if (!onHighlightInterference) return;
+    const boxes = computeOverlapBoxes(bodies, clashes.clashes, activePairKey);
+    onHighlightInterference(boxes.length > 0 ? boxes : null);
+    return () => { onHighlightInterference(null); };
+  }, [bodies, clashes, activePairKey, onHighlightInterference]);
   const names = bodies.map(body => formatLocalizedBodyTreeName(doc, body, bodies, locale));
   const fallbackPartWord = t('assemble.instance.unnamedPart');
   const removedSuffix = t('assemble.instance.removedSuffix');

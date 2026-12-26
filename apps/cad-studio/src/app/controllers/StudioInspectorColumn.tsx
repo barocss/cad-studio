@@ -1038,6 +1038,7 @@ export function StudioInspectorColumn({
             clashes={interference.result}
             setClashes={interference.close}
             setSelection={next => { if (interference.ownsResult()) setSelection(next); }}
+            onHighlightInterference={onHighlightInterference}
           />
         )}
 

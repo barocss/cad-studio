@@ -203,7 +203,7 @@ export function CollabRoomBar({
           role="dialog"
           aria-modal="false"
           aria-label={t('collab.barAria')}
-          className="fixed top-11 right-3 z-50 w-[376px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md p-3 space-y-3"
+          className="fixed top-11 right-3 z-[90] w-[376px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md p-3 space-y-3"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
             <div>
@@ -491,7 +491,7 @@ export function CollabRoomBar({
   return (
     <>
       {topbarSlot ? createPortal(triggerBar, topbarSlot) : triggerBar}
-      {drawer}
+      {drawer && (typeof document !== 'undefined' ? createPortal(drawer, document.body) : drawer)}
     </>
   );
 }

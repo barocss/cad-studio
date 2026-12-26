@@ -852,11 +852,13 @@ export function FeatureFailureNotice({
 
       {(() => {
         const suppressZeroZeroMetrics = unit === 'mm' && kd.measured === 0 && kd.limit === 0;
+        const suppressFullRoundOrientationMetrics =
+          /A full round takes flat top faces|full.?round.*facing up|완전 라운드.*윗면/i.test(`${error.title} ${error.detail} ${error.hint ?? ''}`);
         const displayLimit = safeRepair && safeRepair.unit === unit && Number.isFinite(safeRepair.value)
           ? safeRepair.value
           : kd.limit;
-        const showMeasured = kd.measured !== undefined && !suppressZeroZeroMetrics;
-        const showLimit = displayLimit !== undefined && !suppressZeroZeroMetrics;
+        const showMeasured = kd.measured !== undefined && !suppressZeroZeroMetrics && !suppressFullRoundOrientationMetrics;
+        const showLimit = displayLimit !== undefined && !suppressZeroZeroMetrics && !suppressFullRoundOrientationMetrics;
         if (!showMeasured && !showLimit && entities.length === 0) return null;
         return (
           <div className="hud-error-meta mono">

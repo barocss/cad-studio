@@ -259,6 +259,34 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
     <Button
       type="button"
       size="sm"
+      variant="ghost"
+      className="whitespace-nowrap shrink-0"
+      aria-label={t('sectionBar.reset')}
+      title={t('sectionBar.reset')}
+      data-section-reset="true"
+      onClick={() => {
+        onProblem(null);
+        setFacePick(null);
+        setOffsetDraft(null);
+        if (section.mode === 'box') {
+          set(boxSection(box.min, box.max).planes, 'box');
+        } else if (section.mode === 'cutout') {
+          set(cutoutCorner(box, eye()), 'cutout');
+        } else if (section.mode === 'plane') {
+          const pa = planeAxis(section.planes[0]);
+          const axisKey = pa ? (['x', 'y', 'z'][pa.k] as 'x' | 'y' | 'z') : 'y';
+          set([middlePlane(axisKey, box)], 'plane');
+        } else {
+          set([middlePlane('y', box), middlePlane('x', box)], 'planes');
+        }
+      }}
+    >
+      <Icon name="restart_alt" small />
+      <span>{t('sectionBar.reset')}</span>
+    </Button>
+    <Button
+      type="button"
+      size="sm"
       variant={showAdvanced ? 'secondary' : 'ghost'}
       className="whitespace-nowrap shrink-0"
       aria-expanded={showAdvanced}

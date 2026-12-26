@@ -176,3 +176,30 @@ test('#982 CollabRoomBar avoids unconfirmed auto-join, exposes external Leave bu
   assert.match(connectedHtml, /data-collab-leave-trigger="true"/);
   assert.ok(connectedHtml.includes(studioT('ko', 'collab.leave')));
 });
+
+test('#1761 & #1776 Live Room drawer portals above dock, modelFitArea ignores ViewCube, SectionBar has Reset, compact dock width <= 268', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+
+  // CollabRoomBar portals drawer directly to document.body above aside.dock (z-[90]).
+  const collabSrc = readFileSync(resolve('src/ui/CollabRoomBar.tsx'), 'utf8');
+  assert.match(collabSrc, /createPortal\(drawer,\s*document\.body\)/);
+  assert.match(collabSrc, /z-\[90\]/);
+
+  // modelFitArea does not shrink vertical framing height to the small corner ViewCube.
+  const fitSrc = readFileSync(resolve('src/viewport/modelFitArea.ts'), 'utf8');
+  assert.doesNotMatch(fitSrc, /panels\([^)]*\.view-cube/);
+
+  // SectionBar provides Reset control (초기화).
+  const secSrc = readFileSync(resolve('src/ui/SectionBar.tsx'), 'utf8');
+  assert.match(secSrc, /data-section-reset="true"/);
+  assert.equal(studioT('ko', 'sectionBar.reset'), '초기화');
+
+  // StudioNoticeStack hides recovery reopen badge when an active toast notice is displayed.
+  const stackSrc = readFileSync(resolve('src/ui/StudioNoticeStack.tsx'), 'utf8');
+  assert.match(stackSrc, /recovery && isRecoveryDeferred && !notice/);
+
+  // App.tsx caps non-Labs dock width at 268px on compact <=1280px viewports.
+  const appSrc = readFileSync(resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /windowWidth <= 1280 \? Math\.min\(layout\.dockWidth,\s*268\)/);
+});

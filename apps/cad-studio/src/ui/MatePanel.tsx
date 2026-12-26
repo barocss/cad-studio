@@ -93,6 +93,8 @@ const HOLDS_AWAY_RE = /^Conflicts with ([^:]+): (?:they hold|it holds) (.+?) ([\
 const CONCENTRIC_NEEDS_ROUND_RE = /^Concentric needs two round faces, cones or edges with an axis; or two spheres\.?$/i;
 const ANGLE_RANGE_ERROR_RE = /^Enter an angle from 0° to 180°\.?$/i;
 const DISTANCE_REQUIRED_ERROR_RE = /^Enter a distance\.?$/i;
+const RACK_DIRECTION_ERROR_RE = /cannot slide along the rack direction/i;
+const PITCH_RADIUS_ERROR_RE = /pitchRadius must be a finite positive number/i;
 
 /** Returns true when a mate conflict message describes a closed-loop or axial over-constraint conflict (#1545). */
 export function isClosedLoopAxialConflictError(raw: string): boolean {
@@ -108,6 +110,12 @@ export function localizeMateConflictReason(raw: string, t: StudioTranslateFn): s
   }
   if (DISTANCE_REQUIRED_ERROR_RE.test(trimmed)) {
     return t('mate.error.distanceFinite');
+  }
+  if (RACK_DIRECTION_ERROR_RE.test(trimmed)) {
+    return t('mate.error.rackDirection');
+  }
+  if (PITCH_RADIUS_ERROR_RE.test(trimmed)) {
+    return t('mate.error.pitchRadiusPositive');
   }
   if (CONCENTRIC_NEEDS_ROUND_RE.test(trimmed)) {
     return t('mate.conflict.concentricNeedsRoundFaces');
@@ -323,7 +331,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         )}
         {draft.kind === 'rack-pinion' && (
           <>
-            <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />
+            <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" min={0.1} max={10000} value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />
             <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label="Draft rack-pinion reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /><span>{t('mate.field.reverse')}</span></label>
           </>
         )}

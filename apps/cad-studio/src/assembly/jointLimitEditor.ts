@@ -165,7 +165,7 @@ export function validateJointLimitDraft(
   if (hasLower !== hasUpper) {
     return { ok: false, code: 'pair_required', field: hasLower ? 'upper' : 'lower' };
   }
-  if (hasLower && hasUpper && lowerRes.value! >= upperRes.value!) {
+  if (hasLower && hasUpper && lowerRes.value! > upperRes.value!) {
     return { ok: false, code: 'lower_gte_upper', field: 'upper' };
   }
   if (velocityRes.value !== undefined && velocityRes.value <= 0) {

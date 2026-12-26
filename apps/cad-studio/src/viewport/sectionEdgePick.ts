@@ -98,11 +98,18 @@ export function resolveSectionSourceEdge(
   }
   if (candidates.length > 1) {
     const mid = edgeMidpoint(edge);
+    const isTrimmedOrCurved = shown.faces.some((f, fi) => edge.faces.includes(fi) && f?.kind === 'curved');
+    const maxDistSq = isTrimmedOrCurved ? 2500 : 25;
     let bestIdx = -1;
     let bestDist = Infinity;
     let secondDist = Infinity;
     for (const cand of candidates) {
-      const d = pointToEdgeDistSq(mid, cand);
+      // Multi-step boolean curved intersection edges trimmed by a section plane shift their chord midpoint;
+      // measure distance from shown midpoint + endpoints to the candidate segment for robust disambiguation (#1759).
+      const dMid = pointToEdgeDistSq(mid, cand);
+      const dA = pointToEdgeDistSq(edge.a, cand);
+      const dB = pointToEdgeDistSq(edge.b, cand);
+      const d = Math.min(dMid, Math.max(dA, dB));
       if (d < bestDist) {
         secondDist = bestDist;
         bestDist = d;
@@ -111,7 +118,7 @@ export function resolveSectionSourceEdge(
         secondDist = d;
       }
     }
-    if (bestIdx >= 0 && bestDist <= 1e-1 && bestDist < secondDist - 1e-6) {
+    if (bestIdx >= 0 && bestDist <= maxDistSq && bestDist < secondDist - 1e-6) {
       return { edge: bestIdx, cap: false };
     }
   }

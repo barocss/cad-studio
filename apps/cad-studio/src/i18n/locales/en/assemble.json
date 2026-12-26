@@ -355,7 +355,7 @@
   "jointsPanel.clearLimits": "Clear",
   "jointsPanel.limitError.notFinite": "Enter a valid finite number.",
   "jointsPanel.limitError.pairRequired": "Enter both Min and Max limits together.",
-  "jointsPanel.limitError.lowerGteUpper": "Min limit must be strictly less than Max limit.",
+  "jointsPanel.limitError.lowerGteUpper": "Min limit must be less than or equal to Max limit.",
   "jointsPanel.limitError.velocityPositive": "Velocity limit must be greater than 0.",
   "jointsPanel.limitError.effortPositive": "Effort limit must be greater than 0.",
   "anchoredInsert.prompt.fastened": "Add fastened mate between {partName} ({anchorLabel}) and {targetPartId}?",

@@ -271,7 +271,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       )}
       {mate.kind === 'rack-pinion' && (
         <div className="grid gap-1.5" aria-label="Rack-pinion link controls">
-          <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" value={rackR} onCommit={v => onEdit({ pitchRadius: v })} />
+          <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" min={0.1} max={10000} value={rackR} onCommit={v => onEdit({ pitchRadius: v })} />
           <label className="field check-row"><span>{t('mate.field.reverse')}</span>
             <Checkbox className={TICK} aria-label="Rack-pinion reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>

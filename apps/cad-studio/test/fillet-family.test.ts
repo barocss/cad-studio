@@ -22,9 +22,20 @@ test('one primary Fillet family keeps Chamfer separate and all original model co
  assert.deepEqual(commands.filter(c=>filletType(c.id)).map(c=>[c.id,c.label]).sort(),[['face-fillet','Face fillet'],['fillet','Fillet'],['full-round','Full round']]);
  const ctx=context();assert.equal(FILLET_LAUNCHER.available(ctx).ok,true);assert.equal(commands.find(c=>c.id==='fillet')!.available(ctx).ok,false);assert.throws(()=>newFilletActive('edge',ctx).cmd.build!(ctx,{radius:1}),/Select edges/);
 });
-test('palette collapses only the presentation, preserving the original best member action for every legacy label/ID/keyword',()=>{
- const ctx=context();for(const query of ['Face fillet','face-fillet','Full round','full-round','face fillet blend','round','fillet','']){
-  const ranked=paletteList(query,ctx),expected=query?ranked.find(r=>filletType(r.c.id))?.c.id:'fillet',rows=filletPaletteRows(ranked,query,ctx),family=rows.filter(r=>filletType(r.c.id));assert.equal(family.length,expected?1:0,query);if(expected)assert.equal(family[0].c.id,expected,query);
+test('palette collapses on empty query and shows all matching fillet variants during search (#1759)',()=>{
+ const ctx=context();
+ const emptyRows=filletPaletteRows(paletteList('',ctx),'',ctx).filter(r=>filletType(r.c.id));
+ assert.equal(emptyRows.length,1);
+ assert.equal(emptyRows[0].c.id,'fillet');
+ for(const query of ['Face fillet','face-fillet','Full round','full-round','face fillet blend','round','fillet','완전 라운드','풀 라운드','불노즈','필렛']){
+  const ranked=paletteList(query,ctx),rows=filletPaletteRows(ranked,query,ctx);
+  const family=rows.filter(r=>filletType(r.c.id));
+  const expected=ranked.filter(r=>filletType(r.c.id));
+  assert.deepEqual(family.map(r=>r.c.id),expected.map(r=>r.c.id),query);
+  assert.ok(family.length>=1,query);
+  if(['Full round','full-round','완전 라운드','풀 라운드','불노즈','필렛'].includes(query)){
+   assert.ok(family.some(r=>r.c.id==='full-round'),`expected full-round in results for "${query}"`);
+  }
   assert.deepEqual(rows.filter(r=>!filletType(r.c.id)).map(r=>r.c.id),ranked.filter(r=>!filletType(r.c.id)).map(r=>r.c.id));
  }
 });
@@ -339,4 +350,60 @@ test('Section View resolves curved & section-trimmed internal B-Rep edges while 
   const koLabel = describeHistoryAction(beforeDoc, afterDoc, 'ko');
   assert.ok(!koLabel.includes('직사각형'), `Undo toast must not mislabel deleted subtracted solid as root sketch: got "${koLabel}"`);
   assert.ok(koLabel.includes('차집합') || koLabel.includes('Subtract'), `Undo toast should name the deleted Subtract solid: got "${koLabel}"`);
+});
+
+test('#1759 rail-revolve smart order, multi-step curved section edge pick, full-round safeMax suppression & KO labels', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { resolveDefaultRailRevolveOrder } = await import('../src/app/useStudioCommandEntry.ts');
+  const { resolveSectionSourceEdge } = await import('../src/viewport/sectionEdgePick.ts');
+  const { translateNodeChoiceLabel, translateNoticeText } = await import('../src/i18n/fieldsRibbonI18n.ts');
+  const { translateNodeEditorFieldLabel } = await import('../src/i18n/sketchFeatureUxI18n.ts');
+
+  // Closed circle/loop rail (index 0) + open curve profile (index 1) defaults to order='ba' (open profile around closed rail).
+  const railDoc = {
+    parameters: {},
+    nodes: [
+      { kind: 'sketch' as const, profile: 'circle' as const, center: [0, 0] as [number, number], radius: 25 },
+      { kind: 'sketch' as const, profile: 'polygon' as const, closed: false, points: [[10, 0], [15, 20], [10, 40]] as [number, number][] },
+    ],
+  };
+  assert.equal(resolveDefaultRailRevolveOrder(railDoc, [0, 1]), 'ba');
+  assert.equal(resolveDefaultRailRevolveOrder(railDoc, [1, 0]), 'ab');
+
+  // Section-trimmed curved multi-step boolean intersection edge disambiguates cleanly even when midpoint shifts > 0.32 mm.
+  const mkFace = (name: string, kind: 'planar' | 'curved') => ({ id: name, name, kind, tris: [] as number[] });
+  const sourceMesh = {
+    bounds: { min: [-20, -20, 0] as [number, number, number], max: [20, 20, 40] as [number, number, number] },
+    faces: [mkFace('fA', 'curved'), mkFace('fB', 'curved')],
+    edges: [
+      { index: 0, a: [0, 0, 0] as [number, number, number], b: [0, 0, 40] as [number, number, number], names: ['n2|n3'], faces: [0, 1] },
+      { index: 1, a: [20, 0, 0] as [number, number, number], b: [20, 0, 40] as [number, number, number], names: ['n2|n3'], faces: [0, 1] },
+    ],
+  };
+  const shownMesh = {
+    ...sourceMesh,
+    edges: [
+      // Chord midpoint shifted by 2.5 mm from straight candidate segment due to curved trimming, but closer to edge 0 than edge 1.
+      { index: 0, a: [0, 2.5, 5] as [number, number, number], b: [0, 2.5, 35] as [number, number, number], names: ['n2|n3'], faces: [0, 1] },
+    ],
+  };
+  const picked = resolveSectionSourceEdge(sourceMesh as never, shownMesh as never, 0, 10);
+  assert.deepEqual(picked, { edge: 0, cap: false });
+
+  // FeatureFailureNotice suppresses safeMax on full-round orientation errors.
+  const noticeSrc = readFileSync(resolve('src/ui/FeatureFailureNotice.tsx'), 'utf8');
+  assert.match(noticeSrc, /suppressFullRoundOrientationMetrics/);
+
+  // KO localization coverage for full-round, rail-revolve, and band-surface.
+  assert.equal(translateNoticeText('ko', 'A full round takes flat top faces, facing up (+Z).'), '완전 라운드 필렛은 위쪽(+Z)을 향하는 평평한 윗면에서만 적용할 수 있습니다.');
+  assert.equal(translateNodeChoiceLabel('ko', 'Longer side'), '긴 쪽 변');
+  assert.equal(translateNodeChoiceLabel('ko', 'Radial proportional'), '반경 비례');
+  assert.equal(translateNodeChoiceLabel('ko', 'Solid body'), '솔리드 바디');
+  assert.equal(translateNodeChoiceLabel('ko', 'Sheet surface'), '시트 곡면');
+  assert.equal(translateNodeEditorFieldLabel('Along', 'ko'), '방향');
+  assert.equal(translateNodeEditorFieldLabel('Profile along rail', 'ko'), '레일 기준 프로파일');
+  assert.equal(translateNodeEditorFieldLabel('Re-pick', 'ko'), '다시 선택');
+  assert.match(translateNoticeText('ko', 'Pick the edges of the first chain (or a face for all its edges).'), /첫 번째 체인/);
+  assert.match(translateNoticeText('ko', 'Edit Band surface'), /밴드 곡면 편집/);
 });

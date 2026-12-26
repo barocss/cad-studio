@@ -595,3 +595,38 @@ test('#1977 assembly repeat pill filter, mate distance bounds, BOM table columns
   assert.match(bomSrc, /t\('bom\.col\.action'\)/);
   assert.match(bomSrc, /`\$\{fmt\(l\.mass\)\} g`/);
 });
+
+test('#1758 InterferenceInspector highlights clashes in CPU viewport, StepExportPanel notes exploded coordinates, rack-pinion KO errors', async () => {
+  const { localizeMateConflictReason } = await import('../src/ui/MatePanel.tsx');
+
+  // Rack-and-pinion & pitchRadius errors localize cleanly in KO.
+  assert.match(
+    localizeMateConflictReason('Part Studio 7 cannot slide along the rack direction required by Rack and Pinion 5.', (k, v) => studioT('ko', k, v)),
+    /래크가 래크 앤 피니언/,
+  );
+  assert.match(
+    localizeMateConflictReason('[VALUE] pitchRadius must be a finite positive number in mm.', (k, v) => studioT('ko', k, v)),
+    /피치 반지름/,
+  );
+
+  // InterferenceInspector accepts and calls onHighlightInterference with overlap boxes; wired in StudioInspectorColumn.
+  const measureSrc = readFileSync(resolve('src/ui/MeasurementInspector.tsx'), 'utf8');
+  const colSrc = readFileSync(resolve('src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.match(measureSrc, /computeOverlapBoxes/);
+  assert.match(measureSrc, /onHighlightInterference\?:/);
+  assert.match(colSrc, /<InterferenceInspector[\s\S]{0,300}onHighlightInterference=\{onHighlightInterference\}/);
+
+  // StepExportPanel displays localized assembled-coordinate notice when explodePct > 0.
+  const stepSrc = readFileSync(resolve('src/files/StepExportPanel.tsx'), 'utf8');
+  assert.match(stepSrc, /data-step-explode-coord-notice="true"/);
+  assert.equal(
+    studioT('ko', 'stepExport.explodeAssembledNote', { pct: 100 }),
+    '분해도(100%)가 활성 상태입니다. STEP 파일은 조립 원위치 좌표 기준으로 내보내집니다.',
+  );
+
+  // MatePanel & matePanelEditors constrain pitchRadius >= 0.1 mm.
+  const mateSrc = readFileSync(resolve('src/ui/MatePanel.tsx'), 'utf8');
+  const editorsSrc = readFileSync(resolve('src/ui/matePanelEditors.tsx'), 'utf8');
+  assert.match(mateSrc, /ariaName="pitch radius" unit="mm" min=\{0\.1\}/);
+  assert.match(editorsSrc, /ariaName="pitch radius" unit="mm" min=\{0\.1\}/);
+});

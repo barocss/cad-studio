@@ -2082,7 +2082,9 @@ function StudioShell() {
       : dockTab;
   const dockHiddenByChatSlot = chatColumnShown;
   const effectiveDockHidden = (dockHidden || dockHiddenByChatSlot) && !stepAsk;
-  const desiredDockWidth = activeDockTab === 'labs' ? layout.labsDockWidth : layout.dockWidth;
+  const desiredDockWidth = activeDockTab === 'labs'
+    ? layout.labsDockWidth
+    : (layout.windowWidth <= 1280 ? Math.min(layout.dockWidth, 268) : layout.dockWidth);
   const chatShownWidth = chatColumnShown ? layout.chatShown : 0;
   const maxAllowedDockWidth = computeMaxDockWidth({
     windowWidth: layout.windowWidth,
@@ -2840,7 +2842,7 @@ function StudioShell() {
               </section>
             }
           >
-            <Suspense fallback={null}><StepExportPanel controller={modelExports} /></Suspense>
+            <Suspense fallback={null}><StepExportPanel controller={modelExports} explodePct={Math.round(robotMotion.explodeStore.get() * 100)} /></Suspense>
           </SilentLazyBoundary>
         ) : routePanelOpen ? (
           <Suspense fallback={null}>

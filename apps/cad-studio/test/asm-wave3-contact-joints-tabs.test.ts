@@ -195,8 +195,13 @@ test('#747 jointLimitEditor validates user units, mutates doc.robot.joints clean
     validateJointLimitDraft('revolute', { lower: '-45', upper: '', velocity: '', effort: '' }),
     { ok: false, code: 'pair_required', field: 'upper' },
   );
+  // #1758: zero-range joint lock (min === max) is allowed; inverted limits (min > max) are rejected.
+  assert.equal(
+    validateJointLimitDraft('revolute', { lower: '45', upper: '45', velocity: '', effort: '' }).ok,
+    true,
+  );
   assert.deepEqual(
-    validateJointLimitDraft('revolute', { lower: '45', upper: '45', velocity: '', effort: '' }),
+    validateJointLimitDraft('revolute', { lower: '45', upper: '30', velocity: '', effort: '' }),
     { ok: false, code: 'lower_gte_upper', field: 'upper' },
   );
   assert.deepEqual(
