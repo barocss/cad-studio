@@ -75,6 +75,7 @@ export function DesignTablePanel({
   const locale = useStudioLocale();
   const [panelOpen, setPanelOpen] = useState(false);
   const [rows, setRows] = useState<DesignConfigurationRow[]>(() => seedDesignTableRows(doc));
+  const [nameDrafts, setNameDrafts] = useState<Record<number, string>>({});
   const [expandedRowIdx, setExpandedRowIdx] = useState<number | null>(null);
   const [pendingDeleteIdx, setPendingDeleteIdx] = useState<number | null>(null);
   const [report, setReport] = useState<DesignTableEvaluationReport | null>(null);
@@ -104,6 +105,7 @@ export function DesignTablePanel({
       setAudit(null);
       setActiveAppliedName(resolvePersistedActiveName(doc));
       setExpandedRowIdx(null);
+      setNameDrafts({});
       setPendingDeleteIdx(null);
       setErrorText(null);
       return;
@@ -153,12 +155,13 @@ export function DesignTablePanel({
   }, [maxMassText]);
 
   const handleAddRow = () => {
-    const nextRow = createBlankConfigurationRow(doc, rows);
+    const nextRow = createBlankConfigurationRow(doc, rows, t('designTable.defaultConfigName'));
     const nextIdx = rows.length;
-    persistRows([...rows, nextRow]);
-    setExpandedRowIdx(nextIdx);
-    setPendingDeleteIdx(null);
-    setErrorText(null);
+    if (persistRows([...rows, nextRow])) {
+      setExpandedRowIdx(nextIdx);
+      setPendingDeleteIdx(null);
+      setErrorText(null);
+    }
   };
 
   const handleGenerateFamily = () => {
@@ -202,10 +205,24 @@ export function DesignTablePanel({
     setErrorText(null);
     try {
       const overrides = new Set(overriddenExprKeysByRow[row.name] ?? []);
+      const { effectiveParams, formulaKeys } = resolveDesignRowEffectiveParameters(doc, row, overrides);
       const materialized = materializeDesignRow(doc, row, overrides);
-      const nextDoc = syncRowsToDocDesignTable(materialized, rows, row.name);
+      const syncedRows = formulaKeys.size > 0
+        ? rows.map((r) => {
+            if (r.name !== row.name) return r;
+            const nextParams = { ...r.parameters };
+            for (const key of formulaKeys) {
+              if (!overrides.has(key) && Number.isFinite(effectiveParams[key])) {
+                nextParams[key] = effectiveParams[key]!;
+              }
+            }
+            return { ...r, parameters: nextParams };
+          })
+        : rows;
+      const nextDoc = syncRowsToDocDesignTable(materialized, syncedRows, row.name);
       const applied = onApplyDoc(nextDoc);
       if (applied === false) return;
+      if (syncedRows !== rows) setRows(syncedRows);
       setActiveAppliedName(row.name);
       // Release focus from any Design Table input/button so immediate Ctrl+Z / Cmd+Z
       // invokes global document Undo cleanly (#1707).
@@ -223,13 +240,40 @@ export function DesignTablePanel({
     }
   };
 
-  const handleRenameRow = (index: number, nextName: string) => {
+  const handleRenameRow = (index: number, rawName: string): boolean => {
+    const trimmed = rawName.trim();
     const prevName = rows[index]?.name;
-    const nextRows = rows.map((r, i) => (i === index ? { ...r, name: nextName } : r));
-    const nextActive = activeAppliedName !== null && activeAppliedName === prevName ? nextName : activeAppliedName;
+    if (!trimmed) {
+      setErrorText(t('designTable.errorEmptyName'));
+      setNameDrafts((cur) => {
+        const next = { ...cur };
+        delete next[index];
+        return next;
+      });
+      return false;
+    }
+    if (rows.some((r, i) => i !== index && r.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+      setErrorText(t('designTable.errorDuplicateName', { name: trimmed }));
+      setNameDrafts((cur) => {
+        const next = { ...cur };
+        delete next[index];
+        return next;
+      });
+      return false;
+    }
+    setErrorText(null);
+    setNameDrafts((cur) => {
+      const next = { ...cur };
+      delete next[index];
+      return next;
+    });
+    if (prevName === trimmed) return true;
+    const nextRows = rows.map((r, i) => (i === index ? { ...r, name: trimmed } : r));
+    const nextActive = activeAppliedName !== null && activeAppliedName === prevName ? trimmed : activeAppliedName;
     if (persistRows(nextRows, nextActive) && nextActive !== activeAppliedName) {
       setActiveAppliedName(nextActive);
     }
+    return true;
   };
 
   const handleRemoveRow = (index: number) => {
@@ -564,7 +608,7 @@ export function DesignTablePanel({
                         type="button"
                         size="xs"
                         variant={isApplied ? 'secondary' : 'outline'}
-                        disabled={busy}
+                        disabled={busy || showAppliedBadge}
                         onClick={() => handleApplyRow(row)}
                         className="h-5 shrink-0 px-1.5 text-[10.5px]"
                         data-cad-apply-row={row.name}
@@ -631,9 +675,33 @@ export function DesignTablePanel({
                         <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span className="shrink-0">{t('designTable.nameLabel')}</span>
                           <Input
-                            value={row.name}
-                            onChange={(e) => handleRenameRow(idx, e.target.value)}
-                            onKeyDown={(e) => e.stopPropagation()}
+                            value={nameDrafts[idx] ?? row.name}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setNameDrafts((cur) => ({ ...cur, [idx]: v }));
+                            }}
+                            onBlur={() => {
+                              if (Object.hasOwn(nameDrafts, idx)) {
+                                handleRenameRow(idx, nameDrafts[idx] ?? row.name);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              e.stopPropagation();
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleRenameRow(idx, e.currentTarget.value);
+                                e.currentTarget.blur();
+                              } else if (e.key === 'Escape') {
+                                setNameDrafts((cur) => {
+                                  const next = { ...cur };
+                                  delete next[idx];
+                                  return next;
+                                });
+                                setErrorText(null);
+                                e.currentTarget.blur();
+                              }
+                            }}
                             className="h-6 min-w-0 flex-1 px-1.5 text-xs"
                           />
                         </label>

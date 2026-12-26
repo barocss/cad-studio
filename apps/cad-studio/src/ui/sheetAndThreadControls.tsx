@@ -151,8 +151,8 @@ export function formatSafeThreadCallout(
   t: (key: 'thread.depthLabel', vars?: Record<string, string | number>) => string,
 ): string {
   return raw
-    .replace(/\s*\u21a7\s*([0-9]+(?:\.[0-9]+)?(?:\s*mm)?)/gi, (_m, d: string) => ` · ${t('thread.depthLabel', { depth: d.replace(/\s*mm$/i, '') })}`)
-    .replace(/\u21a7/g, '↓');
+    .replace(/\s*[\u21a7\u2335]\s*([0-9]+(?:\.[0-9]+)?(?:\s*mm)?)/gi, (_m, d: string) => ` · ${t('thread.depthLabel', { depth: d.replace(/\s*mm$/i, '') })}`)
+    .replace(/[\u21a7\u2335]/g, '↓');
 }
 
 export const FaceThreadControls = memo(function FaceThreadControls({
@@ -227,7 +227,7 @@ export const FaceThreadControls = memo(function FaceThreadControls({
       </p>
 
       <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
-        <span>{t('v0523.thread.preset')}</span>
+        <span className="shrink-0 whitespace-nowrap">{t('v0523.thread.preset')}</span>
         <NativeSelect
           aria-label={t('v0523.thread.preset')}
           data-thread-preset="face-thread"
@@ -478,7 +478,7 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
       </p>
 
       <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
-        <span>{t('v0523.thread.preset')}</span>
+        <span className="shrink-0 whitespace-nowrap">{t('v0523.thread.preset')}</span>
         <NativeSelect
           aria-label={t('v0523.thread.preset')}
           data-thread-preset="face-thread"

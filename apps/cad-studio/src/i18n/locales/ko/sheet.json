@@ -342,5 +342,19 @@
   "diagnostic.shell.sharpRegionsHintNoLoc": "두 매끄러운 곡면 영역이 날카로운 모서리로 만납니다. 현재 쉘에서는 이 접합부를 지원하지 않습니다.",
   "diagnostic.shell.legacyOpenFaceHint": "쉘에서 열 수 있는 유효한 바디 면을 선택하세요.",
   "sheet.unfold3d.buildFailedHint": "전개도 데이터는 존재하지만 이 윤곽의 3D 펼침 미리보기 메시를 생성할 수 없습니다.",
-  "sheet.unfold3d.noSheetHint": "유효한 전개도가 있는 판금 바디를 먼저 생성하거나 선택해 주세요."
+  "sheet.unfold3d.noSheetHint": "유효한 전개도가 있는 판금 바디를 먼저 생성하거나 선택해 주세요.",
+  "directEdit.inverse.param.minX": "하단 X",
+  "directEdit.inverse.param.maxX": "상단 X",
+  "directEdit.inverse.param.minY": "하단 Y",
+  "directEdit.inverse.param.maxY": "상단 Y",
+  "directEdit.inverse.param.minZ": "하단 Z",
+  "directEdit.inverse.param.maxZ": "상단 Z",
+  "directMain.promoteDirectHeading": "직접 편집을 파라미터로 승격",
+  "directMain.promoteAction": "파라미터 승격 → {param}",
+  "directMain.freezeHeading": "히스토리 체크포인트",
+  "directMain.freezeBtn": "히스토리를 베이스 피처 B-Rep으로 고정",
+  "directMain.statusPromotedParam": "피처를 라이브 파라미터({param})로 승격했습니다",
+  "directMain.statusFrozen": "히스토리 피처 {count}개를 무손실 베이스 피처 B-Rep 1개로 고정했습니다",
+  "inspector.body.visibilityTogglesAria": "바디 표시 전환",
+  "inspector.note.disconnectedSolidPiecesGrouped": "{count}개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다."
 }

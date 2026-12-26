@@ -342,5 +342,19 @@
   "diagnostic.shell.sharpRegionsHintNoLoc": "Two smooth regions meet at a sharp edge. Shell does not support this junction.",
   "diagnostic.shell.legacyOpenFaceHint": "Select a valid body face to open in Shell.",
   "sheet.unfold3d.buildFailedHint": "The flat pattern exists, but the 3D unfolded preview mesh could not be generated for this contour.",
-  "sheet.unfold3d.noSheetHint": "Create or select a sheet-metal body with a valid flat pattern first."
+  "sheet.unfold3d.noSheetHint": "Create or select a sheet-metal body with a valid flat pattern first.",
+  "directEdit.inverse.param.minX": "Min X",
+  "directEdit.inverse.param.maxX": "Max X",
+  "directEdit.inverse.param.minY": "Min Y",
+  "directEdit.inverse.param.maxY": "Max Y",
+  "directEdit.inverse.param.minZ": "Min Z",
+  "directEdit.inverse.param.maxZ": "Max Z",
+  "directMain.promoteDirectHeading": "Promote Direct Edits to Parameters",
+  "directMain.promoteAction": "Promote → {param}",
+  "directMain.freezeHeading": "History Checkpoint",
+  "directMain.freezeBtn": "Freeze History to Base-Feature B-rep",
+  "directMain.statusPromotedParam": "Promoted feature to live parameter {param}",
+  "directMain.statusFrozen": "Frozen {count} history features into 1 lossless base-feature B-rep",
+  "inspector.body.visibilityTogglesAria": "Body visibility toggles",
+  "inspector.note.disconnectedSolidPiecesGrouped": "{count} disconnected solid pieces are grouped under one body."
 }

@@ -1635,27 +1635,38 @@ export function resolvePlasticFaceBoundViolation(
           faceSpanMm: r1(maxFaceSpan),
         };
       }
+      const dirDeg = ((Number(active.values.direction) || 0) % 360 + 360) % 360;
+      const alongV = Math.abs(Math.sin((dirDeg * Math.PI) / 180)) > 0.5;
+      const baseT = Math.max(0, Number(active.values.baseThickness) || 0);
+      const hookUndercut = Math.max(0, Number(active.values.hookUndercut) || 0);
+      const halfWidth = Number.isFinite(width) && width > 0 ? width / 2 : 0;
+      const footprintU = Math.min(uv.spanU * 0.45, alongV ? baseT + hookUndercut : halfWidth);
+      const footprintV = Math.min(uv.spanV * 0.45, alongV ? halfWidth : baseT + hookUndercut);
       const x = Number(active.values.x);
-      if (Number.isFinite(x) && (x < uv.minU - 1e-4 || x > uv.maxU + 1e-4)) {
+      if (Number.isFinite(x) && (x - footprintU < uv.minU - 1e-4 || x + footprintU > uv.maxU + 1e-4)) {
+        const safeMinU = uv.minU + Math.max(footprintU, Math.min(2, uv.spanU * 0.25));
+        const safeMaxU = uv.maxU - Math.max(footprintU, Math.min(2, uv.spanU * 0.25));
         return {
           kind: 'position',
           diagnosticCode: 'SNAP_FIT_BOUNDS_LIMIT',
           fieldKey: 'x',
           fieldLabel: 'Position U',
           measured: r2(x),
-          limit: r1(clampSafe(x, uv.minU + Math.min(2, uv.spanU * 0.25), uv.maxU - Math.min(2, uv.spanU * 0.25))),
+          limit: r1(safeMaxU >= safeMinU ? clampSafe(x, safeMinU, safeMaxU) : (uv.minU + uv.maxU) / 2),
           faceSpanMm: r1(uv.spanU),
         };
       }
       const y = Number(active.values.y);
-      if (Number.isFinite(y) && (y < uv.minV - 1e-4 || y > uv.maxV + 1e-4)) {
+      if (Number.isFinite(y) && (y - footprintV < uv.minV - 1e-4 || y + footprintV > uv.maxV + 1e-4)) {
+        const safeMinV = uv.minV + Math.max(footprintV, Math.min(2, uv.spanV * 0.25));
+        const safeMaxV = uv.maxV - Math.max(footprintV, Math.min(2, uv.spanV * 0.25));
         return {
           kind: 'position',
           diagnosticCode: 'SNAP_FIT_BOUNDS_LIMIT',
           fieldKey: 'y',
           fieldLabel: 'Position V',
           measured: r2(y),
-          limit: r1(clampSafe(y, uv.minV + Math.min(2, uv.spanV * 0.25), uv.maxV - Math.min(2, uv.spanV * 0.25))),
+          limit: r1(safeMaxV >= safeMinV ? clampSafe(y, safeMinV, safeMaxV) : (uv.minV + uv.maxV) / 2),
           faceSpanMm: r1(uv.spanV),
         };
       }

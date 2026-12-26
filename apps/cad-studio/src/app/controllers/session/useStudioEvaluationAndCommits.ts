@@ -605,6 +605,9 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
     restoreOpener(running);
     if (command) setToast(current => (current?.inputPick ? null : current));
     discardDirectCandidateRef.current(); discardRouteRef.current(); setActive(null); setPreviewBodies(null); setPreviewNodes(null); setPreviewProjectedCurves(null); setPreviewInstances(null); setSketch(null);
+    if (command?.id === 'lip-groove') {
+      setToast(current => (current?.title ? null : current));
+    }
     setSelection(prev => sanitizeSelectionForBodies(prev, bodiesRef.current));
   }, [activeStore, bodiesRef, commandApply, restoreOpener, setActive, setPreviewBodies, setPreviewInstances, setPreviewNodes, setPreviewProjectedCurves, setSelection, setSketch, setToast]);
   const openRoute = () => { cancel(); poleEditor.clear(); routeEditor.open(directSel); };

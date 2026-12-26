@@ -522,8 +522,22 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let bossHoleDepthError: string | null = null;
+  if (cmdId === 'mounting-boss' || cmdId === 'boss') {
+    const holeDia = Number(active.values.holeDiameter ?? 0);
+    const holeDepth = Number(active.values.holeDepth ?? 0);
+    const bossHeight = Number(active.values.height ?? 0);
+    if (Number.isFinite(holeDia) && holeDia > 0 && Number.isFinite(holeDepth) && Number.isFinite(bossHeight) && bossHeight > 0 && holeDepth > bossHeight + 1e-6) {
+      bossHoleDepthError = studioT(locale, 'plastic.boss.holeDepthExceedsHeight', {
+        holeDepth: Math.round(holeDepth * 100) / 100,
+        height: Math.round(bossHeight * 100) / 100,
+      });
+    }
+  }
+
   const domainErrorSummary =
     holeErrorSummary
+    ?? bossHoleDepthError
     ?? linearPatternSpacingError
     ?? springErrorSummary
     ?? gearTeethErrorSummary

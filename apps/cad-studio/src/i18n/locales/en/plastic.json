@@ -9,5 +9,12 @@
   "plastic.oring.invalidParam": "Invalid O-ring groove parameter.",
   "plastic.oring.rowRefusedTitle": "O-ring row refused",
   "plastic.oring.readErrorTitle": "Could not read the O-ring rows",
-  "plastic.rib.draftAngle": "Draft angle"
+  "plastic.rib.draftAngle": "Draft angle",
+  "plastic.boss.holeDepthExceedsHeight": "Pilot hole depth ({holeDepth} mm) exceeds boss height ({height} mm).",
+  "plastic.boss.holeDepthExceedsHint": "Reduce hole depth to at most {height} mm or increase boss height.",
+  "plastic.snapFit.positionProtrudes": "Snap-fit base at {axis}={measured} mm overhangs the face edge (safe range {min}–{max} mm).",
+  "plastic.boss.outerDiaLabel": "Outer Ø",
+  "plastic.boss.ribCountLabel": "Radial ribs",
+  "plastic.snapFit.baseThicknessLabel": "Base thickness",
+  "plastic.snapFit.retentionAngleLabel": "Retention angle"
 }

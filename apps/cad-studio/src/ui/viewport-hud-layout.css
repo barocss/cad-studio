@@ -4187,7 +4187,7 @@
   bottom: 132px;
 }
 
-.studio.ia-3panel:has(.viewport-notice-slot .toast, .toast-stack > .toast:not(.recovery)) [data-recovery-reopen='true'] {
+.studio.ia-3panel:has(.viewport-notice-slot .toast, .viewport-notice-slot .hud-error, .toast-stack > .toast:not(.recovery)) [data-recovery-reopen='true'] {
   bottom: 184px;
   visibility: hidden;
   pointer-events: none;

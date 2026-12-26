@@ -9,5 +9,12 @@
   "plastic.oring.invalidParam": "O-링 홈 파라미터가 올바르지 않습니다.",
   "plastic.oring.rowRefusedTitle": "O-링 행 거부됨",
   "plastic.oring.readErrorTitle": "O-링 행 파일을 읽을 수 없습니다",
-  "plastic.rib.draftAngle": "기울기 각도"
+  "plastic.rib.draftAngle": "기울기 각도",
+  "plastic.boss.holeDepthExceedsHeight": "파일럿 구멍 깊이({holeDepth} mm)가 보스 높이({height} mm)보다 큽니다.",
+  "plastic.boss.holeDepthExceedsHint": "구멍 깊이를 {height} mm 이하로 줄이거나 보스 높이를 높이세요.",
+  "plastic.snapFit.positionProtrudes": "스냅핏 위치({axis}={measured} mm)가 면 경계 밖으로 돌출됩니다 (안전 범위 {min}~{max} mm).",
+  "plastic.boss.outerDiaLabel": "외경 Ø",
+  "plastic.boss.ribCountLabel": "방사형 리브 수",
+  "plastic.snapFit.baseThicknessLabel": "밑면 두께",
+  "plastic.snapFit.retentionAngleLabel": "걸림 각도"
 }

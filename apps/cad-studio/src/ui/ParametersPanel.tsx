@@ -730,7 +730,7 @@ export function ParametersPanel({
     const allSelected = isAllHighlighted(paramName, report);
     const hasTreeTargets = report.affectedNodeIndices.length > 0 || report.affectedInstanceIds.length > 0 || report.affectedBodyKeys.length > 0;
     return (
-      <div className="param-used-by" role="group" aria-label={`Used by references for ${paramName}`}>
+      <div className="param-used-by" role="group" aria-label={t('params.aria.usedBy', { name: paramName })}>
         <div className="param-used-by-header">
           <div className="param-used-by-title">
             {report.transitive.length > 0
@@ -742,7 +742,7 @@ export function ParametersPanel({
             <button
               type="button"
               className={'param-select-all-btn' + (allSelected ? ' is-active' : '')}
-              aria-label={`Highlight all readers of ${paramName}`}
+              aria-label={t('params.aria.highlightAll', { name: paramName })}
               aria-pressed={allSelected}
               title={`Select and highlight all ${report.all.length} readers in Tree and Viewport`}
               onClick={() => triggerHighlightAll(paramName, report)}

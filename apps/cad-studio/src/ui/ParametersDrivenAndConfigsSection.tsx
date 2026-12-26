@@ -69,7 +69,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
                 <div className={row}>
                   <Input
                     className="min-w-0 flex-1 mono"
-                    aria-label={`Name of ${entry.name}`}
+                    aria-label={t('params.aria.nameOf', { name: entry.name })}
                     defaultValue={entry.name}
                     key={'dn' + entry.name}
                     disabled={!onDrivenChange}
@@ -77,7 +77,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
                     onBlur={e => { if (!renameDriven(entry.name, e.currentTarget.value)) e.currentTarget.value = entry.name; }}
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
                   />
-                  <span className="param-driven-val mono" aria-label={`Value of ${entry.name}`} title={staleTitle}>
+                  <span className="param-driven-val mono" aria-label={t('params.aria.valueOf', { name: entry.name })} title={staleTitle}>
                     {val !== undefined ? `${Number(val.toFixed(3))}` : '—'}
                   </span>
                   <span className={'param-driven-badge' + (isStale ? ' is-stale' : '')} data-driven-badge={isStale ? 'stale' : 'fresh'} title={staleTitle}>
@@ -88,7 +88,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
                       type="button"
                       className="chip param-ref-chip"
                       data-dim-ref-source={`param:${entry.name}`}
-                      aria-label={`Insert parameter ${entry.name}`}
+                      aria-label={t('params.aria.insert', { name: entry.name })}
                       title={`Click to insert driven dimension "${entry.name}" at caret`}
                       onMouseDown={e => {
                         e.preventDefault();
@@ -112,7 +112,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
                   <button
                     type="button"
                     className={'param-uses-btn' + (isAllHighlighted(entry.name, report) ? ' is-open' : '')}
-                    aria-label={`Used by references for ${entry.name}`}
+                    aria-label={t('params.aria.usedBy', { name: entry.name })}
                     aria-pressed={totalUses > 0 ? isAllHighlighted(entry.name, report) : undefined}
                     disabled={totalUses === 0}
                     title={totalUses ? `${report.direct.length} direct, ${report.transitive.length} transitive reader${totalUses > 1 ? 's' : ''}` : 'No features using it'}
@@ -124,7 +124,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
                     {totalUses}×
                   </button>
                   {onDrivenChange && (
-                    <Button variant="ghost" size="xs" aria-label={`Delete ${entry.name}`} data-tip={t('params.deleteTip')} data-tip-desc={t('params.deleteDrivenDesc')} onClick={() => removeDriven(entry.name)}>
+                    <Button variant="ghost" size="xs" aria-label={t('params.aria.delete', { name: entry.name })} data-tip={t('params.deleteTip')} data-tip-desc={t('params.deleteDrivenDesc')} onClick={() => removeDriven(entry.name)}>
                       <Icon name="close" small />
                     </Button>
                   )}
@@ -142,7 +142,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
           ref={nameInput}
           aria-invalid={addError?.field === 'name'}
           aria-describedby={addError?.field === 'name' ? addErrorId : undefined}
-          aria-label="New parameter name"
+          aria-label={t('params.aria.newName')}
           placeholder={t('params.namePlaceholder')}
           value={adding.name}
           onChange={e => { setAddError(null); setAdding(a => ({ ...a, name: e.target.value })); }}
@@ -155,13 +155,13 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
           ref={valueInput}
           aria-invalid={addError?.field === 'value'}
           aria-describedby={addError?.field === 'value' ? addErrorId : undefined}
-          aria-label="New parameter value"
+          aria-label={t('params.aria.newValue')}
           placeholder="10, w / 2"
           value={adding.value}
           onChange={e => { setAddError(null); setAdding(a => ({ ...a, value: e.target.value })); }}
           onKeyDown={e => { if (e.key === 'Enter') add(); e.stopPropagation(); }}
         />
-        <Button aria-label="Add parameter" onClick={add}>{t('params.add')}</Button>
+        <Button aria-label={t('params.aria.add')} onClick={add}>{t('params.add')}</Button>
       </div>
       {addError && (
         <p id={addErrorId} role="alert" className="param-expr-error break-keep mt-1 flex items-start gap-1.5">
