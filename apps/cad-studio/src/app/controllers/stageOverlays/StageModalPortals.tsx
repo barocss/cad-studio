@@ -66,7 +66,8 @@ const MeshFileDialogs = lazyNamed(loadMeshFileDialogs, 'MeshFileDialogs');
 const DxfImportDialog = lazyNamed(() => import('../../../files/DxfImportDialog'), 'DxfImportDialog');
 const ModelExportDialogs = lazyNamed(() => import('../../../files/ModelExportDialogs'), 'ModelExportDialogs');
 const NavigationPreferencesDialog = lazyNamed(() => import('../../../ui/NavigationPreferencesDialog'), 'NavigationPreferencesDialog');
-const Palette = lazyNamed(() => import('../../../ui/Palette'), 'Palette');
+export const loadPalette = () => import('../../../ui/Palette');
+const Palette = lazyNamed(loadPalette, 'Palette');
 const SKeyShortcutBar = lazyNamed(() => import('../../../ui/SKeyShortcutBar'), 'SKeyShortcutBar');
 const GuidedTutorialOverlay = lazyNamed(() => import('../../../ui/GuidedTutorialOverlay'), 'GuidedTutorialOverlay');
 
@@ -122,6 +123,23 @@ export function StageModalPortals({
     setDisplayStates(loadDisplayStates(docStorageKey));
     setActiveDisplayStateId(null);
   }, [docStorageKey]);
+
+  // Idle-preload Palette so clicking top `명령 검색... Ctrl K` or pressing Ctrl+K opens instantaneously
+  // with zero cold/stale chunk risk (#2001).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const trigger = () => { void loadPalette().catch(() => {}); };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(trigger, { timeout: 1500 });
+      return () => { win.cancelIdleCallback?.(idleId); };
+    }
+    const timerId = window.setTimeout(trigger, 300);
+    return () => { window.clearTimeout(timerId); };
+  }, []);
 
   // Idle-preload MeshFileDialogs whenever the Mesh domain pack is active or document contains a mesh node
   // so Ribbon `복구` (`mesh-repair`) never encounters a cold or stale chunk (#1964).
@@ -406,6 +424,19 @@ export function StageModalPortals({
   return (
     <>
       {palette && (
+        <SilentLazyBoundary
+          fallback={(
+            <div className="toast card recovery" role="alert" data-palette-recovery-card="true">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="toast-title">{studioT(studioLocale, 'inspector.panelErrorTitle')}</div>
+                <div className="toast-hint">{studioT(studioLocale, 'inspector.panelErrorDesc')}</div>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setPalette(false)}>
+                {studioT(studioLocale, 'stepExport.close')}
+              </Button>
+            </div>
+          )}
+        >
         <Suspense
           fallback={(
             <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/25 pt-[18vh]" role="dialog" aria-label={studioT(studioLocale, 'palette.title')}>
@@ -560,6 +591,7 @@ export function StageModalPortals({
             keymap={keymapPreferences.preferences}
           />
         </Suspense>
+        </SilentLazyBoundary>
       )}
       {help && (
         <Suspense fallback={null}>
@@ -596,10 +628,19 @@ export function StageModalPortals({
         </Suspense>
       )}
       {cutListView && (() => {
-        const rawCutListTitle = activeDocName?.trim() || fileName;
-        const localizedCutListTitle = rawCutListTitle === 'Untitled'
-          ? studioT(studioLocale, 'file.untitled')
-          : rawCutListTitle;
+        const rawCutListTitle = activeDocName?.trim() || c.effectiveTopBarFileName?.trim() || fileName;
+        const partMatch = /^Part Studio\s+(\d+)$/.exec(rawCutListTitle);
+        const asmMatch = /^Assembly\s+(\d+)$/.exec(rawCutListTitle);
+        const dwgMatch = /^Drawing\s+(\d+)$/.exec(rawCutListTitle);
+        const localizedCutListTitle = partMatch
+          ? studioT(studioLocale, 'tabs.default.partStudio', { n: partMatch[1]! })
+          : asmMatch
+            ? studioT(studioLocale, 'tabs.default.assembly', { n: asmMatch[1]! })
+            : dwgMatch
+              ? studioT(studioLocale, 'tabs.default.drawing', { n: dwgMatch[1]! })
+              : rawCutListTitle === 'Untitled'
+                ? studioT(studioLocale, 'file.untitled')
+                : rawCutListTitle;
         const cutListOverlay = (
           <>
             <div className="cut-list-backdrop" onClick={() => setCutListView(false)} aria-hidden="true" />

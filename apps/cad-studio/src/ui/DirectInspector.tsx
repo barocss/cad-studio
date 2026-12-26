@@ -1,13 +1,14 @@
 import type { DirectCurveEdit } from '../app/directCurveCandidate';
 import type { PoleControls } from './DirectPoleEditor';
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazyNamed } from '../app/resilientLazy';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { CurvatureCombControls } from '../app/useEdgeCurvature';
 import { EdgeCurvature } from './EdgeCurvature';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
-const DirectPanel = lazy(() => import('./DirectPanel').then(m => ({ default: m.DirectPanel })));
+const DirectPanel = lazyNamed(() => import('./DirectPanel'), 'DirectPanel');
 interface DirectInspectorProps {
   doc: StudioDoc;
   poleControls: PoleControls;

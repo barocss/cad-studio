@@ -1816,7 +1816,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               type="file"
               accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
               className="sr-only"
-              aria-label="Import reference canvas file"
+              aria-label={t('refCanvas.importAria')}
               onChange={e => {
                 const file = e.target.files?.[0];
                 e.target.value = '';

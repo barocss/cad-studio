@@ -1,11 +1,12 @@
-import { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { lazyNamed } from '../app/resilientLazy';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { badValue } from '@barocss/cad-model/chat';
 import { clearInstanceBriefNote, createNoteEditSession, editInstanceBriefNote, instanceNoteScope } from '../state/instanceBriefNotes';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-const NoteBaselineStatus = lazy(() => import('./NoteBaselineStatus').then(m => ({ default: m.NoteBaselineStatus })));
+const NoteBaselineStatus = lazyNamed(() => import('./NoteBaselineStatus'), 'NoteBaselineStatus');
 export function InstanceBriefNotes({ doc, id, blocked, commit, onError }: {
     doc: StudioDoc;
     id: string;

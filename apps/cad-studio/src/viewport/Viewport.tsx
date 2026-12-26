@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, forwardRef, memo } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, forwardRef, memo } from 'react';
 import type { SketchShape } from '@barocss/cad-model/sketch';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { composeArcSweepExterior } from '@barocss/cad-model/engine/arcSweepExteriorDetail';
@@ -52,15 +52,16 @@ export {
 
 export interface CageOverlay {
   cage: StudioCage; mode: CageMode; pickDepth?: 'front' | 'back'; sel: CageSelection; validation: CageValidation;
+  /** Keep accumulating/toggling picks without holding Shift (#2003). */
+  multiSelect?: boolean;
   /** Frozen influence weights for the active proportional gesture. */
   influence?: readonly number[];
   /** The mirrored half (drawn faint), when the cage is one half. */
   mirrored?: StudioCage | null;
 }
 
-const QuadViewportOverlay = lazy(() =>
-  import('../ui/QuadViewportOverlay').then(m => ({ default: m.QuadViewportOverlay })),
-);
+import { lazyNamed } from '../app/resilientLazy';
+const QuadViewportOverlay = lazyNamed(() => import('../ui/QuadViewportOverlay'), 'QuadViewportOverlay');
 
 export const Viewport = memo(forwardRef<ViewportHandle, ViewportProps>(function Viewport(sourceProps, ref) {
   countRender('Viewport');

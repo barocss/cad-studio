@@ -1,4 +1,5 @@
-import { Suspense, lazy, type ComponentProps } from 'react';
+import { Suspense, type ComponentProps } from 'react';
+import { lazyNamed } from '../app/resilientLazy';
 import { annotationCounts, printPreviewSummary } from '../app/previewStatus';
 import type { AnalysisPanel as AnalysisPanelType } from '../viewport/AnalysisPanel';
 import type { CamPanel as CamPanelType } from '../viewport/CamPanel';
@@ -9,9 +10,9 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { DockSection } from './DockSection';
 
-const AnalysisPanel = lazy(() => import('../viewport/AnalysisPanel').then(m => ({ default: m.AnalysisPanel })));
-const CamPanel = lazy(() => import('../viewport/CamPanel').then(m => ({ default: m.CamPanel })));
-const ClearancePanel = lazy(() => import('../viewport/ClearancePanel').then(m => ({ default: m.ClearancePanel })));
+const AnalysisPanel = lazyNamed(() => import('../viewport/AnalysisPanel'), 'AnalysisPanel');
+const CamPanel = lazyNamed(() => import('../viewport/CamPanel'), 'CamPanel');
+const ClearancePanel = lazyNamed(() => import('../viewport/ClearancePanel'), 'ClearancePanel');
 
 /** The viewport's previews: one at a time (G12c). */
 export type PreviewMode = 'none' | 'cnc' | 'print' | 'clearance' | 'analysis';

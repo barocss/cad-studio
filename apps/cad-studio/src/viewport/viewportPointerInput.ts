@@ -39,6 +39,7 @@ import { respline, splineEditError, splineOutline, type SplineDef } from '@baroc
 import { extendPreview, splitPreview, trimPreview } from '@barocss/cad-model/sketch';
 import type { SketchPick, SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { pickCage, type CageHit } from '@barocss/cad-model/subd/cageEdit';
+import { pickCageInBox } from '../subd/useCageEditor';
 import { sketchCutInputs } from '../app/sketchControls';
 import { collectSketchBoxPicks } from '../sketch/deleteSketchSelection';
 import { showsRearEdges } from './displayPolicy';
@@ -3047,7 +3048,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (propsRef.current.placing) { propsRef.current.onSpot?.(spotAt(x, y, w, h), true); return; }
     // A cage being edited takes the click (a miss clears its selection; the body under it is not picked).
     const cg = propsRef.current.cage;
-    if (cg) { propsRef.current.onPickCage?.(pickCage(cg.cage, p => camera.current.project(p as Vec3, w, h), x, y, cg.mode, cg.pickDepth), e.shiftKey); request(); return; }
+    if (cg) { propsRef.current.onPickCage?.(pickCage(cg.cage, p => camera.current.project(p as Vec3, w, h), x, y, cg.mode, cg.pickDepth), e.shiftKey || Boolean(cg.multiSelect)); request(); return; }
     // (G24: a click on an annotation's text or lines picks it, before the model under it.)
     const pm = propsRef.current.annotations;
     if (pm?.length && propsRef.current.onPickAnnotation) {
@@ -3468,6 +3469,18 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const crossing = x1 < x0; const picked: number[] = [];
     const p = propsRef.current, cam = camera.current;
     cam.aspect = w / Math.max(1, h);
+    if (p.cage && p.onPickCageMany) {
+      const hits = pickCageInBox(
+        p.cage.cage,
+        q => cam.project(q as Vec3, w, h),
+        lx, ly, hx, hy,
+        p.cage.mode,
+        crossing,
+      );
+      p.onPickCageMany(hits, additive || Boolean(p.cage.multiSelect));
+      request();
+      return;
+    }
     const ordinaryModel = !p.printActive && !p.camActive && !p.clip && !p.render;
     const activeFilter = p.sectionVertexPicking ? 'all' : (p.pickFilter ?? 'all');
     if (ordinaryModel && p.onLassoSelect && (activeFilter === 'face' || activeFilter === 'edge' || activeFilter === 'vertex')) {
@@ -3766,7 +3779,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!r || p.sketch || p.placing) return;
     if (p.cage) {
       const { x, y, w, h } = local(e), hit = pickCage(p.cage.cage, q => camera.current.project(q as Vec3, w, h), x, y, 'edge', p.cage.pickDepth);
-      if (hit) p.onPickCage?.(hit, e.shiftKey, e.altKey ? 'ring' : 'loop');
+      if (hit) p.onPickCage?.(hit, e.shiftKey || Boolean(p.cage.multiSelect), e.altKey ? 'ring' : 'loop');
       return;
     }
     const { x, y, w, h } = local(e);

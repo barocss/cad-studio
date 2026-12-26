@@ -28,6 +28,7 @@ import {
   buildThreeMfZipArchive,
   clampTpmsLatticeParams,
   formatByteSizeCompact,
+  resolveSingleBodyTpmsLattice,
   runTpmsLatticeWorkflow,
   validateTpmsLatticeParams,
   type BodyMeshBoundsLike,
@@ -152,14 +153,35 @@ export function TpmsLatticePanel({
   const handleAddToScene = () => {
     if (hasValidationError || !onCommitDoc || !result.valid || !result.lattice) return;
     const meshName = selectedBodyName
-      ? `${selectedBodyName} TPMS (${result.lattice.kind})`
-      : `TPMS ${result.lattice.kind}`;
-    const nextDoc = appendTpmsLatticeToDoc(doc, result.lattice, meshName);
+      ? `${selectedBodyName} TPMS (${t(FAMILY_I18N[result.lattice.kind])})`
+      : `TPMS ${t(FAMILY_I18N[result.lattice.kind])}`;
+    const resolved = resolveSingleBodyTpmsLattice(
+      result.params,
+      result.bounds,
+      result.lattice,
+      result.printability,
+    );
+    const nextDoc = appendTpmsLatticeToDoc(doc, resolved.lattice, meshName);
     if (onCommitDoc(nextDoc)) {
-      const hint = t('tpmsLattice.addedToSceneHint', {
-        name: meshName,
-        triangles: result.lattice.triangleCount.toLocaleString('en-US'),
-      });
+      const triangles = resolved.lattice.triangleCount.toLocaleString('en-US');
+      const hint = resolved.switchedToNetwork
+        ? t('tpmsLattice.addedToSceneSwitchedModeHint', {
+            name: meshName,
+            triangles,
+            count: resolved.originalComponents,
+          })
+        : resolved.adjustedThreshold !== null
+          ? t('tpmsLattice.addedToSceneAdjustedHint', {
+              name: meshName,
+              triangles,
+              from: result.params.isoThreshold,
+              to: resolved.adjustedThreshold,
+              count: resolved.originalComponents,
+            })
+          : t('tpmsLattice.addedToSceneHint', {
+              name: meshName,
+              triangles,
+            });
       setStatusMessage(hint);
       onNotify?.(t('tpmsLattice.addedToSceneTitle'), hint);
     }

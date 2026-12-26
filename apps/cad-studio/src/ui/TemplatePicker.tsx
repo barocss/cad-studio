@@ -1,12 +1,12 @@
 import {
   Suspense,
-  lazy,
   useCallback,
   useEffect,
   useRef,
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { lazyNamed } from '../app/resilientLazy';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -17,9 +17,7 @@ import { useExclusivePopover } from '../app/popoverBus';
 
 // Lazy-load the visual template gallery modal so heavy showcase/assembly template builders
 // (and their `@barocss/cad-cae` stress presets) stay out of the cold-boot main chunk (#168).
-const TemplateGalleryModal = lazy(() =>
-  import('./TemplateGalleryModal').then(m => ({ default: m.TemplateGalleryModal })),
-);
+const TemplateGalleryModal = lazyNamed(() => import('./TemplateGalleryModal'), 'TemplateGalleryModal');
 
 interface TemplatePickerProps {
   inOverflow?: boolean;

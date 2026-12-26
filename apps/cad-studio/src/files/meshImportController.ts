@@ -352,18 +352,34 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
   };
   /** A mesh node's repair opened again: diagnoses the latest evaluated mesh when present (e.g. post-Simplify), else the node's own blobs (#1439). */
   const editRepair = async (index: number, evaluatedMesh?: EvaluatedRepairMeshSource) => {
-    const { doc, engine, captureOwner } = options();
+    const { doc, engine, captureOwner, onNotice } = options();
     const owner = captureOwner(), valid = begin(owner);
     const n = doc.nodes[index]; if (n?.kind !== 'mesh') return;
     const hasEvaluated = Boolean(evaluatedMesh && evaluatedMesh.positions.length > 0 && evaluatedMesh.indices.length > 0);
     const positions = hasEvaluated ? evaluatedMesh!.positions : (n.blob ? getBlob(n.blob.positions) : n.positions);
     const indices = hasEvaluated ? evaluatedMesh!.indices : (n.blob ? getBlob(n.blob.indices) : n.indices);
-    if (!positions || !indices) return;
+    if (!positions || !indices) {
+      const locale = loadStudioLocale();
+      onNotice({
+        title: studioT(locale, 'mesh.repair.noMeshTargetTitle'),
+        hint: studioT(locale, 'mesh.repair.noMeshTargetHint'),
+        detail: '',
+      });
+      return;
+    }
     setStage('checking the mesh');
     const d = await wait(engine.diagnose(positions, indices), valid);
     if (!d || !valid()) return;
     setStage(null);
-    if ('error' in d) return;
+    if ('error' in d) {
+      const locale = loadStudioLocale();
+      onNotice({
+        title: studioT(locale, 'mesh.repair.diagnoseFailedTitle'),
+        hint: typeof d.error === 'string' ? d.error : String(d.error ?? ''),
+        detail: '',
+      });
+      return;
+    }
     setRepairAsk({
       owner,
       mode: 'edit',

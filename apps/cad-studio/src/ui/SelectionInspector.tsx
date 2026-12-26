@@ -386,6 +386,22 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         samples: measuredDistMatch[5].trim(),
       });
     }
+    const endCapNoteMatch = /^End cap (over|inset in the bore of) member\s+(\d+)['’]s\s+(start|end):\s*([0-9.]+)\s+thick,\s*([0-9.]+)\s*mm²,\s*([0-9.]+)\s*mm³$/i.exec(raw.trim());
+    if (endCapNoteMatch) {
+      const fitKey = endCapNoteMatch[1].toLowerCase() === 'over'
+        ? 'frame.note.endCapOver'
+        : 'frame.note.endCapInset';
+      const endLabel = endCapNoteMatch[3].toLowerCase() === 'start'
+        ? translate('frame.note.endStart')
+        : translate('frame.note.endEnd');
+      return translate(fitKey, {
+        member: endCapNoteMatch[2],
+        end: endLabel,
+        thickness: endCapNoteMatch[4],
+        area: endCapNoteMatch[5],
+        volume: endCapNoteMatch[6],
+      });
+    }
     const collapsesRefusedMatch = /^([0-9,]+)\s*collapses refused:\s*they would fold a triangle or break the surface\.?$/i.exec(raw);
     if (collapsesRefusedMatch) {
       return translate('mesh.note.collapsesRefused', { count: collapsesRefusedMatch[1].trim() });

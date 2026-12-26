@@ -12,6 +12,7 @@ import {
   matchStudioLightingPreset,
 } from '../src/ui/RenderPanel';
 import { RenderShotsStrip } from '../src/ui/RenderShotsStrip';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 
 test('ENGINEERING_MATERIAL_SWATCHES exposes 6 distinct engineering materials with valid PBR params', () => {
   assert.equal(ENGINEERING_MATERIAL_SWATCHES.length, 6);
@@ -149,4 +150,31 @@ test('matchEngineeringSwatch matches semantically regardless of key order or hex
     }),
   );
   assert.doesNotMatch(html, /aria-label="[^"]*(?:Export|내보내기)[^"]*"[^>]*disabled/);
+});
+
+test('#1988: RenderPanel preset dropdown reflects applied Quick Material swatch (e.g. Black Anodized) instead of Custom', () => {
+  const blackAnodized = ENGINEERING_MATERIAL_SWATCHES.find(s => s.id === 'black-anodized')!;
+  const baseRender = defaultRender();
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(RenderPanel, {
+        render: { ...baseRender, appearances: { b0: { ...blackAnodized.appearance } } },
+        selectedKeys: ['b0'],
+        onChange: () => {},
+        onSaveCamera: () => {},
+        onUseCamera: () => {},
+        onExport: () => {},
+        available: false,
+        geometryReady: true,
+        fov: 40,
+        onFov: () => {},
+        onPickFocus: () => undefined,
+        onCreatePathTrace: async () => { throw new Error('unused'); },
+        imageName: 'preview.png',
+      }),
+    ),
+  );
+  assert.match(html, /<option[^>]*value="swatch:black-anodized"[^>]*selected=""[^>]*>블랙 아노다이징<\/option>/);
 });

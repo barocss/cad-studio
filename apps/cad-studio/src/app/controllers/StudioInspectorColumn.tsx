@@ -1538,6 +1538,7 @@ export function StudioInspectorColumn({
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
               onRunMeshCommand: (cmdId, targetBody) => {
                 if (cmdId === 'mesh-repair') {
+                  setActive(null);
                   const liveDoc = docNow.current;
                   let nodeIdx = targetBody ? refOf(targetBody).node : -1;
                   const sourceNodeIndex = nodeIdx >= 0 ? nodeIdx : undefined;
@@ -1566,6 +1567,13 @@ export function StudioInspectorColumn({
                     void c.editRepair(nodeIdx, evaluatedMesh);
                     return;
                   }
+                  const locale = loadStudioLocale();
+                  setToast({
+                    title: studioT(locale, 'mesh.repair.noMeshTargetTitle'),
+                    hint: studioT(locale, 'mesh.repair.noMeshTargetHint'),
+                    detail: '',
+                  });
+                  return;
                 }
                 const cmd = commands.find(item => item.id === cmdId) ?? PALETTE_EXTRA.find(item => item.id === cmdId);
                 if (!cmd) return;
