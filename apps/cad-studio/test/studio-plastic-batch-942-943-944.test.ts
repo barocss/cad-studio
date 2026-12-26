@@ -233,12 +233,17 @@ test('#2064: boss holeDepth > height guard, snap-fit footprint overhang check, a
   assert.ok(snapViolation, 'Expected snap-fit base footprint overhang violation at y=47 on 50 mm face');
   assert.equal(snapViolation?.fieldKey, 'y');
 
-  // NodeEditor localizes lip-groove choices via i18n keys, unifies Boss/Snap-fit labels, and prioritizes draft [-44,44]
+  // NodeEditor localizes lip-groove choices via i18n keys, preserves boss/rest draft [0,25] per specBounds (#1698), and validates holeDepth > height
   const nodeEditorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
   assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.lipRaised'\)/);
   assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.grooveRecessed'\)/);
   assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.innerWall'\)/);
   assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.outerWall'\)/);
   assert.match(nodeEditorSrc, /data-boss-hole-depth-error="true"/);
-  assert.match(nodeEditorSrc, /const sliderMin = isDraftAngleField\s*\?\s*-44/);
+  assert.match(nodeEditorSrc, /node\?\.kind !== 'mounting-boss'\s*&& node\?\.kind !== 'plastic-rest'/);
+  assert.match(nodeEditorSrc, /const sliderMin = specBounds\?\.min !== undefined && displayUnit === '°'/);
+  assert.match(nodeEditorSrc, /const sliderMax = specBounds\?\.max !== undefined && displayUnit === '°'/);
+  const hudSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/Hud.tsx'), 'utf8');
+  assert.match(hudSrc, /isBossOrRestDraftHudField[\s\S]*\?\s*25/);
+  assert.match(hudSrc, /isBossOrRestDraftHudField[\s\S]*\?\s*0/);
 });

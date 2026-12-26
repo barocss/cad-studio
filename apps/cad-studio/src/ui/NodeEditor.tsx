@@ -3672,9 +3672,13 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isSheetBeadDepth = node?.kind === 'sheet-bead' && f.key === 'depth';
             const isZeroAllowedMm = Boolean(parsedLabel.zeroMeaning) || rule === 'nonnegative-mm' || rule === 'nonnegative';
             const isDraftAngleField =
-              rule === 'draft-angle'
-              || node?.kind === 'draft'
-              || (f.key === 'draft' && node?.kind !== 'mounting-boss' && node?.kind !== 'plastic-rest' && specBounds?.min === undefined);
+              node?.kind !== 'mounting-boss'
+              && node?.kind !== 'plastic-rest'
+              && (
+                rule === 'draft-angle'
+                || node?.kind === 'draft'
+                || (f.key === 'draft' && specBounds?.min === undefined)
+              );
             const isPositiveFullAngleDeg =
               displayUnit === '°' && (
                 node?.kind === 'revolve'
@@ -3687,17 +3691,19 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isSheetHemAngle = node?.kind === 'sheet-hem' && f.key === 'angle';
             const isSheetHemRadius = node?.kind === 'sheet-hem' && f.key === 'radius';
             const sheetHemAngleMax = node?.kind === 'sheet-hem' && node.hemType === 'teardrop' ? 250 : 270;
-            const sliderMin = isDraftAngleField
-              ? -44
-              : specBounds?.min !== undefined && displayUnit === '°'
-                ? specBounds.min
-                : isSheetFlangeAngle
-                  ? 1
-                  : isSheetHemAngle
-                    ? 185
-                    : isSheetHemRadius
-                      ? 0.5
-                      : isPositiveFullAngleDeg
+            const sliderMin = specBounds?.min !== undefined && displayUnit === '°'
+              ? specBounds.min
+              : isSheetFlangeAngle
+                ? 1
+                : isSheetHemAngle
+                  ? 185
+                  : isSheetHemRadius
+                    ? 0.5
+                    : isDraftAngleField
+                      ? -44
+                      : (node?.kind === 'mounting-boss' || node?.kind === 'plastic-rest') && f.key === 'draft'
+                        ? 0
+                        : isPositiveFullAngleDeg
                         ? (numberBounds.min ?? 1)
                         : displayUnit === '°'
                           ? (numberBounds.min ?? -360)
@@ -3720,17 +3726,19 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                         : (node?.kind === 'linear-pattern' && f.key === 'spacing')
                                           ? 0
                                           : (specBounds?.min ?? numberBounds.min ?? 0.1);
-            const sliderMax = isDraftAngleField
-              ? 44
-              : specBounds?.max !== undefined && displayUnit === '°'
-                ? specBounds.max
-                : isSheetFlangeAngle
-                  ? 179
-                  : isSheetHemAngle
-                    ? sheetHemAngleMax
-                    : isSheetHemRadius
-                      ? Math.max(13, Math.ceil(currentNumeric * 1.5))
-                      : isPositiveFullAngleDeg
+            const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
+              ? specBounds.max
+              : isSheetFlangeAngle
+                ? 179
+                : isSheetHemAngle
+                  ? sheetHemAngleMax
+                  : isSheetHemRadius
+                    ? Math.max(13, Math.ceil(currentNumeric * 1.5))
+                    : isDraftAngleField
+                      ? 44
+                      : (node?.kind === 'mounting-boss' || node?.kind === 'plastic-rest') && f.key === 'draft'
+                        ? 25
+                        : isPositiveFullAngleDeg
                         ? (numberBounds.max ?? 360)
                         : displayUnit === '°'
                           ? (numberBounds.max ?? 360)

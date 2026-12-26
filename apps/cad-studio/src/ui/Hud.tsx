@@ -1359,10 +1359,18 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             || (active.cmd.id === 'sheet-gusset' && field.key === 'offset')
             || (active.cmd.id === 'fit-mesh-section' && field.key === 'offset');
           const isDraftAngleHudField =
-            numberRule === 'draft-angle'
-            || field.key === 'draft'
-            || active.cmd.id === 'draft'
-            || active.cmd.id === 'draft-edit';
+            active.cmd.id !== 'mounting-boss'
+            && active.cmd.id !== 'boss'
+            && active.cmd.id !== 'plastic-rest'
+            && (
+              numberRule === 'draft-angle'
+              || field.key === 'draft'
+              || active.cmd.id === 'draft'
+              || active.cmd.id === 'draft-edit'
+            );
+          const isBossOrRestDraftHudField =
+            (active.cmd.id === 'mounting-boss' || active.cmd.id === 'boss' || active.cmd.id === 'plastic-rest')
+            && field.key === 'draft';
           const isPositiveFullAngleDeg =
             resolvedUnit === 'deg' && (
               field.key === 'span'
@@ -1373,13 +1381,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             );
           const sMax = isSignedSurfaceOffset
             ? (Math.abs(curNum) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(curNum) * 1.2) / 10) * 10))
-            : isDraftAngleHudField
-              ? 44
-              : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
+            : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
               ? proactiveMax
               : specBounds?.max !== undefined && resolvedUnit === 'deg'
-              ? specBounds.max
-              : Number.isFinite(rawMax) && Number(rawMax) <= 360
+                ? specBounds.max
+                : isBossOrRestDraftHudField
+                  ? 25
+                  : Number.isFinite(rawMax) && Number(rawMax) <= 360
                 ? Number(rawMax)
                 : diagSafeMax !== null
                   ? diagSafeMax
@@ -1415,16 +1423,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             || Boolean(specBounds?.zeroNeutral);
           const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
-            : isDraftAngleHudField
-              ? -44
-              : specBounds?.min !== undefined && resolvedUnit === 'deg'
-                ? specBounds.min
+            : specBounds?.min !== undefined && resolvedUnit === 'deg'
+              ? specBounds.min
+              : isBossOrRestDraftHudField
+                ? 0
                 : Number.isFinite(resolvedMinB)
                   ? resolvedMinB
                   : isZeroAllowedHudMm
                     ? 0
                     : resolvedUnit === 'deg'
-                      ? (isPositiveFullAngleDeg ? 1 : -360)
+                      ? (isDraftAngleHudField ? -44 : isPositiveFullAngleDeg ? 1 : -360)
                       : (active.cmd.id === 'linear-pattern' || active.cmd.id === 'linear-feature-pattern') && field.key === 'spacing'
                         ? 0
                         : 0.1;
