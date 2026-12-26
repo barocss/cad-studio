@@ -978,10 +978,17 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Project curve', '곡면 투영'],
   ['Base feature', '기본 피처'],
   ['Offset plane', '오프셋 평면'],
-  ['Tangent plane', '접선 평면'],
+  ['Tangent plane', '접평면'],
+  ['Plane at angle', '각도 평면'],
   ['3-point plane', '3점 평면'],
   ['Plane along path', '경로 수직 평면'],
   ['Midplane', '중간 평면'],
+  ['Text emboss', '텍스트 양각'],
+  ['Text engrave', '텍스트 음각'],
+  ['Text relief', '텍스트 양각/음각'],
+  ['Cylindrical wrap', '원통 래핑'],
+  ['Dish', '오목면'],
+  ['Dome', '돔'],
   ['Extrude surface', '곡면 돌출'],
   ['Revolve surface', '곡면 회전'],
   ['Sweep surface', '곡면 스윕'],
@@ -1145,6 +1152,34 @@ export const ISSUE719_BATCH3_TABLES = Object.freeze({
 });
 
 export function translateNodeFieldLabel(locale: StudioLocale, label: string): string {
+    const frameFieldKey: Readonly<Record<string, Parameters<typeof studioT>[1]>> = {
+      'Curved face': 'plane.ref.curvedFace',
+      'Define by': 'plane.ref.defineBy',
+      'First plane / face': 'plane.ref.firstPlane',
+      'Second plane / face': 'plane.ref.secondPlane',
+      'From plane': 'plane.ref.fromPlane',
+      'Edge / Axis': 'plane.ref.edgeAxis',
+      Elevation: 'plane.ref.elevation',
+      Bisector: 'plane.ref.bisector',
+      'Point 1': 'plane.ref.point1',
+      'Point 2': 'plane.ref.point2',
+      'Point 3': 'plane.ref.point3',
+      'Em size': 'plastic.textRelief.emSize',
+      'Baseline X': 'plastic.textRelief.baselineX',
+      'Baseline Y': 'plastic.textRelief.baselineY',
+      'Curve tolerance': 'plastic.textRelief.curveTolerance',
+      Tracking: 'plastic.textRelief.tracking',
+      'U start (native)': 'hud.cylWrap.uStart',
+      'U end (native)': 'hud.cylWrap.uEnd',
+      'V start (native)': 'hud.cylWrap.vStart',
+      'V end (native)': 'hud.cylWrap.vEnd',
+      Operation: 'hud.cylWrap.operation',
+      Region: 'hud.cylWrap.region',
+      Limits: 'hud.cylWrap.limitsLabel',
+      'Width X': 'hud.field.width',
+      expression: 'diagnostic.validation.expressionKeyword',
+    };
+    if (frameFieldKey[label]) return studioT(locale, frameFieldKey[label]!);
   const direct = ISSUE719_BATCH3_TABLES.field[locale][label];
   if (direct) return direct;
   const hudKey = HUD_FIELD_LABEL_I18N[label];
@@ -1279,19 +1314,33 @@ export function translateOpenSheetBadge(locale: StudioLocale): string {
 
 export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): string {
   const table = { en: null as readonly (readonly [string, string])[] | null, ko: TREE_FEATURE_PREFIX_KO }[locale];
-  if (!table || !rawLabel) return rawLabel;
-  let out = rawLabel;
+  if (!rawLabel) return rawLabel;
+  // Normalize raw parenthesized edge topology tokens like `(n1.bottom|n1.side0)` on Plane at angle (#1763)
+  const cleaned = rawLabel
+    .replace(/\s*\(n\d+(?:\.[A-Za-z0-9_.[\]#+-]+)(?:\|n\d+(?:\.[A-Za-z0-9_.[\]#+-]+))*\)\s*$/g, '')
+    .replace(/\s*\(n\d+(?:\.[A-Za-z0-9_.[\]#+.|-]+)\)\s*$/g, '')
+    .replace(/\bedge-end:\d+:([^:]+):(start|end)\b/gi, (_m, _edge: string, end: string) =>
+      `(${studioT(locale, end.toLowerCase() === 'start' ? 'plane.ref.edgeStart' : 'plane.ref.edgeEnd')})`,
+    )
+    .replace(/\s*\b(suppressed)\b/i, '');
+  if (!table) return rawLabel.replace(/\s*\(n\d+\.[A-Za-z0-9_.[\]#+.|-]+\)\s*$/g, '');
+  let out = cleaned;
   const editPrefix = /^Edit\s+(.+)$/i.exec(out);
   if (editPrefix && editPrefix[1]) {
     return `${formatTreeFeatureLabel(editPrefix[1], locale)} 편집`;
   }
+  const textReliefDot = /^Text\s+(emboss|engrave)\s*·\s*(.+)$/i.exec(out);
+  if (textReliefDot) {
+    const modeLabel = studioT(locale, textReliefDot[1]!.toLowerCase() === 'emboss' ? 'plastic.textRelief.emboss' : 'plastic.textRelief.deboss');
+    return `${studioT(locale, 'plastic.textRelief.title')} (${modeLabel}) · ${textReliefDot[2]!}`;
+  }
   for (const [enPrefix, koPrefix] of table) {
-    if (rawLabel === enPrefix) {
+    if (cleaned === enPrefix) {
       out = koPrefix;
       break;
     }
-    if (rawLabel.startsWith(`${enPrefix} `) || rawLabel.startsWith(`${enPrefix}(`) || rawLabel.startsWith(`${enPrefix}:`)) {
-      out = `${koPrefix}${rawLabel.slice(enPrefix.length)}`;
+    if (cleaned.startsWith(`${enPrefix} `) || cleaned.startsWith(`${enPrefix}(`) || cleaned.startsWith(`${enPrefix}:`)) {
+      out = `${koPrefix}${cleaned.slice(enPrefix.length)}`;
       break;
     }
   }
@@ -1637,6 +1686,34 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   }
   if (/^0\s*<\s*U start\s*<\s*U end\s*<\s*0\.5/i.test(trimmedText)) {
     return studioT(locale, 'hud.cylWrap.limits');
+  }
+  if (/^Pick one flat top face facing \+Z\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.textRelief.pickFace');
+  }
+  if (/^Pick one cylindrical wall face\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.cylWrap.pickFace');
+  }
+  if (/^Three-point plane requires three distinct points\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'plane.ref.distinctError');
+  }
+  if (/^Default reference$/i.test(trimmedText)) {
+    return studioT(locale, 'plane.ref.defaultRef');
+  }
+  if (/^Forward \(\+angle\)$/i.test(trimmedText)) {
+    return studioT(locale, 'plane.ref.forwardAngle');
+  }
+  if (/^Reverse \([−-]angle\)$/i.test(trimmedText)) {
+    return studioT(locale, 'plane.ref.reverseAngle');
+  }
+  if (/^Primary$/i.test(trimmedText)) return studioT(locale, 'plane.ref.primary');
+  if (/^Alternate$/i.test(trimmedText)) return studioT(locale, 'plane.ref.alternate');
+  const dishSuppressed = /^(Dish|Dome)\s+([\d.]+)\s+suppressed$/i.exec(trimmedText);
+  if (dishSuppressed) {
+    return `${formatTreeFeatureLabel(`${dishSuppressed[1]!} ${dishSuppressed[2]!}`, locale)} 억제됨`;
+  }
+  const edgeEndText = /^edge-end:\d+:(.+):(start|end)$/i.exec(trimmedText);
+  if (edgeEndText) {
+    return studioT(locale, edgeEndText[2]!.toLowerCase() === 'start' ? 'plane.ref.edgeStart' : 'plane.ref.edgeEnd');
   }
   const cbThrough = /^Ø([\d.]+)\s*×\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s+through\s+hole$/i.exec(trimmedText);
   if (cbThrough) {

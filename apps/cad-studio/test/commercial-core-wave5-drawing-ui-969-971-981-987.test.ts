@@ -9,16 +9,22 @@ import { clipProjectionToRegion, projectFourViews } from '@barocss/cad-projectio
 import { buildSheet, layoutSheet, readDrawing, type DrawingViews } from '@barocss/cad-model/drawing';
 import { starterDoc } from '@barocss/cad-model/doc';
 import {
+  buildProjectionBomAndBalloons,
   buildProjectionDetails,
   buildProjectionDimensions,
   buildProjectionDocumentFromViews,
+  buildProjectionSectionHatches,
   buildProjectionSectionsForIso128,
+  DEFAULT_PROJECTION_BOM_CONFIG,
   DEFAULT_PROJECTION_DETAIL_VIEW,
   DEFAULT_PROJECTION_EXPORT_CONFIG,
   exportProjectionSheetSvg,
   projectionSectionViewId,
   suggestDetailViewRegion,
 } from '../src/ui/drawing/projectionSheetBridge';
+import { captureDetailCropAnchor, remapDetailsForResizedViews } from '../src/ui/drawing/detailCropAnchor';
+import { renderSurfaceRoughnessCalloutsSvg } from '../src/drawing/surfaceRoughnessCallout';
+import { fixProductionSheetBomAndBalloonsSvg, resolveDetailCircleDimensionCollisions } from '../src/ui/drawing/sectionPresentation';
 import type { Resolved } from '@barocss/cad-model/drawing';
 import type { SectionCut } from '@barocss/cad-model/drawing/section';
 import { ProductionSheetControls } from '../src/ui/drawing/ProductionSheetControls';
@@ -359,5 +365,131 @@ describe('Wave 5 Commercial Core Hardening: 2D Drawing & UI/IA (#969, #971, #981
     assert.match(svg, />32</, 'ISO 128 SVG must preserve 32 depth auto-dimension');
     assert.match(svg, /SECTION A-A/, 'ISO 128 SVG must preserve SECTION A-A view');
     assert.match(svg, /data-detail="A"/, 'ISO 128 SVG must still render Detail A');
+  });
+
+  it('#1768: detail crop tracks resized R4 fillet corner, roughness renders ISO 1302 ticks, assembly hatching splits per body without bridging air, BOM clips cleanly, and balloons show ×2 qty & snap to edges', () => {
+    const mkLine = (name: string, a: [number, number], b: [number, number]) => ({
+      name,
+      pieces: [{ visible: true, curve: { kind: 'line' as const, a, b } }],
+    });
+    const mkArc = (name: string, center: [number, number], r: number, t0: number, t1: number) => ({
+      name,
+      pieces: [{ visible: true, curve: { kind: 'arc' as const, center, u: [r, 0] as [number, number], v: [0, r] as [number, number], t0, t1 } }],
+    });
+    // 1. Detail B tracks top-right R4 fillet when 3D part widens from 60 mm (x: -30..30) to 80 mm (x: -40..40)
+    const views60 = {
+      front: {
+        min: [-30, 0] as [number, number],
+        max: [30, 12] as [number, number],
+        right: [1, 0, 0] as [number, number, number],
+        up: [0, 0, 1] as [number, number, number],
+        edges: [mkArc('n2.fillet', [26, 8], 4, 0, Math.PI / 2)],
+      },
+      top: { min: [-30, -20] as [number, number], max: [30, 20] as [number, number], right: [1, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], edges: [] },
+      right: { min: [-20, 0] as [number, number], max: [20, 12] as [number, number], right: [0, 1, 0] as [number, number, number], up: [0, 0, 1] as [number, number, number], edges: [] },
+      iso: { min: [-30, -20] as [number, number], max: [30, 20] as [number, number], right: [1, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], edges: [] },
+    } as unknown as DrawingViews;
+    const views80 = {
+      ...views60,
+      front: {
+        ...views60.front,
+        min: [-40, 0] as [number, number],
+        max: [40, 12] as [number, number],
+        edges: [mkArc('n2.fillet', [36, 8], 4, 0, Math.PI / 2)],
+      },
+    } as unknown as DrawingViews;
+    const initialDetails = [{ id: 'B', view: 'front' as const, center: [28.8, 10.8] as [number, number], radius: 6, scale: 2 }];
+    const anchorB = captureDetailCropAnchor(views60, initialDetails[0]!);
+    assert.ok(anchorB?.nearMaxX && anchorB.arcEdgeName === 'n2.fillet');
+    const remapped = remapDetailsForResizedViews(initialDetails, views60, views80, { B: anchorB! });
+    assert.ok(remapped && remapped[0]!.center[0] > 37, `Expected Detail B X to track R4 fillet near 38.8, got ${remapped?.[0]?.center[0]}`);
+
+    // 2. Vertical height dimension crossing detail circle B gets shifted clear
+    const detailResolved = resolveDetailCircleDimensionCollisions([
+      {
+        role: 'detail',
+        id: 'B',
+        view: 'front',
+        marks: [{ kind: 'arc', center: [100, 50], u: [8, 0], v: [0, 8], t0: 0, t1: Math.PI * 2, pen: 'thin' }],
+      },
+      {
+        role: 'dimension',
+        id: 'd1',
+        view: 'front',
+        marks: [
+          { kind: 'line', a: [104, 44], b: [104, 56], pen: 'thin' },
+          { kind: 'text', at: [105, 50], text: '12', size: 3.5, anchor: 'start' },
+        ],
+      },
+    ]);
+    const shiftedLine = detailResolved[1]?.marks.find(m => m.kind === 'line');
+    assert.ok(shiftedLine && shiftedLine.kind === 'line' && shiftedLine.a[0] >= 110, `Expected dim line shifted outside circle B (cx=100, r=8), got ${shiftedLine?.kind === 'line' ? shiftedLine.a[0] : 'missing'}`);
+
+    // 3. Surface roughness ISO 1302 tick renders onto SVG with machined bar & value
+    const srSvg = renderSurfaceRoughnessCalloutsSvg(
+      [{ id: 'sr-1', targetRef: '상단 면', metric: 'Ra', valueUm: 1.6, process: 'machined' }],
+      { minX: 40, minY: 40, maxX: 120, maxY: 80 },
+      'ko',
+      1,
+    );
+    assert.match(srSvg, /data-role="surface-roughness-callouts"/);
+    assert.match(srSvg, /Ra 1\.6/);
+    assert.match(srSvg, /절삭 · 상단 면/);
+    assert.match(srSvg, /<polyline /);
+
+    // 4. Assembly section hatches split per distinct body/instance with alternating angles (no single box bridging air)
+    const asmViews = {
+      front: {
+        min: [-30, 0] as [number, number],
+        max: [30, 40] as [number, number],
+        right: [1, 0, 0] as [number, number, number],
+        up: [0, 0, 1] as [number, number, number],
+        edges: [
+          mkLine('instA/n1.top|instA/n1.front', [-30, 0], [30, 0]),
+          mkLine('instA/n1.top|instA/n1.back', [-30, 10], [30, 10]),
+          mkLine('instA/n1.left|instA/n1.front', [-30, 0], [-30, 10]),
+          mkLine('instB/n1.bottom|instB/n1.front', [-10, 20], [10, 20]),
+          mkLine('instB/n1.top|instB/n1.front', [-10, 40], [10, 40]),
+          mkLine('instB/n1.left|instB/n1.front', [-10, 20], [-10, 40]),
+        ],
+      },
+      top: { min: [-30, -20] as [number, number], max: [30, 20] as [number, number], right: [1, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], edges: [] },
+      right: { min: [-20, 0] as [number, number], max: [20, 40] as [number, number], right: [0, 1, 0] as [number, number, number], up: [0, 0, 1] as [number, number, number], edges: [] },
+      iso: { min: [-30, -20] as [number, number], max: [30, 40] as [number, number], right: [1, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], edges: [] },
+    } as unknown as DrawingViews;
+    const hatches = buildProjectionSectionHatches(asmViews, 'aluminum');
+    assert.equal(hatches.length, 2, 'Distinct Base and Box instances must get separate hatch loops (not one air-gap rect)');
+    assert.notEqual(hatches[0]!.angleDeg, hatches[1]!.angleDeg, 'Adjacent assembly bodies must alternate hatch angles');
+    const ys0 = hatches[0]!.loops[0]!.map(p => p[1]);
+    const ys1 = hatches[1]!.loops[0]!.map(p => p[1]);
+    assert.ok(Math.max(...ys0) <= 10.1 && Math.min(...ys1) >= 19.9, 'Hatch loops must stay strictly inside each solid silhouette');
+
+    // 5. Balloons show ×2 qty badge, draggable attribute, and BOM text truncation prevents overlap
+    const enhancedSvg = fixProductionSheetBomAndBalloonsSvg(
+      `<svg><rect data-role="border" x="40" y="40" width="800" height="500"/>`
+      + `<g data-role="bom"><rect x="400" y="300" width="300" height="40" fill="none"/>`
+      + `<line x1="430" y1="300" x2="430" y2="340" stroke="#475569"/>`
+      + `<line x1="490" y1="300" x2="490" y2="340" stroke="#475569"/>`
+      + `<text x="435" y="325" font-size="10">PART-STUDIO-1---BOX-20X20X20</text></g>`
+      + `<g data-balloon="2" data-view="front"><circle cx="200" cy="120" r="14" fill="#ffffff" stroke="#000"/><text x="200" y="124">2</text></g></svg>`,
+      [{ item: '1', quantity: 1 }, { item: '2', quantity: 2 }],
+    );
+    assert.match(enhancedSvg, /data-balloon-draggable="true"/);
+    assert.match(enhancedSvg, /data-balloon-qty="2"/);
+    assert.match(enhancedSvg, /×2/);
+    assert.doesNotMatch(enhancedSvg, />PART-STUDIO-1---BOX-20X20X20</, 'Overlong PART NO. cell must truncate to avoid overlapping DESCRIPTION');
+
+    // 6. Balloon anchor snaps onto real visible edge instead of empty air & honors custom offsetMm
+    const { balloons } = buildProjectionBomAndBalloons(
+      asmViews,
+      undefined,
+      undefined,
+      { ...DEFAULT_PROJECTION_BOM_CONFIG, enabled: true, showBalloons: true },
+      'Base',
+      { '1': [12, 8] },
+    );
+    assert.ok(balloons.length >= 1);
+    assert.deepEqual(balloons[0]!.offsetMm, [12, 8]);
+    assert.ok(balloons[0]!.anchor[1] === 0 || balloons[0]!.anchor[1] === 10 || balloons[0]!.anchor[1] === 20 || balloons[0]!.anchor[1] === 40, `Balloon anchor must snap to an actual visible edge, got ${JSON.stringify(balloons[0]!.anchor)}`);
   });
 });

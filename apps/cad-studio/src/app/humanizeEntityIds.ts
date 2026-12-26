@@ -172,6 +172,15 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
   const trimmed = rawFaceName.trim();
   if (!trimmed) return rawFaceName;
 
+  // Handle `edge-end:<bodyIdx>:<edgeName>:(start|end)` tokens emitted by 3-point plane (#1763)
+  const edgeEndMatch = /^edge-end:\d+:(.+):(start|end)$/i.exec(trimmed);
+  if (edgeEndMatch) {
+    const locale = loadStudioLocale();
+    const edgeLabel = formatTreeFeatureLabel(humanizeFaceName(edgeEndMatch[1]!, doc), locale);
+    const endLabel = studioT(locale, edgeEndMatch[2]!.toLowerCase() === 'start' ? 'plane.ref.edgeStart' : 'plane.ref.edgeEnd');
+    return `${edgeLabel} (${endLabel})`;
+  }
+
   // Handle composite merged display faces (e.g., dome bands separated by '+')
   const firstPart = trimmed.includes('+') ? trimmed.split('+')[0] : trimmed;
   // Handle edge tokens `n1.side0|n1.top`

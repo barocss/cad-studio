@@ -18,6 +18,167 @@ import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodyS
 import { clampVentDefaultsToFaceBounds } from './gizmoSafeLimits';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
 import { wrapCardGuideCommandForSolid } from './solidCardGuideCommand';
+import { humanizeFaceName } from './humanizeEntityIds';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { refusal } from '@barocss/cad-model/engine';
+import type { Command, Ctx } from '@barocss/cad-model/app';
+
+function computeTextReliefFaceDefaults(ctx: Ctx, values: Values): { x: number; y: number } | null {
+  const fSel = ctx.selection.faces[0];
+  if (!fSel) return null;
+  const body = ctx.bodies[fSel.body];
+  const face = body?.mesh.faces[fSel.face];
+  if (!body || !face) return null;
+  const { positions, faceOfVertex } = body.mesh;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, count = 0;
+  for (let i = 0; i < faceOfVertex.length; i++) {
+    if (faceOfVertex[i] !== fSel.face) continue;
+    const x = positions[3 * i];
+    const y = positions[3 * i + 1];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    count++;
+  }
+  if (count < 3 || !Number.isFinite(minX) || !(maxX > minX) || !(maxY > minY)) {
+    const c = face.centroid;
+    if (!c) return null;
+    return { x: Math.round(c[0] * 10) / 10, y: Math.round(c[1] * 10) / 10 };
+  }
+  const size = typeof values.size === 'number' && Number.isFinite(values.size) && values.size > 0 ? values.size : 10;
+  const textLen = typeof values.text === 'string' && values.text.length > 0 ? values.text.length : DEFAULT_HUD_TEXT.length;
+  const estWidth = Math.min(maxX - minX - 2, textLen * size * 0.56);
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const x = Math.round(Math.max(minX + 1.5, Math.min(maxX - 1.5, cx - estWidth * 0.5)) * 10) / 10;
+  const y = Math.round(Math.max(minY + 1.5, Math.min(maxY - 1.5, cy - size * 0.35)) * 10) / 10;
+  return { x, y };
+}
+
+function detectCylinderAxisLabel(ctx: Ctx): string {
+  const fSel = ctx.selection.faces[0];
+  const face = fSel ? ctx.bodies[fSel.body]?.mesh.faces[fSel.face] : undefined;
+  const cylAxis = (face?.exact as { kind?: string; a?: readonly [number, number, number] } | undefined)?.kind === 'cylinder'
+    ? (face?.exact as { a?: readonly [number, number, number] }).a
+    : undefined;
+  if (cylAxis) {
+    const ax = Math.abs(cylAxis[0]);
+    const ay = Math.abs(cylAxis[1]);
+    const az = Math.abs(cylAxis[2]);
+    if (az >= ax && az >= ay) return cylAxis[2] >= 0 ? '+Z' : '−Z';
+    if (ay >= ax && ay >= az) return cylAxis[1] >= 0 ? '+Y' : '−Y';
+    return cylAxis[0] >= 0 ? '+X' : '−X';
+  }
+  return '+Z';
+}
+
+function wrapCylindricalWrapCommand(base: Command): Command {
+  return {
+    ...base,
+    fields: (ctx, values) => {
+      const locale = loadStudioLocale();
+      const raw = base.fields?.(ctx, values) ?? [];
+      return [
+        {
+          key: 'wrapMode',
+          label: studioT(locale, 'hud.cylWrap.operation'),
+          kind: 'choice' as const,
+          options: [
+            { value: 'emboss', label: studioT(locale, 'plastic.textRelief.emboss') },
+            { value: 'deboss', label: studioT(locale, 'plastic.textRelief.deboss') },
+          ],
+        },
+        ...raw,
+      ];
+    },
+    defaults: (ctx) => ({
+      ...(base.defaults?.(ctx) ?? {}),
+      wrapMode: 'emboss',
+    }),
+    steps: (ctx, values) => {
+      const locale = loadStudioLocale();
+      const axis = detectCylinderAxisLabel(ctx);
+      const raw = base.steps?.(ctx, values) ?? [];
+      return raw.map(step => {
+        if (step.label === 'Region') {
+          const isOriginal = /original/i.test(step.text);
+          return {
+            ...step,
+            text: studioT(locale, isOriginal ? 'hud.cylWrap.axisRegionOriginal' : 'hud.cylWrap.axisRegion', { axis }),
+          };
+        }
+        return step;
+      });
+    },
+    build: (ctx, values) => {
+      if (values.wrapMode === 'deboss') {
+        throw refusal('VALUE', studioT(loadStudioLocale(), 'hud.cylWrap.debossUnsupported'));
+      }
+      const { wrapMode: _wrapMode, ...forward } = values;
+      void _wrapMode;
+      return base.build!(ctx, forward);
+    },
+  };
+}
+
+function wrapThreePointPlaneCommand(base: Command): Command {
+  return {
+    ...base,
+    fields: (ctx, values) => {
+      const raw = base.fields?.(ctx, values) ?? [];
+      return raw.map(field => {
+        if (field.kind !== 'choice' || !Array.isArray(field.options)) return field;
+        if (field.key !== 'p1Source' && field.key !== 'p2Source' && field.key !== 'p3Source') return field;
+        return {
+          ...field,
+          options: field.options.map(opt => {
+            if (typeof opt.value === 'string' && opt.value.startsWith('edge-end:')) {
+              return { ...opt, label: humanizeFaceName(opt.value, ctx.doc) };
+            }
+            return opt;
+          }),
+        };
+      });
+    },
+    defaults: (ctx) => {
+      const baseDefaults = base.defaults?.(ctx) ?? {};
+      const allFields = base.fields?.(ctx, baseDefaults) ?? [];
+      const p1Field = allFields.find(f => f.key === 'p1Source');
+      const candidates = (p1Field && p1Field.kind === 'choice' && Array.isArray(p1Field.options))
+        ? p1Field.options.filter(o => typeof o.value === 'string' && o.value !== 'custom')
+        : [];
+      const pickDistinct = (existing: unknown, used: Set<string>, fallbackIdx: number): string => {
+        if (typeof existing === 'string' && existing !== 'custom' && !used.has(existing)) {
+          used.add(existing);
+          return existing;
+        }
+        const unique = candidates.find(o => !used.has(String(o.value)));
+        if (unique) {
+          used.add(String(unique.value));
+          return String(unique.value);
+        }
+        const idxCand = candidates[fallbackIdx];
+        if (idxCand && !used.has(String(idxCand.value))) {
+          used.add(String(idxCand.value));
+          return String(idxCand.value);
+        }
+        return 'custom';
+      };
+      const used = new Set<string>();
+      // Prefer geometrically distinct vertex keys (different edge ends / distinct edges) so launch never pre-fails with P1 == P2 (#1763).
+      const p1Source = pickDistinct(baseDefaults.p1Source, used, 0);
+      const p2Source = pickDistinct(baseDefaults.p2Source, used, 1);
+      const p3Source = pickDistinct(baseDefaults.p3Source, used, 2);
+      return {
+        ...baseDefaults,
+        p1Source,
+        p2Source,
+        p3Source,
+      };
+    },
+  };
+}
 
 export function useStudioCommandEntry(openIntent: RefObject<OpenScope>, readActive: () => Active | null,
   restoreEditorFocusAfterClose: (button: HTMLElement | null) => void) {
@@ -77,7 +238,13 @@ const PICKED_FACE_NORMAL_COMMAND_IDS: ReadonlySet<string> = new Set([
 export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initial, rememberOpener, family,
   prepareFillet, join }: StudioFeatureEntry): Active {
   const { command: rawCmd, ctx, doc, selection } = launch;
-  const cmd = rawCmd.id === 'sheet-card-guide' ? wrapCardGuideCommandForSolid(rawCmd) : rawCmd;
+  const cmd = rawCmd.id === 'sheet-card-guide'
+    ? wrapCardGuideCommandForSolid(rawCmd)
+    : rawCmd.id === 'cylindrical-wrap'
+      ? wrapCylindricalWrapCommand(rawCmd)
+      : rawCmd.id === 'three-point-plane'
+        ? wrapThreePointPlaneCommand(rawCmd)
+        : rawCmd;
   // Turn a head-on profile to show the direction of the pull.
   if (cmd.id === 'rib' || cmd === LINKED_INSET_EXTRUDE || AUTO_ISO_PULL_COMMAND_IDS.has(cmd.id)) {
     const [i] = pickedSketches(evaluated.nodes, selection.sketches), face = cmd.id === 'extrude' || cmd.id === 'thin-extrude' ? extrudeProfile(ctx) : null;
@@ -95,7 +262,11 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
       if (Math.abs(alignment) > 0.95) viewport.current?.setView(cmd.id === 'rib' && normal[2] < 0 ? 'iso-bottom' : 'iso');
     }
   }
-  const rawStartCtx = commandLaunchContext(launch);
+  const rawStartCtxBase = commandLaunchContext(launch);
+  // Clear stale unrelated face selections when launching 3-point plane so banners never blame e.g. `Cylinder 1 · Side 1` (#1763).
+  const rawStartCtx = cmd.id === 'three-point-plane' && rawStartCtxBase.selection.faces.length > 0 && (rawStartCtxBase.selection.vertices?.length ?? 0) === 0
+    ? { ...rawStartCtxBase, selection: { ...rawStartCtxBase.selection, faces: [] } }
+    : rawStartCtxBase;
   rememberOpener(cmd.id);
   if (family) {
     prepareFillet();
@@ -148,6 +319,13 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
   }
   if ((cmd.id === 'text' || cmd.id === 'text-relief') && initial?.text === undefined && values.text === '') {
     values.text = DEFAULT_HUD_TEXT;
+  }
+  if (cmd.id === 'text-relief' && initial?.x === undefined && initial?.y === undefined) {
+    const faceBaseline = computeTextReliefFaceDefaults(startCtx, values);
+    if (faceBaseline) {
+      values.x = faceBaseline.x;
+      values.y = faceBaseline.y;
+    }
   }
   if (cmd.id === 'offset-face' && viewport.current) {
     const view = offsetFaceLaunchView(cmd, startCtx, values, viewport.current.camera.basis().forward);

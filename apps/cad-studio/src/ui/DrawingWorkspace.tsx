@@ -10,7 +10,9 @@ import { editDetailCrop } from './drawing/detailCropEdit';
 // that shows round in the view, then where the text goes). The sheet exports as SVG, PDF or DXF (R11b, O1);
 // section A–A also alone as a 1:1 DXF.
 import { drawingCanDeleteSelection } from './drawing/drawingDeletePolicy';
-import { applyDrawingSheetPresentation, localizeProductionSheetSvg, type SectionPresentationEntry, type SectionPresentationMap } from './drawing/sectionPresentation';
+import { applyDrawingSheetPresentation, fixProductionSheetBomAndBalloonsSvg, localizeProductionSheetSvg, type SectionPresentationEntry, type SectionPresentationMap } from './drawing/sectionPresentation';
+import { captureDetailCropAnchor, remapDetailsForResizedViews, type DetailCropAnchor } from './drawing/detailCropAnchor';
+import { renderSurfaceRoughnessCalloutsSvg, type SurfaceRoughnessCallout } from '../drawing/surfaceRoughnessCallout';
 import { arbitrateStudioKeyEvent, focusViewportScope } from '../app/commands/inputArbitrator';
 import { resolveKeyEventToCommand } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
@@ -130,6 +132,106 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   // (The sheet's pipeline, shared with the viewport's 3D annotations, G24: views, layout, sheet and what they are built from.)
   const sheetPipeline = useDrawingSheet(true, { engine, doc: sourceDoc, bodies: sourceBodies, settings, fileName, modelInput, workerSession, sourceCurrent, drawingSetWantsBom, ...(allSections ? { allSections } : {}) });
   const { bodyScope, scopeRead, scope, scopeKey, doc, model, currentModel, bodies, views, projectionCurrent, cutsMade, sectionList, error, empty, busy, title, cuts, sectionA, cutA, layout, callout, threads, bom, bomError, tableContentOf, hasSheet, hasFrame, kinds, hasBought, weldJoints, bodyFaces, bodyMassSources, svgSectionTextClearance, sheet } = sheetPipeline;
+  // #1768: Lift surface roughness callouts into an undoable workspace-level stack so callouts
+  // survive tab switches, render as ISO 1302 ticks on the sheet SVG, and support ⌘Z/Ctrl+Z Undo.
+  const [srHistory, setSrHistory] = useState<{
+    callouts: readonly SurfaceRoughnessCallout[];
+    past: readonly (readonly SurfaceRoughnessCallout[])[];
+    future: readonly (readonly SurfaceRoughnessCallout[])[];
+  }>({ callouts: [], past: [], future: [] });
+  const surfaceRoughnessCallouts = srHistory.callouts;
+  const handleSurfaceRoughnessChange = useCallback((next: readonly SurfaceRoughnessCallout[]) => {
+    setSrHistory(prev => ({
+      callouts: next,
+      past: [...prev.past.slice(-29), prev.callouts],
+      future: [],
+    }));
+  }, []);
+  const srLastEditRef = useRef<'sr' | 'doc' | null>(null);
+  const handleSurfaceRoughnessChangeTracked = useCallback((next: readonly SurfaceRoughnessCallout[]) => {
+    srLastEditRef.current = 'sr';
+    handleSurfaceRoughnessChange(next);
+  }, [handleSurfaceRoughnessChange]);
+  useEffect(() => {
+    srLastEditRef.current = 'doc';
+  }, [rawWholeSettings]);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const isUndo = (e.code === 'KeyZ' || e.key.toLowerCase() === 'z') && !e.shiftKey;
+      const isRedo = ((e.code === 'KeyZ' || e.key.toLowerCase() === 'z') && e.shiftKey) || (e.code === 'KeyY' || e.key.toLowerCase() === 'y');
+      if (!isUndo && !isRedo) return;
+      if (isUndo && srLastEditRef.current === 'sr' && srHistory.past.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSrHistory(prev => {
+          const restored = prev.past[prev.past.length - 1];
+          if (!restored) return prev;
+          return {
+            callouts: restored,
+            past: prev.past.slice(0, -1),
+            future: [prev.callouts, ...prev.future.slice(0, 29)],
+          };
+        });
+      } else if (isRedo && srHistory.future.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSrHistory(prev => {
+          const restored = prev.future[0];
+          if (!restored) return prev;
+          return {
+            callouts: restored,
+            past: [...prev.past.slice(-29), prev.callouts],
+            future: prev.future.slice(1),
+          };
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [srHistory.past.length, srHistory.future.length]);
+
+  // #1768: Track detail crop anchors relative to parent view bounds/fillet arcs so 3D resizes
+  // (e.g. width 60 -> 80 mm) automatically keep Detail B framing the resized corner fillet.
+  const prevViewsRef = useRef<DrawingViews | null>(null);
+  const detailCropAnchorsRef = useRef<Record<string, DetailCropAnchor>>({});
+  useEffect(() => {
+    if (!views) return;
+    if (settings.details?.length) {
+      for (const d of settings.details) {
+        if (!detailCropAnchorsRef.current[d.id] || prevViewsRef.current === views) {
+          const anchor = captureDetailCropAnchor(prevViewsRef.current ?? views, d);
+          if (anchor) detailCropAnchorsRef.current[d.id] = anchor;
+        }
+      }
+    }
+    const prevViews = prevViewsRef.current;
+    prevViewsRef.current = views;
+    if (!prevViews || prevViews === views || !settings.details?.length) return;
+    const remapped = remapDetailsForResizedViews(settings.details, prevViews, views, detailCropAnchorsRef.current);
+    if (remapped && remapped !== settings.details) {
+      // Refresh anchors after remap so subsequent resizes remain accurate.
+      for (const d of remapped) {
+        const nextAnchor = captureDetailCropAnchor(views, d);
+        if (nextAnchor) detailCropAnchorsRef.current[d.id] = nextAnchor;
+      }
+      sourceOnChange(mergeSheet(wholeSettings, current, { ...settings, details: [...remapped] }));
+    }
+  }, [views]);
+
+  // #1768: Interactive balloon dragging offsets (sheet mm from anchor) for ISO 128 sheets.
+  const [balloonOffsets, setBalloonOffsets] = useState<Record<string, readonly [number, number]>>({});
+  const balloonDragRef = useRef<{
+    item: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    initialOffset: readonly [number, number];
+    moved: boolean;
+    mmPerPx: number;
+  } | null>(null);
   const comBodyList = useMemo(() => bodyMassSources ? [...bodyMassSources.values()] : [], [bodyMassSources]);
   const [comBodyChoice, setComBodyChoice] = useState<string>('');
   const activeComBodyKey = comBodyList.some(b => b.key === comBodyChoice) ? comBodyChoice : (comBodyList.length === 1 ? comBodyList[0].key : '');
@@ -846,13 +948,13 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
 
   const activeTab = inspectorTabState.tab;
   const activeInspectorPanel = useMemo(() => {
-    return <DrawingInspectorTabsBody sourceDoc={sourceDoc} sourceCurrent={sourceCurrent} fileName={fileName} wholeSettings={wholeSettings} sheetTotal={sheetTotal} current={current} settings={settings} sheetPipeline={sheetPipeline} bodyScope={bodyScope} scopeRead={scopeRead} scope={scope} scopeKey={scopeKey} doc={doc} views={views} projectionCurrent={projectionCurrent} cutsMade={cutsMade} busy={busy} title={title} cuts={cuts} cutA={cutA} layout={layout} hasSheet={hasSheet} hasFrame={hasFrame} kinds={kinds} hasBought={hasBought} sheet={sheet} comBodyList={comBodyList} setComBodyChoice={setComBodyChoice} activeComBodyKey={activeComBodyKey} recordedRevisions={recordedRevisions} setRevMarkerChoice={setRevMarkerChoice} breakPreview={breakPreview} setBreakPreview={setBreakPreview} breakRevision={breakRevision} activeMarkerRevision={activeMarkerRevision} crop={crop} tool={tool} setTool={setTool} ecDraft={ecDraft} setEcDraft={setEcDraft} setPending={setPending} setHover={setHover} selected={selected} setSelected={setSelected} selectedTarget={selectedTarget} setSelectedTarget={setSelectedTarget} selectedFrame={selectedFrame} setSelectedFrame={setSelectedFrame} setInspectedTarget={setInspectedTarget} targetChoices={targetChoices} setTargetChoices={setTargetChoices} setReselectTarget={setReselectTarget} targetDraft={targetDraft} setTargetDraft={setTargetDraft} setRadiusMove={setRadiusMove} setMessage={setMessage} setDrag={setDrag} detailShape={detailShape} setDetailShape={setDetailShape} noteDraft={noteDraft} setNoteDraft={setNoteDraft} noteAttach={noteAttach} noteAttachReady={noteAttachReady} tolDraft={tolDraft} setTolDraft={setTolDraft} noteBox={noteBox} svg={svg} lossByDimension={lossByDimension} issues={issues} suggestions={suggestions} allInspectionResolved={allInspectionResolved} exportableSheet={exportableSheet} canExportPdf={canExportPdf} dimensionCsvReady={dimensionCsvReady} dxfVersion={dxfVersion} pdfTextMode={pdfTextMode} projectionConfig={projectionConfig} projectionExportStats={projectionExportStats} exportConfirmation={exportConfirmation} dxfCut={dxfCut} selDim={selDim} extensionReady={extensionReady} decimalsReady={decimalsReady} arrowReady={arrowReady} crossingBreakCandidates={crossingBreakCandidates} selNote={selNote} currentRadiusMoveDimId={currentRadiusMoveDimId} breakReady={breakReady} canExportInspectionCsv={canExportInspectionCsv} latestActionsRef={latestActionsRef} liveSectionList={liveSectionList} liveSectionA={liveSectionA} sectionPresentation={sectionPresentation} onSectionPresentationChange={handleSectionPresentationChange} activeTab={activeTab} />;
+    return <DrawingInspectorTabsBody sourceDoc={sourceDoc} sourceCurrent={sourceCurrent} fileName={fileName} wholeSettings={wholeSettings} sheetTotal={sheetTotal} current={current} settings={settings} sheetPipeline={sheetPipeline} bodyScope={bodyScope} scopeRead={scopeRead} scope={scope} scopeKey={scopeKey} doc={doc} views={views} projectionCurrent={projectionCurrent} cutsMade={cutsMade} busy={busy} title={title} cuts={cuts} cutA={cutA} layout={layout} hasSheet={hasSheet} hasFrame={hasFrame} kinds={kinds} hasBought={hasBought} sheet={sheet} comBodyList={comBodyList} setComBodyChoice={setComBodyChoice} activeComBodyKey={activeComBodyKey} recordedRevisions={recordedRevisions} setRevMarkerChoice={setRevMarkerChoice} breakPreview={breakPreview} setBreakPreview={setBreakPreview} breakRevision={breakRevision} activeMarkerRevision={activeMarkerRevision} crop={crop} tool={tool} setTool={setTool} ecDraft={ecDraft} setEcDraft={setEcDraft} setPending={setPending} setHover={setHover} selected={selected} setSelected={setSelected} selectedTarget={selectedTarget} setSelectedTarget={setSelectedTarget} selectedFrame={selectedFrame} setSelectedFrame={setSelectedFrame} setInspectedTarget={setInspectedTarget} targetChoices={targetChoices} setTargetChoices={setTargetChoices} setReselectTarget={setReselectTarget} targetDraft={targetDraft} setTargetDraft={setTargetDraft} setRadiusMove={setRadiusMove} setMessage={setMessage} setDrag={setDrag} detailShape={detailShape} setDetailShape={setDetailShape} noteDraft={noteDraft} setNoteDraft={setNoteDraft} noteAttach={noteAttach} noteAttachReady={noteAttachReady} tolDraft={tolDraft} setTolDraft={setTolDraft} noteBox={noteBox} svg={svg} lossByDimension={lossByDimension} issues={issues} suggestions={suggestions} allInspectionResolved={allInspectionResolved} exportableSheet={exportableSheet} canExportPdf={canExportPdf} dimensionCsvReady={dimensionCsvReady} dxfVersion={dxfVersion} pdfTextMode={pdfTextMode} projectionConfig={projectionConfig} projectionExportStats={projectionExportStats} exportConfirmation={exportConfirmation} dxfCut={dxfCut} selDim={selDim} extensionReady={extensionReady} decimalsReady={decimalsReady} arrowReady={arrowReady} crossingBreakCandidates={crossingBreakCandidates} selNote={selNote} currentRadiusMoveDimId={currentRadiusMoveDimId} breakReady={breakReady} canExportInspectionCsv={canExportInspectionCsv} latestActionsRef={latestActionsRef} liveSectionList={liveSectionList} liveSectionA={liveSectionA} sectionPresentation={sectionPresentation} onSectionPresentationChange={handleSectionPresentationChange} surfaceRoughnessCallouts={surfaceRoughnessCallouts} onSurfaceRoughnessCalloutsChange={handleSurfaceRoughnessChangeTracked} activeTab={activeTab} />;
   }, [
     activeTab,
     // Sheet tab inputs
     bodyScope, scopeRead, scope, views, layout, liveSectionA, liveSectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy,
     settings, wholeSettings, sourceDoc, fileName, current, crop, sheet, detailShape, breakRevision, breakReady, breakPreview,
-    sectionPresentation, handleSectionPresentationChange,
+    sectionPresentation, handleSectionPresentationChange, surfaceRoughnessCallouts, handleSurfaceRoughnessChangeTracked,
     // Inspect tab inputs
     selDim, tolDraft, selectedFrame, noteAttachReady, selNote, noteDraft, noteAttach, decimalsReady, currentRadiusMoveDimId,
     extensionReady, arrowReady, crossingBreakCandidates, lossByDimension, tool, selected, comBodyList, activeComBodyKey,
@@ -905,12 +1007,27 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         bodies: sheetPipeline.bodies,
         resolvedDimensions: sheet?.dimensions,
         cuts,
+        balloonOffsets,
       });
-      return localizeProductionSheetSvg(rawSvg, t);
+      const localized = localizeProductionSheetSvg(rawSvg, t);
+      const bomHint = bom?.lines?.map((line, i) => ({ item: String(i + 1), quantity: line.qty }));
+      let enhanced = fixProductionSheetBomAndBalloonsSvg(localized, bomHint, t);
+      if (surfaceRoughnessCallouts.length > 0) {
+        const frontMatch = /<g data-view="front">[\s\S]*?<\/g>/.exec(enhanced);
+        const viewBoxMatch = /viewBox="0 0 ([\d.-]+) ([\d.-]+)"/.exec(enhanced);
+        if (frontMatch && viewBoxMatch) {
+          const vw = Number(viewBoxMatch[1]);
+          const vh = Number(viewBoxMatch[2]);
+          const anchor = { minX: vw * 0.22, minY: vh * 0.42, maxX: vw * 0.48, maxY: vh * 0.65 };
+          const srSvg = renderSurfaceRoughnessCalloutsSvg(surfaceRoughnessCallouts, anchor, locale, 3.6);
+          enhanced = enhanced.replace(/<\/svg>$/, `${srSvg}</svg>`);
+        }
+      }
+      return enhanced;
     } catch {
       return null;
     }
-  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams, sheetEffectiveMaterial, sheet?.dimensions, cuts, t]);
+  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams, sheetEffectiveMaterial, sheet?.dimensions, cuts, balloonOffsets, bom, surfaceRoughnessCallouts, locale, t]);
 
   return (
     <div className="dw" aria-label={t('drawWs.ws.ariaWorkspace')}>
@@ -1059,6 +1176,54 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
               </div>
               <div
                 className="flex min-h-0 flex-1 items-center justify-center p-2 [&>svg]:max-h-full [&>svg]:max-w-full"
+                onPointerDown={e => {
+                  const target = e.target as Element | null;
+                  const balloonEl = target?.closest?.('[data-balloon]');
+                  if (!balloonEl || e.button !== 0) return;
+                  const item = balloonEl.getAttribute('data-balloon');
+                  if (!item) return;
+                  e.stopPropagation();
+                  e.preventDefault();
+                  const svgEl = e.currentTarget.querySelector('svg');
+                  const rect = svgEl?.getBoundingClientRect();
+                  const vb = svgEl?.viewBox?.baseVal;
+                  const ppm = rect && vb && rect.width > 0 ? (vb.width / rect.width) / 4 : 0.25;
+                  balloonDragRef.current = {
+                    item,
+                    pointerId: e.pointerId,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    initialOffset: balloonOffsets[item] ?? [0, 0],
+                    moved: false,
+                    mmPerPx: ppm > 0 && Number.isFinite(ppm) ? ppm : 0.25,
+                  };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={e => {
+                  const st = balloonDragRef.current;
+                  if (!st || st.pointerId !== e.pointerId) return;
+                  const dxPx = e.clientX - st.startClientX;
+                  const dyPx = e.clientY - st.startClientY;
+                  if (!st.moved && Math.hypot(dxPx, dyPx) < 3) return;
+                  st.moved = true;
+                  e.stopPropagation();
+                  const nextOffset: readonly [number, number] = [
+                    Math.round((st.initialOffset[0] + dxPx * st.mmPerPx) * 10) / 10,
+                    Math.round((st.initialOffset[1] - dyPx * st.mmPerPx) * 10) / 10,
+                  ];
+                  setBalloonOffsets(prev => ({ ...prev, [st.item]: nextOffset }));
+                }}
+                onPointerUp={e => {
+                  const st = balloonDragRef.current;
+                  if (!st || st.pointerId !== e.pointerId) return;
+                  balloonDragRef.current = null;
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                }}
+                onPointerCancel={() => {
+                  balloonDragRef.current = null;
+                }}
                 dangerouslySetInnerHTML={{ __html: productionSheetSvgPreview }}
               />
             </div>
@@ -1068,6 +1233,17 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
             onBlur={() => { cancelDimensionGroupDrag(); setJogDrag(null); }} onPointerLeave={() => setHover(null)} onWheel={onWheel}>
             <rect className="dw-sheet" x={0} y={0} width={W} height={H} fill="#fff" />
             <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round" fontFamily="Helvetica, Arial, sans-serif" dangerouslySetInnerHTML={{ __html: applyDimensionTextHeightToSheetMarkup(shownMarkup, projectionConfig.dimensionTextHeightMm) }} />
+            {surfaceRoughnessCallouts.length > 0 && (() => {
+              const targetBox = layout.views.front?.box ?? layout.views.top?.box ?? layout.views.right?.box;
+              if (!targetBox) return null;
+              const srMarkup = renderSurfaceRoughnessCalloutsSvg(
+                surfaceRoughnessCallouts,
+                { minX: targetBox[0], minY: targetBox[1], maxX: targetBox[2], maxY: targetBox[3] },
+                locale,
+                1,
+              );
+              return srMarkup ? <g dangerouslySetInnerHTML={{ __html: srMarkup }} /> : null;
+            })()}
             {(sheetEffectiveMaterial || sheetMassDisplay) && (() => {
               const strip = resolveTitleBlockPropertiesStripRect(layout.title);
               return (

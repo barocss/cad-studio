@@ -421,5 +421,29 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     );
     assert.equal(studioT('ko', 'palette.cat.design'), '설계');
     assert.equal(studioT('ko', 'diagnostic.booleanSubtractFailed.title'), '선택한 바디를 빼기(차집합)할 수 없습니다');
+
+    // #1764, #1762, #1763: Text relief, Dome/Dish, Cylindrical wrap & Construction Planes KO parity
+    assert.equal(formatTreeFeatureLabel('Tangent plane · 0°', 'ko'), '접평면 · 0°');
+    assert.equal(formatTreeFeatureLabel('Plane at angle · 30° (n1.bottom|n1.side0)', 'ko'), '각도 평면 · 30°');
+    assert.equal(formatTreeFeatureLabel('Dish 4', 'ko'), '오목면 4');
+    assert.equal(formatTreeFeatureLabel('Edit Dome 6', 'ko'), '돔 6 편집');
+    assert.equal(formatTreeFeatureLabel('Edit Text relief', 'ko'), '텍스트 양각/음각 편집');
+    assert.equal(formatTreeFeatureLabel('Text emboss · BARO', 'ko'), '텍스트 양각/음각 (양각) · BARO');
+    assert.equal(translateHudStepText('ko', 'Dome 5 suppressed'), '돔 5 억제됨');
+    assert.equal(translateNodeFieldLabel('ko', 'Em size'), '글자 크기(Em)');
+    assert.equal(translateNodeFieldLabel('ko', 'Baseline X'), '기준선 X');
+    assert.equal(translateNodeFieldLabel('ko', 'Baseline Y'), '기준선 Y');
+    assert.equal(translateNodeFieldLabel('ko', 'Curved face'), '곡면');
+    assert.equal(translateNodeFieldLabel('ko', 'Define by'), '정의 방식');
+    assert.equal(translateNodeFieldLabel('ko', 'First plane / face'), '1차 평면 / 면');
+    assert.equal(translateNodeFieldLabel('ko', 'Second plane / face'), '2차 평면 / 면');
+    assert.equal(translateNodeFieldLabel('ko', 'Edge / Axis'), '모서리 / 축');
+    assert.equal(translateNodeFieldLabel('ko', 'From plane'), '기준 평면');
+    assert.equal(translateNodeFieldLabel('ko', 'Limits'), '제한 범위');
+    assert.equal(translateNodeFieldLabel('ko', 'U start (native)'), 'U 시작 (네이티브)');
+    assert.equal(translateHudStepText('ko', 'Pick one flat top face facing +Z.'), '+Z 방향을 향하는 평평한 윗면 1개를 선택하세요.');
+    assert.equal(translateHudStepText('ko', 'Pick one cylindrical wall face.'), '원통 벽면 1개를 선택하세요.');
+    assert.equal(translateHudStepText('ko', 'Three-point plane requires three distinct points.'), '3점 평면은 서로 다른 세 점이 필요합니다.');
+    assert.equal(studioT('ko', 'plastic.textRelief.refusal.missingGlyphTitle'), '현재 글꼴이 한글·CJK 글리프를 지원하지 않습니다');
   });
 });

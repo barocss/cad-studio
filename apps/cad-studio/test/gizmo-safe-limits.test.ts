@@ -4,6 +4,7 @@ import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { emptyDoc, rectanglePart, withNode, type SketchNode } from '@barocss/cad-model/doc';
 import { commands, DRAFT_EDIT, type Ctx } from '@barocss/cad-model/app';
 import type { Active } from '../src/app/commandState';
+import { prepareStudioFeatureCommand } from '../src/app/useStudioCommandEntry';
 import {
   computeDisplayMeshSignedVolume,
   computeSheetSafeMaxThicknessMm,
@@ -12,6 +13,7 @@ import {
   KNURL_MAX_SAFE_TEETH,
   resolveDirectMoveEdgeSafeLimit,
   resolveDomeMaxSafeHeightMm,
+  resolveDomeUiMaxSafeHeightMm,
   resolveDraftMaxSafeDeg,
   resolveEdgeBlendMaxSafeMm,
   resolveExtrudeMaxSafeDraftDeg,
@@ -2539,4 +2541,115 @@ test('#1975, #1966 & #1972: mold split validation, panel-cutout +Z UV frame & re
   assert.equal(translateHudStepText('ko', 'Text relief: size and depth must resolve to positive native lengths.'), studioT('ko', 'plastic.textRelief.refusal.invalidInput'));
   assert.equal(translateHudStepText('ko', 'No glyph for Unicode scalar U+D55C.'), studioT('ko', 'plastic.textRelief.refusal.missingGlyph'));
   assert.equal(translateHudStepText('ko', 'a hole Ø8'), '구멍 Ø8');
+});
+
+test('#1764 / #1762 / #1763: Dome UI safe cap blocks 50 mm on 40x40 box, Text relief re-edit & Tangent plane mount gizmos, and 3-point plane launches with distinct points', () => {
+  // 1. Dome UI safe cap blocks 50 mm on 40x40x20 box (cap = 25 mm) while preserving 6 mm & broad #1371 cap
+  const docHeader = { format: 'barocss-cad-model', schema: 3, units: 'mm', parameters: {} } as const;
+  const boxDoc = {
+    ...docHeader,
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20], id: 'n0' },
+      { kind: 'extrude', sketch: 0, height: 20, id: 'n1' },
+    ],
+    outputs: { b1: { node: 1, side: 'solid' } },
+    nextId: 2,
+  } as const;
+  const ev = evaluateDoc(boxDoc as never);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const domeCmd = commands.find(c => c.id === 'face-dome')!;
+  const domeActive = {
+    cmd: domeCmd,
+    ctx: { doc: boxDoc, bodies: ev.bodies, selection: { bodies: [], faces: [{ body: 0, face: topFaceIdx }], edges: [] } },
+    values: { height: 50, shape: 'elliptical', direction: 'convex', inset: 0, style: 'continuous' },
+    preview: 'ok',
+  } as unknown as Active;
+  const uiMax = resolveDomeUiMaxSafeHeightMm(domeActive, ev.bodies);
+  assert.equal(uiMax, 25, `40x40 box dome UI cap must be 25 mm to block 50 mm, got ${uiMax}`);
+  assert.ok(50 > (uiMax ?? Infinity) && 6 <= (uiMax ?? 0));
+
+  // 2. Text relief off-origin face defaults lie inside face bounds (not world 5,5)
+  const offsetDoc = {
+    ...docHeader,
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [-28, 17], max: [12, 42], id: 'n0' },
+      { kind: 'extrude', sketch: 0, height: 8, id: 'n1' },
+    ],
+    outputs: { b1: { node: 1, side: 'solid' } },
+    nextId: 2,
+  } as const;
+  const evOff = evaluateDoc(offsetDoc as never);
+  assert.equal(evOff.ok, true);
+  if (!evOff.ok) return;
+  const offTop = evOff.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const trCmd = commands.find(c => c.id === 'text-relief')!;
+  const trActive = prepareStudioFeatureCommand({
+    launch: {
+      command: trCmd,
+      ctx: { doc: offsetDoc as never, bodies: evOff.bodies, selection: { bodies: [], faces: [{ body: 0, face: offTop }], edges: [] } },
+      doc: offsetDoc as never,
+      selection: { bodies: [], faces: [{ body: 0, face: offTop }], edges: [] },
+    } as never,
+    evaluated: offsetDoc as never,
+    viewport: { current: null },
+    rememberOpener: () => {},
+    family: null,
+    prepareFillet: () => {},
+    join: { available: false, captureOwner: () => false, readScope: () => null },
+  });
+  assert.ok(Number(trActive.values.x) < -5 && Number(trActive.values.y) > 20, `text-relief defaults must sit on off-origin face (-28..12, 17..42), got (${trActive.values.x}, ${trActive.values.y})`);
+
+  // 3. Three-point plane launches with 3 distinct points & clears stale face selection tag
+  const tppCmd = commands.find(c => c.id === 'three-point-plane')!;
+  const tppActive = prepareStudioFeatureCommand({
+    launch: {
+      command: tppCmd,
+      ctx: { doc: boxDoc as never, bodies: ev.bodies, selection: { bodies: [], faces: [{ body: 0, face: topFaceIdx }], edges: [] } },
+      doc: boxDoc as never,
+      selection: { bodies: [], faces: [{ body: 0, face: topFaceIdx }], edges: [] },
+    } as never,
+    evaluated: boxDoc as never,
+    viewport: { current: null },
+    rememberOpener: () => {},
+    family: null,
+    prepareFillet: () => {},
+    join: { available: false, captureOwner: () => false, readScope: () => null },
+  });
+  assert.equal(tppActive.ctx.selection.faces.length, 0, '3-point plane must clear stale unrelated face selection');
+  assert.notEqual(tppActive.values.p1Source, tppActive.values.p2Source, 'Point 1 and Point 2 must be distinct on launch');
+  assert.notEqual(tppActive.values.p2Source, tppActive.values.p3Source, 'Point 2 and Point 3 must be distinct on launch');
+  assert.notEqual(tppActive.values.p1Source, tppActive.values.p3Source, 'Point 1 and Point 3 must be distinct on launch');
+
+  // 4. Cylindrical wrap dynamic +Z axis & emboss/deboss toggle
+  const cylDoc = {
+    ...docHeader,
+    nodes: [{ kind: 'sketch', profile: 'circle', center: [0, 0], radius: 15, id: 'n0' }, { kind: 'extrude', sketch: 0, height: 40, id: 'n1' }],
+    outputs: { b1: { node: 1, side: 'solid' } },
+    nextId: 2,
+  } as const;
+  const evCyl = evaluateDoc(cylDoc as never);
+  assert.equal(evCyl.ok, true);
+  if (!evCyl.ok) return;
+  const sideIdx = evCyl.bodies[0]!.mesh.faces.findIndex(f => f.kind === 'curved');
+  const wrapCmd = commands.find(c => c.id === 'cylindrical-wrap')!;
+  const wrapActive = prepareStudioFeatureCommand({
+    launch: {
+      command: wrapCmd,
+      ctx: { doc: cylDoc as never, bodies: evCyl.bodies, selection: { bodies: [], faces: [{ body: 0, face: sideIdx }], edges: [] } },
+      doc: cylDoc as never,
+      selection: { bodies: [], faces: [{ body: 0, face: sideIdx }], edges: [] },
+    } as never,
+    evaluated: cylDoc as never,
+    viewport: { current: null },
+    rememberOpener: () => {},
+    family: null,
+    prepareFillet: () => {},
+    join: { available: false, captureOwner: () => false, readScope: () => null },
+  });
+  const wrapSteps = wrapActive.cmd.steps?.(wrapActive.ctx, wrapActive.values) ?? [];
+  const regionStep = wrapSteps.find(s => s.label === 'Region');
+  assert.ok(regionStep && regionStep.text.includes('+Z'), `cylindrical-wrap Region step must report actual +Z axis, got ${regionStep?.text}`);
+  assert.throws(() => wrapActive.cmd.build!(wrapActive.ctx, { ...wrapActive.values, wrapMode: 'deboss' }));
 });

@@ -85,22 +85,12 @@ export function HudAllEdgesScopeBar({
       }
     }
   }
-  const totalNativeNames = new Set(
-    body ? sharpEdges.flatMap(e => body.mesh?.edges[e.edge]?.names ?? []) : [],
-  );
-  const totalSharpCount = totalNativeNames.size > 0 ? totalNativeNames.size : sharpEdges.length;
-  const pickedNativeNamesFromSet = new Set(
-    body
-      ? sharpEdges
-          .filter(e => pickedSet.has(e.edge))
-          .flatMap(e => body.mesh?.edges[e.edge]?.names ?? [])
-      : [],
-  );
-  const pickedSharpCount = pickedEdgeNames && pickedEdgeNames.length > 0
-    ? Math.min(pickedEdgeNames.length, totalSharpCount)
-    : pickedSet.size > 0
-      ? (pickedNativeNamesFromSet.size > 0 ? pickedNativeNamesFromSet.size : sharpEdges.filter(e => pickedSet.has(e.edge)).length)
-      : 0;
+  // Keep the quick-select button count 1:1 with the actual edge refs `selectAllBodyEdges` selects
+  // (avoid double-counting duplicate/alias native names on circular hole edges, #1762).
+  const totalSharpCount = sharpEdges.length;
+  const pickedSharpCount = pickedSet.size > 0
+    ? sharpEdges.filter(e => pickedSet.has(e.edge)).length
+    : (pickedEdgeNames ? Math.min(pickedEdgeNames.length, totalSharpCount) : 0);
   const allSelected = sharpEdges.length > 0 && (pickedSet.size > 0
     ? sharpEdges.every(e => pickedSet.has(e.edge))
     : (pickedEdgeNames?.length ?? 0) >= totalSharpCount);

@@ -364,35 +364,139 @@ export function suggestDetailViewRegion(
   return bestFallback ?? candidates[candidates.length - 1]!;
 }
 
-/** Builds an ISO 128 section hatch overlay covering the front projected view profile (using `ISO_128_HATCH_PRESETS`). */
+const HATCH_PATTERN_SEQUENCE: readonly { readonly angleDeg: number; readonly spacingMm: number }[] = Object.freeze([
+  { angleDeg: 45, spacingMm: 2.6 },
+  { angleDeg: -45, spacingMm: 2.8 },
+  { angleDeg: 30, spacingMm: 3.1 },
+  { angleDeg: -30, spacingMm: 3.0 },
+  { angleDeg: 60, spacingMm: 2.5 },
+  { angleDeg: -60, spacingMm: 2.9 },
+]);
+
+function extractEdgeOwnerKey(edgeName: string | undefined): string {
+  if (!edgeName) return 'base';
+  const dot = edgeName.indexOf('.');
+  const head = dot >= 0 ? edgeName.slice(0, dot) : edgeName;
+  const slash = head.lastIndexOf('/');
+  if (slash >= 0) return head.slice(0, slash);
+  const pipe = edgeName.indexOf('|');
+  const first = pipe >= 0 ? edgeName.slice(0, pipe) : edgeName;
+  const fDot = first.indexOf('.');
+  return fDot > 0 ? first.slice(0, fDot) : 'base';
+}
+
+function sampleEdgePoints2D(edge: DrawingViews['front']['edges'][number]): [number, number][] {
+  const pts: [number, number][] = [];
+  if (!Array.isArray(edge.pieces)) return pts;
+  for (const piece of edge.pieces) {
+    const c = piece.curve;
+    if (!c) continue;
+    if (c.kind === 'line') {
+      pts.push([c.a[0], c.a[1]], [c.b[0], c.b[1]]);
+    } else if (c.kind === 'arc') {
+      const steps = 12;
+      for (let i = 0; i <= steps; i++) {
+        const t = c.t0 + ((c.t1 - c.t0) * i) / steps;
+        pts.push([
+          c.center[0] + c.u[0] * Math.cos(t) + c.v[0] * Math.sin(t),
+          c.center[1] + c.u[1] * Math.cos(t) + c.v[1] * Math.sin(t),
+        ]);
+      }
+    } else if (c.kind === 'polyline' && Array.isArray(c.points)) {
+      for (const p of c.points) pts.push([p[0], p[1]]);
+    }
+  }
+  return pts;
+}
+
+function convexHull2D(rawPoints: readonly [number, number][]): [number, number][] {
+  if (rawPoints.length < 3) return [];
+  const pts = [...rawPoints].sort((a, b) => a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]);
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: [number, number][] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i]!;
+    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return [...lower, ...upper];
+}
+
+function pointInRing2D(pt: readonly [number, number], ring: readonly (readonly [number, number])[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    const hit = ((yi > pt[1]) !== (yj > pt[1])) && (pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi);
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+
+function ringAbsArea(ring: readonly (readonly [number, number])[]): number {
+  let area = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    area += ring[j]![0] * ring[i]![1] - ring[i]![0] * ring[j]![1];
+  }
+  return Math.abs(area) * 0.5;
+}
+
+/**
+ * Builds ISO 128 section hatch overlays clipped tightly to each distinct body/instance silhouette
+ * (never one giant bounding box spanning empty air between `Base` and `Block`!) and alternating
+ * hatch angles per part (#1768).
+ */
 export function buildProjectionSectionHatches(
   views: DrawingViews,
   material: ProjectionHatchMaterialChoice | undefined,
 ): readonly DrawingSectionHatch[] {
   if (!material || material === 'none') return [];
-  const proj = views.front ?? views.top ?? views.right;
-  if (!proj?.min || !proj?.max) return [];
-  const preset = ISO_128_HATCH_PRESETS[material] ?? ISO_128_HATCH_PRESETS.steel;
+  const viewId = views.front ? 'front' : views.top ? 'top' : views.right ? 'right' : null;
+  const proj = viewId ? views[viewId] : undefined;
+  if (!viewId || !proj?.min || !proj?.max) return [];
   const [minX, minY] = proj.min;
   const [maxX, maxY] = proj.max;
   if (!(maxX > minX) || !(maxY > minY)) return [];
-  const insetX = Math.min((maxX - minX) * 0.08, 2);
-  const insetY = Math.min((maxY - minY) * 0.08, 2);
-  const outer: readonly (readonly [number, number])[] = [
-    [minX + insetX, minY + insetY],
-    [maxX - insetX, minY + insetY],
-    [maxX - insetX, maxY - insetY],
-    [minX + insetX, maxY - insetY],
-  ];
-  return [
-    {
-      viewId: 'front',
-      loops: [outer],
+
+  const pointsByOwner = new Map<string, [number, number][]>();
+  if (Array.isArray(proj.edges)) {
+    for (const edge of proj.edges) {
+      const owner = extractEdgeOwnerKey(edge.name);
+      const pts = sampleEdgePoints2D(edge);
+      if (!pts.length) continue;
+      const bucket = pointsByOwner.get(owner);
+      if (bucket) bucket.push(...pts);
+      else pointsByOwner.set(owner, pts);
+    }
+  }
+
+  const preset = ISO_128_HATCH_PRESETS[material] ?? ISO_128_HATCH_PRESETS.steel;
+  const hatches: DrawingSectionHatch[] = [];
+  let idx = 0;
+  for (const [, pts] of pointsByOwner) {
+    const hull = convexHull2D(pts);
+    if (hull.length < 3 || ringAbsArea(hull) < 1e-2) continue;
+    const alt = pointsByOwner.size > 1
+      ? HATCH_PATTERN_SEQUENCE[idx % HATCH_PATTERN_SEQUENCE.length]!
+      : { angleDeg: preset.angleDeg, spacingMm: preset.spacingMm };
+    hatches.push({
+      viewId,
+      loops: [hull],
       material,
-      angleDeg: preset.angleDeg,
-      spacingMm: preset.spacingMm,
-    },
-  ];
+      angleDeg: alt.angleDeg,
+      spacingMm: alt.spacingMm,
+    });
+    idx++;
+  }
+  return hatches;
 }
 
 /** Builds deterministic `DrawingDetailView[]` when the Production Detail A view is enabled, auto-recovering empty crops (#969). */
@@ -429,6 +533,77 @@ function truncateBomDescription(raw: string, maxLen = 34): string {
   return s.length <= maxLen ? s : `${s.slice(0, maxLen - 1).trimEnd()}…`;
 }
 
+function shortenPartNumber(raw: string): string {
+  const s = raw.trim();
+  const stripped = s.replace(/^PART-STUDIO-\d+---/i, '');
+  if (stripped && stripped !== s) return stripped.length > 16 ? `${stripped.slice(0, 15).trimEnd()}…` : stripped;
+  return s.length > 18 ? `${s.slice(0, 17).trimEnd()}…` : s;
+}
+
+function visibleEdgeAnchorForOwner(
+  proj: DrawingViews['front'],
+  row: DrawingBomRow,
+  ownerFallbackIndex: number,
+  totalRows: number,
+): readonly [number, number] | null {
+  if (!Array.isArray(proj.edges) || proj.edges.length === 0) return null;
+  const descLower = (row.description ?? row.name ?? '').toLowerCase();
+  const partLower = (row.partNumber ?? '').toLowerCase().replace(/^part-studio-\d+---/i, '');
+  const matchTokens = [descLower, partLower]
+    .flatMap(str => str.split(/[^a-z0-9]+/i))
+    .filter(tok => tok.length >= 2 && tok !== 'part' && tok !== 'studio');
+
+  let bestAny: { mid: [number, number]; len: number } | null = null;
+  let bestMatched: { mid: [number, number]; len: number } | null = null;
+  const ownerCandidates: Array<{ owner: string; mid: [number, number]; len: number }> = [];
+
+  for (const edge of proj.edges) {
+    if (!Array.isArray(edge.pieces)) continue;
+    const owner = extractEdgeOwnerKey(edge.name);
+    const ownerLower = owner.toLowerCase();
+    const edgeLower = (edge.name ?? '').toLowerCase();
+    const isRowMatch = matchTokens.some(tok => ownerLower.includes(tok) || edgeLower.includes(tok));
+    for (const piece of edge.pieces) {
+      if (!piece.visible) continue;
+      const c = piece.curve;
+      if (!c) continue;
+      let mid: [number, number] | null = null;
+      let len = 0;
+      if (c.kind === 'line') {
+        len = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
+        mid = [(c.a[0] + c.b[0]) * 0.5, (c.a[1] + c.b[1]) * 0.5];
+      } else if (c.kind === 'arc') {
+        const r = (Math.hypot(c.u[0], c.u[1]) + Math.hypot(c.v[0], c.v[1])) * 0.5;
+        len = r * Math.abs(c.t1 - c.t0);
+        const tm = (c.t0 + c.t1) * 0.5;
+        mid = [
+          c.center[0] + c.u[0] * Math.cos(tm) + c.v[0] * Math.sin(tm),
+          c.center[1] + c.u[1] * Math.cos(tm) + c.v[1] * Math.sin(tm),
+        ];
+      }
+      if (!mid || len < 1e-4) continue;
+      if (!bestAny || len > bestAny.len) bestAny = { mid, len };
+      if (isRowMatch && (!bestMatched || len > bestMatched.len)) bestMatched = { mid, len };
+      ownerCandidates.push({ owner, mid, len });
+    }
+  }
+  if (bestMatched) return bestMatched.mid;
+  // Distribute fallback anchors across distinct edge owners so balloon leaders land on solid geometry, never empty air (#1768).
+  const distinctOwners = new Map<string, { mid: [number, number]; len: number }>();
+  for (const cand of ownerCandidates) {
+    const prev = distinctOwners.get(cand.owner);
+    if (!prev || cand.len > prev.len) distinctOwners.set(cand.owner, { mid: cand.mid, len: cand.len });
+  }
+  const ownerList = [...distinctOwners.values()];
+  if (ownerList.length >= totalRows && ownerList[ownerFallbackIndex]) {
+    return ownerList[ownerFallbackIndex]!.mid;
+  }
+  if (ownerList.length > 0) {
+    return ownerList[ownerFallbackIndex % ownerList.length]!.mid;
+  }
+  return bestAny?.mid ?? null;
+}
+
 /** Builds ISO/ANSI Parts List (`DrawingBomRow[]`) & automatic circular `DrawingBalloon[]` callouts (`#30863` per-parent mode supported). */
 export function buildProjectionBomAndBalloons(
   views: DrawingViews,
@@ -436,6 +611,7 @@ export function buildProjectionBomAndBalloons(
   bodies: readonly BodyResult[] | undefined,
   bomConfig: ProjectionBomConfig | undefined,
   fallbackTitle: string,
+  balloonOffsets?: Readonly<Record<string, readonly [number, number]>>,
 ): { readonly bom: readonly DrawingBomRow[]; readonly balloons: readonly DrawingBalloon[] } {
   if (!bomConfig?.enabled) return { bom: [], balloons: [] };
 
@@ -469,11 +645,12 @@ export function buildProjectionBomAndBalloons(
       bomMode: bomConfig.mode,
     });
     if (evalAsm && evalAsm.bom.rows.length > 0) {
-      // Truncate overly long descriptions so DESCRIPTION never overlaps MATERIAL in SVG BOM tables (#1684).
+      // Truncate overly long descriptions/part numbers so BOM columns never collide (#1684, #1768).
       bom = drawingBomRowsFromAssemblyReport(evalAsm.bom).map(row => ({
         ...row,
-        description: truncateBomDescription(row.description ?? row.name ?? ''),
-        name: truncateBomDescription(row.name ?? row.description ?? ''),
+        partNumber: shortenPartNumber(row.partNumber),
+        description: truncateBomDescription(row.description ?? row.name ?? '', 26),
+        name: truncateBomDescription(row.name ?? row.description ?? '', 26),
       }));
     }
   }
@@ -503,14 +680,20 @@ export function buildProjectionBomAndBalloons(
   const spanX = Math.max(1, maxX - minX);
   const spanY = Math.max(1, maxY - minY);
   const balloons: DrawingBalloon[] = bom.slice(0, 8).map((row, idx) => {
+    const itemKey = String(row.item ?? row.itemNumber ?? idx + 1);
+    const snapped = visibleEdgeAnchorForOwner(proj, row, idx, Math.min(bom.length, 8));
     const t = bom.length <= 1 ? 0.5 : (idx + 0.5) / Math.min(bom.length, 8);
-    // Keep anchors in the upper half of the front view so balloon leaders route upward/outward
-    // and never collide with the bottom `FRONT` view title label (#573).
+    const anchor: readonly [number, number] = snapped ?? [
+      minX + spanX * (0.2 + 0.6 * t),
+      minY + spanY * (idx % 2 === 0 ? 0.82 : 0.64),
+    ];
+    const customOffset = balloonOffsets?.[itemKey];
     return {
-      item: row.item ?? row.itemNumber ?? String(idx + 1),
+      item: itemKey,
       viewId: 'front',
-      anchor: [minX + spanX * (0.2 + 0.6 * t), minY + spanY * (idx % 2 === 0 ? 0.82 : 0.64)],
+      anchor,
       terminator: 'dot',
+      ...(customOffset ? { offsetMm: customOffset } : {}),
     };
   });
   return { bom, balloons };
@@ -820,13 +1003,40 @@ export function buildProjectionSectionsForIso128(
   for (const cut of validCuts) {
     const secViewId = projectionSectionViewId(cut.id);
     if (!cut.hideHatch && cut.rings.length > 0 && includedViewIds.has(secViewId)) {
-      sectionHatches.push({
-        viewId: secViewId,
-        loops: cut.rings,
-        material: effectiveMaterial,
-        angleDeg: preset.angleDeg,
-        spacingMm: preset.spacingMm,
+      const ringsByOwner = new Map<string, (readonly (readonly [number, number])[])[]>();
+      const ringBodies = (cut as { readonly ringBodies?: readonly string[] }).ringBodies;
+      cut.rings.forEach((ring, ri) => {
+        if (ring.length < 3) return;
+        const key = ringBodies?.[ri] || '__single__';
+        const list = ringsByOwner.get(key);
+        if (list) list.push(ring);
+        else ringsByOwner.set(key, [ring]);
       });
+      let bodyIdx = 0;
+      for (const [, bodyRings] of ringsByOwner) {
+        // Partition rings into outer contours and enclosed inner holes so cavities stay unhatched (#1768).
+        const sorted = [...bodyRings].sort((a, b) => ringAbsArea(b) - ringAbsArea(a));
+        const outers: (readonly (readonly [number, number])[])[] = [];
+        const holes: (readonly (readonly [number, number])[])[] = [];
+        for (const r of sorted) {
+          const samplePt = r[0]!;
+          const insideAnyOuter = outers.some(o => pointInRing2D(samplePt, o));
+          if (insideAnyOuter) holes.push(r);
+          else outers.push(r);
+        }
+        const alt = ringsByOwner.size > 1
+          ? HATCH_PATTERN_SEQUENCE[bodyIdx % HATCH_PATTERN_SEQUENCE.length]!
+          : { angleDeg: preset.angleDeg, spacingMm: preset.spacingMm };
+        sectionHatches.push({
+          viewId: secViewId,
+          loops: outers,
+          ...(holes.length ? { holes } : {}),
+          material: effectiveMaterial,
+          angleDeg: alt.angleDeg,
+          spacingMm: alt.spacingMm,
+        });
+        bodyIdx++;
+      }
     }
     if (cut.dir) continue;
     const candidates = SECTION_CALLOUT_PARENT_VIEWS[cut.view] ?? ['top', 'front'];
@@ -1102,6 +1312,8 @@ export interface ProjectionExportContext {
   readonly resolvedDimensions?: readonly Resolved[];
   /** Active cut sections (e.g. Section A-A) from the standard sheet to preserve on ISO 128 sheets (#1830). */
   readonly cuts?: readonly ProjectionSectionInput[];
+  /** User-dragged balloon badge offsets (sheet mm from anchor) keyed by item number (#1768). */
+  readonly balloonOffsets?: Readonly<Record<string, readonly [number, number]>>;
 }
 
 /**
@@ -1162,11 +1374,30 @@ function buildProductionSheetExtras(
     ctx.bodies,
     ctx.config.bom,
     ctx.title,
+    ctx.balloonOffsets,
   );
   const pmi = ctx.config.includeSemanticPmi
     ? buildSemanticPmiAnnotations(ctx.views, ctx.doc)
     : [];
   return { details, sectionHatches, sectionCallouts, dimensions, bom, balloons, pmi };
+}
+
+function resolveEffectiveProjectionMassGrams(
+  ctx: ProjectionExportContext,
+  bom: readonly DrawingBomRow[],
+): number | undefined {
+  if (ctx.massGrams !== undefined && Number.isFinite(ctx.massGrams) && ctx.massGrams > 0) {
+    return ctx.massGrams;
+  }
+  let bomTotal = 0;
+  let hasBomMass = false;
+  for (const row of bom) {
+    if (typeof row.massGrams === 'number' && Number.isFinite(row.massGrams) && row.massGrams > 0) {
+      bomTotal += row.massGrams;
+      hasBomMass = true;
+    }
+  }
+  return hasBomMass ? Math.round(bomTotal * 10) / 10 : undefined;
 }
 
 /** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) with 1:1 parity for Break View, Detail A, ISO 128 Hatch, Sections, Dimensions, BOM/Balloons, Semantic PMI & `dimensionTextHeightMm`. */
@@ -1178,7 +1409,7 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
     title: ctx.title,
     date: ctx.date,
     scaleLabel: effectiveScale === 'auto' ? undefined : ctx.scaleLabel,
-    massGrams: ctx.massGrams,
+    massGrams: resolveEffectiveProjectionMassGrams(ctx, extras.bom),
     material: ctx.material,
     sheetLabel: ctx.sheetLabel,
     bom: extras.bom,
@@ -1222,7 +1453,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
     title: ctx.title,
     date: ctx.date,
     scaleLabel: effectiveScale === 'auto' ? undefined : ctx.scaleLabel,
-    massGrams: ctx.massGrams,
+    massGrams: resolveEffectiveProjectionMassGrams(ctx, extras.bom),
     material: ctx.material,
     sheetLabel: ctx.sheetLabel,
     bom: extras.bom,
@@ -1278,7 +1509,7 @@ export function exportProjectionLayeredDxf(
     title: ctx.title,
     date: ctx.date,
     scaleLabel: effectiveScale === 'auto' ? undefined : ctx.scaleLabel,
-    massGrams: ctx.massGrams,
+    massGrams: resolveEffectiveProjectionMassGrams(ctx, extras.bom),
     material: ctx.material,
     sheetLabel: ctx.sheetLabel,
     bom: extras.bom,

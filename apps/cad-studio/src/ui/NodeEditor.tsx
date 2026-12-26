@@ -1456,6 +1456,178 @@ export function augmentNodeEditorFields(
       });
     }
   }
+  // #1764: Preserve target face reference when re-editing Dome / Dish.
+  if (node?.kind === 'face-dome' && !editable.some(f => f.key === 'face')) {
+    const rawFace = typeof node.face === 'string' ? node.face : '';
+    if (rawFace) {
+      const label = formatTreeFeatureLabel(humanizeFaceName(rawFace, doc), loadStudioLocale());
+      out.push({
+        kind: 'choice',
+        key: 'faceRef',
+        label: 'Face',
+        options: [{ value: rawFace, label }],
+        get: ns => {
+          const cur = ns[index];
+          return cur?.kind === 'face-dome' && typeof cur.face === 'string' ? cur.face : rawFace;
+        },
+        set: ns => [...ns],
+      });
+    }
+  }
+  // #1763: Restore creation-parity reference fields for advanced construction planes in NodeEditor.
+  if (node?.kind === 'tangent-plane') {
+    const tp = node as { source?: { kind?: string; face?: string }; referencePoint?: unknown; parallelPlane?: unknown; angleDeg?: number; elevationDeg?: number };
+    const rawFace = tp.source && typeof tp.source === 'object' && 'face' in tp.source && typeof tp.source.face === 'string'
+      ? tp.source.face
+      : '';
+    const faceLabel = rawFace ? formatTreeFeatureLabel(humanizeFaceName(rawFace, doc), loadStudioLocale()) : 'Curved face';
+    const curLocale = loadStudioLocale();
+    out.push({
+      kind: 'choice',
+      key: 'tangentFaceRef',
+      label: 'Curved face',
+      options: [{ value: rawFace || 'face', label: faceLabel }],
+      get: () => rawFace || 'face',
+      set: ns => [...ns],
+    });
+    const modeVal = tp.referencePoint ? 'point' : tp.parallelPlane ? 'parallel' : 'angle';
+    out.push({
+      kind: 'choice',
+      key: 'tangentMode',
+      label: 'Define by',
+      options: [
+        { value: 'angle', label: studioT(curLocale, 'plane.ref.byAngle') },
+        { value: 'point', label: studioT(curLocale, 'plane.ref.byPoint') },
+        { value: 'parallel', label: studioT(curLocale, 'plane.ref.byParallel') },
+      ],
+      get: () => modeVal,
+      set: ns => [...ns],
+    });
+    if (!editable.some(f => f.key === 'elevationDeg')) {
+      out.push({
+        kind: 'number',
+        key: 'elevationDeg',
+        label: 'Elevation',
+        unit: '°',
+        get: ns => {
+          const cur = ns[index];
+          return cur?.kind === 'tangent-plane' ? Number((cur as { elevationDeg?: number }).elevationDeg ?? 0) : 0;
+        },
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'tangent-plane' ? { ...item, elevationDeg: v } : item)),
+      });
+    }
+  }
+  if (node?.kind === 'midplane') {
+    const mp = node as { a?: unknown; b?: unknown };
+    const fmtRef = (ref: unknown): { value: string; label: string } => {
+      if (ref && typeof ref === 'object') {
+        const obj = ref as { kind?: string; plane?: string; face?: string };
+        if (obj.kind === 'datum' && obj.plane) {
+          return { value: `datum:${obj.plane}`, label: `${obj.plane.toUpperCase()} plane` };
+        }
+        if (typeof obj.face === 'string') {
+          return { value: `face:${obj.face}`, label: formatTreeFeatureLabel(humanizeFaceName(obj.face, doc), loadStudioLocale()) };
+        }
+      }
+      return { value: 'ref:current', label: 'Planar face' };
+    };
+    const datumChoices = [
+      { value: 'datum:xy', label: 'XY' },
+      { value: 'datum:xz', label: 'XZ' },
+      { value: 'datum:yz', label: 'YZ' },
+    ];
+    const refA = fmtRef(mp.a);
+    const refB = fmtRef(mp.b);
+    const optsFor = (cur: { value: string; label: string }) =>
+      datumChoices.some(c => c.value === cur.value) ? datumChoices : [cur, ...datumChoices];
+    const applyPlaneRef = (ns: readonly ModelNode[], key: 'a' | 'b', val: string): ModelNode[] => {
+      if (!val.startsWith('datum:')) return [...ns];
+      const plane = val.slice(6) as 'xy' | 'xz' | 'yz';
+      return ns.map((item, k) => (k === index && item.kind === 'midplane' ? { ...item, [key]: { kind: 'datum', plane } } : item));
+    };
+    out.push(
+      {
+        kind: 'choice',
+        key: 'midplaneA',
+        label: 'First plane / face',
+        options: optsFor(refA),
+        get: ns => fmtRef((ns[index] as { a?: unknown } | undefined)?.a).value,
+        set: (ns, v) => applyPlaneRef(ns, 'a', v),
+      },
+      {
+        kind: 'choice',
+        key: 'midplaneB',
+        label: 'Second plane / face',
+        options: optsFor(refB),
+        get: ns => fmtRef((ns[index] as { b?: unknown } | undefined)?.b).value,
+        set: (ns, v) => applyPlaneRef(ns, 'b', v),
+      },
+    );
+  }
+  if (node?.kind === 'three-point-plane') {
+    const tpp = node as { points?: readonly unknown[] };
+    const pts = Array.isArray(tpp.points) ? tpp.points : [];
+    const describePt = (pt: unknown): string => {
+      if (!pt || typeof pt !== 'object') return '—';
+      const obj = pt as { kind?: string; point?: readonly number[]; edge?: string; end?: string };
+      if (obj.kind === 'point' && Array.isArray(obj.point)) {
+        return obj.point.map(v => Math.round(Number(v) * 100) / 100).join(', ');
+      }
+      if (obj.kind === 'edge-end' && typeof obj.edge === 'string') {
+        const edgeLbl = formatTreeFeatureLabel(humanizeFaceName(obj.edge, doc), loadStudioLocale());
+        const endLbl = studioT(loadStudioLocale(), obj.end === 'end' ? 'plane.ref.edgeEnd' : 'plane.ref.edgeStart');
+        return `${edgeLbl} (${endLbl})`;
+      }
+      return 'Point';
+    };
+    for (let pi = 0; pi < 3; pi++) {
+      const labelText = describePt(pts[pi]);
+      out.push({
+        kind: 'choice',
+        key: `tppPoint${pi + 1}`,
+        label: `Point ${pi + 1}`,
+        options: [{ value: `pt:${pi}`, label: labelText }],
+        get: () => `pt:${pi}`,
+        set: ns => [...ns],
+      });
+    }
+  }
+  if (node?.kind === 'plane-at-angle') {
+    const paa = node as { axis?: unknown; referencePlane?: unknown };
+    const axisLabel = (() => {
+      const ax = paa.axis as { kind?: string; axis?: string; edge?: string } | undefined;
+      if (ax?.kind === 'datum' && ax.axis) return `${ax.axis.toUpperCase()} axis`;
+      if (ax?.kind === 'edge' && typeof ax.edge === 'string') {
+        return formatTreeFeatureLabel(humanizeFaceName(ax.edge, doc), loadStudioLocale());
+      }
+      return 'Axis';
+    })();
+    const refPlaneLabel = (() => {
+      const rp = paa.referencePlane as { kind?: string; plane?: string; face?: string } | undefined;
+      if (!rp) return studioT(loadStudioLocale(), 'plane.ref.defaultRef');
+      if (rp.kind === 'datum' && rp.plane) return rp.plane.toUpperCase();
+      if (typeof rp.face === 'string') return formatTreeFeatureLabel(humanizeFaceName(rp.face, doc), loadStudioLocale());
+      return studioT(loadStudioLocale(), 'plane.ref.defaultRef');
+    })();
+    out.push(
+      {
+        kind: 'choice',
+        key: 'angleAxisRef',
+        label: 'Edge / Axis',
+        options: [{ value: 'axis:current', label: axisLabel }],
+        get: () => 'axis:current',
+        set: ns => [...ns],
+      },
+      {
+        kind: 'choice',
+        key: 'angleRefPlane',
+        label: 'From plane',
+        options: [{ value: 'plane:current', label: refPlaneLabel }],
+        get: () => 'plane:current',
+        set: ns => [...ns],
+      },
+    );
+  }
   return out;
 }
 

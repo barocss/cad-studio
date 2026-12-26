@@ -3,7 +3,7 @@ import { coilHistoryEditCommand, isParametricCoilNode } from '../../coilHistoryE
 import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../../torusHistoryEdit';
 import { createPatternHistoryEditCommand } from '../../mcadAxisUnconstrainedCommands';
 import { editCommand, fastenerHistoryEdit, DRAFT_EDIT, isExtrudeToFace, isReferencePlaneEdit, refOf, selectedBodies, bodyName } from '@barocss/cad-model/app';
-import { createHollowHistoryEditCommand, withExtendSurfaceEditHandles, withFitMeshSectionEditHandles, withOffsetPlaneEditHandles, withOffsetSurfaceEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
+import { createHollowHistoryEditCommand, withCylindricalWrapEditHandles, withExtendSurfaceEditHandles, withFitMeshSectionEditHandles, withOffsetPlaneEditHandles, withOffsetSurfaceEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTextReliefEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
 import { detectHollowDrainHole } from '../../../features/mesh/meshConversionAndHollowGuards';
 import { shouldAutoFitLoadedDocument } from '../../projectOpenFit';
 import { shouldAllowOpenSketchForCommand } from '../../../sketch/openPathSweepBridge';
@@ -607,7 +607,11 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
                   ? withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes)
                   : targetNode.kind === 'trim-surface'
                     ? withTrimSurfaceEditCommand(rawCmd, index, docNow.current.nodes)
-                    : rawCmd;
+                    : targetNode.kind === 'text-relief'
+                      ? withTextReliefEditHandles(rawCmd, index, docNow.current.nodes)
+                      : targetNode.kind === 'cylindrical-wrap'
+                        ? withCylindricalWrapEditHandles(rawCmd, index, docNow.current.nodes)
+                        : rawCmd;
         if (layout.dockCollapsed) layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
         setRestart(wrapped);

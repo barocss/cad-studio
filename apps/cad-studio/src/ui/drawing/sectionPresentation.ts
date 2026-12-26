@@ -364,6 +364,223 @@ function resolveViewCaptionDimensionCollisions(groups: Sheet['groups']): Sheet['
   return changed ? next : groups;
 }
 
+/**
+ * Moves linear dimension lines/labels that intersect a parent view's detail callout circle (e.g.
+ * height dim `12` crossing detail circle `B` on the right edge of `front` view) outward so the
+ * detail circle stays unobstructed (#1768).
+ */
+export function resolveDetailCircleDimensionCollisions(groups: Sheet['groups']): Sheet['groups'] {
+  type Circle = { view: string; cx: number; cy: number; r: number };
+  const circles: Circle[] = [];
+  for (const g of groups) {
+    if (g.role !== 'detail' || !g.id || !g.view || g.view.startsWith('detail:')) continue;
+    const b = g.marks[0];
+    if (b?.kind === 'arc') {
+      circles.push({ view: g.view, cx: b.center[0], cy: b.center[1], r: Math.hypot(b.u[0], b.u[1]) });
+    } else if (b?.kind === 'polyline' && b.points.length >= 4) {
+      const box = markBox(b);
+      if (box) {
+        circles.push({
+          view: g.view,
+          cx: (box[0] + box[2]) * 0.5,
+          cy: (box[1] + box[3]) * 0.5,
+          r: Math.max((box[2] - box[0]) * 0.5, (box[3] - box[1]) * 0.5),
+        });
+      }
+    }
+  }
+  if (!circles.length) return groups;
+
+  let changed = false;
+  const next = groups.map(g => {
+    if (g.role !== 'dimension' || !g.view) return g;
+    const viewCircles = circles.filter(c => c.view === g.view);
+    if (!viewCircles.length) return g;
+    // Detect the dimension line segment (vertical or horizontal line between two arrowheads).
+    const dimLine = g.marks.find(m => m.kind === 'line' && m.role !== 'extension');
+    if (!dimLine || dimLine.kind !== 'line') return g;
+    const isVert = Math.abs(dimLine.a[0] - dimLine.b[0]) < 0.05 && Math.abs(dimLine.a[1] - dimLine.b[1]) > 1;
+    const isHoriz = Math.abs(dimLine.a[1] - dimLine.b[1]) < 0.05 && Math.abs(dimLine.a[0] - dimLine.b[0]) > 1;
+    if (!isVert && !isHoriz) return g;
+
+    let shiftX = 0;
+    let shiftY = 0;
+    const pad = 2.8;
+    for (const c of viewCircles) {
+      if (isVert) {
+        const lx = dimLine.a[0];
+        const y0 = Math.min(dimLine.a[1], dimLine.b[1]);
+        const y1 = Math.max(dimLine.a[1], dimLine.b[1]);
+        if (Math.abs(lx - c.cx) < c.r + 1.2 && y1 >= c.cy - c.r - 1 && y0 <= c.cy + c.r + 1) {
+          const dir = lx >= c.cx ? 1 : -1;
+          const targetX = c.cx + dir * (c.r + pad);
+          const dx = targetX - lx;
+          if (Math.abs(dx) > Math.abs(shiftX)) shiftX = dx;
+        }
+      } else {
+        const ly = dimLine.a[1];
+        const x0 = Math.min(dimLine.a[0], dimLine.b[0]);
+        const x1 = Math.max(dimLine.a[0], dimLine.b[0]);
+        if (Math.abs(ly - c.cy) < c.r + 1.2 && x1 >= c.cx - c.r - 1 && x0 <= c.cx + c.r + 1) {
+          const dir = ly >= c.cy ? 1 : -1;
+          const targetY = c.cy + dir * (c.r + pad);
+          const dy = targetY - ly;
+          if (Math.abs(dy) > Math.abs(shiftY)) shiftY = dy;
+        }
+      }
+    }
+    if (Math.abs(shiftX) < 0.1 && Math.abs(shiftY) < 0.1) return g;
+    changed = true;
+    const shiftedMarks = g.marks.map(m => {
+      if (m.kind === 'text') return { ...m, at: [m.at[0] + shiftX, m.at[1] + shiftY] as XY };
+      if (m.kind === 'line') {
+        if (m.role === 'extension') {
+          // Extend only the outer endpoint meeting the shifted dimension line.
+          const dA = isVert ? Math.abs(m.a[0] - dimLine.a[0]) : Math.abs(m.a[1] - dimLine.a[1]);
+          const dB = isVert ? Math.abs(m.b[0] - dimLine.a[0]) : Math.abs(m.b[1] - dimLine.a[1]);
+          if (dB <= dA) return { ...m, b: [m.b[0] + shiftX, m.b[1] + shiftY] as XY };
+          return { ...m, a: [m.a[0] + shiftX, m.a[1] + shiftY] as XY };
+        }
+        return { ...m, a: [m.a[0] + shiftX, m.a[1] + shiftY] as XY, b: [m.b[0] + shiftX, m.b[1] + shiftY] as XY };
+      }
+      if (m.kind === 'polyline') {
+        return { ...m, points: m.points.map(p => [p[0] + shiftX, p[1] + shiftY] as XY) };
+      }
+      return m;
+    });
+    return { ...g, marks: shiftedMarks };
+  });
+  return changed ? next : groups;
+}
+
+function truncateSvgCellText(text: string, maxWidthPx: number, fontSizePx: number): string {
+  if (!text || !(maxWidthPx > 4)) return text;
+  const est = (s: string) => drawingTextWidth(s, fontSizePx) * 0.92;
+  if (est(text) <= maxWidthPx) return text;
+  let out = text;
+  while (out.length > 3 && est(`${out}…`) > maxWidthPx) {
+    out = out.slice(0, -1);
+  }
+  return out.length < text.length ? `${out.trimEnd()}…` : text;
+}
+
+/**
+ * Prevents ISO 128 BOM `PART NO.` text from overlapping `DESCRIPTION` by computing available
+ * column widths from the vertical divider lines inside `<g data-role="bom">` and truncating
+ * cells cleanly, and clamps any `<g data-view="...">` whose drawn paths extend past the sheet
+ * `<rect data-role="border">` inward (#1768).
+ */
+export function fixProductionSheetBomAndBalloonsSvg(
+  svg: string,
+  bom?: readonly { readonly item?: string; readonly itemNumber?: string; readonly quantity?: number }[],
+  t?: StudioTranslateFn,
+): string {
+  if (!svg) return svg;
+  let out = svg;
+
+  // 1. BOM column text clipping / overlap guard & localized headers
+  out = out.replace(/<g data-role="bom"[^>]*>[\s\S]*?<\/g>/, bomGroup => {
+    const outerRect = /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.-]+)" height="([\d.-]+)" fill="none"/.exec(bomGroup);
+    if (!outerRect) return bomGroup;
+    const bx = Number(outerRect[1]);
+    const bw = Number(outerRect[3]);
+    const colXs = [bx];
+    const vLineRe = /<line x1="([\d.-]+)" y1="([\d.-]+)" x2="\1" y2="([\d.-]+)" stroke="#475569"/g;
+    let m: RegExpExecArray | null;
+    while ((m = vLineRe.exec(bomGroup)) !== null) {
+      const cx = Number(m[1]);
+      if (Number.isFinite(cx) && cx > bx + 1 && cx < bx + bw - 1) colXs.push(cx);
+    }
+    colXs.sort((a, b) => a - b);
+    colXs.push(bx + bw);
+    const colBounds: Array<{ start: number; width: number }> = [];
+    for (let i = 0; i < colXs.length - 1; i++) {
+      colBounds.push({ start: colXs[i]!, width: colXs[i + 1]! - colXs[i]! });
+    }
+    return bomGroup.replace(/<text x="([\d.-]+)"([^>]*)font-size="([\d.-]+)"([^>]*)>([^<]*)<\/text>/g, (full, xStr: string, a1: string, fsStr: string, a2: string, rawText: string) => {
+      const tx = Number(xStr);
+      const fs = Number(fsStr) || 8;
+      const col = colBounds.find(cb => tx >= cb.start - 1 && tx < cb.start + cb.width - 1);
+      if (!col) return full;
+      let label = rawText;
+      if (t) {
+        const upper = rawText.trim().toUpperCase();
+        const hk = BOM_HEADER_KEYS[upper];
+        if (hk) label = t(hk);
+        else if (/^MASS\s*\(([^)]+)\)$/i.test(rawText.trim())) {
+          const u = /^MASS\s*\(([^)]+)\)$/i.exec(rawText.trim())![1]!;
+          label = t('drawWs.bom.colMass', { unit: u });
+        }
+      }
+      const avail = Math.max(8, col.width - (tx - col.start) - 4);
+      const fitted = truncateSvgCellText(label, avail, fs);
+      return `<text x="${xStr}"${a1}font-size="${fsStr}"${a2}>${fitted}</text>`;
+    });
+  });
+
+  // 2. Balloon quantity badges (`×2`, etc.) and interactive drag affordance
+  if (bom?.length) {
+    const qtyByItem = new Map<string, number>();
+    bom.forEach((row, idx) => {
+      const key = String(row.item ?? row.itemNumber ?? idx + 1);
+      if (typeof row.quantity === 'number' && row.quantity > 1) qtyByItem.set(key, row.quantity);
+    });
+    out = out.replace(/<g data-balloon="([^"]+)" data-view="([^"]+)">([\s\S]*?)<\/g>/g, (_full, item: string, view: string, inner: string) => {
+      const qty = qtyByItem.get(item);
+      const circleMatch = /<circle cx="([\d.-]+)" cy="([\d.-]+)" r="([\d.-]+)" fill="#ffffff"/.exec(inner);
+      let badge = '';
+      if (qty && qty > 1 && circleMatch) {
+        const cx = Number(circleMatch[1]);
+        const cy = Number(circleMatch[2]);
+        const r = Number(circleMatch[3]);
+        const qtyText = t ? t('drawing.balloon.qtyBadge', { qty }) : `×${qty}`;
+        const bx = cx + r * 0.92;
+        const by = cy + r * 0.35;
+        const fs = Math.max(9, r * 0.72);
+        badge = `<text data-balloon-qty="${qty}" x="${bx.toFixed(2)}" y="${by.toFixed(2)}" font-family="sans-serif" font-size="${fs.toFixed(1)}" font-weight="700" fill="#0f172a">${qtyText}</text>`;
+      }
+      return `<g data-balloon="${item}" data-view="${view}" data-balloon-draggable="true" style="cursor:grab">${inner}${badge}</g>`;
+    });
+  }
+
+  // 3. Border containment guard for projected views (`TOP`/`FRONT` protruding outside frame border)
+  const borderMatch = /<rect data-role="border" x="([\d.-]+)" y="([\d.-]+)" width="([\d.-]+)" height="([\d.-]+)"/.exec(out);
+  if (borderMatch) {
+    const minBX = Number(borderMatch[1]) + 4;
+    const minBY = Number(borderMatch[2]) + 4;
+    const maxBX = Number(borderMatch[1]) + Number(borderMatch[3]) - 4;
+    const maxBY = Number(borderMatch[2]) + Number(borderMatch[4]) - 4;
+    out = out.replace(
+      /(<g data-view="[^"]+"><g transform="translate\(([\d.-]+)\s+([\d.-]+)\)\s+scale\(([\d.-]+)\s+([\d.-]+)\)">)([\s\S]*?)(<\/g>)/g,
+      (full, prefix: string, oxS: string, oyS: string, sxS: string, syS: string, body: string, close: string) => {
+        const ox = Number(oxS), oy = Number(oyS), sx = Number(sxS), sy = Number(syS);
+        if (![ox, oy, sx, sy].every(Number.isFinite) || Math.abs(sx) < 1e-6) return full;
+        const coordRe = /[ML]\s*([\d.-]+)[,\s]+([\d.-]+)/g;
+        let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+        let cm: RegExpExecArray | null;
+        while ((cm = coordRe.exec(body)) !== null) {
+          const px = ox + Number(cm[1]) * sx;
+          const py = oy + Number(cm[2]) * sy;
+          if (px < pMinX) pMinX = px;
+          if (px > pMaxX) pMaxX = px;
+          if (py < pMinY) pMinY = py;
+          if (py > pMaxY) pMaxY = py;
+        }
+        if (!Number.isFinite(pMinX) || (pMinX >= minBX && pMaxX <= maxBX && pMinY >= minBY && pMaxY <= maxBY)) {
+          return full;
+        }
+        const dx = pMinX < minBX ? minBX - pMinX : pMaxX > maxBX ? maxBX - pMaxX : 0;
+        const dy = pMinY < minBY ? minBY - pMinY : pMaxY > maxBY ? maxBY - pMaxY : 0;
+        const newOx = ox + dx;
+        const newOy = oy + dy;
+        return prefix.replace(`translate(${oxS} ${oyS})`, `translate(${newOx.toFixed(2)} ${newOy.toFixed(2)})`) + body + close;
+      },
+    );
+  }
+
+  return out;
+}
+
 /** Localizes ISO 128 production sheet SVG text labels (view titles, hole callouts, and title block labels) via i18n keys (#1922, #2018). */
 export function localizeProductionSheetSvg(svg: string, t: StudioTranslateFn): string {
   if (!svg) return svg;
@@ -976,6 +1193,12 @@ export function applyDrawingSheetPresentation(
   const arrowResolvedGroups = resolveSectionArrowDimensionCollisions(groups);
   if (arrowResolvedGroups !== groups) {
     groups = arrowResolvedGroups;
+    mutated = true;
+  }
+
+  const detailDimResolved = resolveDetailCircleDimensionCollisions(groups);
+  if (detailDimResolved !== groups) {
+    groups = detailDimResolved;
     mutated = true;
   }
 
