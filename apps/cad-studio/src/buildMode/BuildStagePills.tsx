@@ -93,11 +93,13 @@ export interface BuildStagePillsProps {
   readonly canReplay?: boolean;
   readonly replayOpen?: boolean;
   readonly replayPlaying?: boolean;
+  readonly blueprintShowreel?: boolean;
   readonly replayStepNumber?: number;
   readonly replayTotalSteps?: number;
   readonly replayStepLabel?: string;
   readonly onToggleViewReplay?: () => void;
   readonly onToggleReplayPlay?: () => void;
+  readonly onToggleBlueprintShowreel?: () => void;
   readonly onScrubReplayStep?: (stepNumber: number) => void;
   readonly onCloseReplay?: () => void;
   readonly stability: BuildStabilitySummary;
@@ -167,11 +169,13 @@ export function BuildStagePills({
   canReplay = false,
   replayOpen = false,
   replayPlaying = false,
+  blueprintShowreel = true,
   replayStepNumber = 1,
   replayTotalSteps = 0,
   replayStepLabel = '',
   onToggleViewReplay,
   onToggleReplayPlay,
+  onToggleBlueprintShowreel,
   onScrubReplayStep,
   onCloseReplay,
   stability,
@@ -428,6 +432,26 @@ export function BuildStagePills({
               className="w-36"
               data-build-replay-slider="true"
             />
+
+            {onToggleBlueprintShowreel && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-pressed={blueprintShowreel}
+                title={t('buildMode.replay.blueprintToggleTip')}
+                onClick={onToggleBlueprintShowreel}
+                data-build-replay-blueprint-toggle="true"
+                className={
+                  blueprintShowreel
+                    ? 'h-7 gap-1 rounded-lg border border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-[#7db4ff] hover:bg-primary/25'
+                    : 'h-7 gap-1 rounded-lg border border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                }
+              >
+                <Icon name="grid_on" small className="size-[18px]" />
+                <span>{t('buildMode.view.replayBlueprint')}</span>
+              </Button>
+            )}
 
             <Button
               type="button"

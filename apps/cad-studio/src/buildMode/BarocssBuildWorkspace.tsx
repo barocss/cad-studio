@@ -1,8 +1,9 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import type { ViewportHandle } from '../viewport/view/viewportTypes';
 import type { BarocadRenderSectionSpec, BarocadStudySpec } from './barocadCompiler';
 import type { BuildCameraPreset } from './buildModeTypes';
 import { BuildChatPane } from './BuildChatPane';
@@ -13,6 +14,8 @@ export interface BarocssBuildWorkspaceProps {
   readonly fileName: string;
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
+  readonly fullBodies?: readonly BodyResult[];
+  readonly viewportRef?: RefObject<ViewportHandle | null>;
   readonly render: RenderSettings;
   readonly viewport: ReactNode;
   readonly canUndo: boolean;
@@ -61,6 +64,8 @@ export function BarocssBuildWorkspace({
   fileName,
   doc,
   bodies,
+  fullBodies,
+  viewportRef,
   render,
   viewport,
   canUndo,
@@ -108,6 +113,8 @@ export function BarocssBuildWorkspace({
     fileName,
     doc,
     bodies,
+    fullBodies: fullBodies ?? bodies,
+    viewportRef,
     render,
     canUndo,
     canRedo,
@@ -219,6 +226,10 @@ export function BarocssBuildWorkspace({
         activeTab={ctrl.activeTab}
         onChangeTab={ctrl.handleChangeTab}
         viewport={viewport}
+        fileName={fileName}
+        activeBodies={bodies}
+        fullBodies={fullBodies ?? bodies}
+        viewportRef={viewportRef}
         lookPreset={ctrl.lookPreset}
         onSelectLookPreset={ctrl.handleSelectLookPreset}
         explodePct={ctrl.explodePct}
@@ -260,11 +271,14 @@ export function BarocssBuildWorkspace({
         canReplay={ctrl.canReplay}
         replayOpen={ctrl.replayOpen}
         replayPlaying={ctrl.replayPlaying}
+        blueprintShowreel={ctrl.blueprintShowreel}
         replayStepNumber={ctrl.replayStepNumber}
         replayTotalSteps={ctrl.replayTotalSteps}
         replayStepLabel={ctrl.replayStepLabel}
         onToggleViewReplay={ctrl.handleToggleViewReplay}
         onToggleReplayPlay={ctrl.handleToggleReplayPlay}
+        onToggleBlueprintShowreel={ctrl.handleToggleBlueprintShowreel}
+        onViewportUserCameraInteract={ctrl.handleNotifyUserCameraInteract}
         onScrubReplayStep={ctrl.handleScrubReplayStep}
         onCloseReplay={ctrl.handleCloseReplay}
         stability={ctrl.stability}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { featureLabel, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
@@ -6,6 +6,7 @@ import { tryApplyIncrementalDocModification } from '../chat/localParametricTrans
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import type { ViewportHandle } from '../viewport/view/viewportTypes';
 import type { BarocadRenderSectionSpec, BarocadStudySpec } from './barocadCompiler';
 import {
   computeBuildPlateSummary,
@@ -35,6 +36,8 @@ export interface UseBuildModeControllerOptions {
   readonly fileName: string;
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
+  readonly fullBodies?: readonly BodyResult[];
+  readonly viewportRef?: RefObject<ViewportHandle | null>;
   readonly render: RenderSettings;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -74,6 +77,8 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     fileName,
     doc,
     bodies,
+    fullBodies,
+    viewportRef,
     render,
     canUndo,
     canRedo,
@@ -304,9 +309,13 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
   const replay = useBuildProgressiveReplay({
     doc,
+    fileName,
+    fullBodies: fullBodies ?? bodies,
+    viewportRef,
     locale,
     streaming,
     setActiveTab,
+    onSuspendTurntable: () => stage.setTurntableActive(false),
     onPreviewStreamingDoc,
   });
 
@@ -399,6 +408,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     canReplay: replay.canReplay,
     replayOpen: replay.replayOpen,
     replayPlaying: replay.replayPlaying,
+    blueprintShowreel: replay.blueprintShowreel,
     replayStepIdx: replay.replayStepIdx,
     replayStepNumber: replay.replayStepNumber,
     replayTotalSteps: replay.replayTotalSteps,
@@ -406,6 +416,8 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     handleStartReplay: replay.handleStartReplay,
     handleToggleViewReplay: replay.handleToggleViewReplay,
     handleToggleReplayPlay: replay.handleToggleReplayPlay,
+    handleToggleBlueprintShowreel: replay.handleToggleBlueprintShowreel,
+    handleNotifyUserCameraInteract: replay.handleNotifyUserCameraInteract,
     handleScrubReplayStep: replay.handleScrubReplayStep,
     handleCloseReplay: replay.handleCloseReplay,
     activeTab,
