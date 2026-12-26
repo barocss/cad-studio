@@ -107,5 +107,10 @@
   "templates.openSampleAria": "Open sample {name}",
   "templates.newFromAria": "New from {name}",
   "templates.removeAria": "Remove template {name}",
-  "templates.removeTitle": "Remove {name}"
+  "templates.removeTitle": "Remove {name}",
+  "drawWs.dim.cbore": "CBORE",
+  "drawWs.dim.csk": "CSK",
+  "drawWs.dim.deep": "× {depth} DEEP",
+  "cutList.section.concentric": "(concentric)",
+  "cutList.section.radii": "ro {ro}, ri {ri}"
 }

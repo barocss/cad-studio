@@ -87,14 +87,32 @@ export function PrintLayerHeight({
           {message}
         </span>
         {invalid && (
-          <button
-            type="button"
-            data-print-layer-reset="true"
-            className="text-[11px] underline underline-offset-2 text-foreground hover:text-primary"
-            onClick={cancel}
-          >
-            {studioT(locale, 'mfg.print.layerHeight.resetBtn', { mm: saved })}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {text.trim() !== '' && Number.isFinite(number) && (
+              <button
+                type="button"
+                data-print-layer-clamp="true"
+                className="text-[11px] font-medium underline underline-offset-2 text-primary hover:opacity-90"
+                onClick={() => {
+                  const clamped = number <= 0 ? 0.05 : effectiveMaxMm;
+                  setDraft({ owner: resetKey, value: clamped, text: String(clamped) });
+                  onCommit(clamped);
+                }}
+              >
+                {studioT(locale, 'mfg.print.layerHeight.clampBtn', {
+                  mm: number <= 0 ? 0.05 : effectiveMaxMm,
+                })}
+              </button>
+            )}
+            <button
+              type="button"
+              data-print-layer-reset="true"
+              className="text-[11px] underline underline-offset-2 text-foreground hover:text-primary"
+              onClick={cancel}
+            >
+              {studioT(locale, 'mfg.print.layerHeight.resetBtn', { mm: saved })}
+            </button>
+          </div>
         )}
       </>
     )}

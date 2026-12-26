@@ -21,7 +21,7 @@ import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { CadNumericPolicy } from '@barocss/cad';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { refOf } from '@barocss/cad-model/app';
-import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureId, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { refusal } from '@barocss/cad-model/engine';
 import { isCombineHudCommandId, wrapCombineCommand } from './combineCommand';
 import {
@@ -1319,6 +1319,14 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
+  if (cmd.id === 'delete-face') {
+    let wrapped = DELETE_FACE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioDeleteFaceCommand(cmd);
+      DELETE_FACE_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (SOLID_FACE_ONLY_COMMAND_IDS.has(cmd.id)) {
     let wrapped = SOLID_FACE_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -1470,6 +1478,111 @@ const THICKEN_WRAPPED = new WeakMap<Command, Command>();
 const LATTICE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const SPLIT_BED_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const FIT_MESH_SECTION_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const DELETE_FACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+function sourceNodeOfFaceName(nodes: StudioDoc['nodes'], faceName: string) {
+  const dot = faceName.indexOf('.');
+  if (dot <= 0) return undefined;
+  const fid = faceName.slice(0, dot);
+  for (let i = 0; i < nodes.length; i++) {
+    if (featureId(nodes, i) === fid) return { index: i, node: nodes[i]! };
+  }
+  return undefined;
+}
+
+/**
+ * Resolves generalized B-Rep `delete-face` healing targets for multi-edge `chamfer` / `fillet`
+ * bevels, coaxial through-hole walls, and history-free base/imported solids (#2037).
+ */
+export function resolveStudioGeneralizedDeleteFaceTargets(
+  ctx: Ctx,
+): { readonly parent: { readonly node: number; readonly side: 'solid' }; readonly faces: readonly string[] } | null {
+  const { selection } = ctx;
+  if (
+    selection.faces.length < 1
+    || selection.edges.length > 0
+    || selection.bodies.length > 0
+    || selection.sketches?.length
+    || selection.vertices?.length
+    || selection.profileRegions
+    || ctx.direct?.length
+  ) {
+    return null;
+  }
+  let targetBodyIdx: number | null = null;
+  let parentRef: { readonly node: number; readonly side: 'solid' } | null = null;
+  const faceNames: string[] = [];
+  for (const pick of selection.faces) {
+    if (targetBodyIdx !== null && pick.body !== targetBodyIdx) return null;
+    targetBodyIdx = pick.body;
+    const body = ctx.bodies[pick.body];
+    const ref = body?.ref;
+    const face = body?.mesh.faces[pick.face];
+    if (!body || !ref || ref.side !== 'solid' || !face || face.facet) return null;
+    if (!Number.isFinite(face.area) || face.area <= 0) return null;
+    const parentNode = ctx.doc.nodes[ref.node];
+    let nativeName: string | undefined;
+    if (face.kind === 'plane') {
+      nativeName = face.nativePlaneName
+        ?? face.nativeFaces?.find(m => !!m.name && !/[+\0]/.test(m.name))?.name
+        ?? (face.name && !/[+\0]/.test(face.name) ? face.name : undefined);
+      if (!nativeName) return null;
+      const source = sourceNodeOfFaceName(ctx.doc.nodes, nativeName);
+      const isSupported = (source?.node.kind === 'chamfer')
+        || parentNode?.kind === 'base-feature'
+        || parentNode?.kind === 'import';
+      if (!isSupported) return null;
+    } else if (face.kind === 'curved') {
+      const validMembers = (face.nativeFaces ?? [])
+        .filter(m => m.kind === 'curved' && !!m.name && !/[+\0]/.test(m.name))
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      nativeName = validMembers[0]?.name
+        ?? (face.name && !/[+\0]/.test(face.name) ? face.name : undefined);
+      if (!nativeName) return null;
+      const source = sourceNodeOfFaceName(ctx.doc.nodes, nativeName);
+      const isSupported = Boolean(
+        source && (
+          source.node.kind === 'fillet'
+          || (source.node.kind === 'hole' && source.node.depth === undefined && !source.node.countersink)
+        ),
+      ) || parentNode?.kind === 'base-feature' || parentNode?.kind === 'import';
+      if (!isSupported) return null;
+    } else {
+      return null;
+    }
+    parentRef = { node: ref.node, side: 'solid' };
+    if (!faceNames.includes(nativeName)) faceNames.push(nativeName);
+  }
+  if (!parentRef || faceNames.length === 0) return null;
+  return { parent: parentRef, faces: faceNames };
+}
+
+function wrapStudioDeleteFaceCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      const native = base.available(ctx);
+      if (native.ok) return native;
+      if (resolveStudioGeneralizedDeleteFaceTargets(ctx)) return { ok: true };
+      return native;
+    },
+    build(ctx: Ctx, values: Values) {
+      if (base.available(ctx).ok) return base.build!(ctx, values);
+      const generalized = resolveStudioGeneralizedDeleteFaceTargets(ctx);
+      if (!generalized) return base.build!(ctx, values);
+      let nextDoc = ctx.doc;
+      for (let i = 0; i < generalized.faces.length; i++) {
+        nextDoc = withNode(nextDoc, {
+          kind: 'delete-face',
+          parent: i === 0 ? generalized.parent : { node: nextDoc.nodes.length - 1, side: 'solid' },
+          faces: [generalized.faces[i]!],
+          generalized: true,
+        });
+      }
+      return nextDoc;
+    },
+  };
+}
 
 const CUSTOM_BED_PRINTER_ID = 'custom-bed';
 

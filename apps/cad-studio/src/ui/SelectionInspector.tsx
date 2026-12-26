@@ -28,6 +28,7 @@ import { classifyBodyMass, summarizeGroupMass } from './massSummary';
 import { MassSummarySection, massSummaryBadge } from './MassSummarySection';
 import { quantityText } from './quantityText';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatCutListSectionLabel } from './CutListDialog';
 import { translateMassSew } from '../i18n/surfaceMassI18n';
 import { FeatureHeroCard } from './FeatureHeroCard';
 import { resolveContextPrimaryActions, resolveSelectedFeatureHero, type ContextPrimaryActionId } from './featureHeroModel';
@@ -211,6 +212,22 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         from,
         to,
       });
+    }
+    const frameSectionMatch = /^Member:\s*(.+?)\s*·\s*section\s*([0-9.]+)\s*mm²\s*·\s*length\s*([0-9.]+)\s*mm$/i.exec(raw.trim());
+    if (frameSectionMatch) {
+      return translate('inspector.note.frameMemberSection', {
+        section: formatCutListSectionLabel(frameSectionMatch[1]!, locale),
+        area: frameSectionMatch[2]!,
+        length: frameSectionMatch[3]!,
+      });
+    }
+    const frameEndsMatch = /^Ends:\s*(.+)$/i.exec(raw.trim());
+    if (frameEndsMatch) {
+      return translate('inspector.note.frameEnds', { ends: frameEndsMatch[1]! });
+    }
+    const frameOuterEstMatch = /^Estimates,\s*not\s+your\s+stock's:\s*outerRadius\s*([0-9.]+)\s*mm\b.*$/i.exec(raw.trim());
+    if (frameOuterEstMatch) {
+      return translate('inspector.note.frameOuterRadiusEstimate', { radius: frameOuterEstMatch[1]! });
     }
     const sheetMatch = /^Sheet metal:\s*([0-9.]+ mm)\s+thick,\s*bends of inner radius\s*([0-9.]+ mm),\s*(?:K-factor\s*([0-9.]+)|K from bend table\s+(.+))$/i.exec(raw);
     if (sheetMatch) {

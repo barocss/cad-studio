@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import type { DfmMaterialId, ManufacturingProcessKind, VolumePriceCurvePoint } from '@barocss/cad-cae';
+import type { DfmAnalysisReport, DfmMaterialId, DfmProcess, ManufacturingProcessKind, VolumePriceCurvePoint } from '@barocss/cad-cae';
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -75,6 +75,7 @@ const PROCESS_LABELS: Record<ManufacturingProcessKind, string> = {
 export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onFocusFinding }: ManufactureCostDfmPanelProps) {
   const t = useStudioT();
   const [subTab, setSubTab] = useState<'cost-dfm' | 'lca'>('cost-dfm');
+  const [activeDfmProcess, setActiveDfmProcess] = useState<DfmProcess>('cnc-3axis');
   const [localQuote, setLocalQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   const current = quote ?? localQuote;
   const { material, quantity, toleranceTier } = current;
@@ -88,19 +89,35 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
     [bodies, material, quantity, toleranceTier],
   );
 
-  const unifiedQuotesByProcess = useMemo(() => {
-    if (!doc) return {} as Partial<Record<ManufacturingProcessKind, CanonicalProcessQuoteBreakdown>>;
-    const map: Partial<Record<ManufacturingProcessKind, CanonicalProcessQuoteBreakdown>> = {};
+  const { unifiedQuotesByProcess, unifiedDfmByComparisonProcess, activeDfmReport } = useMemo(() => {
+    if (!doc) {
+      return {
+        unifiedQuotesByProcess: {} as Partial<Record<ManufacturingProcessKind, CanonicalProcessQuoteBreakdown>>,
+        unifiedDfmByComparisonProcess: {} as Partial<Record<ManufacturingProcessKind, DfmAnalysisReport>>,
+        activeDfmReport: null as DfmAnalysisReport | null,
+      };
+    }
+    const quotesMap: Partial<Record<ManufacturingProcessKind, CanonicalProcessQuoteBreakdown>> = {};
+    const dfmMap: Partial<Record<ManufacturingProcessKind, DfmAnalysisReport>> = {};
+    let selectedReport: DfmAnalysisReport | null = null;
     for (const proc of DFM_UNIFIED_PROCESSES) {
-      const mappedKind = DFM_TO_COMPARISON_PROCESS[proc.id];
-      if (!mappedKind || map[mappedKind]) continue;
       const dfm = evaluateStudioUnifiedDfm(doc, { process: proc.id, material, quantity });
-      if (dfm) {
-        map[mappedKind] = extractCanonicalQuoteBreakdown(dfm.quote, quantity);
+      if (proc.id === activeDfmProcess) selectedReport = dfm;
+      const mappedKind = DFM_TO_COMPARISON_PROCESS[proc.id];
+      if (!mappedKind || !dfm) continue;
+      if (!quotesMap[mappedKind]) {
+        quotesMap[mappedKind] = extractCanonicalQuoteBreakdown(dfm.quote, quantity);
+      }
+      if (!dfmMap[mappedKind]) {
+        dfmMap[mappedKind] = dfm;
       }
     }
-    return map;
-  }, [doc, material, quantity]);
+    return {
+      unifiedQuotesByProcess: quotesMap,
+      unifiedDfmByComparisonProcess: dfmMap,
+      activeDfmReport: selectedReport,
+    };
+  }, [doc, material, quantity, activeDfmProcess]);
 
   if (!report) {
     return (
@@ -118,7 +135,18 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
   for (const est of reconciledEstimates) {
     canonicalUnitCostByProcess[est.process] = est.unitCostUSD;
   }
-  const best = reconciledEstimates[0];
+  const viableEstimates = reconciledEstimates.filter(est => {
+    const dfm = unifiedDfmByComparisonProcess[est.process];
+    return !dfm || (dfm.pass && !dfm.findings.some(f => f.severity === 'error'));
+  });
+  const best = viableEstimates[0] ?? reconciledEstimates[0];
+  const kpiDfmReport = activeDfmReport ?? (best ? unifiedDfmByComparisonProcess[best.process] : undefined) ?? null;
+  const kpiDfmErrorCount = kpiDfmReport
+    ? kpiDfmReport.findings.filter(f => f.severity === 'error').length
+    : 0;
+  const kpiDfmWarnCount = kpiDfmReport
+    ? kpiDfmReport.findings.filter(f => f.severity === 'warning').length
+    : 0;
   const canonicalCnc = (() => {
     const items: ProcessQuoteItem[] = [];
     for (const est of reconciledEstimates) {
@@ -193,6 +221,8 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
           material={material}
           quantity={quantity}
           boundingBoxMM={report.boundingBoxMM}
+          process={activeDfmProcess}
+          onProcessChange={setActiveDfmProcess}
           onFocusFinding={onFocusFinding}
         />
       )}
@@ -219,7 +249,9 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
             onChange={e => updateQuote({ material: e.target.value as DfmMaterialId })}
           >
             {MATERIALS.map(m => (
-              <option key={m.id} value={m.id}>{m.label}</option>
+              <option key={m.id} value={m.id}>
+                {t(`mfg.cost.mat.${m.id}` as 'mfg.cost.mat.aluminum-6061')}
+              </option>
             ))}
           </NativeSelect>
         </label>
@@ -265,14 +297,36 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
                 badge: t('mfg.cost.kpiBestBadge'),
                 tone: 'ok',
               },
-              {
-                id: 'dfm-status',
-                label: t('mfg.cost.kpiDfmCheck'),
-                value: report.whatIfSavings.length === 0 ? t('mfg.cost.kpiPass') : t('mfg.cost.kpiTips', { count: report.whatIfSavings.length }),
-                sub: t('mfg.cost.kpiFacesBores', { faces: report.faceCount, bores: report.boreCount }),
-                badge: report.whatIfSavings.length === 0 ? 'OK' : 'OPT',
-                tone: report.whatIfSavings.length === 0 ? 'ok' : 'warn',
-              },
+              (() => {
+                if (kpiDfmErrorCount > 0 || (kpiDfmReport && !kpiDfmReport.pass)) {
+                  return {
+                    id: 'dfm-status',
+                    label: t('mfg.cost.kpiDfmCheck'),
+                    value: t('mfg.cost.kpiDfmFail', { count: Math.max(1, kpiDfmErrorCount) }),
+                    sub: t('mfg.cost.kpiFacesBores', { faces: report.faceCount, bores: report.boreCount }),
+                    badge: t('mfg.cost.kpiFailBadge'),
+                    tone: 'warn' as const,
+                  };
+                }
+                if (kpiDfmWarnCount > 0) {
+                  return {
+                    id: 'dfm-status',
+                    label: t('mfg.cost.kpiDfmCheck'),
+                    value: t('mfg.cost.kpiDfmWarn', { count: kpiDfmWarnCount }),
+                    sub: t('mfg.cost.kpiFacesBores', { faces: report.faceCount, bores: report.boreCount }),
+                    badge: t('mfg.cost.kpiWarnBadge'),
+                    tone: 'warn' as const,
+                  };
+                }
+                return {
+                  id: 'dfm-status',
+                  label: t('mfg.cost.kpiDfmCheck'),
+                  value: report.whatIfSavings.length === 0 ? t('mfg.cost.kpiPass') : t('mfg.cost.kpiTips', { count: report.whatIfSavings.length }),
+                  sub: t('mfg.cost.kpiFacesBores', { faces: report.faceCount, bores: report.boreCount }),
+                  badge: report.whatIfSavings.length === 0 ? 'OK' : 'OPT',
+                  tone: (report.whatIfSavings.length === 0 ? 'ok' : 'warn') as 'ok' | 'warn',
+                };
+              })(),
               {
                 id: 'cycle-cost',
                 label: t('mfg.cost.kpiBatch'),

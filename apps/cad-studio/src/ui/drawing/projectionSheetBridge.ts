@@ -643,12 +643,16 @@ export function resolveDrawingScopeMassGrams(
 }
 
 /**
- * Resolves the effective human-readable material label for the drawing's target solid body(ies) (#1464).
+ * Resolves the effective human-readable material label for the drawing's target solid body(ies) (#1464, #2018).
+ * When no per-body material override is saved (`mat.unresolved !== undefined`), falls back to the
+ * active Studio session material (`fallbackMaterialId`) or `mat.material.label` (`Aluminium 6061`)
+ * so ISO 128 and standard title blocks match the part's displayed mass density (`62.4 g` -> `알루미늄 6061`).
  */
 export function resolveDrawingEffectiveMaterialLabel(
   doc: StudioDoc | null | undefined,
   bodies: readonly BodyResult[] | null | undefined,
   locale: StudioLocale = 'en',
+  fallbackMaterialId?: string,
 ): string | undefined {
   if (!doc || !bodies?.length) return undefined;
   const labels = new Set<string>();
@@ -656,8 +660,18 @@ export function resolveDrawingEffectiveMaterialLabel(
     if (lookOf(doc, body).hidden || body.topology?.kind === 'sheet') continue;
     const customDensity = readCustomBodyDensity(doc, body);
     const mat = bodyMaterialOf(doc, body);
-    const baseLabel = !mat.invalid && mat.unresolved === undefined
-      ? translateNodeChoiceLabel(locale, mat.material.label)
+    const fallbackMat = !mat.invalid && mat.unresolved === undefined
+      ? null
+      : (fallbackMaterialId
+          ? bodyMaterialOf({ ...doc, bodies: { [body.key]: { material: fallbackMaterialId } } }, body)
+          : null);
+    const resolvedRawLabel = !mat.invalid && mat.unresolved === undefined
+      ? mat.material.label
+      : (fallbackMat && !fallbackMat.invalid && fallbackMat.unresolved === undefined
+          ? fallbackMat.material.label
+          : (!mat.invalid ? mat.material?.label : undefined));
+    const baseLabel = resolvedRawLabel
+      ? translateNodeChoiceLabel(locale, resolvedRawLabel)
       : undefined;
     if (customDensity !== undefined) {
       const customText = `${baseLabel ?? studioT(locale, 'inspector.material.customLabel')} (${customDensity} g/cm³)`;
@@ -1095,10 +1109,20 @@ export interface ProjectionExportContext {
  * matches the active sheet layout instead of re-deriving a different bare-view scale.
  */
 export function resolveProjectionSheetScale(
-  ctx: Pick<ProjectionExportContext, 'settings' | 'resolvedScale' | 'scaleLabel'>,
+  ctx: Pick<ProjectionExportContext, 'settings' | 'resolvedScale' | 'scaleLabel'> & Partial<Pick<ProjectionExportContext, 'config' | 'cuts'>>,
 ): number | 'auto' {
   const explicit = ctx.settings.scale;
   if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit > 0) return explicit;
+  // When extra columns/rows (Detail view column, Section views, BOM, or PMI table) shrink the ISO 128
+  // drawing rect relative to the bare 4-view standard sheet, let computeSheetLayout auto-fit cleanly.
+  if (
+    (ctx.cuts?.length ?? 0) > 0
+    || ctx.config?.detailView.enabled
+    || ctx.config?.bom.enabled
+    || ctx.config?.includeSemanticPmi
+  ) {
+    return 'auto';
+  }
   const resolved = ctx.resolvedScale;
   if (typeof resolved === 'number' && Number.isFinite(resolved) && resolved > 0) return resolved;
   if (ctx.scaleLabel) {
@@ -1149,10 +1173,11 @@ function buildProductionSheetExtras(
 export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView, ctx.cuts);
   const extras = buildProductionSheetExtras(ctx, projection);
+  const effectiveScale = resolveProjectionSheetScale(ctx);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
-    scaleLabel: ctx.scaleLabel,
+    scaleLabel: effectiveScale === 'auto' ? undefined : ctx.scaleLabel,
     massGrams: ctx.massGrams,
     material: ctx.material,
     sheetLabel: ctx.sheetLabel,
@@ -1170,7 +1195,7 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
-      scale: resolveProjectionSheetScale(ctx),
+      scale: effectiveScale,
       projectionAngle,
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
@@ -1192,10 +1217,11 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
 export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRenderResult {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView, ctx.cuts);
   const extras = buildProductionSheetExtras(ctx, projection);
+  const effectiveScale = resolveProjectionSheetScale(ctx);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
-    scaleLabel: ctx.scaleLabel,
+    scaleLabel: effectiveScale === 'auto' ? undefined : ctx.scaleLabel,
     massGrams: ctx.massGrams,
     material: ctx.material,
     sheetLabel: ctx.sheetLabel,
@@ -1213,7 +1239,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
-      scale: resolveProjectionSheetScale(ctx),
+      scale: effectiveScale,
       projectionAngle,
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
@@ -1247,10 +1273,11 @@ export function exportProjectionLayeredDxf(
       }
     : fullProjection;
   const extras = buildProductionSheetExtras(ctx, projection);
+  const effectiveScale = resolveProjectionSheetScale(ctx);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
-    scaleLabel: ctx.scaleLabel,
+    scaleLabel: effectiveScale === 'auto' ? undefined : ctx.scaleLabel,
     massGrams: ctx.massGrams,
     material: ctx.material,
     sheetLabel: ctx.sheetLabel,
@@ -1267,7 +1294,7 @@ export function exportProjectionLayeredDxf(
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
-      scale: resolveProjectionSheetScale(ctx),
+      scale: effectiveScale,
       projectionAngle,
       version: ctx.version,
       mode: ctx.config.dxfMode,

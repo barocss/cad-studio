@@ -692,5 +692,8 @@
   "body.name.customSweep": "사용자 스윕",
   "history.action.switchUnits": "문서 단위 전환",
   "history.menu.rename": "이름 변경",
-  "history.menu.renamePrompt": "새 이름을 입력하세요"
+  "history.menu.renamePrompt": "새 이름을 입력하세요",
+  "inspector.note.frameMemberSection": "부재: {section} · 단면적 {area} mm² · 길이 {length} mm",
+  "inspector.note.frameEnds": "양단 처리: {ends}",
+  "inspector.note.frameOuterRadiusEstimate": "외측 코너 반지름 {radius} mm는 기본 추정치입니다. 실제 자재 규격을 확인하세요."
 }

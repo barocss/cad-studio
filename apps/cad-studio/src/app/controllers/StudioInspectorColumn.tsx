@@ -812,7 +812,12 @@ export function StudioInspectorColumn({
                 config: modelExports.slicerConfig,
                 busy: modelExports.slicerBusy,
                 lastHandoff: modelExports.lastSlicerHandoff,
-                fileName: effectiveTopBarFileName || fileName,
+                fileName: (() => {
+                  const rawSlicerName = (effectiveTopBarFileName || fileName).trim() || 'Untitled';
+                  return rawSlicerName === 'Untitled'
+                    ? studioT(loadStudioLocale(), 'file.untitled')
+                    : rawSlicerName;
+                })(),
                 onConfig: modelExports.updateSlicerConfig,
                 onSend: () => { void modelExports.sendToSlicer(); },
               },

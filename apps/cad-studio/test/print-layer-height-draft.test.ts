@@ -145,3 +145,28 @@ test('composing Enter does not apply, and unmount discards an unapplied draft', 
   const reopened = fixture();
   try { assert.equal(input(reopened.render()).value, '0.301'); assert.deepEqual(reopened.commits, []); } finally { reopened.cleanup(); }
 });
+
+test('1-click clamp button recovers out-of-range layer heights (0, -0.2 -> 0.05 mm; 5 -> 2 mm) without auto-mutating blur/Enter drafts', () => {
+  const h = fixture(true, 0.2, 20);
+  try {
+    h.type('-0.2');
+    h.key('Enter');
+    h.blur();
+    assert.deepEqual(h.commits, []);
+    const clampLow = elements(h.render()).find(el => el.props['data-print-layer-clamp'] === 'true');
+    assert.ok(clampLow, 'Expected 1-click clamp button on negative layer height');
+    (clampLow.props.onClick as () => void)();
+    assert.deepEqual(h.commits, [0.05]);
+
+    h.type('5');
+    h.key('Enter');
+    h.blur();
+    assert.deepEqual(h.commits, [0.05]);
+    const clampHigh = elements(h.render()).find(el => el.props['data-print-layer-clamp'] === 'true');
+    assert.ok(clampHigh, 'Expected 1-click clamp button on 5 mm layer height');
+    (clampHigh.props.onClick as () => void)();
+    assert.deepEqual(h.commits, [0.05, 2]);
+  } finally {
+    h.cleanup();
+  }
+});

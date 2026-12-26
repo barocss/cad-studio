@@ -545,7 +545,7 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
     view.closePalette();
     return true;
   }
-  if (!cmd.fields) {
+  if (!cmd.fields || (cmd.id === 'delete-face' && selection.faces.length > 0)) {
     if (cmd.id === 'remove-history' && !owner.canStartLinkedInset()) {
       view.notice({ title: 'Remove History can’t run here', hint: 'Roll forward to the end of history and wait for evaluation to finish first.', detail: '' });
       return false;

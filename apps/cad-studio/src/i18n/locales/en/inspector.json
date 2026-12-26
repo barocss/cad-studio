@@ -692,5 +692,8 @@
   "body.name.customSweep": "Custom Sweep",
   "history.action.switchUnits": "switch document units",
   "history.menu.rename": "Rename",
-  "history.menu.renamePrompt": "Enter a new name"
+  "history.menu.renamePrompt": "Enter a new name",
+  "inspector.note.frameMemberSection": "Member: {section} · section {area} mm² · length {length} mm",
+  "inspector.note.frameEnds": "Ends: {ends}",
+  "inspector.note.frameOuterRadiusEstimate": "Estimated outer corner radius {radius} mm — verify against supplier stock specification."
 }

@@ -26,6 +26,8 @@ import {
 import { DEFAULT_SURFACE_ANALYSIS_SETTINGS } from '../src/viewport/analysis';
 import { localizedRibbonLabel } from '../src/ui/commandI18n';
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
+import { shouldEvaluateNodeEditorPreview } from '../src/app/useNodeEditorHistoryPreview';
+import { formatCutListSectionLabel } from '../src/ui/CutListDialog';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -943,5 +945,42 @@ test('#2053: Spur gear z20 -> z24 re-edit updates timeline chip label immediatel
     nodeEditorSrc,
     /e\.key === 'Enter' \|\| e\.code === 'Enter' \|\| e\.code === 'NumpadEnter'/,
     'NodeEditor numeric input must allow Enter / NumpadEnter to reach container apply handler',
+  );
+});
+
+test('Structural Frame re-edit skips per-keystroke background preview pileup, keeps in-flight apply cancellable via Ctrl+Z, and localizes concentric radii in Cut List', () => {
+  const basePreviewState = {
+    sameDraftScope: true,
+    suppressed: false,
+    changed: true,
+    ordinaryLocked: false,
+    hasInvalidNumber: false,
+    hasLengthProblem: false,
+    hasExprDraft: false,
+  };
+  assert.equal(
+    shouldEvaluateNodeEditorPreview({ ...basePreviewState, nodeKind: 'frame' }),
+    false,
+    'Multi-member structural frame re-edit must not queue debounced background boolean jobs on every keystroke',
+  );
+  assert.equal(
+    shouldEvaluateNodeEditorPreview({ ...basePreviewState, nodeKind: 'extrude' }),
+    true,
+  );
+
+  assert.equal(
+    formatCutListSectionLabel('rect-tube 50 × 40 × 3, ro 6, ri 3 (concentric)', 'ko'),
+    '사각 강관 50 × 40 × 3, 외측 R6, 내측 R3 (동심)',
+  );
+  assert.equal(
+    formatCutListSectionLabel('rect-tube 50 × 40 × 3, ro 6, ri 3 (concentric)', 'en'),
+    'Rect tube 50 × 40 × 3, ro 6, ri 3 (concentric)',
+  );
+
+  const nodeEditorSrc = readFileSync(resolve('src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(
+    nodeEditorSrc,
+    /dirty:\s*hasDirtyDraft\s*\|\|\s*hasActiveApplyPending/,
+    'NodeEditor must expose in-flight apply as cancellable via Ctrl+Z / Reset',
   );
 });

@@ -10,6 +10,7 @@ import { usesOf, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { resolveSolidPlanarFaceForCardGuide } from './solidCardGuideCommand';
 import { probeClass1ParametricInverse } from './directEditInverseBridge';
+import { resolveStudioGeneralizedDeleteFaceTargets } from './directFaceRevolve';
 import { isOpenPathSketchNode, isUnexplodedTextSketchNode } from '../sketch/openPathSweepBridge';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { editBearingRows } from '@barocss/cad-model/engine';
@@ -311,6 +312,9 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
     return { ok: true };
   }
   if (cmd.id === 'offset-face' && probeClass1ParametricInverse(ctx)) {
+    return { ok: true };
+  }
+  if (cmd.id === 'delete-face' && resolveStudioGeneralizedDeleteFaceTargets(ctx)) {
     return { ok: true };
   }
   if (cmd.id === 'replace-face' && ctx.selection.faces.length === 2) {

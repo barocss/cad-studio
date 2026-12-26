@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
 import { CAM_25D_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import { extractCamDocFeatures } from '../cam/camDocFeatures';
 import { CamBoundedNumberInput } from './CamBoundedNumberInput';
 import {
   CAM_DIALECT_OPTIONS,
@@ -38,15 +39,24 @@ export function CamToolpath25dSection({
   const locale = useStudioLocale();
   const t = useStudioT();
   const [camMode, setCamMode] = useState<'cam-25d' | 'lace-3d' | 'drill'>('cam-25d');
+  const docFeatures = useMemo(() => extractCamDocFeatures(doc), [doc]);
+  const visiblePresets = useMemo(
+    () => (docFeatures.hasSolid ? CAM_OP_PRESETS.filter(p => p.id === 'active-doc-contour') : CAM_OP_PRESETS),
+    [docFeatures.hasSolid],
+  );
   const [presetId, setPresetId] = useState<CamOpPresetId>(() =>
     resolveDefaultCamOpPresetId(doc),
   );
   const presetTouchedRef = useRef(false);
   useEffect(() => {
+    if (docFeatures.hasSolid) {
+      setPresetId(prev => (prev === 'active-doc-contour' ? prev : 'active-doc-contour'));
+      return;
+    }
     if (presetTouchedRef.current) return;
     const resolved = resolveDefaultCamOpPresetId(doc);
     setPresetId((prev) => (prev === resolved ? prev : resolved));
-  }, [doc]);
+  }, [doc, docFeatures.hasSolid]);
   const [toolDiaMM, setToolDiaMM] = useState<number>(
     CAM_TOOLPATH_DEFAULTS.toolDiaMM,
   );
@@ -185,7 +195,7 @@ export function CamToolpath25dSection({
               className="h-7 text-[11px]"
               data-cad-field="cam-25d-preset"
             >
-              {CAM_OP_PRESETS.map((p) => (
+              {visiblePresets.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.id === 'active-doc-contour'
                     ? t('cam25d.preset.activeSolid')

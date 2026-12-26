@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyCadPart, evaluateCadPart } from '@barocss/cad';
 import { projectFourViews } from '@barocss/cad-projection';
-import type { DrawingSettings, DrawingViews } from '@barocss/cad-model/drawing';
+import type { DrawingSettings, DrawingViews, SheetSection } from '@barocss/cad-model/drawing';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import {
   buildProjectionDocumentFromViews,
@@ -202,5 +202,137 @@ describe('Drawing Workspace <-> @barocss/cad-projection/{pdf,dxf} SDK Absorption
     const customDoc = { ...emptyDoc(), bodies: { b0: { material: 'al6061', customDensityGCm3: 4.5 } as Record<string, unknown> } };
     assert.equal(totalDrawingMassGrams([mockBody], customDoc), 69.1);
     assert.match(resolveDrawingEffectiveMaterialLabel(customDoc, [mockBody], 'ko') ?? '', /4\.5 g\/cm³/);
+  });
+
+  it('ISO 128 Detail A preserves Section A–A & localized default material/revision/separators, localizes CBORE callouts, avoids caption-dimension overlap, and isolates Undo steps', async () => {
+    const { rectanglePart } = await import('@barocss/cad-model/doc');
+    const { evaluateDoc } = await import('@barocss/cad-model/engine');
+    const {
+      buildSheet,
+      defaultDrawing,
+      layoutSheet,
+      sectionExtents,
+    } = await import('@barocss/cad-model/drawing');
+    const {
+      DEFAULT_PROJECTION_DETAIL_VIEW,
+      exportProjectionSheetSvg,
+      resolveDrawingEffectiveMaterialLabel,
+    } = await import('../src/ui/drawing/projectionSheetBridge');
+    const {
+      applyDrawingSheetPresentation,
+      localizeProductionSheetSvg,
+    } = await import('../src/ui/drawing/sectionPresentation');
+    const { isDrawingOnlyHistoryStep } = await import('../src/drawing/drawingUndoIsolation');
+    const { t: studioT } = await import('../src/i18n/studioI18n');
+
+    const boxDoc = rectanglePart(40, 30, 20);
+    const boxEval = evaluateDoc(boxDoc, 1);
+    assert.equal(boxEval.ok, true);
+    if (!boxEval.ok) return;
+
+    // 1. Default session material resolves to Korean '알루미늄 6061' even without per-body override
+    const koMat = resolveDrawingEffectiveMaterialLabel(boxDoc, boxEval.bodies, 'ko', 'al6061');
+    assert.equal(koMat, '알루미늄 6061');
+
+    // 2. ISO 128 Detail A + Section A–A preserves section view, active title, MAT: 알루미늄 6061, REV: -, no ||, and KO CBORE callouts
+    const views = makeTestDrawingViews();
+    const secSpec = { id: 'A', view: 'front' as const, at: 15 };
+    const cuts: SheetSection[] = [
+      {
+        ...secSpec,
+        projection: views.front,
+        rings: [[[0, 0], [40, 0], [40, 20], [0, 20]]],
+      },
+    ];
+    assert.equal(cuts.length, 1);
+
+    const settingsWithSec = {
+      ...defaultDrawing(),
+      sections: [secSpec],
+    };
+    const layout = layoutSheet(views, settingsWithSec, sectionExtents(settingsWithSec, cuts));
+    const builtSheet = buildSheet(
+      views,
+      layout,
+      settingsWithSec,
+      { title: 'Part Studio 56', date: '2026-12-26', doc: boxDoc },
+      cuts,
+    );
+    const rawIsoSvg = exportProjectionSheetSvg({
+      views,
+      settings: settingsWithSec,
+      config: {
+        ...DEFAULT_PROJECTION_EXPORT_CONFIG,
+        sheetSize: 'A4',
+        detailView: { ...DEFAULT_PROJECTION_DETAIL_VIEW, enabled: true, id: 'A', scale: 2 },
+      },
+      title: 'Part Studio 56',
+      date: '2026-12-26',
+      resolvedScale: layout.scale,
+      scaleLabel: '1:1',
+      massGrams: 62.4,
+      material: koMat,
+      sheetLabel: '1 of 1',
+      doc: boxDoc,
+      bodies: boxEval.bodies,
+      resolvedDimensions: builtSheet.dimensions,
+      cuts,
+    });
+    const tKo = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) =>
+      studioT('ko', key, vars)) as never;
+    const localizedIsoSvg = localizeProductionSheetSvg(
+      rawIsoSvg.replace('</svg>', '<text x="10" y="10">Ø6 THRU  CBORE Ø11 × 6 DEEP</text></svg>'),
+      tKo,
+    );
+    assert.ok(localizedIsoSvg.includes('Part Studio 56'), 'Active document title must appear instead of hardcoded Bracket-01');
+    assert.ok(!localizedIsoSvg.includes('Bracket-01'));
+    assert.ok(localizedIsoSvg.includes('단면도 A-A') || localizedIsoSvg.includes('단면도 A–A'), 'Section A–A caption must remain on ISO 128 sheet with Detail A enabled');
+    assert.ok(localizedIsoSvg.includes('상세도 A'), 'Detail A caption must be localized in KO');
+    assert.ok(localizedIsoSvg.includes('재질: 알루미늄 6061'), `Expected localized material in title block, got: ${localizedIsoSvg}`);
+    assert.ok(localizedIsoSvg.includes('개정: -'), 'Unset revision must stay "-" rather than jumping to "A"');
+    assert.ok(!/\|\s*\|/.test(localizedIsoSvg), 'Empty author field must not render double pipe "||" separators');
+    assert.ok(localizedIsoSvg.includes('Ø6 관통  카운터보어 Ø11 × 깊이 6'), 'Counterbore callout must localize in KO');
+
+    // 3. View caption vs dimension text collision avoidance shifts '평면도' clear of '40'
+    const syntheticSheet = {
+      size: [297, 210] as [number, number],
+      dimensions: [],
+      groups: [
+        {
+          role: 'view' as const,
+          view: 'top' as const,
+          marks: [{ kind: 'polyline' as const, pen: 'visible' as const, points: [[40, 30], [80, 30], [80, 60], [40, 60], [40, 30]] as [number, number][] }],
+        },
+        {
+          role: 'dimension' as const,
+          view: 'front' as const,
+          id: 'd1',
+          marks: [{ kind: 'text' as const, at: [60, 66] as [number, number], text: '40', size: 3.5, anchor: 'middle' as const }],
+        },
+        {
+          role: 'label' as const,
+          view: 'top' as const,
+          marks: [{ kind: 'text' as const, at: [60, 66] as [number, number], text: 'TOP', size: 3.5, anchor: 'middle' as const }],
+        },
+      ],
+    };
+    const presented = applyDrawingSheetPresentation(syntheticSheet, { t: tKo })!;
+    const topLabelMark = presented.groups.find(g => g.role === 'label')?.marks[0];
+    assert.ok(topLabelMark && topLabelMark.kind === 'text');
+    assert.equal(topLabelMark.text, '평면도');
+    assert.notDeepEqual(topLabelMark.at, [60, 66], 'Colliding 평면도 caption must shift clear of 40 dimension');
+
+    // 4. Separate single-step Undo entries for Section A–A and Auto-Dimension
+    const docInitial = { ...boxDoc };
+    const docAfterSec = { ...boxDoc, drawing: settingsWithSec };
+    const docAfterAutoDim = {
+      ...boxDoc,
+      drawing: {
+        ...settingsWithSec,
+        dimensions: [{ id: 'ad1', kind: 'linear' as const, view: 'front' as const, orient: 'horizontal' as const, a: { edge: 'e0', at: 'start' as const, near: [0, 0, 0] as [number, number, number] }, b: { edge: 'e0', at: 'end' as const, near: [40, 0, 0] as [number, number, number] }, place: [20, -8] as [number, number] }],
+      },
+    };
+    assert.equal(isDrawingOnlyHistoryStep(docInitial, docAfterSec), true);
+    assert.equal(isDrawingOnlyHistoryStep(docAfterSec, docAfterAutoDim), true);
   });
 });

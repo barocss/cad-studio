@@ -23,7 +23,7 @@ import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 const f3 = (v: number) => String(Math.round(v * 1000) / 1000);
 
-/** Localizes raw structural profile identifiers (e.g. `rect-tube 40 × 40 × 3` -> `사각 강관 40 × 40 × 3`, #1684). */
+/** Localizes raw structural profile identifiers (e.g. `rect-tube 40 × 40 × 3, ro 6, ri 3 (concentric)` -> `사각 강관 40 × 40 × 3, 외측 R6, 내측 R3 (동심)`, #1684, #2039). */
 export function formatCutListSectionLabel(rawSection: string, locale: StudioLocale = 'en'): string {
   return rawSection
     .replace(/^rect-tube\b/i, overlayT(locale, 'cutList.section.rectTube'))
@@ -31,7 +31,11 @@ export function formatCutListSectionLabel(rawSection: string, locale: StudioLoca
     .replace(/^angle\b/i, overlayT(locale, 'cutList.section.angle'))
     .replace(/^channel\b/i, overlayT(locale, 'cutList.section.channel'))
     .replace(/^i-beam\b/i, overlayT(locale, 'cutList.section.iBeam'))
-    .replace(/^tslot\b/i, overlayT(locale, 'cutList.section.tslot'));
+    .replace(/^tslot\b/i, overlayT(locale, 'cutList.section.tslot'))
+    .replace(/\bro\s+([0-9.]+),\s*ri\s+([0-9.]+)/gi, (_m, ro: string, ri: string) =>
+      studioT(locale, 'cutList.section.radii', { ro, ri }),
+    )
+    .replace(/\(concentric\)/gi, studioT(locale, 'cutList.section.concentric'));
 }
 
 /** An end's cut in words: square, a mitre and bevel, or what finishes it where it is no plane. */
@@ -151,16 +155,17 @@ export function CutListDialog({
   const [kerfInput, setKerfInput] = useState('3');
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   useOverlayDismiss({ open: true, containerRef: rootRef, onDismiss: onClose });
+  const safeFileBase = name.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_') || 'part';
   // (The CSV names each row's pieces by their bodies' names.)
   const exportCsv = () => {
-    const file = `${name}-cut-list.csv`;
+    const file = `${safeFileBase}-cut-list.csv`;
     downloadBytes(new TextEncoder().encode(cutListCsv({ ...list, rows: list.rows.map(r => ({ ...r, pieces: r.pieces.map(k => list.names[k] ?? k) })) })), file, 'text/csv');
     setExportNotice(studioT(locale, 'cutList.exportedToast', { file }));
   };
   const n = nesting?.ok ? nesting.nesting : null;
   const exportNesting = () => {
     if (!n) return;
-    const file = `${name}-nesting.csv`;
+    const file = `${safeFileBase}-nesting.csv`;
     downloadBytes(new TextEncoder().encode(nestingCsv(n)), file, 'text/csv');
     setExportNotice(studioT(locale, 'cutList.exportedToast', { file }));
   };
