@@ -1,6 +1,7 @@
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export type BuildSampleId =
+  | 'aircraft-carrier'
   | 'epicyclic-gearbox'
   | 'turbo-impeller'
   | 'winter-garden'
@@ -24,6 +25,113 @@ export interface BuildSampleItem {
 }
 
 export const BUILD_SAMPLE_CATALOG: readonly BuildSampleItem[] = [
+  {
+    id: 'aircraft-carrier',
+    icon: 'waves',
+    titleKey: 'buildMode.sample.aircraftCarrier.title',
+    tagsKey: 'buildMode.sample.aircraftCarrier.tags',
+    promptKey: 'buildMode.sample.aircraftCarrier.prompt',
+    barocadSource: `param hull_len = 480 [380..600]
+param deck_beam = 112 [88..140]
+param hull_h = 26 [20..34]
+
+let half_len = hull_len / 2
+let stbd_y = -deck_beam * 50 / 112
+let port_y = stbd_y + deck_beam
+let notch_y = stbd_y + 19
+let deck_z = hull_h + 3.2
+let island_x = -52
+let island_y = stbd_y + 10
+let elev_x = 30
+let elev_y = stbd_y + 8.5
+
+material naval_hull base="#475569" metalness=0.16 roughness=0.42 clearcoat=0.22
+material nonskid_deck base="#1e293b" metalness=0.08 roughness=0.74
+material runway_mark base="#e2e8f0" metalness=0.08 roughness=0.48
+material island_stealth base="#64748b" metalness=0.18 roughness=0.38 clearcoat=0.24
+material radome_white base="#f1f5f9" metalness=0.08 roughness=0.26 clearcoat=0.42
+material prop_bronze base="#d97706" metalness=0.88 roughness=0.24
+material airwing_grey base="#94a3b8" metalness=0.18 roughness=0.34 clearcoat=0.28
+material canopy_tint base="#0ea5e9" metalness=0.12 roughness=0.14 clearcoat=0.55
+
+render:
+  look dark-rim
+  exposure 1.15
+  rim 0.92
+  roughness 0.28
+  camera iso
+
+part carrier_hull material=naval_hull:
+  sketch s_keel on xy at=[0, 0, 0]:
+    spline [[half_len*0.90, 0], [half_len*0.50, deck_beam*0.134], [-half_len*0.46, deck_beam*0.152], [-half_len*0.88, deck_beam*0.080], [-half_len*0.93, 0], [-half_len*0.88, -deck_beam*0.080], [-half_len*0.46, -deck_beam*0.152], [half_len*0.50, -deck_beam*0.134]]
+  sketch s_mid on xy at=[0, 0, hull_h * 14 / 26]:
+    spline [[half_len*0.94, 0], [half_len*0.53, deck_beam*0.188], [-half_len*0.48, deck_beam*0.205], [-half_len*0.91, deck_beam*0.125], [-half_len*0.96, 0], [-half_len*0.91, -deck_beam*0.125], [-half_len*0.48, -deck_beam*0.205], [half_len*0.53, -deck_beam*0.188]]
+  sketch s_hangar on xy at=[0, 0, hull_h]:
+    spline [[half_len*0.98, 0], [half_len*0.56, deck_beam*0.232], [-half_len*0.50, deck_beam*0.250], [-half_len*0.93, deck_beam*0.170], [-half_len*0.98, 0], [-half_len*0.93, -deck_beam*0.170], [-half_len*0.50, -deck_beam*0.250], [half_len*0.56, -deck_beam*0.232]]
+  loft main_hull from [s_keel, s_mid, s_hangar] smooth=true
+  cylinder shaft_port r=1.8 h=44 axis=x at=[-half_len*0.76, 11, 4.5]
+  mirror shaft_stbd from shaft_port across xz
+  cone prop_pod_port r1=3.6 r2=1.6 h=13 axis=x at=[-half_len*0.88, 11, 4.5] material=prop_bronze
+  mirror prop_pod_stbd from prop_pod_port across xz
+
+part flight_deck material=nonskid_deck:
+  sketch deck_sk on xy at=[0, 0, hull_h]:
+    polygon [[half_len, -17], [half_len, 17], [half_len*0.52, port_y - 16], [6, port_y], [-34, port_y], [-half_len*0.80, port_y - 10], [-half_len, 22], [-half_len, -26], [-half_len*0.52, stbd_y], [-8, stbd_y], [6, notch_y], [54, notch_y], [68, stbd_y + 4], [half_len*0.64, stbd_y + 16]] corner_r=6
+  extrude deck_slab from deck_sk depth=3.2
+  box angled_runway size=[hull_len*0.66, 7.5, 0.5] at=[-28, port_y*0.29, deck_z + 0.25] rot=[0, 0, -8.5] material=runway_mark
+  box bow_cat_track size=[hull_len*0.34, 2.2, 0.5] at=[half_len*0.54, -7, deck_z + 0.25] material=runway_mark
+  box bow_plaque size=[26, 22, 0.8] at=[half_len - 28, 0, deck_z + 0.4]
+  emboss bow_plaque text="77" depth=0.7 size=10 face=top
+
+part island_tower material=island_stealth:
+  box island_base size=[50, 14, 11] at=[island_x, island_y, deck_z + 5.5]
+  chamfer island_base d=1.2 edges=top
+  box pri_fly_bridge size=[32, 18, 5.5] at=[island_x + 4, island_y + 1, deck_z + 13.75]
+  box radar_house size=[20, 11, 7.5] at=[island_x - 2, island_y, deck_z + 20.25]
+  strut mast_fl from=[island_x + 4, island_y + 3.8, deck_z + 24] to=[island_x - 0.2, island_y + 1.4, deck_z + 39] r=1.0 wall=0.35
+  strut mast_fr from=[island_x + 4, island_y - 3.8, deck_z + 24] to=[island_x - 0.2, island_y - 1.4, deck_z + 39] r=1.0 wall=0.35
+  strut mast_rl from=[island_x - 8, island_y + 3.8, deck_z + 24] to=[island_x - 3.8, island_y + 1.4, deck_z + 39] r=1.0 wall=0.35
+  strut mast_rr from=[island_x - 8, island_y - 3.8, deck_z + 24] to=[island_x - 3.8, island_y - 1.4, deck_z + 39] r=1.0 wall=0.35
+  cylinder mast_head r=5.4 h=1.8 axis=z at=[island_x - 2, island_y, deck_z + 39.8]
+  dome phased_radome r=5.0 wall=1.1 at=[island_x - 2, island_y, deck_z + 40.7] material=radome_white
+  dome satcom_radome r=3.4 wall=0.8 at=[island_x - 18, island_y, deck_z + 11] material=radome_white
+
+part deck_elevator material=nonskid_deck:
+  box elev_deck size=[34, 15, 2.2] at=[elev_x, elev_y, deck_z - 1.1]
+  strut elev_truss_f from=[elev_x + 11, elev_y + 5.5, deck_z - 5.2] to=[elev_x + 11, elev_y - 5.5, deck_z - 2.2] r=0.9 wall=0.3
+  strut elev_truss_r from=[elev_x - 11, elev_y + 5.5, deck_z - 5.2] to=[elev_x - 11, elev_y - 5.5, deck_z - 2.2] r=0.9 wall=0.3
+  box safety_bar size=[32, 1.2, 1.2] at=[elev_x, elev_y - 6.8, deck_z + 0.6] material=runway_mark
+
+part jet_airframe material=airwing_grey:
+  sketch wing_sk on xy at=[0, 0, 1.1]:
+    polygon [[11.0, 0], [3.5, 2.2], [-4.8, 7.6], [-9.2, 7.6], [-9.2, -7.6], [-4.8, -7.6], [3.5, -2.2]] corner_r=1.5
+  extrude delta_wing from wing_sk depth=1.1
+  cone fuselage_nose r1=1.8 r2=0.55 h=20 axis=x at=[0.5, 0, 1.9]
+
+part jet_tail_pack material=airwing_grey:
+  box fin_port size=[4.2, 0.7, 3.2] at=[-7.6, 2.1, 3.4] rot=[18, 0, 0]
+  mirror fin_stbd from fin_port across xz
+  box canopy_bubble size=[5.4, 1.6, 1.3] at=[3.0, 0, 3.0] material=canopy_tint
+
+subassembly carrier_jet:
+  place jet_airframe as airframe
+  place jet_tail_pack as tail_pack
+
+repeat 4 linear step=[-36, 0, 0]:
+  place carrier_jet as airwing_jet at=[half_len*0.66, stbd_y*0.36, deck_z]
+
+place carrier_jet as deck_elevator_jet at=[elev_x, elev_y + 0.3, deck_z]
+
+mate elevator_lift slider carrier_hull deck_elevator axis=z limits=[-12, 0]
+
+study flight_deck_load:
+  material steel
+  fix bottom
+  load 450 on top dir=[0, 0, -1]
+
+check hull_len >= deck_beam * 2.7
+check deck_beam >= 88`,
+  },
   {
     id: 'epicyclic-gearbox',
     icon: 'settings',

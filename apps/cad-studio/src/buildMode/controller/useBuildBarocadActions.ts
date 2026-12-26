@@ -17,13 +17,17 @@ import {
   decompileStudioDocToBarocad,
   extractBarocadBlock,
   formatKernelEvalError,
-  stripBarocadBlock,
   updateBarocadParam,
   type BarocadCompileResult,
   type BarocadMateSpec,
   type BarocadRenderSectionSpec,
   type BarocadStudySpec,
 } from '../barocadCompiler';
+import {
+  applyBarocadPatch,
+  extractBarocadPatchFence,
+  stripBarocadAndPatchBlocks,
+} from '../barocadPatchApplier';
 import {
   recompileBarocadEditSource,
   resolveTurntableActiveFromRenderSpec,
@@ -158,7 +162,7 @@ export function useBuildBarocadActions({
       timerId = null;
       if (disposed) return;
       lastFlushMs = performance.now();
-      const prefix = extractStreamingBarocadPrefix(latestText);
+      const prefix = extractStreamingBarocadPrefix(latestText, currentBarocadSource);
       if (!prefix) return;
       const lineCount = prefix.source.split('\n').length;
       if (lineCount === lastCompiledLineCount) return;
@@ -169,7 +173,7 @@ export function useBuildBarocadActions({
         compiled.ok
         && compiled.kernelErrors.length === 0
         && compiled.evaluatedBodyCount > 0
-        && compiled.doc.nodes.length > lastPreviewNodeCount
+        && (prefix.closed || compiled.doc.nodes.length > lastPreviewNodeCount)
       ) {
         lastPreviewNodeCount = compiled.doc.nodes.length;
         const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, render, compiled.render);
@@ -216,7 +220,7 @@ export function useBuildBarocadActions({
         setStreamingSculptLabel(null);
       },
     };
-  }, [fileName, locale, onPreviewStreamingDoc, pendingAutoFrameRef, render, t]);
+  }, [currentBarocadSource, fileName, locale, onPreviewStreamingDoc, pendingAutoFrameRef, render, t]);
 
   const applyDeterministicResult = useCallback(
     (trimmed: string, pinForTurn: BuildPin | null, replaceMsgId?: string) => {
@@ -461,7 +465,10 @@ export function useBuildBarocadActions({
         if (healed.session) chatSessionRef.current = healed.session;
         if (healed.ok) {
           text = healed.text;
-          const healedCode = extractBarocadBlock(healed.text);
+          const fullHealed = extractBarocadBlock(healed.text);
+          const patchHealed = !fullHealed ? extractBarocadPatchFence(healed.text) : null;
+          const healedCode =
+            fullHealed ?? (patchHealed ? applyBarocadPatch(code, patchHealed) : null);
           if (healedCode) {
             code = healedCode;
             verified = verifyCompiledBarocad(compileBarocad(healedCode, fileName));
@@ -588,7 +595,14 @@ export function useBuildBarocadActions({
           return;
         }
 
-        const initialCode = extractBarocadBlock(result.text);
+        const fullBlock = extractBarocadBlock(result.text);
+        const patchBlock =
+          !fullBlock && currentBarocadSource ? extractBarocadPatchFence(result.text) : null;
+        const initialCode =
+          fullBlock
+          ?? (patchBlock && currentBarocadSource
+            ? applyBarocadPatch(currentBarocadSource, patchBlock)
+            : null);
         if (initialCode) {
           sculptor.pauseStatus();
           const { code, text, verified } = await healBarocadIfNeeded(
@@ -608,7 +622,7 @@ export function useBuildBarocadActions({
               code,
               verified.compiled,
               verified.verifiedBodies,
-              stripBarocadBlock(text),
+              stripBarocadAndPatchBlocks(text),
               trimmed,
             );
             return;
@@ -623,7 +637,7 @@ export function useBuildBarocadActions({
               m.id === streamMsgId
                 ? {
                     ...m,
-                    text: `${stripBarocadBlock(text)}\n\n${compileErrText}`.trim(),
+                    text: `${stripBarocadAndPatchBlocks(text)}\n\n${compileErrText}`.trim(),
                     isError: true,
                   }
                 : m,
@@ -773,7 +787,11 @@ export function useBuildBarocadActions({
           return;
         }
 
-        const initialCode = extractBarocadBlock(result.text);
+        const fullImproveBlock = extractBarocadBlock(result.text);
+        const patchImproveBlock = !fullImproveBlock ? extractBarocadPatchFence(result.text) : null;
+        const initialCode =
+          fullImproveBlock
+          ?? (patchImproveBlock ? applyBarocadPatch(baseSource, patchImproveBlock) : null);
         if (!initialCode) {
           sculptor.finish();
           onPreviewStreamingDoc?.(null);
@@ -807,7 +825,7 @@ export function useBuildBarocadActions({
             code,
             verified.compiled,
             verified.verifiedBodies,
-            stripBarocadBlock(text),
+            stripBarocadAndPatchBlocks(text),
           );
           return;
         }
@@ -822,7 +840,7 @@ export function useBuildBarocadActions({
             m.id === streamMsgId
               ? {
                   ...m,
-                  text: `${stripBarocadBlock(text)}\n\n${compileErrText}`.trim(),
+                  text: `${stripBarocadAndPatchBlocks(text)}\n\n${compileErrText}`.trim(),
                   isError: true,
                 }
               : m,
