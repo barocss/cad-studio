@@ -13,6 +13,7 @@ import {
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { formatTreeFeatureLabel } from '../../i18n/fieldsRibbonI18n';
 import { t as studioT, type StudioLocale } from '../../i18n/studioI18n';
+import { applyBarocadPatch, extractBarocadPatchFence } from '../barocadPatchApplier';
 
 export const LIVE_SCULPT_THROTTLE_MS = 280;
 export const BUILD_REPLAY_STEP_MS = 520;
@@ -73,6 +74,7 @@ function trimTrailingIncompleteLines(rawLines: readonly string[], trimBlockHeade
  */
 export function extractStreamingBarocadPrefix(
   streamedText: string,
+  baseSource?: string | null,
 ): StreamingBarocadPrefix | null {
   const closedMatch = CLOSED_BAROCAD_FENCE_RE.exec(streamedText);
   if (closedMatch) {
@@ -85,6 +87,22 @@ export function extractStreamingBarocadPrefix(
       latestFeatureLine: cleanStatementDisplayLine(latestRaw),
       closed: true,
     };
+  }
+
+  if (baseSource?.trim()) {
+    const patchBody = extractBarocadPatchFence(streamedText);
+    if (patchBody) {
+      const merged = applyBarocadPatch(baseSource, patchBody).trim();
+      if (merged) {
+        const patchLines = trimTrailingIncompleteLines(patchBody.split(/\r?\n/), false);
+        const latestRaw = patchLines[patchLines.length - 1] ?? 'barocad-patch';
+        return {
+          source: merged,
+          latestFeatureLine: cleanStatementDisplayLine(latestRaw),
+          closed: true,
+        };
+      }
+    }
   }
 
   const openMatch = OPEN_BAROCAD_FENCE_RE.exec(streamedText);

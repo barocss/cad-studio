@@ -82,6 +82,17 @@ export function formatPromptWithPinMetadata(prompt: string, pin: BuildPin | null
 export const BAROCAD_REFERENCE_IMAGE_HINT =
   'Reference photo/sketch attached: analyze its proportions, features, and dimensions carefully and synthesize an accurate parametric barocad model.';
 
+const BAROCAD_PATCH_MIN_LINES = 35;
+
+const BAROCAD_INCREMENTAL_PATCH_INSTRUCTION = [
+  'Fast Incremental Patch Mode (optional for small follow-up edits on this >= 35-line model):',
+  '- You MAY emit ONE compact ```barocad-patch ... ``` block containing ONLY changed or added declarations instead of rewriting the full script.',
+  '- Single-line updates/additions: `param <name> = ...`, `let <name> = ...`, `material <name> ...`, `mate <id> ...`, `check ...`.',
+  '- Block updates/additions (emit the complete indented block for any modified block): `part <name> ...:`, `subassembly <name> ...:`, `render:`, `study <name>:`.',
+  '- Removals: `delete part <name>` or `delete mate <id>`. All untouched parts, subassemblies, repeats, mates, and studies are preserved automatically.',
+  '- For full redesigns or structural re-organization, emit a complete ```barocad ... ``` block instead.',
+].join('\n');
+
 /** Wraps a user modeling request with the BaroCAD DSL prompt, prior source (if any), active Pin, and reference photo/sketch hint. */
 export function formatBarocadCodeFirstPrompt(
   prompt: string,
@@ -91,8 +102,12 @@ export function formatBarocadCodeFirstPrompt(
 ): string {
   const userRequest = formatPromptWithPinMetadata(prompt, pin);
   const parts = [BAROCAD_SYSTEM_PROMPT];
-  if (currentSource?.trim()) {
-    parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${currentSource.trim()}\n\`\`\``);
+  const trimmedSource = currentSource?.trim();
+  if (trimmedSource) {
+    parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
+    if (trimmedSource.split(/\r?\n/).length >= BAROCAD_PATCH_MIN_LINES) {
+      parts.push(BAROCAD_INCREMENTAL_PATCH_INSTRUCTION);
+    }
   }
   if (referenceImageCount > 0) {
     parts.push(BAROCAD_REFERENCE_IMAGE_HINT);

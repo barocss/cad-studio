@@ -101,6 +101,12 @@ import {
   computeSolidReplayCheckpoints,
   extractStreamingBarocadPrefix,
 } from '../src/buildMode/controller/buildProgressiveReplay';
+import {
+  applyBarocadPatch,
+  extractBarocadPatchFence,
+  stripBarocadAndPatchBlocks,
+} from '../src/buildMode/barocadPatchApplier';
+import { extractBlueprintFloorPlan } from '../src/buildMode/blueprintShowreelModel';
 
 const makeT = (locale: StudioLocale): BuildTranslateFn =>
   (key: StudioMessageKey, vars?: Readonly<Record<string, string | number>>) => studioT(locale, key, vars);
@@ -1637,8 +1643,9 @@ check pitch > 6
   }
 });
 
-test('all 12/12 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 13/13 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
+    'aircraft-carrier',
     'epicyclic-gearbox',
     'turbo-impeller',
     'winter-garden',
@@ -3313,5 +3320,282 @@ mate pinion_spin revolute frame pinion_stage axis=z at=[0, 16, 0] limits=[-180, 
     );
     assert.equal(sliderClamp.clampedMates.rack_slide?.collided, false);
     assert.equal(sliderClamp.effectiveValues.rack_slide, 20);
+  }
+});
+
+test('mateCollisionGuard barrel is <= 120 lines and kinematics/* submodules are <= 750 lines with 0 circular imports', () => {
+  const barrelPath = path.resolve(process.cwd(), 'src/buildMode/mateCollisionGuard.ts');
+  const barrelSrc = fs.readFileSync(barrelPath, 'utf8');
+  const barrelLines = barrelSrc.split('\n').length;
+  assert.ok(
+    barrelLines <= 120,
+    `Expected mateCollisionGuard.ts <= 120 lines, got ${barrelLines}`,
+  );
+
+  const kinDir = path.resolve(process.cwd(), 'src/buildMode/kinematics');
+  const kinFiles = fs.readdirSync(kinDir).filter(f => f.endsWith('.ts')).sort();
+  assert.deepEqual(kinFiles, [
+    'coupledMateKinematics.ts',
+    'elasticSpringCoupling.ts',
+    'gearAndRackDetectors.ts',
+    'rigidMeshCollider.ts',
+  ]);
+
+  const adj = new Map<string, string[]>();
+  for (const file of kinFiles) {
+    const src = fs.readFileSync(path.join(kinDir, file), 'utf8');
+    const lineCount = src.split('\n').length;
+    assert.ok(
+      lineCount <= 750,
+      `Expected kinematics/${file} <= 750 lines, got ${lineCount}`,
+    );
+    assert.equal(
+      /mateCollisionGuard/.test(src),
+      false,
+      `Submodule kinematics/${file} must not import mateCollisionGuard`,
+    );
+    const localImports = [...src.matchAll(/from\s+['"]\.\/([^'"]+)['"]/g)].map(
+      m => `${m[1]!.replace(/\.ts$/, '')}.ts`,
+    );
+    adj.set(file, localImports);
+  }
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const dfs = (node: string) => {
+    assert.equal(visiting.has(node), false, `Cycle detected in kinematics/* at ${node}`);
+    if (visited.has(node)) return;
+    visiting.add(node);
+    for (const next of adj.get(node) ?? []) {
+      dfs(next);
+    }
+    visiting.delete(node);
+    visited.add(node);
+  };
+  for (const file of kinFiles) dfs(file);
+});
+
+test('applyBarocadPatch performs surgical param/let/material/part/render:/mate/check updates, section insertions, delete directives, streaming patch extraction, and malformed-input error safety', () => {
+  const baseSample = findBuildSampleById('modular-rover')!;
+  const baseSource = baseSample.barocadSource;
+
+  // 1. Prompt threshold: < 35 lines omits barocad-patch hint; >= 35 lines includes 6-line barocad-patch instruction
+  const shortSource = 'param w = 40\npart blk:\n  box b size=[w, 20, 10]';
+  const shortPrompt = formatBarocadCodeFirstPrompt('Widen by 10mm', shortSource);
+  assert.equal(shortPrompt.includes('barocad-patch'), false);
+
+  const carrierSource = findBuildSampleById('aircraft-carrier')!.barocadSource;
+  assert.ok(carrierSource.split('\n').length >= 35);
+  const longPrompt = formatBarocadCodeFirstPrompt('Raise hull height to 28mm', carrierSource);
+  assert.equal(longPrompt.includes('```barocad-patch'), true);
+  assert.equal(longPrompt.includes('delete part <name>'), true);
+
+  // 2. Surgical in-place replacement + new part before placements + new material + updated check
+  const assistantMarkdown = [
+    'Updated chassis length, switched rover coat to titanium blue, upgraded mast head, and added a rear beacon.',
+    '```barocad-patch',
+    'param chassis_len = 164 [110..210]',
+    'let beacon_z = wheel_r + 30',
+    'material rover_white base="#1d4ed8" metalness=0.14 roughness=0.28 clearcoat=0.40',
+    'material beacon_amber base="#f59e0b" metalness=0.10 roughness=0.22 emissive="#f59e0b"',
+    '',
+    'render:',
+    '  look studio-white',
+    '  exposure 1.08',
+    '  rim 0.82',
+    '  roughness 0.24',
+    '  camera iso',
+    '',
+    'part rocker_beam material=ti_frame:',
+    '  box strut size=[bogie_span + 18, 8, 9] at=[0, 0, 12]',
+    '',
+    'part rear_beacon material=beacon_amber:',
+    '  cylinder beacon_lamp r=3.5 h=6 axis=z at=[-chassis_len*0.42, 0, beacon_z]',
+    '',
+    'check chassis_len > bogie_span + 40',
+    '```',
+  ].join('\n');
+
+  const extractedPatch = extractBarocadPatchFence(assistantMarkdown);
+  assert.ok(extractedPatch, 'Expected extractBarocadPatchFence to extract barocad-patch body');
+  assert.equal(extractBarocadBlock(assistantMarkdown), null, 'Full barocad extractor must ignore barocad-patch');
+  assert.equal(
+    stripBarocadAndPatchBlocks(assistantMarkdown),
+    'Updated chassis length, switched rover coat to titanium blue, upgraded mast head, and added a rear beacon.',
+  );
+
+  const patched = applyBarocadPatch(baseSource, extractedPatch!);
+  // Untouched parts, subassembly, and placements must remain intact in canonical order
+  assert.ok(patched.includes('part rover_hull material=rover_white:'));
+  assert.ok(patched.includes('part drive_wheel:'));
+  assert.ok(patched.includes('subassembly bogie_unit:'));
+  assert.ok(patched.includes('place bogie_unit as bogie_left'));
+  assert.ok(patched.includes('place bogie_unit as bogie_right'));
+  assert.ok(patched.includes('mate rocker_left revolute rover_hull bogie_left'));
+  // New part rear_beacon must be inserted BEFORE top-level `place bogie_unit` placements
+  assert.ok(
+    patched.indexOf('part rear_beacon') > patched.indexOf('subassembly bogie_unit:')
+      && patched.indexOf('part rear_beacon') < patched.indexOf('place bogie_unit as bogie_left'),
+    'New part blocks must be inserted before top-level placements',
+  );
+
+  const baseCompiled = compileBarocad(baseSource, 'Base Rover');
+  assert.equal(baseCompiled.ok, true);
+  const baseBodyCount = baseCompiled.ok ? baseCompiled.evaluatedBodyCount : 14;
+
+  const compiledPatched = compileBarocad(patched, 'Patched Rover');
+  assert.equal(
+    compiledPatched.ok,
+    true,
+    !compiledPatched.ok ? compiledPatched.errors.join('; ') : '',
+  );
+  if (compiledPatched.ok) {
+    assert.equal(compiledPatched.params.find(p => p.name === 'chassis_len')?.value, 164);
+    assert.equal(compiledPatched.render?.look, 'studio-white');
+    const evalPatched = evaluateDoc(compiledPatched.doc, 1);
+    assert.equal(evalPatched.ok, true);
+    assert.equal(evalPatched.bodies.length, baseBodyCount + 1);
+  }
+
+  // 3. Streaming closed barocad-patch extraction + full barocad fallback
+  const streamPref = extractStreamingBarocadPrefix(assistantMarkdown, baseSource);
+  assert.ok(streamPref);
+  assert.equal(streamPref!.closed, true);
+  assert.equal(streamPref!.source, patched);
+  assert.equal(streamPref!.latestFeatureLine, 'check chassis_len > bogie_span + 40');
+
+  const fullOverride = 'Replacing whole script:\n```barocad\nparam r = 12\npart orb:\n  sphere s r=r\n```';
+  const streamFull = extractStreamingBarocadPrefix(fullOverride, baseSource);
+  assert.ok(streamFull);
+  assert.equal(streamFull!.source.includes('part orb:'), true);
+  assert.equal(streamFull!.source.includes('rover_hull'), false);
+
+  // 4. Delete directives (delete part & delete mate) + missing-target & malformed-patch error safety
+  const withDeletes = applyBarocadPatch(
+    patched,
+    [
+      'delete part rear_beacon',
+      'delete mate rocker_left',
+      'delete part non_existent_part',
+      'delete mate non_existent_mate',
+    ].join('\n'),
+  );
+  assert.equal(withDeletes.includes('part rear_beacon'), false);
+  assert.equal(withDeletes.includes('mate rocker_left'), false);
+  const compiledAfterDelete = compileBarocad(withDeletes, 'Rover After Delete');
+  assert.equal(compiledAfterDelete.ok, true);
+  if (compiledAfterDelete.ok) {
+    assert.equal(compiledAfterDelete.mates.length, 0);
+    assert.equal(compiledAfterDelete.evaluatedBodyCount, baseBodyCount);
+  }
+
+  // Error safety: empty patch, comment-only patch, stray prose, or dangling empty block header must not corrupt baseSource
+  assert.equal(applyBarocadPatch(baseSource, ''), baseSource);
+  assert.equal(applyBarocadPatch(baseSource, '   \n# comment only\n// another comment\n'), baseSource);
+  const malformedPatch = [
+    'Some accidental prose line outside valid declarations',
+    'part rover_hull:',
+    '  # empty body comment only — must NOT clobber existing rover_hull!',
+  ].join('\n');
+  assert.equal(
+    applyBarocadPatch(baseSource, malformedPatch),
+    baseSource,
+    'Dangling empty block header or stray prose must never clobber valid baseSource',
+  );
+});
+
+test('flagship aircraft-carrier mega-assembly showcase evaluates 35-45 watertight B-Rep bodies in < 2.5s, spans 480x112 mm blueprint, and articulates starboard deck_elevator + elevator jet cleanly across [-12, 0] mm', () => {
+  assert.equal(BUILD_SAMPLE_CATALOG[0]?.id, 'aircraft-carrier', 'aircraft-carrier must lead BUILD_SAMPLE_CATALOG');
+  const carrier = findBuildSampleById('aircraft-carrier')!;
+  assert.ok(carrier);
+
+  const t0 = performance.now();
+  const compiled = compileBarocad(carrier.barocadSource, '1:700 Aircraft Carrier');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+  const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+  const evalRes = evaluateDoc(nextDoc, 1);
+  const elapsedMs = performance.now() - t0;
+
+  assert.equal(evalRes.ok, true);
+  assert.ok(
+    elapsedMs < 2500,
+    `Expected aircraft-carrier compile + B-Rep evaluation < 2500 ms, took ${elapsedMs.toFixed(1)} ms`,
+  );
+  assert.ok(
+    evalRes.bodies.length >= 35 && evalRes.bodies.length <= 45,
+    `Expected 35..45 watertight B-Rep bodies on aircraft-carrier, got ${evalRes.bodies.length}`,
+  );
+
+  // Blueprint Showreel floor plan verification: exact 480 x 112 mm naval blueprint
+  const plan = extractBlueprintFloorPlan(evalRes.bodies, 'aircraft-carrier.barocad');
+  assert.ok(plan, 'Expected valid BlueprintFloorPlan for aircraft-carrier');
+  const widthDim = plan!.dimensions.find(d => d.axis === 'width')!;
+  const depthDim = plan!.dimensions.find(d => d.axis === 'depth')!;
+  assert.equal(widthDim.valueMm, 480);
+  assert.equal(depthDim.valueMm, 112);
+
+  const checkpoints = computeSolidReplayCheckpoints(nextDoc, 'ko');
+  assert.ok(
+    checkpoints.length >= 12,
+    `Expected >= 12 progressive Blueprint Showreel checkpoints on aircraft-carrier, got ${checkpoints.length}`,
+  );
+
+  // Articulated starboard deck-edge aircraft elevator (`elevator_lift` slider [-12, 0] mm)
+  assert.equal(compiled.mates.length, 1);
+  assert.equal(compiled.mates[0]!.id, 'elevator_lift');
+  assert.equal(compiled.mates[0]!.kind, 'slider');
+  assert.deepEqual(getMateLimits(compiled.mates[0]!), [-12, 0]);
+
+  const clampDown = clampMateValuesAgainstCollision(
+    compiled.mates,
+    { elevator_lift: -12 },
+    evalRes.bodies,
+    nextDoc,
+  );
+  assert.equal(
+    clampDown.clampedMates.elevator_lift?.collided,
+    false,
+    'Starboard deck-edge elevator notch must give collision-free -12 mm hangar descent',
+  );
+  assert.equal(clampDown.effectiveValues.elevator_lift, -12);
+
+  const transforms = buildMateBodyTransforms(
+    compiled.mates,
+    { elevator_lift: -12 },
+    evalRes.bodies,
+    nextDoc,
+  );
+  assert.ok(transforms);
+  const movedNames = [...transforms!.keys()].map(
+    idx => nextDoc.bodies?.[evalRes.bodies[idx]!.key]?.name ?? evalRes.bodies[idx]!.key,
+  );
+  assert.ok(
+    movedNames.some(n => n.startsWith('deck_elevator.')),
+    'Expected deck_elevator platform bodies to lower by -12 mm',
+  );
+  assert.ok(
+    movedNames.some(n => n.startsWith('deck_elevator_jet.')),
+    'Expected carrier_jet parked on deck_elevator to lower together with the elevator',
+  );
+  for (const mat of transforms!.values()) {
+    assert.equal(mat[14], -12);
+  }
+
+  // Verify parametric robustness at min & max slider extremes
+  for (const [len, beam, h] of [
+    [380, 88, 20],
+    [600, 140, 34],
+  ] as const) {
+    let resized = updateBarocadParam(carrier.barocadSource, 'hull_len', len);
+    resized = updateBarocadParam(resized, 'deck_beam', beam);
+    resized = updateBarocadParam(resized, 'hull_h', h);
+    const rep = verifyBarocadScript(resized, { strictBrep: true });
+    assert.equal(
+      rep.ok,
+      true,
+      `aircraft-carrier failed at [${len}, ${beam}, ${h}]: ${rep.errors.join('; ')}`,
+    );
+    assert.equal(rep.bodyCount, evalRes.bodies.length);
   }
 });
