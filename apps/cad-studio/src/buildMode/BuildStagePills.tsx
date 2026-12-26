@@ -24,6 +24,7 @@ import {
   BuildPartsPopover,
   type BuildPartSummaryItem,
 } from './BuildPartsAndVersionsPopover';
+import type { BuildPhysicsMode } from './controller/buildPhysicsSandbox';
 
 const CAMERA_PRESET_OPTIONS: readonly {
   readonly id: BuildCameraPreset;
@@ -82,6 +83,10 @@ export interface BuildStagePillsProps {
   readonly onResetView: () => void;
   readonly stability: BuildStabilitySummary;
   readonly tryStatusNote: string | null;
+  readonly pushLoadKg?: number;
+  readonly physicsMode?: BuildPhysicsMode;
+  readonly physicsTipped?: boolean;
+  readonly onPushLoadChange?: (kg: number) => void;
   readonly onPlayGravity: () => void;
   readonly onPushTest: () => void;
   readonly onResetPhysics: () => void;
@@ -140,6 +145,10 @@ export function BuildStagePills({
   onResetView,
   stability,
   tryStatusNote,
+  pushLoadKg = 1.5,
+  physicsMode = 'idle',
+  physicsTipped = false,
+  onPushLoadChange,
   onPlayGravity,
   onPushTest,
   onResetPhysics,
@@ -207,7 +216,7 @@ export function BuildStagePills({
             className={
               !stability.hasBodies
                 ? 'rounded-full border border-[#2a3142] bg-[#151821]/92 px-3.5 py-1.5 text-[12px] font-medium text-[#94a3b8] backdrop-blur-md'
-                : stability.stable
+                : stability.stable && !physicsTipped
                   ? 'rounded-full border border-emerald-500/40 bg-emerald-950/80 px-3.5 py-1.5 text-[12px] font-medium text-emerald-200 backdrop-blur-md'
                   : 'rounded-full border border-amber-500/45 bg-amber-950/80 px-3.5 py-1.5 text-[12px] font-medium text-amber-200 backdrop-blur-md'
             }
@@ -215,14 +224,24 @@ export function BuildStagePills({
           >
             {stability.hasBodies
               ? t('buildMode.try.comBadge', {
-                  status: stability.stable ? t('buildMode.try.stable') : t('buildMode.try.tipRisk'),
+                  status:
+                    stability.stable && !physicsTipped
+                      ? t('buildMode.try.stable')
+                      : t('buildMode.try.tipRisk'),
                   comZ: stability.comZMm,
                   massG: stability.massGrams,
                 })
               : t('buildMode.try.empty')}
           </div>
           {tryStatusNote && (
-            <div className="rounded-lg border border-[#2a3142] bg-[#151821]/92 px-3 py-1 text-[12px] text-[#cbd5e1] backdrop-blur-md">
+            <div
+              className={
+                physicsTipped
+                  ? 'rounded-lg border border-amber-500/50 bg-amber-950/85 px-3 py-1 text-[12px] font-medium text-amber-100 backdrop-blur-md'
+                  : 'rounded-lg border border-[#2a3142] bg-[#151821]/92 px-3 py-1 text-[12px] text-[#cbd5e1] backdrop-blur-md'
+              }
+              data-build-try-status-note="true"
+            >
               {tryStatusNote}
             </div>
           )}
@@ -510,7 +529,7 @@ export function BuildStagePills({
             className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-try-pill="true"
           >
-            {articulatedMates.length > 0 ? (
+            {articulatedMates.length > 0 && (
               <>
                 <Button
                   type="button"
@@ -522,7 +541,6 @@ export function BuildStagePills({
                 >
                   {matePlaying ? t('buildMode.try.pauseMotion') : t('buildMode.try.playMotion')}
                 </Button>
-                <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
                 {articulatedMates.map(mate => {
                   const [min, max] = getMateLimits(mate);
                   const val = mateValues[mate.id] ?? Math.max(min, Math.min(max, 0));
@@ -536,7 +554,7 @@ export function BuildStagePills({
                       data-build-mate-control={mate.id}
                     >
                       <span className="font-medium text-[#e2e8f0]">{mate.id}</span>
-                      <span className="rounded bg-[#262e42] px-1.5 py-0.5 text-[10px] font-medium text-[#7db4ff]">
+                      <span className="rounded bg-[#262e42] px-1.5 py-0.5 text-[11px] font-medium text-[#7db4ff]">
                         {t(`buildMode.try.mateKind.${mate.kind}`)}
                       </span>
                       <Slider
@@ -549,56 +567,81 @@ export function BuildStagePills({
                         className="w-24"
                         data-build-mate-slider={mate.id}
                       />
-                      <span className="w-14 text-right font-mono text-[11px] text-[#cbd5e1]">
+                      <span className="w-14 text-right font-mono text-[12px] text-[#cbd5e1]">
                         {readout}
                       </span>
                     </label>
                   );
                 })}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={onResetPhysics}
-                  className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
-                  data-build-mate-reset="true"
-                >
-                  {t('buildMode.try.reset')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="default"
-                  size="xs"
-                  onClick={onPlayGravity}
-                  className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
-                  data-build-play-gravity="true"
-                >
-                  {t('buildMode.try.playGravity')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={onPushTest}
-                  className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
-                  data-build-push-test="true"
-                >
-                  {t('buildMode.try.pushTest')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={onResetPhysics}
-                  className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
-                >
-                  {t('buildMode.try.reset')}
-                </Button>
+                <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
               </>
             )}
+
+            <Button
+              type="button"
+              variant={physicsMode === 'gravity' ? 'default' : 'outline'}
+              size="xs"
+              onClick={onPlayGravity}
+              className={
+                physicsMode === 'gravity'
+                  ? 'h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]'
+                  : articulatedMates.length === 0
+                    ? 'h-7 bg-[#3b82f6] border-transparent px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]'
+                    : 'h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50 hover:text-white'
+              }
+              data-build-play-gravity="true"
+            >
+              {t('buildMode.try.playGravity')}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onPushTest}
+              className={
+                physicsMode === 'push'
+                  ? 'h-7 border-primary bg-primary/20 px-3 text-[12px] font-semibold text-white hover:bg-primary/25'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50 hover:text-white'
+              }
+              data-build-push-test="true"
+            >
+              {t('buildMode.try.pushTest')}
+            </Button>
+
+            <label
+              className="flex items-center gap-2 rounded-lg border border-[#23293a] bg-[#1b202d]/90 px-2.5 py-1"
+              data-build-push-load-control="true"
+            >
+              <span className="text-[12px] font-medium text-[#cbd5e1]">
+                {t('buildMode.try.pushLoadLabel')}
+              </span>
+              <Slider
+                min={0.5}
+                max={10}
+                step={0.5}
+                value={pushLoadKg}
+                aria-label={t('buildMode.try.pushLoadAria')}
+                onChange={event => onPushLoadChange?.(Number(event.target.value))}
+                className="w-20"
+                data-build-push-load-slider="true"
+              />
+              <span className="w-12 text-right font-mono text-[12px] text-[#7db4ff]">
+                {t('buildMode.try.pushLoadReadout', { kg: pushLoadKg.toFixed(1) })}
+              </span>
+            </label>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onResetPhysics}
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
+              data-build-physics-reset="true"
+              data-build-mate-reset={articulatedMates.length > 0 ? 'true' : undefined}
+            >
+              {t('buildMode.try.reset')}
+            </Button>
           </div>
         )}
 

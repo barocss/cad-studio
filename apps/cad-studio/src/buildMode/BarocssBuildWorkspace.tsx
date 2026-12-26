@@ -252,6 +252,10 @@ export function BarocssBuildWorkspace({
         onResetView={onResetView}
         stability={ctrl.stability}
         tryStatusNote={ctrl.tryStatusNote}
+        pushLoadKg={ctrl.pushLoadKg}
+        physicsMode={ctrl.physicsMode}
+        physicsTipped={ctrl.physicsTipped}
+        onPushLoadChange={ctrl.handleSetPushLoadKg}
         onPlayGravity={ctrl.handlePlayGravity}
         onPushTest={ctrl.handlePushTest}
         onResetPhysics={ctrl.handleResetPhysics}
