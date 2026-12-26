@@ -5,6 +5,13 @@ import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type {
+  BarocadFaceDirection,
+  BarocadMateSpec,
+  BarocadStudyMaterial,
+  BarocadStudySpec,
+} from './barocadCompiler';
+import { getArticulatedMates, getMateLimits } from './barocadRuntimeWiring';
+import type {
   BuildLookPreset,
   BuildPlateSummary,
   BuildStabilitySummary,
@@ -43,6 +50,12 @@ export interface BuildStagePillsProps {
   readonly onPlayGravity: () => void;
   readonly onPushTest: () => void;
   readonly onResetPhysics: () => void;
+  readonly mates?: readonly BarocadMateSpec[];
+  readonly mateValues?: Readonly<Record<string, number>>;
+  readonly matePlaying?: boolean;
+  readonly onMateValueChange?: (mateId: string, value: number) => void;
+  readonly onToggleMatePlaying?: () => void;
+  readonly studies?: readonly BarocadStudySpec[];
   readonly simulationOutcome: StudioSimulationOutcome | null;
   readonly feaRunning: boolean;
   readonly onRunStressTest: () => void;
@@ -76,6 +89,12 @@ export function BuildStagePills({
   onPlayGravity,
   onPushTest,
   onResetPhysics,
+  mates = [],
+  mateValues = {},
+  matePlaying = false,
+  onMateValueChange,
+  onToggleMatePlaying,
+  studies = [],
   simulationOutcome,
   feaRunning,
   onRunStressTest,
@@ -92,6 +111,14 @@ export function BuildStagePills({
 }: BuildStagePillsProps) {
   const t = useStudioT();
   const feaOk = simulationOutcome?.ok ? simulationOutcome : null;
+  const articulatedMates = getArticulatedMates(mates);
+  const primaryStudy = studies[0] ?? null;
+
+  const formatStudyMaterial = (mat?: BarocadStudyMaterial) => {
+    const key = mat ?? 'steel';
+    return t(`buildMode.stress.studyMaterial.${key}`);
+  };
+  const formatFaceDir = (dir: BarocadFaceDirection) => t(`buildMode.stress.faceDir.${dir}`);
 
   return (
     <>
@@ -299,38 +326,98 @@ export function BuildStagePills({
 
         {activeTab === 'try' && (
           <div
-            className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-try-pill="true"
           >
-            <Button
-              type="button"
-              variant="default"
-              size="xs"
-              onClick={onPlayGravity}
-              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
-              data-build-play-gravity="true"
-            >
-              {t('buildMode.try.playGravity')}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={onPushTest}
-              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
-              data-build-push-test="true"
-            >
-              {t('buildMode.try.pushTest')}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={onResetPhysics}
-              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
-            >
-              {t('buildMode.try.reset')}
-            </Button>
+            {articulatedMates.length > 0 ? (
+              <>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  onClick={onToggleMatePlaying}
+                  className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
+                  data-build-mate-play="true"
+                >
+                  {matePlaying ? t('buildMode.try.pauseMotion') : t('buildMode.try.playMotion')}
+                </Button>
+                <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
+                {articulatedMates.map(mate => {
+                  const [min, max] = getMateLimits(mate);
+                  const val = mateValues[mate.id] ?? Math.max(min, Math.min(max, 0));
+                  const isSlider = mate.kind === 'slider';
+                  const step = isSlider ? 0.5 : 1;
+                  const readout = isSlider ? `${val.toFixed(1)} mm` : `${Math.round(val)}°`;
+                  return (
+                    <label
+                      key={mate.id}
+                      className="flex items-center gap-2 rounded-lg border border-[#23293a] bg-[#1b202d]/90 px-2.5 py-1"
+                      data-build-mate-control={mate.id}
+                    >
+                      <span className="font-medium text-[#e2e8f0]">{mate.id}</span>
+                      <span className="rounded bg-[#262e42] px-1.5 py-0.5 text-[10px] font-medium text-[#7db4ff]">
+                        {t(`buildMode.try.mateKind.${mate.kind}`)}
+                      </span>
+                      <Slider
+                        min={min}
+                        max={max}
+                        step={step}
+                        value={val}
+                        aria-label={mate.id}
+                        onChange={event => onMateValueChange?.(mate.id, Number(event.target.value))}
+                        className="w-24"
+                        data-build-mate-slider={mate.id}
+                      />
+                      <span className="w-14 text-right font-mono text-[11px] text-[#cbd5e1]">
+                        {readout}
+                      </span>
+                    </label>
+                  );
+                })}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={onResetPhysics}
+                  className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
+                  data-build-mate-reset="true"
+                >
+                  {t('buildMode.try.reset')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  onClick={onPlayGravity}
+                  className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
+                  data-build-play-gravity="true"
+                >
+                  {t('buildMode.try.playGravity')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={onPushTest}
+                  className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+                  data-build-push-test="true"
+                >
+                  {t('buildMode.try.pushTest')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={onResetPhysics}
+                  className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
+                >
+                  {t('buildMode.try.reset')}
+                </Button>
+              </>
+            )}
           </div>
         )}
 
@@ -339,6 +426,25 @@ export function BuildStagePills({
             className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-stress-pill="true"
           >
+            {primaryStudy && (
+              <>
+                <span
+                  className="rounded-lg border border-[#3b82f6]/40 bg-[#3b82f6]/15 px-2.5 py-1 font-mono text-[11px] font-medium text-[#7db4ff]"
+                  data-build-barocad-study-chip="true"
+                >
+                  {t('buildMode.stress.barocadStudyChip', {
+                    material: formatStudyMaterial(primaryStudy.material),
+                    fix: primaryStudy.fixes.length > 0
+                      ? primaryStudy.fixes.map(formatFaceDir).join('/')
+                      : formatFaceDir('bottom'),
+                    load: primaryStudy.loads.length > 0
+                      ? Math.round(primaryStudy.loads.reduce((acc, ld) => acc + Math.abs(ld.forceN), 0))
+                      : 250,
+                  })}
+                </span>
+                <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
+              </>
+            )}
             <Button
               type="button"
               variant="default"

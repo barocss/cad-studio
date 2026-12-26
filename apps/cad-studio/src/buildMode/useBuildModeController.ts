@@ -21,8 +21,16 @@ import {
   stripBarocadBlock,
   updateBarocadParam,
   type BarocadCompileResult,
+  type BarocadMateSpec,
   type BarocadRenderSectionSpec,
+  type BarocadStudySpec,
 } from './barocadCompiler';
+import {
+  buildMateBodyTransforms,
+  getArticulatedMates,
+  getMateInitialValue,
+  getMateLimits,
+} from './barocadRuntimeWiring';
 import {
   formatBarocadCodeFirstPrompt,
   formatBarocadSelfImprovePrompt,
@@ -61,7 +69,8 @@ export interface UseBuildModeControllerOptions {
   readonly onRedo: () => void;
   readonly onExplodeFactor: (factor: number) => void;
   readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
-  readonly onRunFea: () => void;
+  readonly onApplyBodyTransforms?: (transforms: Map<number, Float64Array> | null) => void;
+  readonly onRunFea: (study?: BarocadStudySpec) => void;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
@@ -87,6 +96,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onRedo,
     onExplodeFactor,
     onApplySectionPlane,
+    onApplyBodyTransforms,
     onRunFea,
     onExportStep,
     onExportThreeMf,
@@ -118,6 +128,71 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const [feaRunning, setFeaRunning] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(1);
   const [currentBarocadSource, setCurrentBarocadSource] = useState<string | null>(null);
+  const [compiledMates, setCompiledMates] = useState<readonly BarocadMateSpec[]>([]);
+  const [mateValues, setMateValues] = useState<Readonly<Record<string, number>>>({});
+  const [matePlaying, setMatePlaying] = useState(false);
+  const [compiledStudies, setCompiledStudies] = useState<readonly BarocadStudySpec[]>([]);
+
+  const onApplyBodyTransformsRef = useRef(onApplyBodyTransforms);
+  onApplyBodyTransformsRef.current = onApplyBodyTransforms;
+
+  const articulatedMates = useMemo(() => getArticulatedMates(compiledMates), [compiledMates]);
+
+  const syncCompiledMatesAndStudies = useCallback((
+    mates: readonly BarocadMateSpec[],
+    studies: readonly BarocadStudySpec[],
+  ) => {
+    setCompiledMates(mates);
+    setCompiledStudies(studies);
+    const nextArticulated = getArticulatedMates(mates);
+    if (nextArticulated.length === 0) {
+      setMatePlaying(false);
+      setMateValues({});
+      onApplyBodyTransformsRef.current?.(null);
+      return;
+    }
+    setMateValues(prev => {
+      const next: Record<string, number> = {};
+      for (const m of nextArticulated) {
+        const [min, max] = getMateLimits(m);
+        const existing = prev[m.id];
+        next[m.id] = existing !== undefined && Number.isFinite(existing)
+          ? Math.max(min, Math.min(max, existing))
+          : getMateInitialValue(m);
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const transforms = buildMateBodyTransforms(compiledMates, mateValues, bodies, doc);
+    onApplyBodyTransformsRef.current?.(transforms);
+  }, [bodies, compiledMates, doc, mateValues]);
+
+  useEffect(() => () => {
+    onApplyBodyTransformsRef.current?.(null);
+  }, []);
+
+  useEffect(() => {
+    if (!matePlaying || articulatedMates.length === 0) return;
+    let rafId = 0;
+    const startMs = performance.now();
+    const tick = (nowMs: number) => {
+      const elapsedSec = (nowMs - startMs) / 1000;
+      const phase = 0.5 - 0.5 * Math.cos(elapsedSec * 1.6);
+      const next: Record<string, number> = {};
+      for (const mate of articulatedMates) {
+        const [min, max] = getMateLimits(mate);
+        next[mate.id] = min + phase * (max - min);
+      }
+      setMateValues(next);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [articulatedMates, matePlaying]);
 
   const bodiesSignature = useMemo(() => {
     if (bodies.length === 0) return '0';
@@ -205,9 +280,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       return;
     }
     setFeaRunning(true);
-    onRunFea();
+    onRunFea(compiledStudies[0]);
     window.setTimeout(() => setFeaRunning(false), 320);
-  }, [bodies.length, onNotify, onRunFea, t]);
+  }, [bodies.length, compiledStudies, onNotify, onRunFea, t]);
 
   const handleChangeTab = useCallback((nextTab: BuildTab) => {
     setActiveTab(nextTab);
@@ -239,9 +314,27 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   }, [stability, t]);
 
   const handleResetPhysics = useCallback(() => {
+    setMatePlaying(false);
+    if (articulatedMates.length > 0) {
+      const resetVals: Record<string, number> = {};
+      for (const m of articulatedMates) {
+        resetVals[m.id] = getMateInitialValue(m);
+      }
+      setMateValues(resetVals);
+    }
+    onApplyBodyTransformsRef.current?.(null);
     setTryStatusNote(null);
     onResetView();
-  }, [onResetView]);
+  }, [articulatedMates, onResetView]);
+
+  const handleSetMateValue = useCallback((mateId: string, value: number) => {
+    setMatePlaying(false);
+    setMateValues(prev => ({ ...prev, [mateId]: value }));
+  }, []);
+
+  const handleToggleMatePlaying = useCallback(() => {
+    setMatePlaying(prev => !prev);
+  }, []);
 
   const handleApplyReinforceFillet = useCallback(() => {
     const result = tryApplyIncrementalDocModification(doc, bodies, 'fillet 1.5mm');
@@ -331,6 +424,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onCommitDoc(nextDoc);
     if (nextLookPreset) setLookPreset(nextLookPreset);
     if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
+    syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
     setCurrentBarocadSource(code);
     setHistoryVersion(v => v + 1);
     const pills = computeBuildVerificationPills(verifiedBodies, t);
@@ -639,6 +733,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onCommitDoc(nextDoc);
     if (nextLookPreset) setLookPreset(nextLookPreset);
     if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
+    syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
     setCurrentBarocadSource(nextSource);
     setHistoryVersion(v => v + 1);
     const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
@@ -671,6 +766,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
     if (compiled.ok) {
       if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
+      syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
       const evalRes = evaluateDoc(compiled.doc, 1);
       const verifiedBodies = evalRes.ok && evalRes.bodies.length > 0 ? evalRes.bodies : bodies;
       const pills = computeBuildVerificationPills(verifiedBodies, t);
@@ -751,6 +847,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       onCommitDoc(nextDoc);
       if (nextLookPreset) setLookPreset(nextLookPreset);
       if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
+      syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
       setCurrentBarocadSource(text);
       setHistoryVersion(v => v + 1);
       const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
@@ -843,6 +940,11 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     setTryStatusNote(null);
     setHistoryVersion(1);
     setCurrentBarocadSource(null);
+    setCompiledMates([]);
+    setMateValues({});
+    setMatePlaying(false);
+    setCompiledStudies([]);
+    onApplyBodyTransformsRef.current?.(null);
     chatSessionRef.current = undefined;
   }, [onExplodeFactor, onNewBuild]);
 
@@ -870,12 +972,14 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     connection, streaming, activeToolLabel, activeTab, lookPreset, explodePct,
     pinDropArmed, pins, activePin, activePinId, beforeSnapshotUrl, splitCompareOpen,
     draftPrompt, messages, tryStatusNote, feaRunning, historyVersion, currentBarocadSource,
+    compiledMates, mateValues, matePlaying, compiledStudies,
     stability, buildPlate, assemblySteps,
     setDraftPrompt, setActivePinId, setPinDropArmed, setExplodePct,
     handleChangeTab, handleSendPrompt, handleNewBuild, handleSelectLookPreset,
     handleSelectVariant, handleToggleCritiqueItem, handleApplyCritique,
     handlePlacePin, handleToggleSplitCompare, handlePlayGravity, handlePushTest,
-    handleResetPhysics, handleRunStressTest, handleApplyReinforceFillet,
+    handleResetPhysics, handleSetMateValue, handleToggleMatePlaying,
+    handleRunStressTest, handleApplyReinforceFillet,
     handleUpdateBarocadParam, handleSelfImproveBarocad, handleDecompileCurrentDoc,
     handleDownloadBarocad, handleImportBarocadFile,
   };

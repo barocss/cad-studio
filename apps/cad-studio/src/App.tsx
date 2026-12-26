@@ -202,6 +202,7 @@ function StudioShell() {
     }
     return resolveInitialBuildMode(window.location.search, stored);
   });
+  const [buildMateTransforms, setBuildMateTransforms] = useState<Map<number, Float64Array> | null>(null);
   const setBuildMode = useCallback((next: boolean) => {
     setBuildModeState(next);
     persistBuildModePreference(next);
@@ -1405,7 +1406,12 @@ function StudioShell() {
       pickedPole={poleEditor.controls.selected}
       onPickPole={poleEditor.pick}
       offsets={animatedOffsets}
-      transforms={dragTransforms ?? c.dynamicsTransforms}
+      transforms={
+        dragTransforms
+        ?? (buildMateTransforms && c.dynamicsTransforms
+          ? new Map<number, Float64Array>([...c.dynamicsTransforms, ...buildMateTransforms])
+          : (buildMateTransforms ?? c.dynamicsTransforms))
+      }
       instances={viewportInstances}
       meshAssembly={meshAssembly.batches}
       clearance={clearanceDisplay}
@@ -2027,9 +2033,15 @@ function StudioShell() {
               c.setSelection(emptySel);
               c.setSection({ mode: 'plane', planes: [axisPlane(sec.axis, sec.offset, 'positive')] });
             }}
-            onRunFea={() => {
-              void import('./viewport/simulationFea').then(({ buildAutoCantileverStudy }) => {
-                const study = doc.simulation ?? buildAutoCantileverStudy(shownBodies);
+            onApplyBodyTransforms={setBuildMateTransforms}
+            onRunFea={barocadStudy => {
+              void Promise.all([
+                import('./viewport/simulationFea'),
+                import('./buildMode/barocadRuntimeWiring'),
+              ]).then(([{ buildAutoCantileverStudy }, { buildSimulationStudyFromBarocad }]) => {
+                const study = barocadStudy
+                  ? buildSimulationStudyFromBarocad(shownBodies, barocadStudy)
+                  : (doc.simulation ?? buildAutoCantileverStudy(shownBodies));
                 if (study) {
                   c.commitSimulationStudy(study);
                   c.runSimulationSolve(study);
@@ -2051,7 +2063,10 @@ function StudioShell() {
               const snap = await chatAndHealth.captureLiveViewport();
               return snap.ok ? snap.snapshot : null;
             }}
-            onExitToCad={() => setBuildMode(false)}
+            onExitToCad={() => {
+              setBuildMateTransforms(null);
+              setBuildMode(false);
+            }}
             onNotify={(title, hint) => setToast({ title, hint, detail: '' })}
           />
           {(modelExports.stlAsk || modelExports.dxfAsk) && <ModelExportDialogs controller={modelExports} />}

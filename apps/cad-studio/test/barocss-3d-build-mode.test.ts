@@ -44,6 +44,12 @@ import {
   type BuildPin,
   type BuildTranslateFn,
 } from '../src/buildMode/buildModeTypes';
+import {
+  buildMateBodyTransforms,
+  buildSimulationStudyFromBarocad,
+  getArticulatedMates,
+  getMateLimits,
+} from '../src/buildMode/barocadRuntimeWiring';
 
 const makeT = (locale: StudioLocale): BuildTranslateFn =>
   (key: StudioMessageKey, vars?: Readonly<Record<string, string | number>>) => studioT(locale, key, vars);
@@ -907,4 +913,89 @@ check h > wall * 3
   assert.equal(report.checksTotal, 2);
   assert.equal(report.hasRenderSpec, true);
   assert.equal(report.errors.length, 0);
+});
+
+test('barocadRuntimeWiring articulates revolute/slider mates and maps .barocad studies to FEA', () => {
+  const dsl = `
+part base:
+  box block size=[80, 40, 20] at=[0, 0, 10]
+
+part arm:
+  box beam size=[60, 16, 12] at=[30, 0, 26]
+
+part carriage:
+  box slider_block size=[20, 20, 14] at=[0, 0, 40]
+
+mate hinge revolute base arm axis=y at=[0, 0, 26] limits=[-30, 60]
+mate rail slider base carriage axis=x limits=[0, 50]
+mate lock fastened base arm
+
+study cantilever:
+  material titanium
+  fix bottom
+  load 400 on top dir=[0, 0, -1]
+`;
+
+  const compiled = compileBarocad(dsl, 'Articulated Bracket');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  assert.equal(compiled.mates.length, 3);
+  const articulated = getArticulatedMates(compiled.mates);
+  assert.deepEqual(articulated.map(m => m.id), ['hinge', 'rail']);
+  assert.deepEqual(getMateLimits(articulated[0]), [-30, 60]);
+  assert.deepEqual(getMateLimits(articulated[1]), [0, 50]);
+
+  const evalRes = evaluateDoc(compiled.doc, 1);
+  assert.equal(evalRes.ok, true);
+  assert.equal(evalRes.bodies.length, 3);
+
+  // Zero mate values return null (no redundant transforms)
+  assert.equal(
+    buildMateBodyTransforms(compiled.mates, { hinge: 0, rail: 0 }, evalRes.bodies, compiled.doc),
+    null,
+  );
+
+  // Non-zero revolute (90 deg around Y at [0,0,26]) and slider (+25mm along X)
+  const transforms = buildMateBodyTransforms(
+    compiled.mates,
+    { hinge: 90, rail: 25 },
+    evalRes.bodies,
+    compiled.doc,
+  );
+  assert.ok(transforms, 'Expected non-null transform map');
+  assert.equal(transforms!.size, 2, 'Only arm and carriage should move; base stays fixed');
+
+  const armIdx = evalRes.bodies.findIndex(b => compiled.doc.bodies?.[b.key]?.name?.startsWith('arm.'));
+  const carriageIdx = evalRes.bodies.findIndex(b => compiled.doc.bodies?.[b.key]?.name?.startsWith('carriage.'));
+  assert.ok(armIdx >= 0 && carriageIdx >= 0);
+
+  const armMat = transforms!.get(armIdx)!;
+  // Rotating point [10, 0, 26] by +90 deg around Y about pivot [0, 0, 26] => [0, 0, 16]
+  const rx = armMat[0] * 10 + armMat[4] * 0 + armMat[8] * 26 + armMat[12];
+  const ry = armMat[1] * 10 + armMat[5] * 0 + armMat[9] * 26 + armMat[13];
+  const rz = armMat[2] * 10 + armMat[6] * 0 + armMat[10] * 26 + armMat[14];
+  assert.ok(Math.abs(rx - 0) < 1e-6, `Expected rx=0, got ${rx}`);
+  assert.ok(Math.abs(ry - 0) < 1e-6, `Expected ry=0, got ${ry}`);
+  assert.ok(Math.abs(rz - 16) < 1e-6, `Expected rz=16, got ${rz}`);
+
+  const railMat = transforms!.get(carriageIdx)!;
+  assert.equal(railMat[12], 25);
+  assert.equal(railMat[13], 0);
+  assert.equal(railMat[14], 0);
+
+  // Study mapping resolves titanium material, real B-Rep faces, and 400N -z load
+  assert.equal(compiled.studies.length, 1);
+  const simStudy = buildSimulationStudyFromBarocad(evalRes.bodies, compiled.studies[0]);
+  assert.ok(simStudy, 'Expected SimulationStudyDoc from .barocad study');
+  assert.equal(simStudy!.material, 'titanium-ti6al4v');
+  assert.equal(simStudy!.fixedFaces.length, 1);
+  assert.equal(simStudy!.loads.length, 1);
+  assert.equal(simStudy!.loads[0].magnitudeN, 400);
+  assert.equal(simStudy!.loads[0].direction, '-z');
+  assert.notEqual(
+    simStudy!.fixedFaces[0].face,
+    simStudy!.loads[0].target.face,
+    'Fixed and loaded B-Rep faces must be distinct',
+  );
 });
