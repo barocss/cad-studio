@@ -268,7 +268,7 @@ test('Wave 32 — Direct click-to-edit badge wiring, multi-pin UI attributes, an
   assert.deepEqual(overlay.drivable, { currentMm: 20, mode: 'body-translate' });
   assert.equal(overlay.label, '20 mm');
 
-  const viewportSrc = fs.readFileSync(path.join(APP_ROOT, 'src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = fs.readFileSync(path.join(APP_ROOT, 'src/viewport/view/viewportMeasureOverlay.tsx'), 'utf8');
   assert.match(viewportSrc, /data-measure-badge-edit="true"/);
   assert.match(viewportSrc, /data-measure-inline-input="true"/);
   assert.match(viewportSrc, /data-measure-pin-btn="true"/);

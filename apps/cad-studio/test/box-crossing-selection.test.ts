@@ -90,7 +90,7 @@ test('box selection includes open direct sheet surfaces and marquee renders dire
   assert.match(pointerSrc, /const pickedDirect: string\[\] = \[\];/);
   assert.match(pointerSrc, /p\.onBoxSelect\(picked, additive, pickedSketches, pickedDirect\);/);
 
-  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/view/viewportModelOverlays.tsx'), 'utf8');
   assert.match(viewportSrc, /viewport\.marquee\.crossing/);
   assert.match(viewportSrc, /viewport\.marquee\.window/);
   assert.match(viewportSrc, /data-marquee-mode=\{crossing \? 'crossing' : 'window'\}/);

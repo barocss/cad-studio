@@ -175,8 +175,8 @@ test('Wave 40.2: resolveMirrorOffsetHandleSpec & Viewport on-gizmo YZ/XZ/XY plan
   assert.ok(Math.abs(custom.at[1] - 3) < 1e-6);
   assert.ok(Math.abs(custom.at[2] - 4) < 1e-6);
 
-  // Verify Viewport.tsx renders on-gizmo data-mirror-plane-bar with yz/xz/xy buttons
-  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
+  // Verify Viewport overlays render on-gizmo data-mirror-plane-bar with yz/xz/xy buttons
+  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/view/useViewportOverlays.tsx'), 'utf8');
   assert.ok(viewportSrc.includes('data-mirror-plane-bar="true"'), 'Viewport must render data-mirror-plane-bar');
   assert.ok(viewportSrc.includes('data-mirror-plane={opt.plane}'), 'Viewport must render data-mirror-plane buttons');
   assert.ok(viewportSrc.includes("plane: 'yz'") && viewportSrc.includes("plane: 'xz'") && viewportSrc.includes("plane: 'xy'"));
@@ -724,8 +724,8 @@ test('#1498 variable fillet timeline re-edit restores both Start (r) and End (r1
   assert.ok(startSpec);
   assert.deepEqual(startSpec.at, [0, 0, 20]);
 
-  // Verify Viewport.tsx smoothFor renders loftDetail during live preview (ghost bodies)
-  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
+  // Verify Viewport renderer smoothFor renders loftDetail during live preview (ghost bodies)
+  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/view/useViewportRenderer.ts'), 'utf8');
   assert.ok(
     viewportSrc.includes('if (body.mesh.loftDetail && !p.render && !p.sketch && !p.clip) return body.mesh.loftDetail;'),
     'Viewport syncDisplayedBodies smoothFor must keep smooth loftDetail active during live preview',

@@ -65,7 +65,8 @@ test('#168 Scope 3 & 4: Stable keys, XYZ triad clearance, 2D middle-drag pan pas
   const sketchPanel = readFileSync(resolve(process.cwd(), 'src/ui/SketchPanel.tsx'), 'utf8');
   assert.equal(/:\$\{sketch\.tool\}`\}/.test(sketchPanel), false, 'EquationCurveSection key must not include volatile sketch.tool');
 
-  const viewport = readFileSync(resolve(process.cwd(), 'src/viewport/Viewport.tsx'), 'utf8');
+  const viewport = readFileSync(resolve(process.cwd(), 'src/viewport/view/viewportModelOverlays.tsx'), 'utf8')
+    + '\n' + readFileSync(resolve(process.cwd(), 'src/viewport/view/useViewportOverlays.tsx'), 'utf8');
   assert.match(viewport, /ty\s*=\s*h\s*-\s*148/, 'Bottom-left XYZ triad must be offset cleanly above bottom status bar');
   assert.match(viewport, /onPointerPassthrough=/, 'Viewport must pass pointer passthrough to CanvasVectorNetworkOverlay for middle-drag pan');
   assert.match(viewport, /hd\.editing\s*&&\s*Number\.isFinite\(hd\.value\)/, 'Fillet drag readout must use clamped handle value');

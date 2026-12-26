@@ -1813,7 +1813,7 @@ test('i18n guard [20]: #432 anti-flicker stable dock + floating HUD + inspector 
     'app/controllers/stageOverlays/StageWorkspaceAndChromeOverlays.tsx',
     'app/controllers/stageOverlays/SmartDirectBanner.tsx',
   ].map(rel => fs.readFileSync(path.join(SRC_ROOT, rel), 'utf8')).join('\n');
-  const vpSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
+  const vpSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/view/useViewportOverlays.tsx'), 'utf8');
   const iaCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/workspace-ia.css'), 'utf8');
 
   assert.equal(appSrc.includes('(dockDocked && !layout.dockCollapsed && !!hud)'), false, '#432-1: active command HUD must NOT hide right dock tabs');

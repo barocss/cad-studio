@@ -112,7 +112,7 @@ test('#264 2D Sketch shortcuts: E=Extend, Shift+E=Finish & Extrude, Shift+Mod+E=
 
   const topBarSrc = readFileSync(path.join(STUDIO_SRC, 'ui/StudioTopBar.tsx'), 'utf8');
   const overlaySrc = readFileSync(path.join(STUDIO_SRC, 'ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
-  const viewportSrc = readFileSync(path.join(STUDIO_SRC, 'viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(path.join(STUDIO_SRC, 'viewport/view/useViewportOverlays.tsx'), 'utf8');
   const appSrc = readFileSync(path.join(STUDIO_SRC, 'App.tsx'), 'utf8');
   assert.match(topBarSrc, /\{t\('cmd\.extrude'\)\}\s*<ShortcutKeys keys="⇧E" \/>/);
   assert.match(topBarSrc, /\{t\('sketch\.extrudePreview\.button'\)\}\s*<ShortcutKeys keys="⇧⌘E" \/>/);

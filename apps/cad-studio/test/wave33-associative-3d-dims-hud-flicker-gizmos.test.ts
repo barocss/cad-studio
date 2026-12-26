@@ -173,7 +173,7 @@ test('Wave 33 Pillar 1: Browser tree Measurements section & Viewport inspect/hid
   assert.match(browserSrc, /data-browser-measure-eye=\{item\.id\}/);
   assert.match(browserSrc, /data-browser-measure-delete=\{item\.id\}/);
 
-  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/view/viewportMeasureOverlay.tsx'), 'utf8');
   assert.match(viewportSrc, /if \(pinned\.hidden\) continue;/);
   assert.match(viewportSrc, /data-pinned-measure-inspect=\{pinned\.id\}/);
 });

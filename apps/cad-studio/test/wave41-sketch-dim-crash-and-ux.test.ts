@@ -308,7 +308,7 @@ test('Fix 3, 4 & 5: Switch consistency, clarified construction-mode i18n, flat V
   assert.equal(/\bp-2\b/.test(barClasses), false, 'VectorNetworkSketchBar must not add redundant inner card padding');
   assert.ok(barClasses.includes('border-t'), 'VectorNetworkSketchBar should use a clean flat top divider');
 
-  const viewportSrc = readFileSync(resolve('src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(resolve('src/viewport/view/useViewportOverlays.tsx'), 'utf8');
   assert.ok(
     viewportSrc.includes('anchorTopY - pillH - 24'),
     'Mirror on-gizmo plane bar should offset 24px above the Plane at pill / gizmo origin',

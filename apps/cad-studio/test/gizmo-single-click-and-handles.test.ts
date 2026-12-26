@@ -18,7 +18,7 @@ const cmd = (id: string) => {
 
 test('#1072: single-click HandleValueBox wires focus flag and preserves owner across idle->editing transition', () => {
   const pointerSrc = readFileSync(resolve(studioRoot, 'src/viewport/viewportPointerInput.ts'), 'utf8');
-  const viewportSrc = readFileSync(resolve(studioRoot, 'src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(resolve(studioRoot, 'src/viewport/view/useViewportOverlays.tsx'), 'utf8');
   assert.match(pointerSrc, /valueBox\.current = \{ id: hd\.id, owner: hd\.owner, focus: !d\.moved \}/);
   assert.match(viewportSrc, /sameOwner = \(hd: FeatureHandle\)/);
   assert.match(viewportSrc, /autoFocus=\{!!vb\?\.focus\}/);

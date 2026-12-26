@@ -245,7 +245,7 @@ test('Wave 34 #3: Non-parallel planar faces produce ∠ angle arc both when touc
 });
 
 test('Wave 34 #4 & Addendum: Viewport visuals, duplicate pill suppression, auto-pin, param chips, ModelBrowser typed rows, and 100% EN/KO i18n parity', () => {
-  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/view/viewportMeasureOverlay.tsx'), 'utf8');
   assert.match(viewportSrc, /data-measure-diameter-center="true"/);
   assert.match(viewportSrc, /data-measure-extension-line="true"/);
   assert.match(viewportSrc, /data-measure-secondary-angle="true"/);

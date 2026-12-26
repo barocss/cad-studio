@@ -254,7 +254,8 @@ test('#1755 measure: two Ø12 cylindrical holes anchor 3D dimension line at (31,
   assert.equal(overlay.label, '18 mm', 'analytic cylinder gap should not show ≈ approximation prefix');
 
   // 1b. Zero raw ✎ Unicode glyph in Viewport.tsx 3D measure badges (replaced with Lucide <Pencil /> icon).
-  const viewportSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8')
+    + '\n' + fs.readFileSync(path.resolve(import.meta.dirname, '../src/viewport/view/viewportMeasureOverlay.tsx'), 'utf8');
   assert.equal(viewportSrc.includes('✎'), false, '#1755: Viewport.tsx must not render raw ✎ glyph that breaks into □');
 
   // 1c. Single Ø12 through-hole (r=6, h=30) exposes exact analytic area 1130.97 mm², center axis (25, 30, 15), circumference 37.70 mm.
