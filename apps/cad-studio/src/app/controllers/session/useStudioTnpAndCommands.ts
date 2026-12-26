@@ -22,7 +22,7 @@ import { formatTreeFeatureLabel } from '../../../i18n/fieldsRibbonI18n';
 import { localizedCommandTooltipLabel } from '../../../ui/commandI18n';
 import { REPEAT_LAST_COMMAND_ID, isTrackableModelCommandId, type RepeatFeedback, type RepeatableModelCommand, type RepeatableSketchAction } from '../../repeatCommand';
 import { launchStudioCommand } from '../../studioCommandLaunch';
-import { loadStarterCatalogKind, STARTER_CATALOG_LABELS } from '../../starterCatalogs';
+import { loadStarterCatalogKind, localizedStarterCatalogLabel } from '../../starterCatalogs';
 import { emptySel } from '../../studioConstants';
 import { useStudioShapePlacement } from '../../useStudioShapePlacement';
 import { domainPackForCommand, resolveActiveDomainPacks, resolvePreviewModeForWorkspace, type DomainPackId } from '../../workspaceIa';
@@ -477,7 +477,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           }
           commit(res.doc);
           setToast({
-            title: studioT(locale, 'sessionToast.starterLoadedTitle', { label: STARTER_CATALOG_LABELS[kind] }),
+            title: studioT(locale, 'sessionToast.starterLoadedTitle', { label: localizedStarterCatalogLabel(kind, locale) }),
             hint: studioT(locale, 'sessionToast.starterLoadedHint', {
               cmd: localizedCommandTooltipLabel(retryCommand, (k, vars) => studioT(locale, k, vars)),
             }),

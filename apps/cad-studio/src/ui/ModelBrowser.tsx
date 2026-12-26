@@ -22,6 +22,7 @@ import { SavedBodySelections } from './SavedBodySelections';
 import { ConstructionPlaneRow, DirectRow, SkeletonRow, SketchRow, resolveTreeSketchMultiSelection, type DirectBrowserRows, type SkeletonBrowserRows, type SketchBrowserRows } from './BrowserGeometryRows';
 import { CutRow, type OutlinerCuts } from './OutlinerCuts';
 import { CanvasesHead, CanvasRow } from './OutlinerCanvases';
+import { buildDisambiguatedInstanceNameMap } from '../assembly/instanceDisplayLabels';
 import { renderInstanceTreeRow, useInstanceRowState, type OutlinerInstances } from './OutlinerInstances';
 import { SectionViewAddRow, SectionViewRow, SectionViewsHead, useSectionViewsUi } from './OutlinerSectionViews';
 import { ModelTree } from './modelTree/ModelTree';
@@ -455,7 +456,10 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
   const instances = doc.instances ?? NO_INSTANCES, cuts = doc.assemblyCuts ?? NO_CUTS;
   const mates = geometry.mates?.items ?? NO_MATES;
   const mateProblemIds = useMemo(() => new Set((geometry.mates?.problems ?? []).map(p => p.mate)), [geometry.mates?.problems]);
-  const instanceNameById = useMemo(() => new Map(instances.map(i => [i.id, i.name])), [instances]);
+  const instanceNameById = useMemo(
+    () => buildDisambiguatedInstanceNameMap(instances, t('assemble.instance.unnamedPart')),
+    [instances, t],
+  );
   const instanceSelection = geometry.instances.selection;
   const instanceState = useInstanceRowState(instanceSelection);
   const sectionUi = useSectionViewsUi(sectionViews);
@@ -493,7 +497,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
     }
   };
 
-  const instanceProps = { instances, locked: geometry.locked, iconFor, open: reveal.openPaths, onToggle: reveal.togglePath, registerRow: reveal.registerInstance,
+  const instanceProps = { instances, disambiguatedNames: instanceNameById, locked: geometry.locked, iconFor, open: reveal.openPaths, onToggle: reveal.togglePath, registerRow: reveal.registerInstance,
     isolationAction, ...geometry.instances };
   const renderRow = (row: ModelTreeRow): ReactNode => {
     const { data } = row;

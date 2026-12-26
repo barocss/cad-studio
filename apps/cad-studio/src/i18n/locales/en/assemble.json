@@ -739,5 +739,7 @@
   "bom.emptyAssemblyHint": "No parts in this document yet. Insert parts or create a body to populate the BOM.",
   "jointsPanel.intermediateLink": "Intermediate link",
   "robot.workspace.noLimitsError": "{joint} has no motion limits set. Configure min/max limits before running workspace analysis.",
-  "mate.overconstrainedWarning": "Over-constrained: adding this mate removes the remaining freedom and locks {part} in place (0 DOF)."
+  "mate.overconstrainedWarning": "Over-constrained: adding this mate removes the remaining freedom and locks {part} in place (0 DOF).",
+  "assemble.instance.unnamedPart": "Part",
+  "assemble.instance.removedSuffix": "removed"
 }

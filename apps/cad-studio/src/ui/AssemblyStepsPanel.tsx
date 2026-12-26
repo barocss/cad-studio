@@ -24,6 +24,10 @@ import {
   type AssemblyManualLabels,
   type AssemblyManualStep,
 } from '../assembly/manualExport';
+import {
+  buildDisambiguatedInstanceNameMap,
+  resolveDisambiguatedOccurrenceLabel,
+} from '../assembly/instanceDisplayLabels';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 // Roadmap 10 ⑥: the Steps panel — an ordered explanation of the assembly, part by part. The primary controls are the step list, Prev and
@@ -113,6 +117,21 @@ function localizeStepName(name: string, t: StudioTranslateFn): string {
   return name;
 }
 
+export function formatStepListHeader(indexZeroBased: number, name: string, t: StudioTranslateFn): string {
+  const num = indexZeroBased + 1;
+  const trimmed = name.trim();
+  const localized = localizeStepName(trimmed, t);
+  if (
+    /^Step\s+\d+$/i.test(trimmed)
+    || /^\d+\s*단계$/.test(trimmed)
+    || /^\d+\s*단계$/.test(localized)
+    || new RegExp(`^${num}\\.\\s`).test(localized)
+  ) {
+    return localized;
+  }
+  return `${num}. ${localized}`;
+}
+
 const STEP_MATE_KIND_KEY: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
   coincident: 'mate.kind.coincident',
   concentric: 'mate.kind.concentric',
@@ -161,18 +180,33 @@ export function formatStepFaceLabel(raw: string | undefined, t: StudioTranslateF
   return trimmed;
 }
 
-function localizeStepProblem(raw: string, t: StudioTranslateFn): string {
+function localizeStepProblem(
+  raw: string,
+  t: StudioTranslateFn,
+  resolvePartName: (id: string) => string,
+): string {
+  const humanizePartList = (csv: string) =>
+    csv
+      .split(',')
+      .map(token => {
+        const trimmed = token.trim();
+        return trimmed ? resolvePartName(trimmed) : trimmed;
+      })
+      .join(', ');
   const unassigned = /^(\d+) placed parts? (?:is|are) in no step \((.+)\): the steps show (?:it|them) only at the last step\.$/i.exec(raw);
   if (unassigned) {
     const count = Number(unassigned[1]);
     return t(count === 1 ? 'steps.problem.unassignedOne' : 'steps.problem.unassignedMany', {
       count,
-      parts: unassigned[2],
+      parts: humanizePartList(unassigned[2]!),
     });
   }
   const missing = /^Step (.+) names ([^,]+), which is not placed now: the step keeps it and shows nothing for it\. Place the part again, or take it off the step\.$/i.exec(raw);
   if (missing) {
-    return t('steps.problem.missingPart', { step: missing[1], part: missing[2] });
+    return t('steps.problem.missingPart', {
+      step: localizeStepName(missing[1]!, t),
+      part: resolvePartName(missing[2]!.trim()),
+    });
   }
   return raw;
 }
@@ -219,11 +253,14 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
   const [exportStatus, setExportStatus] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const steps = stepsOf(doc), n = steps.length, step = steps[index];
-  const nameOf = (id: string) => {
-    if (id === BASE) return t('steps.base');
-    const r = resolveOccurrence(doc, id);
-    return r ? r.chain.map(c => c.name).join(' › ') : id;
-  };
+  const fallbackPartWord = t('assemble.instance.unnamedPart');
+  const resolveOcc = (id: string) =>
+    resolveDisambiguatedOccurrenceLabel(doc, id, {
+      baseLabel: t('steps.base'),
+      fallbackPartWord,
+    });
+  const nameOf = (id: string) => resolveOcc(id).displayLabel;
+  const rawNameOf = (id: string) => resolveOcc(id).rawLabel;
   const placed = (id: string) => { const r = resolveOccurrence(doc, id); return !!r && !r.nestedHidden; };
   // Name/Note retain their existing value/step lifetime; unrelated document edits do not discard drafts.
   const drafts = useRef({ owner: textDraftScope, step: step?.id, name: false, note: false });
@@ -384,7 +421,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
         </div>
         <ul className="m-0 flex list-none flex-col gap-px p-0" role="list" aria-label="Steps">
           {steps.map((s, k) => <li key={s.id}><button className={'ol' + (k === index ? ' sel' : '')} aria-label={`Go to step ${k + 1}: ${s.name}`} aria-current={k === index ? 'step' : undefined} data-step={s.id} onClick={() => onGo(k)}>
-            <span className="min-w-0 flex-1 truncate">{k + 1}. {localizeStepName(s.name, t)}</span><span className="muted">{s.add.length}</span></button></li>)}
+            <span className="min-w-0 flex-1 truncate">{formatStepListHeader(k, s.name, t)}</span><span className="muted">{s.add.length}</span></button></li>)}
         </ul>
         {offer?.kind === 'go' && <Button size="xs" variant="secondary" aria-label="Go to its step" title={offer.via ? `${nameOf(offer.part)} is shown as part of ${nameOf(offer.via)} in step ${offer.index + 1}` : `${nameOf(offer.part)} is introduced in step ${offer.index + 1}`} onClick={() => onGo(offer.index)}>{t('steps.goToStep', { name: offer.name })}</Button>}
         {offer?.kind === 'go' && !offer.via && <Button size="xs" variant="ghost" aria-label="Move selected part to this step" title={`Move ${nameOf(offer.part)} from ${offer.name} to ${step.name} in one undoable edit. Only its instruction-step membership changes.`} onClick={() => onTransfer(step.id, offer.part)}>{t('steps.moveHere', { name: nameOf(offer.part) })}</Button>}
@@ -406,12 +443,12 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
             <Button size="xs" variant="ghost" aria-label="Add selected parts to this step" title="Add the parts selected in the Browser or the view to this step" onClick={() => onAddSelected(step.id)}>{t('steps.addSelected')}</Button></div>
           <div className="flex flex-wrap gap-1">
             {step.add.length ? step.add.map(id => <span key={id} data-part={id} className={'inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[11px]' + (placed(id) ? ' border-border' : ' border-[var(--warn,#d19a3b)]')}
-              title={placed(id) ? undefined : `${id} is not placed now: the step keeps it`}>{nameOf(id)}{onSelectPart && <span className="muted"> ({id})</span>}{!placed(id) && ` (${t('steps.missing')})`}
-              {onSelectPart && <Button type="button" size="xs" variant="ghost" aria-label={`Select step part ${nameOf(id)} (${id})`}
+              title={placed(id) ? undefined : `${nameOf(id)} (${t('steps.missing')})`}>{nameOf(id)}{!placed(id) && ` (${t('steps.missing')})`}
+              {onSelectPart && <Button type="button" size="xs" variant="ghost" aria-label={`Select step part ${rawNameOf(id)} (${id})`}
                 aria-pressed={selectedParts.includes(id)} disabled={selectionDisabled || !canSelectStepPart(doc, index, step.id, id)}
                 title="Select this exact occurrence without changing its visibility or camera"
                 onClick={() => { if (!selectionDisabled && canSelectStepPart(doc, index, step.id, id)) onSelectPart(step.id, id); }}>{t('steps.select')}</Button>}
-              <ToolIconButton size="tiny" aria-label={`Take ${nameOf(id)} out of this step`} onClick={() => onTakeOut(step.id, id)}><Icon name="close" small /></ToolIconButton></span>)
+              <ToolIconButton size="tiny" aria-label={`Take ${rawNameOf(id)} out of this step`} onClick={() => onTakeOut(step.id, id)}><Icon name="close" small /></ToolIconButton></span>)
               : <span className="text-[11px] text-muted-foreground">{t('steps.partsEmpty')}</span>}
           </div>
         </div>
@@ -477,13 +514,14 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
           <CollapsibleContent className="flex flex-col gap-1 pt-1">
             <label className={FIELD}><span>{t('steps.noteLabel')}</span><CommitText key={step.id} owner={textDraftScope} onDraftChange={pending => draftChange('note', pending)} multiline aria-label="Step note" className="h-12 w-40 min-w-0" maxLength={500} value={step.note ?? ''} onCommit={v => onNote(step.id, v)} /></label>
             <label className={FIELD}><span>{t('steps.showWaitingFaded')}</span><input type="checkbox" className={TICK} aria-label="Show waiting parts faded" checked={faded} onChange={e => onFaded(e.target.checked)} /></label>
-            {problems.map(p => <div key={p} className="text-[10px] text-muted-foreground" role="status">{localizeStepProblem(p, t)}</div>)}
+            {problems.map(p => <div key={p} className="text-[10px] text-muted-foreground" role="status">{localizeStepProblem(p, t, nameOf)}</div>)}
             <div className="text-[10px] text-muted-foreground">{t('steps.displayOnlySummary', { waiting: faded ? t('steps.waitingFaded') : t('steps.waitingHidden') })}</div>
           </CollapsibleContent>
         </Collapsible>
       </>}
       {manualExplode && (doc.instances?.length ?? 0) > 0 && (() => {
         const instances = doc.instances!;
+        const disambiguatedManualNames = buildDisambiguatedInstanceNameMap(instances, fallbackPartWord);
         const targetId = selectedParts.find(id => instances.some(i => i.id === id)) ?? instances[0]!.id;
         const vec: Vec3 = manualExplode.offsets.get(targetId) ?? [0, 0, 0];
         const updateAxis = (axisIdx: 0 | 1 | 2, raw: string) => {
@@ -517,7 +555,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
                 value={targetId}
                 onChange={e => onSelectConnectionPartner?.(e.target.value)}
               >
-                {instances.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
+                {instances.map(inst => <option key={inst.id} value={inst.id}>{disambiguatedManualNames.get(inst.id) ?? inst.name}</option>)}
               </NativeSelect>
             </label>
             <div className="grid grid-cols-3 gap-1">

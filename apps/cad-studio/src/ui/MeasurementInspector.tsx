@@ -17,6 +17,7 @@ import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
 import { displayUnitToMm, mmToDisplayUnit, normalizeLengthUnit, type DisplayLengthUnit } from '../app/lengthUnitFormat';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
+import { humanizeRawAssemblyEntityId } from '../assembly/instanceDisplayLabels';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioLocale } from '../i18n/studioI18n';
 import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
@@ -772,25 +773,38 @@ export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSel
 /** Report display owns its transient ordering, not calculation or selection authority. */
 function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<InterferenceInspectorProps, 'clashes' | 'setClashes'> & { clashes: InterferenceReport }) {
   const locale = useStudioLocale();
+  const t = useStudioT();
   const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
     translateStudioCompanion(locale, key, vars);
   const [state, setState] = useState<{ report: InterferenceReport; order: InterferenceOrder }>({ report: clashes, order: 'original' });
   const [activePairKey, setActivePairKey] = useState<string | null>(null);
+  const knownLabelsRef = useRef<Map<string, string>>(new Map());
   const order = state.report === clashes ? state.order : 'original';
   if (state.report !== clashes) {
     setState({ report: clashes, order: 'original' });
     if (activePairKey !== null) setActivePairKey(null);
   }
   const names = bodies.map(body => formatLocalizedBodyTreeName(doc, body, bodies, locale));
+  const fallbackPartWord = t('assemble.instance.unnamedPart');
+  const removedSuffix = t('assemble.instance.removedSuffix');
   const label = (index: number, key: string) => {
     const name = names[index];
-    if (name === undefined) return key;
-    if (names.indexOf(name) === names.lastIndexOf(name)) return name;
+    if (name === undefined) {
+      const cached = knownLabelsRef.current.get(key);
+      const base = cached ?? humanizeRawAssemblyEntityId(key, fallbackPartWord);
+      return `${base} (${removedSuffix})`;
+    }
+    if (names.indexOf(name) === names.lastIndexOf(name)) {
+      knownLabelsRef.current.set(key, name);
+      return name;
+    }
     let rank = 0;
     for (let i = 0; i <= index; i++) {
       if (names[i] === name) rank += 1;
     }
-    return `${name} #${rank}`;
+    const disambiguated = `${name} #${rank}`;
+    knownLabelsRef.current.set(key, disambiguated);
+    return disambiguated;
   };
   const pair = ({ a, b, volume }: { a: string; b: string; volume?: number }) => {
     const ia = bodies.findIndex(body => body.key === a), ib = bodies.findIndex(body => body.key === b);
@@ -829,7 +843,7 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
     </div>
           <div aria-label={ti('interference.scopeAria')} className="empty">
             <div>{ti(clashes.scope === 'all' ? 'interference.scopeAll' : 'interference.scopeSelected', { bodies: clashes.checked.length, pairs: clashes.pairs })}</div>
-            <ul>{clashes.checked.map(key => {
+            <ul>{clashes.checked.filter(key => bodies.some(body => body.key === key)).map(key => {
               const index = bodies.findIndex(body => body.key === key);
               return <li key={key}>{label(index, key)}{index >= 0 && lookOf(doc, bodies[index]).hidden ? ` · ${ti('interference.hiddenIncluded')}` : ''}</li>;
             })}</ul>
@@ -840,7 +854,10 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
           {!!clashes.failures.length && <div className="empty">
             {ti(clashes.failures.length === clashes.pairs ? 'interference.failed' : 'interference.incomplete', { count: clashes.failures.length })}
           </div>}
-          {orderedInterference(clashes.clashes, order).map(pair)}
+          {orderedInterference(
+            clashes.clashes.filter(c => bodies.some(b => b.key === c.a) && bodies.some(b => b.key === c.b)),
+            order,
+          ).map(pair)}
           {clashes.failures.map(failure => <div key={JSON.stringify([failure.a, failure.b])}>
             {pair(failure)}
             <div className="empty">{failure.error.detail || failure.error.hint || failure.error.title}</div>

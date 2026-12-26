@@ -4,24 +4,35 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { addAssemblyStep } from '@barocss/cad-model/assembly';
+import { addAssemblyStep, addPart } from '@barocss/cad-model/assembly';
 import { commands, withLook, type Ctx } from '@barocss/cad-model/app';
 import { emptyDoc, rectanglePart, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { CLEARANCE_MAP_VERSION, type ClearanceMap } from '@barocss/cad-model/team/clearanceMap';
+import { assemblyPlacedBodies, bandFor, clearanceMap, CLEARANCE_MAP_VERSION, type ClearanceMap } from '@barocss/cad-model/team/clearanceMap';
 import { classifyCommandPrereq } from '../src/app/commandPrereq.ts';
+import { localizedStarterCatalogLabel } from '../src/app/starterCatalogs.ts';
 import { DOMAIN_RIBBON_GROUPS, PARTS_SPLITS, SOLID_FACE_SPLIT } from '../src/app/designRibbonDomains.ts';
 import { launchStudioCommand, preferredPickFilterForPrereq } from '../src/app/studioCommandLaunch.ts';
+import {
+  buildDisambiguatedInstanceNameMap,
+  humanizeRawAssemblyEntityId,
+  resolveInsertedInstanceOrdinal,
+} from '../src/assembly/instanceDisplayLabels.ts';
+import { commitValidatedAssemblyInsert, type InsertFlowState } from '../src/assembly/insertPlacementFlow.ts';
 import { evaluateStudioSdkAssemblyFast, resolveSdkPartMaterialAndDensity } from '../src/assembly/sdkAssemblyBridge.ts';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext.tsx';
-import { t as studioT } from '../src/i18n/studioI18n.ts';
+import { findMissingI18nKeys, t as studioT } from '../src/i18n/studioI18n.ts';
 import { createValueStore } from '../src/state/valueStore.ts';
 import { AssemblyStepsPanel } from '../src/ui/AssemblyStepsPanel.tsx';
+import { BearingRows } from '../src/ui/BearingRows.tsx';
+import { BomPanel, resolveBomMaterialLabel } from '../src/ui/BomPanel.tsx';
 import { humanizeBrepFaceLabel } from '../src/ui/brepFaceLabel.ts';
 import { ExplodeButton } from '../src/ui/ExplodeButton.tsx';
 import { FitTables, SAMPLE_ESTIMATE_FIT_TABLE } from '../src/ui/FitTables.tsx';
-import { formatPublicLibraryLicense } from '../src/ui/LibraryPanel.tsx';
-import { clearanceDisplay } from '../src/viewport/clearanceAnalysis.ts';
+import { buildActivePartInstance, formatPublicLibraryLicense } from '../src/ui/LibraryPanel.tsx';
+import { OutlinerInstances } from '../src/ui/OutlinerInstances.tsx';
+import { formatClearancePairPartName } from '../src/viewport/ClearancePanel.tsx';
+import { clearanceDisplay, clearanceOverlays } from '../src/viewport/clearanceAnalysis.ts';
 
 const noop = () => {};
 
@@ -336,4 +347,140 @@ test('#744 SDK BOM resolves per-body, occurrence-override, and COTS physicalOver
   assert.equal(disp.pairs.length, 1);
   assert.equal(disp.pairs[0]!.a, 'p1/n1');
   assert.equal(disp.pairs[0]!.b, 'p2/n1');
+});
+
+test('multi-instance disambiguation (#1/#2), zero inst1/inst2/b1 exposure, facing-only clearance bands, BOM KO material/title, and Bearings KO i18n (#2061, #2062)', async () => {
+  // 1. EN/KO locale parity across all modified dictionaries
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `EN/KO parity mismatch: missing=${parity.missingInTarget.join(',')} extra=${parity.extraInTarget.join(',')}`);
+
+  // 2. Duplicate instance disambiguation (#1, #2) in OutlinerInstances, placement flow, and ClearancePanel
+  const partDoc = rectanglePart(40, 40, 12);
+  let assyDoc: StudioDoc = emptyDoc();
+  let latestFlow: InsertFlowState | null = null;
+
+  const inst1 = buildActivePartInstance(partDoc, 'Bracket-01', undefined, assyDoc, 'tab-1')!;
+  assert.ok(inst1);
+  commitValidatedAssemblyInsert({
+    doc: assyDoc,
+    instances: [inst1],
+    onCommit: next => { assyDoc = next; },
+    onError: () => assert.fail('unexpected insert error'),
+    onSuccess: flow => { latestFlow = flow; },
+  });
+  assert.equal(latestFlow!.step, 'ground-prompt');
+  assert.equal(latestFlow!.insertedInstanceName, 'Bracket-01');
+  assert.equal(latestFlow!.repeatCount, 1);
+
+  const inst2 = buildActivePartInstance(partDoc, 'Bracket-01', undefined, assyDoc, 'tab-1')!;
+  assert.ok(inst2);
+  commitValidatedAssemblyInsert({
+    doc: assyDoc,
+    instances: [inst2],
+    onCommit: next => { assyDoc = next; },
+    onError: () => assert.fail('unexpected insert error'),
+    onSuccess: flow => { latestFlow = flow; },
+  });
+  assert.equal(latestFlow!.step, 'mate-prompt');
+  assert.equal(latestFlow!.insertedInstanceName, 'Bracket-01');
+  assert.equal(latestFlow!.repeatCount, 2, 'second placement of same part must report #2 ordinal');
+  const mateToastKo = studioT('ko', 'library.insertFlow.matePrompt', {
+    id: latestFlow!.insertedInstanceName!,
+    count: latestFlow!.repeatCount,
+  });
+  assert.match(mateToastKo, /Bracket-01 배치 완료 \(#2\)/);
+  assert.doesNotMatch(mateToastKo, /inst[12]/);
+
+  const nameMap = buildDisambiguatedInstanceNameMap(assyDoc.instances, '부품');
+  assert.equal(nameMap.get('inst1'), 'Bracket-01 #1');
+  assert.equal(nameMap.get('inst2'), 'Bracket-01 #2');
+  assert.equal(humanizeRawAssemblyEntityId('inst2', '부품'), '부품 #2');
+  assert.equal(resolveInsertedInstanceOrdinal(assyDoc.instances, inst2, '부품').ordinal, 2);
+
+  const outlinerHtml = renderKo(
+    createElement(OutlinerInstances, {
+      instances: assyDoc.instances!,
+      open: new Set(),
+      onToggle: noop,
+      selection: [],
+      edit: null,
+      locked: false,
+      onPick: noop,
+      onEdit: noop,
+      iconFor: () => 'widgets',
+    }),
+  );
+  assert.match(outlinerHtml, /Bracket-01 #1/);
+  assert.match(outlinerHtml, /Bracket-01 #2/);
+
+  // Clearance pair labels hide raw `b1` single-body keys and disambiguate `#1` / `#2`
+  const clearanceLabels = new Map<string, string>([
+    ['inst1/', nameMap.get('inst1')!],
+    ['inst2/', nameMap.get('inst2')!],
+  ]);
+  assert.equal(formatClearancePairPartName('inst1/b1', clearanceLabels, '부품'), 'Bracket-01 #1');
+  assert.equal(formatClearancePairPartName('inst2/b1', clearanceLabels, '부품'), 'Bracket-01 #2');
+  assert.equal(formatClearancePairPartName('inst2', new Map(), '부품'), '부품 #2');
+
+  // 3. Clearance facing-surface highlight: two 40x40x12 boxes 20 mm apart along +X with near = 50 mm
+  let twoBoxDoc: StudioDoc = emptyDoc();
+  twoBoxDoc = addPart(twoBoxDoc, { name: 'Part Studio 1', doc: partDoc, position: [0, 0, 0], grounded: true }).doc;
+  twoBoxDoc = addPart(twoBoxDoc, { name: 'Part Studio 1', doc: partDoc, position: [60, 0, 0] }).doc;
+  const placedBodies = await assemblyPlacedBodies(twoBoxDoc, async d => evaluateDoc(d, 1));
+  const cmap = clearanceMap(placedBodies, { near: 50 });
+  for (const p of cmap.pairs) bandFor(cmap, placedBodies, p);
+  const overlays = clearanceOverlays(cmap, placedBodies);
+  const bandA = overlays.find(o => o.id.endsWith('|band-a'))!;
+  const bandB = overlays.find(o => o.id.endsWith('|band-b'))!;
+  assert.ok(bandA && bandB);
+  assert.equal(bandA.indices.length, 6, 'band-a must contain only the 2 triangles of the +X facing face (not 10 triangles across side/back faces)');
+  assert.equal(bandB.indices.length, 6, 'band-b must contain only the 2 triangles of the -X facing face');
+  for (let i = 0; i < bandA.indices.length; i++) {
+    const xA = bandA.positions[bandA.indices[i]! * 3]!;
+    assert.ok(Math.abs(xA - 40) < 1e-3, `expected band-a vertex on facing x=40 plane, got x=${xA}`);
+  }
+  for (let i = 0; i < bandB.indices.length; i++) {
+    const xB = bandB.positions[bandB.indices[i]! * 3]!;
+    assert.ok(Math.abs(xB - 0) < 1e-3, `expected band-b vertex on facing x=0 plane, got x=${xB}`);
+  }
+
+  // 4. BOM KO material localization, active Assembly document context, and table-auto non-truncating `규격` header
+  assert.equal(resolveBomMaterialLabel('Aluminum 6061', undefined, 'ko'), '알루미늄 6061');
+  assert.equal(resolveBomMaterialLabel('Aluminium 6061', undefined, 'ko'), '알루미늄 6061');
+  assert.equal(resolveBomMaterialLabel('Aluminum 6061-T6', undefined, 'ko'), '알루미늄 6061-T6');
+  const bomHeaderHtml = renderKo(
+    createElement(BomPanel, {
+      doc: assyDoc,
+      name: 'Assembly 1',
+      evaluate: () => Promise.resolve(null),
+      onCommit: noop,
+      onError: noop,
+      onClose: noop,
+    }),
+  );
+  assert.match(bomHeaderHtml, /문서: Assembly 1/);
+  assert.doesNotMatch(bomHeaderHtml, /문서: Bracket-01/);
+  const bomSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/BomPanel.tsx'), 'utf8');
+  assert.match(bomSrc, /bom-table table-auto/);
+
+  // 5. Bearings & Pins KO i18n: BearingRows header, starter loaded toast, and Shaft command prereq
+  const bearingRowsKoHtml = renderKo(
+    createElement(BearingRows, { doc: emptyDoc(), onCommit: noop, onError: noop }),
+  );
+  assert.match(bearingRowsKoHtml, /베어링 · 핀/);
+  assert.doesNotMatch(bearingRowsKoHtml, /BEARINGS &amp; PINS|BEARINGS & PINS/);
+
+  const loadedBearingsToastKo = studioT('ko', 'sessionToast.starterLoadedTitle', {
+    label: localizedStarterCatalogLabel('bearings', 'ko'),
+  });
+  assert.equal(loadedBearingsToastKo, '샘플 베어링 불러옴');
+
+  const shaftPrereqKo = classifyCommandPrereq('Select a shaft (from the Shaft command).', 'ko');
+  assert.equal(shaftPrereqKo.reason, '샤프트 명령으로 생성한 샤프트를 선택하세요.');
+  const libBearingsPrereqKo = classifyCommandPrereq(
+    'Load your bearing rows first (Library panel, BEARINGS): none is built in.',
+    'ko',
+  );
+  assert.doesNotMatch(libBearingsPrereqKo.reason, /BEARINGS/);
+  assert.match(libBearingsPrereqKo.reason, /베어링 · 핀/);
 });

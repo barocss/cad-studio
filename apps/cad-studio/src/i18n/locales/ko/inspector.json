@@ -503,6 +503,8 @@
   "history.action.placeAssemblyPart": "어셈블리 부품 배치",
   "history.action.removeAssemblyPart": "어셈블리 부품 제거",
   "history.action.editAssemblyPart": "어셈블리 부품 편집",
+  "history.action.editAssemblySteps": "조립 단계 편집",
+  "history.action.explodeView": "분해 뷰",
   "history.action.jointPose": "조인트 자세 변경",
   "history.action.materialAssignment": "재질 지정",
   "history.action.renderSettings": "렌더 설정",

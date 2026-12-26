@@ -7,15 +7,17 @@ import { STARTER_BEARING_ROWS } from '../app/starterCatalogs';
 import { getPartsSplitHeader } from '../features/parts/partsAndFramesI18n';
 import { formatPartsError } from '../features/parts/partsErrorSanitizer';
 import { loadStudioLocale, subscribeStudioLocale, t, type StudioLocale } from '../i18n/studioI18n';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { RowsEmpty } from './RowsEmpty';
 
 export function BearingRows({ doc, onCommit, onError, locale: localeProp }: { doc: StudioDoc; onCommit(next: StudioDoc): void; onError(title: string, message: string): void; locale?: StudioLocale }) {
+  const ctxLocale = useStudioLocale();
   const [savedLocale, setSavedLocale] = useState<StudioLocale>(() => loadStudioLocale());
   useEffect(() => subscribeStudioLocale(setSavedLocale), []);
-  const locale = localeProp ?? savedLocale;
+  const locale = localeProp ?? (ctxLocale !== 'en' ? ctxLocale : savedLocale);
   const rows = doc.bearings?.rows ?? [];
   const apply = (add: unknown[], remove: string[] = []) => {
     const r = editBearingRows(doc, add, remove);

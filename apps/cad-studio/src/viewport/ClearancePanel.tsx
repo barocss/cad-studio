@@ -3,6 +3,11 @@ import type { ClearancePair } from '@barocss/cad-model/team/clearanceMap';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  humanizeRawAssemblyEntityId,
+  isRawInternalBodyId,
+  isRawInternalInstanceId,
+} from '../assembly/instanceDisplayLabels';
 import { clearancePairState } from './clearanceAnalysis';
 import type { ClearanceDisplay } from './clearanceDisplay';
 import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
@@ -20,14 +25,22 @@ export function formatClearanceVolume(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: maxFractionDigits });
 }
 
-export function formatClearancePairPartName(key: string, labels: ReadonlyMap<string, string>): string {
+export function formatClearancePairPartName(
+  key: string,
+  labels: ReadonlyMap<string, string>,
+  fallbackPartWord = 'Part',
+): string {
   if (labels.has(key)) return labels.get(key)!;
   const owner = [...labels.keys()].filter(id => id.endsWith('/') && key.startsWith(id)).sort((a, b) => b.length - a.length)[0];
-  if (!owner) return key;
-  const ownerLabel = labels.get(owner) ?? owner;
+  if (!owner) {
+    return isRawInternalInstanceId(key) || isRawInternalBodyId(key)
+      ? humanizeRawAssemblyEntityId(key, fallbackPartWord)
+      : key;
+  }
+  const ownerLabel = labels.get(owner) ?? humanizeRawAssemblyEntityId(owner.slice(0, -1), fallbackPartWord);
   const suffix = key.slice(owner.length);
-  // Hide raw default internal body ID (`b0`) for single-body parts (#1414).
-  if (!suffix || suffix === 'b0') return ownerLabel;
+  // Hide raw default internal body IDs (`b0`, `b1`, `n1`, `body_1`) for single-body parts (#1414, #2061).
+  if (!suffix || isRawInternalBodyId(suffix)) return ownerLabel;
   return `${ownerLabel} · ${suffix}`;
 }
 
@@ -130,7 +143,7 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
         className={`cursor-pointer rounded border px-1.5 py-1 transition-colors ${activePair ? 'border-primary/60 bg-primary/10' : 'border-transparent hover:bg-muted/40'}`}
         onClick={() => onSelectPair?.(pairKey)}
       >
-      <span>{formatClearancePairPartName(pair.a, labels)} / {formatClearancePairPartName(pair.b, labels)}</span><br />
+      <span>{formatClearancePairPartName(pair.a, labels, t('assemble.instance.unnamedPart'))} / {formatClearancePairPartName(pair.b, labels, t('assemble.instance.unnamedPart'))}</span><br />
       <strong>{clearancePairLabel(pair, t)}</strong> · {t('clearance.meshGap', { gap: formatClearanceGap(pair.minGap) })}
       {pair.overlap && 'volume' in pair.overlap && <> · {t('clearance.overlapVolume', { volume: formatClearanceVolume(pair.overlap.volume) })}</>}
       {pair.designed && <div>{t('clearance.source', { source: pair.designed })}</div>}

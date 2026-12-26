@@ -53,6 +53,11 @@ import {
   validateInsertedPartInstances,
   type InsertFlowState,
 } from '../assembly/insertPlacementFlow';
+import {
+  cleanInstanceBaseName,
+  humanizeRawAssemblyEntityId,
+  resolveInsertedInstanceOrdinal,
+} from '../assembly/instanceDisplayLabels';
 import { freshPartId, revisionOf } from '@barocss/cad-model/assembly';
 import { nextInstanceId } from '@barocss/cad-model/assembly/takenIds';
 import type { PartInstance } from '@barocss/cad-model/doc';
@@ -157,6 +162,23 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
   const [searchQuery, setSearchQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [insertFlow, setInsertFlow] = useState<InsertFlowState | null>(null);
+  const [insertFlowSeenInDoc, setInsertFlowSeenInDoc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!insertFlow || insertFlow.step === 'done') {
+      if (insertFlowSeenInDoc !== null) setInsertFlowSeenInDoc(null);
+      return;
+    }
+    const existsInDoc = Boolean(doc.instances?.some(i => i.id === insertFlow.insertedInstanceId));
+    if (existsInDoc) {
+      if (insertFlowSeenInDoc !== insertFlow.insertedInstanceId) {
+        setInsertFlowSeenInDoc(insertFlow.insertedInstanceId);
+      }
+    } else if (insertFlowSeenInDoc === insertFlow.insertedInstanceId) {
+      // Undo removed the placed instance; dismiss the stale placement prompt so raw IDs never linger.
+      setInsertFlow(null);
+      setInsertFlowSeenInDoc(null);
+    }
+  }, [doc.instances, insertFlow, insertFlowSeenInDoc]);
   const [lastPlacedRef, setLastPlacedRef] = useState<{
     readonly entry: LibraryEntry;
     readonly part: string;
@@ -202,7 +224,13 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
           }
         }
         const insertedId = inserted?.id ?? part;
-        setInsertFlow(startInsertFlow(insertedId, existingCount, [0, 0, 0]));
+        const resolvedInserted = inserted
+          ? resolveInsertedInstanceOrdinal(nextInstances, inserted, t('assemble.instance.unnamedPart'))
+          : { baseName: humanizeRawAssemblyEntityId(part, t('assemble.instance.unnamedPart')), ordinal: nextInstances.length || 1 };
+        setInsertFlow(startInsertFlow(insertedId, existingCount, [0, 0, 0], {
+          insertedInstanceName: resolvedInserted.baseName,
+          placementOrdinal: resolvedInserted.ordinal,
+        }));
         setLastPlacedRef({ entry, part, selectedVariant });
       }
       onCommit(result.doc);
@@ -233,8 +261,22 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
         }
       }
       const insertedId = inserted?.id ?? lastPlacedRef.part;
+      const resolvedInserted = inserted
+        ? resolveInsertedInstanceOrdinal(nextInstances, inserted, t('assemble.instance.unnamedPart'))
+        : undefined;
       const nextPos = nextRepeatInsertPosition(insertFlow.position, 40, 20);
-      setInsertFlow(advanceInsertFlow(insertFlow, 'repeat-insert', insertedId, nextPos));
+      const nextFlow = advanceInsertFlow(
+        insertFlow,
+        'repeat-insert',
+        insertedId,
+        nextPos,
+        resolvedInserted?.baseName,
+      );
+      setInsertFlow(
+        resolvedInserted
+          ? { ...nextFlow, repeatCount: resolvedInserted.ordinal }
+          : nextFlow,
+      );
       onCommit(result.doc);
     } catch (cause) {
       onError(t('library.errInsertTitle'), cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause));
@@ -481,10 +523,17 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
       >
         <div>
           {(() => {
-            const instName = doc.instances?.find(i => i.id === insertFlow.insertedInstanceId)?.name ?? insertFlow.insertedInstanceId;
+            const matchedInst = doc.instances?.find(i => i.id === insertFlow.insertedInstanceId);
+            const fallbackWord = t('assemble.instance.unnamedPart');
+            const instName = matchedInst
+              ? cleanInstanceBaseName(matchedInst, fallbackWord)
+              : (insertFlow.insertedInstanceName || humanizeRawAssemblyEntityId(insertFlow.insertedInstanceId, fallbackWord));
+            const ordinal = matchedInst
+              ? resolveInsertedInstanceOrdinal(doc.instances, matchedInst, fallbackWord).ordinal
+              : insertFlow.repeatCount;
             return insertFlow.step === 'ground-prompt'
               ? t('library.insertFlow.groundPrompt', { id: instName })
-              : t('library.insertFlow.matePrompt', { id: instName, count: insertFlow.repeatCount });
+              : t('library.insertFlow.matePrompt', { id: instName, count: ordinal });
           })()}
         </div>
         <div className="flex flex-wrap gap-1">

@@ -8,6 +8,7 @@ import { STARTER_DRIVE_ROWS } from '../app/starterCatalogs';
 import { getPartsSplitHeader } from '../features/parts/partsAndFramesI18n';
 import { formatPartsError } from '../features/parts/partsErrorSanitizer';
 import { loadStudioLocale, subscribeStudioLocale, t, type StudioLocale } from '../i18n/studioI18n';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
@@ -16,9 +17,10 @@ import { RowsEmpty } from './RowsEmpty';
 const sizes = (r: DriveRow) => r.kind === 'chain' ? `chain p ${r.pitch}, roller Ø${r.rollerDiameter}` : r.kind === 'timing-belt' ? `timing p ${r.pitch}, u ${r.pitchLineOffset}` : r.kind === 'v-belt' ? `V ${r.angle}°, datum width ${r.datumWidth}` : r.kind === 'flat-belt' ? `flat ${r.width} × ${r.thickness}` : `coupling Ø${r.outside} × ${r.length}, bores Ø${r.bore[0]}/Ø${r.bore[1]}`;
 
 export function DriveRows({ doc, onCommit, onError, locale: localeProp }: { doc: StudioDoc; onCommit(next: StudioDoc): void; onError(title: string, message: string): void; locale?: StudioLocale }) {
+  const ctxLocale = useStudioLocale();
   const [savedLocale, setSavedLocale] = useState<StudioLocale>(() => loadStudioLocale());
   useEffect(() => subscribeStudioLocale(setSavedLocale), []);
-  const locale = localeProp ?? savedLocale;
+  const locale = localeProp ?? (ctxLocale !== 'en' ? ctxLocale : savedLocale);
   const rows = doc.drives?.rows ?? [];
   const apply = (add: unknown[], remove: string[] = []) => {
     const r = editDriveRows(doc, add, remove);
