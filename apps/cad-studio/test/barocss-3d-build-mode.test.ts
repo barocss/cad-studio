@@ -35,6 +35,7 @@ import {
   formatBarocadCodeFirstPrompt,
   formatBarocadSelfImprovePrompt,
   formatPromptWithPinMetadata,
+  hasModelingOrCreationIntent,
   isLocalInstantShortcutPrompt,
   probeBuildChatConnection,
   streamBuildChatTurn,
@@ -998,4 +999,56 @@ study cantilever:
     simStudy!.loads[0].target.face,
     'Fixed and loaded B-Rep faces must be distinct',
   );
+});
+
+test('isLocalInstantShortcutPrompt never intercepts modeling prompts mentioning FEA/physics/render, while preserving standalone quick actions', () => {
+  // Exact regression prompt from live browser QA
+  const regressionPrompt =
+    '회전 힌지 메이트가 있는 접이식 노트북 알루미늄 스탠드와 20N 하중 응력 해석 스터디를 포함해서 화이트 스튜디오 배경으로 모델링해줘';
+  assert.equal(hasModelingOrCreationIntent(regressionPrompt), true);
+  assert.equal(isLocalInstantShortcutPrompt(regressionPrompt), false);
+
+  // Additional EN/KO modeling prompts that mention FEA, physics, drop test, build plate, or export
+  const modelingPrompts = [
+    '20N 하중 응력 해석 스터디가 들어간 알루미늄 브래킷 만들어줘',
+    '중력 안정성 테스트를 통과하는 스마트폰 거치대 설계해줘',
+    'Build a folding laptop stand with a 20N FEA stress test study',
+    'Create a cantilever bracket with physics stability check and dark rim lighting',
+    'Design a 3-part enclosure optimized for build plate printing',
+    'Generate barocad code with stress test study and STEP export readiness',
+    'Model a protective case that survives a drop test',
+  ];
+  for (const prompt of modelingPrompts) {
+    assert.equal(
+      isLocalInstantShortcutPrompt(prompt),
+      false,
+      `Modeling prompt must route to live AI, not local shortcut: "${prompt}"`,
+    );
+  }
+
+  // Standalone quick-action commands and suggestion chips MUST remain local instant shortcuts
+  const localQuickActions = [
+    '응력 해석',
+    '물리 테스트',
+    '3가지 룩 시안',
+    '렌더 점검',
+    'STEP/3MF 내보내기',
+    'STEP / 3MF 내보내기',
+    'run stress test',
+    'Stress Test',
+    'drop test',
+    'Test Physics',
+    '3 Look Variants',
+    'Check Render',
+    'Export STEP / 3MF',
+    'build plate',
+    '빌드 플레이트',
+  ];
+  for (const prompt of localQuickActions) {
+    assert.equal(
+      isLocalInstantShortcutPrompt(prompt),
+      true,
+      `Standalone quick action must stay local instant: "${prompt}"`,
+    );
+  }
 });

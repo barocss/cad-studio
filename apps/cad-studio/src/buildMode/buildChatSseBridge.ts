@@ -15,6 +15,18 @@ export type BuildChatConnectionState =
   | { readonly mode: 'gemini-live'; readonly runtime: 'agy' | 'direct'; readonly model?: string }
   | { readonly mode: 'local-instant' };
 
+const MODELING_OR_CREATION_INTENT_RE =
+  /(만들어|모델링|생성|설계|제작해|그려|짜줘|추가해|수정해|바꿔|변경해|만들고|포함해서|배경으로|재질로)|\b(build(?!\s+plate\b)|create|model|design|generate|make|add|modify|change|render\s+with|barocad)\b/i;
+
+/**
+ * Returns true when the prompt expresses 3D modeling, creation, or geometry/material
+ * modification intent that must be forwarded to the live AI backend rather than
+ * intercepted by a local tab-switch shortcut.
+ */
+export function hasModelingOrCreationIntent(prompt: string): boolean {
+  return MODELING_OR_CREATION_INTENT_RE.test(prompt.trim());
+}
+
 /**
  * Returns true when the prompt is a local instant UI/analysis shortcut
  * (3 Look Variants, Render Critique, Physics/FEA tab triggers, or Export)
@@ -23,8 +35,9 @@ export type BuildChatConnectionState =
 export function isLocalInstantShortcutPrompt(prompt: string): boolean {
   const lower = prompt.trim().toLowerCase();
   if (!lower) return true;
-  if (/(export\s*(3mf|step|stl)|(3mf|step|stl)\s*(내보내기|저장)|step\/3mf)/i.test(lower)) return true;
-  if (/(test\s*physics|physics|gravity|stability|물리|중력|안정성)/i.test(lower)) return true;
+  if (hasModelingOrCreationIntent(lower)) return false;
+  if (/(export\s*(3mf|step|stl)|(3mf|step|stl)\s*(내보내기|저장)|step\s*\/\s*3mf)/i.test(lower)) return true;
+  if (/(test\s*physics|physics|gravity|stability|drop\s*test|drop\s*settle|물리|중력|안정성|낙하)/i.test(lower)) return true;
   if (/(stress\s*test|fea|응력|구조\s*해석)/i.test(lower)) return true;
   if (/(build\s*plate|빌드\s*플레이트)/i.test(lower)) return true;
   if (/(3\s*variant|3\s*look|3가지|룩\s*시안|explore\s*look)/i.test(lower)) return true;
