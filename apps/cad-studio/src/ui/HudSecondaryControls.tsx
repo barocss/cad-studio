@@ -99,16 +99,16 @@ export function HudAllEdgesScopeBar({
   return (
     <div className="hud-steps flex flex-col gap-1.5" role="group" aria-label={t('hud.allEdgesAction')}>
       {sharpEdges.length > 0 && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {allSelected ? (
             <span
               data-hud-all-edges-badge="true"
-              className="inline-flex items-center rounded border border-primary/50 bg-primary/15 px-2 py-0.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
+              className="inline-flex items-center whitespace-nowrap break-keep rounded border border-primary/50 bg-primary/15 px-2 py-0.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
             >
               {countLabel}
             </span>
           ) : (
-            <span className="text-[12px] text-muted-foreground">
+            <span className="whitespace-nowrap break-keep text-[12px] text-muted-foreground">
               {t('hud.pickedEdgesHint')
                 .replace('{picked}', String(pickedSharpCount))
                 .replace('{total}', String(totalSharpCount))}
@@ -119,7 +119,7 @@ export function HudAllEdgesScopeBar({
               type="button"
               size="xs"
               variant="secondary"
-              className="h-7 px-2 text-[12px]"
+              className="h-7 shrink-0 whitespace-nowrap px-2 text-[12px]"
               data-hud-select-all-edges="true"
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
               onClick={() => onSelectAllBodyEdges(active)}

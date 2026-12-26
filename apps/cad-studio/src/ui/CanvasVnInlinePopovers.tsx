@@ -64,25 +64,36 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
   return (
     <>
       {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (() => {
-        const minClearLeft = typeof document !== 'undefined'
+        const { minClearLeft, maxClearRight } = typeof document !== 'undefined'
           ? (() => {
-              const browserEl = document.querySelector<HTMLElement>('.left-panel, .browser, [data-left-panel="true"]');
               const vpEl = document.querySelector<HTMLElement>('.viewport');
-              if (browserEl && vpEl) {
+              if (!vpEl) return { minClearLeft: 120, maxClearRight: Number.POSITIVE_INFINITY };
+              const vr = vpEl.getBoundingClientRect();
+              let leftBound = 120;
+              const browserEl = document.querySelector<HTMLElement>('.left-panel, .browser, [data-left-panel="true"]');
+              if (browserEl) {
                 const br = browserEl.getBoundingClientRect();
-                const vr = vpEl.getBoundingClientRect();
                 if (br.width > 0 && br.right > vr.left) {
-                  return Math.max(120, Math.round(br.right - vr.left) + 128);
+                  leftBound = Math.max(120, Math.round(br.right - vr.left) + 128);
                 }
               }
-              return 120;
+              let rightBound = vr.width > 0 ? Math.max(leftBound, Math.round(vr.width) - 128) : Number.POSITIVE_INFINITY;
+              const dockEl = document.querySelector<HTMLElement>('.dock, .right-col, [data-inspector-drawer="true"]');
+              if (dockEl) {
+                const dr = dockEl.getBoundingClientRect();
+                if (dr.width > 0 && dr.left < vr.right && dr.left > vr.left + 120) {
+                  rightBound = Math.min(rightBound, Math.max(leftBound, Math.round(dr.left - vr.left) - 132));
+                }
+              }
+              return { minClearLeft: leftBound, maxClearRight: rightBound };
             })()
-          : 120;
-        const clampedLeft = Math.max(minClearLeft, inlineDimScreen[0]);
+          : { minClearLeft: 120, maxClearRight: Number.POSITIVE_INFINITY };
+        const clampedLeft = Math.min(maxClearRight, Math.max(minClearLeft, inlineDimScreen[0]));
+        const safeTop = Math.max(64, inlineDimScreen[1] - 32);
         return (
         <div
-          className="inline-canvas-dim-popover pointer-events-auto z-[60] rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
-          style={{ left: `${clampedLeft}px`, top: `${Math.max(64, inlineDimScreen[1] - 18)}px` }}
+          className="inline-canvas-dim-popover pointer-events-auto z-[60] max-w-[260px] rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
+          style={{ left: `${clampedLeft}px`, top: `${safeTop}px` }}
           data-inline-canvas-dim-popover="true"
         >
           <div className="flex items-center gap-1">
@@ -135,11 +146,11 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
                 )
               }
             >
-              (REF)
+              {t('sketch.dim.refBadge')}
             </Button>
           </div>
           {inlineDim.error && (
-            <div className="mt-1 text-[10px] text-destructive" role="alert">
+            <div className="mt-1 break-words text-[11px] leading-snug text-destructive" role="alert">
               {inlineDim.error}
             </div>
           )}

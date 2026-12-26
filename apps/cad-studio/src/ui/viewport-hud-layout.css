@@ -1491,9 +1491,9 @@
 
 /* Clean Body Row: [▾] [🧊 Full Readable Name] ... [👁] on right; secondary actions compact so label never collapses (#1346) */
 .studio.ia-3panel .ol-row {
-  padding: 0 4px;
+  padding: 0 6px 0 4px;
   min-height: 28px;
-  gap: 2px;
+  gap: 3px;
 }
 
 .studio.ia-3panel .ol-row .ol {
@@ -1504,6 +1504,8 @@
   align-items: center;
   gap: 5px;
   font-size: 12px;
+  overflow: hidden;
+  padding-right: 4px;
 }
 
 .studio.ia-3panel .ol-row .ol-eye,
@@ -1512,6 +1514,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0;
+  flex-shrink: 0;
 }
 
 .ol-body-cube {

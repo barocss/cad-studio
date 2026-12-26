@@ -4276,7 +4276,21 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {!current && alignResult?.kind === 'pending' && <div className="empty" role="status">{t('nodeEditor.checkingAlignPreview')}</div>}
       {!current && alignResult?.kind === 'ready' && <div className="small" role="status">{t('nodeEditor.alignPreview')}</div>}
       {!current && alignResult?.kind === 'error' && <FeatureFailureNotice error={alignResult.error} onAskAi={onAskAiRepair} />}
-      {!current && liveNodePreviewResult?.kind === 'error' && <FeatureFailureNotice error={liveNodePreviewResult.error} onAskAi={onAskAiRepair} />}
+      {!current && liveNodePreviewResult?.kind === 'error' && (
+        <FeatureFailureNotice
+          error={liveNodePreviewResult.error}
+          onAskAi={onAskAiRepair}
+          onApplySafeRepair={(repair: SafeLimitRepair, resolved: ResolvedFeatureDiagnostic) => {
+            const applied = applyDiagnosticSafeRepairToNodes(draft, index, liveNodePreviewResult.error, repair, resolved);
+            if (!applied) return;
+            retireEvaluation();
+            setDraft(applied.nodes);
+            setTyped({});
+            onDiagnosticError?.(null);
+            apply(undefined, applied.nodes);
+          }}
+        />
+      )}
       {cellGridWallInvalid && (
         <div
           className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"

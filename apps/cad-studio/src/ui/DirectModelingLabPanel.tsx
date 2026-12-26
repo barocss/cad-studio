@@ -23,6 +23,7 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
   PUSH_PULL_STEP_PRESETS,
   findPromotableDirectNodes,
+  humanizePromotableParamLabel,
   formatDirectBridgeError,
   listDocumentOutputKeys,
   listOutputFaceOptions,
@@ -302,7 +303,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
                       onClick={() => handlePromote(item.index, item.defaultParamName)}
                       data-cad-promote-node={item.index}
                     >
-                      {t('directMain.promoteAction', { param: item.defaultParamName })}
+                      {t('directMain.promoteAction', { param: humanizePromotableParamLabel(item.defaultParamName, locale) })}
                     </Button>
                   </div>
                 ))}

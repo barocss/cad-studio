@@ -1214,6 +1214,7 @@ export function translateNodeFieldLabel(locale: StudioLocale, label: string): st
       Region: 'hud.cylWrap.region',
       Limits: 'hud.cylWrap.limitsLabel',
       'Width X': 'hud.field.width',
+      Thickness: 'sheet.node.thickness',
       expression: 'diagnostic.validation.expressionKeyword',
     };
     if (frameFieldKey[label]) return studioT(locale, frameFieldKey[label]!);
@@ -2162,6 +2163,13 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^The selected face is not flat\b/i.test(trimmed)) {
     return studioT(locale, 'prereq.reason.holeNotFlat');
+  }
+  if (/^thickness must be positive\.?$/i.test(trimmed) || /^wall thickness must be positive\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shell.positiveThickness');
+  }
+  const leavesNoHollowMatch = /^a wall of ([\d.]+)\s*mm leaves no hollow\b/i.exec(trimmed);
+  if (leavesNoHollowMatch) {
+    return studioT(locale, 'diagnostic.shell.leavesNoHollow', { wall: leavesNoHollowMatch[1] });
   }
   if (/Surface emboss profile extends past the target face boundary/i.test(trimmed)) {
     return studioT(locale, 'emboss.error.profilePastBoundary');

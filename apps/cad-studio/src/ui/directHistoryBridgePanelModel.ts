@@ -1,5 +1,5 @@
 import { prefixDoc, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import {
   applyDirectEditToHistory,
   evaluateDoc,
@@ -50,6 +50,23 @@ const DEFAULT_PARAM_PREFIX: Readonly<Record<MainWorkspacePromotableNode['kind'],
   fillet: 'R_FIL',
   chamfer: 'C_CHF',
 };
+
+/**
+ * Formats auto-generated direct-edit parameter codes (e.g. `C_CHF_1`, `R_FIL_2`, `PULL_1`)
+ * into localized human-readable UI labels while keeping the underlying parameter key intact (#2042).
+ */
+export function humanizePromotableParamLabel(
+  paramName: string,
+  locale: StudioLocale = loadStudioLocale(),
+): string {
+  const chf = /^C_CHF_(\d+)$/.exec(paramName);
+  if (chf) return studioT(locale, 'directMain.paramChamfer', { n: chf[1]! });
+  const fil = /^R_FIL_(\d+)$/.exec(paramName);
+  if (fil) return studioT(locale, 'directMain.paramFillet', { n: fil[1]! });
+  const pull = /^PULL_(\d+)$/.exec(paramName);
+  if (pull) return studioT(locale, 'directMain.paramPull', { n: pull[1]! });
+  return paramName;
+}
 
 type FaceLabelTranslator = (
   key: 'mate.face.top' | 'mate.face.bottom' | 'mate.face.side' | 'plastic.face.side',

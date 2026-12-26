@@ -534,9 +534,9 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
       {b.sheet && (
         <div className="kv">
           <span>
-            K <b>{b.sheet.bendTable ? `bend table ${b.sheet.bendTable}` : b.sheet.kFactor}</b>
+            K <b>{b.sheet.bendTable ? t('inspector.body.bendTableRef', { name: b.sheet.bendTable }) : b.sheet.kFactor}</b>
           </span>
-          <label className="ghost small inline-flex shrink-0 cursor-pointer items-center" data-tip={t('inspector.body.bendTable')} data-tip-desc={t('inspector.body.bendTableDesc')}>
+          <label className="ghost small inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap px-1.5" data-tip={t('inspector.body.bendTable')} data-tip-desc={t('inspector.body.bendTableDesc')}>
             {t('inspector.body.bendTableBtn')}
             <input
               type="file"
@@ -555,7 +555,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
       {b.flat && (
         <div className="kv flex-wrap gap-1.5">
           <span>
-            {t('inspector.body.flatPattern')} <b>{fmt(Math.round(b.flat.box.max[0] * 100) / 100)} × {fmt(Math.round(b.flat.box.max[1] * 100) / 100)}</b>
+            {t('inspector.body.flatPattern')} <b>{fmt(Math.round(b.flat.box.max[0] * 100) / 100)} × {fmt(Math.round(b.flat.box.max[1] * 100) / 100)} mm</b>
           </span>
           <div className="flex items-center gap-1">
             {changes.toggleSheetUnfold3D && (() => {

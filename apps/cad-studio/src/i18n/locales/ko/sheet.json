@@ -244,7 +244,7 @@
   "coil.field.operation": "연산 모드",
   "coil.op.new": "새 바디",
   "coil.op.union": "합치기",
-  "coil.op.cut": "빼기",
+  "coil.op.cut": "차집합",
   "boundaryFill.field.cell": "셀 선택",
   "boundaryFill.field.capPlane": "캡 평면",
   "boundaryFill.field.planeOffset": "평면 오프셋",
@@ -356,5 +356,15 @@
   "directMain.statusPromotedParam": "피처를 라이브 파라미터({param})로 승격했습니다",
   "directMain.statusFrozen": "히스토리 피처 {count}개를 무손실 베이스 피처 B-Rep 1개로 고정했습니다",
   "inspector.body.visibilityTogglesAria": "바디 표시 전환",
-  "inspector.note.disconnectedSolidPiecesGrouped": "{count}개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다."
+  "inspector.note.disconnectedSolidPiecesGrouped": "{count}개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다.",
+  "sketch.dim.err.positiveLength": "목표 길이는 0 mm보다 커야 합니다.",
+  "sketch.dim.err.fixedRectDriving": "고정된 사각형은 구동 치수로 크기를 바꿀 수 없습니다. 고정을 해제하거나 (40)과 같은 참조 치수로 입력하세요.",
+  "sketch.dim.refBadge": "(참조)",
+  "inspector.body.bendTableRef": "굽힘표 {name}",
+  "directMain.paramChamfer": "모따기 거리 {n}",
+  "directMain.paramFillet": "필렛 반경 {n}",
+  "directMain.paramPull": "면 이동 {n}",
+  "sheet.node.thickness": "두께",
+  "diagnostic.shell.positiveThickness": "벽 두께는 0 mm보다 커야 합니다.",
+  "diagnostic.shell.leavesNoHollow": "벽 두께 {wall} mm는 바디 내부에 빈 공간을 남기지 못합니다."
 }
