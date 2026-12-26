@@ -89,7 +89,7 @@ const BAROCAD_INCREMENTAL_PATCH_INSTRUCTION = [
   '- You MAY emit ONE compact ```barocad-patch ... ``` block containing ONLY changed or added declarations instead of rewriting the full script.',
   '- Single-line updates/additions: `param <name> = ...`, `let <name> = ...`, `material <name> ...`, `mate <id> ...`, `check ...`.',
   '- Block updates/additions (emit the complete indented block for any modified block): `part <name> ...:`, `subassembly <name> ...:`, `render:`, `study <name>:`.',
-  '- Removals: `delete part <name>` or `delete mate <id>`. All untouched parts, subassemblies, repeats, mates, and studies are preserved automatically.',
+  '- Removals: `delete part <name>`, `delete mate <id>`, `delete repeat <target>`, or `delete check <expr>`. All untouched parts, subassemblies, repeats, mates, and studies are preserved automatically.',
   '- For full redesigns or structural re-organization, emit a complete ```barocad ... ``` block instead.',
 ].join('\n');
 

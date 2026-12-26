@@ -111,6 +111,7 @@ import {
 } from '../src/buildMode/controller/buildProgressiveReplay';
 import {
   applyBarocadPatch,
+  applyBarocadPatchWithDiagnostics,
   extractBarocadPatchFence,
   stripBarocadAndPatchBlocks,
 } from '../src/buildMode/barocadPatchApplier';
@@ -3984,4 +3985,220 @@ mate link_pulley gear g2 pulley_out ratio=0.5
   assert.ok(pulleySpec, 'Expected non-gear pulley follower inheriting axis=x');
   assert.ok(Math.abs(pulleySpec!.ratio - (-0.25)) < 1e-9, `Expected chained pulley ratio -0.25, got ${pulleySpec!.ratio}`);
   assert.equal(pulleySpec!.axis, 'x');
+});
+
+test('barocadPatchApplier enforces exact check operator matching, prevents unaliased repeat/place duplication, unifies param/let scalar namespace, supports delete check/repeat & top-level primitives, and surfaces warnings/skippedLines', () => {
+  // 1. Exact comparison operator separation: == vs !=, < vs <=, > vs >=
+  const checkBase = [
+    'param w = 10 [0..40]',
+    'part p:',
+    '  box b size=[w, 10, 10]',
+    'check w == 10',
+    'check w < 20',
+    'check w > 5',
+  ].join('\n');
+
+  const afterDistinctOps = applyBarocadPatch(
+    checkBase,
+    ['check w != 0', 'check w <= 20', 'check w >= 5'].join('\n'),
+  );
+  assert.equal(afterDistinctOps.includes('check w == 10'), true, '== must not be overwritten by !=');
+  assert.equal(afterDistinctOps.includes('check w != 0'), true, '!= must be appended alongside ==');
+  assert.equal(afterDistinctOps.includes('check w < 20'), true, '< must not be overwritten by <=');
+  assert.equal(afterDistinctOps.includes('check w <= 20'), true, '<= must be appended alongside <');
+  assert.equal(afterDistinctOps.includes('check w > 5'), true, '> must not be overwritten by >=');
+  assert.equal(afterDistinctOps.includes('check w >= 5'), true, '>= must be appended alongside >');
+
+  // Same LHS + exact same operator (`>`) replaces in-place without touching `>=`
+  const afterSameOpUpdate = applyBarocadPatch(afterDistinctOps, 'check w > 8');
+  assert.equal(afterSameOpUpdate.includes('check w > 8'), true);
+  assert.equal(afterSameOpUpdate.includes('check w > 5'), false);
+  assert.equal(afterSameOpUpdate.includes('check w >= 5'), true);
+
+  // `delete check <expr>` removes only the targeted check
+  const afterDeleteCheck = applyBarocadPatch(afterSameOpUpdate, 'delete check w != 0');
+  assert.equal(afterDeleteCheck.includes('check w != 0'), false);
+  assert.equal(afterDeleteCheck.includes('check w == 10'), true);
+
+  // 2. Unaliased `repeat` and `place` replace in-place instead of accumulating duplicates
+  const rangeRepeatBase = [
+    'part rib:',
+    '  box r size=[4, 20, 10]',
+    '',
+    'repeat i in 0..2:',
+    '  place rib at=[i*10,0,0]',
+  ].join('\n');
+  const rangeRepeatPatched = applyBarocadPatch(
+    rangeRepeatBase,
+    ['repeat i in 0..2:', '  place rib at=[i*12,0,0]'].join('\n'),
+  );
+  assert.equal(
+    (rangeRepeatPatched.match(/^repeat\b/gm) ?? []).length,
+    1,
+    'Unaliased range repeat block must replace in-place without duplicating',
+  );
+  assert.equal(rangeRepeatPatched.includes('at=[i*12,0,0]'), true);
+  assert.equal(rangeRepeatPatched.includes('at=[i*10,0,0]'), false);
+
+  const linearRepeatAndPlaceBase = [
+    'part rib:',
+    '  box r size=[4, 20, 10]',
+    'part wheel:',
+    '  cylinder w r=8 h=5 axis=y',
+    '',
+    'place wheel at=[0, 0, 8]',
+    '',
+    'repeat 4 linear step=[15, 0, 0]:',
+    '  place rib at=[0, 0, 5]',
+  ].join('\n');
+
+  const linearUpdated = applyBarocadPatchWithDiagnostics(
+    linearRepeatAndPlaceBase,
+    [
+      'place wheel at=[12, 0, 8]',
+      'repeat 6 linear step=[12, 0, 0]:',
+      '  place rib at=[0, 0, 5]',
+    ].join('\n'),
+  );
+  assert.equal(linearUpdated.warnings.length, 0);
+  assert.equal(
+    (linearUpdated.source.match(/^place wheel\b/gm) ?? []).length,
+    1,
+    'Single unaliased place wheel must update in-place instead of duplicating',
+  );
+  assert.equal(linearUpdated.source.includes('place wheel at=[12, 0, 8]'), true);
+  assert.equal(
+    (linearUpdated.source.match(/^repeat\b/gm) ?? []).length,
+    1,
+    'Single unaliased linear repeat must update in-place instead of duplicating',
+  );
+  const compiledLinear = compileBarocad(linearUpdated.source, 'UnaliasedRepeatUpdate');
+  assert.equal(compiledLinear.ok, true, !compiledLinear.ok ? compiledLinear.errors.join('; ') : '');
+  if (compiledLinear.ok) {
+    assert.equal(compiledLinear.evaluatedBodyCount, 7, 'Expected 1 wheel + 6 repeated ribs = 7 bodies');
+  }
+
+  // `delete repeat` and unaliased `delete place` remove their targets cleanly
+  const afterDeleteRepeatAndPlace = applyBarocadPatch(
+    linearUpdated.source,
+    ['delete repeat rib', 'delete place wheel'].join('\n'),
+  );
+  assert.equal(afterDeleteRepeatAndPlace.includes('repeat '), false);
+  assert.equal(afterDeleteRepeatAndPlace.includes('place wheel'), false);
+
+  // Ambiguous multiple unaliased `place` / `repeat` blocks emit explicit warning + skippedLines instead of duplicating
+  const ambiguousBase = [
+    'part wheel:',
+    '  cylinder w r=8 h=5 axis=y',
+    'place wheel at=[0, 0, 8]',
+    'place wheel at=[40, 0, 8]',
+    'repeat 2 linear step=[10, 0, 0]:',
+    '  place wheel at=[0, 20, 8]',
+    'repeat 3 linear step=[10, 0, 0]:',
+    '  place wheel at=[0, -20, 8]',
+  ].join('\n');
+  const ambiguousDiag = applyBarocadPatchWithDiagnostics(
+    ambiguousBase,
+    [
+      'place wheel at=[80, 0, 8]',
+      'repeat 4 linear step=[10, 0, 0]:',
+      '  place wheel at=[0, 50, 8]',
+    ].join('\n'),
+  );
+  assert.equal(ambiguousDiag.appliedCount, 0);
+  assert.equal(ambiguousDiag.source, ambiguousBase);
+  assert.equal(ambiguousDiag.warnings.length, 2);
+  assert.equal(ambiguousDiag.skippedLines.length, 2);
+
+  // 3. Unified scalar identifier namespace for `param` <-> `let` + `delete let`
+  const paramBase = 'param x = 10 [5..40]\nbox b1 size=[x, 20, 12] at=[0, 0, 6]';
+  const paramToLet = applyBarocadPatchWithDiagnostics(paramBase, 'let x = 24');
+  assert.equal(paramToLet.appliedCount, 1);
+  assert.equal(paramToLet.source.includes('param x'), false, 'param x must be replaced by let x');
+  assert.equal(paramToLet.source.includes('let x = 24'), true);
+  assert.ok(paramToLet.warnings.some(w => w.includes('shared scalar identifier namespace')));
+  const compiledParamToLet = compileBarocad(paramToLet.source, 'ParamToLet');
+  assert.equal(
+    compiledParamToLet.ok,
+    true,
+    !compiledParamToLet.ok ? compiledParamToLet.errors.join('; ') : '',
+  );
+
+  const letToParam = applyBarocadPatchWithDiagnostics(paramToLet.source, 'param x = 32 [10..50]');
+  assert.equal(letToParam.appliedCount, 1);
+  assert.equal(letToParam.source.includes('let x'), false, 'let x must be replaced by param x');
+  assert.equal(letToParam.source.includes('param x = 32 [10..50]'), true);
+  const compiledLetToParam = compileBarocad(letToParam.source, 'LetToParam');
+  assert.equal(compiledLetToParam.ok, true);
+  if (compiledLetToParam.ok) {
+    assert.equal(compiledLetToParam.params[0]?.value, 32);
+  }
+
+  // 4. Top-level single-scope primitives/sketches/modifiers & non-silent typo/empty-block diagnostics
+  const topLevelBase = [
+    'param s = 14 [8..40]',
+    'let h = 12',
+    'box b1 size=[10, 10, 10] at=[0, 0, 5]',
+    'fillet b1 r=1',
+  ].join('\n');
+  const topLevelPatched = applyBarocadPatchWithDiagnostics(
+    topLevelBase,
+    [
+      'delete let h',
+      'box b1 size=[20, 20, 20] at=[0, 0, 10]',
+      'fillet b1 r=2',
+      'cylinder c1 r=6 h=16 axis=z at=[32, 0, 8]',
+    ].join('\n'),
+  );
+  assert.equal(topLevelPatched.warnings.length, 0);
+  assert.equal(topLevelPatched.appliedCount, 4);
+  assert.equal(topLevelPatched.source.includes('let h'), false);
+  assert.equal(topLevelPatched.source.includes('box b1 size=[20, 20, 20]'), true);
+  assert.equal(topLevelPatched.source.includes('box b1 size=[10, 10, 10]'), false);
+  assert.equal(topLevelPatched.source.includes('fillet b1 r=2'), true);
+  assert.equal(topLevelPatched.source.includes('fillet b1 r=1'), false);
+  assert.equal(topLevelPatched.source.includes('cylinder c1'), true);
+
+  const compiledTopLevel = compileBarocad(topLevelPatched.source, 'TopLevelPatched');
+  assert.equal(
+    compiledTopLevel.ok,
+    true,
+    !compiledTopLevel.ok ? compiledTopLevel.errors.join('; ') : '',
+  );
+  if (compiledTopLevel.ok) {
+    assert.equal(compiledTopLevel.evaluatedBodyCount, 2);
+  }
+
+  const afterDeleteTopBox = applyBarocadPatch(topLevelPatched.source, 'delete box b1');
+  assert.equal(afterDeleteTopBox.includes('box b1'), false);
+  assert.equal(afterDeleteTopBox.includes('fillet b1'), false, 'Deleting top-level box must clean up its fillet modifier');
+  assert.equal(compileBarocad(afterDeleteTopBox, 'AfterDeleteTopBox').ok, true);
+
+  // Typos, empty blocks, invalid delete directives, and orphan lines surface warnings + skippedLines
+  const brokenDiag = applyBarocadPatchWithDiagnostics(
+    topLevelBase,
+    [
+      '  orphan_indented_statement',
+      'delet part a',
+      'delete bogus_kind target',
+      'part b:',
+      '  # comment only',
+      'unknown_block foo:',
+      '  bar baz',
+    ].join('\n'),
+  );
+  assert.equal(brokenDiag.appliedCount, 0);
+  assert.equal(brokenDiag.source, topLevelBase);
+  assert.equal(brokenDiag.warnings.length, 5);
+  assert.deepEqual(brokenDiag.skippedLines, [
+    'orphan_indented_statement',
+    'delet part a',
+    'delete bogus_kind target',
+    'part b:',
+    'unknown_block foo:',
+  ]);
+
+  // Broken 0-op patch fence must NOT emit a false live-sculpting preview prefix
+  const brokenStream = 'Trying broken patch:\n```barocad-patch\ndelet part a\npart b:\n  # comment\n```';
+  assert.equal(extractStreamingBarocadPrefix(brokenStream, topLevelBase), null);
 });

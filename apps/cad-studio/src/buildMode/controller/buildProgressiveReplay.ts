@@ -13,7 +13,10 @@ import {
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { formatTreeFeatureLabel } from '../../i18n/fieldsRibbonI18n';
 import { t as studioT, type StudioLocale } from '../../i18n/studioI18n';
-import { applyBarocadPatch, extractBarocadPatchFence } from '../barocadPatchApplier';
+import {
+  applyBarocadPatchWithDiagnostics,
+  extractBarocadPatchFence,
+} from '../barocadPatchApplier';
 
 export const LIVE_SCULPT_THROTTLE_MS = 280;
 export const BUILD_REPLAY_STEP_MS = 520;
@@ -92,7 +95,8 @@ export function extractStreamingBarocadPrefix(
   if (baseSource?.trim()) {
     const patchBody = extractBarocadPatchFence(streamedText);
     if (patchBody) {
-      const merged = applyBarocadPatch(baseSource, patchBody).trim();
+      const patchRes = applyBarocadPatchWithDiagnostics(baseSource, patchBody);
+      const merged = patchRes.appliedCount > 0 ? patchRes.source.trim() : '';
       if (merged) {
         const patchLines = trimTrailingIncompleteLines(patchBody.split(/\r?\n/), false);
         const latestRaw = patchLines[patchLines.length - 1] ?? 'barocad-patch';
