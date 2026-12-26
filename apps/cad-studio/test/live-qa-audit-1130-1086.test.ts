@@ -199,11 +199,12 @@ test('#1130 P1-7 & P1-8: Standalone Section View is in PALETTE_EXTRA and Export 
     assert.match(dxfFromSketch.dxf, /LWPOLYLINE/);
   }
 
-  // Edge-projection fallback when doc has no sketch nodes
+  // Edge-projection fallback when doc has no sketch nodes (4 box edges chain into >=1 closed LWPOLYLINE)
   const dxfFromEdges = exportDocumentOrBodiesDxf([], {}, [ev.bodies[0].mesh.edgeLines]);
   assert.equal(dxfFromEdges.ok, true);
   if (dxfFromEdges.ok) {
-    assert.ok(dxfFromEdges.entityCount >= 4);
+    assert.ok(dxfFromEdges.entityCount >= 1);
+    assert.match(dxfFromEdges.dxf, /LWPOLYLINE/);
   }
 });
 
@@ -226,10 +227,10 @@ test('#1130 studio-ui Select compliance & P2 KO localization coverage', () => {
 
   assert.equal(translateNodeFieldLabel('ko', 'Step roll-over'), '단차 롤오버');
   assert.equal(translateNodeFieldLabel('ko', 'Keep top edge'), '상단 모서리 유지');
-  assert.equal(translateNodeFieldLabel('ko', 'Face overflow'), '면 경계 처리');
+  assert.equal(translateNodeFieldLabel('ko', 'Face overflow'), '면 오버플로');
   assert.equal(translateNodeChoiceLabel('ko', 'Strict'), '엄격');
   assert.equal(translateNodeChoiceLabel('ko', 'Aluminium 6061'), '알루미늄 6061');
-  assert.equal(formatTreeFeatureLabel('Smooth Screw 20', 'ko'), '스무스 스크류 20');
+  assert.equal(formatTreeFeatureLabel('Smooth Screw 20', 'ko'), '매끈한 나사 20');
   assert.match(
     translateNoticeText('ko', 'Contains 3 separate solid pieces grouped as one body.'),
     /3개의 분리된 솔리드 조각/,

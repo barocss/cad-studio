@@ -612,7 +612,7 @@ export function localizeProductionSheetSvg(svg: string, t: StudioTranslateFn): s
       const localizedCallout = localizeDrawingHoleCalloutText(text, t);
       if (localizedCallout !== text) return `${open}${localizedCallout}${close}`;
     }
-    // ISO 128 title block label prefixes
+    // ISO 128 title block label prefixes & material names
     if (trimmed.includes('PART NO:') || trimmed.includes('SCALE:')) {
       const replaced = text
         .replace(/\bPART NO:/g, `${t('drawWs.titleBlock.partNo')}:`)
@@ -621,6 +621,10 @@ export function localizeProductionSheetSvg(svg: string, t: StudioTranslateFn): s
         .replace(/\bSCALE:/g, `${t('drawWs.titleBlock.scale')}:`)
         .replace(/\bUNITS:/g, `${t('drawWs.titleBlock.units')}:`)
         .replace(/\bMASS:/g, `${t('drawWs.titleBlock.mass')}:`);
+      if (replaced !== text) return `${open}${replaced}${close}`;
+    }
+    if (/\bAlumin(?:i)?um\s+6061\b/i.test(text)) {
+      const replaced = text.replace(/\bAlumin(?:i)?um\s+6061\b/gi, t('drawWs.material.al6061'));
       if (replaced !== text) return `${open}${replaced}${close}`;
     }
     return full;

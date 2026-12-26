@@ -454,6 +454,7 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
 const EXTRUDE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const PIVOT_FACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const TRIM_SURFACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const RULED_SURFACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const PANEL_CUTOUT_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const SHEET_CORNER_RELIEF_WRAPPED = new WeakMap<Command, Command>();
 const SUBD_BOX_WRAPPED = new WeakMap<Command, Command>();
@@ -806,6 +807,48 @@ function wrapStudioPivotFaceCommand(base: Command): Command {
       if (resolveDirectPivotFaceFallback(ctx)) return { ok: true };
       return baseAvail;
     },
+    handles(ctx: Ctx, values: Values) {
+      const existing = base.handles?.(ctx, values) ?? [];
+      if (existing.some(h => Boolean(h.arc))) return existing;
+      const fSel = ctx.selection.faces[0];
+      const eSel = ctx.selection.edges[0];
+      const body = fSel ? ctx.bodies[fSel.body] : (eSel ? ctx.bodies[eSel.body] : undefined);
+      const face = fSel && body ? body.mesh.faces[fSel.face] : undefined;
+      const edge = eSel && body ? body.mesh.edges[eSel.edge] : undefined;
+      if (!face || !edge) return existing;
+      const dx = edge.b[0] - edge.a[0];
+      const dy = edge.b[1] - edge.a[1];
+      const dz = edge.b[2] - edge.a[2];
+      const elen = Math.hypot(dx, dy, dz);
+      if (elen <= 1e-6) return existing;
+      const axis: [number, number, number] = [dx / elen, dy / elen, dz / elen];
+      const mid: [number, number, number] = [
+        (edge.a[0] + edge.b[0]) * 0.5,
+        (edge.a[1] + edge.b[1]) * 0.5,
+        (edge.a[2] + edge.b[2]) * 0.5,
+      ];
+      const vx = face.centroid[0] - mid[0];
+      const vy = face.centroid[1] - mid[1];
+      const vz = face.centroid[2] - mid[2];
+      const dot = vx * axis[0] + vy * axis[1] + vz * axis[2];
+      const rx = vx - axis[0] * dot;
+      const ry = vy - axis[1] * dot;
+      const rz = vz - axis[2] * dot;
+      const rlen = Math.hypot(rx, ry, rz);
+      const radius = Math.max(6, Math.min(40, rlen > 1e-4 ? rlen : 12));
+      const fn = face.normal ?? [0, 0, 1];
+      const from: [number, number, number] = rlen > 1e-4
+        ? [rx / rlen, ry / rlen, rz / rlen]
+        : [fn[0], fn[1], fn[2]];
+      return [{
+        key: 'deg',
+        at: [mid[0] + from[0] * radius, mid[1] + from[1] * radius, mid[2] + from[2] * radius],
+        dir: axis,
+        step: 1,
+        unit: 'deg' as const,
+        arc: { centre: mid, axis, from },
+      }];
+    },
     ...(base.build ? {
       build(ctx: Ctx, values: Values) {
         if (base.available(ctx).ok) {
@@ -871,6 +914,48 @@ function wrapStudioHollowCommand(base: Command): Command {
   };
 }
 
+function wrapStudioRuledSurfaceCommand(base: Command): Command {
+  const surfaceExtrudeCmd = () => commands.find(c => c.id === 'surface-extrude');
+  const isSingleOpenSketch = (ctx: Ctx): boolean => {
+    const skSel = ctx.selection.sketches ?? [];
+    if (skSel.length !== 1 || ctx.selection.edges.length > 0 || ctx.selection.faces.length > 0) return false;
+    const node = ctx.doc.nodes[skSel[0]!];
+    return Boolean(node && node.kind === 'sketch' && (node.profile === 'curve' || node.profile === 'equation-curve' || (node.profile === 'polygon' && node.closed === false)));
+  };
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      const orig = base.available(ctx);
+      if (orig.ok) return orig;
+      const se = surfaceExtrudeCmd();
+      if (se && isSingleOpenSketch(ctx) && se.available(ctx).ok) {
+        return { ok: true };
+      }
+      return orig;
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        if (!base.available(ctx).ok && isSingleOpenSketch(ctx)) {
+          const se = surfaceExtrudeCmd();
+          if (se?.build) {
+            const seDefaults = se.defaults?.(ctx) ?? {};
+            const len = Number(values.length ?? 12);
+            const draft = Number(values.draftAngle ?? 0);
+            const sign = values.flip === 'yes' ? -1 : 1;
+            return se.build(ctx, {
+              ...seDefaults,
+              distance: Number.isFinite(len) && len > 0 ? len * sign : 12 * sign,
+              draftAngle: Number.isFinite(draft) ? draft : 0,
+              direction: 'one',
+            });
+          }
+        }
+        return base.build!(ctx, values);
+      },
+    } : {}),
+  };
+}
+
 function wrapStudioTrimSurfaceCommand(base: Command): Command {
   const isSheet = (b: Ctx['bodies'][number] | undefined) =>
     Boolean(b && (b.topology?.kind === 'sheet' || (b.topology?.openShells ?? 0) > 0));
@@ -906,11 +991,24 @@ function wrapStudioTrimSurfaceCommand(base: Command): Command {
           ],
         });
         if (values.toolMode === 'body') {
+          const baseLabels = otherBodies.map(b => bodyName(ctx.doc, b));
+          const counts = new Map<string, number>();
+          for (const lbl of baseLabels) counts.set(lbl, (counts.get(lbl) ?? 0) + 1);
+          const seen = new Map<string, number>();
+          const formatUniqueBodyLabel = (b: Ctx['bodies'][number], baseLabel: string): string => {
+            if ((counts.get(baseLabel) ?? 0) <= 1) return baseLabel;
+            const ord = (seen.get(baseLabel) ?? 0) + 1;
+            seen.set(baseLabel, ord);
+            const node = ctx.doc.nodes[refOf(b).node];
+            const isMoved = node?.kind === 'translate' || node?.kind === 'rotate';
+            const suffix = isMoved ? ` · ${studioT(locale, 'trimSurface.movedSuffix')}` : '';
+            return `${baseLabel} #${ord}${suffix}`;
+          };
           enhancedFields.push({
             key: 'toolBody',
             label: studioT(locale, 'trimSurface.toolBody'),
             kind: 'choice',
-            options: otherBodies.map(b => ({ value: b.key, label: bodyName(ctx.doc, b) })),
+            options: otherBodies.map((b, idx) => ({ value: b.key, label: formatUniqueBodyLabel(b, baseLabels[idx]!) })),
           });
         }
       }
@@ -1313,6 +1411,15 @@ export function resolveStudioCommand(cmd: Command): Command {
       wrapped = wrapStudioTrimSurfaceCommand(cmd);
       TRIM_SURFACE_STUDIO_WRAPPED.set(cmd, wrapped);
       TRIM_SURFACE_STUDIO_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'ruled-surface') {
+    let wrapped = RULED_SURFACE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioRuledSurfaceCommand(cmd);
+      RULED_SURFACE_STUDIO_WRAPPED.set(cmd, wrapped);
+      RULED_SURFACE_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }

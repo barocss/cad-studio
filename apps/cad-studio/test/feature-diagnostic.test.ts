@@ -779,8 +779,8 @@ test('#1523 Fillet never fabricates fake 0.5x safe max on loose AABB or topologi
 });
 
 test('Surface Offset / Thicken / Blend limits, safeMin labels, re-edit gizmos & dimensionless Bulge (#1554)', () => {
-  // 1. Offset Surface distance = 0 mm is neutral (no-op blocked against Z-fighting).
-  assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: 0 }), true);
+  // 1. Offset Surface distance = 0 mm is allowed as Copy Surface extraction (#1130, #1731).
+  assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: 0 }), false);
   assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: 5 }), false);
   assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: -5 }), false);
   assert.equal(
@@ -789,7 +789,7 @@ test('Surface Offset / Thicken / Blend limits, safeMin labels, re-edit gizmos & 
       values: { distance: 0 },
       ctx: { doc: { nodes: [], outputs: {}, parameters: {} }, bodies: [], selection: { bodies: [], faces: [], edges: [] } } as never,
     }),
-    true,
+    false,
   );
 
   // 2. Offset Surface inward self-intersection (-20 mm > R15) computes signed -13.8 mm safe repair (never 0 mm).

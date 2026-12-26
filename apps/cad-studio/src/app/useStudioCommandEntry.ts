@@ -366,6 +366,42 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
     const clampedVent = clampVentDefaultsToFaceBounds(startCtx, values);
     Object.assign(values, clampedVent);
   }
+  if (cmd.id === 'direct-move-edge') {
+    if (initial?.dx === undefined) values.dx = 0;
+    if (initial?.dy === undefined) values.dy = 0;
+    if (initial?.dz === undefined) values.dz = 0;
+    if (initial?.distance === undefined) values.distance = 0;
+    if (initial?.angle === undefined) values.angle = 0;
+    if (initial?.autoReblend === undefined) values.autoReblend = 'yes';
+  }
+  if (cmd.id === 'untrim-surface' && initial?.mode === undefined) {
+    const selBody = startCtx.selection.bodies[0] !== undefined
+      ? startCtx.bodies[startCtx.selection.bodies[0]]
+      : startCtx.selection.faces[0]
+        ? startCtx.bodies[startCtx.selection.faces[0].body]
+        : startCtx.bodies.find(b => Boolean(b.sheet));
+    const hasInnerHoleLoop = Boolean(
+      selBody?.mesh?.faces?.some(f => Array.isArray((f as unknown as { innerLoops?: unknown[] }).innerLoops) && (f as unknown as { innerLoops: unknown[] }).innerLoops.length > 0),
+    ) || Boolean(
+      selBody && ((selBody.mesh as unknown as { boundaryLoops?: unknown[] }).boundaryLoops?.length ?? 0) > 1,
+    ) || Boolean(
+      selBody?.mesh?.edges?.some(e => e.boundary && !e.straight),
+    );
+    if (!hasInnerHoleLoop) {
+      values.mode = 'all';
+    }
+  }
+  if (cmd.id === 'extend-surface' && initial?.side === undefined) {
+    const selBody = startCtx.selection.bodies[0] !== undefined
+      ? startCtx.bodies[startCtx.selection.bodies[0]]
+      : startCtx.selection.faces[0]
+        ? startCtx.bodies[startCtx.selection.faces[0].body]
+        : startCtx.bodies.find(b => Boolean(b.sheet));
+    const selNode = selBody?.ref ? startCtx.doc.nodes[selBody.ref.node] : undefined;
+    if (selNode?.kind === 'ruled-surface') {
+      values.side = 'v-max';
+    }
+  }
   if (chamferBodyWide && initial?.distance === undefined && typeof values.distance === 'number' && Number.isFinite(values.distance)) {
     values.distance = computeSafeBodyEdgeRadius(chamferBodyWide.body, chamferBodyWide.edges, values.distance);
     if (typeof values.distance2 === 'number' && Number.isFinite(values.distance2) && initial?.distance2 === undefined) {

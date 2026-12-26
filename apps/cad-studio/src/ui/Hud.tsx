@@ -425,10 +425,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const cellGridHudError = !cellGridHudCheck.valid
     ? t('cellGrid.validation.wallExceedsCell', { wall: cellGridHudCheck.wallWidth, cell: cellGridHudCheck.cellSize })
     : null;
+  const networkTwistNum = active.cmd.id === 'network-surface' || (active.cmd.id === 'edit' && fields.some(f => f.key === 'twist'))
+    ? Number(active.values.twist)
+    : NaN;
+  const networkTwistError = Number.isFinite(networkTwistNum) && Math.abs(networkTwistNum) > 45
+    ? t('networkSurface.twistRangeError')
+    : null;
   const cmdCurrentlyAvailable = active.cmd.available(active.ctx).ok;
   const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable, active.values);
   const shellMissingSelection = active.cmd.id === 'shell' && Boolean(selectionGuidance);
-  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || hasInvalidPatternCount || domainGuards.domainBlocked || shellMissingSelection || Boolean(cellGridHudError);
+  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || hasInvalidPatternCount || domainGuards.domainBlocked || shellMissingSelection || Boolean(cellGridHudError) || Boolean(networkTwistError);
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
   const applyBlocked = active.preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(active));
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
@@ -2137,6 +2143,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             data-cell-grid-hud-wall-error="true"
           >
             {cellGridHudError}
+          </div>
+        )}
+        {networkTwistError && (
+          <div
+            className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"
+            role="alert"
+            data-network-twist-error="true"
+          >
+            {networkTwistError}
           </div>
         )}
         {active.cmd.id === 'retaining-ring' && onFramePreview && <Button variant="ghost" disabled={preview !== 'ok'} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={() => onFramePreview(active)}>{t('hud.retainingRing.viewPreview')}</Button>}

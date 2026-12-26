@@ -157,7 +157,7 @@ void main(){
   float w=aState>1.5?uSelectedWidth:(aState>0.5?uHoveredWidth:uWidth);
   vec4 p=mix(a,b,aCorner.x);
   p.xy+=nrm*aCorner.y*w/uViewport*p.w;
-  p.z-=0.00008*p.w;
+  p.z-=0.00015*p.w;
   gl_Position=p;
 }`;
 

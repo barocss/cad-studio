@@ -674,7 +674,7 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'New body': '새 바디',
   'One body': '단일 바디',
   'Separate bodies': '개별 바디',
-  Normal: '정방향',
+  Normal: '법선 방향',
   Reverse: '반대 방향',
   Single: '단일',
   Symmetric: '대칭',
@@ -1010,6 +1010,32 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Surface emboss', '곡면 엠보스'],
   ['Surface deboss', '곡면 디보스'],
   ['Surface patch', '곡면 패치'],
+  ['Blend surface', '곡면 블렌드'],
+  ['BLEND SURFACE', '곡면 블렌드'],
+  ['Edit Trim surface', '곡면 트림 편집'],
+  ['Edit Blend surface', '곡면 블렌드 편집'],
+  ['Edit Surface patch', '곡면 패치 편집'],
+  ['Edit Ruled surface', '직선 곡면 편집'],
+  ['Edit Network surface', '네트워크 곡면 편집'],
+  ['Edit Offset surface', '곡면 오프셋 편집'],
+  ['Side A', '측면 A'],
+  ['Side B', '측면 B'],
+  ['Bulge A', '볼록도 A'],
+  ['Bulge B', '볼록도 B'],
+  ['Flip tangent A', '접선 반전 A'],
+  ['Flip tangent B', '접선 반전 B'],
+  ['Reverse pairing', '연결 방향 반전'],
+  ['Pick mode', '선택 방식'],
+  ['G0 Position', 'G0 위치 연속'],
+  ['G1 Tangent', 'G1 접선 연속'],
+  ['G2 Curvature', 'G2 곡률 연속'],
+  ['C0 (position)', 'G0 위치 연속'],
+  ['C0 position', 'G0 위치 연속'],
+  ['G1 (tangent)', 'G1 접선 연속'],
+  ['G1 tangent', 'G1 접선 연속'],
+  ['0 mm (automatic)', '0 mm (자동)'],
+  ['Pick the first edge chain (or select 2 edges to blend immediately).', '첫 번째 모서리 체인을 선택하세요 (또는 모서리 2개를 선택하면 즉시 블렌드됩니다).'],
+  ['Network surface', '네트워크 곡면'],
   ['Sweep along coil', '코일 스윕'],
   ['Mounting boss', '마운팅 보스'],
   ['Sheet plate', '판금 플레이트'],
@@ -1560,6 +1586,7 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^(?:SKETCH|스케치)\s*·\s*LOOP\b/i, '스케치 · 폐곡선')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
     .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
+    .replace(/\bBlend surface\s+(G[012])\b/gi, '곡면 블렌드 $1')
     .replace(/\bSurface patch\b/gi, '곡면 패치')
     .replace(/\bSkeleton\s*·\s*(\d+)\s+points?,\s*(\d+)\s+segments?\b/gi, '3D 패스 · 점 $1개, 선분 $2개')
     .replace(/\bSkeleton\s+(\d+)\b/gi, '3D 패스 $1')
@@ -2106,6 +2133,17 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/Surface emboss geometry folds or self-intersects at high curvature/i.test(trimmed)) {
     return studioT(locale, 'emboss.error.selfIntersects');
+  }
+  const blendBulgeMatch = /^Blend surface:\s*Bulge\s+([AB])\s+must be between\s+([\d.]+)\s+and\s+([\d.]+)\.?$/i.exec(trimmed);
+  if (blendBulgeMatch) {
+    return studioT(locale, 'blendSurface.bulgeRangeError', {
+      side: blendBulgeMatch[1]!,
+      min: blendBulgeMatch[2]!,
+      max: blendBulgeMatch[3]!,
+    });
+  }
+  if (/^Surface patch:\s*bulge must be a finite number in\s*\[\s*-2\s*,\s*2\s*\]\.?$/i.test(trimmed)) {
+    return studioT(locale, 'surfacePatch.bulgeRangeError');
   }
   if (!table) return text;
   if (table[trimmed]) return table[trimmed];

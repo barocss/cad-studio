@@ -40,10 +40,37 @@ export function syncActiveFeatureStepNode(index: number | null): void {
   activeFeatureStepNode = index;
 }
 
+/** Walk primary solid lineage (`parent`, `left`, `target`) to find the base root body node of a union/modify chain (#1729). */
+function findPrimaryRootNodeIndex(nodes: readonly StudioDoc['nodes'][number][], startIndex: number): number {
+  let cur = startIndex;
+  const seen = new Set<number>();
+  while (cur >= 0 && cur < nodes.length && !seen.has(cur)) {
+    seen.add(cur);
+    const node = nodes[cur];
+    if (!node) break;
+    if ((node.kind === 'union' || node.kind === 'intersect') && typeof node.left?.node === 'number') {
+      cur = node.left.node;
+      continue;
+    }
+    if (node.kind === 'difference' && typeof node.parent?.node === 'number') {
+      cur = node.parent.node;
+      continue;
+    }
+    if ('parent' in node && node.parent && typeof node.parent === 'object' && 'node' in node.parent && typeof (node.parent as { node?: unknown }).node === 'number') {
+      cur = (node.parent as { node: number }).node;
+      continue;
+    }
+    break;
+  }
+  return cur;
+}
+
 /**
- * When Remove History collapses a body whose upstream chain included `defeature` or `delete-face`,
- * replace the stale primitive label on the new `base-feature` node with the body's current bounding
- * dimensions unless the user explicitly gave the body a custom name (#1415).
+ * When Remove History collapses a body:
+ * - If upstream chain included `defeature` or `delete-face`, replace the stale primitive label on the
+ *   new `base-feature` node with the body's current bounding dimensions unless custom-named (#1415).
+ * - Otherwise, preserve the primary/root body display name (e.g. `Box 80×60×30`) instead of a smaller
+ *   boolean tool name like `Cylinder Ø20×12` (#1729).
  */
 export function sanitizeRemovedHistoryBaseFeatureName(
   prevDoc: StudioDoc,
@@ -58,12 +85,32 @@ export function sanitizeRemovedHistoryBaseFeatureName(
   if (!baseNode || baseNode.kind !== 'base-feature') return nextDoc;
 
   const customName = prevDoc.bodies?.[targetBody.key]?.name?.trim();
-  if (customName && baseNode.name === customName) return nextDoc;
+  if (customName) {
+    if (baseNode.name === customName) return nextDoc;
+    const nextNodes = nextDoc.nodes.slice();
+    nextNodes[baseIdx] = { ...baseNode, name: customName };
+    return { ...nextDoc, nodes: nextNodes };
+  }
 
   const nextNodeSet = new Set(nextDoc.nodes);
   const removedNodes = prevDoc.nodes.filter(n => !nextNodeSet.has(n));
   const hadFeatureRemoval = removedNodes.some(n => n.kind === 'defeature' || n.kind === 'delete-face');
-  if (!hadFeatureRemoval) return nextDoc;
+  if (!hadFeatureRemoval) {
+    const startIdx = targetBody.ref?.node ?? -1;
+    if (startIdx >= 0 && startIdx < prevDoc.nodes.length) {
+      const rootIdx = findPrimaryRootNodeIndex(prevDoc.nodes, startIdx);
+      const rootNode = prevDoc.nodes[rootIdx];
+      if (rootNode) {
+        const rootLabel = featureLabel(rootNode, rootIdx, prevDoc.nodes).trim();
+        if (rootLabel && rootLabel !== baseNode.name) {
+          const nextNodes = nextDoc.nodes.slice();
+          nextNodes[baseIdx] = { ...baseNode, name: rootLabel };
+          return { ...nextDoc, nodes: nextNodes };
+        }
+      }
+    }
+    return nextDoc;
+  }
 
   const { min, max } = targetBody.mesh.bounds;
   const dx = Math.abs(max[0] - min[0]);

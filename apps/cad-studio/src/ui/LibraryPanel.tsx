@@ -40,7 +40,6 @@ import {
 } from '../catalog/enclosureHardwareCatalog';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -464,21 +463,27 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                   </div>
                 )}
                 {partConfigs.length > 1 && (
-                  <NativeSelect
-                    aria-label={`${tab.title} ${t('library.activePartConfigAria')}`}
-                    data-library-part-config-select={tab.tabId}
-                    value={selectedCfg}
-                    onChange={e => {
-                      const nextCfg = e.currentTarget.value;
+                  <Select
+                    value={selectedCfg || '__current__'}
+                    onValueChange={nextVal => {
+                      const nextCfg = nextVal === '__current__' ? '' : nextVal;
                       setPartConfigByTab(prev => ({ ...prev, [tab.tabId]: nextCfg }));
                     }}
-                    className="h-7 text-xs"
                   >
-                    <option value="">{t('library.activePartCurrentState')}</option>
-                    {partConfigs.map(cfg => (
-                      <option key={cfg.name} value={cfg.name}>{cfg.name}</option>
-                    ))}
-                  </NativeSelect>
+                    <SelectTrigger
+                      aria-label={`${tab.title} ${t('library.activePartConfigAria')}`}
+                      data-library-part-config-select={tab.tabId}
+                      className="h-7 text-xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__current__">{t('library.activePartCurrentState')}</SelectItem>
+                      {partConfigs.map(cfg => (
+                        <SelectItem key={cfg.name} value={cfg.name}>{cfg.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
               </div>
             );

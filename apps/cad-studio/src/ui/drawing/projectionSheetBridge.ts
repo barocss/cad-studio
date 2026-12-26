@@ -15,7 +15,7 @@ import { partCutList } from '@barocss/cad-model/app/cutList';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { effectiveBodyDensity, readCustomBodyDensity } from '../massSummary';
 import { translateNodeChoiceLabel } from '../../i18n/fieldsRibbonI18n';
-import { t as studioT, type StudioLocale } from '../../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { clipProjectionToRegion, renderDrawingSheetSvg, renderSvg, type SectionViewCallout } from '@barocss/cad-projection';
 import {
@@ -645,20 +645,25 @@ export function buildProjectionBomAndBalloons(
       bomMode: bomConfig.mode,
     });
     if (evalAsm && evalAsm.bom.rows.length > 0) {
+      const effectiveMat = resolveDrawingEffectiveMaterialLabel(doc, bodies, loadStudioLocale());
       // Truncate overly long descriptions/part numbers so BOM columns never collide (#1684, #1768).
       bom = drawingBomRowsFromAssemblyReport(evalAsm.bom).map(row => ({
         ...row,
         partNumber: shortenPartNumber(row.partNumber),
         description: truncateBomDescription(row.description ?? row.name ?? '', 26),
         name: truncateBomDescription(row.name ?? row.description ?? '', 26),
+        material: row.material && row.material.trim() && row.material.trim() !== '—'
+          ? translateNodeChoiceLabel(loadStudioLocale(), row.material)
+          : (doc?.drawing?.titleBlock?.material?.trim() || effectiveMat || translateNodeChoiceLabel(loadStudioLocale(), 'Aluminium 6061')),
       }));
     }
   }
   if (bom.length === 0) {
     const count = Math.max(1, bodies?.length ?? 1);
     const totalMass = totalDrawingMassGrams(bodies, doc);
-    const effectiveMat = resolveDrawingEffectiveMaterialLabel(doc, bodies, 'en');
-    const bomRowMaterial = doc?.drawing?.titleBlock?.material?.trim() || effectiveMat || 'Aluminium 6061';
+    const locale = loadStudioLocale();
+    const effectiveMat = resolveDrawingEffectiveMaterialLabel(doc, bodies, locale);
+    const bomRowMaterial = doc?.drawing?.titleBlock?.material?.trim() || effectiveMat || translateNodeChoiceLabel(locale, 'Aluminium 6061');
     bom = Array.from({ length: count }, (_, i) => ({
       item: String(i + 1),
       itemNumber: String(i + 1),
