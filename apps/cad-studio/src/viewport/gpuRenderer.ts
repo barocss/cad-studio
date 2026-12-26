@@ -49,7 +49,6 @@ function requestGpuComputeExtras(onReady?: () => void): GpuComputeExtras | null 
 }
 import { canvasWorldQuad, getBlob } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { PointCloudBodyData } from '@barocss/cad-model/engine';
 import { meshSignature as signature, sameMesh, type MeshSignature } from './meshSignature';
 import { tiledUVs, validateRenderShadowLights, type Appearance, type RenderSettings, type StudioKind } from '@barocss/cad-model/doc';
 import { resolveBaseBodyRenderAppearance, resolveInstanceBodyRenderAppearance } from './renderAppearanceResolve';
@@ -1323,10 +1322,10 @@ export class GpuRenderer implements ViewRenderer {
             ...(l.castShadow === undefined ? {} : { castShadow: l.castShadow }), ...(l.shadowRadius === undefined ? {} : { shadowRadius: l.shadowRadius }) });
       const e = r.environment;
       const envMap = e.map ? this.imageTexture(e.map.image) : e.studio ? this.studioTexture(e.studio.kind) : null;
-      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: e.ambient, exposure: e.exposure, toneMapping: e.toneMapping, ...postOf(e.post), softShadows: RENDER_SUN_SIZE, contactShadows: !this.interacting ? { strength: 0.72 } : false, ambientOcclusion: e.occlusion && !this.interacting ? { radius: aoRadius, strength: 0.9 } : false, ...(envMap ? { map: envMap, mapIntensity: e.map?.intensity ?? e.studio?.intensity ?? 1 } : {}) };
+      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: e.ambient, exposure: e.exposure, toneMapping: e.toneMapping, ...postOf(e.post), softShadows: RENDER_SUN_SIZE, contactShadows: { strength: 0.58 }, ambientOcclusion: e.occlusion ? { radius: aoRadius, strength: 0.62 } : false, ...(envMap ? { map: envMap, mapIntensity: e.map?.intensity ?? e.studio?.intensity ?? 1 } : {}) };
     } else {
       v.lights = this.lights(camera);
-      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: 0.4, ambientOcclusion: this.aoEnabled && !this.interacting && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false };
+      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: 0.4, ambientOcclusion: this.aoEnabled && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false };
     }
     if (lineOnly) v.environment = { ...v.environment, ambientOcclusion: false };
     const groundVisible = !lineOnly && (r ? r.environment.ground : true);
@@ -1384,7 +1383,7 @@ export class GpuRenderer implements ViewRenderer {
       sky: [0.95, 0.96, 1],
       ground: [0.55, 0.53, 0.5],
       ambient: 0.4,
-      ambientOcclusion: this.aoEnabled && !this.interacting && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false,
+      ambientOcclusion: this.aoEnabled && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false,
     };
     const groundVisible = !lineOnly;
     if (this.ground && this.ground.visible !== groundVisible) this.ground.visible = groundVisible;

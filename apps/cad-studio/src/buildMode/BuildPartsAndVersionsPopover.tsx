@@ -1,9 +1,15 @@
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
+import {
+  BUILD_PART_MATERIAL_PRESET_OPTIONS,
+  resolvePartAppearanceInfo,
+  type BuildPartMaterialPresetId,
+} from './buildLookPresets';
 import type { BuildLookPreset, BuildVersionSnapshot } from './buildModeTypes';
 
 export const MAX_BUILD_VERSION_SNAPSHOTS = 25;
@@ -84,6 +90,8 @@ export interface BuildPartSummaryItem {
   readonly name: string;
   readonly dimsMm: readonly [number, number, number];
   readonly dimsLabel: string;
+  readonly colorHex: string;
+  readonly materialPresetId: BuildPartMaterialPresetId;
   readonly hidden: boolean;
   readonly isolated: boolean;
 }
@@ -136,18 +144,22 @@ export function buildPartSummaryItems(
   hiddenBodyKeys: ReadonlySet<string>,
   isolatedBodyKeys: ReadonlySet<string>,
   fallbackPartLabel: (oneBasedIndex: number) => string,
+  render?: RenderSettings,
 ): readonly BuildPartSummaryItem[] {
   return bodies.map((body, idx) => {
     const docBodyName = doc.bodies?.[body.key]?.name?.trim();
     const rawBodyName = (body as { readonly name?: string }).name?.trim();
     const name = docBodyName || rawBodyName || fallbackPartLabel(idx + 1);
     const dimsMm = computePartDimensionsMm(body);
+    const { colorHex, materialPresetId } = resolvePartAppearanceInfo(render, doc, body.key);
     return {
       index: idx,
       key: body.key,
       name,
       dimsMm,
       dimsLabel: `${dimsMm[0]}×${dimsMm[1]}×${dimsMm[2]} mm`,
+      colorHex,
+      materialPresetId,
       hidden: hiddenBodyKeys.has(body.key),
       isolated: isolatedBodyKeys.has(body.key),
     };
@@ -304,6 +316,10 @@ export interface BuildPartsPopoverProps {
   readonly hasActiveFilter: boolean;
   readonly onToggleIsolate: (bodyKey: string) => void;
   readonly onToggleHidden: (bodyKey: string) => void;
+  readonly onChangePartMaterial?: (
+    bodyKey: string,
+    presetId: BuildPartMaterialPresetId,
+  ) => void;
   readonly onShowAll: () => void;
   readonly onClose: () => void;
 }
@@ -313,6 +329,7 @@ export function BuildPartsPopover({
   hasActiveFilter,
   onToggleIsolate,
   onToggleHidden,
+  onChangePartMaterial,
   onShowAll,
   onClose,
 }: BuildPartsPopoverProps) {
@@ -320,7 +337,7 @@ export function BuildPartsPopover({
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-16 left-1/2 z-30 w-[360px] max-w-[92vw] -translate-x-1/2 rounded-2xl border border-[#2a3142] bg-[#151821]/95 p-3 shadow-2xl backdrop-blur-md"
+      className="pointer-events-auto absolute bottom-16 left-1/2 z-30 w-[460px] max-w-[94vw] -translate-x-1/2 rounded-2xl border border-[#2a3142] bg-[#151821]/95 p-3 shadow-2xl backdrop-blur-md"
       data-build-parts-popover="true"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -368,14 +385,54 @@ export function BuildPartsPopover({
               }
               data-build-part-row={part.key}
             >
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[12px] font-medium text-[#f1f5f9]" title={part.name}>
-                  {part.name}
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  className="shrink-0"
+                  aria-hidden="true"
+                  data-build-part-swatch={part.key}
+                >
+                  <circle
+                    cx="6"
+                    cy="6"
+                    r="5"
+                    fill={part.colorHex}
+                    stroke="#64748b"
+                    strokeWidth="1"
+                  />
+                </svg>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] font-medium text-[#f1f5f9]" title={part.name}>
+                    {part.name}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#94a3b8]">{part.dimsLabel}</div>
                 </div>
-                <div className="font-mono text-[11px] text-[#94a3b8]">{part.dimsLabel}</div>
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                {onChangePartMaterial && (
+                  <NativeSelect
+                    aria-label={t('buildMode.parts.materialAria', { part: part.name })}
+                    value={part.materialPresetId}
+                    onChange={event =>
+                      onChangePartMaterial(
+                        part.key,
+                        event.target.value as BuildPartMaterialPresetId,
+                      )
+                    }
+                    data-build-part-material={part.key}
+                    className="h-7 w-[116px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
+                  >
+                    {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
+                      <option key={opt.id} value={opt.id}>
+                        {t(opt.labelKey)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+
                 <Button
                   type="button"
                   variant="outline"

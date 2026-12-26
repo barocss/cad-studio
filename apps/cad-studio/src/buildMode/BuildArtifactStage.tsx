@@ -5,6 +5,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
 import type { MateCollisionClampEntry } from './barocadRuntimeWiring';
+import type { BuildPartMaterialPresetId } from './buildLookPresets';
 import type {
   BuildCameraPreset,
   BuildLookPreset,
@@ -46,6 +47,10 @@ export interface BuildArtifactStageProps {
   readonly hasActivePartFilter?: boolean;
   readonly onTogglePartIsolate?: (bodyKey: string) => void;
   readonly onTogglePartHidden?: (bodyKey: string) => void;
+  readonly onChangePartMaterial?: (
+    bodyKey: string,
+    presetId: BuildPartMaterialPresetId,
+  ) => void;
   readonly onShowAllParts?: () => void;
   readonly activeCameraPreset?: BuildCameraPreset | null;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
@@ -123,6 +128,7 @@ export function BuildArtifactStage({
   hasActivePartFilter,
   onTogglePartIsolate,
   onTogglePartHidden,
+  onChangePartMaterial,
   onShowAllParts,
   activeCameraPreset,
   onSetCameraView,
@@ -445,6 +451,7 @@ export function BuildArtifactStage({
         onToggleParts={() => setPartsOpen(v => !v)}
         onTogglePartIsolate={onTogglePartIsolate}
         onTogglePartHidden={onTogglePartHidden}
+        onChangePartMaterial={onChangePartMaterial}
         onShowAllParts={onShowAllParts}
         activeCameraPreset={activeCameraPreset}
         onSetCameraView={onSetCameraView}

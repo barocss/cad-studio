@@ -7,10 +7,21 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
-import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
+import type { Appearance, RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { BarocadMateSpec, BarocadStudySpec } from '../barocadCompiler';
-import { applyBuildLookPreset, applyCritiqueItemsToRender } from '../buildLookPresets';
+import {
+  compileBarocad,
+  type BarocadMateSpec,
+  type BarocadStudySpec,
+} from '../barocadCompiler';
+import {
+  applyBarocadRenderSpec,
+  applyBuildLookPreset,
+  applyCritiqueItemsToRender,
+  applyPartMaterialPreset,
+  BUILD_PART_MATERIAL_PRESET_OPTIONS,
+  type BuildPartMaterialPresetId,
+} from '../buildLookPresets';
 import type {
   BuildCameraPreset,
   BuildChatMessage,
@@ -73,6 +84,13 @@ export function useBuildStageControls({
   const [turntableActive, setTurntableActive] = useState(false);
   const [activeCameraPreset, setActiveCameraPreset] = useState<BuildCameraPreset | null>('iso');
   const pinCounterRef = useRef(0);
+  const savedBodyAppearancesRef = useRef<Readonly<Record<string, Appearance>> | null>(null);
+
+  useEffect(() => {
+    if (Object.keys(render.appearances).length > 0) {
+      savedBodyAppearancesRef.current = render.appearances;
+    }
+  }, [render.appearances]);
 
   const onTurntableChangeRef = useRef(onTurntableChange);
   onTurntableChangeRef.current = onTurntableChange;
@@ -173,7 +191,32 @@ export function useBuildStageControls({
   const handleSelectLookPreset = useCallback(
     (preset: BuildLookPreset) => {
       void captureBefore();
-      const { nextRender } = applyBuildLookPreset(render, preset);
+      let sourceRender = render;
+      if (preset === 'cad-clay') {
+        if (Object.keys(render.appearances).length > 0) {
+          savedBodyAppearancesRef.current = render.appearances;
+        }
+      } else if (Object.keys(render.appearances).length === 0) {
+        if (savedBodyAppearancesRef.current && Object.keys(savedBodyAppearancesRef.current).length > 0) {
+          sourceRender = {
+            ...render,
+            appearances: { ...savedBodyAppearancesRef.current },
+          };
+        } else if (currentBarocadSource) {
+          const recompiled = compileBarocad(currentBarocadSource, 'LookRestore');
+          if (recompiled.ok && recompiled.render?.bodyAppearances) {
+            const { nextRender: restored } = applyBarocadRenderSpec(render, {
+              bodyAppearances: recompiled.render.bodyAppearances,
+            });
+            sourceRender = { ...render, appearances: restored.appearances, materials: restored.materials };
+            savedBodyAppearancesRef.current = restored.appearances;
+          }
+        }
+      }
+      const { nextRender } = applyBuildLookPreset(sourceRender, preset);
+      if (preset !== 'cad-clay' && Object.keys(nextRender.appearances).length > 0) {
+        savedBodyAppearancesRef.current = nextRender.appearances;
+      }
       setLookPreset(preset);
       onCommitRender(nextRender);
       const lookLabelKey =
@@ -202,6 +245,49 @@ export function useBuildStageControls({
       compiledStudies,
       currentBarocadSource,
       doc,
+      onCommitRender,
+      recordVersionSnapshot,
+      render,
+      t,
+    ],
+  );
+
+  const handleChangePartMaterial = useCallback(
+    (bodyKey: string, presetId: BuildPartMaterialPresetId) => {
+      void captureBefore();
+      const nextRender = applyPartMaterialPreset(render, bodyKey, presetId);
+      if (Object.keys(nextRender.appearances).length > 0) {
+        savedBodyAppearancesRef.current = nextRender.appearances;
+      }
+      onCommitRender(nextRender);
+      const partIdx = bodies.findIndex(b => b.key === bodyKey);
+      const partName =
+        doc.bodies?.[bodyKey]?.name?.trim()
+        || t('buildMode.parts.fallbackName', { index: partIdx >= 0 ? partIdx + 1 : 1 });
+      const opt = BUILD_PART_MATERIAL_PRESET_OPTIONS.find(o => o.id === presetId);
+      const matLabel = opt ? t(opt.labelKey) : presetId;
+      recordVersionSnapshot({
+        label: t('buildMode.version.partMaterialUpdate', {
+          part: partName,
+          material: matLabel,
+        }),
+        doc,
+        render: nextRender,
+        bodyCount: bodies.length,
+        barocadSource: currentBarocadSource,
+        lookPreset,
+        mates: compiledMates,
+        studies: compiledStudies,
+      });
+    },
+    [
+      bodies,
+      captureBefore,
+      compiledMates,
+      compiledStudies,
+      currentBarocadSource,
+      doc,
+      lookPreset,
       onCommitRender,
       recordVersionSnapshot,
       render,
@@ -332,6 +418,7 @@ export function useBuildStageControls({
 
   const resetStageControls = useCallback(() => {
     pendingAutoFrameRef.current = false;
+    savedBodyAppearancesRef.current = null;
     setPins([]);
     pinCounterRef.current = 0;
     setActivePinId(null);
@@ -398,6 +485,7 @@ export function useBuildStageControls({
     handleToggleTurntable,
     handleSetCameraView,
     handleSelectLookPreset,
+    handleChangePartMaterial,
     handleSelectVariant,
     handleToggleCritiqueItem,
     handleApplyCritique,

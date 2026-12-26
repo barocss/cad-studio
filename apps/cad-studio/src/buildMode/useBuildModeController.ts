@@ -139,6 +139,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   } = useBuildPartFilters({
     bodies,
     doc,
+    render,
     hiddenBodyKeys,
     isolatedBodyKeys,
     onChangePartFilters,
@@ -455,6 +456,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     handleSendPrompt,
     handleNewBuild,
     handleSelectLookPreset: stage.handleSelectLookPreset,
+    handleChangePartMaterial: stage.handleChangePartMaterial,
     handleSelectVariant: stage.handleSelectVariant,
     handleToggleCritiqueItem: stage.handleToggleCritiqueItem,
     handleApplyCritique: stage.handleApplyCritique,

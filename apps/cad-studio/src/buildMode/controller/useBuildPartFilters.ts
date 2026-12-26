@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { BuildTranslateFn } from '../buildModeTypes';
 import {
@@ -11,6 +11,7 @@ import {
 export interface UseBuildPartFiltersOptions {
   readonly bodies: readonly BodyResult[];
   readonly doc: StudioDoc;
+  readonly render?: RenderSettings;
   readonly hiddenBodyKeys?: ReadonlySet<string>;
   readonly isolatedBodyKeys?: ReadonlySet<string>;
   readonly onChangePartFilters?: (next: {
@@ -23,6 +24,7 @@ export interface UseBuildPartFiltersOptions {
 export function useBuildPartFilters({
   bodies,
   doc,
+  render,
   hiddenBodyKeys,
   isolatedBodyKeys,
   onChangePartFilters,
@@ -46,8 +48,9 @@ export function useBuildPartFilters({
         effectiveHiddenBodyKeys,
         effectiveIsolatedBodyKeys,
         index => t('buildMode.parts.fallbackName', { index }),
+        render,
       ),
-    [bodies, doc, effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, t],
+    [bodies, doc, effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, render, t],
   );
 
   const hasActivePartFilter =
