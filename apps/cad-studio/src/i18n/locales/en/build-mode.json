@@ -134,5 +134,13 @@
   "buildMode.status.localInstant": "Local Instant",
   "buildMode.status.streaming": "Building with Gemini…",
   "buildMode.status.streamingAgy": "Antigravity is building your 3D model...",
-  "buildMode.status.toolStep": "Tool: {name}"
+  "buildMode.status.toolStep": "Tool: {name}",
+  "buildMode.barocad.title": "BaroCAD",
+  "buildMode.barocad.partsCount": "{count} parts",
+  "buildMode.barocad.paramsCount": "{count} params",
+  "buildMode.barocad.checksPassed": "{passed}/{total} checks",
+  "buildMode.barocad.showCode": "Code",
+  "buildMode.barocad.hideCode": "Hide Code",
+  "buildMode.barocad.healing": "Auto-fixing BaroCAD syntax…",
+  "buildMode.barocad.compileError": "BaroCAD compile error: {error}"
 }

@@ -951,3 +951,52 @@ test('createChatServer defaults to runtime agy and never spawns claude', async (
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('createAgyRunner in codeFirst mode skips registerMcp and omits --dangerously-skip-permissions', async () => {
+  const work = scratch();
+  let registerCalled = false;
+  const fake = fakeAgy(() => [
+    JSON.stringify({ event: 'init', conversation_id: 'agy-cf-1', init: {} }),
+    JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: '```barocad\nbox b size=[20,20,20]\n```' } }),
+    JSON.stringify({ event: 'result', result: { conversation_id: 'agy-cf-1', status: 'SUCCESS', response: '```barocad\nbox b size=[20,20,20]\n```' } }),
+  ]);
+
+  const runner = createAgyRunner({
+    agy: '/mock/bin/agy',
+    mcpScript: '/mock/cadMcp.mjs',
+    spawn: fake.spawn,
+    registerMcp: async () => { registerCalled = true; },
+    workDir: work,
+  });
+
+  const events: ChatServerEvent[] = [];
+  const statePath = join(work, 'state.json');
+  writeFileSync(statePath, JSON.stringify({ doc: emptyDoc(), changed: false }));
+
+  try {
+    await runner.runTurn({
+      statePath,
+      workDir: work,
+      prompt: 'Build a 20mm cube in BaroCAD',
+      rawText: 'Build a 20mm cube in BaroCAD',
+      authoredText: 'Build a 20mm cube in BaroCAD',
+      doc: emptyDoc(),
+      images: [],
+      autonomyLevel: 3,
+      approvalRequested: false,
+      selectedTools: {},
+      codeFirst: true,
+    }, { emit: e => events.push(e), signal: new AbortController().signal });
+
+    assert.equal(registerCalled, false, 'codeFirst mode must skip registerMcp');
+    assert.equal(fake.spawned.length, 1, 'codeFirst mode spawns only agy -p without agy mcp add');
+    const args = fake.spawned[0].args;
+    assert.ok(!args.includes('--dangerously-skip-permissions'), 'codeFirst mode omits --dangerously-skip-permissions');
+    assert.ok(!args.includes('--mode'), 'codeFirst mode omits --mode');
+    assert.ok(args.includes('--effort') && args[args.indexOf('--effort') + 1] === 'low', 'codeFirst mode uses --effort low');
+    assert.equal(args[1], 'Build a 20mm cube in BaroCAD', 'codeFirst mode does not prepend MCP preamble');
+    assert.equal(events.some(e => e.type === 'text' && e.delta.includes('```barocad')), true);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});

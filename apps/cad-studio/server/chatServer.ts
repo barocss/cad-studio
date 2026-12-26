@@ -293,7 +293,7 @@ export function createChatServer(options: ChatServerOptions) {
     if (req.method !== 'POST' || path !== '/turn') return sendJson(res, 404, { error: 'Not found.' });
     // JSON only: a cross-site page cannot send it without a CORS preflight, which this server never answers.
     if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) return sendJson(res, 415, { error: 'Send the turn as application/json.' });
-    let body: { rowFiles?: unknown; rowConversation?: unknown; text?: unknown; doc?: unknown; turns?: unknown; session?: unknown; images?: unknown; traces?: unknown; studioContext?: unknown; viewportSnapshot?: unknown; autonomy?: unknown; mode?: unknown; blobs?: unknown; blobSession?: unknown; blobRefs?: unknown; versions?: unknown; taskFinding?: unknown; selectedApproval?: unknown; selectedFaceDiagnosis?: unknown };
+    let body: { rowFiles?: unknown; rowConversation?: unknown; text?: unknown; doc?: unknown; turns?: unknown; session?: unknown; images?: unknown; traces?: unknown; studioContext?: unknown; viewportSnapshot?: unknown; autonomy?: unknown; mode?: unknown; codeFirst?: unknown; blobs?: unknown; blobSession?: unknown; blobRefs?: unknown; versions?: unknown; taskFinding?: unknown; selectedApproval?: unknown; selectedFaceDiagnosis?: unknown };
     try { body = JSON.parse(await readBody(req)); } catch (e) { return sendJson(res, 400, { error: e instanceof Error ? e.message : 'Invalid JSON.' }); }
     if (typeof body.text !== 'string' || !body.text.trim() || typeof body.doc !== 'object' || !body.doc) return sendJson(res, 400, { error: 'Expected {text, doc, session?, images?}.' });
     const { taskFinding, selectedFaceDiagnosis } = body;
@@ -375,7 +375,10 @@ export function createChatServer(options: ChatServerOptions) {
     const turnImages: TurnImage[] = viewportSnapshot
       ? [{ media_type: viewportSnapshot.media_type, data: viewportSnapshot.data }, ...images]
       : images;
-    const prompt = `${stateNote(body.doc as StudioDoc, level)}${approvalPolicyNote}${contextBlock}\n\n${body.text}${rowNote}${findingNote}${approvalNote}${repairNote}${faceNote}${snapshotNote}`;
+    const codeFirst = body.codeFirst === true;
+    const prompt = codeFirst
+      ? body.text
+      : `${stateNote(body.doc as StudioDoc, level)}${approvalPolicyNote}${contextBlock}\n\n${body.text}${rowNote}${findingNote}${approvalNote}${repairNote}${faceNote}${snapshotNote}`;
     const workspaceMode = isWorkspaceMode(body.mode)
       ? body.mode
       : isWorkspaceMode(studioContext?.mode)
@@ -411,6 +414,7 @@ export function createChatServer(options: ChatServerOptions) {
         teamDir,
         ...(options.model ? { model: options.model } : {}),
         maxTurns: resolveConfiguredMaxTurns(),
+        ...(codeFirst ? { codeFirst: true } : {}),
       }, { emit, signal: controller.signal });
     } finally {
       res.end();

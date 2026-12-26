@@ -33,6 +33,7 @@ export interface BuildChatPaneProps {
   readonly onRefineVariant: (variant: BuildVariantCard) => void;
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
+  readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
 }
 
 export function BuildChatPane({
@@ -56,6 +57,7 @@ export function BuildChatPane({
   onRefineVariant,
   onToggleCritiqueItem,
   onApplyCritique,
+  onUpdateBarocadParam,
 }: BuildChatPaneProps) {
   const t = useStudioT();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -242,6 +244,7 @@ export function BuildChatPane({
                     onRefineVariant={onRefineVariant}
                     onToggleCritiqueItem={onToggleCritiqueItem}
                     onApplyCritique={onApplyCritique}
+                    onUpdateBarocadParam={onUpdateBarocadParam}
                   />
                 </div>
               )}

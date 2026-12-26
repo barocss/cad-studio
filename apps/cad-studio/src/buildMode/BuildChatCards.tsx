@@ -1,12 +1,131 @@
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type {
+  BuildBarocadCardData,
   BuildChatMessage,
   BuildCritiqueItem,
   BuildVariantCard,
 } from './buildModeTypes';
+
+function BarocadCodeCard({
+  messageId,
+  barocad,
+  onUpdateParam,
+}: {
+  readonly messageId: string;
+  readonly barocad: BuildBarocadCardData;
+  readonly onUpdateParam?: (messageId: string, paramName: string, value: number) => void;
+}) {
+  const t = useStudioT();
+  const [codeExpanded, setCodeExpanded] = useState(false);
+  const passedCount = barocad.checks.filter(c => c.passed).length;
+
+  return (
+    <div
+      className="space-y-2 rounded-xl border border-[#2a3142] bg-[#121622] p-2.5"
+      data-build-barocad-card="true"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-md border border-[#3b82f6]/40 bg-[#3b82f6]/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#7db4ff]">
+            {t('buildMode.barocad.title')}
+          </span>
+          {barocad.parts.length > 0 && (
+            <span className="rounded-md border border-[#2a3142] bg-[#1a2030] px-1.5 py-0.5 font-mono text-[11px] text-[#cbd5e1]">
+              {t('buildMode.barocad.partsCount', { count: barocad.parts.length })}
+            </span>
+          )}
+          {barocad.params.length > 0 && (
+            <span className="rounded-md border border-[#2a3142] bg-[#1a2030] px-1.5 py-0.5 font-mono text-[11px] text-[#cbd5e1]">
+              {t('buildMode.barocad.paramsCount', { count: barocad.params.length })}
+            </span>
+          )}
+          {barocad.checks.length > 0 && (
+            <span
+              className={
+                passedCount === barocad.checks.length
+                  ? 'rounded-md border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300'
+                  : 'rounded-md border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-300'
+              }
+            >
+              {t('buildMode.barocad.checksPassed', { passed: passedCount, total: barocad.checks.length })}
+            </span>
+          )}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="h-6 px-1.5 text-[11px] font-medium text-[#7db4ff] hover:bg-[#1e2638] hover:text-white"
+          onClick={() => setCodeExpanded(v => !v)}
+          data-build-barocad-toggle="true"
+        >
+          {codeExpanded ? t('buildMode.barocad.hideCode') : t('buildMode.barocad.showCode')}
+        </Button>
+      </div>
+
+      {barocad.params.length > 0 && (
+        <div className="grid grid-cols-2 gap-1.5" data-build-barocad-params="true">
+          {barocad.params.map(p => (
+            <div
+              key={p.name}
+              className="flex items-center justify-between gap-1.5 rounded-lg border border-[#23293a] bg-[#171c29] px-2 py-1"
+            >
+              <span className="truncate font-mono text-[11px] text-[#94a3b8]" title={p.name}>
+                {p.name}
+              </span>
+              <Input
+                type="number"
+                value={Number.isInteger(p.value) ? String(p.value) : String(Math.round(p.value * 100) / 100)}
+                min={p.min}
+                max={p.max}
+                step="any"
+                className="h-6 w-16 border-[#2c3448] bg-[#0f131d] px-1.5 py-0 text-right font-mono text-[11px] text-[#f1f5f9]"
+                onChange={event => {
+                  const nextVal = Number(event.target.value);
+                  if (Number.isFinite(nextVal) && nextVal > 0) {
+                    onUpdateParam?.(messageId, p.name, nextVal);
+                  }
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {barocad.checks.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {barocad.checks.map((c, idx) => (
+            <span
+              key={`${c.expr}-${idx}`}
+              className={
+                c.passed
+                  ? 'inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300'
+                  : 'inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300'
+              }
+            >
+              <span>{c.passed ? '✓' : '!'}</span>
+              <span>{c.expr}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {codeExpanded && (
+        <pre
+          className="max-h-56 overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed text-[#cbd5e1]"
+          data-build-barocad-source="true"
+        >
+          <code>{barocad.source}</code>
+        </pre>
+      )}
+    </div>
+  );
+}
 
 export interface BuildChatCardsProps {
   readonly message: BuildChatMessage;
@@ -18,6 +137,7 @@ export interface BuildChatCardsProps {
   readonly onRefineVariant: (variant: BuildVariantCard) => void;
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
+  readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
 }
 
 export function BuildChatCards({
@@ -30,11 +150,19 @@ export function BuildChatCards({
   onRefineVariant,
   onToggleCritiqueItem,
   onApplyCritique,
+  onUpdateBarocadParam,
 }: BuildChatCardsProps) {
   const t = useStudioT();
 
   return (
     <>
+      {message.barocad && (
+        <BarocadCodeCard
+          messageId={message.id}
+          barocad={message.barocad}
+          onUpdateParam={onUpdateBarocadParam}
+        />
+      )}
       {message.verificationPills && message.verificationPills.length > 0 && (
         <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2">
           <Button
