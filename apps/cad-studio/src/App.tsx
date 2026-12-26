@@ -2110,6 +2110,8 @@ function StudioShell() {
             fileName={c.effectiveTopBarFileName}
             doc={doc}
             bodies={activeBuildPreview ? activeBuildPreview.bodies : shownBodies}
+            fullBodies={shownBodies}
+            viewportRef={viewport}
             render={render}
             viewport={viewportElement}
             canUndo={!historyControls.undo.disabled}

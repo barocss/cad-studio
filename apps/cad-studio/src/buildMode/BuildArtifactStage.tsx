@@ -1,10 +1,21 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import type { ViewportHandle } from '../viewport/view/viewportTypes';
 import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
 import type { MateCollisionClampEntry } from './barocadRuntimeWiring';
+import { BuildBlueprintShowreelOverlay } from './BuildBlueprintShowreelOverlay';
 import type { BuildPartMaterialPresetId } from './buildLookPresets';
 import type {
   BuildCameraPreset,
@@ -23,6 +34,10 @@ export interface BuildArtifactStageProps {
   readonly activeTab: BuildTab;
   readonly onChangeTab: (tab: BuildTab) => void;
   readonly viewport: ReactNode;
+  readonly fileName?: string;
+  readonly activeBodies?: readonly BodyResult[];
+  readonly fullBodies?: readonly BodyResult[];
+  readonly viewportRef?: RefObject<ViewportHandle | null>;
   readonly lookPreset: BuildLookPreset;
   readonly onSelectLookPreset: (preset: BuildLookPreset) => void;
   readonly explodePct: number;
@@ -58,11 +73,14 @@ export interface BuildArtifactStageProps {
   readonly canReplay?: boolean;
   readonly replayOpen?: boolean;
   readonly replayPlaying?: boolean;
+  readonly blueprintShowreel?: boolean;
   readonly replayStepNumber?: number;
   readonly replayTotalSteps?: number;
   readonly replayStepLabel?: string;
   readonly onToggleViewReplay?: () => void;
   readonly onToggleReplayPlay?: () => void;
+  readonly onToggleBlueprintShowreel?: () => void;
+  readonly onViewportUserCameraInteract?: () => void;
   readonly onScrubReplayStep?: (stepNumber: number) => void;
   readonly onCloseReplay?: () => void;
   readonly stability: BuildStabilitySummary;
@@ -104,6 +122,10 @@ export function BuildArtifactStage({
   activeTab,
   onChangeTab,
   viewport,
+  fileName = '',
+  activeBodies = [],
+  fullBodies = [],
+  viewportRef,
   lookPreset,
   onSelectLookPreset,
   explodePct,
@@ -136,11 +158,14 @@ export function BuildArtifactStage({
   canReplay,
   replayOpen,
   replayPlaying,
+  blueprintShowreel = true,
   replayStepNumber,
   replayTotalSteps,
   replayStepLabel,
   onToggleViewReplay,
   onToggleReplayPlay,
+  onToggleBlueprintShowreel,
+  onViewportUserCameraInteract,
   onScrubReplayStep,
   onCloseReplay,
   stability,
@@ -236,6 +261,14 @@ export function BuildArtifactStage({
     { id: 'build', label: t('buildMode.tab.build') },
   ];
 
+  const effectiveReplayActiveBodies =
+    replayOpen
+    && (replayStepNumber ?? 1) < (replayTotalSteps ?? 0)
+    && activeBodies === fullBodies
+    && fullBodies.length > 1
+      ? fullBodies.slice(0, 1)
+      : activeBodies;
+
   return (
     <section
       ref={stageRef}
@@ -244,7 +277,26 @@ export function BuildArtifactStage({
       data-build-active-tab={activeTab}
     >
       {/* Real Live Viewport Slot (Zero Duplicate WebGL Contexts) */}
-      <div className="relative h-full w-full flex-1">{viewport}</div>
+      <div
+        className="relative h-full w-full flex-1"
+        onPointerDownCapture={onViewportUserCameraInteract}
+        onWheelCapture={onViewportUserCameraInteract}
+      >
+        {viewport}
+      </div>
+
+      {/* Cinematic 2D Blueprint-to-3D Rising Showreel Overlay */}
+      <BuildBlueprintShowreelOverlay
+        visible={Boolean(replayOpen && blueprintShowreel && (replayTotalSteps ?? 0) >= 2)}
+        fileName={fileName}
+        fullBodies={fullBodies}
+        activeBodies={effectiveReplayActiveBodies}
+        stepNumber={replayStepNumber ?? 1}
+        totalSteps={replayTotalSteps ?? 0}
+        stepLabel={replayStepLabel ?? ''}
+        stageRef={stageRef}
+        viewportRef={viewportRef}
+      />
 
       {/* Pin Drop Click Capture Layer */}
       {pinDropArmed && (
@@ -459,11 +511,13 @@ export function BuildArtifactStage({
         canReplay={canReplay}
         replayOpen={replayOpen}
         replayPlaying={replayPlaying}
+        blueprintShowreel={blueprintShowreel}
         replayStepNumber={replayStepNumber}
         replayTotalSteps={replayTotalSteps}
         replayStepLabel={replayStepLabel}
         onToggleViewReplay={onToggleViewReplay}
         onToggleReplayPlay={onToggleReplayPlay}
+        onToggleBlueprintShowreel={onToggleBlueprintShowreel}
         onScrubReplayStep={onScrubReplayStep}
         onCloseReplay={onCloseReplay}
         stability={stability}
