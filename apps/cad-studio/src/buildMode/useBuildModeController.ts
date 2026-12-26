@@ -68,6 +68,7 @@ import {
   togglePartHiddenKey,
   togglePartIsolatedKey,
 } from './BuildPartsAndVersionsPopover';
+import { findBuildSampleById, type BuildSampleId } from './buildSampleCatalog';
 
 export interface UseBuildModeControllerOptions {
   readonly fileName: string;
@@ -1233,6 +1234,81 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     });
   }, [lookPreset, onApplySectionPlane, onCommitDoc, onNotify, recordVersionSnapshot, render, syncCompiledMatesAndStudies, t, verifyCompiledBarocad]);
 
+  const handleLoadBarocadSample = useCallback((sampleId: BuildSampleId) => {
+    if (streaming) return;
+    const sample = findBuildSampleById(sampleId);
+    if (!sample) return;
+    const sampleTitle = t(sample.titleKey);
+    const compiled = compileBarocad(sample.barocadSource, sampleTitle);
+    const verified = verifyCompiledBarocad(compiled);
+    if (!verified.ok) {
+      onNotify(
+        sampleTitle,
+        t('buildMode.barocad.importFailed', {
+          name: sampleTitle,
+          error: verified.errors[0] ?? 'Invalid BaroCAD',
+        }),
+      );
+      return;
+    }
+
+    const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
+      verified.compiled.doc,
+      render,
+      verified.compiled.render,
+    );
+    pendingAutoFrameRef.current = true;
+    onCommitDoc(nextDoc);
+    const effectiveLook = nextLookPreset ?? lookPreset;
+    if (nextLookPreset) setLookPreset(nextLookPreset);
+    onApplySectionPlane?.(verified.compiled.render?.section ?? null);
+    setTurntableActive(resolveTurntableActiveFromRenderSpec(verified.compiled.render, false));
+    syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
+    handleShowAllParts();
+    setCurrentBarocadSource(sample.barocadSource);
+    recordVersionSnapshot({
+      label: sampleTitle,
+      doc: nextDoc,
+      render: nextDoc.render ?? render,
+      bodyCount: verified.verifiedBodies.length,
+      barocadSource: sample.barocadSource,
+      lookPreset: effectiveLook,
+      mates: verified.compiled.mates,
+      studies: verified.compiled.studies,
+    });
+    const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
+    setMessages(prev => [
+      ...prev,
+      {
+        id: `sample-barocad-${sample.id}-${Date.now()}`,
+        role: 'assistant',
+        text: t('buildMode.samples.loadedReply', {
+          title: sampleTitle,
+          parts: verified.compiled.parts.length,
+          params: verified.compiled.params.length,
+        }),
+        verificationPills: pills,
+        barocad: {
+          source: sample.barocadSource,
+          params: verified.compiled.params,
+          parts: verified.compiled.parts,
+          checks: verified.compiled.checks,
+          nodeCount: verified.compiled.nodeCount,
+          ...(verified.compiled.warnings.length > 0 ? { warnings: verified.compiled.warnings } : {}),
+        },
+        timestamp: Date.now(),
+      },
+    ]);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        onResetViewRef.current();
+      });
+    });
+  }, [
+    handleShowAllParts, lookPreset, onApplySectionPlane, onCommitDoc, onNotify,
+    recordVersionSnapshot, render, streaming, syncCompiledMatesAndStudies, t, verifyCompiledBarocad,
+  ]);
+
   const handleSelectLookPreset = useCallback((preset: BuildLookPreset) => {
     void captureBefore();
     const { nextRender } = applyBuildLookPreset(render, preset);
@@ -1399,6 +1475,6 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     handleResetPhysics, handleSetMateValue, handleToggleMatePlaying,
     handleRunStressTest, handleApplyReinforceFillet,
     handleUpdateBarocadParam, handleEditBarocadSource, handleSelfImproveBarocad, handleDecompileCurrentDoc,
-    handleDownloadBarocad, handleImportBarocadFile,
+    handleDownloadBarocad, handleImportBarocadFile, handleLoadBarocadSample,
   };
 }

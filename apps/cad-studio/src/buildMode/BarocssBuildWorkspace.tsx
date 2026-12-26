@@ -198,6 +198,7 @@ export function BarocssBuildWorkspace({
           onSelfImproveBarocad={ctrl.handleSelfImproveBarocad}
           onDecompileCurrentDoc={ctrl.handleDecompileCurrentDoc}
           onDownloadBarocad={ctrl.handleDownloadBarocad}
+          onLoadBarocadSample={ctrl.handleLoadBarocadSample}
         />
       </div>
 
