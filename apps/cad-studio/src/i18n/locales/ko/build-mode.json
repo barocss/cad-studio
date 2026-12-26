@@ -122,11 +122,12 @@
   "buildMode.variant.c.sub": "따뜻한 제품 키 라이트와 은은한 브러시드 티타늄",
 
   "buildMode.critique.exposure.title": "하이라이트 클리핑 완화",
-  "buildMode.critique.exposure.detail": "노출을 {from}에서 {to}(으)로 낮춰 모따기 엣지 디테일을 살립니다.",
+  "buildMode.critique.exposure.detail": "노출을 {from}에서 {to}(으)로 조정해 모따기 엣지 디테일을 살립니다.",
   "buildMode.critique.rim.title": "림 라이트 윤곽 밸런스",
   "buildMode.critique.rim.detail": "후면 림 광량을 {from}에서 {to}(으)로 조절해 실루엣을 깔끔하게 정리합니다.",
   "buildMode.critique.roughness.title": "미세 표면 거칠기 보정",
   "buildMode.critique.roughness.detail": "표면 거칠기를 {from}에서 {to}(으)로 조정해 자연스러운 가공 질감을 냅니다.",
+  "buildMode.status.antigravityLive": "Antigravity 실시간",
   "buildMode.status.geminiLive": "Gemini 실시간",
   "buildMode.status.localInstant": "로컬 즉시",
   "buildMode.status.streaming": "Gemini로 3D 모델 생성 중…",

@@ -11,7 +11,7 @@ import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import type { BuildPin } from './buildModeTypes';
 
 export type BuildChatConnectionState =
-  | { readonly mode: 'gemini-live'; readonly model?: string }
+  | { readonly mode: 'gemini-live'; readonly runtime: 'agy' | 'direct'; readonly model?: string }
   | { readonly mode: 'local-instant' };
 
 /**
@@ -38,7 +38,14 @@ export async function probeBuildChatConnection(
   try {
     const status = await probeFn();
     if (status?.enabled) {
-      return { mode: 'gemini-live', model: status.model };
+      const rawRuntime = (status as { runtime?: string; via?: string }).runtime;
+      const rawVia = (status as { via?: string }).via;
+      const isAgy = rawRuntime === 'agy' || (typeof rawVia === 'string' && /agy|antigravity/i.test(rawVia));
+      return {
+        mode: 'gemini-live',
+        runtime: isAgy ? 'agy' : 'direct',
+        model: status.model,
+      };
     }
   } catch {
     // Offline or unreachable — fall back cleanly to Local Instant

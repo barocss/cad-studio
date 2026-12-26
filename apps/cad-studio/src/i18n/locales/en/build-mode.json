@@ -122,11 +122,12 @@
   "buildMode.variant.c.sub": "Editorial warm key with subtle brushed titanium sheen",
 
   "buildMode.critique.exposure.title": "Tame highlight clipping",
-  "buildMode.critique.exposure.detail": "Lower exposure from {from} to {to} so chamfer edges retain specular detail.",
+  "buildMode.critique.exposure.detail": "Adjust exposure from {from} to {to} so chamfer edges retain specular detail.",
   "buildMode.critique.rim.title": "Balance rim light separation",
   "buildMode.critique.rim.detail": "Soften back rim intensity from {from} to {to} for a cleaner silhouette.",
   "buildMode.critique.roughness.title": "Refine micro-surface roughness",
   "buildMode.critique.roughness.detail": "Adjust surface roughness from {from} to {to} for realistic machined sheen.",
+  "buildMode.status.antigravityLive": "Antigravity Live",
   "buildMode.status.geminiLive": "Gemini Live",
   "buildMode.status.localInstant": "Local Instant",
   "buildMode.status.streaming": "Building with Gemini…",

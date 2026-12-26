@@ -130,7 +130,9 @@ export function BuildChatPane({
             />
             <span>
               {connection.mode === 'gemini-live'
-                ? t('buildMode.status.geminiLive')
+                ? connection.runtime === 'agy'
+                  ? t('buildMode.status.antigravityLive')
+                  : t('buildMode.status.geminiLive')
                 : t('buildMode.status.localInstant')}
             </span>
           </span>
