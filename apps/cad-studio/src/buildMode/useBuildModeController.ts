@@ -30,6 +30,8 @@ import {
   getArticulatedMates,
   getMateInitialValue,
   getMateLimits,
+  recompileBarocadEditSource,
+  resolveTurntableActiveFromRenderSpec,
 } from './barocadRuntimeWiring';
 import {
   formatBarocadCodeFirstPrompt,
@@ -45,6 +47,8 @@ import {
   runBuildChatPrompt,
 } from './buildChatEngine';
 import type {
+  BuildBarocadEditResult,
+  BuildCameraPreset,
   BuildChatMessage,
   BuildCritiqueItem,
   BuildLookPreset,
@@ -74,6 +78,8 @@ export interface UseBuildModeControllerOptions {
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
   readonly onResetView: () => void;
+  readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
+  readonly onTurntableChange?: (active: boolean) => void;
   readonly onCaptureViewportPng: () => Promise<string | null>;
   readonly onCaptureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
   readonly onNotify: (title: string, hint: string) => void;
@@ -101,6 +107,8 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onExportThreeMf,
     onExportStl,
     onResetView,
+    onSetCameraView,
+    onTurntableChange,
     onCaptureViewportPng,
     onCaptureViewportSnapshot,
     onNotify,
@@ -131,9 +139,22 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const [mateValues, setMateValues] = useState<Readonly<Record<string, number>>>({});
   const [matePlaying, setMatePlaying] = useState(false);
   const [compiledStudies, setCompiledStudies] = useState<readonly BarocadStudySpec[]>([]);
+  const [turntableActive, setTurntableActive] = useState(false);
+  const [activeCameraPreset, setActiveCameraPreset] = useState<BuildCameraPreset | null>('iso');
+  const pinCounterRef = useRef(0);
 
   const onApplyBodyTransformsRef = useRef(onApplyBodyTransforms);
   onApplyBodyTransformsRef.current = onApplyBodyTransforms;
+  const onTurntableChangeRef = useRef(onTurntableChange);
+  onTurntableChangeRef.current = onTurntableChange;
+
+  useEffect(() => {
+    onTurntableChangeRef.current?.(turntableActive);
+  }, [turntableActive]);
+
+  useEffect(() => () => {
+    onTurntableChangeRef.current?.(false);
+  }, []);
 
   const articulatedMates = useMemo(() => getArticulatedMates(compiledMates), [compiledMates]);
 
@@ -423,6 +444,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onCommitDoc(nextDoc);
     if (nextLookPreset) setLookPreset(nextLookPreset);
     if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
+    setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(compiled.render, prev));
     syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
     setCurrentBarocadSource(code);
     setHistoryVersion(v => v + 1);
@@ -504,6 +526,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       timestamp: Date.now(),
     };
     setDraftPrompt('');
+    if (pinForTurn) setActivePinId(null);
 
     // Chat always talks to AI when the live Antigravity/Gemini server is connected.
     // Deterministic local fallback only runs when offline.
@@ -734,6 +757,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onCommitDoc(nextDoc);
     if (nextLookPreset) setLookPreset(nextLookPreset);
     if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
+    setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(verified.compiled.render, prev));
     syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
     setCurrentBarocadSource(nextSource);
     setHistoryVersion(v => v + 1);
@@ -754,7 +778,49 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
           }
         : m
     )));
-  }, [currentBarocadSource, fileName, messages, onApplySectionPlane, onCommitDoc, onNotify, render, t, verifyCompiledBarocad]);
+  }, [currentBarocadSource, fileName, messages, onApplySectionPlane, onCommitDoc, onNotify, render, syncCompiledMatesAndStudies, t, verifyCompiledBarocad]);
+
+  const handleEditBarocadSource = useCallback((messageId: string, nextSource: string): BuildBarocadEditResult => {
+    const res = recompileBarocadEditSource(nextSource, fileName, render);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    pendingAutoFrameRef.current = true;
+    onCommitDoc(res.nextDoc);
+    if (res.nextLookPreset) setLookPreset(res.nextLookPreset);
+    if (res.compiled.render?.section) onApplySectionPlane?.(res.compiled.render.section);
+    if (res.nextTurntableActive !== undefined) setTurntableActive(res.nextTurntableActive);
+    syncCompiledMatesAndStudies(res.compiled.mates, res.compiled.studies);
+    setCurrentBarocadSource(nextSource);
+    setHistoryVersion(v => v + 1);
+    const pills = computeBuildVerificationPills(res.verifiedBodies, t);
+    setMessages(prev => prev.map(m => (
+      m.id === messageId && m.barocad
+        ? {
+            ...m,
+            verificationPills: pills,
+            barocad: {
+              source: nextSource,
+              params: res.compiled.params,
+              parts: res.compiled.parts,
+              checks: res.compiled.checks,
+              nodeCount: res.compiled.nodeCount,
+              ...(res.compiled.warnings.length > 0 ? { warnings: res.compiled.warnings } : {}),
+            },
+          }
+        : m
+    )));
+    return { ok: true };
+  }, [fileName, onApplySectionPlane, onCommitDoc, render, syncCompiledMatesAndStudies, t]);
+
+  const handleToggleTurntable = useCallback(() => {
+    setTurntableActive(prev => !prev);
+  }, []);
+
+  const handleSetCameraView = useCallback((preset: BuildCameraPreset) => {
+    setActiveCameraPreset(preset);
+    onSetCameraView?.(preset);
+  }, [onSetCameraView]);
 
   const handleDecompileCurrentDoc = useCallback(() => {
     if (doc.nodes.length === 0) {
@@ -767,6 +833,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
     if (compiled.ok) {
       if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
+      setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(compiled.render, prev));
       syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
       const evalRes = evaluateDoc(compiled.doc, 1);
       const verifiedBodies = evalRes.ok && evalRes.bodies.length > 0 ? evalRes.bodies : bodies;
@@ -848,6 +915,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       onCommitDoc(nextDoc);
       if (nextLookPreset) setLookPreset(nextLookPreset);
       if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
+      setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(verified.compiled.render, prev));
       syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
       setCurrentBarocadSource(text);
       setHistoryVersion(v => v + 1);
@@ -907,9 +975,11 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   }, [captureBefore, onCommitRender, render]);
 
   const handlePlacePin = useCallback((screenX: number, screenY: number) => {
+    pinCounterRef.current += 1;
+    const nextNumber = pinCounterRef.current;
     const nextPin: BuildPin = {
-      id: `pin-${Date.now()}`,
-      number: pins.length + 1,
+      id: `pin-${Date.now()}-${nextNumber}`,
+      number: nextNumber,
       label: screenY < 0.38 ? 'Top Edge' : screenY > 0.65 ? 'Base Face' : 'Side Surface',
       screenX,
       screenY,
@@ -919,7 +989,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     setPins(prev => [...prev, nextPin]);
     setActivePinId(nextPin.id);
     setPinDropArmed(false);
-  }, [pins.length]);
+  }, []);
 
   const handleToggleSplitCompare = useCallback(() => {
     if (splitCompareOpen) { setSplitCompareOpen(false); return; }
@@ -934,8 +1004,11 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onNewBuild();
     setMessages([]);
     setPins([]);
+    pinCounterRef.current = 0;
     setActivePinId(null);
     setSplitCompareOpen(false);
+    setTurntableActive(false);
+    setActiveCameraPreset('iso');
     setExplodePct(0);
     onExplodeFactor(0);
     setTryStatusNote(null);
@@ -972,16 +1045,18 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   return {
     connection, streaming, activeToolLabel, activeTab, lookPreset, explodePct,
     pinDropArmed, pins, activePin, activePinId, beforeSnapshotUrl, splitCompareOpen,
+    turntableActive, activeCameraPreset,
     draftPrompt, messages, tryStatusNote, feaRunning, historyVersion, currentBarocadSource,
     compiledMates, mateValues, matePlaying, compiledStudies,
     stability, buildPlate, assemblySteps,
     setDraftPrompt, setActivePinId, setPinDropArmed, setExplodePct,
     handleChangeTab, handleSendPrompt, handleNewBuild, handleSelectLookPreset,
     handleSelectVariant, handleToggleCritiqueItem, handleApplyCritique,
-    handlePlacePin, handleToggleSplitCompare, handlePlayGravity, handlePushTest,
+    handlePlacePin, handleToggleSplitCompare, handleToggleTurntable, handleSetCameraView,
+    handlePlayGravity, handlePushTest,
     handleResetPhysics, handleSetMateValue, handleToggleMatePlaying,
     handleRunStressTest, handleApplyReinforceFillet,
-    handleUpdateBarocadParam, handleSelfImproveBarocad, handleDecompileCurrentDoc,
+    handleUpdateBarocadParam, handleEditBarocadSource, handleSelfImproveBarocad, handleDecompileCurrentDoc,
     handleDownloadBarocad, handleImportBarocadFile,
   };
 }

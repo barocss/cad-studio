@@ -4,6 +4,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type { BarocadRenderSectionSpec, BarocadStudySpec } from './barocadCompiler';
+import type { BuildCameraPreset } from './buildModeTypes';
 import { BuildChatPane } from './BuildChatPane';
 import { BuildArtifactStage } from './BuildArtifactStage';
 import { useBuildModeController } from './useBuildModeController';
@@ -33,6 +34,8 @@ export interface BarocssBuildWorkspaceProps {
   readonly onExportStl: () => void;
   readonly onImportFile: (file: File) => void;
   readonly onResetView: () => void;
+  readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
+  readonly onTurntableChange?: (active: boolean) => void;
   readonly onCaptureViewportPng: () => Promise<string | null>;
   readonly onCaptureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
   readonly onExitToCad: () => void;
@@ -64,6 +67,8 @@ export function BarocssBuildWorkspace({
   onExportStl,
   onImportFile,
   onResetView,
+  onSetCameraView,
+  onTurntableChange,
   onCaptureViewportPng,
   onCaptureViewportSnapshot,
   onExitToCad,
@@ -93,6 +98,8 @@ export function BarocssBuildWorkspace({
     onExportThreeMf,
     onExportStl,
     onResetView,
+    onSetCameraView,
+    onTurntableChange,
     onCaptureViewportPng,
     onCaptureViewportSnapshot,
     onNotify,
@@ -152,6 +159,7 @@ export function BarocssBuildWorkspace({
           onToggleCritiqueItem={ctrl.handleToggleCritiqueItem}
           onApplyCritique={ctrl.handleApplyCritique}
           onUpdateBarocadParam={ctrl.handleUpdateBarocadParam}
+          onEditBarocadSource={ctrl.handleEditBarocadSource}
           onSelfImproveBarocad={ctrl.handleSelfImproveBarocad}
           onDecompileCurrentDoc={ctrl.handleDecompileCurrentDoc}
           onDownloadBarocad={ctrl.handleDownloadBarocad}
@@ -187,6 +195,10 @@ export function BarocssBuildWorkspace({
         beforeSnapshotUrl={ctrl.beforeSnapshotUrl}
         splitCompareOpen={ctrl.splitCompareOpen}
         onToggleSplitCompare={ctrl.handleToggleSplitCompare}
+        turntableActive={ctrl.turntableActive}
+        onToggleTurntable={ctrl.handleToggleTurntable}
+        activeCameraPreset={ctrl.activeCameraPreset}
+        onSetCameraView={ctrl.handleSetCameraView}
         onResetView={onResetView}
         stability={ctrl.stability}
         tryStatusNote={ctrl.tryStatusNote}

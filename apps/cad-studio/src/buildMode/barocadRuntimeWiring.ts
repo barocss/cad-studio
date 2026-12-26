@@ -1,4 +1,5 @@
 import type {
+  RenderSettings,
   SimulationFaceTarget,
   SimulationForceLoad,
   SimulationLoadDirection,
@@ -6,14 +7,20 @@ import type {
   SimulationStudyDoc,
   StudioDoc,
 } from '@barocss/cad-model/doc';
-import type { BodyResult, DisplayFace } from '@barocss/cad-model/engine';
+import { evaluateDoc, type BodyResult, type DisplayFace } from '@barocss/cad-model/engine';
 import { buildAutoCantileverStudy } from '../viewport/simulationFea';
-import type {
-  BarocadFaceDirection,
-  BarocadMateSpec,
-  BarocadStudyMaterial,
-  BarocadStudySpec,
+import { buildAtomicBarocadDoc } from './buildLookPresets';
+import {
+  compileBarocad,
+  formatKernelEvalError,
+  type BarocadCompileResult,
+  type BarocadFaceDirection,
+  type BarocadMateSpec,
+  type BarocadRenderSpec,
+  type BarocadStudyMaterial,
+  type BarocadStudySpec,
 } from './barocadCompiler';
+import type { BuildLookPreset } from './buildModeTypes';
 
 export type ArticulatedBarocadMate = BarocadMateSpec & {
   readonly kind: 'revolute' | 'slider' | 'cylindrical';
@@ -303,5 +310,88 @@ export function buildSimulationStudyFromBarocad(
     material,
     fixedFaces: finalFixedFaces,
     loads: loads.length > 0 ? loads : base.loads,
+  };
+}
+
+export type RecompileBarocadSourceResult =
+  | {
+      readonly ok: true;
+      readonly compiled: Extract<BarocadCompileResult, { readonly ok: true }>;
+      readonly verifiedBodies: readonly BodyResult[];
+      readonly nextDoc: StudioDoc;
+      readonly nextLookPreset?: BuildLookPreset;
+      readonly nextTurntableActive?: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly errors: readonly string[];
+      readonly error: string;
+    };
+
+/**
+ * Resolves turntable auto-orbit state from an optional `.barocad` `render:` spec.
+ * Returns the explicit `turntable.enabled` flag when declared, otherwise preserves `currentActive`.
+ */
+export function resolveTurntableActiveFromRenderSpec(
+  renderSpec: BarocadRenderSpec | undefined,
+  currentActive: boolean,
+): boolean {
+  if (renderSpec?.turntable) {
+    return Boolean(renderSpec.turntable.enabled);
+  }
+  return currentActive;
+}
+
+/**
+ * Compiles, evaluates, and builds an atomic `StudioDoc + RenderSettings` from edited `.barocad` source.
+ * Used by inline `.barocad` editor Apply so compilation errors are surfaced inline without losing draft text.
+ */
+export function recompileBarocadEditSource(
+  source: string,
+  fileName: string,
+  currentRender: RenderSettings,
+): RecompileBarocadSourceResult {
+  const compiled = compileBarocad(source, fileName);
+  if (!compiled.ok) {
+    const merged = [
+      ...compiled.errors,
+      ...compiled.kernelErrors.filter(e => !compiled.errors.includes(e)),
+    ];
+    return {
+      ok: false,
+      errors: merged,
+      error: merged.join('\n') || 'Invalid BaroCAD source',
+    };
+  }
+  const evalRes = evaluateDoc(compiled.doc, 1);
+  if (!evalRes.ok || evalRes.bodies.length === 0) {
+    const kernelErr = !evalRes.ok
+      ? formatKernelEvalError(evalRes.error)
+      : 'Script evaluated to 0 solid bodies';
+    const errors = [...compiled.kernelErrors, kernelErr];
+    return { ok: false, errors, error: errors.join('\n') };
+  }
+  if (compiled.kernelErrors.length > 0) {
+    return {
+      ok: false,
+      errors: compiled.kernelErrors,
+      error: compiled.kernelErrors.join('\n'),
+    };
+  }
+  const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
+    compiled.doc,
+    currentRender,
+    compiled.render,
+  );
+  const nextTurntableActive = compiled.render?.turntable
+    ? Boolean(compiled.render.turntable.enabled)
+    : undefined;
+  return {
+    ok: true,
+    compiled,
+    verifiedBodies: evalRes.bodies,
+    nextDoc,
+    nextLookPreset,
+    nextTurntableActive,
   };
 }

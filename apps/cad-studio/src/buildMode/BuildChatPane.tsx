@@ -4,6 +4,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type {
+  BuildBarocadEditResult,
   BuildChatMessage,
   BuildCritiqueItem,
   BuildPin,
@@ -34,6 +35,7 @@ export interface BuildChatPaneProps {
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
   readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onEditBarocadSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImproveBarocad?: (messageId: string) => void;
   readonly onDecompileCurrentDoc?: () => void;
   readonly onDownloadBarocad?: (source: string) => void;
@@ -61,6 +63,7 @@ export function BuildChatPane({
   onToggleCritiqueItem,
   onApplyCritique,
   onUpdateBarocadParam,
+  onEditBarocadSource,
   onSelfImproveBarocad,
   onDecompileCurrentDoc,
   onDownloadBarocad,
@@ -270,6 +273,7 @@ export function BuildChatPane({
                     onToggleCritiqueItem={onToggleCritiqueItem}
                     onApplyCritique={onApplyCritique}
                     onUpdateBarocadParam={onUpdateBarocadParam}
+                    onEditBarocadSource={onEditBarocadSource}
                     onSelfImproveBarocad={onSelfImproveBarocad}
                     onDownloadBarocad={onDownloadBarocad}
                   />
@@ -317,9 +321,14 @@ export function BuildChatPane({
       <div className="shrink-0 p-3 pt-1.5">
         <div className="rounded-xl border border-[#2a3142] bg-[#10131b] p-2 focus-within:border-[#3b82f6]/70">
           {activePin && (
-            <div className="mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-[#3b82f6]/45 bg-[#3b82f6]/15 px-2.5 py-1 text-[12px] text-[#7db4ff]">
+            <div
+              className="mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-[#3b82f6]/45 bg-[#3b82f6]/15 px-2.5 py-1 text-[12px] text-[#7db4ff]"
+              data-build-active-pin-badge="true"
+            >
               <span className="truncate font-medium">
                 {t('buildMode.chat.pinTag', { number: activePin.number, label: activePin.label })}
+                {' '}
+                <span className="font-mono text-[11px] opacity-80">({activePin.worldHint})</span>
               </span>
               <Button
                 type="button"

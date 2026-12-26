@@ -42,6 +42,7 @@ import {
 } from '../src/buildMode/buildChatSseBridge';
 import {
   resolveInitialBuildMode,
+  type BuildCameraPreset,
   type BuildPin,
   type BuildTranslateFn,
 } from '../src/buildMode/buildModeTypes';
@@ -50,7 +51,10 @@ import {
   buildSimulationStudyFromBarocad,
   getArticulatedMates,
   getMateLimits,
+  recompileBarocadEditSource,
+  resolveTurntableActiveFromRenderSpec,
 } from '../src/buildMode/barocadRuntimeWiring';
+import { OrbitCamera } from '../src/viewport/camera';
 
 const makeT = (locale: StudioLocale): BuildTranslateFn =>
   (key: StudioMessageKey, vars?: Readonly<Record<string, string | number>>) => studioT(locale, key, vars);
@@ -1130,4 +1134,77 @@ part bracket material=anodized:
   for (const b of evalAfter.bodies) {
     assert.ok(typeof b.volume === 'number' && b.volume > 0, `Expected positive round-trip volume for ${b.key}`);
   }
+});
+
+test('inline .barocad recompileBarocadEditSource validates edits, syncs turntable/mates/studies, and preserves errors inline', () => {
+  const baseRender = defaultRender();
+
+  const validSource = `
+param w = 64 [30..120]
+param h = 28 [12..80]
+
+material satin_blue base="#2563eb" metalness=0.75 roughness=0.25
+
+render:
+  look dark-rim
+  exposure 1.12
+  turntable true
+
+part base material=satin_blue:
+  box body size=[w, 40, h] at=[0, 0, h/2]
+
+part arm material=satin_blue:
+  box lever size=[36, 12, 8] at=[w/2 + 12, 0, h - 4]
+
+mate hinge revolute base arm axis=z at=[w/2, 0, h - 4] limits=[-45, 45]
+
+study load_test:
+  material aluminum
+  fix bottom
+  load 180 on top dir=[0, 0, -1]
+`;
+
+  const okRes = recompileBarocadEditSource(validSource, 'Bracket', baseRender);
+  assert.equal(okRes.ok, true, !okRes.ok ? okRes.error : '');
+  if (!okRes.ok) return;
+
+  assert.equal(okRes.verifiedBodies.length, 2);
+  assert.equal(okRes.nextLookPreset, 'dark-rim');
+  assert.equal(okRes.nextTurntableActive, true);
+  assert.equal(okRes.nextDoc.render?.animation.turntable, true);
+  assert.equal(okRes.compiled.mates.length, 1);
+  assert.equal(okRes.compiled.studies.length, 1);
+  assert.equal(okRes.compiled.params.find(p => p.name === 'w')?.value, 64);
+
+  // Invalid syntax / unknown variable returns inline error without throwing
+  const badSyntax = recompileBarocadEditSource('box broken size=[missing_var, 20, 10]', 'Bracket', baseRender);
+  assert.equal(badSyntax.ok, false);
+  if (!badSyntax.ok) {
+    assert.match(badSyntax.error, /missing_var/);
+  }
+
+  // Invalid kernel geometry (torus r >= R) returns actionable inline error
+  const badKernel = recompileBarocadEditSource('torus bad_ring R=10 r=14 axis=z', 'Bracket', baseRender);
+  assert.equal(badKernel.ok, false);
+  if (!badKernel.ok) {
+    assert.match(badKernel.error, /torus/i);
+  }
+});
+
+test('turntable auto-sync and 4-view camera presets (iso/front/right/top) behave deterministically', () => {
+  assert.equal(resolveTurntableActiveFromRenderSpec({ turntable: { enabled: true } }, false), true);
+  assert.equal(resolveTurntableActiveFromRenderSpec({ turntable: { enabled: false } }, true), false);
+  assert.equal(resolveTurntableActiveFromRenderSpec({ look: 'dark-rim' }, true), true);
+  assert.equal(resolveTurntableActiveFromRenderSpec(undefined, false), false);
+
+  const presets: readonly BuildCameraPreset[] = ['iso', 'front', 'right', 'top'];
+  const poses = new Set<string>();
+  for (const preset of presets) {
+    const cam = new OrbitCamera();
+    cam.setView(preset);
+    assert.equal(Number.isFinite(cam.yaw), true);
+    assert.equal(Number.isFinite(cam.pitch), true);
+    poses.add(`${cam.yaw.toFixed(4)}:${cam.pitch.toFixed(4)}`);
+  }
+  assert.equal(poses.size, 4, 'All 4 build-mode camera presets must produce distinct viewing angles');
 });

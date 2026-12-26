@@ -5,6 +5,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
 import type {
+  BuildCameraPreset,
   BuildLookPreset,
   BuildPin,
   BuildPlateSummary,
@@ -32,6 +33,10 @@ export interface BuildArtifactStageProps {
   readonly beforeSnapshotUrl: string | null;
   readonly splitCompareOpen: boolean;
   readonly onToggleSplitCompare: () => void;
+  readonly turntableActive?: boolean;
+  readonly onToggleTurntable?: () => void;
+  readonly activeCameraPreset?: BuildCameraPreset | null;
+  readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
   readonly onResetView: () => void;
   readonly stability: BuildStabilitySummary;
   readonly tryStatusNote: string | null;
@@ -77,6 +82,10 @@ export function BuildArtifactStage({
   beforeSnapshotUrl,
   splitCompareOpen,
   onToggleSplitCompare,
+  turntableActive,
+  onToggleTurntable,
+  activeCameraPreset,
+  onSetCameraView,
   onResetView,
   stability,
   tryStatusNote,
@@ -118,6 +127,7 @@ export function BuildArtifactStage({
 
   const handleStageOverlayClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!pinDropArmed || !stageRef.current) return;
+    event.stopPropagation();
     const rect = stageRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const x = Math.max(0.05, Math.min(0.95, (event.clientX - rect.left) / rect.width));
@@ -193,6 +203,7 @@ export function BuildArtifactStage({
                 : 'absolute z-20 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#7db4ff] bg-[#162136]/90 p-0 font-mono text-[12px] font-bold text-[#7db4ff] shadow-md hover:bg-[#3b82f6] hover:text-white'
             }
             title={t('buildMode.chat.pinTag', { number: pin.number, label: pin.label })}
+            aria-pressed={isSelected}
             data-build-pin-marker={pin.number}
           >
             {pin.number}
@@ -345,6 +356,10 @@ export function BuildArtifactStage({
         onTogglePinDrop={onTogglePinDrop}
         splitCompareOpen={splitCompareOpen}
         onToggleSplitCompare={onToggleSplitCompare}
+        turntableActive={turntableActive}
+        onToggleTurntable={onToggleTurntable}
+        activeCameraPreset={activeCameraPreset}
+        onSetCameraView={onSetCameraView}
         onResetView={onResetView}
         stability={stability}
         tryStatusNote={tryStatusNote}

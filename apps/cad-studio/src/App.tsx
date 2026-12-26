@@ -203,6 +203,7 @@ function StudioShell() {
     return resolveInitialBuildMode(window.location.search, stored);
   });
   const [buildMateTransforms, setBuildMateTransforms] = useState<Map<number, Float64Array> | null>(null);
+  const [buildTurntableActive, setBuildTurntableActive] = useState(false);
   const setBuildMode = useCallback((next: boolean) => {
     setBuildModeState(next);
     persistBuildModePreference(next);
@@ -1990,6 +1991,28 @@ function StudioShell() {
 
   const fullSketchChrome = Boolean(sketch && !c.quickDraw.session);
 
+  useEffect(() => {
+    if (!buildMode || !buildTurntableActive) return;
+    let rafId = 0;
+    let lastMs = performance.now();
+    viewport.current?.setAnimating?.(true);
+    const tick = (nowMs: number) => {
+      const dtSec = Math.min(0.05, Math.max(0, (nowMs - lastMs) / 1000));
+      lastMs = nowMs;
+      const vp = viewport.current;
+      if (vp && dtSec > 0) {
+        const cam = vp.getCamera();
+        vp.setCamera({ ...cam, yaw: cam.yaw + dtSec * 0.45 });
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      viewport.current?.setAnimating?.(false);
+    };
+  }, [buildMode, buildTurntableActive, viewport]);
+
   if (buildMode) {
     return (
       <>
@@ -2055,6 +2078,8 @@ function StudioShell() {
             onExportStl={askStlExport}
             onImportFile={file => { void open(file); }}
             onResetView={() => { viewport.current?.fit(); }}
+            onSetCameraView={view => { viewport.current?.setView(view); }}
+            onTurntableChange={setBuildTurntableActive}
             onCaptureViewportPng={async () => {
               const blob = await viewport.current?.capture?.();
               return blob ? URL.createObjectURL(blob) : null;
@@ -2064,6 +2089,7 @@ function StudioShell() {
               return snap.ok ? snap.snapshot : null;
             }}
             onExitToCad={() => {
+              setBuildTurntableActive(false);
               setBuildMateTransforms(null);
               setBuildMode(false);
             }}
