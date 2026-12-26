@@ -240,5 +240,19 @@
   "robot.workspace.noLimitsError": "{joint} has no motion limits set. Configure min/max limits before running workspace analysis.",
   "mate.overconstrainedWarning": "Over-constrained: adding this mate removes the remaining freedom and locks {part} in place (0 DOF).",
   "assemble.instance.unnamedPart": "Part",
-  "assemble.instance.removedSuffix": "removed"
+  "assemble.instance.removedSuffix": "removed",
+  "assemble.panel.clashNotRun": "Not run",
+  "mate.guide.valueError": "Check the mate value range",
+  "mate.error.angleRange": "Enter an angle from 0° to 180°.",
+  "mate.error.distanceNonNegative": "Enter a distance of 0 mm or greater.",
+  "mate.error.distanceFinite": "Enter a distance.",
+  "robot.export.needJointTitle": "No movable joints for robot export",
+  "robot.export.needJointHint": "Add a mate (e.g. Revolute or Slider) between two parts before exporting URDF / MJCF.",
+  "robot.export.readyTitle": "Robot export ready",
+  "robot.export.readyHint": "Use Export URDF or Export MJCF in the Joints panel below.",
+  "explode.sliderAria": "Explode slider",
+  "mate.aria.type": "Mate type",
+  "mate.aria.planeOf": "Plane of",
+  "mate.aria.referencePart": "Reference part",
+  "mate.aria.referenceGeometry": "Reference geometry"
 }

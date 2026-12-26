@@ -38,11 +38,14 @@ export function mateDraftGuide(
   const step1Done = Boolean(draft.picks[0]);
   const step2Done = Boolean(draft.picks[1]);
   if (draft.error) {
+    const isScalarValueError = /Enter an angle from 0° to 180°\.?|Enter a distance|0°에서 180°|0 mm 이상|거리를 입력/i.test(draft.error);
     return {
       step: step2Done ? 3 : step1Done ? 2 : 1,
       step1Done,
       step2Done,
-      headline: t ? t('mate.guide.error') : 'Check mate conflict or pick compatible faces',
+      headline: isScalarValueError
+        ? (t ? t('mate.guide.valueError') : 'Check the mate value range')
+        : (t ? t('mate.guide.error') : 'Check mate conflict or pick compatible faces'),
       tone: 'error',
     };
   }
@@ -88,6 +91,8 @@ export const QUICK_MATE_TYPES: readonly {
 const CLOSED_LOOP_RESIDUAL_RE = /\(?\s*closed-loop mechanism cannot close\s*\(residual\s+([\d.]+)\s*mm\b[^)]*\)\.?\s*\)?/i;
 const HOLDS_AWAY_RE = /^Conflicts with ([^:]+): (?:they hold|it holds) (.+?) ([\d.]+) mm from where this mate puts it\.?\s*(.*)$/i;
 const CONCENTRIC_NEEDS_ROUND_RE = /^Concentric needs two round faces, cones or edges with an axis; or two spheres\.?$/i;
+const ANGLE_RANGE_ERROR_RE = /^Enter an angle from 0° to 180°\.?$/i;
+const DISTANCE_REQUIRED_ERROR_RE = /^Enter a distance\.?$/i;
 
 /** Returns true when a mate conflict message describes a closed-loop or axial over-constraint conflict (#1545). */
 export function isClosedLoopAxialConflictError(raw: string): boolean {
@@ -98,6 +103,12 @@ export function isClosedLoopAxialConflictError(raw: string): boolean {
 /** Mates: the list (pick one to edit or delete it), and "Add mate": a face that stays, then a face on the part to move. */
 export function localizeMateConflictReason(raw: string, t: StudioTranslateFn): string {
   const trimmed = raw.trim();
+  if (ANGLE_RANGE_ERROR_RE.test(trimmed)) {
+    return t('mate.error.angleRange');
+  }
+  if (DISTANCE_REQUIRED_ERROR_RE.test(trimmed)) {
+    return t('mate.error.distanceFinite');
+  }
   if (CONCENTRIC_NEEDS_ROUND_RE.test(trimmed)) {
     return t('mate.conflict.concentricNeedsRoundFaces');
   }
@@ -248,10 +259,11 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           })}
         </div>
         <label className={FIELD}><span>{t('mate.field.type')}</span>
-          <NativeSelect className="min-w-0 flex-1 max-w-full" title={draft.kind === 'auto' ? t('mate.quick.auto') : mateKindLabel(draft.kind, t)} aria-label="Mate type" value={draft.kind} onChange={e => {
+          <NativeSelect className="min-w-0 flex-1 max-w-full" title={draft.kind === 'auto' ? t('mate.quick.auto') : mateKindLabel(draft.kind, t)} aria-label={t('mate.aria.type')} value={draft.kind} onChange={e => {
             const nextKind = e.target.value as MateDraftKind;
             assembly.setDraft({
               kind: nextKind,
+              error: undefined,
               ...(nextKind === 'ball' || nextKind === 'universal' || nextKind === 'cylindrical' || nextKind === 'gear' || nextKind === 'rack-pinion' ? { flip: false } : {}),
             });
           }}>
@@ -288,8 +300,8 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             </ul>
           </div>
         )}
-        {draft.kind === 'distance' && <NumberField label={t('mate.field.distance')} ariaName="distance" value={draft.distance} onCommit={v => assembly.setDraft({ distance: v })} />}
-        {draft.kind === 'angle' && <NumberField label={t('mate.field.angle')} ariaName="angle" unit="°" value={draft.angle} onCommit={v => assembly.setDraft({ angle: v })} />}
+        {draft.kind === 'distance' && <NumberField label={t('mate.field.distance')} ariaName="distance" min={0} value={draft.distance} onCommit={v => assembly.setDraft({ distance: v })} />}
+        {draft.kind === 'angle' && <NumberField label={t('mate.field.angle')} ariaName="angle" unit="°" min={0} max={180} value={draft.angle} onCommit={v => assembly.setDraft({ angle: v })} />}
         {draft.kind === 'gear' && (
           <>
             <NumberField label={t('mate.field.ratio')} ariaName="ratio" unit="" value={draft.ratio ?? 1} onCommit={v => assembly.setDraft({ ratio: v, teethA: undefined, teethB: undefined })} />

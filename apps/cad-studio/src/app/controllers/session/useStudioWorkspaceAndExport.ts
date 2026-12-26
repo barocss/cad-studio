@@ -59,7 +59,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     project, refProblems, dismissRecovery, effectiveTopBarFileName, labsDemoOrigin,
   } = lifecycle;
   const {
-    setPickFilter, pickFilterRef, fresh, modelUnavailable, variants, ctx, explodeStore, setMeasure, section, setSection, compareOverlay, measure, cageEd, skel, assembly, exploded, evaluated, evaluatedRef, shownDoc, workingComparison, stepsDisp, instDrag, directShown, viewAnalysis, animatedAt, commitInspectionViews, inspectionCameraClaimedGen, docGenerationNow, ownsEvaluatedSource, shownDocNow, pushUndo, setBrowserOpen, commit, instanceSources, customPrinters, cageInputActive, sketch3dInputActive, joints,
+    setPickFilter, pickFilterRef, fresh, modelUnavailable, variants, ctx, explodeStore, setMeasure, section, setSection, compareOverlay, measure, cageEd, skel, assembly, exploded, evaluated, evaluatedRef, shownDoc, workingComparison, stepsShown, stepsPanel, stepsDisp, instDrag, directShown, viewAnalysis, animatedAt, commitInspectionViews, inspectionCameraClaimedGen, docGenerationNow, ownsEvaluatedSource, shownDocNow, pushUndo, setBrowserOpen, commit, instanceSources, customPrinters, cageInputActive, sketch3dInputActive, joints,
   } = evalAndCommits;
   const {
     dockDockedRef, discardFeatureDraft, activateDomainPack,
@@ -157,6 +157,8 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     if (nextWorkspace !== 'Assemble') {
       setBomOpen(false);
       setLibraryOpen(false);
+      // #1963: Close Assembly Steps floating panel when leaving Assemble so it never covers Design editors.
+      if (stepsShown) stepsPanel.onClose();
     }
     // #1786: Leaving Inspect/Design for Render or Draw must dismiss Section View so its bar never occludes Render Timeline or keeps Inspect active.
     if (nextWorkspace === 'Render' || nextWorkspace === 'Draw') setSection(null);
@@ -198,7 +200,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     if (drawing && nextWorkspace !== 'Draw') {
       requestAnimationFrame(() => viewport.current?.fit());
     }
-  }, [chat, docNow, drawing, explodeStore, layout, manufactureTab, setBomOpen, setChat, setLibraryOpen, setPickFilter, setPreviewMode, setSection, setSelection, setToast]);
+  }, [chat, docNow, drawing, explodeStore, layout, manufactureTab, setBomOpen, setChat, setLibraryOpen, setPickFilter, setPreviewMode, setSection, setSelection, setToast, stepsPanel, stepsShown]);
 
   const { showWorkspace, requestWorkspace, requestSketchWorkspace } = createWorkspaceNavigation({
     switchWhenReady: workspaceModeExit.switchWhenReady, readCommandDraft: commandDraft,
@@ -225,8 +227,44 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
       ) {
         showWorkspace('Assemble');
         setBomOpen(false);
+        setLibraryOpen(false);
+        setPreviewMode(current => (current === 'clearance' ? 'none' : current));
+        if (stepsShown) stepsPanel.onClose();
+        if (assembly.draft) assembly.cancel();
+        setInstanceSel([]);
+        setSelection(emptySel);
         activateDomainPack('robotics');
         setDomainPackOverrides(prev => ({ ...prev, robotics: true }));
+        layout.setDockCollapsed(false);
+        if (!dockDockedRef.current) layout.setDockSheet(true);
+        if (detail.subAction === 'robot-export-urdf') {
+          const locale = loadStudioLocale();
+          const curDoc = docNow.current;
+          const hasMates = (curDoc.mates?.length ?? 0) > 0 && (curDoc.instances?.length ?? 0) > 0;
+          if (!hasMates) {
+            setToast({
+              title: studioT(locale, 'robot.export.needJointTitle'),
+              hint: studioT(locale, 'robot.export.needJointHint'),
+              detail: '',
+            });
+          } else {
+            setToast({
+              title: studioT(locale, 'robot.export.readyTitle'),
+              hint: studioT(locale, 'robot.export.readyHint'),
+              detail: '',
+              autoDismissMs: 4000,
+            });
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                const exportBtn = typeof document !== 'undefined'
+                  ? document.querySelector<HTMLButtonElement>('[aria-label="Export URDF"]')
+                  : null;
+                exportBtn?.scrollIntoView({ block: 'nearest' });
+                exportBtn?.focus?.();
+              });
+            });
+          }
+        }
       } else if (detail.subAction === 'manufacture-toolpath') {
         showWorkspace('Manufacture');
         selectManufactureTab('cam');

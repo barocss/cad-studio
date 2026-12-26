@@ -258,7 +258,21 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       titleInitialRef.current = file.name;
     }
   }, [file.name, titleEditing]);
-  const localizedFileName = file.name === 'Untitled' ? t('file.untitled') : file.name;
+  const rawTitle = file.name.trim();
+  const partMatch = /^Part Studio\s+(\d+)$/.exec(rawTitle);
+  const asmMatch = /^Assembly\s+(\d+)$/.exec(rawTitle);
+  const dwgMatch = /^Drawing\s+(\d+)$/.exec(rawTitle);
+  const localizedFileName = partMatch
+    ? t('tabs.default.partStudio', { n: partMatch[1]! })
+    : asmMatch
+      ? t('tabs.default.assembly', { n: asmMatch[1]! })
+      : dwgMatch
+        ? t('tabs.default.drawing', { n: dwgMatch[1]! })
+        : rawTitle === 'Variables & BOM'
+          ? t('tabs.default.variablesBom')
+          : !rawTitle || rawTitle === 'Untitled'
+            ? t('file.untitled')
+            : file.name;
   const displayedFileName = titleEditing ? titleDraft : localizedFileName;
   const hideModelTools = sketching || activeWorkspace === 'Render' || activeWorkspace === 'Draw';
   const { chat, inspector, library, plugins, parameters, versions, quickFit, buildMode, route } = panels;

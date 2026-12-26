@@ -97,9 +97,20 @@ export function resolveInsertedInstanceOrdinal(
   inserted: Pick<PartInstance, 'id' | 'name'>,
   fallbackPartWord = 'Part',
 ): { readonly baseName: string; readonly ordinal: number } {
+  const rawInsertedName = (inserted.name ?? '').trim();
+  const isRawInserted = !rawInsertedName || RAW_INTERNAL_INSTANCE_ID_RE.test(rawInsertedName);
   const baseName = cleanInstanceBaseName(inserted, fallbackPartWord).replace(EXPLICIT_ORDINAL_SUFFIX_RE, '');
   if (!allInstances || allInstances.length === 0) {
     return { baseName, ordinal: 1 };
+  }
+  if (isRawInserted) {
+    // Raw internal IDs (`inst1`, `inst2`, `p1`, `p2`) humanize to distinct `Part #N` strings;
+    // count placement position across all raw-named siblings so the 2nd insert reads `#2`, not `#1` (#1967).
+    const idx = allInstances.findIndex(inst => inst.id === inserted.id);
+    return {
+      baseName: cleanInstanceBaseName(inserted, fallbackPartWord),
+      ordinal: idx >= 0 ? idx + 1 : allInstances.length,
+    };
   }
   const targetKey = baseName.toLowerCase();
   let matching = 0;

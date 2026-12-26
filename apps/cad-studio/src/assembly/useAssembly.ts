@@ -49,6 +49,28 @@ export interface MateDraft {
   preview?: MateDraftPreview;
   error?: string;
 }
+
+/** Validates scalar mate bounds synchronously for draft preview and edit flows (#1967). */
+export function validateMateDraftScalar(
+  kind: MateDraftKind,
+  distance: number,
+  angle: number,
+  locale = loadStudioLocale(),
+): string | null {
+  if (kind === 'angle') {
+    if (!Number.isFinite(angle) || angle < 0 || angle > 180) {
+      return studioT(locale, 'mate.error.angleRange');
+    }
+  } else if (kind === 'distance') {
+    if (!Number.isFinite(distance)) {
+      return studioT(locale, 'mate.error.distanceFinite');
+    }
+    if (distance < 0) {
+      return studioT(locale, 'mate.error.distanceNonNegative');
+    }
+  }
+  return null;
+}
 const EMPTY_TABLES = new Map<string, FaceTable>();
 const EMPTY_PROBLEMS: Problem[] = [];
 const EMPTY_FREEDOM: Record<string, Freedom> = {};
@@ -262,6 +284,8 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       ok: false,
       draft: { ...d, picks: [d.picks[0]], failedSecondPick: d.picks[1], preview: undefined, error },
     });
+    const scalarError = validateMateDraftScalar(d.kind, d.distance, d.angle);
+    if (scalarError) return fail(scalarError);
     if (facesPending()) return fail(FACES_PENDING);
     let [first, second] = d.picks;
     if (hostOf(first.ref.part) === hostOf(second.ref.part)) return fail('Both faces are on the same part. Pick the second face on another part.');
@@ -453,7 +477,8 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     if (next.picks.length === 2) {
       setDraftState(previewOnly ? previewDraft(next) : finish(next));
     } else {
-      setDraftState(next);
+      const scalarError = validateMateDraftScalar(next.kind, next.distance, next.angle);
+      setDraftState(scalarError ? { ...next, error: scalarError } : next);
     }
   };
   const pickRef = useRef(pick); pickRef.current = pick;
@@ -582,6 +607,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       if (!Object.is(currentDocumentKey.current, documentKey)) return;
       const cur = currentDraftValue();
       if (!cur) return;
+      const kindChanged = patch.kind !== undefined && patch.kind !== cur.kind;
       const retryConcentric = patch.kind === 'concentric'
         && cur.picks.length === 1
         && cur.failedSecondPick !== undefined
@@ -589,9 +615,20 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       const merged: MateDraft = {
         ...cur,
         ...patch,
+        ...(kindChanged && !('error' in patch) ? { error: undefined, preview: undefined } : {}),
         ...(retryConcentric ? { picks: [cur.picks[0], cur.failedSecondPick!], failedSecondPick: undefined, error: undefined } : {}),
       };
-      setDraftState(merged.picks.length === 2 ? previewDraft(merged) : merged);
+      if (merged.picks.length === 2) {
+        setDraftState(previewDraft(merged));
+        return;
+      }
+      const touchedScalar = kindChanged || 'distance' in patch || 'angle' in patch;
+      if (touchedScalar) {
+        const scalarError = validateMateDraftScalar(merged.kind, merged.distance, merged.angle);
+        setDraftState({ ...merged, error: scalarError ?? undefined });
+        return;
+      }
+      setDraftState(merged);
     },
     select: setSelected,
     applyDraft,

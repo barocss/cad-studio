@@ -61,6 +61,7 @@ export interface AssemblySdkInspectorSectionProps {
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
   readonly name: string;
+  readonly defaultMaterialId?: string;
   readonly hideBomTable?: boolean;
   readonly explodeStore?: ExplodeValueStore;
   readonly manualExplodeOffsets?: ReadonlyMap<string, Vec3> | null;
@@ -171,6 +172,7 @@ export function AssemblySdkInspectorSection({
   doc,
   bodies,
   name,
+  defaultMaterialId,
   hideBomTable = false,
   explodeStore,
   manualExplodeOffsets = null,
@@ -234,6 +236,7 @@ export function AssemblySdkInspectorSection({
       && subscribedSnapshot.bodies === bodies
       && subscribedSnapshot.assemblyName === normalizedName
       && subscribedSnapshot.jointFk === jointFk
+      && subscribedSnapshot.defaultMaterialId === defaultMaterialId
     ) {
       return subscribedSnapshot;
     }
@@ -243,8 +246,9 @@ export function AssemblySdkInspectorSection({
       bodies,
       normalizedName,
       jointFk,
+      defaultMaterialId,
     );
-  }, [subscribedSnapshot, doc, bodies, name, jointFk]);
+  }, [subscribedSnapshot, doc, bodies, name, jointFk, defaultMaterialId]);
 
   const baseInstanceWorldMatrices = sharedSnapshot.instanceWorldMatrices;
   const baseFastReport = sharedSnapshot.evaluation;
@@ -271,6 +275,7 @@ export function AssemblySdkInspectorSection({
     const locked = buildAndSolveStudioSdkAssembly(doc, bodies, name || 'Studio Assembly', {
       instanceWorldMatrices: baseInstanceWorldMatrices,
       lockToWorldMatrices: true,
+      ...(defaultMaterialId ? { defaultMaterialId } : {}),
     });
     const intentional = inferPressFit ? inferMeshingGearIntentionalPairs(doc) : undefined;
     return evaluateStudioSdkAssemblyClash(locked?.solved ?? baseFastReport.solved, {
@@ -278,7 +283,7 @@ export function AssemblySdkInspectorSection({
       ...(intentional?.length ? { intentional } : {}),
       ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     });
-  }, [baseFastReport, doc, bodies, name, baseInstanceWorldMatrices, inferPressFit]);
+  }, [baseFastReport, doc, bodies, name, baseInstanceWorldMatrices, inferPressFit, defaultMaterialId]);
 
   const [asyncClash, setAsyncClash] = useState<{
     readonly docRef: StudioDoc | null;
@@ -402,9 +407,25 @@ export function AssemblySdkInspectorSection({
       )
     : null;
 
+  const hasComputedClash =
+    Boolean(ssrFallbackClash)
+    || (
+      asyncClash.docRef === doc
+      && asyncClash.matricesRef === workerWorldMatrices
+      && asyncClash.inferPressFit === inferPressFit
+      && asyncClash.result !== null
+    );
+  const clashErrorForCurrent =
+    !ssrFallbackClash
+    && asyncClash.docRef === doc
+    && asyncClash.matricesRef === workerWorldMatrices
+    && asyncClash.inferPressFit === inferPressFit
+      ? (asyncClash.error ?? null)
+      : null;
+
   const activeClash: StudioSdkAssemblyClashEvaluation =
     ssrFallbackClash
-    ?? (asyncClash.result
+    ?? (hasComputedClash && asyncClash.result
       ? asyncClash.result
       : { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
 
@@ -502,7 +523,9 @@ export function AssemblySdkInspectorSection({
   for (const rb of report.solved.resolvedBodies) {
     const mapped = report.partMappings.get(rb.id);
     const instLabel = mapped?.instanceId ? disambiguatedInstNames.get(mapped.instanceId) : undefined;
-    const cleanLabel = instLabel || rb.name?.trim() || humanizeRawAssemblyEntityId(rb.id, fallbackPartWord);
+    const rawBodyName = rb.name?.trim();
+    const humanizedBodyName = rawBodyName ? humanizeRawAssemblyEntityId(rawBodyName, fallbackPartWord) : '';
+    const cleanLabel = instLabel || humanizedBodyName || humanizeRawAssemblyEntityId(rb.id, fallbackPartWord);
     knownPartNamesRef.current.set(rb.id, cleanLabel);
   }
   const partDisplayName = (partId: string): string => {
@@ -511,9 +534,9 @@ export function AssemblySdkInspectorSection({
       return disambiguatedInstNames.get(mapped.instanceId)!;
     }
     const body = report.solved.resolvedBodies.find(b => b.id === partId);
-    if (body?.name?.trim()) return body.name.trim();
+    if (body?.name?.trim()) return humanizeRawAssemblyEntityId(body.name.trim(), fallbackPartWord);
     const cached = knownPartNamesRef.current.get(partId);
-    if (cached) return cached;
+    if (cached) return humanizeRawAssemblyEntityId(cached, fallbackPartWord);
     return humanizeRawAssemblyEntityId(partId, fallbackPartWord);
   };
   // Prune deleted-instance pairs from stale worker clash lists after Undo removes an instance (#2062).
@@ -586,20 +609,23 @@ export function AssemblySdkInspectorSection({
       <div className="card-title flex items-center justify-between gap-1">
         <span>{t('assemble.panel.title')}</span>
         <Badge
-          variant={asyncClash.error ? 'outline' : pairSummary.hasCollision ? 'destructive' : 'secondary'}
+          variant={clashErrorForCurrent ? 'outline' : !hasComputedClash ? 'outline' : pairSummary.hasCollision ? 'destructive' : 'secondary'}
           data-sdk-interference-badge="true"
-          data-sdk-clash-count={pairSummary.collisionPairCount}
-          data-sdk-intentional-count={pairSummary.intentionalPairCount}
-          data-sdk-clash-error={asyncClash.error ? 'true' : undefined}
+          data-sdk-clash-state={clashErrorForCurrent ? 'error' : !hasComputedClash ? 'pending' : 'ready'}
+          data-sdk-clash-count={hasComputedClash ? pairSummary.collisionPairCount : undefined}
+          data-sdk-intentional-count={hasComputedClash ? pairSummary.intentionalPairCount : undefined}
+          data-sdk-clash-error={clashErrorForCurrent ? 'true' : undefined}
           className="font-mono text-[9.5px]"
         >
-          {asyncClash.error
+          {clashErrorForCurrent
             ? t('assemble.panel.clashRetry')
-            : pairSummary.hasCollision
-              ? t(explodePct > 0 ? 'assemble.panel.collisionsAssembled' : 'assemble.panel.collisions', { count: pairSummary.collisionPairCount })
-              : pairSummary.intentionalPairCount > 0
-                ? t('assemble.panel.pressFit', { count: pairSummary.intentionalPairCount })
-                : t('assemble.panel.zeroCollisions')}
+            : !hasComputedClash
+              ? t('assemble.panel.clashNotRun')
+              : pairSummary.hasCollision
+                ? t(explodePct > 0 ? 'assemble.panel.collisionsAssembled' : 'assemble.panel.collisions', { count: pairSummary.collisionPairCount })
+                : pairSummary.intentionalPairCount > 0
+                  ? t('assemble.panel.pressFit', { count: pairSummary.intentionalPairCount })
+                  : t('assemble.panel.zeroCollisions')}
         </Badge>
       </div>
       <div
@@ -625,7 +651,7 @@ export function AssemblySdkInspectorSection({
         <div>
           <div className="text-[9px] uppercase text-muted-foreground">{t('assemble.panel.minClear')}</div>
           <div className="font-semibold text-foreground" data-sdk-min-clearance="true">
-            {Number.isFinite(clearance.minClearanceMm) ? `${clearance.minClearanceMm.toFixed(2)} mm` : '—'}
+            {hasComputedClash && Number.isFinite(clearance.minClearanceMm) ? `${clearance.minClearanceMm.toFixed(2)} mm` : '—'}
           </div>
         </div>
         <div>
@@ -648,7 +674,7 @@ export function AssemblySdkInspectorSection({
       </label>
 
       {/* Exact B-Rep Interference & Contact Pairs (#29179, barocss/cad#4970) */}
-      {asyncClash.error && (
+      {clashErrorForCurrent && (
         <div
           role="status"
           data-sdk-clash-error-banner="true"
@@ -810,7 +836,7 @@ export function AssemblySdkInspectorSection({
             </TableHeader>
             <TableBody>
               {bom.rows.map(row => {
-                const matLabel = resolveBomMaterialLabel(row.material, undefined, locale);
+                const matLabel = resolveBomMaterialLabel(row.material, defaultMaterialId, locale);
                 return (
                 <TableRow
                   key={`${row.itemNumber}-${row.path}`}

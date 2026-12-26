@@ -5,18 +5,21 @@ import type { ExplodeValueStore } from '../app/controllers/useStudioRobotMotion'
 import { useStoreValue } from '../state/valueStore';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
+const EXPLODE_PRESETS = [0, 0.5, 1] as const;
+
 export function explodePercentOf(factor: number): number {
   if (!Number.isFinite(factor) || factor <= 0) return 0;
-  return Math.round(Math.min(200, factor * 100));
+  return Math.round(Math.min(100, factor * 100));
 }
 
 export function explodeFactorFromPercent(percent: number): number {
   if (!Number.isFinite(percent) || percent <= 0) return 0;
-  return Math.round(Math.min(200, percent)) / 100;
+  return Math.round(Math.min(100, percent)) / 100;
 }
 
 /**
- * Exploded view control: keeps the 1-click preset cycle button (`Explode` / `Explode ×0.5` / `×1` / `×2`)
+ * Exploded view control: keeps the 1-click preset cycle button (`Explode` / `Explode ×0.5` / `×1`,
+ * bounded strictly to the slider's `0%–100%` range so ×1 never overflows to 200%, #1967)
  * and adds a continuous 0%–100% slider right beside it for smooth real-time assembly inspection.
  */
 export function ExplodeButton({ store }: { store: ExplodeValueStore }) {
@@ -38,12 +41,13 @@ export function ExplodeButton({ store }: { store: ExplodeValueStore }) {
         size="sm"
         variant={explode ? 'default' : 'secondary'}
         className={'chip snap' + (explode ? ' on' : '')}
-        aria-label="Explode"
+        aria-label={t('explode.tip')}
         data-tip={t('explode.tip')}
         data-tip-desc={t('explode.tipDesc')}
         onClick={() => {
           const prev = store.get();
-          const next = [0, 0.5, 1, 2][([0, 0.5, 1, 2].indexOf(prev) + 1) % 4]!;
+          const curIdx = EXPLODE_PRESETS.indexOf(prev as (typeof EXPLODE_PRESETS)[number]);
+          const next = curIdx >= 0 ? EXPLODE_PRESETS[(curIdx + 1) % EXPLODE_PRESETS.length]! : 0;
           store.set(next);
           store.recordUndo?.(prev, next);
         }}
@@ -60,7 +64,7 @@ export function ExplodeButton({ store }: { store: ExplodeValueStore }) {
           min={0}
           max={100}
           step={5}
-          aria-label="Explode slider"
+          aria-label={t('explode.sliderAria')}
           data-explode-slider
           value={sliderValue}
           onPointerDown={() => { dragBaseRef.current = store.get(); }}

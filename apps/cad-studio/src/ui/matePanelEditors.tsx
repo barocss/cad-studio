@@ -422,7 +422,7 @@ export function PlanePicker({ instances, step, pickedPart, t, onPick }: {
   }, [step, pickedPart, instances]);
   return (<>
     <label className={FIELD}><span>{step >= 2 ? t('mate.picker.planeStep2') : t('mate.picker.planeStep1')}</span>
-      <NativeSelect className={CONTROL} aria-label="Plane of" value={part} onChange={e => setPart(e.target.value)}>
+      <NativeSelect className={CONTROL} aria-label={t('mate.aria.planeOf')} value={part} onChange={e => setPart(e.target.value)}>
         <option value={BASE}>{t('mate.basePart')}</option>
         {instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
       </NativeSelect></label>
@@ -454,10 +454,10 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
   const name = entries.includes(face) ? face : entries[0] ?? '';
   const options = formatFaceOptionLabels(entries, table, (id, tbl) => faceLabel(id, tbl, t), showTechIds);
   return <div className="grid gap-1" aria-label="Mate reference picker" data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
-    <label className={FIELD}><span>{step >= 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label="Reference part" value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
+    <label className={FIELD}><span>{step >= 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label={t('mate.aria.referencePart')} value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
       <option value={BASE}>{t('mate.basePart')}</option>{instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
     </NativeSelect></label>
-    <label className={FIELD}><span>{t('mate.picker.geometry')}</span><NativeSelect className={CONTROL} aria-label="Reference geometry" value={name} onChange={e => { setFace(e.target.value); setAt(undefined); }}>
+    <label className={FIELD}><span>{t('mate.picker.geometry')}</span><NativeSelect className={CONTROL} aria-label={t('mate.aria.referenceGeometry')} value={name} onChange={e => { setFace(e.target.value); setAt(undefined); }}>
       {options.map(opt => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
     </NativeSelect></label>
     {kind !== 'auto' && filtered.totalCount > 0 && (
@@ -476,11 +476,11 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
   </div>;
 }
 
-export function NumberField({ label, ariaName, value, onCommit, unit = 'mm' }: { label: string; ariaName?: string; value: number; onCommit(v: number): void; unit?: string }) {
+export function NumberField({ label, ariaName, value, onCommit, unit = 'mm', min, max }: { label: string; ariaName?: string; value: number; onCommit(v: number): void; unit?: string; min?: number; max?: number }) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   // A refused value goes back to the one in force (an accepted one comes back as the new value).
   const commit = () => { const v = Number(draft); if (draft.trim() !== '' && Number.isFinite(v) && v !== value) onCommit(v); setDraft(String(value)); };
-  return <label className={FIELD}><span>{label}</span><span className="num"><Input aria-label={`Mate ${(ariaName ?? label).toLowerCase()}`} type="number" step="any" className="w-20 text-right" value={draft}
+  return <label className={FIELD}><span>{label}</span><span className="num"><Input aria-label={`Mate ${(ariaName ?? label).toLowerCase()}`} type="number" step="any" min={min} max={max} className="w-24 pr-1 text-right font-mono tabular-nums" value={draft}
     onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} /><em>{unit}</em></span></label>;
 }
