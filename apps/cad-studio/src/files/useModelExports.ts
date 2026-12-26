@@ -682,10 +682,13 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       const grouped = model.groupedSolids;
       const purchasedRoots = printSourceScope(captured, parts[0].bodies).excludedBought;
       const count = objectsMode === 'component'
-        ? `${s.items} multi-material component${s.items === 1 ? '' : 's'} (${s.objects - s.items} parts)`
+        ? studioT(locale, s.items === 1 ? 'threeMf.toast.componentCountOne' : 'threeMf.toast.componentCountMany', {
+            count: s.items,
+            parts: s.objects - s.items,
+          })
         : grouped
-          ? `${s.objects} object${s.objects === 1 ? '' : 's'}`
-          : `${s.objects} bod${s.objects === 1 ? 'y' : 'ies'}`;
+          ? studioT(locale, s.objects === 1 ? 'threeMf.toast.objectCountOne' : 'threeMf.toast.objectCountMany', { count: s.objects })
+          : studioT(locale, s.objects === 1 ? 'stlExport.bodyCountOne' : 'stlExport.bodyCountMany', { count: s.objects });
       const assemblyLoss = captured.instances?.length && objectsMode !== 'component'
         ? studioT(locale, 'threeMf.toast.assemblyOmitted')
         : null;
@@ -693,8 +696,17 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       const threeMfSize = formatByteSize(r.bytes.byteLength);
       const hints = [
         `${threeMfName} (${threeMfSize}).`,
-        purchasedRoots.length ? `3MF includes visible purchased root bodies: ${purchasedRoots.map(body => `${body.name} (${body.key})`).join(', ')}. Print layers exclude these bodies; 3MF follows visibility, not bought/made.` : null,
-        grouped ? `${grouped.objects} 3MF ${grouped.objects === 1 ? 'object contains' : 'objects contain'} ${grouped.pieces} separate solid pieces.` : null,
+        purchasedRoots.length
+          ? studioT(locale, 'threeMf.toast.purchasedRootsIncluded', {
+              names: purchasedRoots.map(body => body.name).join(', '),
+            })
+          : null,
+        grouped
+          ? studioT(locale, grouped.objects === 1 ? 'threeMf.toast.groupedPiecesOne' : 'threeMf.toast.groupedPiecesMany', {
+              objects: grouped.objects,
+              pieces: grouped.pieces,
+            })
+          : null,
         draftWarning(captured),
         bedOrientationMode === 'print-face'
           ? studioT(locale, 'slicer.toast.bedPrintFace')
@@ -703,11 +715,10 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
             : studioT(locale, 'slicer.toast.bedAsModelled'),
         hasThumbnail ? studioT(locale, 'threeMf.toast.embeddedThumbnail') : null,
         studioT(locale, 'threeMf.toast.onScreenMesh', { unit: unitLabel }),
-        model.source ? studioT(locale, 'threeMf.toast.sourceRevision', { revision: model.source }) : null,
         studioT(locale, 'threeMf.toast.editableOmitted'),
         assemblyLoss,
         !assemblyLoss && captured.variability ? studioT(locale, 'threeMf.toast.variantsOmitted') : null,
-        open ? `${open} edges are not closed: the slicer may repair it.` : null,
+        open ? studioT(locale, 'threeMf.toast.openEdges', { count: open }) : null,
       ];
       latest.onNotice({
         title: studioT(locale, 'toast.threeMfExportWritten', {
@@ -719,7 +730,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         detail: '',
       });
     } catch (e) {
-      latest.onNotice({ title: 'Could not write 3MF', hint: e instanceof Error ? e.message : String(e), detail: '' });
+      latest.onNotice({ title: studioT(loadStudioLocale(), 'threeMf.toast.writeFailedTitle'), hint: e instanceof Error ? e.message : String(e), detail: '' });
     }
   };
 

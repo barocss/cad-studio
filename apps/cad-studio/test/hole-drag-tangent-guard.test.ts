@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commands, editCommand, type Ctx } from '@barocss/cad-model/app';
-import { starterDoc } from '@barocss/cad-model/doc';
+import { starterDoc, emptyDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import {
   avoidHoleTangentWallOnDrag,
@@ -9,7 +9,12 @@ import {
   resolveNearestSafeHoleDiameter,
   resolveNearestSafePlanarCutDepth,
 } from '../src/viewport/holeDragTangentGuard';
-import { localizeExtraValidationHint, localizeExtraValidationTitle } from '../src/ui/FeatureFailureNotice';
+import {
+  localizeExtraValidationHint,
+  localizeExtraValidationTitle,
+  sanitizeKernelDetailText,
+} from '../src/ui/FeatureFailureNotice';
+import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n';
 import { resolveHudNumericStep } from '../src/ui/Hud';
 import { ellipseMatches, ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { splineMatches, splineShape } from '@barocss/cad-model/sketch/spline';
@@ -200,8 +205,14 @@ test('Hole corner-severing deadzone at (3, 3) Ø8 on 64x32 plate is guarded on d
   const ctx: Ctx = { doc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: topFace }], edges: [], bodies: [] } };
   const defaults = holeCmd.defaults!(ctx);
 
-  // Raw (3, 3) Ø8 splits the corner into 2 pieces
-  assert.equal(evaluateDoc(holeCmd.build!(ctx, { ...defaults, x: 3, y: 3, d: 8 }), 0).ok, false);
+  // Raw (3, 3) Ø8 splits the corner into 2 pieces (rejected either in build() verifyHole or evaluateDoc)
+  let rawCornerRejected = false;
+  try {
+    rawCornerRejected = !evaluateDoc(holeCmd.build!(ctx, { ...defaults, x: 3, y: 3, d: 8 }), 0).ok;
+  } catch {
+    rawCornerRejected = true;
+  }
+  assert.equal(rawCornerRejected, true);
 
   // 1-click safe diameter repair resolves 9 mm, which swallows the corner into 1 valid solid piece
   const repair = resolveNearestSafeHoleDiameter(holeCmd, ctx, { ...defaults, x: 3, y: 3, d: 8 });
@@ -413,4 +424,74 @@ test('Studio Thin Extrude works directly on planar faces with interior holes AND
     edge: side0Edges[0],
   });
   assert.ok(pickedAxis && typeof pickedAxis.error !== 'string' && pickedAxis.axis === 'edge');
+});
+
+test('#2028: Oversize 50 mm through-hole on 40×40×20 mm box proposes inscribed safe max (< 50 mm, single solid) instead of diagonal 53.9 mm, and localizes kernel/body labels in Korean', () => {
+  // 1. Create a 40×40×20 mm box (`32,000 mm³`) via `box` command.
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const empty = emptyDoc();
+  const boxCtx: Ctx = { doc: empty, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const boxDoc = boxCmd.build!(boxCtx, { ...boxCmd.defaults!(boxCtx), w: 40, d: 40, h: 20 });
+  const boxEv = evaluateDoc(boxDoc, 1);
+  assert.equal(boxEv.ok, true);
+  if (!boxEv.ok) return;
+  assert.ok(Math.abs((boxEv.bodies[0]!.volume ?? 0) - 32000) < 1e-2);
+
+  // 2. Pick top planar face (+Z) and attempt a 50 mm through-hole (and off-center (19, 19) 50 mm + 60 mm full-removal hole).
+  const holeCmd = commands.find(c => c.id === 'hole')!;
+  const topFace = boxEv.bodies[0]!.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.99);
+  assert.ok(topFace >= 0);
+  const holeCtx: Ctx = {
+    doc: boxDoc,
+    bodies: boxEv.bodies,
+    selection: { faces: [{ body: 0, face: topFace }], edges: [], bodies: [] },
+  };
+  const defaults = holeCmd.defaults!(holeCtx);
+
+  for (const [testedD, pos] of [
+    [50, {}],
+    [45, {}],
+    [60, {}],
+    [50, { x: Number(defaults.x ?? 0) - 1, y: Number(defaults.y ?? 0) - 1 }],
+  ] as const) {
+    const candidateValues = { ...defaults, ...pos, d: testedD };
+    let rejected = false;
+    try {
+      rejected = !evaluateDoc(holeCmd.build!(holeCtx, candidateValues), 2).ok;
+    } catch {
+      rejected = true;
+    }
+    assert.equal(rejected, true, `Oversize Ø${testedD} mm hole on 40×40×20 box must be rejected`);
+
+    const safeRepair = resolveNearestSafeHoleDiameter(holeCmd, holeCtx, candidateValues);
+    assert.ok(safeRepair, `Must compute inscribed safe diameter for rejected Ø${testedD} mm`);
+    assert.equal(safeRepair.fieldKey, 'd');
+    assert.ok(
+      safeRepair.value < testedD && safeRepair.value < 40,
+      `Safe maximum (${safeRepair.value} mm) must be strictly < rejected ${testedD} mm and < 40 mm face width (never diagonal 53.9 mm!)`,
+    );
+
+    // Verify applying `safeRepair.value` builds a valid single-body, single-piece solid!
+    const repairedEv = evaluateDoc(holeCmd.build!(holeCtx, { ...candidateValues, d: safeRepair.value }), 3);
+    assert.equal(repairedEv.ok, true, `Applying safe diameter ${safeRepair.value} mm must produce a valid solid`);
+    if (repairedEv.ok) {
+      assert.equal(repairedEv.bodies.length, 1);
+      assert.ok((repairedEv.bodies[0]!.volume ?? 0) > 5000);
+    }
+  }
+
+  // 3. Korean localization for kernel split-solid refusal detail and body breakdown names.
+  assert.equal(
+    sanitizeKernelDetailText('[HOLE_SIZE] hole: the hole splits the solid into 3 disconnected pieces', boxDoc, 'ko'),
+    '구멍이 솔리드를 3개의 분리된 조각으로 분할합니다.',
+  );
+  assert.equal(
+    sanitizeKernelDetailText('[HOLE_SIZE] the hole removes the entire solid', boxDoc, 'ko'),
+    '구멍이 솔리드 전체를 제거합니다.',
+  );
+  assert.equal(formatTreeFeatureLabel('Extrude 8', 'ko'), '돌출 8');
+  assert.equal(formatTreeFeatureLabel('Extrude surface 20', 'ko'), '곡면 돌출 20');
+  assert.equal(formatTreeFeatureLabel('Extrude 10', 'ko'), '돌출 10');
+  assert.equal(formatTreeFeatureLabel('Box', 'ko'), '박스');
+  assert.equal(formatTreeFeatureLabel('Sheet plate T2', 'ko'), '판금 플레이트 T2');
 });

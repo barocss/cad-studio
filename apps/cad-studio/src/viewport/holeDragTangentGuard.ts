@@ -345,6 +345,8 @@ export function resolveNearestSafeHoleDiameter(
   const segments = collectPlanarBoundarySegments2D(body, dir1, dir2);
   if (segments.length === 0) return null;
   const corners = collectSharedCorners2D(segments);
+  const minBoundaryDist = Math.min(...segments.map(seg => closestPointOnSegment2D(u, v, seg).dist));
+  const inscribedSafeD = Math.floor(2 * (minBoundaryDist - HOLE_TANGENT_SAFE_CLEARANCE_MM) * 10) / 10;
 
   for (const corner of corners) {
     const hitA = closestPointOnSegment2D(u, v, corner.segA);
@@ -356,8 +358,21 @@ export function resolveNearestSafeHoleDiameter(
       cornerDist >= radius - HOLE_TANGENT_TOLERANCE_MM
     ) {
       const swallowD = Math.ceil((2 * (cornerDist + HOLE_TANGENT_SAFE_CLEARANCE_MM)) * 10) / 10;
-      const keepWallR = Math.max(hitA.dist, hitB.dist) - HOLE_TANGENT_SAFE_CLEARANCE_MM;
+      const swallowR = swallowD / 2;
+      // Swallowing a corner (`swallowD > curD`) is only valid for a localized single-corner notch
+      // (e.g. (3, 3) Ø8 on 64×32 -> Ø9). Never propose `swallowD >= curD` when swallowing would
+      // reach any other corner or cross any non-incident boundary edge (e.g. Ø50 on 40×40 box, #2028).
+      const canSwallowSingleCorner =
+        corners.every(other => other === corner || Math.hypot(u - other.vx, v - other.vy) > swallowR + HOLE_TANGENT_SAFE_CLEARANCE_MM) &&
+        segments.every(seg => seg === corner.segA || seg === corner.segB || closestPointOnSegment2D(u, v, seg).dist > swallowR + HOLE_TANGENT_SAFE_CLEARANCE_MM);
+      const keepWallR = Math.min(minBoundaryDist, Math.max(hitA.dist, hitB.dist)) - HOLE_TANGENT_SAFE_CLEARANCE_MM;
       const keepWallD = Math.floor(2 * keepWallR * 10) / 10;
+      if (!canSwallowSingleCorner) {
+        if (keepWallD >= 0.5 && keepWallD < curD) {
+          return { fieldKey, value: keepWallD };
+        }
+        continue;
+      }
       if (keepWallD >= 0.5 && Math.abs(curD - keepWallD) < Math.abs(swallowD - curD)) {
         return { fieldKey, value: keepWallD };
       }
@@ -368,9 +383,15 @@ export function resolveNearestSafeHoleDiameter(
   for (const seg of segments) {
     const hit = closestPointOnSegment2D(u, v, seg);
     if (Math.abs(hit.dist - radius) < HOLE_TANGENT_TOLERANCE_MM) {
-      const safeR = Math.max(0.25, hit.dist - HOLE_TANGENT_SAFE_CLEARANCE_MM);
+      const safeR = Math.max(0.25, Math.min(minBoundaryDist, hit.dist) - HOLE_TANGENT_SAFE_CLEARANCE_MM);
       return { fieldKey, value: Math.round(safeR * 2 * 100) / 100 };
     }
+  }
+
+  // Oversize hole that exceeds the entry face's inscribed diameter or removes the entire solid (#2028):
+  // always propose an inscribed single-solid safe maximum strictly smaller than the rejected diameter.
+  if (radius >= minBoundaryDist - HOLE_TANGENT_TOLERANCE_MM && inscribedSafeD >= 0.5 && inscribedSafeD < curD) {
+    return { fieldKey, value: inscribedSafeD };
   }
   return null;
 }

@@ -10,10 +10,19 @@ import {
   STUDIO_EXTENSION_BRIDGE_CHANNEL,
 } from '../src/plugins/studioPluginHost';
 import {
+  buildStudioInstanceWorldMatrices,
   classifyAssemblyPairUi,
   evaluateStudioSdkAssembly,
+  evaluateStudioSdkAssemblyClash,
+  evaluateStudioSdkAssemblyFast,
   SDK_ASSEMBLY_BOM_MODES,
 } from '../src/assembly/sdkAssemblyBridge';
+import { ensureSolvedAssemblySnapshot } from '../src/assembly/useSolvedAssemblyState';
+import { computeSdkClashForDoc } from '../src/assembly/sdkClash.worker';
+import { evaluateSampleHomePose } from '../src/assembly/interferenceTriage';
+import { evaluateLiveAssemblyInterference } from '../src/assembly/liveJointInterference';
+import { buildDistanceMateHandle } from '../src/assembly/distanceMateHandle';
+import { solveAssembly, type FaceTable, type Mate } from '@barocss/cad-model/assembly';
 import { printOptionsOf } from '../src/viewport/printSettings';
 import { humanizeBrepFaceLabel } from '../src/ui/SimulateWorkspacePanel';
 import { isStaticHostWithoutLocalApi } from '../src/chat/client';
@@ -113,4 +122,143 @@ test('PR #38 Adversarial QA P1 fixes: Print defaults to top layer, humanized fac
   assert.equal(isStaticHostWithoutLocalApi({ hostname: 'barocss.github.io', protocol: 'https:' }), true);
   assert.equal(isStaticHostWithoutLocalApi({ hostname: '127.0.0.1', protocol: 'http:' }), false);
   assert.equal(isStaticHostWithoutLocalApi({ hostname: 'localhost', protocol: 'http:' }), false);
+});
+
+test('#2038: Fastened through-penetration (40×40×12 box + Ø16×30 cylinder) reports 1 penetration with positive depth & volume matching Joint live check', async () => {
+  // Build 40×40×12 mm box part (`boxDoc`) and Ø16×30 mm cylinder part (`cylDoc`).
+  let boxDoc = emptyDoc();
+  boxDoc = withNode(boxDoc, { kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20] });
+  boxDoc = withNode(boxDoc, { kind: 'extrude', sketch: 0, height: 12 });
+  const boxEv = evaluateDoc(boxDoc, 1);
+  assert.equal(boxEv.ok, true);
+  if (!boxEv.ok) return;
+
+  let cylDoc = emptyDoc();
+  cylDoc = withNode(cylDoc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 8 });
+  cylDoc = withNode(cylDoc, { kind: 'extrude', sketch: 0, height: 30 });
+  const cylEv = evaluateDoc(cylDoc, 2);
+  assert.equal(cylEv.ok, true);
+  if (!cylEv.ok) return;
+
+  const boxFaces: FaceTable = {
+    'n1.top': { kind: 'plane', point: [0, 0, 12], normal: [0, 0, 1], x: [1, 0, 0] },
+    'n1.bottom': { kind: 'plane', point: [0, 0, 0], normal: [0, 0, -1], x: [1, 0, 0] },
+  };
+  const cylFaces: FaceTable = {
+    'n1.top': { kind: 'plane', point: [0, 0, 30], normal: [0, 0, 1], x: [1, 0, 0] },
+    'n1.bottom': { kind: 'plane', point: [0, 0, 0], normal: [0, 0, -1], x: [1, 0, 0] },
+  };
+  const tableFor = (partId: string) => (partId === 'box' ? boxFaces : partId === 'cyl' ? cylFaces : undefined);
+
+  // Fasten cylinder bottom (`n1.bottom`, z=0, normal -Z) to box top (`n1.top`, z=12, normal +Z) with `flip: false`:
+  // In Studio's native solver (`flexible.js`), `fastened` with `flip: false` aligns normals parallel (-Z -> +Z),
+  // flipping the cylinder upside-down so z_world ∈ [-18, 12] penetrates straight through the 12 mm box (`z ∈ [0, 12]`)!
+  const rawInstances = [
+    { id: 'box', name: 'Box 40×40×12', doc: boxDoc, position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], grounded: true },
+    { id: 'cyl', name: 'Cylinder Ø16×30', doc: cylDoc, position: [0, 0, 25] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] },
+  ];
+  const penetratingMate: Mate = {
+    id: 'm_fastened_through',
+    kind: 'fastened',
+    a: { part: 'box', face: 'n1.top' },
+    b: { part: 'cyl', face: 'n1.bottom' },
+    flip: false,
+  };
+  const solved = solveAssembly(rawInstances, [penetratingMate], tableFor);
+  assert.equal(solved.pending, false);
+
+  const asmDoc = {
+    ...emptyDoc(),
+    instances: solved.instances,
+    mates: [penetratingMate],
+  };
+  const rawWorld = buildStudioInstanceWorldMatrices(asmDoc, null);
+  // 1. Live Joint Interference detector detects 1 volumetric collision.
+  const live = evaluateLiveAssemblyInterference([
+    { id: 'box', name: 'Box 40×40×12', bodies: boxEv.bodies, transform: rawWorld['box'] ?? null },
+    { id: 'cyl', name: 'Cylinder Ø16×30', bodies: cylEv.bodies, transform: rawWorld['cyl'] ?? null },
+  ]);
+  assert.equal(live.clashCount, 1, 'Joint live check must detect 1 penetration');
+
+  // 2. Interference Check (`ensureSolvedAssemblySnapshot` + `evaluateStudioSdkAssemblyClash` + `evaluateSampleHomePose`)
+  // must ALSO detect 1 real penetration (never 0 penetrations / flush contact!) with positive depth and ~2,413 mm³ overlap volume.
+  const snap = ensureSolvedAssemblySnapshot(
+    { buildStudioInstanceWorldMatrices, evaluateStudioSdkAssemblyFast },
+    asmDoc,
+    [],
+    'Through Penetration Repro',
+    null,
+  );
+  assert.ok(snap.evaluation);
+  const directClash = evaluateStudioSdkAssemblyClash(snap.evaluation.solved, { computeExactVolume: true });
+  const clash = computeSdkClashForDoc({
+    id: 1,
+    doc: asmDoc,
+    assemblyName: 'Through Penetration Repro',
+    instanceWorldMatrices: snap.instanceWorldMatrices,
+    computeExactVolume: true,
+  });
+  assert.equal(directClash.interference.pairs.length, 1);
+  assert.ok(clash);
+  const homePose = evaluateSampleHomePose(
+    'through-penetration',
+    clash.interference.pairs.map(p => ({
+      partA: p.idA,
+      partB: p.idB,
+      volumeMm3: p.interferenceVolumeMm3,
+      penetrationDepthMm: p.interferenceDepthMm,
+    })),
+  );
+  assert.equal(homePose.penetrationCount, 1, 'Interference Check panel must report 1 real penetration (not 0 / contact)');
+  assert.equal(homePose.contactCount, 0);
+  const hit = clash.interference.pairs[0]!;
+  assert.ok(hit.interferenceDepthMm > 5, `Expected positive penetration depth > 5 mm, got ${hit.interferenceDepthMm}`);
+  assert.ok(
+    hit.interferenceVolumeMm3 > 1500,
+    `Expected positive overlap volume (~2412.7 mm³), got ${hit.interferenceVolumeMm3}`,
+  );
+
+  // 3. Conversely, `flip: true` places the cylinder upright outside the box (`z ∈ [12, 42]`, flush contact only -> 0 penetrations).
+  const flushMate: Mate = { ...penetratingMate, flip: true };
+  const solvedFlush = solveAssembly(rawInstances, [flushMate], tableFor);
+  const flushDoc = { ...emptyDoc(), instances: solvedFlush.instances, mates: [flushMate] };
+  const flushSnap = ensureSolvedAssemblySnapshot(
+    { buildStudioInstanceWorldMatrices, evaluateStudioSdkAssemblyFast },
+    flushDoc,
+    [],
+    'Flush Fastened Repro',
+    null,
+  );
+  assert.ok(flushSnap.evaluation);
+  const flushClash = computeSdkClashForDoc({
+    id: 2,
+    doc: flushDoc,
+    assemblyName: 'Flush Fastened Repro',
+    instanceWorldMatrices: flushSnap.instanceWorldMatrices,
+    computeExactVolume: true,
+  });
+  assert.ok(flushClash);
+  const flushHomePose = evaluateSampleHomePose(
+    'flush-fastened',
+    flushClash.interference.pairs.map(p => ({
+      partA: p.idA,
+      partB: p.idB,
+      volumeMm3: p.interferenceVolumeMm3,
+      penetrationDepthMm: p.interferenceDepthMm,
+    })),
+  );
+  assert.equal(flushHomePose.penetrationCount, 0, 'Flush non-penetrating fastened mate must report 0 penetrations');
+
+  // 4. Clearing `assembly.selected` (null mateId) removes any leftover yellow mate/joint arrow handle.
+  assert.equal(
+    buildDistanceMateHandle({
+      doc: asmDoc,
+      mateId: null as unknown as string,
+      tableFor,
+      previewDistance: null,
+      onDrag: () => {},
+      onType: () => {},
+    }),
+    null,
+  );
 });

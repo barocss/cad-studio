@@ -293,25 +293,33 @@ export function useFeatureDiagnostic({
       }
       if (
         (hudError.commandId === 'hole' || hudError.commandId.startsWith('edit')) &&
-        /HOLE_SIZE|splits the solid into|zero-thickness tangent wall|touches itself/i.test(msg)
+        /HOLE_SIZE|splits the solid into|removes the entire solid|exceeds|zero-thickness tangent wall|touches itself/i.test(msg)
       ) {
         const safeHole = resolveNearestSafeHoleDiameter(hudError.owner.cmd, hudError.owner.ctx, hudError.values);
         if (safeHole) {
           const curD = Number(hudError.values[safeHole.fieldKey]);
-          return {
-            ...alignedWithClamped,
-            safeRepair: {
-              fieldKey: safeHole.fieldKey,
-              label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', {
-                value: formatDiagnosticValue(safeHole.value, 'mm'),
-              }),
-              value: safeHole.value,
-              unit: 'mm',
-              ...(Number.isFinite(curD) ? { measured: curD } : {}),
-              limit: safeHole.value,
-              source: 'geometry-bound',
-            },
-          };
+          const isOversizeRefusal = /removes the entire solid|exceeds|splits the solid into\s+(?:[3-9]|\d{2,})\b/i.test(msg);
+          if (!isOversizeRefusal || !Number.isFinite(curD) || safeHole.value < curD) {
+            return {
+              ...alignedWithClamped,
+              diagnostic: {
+                ...alignedWithClamped.diagnostic,
+                ...(Number.isFinite(curD) ? { measured: curD } : {}),
+                limit: safeHole.value,
+              },
+              safeRepair: {
+                fieldKey: safeHole.fieldKey,
+                label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', {
+                  value: formatDiagnosticValue(safeHole.value, 'mm'),
+                }),
+                value: safeHole.value,
+                unit: 'mm',
+                ...(Number.isFinite(curD) ? { measured: curD } : {}),
+                limit: safeHole.value,
+                source: 'geometry-bound',
+              },
+            };
+          }
         }
       }
     }

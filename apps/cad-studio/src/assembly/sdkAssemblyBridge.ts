@@ -908,6 +908,9 @@ export function buildAndSolveStudioSdkAssembly(
 
       const mateId = mate.id || `mate_${item.index + 1}`;
       const planarOrientation = isPlanarMateAligned(mate) ? 'aligned' : 'opposed';
+      // In Studio's viewport solver (`flexible.js`), `fastened` aligns face normals parallel (`aligned`)
+      // when `mate.flip` is false and anti-parallel (`opposed`) when `mate.flip` is true (#2038).
+      const fastenedOrientation = mate.flip ? 'opposed' : 'aligned';
       const axialOrientation = mate.flip ? 'opposed' : 'aligned';
       try {
         if (mate.kind === 'lock') {
@@ -936,7 +939,7 @@ export function buildAndSolveStudioSdkAssembly(
               orientation: 'aligned',
             });
           } else {
-            asm.addMate({ id: mateId, kind: 'fastened', targetA, targetB, orientation: planarOrientation });
+            asm.addMate({ id: mateId, kind: 'fastened', targetA, targetB, orientation: fastenedOrientation });
           }
         } else if (mate.kind === 'coincident') {
           asm.addMate({

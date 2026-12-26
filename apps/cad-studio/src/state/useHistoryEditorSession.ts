@@ -16,16 +16,27 @@ interface HistoryOpener {
   button: HTMLButtonElement;
 }
 
+export interface NodeEditorDraftController {
+  readonly reset?: () => void;
+  readonly redo?: () => void;
+  readonly dirty?: boolean;
+  readonly canRedo?: boolean;
+}
+
 export function useHistoryEditorSession(doc: StudioDoc, openIntent: RefObject<OpenScope>, readActive: () => Active | null) {
   const [editNode, setIndex] = useState<number | null>(null);
   const opener = useRef<HistoryOpener | null>(null);
   const editNodeNow = useRef(editNode);
   editNodeNow.current = editNode;
-  const nodeEditorDraft = useRef<{ reset?: () => void } | null>(null);
+  const nodeEditorDraft = useRef<NodeEditorDraftController | null>(null);
   const [hasNodeEditorDraft, setHasNodeEditorDraft] = useState(false);
-  const reportNodeEditorDraft = useCallback((draft: { reset?: () => void } | null) => {
+  const [canRedoNodeEditorDraft, setCanRedoNodeEditorDraft] = useState(false);
+  const reportNodeEditorDraft = useCallback((draft: NodeEditorDraftController | null) => {
     nodeEditorDraft.current = draft;
-    setHasNodeEditorDraft(prev => (prev === Boolean(draft) ? prev : Boolean(draft)));
+    const nextDirty = draft ? (draft.dirty ?? true) : false;
+    const nextCanRedo = draft ? Boolean(draft.canRedo) : false;
+    setHasNodeEditorDraft(prev => (prev === nextDirty ? prev : nextDirty));
+    setCanRedoNodeEditorDraft(prev => (prev === nextCanRedo ? prev : nextCanRedo));
   }, []);
 
   const setEditNode = useCallback((index: number | null) => {
@@ -33,6 +44,7 @@ export function useHistoryEditorSession(doc: StudioDoc, openIntent: RefObject<Op
     if (index === null) {
       nodeEditorDraft.current = null;
       setHasNodeEditorDraft(false);
+      setCanRedoNodeEditorDraft(false);
     }
     setIndex(index);
   }, []);
@@ -55,11 +67,12 @@ export function useHistoryEditorSession(doc: StudioDoc, openIntent: RefObject<Op
     opener.current = null;
     nodeEditorDraft.current = null;
     setHasNodeEditorDraft(false);
+    setCanRedoNodeEditorDraft(false);
     discardDrafts();
     setIndex(null);
   };
 
-  return { editNode, editNodeNow, setEditNode, nodeEditorDraft, hasNodeEditorDraft, reportNodeEditorDraft, openFromHistory,
+  return { editNode, editNodeNow, setEditNode, nodeEditorDraft, hasNodeEditorDraft, canRedoNodeEditorDraft, reportNodeEditorDraft, openFromHistory,
     closeHistoryEditor, restoreEditorFocusAfterClose };
 }
 

@@ -748,12 +748,14 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           setCutDraft(null);
           if (chat) setChat(false);
           if (assembly.draft) assembly.cancel();
+          if (assembly.selected) assembly.select(null);
           if (stepsShown) stepsPanel.onClose();
           if (previewMode === 'clearance') choosePreview('none');
           setToast(null);
           if (hasPlacedInstances && pickedBaseBodies.length < 2 && (bodies.length < 2 || workspace === 'Assemble')) {
             interference.close();
             if (instanceSel.length > 0) setInstanceSel([]);
+            setSelection(emptySel);
             setEditNode(null);
             setDomainPackOverrides(prev => (prev.robotics === false ? prev : { ...prev, robotics: false }));
             if (workspace !== 'Assemble') setWorkspace('Assemble');

@@ -1557,6 +1557,7 @@
   padding-bottom: 24px;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  scroll-padding-top: 56px;
   scroll-padding-bottom: 72px;
 }
 

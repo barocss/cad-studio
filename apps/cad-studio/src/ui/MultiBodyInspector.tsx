@@ -1,7 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { BODY_COLOURS, bodyName, type Selection } from '@barocss/cad-model/app';
+import { BODY_COLOURS, type Selection } from '@barocss/cad-model/app';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
+import { formatBodyTopologyName, formatTreeBodyDisplayName } from './BodyBrowserRows';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
@@ -15,7 +18,7 @@ import {
   summarizeMultiBodySelection,
 } from '../app/multiBodyActions';
 import { emptySel } from '../app/studioConstants';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 export interface MultiBodyInspectorProps {
@@ -48,6 +51,7 @@ export function MultiBodyInspector({
   onExportSelectedStl,
 }: MultiBodyInspectorProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const summary = summarizeMultiBodySelection(doc, bodies, selectedIndices, defaultMaterialId);
   if (summary.count < 2) return null;
 
@@ -271,6 +275,8 @@ export function MultiBodyInspector({
             const body = bodies[idx];
             if (!body) return null;
             const locked = isBodyLocked(doc, body);
+            const rawBodyLabel = formatBodyTopologyName(formatStudioBodyName(doc, body, bodies, locale), body, t('common.surface'));
+            const localizedBodyLabel = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawBodyLabel), locale);
             return (
               <Button
                 key={body.key}
@@ -280,7 +286,7 @@ export function MultiBodyInspector({
                 className="w-full justify-between px-1.5 text-[11px]"
                 onClick={() => setSelection({ faces: [], edges: [], bodies: [idx] })}
               >
-                <span className="truncate">{bodyName(doc, body)}</span>
+                <span className="truncate">{localizedBodyLabel}</span>
                 {locked && <Icon name="lock" small />}
               </Button>
             );

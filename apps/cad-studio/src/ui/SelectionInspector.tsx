@@ -698,6 +698,50 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             ? `${quantityText(totalSurfaceAreaMm2, fmt(Math.round(totalSurfaceAreaMm2)))} mm²`
             : '—';
           const firstMeshBody = visiblePartBodies.find(b => isMeshFacetedBody(doc, b));
+          const partBodyBreakdownCard = visiblePartBodies.length > 1 ? (
+            <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1" data-part-overview-breakdown="true">
+              <span className="insp-metric-label">{t('inspector.partBodyBreakdown', { count: visiblePartBodies.length })}</span>
+              <div className="flex flex-col gap-0.5">
+                {visiblePartBodies.map((b) => {
+                  const bIdx = bodies.indexOf(b);
+                  const rawBreakdownName = formatBodyTopologyName(formatStudioBodyName(doc, b, bodies, locale), b, t('common.surface'));
+                  const localizedBreakdownName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawBreakdownName), locale);
+                  const rawLastFeat = lastFeature(doc, b);
+                  const terminalNode = doc.nodes[refOf(b).node];
+                  const lastFeat = rawLastFeat
+                    ? formatTreeFeatureLabel(rawLastFeat, locale)
+                    : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null);
+                  const showLastFeat = Boolean(lastFeat && lastFeat !== localizedBreakdownName && formatTreeBodyDisplayName(lastFeat) !== localizedBreakdownName);
+                  const breakdownDisplayName = showLastFeat ? `${localizedBreakdownName} · ${lastFeat}` : localizedBreakdownName;
+                  const bVol = b.volume !== null && Number.isFinite(b.volume) && b.volume > 0
+                    ? `${quantityText(b.volume, fmt(Math.round(b.volume)))} mm³`
+                    : '—';
+                  const bClassified = classifyBodyMass(doc, b, density.density);
+                  const bMass = bClassified.status === 'included'
+                    ? `${quantityText(bClassified.properties.mass, fmt(Math.round(bClassified.properties.mass * 10) / 10))} g`
+                    : null;
+                  return (
+                    <Button
+                      key={b.key}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t('a11y.selection.selectBody', { name: breakdownDisplayName })}
+                      data-part-breakdown-body={b.key}
+                      onClick={() => selectBodyIndex(bIdx)}
+                      title={breakdownDisplayName}
+                      className="h-auto w-full flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded px-2 py-1.5 text-left text-[11.5px] font-normal text-foreground/90 hover:bg-muted/70 border-0 bg-transparent"
+                    >
+                      <span className="min-w-0 break-words font-medium leading-snug">{breakdownDisplayName}</span>
+                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                        {bVol}{bMass ? ` · ${bMass}` : ''}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null;
           return (
             <div className="insp-body part-summary" data-part-overview="true">
               {firstMeshBody && (
@@ -750,50 +794,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </div>
                     <b className="insp-metric-val block break-words">{partBoundsStr}</b>
                   </div>
-                  {visiblePartBodies.length > 1 && (
-                    <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1" data-part-overview-breakdown="true">
-                      <span className="insp-metric-label">{t('inspector.partBodyBreakdown', { count: visiblePartBodies.length })}</span>
-                      <div className="flex flex-col gap-0.5">
-                        {visiblePartBodies.map((b) => {
-                          const bIdx = bodies.indexOf(b);
-                          const rawBreakdownName = formatBodyTopologyName(formatStudioBodyName(doc, b, bodies, locale), b, t('common.surface'));
-                          const localizedBreakdownName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawBreakdownName), locale);
-                          const rawLastFeat = lastFeature(doc, b);
-                          const terminalNode = doc.nodes[refOf(b).node];
-                          const lastFeat = rawLastFeat
-                            ? formatTreeFeatureLabel(rawLastFeat, locale)
-                            : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null);
-                          const showLastFeat = Boolean(lastFeat && lastFeat !== localizedBreakdownName && formatTreeBodyDisplayName(lastFeat) !== localizedBreakdownName);
-                          const breakdownDisplayName = showLastFeat ? `${localizedBreakdownName} · ${lastFeat}` : localizedBreakdownName;
-                          const bVol = b.volume !== null && Number.isFinite(b.volume) && b.volume > 0
-                            ? `${quantityText(b.volume, fmt(Math.round(b.volume)))} mm³`
-                            : '—';
-                          const bClassified = classifyBodyMass(doc, b, density.density);
-                          const bMass = bClassified.status === 'included'
-                            ? `${quantityText(bClassified.properties.mass, fmt(Math.round(bClassified.properties.mass * 10) / 10))} g`
-                            : null;
-                          return (
-                            <Button
-                              key={b.key}
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={t('a11y.selection.selectBody', { name: breakdownDisplayName })}
-                              data-part-breakdown-body={b.key}
-                              onClick={() => selectBodyIndex(bIdx)}
-                              title={breakdownDisplayName}
-                              className="h-auto w-full flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded px-2 py-1.5 text-left text-[11.5px] font-normal text-foreground/90 hover:bg-muted/70 border-0 bg-transparent"
-                            >
-                              <span className="min-w-0 break-words font-medium leading-snug">{breakdownDisplayName}</span>
-                              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                                {bVol}{bMass ? ` · ${bMass}` : ''}
-                              </span>
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+                  {partBodyBreakdownCard}
                 </div>
               ) : (
                 <>
@@ -822,6 +823,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <b className="insp-metric-val block break-words">{partBoundsStr}</b>
                     </div>
                   )}
+                  {partBodyBreakdownCard}
                 </>
               )}
             </div>

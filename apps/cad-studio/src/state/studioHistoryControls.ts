@@ -45,8 +45,8 @@ interface HistoryControlsOptions {
   explodeView?: EditorHistory | null;
   /** Isolated inspection view undo/redo (Section View & Draft/Curvature/Zebra analysis) so Ctrl+Z never deletes 3D features (#1754). */
   inspection?: (EditorHistory & { readonly active: boolean; onBlocked?: (direction: 'undo' | 'redo') => void }) | null;
-  /** Dirty NodeEditor feature draft: Undo rolls back the draft before popping committed document history (#1623). */
-  featureDraft?: { dirty: boolean; undo(): void } | null;
+  /** Dirty NodeEditor feature draft: Undo rolls back the draft before popping committed document history, and Redo restores it (#1623, #2053). */
+  featureDraft?: { dirty: boolean; canRedo?: boolean; undo(): void; redo?(): void } | null;
   /** Optional explicit override for 2D Drawing undo/redo isolation (#1606). Defaults to active DrawingWorkspace registration. */
   drawing?: boolean;
 }
@@ -614,8 +614,9 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
   const locale = loadStudioLocale();
   const available = sketch.availability ?? cage?.availability ?? skeleton?.availability;
   const hasFeatureDraft = Boolean(!available && featureDraft?.dirty);
-  const inspectionIsolated = !available && !hasFeatureDraft && Boolean(inspection?.active);
-  const drawingIsolated = !available && !hasFeatureDraft && !inspectionIsolated && (drawing ?? isDrawingUndoIsolationActive());
+  const canRedoFeatureDraft = Boolean(!available && !hasFeatureDraft && featureDraft?.canRedo && featureDraft?.redo);
+  const inspectionIsolated = !available && !hasFeatureDraft && !canRedoFeatureDraft && Boolean(inspection?.active);
+  const drawingIsolated = !available && !hasFeatureDraft && !canRedoFeatureDraft && !inspectionIsolated && (drawing ?? isDrawingUndoIsolationActive());
   const draftLabel = cage
     ? studioT(locale, 'history.draft.cage')
     : skeleton
@@ -681,30 +682,34 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
         ? !available.redo
         : hasFeatureDraft
           ? true
-          : inspectionIsolated
-            ? !inspectionRedoAvailable
-            : explodeRedoAvailable
-              ? false
-              : jointPoseRedoAvailable
+          : canRedoFeatureDraft
+            ? false
+            : inspectionIsolated
+              ? !inspectionRedoAvailable
+              : explodeRedoAvailable
                 ? false
-                : !redoAllowed,
+                : jointPoseRedoAvailable
+                  ? false
+                  : !redoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.redoAction', { action: draftLabel })
         : hasFeatureDraft
           ? studioT(locale, 'history.nothingToRedo')
-          : inspectionIsolated
-            ? (inspectionRedoAvailable
-                ? studioT(locale, 'history.redoAction', { action: inspectionLabel })
-                : studioT(locale, 'history.inspection.nothingToRedo'))
-            : explodeRedoAvailable
-              ? studioT(locale, 'history.redoAction', { action: explodeLabel })
-              : jointPoseRedoAvailable
-                ? studioT(locale, 'history.redoAction', { action: jointPoseLabel })
-                : redoAllowed && redo
-                  ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
-                  : drawingIsolated
-                    ? studioT(locale, 'drawWs.redo.nothingToRedo')
-                    : studioT(locale, 'history.nothingToRedo'),
+          : canRedoFeatureDraft
+            ? studioT(locale, 'history.redoAction', { action: studioT(locale, 'history.draft.feature') })
+            : inspectionIsolated
+              ? (inspectionRedoAvailable
+                  ? studioT(locale, 'history.redoAction', { action: inspectionLabel })
+                  : studioT(locale, 'history.inspection.nothingToRedo'))
+              : explodeRedoAvailable
+                ? studioT(locale, 'history.redoAction', { action: explodeLabel })
+                : jointPoseRedoAvailable
+                  ? studioT(locale, 'history.redoAction', { action: jointPoseLabel })
+                  : redoAllowed && redo
+                    ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
+                    : drawingIsolated
+                      ? studioT(locale, 'drawWs.redo.nothingToRedo')
+                      : studioT(locale, 'history.nothingToRedo'),
     },
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>) {
       const draft = cage ?? skeleton;
@@ -717,6 +722,8 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
         sketch.replay(forward);
       } else if (!forward && featureDraft?.dirty) {
         featureDraft.undo();
+      } else if (forward && canRedoFeatureDraft && featureDraft?.redo) {
+        featureDraft.redo();
       } else if (inspectionIsolated) {
         const canStep = forward ? Boolean(inspection?.availability.redo) : Boolean(inspection?.availability.undo);
         if (canStep) {

@@ -66,6 +66,7 @@ const SEG_IDLE =
 export interface ExportMenuExchange {
   fileStem?: string;
   onFileStemChange?: (stem: string) => void;
+  onOpenPreload?: () => void;
   stl(): void;
   obj?: () => Promise<void> | void;
   glb?: () => Promise<void> | void;
@@ -300,11 +301,14 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
   useExclusivePopover('export', open && !inOverflow, () => setOpen(false));
 
   useLayoutEffect(() => {
+    if (open) {
+      exchange.onOpenPreload?.();
+    }
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false;
       enabledMenuButtons(panel.current)[0]?.focus({ preventScroll: true });
     }
-  }, [open, inOverflow]);
+  }, [exchange, open, inOverflow]);
 
   useEffect(() => {
     if (!open || inOverflow) return;
