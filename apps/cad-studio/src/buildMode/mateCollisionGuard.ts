@@ -35,6 +35,12 @@ export interface BridgedElasticSpringSpec {
   readonly dirSign: 1 | -1;
 }
 
+export interface CoupledGearFollowerSpec {
+  readonly bodyIndex: number;
+  readonly ratio: number;
+  readonly pivot: readonly [number, number, number];
+}
+
 interface AxisBounds {
   readonly min: readonly [number, number, number];
   readonly max: readonly [number, number, number];
@@ -241,6 +247,498 @@ export function findBridgedElasticSpringBodies(
   }
 
   return specs;
+}
+
+interface DetectedInvoluteGearInfo {
+  readonly bodyIndex: number;
+  readonly teeth: number;
+  readonly mod: number;
+  readonly pitchRadius: number;
+  readonly tipRadius: number;
+  readonly rootRadius: number;
+  readonly center: readonly [number, number, number];
+  readonly axialMin: number;
+  readonly axialMax: number;
+  readonly faceWidth: number;
+  readonly partPrefix: string | null;
+}
+
+type RigidNodeTransformStep =
+  | { readonly kind: 'translate'; readonly offset: readonly [number, number, number] }
+  | {
+      readonly kind: 'rotate';
+      readonly axis: 'x' | 'y' | 'z';
+      readonly angle: number;
+      readonly pivot: readonly [number, number, number];
+    };
+
+function extractBodyPartPrefix(body: BodyResult, doc: StudioDoc): string | null {
+  const label = doc.bodies?.[body.key]?.name;
+  if (!label || /^b\d+$/.test(label)) return null;
+  const dotIdx = label.indexOf('.');
+  return dotIdx > 0 ? label.slice(0, dotIdx) : label;
+}
+
+function normalizeVec3(v: readonly [number, number, number]): readonly [number, number, number] {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  if (!Number.isFinite(len) || len < 1e-12) return [0, 0, 1];
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+function crossVec3(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): readonly [number, number, number] {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function rotatePointAroundPivot(
+  pt: readonly [number, number, number],
+  axis: 'x' | 'y' | 'z',
+  angleDeg: number,
+  pivot: readonly [number, number, number],
+): readonly [number, number, number] {
+  const rad = (angleDeg * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  const dx = pt[0] - pivot[0];
+  const dy = pt[1] - pivot[1];
+  const dz = pt[2] - pivot[2];
+  if (axis === 'x') {
+    return [pivot[0] + dx, pivot[1] + (c * dy - s * dz), pivot[2] + (s * dy + c * dz)];
+  }
+  if (axis === 'y') {
+    return [pivot[0] + (c * dx + s * dz), pivot[1] + dy, pivot[2] + (-s * dx + c * dz)];
+  }
+  return [pivot[0] + (c * dx - s * dy), pivot[1] + (s * dx + c * dy), pivot[2] + dz];
+}
+
+function parseFiniteVec3(raw: unknown, fallback: readonly [number, number, number]): readonly [number, number, number] {
+  if (
+    Array.isArray(raw)
+    && raw.length >= 3
+    && Number.isFinite(Number(raw[0]))
+    && Number.isFinite(Number(raw[1]))
+    && Number.isFinite(Number(raw[2]))
+  ) {
+    return [Number(raw[0]), Number(raw[1]), Number(raw[2])];
+  }
+  return fallback;
+}
+
+function detectInvoluteGearBody(
+  body: BodyResult,
+  bodyIndex: number,
+  targetAxis: 'x' | 'y' | 'z',
+  doc: StudioDoc,
+): DetectedInvoluteGearInfo | null {
+  if (body.mesh.indices.length === 0) return null;
+  const keyMatch = /^b(\d+)$/.exec(body.key);
+  if (!keyMatch) return null;
+
+  let nodeIdx = Number(keyMatch[1]);
+  const visited = new Set<number>();
+  const reverseTransforms: RigidNodeTransformStep[] = [];
+  let pureRigidChain = true;
+  let extrudeNode: Record<string, unknown> | null = null;
+
+  while (Number.isInteger(nodeIdx) && nodeIdx >= 0 && nodeIdx < doc.nodes.length && !visited.has(nodeIdx)) {
+    visited.add(nodeIdx);
+    const node = doc.nodes[nodeIdx] as unknown as Record<string, unknown>;
+    if (!node || typeof node !== 'object') break;
+    const kind = typeof node.kind === 'string' ? node.kind : '';
+
+    if (kind === 'extrude') {
+      extrudeNode = node;
+      break;
+    }
+    if (kind === 'translate') {
+      reverseTransforms.push({
+        kind: 'translate',
+        offset: parseFiniteVec3(node.offset, [0, 0, 0]),
+      });
+    } else if (kind === 'rotate') {
+      const rotAxis = node.axis === 'x' || node.axis === 'y' || node.axis === 'z' ? node.axis : 'z';
+      const angle = Number.isFinite(Number(node.angle)) ? Number(node.angle) : 0;
+      reverseTransforms.push({
+        kind: 'rotate',
+        axis: rotAxis,
+        angle,
+        pivot: parseFiniteVec3(node.pivot, [0, 0, 0]),
+      });
+    } else if (kind !== 'fillet' && kind !== 'chamfer' && !(kind === 'boolean' && node.op === 'subtract')) {
+      pureRigidChain = false;
+    }
+
+    const parent = node.parent as Record<string, unknown> | undefined;
+    if (parent && typeof parent.node === 'number') {
+      nodeIdx = parent.node;
+      continue;
+    }
+    if (kind === 'boolean' && node.op === 'subtract') {
+      const sideA = node.a as Record<string, unknown> | undefined;
+      if (sideA && typeof sideA.node === 'number') {
+        nodeIdx = sideA.node;
+        continue;
+      }
+    }
+    break;
+  }
+
+  if (!extrudeNode || typeof extrudeNode.sketch !== 'number') return null;
+  const skIdx = extrudeNode.sketch;
+  if (!Number.isInteger(skIdx) || skIdx < 0 || skIdx >= doc.nodes.length) return null;
+  const skNode = doc.nodes[skIdx] as unknown as Record<string, unknown>;
+  if (!skNode || skNode.kind !== 'sketch' || skNode.profile !== 'loop' || !Array.isArray(skNode.segments)) {
+    return null;
+  }
+
+  const segments = skNode.segments as readonly Record<string, unknown>[];
+  if (segments.length < 24) return null;
+
+  const arcRadii: number[] = [];
+  let c0x = 0;
+  let c0y = 0;
+  let hasCenter = false;
+
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (!seg || typeof seg !== 'object') return null;
+    if (seg.kind !== 'arc') continue;
+
+    // Alternating arc / flank requirement: concentric tip and root arcs must be separated by flank segments
+    const nextSeg = segments[(i + 1) % segments.length];
+    if (nextSeg && nextSeg.kind === 'arc') return null;
+
+    const start = seg.start;
+    const center = seg.center;
+    if (
+      !Array.isArray(start) || start.length < 2
+      || !Array.isArray(center) || center.length < 2
+    ) {
+      return null;
+    }
+    const sx = Number(start[0]);
+    const sy = Number(start[1]);
+    const cx = Number(center[0]);
+    const cy = Number(center[1]);
+    if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(cx) || !Number.isFinite(cy)) {
+      return null;
+    }
+    if (!hasCenter) {
+      c0x = cx;
+      c0y = cy;
+      hasCenter = true;
+    } else if (Math.hypot(cx - c0x, cy - c0y) > 1e-2) {
+      return null;
+    }
+
+    const r = Math.hypot(sx - cx, sy - cy);
+    if (!Number.isFinite(r) || r <= 1e-4) return null;
+    arcRadii.push(r);
+  }
+
+  if (arcRadii.length < 12 || arcRadii.length % 2 !== 0) return null;
+  const teeth = arcRadii.length / 2;
+  if (teeth < 6 || teeth > 200) return null;
+
+  let Ra = -Infinity;
+  let Rf = Infinity;
+  for (const r of arcRadii) {
+    if (r > Ra) Ra = r;
+    if (r < Rf) Rf = r;
+  }
+  const radialBand = Ra - Rf;
+  if (!Number.isFinite(radialBand) || radialBand <= 1e-3) return null;
+
+  const bandTol = 0.06 * radialBand;
+  let prevIsTip: boolean | null = null;
+  let firstIsTip: boolean | null = null;
+  let tipCount = 0;
+
+  for (const r of arcRadii) {
+    const isTip = Math.abs(r - Ra) <= bandTol;
+    const isRoot = Math.abs(r - Rf) <= bandTol;
+    if (!isTip && !isRoot) return null;
+    if (prevIsTip !== null && isTip === prevIsTip) return null;
+    if (firstIsTip === null) firstIsTip = isTip;
+    prevIsTip = isTip;
+    if (isTip) tipCount++;
+  }
+  if (tipCount !== teeth || prevIsTip === firstIsTip) return null;
+
+  const mod = (Ra - Rf) / 2.25;
+  if (!Number.isFinite(mod) || mod <= 1e-3) return null;
+  if (Math.abs(Ra - (teeth / 2 + 1) * mod) > 0.15 * mod) return null;
+  const pitchRadius = 0.5 * teeth * mod;
+
+  const axisIdx = axisToIndex(targetAxis);
+  const uAxis = ((axisIdx + 1) % 3) as 0 | 1 | 2;
+  const vAxis = ((axisIdx + 2) % 3) as 0 | 1 | 2;
+  const b = body.mesh.bounds;
+  const uSpan = b.max[uAxis] - b.min[uAxis];
+  const vSpan = b.max[vAxis] - b.min[vAxis];
+  const expectedDiam = 2 * Ra;
+  if (
+    Math.abs(uSpan - expectedDiam) > 0.15 * expectedDiam
+    || Math.abs(vSpan - expectedDiam) > 0.15 * expectedDiam
+  ) {
+    return null;
+  }
+
+  const boundsCenter: readonly [number, number, number] = [
+    0.5 * (b.min[0] + b.max[0]),
+    0.5 * (b.min[1] + b.max[1]),
+    0.5 * (b.min[2] + b.max[2]),
+  ];
+
+  // Reconstruct exact analytical 3D shaft center from sketch plane + extrude mid-height + transform chain
+  // so odd-tooth gears (where AABB is slightly asymmetric between tip and opposite valley) keep 0.0000 mm wobble.
+  let center: readonly [number, number, number] = boundsCenter;
+  if (pureRigidChain) {
+    const planeObj = (skNode.plane ?? {}) as Record<string, unknown>;
+    const origin = parseFiniteVec3(planeObj.origin, [0, 0, 0]);
+    const normal = normalizeVec3(parseFiniteVec3(planeObj.normal, [0, 0, 1]));
+    const xAxis = normalizeVec3(parseFiniteVec3(planeObj.xAxis, [1, 0, 0]));
+    const yAxis = normalizeVec3(crossVec3(normal, xAxis));
+    const rawHeight = Number(extrudeNode.height ?? extrudeNode.depth ?? 0);
+    const height = Number.isFinite(rawHeight) ? rawHeight : 0;
+    const zMidLocal = extrudeNode.symmetric === true ? 0 : 0.5 * height;
+
+    let pt: readonly [number, number, number] = [
+      origin[0] + c0x * xAxis[0] + c0y * yAxis[0] + zMidLocal * normal[0],
+      origin[1] + c0x * xAxis[1] + c0y * yAxis[1] + zMidLocal * normal[1],
+      origin[2] + c0x * xAxis[2] + c0y * yAxis[2] + zMidLocal * normal[2],
+    ];
+    let worldNormal = normal;
+
+    for (let ti = reverseTransforms.length - 1; ti >= 0; ti--) {
+      const step = reverseTransforms[ti];
+      if (step.kind === 'translate') {
+        pt = [pt[0] + step.offset[0], pt[1] + step.offset[1], pt[2] + step.offset[2]];
+      } else {
+        pt = rotatePointAroundPivot(pt, step.axis, step.angle, step.pivot);
+        worldNormal = rotatePointAroundPivot(worldNormal, step.axis, step.angle, [0, 0, 0]);
+      }
+    }
+
+    if (Math.abs(worldNormal[axisIdx]) < 0.96) {
+      return null;
+    }
+    if (
+      Math.hypot(pt[0] - boundsCenter[0], pt[1] - boundsCenter[1], pt[2] - boundsCenter[2])
+      <= 0.35 * Ra
+    ) {
+      center = pt;
+    }
+  }
+
+  const axialMin = b.min[axisIdx];
+  const axialMax = b.max[axisIdx];
+  const faceWidth = Math.max(1e-3, axialMax - axialMin);
+
+  return {
+    bodyIndex,
+    teeth,
+    mod,
+    pitchRadius,
+    tipRadius: Ra,
+    rootRadius: Rf,
+    center,
+    axialMin,
+    axialMax,
+    faceWidth,
+    partPrefix: extractBodyPartPrefix(body, doc),
+  };
+}
+
+/**
+ * Detects coupled involute spur gear followers (and explicit `kind === 'gear'` mates)
+ * driven by a `revolute` or `cylindrical` mate, propagating signed meshing ratios via BFS.
+ */
+export function findCoupledGearFollowers(
+  mate: BarocadMateSpec,
+  partBIndices: readonly number[],
+  bodies: readonly BodyResult[],
+  doc: StudioDoc,
+  allMates?: readonly BarocadMateSpec[],
+): readonly CoupledGearFollowerSpec[] {
+  if (
+    (mate.kind !== 'revolute' && mate.kind !== 'cylindrical')
+    || partBIndices.length === 0
+    || bodies.length < 2
+  ) {
+    return [];
+  }
+
+  const boundsB = unionBoundsForIndices(bodies, partBIndices);
+  if (!boundsB) return [];
+
+  const axis = mate.axis ?? 'z';
+  const axisIdx = axisToIndex(axis);
+  const uAxis = ((axisIdx + 1) % 3) as 0 | 1 | 2;
+  const vAxis = ((axisIdx + 2) % 3) as 0 | 1 | 2;
+  const matePivot: readonly [number, number, number] = mate.at ?? [
+    0.5 * (boundsB.min[0] + boundsB.max[0]),
+    0.5 * (boundsB.min[1] + boundsB.max[1]),
+    0.5 * (boundsB.min[2] + boundsB.max[2]),
+  ];
+
+  const partBSet = new Set(partBIndices);
+  const partASet = new Set<number>();
+  for (let i = 0; i < bodies.length; i++) {
+    if (!partBSet.has(i) && bodyMatchesPartName(bodies[i], mate.partA, doc)) {
+      partASet.add(i);
+    }
+  }
+
+  const detectedByIndex = new Map<number, DetectedInvoluteGearInfo>();
+  for (let i = 0; i < bodies.length; i++) {
+    const info = detectInvoluteGearBody(bodies[i], i, axis, doc);
+    if (info) {
+      detectedByIndex.set(i, info);
+    }
+  }
+
+  const queue: { readonly gear: DetectedInvoluteGearInfo; readonly ratio: number }[] = [];
+  const visitedGears = new Set<number>();
+  const followersByBody = new Map<number, CoupledGearFollowerSpec>();
+  const knownPartRatios = new Map<string, { readonly ratio: number; readonly gear?: DetectedInvoluteGearInfo }>();
+
+  for (const idx of partBIndices) {
+    visitedGears.add(idx);
+    const g = detectedByIndex.get(idx);
+    if (!g) continue;
+    const pivotDist2D = Math.hypot(g.center[uAxis] - matePivot[uAxis], g.center[vAxis] - matePivot[vAxis]);
+    if (pivotDist2D <= Math.max(0.5, 0.15 * g.mod)) {
+      queue.push({ gear: g, ratio: 1 });
+      knownPartRatios.set(mate.partB, { ratio: 1, gear: g });
+      if (g.partPrefix) {
+        knownPartRatios.set(g.partPrefix, { ratio: 1, gear: g });
+      }
+    }
+  }
+  if (!knownPartRatios.has(mate.partB)) {
+    knownPartRatios.set(mate.partB, { ratio: 1 });
+  }
+
+  const recordFollowerPart = (
+    primaryBodyIndex: number,
+    ratio: number,
+    pivot: readonly [number, number, number],
+    partPrefix: string | null,
+    gearInfo?: DetectedInvoluteGearInfo,
+  ) => {
+    followersByBody.set(primaryBodyIndex, { bodyIndex: primaryBodyIndex, ratio, pivot });
+    if (partPrefix && partPrefix !== mate.partA && partPrefix !== mate.partB) {
+      if (!knownPartRatios.has(partPrefix)) {
+        knownPartRatios.set(partPrefix, { ratio, gear: gearInfo });
+      }
+      for (let j = 0; j < bodies.length; j++) {
+        if (partBSet.has(j) || partASet.has(j) || followersByBody.has(j)) continue;
+        if (bodies[j].mesh.indices.length === 0) continue;
+        if (extractBodyPartPrefix(bodies[j], doc) !== partPrefix) continue;
+        followersByBody.set(j, { bodyIndex: j, ratio, pivot });
+        const coaxial = detectedByIndex.get(j);
+        if (coaxial && !visitedGears.has(j)) {
+          const d2 = Math.hypot(coaxial.center[uAxis] - pivot[uAxis], coaxial.center[vAxis] - pivot[vAxis]);
+          if (d2 <= Math.max(0.5, 0.15 * coaxial.mod)) {
+            visitedGears.add(j);
+            queue.push({ gear: coaxial, ratio });
+          }
+        }
+      }
+    }
+  };
+
+  const explicitGearMates = (allMates ?? []).filter(
+    m => (m.kind as string) === 'gear' && (m.axis ?? 'z') === axis,
+  );
+
+  let progressed = true;
+  while (queue.length > 0 || progressed) {
+    while (queue.length > 0) {
+      const { gear: a, ratio: ratioA } = queue.shift()!;
+      for (const b of detectedByIndex.values()) {
+        if (visitedGears.has(b.bodyIndex) || partBSet.has(b.bodyIndex) || partASet.has(b.bodyIndex)) {
+          continue;
+        }
+        if (Math.abs(a.mod - b.mod) > 0.05 * Math.max(1, a.mod)) continue;
+        const axialOverlap = Math.min(a.axialMax, b.axialMax) - Math.max(a.axialMin, b.axialMin);
+        if (axialOverlap < 0.2 * Math.min(a.faceWidth, b.faceWidth)) continue;
+
+        const dist2D = Math.hypot(
+          a.center[uAxis] - b.center[uAxis],
+          a.center[vAxis] - b.center[vAxis],
+        );
+        if (Math.abs(dist2D - (a.pitchRadius + b.pitchRadius)) > 0.28 * a.mod) continue;
+
+        const ratioB = -ratioA * (a.teeth / b.teeth);
+        visitedGears.add(b.bodyIndex);
+        recordFollowerPart(b.bodyIndex, ratioB, b.center, b.partPrefix, b);
+        queue.push({ gear: b, ratio: ratioB });
+      }
+    }
+
+    progressed = false;
+    for (const gm of explicitGearMates) {
+      const knownA = knownPartRatios.get(gm.partA);
+      const knownB = knownPartRatios.get(gm.partB);
+      if ((knownA && knownB) || (!knownA && !knownB)) continue;
+
+      const forward = Boolean(knownA);
+      const srcInfo = (forward ? knownA : knownB)!;
+      const targetPart = forward ? gm.partB : gm.partA;
+      if (targetPart === mate.partA || targetPart === mate.partB) continue;
+
+      const targetIndices: number[] = [];
+      for (let j = 0; j < bodies.length; j++) {
+        if (partBSet.has(j) || partASet.has(j) || followersByBody.has(j)) continue;
+        if (bodies[j].mesh.indices.length === 0) continue;
+        if (bodyMatchesPartName(bodies[j], targetPart, doc)) {
+          targetIndices.push(j);
+        }
+      }
+      if (targetIndices.length === 0) continue;
+
+      const targetGear = targetIndices
+        .map(idx => detectedByIndex.get(idx))
+        .find((g): g is DetectedInvoluteGearInfo => Boolean(g));
+      const rawExplicitRatio = (gm as unknown as { readonly ratio?: number }).ratio;
+      let ratioTarget: number;
+      if (typeof rawExplicitRatio === 'number' && Number.isFinite(rawExplicitRatio) && Math.abs(rawExplicitRatio) > 1e-6) {
+        ratioTarget = forward ? srcInfo.ratio * rawExplicitRatio : srcInfo.ratio / rawExplicitRatio;
+      } else if (srcInfo.gear && targetGear) {
+        ratioTarget = -srcInfo.ratio * (srcInfo.gear.teeth / targetGear.teeth);
+      } else {
+        ratioTarget = -srcInfo.ratio;
+      }
+
+      const tb = unionBoundsForIndices(bodies, targetIndices)!;
+      const pivot: readonly [number, number, number] = gm.at ?? targetGear?.center ?? [
+        0.5 * (tb.min[0] + tb.max[0]),
+        0.5 * (tb.min[1] + tb.max[1]),
+        0.5 * (tb.min[2] + tb.max[2]),
+      ];
+
+      knownPartRatios.set(targetPart, { ratio: ratioTarget, gear: targetGear });
+      for (const idx of targetIndices) {
+        const g = detectedByIndex.get(idx);
+        recordFollowerPart(idx, ratioTarget, g?.center ?? pivot, g?.partPrefix ?? targetPart, g);
+        if (g && !visitedGears.has(idx)) {
+          visitedGears.add(idx);
+          queue.push({ gear: g, ratio: ratioTarget });
+        }
+      }
+      progressed = true;
+    }
+  }
+
+  return [...followersByBody.values()];
 }
 
 function buildSurfaceSamplePoints(positions: ArrayLike<number>, indices: ArrayLike<number>): Float64Array {
@@ -775,11 +1273,13 @@ export function clampMateValuesAgainstCollision(
       doc,
     );
     const elasticSet = new Set(elasticSpecs.map(s => s.bodyIndex));
+    const coupledFollowers = findCoupledGearFollowers(mate, partBIndices, bodies, doc, mates);
+    const coupledSet = new Set(coupledFollowers.map(f => f.bodyIndex));
     const partBSet = new Set(partBIndices);
 
     const staticIndices: number[] = [];
     for (let i = 0; i < bodies.length; i++) {
-      if (partBSet.has(i) || elasticSet.has(i)) continue;
+      if (partBSet.has(i) || elasticSet.has(i) || coupledSet.has(i)) continue;
       if (bodies[i].role === 'infill' || bodies[i].band || bodies[i].mesh.indices.length === 0) continue;
       staticIndices.push(i);
     }

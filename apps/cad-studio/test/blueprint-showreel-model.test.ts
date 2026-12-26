@@ -163,7 +163,9 @@ test('extractBlueprintFloorPlan extracts circular, annular, and L-shape convex-h
   assert.match(widthDim.label, /143 mm/);
   assert.match(depthDim.label, /36 mm/);
 
-  // Title Block content & strict non-overlap with every part footprint
+  // Title Block content, 4-row full-width vertical stack, 3 horizontal dividers, & strict non-overlap
+  assert.equal(plan!.titleBlock.rows.length, 4);
+  assert.equal(plan!.titleBlock.dividers.length, 3);
   const rowTexts = plan!.titleBlock.rows.map(r => r.text).join(' | ');
   assert.match(rowTexts, /BAROCSS 3D BUILD/);
   assert.match(rowTexts, /PROJECT: WINTER GARDEN PAVILION/);
@@ -173,6 +175,53 @@ test('extractBlueprintFloorPlan extracts circular, annular, and L-shape convex-h
   const [tbMinX, tbMinY] = plan!.titleBlock.min;
   const [tbMaxX, tbMaxY] = plan!.titleBlock.max;
   assert.ok(tbMaxX > tbMinX && tbMaxY > tbMinY);
+
+  // Every divider must be a full-width horizontal divider (zero vertical split dividers)
+  for (const [d0, d1] of plan!.titleBlock.dividers) {
+    assert.ok(Math.abs(d0[0] - tbMinX) < 1e-6 && Math.abs(d1[0] - tbMaxX) < 1e-6);
+    assert.ok(Math.abs(d0[1] - d1[1]) < 1e-6, 'Title block dividers must be strictly horizontal');
+    assert.ok(d0[1] > tbMinY && d0[1] < tbMaxY);
+  }
+
+  // All 4 rows share identical full-width left alignment and strictly decreasing Y anchor coordinates
+  const expectedAnchorX = plan!.titleBlock.rows[0]!.anchorWorld[0];
+  assert.ok(expectedAnchorX > tbMinX && expectedAnchorX < tbMinX + (tbMaxX - tbMinX) * 0.15);
+  for (let i = 0; i < plan!.titleBlock.rows.length; i++) {
+    const row = plan!.titleBlock.rows[i]!;
+    assert.equal(
+      row.anchorWorld[0],
+      expectedAnchorX,
+      `Row ${row.id} must share full-width left X alignment with row 0`,
+    );
+    if (i > 0) {
+      const prevRow = plan!.titleBlock.rows[i - 1]!;
+      assert.ok(
+        row.anchorWorld[1] < prevRow.anchorWorld[1],
+        `Row ${row.id} Y (${row.anchorWorld[1]}) must be strictly below ${prevRow.id} Y (${prevRow.anchorWorld[1]})`,
+      );
+    }
+  }
+
+  // Also verify ~116x116x71.8 mm compact square sheet layout has 4 non-overlapping stacked rows
+  const compactSquareBody = makeMockBody('compact_gearbox', [
+    -58, -58, 0, 58, -58, 0, 58, 58, 0, -58, 58, 0,
+    -58, -58, 71.8, 58, -58, 71.8, 58, 58, 71.8, -58, 58, 71.8,
+  ]);
+  const compactPlan = extractBlueprintFloorPlan([compactSquareBody], 'planetary-manifold.barocad')!;
+  assert.ok(compactPlan);
+  assert.equal(compactPlan.titleBlock.dividers.length, 3);
+  assert.equal(
+    compactPlan.titleBlock.rows.every(
+      r => r.anchorWorld[0] === compactPlan.titleBlock.rows[0]!.anchorWorld[0],
+    ),
+    true,
+  );
+  for (let i = 1; i < compactPlan.titleBlock.rows.length; i++) {
+    assert.ok(
+      compactPlan.titleBlock.rows[i]!.anchorWorld[1] < compactPlan.titleBlock.rows[i - 1]!.anchorWorld[1],
+    );
+  }
+
   for (const fp of plan!.footprints) {
     const overlapsX = Math.min(tbMaxX, fp.max[0]) > Math.max(tbMinX, fp.min[0]);
     const overlapsY = Math.min(tbMaxY, fp.max[1]) > Math.max(tbMinY, fp.min[1]);

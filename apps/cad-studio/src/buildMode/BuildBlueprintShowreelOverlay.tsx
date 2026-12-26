@@ -301,32 +301,54 @@ export function BuildBlueprintShowreelOverlay({
             width,
             height,
           );
+          const tbTL = projectWorldPointSafe(
+            cam,
+            curPlan.titleBlock.borderLoop[3]!,
+            width,
+            height,
+          );
           let tbAngleDeg = 0;
-          let tbFontSize = 8.5;
+          let tbFontSize = 8.0;
+          let tbPxWidth = 0;
+          let tbPxRowHeight = 0;
           if (tbBL && tbBR) {
             const dx = tbBR[0] - tbBL[0];
             const dy = tbBR[1] - tbBL[1];
-            const tbPxWidth = Math.hypot(dx, dy);
+            tbPxWidth = Math.hypot(dx, dy);
             if (tbPxWidth > 12) {
               let ang = (Math.atan2(dy, dx) * 180) / Math.PI;
               if (ang > 90) ang -= 180;
               if (ang < -90) ang += 180;
               tbAngleDeg = ang;
-              tbFontSize = Math.max(7.2, Math.min(10.2, tbPxWidth * 0.042));
+              tbFontSize = Math.max(6.8, Math.min(9.6, tbPxWidth * 0.038));
             }
+          }
+          if (tbBL && tbTL) {
+            tbPxRowHeight = Math.hypot(tbTL[0] - tbBL[0], tbTL[1] - tbBL[1]) * 0.25;
           }
 
           const titleRows: ProjectedTitleRowItem[] = [];
-          if (!tbBL || !tbBR || Math.hypot(tbBR[0] - tbBL[0], tbBR[1] - tbBL[1]) >= 78) {
+          if (!tbBL || !tbBR || tbPxWidth >= 78) {
             for (const row of curPlan.titleBlock.rows) {
               const p = projectWorldPointSafe(cam, row.anchorWorld, width, height);
               if (!p) continue;
+              let rowFontSize = row.id === 'brand' ? tbFontSize + 0.5 : tbFontSize;
+              if (tbPxWidth > 12) {
+                const maxFsByWidth = Math.max(
+                  5.2,
+                  ((tbPxWidth * 0.925) / Math.max(1, row.text.length) - 0.3) / 0.61,
+                );
+                rowFontSize = Math.min(rowFontSize, maxFsByWidth);
+              }
+              if (tbPxRowHeight > 4) {
+                rowFontSize = Math.min(rowFontSize, Math.max(5.2, tbPxRowHeight * 0.78));
+              }
               titleRows.push({
                 id: row.id,
                 x: p[0],
                 y: p[1],
                 angleDeg: tbAngleDeg,
-                fontSize: row.id === 'brand' ? tbFontSize + 0.7 : tbFontSize,
+                fontSize: rowFontSize,
                 text: row.text,
                 bold: row.id === 'brand' || row.id === 'project',
               });
@@ -582,11 +604,11 @@ export function BuildBlueprintShowreelOverlay({
               >
                 <text
                   x="0"
-                  y="3"
+                  y={(row.fontSize * 0.34).toFixed(1)}
                   fill={row.bold ? '#bae6fd' : '#7dd3fc'}
                   fontSize={row.fontSize.toFixed(1)}
                   fontWeight={row.bold ? '700' : '500'}
-                  letterSpacing="0.4"
+                  letterSpacing="0.3"
                   fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
                 >
                   {row.text}
