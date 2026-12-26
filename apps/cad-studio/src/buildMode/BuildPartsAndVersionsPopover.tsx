@@ -1,0 +1,418 @@
+import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { Button } from '@/components/ui/button';
+import { Icon } from '../ui/atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
+import type { BuildLookPreset, BuildVersionSnapshot } from './buildModeTypes';
+
+export const MAX_BUILD_VERSION_SNAPSHOTS = 25;
+
+export interface BuildVersionSnapshotSeedInput {
+  readonly doc: StudioDoc;
+  readonly render: RenderSettings;
+  readonly bodyCount: number;
+  readonly label: string;
+  readonly barocadSource?: string | null;
+  readonly lookPreset?: BuildLookPreset;
+  readonly mates?: readonly BarocadMateSpec[];
+  readonly studies?: readonly BarocadStudySpec[];
+  readonly timestamp?: number;
+}
+
+export function createInitialVersionSnapshot(
+  input: BuildVersionSnapshotSeedInput,
+): BuildVersionSnapshot {
+  const ts = input.timestamp ?? Date.now();
+  return {
+    id: `v1-${ts}`,
+    versionNumber: 1,
+    label: input.label.trim() || 'Initial model',
+    timestamp: ts,
+    doc: input.doc,
+    render: input.render,
+    barocadSource: input.barocadSource ?? null,
+    bodyCount: Math.max(0, input.bodyCount),
+    ...(input.lookPreset ? { lookPreset: input.lookPreset } : {}),
+    ...(input.mates ? { mates: input.mates } : {}),
+    ...(input.studies ? { studies: input.studies } : {}),
+  };
+}
+
+export function summarizeVersionLabel(rawLabel: string, fallback = 'Update'): string {
+  const singleLine = rawLabel.replace(/\s+/g, ' ').trim();
+  if (!singleLine) return fallback;
+  return singleLine.length > 36 ? `${singleLine.slice(0, 35)}…` : singleLine;
+}
+
+export function appendVersionSnapshot(
+  snapshots: readonly BuildVersionSnapshot[],
+  input: BuildVersionSnapshotSeedInput,
+): readonly BuildVersionSnapshot[] {
+  const prevMax = snapshots.reduce((max, s) => Math.max(max, s.versionNumber), 0);
+  const nextVersion = prevMax + 1;
+  const ts = input.timestamp ?? Date.now();
+  const nextSnap: BuildVersionSnapshot = {
+    id: `v${nextVersion}-${ts}-${Math.random().toString(36).slice(2, 6)}`,
+    versionNumber: nextVersion,
+    label: summarizeVersionLabel(input.label),
+    timestamp: ts,
+    doc: input.doc,
+    render: input.render,
+    barocadSource: input.barocadSource ?? null,
+    bodyCount: Math.max(0, input.bodyCount),
+    ...(input.lookPreset ? { lookPreset: input.lookPreset } : {}),
+    ...(input.mates ? { mates: input.mates } : {}),
+    ...(input.studies ? { studies: input.studies } : {}),
+  };
+  const combined = [...snapshots, nextSnap];
+  return combined.length > MAX_BUILD_VERSION_SNAPSHOTS
+    ? combined.slice(combined.length - MAX_BUILD_VERSION_SNAPSHOTS)
+    : combined;
+}
+
+export function findVersionSnapshotById(
+  snapshots: readonly BuildVersionSnapshot[],
+  snapshotId: string,
+): BuildVersionSnapshot | null {
+  return snapshots.find(s => s.id === snapshotId) ?? null;
+}
+
+export interface BuildPartSummaryItem {
+  readonly index: number;
+  readonly key: string;
+  readonly name: string;
+  readonly dimsMm: readonly [number, number, number];
+  readonly dimsLabel: string;
+  readonly hidden: boolean;
+  readonly isolated: boolean;
+}
+
+export function computePartDimensionsMm(
+  body: Pick<BodyResult, 'mesh'>,
+): readonly [number, number, number] {
+  const bounds = body.mesh?.bounds;
+  if (
+    bounds
+    && Number.isFinite(bounds.min[0]) && Number.isFinite(bounds.max[0])
+    && Number.isFinite(bounds.min[1]) && Number.isFinite(bounds.max[1])
+    && Number.isFinite(bounds.min[2]) && Number.isFinite(bounds.max[2])
+  ) {
+    const w = Math.max(0, Math.round((bounds.max[0] - bounds.min[0]) * 10) / 10);
+    const d = Math.max(0, Math.round((bounds.max[1] - bounds.min[1]) * 10) / 10);
+    const h = Math.max(0, Math.round((bounds.max[2] - bounds.min[2]) * 10) / 10);
+    return [w, d, h];
+  }
+  const pos = body.mesh?.positions;
+  if (!pos || pos.length < 3) return [0, 0, 0];
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i + 2 < pos.length; i += 3) {
+    const x = pos[i];
+    const y = pos[i + 1];
+    const z = pos[i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  if (!Number.isFinite(minX)) return [0, 0, 0];
+  return [
+    Math.max(0, Math.round((maxX - minX) * 10) / 10),
+    Math.max(0, Math.round((maxY - minY) * 10) / 10),
+    Math.max(0, Math.round((maxZ - minZ) * 10) / 10),
+  ];
+}
+
+export function buildPartSummaryItems(
+  bodies: readonly BodyResult[],
+  doc: StudioDoc,
+  hiddenBodyKeys: ReadonlySet<string>,
+  isolatedBodyKeys: ReadonlySet<string>,
+  fallbackPartLabel: (oneBasedIndex: number) => string,
+): readonly BuildPartSummaryItem[] {
+  return bodies.map((body, idx) => {
+    const docBodyName = doc.bodies?.[body.key]?.name?.trim();
+    const rawBodyName = (body as { readonly name?: string }).name?.trim();
+    const name = docBodyName || rawBodyName || fallbackPartLabel(idx + 1);
+    const dimsMm = computePartDimensionsMm(body);
+    return {
+      index: idx,
+      key: body.key,
+      name,
+      dimsMm,
+      dimsLabel: `${dimsMm[0]}×${dimsMm[1]}×${dimsMm[2]} mm`,
+      hidden: hiddenBodyKeys.has(body.key),
+      isolated: isolatedBodyKeys.has(body.key),
+    };
+  });
+}
+
+export function togglePartHiddenKey(
+  hiddenKeys: ReadonlySet<string>,
+  isolatedKeys: ReadonlySet<string>,
+  bodyKey: string,
+): { readonly hiddenKeys: Set<string>; readonly isolatedKeys: Set<string> } {
+  const nextHidden = new Set(hiddenKeys);
+  const nextIsolated = new Set(isolatedKeys);
+  if (nextHidden.has(bodyKey)) {
+    nextHidden.delete(bodyKey);
+  } else {
+    nextHidden.add(bodyKey);
+    nextIsolated.delete(bodyKey);
+  }
+  return { hiddenKeys: nextHidden, isolatedKeys: nextIsolated };
+}
+
+export function togglePartIsolatedKey(
+  hiddenKeys: ReadonlySet<string>,
+  isolatedKeys: ReadonlySet<string>,
+  bodyKey: string,
+): { readonly hiddenKeys: Set<string>; readonly isolatedKeys: Set<string> } {
+  const nextHidden = new Set(hiddenKeys);
+  const nextIsolated = new Set(isolatedKeys);
+  if (nextIsolated.has(bodyKey)) {
+    nextIsolated.delete(bodyKey);
+  } else {
+    nextIsolated.clear();
+    nextIsolated.add(bodyKey);
+    nextHidden.delete(bodyKey);
+  }
+  return { hiddenKeys: nextHidden, isolatedKeys: nextIsolated };
+}
+
+export function resolveViewportBodyFilterIndices(
+  bodies: readonly Pick<BodyResult, 'key'>[],
+  hiddenBodyKeys: ReadonlySet<string>,
+  isolatedBodyKeys: ReadonlySet<string>,
+): {
+  readonly hiddenIndices: Set<number>;
+  readonly isolatedIndices: Set<number> | undefined;
+} {
+  const hiddenIndices = new Set<number>();
+  const isolatedSet = new Set<number>();
+  bodies.forEach((b, idx) => {
+    if (hiddenBodyKeys.has(b.key)) hiddenIndices.add(idx);
+    if (isolatedBodyKeys.has(b.key) && !hiddenBodyKeys.has(b.key)) isolatedSet.add(idx);
+  });
+  return {
+    hiddenIndices,
+    isolatedIndices: isolatedSet.size > 0 ? isolatedSet : undefined,
+  };
+}
+
+export interface BuildVersionHistoryMenuProps {
+  readonly snapshots: readonly BuildVersionSnapshot[];
+  readonly activeVersionId: string | null;
+  readonly onRestoreVersion: (snapshotId: string) => void;
+  readonly onClose: () => void;
+}
+
+export function BuildVersionHistoryMenu({
+  snapshots,
+  activeVersionId,
+  onRestoreVersion,
+  onClose,
+}: BuildVersionHistoryMenuProps) {
+  const t = useStudioT();
+  const ordered = [...snapshots].reverse();
+
+  return (
+    <div
+      className="absolute left-0 top-full z-40 mt-1.5 w-80 rounded-xl border border-[#2a3142] bg-[#151821]/98 p-2.5 shadow-2xl backdrop-blur-md"
+      data-build-version-menu="true"
+      onClick={event => event.stopPropagation()}
+    >
+      <div className="mb-2 flex items-center justify-between px-1">
+        <span className="text-[12px] font-semibold text-[#f1f5f9]">
+          {t('buildMode.version.menuTitle', { count: snapshots.length })}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="size-6 p-0 text-[#94a3b8] hover:text-white"
+          onClick={onClose}
+        >
+          <Icon name="close" small />
+        </Button>
+      </div>
+
+      <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
+        {ordered.map(snap => {
+          const isActive = snap.id === activeVersionId;
+          return (
+            <div
+              key={snap.id}
+              className={
+                isActive
+                  ? 'flex items-center justify-between gap-2 rounded-lg border border-primary/60 bg-primary/15 px-2.5 py-2 text-[12px]'
+                  : 'flex items-center justify-between gap-2 rounded-lg border border-[#232836] bg-[#1b202d] px-2.5 py-2 text-[12px]'
+              }
+              data-build-version-item={snap.versionNumber}
+              data-build-version-active={isActive ? 'true' : undefined}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="shrink-0 font-mono text-[12px] font-semibold text-[#7db4ff]">
+                    {t('buildMode.versionPill', { version: snap.versionNumber })}
+                  </span>
+                  <span className="truncate font-medium text-[#f1f5f9]" title={snap.label}>
+                    {snap.label}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#94a3b8]">
+                  {t('buildMode.version.bodyCount', { count: snap.bodyCount })}
+                </div>
+              </div>
+
+              {isActive ? (
+                <span className="shrink-0 rounded-md border border-primary bg-primary/20 px-2 py-0.5 text-[11px] font-semibold text-white">
+                  {t('buildMode.version.activeBadge')}
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="h-7 shrink-0 border-[#2a3142] bg-[#151821] px-2.5 text-[12px] font-medium text-[#e2e8f0] hover:border-primary hover:bg-primary/20 hover:text-white"
+                  onClick={() => {
+                    onRestoreVersion(snap.id);
+                    onClose();
+                  }}
+                  data-build-version-restore={snap.versionNumber}
+                >
+                  {t('buildMode.version.restore')}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export interface BuildPartsPopoverProps {
+  readonly items: readonly BuildPartSummaryItem[];
+  readonly hasActiveFilter: boolean;
+  readonly onToggleIsolate: (bodyKey: string) => void;
+  readonly onToggleHidden: (bodyKey: string) => void;
+  readonly onShowAll: () => void;
+  readonly onClose: () => void;
+}
+
+export function BuildPartsPopover({
+  items,
+  hasActiveFilter,
+  onToggleIsolate,
+  onToggleHidden,
+  onShowAll,
+  onClose,
+}: BuildPartsPopoverProps) {
+  const t = useStudioT();
+
+  return (
+    <div
+      className="pointer-events-auto absolute bottom-16 left-1/2 z-30 w-[360px] max-w-[92vw] -translate-x-1/2 rounded-2xl border border-[#2a3142] bg-[#151821]/95 p-3 shadow-2xl backdrop-blur-md"
+      data-build-parts-popover="true"
+    >
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-[12px] font-semibold text-[#f1f5f9]">
+          {t('buildMode.parts.title', { count: items.length })}
+        </span>
+        <div className="flex items-center gap-1">
+          {hasActiveFilter && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="h-6 border-primary/50 bg-primary/15 px-2 text-[11px] font-semibold text-[#7db4ff] hover:bg-primary/25 hover:text-white"
+              onClick={onShowAll}
+              data-build-parts-show-all="true"
+            >
+              {t('buildMode.parts.showAll')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="size-6 p-0 text-[#94a3b8] hover:text-white"
+            onClick={onClose}
+          >
+            <Icon name="close" small />
+          </Button>
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="py-2 text-[12px] text-[#94a3b8]">{t('buildMode.parts.empty')}</p>
+      ) : (
+        <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+          {items.map(part => (
+            <div
+              key={part.key}
+              className={
+                part.isolated
+                  ? 'flex items-center justify-between gap-2 rounded-xl border border-primary/60 bg-primary/15 px-2.5 py-2'
+                  : part.hidden
+                    ? 'flex items-center justify-between gap-2 rounded-xl border border-[#232836] bg-[#141822]/75 px-2.5 py-2 opacity-70'
+                    : 'flex items-center justify-between gap-2 rounded-xl border border-[#232836] bg-[#1b202d] px-2.5 py-2'
+              }
+              data-build-part-row={part.key}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[12px] font-medium text-[#f1f5f9]" title={part.name}>
+                  {part.name}
+                </div>
+                <div className="font-mono text-[11px] text-[#94a3b8]">{part.dimsLabel}</div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  aria-pressed={part.isolated}
+                  onClick={() => onToggleIsolate(part.key)}
+                  data-build-part-isolate={part.key}
+                  className={
+                    part.isolated
+                      ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                      : 'h-7 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                  }
+                >
+                  {part.isolated ? t('buildMode.parts.isolated') : t('buildMode.parts.isolate')}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  aria-pressed={!part.hidden}
+                  onClick={() => onToggleHidden(part.key)}
+                  data-build-part-visibility={part.key}
+                  className={
+                    part.hidden
+                      ? 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#94a3b8] hover:text-white'
+                      : 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                  }
+                >
+                  <Icon name={part.hidden ? 'visibility_off' : 'visibility'} small />
+                  <span>{part.hidden ? t('buildMode.parts.show') : t('buildMode.parts.hide')}</span>
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

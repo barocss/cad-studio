@@ -11,13 +11,19 @@ import type {
   BarocadStudySpec,
 } from './barocadCompiler';
 import { getArticulatedMates, getMateLimits } from './barocadRuntimeWiring';
-import type {
-  BuildCameraPreset,
-  BuildLookPreset,
-  BuildPlateSummary,
-  BuildStabilitySummary,
-  BuildTab,
+import {
+  BUILD_PRINTER_BED_PRESETS,
+  type BuildCameraPreset,
+  type BuildLookPreset,
+  type BuildPlateSummary,
+  type BuildPrinterBedPresetId,
+  type BuildStabilitySummary,
+  type BuildTab,
 } from './buildModeTypes';
+import {
+  BuildPartsPopover,
+  type BuildPartSummaryItem,
+} from './BuildPartsAndVersionsPopover';
 
 const CAMERA_PRESET_OPTIONS: readonly {
   readonly id: BuildCameraPreset;
@@ -61,6 +67,16 @@ export interface BuildStagePillsProps {
   readonly onToggleSplitCompare: () => void;
   readonly turntableActive?: boolean;
   readonly onToggleTurntable?: () => void;
+  readonly measureActive?: boolean;
+  readonly measureReadoutLabel?: string | null;
+  readonly onToggleMeasure?: () => void;
+  readonly partItems?: readonly BuildPartSummaryItem[];
+  readonly partsOpen?: boolean;
+  readonly hasActivePartFilter?: boolean;
+  readonly onToggleParts?: () => void;
+  readonly onTogglePartIsolate?: (bodyKey: string) => void;
+  readonly onTogglePartHidden?: (bodyKey: string) => void;
+  readonly onShowAllParts?: () => void;
   readonly activeCameraPreset?: BuildCameraPreset | null;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
   readonly onResetView: () => void;
@@ -80,12 +96,17 @@ export interface BuildStagePillsProps {
   readonly onRunStressTest: () => void;
   readonly onApplyReinforceFillet: () => void;
   readonly buildPlate: BuildPlateSummary;
+  readonly printerBedPreset?: BuildPrinterBedPresetId;
+  readonly onSelectPrinterBedPreset?: (presetId: BuildPrinterBedPresetId) => void;
+  readonly bedPreviewActive?: boolean;
+  readonly onToggleBedPreview?: () => void;
   readonly assemblySteps: readonly string[];
   readonly stepsOpen: boolean;
   readonly onToggleSteps: () => void;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
+  readonly onExportDxf?: () => void;
   readonly onExportBarocad?: () => void;
   readonly canExportBarocad?: boolean;
 }
@@ -104,6 +125,16 @@ export function BuildStagePills({
   onToggleSplitCompare,
   turntableActive = false,
   onToggleTurntable,
+  measureActive = false,
+  measureReadoutLabel = null,
+  onToggleMeasure,
+  partItems = [],
+  partsOpen = false,
+  hasActivePartFilter = false,
+  onToggleParts,
+  onTogglePartIsolate,
+  onTogglePartHidden,
+  onShowAllParts,
   activeCameraPreset = null,
   onSetCameraView,
   onResetView,
@@ -123,12 +154,17 @@ export function BuildStagePills({
   onRunStressTest,
   onApplyReinforceFillet,
   buildPlate,
+  printerBedPreset = 'standard-256',
+  onSelectPrinterBedPreset,
+  bedPreviewActive = false,
+  onToggleBedPreview,
   assemblySteps,
   stepsOpen,
   onToggleSteps,
   onExportStep,
   onExportThreeMf,
   onExportStl,
+  onExportDxf,
   onExportBarocad,
   canExportBarocad,
 }: BuildStagePillsProps) {
@@ -143,9 +179,28 @@ export function BuildStagePills({
   };
   const formatFaceDir = (dir: BarocadFaceDirection) => t(`buildMode.stress.faceDir.${dir}`);
 
+  const bedDimsLabel = `${buildPlate.bedDims.widthMm}×${buildPlate.bedDims.depthMm}×${buildPlate.bedDims.heightMm} mm`;
+  const modelSpanLabel = `${buildPlate.modelSpanMm[0]}×${buildPlate.modelSpanMm[1]}×${buildPlate.modelSpanMm[2]} mm`;
+  const fitText = buildPlate.fitsBed
+    ? t('buildMode.build.bedFitOk', { bed: bedDimsLabel })
+    : t('buildMode.build.bedFitOverflow', { span: modelSpanLabel, bed: bedDimsLabel });
+
   return (
     <>
       {/* Tab-Specific Top Status Badges */}
+      {activeTab === 'view' && measureActive && !pinDropArmed && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
+          <div
+            className="rounded-full border border-primary/50 bg-[#131926]/92 px-3.5 py-1.5 text-[12px] font-medium text-[#7db4ff] shadow-lg backdrop-blur-md"
+            data-build-measure-status="true"
+          >
+            {measureReadoutLabel
+              ? t('buildMode.view.measureReadout', { label: measureReadoutLabel })
+              : t('buildMode.view.measureHint')}
+          </div>
+        </div>
+      )}
+
       {activeTab === 'try' && (
         <div className="pointer-events-none absolute left-1/2 top-16 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
           <div
@@ -202,10 +257,16 @@ export function BuildStagePills({
         <>
           <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
             <div
-              className="rounded-full border border-[#2a3142] bg-[#151821]/92 px-4 py-1.5 text-[12px] font-medium text-[#e2e8f0] backdrop-blur-md"
+              className={
+                buildPlate.fitsBed
+                  ? 'rounded-full border border-emerald-500/40 bg-[#151821]/92 px-4 py-1.5 text-[12px] font-medium text-[#e2e8f0] backdrop-blur-md'
+                  : 'rounded-full border border-amber-500/50 bg-amber-950/85 px-4 py-1.5 text-[12px] font-medium text-amber-200 backdrop-blur-md'
+              }
               data-build-plate-badge="true"
+              data-build-plate-fits={buildPlate.fitsBed ? 'true' : 'false'}
             >
-              {t('buildMode.build.summaryBadge', {
+              {t('buildMode.build.summaryWithFitBadge', {
+                fit: fitText,
                 parts: buildPlate.partCount,
                 massG: buildPlate.estMassGrams,
                 minutes: buildPlate.estMinutes,
@@ -254,6 +315,18 @@ export function BuildStagePills({
         </>
       )}
 
+      {/* Parts Glass Popover above the View Pill */}
+      {activeTab === 'view' && partsOpen && onToggleParts && onTogglePartIsolate && onTogglePartHidden && onShowAllParts && (
+        <BuildPartsPopover
+          items={partItems}
+          hasActiveFilter={hasActivePartFilter}
+          onToggleIsolate={onTogglePartIsolate}
+          onToggleHidden={onTogglePartHidden}
+          onShowAll={onShowAllParts}
+          onClose={onToggleParts}
+        />
+      )}
+
       {/* Floating Bottom Glass Pill per Tab */}
       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex justify-center">
         {activeTab === 'view' && (
@@ -283,12 +356,50 @@ export function BuildStagePills({
               data-build-section-btn="true"
               className={
                 sectionActive
-                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-white'
+                  ? 'h-7 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
                   : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.view.section')}
             </Button>
+
+            {onToggleMeasure && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-pressed={measureActive}
+                onClick={onToggleMeasure}
+                data-build-measure-btn="true"
+                className={
+                  measureActive
+                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                }
+              >
+                <Icon name="straighten" small />
+                <span>{t('buildMode.view.measure')}</span>
+              </Button>
+            )}
+
+            {onToggleParts && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-expanded={partsOpen}
+                onClick={onToggleParts}
+                data-build-parts-btn="true"
+                className={
+                  partsOpen || hasActivePartFilter
+                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                }
+              >
+                <Icon name="widgets" small />
+                <span>{t('buildMode.parts.button', { count: partItems.length })}</span>
+              </Button>
+            )}
 
             <NativeSelect
               aria-label={t('buildMode.view.studioLook')}
@@ -312,7 +423,7 @@ export function BuildStagePills({
               data-build-pin-btn="true"
               className={
                 pinDropArmed
-                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
+                  ? 'h-7 border-primary bg-primary/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
                   : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
@@ -327,7 +438,7 @@ export function BuildStagePills({
               data-build-compare-btn="true"
               className={
                 splitCompareOpen
-                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
+                  ? 'h-7 border-primary bg-primary/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
                   : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
@@ -546,6 +657,43 @@ export function BuildStagePills({
             className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-export-pill="true"
           >
+            {onSelectPrinterBedPreset && (
+              <NativeSelect
+                aria-label={t('buildMode.build.bedSelectAria')}
+                value={printerBedPreset}
+                onChange={event =>
+                  onSelectPrinterBedPreset(event.target.value as BuildPrinterBedPresetId)
+                }
+                data-build-bed-preset-select="true"
+                className="h-7 rounded-lg border-[#2a3142] bg-[#1b202d] px-2 text-[12px] text-[#e2e8f0]"
+              >
+                {BUILD_PRINTER_BED_PRESETS.map(preset => (
+                  <option key={preset.id} value={preset.id}>
+                    {t(preset.labelKey)}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+
+            {onToggleBedPreview && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-pressed={bedPreviewActive}
+                onClick={onToggleBedPreview}
+                data-build-bed-preview-btn="true"
+                className={
+                  bedPreviewActive
+                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                }
+              >
+                <Icon name="grid_on" small />
+                <span>{t('buildMode.build.bedPreview')}</span>
+              </Button>
+            )}
+
             <Button
               type="button"
               variant="outline"
@@ -553,13 +701,15 @@ export function BuildStagePills({
               onClick={onToggleSteps}
               className={
                 stepsOpen
-                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-3 text-[12px] font-medium text-white'
+                  ? 'h-7 border-primary bg-primary/20 px-3 text-[12px] font-semibold text-white'
                   : 'h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.build.assemblySteps')}
             </Button>
+
             <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
+
             <Button
               type="button"
               variant="default"
@@ -590,6 +740,19 @@ export function BuildStagePills({
             >
               {t('buildMode.exportStl')}
             </Button>
+            {onExportDxf && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={onExportDxf}
+                className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+                data-build-export-dxf="true"
+                title={t('buildMode.exportDxf')}
+              >
+                {t('buildMode.exportDxfShort')}
+              </Button>
+            )}
             {onExportBarocad && (
               <Button
                 type="button"

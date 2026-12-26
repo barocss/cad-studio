@@ -1,6 +1,11 @@
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioMessageKey } from '../i18n/studioI18n';
-import type { BarocadCheck, BarocadParam } from './barocadCompiler';
+import type {
+  BarocadCheck,
+  BarocadMateSpec,
+  BarocadParam,
+  BarocadStudySpec,
+} from './barocadCompiler';
 
 export type BuildTab = 'view' | 'try' | 'stress' | 'build';
 
@@ -11,6 +16,125 @@ export type BuildCameraPreset = 'iso' | 'front' | 'right' | 'top';
 export type BuildBarocadEditResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly error: string };
+
+export type BuildImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export const MAX_BUILD_IMAGE_ATTACHMENTS = 3;
+
+export interface BuildImageAttachment {
+  readonly id: string;
+  readonly name: string;
+  readonly mediaType: BuildImageMediaType;
+  readonly base64Data: string;
+  readonly previewUrl: string;
+}
+
+export interface BuildChatImagePreview {
+  readonly id: string;
+  readonly name: string;
+  readonly mediaType: BuildImageMediaType;
+  readonly previewUrl: string;
+}
+
+export function resolveSupportedBuildImageMime(
+  mimeType: string,
+  fileName = '',
+): BuildImageMediaType | null {
+  const lowerMime = mimeType.trim().toLowerCase();
+  if (lowerMime === 'image/png') return 'image/png';
+  if (lowerMime === 'image/jpeg' || lowerMime === 'image/jpg') return 'image/jpeg';
+  if (lowerMime === 'image/webp') return 'image/webp';
+  const lowerName = fileName.trim().toLowerCase();
+  if (lowerName.endsWith('.png')) return 'image/png';
+  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg';
+  if (lowerName.endsWith('.webp')) return 'image/webp';
+  return null;
+}
+
+export function parseDataUrlToBuildImage(
+  id: string,
+  name: string,
+  dataUrl: string,
+  fallbackMediaType?: BuildImageMediaType,
+): BuildImageAttachment | null {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) return null;
+  const header = dataUrl.slice(0, commaIdx);
+  const rawBase64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  if (!rawBase64) return null;
+  const headerMimeMatch = header.match(/^data:([^;,]+)/i);
+  const mediaType =
+    (headerMimeMatch ? resolveSupportedBuildImageMime(headerMimeMatch[1], name) : null)
+    ?? fallbackMediaType
+    ?? resolveSupportedBuildImageMime('', name);
+  if (!mediaType) return null;
+  return {
+    id,
+    name: name.trim() || 'reference.png',
+    mediaType,
+    base64Data: rawBase64,
+    previewUrl: dataUrl,
+  };
+}
+
+export interface BuildVersionSnapshot {
+  readonly id: string;
+  readonly versionNumber: number;
+  readonly label: string;
+  readonly timestamp: number;
+  readonly doc: StudioDoc;
+  readonly render: RenderSettings;
+  readonly barocadSource: string | null;
+  readonly bodyCount: number;
+  readonly lookPreset?: BuildLookPreset;
+  readonly mates?: readonly BarocadMateSpec[];
+  readonly studies?: readonly BarocadStudySpec[];
+}
+
+export type BuildPrinterBedPresetId = 'standard-256' | 'mid-250' | 'compact-220';
+
+export interface BuildPrinterBedDimensions {
+  readonly widthMm: number;
+  readonly depthMm: number;
+  readonly heightMm: number;
+}
+
+export interface BuildPrinterBedPreset {
+  readonly id: BuildPrinterBedPresetId;
+  readonly dims: BuildPrinterBedDimensions;
+  readonly shortDimsLabel: string;
+  readonly labelKey:
+    | 'buildMode.build.bedStandard'
+    | 'buildMode.build.bedMid'
+    | 'buildMode.build.bedCompact';
+}
+
+export const BUILD_PRINTER_BED_PRESETS: readonly BuildPrinterBedPreset[] = [
+  {
+    id: 'standard-256',
+    dims: { widthMm: 256, depthMm: 256, heightMm: 256 },
+    shortDimsLabel: '256×256×256 mm',
+    labelKey: 'buildMode.build.bedStandard',
+  },
+  {
+    id: 'mid-250',
+    dims: { widthMm: 250, depthMm: 210, heightMm: 220 },
+    shortDimsLabel: '250×210×220 mm',
+    labelKey: 'buildMode.build.bedMid',
+  },
+  {
+    id: 'compact-220',
+    dims: { widthMm: 220, depthMm: 220, heightMm: 250 },
+    shortDimsLabel: '220×220×250 mm',
+    labelKey: 'buildMode.build.bedCompact',
+  },
+];
+
+export function findBuildPrinterBedPreset(
+  presetId: BuildPrinterBedPresetId,
+): BuildPrinterBedPreset {
+  return BUILD_PRINTER_BED_PRESETS.find(p => p.id === presetId) ?? BUILD_PRINTER_BED_PRESETS[0];
+}
 
 export interface BuildPin {
   readonly id: string;
@@ -79,6 +203,7 @@ export interface BuildChatMessage {
   readonly role: 'user' | 'assistant';
   readonly text: string;
   readonly isError?: boolean;
+  readonly imageAttachments?: readonly BuildChatImagePreview[];
   readonly toolSteps?: readonly BuildToolStep[];
   readonly barocad?: BuildBarocadCardData;
   readonly pinRef?: BuildPin;
@@ -96,7 +221,8 @@ export type BuildTriggerAction =
   | 'run-fea'
   | 'export-step'
   | 'export-3mf'
-  | 'export-stl';
+  | 'export-stl'
+  | 'export-dxf';
 
 export interface BuildRunResult {
   readonly assistantMessage: BuildChatMessage;
@@ -121,6 +247,9 @@ export interface BuildPlateSummary {
   readonly estMassGrams: number;
   readonly estMinutes: number;
   readonly hasOverhangRisk: boolean;
+  readonly modelSpanMm: readonly [number, number, number];
+  readonly bedDims: BuildPrinterBedDimensions;
+  readonly fitsBed: boolean;
 }
 
 export type BuildTranslateFn = (

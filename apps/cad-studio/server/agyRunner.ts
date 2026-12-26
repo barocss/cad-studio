@@ -83,6 +83,7 @@ export interface AgyArgsOptions {
   mode?: 'auto' | 'accept-edits' | 'plan';
   skipPermissions?: boolean;
   codeFirst?: boolean;
+  hasImages?: boolean;
 }
 
 export interface AgyParsedLine {
@@ -137,7 +138,12 @@ export function agyArgs(o: AgyArgsOptions): string[] {
     '-p', o.prompt,
     '--output-format', 'stream-json',
     '--disable-slash-commands',
-    ...(o.codeFirst ? ['--effort', 'low'] : ['--mode', o.mode ?? 'auto']),
+    ...(o.codeFirst
+      ? [
+          ...(o.hasImages ? ['--mode', o.mode ?? 'auto'] : []),
+          '--effort', 'low',
+        ]
+      : ['--mode', o.mode ?? 'auto']),
     ...(!o.codeFirst && o.skipPermissions ? ['--dangerously-skip-permissions'] : []),
     ...(o.session ? ['--conversation', o.session] : []),
     ...(explicitModel ? ['--model', explicitModel] : []),
@@ -409,6 +415,7 @@ export function createAgyRunner(options: AgyRunnerOptions): AgentTurnRunner {
           mode: options.mode ?? 'auto',
           ...(skipPermissions ? { skipPermissions: true } : {}),
           ...(codeFirst ? { codeFirst: true } : {}),
+          ...(imageBundle ? { hasImages: true } : {}),
         });
 
         let child: ChildProcess;

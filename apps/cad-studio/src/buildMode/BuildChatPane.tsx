@@ -1,21 +1,53 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import type {
-  BuildBarocadEditResult,
-  BuildChatMessage,
-  BuildCritiqueItem,
-  BuildPin,
-  BuildVariantCard,
+import {
+  MAX_BUILD_IMAGE_ATTACHMENTS,
+  parseDataUrlToBuildImage,
+  resolveSupportedBuildImageMime,
+  type BuildBarocadEditResult,
+  type BuildChatMessage,
+  type BuildCritiqueItem,
+  type BuildImageAttachment,
+  type BuildPin,
+  type BuildVariantCard,
+  type BuildVersionSnapshot,
 } from './buildModeTypes';
 import type { BuildChatConnectionState } from './buildChatSseBridge';
 import { BuildChatCards } from './BuildChatCards';
+import { BuildVersionHistoryMenu } from './BuildPartsAndVersionsPopover';
+
+function readImageFileAsAttachment(file: File): Promise<BuildImageAttachment | null> {
+  const mime = resolveSupportedBuildImageMime(file.type, file.name);
+  if (!mime) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      resolve(parseDataUrlToBuildImage(id, file.name || 'reference.png', result, mime));
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
 
 export interface BuildChatPaneProps {
   readonly fileName: string;
   readonly versionNumber: number;
+  readonly versionSnapshots?: readonly BuildVersionSnapshot[];
+  readonly activeVersionId?: string | null;
+  readonly onRestoreVersion?: (snapshotId: string) => void;
   readonly featureCount: number;
   readonly canUndo: boolean;
   readonly connection: BuildChatConnectionState;
@@ -25,11 +57,12 @@ export interface BuildChatPaneProps {
   readonly activePin: BuildPin | null;
   readonly draftPrompt: string;
   readonly onDraftPromptChange: (value: string) => void;
-  readonly onSendPrompt: (text: string) => void;
+  readonly onSendPrompt: (text: string, attachments?: readonly BuildImageAttachment[]) => void;
   readonly onNewBuild: () => void;
   readonly onUndo: () => void;
   readonly onClearActivePin: () => void;
   readonly onImportFile: (file: File) => void;
+  readonly onNotify?: (title: string, hint: string) => void;
   readonly onSelectVariant: (messageId: string, variant: BuildVariantCard) => void;
   readonly onRefineVariant: (variant: BuildVariantCard) => void;
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
@@ -44,6 +77,9 @@ export interface BuildChatPaneProps {
 export function BuildChatPane({
   fileName,
   versionNumber,
+  versionSnapshots = [],
+  activeVersionId = null,
+  onRestoreVersion,
   featureCount,
   canUndo,
   connection,
@@ -58,6 +94,7 @@ export function BuildChatPane({
   onUndo,
   onClearActivePin,
   onImportFile,
+  onNotify,
   onSelectVariant,
   onRefineVariant,
   onToggleCritiqueItem,
@@ -72,16 +109,121 @@ export function BuildChatPane({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [collapsedPills, setCollapsedPills] = useState<Readonly<Record<string, boolean>>>({});
+  const [pendingImages, setPendingImages] = useState<readonly BuildImageAttachment[]>([]);
+  const [dragActive, setDragActive] = useState(false);
+  const [versionMenuOpen, setVersionMenuOpen] = useState(false);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, streaming]);
 
+  useEffect(() => {
+    if (messages.length === 0) {
+      setPendingImages([]);
+    }
+  }, [messages.length]);
+
+  useEffect(() => {
+    if (!versionMenuOpen) return;
+    const onDocClick = () => setVersionMenuOpen(false);
+    window.addEventListener('click', onDocClick);
+    return () => window.removeEventListener('click', onDocClick);
+  }, [versionMenuOpen]);
+
+  const ingestIncomingFiles = useCallback(
+    async (files: readonly File[]) => {
+      if (files.length === 0) return;
+      const imageFiles: File[] = [];
+      const cadFiles: File[] = [];
+      for (const f of files) {
+        if (resolveSupportedBuildImageMime(f.type, f.name)) {
+          imageFiles.push(f);
+        } else {
+          cadFiles.push(f);
+        }
+      }
+      for (const cadFile of cadFiles) {
+        onImportFile(cadFile);
+      }
+      if (imageFiles.length === 0) return;
+
+      const parsed = (await Promise.all(imageFiles.map(readImageFileAsAttachment))).filter(
+        (item): item is BuildImageAttachment => item !== null,
+      );
+      if (parsed.length === 0) return;
+
+      setPendingImages(prev => {
+        const remaining = MAX_BUILD_IMAGE_ATTACHMENTS - prev.length;
+        if (remaining <= 0) {
+          onNotify?.(
+            t('buildMode.brandTitle'),
+            t('buildMode.chat.imageLimitToast', { max: MAX_BUILD_IMAGE_ATTACHMENTS }),
+          );
+          return prev;
+        }
+        if (parsed.length > remaining) {
+          onNotify?.(
+            t('buildMode.brandTitle'),
+            t('buildMode.chat.imageLimitToast', { max: MAX_BUILD_IMAGE_ATTACHMENTS }),
+          );
+        }
+        return [...prev, ...parsed.slice(0, remaining)];
+      });
+    },
+    [onImportFile, onNotify, t],
+  );
+
+  const handlePaste = useCallback(
+    (event: ClipboardEvent<HTMLElement>) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      const imageFiles: File[] = [];
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        if (item.kind === 'file' && resolveSupportedBuildImageMime(item.type)) {
+          const file = item.getAsFile();
+          if (file) imageFiles.push(file);
+        }
+      }
+      if (imageFiles.length > 0) {
+        event.preventDefault();
+        void ingestIncomingFiles(imageFiles);
+      }
+    },
+    [ingestIncomingFiles],
+  );
+
+  const handleDragOver = useCallback((event: DragEvent<HTMLElement>) => {
+    if (event.dataTransfer?.types?.includes('Files')) {
+      event.preventDefault();
+      setDragActive(true);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback((event: DragEvent<HTMLElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setDragActive(false);
+  }, []);
+
+  const handleDrop = useCallback(
+    (event: DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      setDragActive(false);
+      const dropped = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : [];
+      if (dropped.length > 0) {
+        void ingestIncomingFiles(dropped);
+      }
+    },
+    [ingestIncomingFiles],
+  );
+
   const handleSubmit = () => {
     const trimmed = draftPrompt.trim();
-    if (!trimmed || streaming) return;
-    onSendPrompt(trimmed);
+    if ((!trimmed && pendingImages.length === 0) || streaming) return;
+    const attachmentsToSend = pendingImages;
+    setPendingImages([]);
+    onSendPrompt(trimmed, attachmentsToSend);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -101,12 +243,28 @@ export function BuildChatPane({
   ];
 
   const displayName = fileName === 'Untitled' ? t('file.untitled') : fileName;
+  const canOpenVersionMenu = Boolean(onRestoreVersion && versionSnapshots.length > 0);
+  const canSend = !streaming && (Boolean(draftPrompt.trim()) || pendingImages.length > 0);
 
   return (
     <aside
-      className="flex h-full min-h-0 flex-col border-r border-[#232836] bg-[#151821] text-[#e6eaf2]"
+      onPaste={handlePaste}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={
+        dragActive
+          ? 'relative flex h-full min-h-0 flex-col border-r border-primary/70 bg-[#151821] text-[#e6eaf2] ring-2 ring-inset ring-primary/40'
+          : 'relative flex h-full min-h-0 flex-col border-r border-[#232836] bg-[#151821] text-[#e6eaf2]'
+      }
       data-build-chat-pane="true"
     >
+      {dragActive && (
+        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary/70 bg-[#0f131d]/85 px-4 text-center text-[13px] font-semibold text-[#7db4ff] backdrop-blur-sm">
+          {t('buildMode.chat.dropHint')}
+        </div>
+      )}
+
       {/* Minimal Header */}
       <header className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-[#232836] px-3">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -119,13 +277,39 @@ export function BuildChatPane({
           >
             {displayName}
           </span>
-          <span
-            className="shrink-0 rounded-full border border-[#2a3142] bg-[#1c2130] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#94a3b8]"
-            title={t('buildMode.versionTip', { count: featureCount })}
-            data-build-version-pill="true"
-          >
-            {t('buildMode.versionPill', { version: versionNumber })}
-          </span>
+
+          <div className="relative shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-expanded={versionMenuOpen}
+              onClick={event => {
+                event.stopPropagation();
+                if (canOpenVersionMenu) setVersionMenuOpen(prev => !prev);
+              }}
+              className={
+                versionMenuOpen
+                  ? 'h-6 gap-0.5 rounded-full border-primary bg-primary/20 px-2 font-mono text-[11px] font-semibold text-white'
+                  : 'h-6 gap-0.5 rounded-full border-[#2a3142] bg-[#1c2130] px-2 font-mono text-[11px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:text-white'
+              }
+              title={t('buildMode.versionTip', { count: featureCount })}
+              data-build-version-pill="true"
+            >
+              <span>{t('buildMode.versionPill', { version: versionNumber })}</span>
+              {canOpenVersionMenu && <Icon name="expand_more" small />}
+            </Button>
+
+            {versionMenuOpen && canOpenVersionMenu && onRestoreVersion && (
+              <BuildVersionHistoryMenu
+                snapshots={versionSnapshots}
+                activeVersionId={activeVersionId}
+                onRestoreVersion={onRestoreVersion}
+                onClose={() => setVersionMenuOpen(false)}
+              />
+            )}
+          </div>
+
           <span
             className={
               connection.mode === 'gemini-live'
@@ -186,7 +370,10 @@ export function BuildChatPane({
             variant="outline"
             size="xs"
             className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
-            onClick={onNewBuild}
+            onClick={() => {
+              setPendingImages([]);
+              onNewBuild();
+            }}
             data-build-new-btn="true"
           >
             <Icon name="add_box" small />
@@ -225,6 +412,19 @@ export function BuildChatPane({
                   {msg.pinRef && (
                     <div className="mb-1.5 inline-flex items-center gap-1 rounded-md border border-[#3b82f6]/45 bg-[#3b82f6]/15 px-2 py-0.5 text-[11px] font-medium text-[#7db4ff]">
                       <span>{t('buildMode.chat.pinTag', { number: msg.pinRef.number, label: msg.pinRef.label })}</span>
+                    </div>
+                  )}
+                  {msg.imageAttachments && msg.imageAttachments.length > 0 && (
+                    <div className="mb-2 flex flex-wrap gap-1.5">
+                      {msg.imageAttachments.map(img => (
+                        <img
+                          key={img.id}
+                          src={img.previewUrl}
+                          alt={img.name}
+                          title={img.name}
+                          className="size-12 rounded-lg border border-white/15 object-cover"
+                        />
+                      ))}
                     </div>
                   )}
                   <p className="whitespace-pre-wrap break-words">{msg.text}</p>
@@ -343,6 +543,38 @@ export function BuildChatPane({
             </div>
           )}
 
+          {pendingImages.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5" data-build-image-attachments-bar="true">
+              {pendingImages.map(att => (
+                <div
+                  key={att.id}
+                  className="inline-flex max-w-[180px] items-center gap-1.5 rounded-lg border border-[#2a3142] bg-[#181d29] p-1 pr-1.5 text-[12px] text-[#e2e8f0]"
+                  data-build-image-attachment={att.id}
+                >
+                  <img
+                    src={att.previewUrl}
+                    alt={att.name}
+                    className="size-8 shrink-0 rounded-md object-cover"
+                  />
+                  <span className="truncate text-[11px] font-medium text-[#cbd5e1]" title={att.name}>
+                    {att.name}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="size-5 shrink-0 p-0 text-[#94a3b8] hover:bg-transparent hover:text-white"
+                    onClick={() => setPendingImages(prev => prev.filter(item => item.id !== att.id))}
+                    aria-label={t('buildMode.chat.removeAttachment', { name: att.name })}
+                    data-build-remove-attachment={att.id}
+                  >
+                    <Icon name="close" small />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <Textarea
             rows={2}
             value={draftPrompt}
@@ -363,8 +595,8 @@ export function BuildChatPane({
               title={t('buildMode.chat.attachFile')}
               data-build-attach-btn="true"
             >
-              <Icon name="folder_open" small />
-              <span>STEP / CAD</span>
+              <Icon name="add_photo_alternate" small />
+              <span>{t('buildMode.chat.attachLabel')}</span>
             </Button>
 
             <Button
@@ -372,7 +604,7 @@ export function BuildChatPane({
               variant="default"
               size="xs"
               className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-40"
-              disabled={streaming || !draftPrompt.trim()}
+              disabled={!canSend}
               onClick={handleSubmit}
               data-build-send-btn="true"
             >
@@ -384,11 +616,14 @@ export function BuildChatPane({
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           hidden
-          accept=".barocad,.bcad,.step,.stp,.stl,.3mf,.obj,.igs,.iges,.dxf,.json"
+          accept=".step,.stp,.iges,.igs,.stl,.obj,.3mf,.barocad,.bcad,.dxf,.json,image/png,image/jpeg,image/webp"
           onChange={event => {
-            const file = event.target.files?.[0];
-            if (file) onImportFile(file);
+            const files = event.target.files ? Array.from(event.target.files) : [];
+            if (files.length > 0) {
+              void ingestIncomingFiles(files);
+            }
             event.target.value = '';
           }}
         />
