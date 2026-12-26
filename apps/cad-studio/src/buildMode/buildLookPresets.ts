@@ -1,4 +1,4 @@
-import type { Appearance, Hex, RenderSettings } from '@barocss/cad-model/doc';
+import type { Appearance, Hex, RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import {
   applyStudioLightingPreset,
   ENGINEERING_MATERIAL_SWATCHES,
@@ -432,4 +432,24 @@ export function applyBarocadRenderSpec(
   }
 
   return { nextRender: next, nextLookPreset };
+}
+
+/**
+ * Merges a compiled BaroCAD `StudioDoc` with its `BarocadRenderSpec` into a single atomic
+ * `StudioDoc` so Studio commits geometry + PBR appearances + render look in one `onCommitDoc`
+ * transaction without triggering a stale-doc second `onCommitRender` call.
+ */
+export function buildAtomicBarocadDoc(
+  doc: StudioDoc,
+  currentRender: RenderSettings,
+  renderSpec?: BarocadRenderSpec,
+): { readonly nextDoc: StudioDoc; readonly nextLookPreset?: BuildLookPreset } {
+  if (!renderSpec) {
+    return { nextDoc: doc };
+  }
+  const { nextRender, nextLookPreset } = applyBarocadRenderSpec(currentRender, renderSpec);
+  return {
+    nextDoc: { ...doc, render: nextRender },
+    nextLookPreset,
+  };
 }
