@@ -163,6 +163,9 @@ export function CamPanel({
   onOperationsChange,
   customTools: controlledCustomTools,
   onCustomToolsChange,
+  onSaveCustomToolAndAssign,
+  detectedHoleDiametersMm,
+  hasGeneratedGcode = false,
 }: {
   options: CamOptions;
   onOptions(patch: Partial<CamOptions>): void;
@@ -173,6 +176,12 @@ export function CamPanel({
   onOperationsChange?(next: CamOperationConfig[]): void;
   customTools?: readonly CamToolLibraryEntry[];
   onCustomToolsChange?(next: CamToolLibraryEntry[]): void;
+  /** Atomic commit saving a new custom tool and assigning it to an operation in one doc update (#1740). */
+  onSaveCustomToolAndAssign?(nextTools: CamToolLibraryEntry[], nextOps: CamOperationConfig[]): void;
+  /** Detected cylindrical hole diameters (mm) from active doc for drill-overcut warnings (#1740). */
+  detectedHoleDiametersMm?: readonly number[];
+  /** True when the embedded 2.5D G-code panel has generated G-code lines (#1734). */
+  hasGeneratedGcode?: boolean;
 }) {
   const t = useStudioT();
   const pkg = reason ? undefined : state.package, d = reason ? null : state.display, count = state.count ?? 0, setups = pkg?.setups ?? [];
@@ -326,13 +335,40 @@ export function CamPanel({
     [opPipeline, telemetryProgress01],
   );
   const removedVolume = opPipeline.enabledCount > 0
-    ? pipelineMetrics.removedVolumeMm3
+    ? (telemetryProgress01 >= 0.999 ? opPipeline.totalRemovedVolumeMm3 : pipelineMetrics.removedVolumeMm3)
     : (d?.removal.removedVolume ?? 0);
   const cutPct = opPipeline.enabledCount > 0
-    ? pipelineMetrics.cutPct
+    ? (telemetryProgress01 >= 0.999 && opPipeline.initialStockVolumeMm3 > 0
+        ? Math.min(100, Math.max(0, (opPipeline.totalRemovedVolumeMm3 / opPipeline.initialStockVolumeMm3) * 100))
+        : pipelineMetrics.cutPct)
     : ((d?.removal.totalStockVolume ?? 0) > 0
       ? Math.min(100, Math.max(0, ((d?.removal.removedVolume ?? 0) / (d?.removal.totalStockVolume ?? 1)) * 100))
       : 0);
+  const stockGeometryStale = Boolean(
+    firstBlock && stock?.partSize && (
+      firstBlock.size[0] + 0.5 < stock.partSize[0]
+      || firstBlock.size[1] + 0.5 < stock.partSize[1]
+      || firstBlock.size[2] + 0.5 < stock.partSize[2]
+    ),
+  );
+  const drillOvercutWarning = useMemo(() => {
+    const holes = (detectedHoleDiametersMm ?? []).filter(dia => Number.isFinite(dia) && dia > 0);
+    if (holes.length === 0) return null;
+    for (const entry of opPipeline.operations) {
+      if (!entry.op.enabled || entry.op.kind !== 'drill') continue;
+      const toolDia = entry.tool?.diameterMM ?? 0;
+      if (toolDia <= 0) continue;
+      const tooSmall = holes.filter(dia => toolDia > dia + 0.05);
+      if (tooSmall.length > 0) {
+        return {
+          toolDia,
+          count: tooSmall.length,
+          minHole: Math.min(...tooSmall),
+        };
+      }
+    }
+    return null;
+  }, [detectedHoleDiametersMm, opPipeline.operations]);
   const remainingPct = Math.max(0, 100 - cutPct);
   const telemetry = useMemo(() => {
     if (!rawTelemetry) return null;
@@ -388,7 +424,21 @@ export function CamPanel({
 
   return <div className="card flex flex-col gap-2 break-keep" aria-label="CNC preview" style={{ padding: '8px 10px', maxWidth: 420 }}>
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
-    <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t('cam.displayEstimate')}</div>
+    <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</div>
+    {stockGeometryStale && (
+      <div role="status" data-cam-stale-geometry="true" className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground">
+        {t('cam.staleGeometryBanner')}
+      </div>
+    )}
+    {drillOvercutWarning && (
+      <div role="alert" data-cam-drill-overcut-warning="true" className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground">
+        {t('cam.ops.skipDrillWarning', {
+          toolDia: drillOvercutWarning.toolDia,
+          count: drillOvercutWarning.count,
+          minHole: drillOvercutWarning.minHole,
+        })}
+      </div>
+    )}
     <div role="status" className="text-[12px] leading-snug" data-cam-status-stage={statusMessage ? 'blocked' : state.stage}>{statusMessage ?? (state.stage !== 'ready' || !d ? t('cam.pending') : t('cam.status.moveProgress', { current: Math.min(count, Math.floor(d.progress) + 1), total: count, kind: move?.kind ?? '', suffix: statusSuffix }))}</div>
     {stock && (
       <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2" data-cam-stock-card="true">
@@ -885,10 +935,13 @@ export function CamPanel({
                               libraryTools,
                             );
                             const nextTools = upsertCustomCamTool(customTools, created);
-                            commitCustomTools(nextTools);
-                            commitOperations((prev) =>
-                              updateCamOperation(prev, entry.op.id, { toolId: created.id }, nextTools),
-                            );
+                            const nextOps = updateCamOperation(operations, entry.op.id, { toolId: created.id }, nextTools);
+                            if (onSaveCustomToolAndAssign) {
+                              onSaveCustomToolAndAssign(nextTools, nextOps);
+                            } else {
+                              commitCustomTools(nextTools);
+                              commitOperations(nextOps);
+                            }
                             setToolDraftNumber(Math.min(99, created.number + 1));
                             setToolEditorOpen(false);
                           }}

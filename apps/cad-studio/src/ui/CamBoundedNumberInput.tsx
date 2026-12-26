@@ -27,7 +27,7 @@ export interface CamBoundedNumberInputProps {
 export function CamBoundedNumberInput({
   value,
   range,
-  step = 1,
+  step: _step = 1,
   fallback,
   ariaLabel,
   className,
@@ -47,16 +47,18 @@ export function CamBoundedNumberInput({
   const commitDraft = (raw: string) => {
     const res = clampCamNumericInput(raw, range, fallback);
     onValueChange(res.value);
-    onClamped?.(res.clamped);
+    if (res.rawNumber !== null && res.rawNumber < 0 && range.min >= 0) {
+      onClamped?.('min');
+    } else {
+      onClamped?.(res.clamped);
+    }
     setDraft(String(res.value));
   };
 
   return (
     <Input
-      type="number"
-      min={range.min}
-      max={range.max}
-      step={step}
+      type="text"
+      inputMode="decimal"
       aria-label={ariaLabel}
       value={draft}
       className={className}

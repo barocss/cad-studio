@@ -725,8 +725,23 @@ export function SimulateWorkspacePanel({
     });
   };
 
+  useEffect(() => {
+    const invalidIds = study.loads
+      .filter(load => {
+        const raw = loadDrafts[load.id];
+        if (raw !== undefined) return !parsePositiveForceInput(raw).valid;
+        return !Number.isFinite(load.magnitudeN) || load.magnitudeN <= 0;
+      })
+      .map(load => load.id);
+    const prev = simulateSession.invalidLoadIds;
+    if (prev.length !== invalidIds.length || prev.some((id, idx) => id !== invalidIds[idx])) {
+      patchSimulateSession({ invalidLoadIds: invalidIds });
+    }
+  }, [study.loads, loadDrafts, simulateSession.invalidLoadIds, patchSimulateSession]);
+
   const runAutoCantilever = () => {
-    const next = buildAutoCantileverStudy(bodies, study);
+    const preferred = parsedDraftForce.valid ? parsedDraftForce.value : undefined;
+    const next = buildAutoCantileverStudy(bodies, study, preferred);
     if (!next) return;
     onCommitStudy(next);
     onOverlayEnabled(true);

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { LinearBucklingResult, StructuralModalResult } from '@barocss/cad-cae';
 import type { SimulationLoadDirection } from '@barocss/cad-model/doc';
 import type { ExtendedConstraintKind } from '../fea/boundaryConditionSpecs';
+import type { ScalarMap } from '../viewport/scalarMaps';
 import type { AdvancedStudyKind, ImportedVtkSummary } from '../ui/SimulateAdvancedSolverSection';
 
 export interface RenderPanelSessionState {
@@ -25,6 +26,12 @@ export interface SimulatePanelSessionState {
   readonly bucklingSolvedSig: string | null;
   readonly bucklingRefLoadN: number;
   readonly vtkSummary: ImportedVtkSummary | null;
+  /** Monotonic trigger bumped by the top-ribbon Solve button when modal/buckling/thermal is active (#1747). */
+  readonly advancedSolveNonce: number;
+  /** Active 3D contour scalar map for modal / buckling / thermal results (#1747). */
+  readonly advancedScalarMap: ScalarMap | null;
+  /** Load IDs whose inline editor draft is currently invalid (0 or negative), hiding stale 3D load arrows (#1734). */
+  readonly invalidLoadIds: readonly string[];
 }
 
 export interface ScopedAdvancedResults {
@@ -128,6 +135,9 @@ const DEFAULT_SIMULATE_PANEL_SESSION: SimulatePanelSessionState = Object.freeze(
   bucklingSolvedSig: null,
   bucklingRefLoadN: 1000,
   vtkSummary: null,
+  advancedSolveNonce: 0,
+  advancedScalarMap: null,
+  invalidLoadIds: [],
 });
 
 let renderSession: RenderPanelSessionState = DEFAULT_RENDER_PANEL_SESSION;
@@ -169,6 +179,8 @@ export function resetSimulateAdvancedResults(docGeneration: number | null = null
     && simulateSession.bucklingSolvedSig === null
     && simulateSession.bucklingRefLoadN === 1000
     && simulateSession.vtkSummary === null
+    && simulateSession.advancedScalarMap === null
+    && simulateSession.invalidLoadIds.length === 0
   ) {
     return;
   }
@@ -181,6 +193,8 @@ export function resetSimulateAdvancedResults(docGeneration: number | null = null
     bucklingSolvedSig: null,
     bucklingRefLoadN: 1000,
     vtkSummary: null,
+    advancedScalarMap: null,
+    invalidLoadIds: [],
   };
   notifyListeners();
 }

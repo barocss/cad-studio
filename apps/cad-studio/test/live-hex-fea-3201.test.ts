@@ -97,3 +97,53 @@ test('Wave 26A (#1570): Multi-body welded frame bonded FEA, disconnected-body di
   assert.equal(overlay.arrows.length, 1, 'expected 1 projected 3D load arrow');
   assert.equal(overlay.arrows[0]!.label, '1000 N');
 });
+
+test('#1747 & #1734: buildAutoCantileverStudy preserves user load, invalidLoadIds hides stale 3D arrow, and modal/thermal scalar maps build cleanly', async () => {
+  const { buildAutoCantileverStudy } = await import('../src/viewport/simulationFea');
+  const { buildFeaBoundaryOverlayPrimitives } = await import('../src/viewport/FeaBoundaryOverlay');
+  const { buildModeShapeScalarMap, buildThermalScalarMap } = await import('../src/ui/SimulateAdvancedSolverSection');
+  const { rectanglePart } = await import('@barocss/cad-model/doc');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const ev = evaluateDoc(rectanglePart(80, 30, 20), 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const auto500 = buildAutoCantileverStudy(ev.bodies, undefined, 500);
+  assert.ok(auto500);
+  assert.equal(auto500.loads[0]!.magnitudeN, 500, 'Auto-Setup must preserve user-entered 500 N load');
+
+  const hiddenOverlay = buildFeaBoundaryOverlayPrimitives({
+    bodies: ev.bodies,
+    study: auto500,
+    cameraDistance: 120,
+    projectSegment: (a, b) => [[a[0], a[2]], [b[0], b[2]]],
+    invalidLoadIds: new Set([auto500.loads[0]!.id]),
+  });
+  assert.equal(hiddenOverlay.arrows.length, 0, 'invalid draft load must immediately hide stale 3D arrow');
+
+  const body = ev.bodies[0]!;
+  const modalMap = buildModeShapeScalarMap(body, 1, 'Mode 1');
+  assert.equal(modalMap.per, 'vertex');
+  assert.equal(modalMap.unit, 'rel');
+  assert.equal(modalMap.values.length, Math.floor(body.mesh.positions.length / 3));
+
+  const temps = new Float64Array(12 * 8 * 6).fill(42.5);
+  temps[0] = 25;
+  temps[temps.length - 1] = 88;
+  const thermalMap = buildThermalScalarMap(body, {
+    mode: 'steady',
+    resolution: [12, 8, 6],
+    converged: true,
+    iterations: 10,
+    maxResidualC: 1e-4,
+    simulatedTimeSec: 0,
+    temperaturesC: temps,
+    heatFluxMagWPerM2: new Float64Array(temps.length),
+    minTempC: 25,
+    maxTempC: 88,
+    meanTempC: 42.5,
+    maxHeatFluxWPerM2: 100,
+    totalHeatGenerationW: 25,
+  }, 'Temperature (°C)');
+  assert.equal(thermalMap.unit, '°C');
+  assert.deepEqual(thermalMap.range, [25, 88]);
+});

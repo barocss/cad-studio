@@ -348,3 +348,36 @@ test('custom CAM tools with flute length & holder specs round-trip via StudioDoc
     suffix: '',
   });
 });
+
+test('#1740: atomic custom tool save + op assignment updates StudioDoc in a single commit and rejects negative diameter', () => {
+  const existingTools = getCamOperationTools();
+  const created = createCustomCamToolEntry(
+    {
+      name: 'Ø8 Custom Endmill',
+      number: 5,
+      kind: 'flat-endmill',
+      diameterMM: 8,
+      flutes: 3,
+      fluteLengthMM: 24,
+      overhangMM: 42,
+      shankDiameterMM: 8,
+      holderOuterDiameterMM: 32,
+      holderLengthMM: 45,
+    },
+    existingTools,
+  );
+  const ops0 = createDefaultCamOperations();
+  const nextTools = upsertCustomCamTool([], created);
+  const nextOps = updateCamOperation(ops0, ops0[0]!.id, { toolId: created.id }, nextTools);
+  const doc = withDocCamSetup(emptyDoc(), { customTools: nextTools, operations: nextOps });
+  assert.equal(readDocCamCustomTools(doc).length, 1);
+  assert.equal(readDocCamOperations(doc)[0]!.toolId, created.id);
+
+  // Consecutive invalid negative inputs must always clamp to min with clamped === 'min'.
+  const neg4 = clampCamNumericInput('-4', CAM_LACE_PARAM_LIMITS.toolDiaMM, 6);
+  const neg2 = clampCamNumericInput('-2', CAM_LACE_PARAM_LIMITS.toolDiaMM, 2);
+  assert.equal(neg4.value, CAM_LACE_PARAM_LIMITS.toolDiaMM.min);
+  assert.equal(neg4.clamped, 'min');
+  assert.equal(neg2.value, CAM_LACE_PARAM_LIMITS.toolDiaMM.min);
+  assert.equal(neg2.clamped, 'min');
+});

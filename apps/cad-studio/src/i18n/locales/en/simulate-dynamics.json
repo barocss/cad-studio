@@ -36,5 +36,6 @@
   "simulate.dynamics.eventsEmpty": "No contact spikes or torque limit exceedances detected.",
   "simulate.dynamics.eventContact": "Contact impact ({value} N)",
   "simulate.dynamics.eventTorque": "Torque exceedance ({value} / {limit} N·m)",
-  "simulate.dynamics.eventJumpAria": "Jump to event at {time} s"
+  "simulate.dynamics.eventJumpAria": "Jump to event at {time} s",
+  "simulate.dynamics.needAssemblyJoints": "Add at least one assembly instance and joint/mate before running forward dynamics."
 }

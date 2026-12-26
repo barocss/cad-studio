@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { resetSimulateAdvancedResults } from '../../workspacePanelSession';
+import { resetSimulateAdvancedResults, useSimulatePanelSession } from '../../workspacePanelSession';
 import { commands, featureOfPick, patchValues, type Ctx, type Values, lookOf, inputFreshnessOf } from '@barocss/cad-model/app';
 import { placeReference, readReferences } from '@barocss/cad-model/chat/references';
 import { type DrivenDimensionSpec, type StudioDoc, nextSerial, type SimulationStudyDoc } from '@barocss/cad-model/doc';
@@ -295,22 +295,38 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
       feaCustomLegendRange,
     );
   }, [simulationOutcome, feaDeformScale, feaCustomLegendRange]);
+  const [simulateSession] = useSimulatePanelSession();
   const feaOutcomeFresh = simulationOutcome?.ok && simulationOutcome.stampedResult
     ? inputFreshnessOf(simulationOutcome.stampedResult, doc).state === 'current'
     : true;
-  const feaMapActive = workspace === 'Simulate' && simulationMode === 'fea' && simulationOverlayEnabled && !!simulationOutcome?.ok && feaOutcomeFresh && !rendering && !drawing && !sketch;
+  const advancedMapActive =
+    workspace === 'Simulate'
+    && simulationMode === 'fea'
+    && simulationOverlayEnabled
+    && simulateSession.advancedStudy !== 'static'
+    && !!simulateSession.advancedScalarMap
+    && !rendering
+    && !drawing
+    && !sketch;
+  const feaMapActive =
+    (workspace === 'Simulate' && simulationMode === 'fea' && simulationOverlayEnabled && !!simulationOutcome?.ok && feaOutcomeFresh && !rendering && !drawing && !sketch)
+    || advancedMapActive;
   const twinMapActive = workspace === 'Simulate' && simulationMode === 'twin' && simulationOverlayEnabled && !!digitalTwinScalarMaps?.length && !rendering && !drawing && !sketch;
   const simulationMapActive = feaMapActive || twinMapActive;
   const scalarMaps = twinMapActive && digitalTwinScalarMaps
     ? digitalTwinScalarMaps
-    : feaMapActive && activeFeaScalarMaps
-      ? activeFeaScalarMaps
-      : analysisScalarMaps;
+    : advancedMapActive && simulateSession.advancedScalarMap
+      ? [simulateSession.advancedScalarMap]
+      : feaMapActive && activeFeaScalarMaps
+        ? activeFeaScalarMaps
+        : analysisScalarMaps;
   const mapLegend = twinMapActive && digitalTwinScalarMaps && (viewBackend === 'webgpu' || viewBackend === 'cpu')
     ? digitalTwinScalarMaps[0] ?? null
-    : feaMapActive && activeFeaScalarMaps && (viewBackend === 'webgpu' || viewBackend === 'cpu')
-      ? activeFeaScalarMaps[0] ?? null
-      : analysisMapLegend;
+    : advancedMapActive && simulateSession.advancedScalarMap && (viewBackend === 'webgpu' || viewBackend === 'cpu')
+      ? simulateSession.advancedScalarMap
+      : feaMapActive && activeFeaScalarMaps && (viewBackend === 'webgpu' || viewBackend === 'cpu')
+        ? activeFeaScalarMaps[0] ?? null
+        : analysisMapLegend;
   const mapScope = mapSourceScope({ shownBodies, sectionBodies, sectionExactShown, gpuSection });
   const instanceLooks = useInstanceLooks(doc, instanceBodies);
   const sectionDisplay = useStudioSectionDisplay({

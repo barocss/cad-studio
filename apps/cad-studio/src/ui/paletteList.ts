@@ -189,6 +189,21 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'workspace-open-simulate') {
+        for (const kw of ['FEA', 'fea', '해석', '구조 해석', '응력 해석', '시뮬레이션', 'DFM', 'dfm', '제조성']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'workspace-open-manufacture') {
+        for (const kw of ['DFM', 'dfm', '제조성', '제조성 검사', '벽 두께', '벽 두께 분석', '두께 검사', '언더컷', 'undercut', 'wall thickness']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'draft' || c.id === 'split-line') {
+        for (const kw of ['구배', '기울기 해석', '언더컷', 'draft analysis', 'undercut', 'DFM', 'dfm', '제조성']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === 'split-line' || c.id === 'split-face') {
         for (const kw of ['파팅', '파팅 라인', '금형', '금형 분할', 'parting', 'parting line', 'mold']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
@@ -297,6 +312,32 @@ export function paletteList(
       if (ry !== undefined) return 1;
       return ordered.indexOf(x) - ordered.indexOf(y);
     });
+  }
+  // Ensure searching `FEA` / `해석` always ranks Simulate (FEA) strictly ahead of `defeature` (#1734).
+  if (qNorm === 'fea' || qNorm === '해석') {
+    const pinSimulateFirst = (list: typeof ordered) => {
+      const simIdx = list.findIndex(item => item.c.id === 'workspace-open-simulate');
+      if (simIdx > 0) {
+        const [simItem] = list.splice(simIdx, 1);
+        list.unshift(simItem!);
+      }
+      return list;
+    };
+    if (!activeWorkspace) return pinSimulateFirst(ordered);
+    const sorted = [...ordered].sort((x, y) => {
+      const xExact = Number(exactMatchSet.has(x.c.id));
+      const yExact = Number(exactMatchSet.has(y.c.id));
+      if (xExact !== yExact) return yExact - xExact;
+      const ax = commandWorkspaceAffinity(x.c.id, activeWorkspace);
+      const ay = commandWorkspaceAffinity(y.c.id, activeWorkspace);
+      if (ax !== ay) return ax - ay;
+      const xOk = Number(x.a.ok);
+      const yOk = Number(y.a.ok);
+      if (xOk !== yOk) return yOk - xOk;
+      const idxDiff = ordered.indexOf(x) - ordered.indexOf(y);
+      return idxDiff !== 0 ? idxDiff : x.c.id.localeCompare(y.c.id);
+    });
+    return pinSimulateFirst(sorted);
   }
   if (!activeWorkspace) return ordered;
   // Deterministic workspace-first ordering (#1143) with exact label match priority (#1572):

@@ -543,6 +543,12 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
   const selectStudy = (study: 'static' | 'modal' | 'buckling') => {
     simulateControls?.onMode?.('fea');
     patchSimulateSession({ advancedStudy: study });
+    if (study !== 'static' && typeof requestAnimationFrame === 'function' && typeof document !== 'undefined') {
+      requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>('[data-simulate-advanced-section="true"]');
+        el?.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
+      });
+    }
   };
   return (
     <div className="model-command-rail" data-rail-workspace="Simulate">
@@ -626,7 +632,13 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
             data-simulate-rail-solve="true"
             aria-label={t('simulate.rail.runStudy')}
             data-tip={t('simulate.rail.runStudy')}
-            onClick={simulateControls.onSolve}
+            onClick={() => {
+              if (simMode === 'fea' && simulateSession.advancedStudy !== 'static') {
+                patchSimulateSession({ advancedSolveNonce: simulateSession.advancedSolveNonce + 1 });
+                return;
+              }
+              simulateControls.onSolve?.();
+            }}
           >
             <Icon name="play_arrow" small /><span>{t('simulate.rail.runStudy')}</span>
           </ToolIconButton>

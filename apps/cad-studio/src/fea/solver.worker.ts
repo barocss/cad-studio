@@ -55,6 +55,8 @@ export type AdvancedSolverRequest =
       readonly material: FeaMaterialId;
       readonly jobName: string;
       readonly openfoamGeometry?: OpenFoamGeometryPayload;
+      readonly meshDivisions?: readonly [number, number, number];
+      readonly appliedLoadN?: number;
     }
   | {
       readonly type: 'parse-vtk';
@@ -113,12 +115,22 @@ function buildExportBundle(
   material: FeaMaterialId,
   jobName: string,
   openfoamGeometry?: OpenFoamGeometryPayload,
+  meshDivisions?: readonly [number, number, number],
+  appliedLoadN?: number,
 ): ExternalSolverCaseBundle {
   const [lx, ly, lz] = partDims;
-  const { mesh } = generateHexBoxFeaMesh([[0, 0, 0], [lx, ly, lz]], [4, 2, 2]);
+  const divs: [number, number, number] = meshDivisions
+    ? [
+        Math.max(2, Math.min(20, Math.round(meshDivisions[0]))),
+        Math.max(2, Math.min(16, Math.round(meshDivisions[1]))),
+        Math.max(2, Math.min(16, Math.round(meshDivisions[2]))),
+      ]
+    : [Math.max(4, Math.min(12, Math.round(lx / Math.max(1, lz) * 2))), 4, 3];
+  const { mesh } = generateHexBoxFeaMesh([[0, 0, 0], [lx, ly, lz]], divs);
   const fixedNodes = selectFeaNodesOnPlane(mesh, [0, 0, 0], [1, 0, 0], 1e-4);
   const loadedNodes = selectFeaNodesOnPlane(mesh, [lx, 0, 0], [1, 0, 0], 1e-4);
-  const perNodeZ = -250 / Math.max(1, loadedNodes.length);
+  const loadMag = typeof appliedLoadN === 'number' && Number.isFinite(appliedLoadN) && appliedLoadN > 0 ? appliedLoadN : 250;
+  const perNodeZ = -loadMag / Math.max(1, loadedNodes.length);
 
   if (solver === 'calculix') {
     return exportCalculixDeck({
@@ -141,7 +153,11 @@ function buildExportBundle(
       partName: jobName,
       geometry,
       inletVelocityMPerS: [5, 0, 0],
-      cellResolution: [16, 10, 10],
+      cellResolution: [
+        Math.max(8, divs[0] * 2),
+        Math.max(6, divs[1] * 2),
+        Math.max(6, divs[2] * 2),
+      ],
     });
   }
   return exportElmerSif({
@@ -183,7 +199,15 @@ export function handleMessage(event: MessageEvent<AdvancedSolverRequest>): void 
       reply = {
         request: job.request,
         type: 'export',
-        bundle: buildExportBundle(job.solver, job.partDims, job.material, job.jobName, job.openfoamGeometry),
+        bundle: buildExportBundle(
+          job.solver,
+          job.partDims,
+          job.material,
+          job.jobName,
+          job.openfoamGeometry,
+          job.meshDivisions,
+          job.appliedLoadN,
+        ),
       };
     } else {
       reply = { request: job.request, type: 'parse-vtk', summary: summarizeVtk(job.filename, job.sourceText) };

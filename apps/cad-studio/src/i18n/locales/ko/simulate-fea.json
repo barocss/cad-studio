@@ -209,5 +209,18 @@
   "feaLab.bredt.length": "길이 (mm)",
   "feaLab.bredt.shearStress": "전단 응력 τ",
   "feaLab.bredt.shearFlow": "전단류 q",
-  "feaLab.bredt.torsionJ": "비틀림 상수 J"
+  "feaLab.bredt.torsionJ": "비틀림 상수 J",
+  "simulate.error.thermalPowerNegative": "발열량은 0 W 이상의 숫자여야 합니다.",
+  "simulate.error.thermalAdiabaticDivergent": "정상상태 열전달에서 발열량이 양수일 때는 대류 계수 h > 0 W/m²·K가 필요합니다 (단열 발산 방지).",
+  "simulate.error.thermalConvNegative": "대류 계수 h는 0 W/m²·K 이상의 숫자여야 합니다.",
+  "simulate.error.thermalAmbientInvalid": "주위 온도는 유한한 숫자(°C)여야 합니다.",
+  "simulate.advanced.modalLegend": "고유모드 {mode} ({freq} Hz) · 상대 변위",
+  "simulate.advanced.bucklingLegend": "좌굴 모드 {mode} (λ={factor}×) · 상대 변위",
+  "simulate.advanced.thermalLegend": "온도 (°C)",
+  "simulate.advanced.exportMeshMeta": "{solver} 내보내기 완료 (실제 파트 {elements}요소 · 경계조건 포함).",
+  "simulate.error.invalidLoadArrowCleared": "유효하지 않은 하중입니다 — 3D 하중 화살표를 숨겼습니다.",
+  "cam.displayEstimateWithGcode": "시각화 추정치 · 하단 G-code 생성됨",
+  "cam.ops.skipDrillWarning": "드릴 공구(Ø{toolDia} mm)가 홀 {count}개(최소 Ø{minHole} mm)보다 커 과절삭 방지를 위해 건너뛰었습니다.",
+  "cam.staleGeometryBanner": "3D 형상이 변경되었습니다 — 가공 깊이 및 툴패스를 갱신하세요.",
+  "cam.limit.negativeRejected": "{field} 값은 {min} 이상이어야 합니다 (음수 입력 거부 · {min}으로 보정됨)."
 }

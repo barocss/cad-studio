@@ -209,5 +209,18 @@
   "feaLab.bredt.length": "Len (mm)",
   "feaLab.bredt.shearStress": "Shear Stress τ",
   "feaLab.bredt.shearFlow": "Shear Flow q",
-  "feaLab.bredt.torsionJ": "Torsion J"
+  "feaLab.bredt.torsionJ": "Torsion J",
+  "simulate.error.thermalPowerNegative": "Heat power must be 0 W or greater.",
+  "simulate.error.thermalAdiabaticDivergent": "Steady-state thermal analysis with positive heat power requires convection h > 0 W/m²·K (otherwise temperature diverges).",
+  "simulate.error.thermalConvNegative": "Convection coefficient h must be 0 W/m²·K or greater.",
+  "simulate.error.thermalAmbientInvalid": "Ambient temperature must be a finite number (°C).",
+  "simulate.advanced.modalLegend": "Mode {mode} ({freq} Hz) · rel. disp.",
+  "simulate.advanced.bucklingLegend": "Buckling {mode} (λ={factor}×) · rel. disp.",
+  "simulate.advanced.thermalLegend": "Temperature (°C)",
+  "simulate.advanced.exportMeshMeta": "{solver} exported ({elements} elements, active part bounds & BCs).",
+  "simulate.error.invalidLoadArrowCleared": "Invalid load magnitude — 3D load arrow cleared.",
+  "cam.displayEstimateWithGcode": "display estimate · G-code generated below",
+  "cam.ops.skipDrillWarning": "Drill Ø{toolDia} mm exceeds {count} hole(s) (min Ø{minHole} mm) — skipped to prevent overcut.",
+  "cam.staleGeometryBanner": "3D model geometry changed — re-run or update stock to refresh depths & 3D toolpath.",
+  "cam.limit.negativeRejected": "{field} must be ≥ {min} (negative input rejected, kept at {min})."
 }
