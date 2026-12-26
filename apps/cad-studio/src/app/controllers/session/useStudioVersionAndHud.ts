@@ -47,7 +47,7 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
     sketch, doc, docNow, busy, workOwnership, acceptanceScope, workCompletion, docState, pendingSketchLaunch, setPendingSketchLaunch, setToast, pendingBlankSketchDoc, setPendingBlankSketchDoc, bodies, openIntent, marker, cutDraft, setChat, setDirty, viewport, activeStore, canChangeDocument, hudValues, commandApply, setActive, drawing, rendering, setSelection, setChatOutbox, instanceBodies, active, editNode, inPlace, viewBackend, selection, instanceSel, directSel, workerFailure, chatSelection, setInstanceSel, setDirectSel, fileName, setFileName, workspaceModeExit, commandDraft, nodeEditorDraft, versionsOpen, setVersionsOpen, store, fileNameNow,
   } = core;
   const {
-    stagedVersionRestoreMapRef, liveChatMirrorRef, pendingRestoredAttachmentsRef, setVersionChatSyncState, versionChatSyncState, project, approvalAttachmentsEnabled, approvalAttachments, refProblems, dismissRecovery, activeSlotTitleOverride,
+    stagedVersionRestoreMapRef, liveChatMirrorRef, pendingRestoredAttachmentsRef, setVersionChatSyncState, versionChatSyncState, project, approvalAttachmentsEnabled, approvalAttachments, refProblems, dismissRecovery, activeSlotTitleOverride, tabSessionBridgeRef,
   } = lifecycle;
   const {
     fresh, evaluated, cancel, shownDoc, evaluateVersion, setCompareBase, commit, commandDoc, commandPreview, lastTyped, handleDrag, smartAutoCommitRef, quickstartHiddenOnStartup, modelUnavailable, section, sectionLive, sectionExactShown, excludedSectionInstances, rebuildStore, assembly, interference, cageEdRef,
@@ -429,6 +429,8 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
     onNewPartReplaced: prev => {
       // Dismiss any lingering crash-recovery offer once the user explicitly starts a New Part (#583).
       dismissRecovery();
+      // Reset all workspace document tabs (Part Studio, Assembly, Drawing) when starting a new document (#1733).
+      tabSessionBridgeRef.current?.onNewPartResetTabs?.();
       if (prev.preserveNotice) {
         setToast(prev.preserveNotice);
         return;

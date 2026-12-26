@@ -3,6 +3,7 @@ import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   addDocumentTab,
   closeOtherDocumentTabs,
+  createDefaultDocumentTabs,
   deleteDocumentTab,
   duplicateDocumentTab,
   loadDocumentTabs,
@@ -128,6 +129,24 @@ export function useStageDocumentTabs(
       if (isAssemblyDoc && workspace !== 'Assemble') {
         c.requestWorkspace('Assemble');
       } else if (!isAssemblyDoc && workspace === 'Assemble') {
+        c.requestWorkspace('Design');
+      }
+    },
+    onNewPartResetTabs() {
+      const store = tabDocsRef.current;
+      const freshTabs = createDefaultDocumentTabs();
+      documentTabsRef.current = freshTabs;
+      lastTabIdByKindRef.current = {};
+      const activeTab = freshTabs.tabs.find(t => t.id === freshTabs.activeTabId);
+      if (activeTab) {
+        lastTabIdByKindRef.current[activeTab.kind] = activeTab.id;
+      }
+      store?.reset(freshTabs);
+      store?.hydrateAllDocs({ [ROOT_DOC_SLOT_ID]: emptyDoc() }, ROOT_DOC_SLOT_ID);
+      c.setActiveSlotTitleOverride(null);
+      saveDocumentTabs(docTabKey, freshTabs);
+      setDocumentTabs(freshTabs);
+      if (workspace === 'Assemble' || workspace === 'Draw') {
         c.requestWorkspace('Design');
       }
     },

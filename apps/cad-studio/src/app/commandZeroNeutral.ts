@@ -142,9 +142,6 @@ export function isZeroDeltaNeutralField(
     case 'thicken':
       return key === 't' && isNearZero(values.t);
 
-    case 'offset-surface':
-      return key === 'distance' && isNearZero(values.distance);
-
     case 'extend-surface':
       return key === 'distance' && isNearZero(values.distance);
 
@@ -187,7 +184,6 @@ const PRIMARY_DELTA_KEYS_BY_CMD: Readonly<Record<string, readonly string[]>> = O
   [PIVOT_FACE]: ['deg'],
   shell: ['t'],
   thicken: ['t'],
-  'offset-surface': ['distance'],
   'extend-surface': ['distance'],
   'ruled-surface': ['length'],
   'sheet-flange': ['length', 'angle'],

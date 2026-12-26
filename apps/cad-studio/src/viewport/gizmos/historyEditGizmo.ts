@@ -2,7 +2,7 @@ import type { MutableRefObject } from 'react';
 import { dimNumber, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { toWorld } from '@barocss/cad-model/sketch';
 import { evaluateConstructionPlaneNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
-import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
+import { bodyName, editCommand, featureOfPick, refOf, selectedBodies, type Command, type Ctx, type Field, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../app/coilHistoryEdit';
 import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../../app/torusHistoryEdit';
 import { syncSplitPlanesFromConstructionPlanes } from '../../app/mcadCommands/splitPlaneCommandWrapper';
@@ -2354,32 +2354,91 @@ export function withTrimSurfaceEditCommand(
   nodes: readonly ModelNode[],
 ): Command {
   const targetNode = nodes[index];
-  if (!targetNode || targetNode.kind !== 'trim-surface' || targetNode.tool.kind !== 'plane') {
+  if (!targetNode || targetNode.kind !== 'trim-surface') {
     return baseEdit;
   }
-  const initialNormal = targetNode.tool.normal;
-  const initialOrigin = targetNode.tool.origin;
+  const initialToolKind = targetNode.tool.kind;
+  const initialNormal: Vec3 = targetNode.tool.kind === 'plane' ? [...targetNode.tool.normal] : [0, 0, 1];
+  const initialOrigin: Vec3 = targetNode.tool.kind === 'plane' ? [...targetNode.tool.origin] : [0, 0, 0];
   const parsed = parseTrimPlaneAxis(initialNormal);
   const initialOffset = Math.round(
     (initialOrigin[0] * parsed.dir[0] + initialOrigin[1] * parsed.dir[1] + initialOrigin[2] * parsed.dir[2]) * 1000,
   ) / 1000;
+  const initialToolBodyNode = targetNode.tool.kind === 'body' ? targetNode.tool.target.node : -1;
+
+  const listUniqueBodyToolOptions = (c: Ctx, locale: ReturnType<typeof loadStudioLocale>) => {
+    const candidates = c.bodies.filter(b => refOf(b).node !== index && refOf(b).node !== targetNode.parent.node);
+    const baseLabels = candidates.map(b => bodyName(c.doc, b));
+    const counts = new Map<string, number>();
+    for (const lbl of baseLabels) counts.set(lbl, (counts.get(lbl) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    return candidates.map((b, idx) => {
+      const baseLabel = baseLabels[idx]!;
+      let label = baseLabel;
+      if ((counts.get(baseLabel) ?? 0) > 1) {
+        const ord = (seen.get(baseLabel) ?? 0) + 1;
+        seen.set(baseLabel, ord);
+        const n = c.doc.nodes[refOf(b).node];
+        const isMoved = n?.kind === 'translate' || n?.kind === 'rotate';
+        const suffix = isMoved ? ` · ${studioT(locale, 'trimSurface.movedSuffix')}` : '';
+        label = `${baseLabel} #${ord}${suffix}`;
+      }
+      return { value: b.key, label };
+    });
+  };
 
   return {
     ...baseEdit,
+    label: studioT(loadStudioLocale(), 'cmd.trimSurface'),
     icon: baseEdit.icon ?? 'cad-trim-surface',
-    defaults: c => ({
-      ...(baseEdit.defaults?.(c) ?? {}),
-      axis: parsed.axis,
-      nx: parsed.nx,
-      ny: parsed.ny,
-      nz: parsed.nz,
-      offset: initialOffset,
-    }),
+    defaults: c => {
+      const base = baseEdit.defaults?.(c) ?? {};
+      const matchedTool = initialToolBodyNode >= 0
+        ? c.bodies.find(b => refOf(b).node === initialToolBodyNode)
+        : undefined;
+      return {
+        ...base,
+        toolMode: initialToolKind === 'body' ? 'body' : 'plane',
+        toolBody: matchedTool?.key ?? '',
+        axis: parsed.axis,
+        nx: parsed.nx,
+        ny: parsed.ny,
+        nz: parsed.nz,
+        offset: initialOffset,
+      };
+    },
     fields: (c, v) => {
       const locale = loadStudioLocale();
       const baseFields = baseEdit.fields?.(c, v) ?? [];
-      const keepFields = baseFields.filter(f => f.key !== 'offset' && f.key !== 'axis' && f.key !== 'nx' && f.key !== 'ny' && f.key !== 'nz');
+      const keepFields = baseFields.filter(f => f.key !== 'offset' && f.key !== 'axis' && f.key !== 'nx' && f.key !== 'ny' && f.key !== 'nz' && f.key !== 'toolMode' && f.key !== 'toolBody');
+      const bodyOptions = listUniqueBodyToolOptions(c, locale);
+      const vals = v ?? {};
+      const headerFields: Field[] = bodyOptions.length > 0 || vals.toolMode === 'body'
+        ? [
+            {
+              key: 'toolMode',
+              label: studioT(locale, 'trimSurface.toolMode'),
+              kind: 'choice' as const,
+              options: [
+                { value: 'plane', label: studioT(locale, 'trimSurface.toolMode.plane') },
+                { value: 'body', label: studioT(locale, 'trimSurface.toolMode.body') },
+              ],
+            },
+            ...(vals.toolMode === 'body' && bodyOptions.length > 0
+              ? [{
+                  key: 'toolBody',
+                  label: studioT(locale, 'trimSurface.toolBody'),
+                  kind: 'choice' as const,
+                  options: bodyOptions,
+                }]
+              : []),
+          ]
+        : [];
+      if (vals.toolMode === 'body') {
+        return [...headerFields, ...keepFields];
+      }
       return [
+        ...headerFields,
         ...keepFields,
         {
           key: 'axis',
@@ -2402,6 +2461,17 @@ export function withTrimSurfaceEditCommand(
       if (!ownerBody) return [];
       const { min, max } = ownerBody.mesh.bounds;
       const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      if (v.toolMode === 'body') {
+        const face = ownerBody.mesh.faces[0];
+        const fn = face?.normal ?? [0, 0, 1];
+        const flen = Math.hypot(fn[0], fn[1], fn[2]) || 1;
+        return [{
+          key: 'offset',
+          at: face ? [face.centroid[0], face.centroid[1], face.centroid[2]] : center,
+          dir: [fn[0] / flen, fn[1] / flen, fn[2] / flen],
+          step: 1,
+        }];
+      }
       const off = Number(v.offset ?? initialOffset);
       if (!Number.isFinite(off)) return [];
       let dir: Vec3;
@@ -2431,30 +2501,43 @@ export function withTrimSurfaceEditCommand(
     build: (c, v) => {
       const built = baseEdit.build ? baseEdit.build(c, v) : c.doc;
       const cur = built.nodes[index];
-      if (!cur || cur.kind !== 'trim-surface' || cur.tool.kind !== 'plane') return built;
-      const off = Number(v.offset ?? initialOffset);
-      if (!Number.isFinite(off)) return built;
-      let normal: [number, number, number];
-      if (v.axis === 'custom') {
-        const nx = Number(v.nx ?? parsed.nx);
-        const ny = Number(v.ny ?? parsed.ny);
-        const nz = Number(v.nz ?? parsed.nz);
-        const len = Math.hypot(nx, ny, nz);
-        normal = len > 1e-9 ? [nx / len, ny / len, nz / len] : [...cur.tool.normal];
-      } else if (v.axis === 'x') {
-        normal = [1, 0, 0];
-      } else if (v.axis === 'y') {
-        normal = [0, 1, 0];
-      } else {
-        normal = [0, 0, 1];
+      if (!cur || cur.kind !== 'trim-surface') return built;
+      if (v.toolMode === 'body' && typeof v.toolBody === 'string' && v.toolBody) {
+        const chosen = c.bodies.find(b => b.key === v.toolBody);
+        if (!chosen) return built;
+        const nextNodes = [...built.nodes];
+        nextNodes[index] = {
+          ...cur,
+          tool: { kind: 'body', target: refOf(chosen) },
+        };
+        return { ...built, nodes: nextNodes };
       }
-      const origin: [number, number, number] = [normal[0] * off, normal[1] * off, normal[2] * off];
-      const nextNodes = [...built.nodes];
-      nextNodes[index] = {
-        ...cur,
-        tool: { ...cur.tool, normal, origin },
-      };
-      return { ...built, nodes: nextNodes };
+      if (v.toolMode === 'plane' || cur.tool.kind === 'plane') {
+        const off = Number(v.offset ?? initialOffset);
+        if (!Number.isFinite(off)) return built;
+        let normal: [number, number, number];
+        if (v.axis === 'custom') {
+          const nx = Number(v.nx ?? parsed.nx);
+          const ny = Number(v.ny ?? parsed.ny);
+          const nz = Number(v.nz ?? parsed.nz);
+          const len = Math.hypot(nx, ny, nz);
+          normal = len > 1e-9 ? [nx / len, ny / len, nz / len] : [...initialNormal];
+        } else if (v.axis === 'x') {
+          normal = [1, 0, 0];
+        } else if (v.axis === 'y') {
+          normal = [0, 1, 0];
+        } else {
+          normal = [0, 0, 1];
+        }
+        const origin: [number, number, number] = [normal[0] * off, normal[1] * off, normal[2] * off];
+        const nextNodes = [...built.nodes];
+        nextNodes[index] = {
+          ...cur,
+          tool: { kind: 'plane', normal, origin },
+        };
+        return { ...built, nodes: nextNodes };
+      }
+      return built;
     },
   };
 }
@@ -2708,7 +2791,7 @@ export function withCylindricalWrapEditHandles(
 }
 
 /**
- * Attaches a 3D distance arrow handle to an `offset-surface` history edit command (#1586, #1554).
+ * Attaches a 3D distance arrow handle and target face summary to an `offset-surface` history edit command (#1586, #1554, #1731).
  */
 export function withOffsetSurfaceEditHandles(
   baseEdit: Command,
@@ -2719,6 +2802,18 @@ export function withOffsetSurfaceEditHandles(
   if (!targetNode || targetNode.kind !== 'offset-surface') return baseEdit;
   return {
     ...baseEdit,
+    steps: (c, v) => {
+      const existing = baseEdit.steps?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const parentBody = c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies[0];
+      const locale = loadStudioLocale();
+      const targetText = parentBody
+        ? bodyName(c.doc, parentBody)
+        : studioT(locale, 'offsetSurface.faceSelectedFallback');
+      return [{ label: studioT(locale, 'offsetSurface.targetFace'), text: targetText, done: true }];
+    },
     handles: (c, v) => {
       const existing = baseEdit.handles?.(c, v) ?? [];
       if (existing.length > 0) return existing;
@@ -2746,6 +2841,121 @@ export function withOffsetSurfaceEditHandles(
         max: 1000,
         step: 0.5,
         unit: 'mm',
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches 3D width/depth/center-peak arrow handles to a `network-surface` history edit command (#1731).
+ */
+export function withNetworkSurfaceEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'network-surface') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-network-surface',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+      const bounds = ownerBody?.mesh.bounds;
+      const cx = bounds ? (bounds.min[0] + bounds.max[0]) / 2 : 0;
+      const cy = bounds ? (bounds.min[1] + bounds.max[1]) / 2 : 0;
+      const cz = bounds ? bounds.max[2] : Number(v.centerHeight ?? 10);
+      const halfW = bounds ? Math.max(2, (bounds.max[0] - bounds.min[0]) / 2) : Number(v.width ?? 40) / 2;
+      const halfD = bounds ? Math.max(2, (bounds.max[1] - bounds.min[1]) / 2) : Number(v.depth ?? 30) / 2;
+      const fields = baseEdit.fields?.(c, v) ?? [];
+      const hasDims = fields.some(f => f.key === 'width');
+      if (!hasDims) return [];
+      const sign = v.flip === 'yes' ? -1 : 1;
+      return [
+        { key: 'centerHeight', at: [cx, cy, cz], dir: [0, 0, sign], min: -500, max: 500, step: 0.5, unit: 'mm' },
+        { key: 'width', at: [cx + halfW, cy, bounds ? (bounds.min[2] + bounds.max[2]) / 2 : 0], dir: [1, 0, 0], min: 2, max: 10000, step: 1, unit: 'mm' },
+        { key: 'depth', at: [cx, cy + halfD, bounds ? (bounds.min[2] + bounds.max[2]) / 2 : 0], dir: [0, 1, 0], min: 2, max: 10000, step: 1, unit: 'mm' },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D length arrow handle to a `ruled-surface` history edit command (#1731).
+ */
+export function withRuledSurfaceEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'ruled-surface') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-ruled-surface',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? (targetNode.parent ? c.bodies.find(b => refOf(b).node === targetNode.parent!.node) : undefined)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const face = ownerBody.mesh.faces[0];
+      const at: Vec3 = face
+        ? [face.centroid[0], face.centroid[1], face.centroid[2]]
+        : [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
+      const n = face?.normal ?? [0, 0, 1];
+      const nLen = Math.hypot(n[0], n[1], n[2]) || 1;
+      const sign = v.flip === 'yes' ? -1 : 1;
+      return [{
+        key: 'length',
+        at,
+        dir: [(n[0] / nLen) * sign, (n[1] / nLen) * sign, (n[2] / nLen) * sign],
+        min: 0.1,
+        max: 10000,
+        step: 0.5,
+        unit: 'mm',
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D bulge arrow handle to a `surface-patch` history edit command (#1716).
+ */
+export function withSurfacePatchEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'surface-patch') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-surface-patch',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const face = ownerBody.mesh.faces[0];
+      const { min, max } = ownerBody.mesh.bounds;
+      const at: Vec3 = face
+        ? [face.centroid[0], face.centroid[1], face.centroid[2]]
+        : [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const n = face?.normal ?? [0, 0, 1];
+      const nLen = Math.hypot(n[0], n[1], n[2]) || 1;
+      return [{
+        key: 'bulge',
+        at,
+        dir: [n[0] / nLen, n[1] / nLen, n[2] / nLen],
+        min: -2,
+        max: 2,
+        step: 0.05,
+        unit: 'ratio',
       }];
     },
   };
@@ -3324,6 +3534,15 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'offset-surface') {
     return isEditingThisNode ? withOffsetSurfaceEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'network-surface') {
+    return isEditingThisNode ? withNetworkSurfaceEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'ruled-surface') {
+    return isEditingThisNode ? withRuledSurfaceEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'surface-patch') {
+    return isEditingThisNode ? withSurfacePatchEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'fit-mesh-section') {
     return isEditingThisNode ? withFitMeshSectionEditHandles(baseEdit, index, nodesForEdit) : null;

@@ -330,6 +330,27 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
         });
         return;
       }
+      if (cur.cmd.id === 'transform-face' && hit.face) {
+        // Allow plain-click and Shift-click multi-face accumulation on the same body
+        // so hollow cylindrical bosses (outer wall + top ring + inner bore) move together (#1729).
+        const prevFaces = cur.ctx.selection.faces;
+        const targetBody = prevFaces[0]?.body ?? hit.face.body;
+        if (hit.face.body !== targetBody) {
+          if (prevFaces.length > 0) {
+            return;
+          }
+        }
+        const exists = prevFaces.some(f => f.body === hit.face!.body && f.face === hit.face!.face);
+        const nextFaces = exists
+          ? prevFaces.filter(f => !(f.body === hit.face!.body && f.face === hit.face!.face))
+          : [...prevFaces, hit.face];
+        if (nextFaces.length === 0) return;
+        const nextSelection: Selection = { ...emptySel, faces: nextFaces };
+        const nextCtx = { ...cur.ctx, selection: nextSelection };
+        setSelection(nextSelection);
+        setActive(a => (a === cur ? { ...a, ctx: nextCtx, preview: 'busy', error: undefined } : a));
+        return;
+      }
       if (cur.cmd.id === 'hole' && hit.face) {
         const retarget = retargetActiveCurvedHolePick(cur, hit);
         if (retarget) {

@@ -176,7 +176,7 @@ const SURFACE_CREATE_ITEMS: readonly DomainRibbonItem[] = [
     primaryId: 'surface-patch',
     label: 'Patch Surface',
     sectionTitle: 'Patch & Ruled Surfaces',
-    menuIds: ['surface-patch', 'network-surface', 'ruled-surface'],
+    menuIds: ['surface-patch', 'network-surface', 'ruled-surface', 'blend-surface'],
   },
   {
     id: 'surface-blend-split',

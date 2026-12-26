@@ -288,5 +288,16 @@
   "transformFace.preset.zAxis": "Z axis",
   "surface.extrude.totalDistance": "Total distance (symmetric)",
   "diagnostic.shellUnsupported.title": "Shell can't hollow this body yet",
-  "diagnostic.shellUnsupported.hint": "Shell supports flat and cylindrical bodies; run Shell before adding loft or blend faces."
+  "diagnostic.shellUnsupported.hint": "Shell supports flat and cylindrical bodies; run Shell before adding loft or blend faces.",
+  "trimSurface.movedSuffix": "Moved",
+  "offsetSurface.faceSelectedFallback": "1 face selected",
+  "offsetSurface.targetFace": "Target face",
+  "body.name.blendSurface": "Blend surface",
+  "networkSurface.twistRangeError": "Twist must be between −45° and 45°.",
+  "blendSurface.hint.pickFirst": "Pick the first edge chain (or select 2 edges to blend immediately).",
+  "blendSurface.sideA": "Side A",
+  "blendSurface.sideB": "Side B",
+  "blendSurface.bulgeRangeError": "Blend surface: Bulge {side} must be between {min} and {max}.",
+  "surfacePatch.bulgeRangeError": "Surface patch: bulge must be a finite number in [-2, 2].",
+  "drawWs.material.al6061": "Aluminum 6061"
 }

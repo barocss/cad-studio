@@ -10,6 +10,7 @@ import {
 } from '../features/mesh/meshConversionAndHollowGuards';
 
 const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+(?:_p\d+)?\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
+const UNDERSCORE_EDGE_ID_RE = /\b(n\d+)_e(\d+)\b/g;
 const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
 const BARE_NODE_ID_RE = /\b(n\d+)\b(?=\s*(?:·|$|[,;:)\]]))/g;
 const BODY_KEY_PART_RE = /\bb(\d+)(?:_part(\d+)|_(neg|pos))?\b/g;
@@ -86,6 +87,8 @@ function describeFaceSuffix(suffix: string, isPlanar?: boolean): string {
   }
   const sideNum = clean.match(/^side(\d+)$/);
   if (sideNum) return `Side ${Number(sideNum[1]) + 1}`;
+  const faceNum = clean.match(/^face(\d+)$/i);
+  if (faceNum) return `Face ${Number(faceNum[1]) + 1}`;
   const sideEdge = clean.match(/^side\[e(\d+)\]$/i);
   if (sideEdge) return `Side ${Number(sideEdge[1]) + 1}`;
   const sideAny = clean.match(/^side\[([^\]]+)\]$/i);
@@ -251,6 +254,7 @@ export function humanizeHudStepText(text: string, doc?: StudioDoc): string {
     });
   }
   out = out.replace(BARE_NODE_ID_RE, (_m, nodeId: string) => resolveFeatureName(doc, nodeId) ?? 'Feature');
+  out = out.replace(UNDERSCORE_EDGE_ID_RE, (_m, _nodeId: string, edgeNum: string) => `Edge ${Number(edgeNum) + 1}`);
   out = out.replace(BODY_KEY_PART_RE, (full, idxStr: string, partStr?: string, sideStr?: string) => {
     const customName = doc?.bodies?.[full]?.name?.trim();
     if (customName) return collapseDuplicateMeshPrefix(customName);
@@ -310,6 +314,8 @@ export function formatStudioBodyName(
     let raw: string;
     if (top && (top.kind === 'loft' || top.kind === 'surface-loft')) {
       raw = studioT(locale, 'body.name.loft');
+    } else if (top && top.kind === 'blend-surface') {
+      raw = studioT(locale, 'body.name.blendSurface');
     } else if (top && top.kind === 'sew') {
       raw = studioT(locale, b.topology?.kind === 'solid' ? 'body.name.sewSolid' : 'body.name.sew');
     } else if (
@@ -338,7 +344,7 @@ export function formatStudioBodyName(
 
   const base = baseNameFor(body);
   const top = doc.nodes[refOf(body).node];
-  const isNumberedDefault = Boolean(top && (top.kind === 'loft' || top.kind === 'surface-loft' || top.kind === 'sew'));
+  const isNumberedDefault = Boolean(top && (top.kind === 'loft' || top.kind === 'surface-loft' || top.kind === 'sew' || top.kind === 'blend-surface'));
   if (!allBodies || allBodies.length === 0) {
     return isNumberedDefault ? `${base} 1` : base;
   }

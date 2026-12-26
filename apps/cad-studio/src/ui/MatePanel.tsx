@@ -198,8 +198,8 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
     },
   }).filter(d => !dismissedRematch[`${d.mateId}:${d.side}:${d.missingFaceId}`]);
   return (
-    <aside className="card props" aria-label="Mates">
-      <div className="card-title">{t('mate.panelTitle')} <span className="muted">{mates.length || ''}</span>
+    <aside className="card props min-w-0 max-w-full overflow-x-hidden" aria-label="Mates">
+      <div className="card-title flex-wrap gap-1 min-w-0">{t('mate.panelTitle')} <span className="muted">{mates.length || ''}</span>
         {mates.length === 0 && instances.length > 0 && (
           <span
             className="muted font-mono text-[10px]"
@@ -215,13 +215,13 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         const guide = mateDraftGuide(draft, t);
         const prereq = evaluateMatePrerequisites(draft.kind, tableFor, instances, mates);
         const pickedPart = draft.picks[0]?.ref.part;
-        return <div ref={draftPanel} className="mate-draft" style={{ display: 'grid', gap: 6, marginBottom: 8 }}>
+        return <div ref={draftPanel} className="mate-draft min-w-0 max-w-full" style={{ display: 'grid', gap: 6, marginBottom: 8 }}>
         <div
           data-mate-step-guide
           data-mate-step={guide.step}
-          className="rounded-md border border-border/70 bg-background/50 p-2"
+          className="min-w-0 rounded-md border border-border/70 bg-background/50 p-2"
         >
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.05em]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.05em]">
             <span className={guide.step1Done ? 'text-emerald-600 dark:text-emerald-400' : guide.step === 1 ? 'text-primary' : 'text-muted-foreground'}>
               {guide.step1Done ? `✓ ${t('mate.step1Label')}` : t('mate.step1Label')}
             </span>
@@ -234,7 +234,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             role="status"
             data-mate-guide-status
             className={
-              'mt-1 text-[11px] '
+              'mt-1 min-w-0 break-words text-[11px] leading-snug '
               + (guide.tone === 'error'
                 ? 'text-destructive'
                 : guide.tone === 'ready'
@@ -245,7 +245,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             {guide.headline}
           </div>
         </div>
-        <div className="grid grid-cols-4 gap-1" role="group" aria-label="Quick mate types" data-mate-quick-types>
+        <div className="grid grid-cols-2 gap-1 min-w-0 sm:grid-cols-2" role="group" aria-label="Quick mate types" data-mate-quick-types>
           {QUICK_MATE_TYPES.map(item => {
             const active = draft.kind === item.kind;
             return (
@@ -260,14 +260,14 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
                   kind: item.kind,
                   ...(item.kind === 'distance' ? { distance: draft.distance ?? 5 } : {}),
                 })}
-                className="h-6 px-1 text-[10px]"
+                className="h-6 min-w-0 truncate px-1.5 text-[11px]"
               >
                 {t(item.labelKey)}
               </Button>
             );
           })}
         </div>
-        <label className={FIELD}><span>{t('mate.field.type')}</span>
+        <label className={`${FIELD} min-w-0 max-w-full`}><span>{t('mate.field.type')}</span>
           <NativeSelect className="min-w-0 flex-1 max-w-full" title={draft.kind === 'auto' ? t('mate.quick.auto') : mateKindLabel(draft.kind, t)} aria-label={t('mate.aria.type')} value={draft.kind} onChange={e => {
             const nextKind = e.target.value as MateDraftKind;
             assembly.setDraft({
@@ -288,7 +288,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             data-mate-prereq-guide={prereq.kind}
             data-mate-prereq-severity={prereq.severity}
             className={
-              'rounded-md border p-2 text-[11px] leading-snug '
+              'min-w-0 break-words rounded-md border p-2 text-[11px] leading-snug '
               + (prereq.severity === 'missing'
                 ? 'border-destructive/45 bg-destructive/10 text-destructive'
                 : prereq.severity === 'warn'
@@ -442,7 +442,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             </div>
           </div>
         )}
-        <div className="text-[10px] text-muted-foreground">{t('mate.picker.viewportHint')}</div>
+        <div className="min-w-0 break-words text-[11px] leading-snug text-muted-foreground">{t('mate.picker.viewportHint')}</div>
         {mateKindAcceptsOriginPlane(draft.kind) && (
           <PlanePicker instances={instances} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.stagePick} />
         )}

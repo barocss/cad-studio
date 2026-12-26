@@ -288,5 +288,16 @@
   "transformFace.preset.zAxis": "Z축",
   "surface.extrude.totalDistance": "전체 거리 (대칭)",
   "diagnostic.shellUnsupported.title": "이 바디는 아직 쉘로 비울 수 없습니다",
-  "diagnostic.shellUnsupported.hint": "쉘은 평면·원통 바디를 지원합니다. 로프트나 블렌드 면을 추가하기 전에 쉘을 먼저 적용하세요."
+  "diagnostic.shellUnsupported.hint": "쉘은 평면·원통 바디를 지원합니다. 로프트나 블렌드 면을 추가하기 전에 쉘을 먼저 적용하세요.",
+  "trimSurface.movedSuffix": "이동",
+  "offsetSurface.faceSelectedFallback": "면 1개 선택됨",
+  "offsetSurface.targetFace": "대상 면",
+  "body.name.blendSurface": "곡면 블렌드",
+  "networkSurface.twistRangeError": "비틀림 각도는 −45°~45° 범위여야 합니다.",
+  "blendSurface.hint.pickFirst": "첫 번째 모서리 체인을 선택하세요 (또는 모서리 2개를 선택하면 즉시 블렌드됩니다).",
+  "blendSurface.sideA": "측면 A",
+  "blendSurface.sideB": "측면 B",
+  "blendSurface.bulgeRangeError": "곡면 블렌드: 볼록도 {side} 값은 {min}~{max} 범위여야 합니다.",
+  "surfacePatch.bulgeRangeError": "곡면 패치: 볼록도는 -2~2 범위의 숫자여야 합니다.",
+  "drawWs.material.al6061": "알루미늄 6061"
 }

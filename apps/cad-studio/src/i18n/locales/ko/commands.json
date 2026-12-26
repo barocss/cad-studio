@@ -243,7 +243,7 @@
   "ctxMenu.cmd.center-between-faces": "두 면 중앙 정렬",
   "ctxMenu.cmd.snap-move": "스냅 이동 / 복사",
   "ctxMenu.cmd.band-surface": "밴드 곡면",
-  "ctxMenu.cmd.blend-surface": "블렌드 곡면",
+  "ctxMenu.cmd.blend-surface": "곡면 블렌드",
   "ctxMenu.cmd.surface-emboss": "곡면 엠보싱",
   "ctxMenu.cmd.surface-patch": "곡면 패치",
   "ctxMenu.cmd.surface-extrude": "곡면 돌출",
