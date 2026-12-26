@@ -45,8 +45,8 @@ interface HistoryControlsOptions {
   explodeView?: EditorHistory | null;
   /** Isolated inspection view undo/redo (Section View & Draft/Curvature/Zebra analysis) so Ctrl+Z never deletes 3D features (#1754). Pure display overlays (`zebra`, `curvature`) pass `guardWhenEmpty: false` so exhausted inspection history falls through to modeling Undo/Redo (#1962). */
   inspection?: (EditorHistory & { readonly active: boolean; readonly guardWhenEmpty?: boolean; onBlocked?: (direction: 'undo' | 'redo') => void }) | null;
-  /** Dirty NodeEditor feature draft: Undo rolls back the draft before popping committed document history, and Redo restores it (#1623, #2053). */
-  featureDraft?: { dirty: boolean; canRedo?: boolean; undo(): void; redo?(): void } | null;
+  /** Dirty NodeEditor feature draft: Undo rolls back the draft before popping committed document history, and Redo restores it (#1623, #2053). When `isolated` is true, Ctrl+Z never pops the root document commit while the feature editor remains open (#1749). */
+  featureDraft?: { dirty: boolean; canRedo?: boolean; isolated?: boolean; undo(): void; redo?(): void; onIsolatedBoundary?(): void } | null;
   /** True when the active document is an isolated `Labs Demo` sandbox session with 0 intra-demo edits, allowing 1-step Undo back to the user's preserved document (#1969). */
   labsSandboxActive?: boolean;
   /** Optional explicit override for 2D Drawing undo/redo isolation (#1606). Defaults to active DrawingWorkspace registration. */
@@ -76,6 +76,8 @@ const FEATURE_PREFIX_KEYS: readonly (readonly [RegExp, StudioI18nKey])[] = Objec
   [/^Jog\b/i, 'history.feature.jog'],
   [/^Pivot\s+Face\b/i, 'history.feature.pivotFace'],
   [/^Split\s+Face\b/i, 'history.feature.splitFace'],
+  [/^Reverse\s+normal\b/i, 'surface.reverseNormal.label'],
+  [/^Rotate\s+(?:move\s+)?face\b/i, 'history.action.rotateFace'],
   [/^Transform\s+Face\b/i, 'history.feature.transformFace'],
   [/^Extrude\s+surface\b/i, 'cmd.surfaceExtrude'],
   [/^Revolve\s+surface\b/i, 'cmd.surfaceRevolve'],
@@ -129,7 +131,8 @@ function localizeFeatureLabel(label: string, locale: StudioLocale): string {
   // Append unit `mm` for bare numeric Extrude / Shell / Chamfer / Depth dimensions like `Extrude 15`.
   const withUnit = label
     .replace(/\b(Extrude|Shell|Chamfer|Depth)\s+(-?\d+(?:\.\d+)?)$/, '$1 $2 mm')
-    .replace(/\bExtrude\s+surface\b/gi, studioT(locale, 'cmd.surfaceExtrude'));
+    .replace(/\bExtrude\s+surface\b/gi, studioT(locale, 'cmd.surfaceExtrude'))
+    .replace(/회전\s+이동\s+face\b/gi, studioT(locale, 'history.action.rotateFace'));
   for (const [pattern, key] of FEATURE_PREFIX_KEYS) {
     if (pattern.test(withUnit)) {
       const replaced = withUnit.replace(pattern, studioT(locale, key));
@@ -625,6 +628,7 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
   const locale = loadStudioLocale();
   const available = sketch.availability ?? cage?.availability ?? skeleton?.availability;
   const hasFeatureDraft = Boolean(!available && featureDraft?.dirty);
+  const featureDraftIsolated = Boolean(!available && !hasFeatureDraft && featureDraft?.isolated);
   const canRedoFeatureDraft = Boolean(!available && !hasFeatureDraft && featureDraft?.canRedo && featureDraft?.redo);
   const inspectionIsolated = !available && !hasFeatureDraft && !canRedoFeatureDraft && Boolean(inspection?.active);
   const inspectionGuardWhenEmpty = inspectionIsolated && inspection?.guardWhenEmpty !== false;
@@ -748,6 +752,8 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
         sketch.replay(forward);
       } else if (!forward && featureDraft?.dirty) {
         featureDraft.undo();
+      } else if (!forward && featureDraftIsolated) {
+        featureDraft?.onIsolatedBoundary?.();
       } else if (forward && canRedoFeatureDraft && featureDraft?.redo) {
         featureDraft.redo();
       } else if (inspectionGuardWhenEmpty) {

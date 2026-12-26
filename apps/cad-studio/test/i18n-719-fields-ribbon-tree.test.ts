@@ -445,5 +445,17 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(translateHudStepText('ko', 'Pick one cylindrical wall face.'), '원통 벽면 1개를 선택하세요.');
     assert.equal(translateHudStepText('ko', 'Three-point plane requires three distinct points.'), '3점 평면은 서로 다른 세 점이 필요합니다.');
     assert.equal(studioT('ko', 'plastic.textRelief.refusal.missingGlyphTitle'), '현재 글꼴이 한글·CJK 글리프를 지원하지 않습니다');
+    assert.equal(translateNodeChoiceLabel('ko', 'G1 (tangent)'), 'G1 접선 연속');
+    assert.equal(translateNodeChoiceLabel('ko', 'C0 (position)'), 'G0 위치 연속');
+    assert.equal(translateNodeChoiceLabel('ko', 'Reverse normal'), '법선 반전');
+    assert.equal(translateNodeChoiceLabel('ko', 'Edit Band surface'), '밴드 곡면 편집');
+    assert.equal(formatTreeFeatureLabel('Boundary fill solid', 'ko'), '경계 채우기 솔리드');
+    assert.equal(formatTreeFeatureLabel('Reverse normal', 'ko'), '법선 반전');
+    assert.equal(translateHudStepText('ko', 'Select an open sheet surface body to flip its normal orientation.'), '법선 방향을 반전할 열린 곡면 시트 바디를 선택하세요.');
+    assert.equal(studioT('ko', 'coil.editTitle'), '코일 편집');
+    assert.equal(studioT('ko', 'surface.cap.nonPlanarHint'), "열린 경계가 평면이 아닙니다 — 비평면 개구부에는 '곡면 → 패치'를 사용하세요.");
+    assert.equal(studioT('ko', 'surface.boundaryFill.notEnclosedHint'), '선택한 곡면들이 닫힌 수밀 체적 공간을 형성하지 않습니다.');
+    assert.equal(studioT('ko', 'history.action.rotateFace'), '면 회전');
+    assert.equal(studioT('ko', 'drawing.sheet.includeOpenSheets'), '열린 곡면 바디 포함');
   });
 });

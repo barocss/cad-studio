@@ -788,7 +788,14 @@ export function FeatureFailureNotice({
               : isGenericBuildFailure
                 ? t('diagnostic.genericBuildFailed.title')
                 : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.title, locale), doc));
-  const displayHint = isFastenerSizeRowMissing
+  const isCapNonPlanar = /open boundary loops? (?:are|is) not planar|non-planar openings/i.test(rawCombined);
+  const isBoundaryFillUnenclosed = /do not enclose any closed watertight volume|no closed watertight cell/i.test(rawCombined);
+  const isTopologySolidFail = /could not make a solid/i.test(rawCombined);
+  const displayHint = isCapNonPlanar
+    ? t('surface.cap.nonPlanarHint')
+    : isBoundaryFillUnenclosed
+      ? t('surface.boundaryFill.notEnclosedHint')
+      : isFastenerSizeRowMissing
     ? t('diagnostic.fastenerSizeRow.hint')
     : isLoftSectionsMustClimb
     ? t('diagnostic.loftMustClimb.hint')
@@ -855,14 +862,16 @@ export function FeatureFailureNotice({
       {displayFailedFeature && <div className="hud-error-feature">{t('hud.failedFeature', { name: displayFailedFeature })}</div>}
 
       {(() => {
-        const suppressZeroZeroMetrics = unit === 'mm' && kd.measured === 0 && kd.limit === 0;
-        const suppressFullRoundOrientationMetrics =
-          /A full round takes flat top faces|full.?round.*facing up|완전 라운드.*윗면/i.test(`${error.title} ${error.detail} ${error.hint ?? ''}`);
         const displayLimit = safeRepair && safeRepair.unit === unit && Number.isFinite(safeRepair.value)
           ? safeRepair.value
           : kd.limit;
-        const showMeasured = kd.measured !== undefined && !suppressZeroZeroMetrics && !suppressFullRoundOrientationMetrics;
-        const showLimit = displayLimit !== undefined && !suppressZeroZeroMetrics && !suppressFullRoundOrientationMetrics;
+        const suppressZeroZeroMetrics = unit === 'mm' && kd.measured === 0 && kd.limit === 0;
+        const suppressFullRoundOrientationMetrics =
+          /A full round takes flat top faces|full.?round.*facing up|완전 라운드.*윗면/i.test(`${error.title} ${error.detail} ${error.hint ?? ''}`);
+        const suppressEqualLimitMetrics = kd.measured !== undefined && displayLimit !== undefined && Math.abs(kd.measured - displayLimit) < 1e-6;
+        const suppressBogusMetrics = suppressZeroZeroMetrics || suppressFullRoundOrientationMetrics || suppressEqualLimitMetrics || isTopologySolidFail;
+        const showMeasured = kd.measured !== undefined && !suppressBogusMetrics;
+        const showLimit = displayLimit !== undefined && !suppressBogusMetrics;
         if (!showMeasured && !showLimit && entities.length === 0) return null;
         return (
           <div className="hud-error-meta mono">

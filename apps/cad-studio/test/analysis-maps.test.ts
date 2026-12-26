@@ -173,3 +173,28 @@ test('G6 the isoclines (O-G6\'s isoclinePolylines): a rod across the pull has it
   const plate = holedPlate();
   assert.equal(isoclinePolylines(plate, bodiesOf(plate)[0], [0, 0, 1]).length, 0);
 });
+
+test('#1736: Class-A curvature check reports true zero curvature on strictly planar bodies', async () => {
+  const { isSceneStrictlyPlanarForClassA, runQuickClassACheck } = await import('../src/viewport/AnalysisPanel');
+  const boxDoc = withNode(
+    withNode(emptyDoc(), {
+      kind: 'sketch',
+      profile: 'rectangle',
+      min: [0, 0],
+      max: [40, 30],
+      plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+    }),
+    { kind: 'extrude', sketch: 0, height: 15 },
+  );
+  const boxBodies = bodiesOf(boxDoc);
+  assert.equal(isSceneStrictlyPlanarForClassA(boxBodies), true);
+  const snap = await runQuickClassACheck(boxBodies, 'Box 40×30×15');
+  assert.equal(snap.beforeG1Deg, 0);
+  assert.equal(snap.afterG1Deg, 0);
+  assert.equal(snap.afterG2Err, 0);
+  assert.equal(snap.combPeakK, 0);
+  assert.equal(snap.combPoints, '4,28 156,28');
+  assert.equal(snap.g1Pass, true);
+  assert.equal(snap.g2Pass, true);
+  assert.equal(snap.targetName, 'Box 40×30×15');
+});

@@ -12,14 +12,13 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Resolved } from '@barocss/cad-model/drawing';
 import { tableContent } from '@barocss/cad-model/drawing/tables';
 import { modelAnnotations, type ModelAnnotations } from '@barocss/cad-model/drawing/annotations3d';
-import { bomPanelData } from '@barocss/cad-model/app';
+import { bomPanelData, refOf, threadsOf } from '@barocss/cad-model/app';
 import type { Bom } from '@barocss/cad-model/bom/core';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { buildSheet, resolveFlatPatternForDoc, sectionExtents, sheetSections, type SheetFlatPatternInput } from '@barocss/cad-model/drawing';
 import { qualifiedCenterOfMassSources } from '@barocss/cad-model/drawing/centerOfMass';
 import { bodyFacesOf } from '@barocss/cad-model/drawing/balloons';
 import { drawingHoleCallouts } from '@barocss/cad-model/drawing/callout';
-import { threadsOf } from '@barocss/cad-model/app';
 import { fastenerSizesOf } from '@barocss/cad-model/engine/fastenerSizeRows';
 import { layoutSheet } from '@barocss/cad-model/drawing';
 import { readDrawing, sameSection, sectionsOf, type DrawingSection, type DrawingSettings, type DrawingTable, type DrawingViews } from '@barocss/cad-model/drawing';
@@ -142,13 +141,27 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
     return { owner: {}, doc: sourceDoc, ready, choices: ready ? drawingBodyChoices(sourceDoc, choiceBodies!) : [] };
   }, [active, sourceCurrent, scopeKey, choiceBodies, sourceDoc, engine, workerSession, modelInput]);
   const selectedBody = scope.kind === 'part' ? scope.body : undefined;
+  const includeOpenSheets = Boolean((settings as DrawingSettings & { includeOpenSheets?: boolean }).includeOpenSheets);
+  const projectionModel = useMemo(() => {
+    if (includeOpenSheets || scope.kind !== 'part' || selectedBody || !bodies?.length) return model;
+    const hasSolid = bodies.some(b => !b.sheet);
+    if (!hasSolid) return model;
+    const openSheetNodes = new Set(bodies.filter(b => Boolean(b.sheet)).map(b => refOf(b).node));
+    if (openSheetNodes.size === 0) return model;
+    const nextOutputs = Object.fromEntries(
+      Object.entries(model.outputs).filter(([, ref]) => !openSheetNodes.has(ref.node)),
+    );
+    return Object.keys(nextOutputs).length > 0 && Object.keys(nextOutputs).length !== Object.keys(model.outputs).length
+      ? { ...model, outputs: nextOutputs }
+      : model;
+  }, [model, bodies, includeOpenSheets, scope.kind, selectedBody]);
   const { sectionList, sectionKey, cutList, cutKey, madeOnly, projectionKey } = useMemo(() => {
     const nextSectionList = sectionsOf(settings);
     const nextSectionKey = JSON.stringify(nextSectionList);
     const nextCutList = sectionGeometryInputs(allSections ?? nextSectionList);
     const nextCutKey = JSON.stringify(nextCutList);
     const nextMadeOnly = drawsMadeOnly(settings);
-    const nextProjectionKey = JSON.stringify([workerSession, settings.orientation, !!settings.tangent, nextMadeOnly, nextCutKey, selectedBody]);
+    const nextProjectionKey = JSON.stringify([workerSession, settings.orientation, !!settings.tangent, nextMadeOnly, nextCutKey, selectedBody, includeOpenSheets, Object.keys(projectionModel.outputs).length]);
     return {
       sectionList: nextSectionList,
       sectionKey: nextSectionKey,
@@ -157,7 +170,7 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       madeOnly: nextMadeOnly,
       projectionKey: nextProjectionKey,
     };
-  }, [settings, allSections, workerSession, selectedBody]);
+  }, [settings, allSections, workerSession, selectedBody, includeOpenSheets, projectionModel.outputs]);
   // The views as projected, with the front side they were projected for (R14.3b): only those of the drawing's side are used.
   const [projected, setProjected] = useState<{ views: DrawingViews; side: string; model: StudioDoc; inputKey: string; engine: EngineClient } | null>(null);
   const views = projected && projected.model === model && projected.engine === engine && projected.inputKey === projectionKey && projected.side === (settings.orientation ?? 'y-') ? projected.views : null;
@@ -178,7 +191,7 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
     setBusy(true);
     const side = settings.orientation ?? 'y-';
     // (O174: a part's drawing documents what the part makes — its bought elements left out of the views and sections.)
-    void lanes.run('drawing', { revision: 0, source: side }, () => engine.drawing(model, { tangentEdges: !!settings.tangent, ...(cutList.length ? { sections: [...cutList] } : {}), ...(settings.orientation ? { orientation: settings.orientation } : {}), made: madeOnly, ...(selectedBody ? { body: selectedBody } : {}) })).then(reply => {
+    void lanes.run('drawing', { revision: 0, source: side }, () => engine.drawing(projectionModel, { tangentEdges: !!settings.tangent, ...(cutList.length ? { sections: [...cutList] } : {}), ...(settings.orientation ? { orientation: settings.orientation } : {}), made: madeOnly, ...(selectedBody ? { body: selectedBody } : {}) })).then(reply => {
       if (reply.stale) return;
       const r = reply.result;
       setBusy(false);
@@ -190,7 +203,7 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       }
     });
     return () => lanes.cancel('drawing');
-  }, [active, engine, model, scoped.error, settings.tangent, cutKey, settings.orientation, madeOnly, projectionKey, locale]);
+  }, [active, engine, projectionModel, scoped.error, settings.tangent, cutKey, settings.orientation, madeOnly, projectionKey, locale]);
 
   const title = settings.title ?? fileName;
   // (The sections the settings list, as cut for them: one whose letter, view or place changed is cut again first.)

@@ -254,3 +254,16 @@ test('#1734: Command Palette indexes DFM/제조성/구배/언더컷/두께 and r
   const feaRows = paletteList('FEA', ctx, all, undefined, 'ko', 'Design');
   assert.equal(feaRows[0]?.c.id, 'workspace-open-simulate', `expected FEA to rank workspace-open-simulate #1, got: ${feaRows.slice(0, 5).map(r => r.c.id).join(', ')}`);
 });
+
+test('#1749 & #1736: Korean "레스트" finds plastic-rest and "서피스"/"곡면" match surface commands including replace-face', () => {
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const restIds = new Set(paletteList('레스트', ctx, commands, undefined, 'ko', 'Design').map(r => r.c.id));
+  assert.ok(restIds.has('plastic-rest'), `Expected "레스트" to match plastic-rest, got: ${[...restIds].join(', ')}`);
+
+  const surfaceKoIds = new Set(paletteList('서피스', ctx, commands, undefined, 'ko', 'Design').map(r => r.c.id));
+  const curvedKoIds = new Set(paletteList('곡면', ctx, commands, undefined, 'ko', 'Design').map(r => r.c.id));
+  for (const id of ['thicken', 'sew', 'surface-patch', 'ruled-surface', 'offset-surface', 'extend-surface', 'replace-face', 'reverse-surface', 'cap-surface']) {
+    assert.ok(surfaceKoIds.has(id), `Expected "서피스" to include "${id}", got: ${[...surfaceKoIds].join(', ')}`);
+    assert.ok(curvedKoIds.has(id), `Expected "곡면" to include "${id}", got: ${[...curvedKoIds].join(', ')}`);
+  }
+});

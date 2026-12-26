@@ -501,7 +501,7 @@
   "cmd.trimSurface": "트림",
   "cmd.untrimSurface": "트림 해제",
   "cmd.extendSurface": "연장",
-  "cmd.reverseSurface": "뒤집기",
+  "cmd.reverseSurface": "법선 반전",
   "cmd.sew": "봉합",
   "cmd.unstitchSurface": "분리",
   "cmd.capSurface": "캡",

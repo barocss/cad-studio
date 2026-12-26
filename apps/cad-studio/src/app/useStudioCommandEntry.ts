@@ -19,6 +19,7 @@ import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodyS
 import { clampVentDefaultsToFaceBounds } from './gizmoSafeLimits';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
 import { wrapCardGuideCommandForSolid } from './solidCardGuideCommand';
+import { wrapCoilCommand } from './coilHistoryEdit';
 import { humanizeFaceName } from './humanizeEntityIds';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { refusal } from '@barocss/cad-model/engine';
@@ -263,7 +264,29 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
       ? wrapCylindricalWrapCommand(rawCmd)
       : rawCmd.id === 'three-point-plane'
         ? wrapThreePointPlaneCommand(rawCmd)
-        : rawCmd;
+        : rawCmd.id === 'coil'
+          ? wrapCoilCommand(rawCmd)
+          : rawCmd.id === 'reverse-surface'
+            ? {
+                ...rawCmd,
+                handles: (c: Ctx) => {
+                  const bIdx = c.selection?.bodies?.[0];
+                  const fSel = c.selection?.faces?.[0];
+                  const body = fSel ? c.bodies[fSel.body] : (bIdx !== undefined ? c.bodies[bIdx] : c.bodies.find(b => Boolean(b.sheet)));
+                  if (!body?.mesh?.faces?.length) return [];
+                  const face = fSel ? body.mesh.faces[fSel.face] : body.mesh.faces[0];
+                  if (!face) return [];
+                  const n = face.normal ?? [0, 0, 1];
+                  const len = Math.hypot(n[0], n[1], n[2]) || 1;
+                  return [{
+                    key: 'flipPreview',
+                    at: [face.centroid[0], face.centroid[1], face.centroid[2]] as [number, number, number],
+                    dir: [n[0] / len, n[1] / len, n[2] / len] as [number, number, number],
+                    step: 1,
+                  }];
+                },
+              }
+            : rawCmd;
   // Turn a head-on profile to show the direction of the pull.
   if (cmd.id === 'rib' || cmd === LINKED_INSET_EXTRUDE || AUTO_ISO_PULL_COMMAND_IDS.has(cmd.id)) {
     const [i] = pickedSketches(evaluated.nodes, selection.sketches), face = cmd.id === 'extrude' || cmd.id === 'thin-extrude' ? extrudeProfile(ctx) : null;
@@ -329,6 +352,15 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
   const selectedSketches = 'sketches' in startCtx.selection ? startCtx.selection.sketches : undefined;
   if (cmd.id === 'rail-revolve' && initial?.order === undefined && Array.isArray(selectedSketches) && selectedSketches.length === 2) {
     values.order = resolveDefaultRailRevolveOrder(startCtx.doc, selectedSketches);
+  }
+  if (cmd.id === 'mirror' && initial?.result === undefined) {
+    const selBodyIndices = startCtx.selection.bodies ?? [];
+    const targetBodies = selBodyIndices.length > 0
+      ? selBodyIndices.map(i => startCtx.bodies[i]).filter(Boolean)
+      : startCtx.bodies;
+    if (targetBodies.some(b => Boolean(b?.sheet) || b?.topology?.kind === 'sheet')) {
+      values.result = 'separate';
+    }
   }
   if (cmd.id === 'vent' && initial?.x === undefined && initial?.y === undefined) {
     const clampedVent = clampVentDefaultsToFaceBounds(startCtx, values);

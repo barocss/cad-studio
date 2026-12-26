@@ -270,6 +270,7 @@ const PLASTIC_ENCLOSURE_ITEMS: readonly DomainRibbonItem[] = [
     sectionTitle: 'Ribs, Webs & Rests',
     menuIds: ['rib', 'web', 'crush-rib', 'plastic-rest'],
   },
+  'plastic-rest',
   {
     id: 'plastic-boss-split',
     primaryId: 'mounting-boss',
@@ -277,6 +278,7 @@ const PLASTIC_ENCLOSURE_ITEMS: readonly DomainRibbonItem[] = [
     sectionTitle: 'Bosses & Lip / Groove',
     menuIds: ['mounting-boss', 'lip-groove'],
   },
+  'lip-groove',
   {
     id: 'plastic-snap-split',
     primaryId: 'snap-fit',
@@ -294,6 +296,7 @@ const PLASTIC_OPENINGS_ITEMS: readonly DomainRibbonItem[] = [
     sectionTitle: 'Vents & Living Hinges',
     menuIds: ['vent', 'living-hinge'],
   },
+  'living-hinge',
   {
     id: 'plastic-cutout-split',
     primaryId: 'panel-cutout',

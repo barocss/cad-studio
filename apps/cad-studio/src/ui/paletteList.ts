@@ -145,6 +145,16 @@ export function paletteList(
         || c.id === 'unstitch'
         || c.id === 'boundary-fill'
         || c.id === 'split-face'
+        || c.id === 'replace-face'
+        || c.id === 'surface-analysis'
+        || c.id === 'analysis-zebra'
+        || c.id === 'analysis-curvature'
+        || c.id === 'analysis-draft'
+        || c.id === 'curvature-analysis'
+        || c.id === 'zebra-analysis'
+        || c.id === 'draft-analysis'
+        || c.id === 'reverse-surface'
+        || c.id === 'cap-surface'
       ) {
         for (const kw of [tr('ribbon.surface'), trKo ? trKo('ribbon.surface') : '', 'surface', '곡면', '서피스']) {
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
@@ -230,7 +240,7 @@ export function paletteList(
         }
       }
       if (c.id === 'replace-face') {
-        for (const kw of ['면 대체', 'replace face']) {
+        for (const kw of ['면 대체', '면 교체', 'replace face', '곡면', '서피스', 'surface']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
@@ -263,6 +273,11 @@ export function paletteList(
       }
       if (c.id === 'coil' || c.id === 'smooth-screw' || c.id === 'face-thread') {
         for (const kw of ['나선', '헬릭스', '나선형', 'helix', 'spiral']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'plastic-rest') {
+        for (const kw of ['레스트', 'rest', '받침대', '플라스틱 레스트', 'pcb seat']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }

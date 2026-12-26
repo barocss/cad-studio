@@ -1000,6 +1000,250 @@ export function withSurfaceExtrudeEditHandles(
 }
 
 /**
+ * Preserves the selected `chain` mode (`tangent` vs `single`) and localizes labels
+ * when re-editing a `band-surface` feature (#1744).
+ */
+export function withBandSurfaceEditCommand(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'band-surface') return baseEdit;
+  const savedChain = (() => {
+    const rawMade = (targetNode as { made?: { values?: Record<string, unknown> } }).made?.values?.chain;
+    if (rawMade === 'single' || rawMade === 'tangent') return rawMade;
+    const direct = (targetNode as { chain?: unknown }).chain;
+    return direct === 'single' || direct === 'tangent' ? direct : 'tangent';
+  })();
+  const baseDefaults = baseEdit.defaults;
+  const baseBuild = baseEdit.build;
+  const locale = loadStudioLocale();
+  return {
+    ...baseEdit,
+    label: studioT(locale, 'surface.band.editTitle'),
+    defaults: c => ({
+      ...(baseDefaults?.(c) ?? {}),
+      chain: savedChain,
+    }),
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const chosenChain = v.chain === 'single' ? 'single' : 'tangent';
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => {
+          if (k !== index || item.kind !== 'band-surface') return item;
+          const prevMade = (item as { made?: { command: string; values: Values; nodes?: number } }).made;
+          return {
+            ...item,
+            made: {
+              command: 'band-surface',
+              values: { ...(prevMade?.values ?? {}), chain: chosenChain },
+              ...(prevMade?.nodes !== undefined ? { nodes: prevMade.nodes } : {}),
+            },
+          } as ModelNode;
+        }),
+      };
+    },
+  };
+}
+
+/**
+ * Attaches UV center, width, length, and height 3D handles to a `plastic-rest` history edit command (#1749).
+ */
+export function withPlasticRestEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'plastic-rest') return baseEdit;
+  const baseDefaults = baseEdit.defaults;
+  const baseFields = baseEdit.fields;
+  const baseBuild = baseEdit.build;
+  return {
+    ...baseEdit,
+    defaults: c => {
+      const d = baseDefaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const center = cur?.kind === 'plastic-rest' && Array.isArray(cur.center) ? cur.center : targetNode.center;
+      return {
+        ...d,
+        x: Number.isFinite(Number(center[0])) ? Number(center[0]) : 0,
+        y: Number.isFinite(Number(center[1])) ? Number(center[1]) : 0,
+        width: Number.isFinite(Number(d.width ?? targetNode.width)) ? Number(d.width ?? targetNode.width) : 20,
+        length: Number.isFinite(Number(d.length ?? targetNode.length ?? targetNode.width)) ? Number(d.length ?? targetNode.length ?? targetNode.width) : 14,
+        height: Number.isFinite(Number(d.height ?? targetNode.height)) ? Number(d.height ?? targetNode.height) : 3,
+      };
+    },
+    fields: (c, v) => {
+      const f = baseFields?.(c, v) ?? [];
+      if (f.some(item => item.key === 'x')) return f;
+      return [...f, { key: 'x', label: 'Centre U', kind: 'mm' }, { key: 'y', label: 'Centre V', kind: 'mm' }];
+    },
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const x = Number(v.x), y = Number(v.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return next;
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => (k === index && item.kind === 'plastic-rest' ? { ...item, center: [x, y] as [number, number] } : item)),
+      };
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const u = Number(v.x ?? targetNode.center[0] ?? 0);
+      const w = Number(v.y ?? targetNode.center[1] ?? 0);
+      const width = Number(v.width ?? targetNode.width ?? 20);
+      const length = Number(v.length ?? targetNode.length ?? width);
+      const height = Number(v.height ?? targetNode.height ?? 3);
+      if (![u, w, width, length, height].every(Number.isFinite)) return [];
+      const planeDist = face.centroid[0] * nAxis[0] + face.centroid[1] * nAxis[1] + face.centroid[2] * nAxis[2];
+      const base: Vec3 = [
+        u * uAxis[0] + w * vAxis[0] + planeDist * nAxis[0],
+        u * uAxis[1] + w * vAxis[1] + planeDist * nAxis[1],
+        u * uAxis[2] + w * vAxis[2] + planeDist * nAxis[2],
+      ];
+      return [
+        { key: 'x', at: base, dir: uAxis, pair: { key: 'y', dir: vAxis } },
+        { key: 'height', at: [base[0] + nAxis[0] * height, base[1] + nAxis[1] * height, base[2] + nAxis[2] * height], dir: nAxis, min: 0.2 },
+        { key: 'width', at: [base[0] + uAxis[0] * (width / 2), base[1] + uAxis[1] * (width / 2), base[2] + uAxis[2] * (width / 2)], dir: uAxis, scale: 2, min: 1 },
+        { key: 'length', at: [base[0] + vAxis[0] * (length / 2), base[1] + vAxis[1] * (length / 2), base[2] + vAxis[2] * (length / 2)], dir: vAxis, scale: 2, min: 1 },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches UV center, bend length, and bend width 3D handles to a `living-hinge` history edit command (#1749).
+ */
+export function withLivingHingeEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'living-hinge') return baseEdit;
+  const baseDefaults = baseEdit.defaults;
+  const baseFields = baseEdit.fields;
+  const baseBuild = baseEdit.build;
+  return {
+    ...baseEdit,
+    defaults: c => {
+      const d = baseDefaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const center = cur?.kind === 'living-hinge' && Array.isArray(cur.center) ? cur.center : targetNode.center;
+      return {
+        ...d,
+        x: Number.isFinite(Number(center[0])) ? Number(center[0]) : 0,
+        y: Number.isFinite(Number(center[1])) ? Number(center[1]) : 0,
+        hingeLength: Number.isFinite(Number(d.hingeLength ?? targetNode.hingeLength)) ? Number(d.hingeLength ?? targetNode.hingeLength) : 20,
+        hingeWidth: Number.isFinite(Number(d.hingeWidth ?? targetNode.hingeWidth)) ? Number(d.hingeWidth ?? targetNode.hingeWidth) : 12,
+      };
+    },
+    fields: (c, v) => {
+      const f = baseFields?.(c, v) ?? [];
+      if (f.some(item => item.key === 'x')) return f;
+      return [...f, { key: 'x', label: 'Centre U', kind: 'mm' }, { key: 'y', label: 'Centre V', kind: 'mm' }];
+    },
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const x = Number(v.x), y = Number(v.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return next;
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => (k === index && item.kind === 'living-hinge' ? { ...item, center: [x, y] as [number, number] } : item)),
+      };
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const u = Number(v.x ?? targetNode.center[0] ?? 0);
+      const w = Number(v.y ?? targetNode.center[1] ?? 0);
+      const len = Number(v.hingeLength ?? targetNode.hingeLength ?? 20);
+      const wid = Number(v.hingeWidth ?? targetNode.hingeWidth ?? 12);
+      if (![u, w, len, wid].every(Number.isFinite)) return [];
+      const planeDist = face.centroid[0] * nAxis[0] + face.centroid[1] * nAxis[1] + face.centroid[2] * nAxis[2];
+      const base: Vec3 = [
+        u * uAxis[0] + w * vAxis[0] + planeDist * nAxis[0],
+        u * uAxis[1] + w * vAxis[1] + planeDist * nAxis[1],
+        u * uAxis[2] + w * vAxis[2] + planeDist * nAxis[2],
+      ];
+      return [
+        { key: 'x', at: base, dir: uAxis, pair: { key: 'y', dir: vAxis } },
+        { key: 'hingeLength', at: [base[0] + uAxis[0] * (len / 2), base[1] + uAxis[1] * (len / 2), base[2] + uAxis[2] * (len / 2)], dir: uAxis, scale: 2, min: 2 },
+        { key: 'hingeWidth', at: [base[0] + vAxis[0] * (wid / 2), base[1] + vAxis[1] * (wid / 2), base[2] + vAxis[2] * (wid / 2)], dir: vAxis, scale: 2, min: 2 },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D cap-plane offset arrow handle to a `boundary-fill` history edit command (#1744).
+ */
+export function withBoundaryFillEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'boundary-fill') return baseEdit;
+  const planeTool = targetNode.tools.find((tool): tool is { kind: 'plane'; id?: string; origin: [number, number, number]; normal: [number, number, number] } => tool.kind === 'plane');
+  if (!planeTool) return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const n = planeTool.normal;
+      const len = Math.hypot(n[0], n[1], n[2]) || 1;
+      const dir: Vec3 = [n[0] / len, n[1] / len, n[2] / len];
+      const offsetVal = Number(v.planeOffset);
+      const baseOrigin: Vec3 = [...planeTool.origin];
+      const at: Vec3 = Number.isFinite(offsetVal)
+        ? [dir[0] * offsetVal + (Math.abs(dir[0]) > 0.9 ? 0 : baseOrigin[0]), dir[1] * offsetVal + (Math.abs(dir[1]) > 0.9 ? 0 : baseOrigin[1]), dir[2] * offsetVal + (Math.abs(dir[2]) > 0.9 ? 0 : baseOrigin[2])]
+        : baseOrigin;
+      return [{ key: 'planeOffset', at, dir, step: 1 }];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D surface-normal arrow handle to a `reverse-surface` history edit command (#1744).
+ */
+export function withReverseSurfaceEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'reverse-surface') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c) => {
+      const ownerBody = c.bodies.find(b => refOf(b).node === targetNode.parent.node) ?? c.bodies.find(b => Boolean(b.sheet));
+      const face = ownerBody?.mesh?.faces?.[0];
+      if (!face) return [];
+      const n = face.normal ?? [0, 0, 1];
+      const len = Math.hypot(n[0], n[1], n[2]) || 1;
+      return [{
+        key: 'flipPreview',
+        at: [face.centroid[0], face.centroid[1], face.centroid[2]],
+        dir: [n[0] / len, n[1] / len, n[2] / len],
+        step: 1,
+      }];
+    },
+  };
+}
+
+/**
  * Attaches the height, outer diameter, and UV position handles to a `mounting-boss` history edit command (#1393).
  */
 export function withMountingBossEditHandles(
@@ -3111,6 +3355,21 @@ export function resolveIdleEditCommand({
   if (baseEdit && targetNode?.kind === 'vent') {
     return isEditingThisNode ? withVentEditHandles(baseEdit, index, nodesForEdit) : null;
   }
+  if (baseEdit && targetNode?.kind === 'plastic-rest') {
+    return isEditingThisNode ? withPlasticRestEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'living-hinge') {
+    return isEditingThisNode ? withLivingHingeEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'band-surface') {
+    return isEditingThisNode ? withBandSurfaceEditCommand(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'boundary-fill') {
+    return isEditingThisNode ? withBoundaryFillEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'reverse-surface') {
+    return isEditingThisNode ? withReverseSurfaceEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
   if (baseEdit && targetNode?.kind === 'panel-cutout') {
     return isEditingThisNode ? withPanelCutoutEditHandles(baseEdit, index, nodesForEdit) : null;
   }
@@ -3421,7 +3680,29 @@ export function resolveIdleEditCommand({
             return [{ key: 'radius', at, dir: n, min: 0.1, step: 0.5 }];
           }
           if (mode === 'rotate') {
-            return [{ key: 'angle', at, dir: n, step: 1 }];
+            const rawPivot = Array.isArray(targetNode.pivot) ? targetNode.pivot : null;
+            const pivotAt: Vec3 = rawPivot && rawPivot.length === 3
+              ? [Number(rawPivot[0]) || at[0], Number(rawPivot[1]) || at[1], Number(rawPivot[2]) || at[2]]
+              : at;
+            const rawAxis = Array.isArray(targetNode.axis)
+              ? [Number(targetNode.axis[0]) || 0, Number(targetNode.axis[1]) || 0, Number(targetNode.axis[2]) || 0]
+              : targetNode.axis === 'x' ? [1, 0, 0] : targetNode.axis === 'y' ? [0, 1, 0] : targetNode.axis === 'z' ? [0, 0, 1] : n;
+            const al = Math.hypot(rawAxis[0], rawAxis[1], rawAxis[2]) || 1;
+            const axisVec: Vec3 = [rawAxis[0] / al, rawAxis[1] / al, rawAxis[2] / al];
+            const refVec: Vec3 = Math.abs(axisVec[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+            const fx = axisVec[1] * refVec[2] - axisVec[2] * refVec[1];
+            const fy = axisVec[2] * refVec[0] - axisVec[0] * refVec[2];
+            const fz = axisVec[0] * refVec[1] - axisVec[1] * refVec[0];
+            const fl = Math.hypot(fx, fy, fz) || 1;
+            const fromVec: Vec3 = [fx / fl, fy / fl, fz / fl];
+            const radius = Math.max(8, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.25);
+            return [{
+              key: 'angle',
+              at: [pivotAt[0] + fromVec[0] * radius, pivotAt[1] + fromVec[1] * radius, pivotAt[2] + fromVec[2] * radius],
+              dir: n,
+              step: 1,
+              arc: { centre: pivotAt, axis: axisVec, from: fromVec },
+            }];
           }
           return [
             { key: 'dx', at, dir: [1, 0, 0], step: 0.5 },

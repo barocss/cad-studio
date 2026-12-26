@@ -1570,7 +1570,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {active.cmd.place && !(active.cmd.id === 'frame' && (active.values.skeleton === 'sketch' || active.values.skeleton === 'edges')) && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
         <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span className="whitespace-normal break-words">{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
-      {active.cmd.steps && <div className="hud-steps">
+      {active.cmd.steps && <div className="hud-steps break-keep">
         {compactHudSteps(active.cmd.id, active.cmd.steps(active.ctx, active.values), active.values).filter(step => {
           if (active.cmd.id !== 'loft') return true;
           if (step.label === 'Guide' && step.done && active.values.guide) return false;

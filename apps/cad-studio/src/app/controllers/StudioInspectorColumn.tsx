@@ -285,7 +285,7 @@ export function StudioInspectorColumn({
     rebuildOpen,
     variantsOpen,
     libraryOpen,
-    hasMeasurement: measurementReadouts.hasActiveMeasurement,
+    hasMeasurement: measurementReadouts.hasActiveMeasurement || Boolean(c.measure),
     hasCutDraft: !!cutDraft,
     cageActive: !!(cageInputActive && cageEd.session && doc.nodes[cageEd.session.node]),
     skeletonActive: !!(sketch3dInputActive && skel.session),

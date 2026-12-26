@@ -2653,3 +2653,164 @@ test('#1764 / #1762 / #1763: Dome UI safe cap blocks 50 mm on 40x40 box, Text re
   assert.ok(regionStep && regionStep.text.includes('+Z'), `cylindrical-wrap Region step must report actual +Z axis, got ${regionStep?.text}`);
   assert.throws(() => wrapActive.cmd.build!(wrapActive.ctx, { ...wrapActive.values, wrapMode: 'deboss' }));
 });
+
+test('#1749, #1744, #1738: plastic-rest decimal draft rule, coil pitch/localized title, band chain persistence, boundary-fill/plastic/reverse gizmos, mirror sheet default, transform-face rotate arc & draft undo isolation', async () => {
+  const { commandNumberRule, featureNumberInvalid, featureNumberRange } = await import('../src/app/featureNumberInput');
+  const { resolveCoilHeight, coilHistoryEditCommand, wrapCoilCommand } = await import('../src/app/coilHistoryEdit');
+  const { withBandSurfaceEditCommand, withBoundaryFillEditHandles, withLivingHingeEditHandles, withPlasticRestEditHandles, withReverseSurfaceEditHandles, resolveIdleEditCommand } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { createStudioHistoryControls } = await import('../src/state/studioHistoryControls');
+  const { commands } = await import('@barocss/cad-model/app');
+
+  // #1749: plastic-rest draft angle accepts 1.5° decimal and reports degree range, never integer.
+  const draftRule = commandNumberRule('plastic-rest', 'draft');
+  assert.deepEqual(draftRule, { rangeMin: 0, rangeMax: 25, unit: 'deg' });
+  assert.equal(featureNumberInvalid(1.5, draftRule!), false);
+  assert.equal(featureNumberInvalid(30, draftRule!), true);
+  assert.ok(!featureNumberRange(draftRule!, 'ko').includes('정수'));
+
+  // #1749: coil pitch mode computes height = pitch * revolutions and exposes op/inputMode.
+  assert.equal(resolveCoilHeight({ inputMode: 'pitch', pitch: 3.5, revs: 4, h: 20 }), 14);
+  const rawCoil = commands.find(c => c.id === 'coil')!;
+  const wrappedCoil = wrapCoilCommand(rawCoil);
+  const coilFields = typeof wrappedCoil.fields === 'function'
+    ? wrappedCoil.fields({ doc: { nodes: [], outputs: {}, version: 1 } as never, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as never, { inputMode: 'pitch' })
+    : [];
+  assert.ok(coilFields.some(f => f.key === 'pitch'));
+  assert.ok(coilFields.some(f => f.key === 'op'));
+  const coilEditCmd = coilHistoryEditCommand(1, [
+    { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 1, plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] } } as never,
+    { kind: 'sweep-curve', sketch: 0, made: { command: 'coil', values: { h: 20, revs: 4 } } } as never,
+  ]);
+  assert.ok(coilEditCmd && coilEditCmd.label !== '');
+
+  // #1749: mirror defaults to 'separate' for open surface sheets.
+  const mirrorCmd = commands.find(c => c.id === 'mirror')!;
+  const sheetBody = {
+    key: 'b0',
+    sheet: true,
+    topology: { kind: 'sheet' },
+    mesh: { bounds: { min: [0, 0, 0], max: [10, 10, 20] }, faces: [], edges: [], positions: [], indices: [], faceOfVertex: [] },
+    ref: { node: 0, side: 'sheet' },
+  };
+  const mirrorActive = prepareStudioFeatureCommand({
+    launch: {
+      command: mirrorCmd,
+      ctx: { doc: { nodes: [], outputs: {}, version: 1 } as never, bodies: [sheetBody as never], selection: { bodies: [0], faces: [], edges: [] } } as never,
+      doc: { nodes: [], outputs: {}, version: 1 } as never,
+      selection: { bodies: [0], faces: [], edges: [] },
+    },
+    evaluated: { nodes: [], outputs: {}, version: 1 } as never,
+    viewport: { current: null },
+    rememberOpener: () => {},
+    family: null,
+    prepareFillet: () => {},
+    join: { available: false, captureOwner: () => false, readScope: () => null },
+  });
+  assert.equal(mirrorActive.values.result, 'separate');
+
+  // #1744: band-surface chain persistence + boundary-fill/plastic/reverse gizmo wrappers.
+  const bandCmd = withBandSurfaceEditCommand(
+    { ...commands.find(c => c.id === 'band-surface')!, id: 'edit', defaults: () => ({ flip: 'no', chain: 'tangent' }), build: c => c.doc } as Command,
+    1,
+    [
+      { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 5, plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] } } as never,
+      { kind: 'band-surface', version: 1, a: { node: 0, side: 'sheet', edge: 'e0' }, b: { node: 0, side: 'sheet', edge: 'e1' }, made: { command: 'band-surface', values: { chain: 'single' } } } as never,
+    ],
+  );
+  assert.equal(bandCmd.defaults!({ doc: { nodes: [], outputs: {}, version: 1 } as never, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as never).chain, 'single');
+
+  const bfWrapped = withBoundaryFillEditHandles(
+    { id: 'edit', label: 'Boundary fill', group: 'modify', available: () => ({ ok: true }), fields: () => [], build: c => c.doc } as unknown as Command,
+    0,
+    [{ kind: 'boundary-fill', version: 1, tools: [{ kind: 'plane', origin: [0, 0, 15], normal: [0, 0, 1] }] } as never],
+  );
+  const bfHandles = bfWrapped.handles?.({ doc: { nodes: [], outputs: {}, version: 1 } as never, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as never, { planeOffset: 15 }) ?? [];
+  assert.equal(bfHandles.length, 1);
+  assert.equal(bfHandles[0]!.key, 'planeOffset');
+
+  const revWrapped = withReverseSurfaceEditHandles(
+    { id: 'edit', label: 'Reverse normal', group: 'modify', available: () => ({ ok: true }), fields: () => [], build: c => c.doc } as unknown as Command,
+    0,
+    [{ kind: 'reverse-surface', version: 1, parent: { node: 0, side: 'sheet' } } as never],
+  );
+  assert.equal(typeof revWrapped.handles, 'function');
+  const prWrapped = withPlasticRestEditHandles(
+    { id: 'edit', label: 'Rest', group: 'modify', available: () => ({ ok: true }), fields: () => [], build: c => c.doc } as unknown as Command,
+    0,
+    [{ kind: 'plastic-rest', parent: { node: 0, side: 'solid' }, face: 'top', center: [0, 0], width: 20, length: 14, height: 3 } as never],
+  );
+  assert.equal(typeof prWrapped.handles, 'function');
+  const lhWrapped = withLivingHingeEditHandles(
+    { id: 'edit', label: 'Living Hinge', group: 'modify', available: () => ({ ok: true }), fields: () => [], build: c => c.doc } as unknown as Command,
+    0,
+    [{ kind: 'living-hinge', parent: { node: 0, side: 'solid' }, face: 'top', center: [0, 0], hingeLength: 20, hingeWidth: 12, slitWidth: 1, slitPitch: 2, bridgeWidth: 1.5 } as never],
+  );
+  assert.equal(typeof lhWrapped.handles, 'function');
+
+  // #1749: featureDraft.isolated blocks popping root document commit when NodeEditor is open at clean baseline.
+  let docReplayed = 0;
+  let isolatedCalled = 0;
+  const hc = createStudioHistoryControls({
+    document: {
+      current: { nodes: [], outputs: {}, version: 1 } as never,
+      undo: [{ doc: { nodes: [], outputs: {}, version: 1 } as never }],
+      redo: [],
+      replay: () => { docReplayed += 1; },
+    },
+    sketch: { editing: false, availability: null, replay: () => {} },
+    cage: null,
+    skeleton: null,
+    featureDraft: {
+      dirty: false,
+      isolated: true,
+      undo: () => {},
+      onIsolatedBoundary: () => { isolatedCalled += 1; },
+    },
+  });
+  hc.replay(false);
+  assert.equal(docReplayed, 0);
+  assert.equal(isolatedCalled, 1);
+
+  // #1738: transform-face rotate re-edit emits true rotational arc gizmo.
+  const tfDoc = {
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 30], plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] } },
+      { kind: 'extrude', sketch: 0, height: 20 },
+      { kind: 'transform-face', parent: { node: 1, side: 'solid' }, faces: ['f0'], mode: 'rotate', pivot: [0, 0, 10], axis: [0, 0, 1], angle: 10 },
+    ],
+    outputs: {},
+    version: 1,
+  };
+  const tfBody = {
+    key: 'b1',
+    ref: { node: 1, side: 'solid' },
+    mesh: {
+      bounds: { min: [0, 0, 0], max: [40, 30, 20] },
+      faces: [{ name: 'f0', centroid: [40, 15, 10], normal: [1, 0, 0], kind: 'plane' }],
+      edges: [],
+      positions: [],
+      indices: [],
+      faceOfVertex: [],
+    },
+  };
+  const tfCmd = resolveIdleEditCommand({
+    active: false,
+    sketch: false,
+    rendering: false,
+    drawing: false,
+    measure: false,
+    assemblyDraft: false,
+    instanceCount: 0,
+    idleEditDisabled: false,
+    selection: { faces: [], edges: [], bodies: [] },
+    editNode: 2,
+    bodies: [tfBody as never],
+    evaluated: tfDoc as never,
+    doc: tfDoc as never,
+    marker: null,
+  });
+  const tfHandles = tfCmd?.handles?.({ doc: tfDoc as never, bodies: [tfBody as never], selection: { faces: [], edges: [], bodies: [] } } as never, { angle: 10 }) ?? [];
+  assert.equal(tfHandles.length, 1);
+  assert.ok(tfHandles[0]!.arc, 'transform-face rotate re-edit must attach an arc handle');
+  assert.deepEqual(tfHandles[0]!.arc!.axis, [0, 0, 1]);
+});
