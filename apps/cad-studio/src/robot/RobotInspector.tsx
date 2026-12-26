@@ -63,10 +63,11 @@ export interface RobotInspectorProps {
   onEditMate?: (id: string, patch: Partial<Mate>) => string | null;
   contactStop?: { enabled: boolean; toggle(): void };
   onHighlightInterference?: (boxes: readonly InterferenceBox3D[] | null) => void;
+  onImportRobotFile?: (file: File) => void | Promise<boolean | void>;
 }
 
 /** Existing joints/motion inspector, using the assembly's robot export controller. */
-export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay, onEditMate, contactStop, onHighlightInterference }: RobotInspectorProps) {
+export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay, onEditMate, contactStop, onHighlightInterference, onImportRobotFile }: RobotInspectorProps) {
   const pathCheckReq = useRef(0);
   const { model: { doc, bodies, instanceBodies }, fileName, onNotice: setToast, jointTree, robotReady, linkInertias, jointMasses,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
@@ -480,6 +481,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           formatSweep(sweepTimed(jointTree, links, path));
         }}
         onExportMjcf={exportMjcfFile}
+        onImportRobotFile={onImportRobotFile}
         onExportSdf={exportSdfFile}
         onExportUsd={exportUsdFile}
         onEditLimit={applyJointSettings}

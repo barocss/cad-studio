@@ -313,5 +313,12 @@
   "jointsPanel.frames.update": "Update frame",
   "jointsPanel.ik.collisionGuard": "Block self-colliding IK poses",
   "jointsPanel.ik.unreachableBlocked": "Target is out of reach (residual {errMm} mm after {iters} iters) — pose not applied.",
-  "jointsPanel.ik.selfCollisionBlocked": "IK pose blocked: {count} self-collision pair(s) detected."
+  "jointsPanel.ik.selfCollisionBlocked": "IK pose blocked: {count} self-collision pair(s) detected.",
+  "jointsPanel.ik.gizmoHint": "Drag the 3D XYZ target arrows in the viewport to reposition and solve IK.",
+  "robot.pasteXml.heading": "Paste URDF / MJCF XML",
+  "robot.pasteXml.open": "Paste XML",
+  "robot.pasteXml.placeholder": "Paste <robot> (URDF) or <mujoco> (MJCF) XML here…",
+  "robot.pasteXml.importBtn": "Import XML",
+  "robot.pasteXml.errorEmpty": "Paste URDF or MJCF XML content first.",
+  "robot.pasteXml.errorFormat": "Expected a URDF (<robot>) or MuJoCo MJCF (<mujoco>) XML document."
 }

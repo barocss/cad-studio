@@ -62,6 +62,7 @@ import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
 import { NO_INSTANCES, PALETTE_EXTRA } from '../studioConstants';
 import { resolveInspectorSurface } from '../workspaceIa';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { RobotXmlPasteImport } from '../../robot/RobotXmlPasteImport';
 import { useStoreValue } from '../../state/valueStore';
 import type { InterferenceBox3D } from '../../assembly/liveJointInterference';
 import type { StudioSessionController } from './useStudioSessionController';
@@ -1167,6 +1168,7 @@ export function StudioInspectorColumn({
               onEditMate={assembly.edit}
               contactStop={c.contactStop ? { enabled: c.contactStop.enabled, toggle: c.contactStop.toggle } : undefined}
               onHighlightInterference={onHighlightInterference}
+              onImportRobotFile={c.open}
             />
             <GravityExperimentPanel doc={robotMotion.robotExports.effectiveRobotDoc} joints={robotMotion.jointTree.joints} />
           </>
@@ -1212,6 +1214,7 @@ export function StudioInspectorColumn({
                     {t('joints.convertBodiesBtn', { count: bodies.length })}
                   </Button>
                 )}
+                <RobotXmlPasteImport onImportFile={c.open} />
               </div>
             )}
           </aside>

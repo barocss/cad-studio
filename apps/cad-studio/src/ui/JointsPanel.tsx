@@ -23,6 +23,11 @@ import type {
   PlaybackMetricSourceCatalog,
 } from '../viewport/playbackMetricOverlay';
 import { PlaybackMetricBindingsPopover } from './PlaybackMetricBindingsPopover';
+import {
+  clearRobotIkTarget,
+  publishRobotIkTarget,
+} from '../robot/robotIkTargetStore';
+import { RobotXmlPasteImport } from '../robot/RobotXmlPasteImport';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   jointLimitEditorInitialDraft,
@@ -90,7 +95,7 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCheckIkCollision, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay, onEditMate, liveInterference }: {
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCheckIkCollision, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onImportRobotFile, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay, onEditMate, liveInterference }: {
   tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
   values: Record<string, number>; onValue(key: string, v: number): void; onRecordPoseUndo?(beforePose: Record<string, number>): void; onApplyPose?(pose: Record<string, number>): void; onCheckIkCollision?(absPose: Record<string, number>): { readonly clashCount: number; readonly totalOverlapVolumeMm3: number }; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
@@ -99,6 +104,8 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
   onExportUrdf?(): void;
   /** Writes the robot as a MuJoCo MJCF model (RM5), a zip of robot.xml and its meshes. */
   onExportMjcf?(): void;
+  /** Imports a pasted URDF or MJCF XML file through Studio's file importer (#1719). */
+  onImportRobotFile?: (file: File) => void | Promise<boolean | void>;
   /** Writes the robot as SDF 1.11 (RM9c), a zip of robot.sdf and its meshes; and as a USD stage (UsdPhysics), one .usda. */
   onExportSdf?(): void; onExportUsd?(): void;
   /** Sweeps the path from the solved pose through the waypoints to the sliders' (RM6, RM9a: timed, its time of impact); the result to show. */
@@ -457,6 +464,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
           )}
         </div>
       )}
+      {onImportRobotFile && <RobotXmlPasteImport onImportFile={onImportRobotFile} />}
       {gears.map(g => (
         <div key={g.follower} className="my-1 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[11px]" aria-label={`Gear pair ${g.follower}`} data-gear-pair={g.follower}>
           <div className="flex items-center justify-between gap-2">
@@ -1433,10 +1441,10 @@ function RobotTcpIkEditor({
     }
   }, [tree, targetKey]);
 
-  const solve = () => {
+  const solveAt = (coords: readonly [number, number, number]) => {
     const outcome = solveAssemblyTcpIk(tree, {
       targetRef: parseRef(targetKey),
-      targetMm: [Number(x), Number(y), Number(z)],
+      targetMm: coords,
       mode: 'position',
       currentPose: currentPoseRef.current,
     });
@@ -1474,6 +1482,50 @@ function RobotTcpIkEditor({
     setStatus(baseMsg + (outcome.result.singular ? t('jointsPanel.ik.singular') : ''));
   };
 
+  const solve = () => solveAt([Number(x), Number(y), Number(z)]);
+
+  const solveAtRef = useRef(solveAt);
+  solveAtRef.current = solveAt;
+  const dragOriginRef = useRef<[number, number, number] | null>(null);
+
+  useEffect(() => {
+    const nx = Number(x);
+    const ny = Number(y);
+    const nz = Number(z);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz)) {
+      clearRobotIkTarget();
+      return;
+    }
+    publishRobotIkTarget({
+      active: true,
+      origin: [nx, ny, nz],
+      targetLabel: targetKey,
+      onMove: (nextOrigin, done) => {
+        if (!dragOriginRef.current) dragOriginRef.current = [nx, ny, nz];
+        setX(mm1(nextOrigin[0]));
+        setY(mm1(nextOrigin[1]));
+        setZ(mm1(nextOrigin[2]));
+        if (done) {
+          dragOriginRef.current = null;
+          solveAtRef.current(nextOrigin);
+        }
+      },
+      onCancel: () => {
+        const orig = dragOriginRef.current;
+        dragOriginRef.current = null;
+        if (orig) {
+          setX(mm1(orig[0]));
+          setY(mm1(orig[1]));
+          setZ(mm1(orig[2]));
+        }
+      },
+    });
+  }, [x, y, z, targetKey]);
+
+  useEffect(() => () => {
+    clearRobotIkTarget();
+  }, []);
+
   return (
     <div className="mt-1 space-y-1.5 rounded border border-border/70 bg-secondary/20 p-2" onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}>
       <label className="flex flex-col gap-0.5">
@@ -1498,6 +1550,7 @@ function RobotTcpIkEditor({
           <span>{t('jointsPanel.ik.collisionGuard')}</span>
         </label>
       )}
+      <div className="muted text-[10px]" data-robot-ik-gizmo-hint="true">{t('jointsPanel.ik.gizmoHint')}</div>
       <div className="flex flex-wrap gap-1">
         <Button type="button" variant="default" size="xs" data-robot-ik-solve="true" onClick={solve}>{t('jointsPanel.ik.solveApply')}</Button>
         <Button type="button" variant="outline" size="xs" onClick={readCurrent}>{t('jointsPanel.ik.readCurrent')}</Button>

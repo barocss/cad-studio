@@ -95,6 +95,7 @@ import { buildKicadPcbOverlayDrawings } from './viewport/pcbOverlay';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { singleTop } from './assembly/nestedSelection';
 import { useStoreValue } from './state/valueStore';
+import { buildRobotIkTransformGizmo, robotIkTargetStore } from './robot/robotIkTargetStore';
 import { resolveInstanceGizmoOrigin } from './assembly/useInstanceGizmo';
 import type { InterferenceBox3D } from './assembly/liveJointInterference';
 import {
@@ -425,6 +426,11 @@ function StudioShell() {
     extraInstanceTransforms,
   }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.manualExplodeStore, robotMotion.jointTree, drawnBodies, c.unfoldedSheetKeys, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
   const manualExplodeOffsetsLive = useStoreValue(robotMotion.manualExplodeStore, robotMotion.manualExplodeGizmoActive);
+  const robotIkTarget = useStoreValue(robotIkTargetStore);
+  const robotIkGizmo = useMemo(
+    () => (workspace === 'Assemble' ? buildRobotIkTransformGizmo(robotIkTarget) : null),
+    [workspace, robotIkTarget],
+  );
   const manualExplodeDragStartRef = useRef<Vec3>([0, 0, 0]);
   const manualExplodeGizmo = useMemo(() => {
     if (!robotMotion.manualExplodeGizmoActive || active || sketch || rendering || drawing) return null;
@@ -1467,7 +1473,7 @@ function StudioShell() {
       onOpenModelDim={openModelDim}
       onCommitModelDim={commitModelDim}
       onCancelModelDim={cancelModelDim}
-      gizmo={cageInputActive ? cageEd.gizmo : manualExplodeGizmo ?? routeGizmo ?? gizmo ?? sketchTransformGizmo ?? (distanceMatePreview && ghost?.after && placedPreviewEnabled ? null : instGizmo) ?? poleEditor.gizmo}
+      gizmo={cageInputActive ? cageEd.gizmo : manualExplodeGizmo ?? routeGizmo ?? gizmo ?? sketchTransformGizmo ?? (distanceMatePreview && ghost?.after && placedPreviewEnabled ? null : instGizmo) ?? poleEditor.gizmo ?? robotIkGizmo}
       cage={cageInputActive ? cageEd.overlay : null}
       onPickCage={cageInputActive ? cageEd.onPick : undefined}
       onPickCageMany={cageInputActive ? cageEd.onPickMany : undefined}

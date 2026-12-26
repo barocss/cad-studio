@@ -313,5 +313,12 @@
   "jointsPanel.frames.update": "프레임 수정",
   "jointsPanel.ik.collisionGuard": "자가충돌 자세 적용 차단",
   "jointsPanel.ik.unreachableBlocked": "도달 불가 목표 좌표입니다 ({iters}회 반복 후 오차 {errMm} mm) — 자세를 적용하지 않았습니다.",
-  "jointsPanel.ik.selfCollisionBlocked": "자가충돌 {count}건이 감지되어 IK 자세 적용을 차단했습니다."
+  "jointsPanel.ik.selfCollisionBlocked": "자가충돌 {count}건이 감지되어 IK 자세 적용을 차단했습니다.",
+  "jointsPanel.ik.gizmoHint": "뷰포트의 3D XYZ 화살표를 드래그해 목표 위치를 조정하고 IK를 풀 수 있습니다.",
+  "robot.pasteXml.heading": "URDF / MJCF XML 붙여넣기",
+  "robot.pasteXml.open": "XML 붙여넣기",
+  "robot.pasteXml.placeholder": "<robot> (URDF) 또는 <mujoco> (MJCF) XML을 붙여넣으세요…",
+  "robot.pasteXml.importBtn": "불러오기",
+  "robot.pasteXml.errorEmpty": "먼저 URDF 또는 MJCF XML 내용을 붙여넣으세요.",
+  "robot.pasteXml.errorFormat": "URDF(<robot>) 또는 MuJoCo MJCF(<mujoco>) XML 형식이 아닙니다."
 }

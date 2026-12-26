@@ -97,4 +97,51 @@ test('#1719: robot workflow exposes Edit frame, IK reach/collision guard, clearR
   assert.match(jointsSrc, /jointsPanel\.ik\.selfCollisionBlocked/);
   const inspSrc = fs.readFileSync(path.join(root, 'robot/RobotInspector.tsx'), 'utf8');
   assert.match(inspSrc, /clearRedo\?\.\(\)/);
+  assert.match(inspSrc, /onImportRobotFile/);
+
+  const { buildRobotIkTransformGizmo } = await import('../src/robot/robotIkTargetStore');
+  let lastMoved: readonly [number, number, number] | null = null;
+  let lastDone = false;
+  let cancelled = false;
+  const gizmo = buildRobotIkTransformGizmo({
+    active: true,
+    origin: [100, 200, 300],
+    targetLabel: 'frame:tcp',
+    onMove: (next, done) => { lastMoved = next; lastDone = done; },
+    onCancel: () => { cancelled = true; },
+  });
+  assert.ok(gizmo, 'active IK target must produce a 3D XYZ TransformGizmo');
+  assert.deepEqual(gizmo!.origin, [100, 200, 300]);
+  assert.deepEqual(gizmo!.move, [0, 1, 2]);
+  gizmo!.onMove?.([15, -20, 5], false);
+  assert.deepEqual(lastMoved, [115, 180, 305]);
+  assert.equal(lastDone, false);
+  gizmo!.onMove?.([25, -10, 0], true);
+  assert.deepEqual(lastMoved, [125, 190, 300]);
+  assert.equal(lastDone, true);
+  gizmo!.onCancel?.(1, 'escape');
+  assert.equal(cancelled, true);
+  assert.equal(buildRobotIkTransformGizmo({
+    active: true,
+    origin: [NaN, 0, 0],
+    targetLabel: 'frame:tcp',
+    onMove: () => {},
+    onCancel: null,
+  }), null);
+
+  const { classifyPastedRobotXml } = await import('../src/robot/RobotXmlPasteImport');
+  assert.equal(classifyPastedRobotXml('   ').ok, false);
+  assert.equal(classifyPastedRobotXml('<svg/>').ok, false);
+  const urdf = classifyPastedRobotXml('<robot name="arm"><link name="base"/></robot>');
+  assert.equal(urdf.ok, true);
+  if (urdf.ok) {
+    assert.equal(urdf.kind, 'urdf');
+    assert.equal(urdf.fileName, 'pasted-robot.urdf');
+  }
+  const mjcf = classifyPastedRobotXml('<mujoco model="bot"><worldbody/></mujoco>');
+  assert.equal(mjcf.ok, true);
+  if (mjcf.ok) {
+    assert.equal(mjcf.kind, 'mjcf');
+    assert.equal(mjcf.fileName, 'pasted-robot.mjcf');
+  }
 });
