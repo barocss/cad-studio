@@ -2440,3 +2440,103 @@ test('#2012 & #2010: rib hides idle gizmo and humanizes n2.floor, vent clamps de
     assert.match(gearGuard.domainErrorSummary ?? '', /6~200/);
   }
 });
+
+test('#1975, #1966 & #1972: mold split validation, panel-cutout +Z UV frame & real cut, thread Ø8 auto-match & mismatch guard, and KO parity', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const { withStudioCommands } = await import('../src/app/directFaceRevolve');
+  const { isMoldToolingBodyName, validateMoldSplitDraftInputs } = await import('../src/ui/designPluginsModel');
+  const { hasThreadHoleDiameterMismatch, recommendIsoThreadPreset } = await import('../src/ui/sheetAndThreadControls');
+  const { THREAD_CLEARANCE_PRESETS } = await import('../src/ui/threadClearancePresets');
+  const { formatTreeFeatureLabel, translateHudStepText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // 1. Mold split validation (#1975, #1966): rejects padding=999/0 and partingOffset=±999 or outside part [0, 20]
+  assert.equal(
+    validateMoldSplitDraftInputs({ minDraft: '1.5', padding: '10', partingOffset: '0' }, { basePartingZ: 10, pullRangeMM: [0, 20] }).hasError,
+    false,
+  );
+  assert.equal(
+    validateMoldSplitDraftInputs({ minDraft: '1.5', padding: '999', partingOffset: '0' }).issues.padding,
+    'range',
+  );
+  assert.equal(
+    validateMoldSplitDraftInputs({ minDraft: '1.5', padding: '0', partingOffset: '0' }).issues.padding,
+    'range',
+  );
+  assert.equal(
+    validateMoldSplitDraftInputs({ minDraft: '1.5', padding: '10', partingOffset: '999' }, { basePartingZ: 10, pullRangeMM: [0, 20] }).issues.partingOffset,
+    'range',
+  );
+  assert.equal(
+    validateMoldSplitDraftInputs({ minDraft: '1.5', padding: '10', partingOffset: '-999' }, { basePartingZ: 10, pullRangeMM: [0, 20] }).issues.partingOffset,
+    'range',
+  );
+  assert.equal(
+    validateMoldSplitDraftInputs({ minDraft: '1.5', padding: '10', partingOffset: '15' }, { basePartingZ: 10, pullRangeMM: [0, 20] }).issues.partingOffset,
+    'outsidePart',
+  );
+  assert.equal(isMoldToolingBodyName('Mesh 돌출 8 · 캐비티'), true);
+  assert.equal(isMoldToolingBodyName('Mesh Box · Core'), true);
+  assert.equal(isMoldToolingBodyName('박스 1'), false);
+
+  // 2. Panel cutout on +Z top face of 64x32x8 solid (#1966): aligned UV defaults, handles on face, real material cut
+  const { emptyDoc, withNode } = await import('@barocss/cad-model/doc');
+  let plateDoc = emptyDoc();
+  plateDoc = withNode(plateDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 32] });
+  plateDoc = withNode(plateDoc, { kind: 'extrude', sketch: 0, height: 8, op: 'new' });
+  const evPlate = evaluateDoc(plateDoc, 1, 4, false);
+  assert.equal(evPlate.ok, true);
+  if (!evPlate.ok) return;
+  const plateBody = evPlate.bodies[0]!;
+  const volBefore = plateBody.volume ?? 0;
+  const topFaceIdx = plateBody.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.99);
+  assert.ok(topFaceIdx >= 0, 'plate must have +Z top face');
+
+  const wrappedCutout = withStudioCommands(commands).find(c => c.id === 'panel-cutout')!;
+  const cutoutCtx = {
+    doc: plateDoc,
+    bodies: evPlate.bodies,
+    selection: { bodies: [], edges: [], faces: [{ body: 0, face: topFaceIdx }] },
+    pick: [56, 16, 8] as [number, number, number],
+  };
+  const cutoutDefs = wrappedCutout.defaults!(cutoutCtx);
+  assert.ok(
+    Number(cutoutDefs.x) >= 0 && Number(cutoutDefs.x) <= 64 && Number(cutoutDefs.y) >= 0 && Number(cutoutDefs.y) <= 32,
+    `panel-cutout +Z defaults must lie inside 64x32, got (${cutoutDefs.x}, ${cutoutDefs.y})`,
+  );
+  const cutoutHandles = wrappedCutout.handles!(cutoutCtx, { ...cutoutDefs, x: 44, y: 16, diameter: 12, flatSpan: 10, depth: 4, mountHoleDiameter: 0 });
+  const diaHandle = cutoutHandles.find(h => h.key === 'diameter');
+  assert.ok(diaHandle && diaHandle.at[0] > 40 && diaHandle.at[0] < 60 && diaHandle.at[1] > 8 && diaHandle.at[1] < 24, `diameter handle must sit on face near (50,16,8), got ${JSON.stringify(diaHandle?.at)}`);
+  const cutDoc = wrappedCutout.build!(cutoutCtx, { ...cutoutDefs, x: 44, y: 16, diameter: 12, flatSpan: 10, depth: 4, mountHoleDiameter: 0 });
+  const evCut = evaluateDoc(cutDoc, 1, 4, false);
+  assert.equal(evCut.ok, true);
+  if (!evCut.ok) return;
+  const volAfter = evCut.bodies[0]?.volume ?? volBefore;
+  assert.ok(volAfter < volBefore - 200, `panel-cutout must remove material on +Z face (before=${volBefore}, after=${volAfter})`);
+
+  // 3. Thread tap-drill match & bore mismatch warning (#1442 + #1972): Ø8 bore gets M10x1.5 warning (needs Ø8.5 mm tap drill)
+  const rec8 = recommendIsoThreadPreset(8, false);
+  assert.equal(rec8?.designation, 'M10x1.5', `internal thread on Ø8 bore keeps major Ø > 8 (#1442), got ${rec8?.designation}`);
+  const recTap = recommendIsoThreadPreset(6.8, false);
+  assert.equal(recTap?.designation, 'M8x1.25', `Ø6.8 tap drill must auto-match M8x1.25, got ${recTap?.designation}`);
+  assert.equal(hasThreadHoleDiameterMismatch(8, 10, 1.5, false), true, 'M10x1.5 (Ø8.5 tap drill) on Ø8.0 hole must warn as mismatched');
+  assert.equal(hasThreadHoleDiameterMismatch(8.5, 10, 1.5, false), false, 'M10x1.5 on Ø8.5 tap drill must match cleanly');
+  assert.equal(hasThreadHoleDiameterMismatch(6.8, 8, 1.25, false), false, 'M8x1.25 on Ø6.8 tap drill must match cleanly');
+  assert.equal(hasThreadHoleDiameterMismatch(12, 6, 1.0, false), true, 'M6 inside Ø12 hole must warn as mismatched');
+
+  // 4. KO localization & terminology parity (#1975, #1966, #1972)
+  assert.deepEqual(THREAD_CLEARANCE_PRESETS.map(p => studioT('ko', p.labelKey)), ['정밀 0', '밀착 0.10', '표준 0.15', '여유 0.25']);
+  assert.equal(studioT('ko', 'hud.choice.intersect'), '교집합');
+  assert.equal(studioT('ko', 'plastic.floating.boreDiameter'), '내경 Ø');
+  assert.equal(formatTreeFeatureLabel('Mesh Extrude 8 · 캐비티', 'ko'), '메시 돌출 8 · 캐비티');
+  assert.equal(formatTreeFeatureLabel('Box', 'ko'), '박스');
+  assert.equal(formatTreeFeatureLabel('Cylinder 24', 'ko'), '원기둥 24');
+  assert.equal(formatTreeFeatureLabel('Intersect 1', 'ko'), '교집합 1');
+  assert.equal(translateHudStepText('ko', 'Top · +Z · Box 1 · 윗면'), '윗면 · +Z · 박스 1 · 윗면');
+  assert.equal(translateHudStepText('ko', 'Select one horizontal planar face (top, bottom, or shell floor) on a solid body.'), studioT('ko', 'hud.rib.selectFaceGuide'));
+  assert.equal(translateHudStepText('ko', 'Counterbore diameter must be greater than the hole diameter.'), studioT('ko', 'hud.hole.validation.counterboreWider'));
+  assert.equal(translateHudStepText('ko', 'Text relief: size and depth must resolve to positive native lengths.'), studioT('ko', 'plastic.textRelief.refusal.invalidInput'));
+  assert.equal(translateHudStepText('ko', 'No glyph for Unicode scalar U+D55C.'), studioT('ko', 'plastic.textRelief.refusal.missingGlyph'));
+  assert.equal(translateHudStepText('ko', 'a hole Ø8'), '구멍 Ø8');
+});

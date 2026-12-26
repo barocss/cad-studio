@@ -1282,6 +1282,7 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/^Mesh\s+/i, '메시 ')
     .replace(/\bExtrude surface\b/gi, '곡면 돌출')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
     .replace(/^(?:Sew|봉합)\s+(\d+)\s+surfaces?\b/i, '곡면 $1개 봉합')
@@ -1473,6 +1474,8 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
 }
 
 export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({
+  Top: '윗면',
+  Bottom: '아랫면',
   'Top face': '윗면',
   'Bottom face': '아랫면',
   'Top · +Z': '윗면 · +Z',
@@ -1557,6 +1560,15 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   }
   if (/^Select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.rib.selectFaceGuide');
+  }
+  if (/^Counterbore diameter must be greater than the hole diameter\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.hole.validation.counterboreWider');
+  }
+  if (/^Text relief:\s*size and depth must resolve to positive native lengths\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'plastic.textRelief.refusal.invalidInput');
+  }
+  if (/^No glyph for Unicode scalar\b/i.test(trimmedText)) {
+    return studioT(locale, 'plastic.textRelief.refusal.missingGlyph');
   }
   if (/^Shift-click 2 or more sketches\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.loft.shiftClickSketches');

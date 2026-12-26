@@ -267,6 +267,7 @@ export function recommendIsoThreadPreset(
   const iso = catalog.filter(entry => entry.designation.startsWith('M'));
   if (!iso.length) return null;
   if (!isExternal) {
+    // Physically valid internal ISO metric threads require major Ø > bore Ø (closest tap drill major - pitch ≈ bore Ø, #1442).
     const candidates = iso.filter(entry => entry.majorDiameterMM > faceDiameterMm + 0.1);
     if (!candidates.length) return iso[iso.length - 1] ?? null;
     return [...candidates].sort((a, b) => {
@@ -282,6 +283,24 @@ export function recommendIsoThreadPreset(
     if (Math.abs(da - db) > 1e-6) return da - db;
     return a.majorDiameterMM - b.majorDiameterMM;
   })[0] ?? null;
+}
+
+/**
+ * Flags nominal/tap-drill mismatch when an internal hole thread spec does not fit the selected
+ * cylindrical bore (e.g. M10x1.5 needs Ø8.5 mm tap drill, not Ø8.0 mm Counterbored hole; M6 inside Ø12 mm) (#1972).
+ */
+export function hasThreadHoleDiameterMismatch(
+  faceDiameterMm: number,
+  nominalDiameterMm: number,
+  pitchMm: number,
+  isExternal: boolean,
+): boolean {
+  if (isExternal || !Number.isFinite(faceDiameterMm) || !Number.isFinite(nominalDiameterMm) || faceDiameterMm <= 0 || nominalDiameterMm <= 0) {
+    return false;
+  }
+  const tapDrill = Number.isFinite(pitchMm) && pitchMm > 0 ? nominalDiameterMm - pitchMm : nominalDiameterMm;
+  const nearTapDrill = Math.abs(tapDrill - faceDiameterMm) <= 0.3 && nominalDiameterMm > faceDiameterMm + 0.1;
+  return !nearTapDrill;
 }
 
 /** Detect cylindrical face diameter & internal/external orientation from the current command context (#1442). */
@@ -461,6 +480,25 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
         <div className="flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
           <span>{t('v0523.thread.callout')}</span>
           <span className="font-mono font-semibold text-foreground" data-thread-callout="true">{callout}</span>
+        </div>
+      )}
+      {pickedFace && hasThreadHoleDiameterMismatch(
+        pickedFace.diameterMm,
+        Number(values.d) || matched?.majorDiameterMM || 0,
+        Number(values.pitch) || matched?.pitchMM || 0,
+        pickedFace.isExternal,
+      ) && (
+        <div
+          role="alert"
+          data-thread-diameter-mismatch="true"
+          className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] leading-snug text-foreground"
+        >
+          {t('hud.thread.diameterMismatchWarn', {
+            designation: matched?.designation ?? `M${Number(Number(values.d).toFixed(2))}`,
+            nominal: String(Number((Number(values.d) || matched?.majorDiameterMM || 0).toFixed(2))),
+            tapDrill: String(Number(((Number(values.d) || matched?.majorDiameterMM || 0) - (Number(values.pitch) || matched?.pitchMM || 0)).toFixed(2))),
+            bore: String(Number(pickedFace.diameterMm.toFixed(2))),
+          })}
         </div>
       )}
     </div>

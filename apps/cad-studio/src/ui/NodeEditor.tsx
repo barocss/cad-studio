@@ -2561,6 +2561,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           </div>
         );
       })()}
+      {node?.kind === 'mesh' && fields.length === 0 && (
+        <div
+          className="rounded-md border border-border bg-muted/40 px-2.5 py-2 text-[12px] leading-snug text-muted-foreground"
+          role="note"
+          data-node-editor-mesh-readonly="true"
+        >
+          {t('designPlugins.mold.meshReadOnlyNotice')}
+        </div>
+      )}
       {fields.length ? fields.map(f => {
         const rule = f.kind === 'number' ? historyNumberRule(draft, index, f.key) : undefined;
         const numberBounds = featureNumberBounds(rule);

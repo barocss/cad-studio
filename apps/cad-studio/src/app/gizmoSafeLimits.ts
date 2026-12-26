@@ -1415,7 +1415,7 @@ export interface PlasticFaceBoundViolation {
   readonly faceSpanMm?: number;
 }
 
-function plasticFaceUVBasis(normal: readonly [number, number, number]): {
+export function plasticFaceUVBasis(normal: readonly [number, number, number]): {
   uAxis: [number, number, number];
   vAxis: [number, number, number];
 } {

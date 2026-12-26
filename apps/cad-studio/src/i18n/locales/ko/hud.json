@@ -117,7 +117,7 @@
   "hud.choice.union": "합치기",
   "hud.choice.subtract": "빼기",
   "hud.choice.subtractKeepTool": "빼기 (도구 유지)",
-  "hud.choice.intersect": "교차",
+  "hud.choice.intersect": "교집합",
   "hud.choice.oneSide": "한쪽 방향",
   "hud.choice.symmetric": "대칭",
   "hud.choice.newBody": "새 바디",
@@ -609,5 +609,14 @@
   "hud.spring.wireDiaPositive": "선경 Ø는 0 mm보다 커야 합니다.",
   "hud.spring.meanCoilDiaPositive": "평균 코일 지름 Ø는 0 mm보다 커야 합니다.",
   "hud.spring.wireExceedsCoil": "선경 Ø({wire} mm)는 평균 코일 지름 Ø({coil} mm)보다 작아야 합니다.",
-  "hud.gear.teethRangeHint": "기어 잇수는 {min}~{max} 사이의 정수여야 합니다."
+  "hud.gear.teethRangeHint": "기어 잇수는 {min}~{max} 사이의 정수여야 합니다.",
+  "hud.threadClearance.exact": "정밀 0",
+  "hud.threadClearance.tight": "밀착 0.10",
+  "hud.threadClearance.standard": "표준 0.15",
+  "hud.threadClearance.loose": "여유 0.25",
+  "hud.threadClearance.exactHint": "반경 공차 0 mm (가공/정밀 공칭 치수)",
+  "hud.threadClearance.tightHint": "반경 공차 0.10 mm (정밀 레진 출력)",
+  "hud.threadClearance.standardHint": "반경 공차 0.15 mm (보정된 FDM 출력)",
+  "hud.threadClearance.looseHint": "반경 공차 0.25 mm (손조립/여유 공차)",
+  "hud.thread.diameterMismatchWarn": "선택한 규격 {designation}(Ø{nominal}, 탭 드릴 Ø{tapDrill} mm)이 구멍 내경(Ø{bore} mm)과 맞지 않습니다."
 }
