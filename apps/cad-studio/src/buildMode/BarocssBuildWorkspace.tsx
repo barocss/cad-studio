@@ -1,0 +1,192 @@
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { ViewportSnapshot } from '../chat/viewportSnapshot';
+import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import { BuildChatPane } from './BuildChatPane';
+import { BuildArtifactStage } from './BuildArtifactStage';
+import { useBuildModeController } from './useBuildModeController';
+
+export interface BarocssBuildWorkspaceProps {
+  readonly fileName: string;
+  readonly doc: StudioDoc;
+  readonly bodies: readonly BodyResult[];
+  readonly render: RenderSettings;
+  readonly viewport: ReactNode;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly sectionActive: boolean;
+  readonly simulationOutcome: StudioSimulationOutcome | null;
+  readonly onCommitDoc: (nextDoc: StudioDoc) => void;
+  readonly onCommitRender: (nextRender: RenderSettings) => void;
+  readonly onNewBuild: () => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly onExplodeFactor: (factor: number) => void;
+  readonly onToggleSection: () => void;
+  readonly onRunFea: () => void;
+  readonly onExportStep: () => void;
+  readonly onExportThreeMf: () => void;
+  readonly onExportStl: () => void;
+  readonly onImportFile: (file: File) => void;
+  readonly onResetView: () => void;
+  readonly onCaptureViewportPng: () => Promise<string | null>;
+  readonly onCaptureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
+  readonly onExitToCad: () => void;
+  readonly onNotify: (title: string, hint: string) => void;
+}
+
+export function BarocssBuildWorkspace({
+  fileName,
+  doc,
+  bodies,
+  render,
+  viewport,
+  canUndo,
+  canRedo,
+  sectionActive,
+  simulationOutcome,
+  onCommitDoc,
+  onCommitRender,
+  onNewBuild,
+  onUndo,
+  onRedo,
+  onExplodeFactor,
+  onToggleSection,
+  onRunFea,
+  onExportStep,
+  onExportThreeMf,
+  onExportStl,
+  onImportFile,
+  onResetView,
+  onCaptureViewportPng,
+  onCaptureViewportSnapshot,
+  onExitToCad,
+  onNotify,
+}: BarocssBuildWorkspaceProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [chatPct, setChatPct] = useState(36);
+
+  const ctrl = useBuildModeController({
+    fileName,
+    doc,
+    bodies,
+    render,
+    canUndo,
+    canRedo,
+    simulationOutcome,
+    onCommitDoc,
+    onCommitRender,
+    onNewBuild,
+    onUndo,
+    onRedo,
+    onExplodeFactor,
+    onRunFea,
+    onExportStep,
+    onExportThreeMf,
+    onExportStl,
+    onResetView,
+    onCaptureViewportPng,
+    onCaptureViewportSnapshot,
+    onNotify,
+  });
+
+  const handleDividerPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const onMove = (e: globalThis.PointerEvent) => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const pct = Math.max(26, Math.min(48, ((e.clientX - rect.left) / rect.width) * 100));
+      setChatPct(pct);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className="flex h-screen w-screen overflow-hidden bg-[#0f1116] text-[#e6eaf2]"
+      data-barocss-build-workspace="true"
+    >
+      <div
+        className="h-full min-w-[300px] max-w-[560px] shrink-0"
+        style={{ width: `${chatPct}%` }}
+      >
+        <BuildChatPane
+          fileName={fileName}
+          versionNumber={Math.max(1, ctrl.historyVersion + doc.nodes.length)}
+          featureCount={doc.nodes.length}
+          canUndo={canUndo}
+          connection={ctrl.connection}
+          streaming={ctrl.streaming}
+          activeToolLabel={ctrl.activeToolLabel}
+          messages={ctrl.messages}
+          activePin={ctrl.activePin}
+          draftPrompt={ctrl.draftPrompt}
+          onDraftPromptChange={ctrl.setDraftPrompt}
+          onSendPrompt={ctrl.handleSendPrompt}
+          onNewBuild={ctrl.handleNewBuild}
+          onUndo={onUndo}
+          onClearActivePin={() => ctrl.setActivePinId(null)}
+          onImportFile={onImportFile}
+          onSelectVariant={ctrl.handleSelectVariant}
+          onRefineVariant={variant => ctrl.setDraftPrompt(`${variant.title}: `)}
+          onToggleCritiqueItem={ctrl.handleToggleCritiqueItem}
+          onApplyCritique={ctrl.handleApplyCritique}
+        />
+      </div>
+
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        onPointerDown={handleDividerPointerDown}
+        className="w-1 shrink-0 cursor-col-resize bg-[#1c212e] transition-colors hover:bg-[#3b82f6]/60"
+      />
+
+      <BuildArtifactStage
+        activeTab={ctrl.activeTab}
+        onChangeTab={ctrl.handleChangeTab}
+        viewport={viewport}
+        lookPreset={ctrl.lookPreset}
+        onSelectLookPreset={ctrl.handleSelectLookPreset}
+        explodePct={ctrl.explodePct}
+        onExplodeChange={pct => {
+          ctrl.setExplodePct(pct);
+          onExplodeFactor(pct / 100);
+        }}
+        sectionActive={sectionActive}
+        onToggleSection={onToggleSection}
+        pinDropArmed={ctrl.pinDropArmed}
+        onTogglePinDrop={() => ctrl.setPinDropArmed(v => !v)}
+        pins={ctrl.pins}
+        activePinId={ctrl.activePinId}
+        onPlacePin={ctrl.handlePlacePin}
+        onSelectPin={pin => ctrl.setActivePinId(pin.id)}
+        beforeSnapshotUrl={ctrl.beforeSnapshotUrl}
+        splitCompareOpen={ctrl.splitCompareOpen}
+        onToggleSplitCompare={ctrl.handleToggleSplitCompare}
+        onResetView={onResetView}
+        stability={ctrl.stability}
+        tryStatusNote={ctrl.tryStatusNote}
+        onPlayGravity={ctrl.handlePlayGravity}
+        onPushTest={ctrl.handlePushTest}
+        onResetPhysics={ctrl.handleResetPhysics}
+        simulationOutcome={simulationOutcome}
+        feaRunning={ctrl.feaRunning}
+        onRunStressTest={ctrl.handleRunStressTest}
+        onApplyReinforceFillet={ctrl.handleApplyReinforceFillet}
+        buildPlate={ctrl.buildPlate}
+        assemblySteps={ctrl.assemblySteps}
+        onExportStep={onExportStep}
+        onExportThreeMf={onExportThreeMf}
+        onExportStl={onExportStl}
+        onExitToCad={onExitToCad}
+      />
+    </div>
+  );
+}

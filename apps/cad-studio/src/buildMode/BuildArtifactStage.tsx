@@ -1,0 +1,336 @@
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Icon } from '../ui/atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import type {
+  BuildLookPreset,
+  BuildPin,
+  BuildPlateSummary,
+  BuildStabilitySummary,
+  BuildTab,
+} from './buildModeTypes';
+import { BuildStagePills } from './BuildStagePills';
+
+export interface BuildArtifactStageProps {
+  readonly activeTab: BuildTab;
+  readonly onChangeTab: (tab: BuildTab) => void;
+  readonly viewport: ReactNode;
+  readonly lookPreset: BuildLookPreset;
+  readonly onSelectLookPreset: (preset: BuildLookPreset) => void;
+  readonly explodePct: number;
+  readonly onExplodeChange: (pct: number) => void;
+  readonly sectionActive: boolean;
+  readonly onToggleSection: () => void;
+  readonly pinDropArmed: boolean;
+  readonly onTogglePinDrop: () => void;
+  readonly pins: readonly BuildPin[];
+  readonly activePinId: string | null;
+  readonly onPlacePin: (screenX: number, screenY: number) => void;
+  readonly onSelectPin: (pin: BuildPin) => void;
+  readonly beforeSnapshotUrl: string | null;
+  readonly splitCompareOpen: boolean;
+  readonly onToggleSplitCompare: () => void;
+  readonly onResetView: () => void;
+  readonly stability: BuildStabilitySummary;
+  readonly tryStatusNote: string | null;
+  readonly onPlayGravity: () => void;
+  readonly onPushTest: () => void;
+  readonly onResetPhysics: () => void;
+  readonly simulationOutcome: StudioSimulationOutcome | null;
+  readonly feaRunning: boolean;
+  readonly onRunStressTest: () => void;
+  readonly onApplyReinforceFillet: () => void;
+  readonly buildPlate: BuildPlateSummary;
+  readonly assemblySteps: readonly string[];
+  readonly onExportStep: () => void;
+  readonly onExportThreeMf: () => void;
+  readonly onExportStl: () => void;
+  readonly onExitToCad: () => void;
+}
+
+export function BuildArtifactStage({
+  activeTab,
+  onChangeTab,
+  viewport,
+  lookPreset,
+  onSelectLookPreset,
+  explodePct,
+  onExplodeChange,
+  sectionActive,
+  onToggleSection,
+  pinDropArmed,
+  onTogglePinDrop,
+  pins,
+  activePinId,
+  onPlacePin,
+  onSelectPin,
+  beforeSnapshotUrl,
+  splitCompareOpen,
+  onToggleSplitCompare,
+  onResetView,
+  stability,
+  tryStatusNote,
+  onPlayGravity,
+  onPushTest,
+  onResetPhysics,
+  simulationOutcome,
+  feaRunning,
+  onRunStressTest,
+  onApplyReinforceFillet,
+  buildPlate,
+  assemblySteps,
+  onExportStep,
+  onExportThreeMf,
+  onExportStl,
+  onExitToCad,
+}: BuildArtifactStageProps) {
+  const t = useStudioT();
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const [splitPct, setSplitPct] = useState(50);
+  const [draggingSplit, setDraggingSplit] = useState(false);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onDocClick = () => setExportMenuOpen(false);
+    window.addEventListener('click', onDocClick);
+    return () => window.removeEventListener('click', onDocClick);
+  }, [exportMenuOpen]);
+
+  const handleStageOverlayClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (!pinDropArmed || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.max(0.05, Math.min(0.95, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0.08, Math.min(0.92, (event.clientY - rect.top) / rect.height));
+    onPlacePin(x, y);
+  };
+
+  const handleSplitPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDraggingSplit(true);
+    const updateFromClientX = (clientX: number) => {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const pct = Math.max(5, Math.min(95, ((clientX - rect.left) / rect.width) * 100));
+      setSplitPct(pct);
+    };
+    updateFromClientX(event.clientX);
+    const onMove = (e: globalThis.PointerEvent) => updateFromClientX(e.clientX);
+    const onUp = () => {
+      setDraggingSplit(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const tabs: readonly { readonly id: BuildTab; readonly label: string }[] = [
+    { id: 'view', label: t('buildMode.tab.view') },
+    { id: 'try', label: t('buildMode.tab.try') },
+    { id: 'stress', label: t('buildMode.tab.stress') },
+    { id: 'build', label: t('buildMode.tab.build') },
+  ];
+
+  return (
+    <section
+      ref={stageRef}
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#0f1116]"
+      data-build-artifact-stage="true"
+      data-build-active-tab={activeTab}
+    >
+      {/* Real Live Viewport Slot (Zero Duplicate WebGL Contexts) */}
+      <div className="relative h-full w-full flex-1">{viewport}</div>
+
+      {/* Pin Drop Click Capture Layer */}
+      {pinDropArmed && (
+        <div
+          className="absolute inset-0 z-20 cursor-crosshair bg-[#3b82f6]/[0.04]"
+          onClick={handleStageOverlayClick}
+          data-build-pin-capture="true"
+        >
+          <div className="pointer-events-none absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-[#3b82f6]/50 bg-[#131926]/90 px-3.5 py-1.5 text-[12px] font-medium text-[#7db4ff] shadow-lg backdrop-blur-md">
+            {t('buildMode.view.dropPinArmed')}
+          </div>
+        </div>
+      )}
+
+      {/* Glowing Placed Pin Badges */}
+      {activeTab === 'view' && pins.map(pin => {
+        const isSelected = pin.id === activePinId;
+        return (
+          <button
+            key={pin.id}
+            type="button"
+            onClick={() => onSelectPin(pin)}
+            style={{ left: `${pin.screenX * 100}%`, top: `${pin.screenY * 100}%` }}
+            className={
+              isSelected
+                ? 'absolute z-20 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-[#3b82f6] font-mono text-[12px] font-bold text-white shadow-[0_0_18px_rgba(59,130,246,0.85)]'
+                : 'absolute z-20 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#7db4ff] bg-[#162136]/90 font-mono text-[12px] font-bold text-[#7db4ff] shadow-md hover:bg-[#3b82f6] hover:text-white'
+            }
+            title={t('buildMode.chat.pinTag', { number: pin.number, label: pin.label })}
+            data-build-pin-marker={pin.number}
+          >
+            {pin.number}
+          </button>
+        );
+      })}
+
+      {/* Split Compare Overlay (Before Snapshot vs Live Canvas) */}
+      {activeTab === 'view' && splitCompareOpen && beforeSnapshotUrl && (
+        <div className="pointer-events-none absolute inset-0 z-20" data-build-split-compare="true">
+          <div
+            className="absolute inset-0 overflow-hidden"
+            style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+          >
+            <img
+              src={beforeSnapshotUrl}
+              alt={t('buildMode.view.beforeLabel')}
+              className="h-full w-full object-cover"
+            />
+          </div>
+          <div className="absolute left-4 top-16 rounded-md border border-white/15 bg-[#0f1116]/85 px-2.5 py-1 text-[12px] font-medium text-[#e2e8f0] backdrop-blur-md">
+            {t('buildMode.view.beforeLabel')}
+          </div>
+          <div className="absolute right-4 top-16 rounded-md border border-[#3b82f6]/40 bg-[#0f1116]/85 px-2.5 py-1 text-[12px] font-medium text-[#7db4ff] backdrop-blur-md">
+            {t('buildMode.view.afterLabel')}
+          </div>
+          <div
+            role="slider"
+            aria-label={t('buildMode.view.compareAria')}
+            aria-valuemin={5}
+            aria-valuemax={95}
+            aria-valuenow={Math.round(splitPct)}
+            tabIndex={0}
+            onPointerDown={handleSplitPointerDown}
+            style={{ left: `${splitPct}%` }}
+            className={
+              draggingSplit
+                ? 'pointer-events-auto absolute inset-y-0 w-1 -translate-x-1/2 cursor-ew-resize bg-[#3b82f6]'
+                : 'pointer-events-auto absolute inset-y-0 w-0.5 -translate-x-1/2 cursor-ew-resize bg-white/80 hover:bg-[#3b82f6]'
+            }
+          >
+            <div className="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#151821]/95 text-[12px] font-bold text-white shadow-lg">
+              ‹ ›
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Top Bar */}
+      <div className="pointer-events-none absolute inset-x-4 top-3 z-30 flex items-center justify-between gap-3">
+        <div className="pointer-events-auto inline-flex items-center rounded-xl border border-[#262c3d] bg-[#151821]/92 p-1 shadow-lg backdrop-blur-md">
+          {tabs.map(tab => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onChangeTab(tab.id)}
+                data-build-tab={tab.id}
+                className={
+                  active
+                    ? 'rounded-lg border border-[#3b82f6]/50 bg-[#3b82f6]/20 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors'
+                    : 'rounded-lg border border-transparent px-3 py-1.5 text-[12px] font-medium text-[#94a3b8] transition-colors hover:text-white'
+                }
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onExitToCad}
+            title={t('buildMode.cadEditTip')}
+            data-build-cad-edit-btn="true"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#2a3142] bg-[#151821]/92 px-3 text-[12px] font-medium text-[#e2e8f0] shadow-lg backdrop-blur-md transition-colors hover:border-[#3b82f6]/55 hover:text-white"
+          >
+            <Icon name="tune" small />
+            <span>{t('buildMode.cadEdit')}</span>
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={event => {
+                event.stopPropagation();
+                setExportMenuOpen(prev => !prev);
+              }}
+              data-build-export-primary="true"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#3b82f6] px-3.5 text-[12px] font-semibold text-white shadow-lg transition-colors hover:bg-[#2563eb]"
+            >
+              <Icon name="download" small />
+              <span>{t('buildMode.exportPrimary')}</span>
+            </button>
+            {exportMenuOpen && (
+              <div
+                className="absolute right-0 top-full mt-1.5 w-44 rounded-xl border border-[#2a3142] bg-[#151821] p-1 shadow-xl"
+                onClick={event => event.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                  onClick={() => { setExportMenuOpen(false); onExportStep(); }}
+                >
+                  {t('buildMode.exportStep')}
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                  onClick={() => { setExportMenuOpen(false); onExportThreeMf(); }}
+                >
+                  {t('buildMode.exportThreeMf')}
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                  onClick={() => { setExportMenuOpen(false); onExportStl(); }}
+                >
+                  {t('buildMode.exportStl')}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <BuildStagePills
+        activeTab={activeTab}
+        lookPreset={lookPreset}
+        onSelectLookPreset={onSelectLookPreset}
+        explodePct={explodePct}
+        onExplodeChange={onExplodeChange}
+        sectionActive={sectionActive}
+        onToggleSection={onToggleSection}
+        pinDropArmed={pinDropArmed}
+        onTogglePinDrop={onTogglePinDrop}
+        splitCompareOpen={splitCompareOpen}
+        onToggleSplitCompare={onToggleSplitCompare}
+        onResetView={onResetView}
+        stability={stability}
+        tryStatusNote={tryStatusNote}
+        onPlayGravity={onPlayGravity}
+        onPushTest={onPushTest}
+        onResetPhysics={onResetPhysics}
+        simulationOutcome={simulationOutcome}
+        feaRunning={feaRunning}
+        onRunStressTest={onRunStressTest}
+        onApplyReinforceFillet={onApplyReinforceFillet}
+        buildPlate={buildPlate}
+        assemblySteps={assemblySteps}
+        stepsOpen={stepsOpen}
+        onToggleSteps={() => setStepsOpen(v => !v)}
+        onExportStep={onExportStep}
+        onExportThreeMf={onExportThreeMf}
+        onExportStl={onExportStl}
+      />
+    </section>
+  );
+}
