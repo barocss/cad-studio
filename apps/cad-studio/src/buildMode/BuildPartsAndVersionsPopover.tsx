@@ -4,7 +4,11 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
+import type {
+  BarocadGearInstanceSpec,
+  BarocadMateSpec,
+  BarocadStudySpec,
+} from './barocadCompiler';
 import {
   BUILD_PART_MATERIAL_PRESET_OPTIONS,
   resolvePartAppearanceInfo,
@@ -23,6 +27,7 @@ export interface BuildVersionSnapshotSeedInput {
   readonly lookPreset?: BuildLookPreset;
   readonly mates?: readonly BarocadMateSpec[];
   readonly studies?: readonly BarocadStudySpec[];
+  readonly gears?: readonly BarocadGearInstanceSpec[];
   readonly timestamp?: number;
 }
 
@@ -42,6 +47,7 @@ export function createInitialVersionSnapshot(
     ...(input.lookPreset ? { lookPreset: input.lookPreset } : {}),
     ...(input.mates ? { mates: input.mates } : {}),
     ...(input.studies ? { studies: input.studies } : {}),
+    ...(input.gears ? { gears: input.gears } : {}),
   };
 }
 

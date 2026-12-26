@@ -23,6 +23,8 @@ export interface DetectedInvoluteGearInfo {
   readonly axialMax: number;
   readonly faceWidth: number;
   readonly partPrefix: string | null;
+  readonly gearId?: string;
+  readonly meshingPeerIndices?: readonly number[];
 }
 
 export interface DetectedInvoluteRackInfo {

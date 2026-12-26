@@ -8,6 +8,7 @@ export {
 export {
   findCoupledGearFollowers,
   findCoupledLinearFollowers,
+  registerDocGearMetadata,
   type CoupledGearFollowerSpec,
   type CoupledLinearFollowerSpec,
 } from './kinematics/coupledMateKinematics';

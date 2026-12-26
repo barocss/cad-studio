@@ -1,6 +1,6 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { BarocadMateSpec } from '../barocadCompiler';
+import type { BarocadGearInstanceSpec, BarocadMateSpec } from '../barocadCompiler';
 import { buildMateBodyTransforms } from '../barocadRuntimeWiring';
 
 export type BuildPhysicsMode = 'idle' | 'gravity' | 'push';
@@ -441,8 +441,9 @@ export function composePhysicsAndMateBodyTransforms(
   mateValues: Readonly<Record<string, number>>,
   bodies: readonly BodyResult[],
   doc: StudioDoc,
+  gearHints?: readonly BarocadGearInstanceSpec[],
 ): Map<number, Float64Array> | null {
-  const mateTransforms = buildMateBodyTransforms(mates, mateValues, bodies, doc);
+  const mateTransforms = buildMateBodyTransforms(mates, mateValues, bodies, doc, gearHints);
   if (!physicsTransform) {
     return mateTransforms;
   }

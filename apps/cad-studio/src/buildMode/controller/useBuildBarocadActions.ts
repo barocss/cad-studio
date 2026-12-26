@@ -7,18 +7,17 @@ import {
   type SetStateAction,
 } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import { newChatBlobs, type ChatBlobs } from '../../chat/client';
 import type { ViewportSnapshot } from '../../chat/viewportSnapshot';
 import type { StudioLocale } from '../../i18n/studioI18n';
 import {
   buildBarocadDownloadFilename,
   compileBarocad,
-  decompileStudioDocToBarocad,
   extractBarocadBlock,
-  formatKernelEvalError,
   updateBarocadParam,
   type BarocadCompileResult,
+  type BarocadGearInstanceSpec,
   type BarocadMateSpec,
   type BarocadRenderSectionSpec,
   type BarocadStudySpec,
@@ -29,8 +28,14 @@ import {
   stripBarocadAndPatchBlocks,
 } from '../barocadPatchApplier';
 import {
+  cacheStudioDocEvaluation,
+  decompileAndVerifyStudioDoc,
+  getOrEvaluateCompiledDoc,
+  getOrEvaluateStudioDoc,
   recompileBarocadEditSource,
+  registerDocGearMetadata,
   resolveTurntableActiveFromRenderSpec,
+  verifyCompiledBarocad,
 } from '../barocadRuntimeWiring';
 import { computeBuildVerificationPills, runBuildChatPrompt } from '../buildChatEngine';
 import {
@@ -79,6 +84,7 @@ export interface UseBuildBarocadActionsOptions {
   readonly syncCompiledMatesAndStudies: (
     mates: readonly BarocadMateSpec[],
     studies: readonly BarocadStudySpec[],
+    gears?: readonly BarocadGearInstanceSpec[],
   ) => void;
   readonly recordVersionSnapshot: (input: RecordVersionSnapshotInput) => void;
   readonly setHistoryVersion: Dispatch<SetStateAction<number>>;
@@ -175,6 +181,9 @@ export function useBuildBarocadActions({
         && compiled.evaluatedBodyCount > 0
         && (prefix.closed || compiled.doc.nodes.length > lastPreviewNodeCount)
       ) {
+        if ((compiled as { readonly evalResult?: EvalResult }).evalResult) {
+          getOrEvaluateCompiledDoc(compiled);
+        }
         lastPreviewNodeCount = compiled.doc.nodes.length;
         const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, render, compiled.render);
         if (compiled.evaluatedBodyCount > lastPreviewBodyCount) {
@@ -238,9 +247,10 @@ export function useBuildBarocadActions({
       const committedLook = res.nextLookPreset ?? lookPreset;
       if (res.nextDoc && res.nextRender) {
         pendingAutoFrameRef.current = true;
+        const ev = getOrEvaluateStudioDoc(res.nextDoc);
         const mergedDoc = { ...res.nextDoc, render: res.nextRender };
+        cacheStudioDocEvaluation(mergedDoc, ev);
         onCommitDoc(mergedDoc);
-        const ev = evaluateDoc(mergedDoc, 1);
         recordVersionSnapshot({
           label: trimmed,
           doc: mergedDoc,
@@ -254,7 +264,7 @@ export function useBuildBarocadActions({
       } else if (res.nextDoc) {
         pendingAutoFrameRef.current = true;
         onCommitDoc(res.nextDoc);
-        const ev = evaluateDoc(res.nextDoc, 1);
+        const ev = getOrEvaluateStudioDoc(res.nextDoc);
         recordVersionSnapshot({
           label: trimmed,
           doc: res.nextDoc,
@@ -319,41 +329,6 @@ export function useBuildBarocadActions({
     ],
   );
 
-  const verifyCompiledBarocad = useCallback(
-    (
-      compiled: BarocadCompileResult,
-    ):
-      | {
-          readonly ok: true;
-          readonly compiled: Extract<BarocadCompileResult, { readonly ok: true }>;
-          readonly verifiedBodies: readonly BodyResult[];
-        }
-      | {
-          readonly ok: false;
-          readonly errors: readonly string[];
-        } => {
-      if (!compiled.ok) {
-        const merged = [
-          ...compiled.errors,
-          ...compiled.kernelErrors.filter(e => !compiled.errors.includes(e)),
-        ];
-        return { ok: false, errors: merged };
-      }
-      const evalRes = evaluateDoc(compiled.doc, 1);
-      if (!evalRes.ok || evalRes.bodies.length === 0) {
-        const kernelErr = !evalRes.ok
-          ? formatKernelEvalError(evalRes.error)
-          : 'Script evaluated to 0 solid bodies';
-        return { ok: false, errors: [...compiled.kernelErrors, kernelErr] };
-      }
-      if (compiled.kernelErrors.length > 0) {
-        return { ok: false, errors: compiled.kernelErrors };
-      }
-      return { ok: true, compiled, verifiedBodies: evalRes.bodies };
-    },
-    [],
-  );
-
   const commitBarocadResultToMessage = useCallback(
     (
       streamMsgId: string,
@@ -368,6 +343,8 @@ export function useBuildBarocadActions({
         render,
         compiled.render,
       );
+      cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(compiled));
+      registerDocGearMetadata(nextDoc, compiled.gears);
       pendingAutoFrameRef.current = true;
       onCommitDoc(nextDoc);
       onPreviewStreamingDoc?.(null);
@@ -375,7 +352,7 @@ export function useBuildBarocadActions({
       if (nextLookPreset) setLookPreset(nextLookPreset);
       if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
       setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(compiled.render, prev));
-      syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
+      syncCompiledMatesAndStudies(compiled.mates, compiled.studies, compiled.gears);
       setCurrentBarocadSource(code);
       recordVersionSnapshot({
         label: versionLabel || proseText.split('\n')[0] || fileName,
@@ -386,6 +363,7 @@ export function useBuildBarocadActions({
         lookPreset: effectiveLook,
         mates: compiled.mates,
         studies: compiled.studies,
+        gears: compiled.gears,
       });
       const pills = computeBuildVerificationPills(verifiedBodies, t);
       setMessages(prev =>
@@ -477,7 +455,7 @@ export function useBuildBarocadActions({
       }
       return { code, text, verified };
     },
-    [doc, fileName, setMessages, t, verifyCompiledBarocad],
+    [doc, fileName, setMessages, t],
   );
 
   const handleSendPrompt = useCallback(
@@ -657,7 +635,7 @@ export function useBuildBarocadActions({
         }
         onPreviewStreamingDoc?.(null);
         if (finalDoc) {
-          const evalRes = evaluateDoc(finalDoc, 1);
+          const evalRes = getOrEvaluateStudioDoc(finalDoc);
           if (evalRes.ok) verifiedBodies = evalRes.bodies;
           recordVersionSnapshot({
             label: trimmed,
@@ -891,11 +869,17 @@ export function useBuildBarocadActions({
         render,
         verified.compiled.render,
       );
+      cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled));
+      registerDocGearMetadata(nextDoc, verified.compiled.gears);
       onCommitDoc(nextDoc);
       if (nextLookPreset) setLookPreset(nextLookPreset);
       if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
       setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(verified.compiled.render, prev));
-      syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
+      syncCompiledMatesAndStudies(
+        verified.compiled.mates,
+        verified.compiled.studies,
+        verified.compiled.gears,
+      );
       setCurrentBarocadSource(nextSource);
       recordVersionSnapshot({
         label: t('buildMode.version.paramUpdate', { param: paramName, value: newValue }),
@@ -906,6 +890,7 @@ export function useBuildBarocadActions({
         lookPreset: nextLookPreset ?? lookPreset,
         mates: verified.compiled.mates,
         studies: verified.compiled.studies,
+        gears: verified.compiled.gears,
       });
       const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
       setMessages(prev =>
@@ -944,7 +929,6 @@ export function useBuildBarocadActions({
       setTurntableActive,
       syncCompiledMatesAndStudies,
       t,
-      verifyCompiledBarocad,
     ],
   );
 
@@ -959,7 +943,7 @@ export function useBuildBarocadActions({
       if (res.nextLookPreset) setLookPreset(res.nextLookPreset);
       if (res.compiled.render?.section) onApplySectionPlane?.(res.compiled.render.section);
       if (res.nextTurntableActive !== undefined) setTurntableActive(res.nextTurntableActive);
-      syncCompiledMatesAndStudies(res.compiled.mates, res.compiled.studies);
+      syncCompiledMatesAndStudies(res.compiled.mates, res.compiled.studies, res.compiled.gears);
       setCurrentBarocadSource(nextSource);
       recordVersionSnapshot({
         label: t('buildMode.version.codeEdit'),
@@ -970,6 +954,7 @@ export function useBuildBarocadActions({
         lookPreset: res.nextLookPreset ?? lookPreset,
         mates: res.compiled.mates,
         studies: res.compiled.studies,
+        gears: res.compiled.gears,
       });
       const pills = computeBuildVerificationPills(res.verifiedBodies, t);
       setMessages(prev =>
@@ -1015,27 +1000,28 @@ export function useBuildBarocadActions({
       onNotify(t('buildMode.barocad.decompileBtn'), t('buildMode.barocad.decompileEmpty'));
       return;
     }
-    const source = decompileStudioDocToBarocad(doc);
-    const compiled = compileBarocad(source, fileName);
-    setCurrentBarocadSource(source);
+    const decompiled = decompileAndVerifyStudioDoc(doc, fileName);
 
-    if (compiled.ok) {
+    if (decompiled.ok) {
+      const { source, compiled, verifiedBodies } = decompiled;
+      setCurrentBarocadSource(source);
+      registerDocGearMetadata(doc, compiled.gears);
       if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
       setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(compiled.render, prev));
-      syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
-      const evalRes = evaluateDoc(compiled.doc, 1);
-      const verifiedBodies = evalRes.ok && evalRes.bodies.length > 0 ? evalRes.bodies : bodies;
+      syncCompiledMatesAndStudies(compiled.mates, compiled.studies, compiled.gears);
+      const effectiveBodies = verifiedBodies.length > 0 ? verifiedBodies : bodies;
       recordVersionSnapshot({
         label: `${fileName} (.barocad)`,
         doc,
         render,
-        bodyCount: verifiedBodies.length,
+        bodyCount: effectiveBodies.length,
         barocadSource: source,
         lookPreset,
         mates: compiled.mates,
         studies: compiled.studies,
+        gears: compiled.gears,
       });
-      const pills = computeBuildVerificationPills(verifiedBodies, t);
+      const pills = computeBuildVerificationPills(effectiveBodies, t);
       setMessages(prev => [
         ...prev,
         {
@@ -1066,15 +1052,15 @@ export function useBuildBarocadActions({
         id: `decompile-barocad-${Date.now()}`,
         role: 'assistant',
         text: t('buildMode.barocad.decompilePartial', {
-          error: compiled.errors[0] ?? 'Check syntax',
+          error: decompiled.errors[0] ?? 'Check syntax',
         }),
         barocad: {
-          source,
+          source: decompiled.source,
           params: [],
           parts: [],
           checks: [],
           nodeCount: doc.nodes.length,
-          warnings: compiled.errors,
+          warnings: decompiled.errors,
         },
         timestamp: Date.now(),
       },
@@ -1088,6 +1074,7 @@ export function useBuildBarocadActions({
     onNotify,
     recordVersionSnapshot,
     render,
+    setCurrentBarocadSource,
     setMessages,
     setTurntableActive,
     syncCompiledMatesAndStudies,
@@ -1098,8 +1085,11 @@ export function useBuildBarocadActions({
     (sourceOverride?: string) => {
       let source = sourceOverride ?? currentBarocadSource;
       if (!source && doc.nodes.length > 0) {
-        source = decompileStudioDocToBarocad(doc);
-        setCurrentBarocadSource(source);
+        const decompiled = decompileAndVerifyStudioDoc(doc, fileName);
+        source = decompiled.source;
+        if (decompiled.ok) {
+          setCurrentBarocadSource(decompiled.source);
+        }
       }
       if (!source) return;
       const blob = new Blob([source], { type: 'text/plain;charset=utf-8' });
@@ -1112,7 +1102,7 @@ export function useBuildBarocadActions({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     },
-    [currentBarocadSource, doc, fileName],
+    [currentBarocadSource, doc, fileName, setCurrentBarocadSource],
   );
 
   const handleImportBarocadFile = useCallback(
@@ -1135,12 +1125,18 @@ export function useBuildBarocadActions({
           render,
           verified.compiled.render,
         );
+        cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled));
+        registerDocGearMetadata(nextDoc, verified.compiled.gears);
         pendingAutoFrameRef.current = true;
         onCommitDoc(nextDoc);
         if (nextLookPreset) setLookPreset(nextLookPreset);
         if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
         setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(verified.compiled.render, prev));
-        syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
+        syncCompiledMatesAndStudies(
+          verified.compiled.mates,
+          verified.compiled.studies,
+          verified.compiled.gears,
+        );
         setCurrentBarocadSource(text);
         recordVersionSnapshot({
           label: file.name,
@@ -1151,6 +1147,7 @@ export function useBuildBarocadActions({
           lookPreset: nextLookPreset ?? lookPreset,
           mates: verified.compiled.mates,
           studies: verified.compiled.studies,
+          gears: verified.compiled.gears,
         });
         const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
         setMessages(prev => [
@@ -1191,7 +1188,6 @@ export function useBuildBarocadActions({
       setTurntableActive,
       syncCompiledMatesAndStudies,
       t,
-      verifyCompiledBarocad,
     ],
   );
 
@@ -1219,6 +1215,8 @@ export function useBuildBarocadActions({
         render,
         verified.compiled.render,
       );
+      cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled));
+      registerDocGearMetadata(nextDoc, verified.compiled.gears);
       pendingAutoFrameRef.current = true;
       onCommitDoc(nextDoc);
       onPreviewStreamingDoc?.(null);
@@ -1226,7 +1224,11 @@ export function useBuildBarocadActions({
       if (nextLookPreset) setLookPreset(nextLookPreset);
       onApplySectionPlane?.(verified.compiled.render?.section ?? null);
       setTurntableActive(resolveTurntableActiveFromRenderSpec(verified.compiled.render, false));
-      syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
+      syncCompiledMatesAndStudies(
+        verified.compiled.mates,
+        verified.compiled.studies,
+        verified.compiled.gears,
+      );
       handleShowAllParts();
       setCurrentBarocadSource(sample.barocadSource);
       recordVersionSnapshot({
@@ -1238,6 +1240,7 @@ export function useBuildBarocadActions({
         lookPreset: effectiveLook,
         mates: verified.compiled.mates,
         studies: verified.compiled.studies,
+        gears: verified.compiled.gears,
       });
       const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
       setMessages(prev => [
@@ -1286,7 +1289,6 @@ export function useBuildBarocadActions({
       streaming,
       syncCompiledMatesAndStudies,
       t,
-      verifyCompiledBarocad,
     ],
   );
 

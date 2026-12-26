@@ -1,6 +1,6 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { BarocadMateSpec } from '../barocadCompiler';
+import type { BarocadGearInstanceSpec, BarocadMateSpec } from '../barocadCompiler';
 import { solveCoupledMateKinematics } from './coupledMateKinematics';
 import {
   axisToIndex,
@@ -528,6 +528,7 @@ export function clampMateValuesAgainstCollision(
   mateValues: Readonly<Record<string, number>>,
   bodies: readonly BodyResult[],
   doc: StudioDoc,
+  gearHints?: readonly BarocadGearInstanceSpec[],
 ): ClampMateValuesResult {
   const effectiveValues: Record<string, number> = { ...mateValues };
   const clampedMates: Record<string, MateCollisionClampEntry> = {};
@@ -585,6 +586,7 @@ export function clampMateValuesAgainstCollision(
       bodies,
       doc,
       mates,
+      gearHints,
     );
     const coupledSet = new Set<number>([
       ...coupledGearFollowers.map(f => f.bodyIndex),

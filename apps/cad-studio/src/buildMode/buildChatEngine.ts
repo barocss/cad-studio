@@ -1,5 +1,6 @@
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { getOrEvaluateStudioDoc } from './barocadRuntimeWiring';
 import { nema17BracketDoc, sensorEnclosureDoc } from '../app/quickstartTemplates';
 import { tryApplyIncrementalDocModification } from '../chat/localParametricTransport';
 import {
@@ -294,7 +295,7 @@ export function runBuildChatPrompt(input: BuildChatEngineInput): BuildRunResult 
   if (/(fillet|chamfer|hole|shell|필렛|둥글게|모따기|구멍|홀|쉘|속비우)/i.test(lower)) {
     const mod = tryApplyIncrementalDocModification(doc, bodies, trimmed);
     if (mod) {
-      const evaluated = evaluateDoc(mod.doc, 1);
+      const evaluated = getOrEvaluateStudioDoc(mod.doc);
       const nextBodies = evaluated.ok ? evaluated.bodies : bodies;
       return {
         nextDoc: mod.doc,
@@ -321,7 +322,7 @@ export function runBuildChatPrompt(input: BuildChatEngineInput): BuildRunResult 
   if (/(resize|scale|크기|높이|너비|두께|줄여|키워)/i.test(lower) && doc.nodes.length > 0) {
     const resized = tryResizeDoc(doc, trimmed);
     if (resized) {
-      const evaluated = evaluateDoc(resized.nextDoc, 1);
+      const evaluated = getOrEvaluateStudioDoc(resized.nextDoc);
       const nextBodies = evaluated.ok ? evaluated.bodies : bodies;
       return {
         nextDoc: resized.nextDoc,
@@ -359,7 +360,7 @@ export function runBuildChatPrompt(input: BuildChatEngineInput): BuildRunResult 
   }
 
   if (createdDoc) {
-    const evaluated = evaluateDoc(createdDoc, 1);
+    const evaluated = getOrEvaluateStudioDoc(createdDoc);
     const nextBodies = evaluated.ok ? evaluated.bodies : [];
     return {
       nextDoc: createdDoc,
