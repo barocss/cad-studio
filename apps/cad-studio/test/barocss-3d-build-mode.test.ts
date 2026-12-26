@@ -15,6 +15,7 @@ import {
   applyBarocadRenderSpec,
   applyBuildLookPreset,
   applyCritiqueItemsToRender,
+  buildAtomicBarocadDoc,
   buildLookVariantCards,
   buildRenderCritiqueItems,
 } from '../src/buildMode/buildLookPresets';
@@ -667,4 +668,82 @@ check span > thickness * 3
   assert.deepEqual(reloaded.render, first.render);
   assert.equal(reloaded.evaluatedBodyCount, first.evaluatedBodyCount);
   assert.equal(reloaded.kernelErrors.length, 0);
+});
+
+test('@barocss/barocad + buildAtomicBarocadDoc maps 10/10 Bugatti evaluated body keys to PBR appearances and studio-white/dark-rim render settings on a single atomic StudioDoc', () => {
+  const makeBugattiDsl = (look: 'studio-white' | 'dark-rim') => `
+param len = 188 [140..260]
+param width = 88 [64..120]
+param wheelbase = 108 [80..150]
+param wheel_r = 16 [10..24]
+param wheel_w = 13 [8..20]
+param track_y = width / 2 - 4
+
+material bugatti_blue base="#0b3d91" metalness=0.86 roughness=0.20
+material carbon_trim base="#111827" metalness=0.22 roughness=0.42
+material rubber_tire base="#1f2937" metalness=0.05 roughness=0.80
+material alloy_rim base="#d1d5db" metalness=0.92 roughness=0.18
+
+render:
+  look ${look}
+  exposure ${look === 'studio-white' ? '1.04' : '1.14'}
+  rim ${look === 'studio-white' ? '0.72' : '0.96'}
+  roughness 0.24
+  camera iso
+
+part chassis material=bugatti_blue:
+  box lower_body size=[len, width*0.86, 22] at=[0, 0, wheel_r + 6]
+  fillet lower_body r=2
+  box cabin size=[len*0.44, width*0.62, 18] at=[-6, 0, wheel_r + 24] material=carbon_trim
+
+part wheel:
+  cylinder tire r=wheel_r h=wheel_w axis=y material=rubber_tire
+  cylinder rim r=wheel_r*0.62 h=wheel_w+1 axis=y material=alloy_rim
+
+place wheel as wheel_fl at=[wheelbase/2, track_y, wheel_r]
+place wheel as wheel_fr at=[wheelbase/2, -track_y, wheel_r]
+place wheel as wheel_rl at=[-wheelbase/2, track_y, wheel_r]
+place wheel as wheel_rr at=[-wheelbase/2, -track_y, wheel_r]
+`;
+
+  for (const look of ['studio-white', 'dark-rim'] as const) {
+    const compiled = compileBarocad(makeBugattiDsl(look), `Bugatti ${look}`);
+    assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+    if (!compiled.ok) return;
+
+    assert.equal(compiled.kernelErrors.length, 0);
+    assert.ok(compiled.render, `Expected render spec for ${look}`);
+
+    const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+    assert.equal(nextLookPreset, look);
+    assert.ok(nextDoc.render, 'Atomic StudioDoc must carry embedded render settings');
+    assert.equal(nextDoc.render!.environment.exposure, look === 'studio-white' ? 1.04 : 1.14);
+    assert.equal(nextDoc.render!.lights[1]?.intensity, look === 'studio-white' ? 0.72 : 0.96);
+    assert.equal(nextDoc.render!.environment.top, look === 'studio-white' ? '#f8fafc' : '#1f2533');
+
+    const evalRes = evaluateDoc(nextDoc, 1);
+    assert.equal(evalRes.ok, true);
+    // 2 chassis bodies (filleted lower_body + cabin) + 4 wheels x 2 (tire + rim) = 10 bodies
+    assert.equal(evalRes.bodies.length, 10, `Expected 10 evaluated Bugatti bodies, got ${evalRes.bodies.length}`);
+
+    const appearances = nextDoc.render!.appearances;
+    assert.equal(Object.keys(appearances).length, 10, 'Expected 10/10 PBR bodyAppearances mapped onto atomic doc.render.appearances');
+
+    // Every evaluated body key (including post-fillet terminal nodeIdx key!) must resolve directly in doc.render.appearances
+    for (const body of evalRes.bodies) {
+      const app = appearances[body.key];
+      assert.ok(app, `Missing PBR appearance for evaluated Bugatti body key "${body.key}" (available: ${Object.keys(appearances).join(', ')})`);
+      assert.match(app.color, /^#[0-9a-f]{6}$/i);
+      assert.ok(app.metallic >= 0 && app.metallic <= 1);
+      assert.ok(app.roughness >= 0 && app.roughness <= 1);
+      assert.equal(app.opacity, 1);
+    }
+
+    // Verify exact PBR material values for Bugatti blue (post-fillet), carbon cabin, tires, and alloy rims
+    const colors = Object.values(appearances).map(a => a.color.toLowerCase());
+    assert.equal(colors.filter(c => c === '#0b3d91').length, 1, 'Expected 1 filleted Bugatti blue chassis body');
+    assert.equal(colors.filter(c => c === '#111827').length, 1, 'Expected 1 carbon cabin body');
+    assert.equal(colors.filter(c => c === '#1f2937').length, 4, 'Expected 4 rubber tire bodies');
+    assert.equal(colors.filter(c => c === '#d1d5db').length, 4, 'Expected 4 alloy rim bodies');
+  }
 });

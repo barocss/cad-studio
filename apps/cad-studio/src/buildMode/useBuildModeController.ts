@@ -7,7 +7,11 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { tryApplyIncrementalDocModification } from '../chat/localParametricTransport';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
-import { applyBarocadRenderSpec, applyBuildLookPreset, applyCritiqueItemsToRender } from './buildLookPresets';
+import {
+  applyBuildLookPreset,
+  applyCritiqueItemsToRender,
+  buildAtomicBarocadDoc,
+} from './buildLookPresets';
 import {
   buildBarocadDownloadFilename,
   compileBarocad,
@@ -209,12 +213,15 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const applyDeterministicResult = useCallback((trimmed: string, pinForTurn: BuildPin | null, replaceMsgId?: string) => {
     const res = runBuildChatPrompt({ prompt: trimmed, doc, bodies, render, activePin: pinForTurn, t });
     if (res.captureBeforeSnapshot) void captureBefore();
-    if (res.nextDoc) {
+    if (res.nextDoc && res.nextRender) {
+      onCommitDoc({ ...res.nextDoc, render: res.nextRender });
+      setHistoryVersion(v => v + 1);
+      window.setTimeout(() => onResetView(), 120);
+    } else if (res.nextDoc) {
       onCommitDoc(res.nextDoc);
       setHistoryVersion(v => v + 1);
       window.setTimeout(() => onResetView(), 120);
-    }
-    if (res.nextRender) {
+    } else if (res.nextRender) {
       onCommitRender(res.nextRender);
       setHistoryVersion(v => v + 1);
     }
@@ -264,12 +271,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     verifiedBodies: readonly BodyResult[],
     proseText: string,
   ) => {
-    onCommitDoc(compiled.doc);
-    if (compiled.render) {
-      const { nextRender, nextLookPreset } = applyBarocadRenderSpec(render, compiled.render);
-      onCommitRender(nextRender);
-      if (nextLookPreset) setLookPreset(nextLookPreset);
-    }
+    const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(compiled.doc, render, compiled.render);
+    onCommitDoc(nextDoc);
+    if (nextLookPreset) setLookPreset(nextLookPreset);
     setCurrentBarocadSource(code);
     setHistoryVersion(v => v + 1);
     window.setTimeout(() => onResetView(), 120);
@@ -291,7 +295,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
           }
         : m
     )));
-  }, [fileName, onCommitDoc, onCommitRender, onResetView, render, t]);
+  }, [fileName, onCommitDoc, onResetView, render, t]);
 
   const healBarocadIfNeeded = useCallback(async (
     initialCode: string,
@@ -575,12 +579,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       );
       return;
     }
-    onCommitDoc(verified.compiled.doc);
-    if (verified.compiled.render) {
-      const { nextRender, nextLookPreset } = applyBarocadRenderSpec(render, verified.compiled.render);
-      onCommitRender(nextRender);
-      if (nextLookPreset) setLookPreset(nextLookPreset);
-    }
+    const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(verified.compiled.doc, render, verified.compiled.render);
+    onCommitDoc(nextDoc);
+    if (nextLookPreset) setLookPreset(nextLookPreset);
     setCurrentBarocadSource(nextSource);
     setHistoryVersion(v => v + 1);
     const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
@@ -600,7 +601,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
           }
         : m
     )));
-  }, [currentBarocadSource, fileName, messages, onCommitDoc, onCommitRender, onNotify, render, t, verifyCompiledBarocad]);
+  }, [currentBarocadSource, fileName, messages, onCommitDoc, onNotify, render, t, verifyCompiledBarocad]);
 
   const handleDownloadBarocad = useCallback((sourceOverride?: string) => {
     const source = sourceOverride ?? currentBarocadSource;
@@ -630,12 +631,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         );
         return;
       }
-      onCommitDoc(verified.compiled.doc);
-      if (verified.compiled.render) {
-        const { nextRender, nextLookPreset } = applyBarocadRenderSpec(render, verified.compiled.render);
-        onCommitRender(nextRender);
-        if (nextLookPreset) setLookPreset(nextLookPreset);
-      }
+      const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(verified.compiled.doc, render, verified.compiled.render);
+      onCommitDoc(nextDoc);
+      if (nextLookPreset) setLookPreset(nextLookPreset);
       setCurrentBarocadSource(text);
       setHistoryVersion(v => v + 1);
       window.setTimeout(() => onResetView(), 120);
@@ -659,7 +657,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         },
       ]);
     });
-  }, [onCommitDoc, onCommitRender, onNotify, onResetView, render, t, verifyCompiledBarocad]);
+  }, [onCommitDoc, onNotify, onResetView, render, t, verifyCompiledBarocad]);
 
   const handleSelectLookPreset = useCallback((preset: BuildLookPreset) => {
     void captureBefore();
