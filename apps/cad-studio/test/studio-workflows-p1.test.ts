@@ -371,7 +371,7 @@ test('Open sketch paths mark ringClosed=[false] and never render filled polygons
   assert.equal(closedProf.rings.length, 1);
   assert.deepEqual(closedProf.ringClosed, [true]);
 
-  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/view/viewportModelOverlays.tsx'), 'utf8');
   assert.match(viewportSrc, /data-open-path="true"/, '#445: open sketch rings must render as <polyline data-open-path="true">');
   assert.match(viewportSrc, /isRingClosed\(index\)/, '#445: fills must filter to closed rings only');
 });
@@ -1273,7 +1273,7 @@ test('Solo Wave 8 (#496, #497, #498, #499, #500, #501, #502): CPU edge picking, 
   // #500 [P2] & #535 [P2]: Sketch topbar constrains DOF pill & protects AI button; 3D dim chip clears bottom-left status + CPU zone
   const stylesSrc = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
   assert.match(stylesSrc, /\.topbar\.is-sketching \.ai-nav-btn \{ flex-shrink: 0; \}/, '#500: AI button must not clip in sketch topbar');
-  const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/view/viewportModelOverlays.tsx'), 'utf8');
   assert.match(vpSrc, /chipY \+ chipH \/ 2 > h - 136 && chipX - chipW \/ 2 < 360/, '#500/#535: 3D dim chip must clear bottom-left status + CPU zone');
 
   // #501 [P2]: Floating constraint bar hides while activeModifyPill (offset/mirror) is open
@@ -1290,7 +1290,7 @@ test('Solo Wave 8 (#496, #497, #498, #499, #500, #501, #502): CPU edge picking, 
 
 test('Solo Wave 9 (#504, #505, #506, #507, #508, #509): SubD cage point cleanup, Assembly palette preload/fallback, CPU FEA 3D map, CAM error humanization, layout & KO i18n', () => {
   // #504 [P1]: Viewport clears overlayPoints for all CAGE_LINE_KEYS & clearAcceptedDrafts cancels cageEd
-  const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/view/useViewportSceneSync.ts'), 'utf8');
   assert.match(vpSrc, /if \(!points\.some\(p => p\[0\] === k\)\) r\.setOverlayPoints\?\.\(k, null\);/, '#504: Viewport must clear overlayPoints on cage exit');
   const ctrlSrc = readSessionControllerSource();
   assert.match(ctrlSrc, /clearAcceptedDrafts:\s*\(\)\s*=>\s*\{\s*cageEdRef\.current\?\.cancel\(\);/, '#504: clearAcceptedDrafts must cancel active SubD cage editor');
@@ -1423,7 +1423,7 @@ test('Wave 10 + v0.5.29: To SubD watertight (#4185), Combine disjoint union/inte
       `#515: Dome holed-face diagnostic summary should explain inner holes clearly, got: ${diag.summary}`,
     );
   }
-  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/view/viewportModelOverlays.tsx'), 'utf8');
   assert.match(viewportSrc, /if \(diag\.origin !== 'hud'\)/, '#515: Viewport must suppress duplicate floating callout when active HUD card already renders it');
 
   // #519: Left Model Tree button focus dispatches single-key modeling shortcuts (G, P, I, U, D, Shift+F)

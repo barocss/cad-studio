@@ -19,7 +19,11 @@ describe('#1917 Render turntable 60 FPS playback optimization', () => {
   });
 
   it('toggles renderer.interacting via Viewport.setAnimating and skips contactShadows + AO while interacting', () => {
-    const vpSrc = fs.readFileSync(path.join(STUDIO_SRC, 'viewport/Viewport.tsx'), 'utf8');
+    const vpSrc = [
+      'viewport/view/viewportTypes.ts',
+      'viewport/view/useViewportHandleApi.ts',
+      'viewport/view/useViewportRenderer.ts',
+    ].map(rel => fs.readFileSync(path.join(STUDIO_SRC, rel), 'utf8')).join('\n');
     assert.match(vpSrc, /setAnimating\?\(active: boolean\): void/);
     assert.match(vpSrc, /setAnimating\(active\)\s*\{[\s\S]*r\.interacting = active;[\s\S]*if \(!active\) request\(\);/);
     assert.match(vpSrc, /renderer\.current\.interacting = animating\.current/);

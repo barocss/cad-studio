@@ -201,7 +201,7 @@ test('Wave 29 #4: Body-selected extrude blocks silent stale-sketch fallback whil
 // 5. UI Contract, Wiring & EN/KO i18n Parity
 // ---------------------------------------------------------------------------
 test('Wave 29 #5: Split gizmo axis switcher pill, tilt rings wiring, and EN/KO i18n parity', () => {
-  const viewportSrc = readFileSync(path.join(STUDIO_SRC, 'viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(path.join(STUDIO_SRC, 'viewport/view/useViewportOverlays.tsx'), 'utf8');
   const gizmoHookSrc = readFileSync(path.join(STUDIO_SRC, 'viewport/useCommandGizmos.ts'), 'utf8');
   const enVp = JSON.parse(readFileSync(path.join(STUDIO_SRC, 'i18n/locales/en/viewport.json'), 'utf8')) as Record<string, string>;
   const koVp = JSON.parse(readFileSync(path.join(STUDIO_SRC, 'i18n/locales/ko/viewport.json'), 'utf8')) as Record<string, string>;

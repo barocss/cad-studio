@@ -32,6 +32,6 @@ test('#1929 ViewCube clips every face label to its polygon and hides grazing for
 });
 
 test('#1929 Viewport hides bottom-left XYZ axis triad in Render workspace', () => {
-  const vpSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/viewport/Viewport.tsx'), 'utf8');
+  const vpSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/viewport/view/viewportModelOverlays.tsx'), 'utf8');
   assert.match(vpSrc, /if \(!propsRef\.current\.render\)\s*\{\s*\['#e5534b', '#57b26b', '#4f8ff7'\]\.forEach/);
 });

@@ -217,7 +217,7 @@ test('Wave 38 (#1191): freeSketchProfile enables region picking on multi-region 
   assert.equal(profile.canPickRegion, true);
   assert.equal(profile.rings.length, 3);
 
-  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/view/viewportModelOverlays.tsx'), 'utf8');
   assert.match(viewportSrc, /pickedRegionSet\s*=\s*p\.pickedRegions\?\.length/);
   assert.match(viewportSrc, /data-picked-regions=\{p\.pickedRegions\?\.join\(','\)\}/);
   assert.match(viewportSrc, /data-region-selected=\{pickedRegionSet\?\.has\(k\)\s*\?\s*'true'\s*:\s*undefined\}/);
