@@ -52,10 +52,18 @@ export interface BuildVariantCard {
   readonly materialId: string;
 }
 
+export interface BuildToolStep {
+  readonly name: string;
+  readonly summary: string;
+  readonly isError?: boolean;
+}
+
 export interface BuildChatMessage {
   readonly id: string;
   readonly role: 'user' | 'assistant';
   readonly text: string;
+  readonly isError?: boolean;
+  readonly toolSteps?: readonly BuildToolStep[];
   readonly pinRef?: BuildPin;
   readonly verificationPills?: readonly BuildVerificationPill[];
   readonly specDiffs?: readonly BuildSpecDiff[];

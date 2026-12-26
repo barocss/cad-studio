@@ -244,9 +244,10 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
     const streamMsgId = `stream-${Date.now()}`;
     const priorTurns = [...messages.filter(m => m.role === 'user').map(m => m.text), trimmed];
-    setMessages(prev => [...prev, userMsg, { id: streamMsgId, role: 'assistant', text: '', timestamp: Date.now() }]);
+    setMessages(prev => [...prev, userMsg, { id: streamMsgId, role: 'assistant', text: '', toolSteps: [], timestamp: Date.now() }]);
     setStreaming(true);
     setActiveToolLabel(null);
+    let committedLiveDoc: StudioDoc | undefined;
 
     void streamBuildChatTurn({
       prompt: trimmed,
@@ -259,24 +260,46 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       onTextDelta: fullText => {
         setMessages(prev => prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)));
       },
-      onToolStep: toolName => setActiveToolLabel(toolName),
+      onToolStep: (toolName, summary, isError) => {
+        setActiveToolLabel(toolName);
+        setMessages(prev => prev.map(m => (
+          m.id === streamMsgId
+            ? { ...m, toolSteps: [...(m.toolSteps ?? []), { name: toolName, summary, ...(isError ? { isError: true } : {}) }] }
+            : m
+        )));
+      },
+      onDocUpdate: liveDoc => {
+        committedLiveDoc = liveDoc;
+        onCommitDoc(liveDoc);
+        setHistoryVersion(v => v + 1);
+        window.setTimeout(() => onResetView(), 120);
+      },
     }).then(result => {
       setStreaming(false);
       setActiveToolLabel(null);
       if (result.session) chatSessionRef.current = result.session;
       if (!result.ok) {
-        applyDeterministicResult(trimmed, pinForTurn, streamMsgId);
+        const errorDetail = result.error?.trim() || t('buildMode.reply.serverErrorUnknown');
+        const errorText = t('buildMode.reply.serverError', { error: errorDetail });
+        setMessages(prev => prev.map(m => (
+          m.id === streamMsgId
+            ? { ...m, text: m.text ? `${m.text}\n\n${errorText}` : errorText, isError: true }
+            : m
+        )));
         return;
       }
       let verifiedBodies = bodies;
-      if (result.nextDoc) {
+      const finalDoc = result.nextDoc ?? committedLiveDoc;
+      if (result.nextDoc && result.nextDoc !== committedLiveDoc) {
         onCommitDoc(result.nextDoc);
         setHistoryVersion(v => v + 1);
         window.setTimeout(() => onResetView(), 120);
-        const evalRes = evaluateDoc(result.nextDoc, 1);
+      }
+      if (finalDoc) {
+        const evalRes = evaluateDoc(finalDoc, 1);
         if (evalRes.ok) verifiedBodies = evalRes.bodies;
       }
-      const pills = result.nextDoc ? computeBuildVerificationPills(verifiedBodies, t) : undefined;
+      const pills = finalDoc ? computeBuildVerificationPills(verifiedBodies, t) : undefined;
       setMessages(prev => prev.map(m => (
         m.id === streamMsgId
           ? { ...m, text: result.text || t('buildMode.reply.createdPart', { name: fileName }), verificationPills: pills }

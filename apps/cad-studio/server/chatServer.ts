@@ -35,11 +35,11 @@ import {
   type ViewportSnapshot,
 } from '../src/chat/viewportSnapshot';
 import { summarize, type AgentRuntimeMode, type AgentTurnRunner, type ChatServerEvent, type TurnImage, type TurnUsage } from './agentRunner';
-import { agyArgs, createAgyRunner, parseAgyStreamLine, resolveAgyBinary } from './agyRunner';
+import { agyArgs, agyMcpAddArgs, createAgyRunner, parseAgyStreamLine, resolveAgyBinary } from './agyRunner';
 import { claudeArgs, createCliRunner, DEFAULT_MODEL, MAX_TURNS, resolveConfiguredMaxTurns, userMessage, type CliSpawn } from './cliRunner';
 import { createDirectAiRunner, resolveDirectAiConfig, type DirectAiRunnerOptions } from './directAiRunner';
 
-export { DEFAULT_MODEL, MAX_TURNS, agyArgs, parseAgyStreamLine, createAgyRunner, resolveAgyBinary, claudeArgs, userMessage, summarize, resolveDirectAiConfig };
+export { DEFAULT_MODEL, MAX_TURNS, agyArgs, agyMcpAddArgs, parseAgyStreamLine, createAgyRunner, resolveAgyBinary, claudeArgs, userMessage, summarize, resolveDirectAiConfig };
 export type { AgentRuntimeMode, AgentTurnRunner, ChatServerEvent, TurnImage, TurnUsage };
 
 const MAX_BODY = 32 * 1024 * 1024;
