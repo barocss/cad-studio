@@ -22,6 +22,9 @@ export const ProposalBrowser = lazy(() =>
 export const QuickFitModeView = lazy(() =>
   import('../ui/QuickFitModeView').then(m => ({ default: m.QuickFitModeView })),
 );
+export const BarocssBuildWorkspace = lazy(() =>
+  import('../buildMode/BarocssBuildWorkspace').then(m => ({ default: m.BarocssBuildWorkspace })),
+);
 export const CarveViewsPanel = lazy(() =>
   import('../ui/CarveViewsPanel').then(m => ({ default: m.CarveViewsPanel })),
 );

@@ -100,6 +100,7 @@ export interface StudioTopBarProps {
     parameters: PanelToggle;
     versions: PanelToggle;
     quickFit?: { active: boolean; enter(): void };
+    buildMode?: { active: boolean; toggle(): void };
     route?: { open: boolean; disabled: boolean; show(): void };
   };
   template: TemplateActions;
@@ -260,7 +261,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const localizedFileName = file.name === 'Untitled' ? t('file.untitled') : file.name;
   const displayedFileName = titleEditing ? titleDraft : localizedFileName;
   const hideModelTools = sketching || activeWorkspace === 'Render' || activeWorkspace === 'Draw';
-  const { chat, inspector, library, plugins, parameters, versions, quickFit, route } = panels;
+  const { chat, inspector, library, plugins, parameters, versions, quickFit, buildMode, route } = panels;
 
   return <header className={sketching ? 'topbar is-sketching' : 'topbar'}>
     <button
@@ -960,6 +961,20 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     >
       <span>{t('common.localeShort')}</span>
     </ToolIconButton>
+    {buildMode && (
+      <ToolIconButton
+        className="tool-labeled"
+        state={buildMode.active ? 'on' : 'idle'}
+        aria-label={t('buildMode.topbarButton')}
+        aria-pressed={buildMode.active}
+        data-topbar-build-mode-btn="true"
+        data-tip={t('buildMode.topbarButtonTip')}
+        onClick={buildMode.toggle}
+      >
+        <Icon name="deployed_code" small />
+        <span>{t('buildMode.topbarButton')}</span>
+      </ToolIconButton>
+    )}
     <ToolIconButton
       className="tool-labeled ai-nav-btn"
       state={chat.open ? 'on' : 'idle'}

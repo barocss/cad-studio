@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { defaultRender, emptyDoc, starterDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { t as studioT, type StudioLocale, type StudioMessageKey } from '../src/i18n/studioI18n';
+import {
+  computeBuildPlateSummary,
+  computeBuildVerificationPills,
+  computeStabilitySummary,
+  runBuildChatPrompt,
+} from '../src/buildMode/buildChatEngine';
+import {
+  applyBuildLookPreset,
+  applyCritiqueItemsToRender,
+  buildLookVariantCards,
+  buildRenderCritiqueItems,
+} from '../src/buildMode/buildLookPresets';
+import {
+  formatPromptWithPinMetadata,
+  isLocalInstantShortcutPrompt,
+  probeBuildChatConnection,
+  streamBuildChatTurn,
+} from '../src/buildMode/buildChatSseBridge';
+import {
+  resolveInitialBuildMode,
+  type BuildPin,
+  type BuildTranslateFn,
+} from '../src/buildMode/buildModeTypes';
+
+const makeT = (locale: StudioLocale): BuildTranslateFn =>
+  (key: StudioMessageKey, vars?: Readonly<Record<string, string | number>>) => studioT(locale, key, vars);
+
+test('build-mode EN/KO JSON i18n has 100% key and placeholder parity', () => {
+  const enPath = path.resolve(process.cwd(), 'src/i18n/locales/en/build-mode.json');
+  const koPath = path.resolve(process.cwd(), 'src/i18n/locales/ko/build-mode.json');
+  const en = JSON.parse(fs.readFileSync(enPath, 'utf8')) as Record<string, string>;
+  const ko = JSON.parse(fs.readFileSync(koPath, 'utf8')) as Record<string, string>;
+
+  const enKeys = Object.keys(en).sort();
+  const koKeys = Object.keys(ko).sort();
+  assert.deepEqual(enKeys, koKeys, 'EN and KO build-mode.json must have identical keys');
+  assert.ok(enKeys.length >= 60, `Expected >= 60 build-mode i18n keys, got ${enKeys.length}`);
+
+  for (const key of enKeys) {
+    assert.ok(en[key].trim().length > 0, `Empty EN value for ${key}`);
+    assert.ok(ko[key].trim().length > 0, `Empty KO value for ${key}`);
+    const enVars = [...en[key].matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+    const koVars = [...ko[key].matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+    assert.deepEqual(enVars, koVars, `Placeholder mismatch for ${key}`);
+  }
+});
+
+test('buildChatEngine creates verified B-Rep geometry from EN and KO prompts', () => {
+  const render = defaultRender();
+  const baseDoc = emptyDoc();
+
+  const cases = [
+    { prompt: 'Make a desk phone stand', locale: 'en' as const },
+    { prompt: '스마트폰 거치대 만들어줘', locale: 'ko' as const },
+    { prompt: 'Create a NEMA-17 bracket', locale: 'en' as const },
+    { prompt: '센서 케이스 만들어줘', locale: 'ko' as const },
+    { prompt: 'Build a 80x50x30 box', locale: 'en' as const },
+    { prompt: '40mm 원기둥 만들어줘', locale: 'ko' as const },
+  ];
+
+  for (const c of cases) {
+    const res = runBuildChatPrompt({
+      prompt: c.prompt,
+      doc: baseDoc,
+      bodies: [],
+      render,
+      t: makeT(c.locale),
+    });
+    assert.ok(res.nextDoc, `Expected nextDoc for "${c.prompt}"`);
+    const evalRes = evaluateDoc(res.nextDoc!, 1);
+    assert.equal(evalRes.ok, true, `evaluateDoc must succeed for "${c.prompt}"`);
+    assert.ok(evalRes.bodies.length >= 1, `Expected >= 1 evaluated body for "${c.prompt}"`);
+    assert.ok(res.assistantMessage.verificationPills && res.assistantMessage.verificationPills.length >= 3);
+    assert.equal(res.assistantMessage.verificationPills.every(p => p.ok), true);
+  }
+});
+
+test('buildChatEngine applies non-destructive fillet, hole, and resize edits', () => {
+  const render = defaultRender();
+  const t = makeT('en');
+  const boxRes = runBuildChatPrompt({
+    prompt: 'Create a 60x40x20 box',
+    doc: emptyDoc(),
+    bodies: [],
+    render,
+    t,
+  });
+  assert.ok(boxRes.nextDoc);
+  const eval1 = evaluateDoc(boxRes.nextDoc!, 1);
+  assert.equal(eval1.ok, true);
+
+  // Add fillet
+  const filletRes = runBuildChatPrompt({
+    prompt: 'Add 2mm fillet',
+    doc: boxRes.nextDoc!,
+    bodies: eval1.bodies,
+    render,
+    t,
+  });
+  assert.ok(filletRes.nextDoc, 'Fillet should produce nextDoc');
+  assert.equal(filletRes.nextDoc!.nodes.length, boxRes.nextDoc!.nodes.length + 1);
+  assert.ok(filletRes.assistantMessage.specDiffs?.length);
+
+  // Resize parameter
+  const resizeRes = runBuildChatPrompt({
+    prompt: 'Resize height to 35mm',
+    doc: boxRes.nextDoc!,
+    bodies: eval1.bodies,
+    render,
+    t,
+  });
+  assert.ok(resizeRes.nextDoc, 'Resize should produce nextDoc');
+  assert.equal(resizeRes.nextDoc!.parameters.height, 35);
+});
+
+test('buildChatEngine handles Look Presets, A/B/C Variants, AI Critique, and Pin-to-Edit', () => {
+  const render = defaultRender();
+  const doc = starterDoc();
+  const tKo = makeT('ko');
+  const tEn = makeT('en');
+
+  // 1. 3 Variants (KO)
+  const variantsRes = runBuildChatPrompt({
+    prompt: '3가지 분위기 시안 보여줘',
+    doc,
+    bodies: [],
+    render,
+    t: tKo,
+  });
+  assert.equal(variantsRes.assistantMessage.variants?.length, 3);
+  assert.equal(variantsRes.nextTab, 'view');
+
+  // 2. AI Critique (EN) + Apply Selected
+  const critiqueRes = runBuildChatPrompt({
+    prompt: 'Check render quality',
+    doc,
+    bodies: [],
+    render,
+    t: tEn,
+  });
+  assert.equal(critiqueRes.assistantMessage.critiqueItems?.length, 3);
+  const applied = applyCritiqueItemsToRender(render, critiqueRes.assistantMessage.critiqueItems!);
+  assert.equal(applied.diffs.length, 3);
+  assert.notEqual(applied.nextRender.environment.exposure, render.environment.exposure);
+
+  // 3. Studio Look preset
+  const lookRes = runBuildChatPrompt({
+    prompt: 'Apply brushed aluminum dark rim',
+    doc,
+    bodies: [],
+    render,
+    t: tEn,
+  });
+  assert.ok(lookRes.nextRender);
+  assert.equal(lookRes.nextLookPreset, 'dark-rim');
+  assert.equal(lookRes.captureBeforeSnapshot, true);
+  assert.ok(lookRes.nextRender!.defaultAppearance.metallic > 0.8);
+
+  // 4. Pin-to-Edit refinement (KO)
+  const pin: BuildPin = {
+    id: 'pin-1',
+    number: 1,
+    label: 'Top Edge',
+    screenX: 0.45,
+    screenY: 0.3,
+    worldHint: '45%, 30%',
+    createdAt: Date.now(),
+  };
+  const pinRes = runBuildChatPrompt({
+    prompt: '여기 너무 쨍해',
+    doc,
+    bodies: [],
+    render,
+    activePin: pin,
+    t: tKo,
+  });
+  assert.ok(pinRes.nextRender);
+  assert.equal(pinRes.captureBeforeSnapshot, true);
+  assert.ok(pinRes.nextRender!.environment.exposure < render.environment.exposure);
+  assert.ok(pinRes.assistantMessage.text.includes('1'));
+});
+
+test('buildChatEngine triggers Try It, Stress Test, Build It, and Exports (EN/KO)', () => {
+  const render = defaultRender();
+  const doc = starterDoc();
+  const tKo = makeT('ko');
+  const tEn = makeT('en');
+
+  const phys = runBuildChatPrompt({ prompt: '물리 테스트 실행해줘', doc, bodies: [], render, t: tKo });
+  assert.equal(phys.nextTab, 'try');
+  assert.equal(phys.triggerAction, 'play-gravity');
+
+  const fea = runBuildChatPrompt({ prompt: 'Run stress test', doc, bodies: [], render, t: tEn });
+  assert.equal(fea.nextTab, 'stress');
+  assert.equal(fea.triggerAction, 'run-fea');
+
+  const plate = runBuildChatPrompt({ prompt: '빌드 플레이트 확인', doc, bodies: [], render, t: tKo });
+  assert.equal(plate.nextTab, 'build');
+
+  const expStep = runBuildChatPrompt({ prompt: 'Export STEP', doc, bodies: [], render, t: tEn });
+  assert.equal(expStep.triggerAction, 'export-step');
+
+  const exp3mf = runBuildChatPrompt({ prompt: '3MF 내보내기', doc, bodies: [], render, t: tKo });
+  assert.equal(exp3mf.triggerAction, 'export-3mf');
+});
+
+test('buildChatSseBridge probes status, formats pin context, and streams SSE turns cleanly', async () => {
+  const live = await probeBuildChatConnection(async () => ({ enabled: true, model: 'gemini-4-carbon' }));
+  assert.deepEqual(live, { mode: 'gemini-live', model: 'gemini-4-carbon' });
+
+  const offline = await probeBuildChatConnection(async () => ({ enabled: false }));
+  assert.deepEqual(offline, { mode: 'local-instant' });
+
+  assert.equal(isLocalInstantShortcutPrompt('3가지 룩 시안'), true);
+  assert.equal(isLocalInstantShortcutPrompt('Export STEP'), true);
+  assert.equal(isLocalInstantShortcutPrompt('Design an ergonomic laptop stand with ventilation slots'), false);
+
+  const pin: BuildPin = {
+    id: 'p1',
+    number: 1,
+    label: 'Top Edge',
+    screenX: 0.5,
+    screenY: 0.25,
+    worldHint: '50%, 25%',
+    createdAt: 1,
+  };
+  const formatted = formatPromptWithPinMetadata('Make this softer', pin);
+  assert.ok(formatted.includes('pin=#1'));
+  assert.ok(formatted.includes('Top Edge'));
+  assert.ok(formatted.includes('Make this softer'));
+
+  const updatedDoc = starterDoc();
+  const deltas: string[] = [];
+  const tools: string[] = [];
+  const res = await streamBuildChatTurn({
+    prompt: 'Build custom stand',
+    doc: emptyDoc(),
+    turns: ['Build custom stand'],
+    activePin: pin,
+    onTextDelta: txt => deltas.push(txt),
+    onToolStep: name => tools.push(name),
+    runTurnFn: async opts => {
+      opts.onEvent({ type: 'tool', name: 'create_extrude', input: {}, summary: 'Created base', isError: false });
+      opts.onEvent({ type: 'state', doc: updatedDoc });
+      opts.onEvent({ type: 'text', delta: 'Built ' });
+      opts.onEvent({ type: 'text', delta: 'custom stand.' });
+      return { type: 'done', end: 'done', doc: updatedDoc, session: 'sess-1' };
+    },
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.text, 'Built custom stand.');
+  assert.equal(res.nextDoc, updatedDoc);
+  assert.equal(res.session, 'sess-1');
+  assert.deepEqual(tools, ['create_extrude']);
+  assert.deepEqual(deltas, ['Built ', 'Built custom stand.']);
+});
+
+test('mode persistence, look presets, and stability/build-plate telemetry behave accurately', () => {
+  assert.equal(resolveInitialBuildMode('?mode=build', null), true);
+  assert.equal(resolveInitialBuildMode('?mode=cad', '1'), false);
+  assert.equal(resolveInitialBuildMode('', '1'), true);
+  assert.equal(resolveInitialBuildMode('', '0'), false);
+
+  const doc = starterDoc();
+  const evalRes = evaluateDoc(doc, 1);
+  assert.equal(evalRes.ok, true);
+
+  const stability = computeStabilitySummary(evalRes.bodies);
+  assert.equal(stability.hasBodies, true);
+  assert.ok(stability.massGrams > 0);
+  assert.ok(stability.comZMm > 0);
+
+  const plate = computeBuildPlateSummary(evalRes.bodies);
+  assert.ok(plate.partCount >= 1);
+  assert.ok(plate.estMassGrams > 0);
+  assert.ok(plate.estMinutes >= 8);
+
+  const pills = computeBuildVerificationPills(evalRes.bodies, makeT('en'));
+  assert.equal(pills.length, 3);
+  assert.equal(pills.every(p => p.ok), true);
+
+  const render = defaultRender();
+  for (const preset of ['dark-rim', 'studio-white', 'matte-black', 'cad-clay'] as const) {
+    const out = applyBuildLookPreset(render, preset);
+    assert.ok(out.diffs.length === 3);
+  }
+  assert.equal(buildLookVariantCards(makeT('en')).length, 3);
+  assert.equal(buildRenderCritiqueItems(render, makeT('en')).length, 3);
+});

@@ -1,0 +1,154 @@
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import {
+  chatStatus,
+  newChatBlobs,
+  runServerTurn,
+  type ChatBlobs,
+  type ChatStatus,
+  type TurnEvent,
+} from '../chat/client';
+import type { ViewportSnapshot } from '../chat/viewportSnapshot';
+import type { BuildPin } from './buildModeTypes';
+
+export type BuildChatConnectionState =
+  | { readonly mode: 'gemini-live'; readonly model?: string }
+  | { readonly mode: 'local-instant' };
+
+/**
+ * Returns true when the prompt is a local instant UI/analysis shortcut
+ * (3 Look Variants, Render Critique, Physics/FEA tab triggers, or Export)
+ * that should resolve deterministically in 0 ms without a network roundtrip.
+ */
+export function isLocalInstantShortcutPrompt(prompt: string): boolean {
+  const lower = prompt.trim().toLowerCase();
+  if (!lower) return true;
+  if (/(export\s*(3mf|step|stl)|(3mf|step|stl)\s*(내보내기|저장)|step\/3mf)/i.test(lower)) return true;
+  if (/(test\s*physics|physics|gravity|stability|물리|중력|안정성)/i.test(lower)) return true;
+  if (/(stress\s*test|fea|응력|구조\s*해석)/i.test(lower)) return true;
+  if (/(build\s*plate|빌드\s*플레이트)/i.test(lower)) return true;
+  if (/(3\s*variant|3\s*look|3가지|룩\s*시안|explore\s*look)/i.test(lower)) return true;
+  if (/(check\s*render|critique|렌더\s*점검|조명\s*점검)/i.test(lower)) return true;
+  return false;
+}
+
+/** Probes `/api/chat/status` silently and returns the normalized connection state. */
+export async function probeBuildChatConnection(
+  probeFn: () => Promise<ChatStatus> = () => chatStatus('/api/chat'),
+): Promise<BuildChatConnectionState> {
+  try {
+    const status = await probeFn();
+    if (status?.enabled) {
+      return { mode: 'gemini-live', model: status.model };
+    }
+  } catch {
+    // Offline or unreachable — fall back cleanly to Local Instant
+  }
+  return { mode: 'local-instant' };
+}
+
+/** Formats active Pin spatial metadata into the prompt text for `/api/chat/turn`. */
+export function formatPromptWithPinMetadata(prompt: string, pin: BuildPin | null | undefined): string {
+  if (!pin) return prompt;
+  const pinMeta = [
+    `pin=#${pin.number}`,
+    `region="${pin.label}"`,
+    `screen=(${Math.round(pin.screenX * 100)}%, ${Math.round(pin.screenY * 100)}%)`,
+    `hint="${pin.worldHint}"`,
+  ].join(', ');
+  return `[Spatial Pin Context: ${pinMeta}]\n${prompt}`;
+}
+
+export interface StreamBuildChatTurnOptions {
+  readonly prompt: string;
+  readonly doc: StudioDoc;
+  readonly turns: readonly string[];
+  readonly activePin?: BuildPin | null;
+  readonly session?: string;
+  readonly blobs?: ChatBlobs;
+  readonly captureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
+  readonly signal?: AbortSignal;
+  readonly onTextDelta: (fullText: string) => void;
+  readonly onToolStep: (toolName: string, summary: string) => void;
+  readonly runTurnFn?: typeof runServerTurn;
+}
+
+export interface StreamBuildChatTurnResult {
+  readonly ok: boolean;
+  readonly text: string;
+  readonly nextDoc?: StudioDoc;
+  readonly session?: string;
+  readonly error?: string;
+}
+
+/**
+ * Streams one turn against Studio's local `/api/chat/turn` SSE server (Direct Gemini),
+ * attaching a live viewport PNG snapshot + active Pin metadata + current `StudioDoc`.
+ * Returns `ok: false` on error/offline so callers can fall back to deterministic `buildChatEngine`.
+ */
+export async function streamBuildChatTurn(
+  options: StreamBuildChatTurnOptions,
+): Promise<StreamBuildChatTurnResult> {
+  const {
+    prompt,
+    doc,
+    turns,
+    activePin,
+    session,
+    blobs = newChatBlobs(),
+    captureViewportSnapshot,
+    signal,
+    onTextDelta,
+    onToolStep,
+    runTurnFn = runServerTurn,
+  } = options;
+
+  let viewportSnapshot: ViewportSnapshot | undefined;
+  if (captureViewportSnapshot) {
+    try {
+      const snap = await captureViewportSnapshot();
+      if (snap) viewportSnapshot = snap;
+    } catch {
+      // Snapshot is best-effort
+    }
+  }
+
+  let accText = '';
+  let latestDoc: StudioDoc | undefined;
+
+  const done = await runTurnFn({
+    text: formatPromptWithPinMetadata(prompt, activePin),
+    doc,
+    turns,
+    session,
+    blobs,
+    viewportSnapshot,
+    signal,
+    onEvent: (event: TurnEvent) => {
+      if (event.type === 'text') {
+        accText += event.delta;
+        onTextDelta(accText);
+      } else if (event.type === 'tool') {
+        onToolStep(event.name, event.summary);
+      } else if (event.type === 'state' && event.doc) {
+        latestDoc = event.doc;
+      }
+    },
+  });
+
+  if (done.end !== 'done') {
+    return {
+      ok: false,
+      text: accText,
+      nextDoc: latestDoc,
+      session: done.session ?? session,
+      error: done.error,
+    };
+  }
+
+  return {
+    ok: true,
+    text: accText,
+    nextDoc: done.doc ?? latestDoc,
+    session: done.session ?? session,
+  };
+}

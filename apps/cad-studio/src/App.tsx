@@ -157,6 +157,7 @@ import { useAppSketchTransformGizmo } from './app/useAppSketchTransformGizmo';
 import { useAppEmbedBridge } from './app/useAppEmbedBridge';
 import {
   AgentMcpSetupDialog,
+  BarocssBuildWorkspace,
   CarveViewsPanel,
   ChatPanel,
   DesignPluginsPanel,
@@ -180,6 +181,8 @@ import {
   VerificationLabsDrawer,
 } from './app/appLazyViews';
 
+import { BUILD_MODE_STORAGE_KEY, persistBuildModePreference, resolveInitialBuildMode } from './buildMode/buildModeTypes';
+
 registerDefaultCadExtensions();
 
 // (The recovery copy's blobs kept in this browser's IndexedDB: the store set before the studio reads or writes one — PKG-g2.)
@@ -189,6 +192,20 @@ function StudioShell() {
   countRender('App');
   const t = useStudioT();
   const studioLocale = useStudioLocale();
+  const [buildMode, setBuildModeState] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(BUILD_MODE_STORAGE_KEY);
+    } catch {
+      stored = null;
+    }
+    return resolveInitialBuildMode(window.location.search, stored);
+  });
+  const setBuildMode = useCallback((next: boolean) => {
+    setBuildModeState(next);
+    persistBuildModePreference(next);
+  }, []);
   const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
   const [selectedClearancePairKey, setSelectedClearancePairKey] = useState<string | null>(null);
   const handleActivateSketchShapeIndex = useCallback((shapeIndex: number) => {
@@ -1367,7 +1384,7 @@ function StudioShell() {
       contactLinks={robotMotion.contactShown && robotMotion.motionContact ? robotMotion.motionContact.links : undefined}
       connectionHighlights={connectionHighlights}
       stepConnectionOverlay={stepConnectionOverlay}
-      render={rendering ? render : null}
+      render={rendering || buildMode ? render : null}
       analysis={rendering ? null : viewAnalysis}
       curvatureProbe={analysis === 'curvature' ? hoverCurvatureProbe : null}
       onCurvatureProbe={setHoverCurvatureProbe}
@@ -1797,6 +1814,82 @@ function StudioShell() {
     }
   }, [hasInspectorSelection, hasBlockingInspectorTask, hasDocumentContent, workspace, dockTab, dockDocked, layout]);
 
+  if (buildMode && !quickFitMode) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <BarocssBuildWorkspace
+            fileName={c.effectiveTopBarFileName}
+            doc={doc}
+            bodies={shownBodies}
+            render={render}
+            viewport={viewportElement}
+            canUndo={!historyControls.undo.disabled}
+            canRedo={!historyControls.redo.disabled}
+            sectionActive={Boolean(c.section)}
+            simulationOutcome={c.simulationOutcome}
+            onCommitDoc={nextDoc => { commit(nextDoc); }}
+            onCommitRender={nextRender => { c.commitRender(nextRender); }}
+            onNewBuild={() => {
+              documentEntry.newPart({ currentTarget: null } as unknown as React.MouseEvent<HTMLButtonElement>);
+            }}
+            onUndo={() => { historyControls.replay(false); }}
+            onRedo={() => { historyControls.replay(true); }}
+            onExplodeFactor={factor => { robotMotion.explodeStore.set(factor); }}
+            onToggleSection={() => {
+              if (c.section) {
+                c.setSectionFacePick(null);
+                c.setSection(null);
+                return;
+              }
+              const plane = middlePlane('y', c.sectionBox);
+              if (!plane) return;
+              c.setSelection(emptySel);
+              c.setSectionFacePick(null);
+              c.setSection({ mode: 'plane', planes: [plane] });
+            }}
+            onRunFea={() => {
+              void import('./viewport/simulationFea').then(({ buildAutoCantileverStudy }) => {
+                const study = doc.simulation ?? buildAutoCantileverStudy(shownBodies);
+                if (study) {
+                  c.commitSimulationStudy(study);
+                  c.runSimulationSolve(study);
+                } else {
+                  c.runSimulationSolve();
+                }
+              });
+            }}
+            onExportStep={() => { void exportStepFile(); }}
+            onExportThreeMf={() => { void exportThreeMf(); }}
+            onExportStl={askStlExport}
+            onImportFile={file => { void open(file); }}
+            onResetView={() => { viewport.current?.fit(); }}
+            onCaptureViewportPng={async () => {
+              const blob = await viewport.current?.capture?.();
+              return blob ? URL.createObjectURL(blob) : null;
+            }}
+            onCaptureViewportSnapshot={async () => {
+              const snap = await chatAndHealth.captureLiveViewport();
+              return snap.ok ? snap.snapshot : null;
+            }}
+            onExitToCad={() => setBuildMode(false)}
+            onNotify={(title, hint) => setToast({ title, hint, detail: '' })}
+          />
+          {(modelExports.stlAsk || modelExports.dxfAsk) && <ModelExportDialogs controller={modelExports} />}
+        </Suspense>
+        <ViewportNoticeSlot>
+          <StudioNoticeStack
+            recovery={null}
+            notice={toast}
+            restoreRecovery={recoveryActions.restore}
+            discardRecovery={recoveryActions.discard}
+            dismissNotice={workerFailure ? undefined : () => setToast(null)}
+          >{null}</StudioNoticeStack>
+        </ViewportNoticeSlot>
+      </>
+    );
+  }
+
   if (quickFitMode) {
     return (
       <>
@@ -2102,6 +2195,7 @@ function StudioShell() {
             parameters: { open: browserOpen && leftPanelTab === 'specs', toggle: () => openLeftTab('specs') },
             versions: { open: browserOpen && leftPanelTab === 'versions', toggle: () => openLeftTab('versions') },
             quickFit: { active: quickFitMode, enter: () => enterQuickFit() },
+            buildMode: { active: buildMode, toggle: () => setBuildMode(!buildMode) },
             route: routeAvailable ? { open: routePanelOpen, disabled: routeContext.current.blocked, show: openRoute } : undefined,
           }}
           template={{

@@ -1,0 +1,418 @@
+import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
+import { Icon } from '../ui/atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import type {
+  BuildLookPreset,
+  BuildPlateSummary,
+  BuildStabilitySummary,
+  BuildTab,
+} from './buildModeTypes';
+
+const LOOK_PRESET_OPTIONS: readonly {
+  readonly id: BuildLookPreset;
+  readonly labelKey:
+    | 'buildMode.look.darkRim'
+    | 'buildMode.look.studioWhite'
+    | 'buildMode.look.matteBlack'
+    | 'buildMode.look.cadClay';
+}[] = [
+  { id: 'dark-rim', labelKey: 'buildMode.look.darkRim' },
+  { id: 'studio-white', labelKey: 'buildMode.look.studioWhite' },
+  { id: 'matte-black', labelKey: 'buildMode.look.matteBlack' },
+  { id: 'cad-clay', labelKey: 'buildMode.look.cadClay' },
+];
+
+export interface BuildStagePillsProps {
+  readonly activeTab: BuildTab;
+  readonly lookPreset: BuildLookPreset;
+  readonly onSelectLookPreset: (preset: BuildLookPreset) => void;
+  readonly explodePct: number;
+  readonly onExplodeChange: (pct: number) => void;
+  readonly sectionActive: boolean;
+  readonly onToggleSection: () => void;
+  readonly pinDropArmed: boolean;
+  readonly onTogglePinDrop: () => void;
+  readonly splitCompareOpen: boolean;
+  readonly onToggleSplitCompare: () => void;
+  readonly onResetView: () => void;
+  readonly stability: BuildStabilitySummary;
+  readonly tryStatusNote: string | null;
+  readonly onPlayGravity: () => void;
+  readonly onPushTest: () => void;
+  readonly onResetPhysics: () => void;
+  readonly simulationOutcome: StudioSimulationOutcome | null;
+  readonly feaRunning: boolean;
+  readonly onRunStressTest: () => void;
+  readonly onApplyReinforceFillet: () => void;
+  readonly buildPlate: BuildPlateSummary;
+  readonly assemblySteps: readonly string[];
+  readonly stepsOpen: boolean;
+  readonly onToggleSteps: () => void;
+  readonly onExportStep: () => void;
+  readonly onExportThreeMf: () => void;
+  readonly onExportStl: () => void;
+}
+
+export function BuildStagePills({
+  activeTab,
+  lookPreset,
+  onSelectLookPreset,
+  explodePct,
+  onExplodeChange,
+  sectionActive,
+  onToggleSection,
+  pinDropArmed,
+  onTogglePinDrop,
+  splitCompareOpen,
+  onToggleSplitCompare,
+  onResetView,
+  stability,
+  tryStatusNote,
+  onPlayGravity,
+  onPushTest,
+  onResetPhysics,
+  simulationOutcome,
+  feaRunning,
+  onRunStressTest,
+  onApplyReinforceFillet,
+  buildPlate,
+  assemblySteps,
+  stepsOpen,
+  onToggleSteps,
+  onExportStep,
+  onExportThreeMf,
+  onExportStl,
+}: BuildStagePillsProps) {
+  const t = useStudioT();
+  const feaOk = simulationOutcome?.ok ? simulationOutcome : null;
+
+  return (
+    <>
+      {/* Tab-Specific Top Status Badges */}
+      {activeTab === 'try' && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
+          <div
+            className={
+              !stability.hasBodies
+                ? 'rounded-full border border-[#2a3142] bg-[#151821]/92 px-3.5 py-1.5 text-[12px] font-medium text-[#94a3b8] backdrop-blur-md'
+                : stability.stable
+                  ? 'rounded-full border border-emerald-500/40 bg-emerald-950/80 px-3.5 py-1.5 text-[12px] font-medium text-emerald-200 backdrop-blur-md'
+                  : 'rounded-full border border-amber-500/45 bg-amber-950/80 px-3.5 py-1.5 text-[12px] font-medium text-amber-200 backdrop-blur-md'
+            }
+            data-build-stability-badge="true"
+          >
+            {stability.hasBodies
+              ? t('buildMode.try.comBadge', {
+                  status: stability.stable ? t('buildMode.try.stable') : t('buildMode.try.tipRisk'),
+                  comZ: stability.comZMm,
+                  massG: stability.massGrams,
+                })
+              : t('buildMode.try.empty')}
+          </div>
+          {tryStatusNote && (
+            <div className="rounded-lg border border-[#2a3142] bg-[#151821]/92 px-3 py-1 text-[12px] text-[#cbd5e1] backdrop-blur-md">
+              {tryStatusNote}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'stress' && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
+          <div
+            className={
+              feaOk
+                ? feaOk.passesTargetSf
+                  ? 'rounded-full border border-emerald-500/40 bg-emerald-950/85 px-4 py-1.5 font-mono text-[12px] font-semibold text-emerald-200 backdrop-blur-md'
+                  : 'rounded-full border border-amber-500/45 bg-amber-950/85 px-4 py-1.5 font-mono text-[12px] font-semibold text-amber-200 backdrop-blur-md'
+                : 'rounded-full border border-[#2a3142] bg-[#151821]/92 px-4 py-1.5 text-[12px] font-medium text-[#cbd5e1] backdrop-blur-md'
+            }
+            data-build-fea-badge="true"
+          >
+            {feaRunning
+              ? t('buildMode.stress.running')
+              : feaOk
+                ? `${feaOk.passesTargetSf ? t('buildMode.stress.pass') : t('buildMode.stress.warn')} · ${t('buildMode.stress.badge', {
+                    sf: feaOk.fea.minSafetyFactor.toFixed(2),
+                    stress: feaOk.fea.maxVonMisesMPa.toFixed(1),
+                  })}`
+                : t('buildMode.stress.ready')}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'build' && (
+        <>
+          <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
+            <div
+              className="rounded-full border border-[#2a3142] bg-[#151821]/92 px-4 py-1.5 text-[12px] font-medium text-[#e2e8f0] backdrop-blur-md"
+              data-build-plate-badge="true"
+            >
+              {t('buildMode.build.summaryBadge', {
+                parts: buildPlate.partCount,
+                massG: buildPlate.estMassGrams,
+                minutes: buildPlate.estMinutes,
+                overhang: buildPlate.hasOverhangRisk
+                  ? t('buildMode.build.overhangWarn')
+                  : t('buildMode.build.overhangOk'),
+              })}
+            </div>
+          </div>
+
+          {stepsOpen && (
+            <div
+              className="absolute right-4 top-28 z-20 w-72 rounded-xl border border-[#2a3142] bg-[#151821]/95 p-3 shadow-xl backdrop-blur-md"
+              data-build-assembly-steps="true"
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[12px] font-semibold text-[#f1f5f9]">
+                  {t('buildMode.build.stepsTitle')}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 w-6 p-0 text-[#94a3b8] hover:text-white"
+                  onClick={onToggleSteps}
+                >
+                  <Icon name="close" small />
+                </Button>
+              </div>
+              {assemblySteps.length === 0 ? (
+                <p className="text-[12px] text-[#94a3b8]">{t('buildMode.build.emptySteps')}</p>
+              ) : (
+                <ol className="max-h-56 space-y-1.5 overflow-y-auto text-[12px] text-[#cbd5e1]">
+                  {assemblySteps.map((step, idx) => (
+                    <li
+                      key={`${step}-${idx}`}
+                      className="rounded-lg border border-[#232836] bg-[#1b202d] px-2.5 py-1.5"
+                    >
+                      {t('buildMode.build.stepFeature', { index: idx + 1, label: step })}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Floating Bottom Glass Pill per Tab */}
+      <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex justify-center">
+        {activeTab === 'view' && (
+          <div
+            className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            data-build-view-pill="true"
+          >
+            <label className="flex items-center gap-2 pr-1">
+              <span className="text-[#94a3b8]">{t('buildMode.view.explode')}</span>
+              <Slider
+                min={0}
+                max={100}
+                value={explodePct}
+                aria-label={t('buildMode.view.explode')}
+                onChange={event => onExplodeChange(Number(event.target.value))}
+                className="w-20"
+                data-build-explode-slider="true"
+              />
+              <span className="w-8 font-mono text-[11px] text-[#cbd5e1]">{explodePct}%</span>
+            </label>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onToggleSection}
+              data-build-section-btn="true"
+              className={
+                sectionActive
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-white'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+              }
+            >
+              {t('buildMode.view.section')}
+            </Button>
+
+            <NativeSelect
+              aria-label={t('buildMode.view.studioLook')}
+              value={lookPreset}
+              onChange={event => onSelectLookPreset(event.target.value as BuildLookPreset)}
+              data-build-look-select="true"
+              className="h-7 rounded-lg border-[#2a3142] bg-[#1b202d] px-2 text-[12px] text-[#e2e8f0]"
+            >
+              {LOOK_PRESET_OPTIONS.map(opt => (
+                <option key={opt.id} value={opt.id}>
+                  {t(opt.labelKey)}
+                </option>
+              ))}
+            </NativeSelect>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onTogglePinDrop}
+              data-build-pin-btn="true"
+              className={
+                pinDropArmed
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+              }
+            >
+              {t('buildMode.view.dropPin')}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onToggleSplitCompare}
+              data-build-compare-btn="true"
+              className={
+                splitCompareOpen
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+              }
+            >
+              {t('buildMode.view.splitCompare')}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onResetView}
+              data-build-reset-view-btn="true"
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
+            >
+              {t('buildMode.view.resetView')}
+            </Button>
+          </div>
+        )}
+
+        {activeTab === 'try' && (
+          <div
+            className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            data-build-try-pill="true"
+          >
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              onClick={onPlayGravity}
+              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
+              data-build-play-gravity="true"
+            >
+              {t('buildMode.try.playGravity')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onPushTest}
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+              data-build-push-test="true"
+            >
+              {t('buildMode.try.pushTest')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onResetPhysics}
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
+            >
+              {t('buildMode.try.reset')}
+            </Button>
+          </div>
+        )}
+
+        {activeTab === 'stress' && (
+          <div
+            className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            data-build-stress-pill="true"
+          >
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              onClick={onRunStressTest}
+              disabled={feaRunning}
+              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-50"
+              data-build-run-fea="true"
+            >
+              {feaRunning ? t('buildMode.stress.running') : t('buildMode.stress.runTest')}
+            </Button>
+            <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
+            <span className="text-[#cbd5e1]">{t('buildMode.stress.reinforceTip')}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onApplyReinforceFillet}
+              className="h-7 border-[#3b82f6]/50 bg-[#3b82f6]/15 px-2.5 text-[12px] font-semibold text-[#7db4ff] hover:bg-[#3b82f6]/25"
+              data-build-apply-reinforce="true"
+            >
+              {t('buildMode.stress.apply')}
+            </Button>
+          </div>
+        )}
+
+        {activeTab === 'build' && (
+          <div
+            className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            data-build-export-pill="true"
+          >
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onToggleSteps}
+              className={
+                stepsOpen
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-3 text-[12px] font-medium text-white'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+              }
+            >
+              {t('buildMode.build.assemblySteps')}
+            </Button>
+            <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              onClick={onExportThreeMf}
+              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
+              data-build-export-3mf="true"
+            >
+              {t('buildMode.exportThreeMf')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onExportStep}
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+              data-build-export-step="true"
+            >
+              {t('buildMode.exportStep')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onExportStl}
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+              data-build-export-stl="true"
+            >
+              {t('buildMode.exportStl')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
