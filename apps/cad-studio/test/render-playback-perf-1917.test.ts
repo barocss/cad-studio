@@ -18,7 +18,7 @@ describe('#1917 Render turntable 60 FPS playback optimization', () => {
     assert.match(src, /exportRenderVideo[\s\S]*setAnimating\?\.\(false\)/);
   });
 
-  it('toggles renderer.interacting via Viewport.setAnimating and skips contactShadows + AO while interacting', () => {
+  it('toggles renderer.interacting via Viewport.setAnimating while keeping contactShadows + AO constant across drag/orbit', () => {
     const vpSrc = [
       'viewport/view/viewportTypes.ts',
       'viewport/view/useViewportHandleApi.ts',
@@ -29,7 +29,8 @@ describe('#1917 Render turntable 60 FPS playback optimization', () => {
     assert.match(vpSrc, /renderer\.current\.interacting = animating\.current/);
 
     const gpuSrc = fs.readFileSync(path.join(STUDIO_SRC, 'viewport/gpuRenderer.ts'), 'utf8');
-    assert.match(gpuSrc, /contactShadows:\s*!this\.interacting\s*\?\s*\{\s*strength:\s*0\.72\s*\}\s*:\s*false/);
-    assert.match(gpuSrc, /ambientOcclusion:\s*e\.occlusion && !this\.interacting/);
+    assert.match(gpuSrc, /contactShadows:\s*\{\s*strength:\s*0\.58\s*\}/);
+    assert.match(gpuSrc, /ambientOcclusion:\s*e\.occlusion\s*\?\s*\{\s*radius:\s*aoRadius,\s*strength:\s*0\.62\s*\}\s*:\s*false/);
+    assert.doesNotMatch(gpuSrc, /ambientOcclusion:\s*e\.occlusion\s*&&\s*!this\.interacting/);
   });
 });

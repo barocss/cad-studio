@@ -15,6 +15,7 @@ import {
   getMateLimits,
   type MateCollisionClampEntry,
 } from './barocadRuntimeWiring';
+import type { BuildPartMaterialPresetId } from './buildLookPresets';
 import {
   BUILD_PRINTER_BED_PRESETS,
   type BuildCameraPreset,
@@ -81,6 +82,10 @@ export interface BuildStagePillsProps {
   readonly onToggleParts?: () => void;
   readonly onTogglePartIsolate?: (bodyKey: string) => void;
   readonly onTogglePartHidden?: (bodyKey: string) => void;
+  readonly onChangePartMaterial?: (
+    bodyKey: string,
+    presetId: BuildPartMaterialPresetId,
+  ) => void;
   readonly onShowAllParts?: () => void;
   readonly activeCameraPreset?: BuildCameraPreset | null;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
@@ -154,6 +159,7 @@ export function BuildStagePills({
   onToggleParts,
   onTogglePartIsolate,
   onTogglePartHidden,
+  onChangePartMaterial,
   onShowAllParts,
   activeCameraPreset = null,
   onSetCameraView,
@@ -367,6 +373,7 @@ export function BuildStagePills({
           hasActiveFilter={hasActivePartFilter}
           onToggleIsolate={onTogglePartIsolate}
           onToggleHidden={onTogglePartHidden}
+          onChangePartMaterial={onChangePartMaterial}
           onShowAll={onShowAllParts}
           onClose={onToggleParts}
         />
@@ -508,19 +515,27 @@ export function BuildStagePills({
               </Button>
             )}
 
-            <NativeSelect
-              aria-label={t('buildMode.view.studioLook')}
-              value={lookPreset}
-              onChange={event => onSelectLookPreset(event.target.value as BuildLookPreset)}
-              data-build-look-select="true"
-              className="h-7 rounded-lg border-[#2a3142] bg-[#1b202d] px-2 text-[12px] text-[#e2e8f0]"
+            <label
+              className="flex items-center gap-1.5 rounded-lg border border-[#23293a] bg-[#111520]/80 py-0.5 pl-2 pr-1"
+              data-build-stage-look-control="true"
             >
-              {LOOK_PRESET_OPTIONS.map(opt => (
-                <option key={opt.id} value={opt.id}>
-                  {t(opt.labelKey)}
-                </option>
-              ))}
-            </NativeSelect>
+              <span className="shrink-0 text-[11px] font-medium text-[#94a3b8]">
+                {t('buildMode.view.stageLabel')}
+              </span>
+              <NativeSelect
+                aria-label={t('buildMode.view.studioLook')}
+                value={lookPreset}
+                onChange={event => onSelectLookPreset(event.target.value as BuildLookPreset)}
+                data-build-look-select="true"
+                className="h-7 w-40 rounded-md border-[#2a3142] bg-[#1b202d] pl-2 pr-7 text-[12px] text-[#e2e8f0]"
+              >
+                {LOOK_PRESET_OPTIONS.map(opt => (
+                  <option key={opt.id} value={opt.id}>
+                    {t(opt.labelKey)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
 
             <Button
               type="button"

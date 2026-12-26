@@ -15,6 +15,8 @@ import {
   applyBarocadRenderSpec,
   applyBuildLookPreset,
   applyCritiqueItemsToRender,
+  applyPartMaterialPreset,
+  applyPinRefinementToRender,
   buildAtomicBarocadDoc,
   buildLookVariantCards,
   buildRenderCritiqueItems,
@@ -2549,5 +2551,141 @@ test('computeSolidReplayCheckpoints and buildReplayPrefixDoc coalesce 2D sketche
         'Expected localized KO emboss checkpoint label on engraved-enclosure',
       );
     }
+  }
+});
+
+test('applyBuildLookPreset preserves 100% of multi-part .barocad appearances across stage presets and restores them intact after CAD Clay inspection', () => {
+  const sample = findBuildSampleById('coil-damper');
+  assert.ok(sample, 'Expected coil-damper sample');
+  const compiled = compileBarocad(sample!.barocadSource, 'coil-damper');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+  const initialRender = nextDoc.render!;
+  const initialAppearances = initialRender.appearances;
+  const bodyKeys = Object.keys(initialAppearances);
+  assert.ok(bodyKeys.length >= 3, `Expected >= 3 distinct body appearances on coil-damper, got ${bodyKeys.length}`);
+
+  const initialDistinctColors = new Set(Object.values(initialAppearances).map(a => a.color.toLowerCase()));
+  assert.ok(
+    initialDistinctColors.size >= 3,
+    `Expected >= 3 distinct part colors (cobalt spring, chrome rod, dark perches), got ${[...initialDistinctColors].join(', ')}`,
+  );
+
+  // 1. studio-white -> dark-rim -> matte-black preserves 100% of per-body materials
+  const darkRim = applyBuildLookPreset(initialRender, 'dark-rim').nextRender;
+  assert.deepEqual(
+    darkRim.appearances,
+    initialAppearances,
+    'Switching to dark-rim must preserve 100% of per-part appearances',
+  );
+  assert.equal(darkRim.environment.top, '#1f2533');
+
+  const matteBlack = applyBuildLookPreset(darkRim, 'matte-black').nextRender;
+  assert.deepEqual(
+    matteBlack.appearances,
+    initialAppearances,
+    'Switching to matte-black must preserve 100% of per-part appearances',
+  );
+  assert.equal(matteBlack.environment.top, '#262b36');
+
+  // 2. studio-white -> cad-clay (uniform clay inspection) -> cad-clay (idempotent) -> studio-white restores 100%
+  const clay1 = applyBuildLookPreset(initialRender, 'cad-clay').nextRender;
+  assert.deepEqual(clay1.appearances, {}, 'CAD Clay inspection mode temporarily clears overrides for uniform clay');
+  assert.equal(clay1.defaultAppearance.color, '#d6cdc4');
+
+  const clay2 = applyBuildLookPreset(clay1, 'cad-clay').nextRender;
+  assert.deepEqual(clay2.appearances, {}, 'Re-selecting CAD Clay must remain uniform clay without losing stashed map');
+
+  const restoredWhite = applyBuildLookPreset(clay2, 'studio-white').nextRender;
+  assert.deepEqual(
+    restoredWhite.appearances,
+    initialAppearances,
+    'Switching back from cad-clay to studio-white must restore 100% of original per-body materials',
+  );
+  assert.equal(restoredWhite.environment.top, '#f8fafc');
+
+  // 3. Pin refinement brushed-metal preserves distinct part colors rather than wiping appearances
+  const brushedRefined = applyPinRefinementToRender(restoredWhite, 'brushed-metal').nextRender;
+  const refinedColors = new Set(Object.values(brushedRefined.appearances).map(a => a.color.toLowerCase()));
+  assert.deepEqual(
+    refinedColors,
+    initialDistinctColors,
+    'brushed-metal pin refinement must preserve every part color without wiping render.appearances',
+  );
+});
+
+test('applyPartMaterialPreset mutates ONLY the target bodyKey in render.appearances and restores original material cleanly', () => {
+  const sample = findBuildSampleById('coil-damper');
+  assert.ok(sample, 'Expected coil-damper sample');
+  const compiled = compileBarocad(sample!.barocadSource, 'coil-damper');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+  const evalRes = evaluateDoc(nextDoc, 1);
+  assert.equal(evalRes.ok, true);
+  if (!evalRes.ok) return;
+
+  const baseRender = nextDoc.render!;
+  const items0 = buildPartSummaryItems(
+    evalRes.bodies,
+    nextDoc,
+    new Set(),
+    new Set(),
+    idx => `Part #${idx}`,
+    baseRender,
+  );
+  assert.equal(items0.length, evalRes.bodies.length);
+  assert.equal(
+    items0.every(item => item.materialPresetId === 'original'),
+    true,
+    'All freshly compiled .barocad parts should report materialPresetId === original',
+  );
+
+  const targetKey = items0[0]!.key;
+  const siblingKeys = items0.slice(1).map(i => i.key);
+  const originalTargetAppearance = baseRender.appearances[targetKey];
+  assert.ok(originalTargetAppearance, 'Expected target body to have an initial .barocad appearance');
+
+  // Change ONLY targetKey to brass
+  const brassRender = applyPartMaterialPreset(baseRender, targetKey, 'brass');
+  assert.equal(brassRender.appearances[targetKey]?.color, '#d4a84f');
+  for (const sibKey of siblingKeys) {
+    assert.deepEqual(
+      brassRender.appearances[sibKey],
+      baseRender.appearances[sibKey],
+      `Sibling body ${sibKey} appearance must remain 100% untouched`,
+    );
+  }
+
+  const items1 = buildPartSummaryItems(
+    evalRes.bodies,
+    nextDoc,
+    new Set(),
+    new Set(),
+    idx => `Part #${idx}`,
+    brassRender,
+  );
+  assert.equal(items1[0]!.materialPresetId, 'brass');
+  assert.equal(items1[0]!.colorHex, '#d4a84f');
+  for (const sib of items1.slice(1)) {
+    assert.equal(sib.materialPresetId, 'original');
+    assert.equal(sib.colorHex, baseRender.appearances[sib.key]?.color);
+  }
+
+  // Stage preset switch after per-part edit keeps both the custom brass part AND untouched siblings
+  const switchedStage = applyBuildLookPreset(brassRender, 'dark-rim').nextRender;
+  assert.equal(switchedStage.appearances[targetKey]?.color, '#d4a84f');
+  for (const sibKey of siblingKeys) {
+    assert.deepEqual(switchedStage.appearances[sibKey], baseRender.appearances[sibKey]);
+  }
+
+  // Revert targetKey back to 'original' restores its exact .barocad material
+  const revertedRender = applyPartMaterialPreset(switchedStage, targetKey, 'original');
+  assert.deepEqual(revertedRender.appearances[targetKey], originalTargetAppearance);
+  for (const sibKey of siblingKeys) {
+    assert.deepEqual(revertedRender.appearances[sibKey], baseRender.appearances[sibKey]);
   }
 });

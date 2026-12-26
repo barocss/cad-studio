@@ -21,6 +21,256 @@ export type PinRefinementKind =
   | 'darker-mood'
   | 'brushed-metal';
 
+export type BuildPartMaterialPresetId =
+  | 'original'
+  | 'aluminum'
+  | 'anodized-black'
+  | 'cobalt-coat'
+  | 'matte-white'
+  | 'brass'
+  | 'titanium';
+
+export interface BuildPartMaterialPresetOption {
+  readonly id: BuildPartMaterialPresetId;
+  readonly labelKey:
+    | 'buildMode.parts.material.original'
+    | 'buildMode.parts.material.aluminum'
+    | 'buildMode.parts.material.anodizedBlack'
+    | 'buildMode.parts.material.cobaltCoat'
+    | 'buildMode.parts.material.matteWhite'
+    | 'buildMode.parts.material.brass'
+    | 'buildMode.parts.material.titanium';
+  readonly appearance?: Appearance;
+}
+
+export const BUILD_PART_MATERIAL_PRESET_OPTIONS: readonly BuildPartMaterialPresetOption[] = [
+  { id: 'original', labelKey: 'buildMode.parts.material.original' },
+  {
+    id: 'aluminum',
+    labelKey: 'buildMode.parts.material.aluminum',
+    appearance: {
+      color: '#cdd3da',
+      metallic: 0.92,
+      roughness: 0.28,
+      opacity: 1,
+      finish: { kind: 'brushed', scale: 0.5, strength: 0.45, axis: [1, 0, 0] },
+    },
+  },
+  {
+    id: 'anodized-black',
+    labelKey: 'buildMode.parts.material.anodizedBlack',
+    appearance: {
+      color: '#1f242c',
+      metallic: 0.85,
+      roughness: 0.34,
+      opacity: 1,
+      finish: { kind: 'blasted', scale: 0.4, strength: 0.35 },
+    },
+  },
+  {
+    id: 'cobalt-coat',
+    labelKey: 'buildMode.parts.material.cobaltCoat',
+    appearance: {
+      color: '#2563eb',
+      metallic: 0.22,
+      roughness: 0.24,
+      opacity: 1,
+      clearcoat: 0.42,
+    },
+  },
+  {
+    id: 'matte-white',
+    labelKey: 'buildMode.parts.material.matteWhite',
+    appearance: {
+      color: '#f1f5f9',
+      metallic: 0.04,
+      roughness: 0.56,
+      opacity: 1,
+    },
+  },
+  {
+    id: 'brass',
+    labelKey: 'buildMode.parts.material.brass',
+    appearance: {
+      color: '#d4a84f',
+      metallic: 0.94,
+      roughness: 0.24,
+      opacity: 1,
+      finish: { kind: 'machined', scale: 0.45, strength: 0.28, axis: [0, 0, 1] },
+    },
+  },
+  {
+    id: 'titanium',
+    labelKey: 'buildMode.parts.material.titanium',
+    appearance: {
+      color: '#8c919b',
+      metallic: 0.9,
+      roughness: 0.32,
+      opacity: 1,
+      finish: { kind: 'blasted', scale: 0.5, strength: 0.4 },
+    },
+  },
+];
+
+const PRE_CLAY_APPEARANCES_KEY = 'barocad:pre-clay-appearances';
+const ORIGINAL_APPEARANCES_KEY = 'barocad:original-appearances';
+
+function cloneAppearance(app: Appearance): Appearance {
+  return {
+    ...app,
+    ...(app.finish ? { finish: { ...app.finish } } : {}),
+  };
+}
+
+function cloneAppearancesMap(
+  map: Readonly<Record<string, Appearance>>,
+): Record<string, Appearance> {
+  const out: Record<string, Appearance> = {};
+  for (const [key, app] of Object.entries(map)) {
+    if (app && typeof app.color === 'string') {
+      out[key] = cloneAppearance(app);
+    }
+  }
+  return out;
+}
+
+function parseAppearancesMetadata(raw: string | undefined): Record<string, Appearance> | null {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const out: Record<string, Appearance> = {};
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (val && typeof val === 'object' && typeof (val as { color?: unknown }).color === 'string') {
+        out[key] = cloneAppearance(val as Appearance);
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function appearancesMatch(a: Appearance, b: Appearance): boolean {
+  return (
+    a.color.toLowerCase() === b.color.toLowerCase()
+    && Math.abs(a.metallic - b.metallic) < 0.02
+    && Math.abs(a.roughness - b.roughness) < 0.02
+    && Math.abs((a.opacity ?? 1) - (b.opacity ?? 1)) < 0.02
+    && Math.abs((a.clearcoat ?? 0) - (b.clearcoat ?? 0)) < 0.02
+    && (a.finish?.kind ?? null) === (b.finish?.kind ?? null)
+  );
+}
+
+/**
+ * Resolves a part/body's own effective swatch color and active per-part material preset ID
+ * without being clobbered by stage lighting or temporary CAD clay inspection mode.
+ */
+export function resolvePartAppearanceInfo(
+  render: RenderSettings | undefined,
+  doc: StudioDoc,
+  bodyKey: string,
+): { readonly colorHex: string; readonly materialPresetId: BuildPartMaterialPresetId } {
+  const effectiveRender = render ?? doc.render;
+  const explicit = effectiveRender?.appearances?.[bodyKey];
+  const stashedPreClay = !explicit && effectiveRender
+    ? parseAppearancesMetadata(effectiveRender.materials?.[PRE_CLAY_APPEARANCES_KEY])?.[bodyKey]
+    : undefined;
+  const activeApp = explicit ?? stashedPreClay;
+
+  const docBodyColor = doc.bodies?.[bodyKey]?.color;
+  const colorHex =
+    activeApp?.color
+    ?? (typeof docBodyColor === 'string' && docBodyColor.startsWith('#') ? docBodyColor : undefined)
+    ?? effectiveRender?.defaultAppearance?.color
+    ?? '#94a3b8';
+
+  if (!activeApp) {
+    return { colorHex, materialPresetId: 'original' };
+  }
+
+  const originalMap = effectiveRender
+    ? parseAppearancesMetadata(effectiveRender.materials?.[ORIGINAL_APPEARANCES_KEY])
+    : null;
+  const originalApp = originalMap?.[bodyKey];
+  if (originalApp && appearancesMatch(activeApp, originalApp)) {
+    return { colorHex, materialPresetId: 'original' };
+  }
+
+  for (const opt of BUILD_PART_MATERIAL_PRESET_OPTIONS) {
+    if (opt.appearance && appearancesMatch(activeApp, opt.appearance)) {
+      return { colorHex, materialPresetId: opt.id };
+    }
+  }
+
+  return { colorHex, materialPresetId: 'original' };
+}
+
+/**
+ * Updates ONLY a single part/body's appearance (`render.appearances[bodyKey]`), leaving every
+ * sibling part/body's material and the active studio stage lighting 100% untouched.
+ */
+export function applyPartMaterialPreset(
+  current: RenderSettings,
+  bodyKey: string,
+  presetId: BuildPartMaterialPresetId,
+): RenderSettings {
+  const nextAppearances = cloneAppearancesMap(current.appearances);
+  const nextMaterials: Record<string, string> = { ...current.materials };
+  const preClayMap = parseAppearancesMetadata(current.materials[PRE_CLAY_APPEARANCES_KEY]);
+
+  if (presetId === 'original') {
+    const origMap = parseAppearancesMetadata(current.materials[ORIGINAL_APPEARANCES_KEY]);
+    const origApp = origMap?.[bodyKey];
+    if (origApp) {
+      nextAppearances[bodyKey] = cloneAppearance(origApp);
+      if (preClayMap) {
+        preClayMap[bodyKey] = cloneAppearance(origApp);
+        nextMaterials[PRE_CLAY_APPEARANCES_KEY] = JSON.stringify(preClayMap);
+      }
+    } else {
+      delete nextAppearances[bodyKey];
+      if (preClayMap) {
+        delete preClayMap[bodyKey];
+        if (Object.keys(preClayMap).length > 0) {
+          nextMaterials[PRE_CLAY_APPEARANCES_KEY] = JSON.stringify(preClayMap);
+        } else {
+          delete nextMaterials[PRE_CLAY_APPEARANCES_KEY];
+        }
+      }
+    }
+    return {
+      ...current,
+      appearances: nextAppearances,
+      materials: nextMaterials,
+    };
+  }
+
+  const presetOpt = BUILD_PART_MATERIAL_PRESET_OPTIONS.find(o => o.id === presetId);
+  if (!presetOpt?.appearance) {
+    return current;
+  }
+
+  if (!nextMaterials[ORIGINAL_APPEARANCES_KEY]) {
+    const baseline = preClayMap ?? (Object.keys(current.appearances).length > 0 ? cloneAppearancesMap(current.appearances) : null);
+    if (baseline && Object.keys(baseline).length > 0) {
+      nextMaterials[ORIGINAL_APPEARANCES_KEY] = JSON.stringify(baseline);
+    }
+  }
+
+  nextAppearances[bodyKey] = cloneAppearance(presetOpt.appearance);
+  if (preClayMap) {
+    preClayMap[bodyKey] = cloneAppearance(presetOpt.appearance);
+    nextMaterials[PRE_CLAY_APPEARANCES_KEY] = JSON.stringify(preClayMap);
+  }
+
+  return {
+    ...current,
+    appearances: nextAppearances,
+    materials: nextMaterials,
+  };
+}
+
 function findSwatchAppearance(id: string): Appearance {
   const swatch = ENGINEERING_MATERIAL_SWATCHES.find(s => s.id === id);
   if (swatch) return { ...swatch.appearance };
@@ -129,10 +379,38 @@ export function applyBuildLookPreset(
     }
   }
 
+  let nextAppearances: Record<string, Appearance>;
+  const nextMaterials: Record<string, string> = { ...current.materials };
+
+  if (materialOverrideId) {
+    nextAppearances = {};
+    delete nextMaterials[PRE_CLAY_APPEARANCES_KEY];
+  } else if (preset === 'cad-clay') {
+    const existingStashed = parseAppearancesMetadata(current.materials[PRE_CLAY_APPEARANCES_KEY]);
+    const mergedToStash: Record<string, Appearance> = {
+      ...(existingStashed ?? {}),
+      ...cloneAppearancesMap(current.appearances),
+    };
+    if (Object.keys(mergedToStash).length > 0) {
+      nextMaterials[PRE_CLAY_APPEARANCES_KEY] = JSON.stringify(mergedToStash);
+    } else {
+      delete nextMaterials[PRE_CLAY_APPEARANCES_KEY];
+    }
+    nextAppearances = {};
+  } else {
+    const stashed = parseAppearancesMetadata(current.materials[PRE_CLAY_APPEARANCES_KEY]);
+    nextAppearances = {
+      ...(stashed ?? {}),
+      ...cloneAppearancesMap(current.appearances),
+    };
+    delete nextMaterials[PRE_CLAY_APPEARANCES_KEY];
+  }
+
   const nextRender: RenderSettings = {
     ...base,
     defaultAppearance: appearance,
-    appearances: {},
+    appearances: nextAppearances,
+    materials: nextMaterials,
   };
 
   const diffs: BuildSpecDiff[] = [
@@ -157,10 +435,28 @@ export function applyPinRefinementToRender(
 
   if (kind === 'brushed-metal') {
     const brushed = findSwatchAppearance('brushed-aluminum');
+    const existingKeys = Object.keys(current.appearances);
+    const nextAppearances: Record<string, Appearance> = {};
+    for (const key of existingKeys) {
+      const app = current.appearances[key];
+      nextAppearances[key] = {
+        ...app,
+        metallic: Math.max(app.metallic, brushed.metallic),
+        roughness: brushed.roughness,
+        ...(brushed.finish ? { finish: { ...brushed.finish } } : {}),
+      };
+    }
     const nextRender: RenderSettings = {
       ...current,
-      defaultAppearance: brushed,
-      appearances: {},
+      defaultAppearance: existingKeys.length > 0
+        ? {
+            ...current.defaultAppearance,
+            metallic: brushed.metallic,
+            roughness: brushed.roughness,
+            ...(brushed.finish ? { finish: { ...brushed.finish } } : {}),
+          }
+        : brushed,
+      appearances: nextAppearances,
     };
     return {
       nextRender,
@@ -482,6 +778,7 @@ export function applyBarocadRenderSpec(
   if (spec.bodyAppearances && Object.keys(spec.bodyAppearances).length > 0) {
     const appearances: Record<string, Appearance> = {};
     const materials: Record<string, string> = { ...next.materials };
+    delete materials[PRE_CLAY_APPEARANCES_KEY];
     for (const [key, mat] of Object.entries(spec.bodyAppearances)) {
       appearances[key] = {
         color: mat.color as Hex,
@@ -496,6 +793,7 @@ export function applyBarocadRenderSpec(
         materials[`barocad:emissive:${key}`] = mat.emissive;
       }
     }
+    materials[ORIGINAL_APPEARANCES_KEY] = JSON.stringify(appearances);
     next = { ...next, appearances, materials };
   }
 

@@ -252,6 +252,7 @@ export function BarocssBuildWorkspace({
         hasActivePartFilter={ctrl.hasActivePartFilter}
         onTogglePartIsolate={ctrl.handleTogglePartIsolate}
         onTogglePartHidden={ctrl.handleTogglePartHidden}
+        onChangePartMaterial={ctrl.handleChangePartMaterial}
         onShowAllParts={ctrl.handleShowAllParts}
         activeCameraPreset={ctrl.activeCameraPreset}
         onSetCameraView={ctrl.handleSetCameraView}
