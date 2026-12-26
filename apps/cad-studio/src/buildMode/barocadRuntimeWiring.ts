@@ -26,6 +26,7 @@ import {
   bodyMatchesPartName,
   clampMateValuesAgainstCollision,
   findBridgedElasticSpringBodies,
+  findCoupledGearFollowers,
   makeAxialScaleAroundAnchorMat4,
   type ClampMateValuesResult,
   type MateCollisionClampEntry,
@@ -187,6 +188,25 @@ export function buildMateBodyTransforms(
     for (const idx of matchedIndices) {
       const prev = result.get(idx);
       result.set(idx, prev ? multiplyMat4(mat, prev) : mat);
+    }
+
+    if (mate.kind === 'revolute' || mate.kind === 'cylindrical') {
+      const coupledFollowers = findCoupledGearFollowers(
+        mate,
+        matchedIndices,
+        bodies,
+        doc,
+        mates,
+      );
+      for (const follower of coupledFollowers) {
+        const followerMat = makeRotationAroundPivotMat4(
+          axis,
+          val * follower.ratio,
+          follower.pivot,
+        );
+        const prev = result.get(follower.bodyIndex);
+        result.set(follower.bodyIndex, prev ? multiplyMat4(followerMat, prev) : followerMat);
+      }
     }
 
     if (mate.kind === 'slider') {

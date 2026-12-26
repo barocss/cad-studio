@@ -102,14 +102,17 @@ param planet_teeth = 12 [8..20]
 param gear_h = 12 [8..20]
 
 let orbit_r = (sun_teeth + planet_teeth) * mod / 2
-let carrier_r = orbit_r + planet_teeth * mod / 2 + 12
-let dome_z = 8 + gear_h + 2
+let planet_tip_r = (planet_teeth / 2 + 1) * mod
+let dome_r = orbit_r + planet_tip_r + 8
+let carrier_r = dome_r + 16
+let pipe_x = -dome_r - 6
+let pipe_top_z = 8 + dome_r + 7
 
 material alloy_steel base="#94a3b8" metalness=0.90 roughness=0.22
 material bronze_planet base="#d97706" metalness=0.88 roughness=0.24
 material slate_carrier base="#1e293b" metalness=0.76 roughness=0.30
 material copper_pipe base="#ea580c" metalness=0.90 roughness=0.20
-material sight_glass base="#e0f2fe" metalness=0.06 roughness=0.08 opacity=0.30 clearcoat=0.70
+material sight_glass base="#e0f2fe" metalness=0.06 roughness=0.08 opacity=0.28 clearcoat=0.70
 
 render:
   look studio-white
@@ -120,7 +123,7 @@ render:
 
 part carrier_base material=slate_carrier:
   sketch flange_sk on xy:
-    polygon [[-carrier_r, -carrier_r*0.78], [carrier_r, -carrier_r*0.78], [carrier_r, carrier_r*0.78], [-carrier_r, carrier_r*0.78]] corner_r=14
+    polygon [[-carrier_r, -carrier_r*0.86], [carrier_r, -carrier_r*0.86], [carrier_r, carrier_r*0.86], [-carrier_r, carrier_r*0.86]] corner_r=16
   extrude base_plate from flange_sk depth=8
   hole base_plate d=10 through=true at=[0, 0, 4] axis=z
 
@@ -128,13 +131,14 @@ part sun_drive material=alloy_steel:
   gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 8]
 
 part planet_pinion material=bronze_planet:
-  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 8]
+  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 8] rot=[0, 0, 180 / planet_teeth]
 
 part lube_manifold material=copper_pipe:
-  pipe oil_line path=[[-carrier_r + 10, -carrier_r*0.62, 8], [-carrier_r + 10, -carrier_r*0.62, dome_z + 20], [0, 0, dome_z + 20]] r=3.2 wall=0.8 corner_r=10
+  pipe oil_line path=[[pipe_x, 0, 8], [pipe_x, 0, pipe_top_z], [0, 0, pipe_top_z]] r=3.2 wall=0.8 corner_r=12
+  cylinder apex_fitting r=6.5 h=5 axis=z at=[0, 0, 8 + dome_r + 2.5]
 
 part inspection_bell material=sight_glass:
-  dome sight_dome r=orbit_r + 10 wall=1.8 at=[0, 0, dome_z]
+  dome sight_dome r=dome_r wall=2.0 at=[0, 0, 8]
 
 repeat 3 circular axis=z:
   place planet_pinion as planet_unit at=[orbit_r, 0, 0]
@@ -146,7 +150,7 @@ study gear_torque_220n:
   fix bottom
   load 220 on right dir=[0, 1, 0]
 
-check orbit_r > sun_teeth * mod / 2`,
+check dome_r - 2.0 > orbit_r + planet_tip_r + 4`,
   },
   {
     id: 'laptop-stand',

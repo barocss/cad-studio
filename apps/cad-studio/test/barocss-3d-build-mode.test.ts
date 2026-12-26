@@ -76,6 +76,7 @@ import {
   recompileBarocadEditSource,
   resolveTurntableActiveFromRenderSpec,
 } from '../src/buildMode/barocadRuntimeWiring';
+import { findCoupledGearFollowers } from '../src/buildMode/mateCollisionGuard';
 import { refineCurvedDisplayResult } from '@barocss/cad-worker';
 import { OrbitCamera } from '../src/viewport/camera';
 import { UI_ICONS } from '../src/ui/uiIcons';
@@ -2690,4 +2691,253 @@ test('applyPartMaterialPreset mutates ONLY the target bodyKey in render.appearan
   for (const sibKey of siblingKeys) {
     assert.deepEqual(revertedRender.appearances[sibKey], baseRender.appearances[sibKey]);
   }
+});
+
+test('planetary-manifold sight_dome and oil_line strictly clear all 3 planet gears, and Try It sun_spin counter-rotates all 3 planets at -1.5x without center drift or false collision clamping', () => {
+  const sample = findBuildSampleById('planetary-manifold');
+  assert.ok(sample, 'Expected planetary-manifold sample');
+  const compiled = compileBarocad(sample!.barocadSource, 'planetary-manifold');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  assert.equal(compiled.checks.every(c => c.passed), true, 'Expected all planetary-manifold checks to pass');
+  const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+  const evalRes = evaluateDoc(nextDoc, 1);
+  assert.equal(evalRes.ok, true);
+  if (!evalRes.ok) return;
+
+  const bodyName = (idx: number) => nextDoc.bodies?.[evalRes.bodies[idx]!.key]?.name ?? evalRes.bodies[idx]!.key;
+
+  const domeIdx = evalRes.bodies.findIndex((_, i) => bodyName(i).startsWith('inspection_bell.'));
+  const pipeIdx = evalRes.bodies.findIndex((_, i) => bodyName(i) === 'lube_manifold.oil_line');
+  const sunIdx = evalRes.bodies.findIndex((_, i) => bodyName(i).startsWith('sun_drive.'));
+  const planetIndices = evalRes.bodies
+    .map((_, i) => i)
+    .filter(i => bodyName(i).startsWith('planet_unit_'));
+
+  assert.ok(domeIdx >= 0, 'Expected inspection_bell.sight_dome body');
+  assert.ok(pipeIdx >= 0, 'Expected lube_manifold.oil_line body');
+  assert.ok(sunIdx >= 0, 'Expected sun_drive.sun_gear body');
+  assert.equal(planetIndices.length, 3, 'Expected 3 planet_unit gear bodies');
+
+  // 1. Verify dome inner radius (dome_r - 2.0) strictly clears all 3 planet gear outer bounding boxes & vertices
+  const domeBounds = evalRes.bodies[domeIdx]!.mesh.bounds;
+  const domeOuterR = 0.5 * (domeBounds.max[0] - domeBounds.min[0]);
+  const domeInnerR = domeOuterR - 2.0; // wall = 2.0 mm (56.4 - 2.0 = 54.4 mm)
+  assert.ok(Math.abs(domeOuterR - 56.4) < 0.25, `Expected dome_r ≈ 56.4 mm, got ${domeOuterR}`);
+
+  let maxPlanetBboxCornerRadial = 0;
+  let maxPlanetVertexRadial = 0;
+  for (const pIdx of planetIndices) {
+    const pb = evalRes.bodies[pIdx]!.mesh.bounds;
+    for (const cx of [pb.min[0], pb.max[0]]) {
+      for (const cy of [pb.min[1], pb.max[1]]) {
+        const rCorner = Math.hypot(cx, cy);
+        if (rCorner > maxPlanetBboxCornerRadial) maxPlanetBboxCornerRadial = rCorner;
+      }
+    }
+    const pos = evalRes.bodies[pIdx]!.mesh.positions;
+    for (let vi = 0; vi + 2 < pos.length; vi += 3) {
+      const rv = Math.hypot(pos[vi]!, pos[vi + 1]!);
+      if (rv > maxPlanetVertexRadial) maxPlanetVertexRadial = rv;
+    }
+  }
+  assert.ok(
+    maxPlanetBboxCornerRadial < domeInnerR,
+    `Expected planet outer AABB radial (${maxPlanetBboxCornerRadial.toFixed(2)} mm) < dome_r - 2.0 (${domeInnerR.toFixed(2)} mm)`,
+  );
+  assert.ok(
+    maxPlanetVertexRadial < domeInnerR - 5.5,
+    `Expected >= 5.5 mm radial clearance between planet tips (${maxPlanetVertexRadial.toFixed(2)} mm) and dome inner wall (${domeInnerR.toFixed(2)} mm)`,
+  );
+
+  // Also verify oil_line routes cleanly outside sight_dome without piercing the dome glass shell
+  const pipePos = evalRes.bodies[pipeIdx]!.mesh.positions;
+  for (let vi = 0; vi + 2 < pipePos.length; vi += 3) {
+    const px = pipePos[vi]!;
+    const py = pipePos[vi + 1]!;
+    const pz = pipePos[vi + 2]!;
+    if (pz >= 8.05) {
+      const distFromDomeOrigin = Math.hypot(px, py, pz - 8);
+      assert.ok(
+        distFromDomeOrigin > domeOuterR + 0.15,
+        `oil_line vertex [${px.toFixed(2)}, ${py.toFixed(2)}, ${pz.toFixed(2)}] pierced sight_dome (r=${distFromDomeOrigin.toFixed(2)} <= ${domeOuterR.toFixed(2)})`,
+      );
+    }
+  }
+
+  // 2. Verify buildMateBodyTransforms at sun_spin = +30 deg rotates sun_drive by +30 deg and counter-rotates all 3 planets by -45 deg
+  const transforms = buildMateBodyTransforms(compiled.mates, { sun_spin: 30 }, evalRes.bodies, nextDoc);
+  assert.ok(transforms, 'Expected non-null mate body transforms map at sun_spin = 30');
+  assert.equal(transforms!.size, 4, 'Expected transforms on sun_drive + 3 planet_unit gears only');
+
+  const applyMat4 = (m: Float64Array, p: readonly [number, number, number]): [number, number, number] => [
+    m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+    m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+    m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
+  ];
+
+  const sunMat = transforms!.get(sunIdx)!;
+  assert.ok(sunMat, 'Expected transform for sun_drive');
+  assert.ok(Math.abs(sunMat[0] - Math.cos((30 * Math.PI) / 180)) < 1e-9);
+  assert.ok(Math.abs(sunMat[1] - Math.sin((30 * Math.PI) / 180)) < 1e-9);
+  const sunCenterAfter = applyMat4(sunMat, [0, 0, 8]);
+  assert.ok(Math.hypot(sunCenterAfter[0], sunCenterAfter[1], sunCenterAfter[2] - 8) < 1e-9);
+
+  const expectedPlanetCos = Math.cos((-45 * Math.PI) / 180);
+  const expectedPlanetSin = Math.sin((-45 * Math.PI) / 180);
+
+  for (const pIdx of planetIndices) {
+    const pMat = transforms!.get(pIdx);
+    assert.ok(pMat, `Expected coupled gear counter-rotation transform for ${bodyName(pIdx)}`);
+    assert.ok(
+      Math.abs(pMat![0] - expectedPlanetCos) < 1e-9 && Math.abs(pMat![1] - expectedPlanetSin) < 1e-9,
+      `Expected -45 deg (-1.5 * 30 deg) counter-rotation on ${bodyName(pIdx)}, got cos=${pMat![0]}, sin=${pMat![1]}`,
+    );
+
+    const pb = evalRes.bodies[pIdx]!.mesh.bounds;
+    const restCenter: readonly [number, number, number] = [
+      0.5 * (pb.min[0] + pb.max[0]),
+      0.5 * (pb.min[1] + pb.max[1]),
+      0.5 * (pb.min[2] + pb.max[2]),
+    ];
+    const movedCenter = applyMat4(pMat!, restCenter);
+    const centerDrift = Math.hypot(
+      movedCenter[0] - restCenter[0],
+      movedCenter[1] - restCenter[1],
+      movedCenter[2] - restCenter[2],
+    );
+    assert.ok(
+      centerDrift < 1e-4,
+      `Expected ${bodyName(pIdx)} center to stay stationary (< 1e-4 mm drift), got ${centerDrift}`,
+    );
+
+    // Also verify transformed mesh vertex centroid stays stationary (< 1e-4 mm drift)
+    const pos = evalRes.bodies[pIdx]!.mesh.positions;
+    const vCount = Math.floor(pos.length / 3);
+    let sx0 = 0, sy0 = 0, sz0 = 0;
+    let sx1 = 0, sy1 = 0, sz1 = 0;
+    for (let vi = 0; vi < vCount; vi++) {
+      const x = pos[vi * 3]!, y = pos[vi * 3 + 1]!, z = pos[vi * 3 + 2]!;
+      sx0 += x; sy0 += y; sz0 += z;
+      const [wx, wy, wz] = applyMat4(pMat!, [x, y, z]);
+      sx1 += wx; sy1 += wy; sz1 += wz;
+    }
+    const meshCentroidDrift = Math.hypot(
+      (sx1 - sx0) / vCount,
+      (sy1 - sy0) / vCount,
+      (sz1 - sz0) / vCount,
+    );
+    assert.ok(
+      meshCentroidDrift < 1e-4,
+      `Expected ${bodyName(pIdx)} mesh vertex centroid drift < 1e-4 mm, got ${meshCentroidDrift}`,
+    );
+  }
+
+  // 3. Verify clampMateValuesAgainstCollision allows full ±180 deg spin without false collision clamping
+  const clampPos = clampMateValuesAgainstCollision(compiled.mates, { sun_spin: 180 }, evalRes.bodies, nextDoc);
+  assert.equal(clampPos.clampedMates.sun_spin?.collided, false);
+  assert.equal(clampPos.effectiveValues.sun_spin, 180);
+
+  const clampNeg = clampMateValuesAgainstCollision(compiled.mates, { sun_spin: -180 }, evalRes.bodies, nextDoc);
+  assert.equal(clampNeg.clampedMates.sun_spin?.collided, false);
+  assert.equal(clampNeg.effectiveValues.sun_spin, -180);
+});
+
+test('findCoupledGearFollowers propagates multi-stage BFS ratios across odd-tooth gears, secondary shaft bodies, and explicit gear mates', () => {
+  const trainDsl = `
+param mod = 2.0
+part frame:
+  box plate size=[160, 60, 4] at=[45, 0, -2]
+
+part driver_stage:
+  gear g1 teeth=15 module=mod h=10 bore=5 at=[0, 0, 5]
+
+part idler_stage:
+  gear g2 teeth=10 module=mod h=10 bore=5 at=[25, 0, 5] rot=[0, 0, 18]
+  cylinder hub r=4.5 h=14 axis=z at=[25, 0, 7]
+
+part output_stage:
+  gear g3 teeth=20 module=mod h=10 bore=6 at=[55, 0, 5]
+
+part belt_pulley:
+  cylinder drum r=14 h=8 axis=z at=[95, 0, 5]
+
+mate drive_spin revolute frame driver_stage axis=z at=[0, 0, 5] limits=[-180, 180]
+`;
+
+  const compiled = compileBarocad(trainDsl, '3-Stage Gear Train');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  const evalRes = evaluateDoc(compiled.doc, 1);
+  assert.equal(evalRes.ok, true);
+  if (!evalRes.ok) return;
+
+  const driverIndices = evalRes.bodies
+    .map((_, i) => i)
+    .filter(i => (compiled.doc.bodies?.[evalRes.bodies[i]!.key]?.name ?? '').startsWith('driver_stage.'));
+  assert.equal(driverIndices.length, 1);
+
+  const followers = findCoupledGearFollowers(
+    compiled.mates[0]!,
+    driverIndices,
+    evalRes.bodies,
+    compiled.doc,
+  );
+  // Expect 3 coupled follower bodies: idler_stage.g2 (-1.5), idler_stage.hub (-1.5), output_stage.g3 (+0.75)
+  assert.equal(followers.length, 3);
+
+  for (const f of followers) {
+    const name = compiled.doc.bodies?.[evalRes.bodies[f.bodyIndex]!.key]?.name ?? '';
+    if (name.startsWith('idler_stage.')) {
+      assert.ok(Math.abs(f.ratio - (-1.5)) < 1e-9, `Expected ratio -1.5 on ${name}, got ${f.ratio}`);
+      assert.ok(
+        Math.hypot(f.pivot[0] - 25, f.pivot[1] - 0) < 1e-6,
+        `Expected exact analytical shaft pivot [25, 0] on ${name}, got [${f.pivot.join(', ')}]`,
+      );
+    } else if (name.startsWith('output_stage.')) {
+      assert.ok(Math.abs(f.ratio - 0.75) < 1e-9, `Expected ratio +0.75 on ${name}, got ${f.ratio}`);
+      assert.ok(
+        Math.hypot(f.pivot[0] - 55, f.pivot[1] - 0) < 1e-6,
+        `Expected exact analytical shaft pivot [55, 0] on ${name}, got [${f.pivot.join(', ')}]`,
+      );
+    } else {
+      assert.fail(`Unexpected coupled body "${name}"`);
+    }
+  }
+
+  // Verify explicit kind === 'gear' mate entry couples non-gear / belt-coupled pulleys while never moving fixed mate.partA
+  const explicitMates = [
+    ...compiled.mates,
+    {
+      id: 'pulley_link',
+      kind: 'gear' as unknown as 'revolute',
+      partA: 'output_stage',
+      partB: 'belt_pulley',
+      axis: 'z' as const,
+      ratio: 0.5,
+    },
+    {
+      id: 'ground_guard',
+      kind: 'gear' as unknown as 'revolute',
+      partA: 'output_stage',
+      partB: 'frame',
+      axis: 'z' as const,
+    },
+  ];
+  const explicitFollowers = findCoupledGearFollowers(
+    compiled.mates[0]!,
+    driverIndices,
+    evalRes.bodies,
+    compiled.doc,
+    explicitMates,
+  );
+  assert.equal(explicitFollowers.length, 4, 'Expected belt_pulley coupled (+0.375) while fixed mate.partA remains static');
+  const pulleyFollower = explicitFollowers.find(
+    f => (compiled.doc.bodies?.[evalRes.bodies[f.bodyIndex]!.key]?.name ?? '').startsWith('belt_pulley.'),
+  );
+  assert.ok(pulleyFollower, 'Expected explicit gear mate follower for belt_pulley');
+  assert.ok(Math.abs(pulleyFollower!.ratio - 0.375) < 1e-9);
+  assert.ok(Math.hypot(pulleyFollower!.pivot[0] - 95, pulleyFollower!.pivot[1] - 0) < 1e-6);
 });

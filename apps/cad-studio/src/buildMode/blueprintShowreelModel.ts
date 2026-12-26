@@ -514,7 +514,7 @@ export function extractBlueprintFloorPlan(
   const zFloor = minZ;
 
   const pad = Math.max(18, maxPlanSpan * 0.22);
-  const titleBlockDepth = Math.max(18, maxPlanSpan * 0.2);
+  const titleBlockDepth = Math.max(22, maxPlanSpan * 0.23);
   const frameInset = Math.max(2.8, pad * 0.13);
 
   const sheetMinX = minX - pad * 1.12;
@@ -667,16 +667,16 @@ export function extractBlueprintFloorPlan(
     labelWorld: [depthDimX, (minY + maxY) * 0.5, zFloor],
   };
 
-  // Bottom-Right 3D World-Space Engineering Title Block (flush with inner frame, strictly below minY)
+  // Bottom-Right 3D World-Space Engineering Title Block (4-row full-width vertical stack, flush with inner frame)
   const innerWidth = innerMaxX - innerMinX;
-  const tbWidth = Math.min(innerWidth * 0.62, Math.max(46, innerWidth * 0.46));
+  const tbWidth = Math.min(innerWidth * 0.66, Math.max(58, innerWidth * 0.50));
   const tbMaxX = innerMaxX;
   const tbMinX = tbMaxX - tbWidth;
   const tbMinY = innerMinY;
   const tbMaxY = tbMinY + titleBlockDepth;
-  const tbMidX = tbMinX + tbWidth * 0.52;
-  const tbRow1Y = tbMinY + titleBlockDepth * 0.34;
-  const tbRow2Y = tbMinY + titleBlockDepth * 0.68;
+  const tbRow1Y = tbMinY + titleBlockDepth * 0.25;
+  const tbRow2Y = tbMinY + titleBlockDepth * 0.50;
+  const tbRow3Y = tbMinY + titleBlockDepth * 0.75;
 
   const cleanProjectName = cleanBlueprintProjectName(fileName);
   const dimsSummary = `${formatMmValue(rawSpanX)}×${formatMmValue(rawSpanY)}×${formatMmValue(rawSpanZ)} mm`;
@@ -689,6 +689,10 @@ export function extractBlueprintFloorPlan(
     borderLoop: makeRectLoop3D(tbMinX, tbMinY, tbMaxX, tbMaxY, zFloor),
     dividers: [
       [
+        [tbMinX, tbRow3Y, zFloor],
+        [tbMaxX, tbRow3Y, zFloor],
+      ],
+      [
         [tbMinX, tbRow2Y, zFloor],
         [tbMaxX, tbRow2Y, zFloor],
       ],
@@ -696,31 +700,27 @@ export function extractBlueprintFloorPlan(
         [tbMinX, tbRow1Y, zFloor],
         [tbMaxX, tbRow1Y, zFloor],
       ],
-      [
-        [tbMidX, tbMinY, zFloor],
-        [tbMidX, tbRow1Y, zFloor],
-      ],
     ],
     rows: [
       {
         id: 'brand',
         text: 'BAROCSS 3D BUILD',
-        anchorWorld: [tbMinX + textInsetX, (tbRow2Y + tbMaxY) * 0.5, zFloor],
+        anchorWorld: [tbMinX + textInsetX, (tbRow3Y + tbMaxY) * 0.5, zFloor],
       },
       {
         id: 'project',
         text: `PROJECT: ${cleanProjectName}`,
-        anchorWorld: [tbMinX + textInsetX, (tbRow1Y + tbRow2Y) * 0.5, zFloor],
+        anchorWorld: [tbMinX + textInsetX, (tbRow2Y + tbRow3Y) * 0.5, zFloor],
       },
       {
         id: 'architect',
         text: 'ARCHITECT: ANTIGRAVITY',
-        anchorWorld: [tbMinX + textInsetX, (tbMinY + tbRow1Y) * 0.5, zFloor],
+        anchorWorld: [tbMinX + textInsetX, (tbRow1Y + tbRow2Y) * 0.5, zFloor],
       },
       {
         id: 'scale',
         text: `SCALE 1:1 · ${dimsSummary}`,
-        anchorWorld: [tbMidX + textInsetX, (tbMinY + tbRow1Y) * 0.5, zFloor],
+        anchorWorld: [tbMinX + textInsetX, (tbMinY + tbRow1Y) * 0.5, zFloor],
       },
     ],
   };
