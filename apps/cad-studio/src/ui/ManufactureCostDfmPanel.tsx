@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { DfmAnalysisReport, DfmMaterialId, DfmProcess, ManufacturingProcessKind, VolumePriceCurvePoint } from '@barocss/cad-cae';
+import type { LcaManufacturingRegion, LcaMaterialId } from '@barocss/cad-cae/manufacturing';
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -79,9 +80,20 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
   const [localQuote, setLocalQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   const current = quote ?? localQuote;
   const { material, quantity, toleranceTier } = current;
+  const [lcaMaterial, setLcaMaterial] = useState<LcaMaterialId>(material);
+  const [lcaProcess, setLcaProcess] = useState<ManufacturingProcessKind>('cnc-milling');
+  const [lcaRegion, setLcaRegion] = useState<LcaManufacturingRegion>('north-america');
   const updateQuote = (patch: Partial<ManufactureCostQuoteState>) => {
+    if (patch.material) setLcaMaterial(patch.material);
     if (onQuoteChange) onQuoteChange(patch);
     else setLocalQuote(prev => ({ ...prev, ...patch }));
+  };
+  const handleLcaMaterialChange = (nextMat: LcaMaterialId) => {
+    setLcaMaterial(nextMat);
+    if (MATERIALS.some(m => m.id === nextMat)) {
+      if (onQuoteChange) onQuoteChange({ material: nextMat as DfmMaterialId });
+      else setLocalQuote(prev => ({ ...prev, material: nextMat as DfmMaterialId }));
+    }
   };
 
   const report = useMemo(
@@ -209,6 +221,13 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
         <ManufactureSustainabilityLcaSection
           doc={doc}
           initialMaterial={material}
+          material={lcaMaterial}
+          onMaterialChange={handleLcaMaterialChange}
+          process={lcaProcess}
+          onProcessChange={setLcaProcess}
+          region={lcaRegion}
+          onRegionChange={setLcaRegion}
+          costMaterial={material}
           quantity={quantity}
           canonicalUnitCostByProcess={canonicalUnitCostByProcess}
         />

@@ -98,16 +98,12 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
       onCommit(res.doc);
       setStatusNote(
         res.outcome === 'coalesced'
-          ? (locale === 'ko'
-              ? `기존 직접 편집에 병합됨 (${res.parameterName ?? '수치'})`
-              : `Coalesced into existing direct edit (${res.parameterName ?? 'numeric'})`)
+          ? t('directBridge.status.coalesced', { param: res.parameterName ?? t('directBridge.status.numeric') })
           : res.outcome === 'cancelled-noop'
-            ? (locale === 'ko'
-                ? '변경이 0으로 취소되었습니다 (변경 없음 노드 제거)'
-                : 'Edit cancelled back to zero (removed no-op node)')
-            : (locale === 'ko'
-                ? `면 오프셋 적용됨${res.parameterName ? ` (파라미터 ${res.parameterName} 연결)` : ''}`
-                : `Appended direct push-pull${res.parameterName ? ` bound to ${res.parameterName}` : ''}`),
+            ? t('directBridge.status.cancelledNoop')
+            : res.parameterName
+              ? t('directBridge.status.appendedBound', { param: res.parameterName })
+              : t('directBridge.status.appended'),
       );
     } catch (err) {
       setErrorText(formatDirectBridgeError(err, locale));

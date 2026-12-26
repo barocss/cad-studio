@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { starterDoc } from '@barocss/cad-model/doc';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext.tsx';
+import { ManufactureSustainabilityLcaSection } from '../src/ui/ManufactureSustainabilityLcaSection.tsx';
 import {
   LCA_MATERIAL_OPTIONS,
   LCA_PROCESS_OPTIONS,
@@ -44,4 +50,61 @@ test('Manufacture Sustainability LCA computes ISO 14040 Carbon/Energy/Acidificat
 
   assert.equal(formatLcaPctDelta(-42.34), '-42.3%');
   assert.equal(formatLcaPctDelta(8.5), '+8.5%');
+});
+
+test('#1974 LCA recomputes baseline unit cost when material differs from Cost tab, styles recycling credits, and localizes KO labels', () => {
+  const doc = starterDoc();
+  const renderSection = (props: Parameters<typeof ManufactureSustainabilityLcaSection>[0]) =>
+    renderToStaticMarkup(
+      createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(ManufactureSustainabilityLcaSection, props)),
+    );
+
+  // When material matches costMaterial, canonical unit cost ($7.69) is preserved.
+  const matchedHtml = renderSection({
+    doc,
+    material: 'aluminum-6061',
+    costMaterial: 'aluminum-6061',
+    quantity: 50,
+    canonicalUnitCostByProcess: { 'cnc-milling': 7.69 },
+  });
+  assert.match(matchedHtml, /data-lca-canonical-cost="true"[^>]*>\$7\.69/);
+  assert.match(matchedHtml, /알루미늄 6061-T6 \(신재\)/);
+  assert.match(matchedHtml, /data-lca-credit="true"/);
+  assert.match(matchedHtml, /ml-auto bg-emerald-500/);
+  assert.match(matchedHtml, /상쇄/);
+
+  // When user switches LCA feedstock to Mild Steel 1018 (different from Cost tab's aluminum-6061),
+  // baseline card MUST recompute instead of staying stuck at $7.69!
+  const steelReport = evaluateStudioSustainabilityLca(doc, {
+    material: 'steel-1018',
+    process: 'cnc-milling',
+    region: 'north-america',
+    quantity: 50,
+  });
+  assert.ok(steelReport);
+  const steelAlt = steelReport.ecoComparison.alternatives.find(a => a.id === 'baseline');
+  assert.ok(steelAlt);
+  const steelHtml = renderSection({
+    doc,
+    material: 'steel-1018',
+    costMaterial: 'aluminum-6061',
+    quantity: 50,
+    canonicalUnitCostByProcess: { 'cnc-milling': 7.69 },
+  });
+  assert.doesNotMatch(steelHtml, /data-lca-canonical-cost="true"/);
+  assert.doesNotMatch(steelHtml, /data-lca-baseline-cost="true"[^>]*>\$7\.69/);
+  assert.ok(
+    steelHtml.includes(`$${steelAlt.result.cost.unitCostUSD.toFixed(2)}`),
+    `expected recomputed steel cost $${steelAlt.result.cost.unitCostUSD.toFixed(2)} in HTML`,
+  );
+  assert.match(steelHtml, /연강 1018/);
+  assert.match(steelHtml, /현재 선택/);
+  assert.match(steelHtml, /재활용 Al 6061 · 수력 제련/);
+  assert.match(steelHtml, /바이오 PA11 · SLS 적층/);
+  assert.match(steelHtml, /CO₂e/);
+
+  // Parent ManufactureCostDfmPanel lifts lcaMaterial/lcaProcess/lcaRegion so switching Cost <-> LCA preserves selection.
+  const panelSrc = readFileSync(resolve('src/ui/ManufactureCostDfmPanel.tsx'), 'utf8');
+  assert.match(panelSrc, /const \[lcaMaterial, setLcaMaterial\] = useState<LcaMaterialId>\(material\)/);
+  assert.match(panelSrc, /costMaterial=\{material\}/);
 });

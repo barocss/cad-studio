@@ -1,4 +1,5 @@
 import { prefixDoc, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { t as studioT } from '../i18n/studioI18n';
 import {
   applyDirectEditToHistory,
   evaluateDoc,
@@ -190,17 +191,15 @@ export function canPromoteDirectNode(
 /** Formats raw JSON kernel error payloads into clean human-readable messages (#1970). */
 export function formatDirectBridgeError(err: unknown, locale: 'en' | 'ko' = 'en'): string {
   const raw = (err instanceof Error ? err.message : String(err)).trim();
-  if (!raw) return locale === 'ko' ? '직접 모델링 작업을 적용할 수 없습니다.' : 'Could not apply direct edit.';
+  if (!raw) return studioT(locale, 'directBridge.error.fallback');
   if (raw === 'Push/pull distance must be a non-zero number.') {
-    return locale === 'ko'
-      ? '밀기/당기기 거리는 0이 아닌 숫자여야 합니다.'
-      : raw;
+    return studioT(locale, 'directBridge.error.nonZero');
   }
   if (raw === 'Select an output body first.') {
-    return locale === 'ko' ? '먼저 대상 바디를 선택하세요.' : raw;
+    return studioT(locale, 'directBridge.error.selectBody');
   }
   if (raw === 'Select a planar face to push/pull.') {
-    return locale === 'ko' ? '밀기/당기기를 적용할 평면을 선택하세요.' : raw;
+    return studioT(locale, 'directBridge.error.selectFace');
   }
   // Parse embedded JSON kernel refusal payloads (e.g. `Direct-to-History edit failed evaluation: {"title":...,"detail":...}`).
   const jsonStart = raw.indexOf('{');
@@ -217,8 +216,8 @@ export function formatDirectBridgeError(err: unknown, locale: 'en' | 'ko' = 'en'
       const hint = typeof parsed.hint === 'string' ? parsed.hint.trim() : '';
       if (detail) {
         const cleaned = detail.replace(/^\[[A-Z_]+\]\s*/, '').trim();
-        if (locale === 'ko' && /distance must be a finite nonzero native length/i.test(cleaned)) {
-          return '면 오프셋 거리가 허용 범위를 벗어났습니다. 0이 아닌 유한한 길이(mm)를 입력하세요.';
+        if (/distance must be a finite nonzero native length/i.test(cleaned)) {
+          return studioT(locale, 'directBridge.error.offsetRange');
         }
         return hint ? `${cleaned} (${hint})` : cleaned;
       }

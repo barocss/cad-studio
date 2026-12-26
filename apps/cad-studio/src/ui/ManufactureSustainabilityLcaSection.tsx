@@ -24,6 +24,13 @@ import {
 export interface ManufactureSustainabilityLcaSectionProps {
   readonly doc: StudioDoc;
   readonly initialMaterial?: LcaMaterialId;
+  readonly material?: LcaMaterialId;
+  readonly onMaterialChange?: (next: LcaMaterialId) => void;
+  readonly process?: ManufacturingProcessKind;
+  readonly onProcessChange?: (next: ManufacturingProcessKind) => void;
+  readonly region?: LcaManufacturingRegion;
+  readonly onRegionChange?: (next: LcaManufacturingRegion) => void;
+  readonly costMaterial?: string;
   readonly quantity: number;
   readonly canonicalUnitCostByProcess?: Readonly<Partial<Record<ManufacturingProcessKind, number>>>;
 }
@@ -31,13 +38,28 @@ export interface ManufactureSustainabilityLcaSectionProps {
 export function ManufactureSustainabilityLcaSection({
   doc,
   initialMaterial = 'aluminum-6061',
+  material: controlledMaterial,
+  onMaterialChange,
+  process: controlledProcess,
+  onProcessChange,
+  region: controlledRegion,
+  onRegionChange,
+  costMaterial,
   quantity,
   canonicalUnitCostByProcess,
 }: ManufactureSustainabilityLcaSectionProps) {
   const t = useStudioT();
-  const [material, setMaterial] = useState<LcaMaterialId>(initialMaterial);
-  const [process, setProcess] = useState<ManufacturingProcessKind>('cnc-milling');
-  const [region, setRegion] = useState<LcaManufacturingRegion>('north-america');
+  const [localMaterial, setLocalMaterial] = useState<LcaMaterialId>(initialMaterial);
+  const [localProcess, setLocalProcess] = useState<ManufacturingProcessKind>('cnc-milling');
+  const [localRegion, setLocalRegion] = useState<LcaManufacturingRegion>('north-america');
+  const material = controlledMaterial ?? localMaterial;
+  const process = controlledProcess ?? localProcess;
+  const region = controlledRegion ?? localRegion;
+  const setMaterial = onMaterialChange ?? setLocalMaterial;
+  const setProcess = onProcessChange ?? setLocalProcess;
+  const setRegion = onRegionChange ?? setLocalRegion;
+  const useCanonicalBaselineCost = (!costMaterial || costMaterial === material)
+    && canonicalUnitCostByProcess?.[process] != null;
 
   const report = useMemo(
     () => evaluateStudioSustainabilityLca(doc, { material, process, region, quantity }),
@@ -74,7 +96,7 @@ export function ManufactureSustainabilityLcaSection({
           >
             {LCA_MATERIAL_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(`mfg.lca.mat.${opt.value}` as 'mfg.lca.mat.aluminum-6061')}
               </option>
             ))}
           </NativeSelect>
@@ -152,18 +174,20 @@ export function ManufactureSustainabilityLcaSection({
         <div className="flex flex-col gap-1.5">
           {phases.map((p) => {
             const isCredit = p.kgCo2e < 0;
+            const shareText = isCredit
+              ? `-${Math.round(p.sharePct)}% · ${t('mfg.lca.creditBadge')}`
+              : `${Math.round(p.sharePct)}%`;
             return (
-              <div key={p.id} className="flex flex-col gap-0.5">
+              <div key={p.id} className="flex flex-col gap-0.5" data-lca-phase={p.id} data-lca-credit={isCredit ? 'true' : 'false'}>
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-foreground/90">{t(`mfg.lca.phase.${p.id}` as 'mfg.lca.phase.material')}</span>
-                  <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                    {p.kgCo2e >= 0 ? '' : ''}
-                    {p.kgCo2e.toFixed(3)} kg ({p.sharePct.toFixed(0)}%)
+                  <span className={`font-mono text-[10.5px] tabular-nums ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                    {p.kgCo2e.toFixed(3)} kg ({shareText})
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                   <div
-                    className={`h-full rounded-full ${isCredit ? 'bg-emerald-400' : 'bg-[var(--studio-accent)]'}`}
+                    className={`h-full rounded-full ${isCredit ? 'ml-auto bg-emerald-500' : 'bg-primary'}`}
                     style={{ width: `${Math.min(100, Math.max(2, p.sharePct)).toFixed(1)}%` }}
                   />
                 </div>
@@ -184,6 +208,14 @@ export function ManufactureSustainabilityLcaSection({
         <div className="flex flex-col gap-1.5">
           {ecoComparison.alternatives.map((alt) => {
             const isRec = alt.id === ecoComparison.recommendedId;
+            const altLabelKey = `mfg.lca.alt.${alt.id}` as 'mfg.lca.alt.baseline';
+            const altDisplayLabel =
+              alt.id === 'baseline'
+              || alt.id === 'recycled-al-nordic'
+              || alt.id === 'bio-pa11-sls'
+              || alt.id === 'steel-1018-cnc'
+                ? t(altLabelKey)
+                : alt.label;
             return (
               <div
                 key={alt.id}
@@ -192,7 +224,7 @@ export function ManufactureSustainabilityLcaSection({
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="truncate text-[11px] font-medium text-foreground">
-                    {alt.label}
+                    {altDisplayLabel}
                   </span>
                   <div className="flex items-center gap-1">
                     {isRec && (
@@ -212,9 +244,12 @@ export function ManufactureSustainabilityLcaSection({
                     {alt.result.perUnit.carbonFootprintKgCO2e.toFixed(3)} kg CO₂e (
                     {formatLcaPctDelta(alt.deltaVsBaseline.carbonPercent)})
                   </span>
-                  <span data-lca-canonical-cost={alt.id === 'baseline' && canonicalUnitCostByProcess?.[process] != null ? 'true' : undefined}>
-                    ${(alt.id === 'baseline' && canonicalUnitCostByProcess?.[process] != null
-                      ? canonicalUnitCostByProcess[process]!
+                  <span
+                    data-lca-baseline-cost={alt.id === 'baseline' ? 'true' : undefined}
+                    data-lca-canonical-cost={alt.id === 'baseline' && useCanonicalBaselineCost ? 'true' : undefined}
+                  >
+                    ${(alt.id === 'baseline' && useCanonicalBaselineCost
+                      ? canonicalUnitCostByProcess![process]!
                       : alt.result.cost.unitCostUSD
                     ).toFixed(2)} (
                     {formatLcaPctDelta(alt.deltaVsBaseline.unitCostPercent)})

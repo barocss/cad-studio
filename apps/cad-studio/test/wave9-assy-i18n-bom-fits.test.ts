@@ -539,3 +539,59 @@ test('#1967/#2006 raw inst1/inst2 ordinal, ABS BOM density parity (33.2 g vs 86.
   assert.doesNotMatch(pendingHtmlKo, /간섭 0건/);
   assert.match(pendingHtmlKo, /data-sdk-min-clearance="true">[^<]*—/);
 });
+
+test('#1977 assembly repeat pill filter, mate distance bounds, BOM table columns/unit/title, material parity, and explode step', async () => {
+  const { validateMateDraftScalar } = await import('../src/assembly/useAssembly.ts');
+
+  // 1. Assembly-only commands must be filtered out of Design domain Repeat Last Command pill.
+  const chromeSrc = readFileSync(resolve('src/app/controllers/stageOverlays/StageWorkspaceAndChromeOverlays.tsx'), 'utf8');
+  assert.match(chromeSrc, /ASSEMBLY_ONLY_REPEAT_COMMANDS\.has\(target\.commandId\)\)\s*return\s*false/);
+  for (const cmdId of ['interference', 'check-interference', 'add-assembly-mate', 'clearance', 'explode']) {
+    assert.ok(chromeSrc.includes(`'${cmdId}'`), `expected ${cmdId} in ASSEMBLY_ONLY_REPEAT_COMMANDS`);
+  }
+
+  // 2. Mate distance scalar validation enforces [0, 10000] mm range and angle [0, 180] deg.
+  assert.equal(validateMateDraftScalar('distance', 0, 0, 'ko'), null);
+  assert.equal(validateMateDraftScalar('distance', 500, 0, 'ko'), null);
+  assert.match(validateMateDraftScalar('distance', -1, 0, 'ko') ?? '', /0 mm 이상/);
+  assert.match(validateMateDraftScalar('distance', 99999, 0, 'ko') ?? '', /0 mm.*10000 mm/);
+  assert.match(validateMateDraftScalar('angle', -1, -1, 'ko') ?? '', /0°.*180°/);
+  assert.match(validateMateDraftScalar('angle', 0, 181, 'ko') ?? '', /0°.*180°/);
+
+  // 3. BOM material parity: Aluminium 6061 resolves identically in KO across BomPanel & AssemblySdkInspectorSection.
+  assert.equal(resolveBomMaterialLabel('Aluminium 6061', undefined, 'ko'), '알루미늄 6061');
+
+  // 4. BomPanel renders active document name, action header, widened spec/item columns, and mass (g) unit.
+  const bomHtmlKo = renderKo(
+    createElement(BomPanel, {
+      doc: starterDoc(),
+      name: '어셈블리 1',
+      bodies: [],
+      material: 'aluminum-6061',
+      evaluate: async doc => evaluateDoc(doc, 1),
+      onCommit: noop,
+      onError: noop,
+      onClose: noop,
+    }),
+  );
+  assert.match(bomHtmlKo, /어셈블리 1/);
+  assert.equal(studioT('ko', 'bom.col.action'), '구분');
+  assert.equal(studioT('ko', 'bom.col.mass'), '질량 (g)');
+
+  // 5. AssemblySdkInspectorSection explode slider uses step=5 matching bottom bar.
+  const sdkSrc = readFileSync(resolve('src/ui/AssemblySdkInspectorSection.tsx'), 'utf8');
+  assert.match(sdkSrc, /step=\{5\}[\s\S]{0,120}data-sdk-explode-slider/);
+  assert.doesNotMatch(sdkSrc, /step=\{10\}[\s\S]{0,120}data-sdk-explode-slider/);
+
+  // 6. MatePanel aligns checkboxes directly adjacent to labels (no split grid check-row) and caps distance at 10000.
+  const mateSrc = readFileSync(resolve('src/ui/MatePanel.tsx'), 'utf8');
+  assert.match(mateSrc, /ariaName="distance"\s+min=\{0\}\s+max=\{10000\}/);
+  assert.doesNotMatch(mateSrc, /className="field check-row"/);
+
+  // 7. BomPanel table layout widens Item/Spec columns, shows mass unit, and labels trailing column.
+  const bomSrc = readFileSync(resolve('src/ui/BomPanel.tsx'), 'utf8');
+  assert.match(bomSrc, /min-w-\[620px\]/);
+  assert.match(bomSrc, /min-w-\[10\.5rem\]/);
+  assert.match(bomSrc, /t\('bom\.col\.action'\)/);
+  assert.match(bomSrc, /`\$\{fmt\(l\.mass\)\} g`/);
+});

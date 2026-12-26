@@ -68,6 +68,9 @@ export function validateMateDraftScalar(
     if (distance < 0) {
       return studioT(locale, 'mate.error.distanceNonNegative');
     }
+    if (distance > 10000) {
+      return studioT(locale, 'mate.error.distanceRange');
+    }
   }
   return null;
 }

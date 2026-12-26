@@ -79,10 +79,11 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
   const [draft, setDraft] = useState({ owner: resetKey, near, text: String(near) });
   const owned = draft.owner === resetKey && draft.near === near;
   if (!owned) setDraft({ owner: resetKey, near, text: String(near) });
+  const maxNearMm = 10000;
   const text = owned ? draft.text : String(near), number = Number(text);
-  const invalid = !text.trim() || !Number.isFinite(number) || number <= 0;
+  const invalid = !text.trim() || !Number.isFinite(number) || number <= 0 || number > maxNearMm;
   const message = invalid
-    ? t('clearance.invalidInput', { near })
+    ? t('clearance.invalidRange', { max: maxNearMm, near })
     : number !== near
       ? t('clearance.notApplied', { near })
       : undefined;
@@ -111,9 +112,10 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
         aria-label={t('clearance.nearAria')}
         type="number"
         min={Number.MIN_VALUE}
+        max={maxNearMm}
         step="any"
         value={text}
-        className="h-6! w-16 px-1.5! font-mono text-xs!"
+        className="h-6! w-20 px-1.5! font-mono text-xs! tabular-nums"
         aria-invalid={invalid || undefined}
         aria-describedby={message ? statusId : undefined}
         onChange={event => setDraft({ owner: resetKey, near, text: event.target.value })}
@@ -126,7 +128,15 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
       />
       <span className="text-muted-foreground">mm</span>
     </label>
-    {message && <div id={statusId} role="status" className={invalid ? 'warn small' : 'muted small'}>{message}</div>}
+    {message && (
+      <div
+        id={statusId}
+        role={invalid ? 'alert' : 'status'}
+        className={invalid ? 'text-xs font-medium text-destructive' : 'text-xs text-muted-foreground'}
+      >
+        {message}
+      </div>
+    )}
     {freshness?.status === 'stale' && (
       <div role="status" className="warn small" data-clearance-freshness="stale" data-clearance-stale-inputs={freshness.staleInputs.join(',')}>
         <strong>{freshness.badgeText}</strong> — {freshness.bannerText}

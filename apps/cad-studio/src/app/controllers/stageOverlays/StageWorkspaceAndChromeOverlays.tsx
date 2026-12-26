@@ -34,10 +34,24 @@ const RenderShotsStrip = lazyNamed(() => import('../../../ui/RenderShotsStrip'),
 const SpatialPinPrompt = lazyNamed(() => import('../../../ui/SpatialPinPrompt'), 'SpatialPinPrompt');
 const Timeline = lazyNamed(() => import('../../../ui/Timeline'), 'Timeline');
 
+const ASSEMBLY_ONLY_REPEAT_COMMANDS: ReadonlySet<string> = new Set([
+  'interference',
+  'check-interference',
+  'add-assembly-mate',
+  'mate',
+  'clearance',
+  'explode',
+  'assembly-bom',
+  'assembly-steps',
+  'assembly-motion',
+  'place-part',
+  'insert-part',
+]);
+
 /**
  * Hides domain-specific Repeat Last Command pills (e.g. Mesh `단순화 ⇧R`, Sheet `플랜지 ⇧R`,
- * Surface `패치 ⇧R`, SubD `박스 ⇧R`) when the user returns to `← 솔리드` or switches to a
- * different ribbon domain (#1964).
+ * Surface `패치 ⇧R`, SubD `박스 ⇧R`) and assembly-only commands (`간섭 검사 ⇧R`, mates, #1977)
+ * when the user returns to `← 솔리드` / `Design` or switches to a different ribbon domain (#1964).
  */
 export function isRepeatableTargetAllowedInDomain(
   target: RepeatableTarget | null,
@@ -45,6 +59,7 @@ export function isRepeatableTargetAllowedInDomain(
 ): boolean {
   if (!target) return false;
   if (target.kind !== 'command') return true;
+  if (ASSEMBLY_ONLY_REPEAT_COMMANDS.has(target.commandId)) return false;
   const cmdDomain = domainForCommandId(target.commandId);
   if (cmdDomain === null) return true;
   return cmdDomain === activeDesignDomain;
