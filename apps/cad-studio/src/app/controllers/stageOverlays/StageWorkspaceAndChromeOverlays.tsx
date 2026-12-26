@@ -8,6 +8,7 @@ import type { HiddenCursorHit } from '../../../viewport/hiddenUnderCursor';
 import { useStudioT } from '../../../i18n/StudioLocaleContext';
 import { t as studioT, type StudioLocale } from '../../../i18n/studioI18n';
 import { formatTreeFeatureLabel } from '../../../i18n/fieldsRibbonI18n';
+import { materializeDesignRow, seedDesignTableRows, syncRowsToDocDesignTable } from '../../../ui/designTablePanelModel';
 import type { SmartDirectHandleSpec } from '../../../viewport/smartDirectManipulator';
 import { onBlockRender } from '../../../devRenders';
 import { ContextualActionChips } from '../../../ui/ContextualActionChips';
@@ -218,7 +219,14 @@ export function StageWorkspaceAndChromeOverlays({
           <DrawingWorkspace
             key={docGeneration}
             engine={engine}
-            doc={{ ...evaluated, drawing: doc.drawing, instances: doc.instances, assemblyCuts: doc.assemblyCuts }}
+            doc={{ ...evaluated, drawing: doc.drawing, instances: doc.instances, assemblyCuts: doc.assemblyCuts, designTable: doc.designTable }}
+            onSelectConfiguration={configName => {
+              const rows = seedDesignTableRows(doc);
+              const matched = rows.find(r => r.name === configName);
+              if (!matched) return;
+              const materialized = materializeDesignRow(doc, matched);
+              c.commit(syncRowsToDocDesignTable(materialized, rows, matched.name));
+            }}
             bodies={bodies}
             settings={doc.drawing}
             modelInput={evaluated}

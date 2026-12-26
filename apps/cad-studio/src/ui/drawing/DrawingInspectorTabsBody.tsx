@@ -135,11 +135,12 @@ export interface DrawingInspectorTabsBodyProps {
   onSectionPresentationChange?: (sectionId: string, next: import("./sectionPresentation").SectionPresentationEntry | undefined) => void;
   surfaceRoughnessCallouts?: readonly import("../../drawing/surfaceRoughnessCallout").SurfaceRoughnessCallout[];
   onSurfaceRoughnessCalloutsChange?: (next: readonly import("../../drawing/surfaceRoughnessCallout").SurfaceRoughnessCallout[]) => void;
+  onSelectConfiguration?: (configName: string) => void;
   activeTab: import("./inspectorTabState").DrawingInspectorTabId;
 }
 export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
   const t = useStudioT();
-  const { sourceDoc, sourceCurrent, fileName, wholeSettings, sheetTotal, current, settings, sheetPipeline, bodyScope, scopeRead, scope, scopeKey, doc, views, projectionCurrent, cutsMade, busy, title, cuts, cutA, layout, hasSheet, hasFrame, kinds, hasBought, sheet, comBodyList, setComBodyChoice, activeComBodyKey, recordedRevisions, setRevMarkerChoice, breakPreview, setBreakPreview, breakRevision, activeMarkerRevision, crop, tool, setTool, ecDraft, setEcDraft, setPending, setHover, selected, setSelected, selectedTarget, setSelectedTarget, selectedFrame, setSelectedFrame, setInspectedTarget, targetChoices, setTargetChoices, setReselectTarget, targetDraft, setTargetDraft, setRadiusMove, setMessage, setDrag, detailShape, setDetailShape, noteDraft, setNoteDraft, noteAttach, noteAttachReady, tolDraft, setTolDraft, noteBox, svg, lossByDimension, issues, suggestions, allInspectionResolved, exportableSheet, canExportPdf, dimensionCsvReady, dxfVersion, pdfTextMode, projectionConfig, projectionExportStats, exportConfirmation, dxfCut, selDim, extensionReady, decimalsReady, arrowReady, crossingBreakCandidates, selNote, currentRadiusMoveDimId, breakReady, canExportInspectionCsv, latestActionsRef, liveSectionList, liveSectionA, sectionPresentation, onSectionPresentationChange, surfaceRoughnessCallouts, onSurfaceRoughnessCalloutsChange, activeTab } = props;
+  const { sourceDoc, sourceCurrent, fileName, wholeSettings, sheetTotal, current, settings, sheetPipeline, bodyScope, scopeRead, scope, scopeKey, doc, views, projectionCurrent, cutsMade, busy, title, cuts, cutA, layout, hasSheet, hasFrame, kinds, hasBought, sheet, comBodyList, setComBodyChoice, activeComBodyKey, recordedRevisions, setRevMarkerChoice, breakPreview, setBreakPreview, breakRevision, activeMarkerRevision, crop, tool, setTool, ecDraft, setEcDraft, setPending, setHover, selected, setSelected, selectedTarget, setSelectedTarget, selectedFrame, setSelectedFrame, setInspectedTarget, targetChoices, setTargetChoices, setReselectTarget, targetDraft, setTargetDraft, setRadiusMove, setMessage, setDrag, detailShape, setDetailShape, noteDraft, setNoteDraft, noteAttach, noteAttachReady, tolDraft, setTolDraft, noteBox, svg, lossByDimension, issues, suggestions, allInspectionResolved, exportableSheet, canExportPdf, dimensionCsvReady, dxfVersion, pdfTextMode, projectionConfig, projectionExportStats, exportConfirmation, dxfCut, selDim, extensionReady, decimalsReady, arrowReady, crossingBreakCandidates, selNote, currentRadiusMoveDimId, breakReady, canExportInspectionCsv, latestActionsRef, liveSectionList, liveSectionA, sectionPresentation, onSectionPresentationChange, surfaceRoughnessCallouts, onSurfaceRoughnessCalloutsChange, onSelectConfiguration, activeTab } = props;
     const a = () => latestActionsRef.current;
     if (activeTab === 'sheet') {
       return <>
@@ -160,6 +161,7 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
           onSectionPresentationChange={onSectionPresentationChange}
           surfaceRoughnessCallouts={surfaceRoughnessCallouts}
           onSurfaceRoughnessCalloutsChange={onSurfaceRoughnessCalloutsChange}
+          onSelectConfiguration={onSelectConfiguration}
         />
 
         <SheetsMenu whole={wholeSettings} current={current} onChange={(next, then) => { if (a().commitWhole(next) && then !== undefined) a().selectSheet(then); }} />

@@ -157,7 +157,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
   const [, setTick] = useState(0), refresh = () => setTick(t => t + 1);
   const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
-  const [activePartConfig, setActivePartConfig] = useState<string>('');
+  const [partConfigByTab, setPartConfigByTab] = useState<Record<string, string>>({});
   const [collapsedBodyTabs, setCollapsedBodyTabs] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -338,8 +338,14 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
           </div>
           {matchingTabs.map(tab => {
             const partConfigs = seedDesignTableRows(tab.doc);
-            const selectedCfg = tab.isActive ? activePartConfig : '';
-            const partBodies = listPartStudioBodies(tab.doc, tab.title);
+            const selectedCfg = partConfigByTab[tab.tabId] ?? '';
+            const configuredTabDoc = selectedCfg
+              ? (() => {
+                  const matched = partConfigs.find(r => r.name === selectedCfg);
+                  return matched ? materializeDesignRow(tab.doc, matched) : tab.doc;
+                })()
+              : tab.doc;
+            const partBodies = listPartStudioBodies(configuredTabDoc, tab.title);
             const isMultiBody = partBodies.length >= 2;
             const bodiesExpanded = isMultiBody && !collapsedBodyTabs[tab.tabId];
             return (
@@ -381,7 +387,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                         title={t('library.insertBodiesSeparatelyTip')}
                         data-library-insert-workspace-tab-split={tab.tabId}
                         onClick={() => {
-                          const splitInstances = buildSplitBodyPartInstances(tab.doc, tab.title, partBodies, doc);
+                          const splitInstances = buildSplitBodyPartInstances(configuredTabDoc, tab.title, partBodies, doc);
                           commitValidatedAssemblyInsert({
                             doc,
                             instances: splitInstances,
@@ -457,11 +463,15 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                     ))}
                   </div>
                 )}
-                {tab.isActive && partConfigs.length > 1 && (
+                {partConfigs.length > 1 && (
                   <NativeSelect
-                    aria-label={t('library.activePartConfigAria')}
-                    value={activePartConfig}
-                    onChange={e => setActivePartConfig(e.currentTarget.value)}
+                    aria-label={`${tab.title} ${t('library.activePartConfigAria')}`}
+                    data-library-part-config-select={tab.tabId}
+                    value={selectedCfg}
+                    onChange={e => {
+                      const nextCfg = e.currentTarget.value;
+                      setPartConfigByTab(prev => ({ ...prev, [tab.tabId]: nextCfg }));
+                    }}
                     className="h-7 text-xs"
                   >
                     <option value="">{t('library.activePartCurrentState')}</option>

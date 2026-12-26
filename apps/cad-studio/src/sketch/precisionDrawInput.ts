@@ -590,6 +590,24 @@ export function applyPrecisionCommitToRectangle(
   };
 }
 
+/**
+ * Preserves live non-zero width/height from `baseRect.b` when `fallbackCursor` collapses onto `baseRect.a`
+ * so pressing `Enter` after typing one dimension commits `W × liveH` (or `liveW × H`) cleanly (#1710).
+ */
+export function resolvePrecisionRectFallbackCursor(
+  baseRect: Extract<SketchShape, { kind: 'rectangle' }>,
+  fallbackCursor: P2,
+): P2 {
+  const dx = fallbackCursor[0] - baseRect.a[0];
+  const dy = fallbackCursor[1] - baseRect.a[1];
+  const liveDx = baseRect.b[0] - baseRect.a[0];
+  const liveDy = baseRect.b[1] - baseRect.a[1];
+  return [
+    Math.abs(dx) < 1e-4 && Math.abs(liveDx) >= 1e-4 ? baseRect.b[0] : fallbackCursor[0],
+    Math.abs(dy) < 1e-4 && Math.abs(liveDy) >= 1e-4 ? baseRect.b[1] : fallbackCursor[1],
+  ];
+}
+
 /** Commits a circle with exact precision diameter (r = diameter / 2) and optional expression. */
 export function applyPrecisionCommitToCircle(
   circle: Extract<SketchShape, { kind: 'circle' }>,

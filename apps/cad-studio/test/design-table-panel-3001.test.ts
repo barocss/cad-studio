@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { emptyDoc, starterDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   captureCurrentSuppressedFeatures,
@@ -209,4 +211,31 @@ test('#1708: DesignTable evaluates dependent formulas (D = W * 0.75, H = D / 2),
   const roundTripped = readUnifiedConfigurationRows(synced);
   assert.equal(roundTripped[0]?.material, steel.label);
   assert.equal(roundTripped[0]?.densityGPerCm3, steel.densityGPerCm3);
+});
+
+test('#1708: LibraryPanel renders configuration selector for non-active Part Studio tabs in Assembly', async () => {
+  const { LibraryPanel } = await import('../src/ui/LibraryPanel');
+  let partDoc: StudioDoc = { ...emptyDoc(), parameters: { W: 80 } };
+  partDoc = withNode(partDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [{ name: 'W' }, 30] });
+  partDoc = withNode(partDoc, { kind: 'extrude', sketch: 0, height: 10 });
+  const configuredPart = syncRowsToDocDesignTable(
+    partDoc,
+    [
+      { name: 'Compact', parameters: { W: 60 } },
+      { name: 'Heavy', parameters: { W: 120 } },
+    ],
+    'Compact',
+  );
+  const html = renderToStaticMarkup(createElement(LibraryPanel, {
+    doc: emptyDoc(),
+    documentSession: 1,
+    workspace: 'Assemble',
+    workspacePartTabs: [{ tabId: 'tab-part-1', title: 'Part Studio 1', doc: configuredPart, isActive: false }],
+    onCommit: () => {},
+    onFitTableCommit: () => {},
+    onError: () => {},
+    onClose: () => {},
+  }));
+  assert.ok(html.includes('data-library-part-config-select="tab-part-1"'), 'Expected config selector for non-active Part Studio tab');
+  assert.ok(html.includes('Compact') && html.includes('Heavy'));
 });
