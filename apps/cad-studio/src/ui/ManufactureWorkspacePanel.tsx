@@ -489,8 +489,10 @@ export function ManufactureWorkspacePanel({
                 </div>
                 {lastHandoff && (
                   <StatusBanner tone="ok" aria-label="Last slicer handoff">
-                    Prepared {lastHandoff.fileName} for {lastHandoff.slicerLabel}
-                    {lastHandoff.orientedToBed ? ' · Z=0 oriented' : ''}
+                    {t(lastHandoff.orientedToBed ? 'mfg.print.slicerPreparedBed' : 'mfg.print.slicerPrepared', {
+                      fileName: lastHandoff.fileName,
+                      slicer: lastHandoff.slicerLabel,
+                    })}
                   </StatusBanner>
                 )}
               </PanelCard>
@@ -539,6 +541,13 @@ export function ManufactureWorkspacePanel({
             excess: v.excessMm.toFixed(1),
           }),
         );
+        const noMachinableFeatures = Boolean(
+          cam.state.error && /^No machinable CNC features found for this part\.?$/i.test(cam.state.error.trim()),
+        );
+        const camExternalBlockReasons = [
+          ...(noMachinableFeatures ? [t('cam.error.noMachinableFeaturesGate')] : []),
+          ...throughCutBlocks,
+        ];
         return (
           <div className="mfg-section break-keep" role="tabpanel" aria-label="CAM">
             <div className="mfg-beta-banner" role="note">
@@ -550,7 +559,7 @@ export function ManufactureWorkspacePanel({
               <CamToolpath25dSection
                 doc={doc}
                 stockHeightMm={stockHeightMm}
-                externalBlockReasons={throughCutBlocks}
+                externalBlockReasons={camExternalBlockReasons}
               />
             </div>
             <VCarvePlannerCard doc={doc} />

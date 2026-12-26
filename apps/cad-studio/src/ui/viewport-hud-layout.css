@@ -862,8 +862,13 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scroll-padding-bottom: 64px;
   display: flex;
   flex-direction: column;
+}
+
+.studio.ia-3panel .dock .node-editor {
+  padding-bottom: 20px;
 }
 
 .studio.ia-3panel .dock > .dock-scroll > .dock-body {

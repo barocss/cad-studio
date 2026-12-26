@@ -107,5 +107,10 @@
   "templates.openSampleAria": "샘플 열기: {name}",
   "templates.newFromAria": "템플릿으로 새로 만들기: {name}",
   "templates.removeAria": "템플릿 삭제: {name}",
-  "templates.removeTitle": "{name} 삭제"
+  "templates.removeTitle": "{name} 삭제",
+  "drawWs.dim.cbore": "카운터보어",
+  "drawWs.dim.csk": "카운터싱크",
+  "drawWs.dim.deep": "× 깊이 {depth}",
+  "cutList.section.concentric": "(동심)",
+  "cutList.section.radii": "외측 R{ro}, 내측 R{ri}"
 }

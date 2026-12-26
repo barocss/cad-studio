@@ -277,13 +277,99 @@ const BOM_HEADER_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>
   BOUGHT: 'drawWs.bom.colBought',
 });
 
-/** Localizes ISO 128 production sheet SVG text labels (view titles and title block labels) via i18n keys (#1922). */
+/** Localizes hole/counterbore/countersink/depth callout tokens (`THRU`, `CBORE`, `CSK`, `× d DEEP`) (#2018). */
+function localizeDrawingHoleCalloutText(raw: string, t: StudioTranslateFn): string {
+  if (!raw || !/\b(?:THRU|CBORE|CSK|DEEP)\b/.test(raw)) return raw;
+  return raw
+    .replace(/\bTHRU\b/g, t('drawWs.dim.thru'))
+    .replace(/\bCBORE\b/g, t('drawWs.dim.cbore'))
+    .replace(/\bCSK\b/g, t('drawWs.dim.csk'))
+    .replace(/×\s*([0-9]+(?:\.[0-9]+)?)\s*DEEP\b/g, (_m, depth: string) => t('drawWs.dim.deep', { depth }));
+}
+
+/**
+ * Shifts view caption labels (`role === 'label'`, e.g. `TOP` / `평면도`) clear when their bounding box
+ * overlaps a dimension label or dimension line (`role === 'dimension'`, e.g. front view `40` dimension) (#2018).
+ */
+function resolveViewCaptionDimensionCollisions(groups: Sheet['groups']): Sheet['groups'] {
+  const dimBoxes: Box[] = [];
+  const viewBoxes = new Map<string, Box>();
+  for (const g of groups) {
+    if (g.role === 'dimension') {
+      for (const m of g.marks) {
+        const b = markBox(m);
+        if (b) dimBoxes.push(b);
+      }
+    } else if (g.role === 'view' && g.view) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const m of g.marks) {
+        const b = markBox(m);
+        if (!b) continue;
+        if (b[0] < x0) x0 = b[0];
+        if (b[1] < y0) y0 = b[1];
+        if (b[2] > x1) x1 = b[2];
+        if (b[3] > y1) y1 = b[3];
+      }
+      if (Number.isFinite(x0)) viewBoxes.set(g.view, [x0, y0, x1, y1]);
+    }
+  }
+  if (dimBoxes.length === 0) return groups;
+
+  let changed = false;
+  const next = groups.map(g => {
+    if (g.role !== 'label') return g;
+    let groupChanged = false;
+    const vBox = g.view ? viewBoxes.get(g.view) : undefined;
+    const nextMarks = g.marks.map(m => {
+      if (m.kind !== 'text') return m;
+      const curBox = textBox(m);
+      if (!dimBoxes.some(db => boxesOverlap(curBox, db, 1.0))) return m;
+
+      const candidates: XY[] = [];
+      // Candidate 1..3: shift downward below the colliding dimension(s)
+      for (const dy of [4.5, 7.5, 10.5]) {
+        candidates.push([m.at[0], m.at[1] + dy]);
+      }
+      // Candidate 4: place cleanly above the view's top edge (ideal for TOP / 평면도 sitting above FRONT)
+      if (vBox) {
+        candidates.push([m.at[0], Math.max(6, vBox[1] - 2.2)]);
+      }
+      // Candidate 5..6: horizontal nudge away from centered dimension callout
+      candidates.push([m.at[0] - 16, m.at[1]], [m.at[0] + 16, m.at[1]]);
+
+      for (const candAt of candidates) {
+        const probe: Extract<Mark, { kind: 'text' }> = { ...m, at: candAt };
+        const pb = textBox(probe);
+        const hitsDim = dimBoxes.some(db => boxesOverlap(pb, db, 0.9));
+        const hitsOwnView = vBox ? boxesOverlap(pb, vBox, 0.4) : false;
+        if (!hitsDim && !hitsOwnView) {
+          groupChanged = true;
+          return probe;
+        }
+      }
+      return m;
+    });
+    if (groupChanged) {
+      changed = true;
+      return { ...g, marks: nextMarks };
+    }
+    return g;
+  });
+  return changed ? next : groups;
+}
+
+/** Localizes ISO 128 production sheet SVG text labels (view titles, hole callouts, and title block labels) via i18n keys (#1922, #2018). */
 export function localizeProductionSheetSvg(svg: string, t: StudioTranslateFn): string {
   if (!svg) return svg;
   return svg.replace(/(<text\b[^>]*>)([^<]*)(<\/text>)/g, (full, open: string, rawText: string, close: string) => {
     const text = rawText;
     const trimmed = text.trim();
     if (!trimmed) return full;
+    // Collapse empty title-block separator columns (e.g. `BaroCSS CAD   |      |   2026-12-26` -> `BaroCSS CAD   |   2026-12-26`).
+    if (/\|\s*\|/.test(text)) {
+      const collapsed = text.replace(/\s*\|\s*\|\s*/g, '   |   ');
+      if (collapsed !== text) return `${open}${collapsed}${close}`;
+    }
     // View captions with optional scale suffix: "TOP (1:1)", "ISOMETRIC (1:1)", "FRONT (1:1)", "RIGHT (1:1)"
     const viewWithScale = /^(TOP|FRONT|RIGHT|ISOMETRIC|DIMETRIC|TRIMETRIC)(\s*\([^)]+\))?$/.exec(trimmed);
     if (viewWithScale) {
@@ -292,11 +378,16 @@ export function localizeProductionSheetSvg(svg: string, t: StudioTranslateFn): s
     }
     const detailMatch = /^DETAIL\s+([A-Z0-9]+)(.*)$/.exec(trimmed);
     if (detailMatch) {
-      return `${open}${t('drawWs.caption.detail', { id: detailMatch[1]! })}${detailMatch[2] ?? ''}${close}`;
+      const suffix = (detailMatch[2] ?? '').replace(/\bSCALE\s+/i, '');
+      return `${open}${t('drawWs.caption.detail', { id: detailMatch[1]! })}${suffix}${close}`;
     }
     const sectionMatch = /^SECTION\s+([A-Z0-9]+[–-][A-Z0-9]+)(.*)$/.exec(trimmed);
     if (sectionMatch) {
       return `${open}${t('drawWs.caption.section', { id: sectionMatch[1]! })}${sectionMatch[2] ?? ''}${close}`;
+    }
+    if (/\b(?:THRU|CBORE|CSK|DEEP)\b/.test(trimmed)) {
+      const localizedCallout = localizeDrawingHoleCalloutText(text, t);
+      if (localizedCallout !== text) return `${open}${localizedCallout}${close}`;
     }
     // ISO 128 title block label prefixes
     if (trimmed.includes('PART NO:') || trimmed.includes('SCALE:')) {
@@ -373,9 +464,8 @@ export function localizeDrawingSheetGroups(
         }
         return m;
       }
-      if (/\bTHRU\b/.test(trimmed)) {
-        const thruLocalized = t('drawWs.dim.thru');
-        const localized = m.text.replace(/\bTHRU\b/g, thruLocalized);
+      if (/\b(?:THRU|CBORE|CSK|DEEP)\b/.test(trimmed)) {
+        const localized = localizeDrawingHoleCalloutText(m.text, t);
         if (localized !== m.text) {
           groupChanged = true;
           return { ...m, text: localized };
@@ -558,6 +648,12 @@ export function applyDrawingSheetPresentation(
       groups = localizedGroups;
       mutated = true;
     }
+  }
+
+  const captionResolvedGroups = resolveViewCaptionDimensionCollisions(groups);
+  if (captionResolvedGroups !== groups) {
+    groups = captionResolvedGroups;
+    mutated = true;
   }
 
   return mutated ? { ...sheet, groups } : sheet;

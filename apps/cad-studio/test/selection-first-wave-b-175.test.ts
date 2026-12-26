@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { starterDoc } from '@barocss/cad-model/doc';
+import { starterDoc, rectanglePart } from '@barocss/cad-model/doc';
 import { commands, type Ctx } from '@barocss/cad-model/app';
-import { evaluatePart } from '@barocss/cad-model/engine';
+import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine';
 import { contextualActionChips } from '../src/app/modelRail';
+import { resolveStudioCommand } from '../src/app/directFaceRevolve';
+import { studioCommandAvailability } from '../src/app/starterCatalogs';
+import { launchStudioCommand } from '../src/app/studioCommandLaunch';
 import {
   build3DLineFromTwoVertices,
   build3DPipeFromTwoVertices,
@@ -101,4 +104,103 @@ test('#175: 3-Vertex three-point-plane creation & collinear refusal + EN/KO i18n
 
   const parity = findMissingI18nKeys('en', 'ko');
   assert.equal(parity.ok, true, `i18n parity mismatch: ${JSON.stringify(parity)}`);
+});
+
+test('Multi-edge Chamfer face (Box 60×40×20 → 4-edge Chamfer 2 mm) supports Delete Face availability and immediate pre-selected execution', () => {
+  const boxDoc = rectanglePart(60, 40, 20);
+  const boxEval = evaluateDoc(boxDoc, 1);
+  assert.equal(boxEval.ok, true);
+  if (!boxEval.ok) return;
+
+  const topEdges = boxEval.bodies[0].mesh.edges
+    .map((e, edge) => ({ e, edge }))
+    .filter(({ e }) => Math.abs(e.a[2] - 20) < 1e-4 && Math.abs(e.b[2] - 20) < 1e-4)
+    .map(({ edge }) => ({ body: 0, edge }));
+  assert.equal(topEdges.length, 4, 'Expected 4 top edges on 60×40×20 box');
+
+  const chamferCmd = resolveStudioCommand(commands.find(c => c.id === 'chamfer')!);
+  const chCtx: Ctx = { doc: boxDoc, bodies: boxEval.bodies, selection: { faces: [], edges: topEdges, bodies: [] } };
+  const chDoc = chamferCmd.build!(chCtx, { ...(chamferCmd.defaults?.(chCtx) ?? {}), r: 2, d: 2 });
+  const chEval = evaluateDoc(chDoc, 1);
+  assert.equal(chEval.ok, true);
+  if (!chEval.ok) return;
+
+  // Pick the front-top 45° chamfer bevel face (normal ≈ [0, -0.707, 0.707], area ≈ 164.05 mm²)
+  const chamferFaceIdx = chEval.bodies[0].mesh.faces.findIndex(
+    f => f.kind === 'plane' && f.normal[1] < -0.5 && f.normal[2] > 0.5,
+  );
+  assert.ok(chamferFaceIdx >= 0, 'Expected front-top chamfer bevel face');
+
+  const preSelCtx: Ctx = {
+    doc: chDoc,
+    bodies: chEval.bodies,
+    selection: { faces: [{ body: 0, face: chamferFaceIdx }], edges: [], bodies: [] },
+  };
+  const rawDeleteFace = commands.find(c => c.id === 'delete-face')!;
+  const studioDeleteFace = resolveStudioCommand(rawDeleteFace);
+  assert.equal(studioDeleteFace.available(preSelCtx).ok, true);
+  assert.equal(studioCommandAvailability(studioDeleteFace, preSelCtx).ok, true);
+  assert.ok(
+    contextualActionChips(preSelCtx, true).some(c => c.command.id === 'delete-face'),
+    'Pre-selected multi-edge chamfer face must expose Delete Face contextual action chip',
+  );
+
+  // Pre-selected launch must execute immediately via entry.immediate (not open a 0-field waiting HUD)
+  let immediateDoc: ReturnType<typeof starterDoc> | null = null;
+  let activatedHud = false;
+  const launched = launchStudioCommand(studioDeleteFace, undefined, {
+    model: {
+      doc: chDoc,
+      evaluated: chDoc,
+      ctx: preSelCtx,
+      selection: preSelCtx.selection,
+      bodies: chEval.bodies,
+      unavailable: false,
+      fresh: true,
+      busy: false,
+      nativeVertexReady: true,
+      hasPlacedSelection: false,
+    },
+    owner: {
+      begin: () => 1,
+      canChangeDocument: () => true,
+      canUseEarlierCut: () => false,
+      cutIntent: () => null,
+      canStartLinkedInset: () => true,
+    },
+    view: {
+      closePalette: () => {},
+      closeWorkspaceDrafts: () => {},
+      notice: err => { throw new Error(`Unexpected launch refusal: ${err.title} ${err.hint}`); },
+      clearInputNotice: () => {},
+    },
+    entry: {
+      derived: () => ({ commit: () => {}, notice: () => {} }) as never,
+      switchHeldCage: () => false,
+      sketch: () => {},
+      sketch3D: () => {},
+      steps: () => {},
+      cut: () => {},
+      interference: () => {},
+      cage: () => {},
+      measureReady: () => true,
+      measure: () => {},
+      immediate: next => { immediateDoc = next; },
+      feature: () => { throw new Error('Should not open feature HUD when chamfer face is pre-selected'); },
+      select: () => {},
+      activate: () => { activatedHud = true; },
+    },
+  });
+  assert.equal(launched, true);
+  assert.equal(activatedHud, false);
+  assert.ok(immediateDoc !== null, 'Pre-selected Delete Face must commit immediately');
+
+  const healedEval = evaluateDoc(immediateDoc!, 1);
+  assert.equal(healedEval.ok, true);
+  if (!healedEval.ok) return;
+  assert.equal(healedEval.bodies[0].mesh.faces.length, 9);
+  assert.ok(
+    (healedEval.bodies[0].volume ?? 0) > (chEval.bodies[0].volume ?? 0) + 100,
+    `Healing front chamfer bevel must restore bevel volume (${chEval.bodies[0].volume} -> ${healedEval.bodies[0].volume})`,
+  );
 });

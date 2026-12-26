@@ -891,5 +891,10 @@
   "simulate.mat.titaniumTi6Al4V": "Titanium Ti-6Al-4V",
   "simulate.mat.abs": "ABS Thermoplastic",
   "mfg.print.scope.checkedVisibleMade": "Checked: {count} visible made body(ies){names}",
-  "mfg.print.scope.checkedVisibleMadeWithMode": "Checked: {count} visible made body(ies){names} · Mode: {mode}"
+  "mfg.print.scope.checkedVisibleMadeWithMode": "Checked: {count} visible made body(ies){names} · Mode: {mode}",
+  "mfg.print.bedFit.namedFitsPrinter": "{body} ({dims}) fits {printer}",
+  "mfg.print.bedFit.namedExceedsPrinter": "{body} ({dims}) exceeds {printer}",
+  "mfg.print.slicerPrepared": "Prepared {fileName} for {slicer}",
+  "mfg.print.slicerPreparedBed": "Prepared {fileName} for {slicer} · Z=0 oriented",
+  "mfg.print.layerHeight.clampBtn": "Clamp to {mm} mm"
 }

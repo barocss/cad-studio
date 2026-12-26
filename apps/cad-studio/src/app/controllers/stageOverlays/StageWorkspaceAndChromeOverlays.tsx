@@ -4,6 +4,7 @@ import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import { useStoreValue, type ValueStore } from '../../../state/valueStore';
 import type { HiddenCursorHit } from '../../../viewport/hiddenUnderCursor';
 import { useStudioT } from '../../../i18n/StudioLocaleContext';
+import { t as studioT, type StudioLocale } from '../../../i18n/studioI18n';
 import type { SmartDirectHandleSpec } from '../../../viewport/smartDirectManipulator';
 import { onBlockRender } from '../../../devRenders';
 import { ContextualActionChips } from '../../../ui/ContextualActionChips';
@@ -62,6 +63,8 @@ const PeekHiddenBanner = memo(function PeekHiddenBanner({
 
 export interface StageWorkspaceAndChromeOverlaysProps {
   readonly c: StudioSessionController & { hudInInspector?: boolean };
+  readonly activeDocName?: string;
+  readonly studioLocale?: StudioLocale;
   readonly variantExplorerOpen: boolean;
   readonly mergedHighlightedNodes: readonly number[] | undefined;
   readonly onHighlightNodeInViewport: (nodeIndex: number | null) => void;
@@ -72,6 +75,8 @@ export interface StageWorkspaceAndChromeOverlaysProps {
 
 export function StageWorkspaceAndChromeOverlays({
   c,
+  activeDocName,
+  studioLocale = 'en',
   variantExplorerOpen,
   mergedHighlightedNodes,
   onHighlightNodeInViewport,
@@ -166,13 +171,17 @@ export function StageWorkspaceAndChromeOverlays({
           <DrawingWorkspace
             key={docGeneration}
             engine={engine}
-            doc={{ ...evaluated, instances: doc.instances, assemblyCuts: doc.assemblyCuts }}
+            doc={{ ...evaluated, drawing: doc.drawing, instances: doc.instances, assemblyCuts: doc.assemblyCuts }}
             bodies={bodies}
             settings={doc.drawing}
             modelInput={evaluated}
             workerSession={workerSession}
             sourceCurrent={fresh && !busy && marker === null && !variants.showing}
-            fileName={fileName}
+            fileName={(() => {
+              const rawTitle = activeDocName?.trim() || fileName;
+              return rawTitle === 'Untitled' ? studioT(studioLocale, 'file.untitled') : rawTitle;
+            })()}
+            defaultMaterialId={c.material}
             onChange={commitDrawing}
             onToast={setToast}
             onClearToast={clearOwnedNotice}

@@ -1998,22 +1998,24 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   resetDraftRef.current = resetDraft;
   const redoDraftRef = useRef(redoDraft);
   redoDraftRef.current = redoDraft;
+  const hasActiveApplyPending = Boolean(current !== null && !current.error);
   const canRedoDraft = Boolean(
     !hasDirtyDraft
+    && !hasActiveApplyPending
     && redoDraftSnapshot
     && redoDraftSnapshot.nodes === nodes
     && redoDraftSnapshot.index === index,
   );
   useLayoutEffect(() => {
-    if (!onDraft || (!hasDirtyDraft && !canRedoDraft)) return;
+    if (!onDraft || (!hasDirtyDraft && !hasActiveApplyPending && !canRedoDraft)) return;
     onDraft({
-      dirty: hasDirtyDraft,
+      dirty: hasDirtyDraft || hasActiveApplyPending,
       canRedo: canRedoDraft,
       reset: () => resetDraftRef.current(true),
       redo: () => redoDraftRef.current(),
     });
     return () => onDraft(null);
-  }, [onDraft, hasDirtyDraft, canRedoDraft, draft, typed, hasExprDraft, nodes, index]);
+  }, [onDraft, hasDirtyDraft, hasActiveApplyPending, canRedoDraft, draft, typed, hasExprDraft, nodes, index]);
   useLayoutEffect(() => {
     if(!onFilletStations || !sameDraftScope || stationDraftOrigin.nodes !== nodes || stationDraftOrigin.index !== index || node?.kind !== 'fillet' || !node.radii)return;
     const fractions=node.radii.slice(1,-1).map((point,i)=>{
@@ -2099,11 +2101,18 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     const result = onApply(cleanNodes, ownsDraft, sourceWidth, inlineBatch);
     if (!result) { retireEvaluation(); return; }
     setEvaluation({ nodes, index });
-    void result.then(error => {
-      if (!ownsDraft()) return;
-      request.current = null;
-      setEvaluation(error ? { nodes, index, error: extrudeDraftDependentFilletFailure(error, nodes, draft, index) ?? extrudeDraftFailure(error, draft, index) ?? varyingFilletFailure(error, draft, index), opener } : null);
-    });
+    void result.then(
+      error => {
+        if (!ownsDraft()) return;
+        request.current = null;
+        setEvaluation(error ? { nodes, index, error: extrudeDraftDependentFilletFailure(error, nodes, draft, index) ?? extrudeDraftFailure(error, draft, index) ?? varyingFilletFailure(error, draft, index), opener } : null);
+      },
+      () => {
+        if (!ownsDraft()) return;
+        request.current = null;
+        setEvaluation(null);
+      },
+    );
   };
   const close = () => { retireEvaluation(); onClose(); };
   const remove = (opener: HTMLElement) => { retireEvaluation(); onDelete?.(opener); };
@@ -2170,7 +2179,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           }
         }
       }
-      else if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && hasDirtyDraft) {
+      else if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && (hasDirtyDraft || hasActiveApplyPending)) {
         event.preventDefault();
         event.stopPropagation();
         resetDraft(true);
@@ -3381,7 +3390,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 variant="outline"
                 size="sm"
                 className="h-8 flex-1 text-xs"
-                disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked}
+                disabled={(!changed && !hasActiveApplyPending && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked}
                 onClick={() => resetDraft()}
               >
                 {t('nodeEditor.reset')}

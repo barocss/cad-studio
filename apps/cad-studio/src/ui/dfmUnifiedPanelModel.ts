@@ -13,6 +13,8 @@ import {
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { type BodyResult } from '@barocss/cad-model/engine';
+import type { StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export interface DfmProcessMeta {
   readonly id: DfmProcess;
@@ -45,6 +47,29 @@ export interface DfmFindingFocusTarget {
   readonly matchedCount: number;
 }
 
+const POLYMER_ADDITIVE_PROCESSES = new Set<DfmProcess>(['fdm-3dp', 'sla-3dp']);
+const METAL_DFM_MATERIALS = new Set<DfmMaterialId>([
+  'aluminum-6061',
+  'steel-1018',
+  'stainless-304',
+  'titanium-ti6al4v',
+]);
+
+/** Localizes a `@barocss/cad-cae/dfm` finding's title & suggestion via EN/KO JSON keys (#2017). */
+export function localizeDfmFinding(
+  finding: Pick<DfmFinding, 'code' | 'title' | 'suggestion' | 'limit'>,
+  t: StudioTranslateFn,
+): { readonly title: string; readonly suggestion: string } {
+  const titleKey = `mfg.dfm.finding.${finding.code}.title` as StudioMessageKey;
+  const suggestionKey = `mfg.dfm.finding.${finding.code}.suggestion` as StudioMessageKey;
+  const rawTitle = t(titleKey, { limit: finding.limit.toFixed(2) });
+  const rawSuggestion = t(suggestionKey, { limit: finding.limit.toFixed(2) });
+  return {
+    title: rawTitle && rawTitle !== titleKey ? rawTitle : finding.title,
+    suggestion: rawSuggestion && rawSuggestion !== suggestionKey ? rawSuggestion : finding.suggestion,
+  };
+}
+
 /**
  * Runs `@barocss/cad-cae/dfm` `analyzeDfm` on the active solid B-Rep extracted from `StudioDoc`.
  * Returns `null` when the document has no evaluated solid B-Rep.
@@ -59,11 +84,36 @@ export function evaluateStudioUnifiedDfm(
     const brep = snap.outputs.find(out => out.brep)?.brep;
     if (!brep) return null;
     const quantity = Math.max(1, Math.round(options.quantity ?? 10));
-    return analyzeDfm(brep, {
+    const baseReport = analyzeDfm(brep, {
       process: options.process,
       ...(options.material ? { material: options.material } : {}),
       quantity,
     });
+    if (
+      options.material
+      && POLYMER_ADDITIVE_PROCESSES.has(options.process)
+      && METAL_DFM_MATERIALS.has(options.material)
+      && !baseReport.findings.some(f => (f.code as string) === 'ADDITIVE_METAL_MATERIAL_MISMATCH')
+    ) {
+      const mismatchFinding: DfmFinding = {
+        id: 'dfm-additive-metal-material-mismatch',
+        code: 'ADDITIVE_METAL_MATERIAL_MISMATCH' as unknown as DfmFinding['code'],
+        severity: 'error',
+        title: 'Metal material selected for polymer additive process',
+        detail: 'Polymer additive processes (FDM / SLA) cannot directly print metallic alloys.',
+        measured: 1,
+        limit: 0,
+        unit: 'count' as unknown as DfmFinding['unit'],
+        suggestion: 'Switch material to ABS / Nylon PA12, or select CNC Milling / Metal DMLS.',
+      };
+      return {
+        ...baseReport,
+        pass: false,
+        manufacturabilityScore: Math.min(baseReport.manufacturabilityScore, 45),
+        findings: [mismatchFinding, ...baseReport.findings],
+      };
+    }
+    return baseReport;
   } catch {
     return null;
   }

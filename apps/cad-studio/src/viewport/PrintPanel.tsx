@@ -80,6 +80,22 @@ export function localizePrintBedFitMessage(raw: string, t: StudioTranslateFn): s
   if (allFit) {
     return t('mfg.print.bedFit.allBodiesFit', { count: allFit[1]! });
   }
+  const namedFitsPrinter = /^(.+?)\s*\(([^)]+)\)\s+fits\s+(.+)$/i.exec(raw.trim());
+  if (namedFitsPrinter) {
+    return t('mfg.print.bedFit.namedFitsPrinter', {
+      body: namedFitsPrinter[1]!,
+      dims: namedFitsPrinter[2]!,
+      printer: namedFitsPrinter[3]!,
+    });
+  }
+  const namedExceedsPrinter = /^(.+?)\s*\(([^)]+)\)\s+exceeds\s+(.+)$/i.exec(raw.trim());
+  if (namedExceedsPrinter) {
+    return t('mfg.print.bedFit.namedExceedsPrinter', {
+      body: namedExceedsPrinter[1]!,
+      dims: namedExceedsPrinter[2]!,
+      printer: namedExceedsPrinter[3]!,
+    });
+  }
   if (/^Fits(?: on)?(?: the)?(?: printer)? bed\b/i.test(raw.trim()) || /^Body fits\b/i.test(raw.trim())) {
     return t('mfg.print.bedFit.singleFits');
   }
@@ -219,7 +235,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
           : t('mfg.print.bedZContours', { z: d!.layer.z.toFixed(3), count: d!.layer.contours.length });
       })()}
       {!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label="Print contour warning"> {warnings.join(' ')}</span>}
-      {scopeHint && <span aria-label="Print source scope"> {scopeHint}</span>}
+      {scopeHint && <span aria-label="Print source scope"> {localizePrintScopeSummary(scopeHint, t)}</span>}
     </div>
     {(printerControls || placement) && (
       <section className="print-placement-box" aria-label="Printer and bed placement">

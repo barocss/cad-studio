@@ -15,7 +15,7 @@ const hole = findCmd('hole');
 const fillet = findCmd('fillet');
 const chamfer = findCmd('chamfer');
 const offsetFace = findCmd('offset-face');
-const deleteFace = commands.find(command => command.id === 'delete-face');
+const deleteFace = findCmd('delete-face');
 const splitBody = commands.find(command => command.id === 'split');
 const shell = findCmd('shell');
 const mirror = findCmd('mirror');

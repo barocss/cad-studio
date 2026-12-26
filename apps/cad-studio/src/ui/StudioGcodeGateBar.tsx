@@ -141,6 +141,13 @@ export function StudioGcodeGateBar({
 
   const handleDownloadPreview = () => {
     setRefusal(null);
+    if (hasExternalBlock) {
+      setRefusal({
+        code: 'CAM_GCODE_RELEASE_REFUSED',
+        message: externalBlockReasons.join(' · '),
+      });
+      return;
+    }
     try {
       downloadStudioGatedGCode(previewArtifact, filename, locale);
       notifyExportComplete(previewArtifact);
@@ -229,7 +236,7 @@ export function StudioGcodeGateBar({
           type="button"
           size="xs"
           variant={statusKind === 'verified' ? 'outline' : 'secondary'}
-          disabled={!previewArtifact}
+          disabled={!previewArtifact || hasExternalBlock}
           onClick={handleVerify}
           data-gcode-gate-verify="true"
         >
@@ -266,11 +273,11 @@ export function StudioGcodeGateBar({
           data-gcode-gate-external-block="true"
           className="rounded-md border border-destructive/50 bg-destructive/10 px-2 py-1 text-[10.5px] leading-snug text-destructive break-keep"
         >
-          {t('cam.limit.throughCutBlocked')}
+          {externalBlockReasons.join(' · ') || t('cam.limit.throughCutBlocked')}
         </div>
       )}
 
-      {effectiveArtifact && gcodeLines.length > 0 && (
+      {!hasExternalBlock && effectiveArtifact && gcodeLines.length > 0 && (
         <div className="flex flex-col gap-1" data-gcode-inline-viewer="true">
           <div className="flex items-center gap-1">
             <Button
@@ -347,7 +354,7 @@ export function StudioGcodeGateBar({
             type="button"
             size="xs"
             variant="default"
-            disabled={!effectiveArtifact}
+            disabled={!effectiveArtifact || hasExternalBlock}
             onClick={handleDownloadVerified}
             className="w-full"
             data-cad-action={downloadActionAttr}
@@ -360,7 +367,7 @@ export function StudioGcodeGateBar({
             type="button"
             size="xs"
             variant="outline"
-            disabled={!previewArtifact}
+            disabled={!previewArtifact || hasExternalBlock}
             onClick={handleDownloadPreview}
             className="w-full"
             data-cad-action={downloadActionAttr}

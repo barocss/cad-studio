@@ -587,11 +587,15 @@ export function StageModalPortals({
         </Suspense>
       )}
       {cutListView && (() => {
+        const rawCutListTitle = activeDocName?.trim() || fileName;
+        const localizedCutListTitle = rawCutListTitle === 'Untitled'
+          ? studioT(studioLocale, 'file.untitled')
+          : rawCutListTitle;
         const cutListOverlay = (
           <>
             <div className="cut-list-backdrop" onClick={() => setCutListView(false)} aria-hidden="true" />
             <Suspense fallback={<div className="toast card recovery cut-list muted small" role="status">{studioT(studioLocale, 'cmd.frameCutList')}…</div>}>
-              <CutListModal doc={doc} bodies={bodies} material={material} name={(activeDocName?.trim() || fileName).replace(/[^\w.-]+/g, '_')} onClose={() => setCutListView(false)} />
+              <CutListModal doc={doc} bodies={bodies} material={material} name={localizedCutListTitle} onClose={() => setCutListView(false)} />
             </Suspense>
           </>
         );

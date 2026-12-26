@@ -96,14 +96,14 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           >
             {translateDrawing(locale, 'export.inspectionCsv')}
           </Button>
-          {setPdfTextMode && <NativeSelect className={CONTROL} aria-label={t('drawExport.pdfTextModeAria')} value={pdfTextMode} onChange={e => setPdfTextMode(e.target.value as PdfTextMode)} title={t('drawExport.pdfTextModeTip')}>
+          {setPdfTextMode && <NativeSelect className={`${CONTROL} min-w-[118px] pr-7`} aria-label={t('drawExport.pdfTextModeAria')} value={pdfTextMode} onChange={e => setPdfTextMode(e.target.value as PdfTextMode)} title={t('drawExport.pdfTextModeTip')}>
             <option value="text">{translateDrawing(locale, 'export.pdfText')}</option><option value="outline">{translateDrawing(locale, 'export.pdfOutline')}</option>
           </NativeSelect>}
           <NativeSelect className={CONTROL} aria-label={t('drawExport.dxfVersionAria')} value={dxfVersion} onChange={e => setDxfVersion(e.target.value as DxfVersion)} title={t('drawExport.dxfVersionTip')}>
             <option value="AC1015">2000</option><option value="AC1009">R12</option>
           </NativeSelect>
           {cuts.length > 1 && <NativeSelect className={CONTROL} aria-label={t('drawExport.sectionDxfSelectAria')} value={dxfCut?.id} onChange={e => setDxfSection(e.target.value)} title={t('drawExport.sectionDxfSelectTip')}>{cuts.map(c => <option key={c.id} value={c.id}>{c.id}–{c.id}</option>)}</NativeSelect>}
-          {dxfCut && <Button variant="ghost" onClick={() => { exportSectionDxf(); notifyExport(t('drawExport.sectionNotice', { id: dxfCut.id })); }} aria-label={t('drawExport.exportSectionDxfAria')} title={t('drawExport.exportSectionDxfTip', { id: dxfCut.id })}>{dxfCut.id}–{dxfCut.id} DXF</Button>}
+          {dxfCut && <Button variant="outline" size="sm" onClick={() => { exportSectionDxf(); notifyExport(t('drawExport.sectionNotice', { id: dxfCut.id })); }} aria-label={t('drawExport.exportSectionDxfAria')} title={t('drawExport.exportSectionDxfTip', { id: dxfCut.id })}><Icon name="download" small /> {dxfCut.id}–{dxfCut.id} DXF</Button>}
         </div>
         {exportNotice && (
           <div role="status" data-drawing-export-status className="mt-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-2 py-1 text-[11px] font-medium text-[var(--ok)]">
@@ -263,7 +263,11 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
         </div>}
         {sheet && (
           <div className="empty" {...cadContractAttrs({ status: 'ready' })}>
-            {scaleLabel(layout!.scale)} · {settings.sheet} · {shownViewIds.map(id => translateDrawingViewLabel(locale, id)).join(', ')}
+            {scaleLabel(layout!.scale)} · {settings.sheet} · {[
+              ...shownViewIds.map(id => translateDrawingViewLabel(locale, id)),
+              ...cuts.map(c => t('drawWs.caption.section', { id: `${c.id}–${c.id}` })),
+              ...(sheet.details ?? []).map(d => t('drawWs.caption.detail', { id: d.id })),
+            ].join(', ')}
           </div>
         )}
         <AuditDisclosure

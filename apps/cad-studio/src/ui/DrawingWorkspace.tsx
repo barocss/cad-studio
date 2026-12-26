@@ -85,8 +85,8 @@ export interface DrawingEmptyRecoveryTarget {
   readonly title: string;
 }
 
-export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies, settings: rawWholeSettings, modelInput, workerSession, sourceCurrent, fileName, onChange: sourceOnChange, onToast, onClearToast, referencePreview, onClearReferencePreview, onReferenceLabels, onAskDrawingAi, emptyRecoveryTargets, onSelectRecoveryTarget }: {
-  engine: EngineClient; doc: StudioDoc; bodies?: readonly BodyResult[]; settings?: DrawingSettings; modelInput: StudioDoc; workerSession: number; sourceCurrent: boolean; fileName: string;
+export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies, settings: rawWholeSettings, modelInput, workerSession, sourceCurrent, fileName, defaultMaterialId, onChange: sourceOnChange, onToast, onClearToast, referencePreview, onClearReferencePreview, onReferenceLabels, onAskDrawingAi, emptyRecoveryTargets, onSelectRecoveryTarget }: {
+  engine: EngineClient; doc: StudioDoc; bodies?: readonly BodyResult[]; settings?: DrawingSettings; modelInput: StudioDoc; workerSession: number; sourceCurrent: boolean; fileName: string; defaultMaterialId?: string;
   onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void; onClearToast(e: FriendlyError): void;
   referencePreview?: DrawingReferencePreview | null; onClearReferencePreview(): void; onReferenceLabels?(labels: readonly DrawingReferenceLabel[]): void;
   onAskDrawingAi?(prompt: string): void;
@@ -853,8 +853,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     [scope, sheetPipeline.bodies, model, bom],
   );
   const sheetEffectiveMaterial = useMemo(
-    () => settings.titleBlock?.material?.trim() || resolveDrawingEffectiveMaterialLabel(model, sheetPipeline.bodies, locale),
-    [settings.titleBlock?.material, model, sheetPipeline.bodies, locale],
+    () => settings.titleBlock?.material?.trim() || resolveDrawingEffectiveMaterialLabel(model, sheetPipeline.bodies, locale, defaultMaterialId),
+    [settings.titleBlock?.material, model, sheetPipeline.bodies, locale, defaultMaterialId],
   );
   const sheetMassDisplay = formatMassGrams(sheetEffectiveMassGrams);
 

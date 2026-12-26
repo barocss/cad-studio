@@ -45,7 +45,7 @@ export function shouldEvaluateNodeEditorPreview(state: {
   readonly hasExprDraft: boolean;
 }): boolean {
   if (!state.sameDraftScope) return false;
-  if (!state.nodeKind || state.nodeKind === 'align') return false;
+  if (!state.nodeKind || state.nodeKind === 'align' || state.nodeKind === 'frame') return false;
   if (state.suppressed) return false;
   if (!state.changed) return false;
   if (state.ordinaryLocked || state.hasInvalidNumber || state.hasLengthProblem || state.hasExprDraft) return false;

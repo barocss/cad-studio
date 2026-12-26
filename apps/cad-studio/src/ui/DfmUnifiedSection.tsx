@@ -17,6 +17,7 @@ import {
   DFM_UNIFIED_PROCESSES,
   dfmScoreTone,
   evaluateStudioUnifiedDfm,
+  localizeDfmFinding,
   resolveDfmFindingFocusTarget,
 } from './dfmUnifiedPanelModel';
 
@@ -26,6 +27,8 @@ export interface DfmUnifiedSectionProps {
   readonly material: DfmMaterialId;
   readonly quantity: number;
   readonly boundingBoxMM?: readonly [number, number, number];
+  readonly process?: DfmProcess;
+  readonly onProcessChange?: (next: DfmProcess) => void;
   readonly onFocusFinding?: (
     selection: Selection,
     bounds?: { readonly min: [number, number, number]; readonly max: [number, number, number] },
@@ -50,10 +53,17 @@ export function DfmUnifiedSection({
   material,
   quantity,
   boundingBoxMM,
+  process: controlledProcess,
+  onProcessChange,
   onFocusFinding,
 }: DfmUnifiedSectionProps) {
   const t = useStudioT();
-  const [process, setProcess] = useState<DfmProcess>('cnc-3axis');
+  const [localProcess, setLocalProcess] = useState<DfmProcess>('cnc-3axis');
+  const process = controlledProcess ?? localProcess;
+  const setProcess = (next: DfmProcess) => {
+    if (onProcessChange) onProcessChange(next);
+    else setLocalProcess(next);
+  };
   const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
 
   const report = useMemo(
@@ -171,7 +181,7 @@ export function DfmUnifiedSection({
               <div className="font-semibold text-foreground">{report.metrics.boreCount} / {report.metrics.bossCount}</div>
             </div>
             <div>
-              <div className="text-[9px] uppercase text-muted-foreground">{t('mfg.dfm.setupsCyc')}</div>
+              <div className="whitespace-nowrap text-[9px] tracking-tight uppercase text-muted-foreground">{t('mfg.dfm.setupsCyc')}</div>
               <div className="font-semibold text-foreground">
                 {report.quote.estimatedSetups}× · {report.quote.cycleTimeMinutes.toFixed(1)}m
               </div>
@@ -194,12 +204,13 @@ export function DfmUnifiedSection({
               report.findings.map(finding => {
                 const selected = activeFindingId === finding.id;
                 const entityCount = (finding.faceNames?.length ?? 0) + (finding.edgeNames?.length ?? 0);
+                const localized = localizeDfmFinding(finding, t);
                 return (
                   <button
                     key={finding.id}
                     type="button"
                     data-dfm-finding={finding.code}
-                    aria-label={finding.title}
+                    aria-label={localized.title}
                     aria-pressed={selected}
                     onClick={() => handleClickFinding(finding)}
                     className={`flex w-full flex-col gap-0.5 rounded border px-2 py-1.5 text-left transition-colors ${
@@ -210,7 +221,7 @@ export function DfmUnifiedSection({
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="truncate text-[11px] font-medium text-foreground">
-                        {finding.title}
+                        {localized.title}
                       </span>
                       <Badge variant={SEVERITY_BADGE_VARIANT[finding.severity]} className="shrink-0 font-mono text-[9px]">
                         {finding.severity.toUpperCase()}
@@ -225,7 +236,7 @@ export function DfmUnifiedSection({
                       {entityCount > 0 ? ` · ${t('mfg.dfm.refCount', { count: entityCount })}` : ''}
                     </div>
                     <div className="text-[10.5px] leading-snug text-muted-foreground">
-                      {finding.suggestion}
+                      {localized.suggestion}
                     </div>
                   </button>
                 );
@@ -237,7 +248,9 @@ export function DfmUnifiedSection({
           <div className="flex flex-col gap-1" data-dfm-tiers="true">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
               <span>{t('mfg.dfm.tiersTitle')}</span>
-              <span className="font-mono font-normal normal-case">{report.quote.materialName}</span>
+              <span className="font-mono font-normal normal-case">
+                {t(`mfg.cost.mat.${material}` as 'mfg.cost.mat.aluminum-6061')}
+              </span>
             </div>
             <div className="grid grid-cols-3 gap-1">
               {report.quote.tiers.map(tier => (

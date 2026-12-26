@@ -94,6 +94,8 @@ export function StudioStageOverlays({
     <>
       <StageWorkspaceAndChromeOverlays
         c={c}
+        activeDocName={activeDocName}
+        studioLocale={studioLocale}
         variantExplorerOpen={variantExplorerOpen}
         mergedHighlightedNodes={mergedHighlightedNodes}
         onHighlightNodeInViewport={highlightNodeInViewport}

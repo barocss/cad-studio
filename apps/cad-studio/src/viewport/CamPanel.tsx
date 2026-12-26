@@ -121,6 +121,21 @@ export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTrans
   if (/^Pending\s*·\s*waiting for current geometry\.?$/i.test(trimmed)) {
     return t('cam.pending');
   }
+  if (/^No machinable CNC features found for this part\.?$/i.test(trimmed)) {
+    return t('cam.error.noMachinableFeatures');
+  }
+  const bothOmitted = /^No CNC moves:\s*(\d+)\s+features?\s+refused\s+and\s+(\d+)\s+operations?\s+skipped\b/i.exec(trimmed);
+  if (bothOmitted) {
+    return t('cam.error.noMovesRefusedAndSkipped', { refused: bothOmitted[1]!, skipped: bothOmitted[2]! });
+  }
+  const refusedOnly = /^No CNC moves:\s*(\d+)\s+features?\s+refused\b/i.exec(trimmed);
+  if (refusedOnly) {
+    return t('cam.error.noMovesRefused', { refused: refusedOnly[1]! });
+  }
+  const skippedOnly = /^No CNC moves:\s*(\d+)\s+operations?\s+skipped\b/i.exec(trimmed);
+  if (skippedOnly) {
+    return t('cam.error.noMovesSkipped', { skipped: skippedOnly[1]! });
+  }
   if (/STOCK_NONE_LOADED|\bset_stock\b/i.test(raw)) {
     return t('cam.error.noStock');
   }
