@@ -5,6 +5,8 @@ import type {
   BarocadGearInstanceSpec,
   BarocadMateSpec,
   BarocadParam,
+  BarocadParamDimensionType,
+  BarocadParamUnit,
   BarocadStudySpec,
 } from './barocadCompiler';
 
@@ -198,6 +200,119 @@ export interface BuildBarocadCardData {
   readonly checks: readonly BarocadCheck[];
   readonly nodeCount: number;
   readonly warnings?: readonly string[];
+}
+
+export type BarocadParamDimensionKind = BarocadParamDimensionType;
+export type BarocadParamUnitCode = BarocadParamUnit;
+
+export interface BarocadParamDisplayMeta {
+  readonly primaryLabel: string;
+  readonly codeNameBadge: string | null;
+  readonly unitBadge: BarocadParamUnitCode | 'count' | 'ratio' | null;
+  readonly dimensionType: BarocadParamDimensionKind | null;
+  readonly hasBounds: boolean;
+  readonly min?: number;
+  readonly max?: number;
+  readonly sliderStep: number;
+  readonly inputStep: number | 'any';
+  readonly allowZeroOrNegative: boolean;
+  readonly tooltip: string;
+}
+
+/**
+ * Resolves human-readable display label, unit badge, slider step, and numeric sign guard
+ * from a `BarocadParam` (supporting BaroCAD v11 `label`, `unit`, and `dimensionType` metadata
+ * while remaining 100% backwards-compatible with unlabeled legacy parameters).
+ */
+export function resolveBarocadParamDisplayMeta(param: BarocadParam): BarocadParamDisplayMeta {
+  const cleanLabel = typeof param.label === 'string' ? param.label.trim() : '';
+  const primaryLabel = cleanLabel.length > 0 ? cleanLabel : param.name;
+  const codeNameBadge = cleanLabel.length > 0 && cleanLabel !== param.name ? param.name : null;
+
+  const rawUnit = typeof param.unit === 'string' && param.unit.trim().length > 0 ? param.unit.trim() : null;
+  const dimensionType: BarocadParamDimensionKind | null =
+    param.dimensionType === 'length'
+    || param.dimensionType === 'angle'
+    || param.dimensionType === 'count'
+    || param.dimensionType === 'ratio'
+      ? param.dimensionType
+      : null;
+
+  let unitBadge: BarocadParamUnitCode | 'count' | 'ratio' | null = null;
+  if (
+    rawUnit === 'mm'
+    || rawUnit === 'cm'
+    || rawUnit === 'm'
+    || rawUnit === 'in'
+    || rawUnit === 'deg'
+    || rawUnit === 'rad'
+  ) {
+    unitBadge = rawUnit;
+  } else if (dimensionType === 'length') {
+    unitBadge = 'mm';
+  } else if (dimensionType === 'angle') {
+    unitBadge = 'deg';
+  } else if (dimensionType === 'count') {
+    unitBadge = 'count';
+  } else if (dimensionType === 'ratio') {
+    unitBadge = 'ratio';
+  }
+
+  const hasBounds =
+    typeof param.min === 'number'
+    && typeof param.max === 'number'
+    && Number.isFinite(param.min)
+    && Number.isFinite(param.max)
+    && param.max > param.min;
+
+  const inputStep: number | 'any' = dimensionType === 'count' ? 1 : 'any';
+  let sliderStep = 1;
+  if (dimensionType === 'count') {
+    sliderStep = 1;
+  } else if (hasBounds) {
+    const span = param.max! - param.min!;
+    if (
+      Number.isInteger(param.value)
+      && Number.isInteger(param.min!)
+      && Number.isInteger(param.max!)
+      && span >= 10
+    ) {
+      sliderStep = 1;
+    } else if (span <= 5) {
+      sliderStep = 0.1;
+    } else if (span <= 25) {
+      sliderStep = 0.5;
+    } else {
+      sliderStep = 1;
+    }
+  }
+
+  const allowZeroOrNegative = Boolean(
+    dimensionType === 'angle'
+      || (typeof param.min === 'number' && Number.isFinite(param.min) && param.min <= 0),
+  );
+
+  const tooltipParts: string[] = [codeNameBadge ? `${primaryLabel} (${param.name})` : param.name];
+  if (hasBounds) {
+    tooltipParts.push(`[${param.min}..${param.max}]`);
+  }
+  if (unitBadge) {
+    tooltipParts.push(`(${unitBadge})`);
+  }
+
+  return {
+    primaryLabel,
+    codeNameBadge,
+    unitBadge,
+    dimensionType,
+    hasBounds,
+    ...(typeof param.min === 'number' && Number.isFinite(param.min) ? { min: param.min } : {}),
+    ...(typeof param.max === 'number' && Number.isFinite(param.max) ? { max: param.max } : {}),
+    sliderStep,
+    inputStep,
+    allowZeroOrNegative,
+    tooltip: tooltipParts.join(' '),
+  };
 }
 
 export interface BuildChatMessage {

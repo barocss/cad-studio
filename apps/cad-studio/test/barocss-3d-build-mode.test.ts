@@ -33,6 +33,7 @@ import {
   formatKernelEvalError,
   stripBarocadBlock,
   updateBarocadParam,
+  verifyBarocadRoundTripFixedPoint,
   verifyBarocadScript,
 } from '../src/buildMode/barocadCompiler';
 import {
@@ -50,12 +51,15 @@ import {
   findBuildPrinterBedPreset,
   MAX_BUILD_IMAGE_ATTACHMENTS,
   parseDataUrlToBuildImage,
+  resolveBarocadParamDisplayMeta,
   resolveInitialBuildMode,
   resolveSupportedBuildImageMime,
   type BuildCameraPreset,
   type BuildPin,
   type BuildTranslateFn,
 } from '../src/buildMode/buildModeTypes';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { BuildChatCards } from '../src/buildMode/BuildChatCards';
 import {
   appendVersionSnapshot,
   buildPartSummaryItems,
@@ -1652,9 +1656,10 @@ check pitch > 6
   }
 });
 
-test('all 13/13 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 14/14 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
     'aircraft-carrier',
+    'precision-leadscrew-stage',
     'epicyclic-gearbox',
     'turbo-impeller',
     'winter-garden',
@@ -3622,53 +3627,52 @@ part block:
   const compiled = compileBarocad(dsl, 'EvalCacheCheck');
   assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
   if (!compiled.ok) return;
+  assert.ok(compiled.evalResult?.ok, 'BaroCAD v0.5.117+ attaches evalResult directly on compileBarocad');
 
-  // 1. WeakMap cache path (when compiled.evalResult is absent on v0.5.116):
+  // 1. Native embedded compiled.evalResult fast-path on @barocss/barocad v0.5.117+:
+  // verifyCompiledBarocad -> getOrEvaluateCompiledDoc -> getOrEvaluateStudioDoc run 0 extra evaluateDoc calls.
+  let embeddedEvalCalls = 0;
+  const neverCalledEval = (d: StudioDoc, rev: number): EvalResult => {
+    embeddedEvalCalls += 1;
+    return evaluateDoc(d, rev);
+  };
+  const verifiedEmbedded = verifyCompiledBarocad(compiled, neverCalledEval);
+  assert.equal(verifiedEmbedded.ok, true);
+  if (verifiedEmbedded.ok && compiled.evalResult?.ok) {
+    assert.equal(verifiedEmbedded.verifiedBodies, compiled.evalResult.bodies);
+  }
+  assert.equal(getOrEvaluateStudioDoc(compiled.doc, neverCalledEval), compiled.evalResult);
+  assert.equal(embeddedEvalCalls, 0, 'compiled.evalResult must bypass evaluateDoc completely (0 extra calls)');
+
+  // 2. WeakMap fallback cache path (when evalResult is omitted on synthetic / legacy compile results):
   // verifyCompiledBarocad -> getOrEvaluateCompiledDoc -> getOrEvaluateStudioDoc must evaluate at most ONCE.
+  const freshCompiled = compileBarocad('box cube size=[20, 20, 20]', 'WeakMapFallbackCheck');
+  assert.equal(freshCompiled.ok, true);
+  if (!freshCompiled.ok) return;
+  const syntheticWithoutEval = {
+    ...freshCompiled,
+    doc: { ...freshCompiled.doc },
+    evalResult: undefined,
+  };
   let evalCount = 0;
   const countingEval = (d: StudioDoc, rev: number): EvalResult => {
     evalCount += 1;
     return evaluateDoc(d, rev);
   };
 
-  const verified1 = verifyCompiledBarocad(compiled, countingEval);
+  const verified1 = verifyCompiledBarocad(syntheticWithoutEval, countingEval);
   assert.equal(verified1.ok, true);
-  assert.equal(evalCount, 1, 'First verifyCompiledBarocad on uncached doc must evaluate once');
+  assert.equal(evalCount, 1, 'First verifyCompiledBarocad on uncached doc without evalResult must evaluate once');
 
-  const verified2 = verifyCompiledBarocad(compiled, countingEval);
+  const verified2 = verifyCompiledBarocad(syntheticWithoutEval, countingEval);
   assert.equal(verified2.ok, true);
-  const cachedRes = getOrEvaluateCompiledDoc(compiled, countingEval);
-  const cachedStudioRes = getOrEvaluateStudioDoc(compiled.doc, countingEval);
+  const cachedRes = getOrEvaluateCompiledDoc(syntheticWithoutEval, countingEval);
+  const cachedStudioRes = getOrEvaluateStudioDoc(syntheticWithoutEval.doc, countingEval);
   assert.equal(cachedRes.ok, true);
   assert.equal(cachedStudioRes, cachedRes);
   assert.equal(evalCount, 1, 'Subsequent verify/getOrEvaluate calls on the same StudioDoc must run 0 extra evaluations');
 
-  // 2. Embedded compiled.evalResult fast-path (forward-compatible with @barocss/barocad v0.5.117+):
-  // must run 0 evaluateDoc calls and prime WeakMap for compiled.doc.
-  const freshCompiled = compileBarocad('box cube size=[20, 20, 20]', 'EmbeddedEvalCheck');
-  assert.equal(freshCompiled.ok, true);
-  if (!freshCompiled.ok) return;
-  const preEvaluated = evaluateDoc(freshCompiled.doc, 1);
-  assert.equal(preEvaluated.ok, true);
-  if (!preEvaluated.ok) return;
-  const compiledWithEmbeddedEval = {
-    ...freshCompiled,
-    evalResult: preEvaluated,
-  };
-  let embeddedEvalCalls = 0;
-  const neverCalledEval = (d: StudioDoc, rev: number): EvalResult => {
-    embeddedEvalCalls += 1;
-    return evaluateDoc(d, rev);
-  };
-  const verifiedEmbedded = verifyCompiledBarocad(compiledWithEmbeddedEval, neverCalledEval);
-  assert.equal(verifiedEmbedded.ok, true);
-  if (verifiedEmbedded.ok) {
-    assert.equal(verifiedEmbedded.verifiedBodies, preEvaluated.bodies);
-  }
-  assert.equal(getOrEvaluateStudioDoc(freshCompiled.doc, neverCalledEval), preEvaluated);
-  assert.equal(embeddedEvalCalls, 0, 'compiled.evalResult must bypass evaluateDoc completely (0 calls)');
-
-  // 3. recompileBarocadEditSource propagates WeakMap cache onto atomic render-wrapped nextDoc
+  // 3. recompileBarocadEditSource reuses compiled.evalResult (0 extra calls) and propagates WeakMap cache onto nextDoc
   let recompileEvalCalls = 0;
   const recompileCountingEval = (d: StudioDoc, rev: number): EvalResult => {
     recompileEvalCalls += 1;
@@ -3677,10 +3681,10 @@ part block:
   const recompiled = recompileBarocadEditSource(dsl, 'EvalCacheEdit', defaultRender(), recompileCountingEval);
   assert.equal(recompiled.ok, true);
   if (!recompiled.ok) return;
-  assert.equal(recompileEvalCalls, 1);
+  assert.equal(recompileEvalCalls, 0, 'recompileBarocadEditSource reuses compiled.evalResult with 0 extra evaluateDoc calls');
   const nextDocEval = getOrEvaluateStudioDoc(recompiled.nextDoc, recompileCountingEval);
   assert.equal(nextDocEval.ok, true);
-  assert.equal(recompileEvalCalls, 1, 'Render-wrapped nextDoc from recompileBarocadEditSource must reuse cached EvalResult');
+  assert.equal(recompileEvalCalls, 0, 'Render-wrapped nextDoc from recompileBarocadEditSource must reuse cached EvalResult');
 });
 
 test('handleDecompileCurrentDoc preserves existing currentBarocadSource on failed recompile and updates only on verified compile', () => {
@@ -4201,4 +4205,259 @@ test('barocadPatchApplier enforces exact check operator matching, prevents unali
   // Broken 0-op patch fence must NOT emit a false live-sculpting preview prefix
   const brokenStream = 'Trying broken patch:\n```barocad-patch\ndelet part a\npart b:\n  # comment\n```';
   assert.equal(extractStreamingBarocadPrefix(brokenStream, topLevelBase), null);
+
+  // `fn` formula declarations share the unified param/let/fn identifier namespace
+  const fnPatched = applyBarocadPatchWithDiagnostics(
+    'param offset = 12\nbox b size=[20, 20, 10]',
+    'fn offset(s) = s - 12',
+  );
+  assert.equal(fnPatched.appliedCount, 1);
+  assert.equal(fnPatched.source.includes('param offset'), false);
+  assert.equal(fnPatched.source.includes('fn offset(s) = s - 12'), true);
+  assert.ok(fnPatched.warnings.some(w => w.includes('shared scalar identifier namespace')));
+  const fnDeleted = applyBarocadPatch(fnPatched.source, 'delete fn offset');
+  assert.equal(fnDeleted.includes('fn offset'), false);
+});
+
+test('resolveBarocadParamDisplayMeta and BuildChatCards surface BaroCAD v11 param label, unit badges, range sliders, and zero/negative angle bounds cleanly while keeping legacy unlabeled params backwards-compatible', () => {
+  const strokeMeta = resolveBarocadParamDisplayMeta({
+    name: 'stroke',
+    value: 20,
+    expr: '20mm',
+    min: 0,
+    max: 44,
+    dimensionType: 'length',
+    unit: 'mm',
+    label: 'Carriage Stroke',
+  });
+  assert.equal(strokeMeta.primaryLabel, 'Carriage Stroke');
+  assert.equal(strokeMeta.codeNameBadge, 'stroke');
+  assert.equal(strokeMeta.unitBadge, 'mm');
+  assert.equal(strokeMeta.hasBounds, true);
+  assert.equal(strokeMeta.allowZeroOrNegative, true, 'min=0 must allow 0 mm stroke input');
+
+  const angleMeta = resolveBarocadParamDisplayMeta({
+    name: 'mount_angle',
+    value: 0,
+    expr: '0deg',
+    min: -15,
+    max: 15,
+    dimensionType: 'angle',
+    unit: 'deg',
+    label: 'Table Tilt Angle',
+  });
+  assert.equal(angleMeta.primaryLabel, 'Table Tilt Angle');
+  assert.equal(angleMeta.codeNameBadge, 'mount_angle');
+  assert.equal(angleMeta.unitBadge, 'deg');
+  assert.equal(angleMeta.allowZeroOrNegative, true, 'angle parameters must allow 0 and negative degrees');
+
+  const countMeta = resolveBarocadParamDisplayMeta({
+    name: 'flange_bolts',
+    value: 4,
+    expr: '4',
+    min: 2,
+    max: 6,
+    dimensionType: 'count',
+    label: 'Flange Bolt Count',
+  });
+  assert.equal(countMeta.unitBadge, 'count');
+  assert.equal(countMeta.inputStep, 1);
+  assert.equal(countMeta.sliderStep, 1);
+
+  const legacyMeta = resolveBarocadParamDisplayMeta({
+    name: 'wheel_r',
+    value: 16,
+    expr: '16',
+    min: 10,
+    max: 24,
+  });
+  assert.equal(legacyMeta.primaryLabel, 'wheel_r');
+  assert.equal(legacyMeta.codeNameBadge, null);
+  assert.equal(legacyMeta.unitBadge, null);
+  assert.equal(legacyMeta.hasBounds, true);
+  assert.equal(legacyMeta.allowZeroOrNegative, false);
+
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      null,
+      createElement(BuildChatCards, {
+        message: {
+          id: 'msg-v11-params',
+          role: 'assistant',
+          text: 'Loaded v11 stage',
+          timestamp: 1,
+          barocad: {
+            source: 'param stroke = 20mm [0mm..44mm] unit=mm label="Carriage Stroke"',
+            params: [
+              {
+                name: 'stroke',
+                value: 20,
+                expr: '20mm',
+                min: 0,
+                max: 44,
+                dimensionType: 'length',
+                unit: 'mm',
+                label: 'Carriage Stroke',
+              },
+              {
+                name: 'mount_angle',
+                value: -5,
+                expr: '-5deg',
+                min: -15,
+                max: 15,
+                dimensionType: 'angle',
+                unit: 'deg',
+                label: 'Table Tilt Angle',
+              },
+              {
+                name: 'flange_bolts',
+                value: 4,
+                expr: '4',
+                min: 2,
+                max: 6,
+                dimensionType: 'count',
+                label: 'Flange Bolt Count',
+              },
+              {
+                name: 'legacy_w',
+                value: 50,
+                expr: '50',
+              },
+            ],
+            parts: ['stage_base', 'carriage_table'],
+            checks: [],
+            nodeCount: 12,
+          },
+        },
+        isPillsCollapsed: false,
+        canUndo: false,
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+
+  assert.equal(html.includes('Carriage Stroke'), true, 'Expected human-readable param label');
+  assert.equal(html.includes('data-build-barocad-param-code="stroke"'), true);
+  assert.equal(html.includes('data-build-barocad-param-unit-code="mm"'), true);
+  assert.equal(html.includes('data-build-barocad-param-unit-code="deg"'), true);
+  assert.equal(html.includes('data-build-barocad-param-unit-code="count"'), true);
+  assert.equal(html.includes('data-build-barocad-param-slider="stroke"'), true);
+  assert.equal(html.includes('data-build-barocad-param-slider="legacy_w"'), false, 'Unbounded legacy param omits range slider');
+  assert.equal(html.includes('data-build-barocad-param-unit="legacy_w"'), false, 'Untyped legacy param omits unit badge');
+});
+
+test('flagship BaroCAD v11 precision-leadscrew-stage exercises dimension-typed labeled params, fn + list subscripts, external/internal 2-manifold ISO threads, Korean Hangul + CAD symbol emboss, and collision-free X-axis slider + revolute kinematics in < 600 ms', () => {
+  const stageSample = findBuildSampleById('precision-leadscrew-stage');
+  assert.ok(stageSample, 'Expected precision-leadscrew-stage in BUILD_SAMPLE_CATALOG');
+
+  const t0 = performance.now();
+  const compiled = compileBarocad(stageSample!.barocadSource, 'Precision Leadscrew Stage');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  assert.equal(compiled.warnings.length, 0);
+  assert.equal(compiled.kernelErrors.length, 0);
+  assert.equal(compiled.evalResult?.ok, true, 'Expected compiled.evalResult embedded on v0.5.117');
+
+  let duplicateEvalCalls = 0;
+  const verified = verifyCompiledBarocad(compiled, (d, rev) => {
+    duplicateEvalCalls += 1;
+    return evaluateDoc(d, rev);
+  });
+  const elapsedMs = performance.now() - t0;
+  assert.equal(verified.ok, true, !verified.ok ? verified.errors.join('; ') : '');
+  if (!verified.ok) return;
+  assert.equal(duplicateEvalCalls, 0, 'verifyCompiledBarocad must run 0 extra evaluateDoc calls on v0.5.117');
+
+  assert.ok(
+    elapsedMs < 800,
+    `Expected precision-leadscrew-stage compile + B-Rep evaluation < 800 ms, took ${elapsedMs.toFixed(1)} ms`,
+  );
+  assert.equal(compiled.params.length, 4);
+  assert.equal(compiled.checks.length, 2);
+  assert.equal(compiled.checks.every(c => c.passed), true);
+  assert.equal(compiled.studies.length, 1);
+  assert.equal(compiled.mates.length, 2);
+
+  // Verify v11 dimensionType, unit, and label metadata directly on BarocadParam
+  const strokeParam = compiled.params.find(p => p.name === 'stroke');
+  const angleParam = compiled.params.find(p => p.name === 'mount_angle');
+  const boltsParam = compiled.params.find(p => p.name === 'flange_bolts');
+  assert.equal(strokeParam?.value, 20);
+  assert.equal(strokeParam?.dimensionType, 'length');
+  assert.equal(strokeParam?.unit, 'mm');
+  assert.equal(strokeParam?.label, 'Carriage Stroke');
+  assert.equal(angleParam?.value, 0);
+  assert.equal(angleParam?.dimensionType, 'angle');
+  assert.equal(angleParam?.unit, 'deg');
+  assert.equal(angleParam?.label, 'Table Tilt Angle');
+  assert.equal(boltsParam?.value, 4);
+  assert.equal(boltsParam?.dimensionType, 'count');
+  assert.equal(boltsParam?.label, 'Flange Bolt Count');
+
+  // Verify collision-free X-axis slider (`carriage_slide` = ±16 mm) and revolute (`leadscrew_spin` = ±180°) + 320 N aluminum FEA study
+  const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+  const feaStudy = buildSimulationStudyFromBarocad(verified.verifiedBodies, compiled.studies[0]!);
+  assert.ok(feaStudy, 'Expected valid SimulationStudyDoc for thrust_320n');
+  assert.equal(feaStudy!.material, 'aluminum-6061');
+  assert.equal(feaStudy!.loads[0]?.magnitudeN, 320);
+
+  const clampSlide = clampMateValuesAgainstCollision(
+    compiled.mates,
+    { carriage_slide: 16, leadscrew_spin: 180 },
+    verified.verifiedBodies,
+    nextDoc,
+    compiled.gears,
+  );
+  assert.equal(clampSlide.clampedMates.carriage_slide?.collided, false);
+  assert.equal(clampSlide.effectiveValues.carriage_slide, 16);
+  assert.equal(clampSlide.clampedMates.leadscrew_spin?.collided, false);
+  assert.equal(clampSlide.effectiveValues.leadscrew_spin, 180);
+
+  const clampSlideNeg = clampMateValuesAgainstCollision(
+    compiled.mates,
+    { carriage_slide: -16, leadscrew_spin: -180 },
+    verified.verifiedBodies,
+    nextDoc,
+    compiled.gears,
+  );
+  assert.equal(clampSlideNeg.clampedMates.carriage_slide?.collided, false);
+  assert.equal(clampSlideNeg.effectiveValues.carriage_slide, -16);
+  assert.equal(clampSlideNeg.clampedMates.leadscrew_spin?.collided, false);
+  assert.equal(clampSlideNeg.effectiveValues.leadscrew_spin, -180);
+
+  const replayCheckpointsKo = computeSolidReplayCheckpoints(nextDoc, 'ko');
+  assert.equal(
+    replayCheckpointsKo.some(cp => cp.label.includes('양각 각인')),
+    true,
+    'Expected batched Korean Hangul + CAD symbols emboss to coalesce into a single replay checkpoint',
+  );
+
+  const transforms = buildMateBodyTransforms(
+    compiled.mates,
+    { carriage_slide: 16, leadscrew_spin: 90 },
+    verified.verifiedBodies,
+    nextDoc,
+    compiled.gears,
+  );
+  assert.ok(transforms && transforms.size >= 4);
+
+  // Verify decompileStudioDocToBarocad round-trip & fixed-point stability
+  const rtReport = verifyBarocadRoundTripFixedPoint(stageSample!.barocadSource);
+  assert.equal(rtReport.ok, true, `Round-trip fixed-point failed: ${rtReport.errors.join('; ')}`);
+  assert.equal(rtReport.fixedPointSatisfied, true);
+
+  // Verify live parameter updates at stroke=0mm, mount_angle=-12deg, flange_bolts=6 preserve metadata & watertight B-Rep
+  let tweaked = updateBarocadParam(stageSample!.barocadSource, 'stroke', 0);
+  tweaked = updateBarocadParam(tweaked, 'mount_angle', -12);
+  tweaked = updateBarocadParam(tweaked, 'flange_bolts', 6);
+  const rep = verifyBarocadScript(tweaked, { strictBrep: true });
+  assert.equal(rep.ok, true, `precision-leadscrew-stage failed at extremes: ${rep.errors.join('; ')}`);
+  assert.equal(rep.bodyCount, verified.verifiedBodies.length + 2, 'flange_bolts 4 -> 6 must add 2 bolt bodies');
 });

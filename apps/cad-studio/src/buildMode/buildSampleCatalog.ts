@@ -2,6 +2,7 @@ import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export type BuildSampleId =
   | 'aircraft-carrier'
+  | 'precision-leadscrew-stage'
   | 'epicyclic-gearbox'
   | 'turbo-impeller'
   | 'winter-garden'
@@ -131,6 +132,80 @@ study flight_deck_load:
 
 check hull_len >= deck_beam * 2.7
 check deck_beam >= 88`,
+  },
+  {
+    id: 'precision-leadscrew-stage',
+    icon: 'measure',
+    titleKey: 'buildMode.sample.precisionLeadscrewStage.title',
+    tagsKey: 'buildMode.sample.precisionLeadscrewStage.tags',
+    promptKey: 'buildMode.sample.precisionLeadscrewStage.prompt',
+    barocadSource: `param stroke = 20mm [0mm..44mm] unit=mm label="Carriage Stroke"
+param pitch = 2.5mm [1.8mm..3.5mm] unit=mm label="Leadscrew Pitch"
+param mount_angle = 0deg [-15deg..15deg] unit=deg label="Table Tilt Angle"
+param flange_bolts = 4 [2..6] type=count label="Flange Bolt Count"
+
+let stage_span = 16.4cm
+let rail_y = [-24mm, 24mm]
+let screw_z = 22mm
+let bevel_angle = (PI / 4) rad
+fn nut_x(s) = s - 22mm
+fn bolt_ring_z(base_z, radius) = base_z + radius
+
+material stage_anodized base="#1e293b" metalness=0.78 roughness=0.30
+material chrome_steel base="#e2e8f0" metalness=0.92 roughness=0.18
+material lead_bronze base="#d97706" metalness=0.88 roughness=0.24
+material cobalt_plate base="#1d4ed8" metalness=0.16 roughness=0.26 clearcoat=0.38
+
+render:
+  look dark-rim
+  exposure 1.15
+  rim 0.90
+  roughness 0.24
+  camera iso
+
+part stage_base material=stage_anodized:
+  box bed_plate size=[stage_span, 92, 8] at=[0, 0, 4]
+  chamfer bed_plate d=1.2 * sin(bevel_angle) edges=top
+  box motor_bulkhead size=[12, 68, 34] at=[-76, 0, 25]
+  hole motor_bulkhead d=16 through=true at=[-76, 0, screw_z] axis=x
+  box bearing_block size=[12, 68, 28] at=[76, 0, 22]
+  hole bearing_block d=15 through=true at=[76, 0, screw_z] axis=x
+  cylinder rail_left r=4 h=140 axis=x at=[0, rail_y[1], screw_z] material=chrome_steel
+  cylinder rail_right r=4 h=140 axis=x at=[0, rail_y[0], screw_z] material=chrome_steel
+  box nameplate size=[108, 11, 1.8] at=[0, -40, 8.9] material=cobalt_plate
+  emboss nameplate text="정밀 이송축 M12×2 (Ø12±0.05)" depth=0.55 size=3.1 face=top
+
+part leadscrew_rotor material=chrome_steel:
+  cylinder screw_shaft r=6 h=136 axis=x at=[0, 0, screw_z]
+  thread screw_shaft d=12 pitch=pitch length=68 axis=x at=[0, 0, screw_z]
+  cylinder coupler_hub r=9.5 h=12 axis=x at=[-92, 0, screw_z] material=cobalt_plate
+
+part carriage_table material=stage_anodized:
+  cylinder nut_collar r=13 h=24 axis=x at=[nut_x(stroke), 0, screw_z] material=lead_bronze
+  thread nut_collar d=18.4 pitch=pitch length=24 internal=true axis=x at=[nut_x(stroke), 0, screw_z]
+  cylinder sleeve_left r=8.5 h=28 axis=x at=[nut_x(stroke), rail_y[1], screw_z]
+  hole sleeve_left d=9.6 through=true at=[nut_x(stroke), rail_y[1], screw_z] axis=x
+  cylinder sleeve_right r=8.5 h=28 axis=x at=[nut_x(stroke), rail_y[0], screw_z]
+  hole sleeve_right d=9.6 through=true at=[nut_x(stroke), rail_y[0], screw_z] axis=x
+  box saddle_bridge size=[24, 54, 7] at=[nut_x(stroke), 0, 33.5]
+  box top_table size=[36, 64, 6] at=[nut_x(stroke), 0, 41] rot=[mount_angle, 0, 0] material=chrome_steel
+
+part flange_bolt material=chrome_steel:
+  cylinder cap_screw r=2.4 h=3.2 axis=x at=[-83.6, 0, bolt_ring_z(screw_z, 13.5mm)]
+
+repeat flange_bolts circular axis=x center=[-82, 0, screw_z]:
+  place flange_bolt as motor_bolt
+
+mate carriage_slide slider stage_base carriage_table axis=x limits=[-16, 16]
+mate leadscrew_spin revolute stage_base leadscrew_rotor axis=x at=[0, 0, screw_z] limits=[-180, 180]
+
+study thrust_320n:
+  material aluminum
+  fix bottom
+  load 320 on top dir=[0, 0, -1]
+
+check stroke + pitch * 4 <= 60mm
+check abs(mount_angle) <= (PI / 12) rad + 0.01deg`,
   },
   {
     id: 'epicyclic-gearbox',

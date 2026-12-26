@@ -159,10 +159,113 @@ interface InternalReplayUnit {
   readonly multiStrokeKind?: 'difference' | 'union';
 }
 
+function extrudeSketchIndex(node: ModelNode): number {
+  if (node.kind !== 'extrude') return -1;
+  const sk = node.sketch as number | { readonly node: number };
+  return typeof sk === 'number' ? sk : sk.node;
+}
+
+function tryReadBatchedStrokeBooleanUnit(
+  nodes: readonly ModelNode[],
+  start: number,
+): InternalReplayUnit | null {
+  const n = nodes.length;
+  if (start + 5 >= n) return null;
+  const firstSketch = nodes[start];
+  const firstExtrude = nodes[start + 1];
+  if (
+    firstSketch?.kind !== 'sketch'
+    || !firstExtrude
+    || firstExtrude.kind !== 'extrude'
+    || typeof firstExtrude.height !== 'number'
+    || !Number.isFinite(firstExtrude.height)
+    || extrudeSketchIndex(firstExtrude) !== start
+  ) {
+    return null;
+  }
+  const h0 = firstExtrude.height;
+  let k = 1;
+  while (start + 2 * k + 1 < n) {
+    const sk = nodes[start + 2 * k];
+    const ex = nodes[start + 2 * k + 1];
+    if (
+      sk?.kind === 'sketch'
+      && ex
+      && ex.kind === 'extrude'
+      && typeof ex.height === 'number'
+      && Math.abs(ex.height - h0) < 1e-6
+      && extrudeSketchIndex(ex) === start + 2 * k
+    ) {
+      k += 1;
+    } else {
+      break;
+    }
+  }
+  if (k < 2) return null;
+
+  const pairsEnd = start + 2 * k - 1;
+  const unionStart = pairsEnd + 1;
+  const unionEnd = pairsEnd + k - 1;
+  const termIdx = unionEnd + 1;
+  if (termIdx >= n) return null;
+
+  for (let uIdx = unionStart; uIdx <= unionEnd; uIdx += 1) {
+    const uNode = nodes[uIdx]!;
+    if (
+      uNode.kind !== 'union'
+      || ('keepTool' in uNode && uNode.keepTool)
+      || uNode.left.node < start
+      || uNode.left.node >= uIdx
+      || uNode.right.node < start
+      || uNode.right.node >= uIdx
+    ) {
+      return null;
+    }
+  }
+
+  const term = nodes[termIdx]!;
+  if (
+    term.kind === 'difference'
+    && !term.keepTool
+    && term.parent.node < start
+    && term.tool.node === unionEnd
+  ) {
+    return {
+      start,
+      end: termIdx,
+      primaryIdx: start + 1,
+      labelIdx: termIdx,
+      strokeKind: null,
+      strokeHeight: null,
+      multiStrokeKind: 'difference',
+    };
+  }
+  if (
+    term.kind === 'union'
+    && !('keepTool' in term && term.keepTool)
+    && term.left.node < start
+    && term.right.node === unionEnd
+  ) {
+    return {
+      start,
+      end: termIdx,
+      primaryIdx: start + 1,
+      labelIdx: termIdx,
+      strokeKind: null,
+      strokeHeight: null,
+      multiStrokeKind: 'union',
+    };
+  }
+  return null;
+}
+
 function readAtomicSolidUnit(
   nodes: readonly ModelNode[],
   start: number,
 ): InternalReplayUnit | null {
+  const batchedStrokeUnit = tryReadBatchedStrokeBooleanUnit(nodes, start);
+  if (batchedStrokeUnit) return batchedStrokeUnit;
+
   const n = nodes.length;
   let idx = start;
   while (idx < n && !isSolidNode(nodes[idx]!)) {

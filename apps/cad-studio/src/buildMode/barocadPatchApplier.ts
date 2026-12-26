@@ -53,6 +53,7 @@ type EntryKind =
   | 'comment'
   | 'param'
   | 'let'
+  | 'fn'
   | 'material'
   | 'render'
   | 'sketch'
@@ -257,6 +258,10 @@ function classifySingleLine(line: string, lineNoComment: string): TopLevelEntry 
   if (letMatch) {
     return { kind: 'let', id: letMatch[1]!, raw: line, isBlock: false };
   }
+  const fnMatch = /^fn\s+([A-Za-z_]\w*)\s*\([^)]*\)\s*=/i.exec(lineNoComment);
+  if (fnMatch) {
+    return { kind: 'fn', id: fnMatch[1]!, raw: line, isBlock: false };
+  }
   const matMatch = /^material\s+([A-Za-z_][\w-]*)\b/i.exec(lineNoComment);
   if (matMatch) {
     return { kind: 'material', id: matMatch[1]!, raw: line, isBlock: false };
@@ -444,6 +449,7 @@ function parseDeleteDirective(noComment: string): DeleteOperation | null {
       || targetKind === 'mate'
       || targetKind === 'param'
       || targetKind === 'let'
+      || targetKind === 'fn'
       || targetKind === 'material'
       || targetKind === 'study'
       || targetKind === 'sketch'
@@ -556,6 +562,7 @@ function sectionRank(kind: EntryKind): number {
     case 'param':
       return 1;
     case 'let':
+    case 'fn':
       return 2;
     case 'material':
       return 3;
@@ -785,10 +792,10 @@ function executeDeleteOperation(
           removed++;
         }
       }
-    } else if (targetKind === 'param' || targetKind === 'let') {
+    } else if (targetKind === 'param' || targetKind === 'let' || targetKind === 'fn') {
       for (let i = entries.length - 1; i >= 0; i--) {
         const e = entries[i]!;
-        if ((e.kind === 'param' || e.kind === 'let') && e.id === targetId) {
+        if ((e.kind === 'param' || e.kind === 'let' || e.kind === 'fn') && e.id === targetId) {
           if (e.kind !== targetKind) {
             warnings.push(
               `Deleted "${e.kind} ${targetId}" matching "${del.rawDirective}" (shared scalar identifier namespace).`,
@@ -903,9 +910,11 @@ export function applyBarocadPatchWithDiagnostics(
       continue;
     }
 
-    if (incoming.kind === 'param' || incoming.kind === 'let') {
+    if (incoming.kind === 'param' || incoming.kind === 'let' || incoming.kind === 'fn') {
       const scalarIdx = entries.findIndex(
-        e => (e.kind === 'param' || e.kind === 'let') && e.id === incoming.id,
+        e =>
+          (e.kind === 'param' || e.kind === 'let' || e.kind === 'fn')
+          && e.id === incoming.id,
       );
       if (scalarIdx >= 0) {
         const prevKind = entries[scalarIdx]!.kind;
