@@ -24,6 +24,7 @@ import {
 } from '../barocadCompiler';
 import {
   applyBarocadPatch,
+  applyBarocadPatchWithDiagnostics,
   extractBarocadPatchFence,
   stripBarocadAndPatchBlocks,
 } from '../barocadPatchApplier';
@@ -337,6 +338,7 @@ export function useBuildBarocadActions({
       verifiedBodies: readonly BodyResult[],
       proseText: string,
       versionLabel?: string,
+      extraWarnings?: readonly string[],
     ) => {
       const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
         compiled.doc,
@@ -366,6 +368,10 @@ export function useBuildBarocadActions({
         gears: compiled.gears,
       });
       const pills = computeBuildVerificationPills(verifiedBodies, t);
+      const mergedWarnings = [
+        ...compiled.warnings,
+        ...(extraWarnings ?? []).filter(w => !compiled.warnings.includes(w)),
+      ];
       setMessages(prev =>
         prev.map(m =>
           m.id === streamMsgId
@@ -379,7 +385,7 @@ export function useBuildBarocadActions({
                   parts: compiled.parts,
                   checks: compiled.checks,
                   nodeCount: compiled.nodeCount,
-                  ...(compiled.warnings.length > 0 ? { warnings: compiled.warnings } : {}),
+                  ...(mergedWarnings.length > 0 ? { warnings: mergedWarnings } : {}),
                 },
               }
             : m,
@@ -411,14 +417,21 @@ export function useBuildBarocadActions({
       streamMsgId: string,
       priorTurns: readonly string[],
       session: string | undefined,
+      initialPatchWarnings: readonly string[] = [],
+      initialPatchFailed = false,
     ): Promise<{
       readonly code: string;
       readonly text: string;
       readonly verified: ReturnType<typeof verifyCompiledBarocad>;
+      readonly patchWarnings: readonly string[];
     }> => {
       let code = initialCode;
       let text = initialText;
-      let verified = verifyCompiledBarocad(compileBarocad(code, fileName));
+      let patchWarnings = initialPatchWarnings;
+      let verified: ReturnType<typeof verifyCompiledBarocad> =
+        initialPatchFailed && initialPatchWarnings.length > 0
+          ? { ok: false, errors: initialPatchWarnings }
+          : verifyCompiledBarocad(compileBarocad(code, fileName));
       if (!verified.ok) {
         setActiveToolLabel(t('buildMode.barocad.healing'));
         const healPrompt = [
@@ -445,15 +458,23 @@ export function useBuildBarocadActions({
           text = healed.text;
           const fullHealed = extractBarocadBlock(healed.text);
           const patchHealed = !fullHealed ? extractBarocadPatchFence(healed.text) : null;
-          const healedCode =
-            fullHealed ?? (patchHealed ? applyBarocadPatch(code, patchHealed) : null);
-          if (healedCode) {
-            code = healedCode;
-            verified = verifyCompiledBarocad(compileBarocad(healedCode, fileName));
+          if (fullHealed) {
+            code = fullHealed;
+            patchWarnings = [];
+            verified = verifyCompiledBarocad(compileBarocad(fullHealed, fileName));
+          } else if (patchHealed) {
+            const healedDiag = applyBarocadPatchWithDiagnostics(code, patchHealed);
+            patchWarnings = healedDiag.warnings;
+            if (healedDiag.appliedCount === 0 && healedDiag.warnings.length > 0) {
+              verified = { ok: false, errors: healedDiag.warnings };
+            } else {
+              code = applyBarocadPatch(code, patchHealed);
+              verified = verifyCompiledBarocad(compileBarocad(code, fileName));
+            }
           }
         }
       }
-      return { code, text, verified };
+      return { code, text, verified, patchWarnings };
     },
     [doc, fileName, setMessages, t],
   );
@@ -576,19 +597,21 @@ export function useBuildBarocadActions({
         const fullBlock = extractBarocadBlock(result.text);
         const patchBlock =
           !fullBlock && currentBarocadSource ? extractBarocadPatchFence(result.text) : null;
-        const initialCode =
-          fullBlock
-          ?? (patchBlock && currentBarocadSource
-            ? applyBarocadPatch(currentBarocadSource, patchBlock)
-            : null);
+        const patchDiag =
+          patchBlock && currentBarocadSource
+            ? applyBarocadPatchWithDiagnostics(currentBarocadSource, patchBlock)
+            : null;
+        const initialCode = fullBlock ?? (patchDiag ? patchDiag.source : null);
         if (initialCode) {
           sculptor.pauseStatus();
-          const { code, text, verified } = await healBarocadIfNeeded(
+          const { code, text, verified, patchWarnings } = await healBarocadIfNeeded(
             initialCode,
             result.text,
             streamMsgId,
             priorTurns,
             result.session,
+            patchDiag?.warnings ?? [],
+            Boolean(patchDiag && patchDiag.appliedCount === 0 && patchDiag.warnings.length > 0),
           );
           sculptor.finish();
           setStreaming(false);
@@ -602,6 +625,7 @@ export function useBuildBarocadActions({
               verified.verifiedBodies,
               stripBarocadAndPatchBlocks(text),
               trimmed,
+              patchWarnings,
             );
             return;
           }
@@ -767,9 +791,11 @@ export function useBuildBarocadActions({
 
         const fullImproveBlock = extractBarocadBlock(result.text);
         const patchImproveBlock = !fullImproveBlock ? extractBarocadPatchFence(result.text) : null;
+        const patchImproveDiag = patchImproveBlock
+          ? applyBarocadPatchWithDiagnostics(baseSource, patchImproveBlock)
+          : null;
         const initialCode =
-          fullImproveBlock
-          ?? (patchImproveBlock ? applyBarocadPatch(baseSource, patchImproveBlock) : null);
+          fullImproveBlock ?? (patchImproveDiag ? patchImproveDiag.source : null);
         if (!initialCode) {
           sculptor.finish();
           onPreviewStreamingDoc?.(null);
@@ -786,12 +812,18 @@ export function useBuildBarocadActions({
         }
 
         sculptor.pauseStatus();
-        const { code, text, verified } = await healBarocadIfNeeded(
+        const { code, text, verified, patchWarnings } = await healBarocadIfNeeded(
           initialCode,
           result.text,
           streamMsgId,
           priorTurns,
           result.session,
+          patchImproveDiag?.warnings ?? [],
+          Boolean(
+            patchImproveDiag
+              && patchImproveDiag.appliedCount === 0
+              && patchImproveDiag.warnings.length > 0,
+          ),
         );
         sculptor.finish();
         setStreaming(false);
@@ -804,6 +836,8 @@ export function useBuildBarocadActions({
             verified.compiled,
             verified.verifiedBodies,
             stripBarocadAndPatchBlocks(text),
+            undefined,
+            patchWarnings,
           );
           return;
         }
