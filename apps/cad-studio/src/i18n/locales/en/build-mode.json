@@ -152,7 +152,7 @@
   "buildMode.barocad.selfImproveUserLabel": "Inspect the live 3D render and improve geometry, proportions, and studio lighting.",
   "buildMode.barocad.healing": "Auto-fixing BaroCAD B-Rep errors…",
   "buildMode.barocad.compileError": "BaroCAD compile error: {error}",
-  "buildMode.barocad.decompileBtn": "To .barocad",
+  "buildMode.barocad.decompileBtn": ".barocad",
   "buildMode.barocad.decompileTip": "Convert the current 3D document into editable .barocad code",
   "buildMode.barocad.decompileEmpty": "Create or load a 3D model before converting to .barocad.",
   "buildMode.barocad.decompiled": "Converted {name} ({parts} parts) into live .barocad code. Adjust parameters or download anytime.",

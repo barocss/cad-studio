@@ -105,16 +105,19 @@ export function BuildChatPane({
       data-build-chat-pane="true"
     >
       {/* Minimal Header */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#232836] px-3.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-[#232836] px-3">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#3b82f6]/15 text-[#7db4ff]">
             <Icon name="deployed_code" small />
           </span>
-          <span className="truncate text-[13px] font-semibold tracking-tight text-[#f3f6fb]">
+          <span
+            className="min-w-[64px] truncate text-[13px] font-semibold tracking-tight text-[#f3f6fb]"
+            title={displayName}
+          >
             {displayName}
           </span>
           <span
-            className="shrink-0 rounded-full border border-[#2a3142] bg-[#1c2130] px-2 py-0.5 font-mono text-[11px] font-medium text-[#94a3b8]"
+            className="shrink-0 rounded-full border border-[#2a3142] bg-[#1c2130] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#94a3b8]"
             title={t('buildMode.versionTip', { count: featureCount })}
             data-build-version-pill="true"
           >
@@ -123,8 +126,8 @@ export function BuildChatPane({
           <span
             className={
               connection.mode === 'gemini-live'
-                ? 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300'
-                : 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#2a3142] bg-[#1b202d] px-2 py-0.5 text-[11px] font-medium text-[#94a3b8]'
+                ? 'inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300'
+                : 'inline-flex shrink-0 items-center gap-1 rounded-full border border-[#2a3142] bg-[#1b202d] px-1.5 py-0.5 text-[11px] font-medium text-[#94a3b8]'
             }
             data-build-connection-pill={connection.mode}
             title={connection.mode === 'gemini-live' && connection.model ? connection.model : undefined}
@@ -146,7 +149,7 @@ export function BuildChatPane({
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {onDecompileCurrentDoc && (
             <Button
               type="button"
@@ -166,14 +169,14 @@ export function BuildChatPane({
             type="button"
             variant="outline"
             size="xs"
-            className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
+            className="size-7 border-[#2a3142] bg-[#1b202d] p-0 text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
             disabled={!canUndo}
             onClick={onUndo}
             data-build-undo-btn="true"
             title={t('buildMode.undo')}
+            aria-label={t('buildMode.undo')}
           >
             <Icon name="undo" small />
-            <span>{t('buildMode.undo')}</span>
           </Button>
           <Button
             type="button"
