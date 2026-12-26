@@ -609,5 +609,14 @@
   "hud.spring.wireDiaPositive": "Wire diameter must be greater than 0 mm.",
   "hud.spring.meanCoilDiaPositive": "Mean coil diameter must be greater than 0 mm.",
   "hud.spring.wireExceedsCoil": "Wire Ø ({wire} mm) must be smaller than mean coil Ø ({coil} mm).",
-  "hud.gear.teethRangeHint": "Gear teeth must be a whole number from {min} to {max}."
+  "hud.gear.teethRangeHint": "Gear teeth must be a whole number from {min} to {max}.",
+  "hud.threadClearance.exact": "Exact 0",
+  "hud.threadClearance.tight": "Tight 0.10",
+  "hud.threadClearance.standard": "Standard 0.15",
+  "hud.threadClearance.loose": "Loose 0.25",
+  "hud.threadClearance.exactHint": "Zero radial clearance (machined / exact nominal)",
+  "hud.threadClearance.tightHint": "0.10 mm radial clearance (fine resin print)",
+  "hud.threadClearance.standardHint": "0.15 mm radial clearance (calibrated FDM print)",
+  "hud.threadClearance.looseHint": "0.25 mm radial clearance (easy hand-spin)",
+  "hud.thread.diameterMismatchWarn": "Selected thread {designation} (Ø{nominal}, tap drill Ø{tapDrill} mm) does not match hole bore Ø{bore} mm."
 }

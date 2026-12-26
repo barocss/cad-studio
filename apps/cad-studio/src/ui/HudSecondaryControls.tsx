@@ -35,12 +35,12 @@ export function HudThreadClearancePresets({
             size="xs"
             variant={isCurrent ? 'default' : 'outline'}
             className="h-5 px-1.5 font-mono text-[9.5px]"
-            title={preset.hint}
+            title={t(preset.hintKey)}
             data-thread-clearance-preset={preset.id}
             aria-pressed={isCurrent}
             onClick={() => onChange(fieldKey, preset.mm, active)}
           >
-            {preset.label}
+            {t(preset.labelKey)}
           </Button>
         );
       })}

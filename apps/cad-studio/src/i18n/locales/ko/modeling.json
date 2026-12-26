@@ -345,7 +345,7 @@
   "plastic.floating.height": "높이",
   "plastic.floating.beamLength": "빔 길이",
   "plastic.floating.width": "너비",
-  "plastic.floating.boreDiameter": "보어 지름(Ø)",
+  "plastic.floating.boreDiameter": "내경 Ø",
   "plastic.tree.rib": "리브",
   "plastic.tree.boss": "보스",
   "plastic.tree.snapFit": "스냅핏",

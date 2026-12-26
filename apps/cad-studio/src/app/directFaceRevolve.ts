@@ -13,6 +13,7 @@ import {
 import {
   computeSheetCornerReliefMaxSafeSizeMmFromCtx,
   computeSheetSafeMaxThicknessMm,
+  plasticFaceUVBasis,
   resolveSheetLoftedFlangeMaxSafeThicknessMm,
   validateSubdBoxValues,
 } from './gizmoSafeLimits';
@@ -467,21 +468,7 @@ export function resolveSelectedPlanarFaceLocalUVOrigin(ctx: Ctx): { minU: number
   const body = ctx.bodies[fSel.body];
   const face = body?.mesh?.faces[fSel.face];
   if (!body?.mesh || !face || face.kind !== 'plane') return null;
-  const [nxRaw, nyRaw, nzRaw] = face.normal;
-  const nLen = Math.hypot(nxRaw, nyRaw, nzRaw);
-  if (!(nLen > 1e-9)) return null;
-  const nx = nxRaw / nLen, ny = nyRaw / nLen, nz = nzRaw / nLen;
-  const seed: [number, number, number] = Math.abs(nz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-  const d = seed[0] * nx + seed[1] * ny + seed[2] * nz;
-  const vx = seed[0] - d * nx, vy = seed[1] - d * ny, vz = seed[2] - d * nz;
-  const vLen = Math.hypot(vx, vy, vz);
-  if (!(vLen > 1e-9)) return null;
-  const vAxis: [number, number, number] = [vx / vLen, vy / vLen, vz / vLen];
-  const uAxis: [number, number, number] = [
-    vAxis[1] * nz - vAxis[2] * ny,
-    vAxis[2] * nx - vAxis[0] * nz,
-    vAxis[0] * ny - vAxis[1] * nx,
-  ];
+  const { uAxis, vAxis } = plasticFaceUVBasis(face.normal);
   const { positions, faceOfVertex } = body.mesh;
   let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
   let count = 0;
@@ -526,9 +513,25 @@ function wrapPanelCutoutCommand(base: Command): Command {
       if (!origin) return defs;
       const wx = Number(defs.x);
       const wy = Number(defs.y);
-      const localX = Number.isFinite(wx) ? Math.round((wx - origin.minU) * 2) / 2 : Math.round((origin.spanU / 2) * 2) / 2;
-      const localY = Number.isFinite(wy) ? Math.round((wy - origin.minV) * 2) / 2 : Math.round((origin.spanV / 2) * 2) / 2;
-      return { ...defs, x: localX, y: localY };
+      const minSpan = Math.min(origin.spanU, origin.spanV);
+      const rawDia = Number(defs.diameter);
+      const safeDia = Number.isFinite(rawDia) && rawDia > 0
+        ? Math.min(rawDia, Math.max(4, Math.floor(minSpan * 0.6 * 10) / 10))
+        : Math.max(4, Math.min(16, Math.floor(minSpan * 0.6 * 10) / 10));
+      const r = safeDia / 2;
+      const rawLocalX = Number.isFinite(wx) ? wx - origin.minU : origin.spanU / 2;
+      const rawLocalY = Number.isFinite(wy) ? wy - origin.minV : origin.spanV / 2;
+      const minX = Math.min(origin.spanU / 2, r + 0.5);
+      const maxX = Math.max(origin.spanU / 2, origin.spanU - r - 0.5);
+      const minY = Math.min(origin.spanV / 2, r + 0.5);
+      const maxY = Math.max(origin.spanV / 2, origin.spanV - r - 0.5);
+      const localX = Math.round(Math.min(maxX, Math.max(minX, rawLocalX)) * 2) / 2;
+      const localY = Math.round(Math.min(maxY, Math.max(minY, rawLocalY)) * 2) / 2;
+      const flatSpan = Number(defs.flatSpan);
+      const safeFlatSpan = Number.isFinite(flatSpan)
+        ? Math.min(flatSpan, Math.max(2, Math.round((safeDia - 0.5) * 10) / 10))
+        : Math.round(safeDia * 0.85 * 10) / 10;
+      return { ...defs, diameter: safeDia, flatSpan: safeFlatSpan, x: localX, y: localY };
     },
     handles(ctx: Ctx, values: Values) {
       return solidGuarded.handles?.(ctx, toWorldValues(ctx, values)) ?? [];

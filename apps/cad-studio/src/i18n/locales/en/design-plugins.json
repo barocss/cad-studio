@@ -173,5 +173,11 @@
   "kernelQa.stepHealing.title": "STEP STRESS & AUTO-HEAL",
   "kernelQa.stepHealing.runBtn": "Run 5-Scenario Stress Suite",
   "kernelQa.stepHealing.uploadBtn": "Audit & Heal .STEP File…",
-  "kernelQa.stepHealing.assemblyScale": "Assembly Scale"
+  "kernelQa.stepHealing.assemblyScale": "Assembly Scale",
+  "designPlugins.mold.validation.invalidNumber": "Enter a valid finite number.",
+  "designPlugins.mold.validation.draftRange": "Min draft angle must be between {min}° and {max}°.",
+  "designPlugins.mold.validation.paddingRange": "Block padding must be between {min} and {max} mm.",
+  "designPlugins.mold.validation.partingOffsetRange": "Parting offset must be between {min} and {max} mm.",
+  "designPlugins.mold.validation.partingOutsidePart": "Parting plane ({z} mm) is outside the part range ({min}–{max} mm). Adjust Parting Offset.",
+  "designPlugins.mold.meshReadOnlyNotice": "Generated mesh body (core/cavity). Convert to B-Rep to edit procedurally, or select the source solid to re-run Mold Split."
 }

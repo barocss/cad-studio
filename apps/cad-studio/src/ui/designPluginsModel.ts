@@ -842,6 +842,73 @@ export function findConvergentOutOfRangeIssues(input: ConvergentParams): readonl
 }
 
 /** Heuristic + tag detector for inserted mold cavity/core tooling mesh nodes (#1779). */
+export interface MoldSplitValidationIssues {
+  readonly minDraft?: 'invalid' | 'range';
+  readonly padding?: 'invalid' | 'range';
+  readonly partingOffset?: 'invalid' | 'range' | 'outsidePart';
+  readonly computedPartingZ?: number;
+}
+
+/**
+ * Validates raw string draft values for Mold Split WITHOUT silently clamping behind the
+ * user's back so out-of-range inputs (e.g. `padding=999/0`, `partingOffset=±999`) show clear
+ * errors and block the false `"Core & Cavity Valid"` badge (#1975, #1966).
+ */
+export function validateMoldSplitDraftInputs(
+  raw: { readonly minDraft: string; readonly padding: string; readonly partingOffset: string },
+  opts?: { readonly basePartingZ?: number | null; readonly pullRangeMM?: readonly [number, number] | null },
+): { readonly issues: MoldSplitValidationIssues; readonly parsed: MoldSplitParams | null; readonly hasError: boolean } {
+  const issues: {
+    minDraft?: 'invalid' | 'range';
+    padding?: 'invalid' | 'range';
+    partingOffset?: 'invalid' | 'range' | 'outsidePart';
+    computedPartingZ?: number;
+  } = {};
+  const parseStrict = (text: string): number | null => {
+    const trimmed = text.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : null;
+  };
+  const d = parseStrict(raw.minDraft);
+  if (d === null) issues.minDraft = 'invalid';
+  else if (d < MOLD_SPLIT_BOUNDS.minDraftAngleDeg.min || d > MOLD_SPLIT_BOUNDS.minDraftAngleDeg.max) issues.minDraft = 'range';
+
+  const pad = parseStrict(raw.padding);
+  if (pad === null) issues.padding = 'invalid';
+  else if (pad < MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.min || pad > MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.max) issues.padding = 'range';
+
+  const off = parseStrict(raw.partingOffset);
+  if (off === null) issues.partingOffset = 'invalid';
+  else if (off < MOLD_SPLIT_BOUNDS.partingOffsetMM.min || off > MOLD_SPLIT_BOUNDS.partingOffsetMM.max) issues.partingOffset = 'range';
+  else if (opts?.basePartingZ != null && opts.pullRangeMM) {
+    const requestedZ = opts.basePartingZ + off;
+    if (requestedZ < opts.pullRangeMM[0] - 1e-6 || requestedZ > opts.pullRangeMM[1] + 1e-6) {
+      issues.partingOffset = 'outsidePart';
+      issues.computedPartingZ = requestedZ;
+    }
+  }
+
+  const hasError = Boolean(issues.minDraft || issues.padding || issues.partingOffset);
+  const parsed: MoldSplitParams | null =
+    !hasError && d !== null && pad !== null && off !== null
+      ? {
+          pullAxis: MOLD_SPLIT_DEFAULTS.pullAxis,
+          partingMode: MOLD_SPLIT_DEFAULTS.partingMode,
+          minDraftAngleDeg: d,
+          moldBlockPaddingMM: pad,
+          partingOffsetMM: off,
+        }
+      : null;
+  return { issues, parsed, hasError };
+}
+
+export function isMoldToolingBodyName(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return /\s·\s*(?:캐비티|코어|Cavity|Core)(?:\s*\d+)?$/i.test(name.trim())
+    || /\s+(?:Cavity|Core)(?:\s*\d+)?$/i.test(name.trim());
+}
+
 export function isMoldToolingNode(node: StudioDoc['nodes'][number]): boolean {
   if (node.kind !== 'mesh') return false;
   const name = (node.name ?? '').trim();

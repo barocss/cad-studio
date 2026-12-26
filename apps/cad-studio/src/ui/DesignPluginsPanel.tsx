@@ -38,10 +38,12 @@ import {
   findConvergentOutOfRangeIssues,
   clampMoldSplitParams,
   computeMoldSourceSignature,
+  isMoldToolingBodyName,
   runConvergentMeshWorkflow,
   runMoldToolingSplitWorkflow,
   runVCarveTextWorkflow,
   stripDuplicateMeshPrefix,
+  validateMoldSplitDraftInputs,
   type ConvergentOpKind,
   type ConvergentParams,
   type DesignPluginDisabledReason,
@@ -194,8 +196,12 @@ export function DesignPluginsPanel({
 
   const [moldDraft, setMoldDraft] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
   const [moldCommitted, setMoldCommitted] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
-  const [moldClampedNotice, setMoldClampedNotice] = useState(false);
-  const [lastInsertedMold, setLastInsertedMold] = useState<{ readonly bodyKey: string; readonly sig: string } | null>(null);
+  const [moldInputs, setMoldInputs] = useState<{ minDraft: string; padding: string; partingOffset: string }>(() => ({
+    minDraft: String(MOLD_SPLIT_DEFAULTS.minDraftAngleDeg),
+    padding: String(MOLD_SPLIT_DEFAULTS.moldBlockPaddingMM),
+    partingOffset: String(MOLD_SPLIT_DEFAULTS.partingOffsetMM),
+  }));
+  const [lastInsertedMold, setLastInsertedMold] = useState<{ readonly bodyKey: string; readonly sig: string; readonly names: readonly string[] } | null>(null);
 
   const selectedTopZ = selectedBody?.mesh?.bounds?.max[2] ?? 0;
   const [vcarveDraft, setVcarveDraft] = useState<VCarveParams>(() => ({
@@ -276,19 +282,78 @@ export function DesignPluginsPanel({
     && lastInsertedMold.sig !== currentMoldSourceSig,
   );
 
-  const commitMoldDraft = (draft: MoldSplitParams) => {
-    const clamped = clampMoldSplitParams(draft);
-    const wasClamped =
-      Math.abs(clamped.minDraftAngleDeg - draft.minDraftAngleDeg) > 1e-6
-      || Math.abs(clamped.moldBlockPaddingMM - draft.moldBlockPaddingMM) > 1e-6
-      || Math.abs(clamped.partingOffsetMM - draft.partingOffsetMM) > 1e-6;
-    setMoldClampedNotice(wasClamped);
+  // Clear mold insertion status message immediately when Undo removes the inserted core/cavity nodes (#1975, #1966).
+  useEffect(() => {
+    if (!lastInsertedMold) return;
+    const stillPresent = lastInsertedMold.names.some(nm => doc.nodes.some(n => n.kind === 'mesh' && n.name === nm));
+    if (!stillPresent) {
+      setStatusMessage(null);
+      setLastInsertedMold(null);
+    }
+  }, [doc.nodes, lastInsertedMold]);
+
+  const moldValidation = useMemo(
+    () =>
+      validateMoldSplitDraftInputs(moldInputs, {
+        basePartingZ: moldResult?.basePartingZ ?? null,
+        pullRangeMM: moldResult?.pullRangeMM ?? null,
+      }),
+    [moldInputs, moldResult?.basePartingZ, moldResult?.pullRangeMM],
+  );
+  const moldErrorMessages = useMemo(() => {
+    const msgs: string[] = [];
+    if (moldValidation.issues.minDraft === 'invalid') msgs.push(t('designPlugins.mold.validation.invalidNumber'));
+    else if (moldValidation.issues.minDraft === 'range') {
+      msgs.push(t('designPlugins.mold.validation.draftRange', {
+        min: MOLD_SPLIT_BOUNDS.minDraftAngleDeg.min,
+        max: MOLD_SPLIT_BOUNDS.minDraftAngleDeg.max,
+      }));
+    }
+    if (moldValidation.issues.padding === 'invalid') msgs.push(t('designPlugins.mold.validation.invalidNumber'));
+    else if (moldValidation.issues.padding === 'range') {
+      msgs.push(t('designPlugins.mold.validation.paddingRange', {
+        min: MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.min,
+        max: MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.max,
+      }));
+    }
+    if (moldValidation.issues.partingOffset === 'invalid') msgs.push(t('designPlugins.mold.validation.invalidNumber'));
+    else if (moldValidation.issues.partingOffset === 'range') {
+      msgs.push(t('designPlugins.mold.validation.partingOffsetRange', {
+        min: MOLD_SPLIT_BOUNDS.partingOffsetMM.min,
+        max: MOLD_SPLIT_BOUNDS.partingOffsetMM.max,
+      }));
+    } else if (moldValidation.issues.partingOffset === 'outsidePart' && moldResult?.pullRangeMM) {
+      msgs.push(t('designPlugins.mold.validation.partingOutsidePart', {
+        z: (moldValidation.issues.computedPartingZ ?? 0).toFixed(1),
+        min: moldResult.pullRangeMM[0].toFixed(1),
+        max: moldResult.pullRangeMM[1].toFixed(1),
+      }));
+    }
+    return msgs;
+  }, [moldValidation.issues, moldResult?.pullRangeMM, t]);
+  const selectedIsMoldToolingMesh = isMoldToolingBodyName(selectedBodyName);
+
+  const commitMoldDraft = (inputs = moldInputs, baseDraft = moldDraft) => {
+    const check = validateMoldSplitDraftInputs(inputs, {
+      basePartingZ: moldResult?.basePartingZ ?? null,
+      pullRangeMM: moldResult?.pullRangeMM ?? null,
+    });
+    if (check.hasError || !check.parsed) {
+      return;
+    }
+    const next: MoldSplitParams = {
+      ...baseDraft,
+      minDraftAngleDeg: check.parsed.minDraftAngleDeg,
+      moldBlockPaddingMM: check.parsed.moldBlockPaddingMM,
+      partingOffsetMM: check.parsed.partingOffsetMM,
+    };
+    const clamped = clampMoldSplitParams(next);
     setMoldDraft(clamped);
     setMoldCommitted(clamped);
   };
 
   const handleAddMold = () => {
-    if (!onCommitDoc || !moldResult?.valid || !moldResult.cavityMesh || !moldResult.coreMesh) return;
+    if (!onCommitDoc || !moldResult?.valid || moldValidation.hasError || moldResult.partingOffsetOutOfBounds || !moldResult.cavityMesh || !moldResult.coreMesh) return;
     const base = selectedBodyName?.trim() || selectedBody?.key || 'Mold';
     const cavitySuffix = t('designPlugins.mold.cavitySuffix');
     const coreSuffix = t('designPlugins.mold.coreSuffix');
@@ -303,7 +368,7 @@ export function DesignPluginsPanel({
     });
     if (onCommitDoc(nextDoc)) {
       if (selectedBody && currentMoldSourceSig) {
-        setLastInsertedMold({ bodyKey: selectedBody.key, sig: currentMoldSourceSig });
+        setLastInsertedMold({ bodyKey: selectedBody.key, sig: currentMoldSourceSig, names: [cavityName, coreName] });
       }
       const totalTris = moldResult.cavityMesh.triangleCount + moldResult.coreMesh.triangleCount;
       const hint = t(alreadyExists ? 'designPlugins.mold.updatedHint' : 'designPlugins.mold.addedHint', {
@@ -617,9 +682,19 @@ export function DesignPluginsPanel({
           </InspectorSection>
 
           {convResult.error && (
-            <div className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-2 text-[12px] text-foreground" role="alert">
-              {t('designPlugins.errorFallback')}
-            </div>
+            selectedIsMoldToolingMesh ? (
+              <div
+                className="rounded-md border border-border bg-muted/40 px-2.5 py-2 text-[12px] text-muted-foreground"
+                role="note"
+                data-mold-mesh-readonly="true"
+              >
+                {t('designPlugins.mold.meshReadOnlyNotice')}
+              </div>
+            ) : (
+              <div className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-2 text-[12px] text-foreground" role="alert">
+                {t('designPlugins.errorFallback')}
+              </div>
+            )
           )}
 
           {convResult.valid && convResult.meshToBrepResult && (
@@ -764,84 +839,75 @@ export function DesignPluginsPanel({
                 </label>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
-                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+              <div className="grid grid-cols-3 items-end gap-1.5">
+                <label className="flex flex-col gap-1 text-[12px] leading-tight text-muted-foreground">
                   <span>{t('designPlugins.mold.minDraftLabel')}</span>
                   <Input
-                    type="number"
-                    min={MOLD_SPLIT_BOUNDS.minDraftAngleDeg.min}
-                    max={MOLD_SPLIT_BOUNDS.minDraftAngleDeg.max}
-                    step={0.5}
-                    value={moldDraft.minDraftAngleDeg}
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={t('designPlugins.mold.minDraftLabel')}
+                    aria-invalid={Boolean(moldValidation.issues.minDraft)}
+                    value={moldInputs.minDraft}
                     onChange={e => {
-                      const v = Number(e.target.value);
-                      if (Number.isFinite(v)) {
-                        setMoldDraft(prev => ({ ...prev, minDraftAngleDeg: v }));
-                      }
+                      const text = e.target.value;
+                      setMoldInputs(prev => ({ ...prev, minDraft: text }));
                     }}
-                    onBlur={() => commitMoldDraft(moldDraft)}
+                    onBlur={() => commitMoldDraft()}
                     className="h-7 px-1.5 font-mono text-[12px]"
                     data-mold-field="min-draft"
                   />
                 </label>
 
-                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                <label className="flex flex-col gap-1 text-[12px] leading-tight text-muted-foreground">
                   <span>{t('designPlugins.mold.paddingLabel')}</span>
                   <Input
-                    type="number"
-                    min={MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.min}
-                    max={MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.max}
-                    step={2}
-                    value={moldDraft.moldBlockPaddingMM}
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={t('designPlugins.mold.paddingLabel')}
+                    aria-invalid={Boolean(moldValidation.issues.padding)}
+                    value={moldInputs.padding}
                     onChange={e => {
-                      const v = Number(e.target.value);
-                      if (Number.isFinite(v)) {
-                        setMoldDraft(prev => ({ ...prev, moldBlockPaddingMM: v }));
-                      }
+                      const text = e.target.value;
+                      setMoldInputs(prev => ({ ...prev, padding: text }));
                     }}
-                    onBlur={() => commitMoldDraft(moldDraft)}
+                    onBlur={() => commitMoldDraft()}
                     className="h-7 px-1.5 font-mono text-[12px]"
                     data-mold-field="padding"
                   />
                 </label>
 
-                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                <label className="flex flex-col gap-1 text-[12px] leading-tight text-muted-foreground">
                   <span>{t('designPlugins.mold.partingOffsetLabel')}</span>
                   <Input
-                    type="number"
-                    min={MOLD_SPLIT_BOUNDS.partingOffsetMM.min}
-                    max={MOLD_SPLIT_BOUNDS.partingOffsetMM.max}
-                    step={1}
-                    value={moldDraft.partingOffsetMM}
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={t('designPlugins.mold.partingOffsetLabel')}
+                    aria-invalid={Boolean(moldValidation.issues.partingOffset)}
+                    value={moldInputs.partingOffset}
                     onChange={e => {
-                      const v = Number(e.target.value);
-                      if (Number.isFinite(v)) setMoldDraft(prev => ({ ...prev, partingOffsetMM: v }));
+                      const text = e.target.value;
+                      setMoldInputs(prev => ({ ...prev, partingOffset: text }));
                     }}
-                    onBlur={() => commitMoldDraft(moldDraft)}
+                    onBlur={() => commitMoldDraft()}
                     className="h-7 px-1.5 font-mono text-[12px]"
                     data-mold-field="parting-offset"
                   />
                 </label>
               </div>
 
-              {moldClampedNotice && (
+              {moldErrorMessages.length > 0 && (
                 <div
-                  role="status"
-                  data-mold-clamped-notice="true"
-                  className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-foreground"
+                  role="alert"
+                  data-mold-validation-error="true"
+                  className="flex flex-col gap-0.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-[11px] leading-snug text-foreground"
                 >
-                  {t('designPlugins.mold.clampedNotice', {
-                    minDraft: MOLD_SPLIT_BOUNDS.minDraftAngleDeg.min,
-                    maxDraft: MOLD_SPLIT_BOUNDS.minDraftAngleDeg.max,
-                    minPad: MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.min,
-                    maxPad: MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.max,
-                    minOff: MOLD_SPLIT_BOUNDS.partingOffsetMM.min,
-                    maxOff: MOLD_SPLIT_BOUNDS.partingOffsetMM.max,
-                  })}
+                  {moldErrorMessages.map((msg, i) => (
+                    <span key={i}>{msg}</span>
+                  ))}
                 </div>
               )}
 
-              {moldResult.partingOffsetOutOfBounds && moldResult.split && moldResult.pullRangeMM && (
+              {moldResult.partingOffsetOutOfBounds && moldValidation.issues.partingOffset !== 'outsidePart' && moldResult.split && moldResult.pullRangeMM && (
                 <div
                   role="status"
                   data-mold-parting-oob="true"
@@ -873,12 +939,12 @@ export function DesignPluginsPanel({
                   type="button"
                   size="sm"
                   variant="default"
-                  disabled={Boolean(moldResult.disabledReason)}
+                  disabled={Boolean(moldResult.disabledReason) || moldValidation.hasError}
                   data-tip={moldResult.disabledReason ? t(DISABLED_REASON_I18N[moldResult.disabledReason]) : undefined}
                   data-mold-action="run"
                   onClick={() => {
                     setStatusMessage(null);
-                    commitMoldDraft(moldDraft);
+                    commitMoldDraft();
                   }}
                 >
                   {t('designPlugins.mold.runBtn')}
@@ -888,7 +954,7 @@ export function DesignPluginsPanel({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={!moldResult.valid || !moldResult.cavityMesh || !moldResult.coreMesh}
+                    disabled={!moldResult.valid || moldValidation.hasError || Boolean(moldResult.partingOffsetOutOfBounds) || !moldResult.cavityMesh || !moldResult.coreMesh}
                     data-tip={moldResult.disabledReason ? t(DISABLED_REASON_I18N[moldResult.disabledReason]) : undefined}
                     data-mold-action="add-to-scene"
                     onClick={handleAddMold}
@@ -911,10 +977,10 @@ export function DesignPluginsPanel({
               title={t('designPlugins.mold.metricsTitle')}
               meta={
                 <Badge
-                  variant={moldResult.split.strictValid.cavity && moldResult.split.strictValid.core ? 'secondary' : 'outline'}
+                  variant={moldResult.split.strictValid.cavity && moldResult.split.strictValid.core && !moldValidation.hasError && !moldResult.partingOffsetOutOfBounds ? 'secondary' : 'outline'}
                   className="text-[11px]"
                 >
-                  {moldResult.split.strictValid.cavity && moldResult.split.strictValid.core
+                  {moldResult.split.strictValid.cavity && moldResult.split.strictValid.core && !moldValidation.hasError && !moldResult.partingOffsetOutOfBounds
                     ? t('designPlugins.mold.badge.valid')
                     : t('designPlugins.mold.badge.check')}
                 </Badge>

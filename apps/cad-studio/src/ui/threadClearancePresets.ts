@@ -7,15 +7,17 @@ import type { StudioNotice } from '../app/studioNotice';
 export interface ThreadClearancePreset {
   readonly id: 'exact' | 'tight' | 'standard' | 'loose';
   readonly label: string;
+  readonly labelKey: 'hud.threadClearance.exact' | 'hud.threadClearance.tight' | 'hud.threadClearance.standard' | 'hud.threadClearance.loose';
   readonly mm: number;
   readonly hint: string;
+  readonly hintKey: 'hud.threadClearance.exactHint' | 'hud.threadClearance.tightHint' | 'hud.threadClearance.standardHint' | 'hud.threadClearance.looseHint';
 }
 
 export const THREAD_CLEARANCE_PRESETS: readonly ThreadClearancePreset[] = Object.freeze([
-  Object.freeze({ id: 'exact', label: 'Exact 0', mm: 0, hint: 'Zero radial clearance (machined / exact nominal)' }),
-  Object.freeze({ id: 'tight', label: 'Tight 0.10', mm: 0.1, hint: '0.10 mm radial clearance (SLA / fine resin 3D print)' }),
-  Object.freeze({ id: 'standard', label: 'Standard 0.15', mm: 0.15, hint: '0.15 mm radial clearance (calibrated FDM 3D print)' }),
-  Object.freeze({ id: 'loose', label: 'Loose 0.25', mm: 0.25, hint: '0.25 mm radial clearance (draft FDM / easy hand-spin)' }),
+  Object.freeze({ id: 'exact', label: 'Exact 0', labelKey: 'hud.threadClearance.exact', mm: 0, hint: 'Zero radial clearance (machined / exact nominal)', hintKey: 'hud.threadClearance.exactHint' }),
+  Object.freeze({ id: 'tight', label: 'Tight 0.10', labelKey: 'hud.threadClearance.tight', mm: 0.1, hint: '0.10 mm radial clearance (SLA / fine resin 3D print)', hintKey: 'hud.threadClearance.tightHint' }),
+  Object.freeze({ id: 'standard', label: 'Standard 0.15', labelKey: 'hud.threadClearance.standard', mm: 0.15, hint: '0.15 mm radial clearance (calibrated FDM 3D print)', hintKey: 'hud.threadClearance.standardHint' }),
+  Object.freeze({ id: 'loose', label: 'Loose 0.25', labelKey: 'hud.threadClearance.loose', mm: 0.25, hint: '0.25 mm radial clearance (draft FDM / easy hand-spin)', hintKey: 'hud.threadClearance.looseHint' }),
 ]);
 
 /** Returns true when a Command HUD field controls Thread radial clearance (`clear` / `clearance`). */

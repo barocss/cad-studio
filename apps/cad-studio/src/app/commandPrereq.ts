@@ -329,6 +329,9 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select one original top or bottom face of a rectangular stock extrusion\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.ribFace');
   }
+  if (/^select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(cleaned)) {
+    return studioT(locale, 'hud.rib.selectFaceGuide');
+  }
   if (/^pick a supported planar face, cylinder wall or through-bore wall\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.offsetFace');
   }
