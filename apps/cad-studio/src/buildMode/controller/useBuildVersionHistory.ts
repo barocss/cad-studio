@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
+import { emptyDoc, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BarocadMateSpec, BarocadStudySpec } from '../barocadCompiler';
+import type {
+  BuildLookPreset,
+  BuildTranslateFn,
+  BuildVersionSnapshot,
+} from '../buildModeTypes';
+import {
+  appendVersionSnapshot,
+  createInitialVersionSnapshot,
+  findVersionSnapshotById,
+} from '../BuildPartsAndVersionsPopover';
+
+export interface RecordVersionSnapshotInput {
+  readonly label: string;
+  readonly doc: StudioDoc;
+  readonly render: RenderSettings;
+  readonly bodyCount: number;
+  readonly barocadSource?: string | null;
+  readonly lookPreset?: BuildLookPreset;
+  readonly mates?: readonly BarocadMateSpec[];
+  readonly studies?: readonly BarocadStudySpec[];
+}
+
+export interface UseBuildVersionHistoryOptions {
+  readonly doc: StudioDoc;
+  readonly render: RenderSettings;
+  readonly bodyCount: number;
+  readonly pendingAutoFrameRef: MutableRefObject<boolean>;
+  readonly onResetViewRef: MutableRefObject<() => void>;
+  readonly onCommitDoc: (nextDoc: StudioDoc) => void;
+  readonly onCommitRender: (nextRender: RenderSettings) => void;
+  readonly onSetLookPreset: (preset: BuildLookPreset) => void;
+  readonly onSetCurrentBarocadSource: (source: string | null) => void;
+  readonly onSyncCompiledMatesAndStudies: (
+    mates: readonly BarocadMateSpec[],
+    studies: readonly BarocadStudySpec[],
+  ) => void;
+  readonly onShowAllParts: () => void;
+  readonly onNotify: (title: string, hint: string) => void;
+  readonly t: BuildTranslateFn;
+}
+
+export function useBuildVersionHistory({
+  doc,
+  render,
+  bodyCount,
+  pendingAutoFrameRef,
+  onResetViewRef,
+  onCommitDoc,
+  onCommitRender,
+  onSetLookPreset,
+  onSetCurrentBarocadSource,
+  onSyncCompiledMatesAndStudies,
+  onShowAllParts,
+  onNotify,
+  t,
+}: UseBuildVersionHistoryOptions) {
+  const [historyVersion, setHistoryVersion] = useState(1);
+  const [versionSnapshots, setVersionSnapshots] = useState<readonly BuildVersionSnapshot[]>(() => [
+    createInitialVersionSnapshot({
+      doc,
+      render,
+      bodyCount,
+      label: t('buildMode.version.initial'),
+      lookPreset: 'dark-rim',
+    }),
+  ]);
+  const [activeVersionId, setActiveVersionId] = useState<string>('');
+
+  useEffect(() => {
+    if (
+      bodyCount > 0
+      && versionSnapshots.length === 1
+      && versionSnapshots[0]?.versionNumber === 1
+      && versionSnapshots[0]?.bodyCount === 0
+    ) {
+      setVersionSnapshots(prev =>
+        prev.length === 1 && prev[0]?.versionNumber === 1 && prev[0]?.bodyCount === 0
+          ? [{ ...prev[0], doc, render, bodyCount }]
+          : prev,
+      );
+    }
+  }, [bodyCount, doc, render, versionSnapshots]);
+
+  const activeSnapshot = useMemo(
+    () =>
+      (activeVersionId ? findVersionSnapshotById(versionSnapshots, activeVersionId) : null)
+      ?? versionSnapshots[versionSnapshots.length - 1]
+      ?? null,
+    [activeVersionId, versionSnapshots],
+  );
+  const effectiveActiveVersionId = activeSnapshot?.id ?? null;
+  const activeVersionNumber = activeSnapshot?.versionNumber ?? Math.max(1, historyVersion);
+
+  const recordVersionSnapshot = useCallback((input: RecordVersionSnapshotInput) => {
+    setVersionSnapshots(prev => {
+      const next = appendVersionSnapshot(prev, input);
+      const newest = next[next.length - 1];
+      if (newest) setActiveVersionId(newest.id);
+      return next;
+    });
+    setHistoryVersion(v => v + 1);
+  }, []);
+
+  const handleRestoreVersion = useCallback(
+    (snapshotId: string) => {
+      const snap = findVersionSnapshotById(versionSnapshots, snapshotId);
+      if (!snap) return;
+      setActiveVersionId(snap.id);
+      pendingAutoFrameRef.current = true;
+      const restoredDoc: StudioDoc = { ...snap.doc, render: snap.render };
+      onCommitDoc(restoredDoc);
+      onCommitRender(snap.render);
+      if (snap.lookPreset) onSetLookPreset(snap.lookPreset);
+      onSetCurrentBarocadSource(snap.barocadSource);
+      onSyncCompiledMatesAndStudies(snap.mates ?? [], snap.studies ?? []);
+      onShowAllParts();
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          onResetViewRef.current();
+        });
+      });
+      onNotify(
+        t('buildMode.versionPill', { version: snap.versionNumber }),
+        t('buildMode.version.restoredToast', { version: snap.versionNumber, label: snap.label }),
+      );
+    },
+    [
+      onCommitDoc,
+      onCommitRender,
+      onNotify,
+      onResetViewRef,
+      onSetCurrentBarocadSource,
+      onSetLookPreset,
+      onShowAllParts,
+      onSyncCompiledMatesAndStudies,
+      pendingAutoFrameRef,
+      t,
+      versionSnapshots,
+    ],
+  );
+
+  const resetVersionHistory = useCallback(() => {
+    setHistoryVersion(1);
+    const seed = createInitialVersionSnapshot({
+      doc: emptyDoc(),
+      render,
+      bodyCount: 0,
+      label: t('buildMode.version.initial'),
+      lookPreset: 'dark-rim',
+    });
+    setVersionSnapshots([seed]);
+    setActiveVersionId(seed.id);
+  }, [render, t]);
+
+  return {
+    historyVersion,
+    setHistoryVersion,
+    versionSnapshots,
+    activeVersionId: effectiveActiveVersionId,
+    activeVersionNumber,
+    recordVersionSnapshot,
+    handleRestoreVersion,
+    resetVersionHistory,
+  };
+}

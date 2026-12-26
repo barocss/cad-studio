@@ -80,6 +80,14 @@ import {
   findBuildSampleById,
   type BuildSampleId,
 } from '../src/buildMode/buildSampleCatalog';
+import {
+  assessLateralPushTipping,
+  clampPushLoadKg,
+  composePhysicsAndMateBodyTransforms,
+  computePhysicsAssemblyMetrics,
+  sampleGravityDropKinematics,
+  sampleLateralPushKinematics,
+} from '../src/buildMode/controller/buildPhysicsSandbox';
 
 const makeT = (locale: StudioLocale): BuildTranslateFn =>
   (key: StudioMessageKey, vars?: Readonly<Record<string, string | number>>) => studioT(locale, key, vars);
@@ -1506,6 +1514,10 @@ test('buildMode source, agyRunner, and EN/KO i18n JSON contain zero third-party 
       .readdirSync(path.resolve(process.cwd(), 'src/buildMode'))
       .filter(f => /\.(ts|tsx)$/.test(f))
       .map(f => path.resolve(process.cwd(), 'src/buildMode', f)),
+    ...fs
+      .readdirSync(path.resolve(process.cwd(), 'src/buildMode/controller'))
+      .filter(f => /\.(ts|tsx)$/.test(f))
+      .map(f => path.resolve(process.cwd(), 'src/buildMode/controller', f)),
   ];
 
   for (const file of filesToScan) {
@@ -1710,4 +1722,290 @@ test('all 8/8 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadS
       );
     }
   }
+});
+
+function transformPointMat4(
+  mat: Float64Array,
+  pt: readonly [number, number, number],
+): [number, number, number] {
+  const [x, y, z] = pt;
+  return [
+    mat[0] * x + mat[4] * y + mat[8] * z + mat[12],
+    mat[1] * x + mat[5] * y + mat[9] * z + mat[13],
+    mat[2] * x + mat[6] * y + mat[10] * z + mat[14],
+  ];
+}
+
+test('useBuildModeController is <= 520 lines with strictly acyclic controller/* submodules', () => {
+  const ctrlPath = path.resolve(process.cwd(), 'src/buildMode/useBuildModeController.ts');
+  const ctrlLines = fs.readFileSync(ctrlPath, 'utf8').split('\n').length;
+  assert.ok(
+    ctrlLines <= 520,
+    `Expected useBuildModeController.ts <= 520 lines, got ${ctrlLines}`,
+  );
+
+  const subDir = path.resolve(process.cwd(), 'src/buildMode/controller');
+  const subFiles = fs.readdirSync(subDir).filter(f => f.endsWith('.ts')).sort();
+  assert.deepEqual(subFiles, [
+    'buildPhysicsSandbox.ts',
+    'useBuildBarocadActions.ts',
+    'useBuildMatesAndPhysics.ts',
+    'useBuildPartFilters.ts',
+    'useBuildStageControls.ts',
+    'useBuildVersionHistory.ts',
+  ]);
+
+  // Verify zero back-imports from controller/* into useBuildModeController
+  const adj = new Map<string, string[]>();
+  for (const file of subFiles) {
+    const src = fs.readFileSync(path.join(subDir, file), 'utf8');
+    assert.equal(
+      /useBuildModeController/.test(src),
+      false,
+      `Submodule ${file} must not import useBuildModeController`,
+    );
+    const localImports = [...src.matchAll(/from\s+['"]\.\/([^'"]+)['"]/g)].map(
+      m => `${m[1].replace(/\.ts$/, '')}.ts`,
+    );
+    adj.set(file, localImports);
+  }
+
+  // Verify controller/* local import graph is a strict DAG (zero cycles)
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const dfs = (node: string) => {
+    assert.equal(visiting.has(node), false, `Cycle detected in controller/* at ${node}`);
+    if (visited.has(node)) return;
+    visiting.add(node);
+    for (const next of adj.get(node) ?? []) {
+      dfs(next);
+    }
+    visiting.delete(node);
+    visited.add(node);
+  };
+  for (const file of subFiles) dfs(file);
+});
+
+test('buildPhysicsSandbox Gravity Drop-and-Settle drops from +36 mm with 2 damped bounces (e = 0.28) and settles to dz = 0 within 0.9 s', () => {
+  const s0 = sampleGravityDropKinematics(0);
+  assert.equal(s0.dzMm, 36);
+  assert.equal(s0.phase, 'falling');
+  assert.equal(s0.done, false);
+  assert.ok(s0.transform !== null);
+  assert.deepEqual(transformPointMat4(s0.transform!, [10, -5, 0]), [10, -5, 36]);
+
+  let sawBounce1 = false;
+  let sawBounce2 = false;
+  let maxBounce1Mm = 0;
+  let maxBounce2Mm = 0;
+
+  // Sample at 120 Hz across 0 .. 0.95 s: z(t) must never dip below 0
+  for (let frame = 0; frame <= 114; frame++) {
+    const t = frame / 120;
+    const sample = sampleGravityDropKinematics(t);
+    assert.ok(sample.dzMm >= 0, `Expected non-negative dzMm at t=${t}s, got ${sample.dzMm}`);
+    if (sample.phase === 'bounce-1') {
+      sawBounce1 = true;
+      maxBounce1Mm = Math.max(maxBounce1Mm, sample.dzMm);
+    } else if (sample.phase === 'bounce-2') {
+      sawBounce2 = true;
+      maxBounce2Mm = Math.max(maxBounce2Mm, sample.dzMm);
+    }
+  }
+
+  assert.equal(sawBounce1, true, 'Expected first damped restitution bounce');
+  assert.equal(sawBounce2, true, 'Expected second damped restitution bounce');
+  // Analytical bounce peaks: h1 = 36 * 0.28^2 = 2.8224 mm, h2 = 36 * 0.28^4 = 0.2213 mm
+  assert.ok(
+    maxBounce1Mm > 2.4 && maxBounce1Mm <= 36 * 0.28 * 0.28 + 1e-6,
+    `Expected bounce-1 peak near 2.82 mm, got ${maxBounce1Mm}`,
+  );
+  assert.ok(
+    maxBounce2Mm > 0.15 && maxBounce2Mm <= maxBounce1Mm * 0.28 * 0.28 + 1e-6,
+    `Expected bounce-2 peak near 0.22 mm, got ${maxBounce2Mm}`,
+  );
+
+  const settled = sampleGravityDropKinematics(0.9);
+  assert.equal(settled.dzMm, 0);
+  assert.equal(settled.phase, 'settled');
+  assert.equal(settled.done, true);
+  assert.equal(settled.transform, null);
+});
+
+test('buildPhysicsSandbox Lateral Push differentiates damped rocking recovery (< criticalKg) vs 85° tip-over (>= criticalKg) and composes with revolute mates', () => {
+  assert.equal(clampPushLoadKg(0.1), 0.5);
+  assert.equal(clampPushLoadKg(14.2), 10);
+  assert.equal(clampPushLoadKg(Number.NaN), 1.5);
+  assert.equal(clampPushLoadKg(2.54), 2.5);
+
+  // Wide low stand vs tall slender tower
+  const wideEval = evaluateDoc(createParametricBoxDoc(90, 80, 18), 1);
+  const tallEval = evaluateDoc(createParametricBoxDoc(20, 20, 120), 1);
+  assert.equal(wideEval.ok && tallEval.ok, true);
+
+  const wideMetrics = computePhysicsAssemblyMetrics(wideEval.bodies);
+  const tallMetrics = computePhysicsAssemblyMetrics(tallEval.bodies);
+  assert.equal(wideMetrics.hasBodies, true);
+  assert.equal(tallMetrics.hasBodies, true);
+
+  const wideAt2Kg = assessLateralPushTipping(wideMetrics, 2.0);
+  const tallAt2Kg = assessLateralPushTipping(tallMetrics, 2.0);
+  assert.ok(
+    wideAt2Kg.criticalKg > 5.0 && wideAt2Kg.criticalKg > tallAt2Kg.criticalKg * 10,
+    `Expected wide stand criticalKg (${wideAt2Kg.criticalKg}) >> tall tower (${tallAt2Kg.criticalKg})`,
+  );
+  assert.equal(wideAt2Kg.willTip, false);
+  assert.equal(tallAt2Kg.willTip, true);
+
+  // 1) Stable Recovery (pushLoadKg < criticalKg): damped rocking peaking <= 18° and settling cleanly to 0°
+  let maxRockDeg = 0;
+  let minRockDeg = 0;
+  for (let step = 1; step <= 80; step++) {
+    const t = step * 0.016;
+    const sample = sampleLateralPushKinematics(t, wideMetrics, wideAt2Kg);
+    maxRockDeg = Math.max(maxRockDeg, sample.thetaDeg);
+    minRockDeg = Math.min(minRockDeg, sample.thetaDeg);
+    assert.equal(sample.willTip, false);
+    assert.equal(sample.tipped, false);
+    if (sample.transform) {
+      // Base corners must never penetrate below minZ during rocking
+      const leftBase = transformPointMat4(sample.transform, [
+        wideMetrics.minX,
+        wideMetrics.centerY,
+        wideMetrics.minZ,
+      ]);
+      const rightBase = transformPointMat4(sample.transform, [
+        wideMetrics.maxX,
+        wideMetrics.centerY,
+        wideMetrics.minZ,
+      ]);
+      assert.ok(leftBase[2] >= wideMetrics.minZ - 1e-6);
+      assert.ok(rightBase[2] >= wideMetrics.minZ - 1e-6);
+    }
+  }
+  assert.ok(maxRockDeg > 2 && maxRockDeg <= 18.01, `Expected peak rock in (2°, 18°], got ${maxRockDeg}`);
+  assert.ok(minRockDeg < 0, 'Expected damped harmonic rebound oscillation');
+
+  const rockSettled = sampleLateralPushKinematics(1.4, wideMetrics, wideAt2Kg);
+  assert.equal(rockSettled.done, true);
+  assert.equal(rockSettled.tipped, false);
+  assert.equal(rockSettled.thetaDeg, 0);
+  assert.equal(rockSettled.transform, null);
+
+  // 2) Tip-Over (pushLoadKg >= criticalKg): smooth rotational topple to 85° about [maxX, centerY, minZ]
+  const tipMid = sampleLateralPushKinematics(0.35, tallMetrics, tallAt2Kg);
+  assert.equal(tipMid.willTip, true);
+  assert.ok(tipMid.thetaDeg > 15 && tipMid.thetaDeg < 85);
+
+  const tipRest = sampleLateralPushKinematics(0.9, tallMetrics, tallAt2Kg);
+  assert.equal(tipRest.done, true);
+  assert.equal(tipRest.willTip, true);
+  assert.equal(tipRest.tipped, true);
+  assert.equal(tipRest.thetaDeg, 85);
+  assert.ok(tipRest.transform !== null, 'Tipped part must remain resting at 85° until reset');
+
+  // Base pivot edge [maxX, centerY, minZ] must remain invariant (< 1e-9 mm drift)
+  const pivotAfterTip = transformPointMat4(tipRest.transform!, tallMetrics.rightPivotEdge);
+  assert.ok(Math.abs(pivotAfterTip[0] - tallMetrics.rightPivotEdge[0]) < 1e-9);
+  assert.ok(Math.abs(pivotAfterTip[1] - tallMetrics.rightPivotEdge[1]) < 1e-9);
+  assert.ok(Math.abs(pivotAfterTip[2] - tallMetrics.rightPivotEdge[2]) < 1e-9);
+
+  // Top of tower must have rotated over in +X beyond maxX
+  const topCenterAfterTip = transformPointMat4(tipRest.transform!, [
+    tallMetrics.centerX,
+    tallMetrics.centerY,
+    tallMetrics.maxZ,
+  ]);
+  assert.ok(
+    topCenterAfterTip[0] > tallMetrics.maxX + 80,
+    `Expected top of 120mm tower to topple +X past base edge, got x=${topCenterAfterTip[0]}`,
+  );
+
+  // 3) Composition M_physics * M_mate on articulated revolute assembly (laptop-stand sample)
+  const standSample = findBuildSampleById('laptop-stand');
+  assert.ok(standSample);
+  const compiledStand = compileBarocad(standSample!.barocadSource, 'Stand');
+  assert.equal(compiledStand.ok, true);
+  if (!compiledStand.ok) return;
+  const standEval = evaluateDoc(compiledStand.doc, 1);
+  assert.equal(standEval.ok, true);
+  assert.ok(standEval.bodies.length >= 2);
+
+  const standMates = getArticulatedMates(compiledStand.mates);
+  assert.ok(standMates.length >= 1);
+  const hingeId = standMates[0].id;
+  const mateVals = { [hingeId]: 24 };
+
+  const mateOnly = composePhysicsAndMateBodyTransforms(
+    null,
+    compiledStand.mates,
+    mateVals,
+    standEval.bodies,
+    compiledStand.doc,
+  );
+  assert.ok(mateOnly !== null && mateOnly.size >= 1);
+  assert.ok(mateOnly!.size < standEval.bodies.length, 'Stationary base must have no mate-only matrix');
+
+  const dropSample = sampleGravityDropKinematics(0); // +36 mm drop transform
+  const composedDrop = composePhysicsAndMateBodyTransforms(
+    dropSample.transform,
+    compiledStand.mates,
+    mateVals,
+    standEval.bodies,
+    compiledStand.doc,
+  );
+  assert.ok(composedDrop !== null);
+  assert.equal(
+    composedDrop!.size,
+    standEval.bodies.length,
+    'Active world physics transform must move every body in the mechanism coherently',
+  );
+
+  // Check relative distance between a base point and an articulated tray point is invariant under M_physics
+  let stationaryIdx = -1;
+  let articulatedIdx = -1;
+  for (let i = 0; i < standEval.bodies.length; i++) {
+    if (mateOnly!.has(i)) articulatedIdx = i;
+    else stationaryIdx = i;
+  }
+  assert.ok(stationaryIdx >= 0 && articulatedIdx >= 0);
+
+  const pBaseLocal: [number, number, number] = [0, 0, 0];
+  const pTrayLocal: [number, number, number] = [40, 15, 30];
+
+  const pBaseBefore = pBaseLocal;
+  const pTrayBefore = transformPointMat4(mateOnly!.get(articulatedIdx)!, pTrayLocal);
+  const distBefore = Math.hypot(
+    pTrayBefore[0] - pBaseBefore[0],
+    pTrayBefore[1] - pBaseBefore[1],
+    pTrayBefore[2] - pBaseBefore[2],
+  );
+
+  // Compose with an 85° tip-over rotation matrix: rigid mechanism relative distance must remain identical!
+  const standMetrics = computePhysicsAssemblyMetrics(standEval.bodies);
+  const forcedTipAssessment = {
+    ...assessLateralPushTipping(standMetrics, 10),
+    willTip: true,
+  };
+  const standTipSample = sampleLateralPushKinematics(0.9, standMetrics, forcedTipAssessment);
+  const composedTip = composePhysicsAndMateBodyTransforms(
+    standTipSample.transform,
+    compiledStand.mates,
+    mateVals,
+    standEval.bodies,
+    compiledStand.doc,
+  );
+  assert.ok(composedTip !== null);
+
+  const pBaseTipped = transformPointMat4(composedTip!.get(stationaryIdx)!, pBaseLocal);
+  const pTrayTipped = transformPointMat4(composedTip!.get(articulatedIdx)!, pTrayLocal);
+  const distAfterTip = Math.hypot(
+    pTrayTipped[0] - pBaseTipped[0],
+    pTrayTipped[1] - pBaseTipped[1],
+    pTrayTipped[2] - pBaseTipped[2],
+  );
+  assert.ok(
+    Math.abs(distAfterTip - distBefore) < 1e-6,
+    `Expected rigid mechanism distance preservation under M_physics * M_mate (${distBefore} vs ${distAfterTip})`,
+  );
 });

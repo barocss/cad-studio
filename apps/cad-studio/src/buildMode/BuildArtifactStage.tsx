@@ -15,6 +15,7 @@ import type {
 } from './buildModeTypes';
 import type { BuildPartSummaryItem } from './BuildPartsAndVersionsPopover';
 import { BuildStagePills } from './BuildStagePills';
+import type { BuildPhysicsMode } from './controller/buildPhysicsSandbox';
 
 export interface BuildArtifactStageProps {
   readonly activeTab: BuildTab;
@@ -50,6 +51,10 @@ export interface BuildArtifactStageProps {
   readonly onResetView: () => void;
   readonly stability: BuildStabilitySummary;
   readonly tryStatusNote: string | null;
+  readonly pushLoadKg?: number;
+  readonly physicsMode?: BuildPhysicsMode;
+  readonly physicsTipped?: boolean;
+  readonly onPushLoadChange?: (kg: number) => void;
   readonly onPlayGravity: () => void;
   readonly onPushTest: () => void;
   readonly onResetPhysics: () => void;
@@ -112,6 +117,10 @@ export function BuildArtifactStage({
   onResetView,
   stability,
   tryStatusNote,
+  pushLoadKg,
+  physicsMode,
+  physicsTipped,
+  onPushLoadChange,
   onPlayGravity,
   onPushTest,
   onResetPhysics,
@@ -419,6 +428,10 @@ export function BuildArtifactStage({
         onResetView={onResetView}
         stability={stability}
         tryStatusNote={tryStatusNote}
+        pushLoadKg={pushLoadKg}
+        physicsMode={physicsMode}
+        physicsTipped={physicsTipped}
+        onPushLoadChange={onPushLoadChange}
         onPlayGravity={onPlayGravity}
         onPushTest={onPushTest}
         onResetPhysics={onResetPhysics}
