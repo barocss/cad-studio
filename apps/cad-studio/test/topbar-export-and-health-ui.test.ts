@@ -182,6 +182,14 @@ test('ExportMenu renders accessible trigger and dropdown items with disabled att
   assert.match(openHtml, /aria-label="Review editable STEP copy"[^>]*disabled=""/);
   assert.match(openHtml, /aria-label="Export MJCF"[^>]*disabled=""/);
   assert.match(openHtml, /ROBOTICS/);
+  // #1829: ExportMenu exposes STL/OBJ/3MF mesh unit (mm/cm/in) and resolution (draft/standard/fine) controls
+  assert.match(openHtml, /data-mesh-export-options="true"/);
+  assert.match(openHtml, /data-export-mesh-unit="mm"/);
+  assert.match(openHtml, /data-export-mesh-unit="cm"/);
+  assert.match(openHtml, /data-export-mesh-unit="in"/);
+  assert.match(openHtml, /data-export-mesh-resolution="draft"/);
+  assert.match(openHtml, /data-export-mesh-resolution="standard"/);
+  assert.match(openHtml, /data-export-mesh-resolution="fine"/);
 });
 
 test('ExportMenu interactive toggle, callbacks, disabled guards, and overflow close', () => {

@@ -274,6 +274,17 @@ function StudioShell() {
   useEffect(() => {
     if (analysis !== 'curvature') setHoverCurvatureProbe(null);
   }, [analysis]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStudioNotice = (event: Event) => {
+      const detail = (event as CustomEvent<import('./app/studioNotice').StudioNotice>).detail;
+      if (detail && typeof detail.title === 'string') {
+        setToast(detail);
+      }
+    };
+    window.addEventListener('barocss:studio-notice', onStudioNotice);
+    return () => window.removeEventListener('barocss:studio-notice', onStudioNotice);
+  }, [setToast]);
   const selectedCurvatureProbe = useMemo(() => {
     if (analysis !== 'curvature') return null;
     const faceRef = c.selection.faces[0];
@@ -2590,11 +2601,11 @@ function StudioShell() {
                 clearance={{ resetKey: doc, near: clearanceNear, onNear: setClearanceNear, display: clearanceDisplay, reason: clearanceReason, labels: clearanceLabels }}
                 analysis={{
                   analysis,
-                  onAnalysis: a => { if (a) { setMapHover(null); setMouldSpread(0); } setAnalysis(a); },
+                  onAnalysis: a => { if (a) { setMapHover(null); setMouldSpread(0); setToast(null); } setAnalysis(a); },
                   settings: surfaceAnalysisSettings,
                   onSettings: patch => setSurfaceAnalysisSettings(prev => ({ ...prev, ...patch })),
                   map: mapKind,
-                  onMap: k => { setMapHover(null); setMouldSpread(0); setMapKind(k); },
+                  onMap: k => { setMapHover(null); setMouldSpread(0); setToast(null); setMapKind(k); },
                   printing: !!printing,
                   pull: !!doc.mould?.pull,
                   dfmSummary,

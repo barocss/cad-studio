@@ -36,6 +36,8 @@ import {
   appendMoldToolingToDoc,
   clampConvergentParams,
   findConvergentOutOfRangeIssues,
+  clampMoldSplitParams,
+  computeMoldSourceSignature,
   runConvergentMeshWorkflow,
   runMoldToolingSplitWorkflow,
   runVCarveTextWorkflow,
@@ -192,6 +194,8 @@ export function DesignPluginsPanel({
 
   const [moldDraft, setMoldDraft] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
   const [moldCommitted, setMoldCommitted] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
+  const [moldClampedNotice, setMoldClampedNotice] = useState(false);
+  const [lastInsertedMold, setLastInsertedMold] = useState<{ readonly bodyKey: string; readonly sig: string } | null>(null);
 
   const selectedTopZ = selectedBody?.mesh?.bounds?.max[2] ?? 0;
   const [vcarveDraft, setVcarveDraft] = useState<VCarveParams>(() => ({
@@ -260,16 +264,49 @@ export function DesignPluginsPanel({
     }
   };
 
+  const currentMoldSourceSig = useMemo(
+    () => computeMoldSourceSignature(selectedBody),
+    [selectedBody],
+  );
+  const moldIsStale = Boolean(
+    lastInsertedMold
+    && selectedBody
+    && lastInsertedMold.bodyKey === selectedBody.key
+    && currentMoldSourceSig
+    && lastInsertedMold.sig !== currentMoldSourceSig,
+  );
+
+  const commitMoldDraft = (draft: MoldSplitParams) => {
+    const clamped = clampMoldSplitParams(draft);
+    const wasClamped =
+      Math.abs(clamped.minDraftAngleDeg - draft.minDraftAngleDeg) > 1e-6
+      || Math.abs(clamped.moldBlockPaddingMM - draft.moldBlockPaddingMM) > 1e-6
+      || Math.abs(clamped.partingOffsetMM - draft.partingOffsetMM) > 1e-6;
+    setMoldClampedNotice(wasClamped);
+    setMoldDraft(clamped);
+    setMoldCommitted(clamped);
+  };
+
   const handleAddMold = () => {
     if (!onCommitDoc || !moldResult?.valid || !moldResult.cavityMesh || !moldResult.coreMesh) return;
     const base = selectedBodyName?.trim() || selectedBody?.key || 'Mold';
-    const nextDoc = appendMoldToolingToDoc(doc, moldResult.cavityMesh, moldResult.coreMesh, base, {
-      cavity: t('designPlugins.mold.cavitySuffix'),
-      core: t('designPlugins.mold.coreSuffix'),
+    const cavitySuffix = t('designPlugins.mold.cavitySuffix');
+    const coreSuffix = t('designPlugins.mold.coreSuffix');
+    const cavityName = `${base} · ${cavitySuffix}`;
+    const coreName = `${base} · ${coreSuffix}`;
+    const alreadyExists = doc.nodes.some((n) => n.kind === 'mesh' && (n.name === cavityName || n.name === coreName));
+    // Auto-hide the source solid body so inserted core/cavity halves do not overlap/Z-fight with it (#1779).
+    const baseDoc = selectedBody ? withLook(doc, selectedBody, { hidden: true }) : doc;
+    const nextDoc = appendMoldToolingToDoc(baseDoc, moldResult.cavityMesh, moldResult.coreMesh, base, {
+      cavity: cavitySuffix,
+      core: coreSuffix,
     });
     if (onCommitDoc(nextDoc)) {
+      if (selectedBody && currentMoldSourceSig) {
+        setLastInsertedMold({ bodyKey: selectedBody.key, sig: currentMoldSourceSig });
+      }
       const totalTris = moldResult.cavityMesh.triangleCount + moldResult.coreMesh.triangleCount;
-      const hint = t('designPlugins.mold.addedHint', {
+      const hint = t(alreadyExists ? 'designPlugins.mold.updatedHint' : 'designPlugins.mold.addedHint', {
         name: base,
         triangles: totalTris.toLocaleString('en-US'),
       });
@@ -736,12 +773,13 @@ export function DesignPluginsPanel({
                     max={MOLD_SPLIT_BOUNDS.minDraftAngleDeg.max}
                     step={0.5}
                     value={moldDraft.minDraftAngleDeg}
-                    onChange={e =>
-                      setMoldDraft(prev => ({
-                        ...prev,
-                        minDraftAngleDeg: Number(e.target.value) || prev.minDraftAngleDeg,
-                      }))
-                    }
+                    onChange={e => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v)) {
+                        setMoldDraft(prev => ({ ...prev, minDraftAngleDeg: v }));
+                      }
+                    }}
+                    onBlur={() => commitMoldDraft(moldDraft)}
                     className="h-7 px-1.5 font-mono text-[12px]"
                     data-mold-field="min-draft"
                   />
@@ -755,12 +793,13 @@ export function DesignPluginsPanel({
                     max={MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.max}
                     step={2}
                     value={moldDraft.moldBlockPaddingMM}
-                    onChange={e =>
-                      setMoldDraft(prev => ({
-                        ...prev,
-                        moldBlockPaddingMM: Number(e.target.value) || prev.moldBlockPaddingMM,
-                      }))
-                    }
+                    onChange={e => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v)) {
+                        setMoldDraft(prev => ({ ...prev, moldBlockPaddingMM: v }));
+                      }
+                    }}
+                    onBlur={() => commitMoldDraft(moldDraft)}
                     className="h-7 px-1.5 font-mono text-[12px]"
                     data-mold-field="padding"
                   />
@@ -778,11 +817,56 @@ export function DesignPluginsPanel({
                       const v = Number(e.target.value);
                       if (Number.isFinite(v)) setMoldDraft(prev => ({ ...prev, partingOffsetMM: v }));
                     }}
+                    onBlur={() => commitMoldDraft(moldDraft)}
                     className="h-7 px-1.5 font-mono text-[12px]"
                     data-mold-field="parting-offset"
                   />
                 </label>
               </div>
+
+              {moldClampedNotice && (
+                <div
+                  role="status"
+                  data-mold-clamped-notice="true"
+                  className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-foreground"
+                >
+                  {t('designPlugins.mold.clampedNotice', {
+                    minDraft: MOLD_SPLIT_BOUNDS.minDraftAngleDeg.min,
+                    maxDraft: MOLD_SPLIT_BOUNDS.minDraftAngleDeg.max,
+                    minPad: MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.min,
+                    maxPad: MOLD_SPLIT_BOUNDS.moldBlockPaddingMM.max,
+                    minOff: MOLD_SPLIT_BOUNDS.partingOffsetMM.min,
+                    maxOff: MOLD_SPLIT_BOUNDS.partingOffsetMM.max,
+                  })}
+                </div>
+              )}
+
+              {moldResult.partingOffsetOutOfBounds && moldResult.split && moldResult.pullRangeMM && (
+                <div
+                  role="status"
+                  data-mold-parting-oob="true"
+                  className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-foreground"
+                >
+                  {t('designPlugins.mold.partingOutOfBounds', {
+                    z: moldResult.split.partingLine.partingZ.toFixed(1),
+                    min: moldResult.pullRangeMM[0].toFixed(1),
+                    max: moldResult.pullRangeMM[1].toFixed(1),
+                  })}
+                </div>
+              )}
+
+              {moldIsStale && (
+                <div
+                  role="status"
+                  data-mold-stale-notice="true"
+                  className="flex items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-foreground"
+                >
+                  <span>{t('designPlugins.mold.staleNotice')}</span>
+                  <Badge variant="outline" className="shrink-0 text-[10px]">
+                    {t('designPlugins.mold.badge.stale')}
+                  </Badge>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <Button
@@ -794,7 +878,7 @@ export function DesignPluginsPanel({
                   data-mold-action="run"
                   onClick={() => {
                     setStatusMessage(null);
-                    setMoldCommitted({ ...moldDraft });
+                    commitMoldDraft(moldDraft);
                   }}
                 >
                   {t('designPlugins.mold.runBtn')}

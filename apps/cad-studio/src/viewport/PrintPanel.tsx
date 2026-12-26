@@ -155,6 +155,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
   const [newZ, setNewZ] = useState('180');
   const [newLayer, setNewLayer] = useState('0.2');
   const [addError, setAddError] = useState<string | null>(null);
+  const [infillPct, setInfillPct] = useState<15 | 20 | 40 | 100>(20);
 
   const d = !reason && state.stage === 'ready' ? state.display : null, max = Math.max(0, (state.count ?? d?.summary.count ?? 1) - 1), shown = Math.min(options.layer, max);
   const direction = options.direction ? directions.findIndex(x => x.value.every((v, i) => v === options.direction![i])) : -1;
@@ -215,7 +216,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 <span>{t('mfg.print.printerLabel')}</span>
                 <NativeSelect
                   className="min-w-0 flex-1"
-                  aria-label="Printer"
+                  aria-label={t('mfg.print.aria.printer')}
                   value={printerControls.printerId ?? ''}
                   onChange={e => printerControls.onSelectPrinter(e.target.value || null)}
                 >
@@ -236,7 +237,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 type="button"
                 size="xs"
                 variant="outline"
-                aria-label="Add printer"
+                aria-label={t('mfg.print.aria.addPrinter')}
                 onClick={() => {
                   setAddError(null);
                   if (!addOpen && printerControls.process && processProfile(printerControls.process)?.additive) {
@@ -314,7 +315,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 <span>{t('mfg.print.groupingLabel')}</span>
                 <NativeSelect
                   className="min-w-0 flex-1"
-                  aria-label="Placement grouping"
+                  aria-label={t('mfg.print.aria.placementGrouping')}
                   value={printerControls.objectsMode}
                   onChange={e => printerControls.onObjectsMode(e.target.value as ThreeMfObjectsMode)}
                 >
@@ -367,13 +368,13 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     <div className="print-layer-row">
       <label className="print-direction-field">
         <span>{t('mfg.print.directionLabel')}</span>
-        <NativeSelect className="min-w-0 flex-1" aria-label="Print direction" value={!options.direction ? 'default' : direction >= 0 ? String(direction) : 'custom'} onChange={e => onDirection(e.target.value === 'default' ? undefined : directions[Number(e.target.value)].value)}>
+        <NativeSelect className="min-w-0 flex-1" aria-label={t('mfg.print.aria.printDirection')} value={!options.direction ? 'default' : direction >= 0 ? String(direction) : 'custom'} onChange={e => onDirection(e.target.value === 'default' ? undefined : directions[Number(e.target.value)].value)}>
           <option value="default">{t('mfg.print.defaultDirZ')}</option>{directions.map((x, i) => <option key={x.label} value={i}>{x.label}</option>)}{direction < 0 && options.direction && <option value="custom" disabled>{t('mfg.print.givenDir', { vec: options.direction.join(', ') })}</option>}
         </NativeSelect>
       </label>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-      <label><input type="checkbox" aria-label="Set layer height" checked={options.layerHeight !== undefined} onChange={e => onOptions({ layerHeight: e.target.checked ? estimatedHeight : undefined })} /> {t('mfg.print.setHeightLabel')}</label>
+      <label><input type="checkbox" aria-label={t('mfg.print.aria.setLayerHeight')} checked={options.layerHeight !== undefined} onChange={e => onOptions({ layerHeight: e.target.checked ? estimatedHeight : undefined })} /> {t('mfg.print.setHeightLabel')}</label>
       {options.layerHeight !== undefined
         ? (() => {
             const includedHeights = (placement?.scopeBodies ?? [])
@@ -388,7 +389,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     <div className="print-layer-row">
       <label className="print-slider-field">
         <span>{t('mfg.print.layerLabel')}</span>
-        <input aria-label="Print layer" type="range" min={0} max={max} step={1} value={shown} disabled={!state.count || !!reason} onChange={e => onOptions({ layer: e.target.valueAsNumber })} />
+        <input aria-label={t('mfg.print.aria.printLayer')} type="range" min={0} max={max} step={1} value={shown} disabled={!state.count || !!reason} onChange={e => onOptions({ layer: e.target.valueAsNumber })} />
       </label>
       {d && <span className="print-layer-count mono" aria-label="Selected print layer">{t('mfg.print.layerOfCount', { current: d.layer.k + 1, total: d.summary.count })}</span>}
     </div>
@@ -401,7 +402,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               type="button"
               size="xs"
               variant="outline"
-              aria-label="Set Print Face"
+              aria-label={t('mfg.print.aria.setPrintFace')}
               disabled={!printFace.canApplySelection}
               title={printFace.canApplySelection ? t('mfg.print.printFaceApplyTip') : t('mfg.print.printFacePickTip')}
               onClick={printFace.onApplySelection}
@@ -462,9 +463,79 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       </div>
     )}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--line-soft)' }}>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label="Printed up to layer" checked={options.printed} onChange={e => onOptions({ printed: e.target.checked })} /> {t('mfg.print.printedUpToLayer')}</label>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label="Print supports" checked={options.supports} onChange={e => onOptions({ supports: e.target.checked })} /> {t('mfg.print.supportsLabel')}</label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label={t('mfg.print.aria.printedUpToLayer')} checked={options.printed} onChange={e => onOptions({ printed: e.target.checked })} /> {t('mfg.print.printedUpToLayer')}</label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label={t('mfg.print.aria.printSupports')} checked={options.supports} onChange={e => onOptions({ supports: e.target.checked })} /> {t('mfg.print.supportsLabel')}</label>
     </div>
+    {d && (() => {
+      const layerH = Math.max(0.05, d.summary.layerHeight.value || 0.2);
+      const firstBounds = placement?.scopeBodies.find(b => b.boundsMm)?.boundsMm;
+      const dims = firstBounds ?? [40, 40, Math.max(1, d.top)];
+      const bboxVolMm3 = Math.max(1, dims[0] * dims[1] * dims[2]);
+      const estSolidVolMm3 = bboxVolMm3 * 0.45;
+      const shellFrac = 0.28;
+      const effectiveVolMm3 = estSolidVolMm3 * (shellFrac + (1 - shellFrac) * (infillPct / 100)) + (options.supports ? d.summary.supportVolume : 0);
+      const filamentMassG = (effectiveVolMm3 / 1000) * 1.24;
+      const volumetricRateMm3PerMin = 480 * (layerH / 0.2);
+      const estMinutes = Math.max(1, Math.round(effectiveVolMm3 / Math.max(60, volumetricRateMm3PerMin) + d.summary.count * 0.06));
+      const timeLabel = estMinutes >= 60 ? `${Math.floor(estMinutes / 60)}h ${estMinutes % 60}m` : `${estMinutes}m`;
+      const isWatertight = warnings.length === 0;
+      return (
+        <div
+          className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/70 bg-muted/25 p-2 text-[11.5px]"
+          data-print-slicing-summary="true"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-foreground">{t('mfg.print.slicing.title')}</span>
+            <span
+              className={`rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${
+                isWatertight
+                  ? 'border border-emerald-600/50 bg-emerald-600/15 text-emerald-950 dark:text-emerald-200'
+                  : 'border border-amber-600/50 bg-amber-500/20 text-amber-950 dark:text-amber-200'
+              }`}
+              data-print-manifold-status={isWatertight ? 'watertight' : 'warning'}
+            >
+              {isWatertight
+                ? t('mfg.print.slicing.manifoldPass')
+                : t('mfg.print.slicing.manifoldWarn', { count: warnings.length })}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">{t('mfg.print.slicing.infillLabel')}</span>
+            <div className="flex items-center gap-1" role="radiogroup" aria-label={t('mfg.print.slicing.infillLabel')}>
+              {([15, 20, 40, 100] as const).map(pct => (
+                <Button
+                  key={pct}
+                  type="button"
+                  role="radio"
+                  aria-checked={infillPct === pct}
+                  size="xs"
+                  variant="outline"
+                  data-print-infill={pct}
+                  className={
+                    infillPct === pct
+                      ? 'h-5 border-primary bg-primary/15 px-1.5 font-mono text-[10.5px] font-semibold text-foreground'
+                      : 'h-5 px-1.5 font-mono text-[10.5px] text-muted-foreground'
+                  }
+                  onClick={() => setInfillPct(pct)}
+                >
+                  {pct}%
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="rounded border border-border/60 bg-background/60 px-2 py-1">
+              <div className="text-[10px] text-muted-foreground">{t('mfg.print.slicing.estTimeLabel')}</div>
+              <div className="font-mono text-[11.5px] font-semibold text-foreground" data-print-est-time="true">{timeLabel}</div>
+            </div>
+            <div className="rounded border border-border/60 bg-background/60 px-2 py-1">
+              <div className="text-[10px] text-muted-foreground">{t('mfg.print.slicing.filamentMassLabel')}</div>
+              <div className="font-mono text-[11.5px] font-semibold text-foreground" data-print-filament-mass="true">{filamentMassG.toFixed(1)} g</div>
+            </div>
+          </div>
+        </div>
+      );
+    })()}
     {d && <div className="mt-1.5 text-[11.5px] leading-[1.45]">{t('mfg.print.topHeight', { mm: d.top.toFixed(3) })} · <span className="whitespace-nowrap">{t('mfg.print.supportColumnsCount', { count: d.summary.supportColumns.length })}</span> · <span className="whitespace-nowrap">{d.summary.supportVolume.toFixed(3)} mm³</span>
       <details style={{ marginTop: 4 }}><summary>{t('mfg.print.modelToBedMatrix')}</summary><code>{[0, 1, 2, 3].map(row => [0, 1, 2, 3].map(col => d.summary.modelToBed[col * 4 + row].toFixed(3)).join(' ')).join('\n')}</code></details>
     </div>}

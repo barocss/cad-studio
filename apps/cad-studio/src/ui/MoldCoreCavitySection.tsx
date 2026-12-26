@@ -76,7 +76,11 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
             >
               {MOLD_SPLIT_AXIS_OPTIONS.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.label}
+                  {a.id === '+z'
+                    ? t('designPlugins.mold.pullAxis.z')
+                    : a.id === '+y'
+                      ? t('designPlugins.mold.pullAxis.y')
+                      : t('designPlugins.mold.pullAxis.x')}
                 </option>
               ))}
             </NativeSelect>

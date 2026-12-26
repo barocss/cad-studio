@@ -24,12 +24,15 @@ import {
   applyMasterConfigToDerivedDoc,
   DERIVED_MIRROR_OPTIONS,
   DERIVED_SCALE_PRESETS,
+  formatDerivedPartError,
   readDerivedLinkStatuses,
+  resolveMasterDocsForDerivedLinks,
   runBreakDerivedLink,
   runDeriveFromMaster,
   runSyncDerivedLink,
   summarizeDerivedLinkTransform,
   type DerivedMirrorOptionValue,
+  type WorkspacePartTabLike,
 } from './derivedPartPanelModel';
 import { readUnifiedConfigurationRows } from './designTablePanelModel';
 
@@ -43,6 +46,8 @@ const MIRROR_LABEL_KEYS: Readonly<Record<DerivedMirrorOptionValue, StudioI18nKey
 export interface DerivedPartPanelProps {
   readonly doc: StudioDoc;
   readonly busy?: boolean;
+  readonly workspacePartTabs?: readonly WorkspacePartTabLike[];
+  readonly onCreateDerivedTab?: (derivedDoc: StudioDoc, title?: string) => boolean;
   readonly onApplyDoc: (next: StudioDoc) => void;
   readonly onNotice?: (notice: StudioNotice) => void;
 }
@@ -50,6 +55,8 @@ export interface DerivedPartPanelProps {
 export function DerivedPartPanel({
   doc,
   busy = false,
+  workspacePartTabs,
+  onCreateDerivedTab,
   onApplyDoc,
   onNotice,
 }: DerivedPartPanelProps) {
@@ -60,13 +67,18 @@ export function DerivedPartPanel({
   const [offsetXText, setOffsetXText] = useState('0');
   const [includeParams, setIncludeParams] = useState(true);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [selectedConfigByLink, setSelectedConfigByLink] = useState<Record<string, string>>({});
   const masterSnapshotsRef = useRef<Record<string, StudioDoc>>({});
   const seqRef = useRef(1);
 
   const links = doc.derivedLinks ?? [];
+  const resolvedMasters = useMemo(
+    () => resolveMasterDocsForDerivedLinks(doc, masterSnapshotsRef.current, workspacePartTabs),
+    [doc, workspacePartTabs],
+  );
   const statuses = useMemo(
-    () => readDerivedLinkStatuses(doc, masterSnapshotsRef.current),
-    [doc],
+    () => readDerivedLinkStatuses(doc, resolvedMasters),
+    [doc, resolvedMasters],
   );
   const statusById = useMemo(
     () => new Map(statuses.map((s) => [s.linkId, s])),
@@ -76,34 +88,45 @@ export function DerivedPartPanel({
   const handleDerive = (insertIntoCurrent: boolean) => {
     setErrorText(null);
     try {
-      const masterId = `master_${seqRef.current++}`;
+      const activeTab = workspacePartTabs?.find((tab) => tab.isActive);
+      const masterId = !insertIntoCurrent && activeTab
+        ? activeTab.tabId
+        : `master_${seqRef.current++}`;
+      const masterLabel = activeTab?.title || t('derivedPart.activeMasterLabel');
       masterSnapshotsRef.current = {
         ...masterSnapshotsRef.current,
         [masterId]: doc,
       };
       const res = runDeriveFromMaster(doc, {
         masterId,
-        masterLabel: t('derivedPart.activeMasterLabel'),
+        masterLabel,
         mirror,
         scale: Number(scaleText),
         translateX: Number(offsetXText) || 0,
         includeParameters: includeParams,
         insertIntoCurrent,
       });
-      onApplyDoc(res.doc);
+      if (!insertIntoCurrent && onCreateDerivedTab) {
+        const created = onCreateDerivedTab(res.doc);
+        if (!created) {
+          onApplyDoc(res.doc);
+        }
+      } else {
+        onApplyDoc(res.doc);
+      }
       onNotice?.({
         title: insertIntoCurrent ? t('derivedPart.insertedTitle') : t('derivedPart.createdTitle'),
-        hint: summarizeDerivedLinkTransform(res.link),
+        hint: summarizeDerivedLinkTransform(res.link, t),
         detail: '',
       });
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      setErrorText(formatDerivedPartError(err, t));
     }
   };
 
   const handleSync = (linkId: string, masterId: string) => {
     setErrorText(null);
-    const masterDoc = masterSnapshotsRef.current[masterId];
+    const masterDoc = resolvedMasters[masterId];
     if (!masterDoc) {
       setErrorText(t('derivedPart.masterNotLoadedError'));
       return;
@@ -117,7 +140,7 @@ export function DerivedPartPanel({
         detail: '',
       });
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      setErrorText(formatDerivedPartError(err, t));
     }
   };
 
@@ -134,7 +157,7 @@ export function DerivedPartPanel({
 
   const handleSelectMasterConfig = (linkId: string, masterId: string, configName: string) => {
     setErrorText(null);
-    const masterDoc = masterSnapshotsRef.current[masterId];
+    const masterDoc = resolvedMasters[masterId];
     if (!masterDoc) {
       setErrorText(t('derivedPart.masterNotLoadedError'));
       return;
@@ -148,6 +171,7 @@ export function DerivedPartPanel({
         ...masterSnapshotsRef.current,
         [masterId]: res.nextMasterDoc,
       };
+      setSelectedConfigByLink((prev) => ({ ...prev, [linkId]: configName }));
       onApplyDoc(res.doc);
       onNotice?.({
         title: t('derivedPart.masterConfigAppliedTitle'),
@@ -155,7 +179,7 @@ export function DerivedPartPanel({
         detail: '',
       });
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      setErrorText(formatDerivedPartError(err, t));
     }
   };
 
@@ -306,16 +330,19 @@ export function DerivedPartPanel({
               <div className="flex flex-col gap-1.5">
                 {links.map((link) => {
                   const st = statusById.get(link.id);
-                  const masterDoc = masterSnapshotsRef.current[link.masterId];
+                  const masterDoc = resolvedMasters[link.masterId];
                   const hasMaster = Boolean(masterDoc);
                   const masterConfigRows = masterDoc && (masterDoc.designTable?.rows?.length || Object.keys(masterDoc.configurations ?? {}).length > 0)
                     ? readUnifiedConfigurationRows(masterDoc)
                     : [];
                   const activeConfigId = doc.designTable?.activeConfigurationId;
                   const activeConfigName =
-                    (activeConfigId
+                    selectedConfigByLink[link.id]
+                    ?? (activeConfigId
                       ? doc.designTable?.rows?.find((r) => r.rowId === activeConfigId || r.id === activeConfigId)?.name
-                      : undefined) ?? masterConfigRows[0]?.name ?? '';
+                      : undefined)
+                    ?? masterConfigRows[0]?.name
+                    ?? '';
                   return (
                     <div
                       key={link.id}
@@ -336,7 +363,7 @@ export function DerivedPartPanel({
                       <MetricGrid>
                         <MetricCard
                           label={t('derivedPart.transformLabel')}
-                          value={summarizeDerivedLinkTransform(link)}
+                          value={summarizeDerivedLinkTransform(link, t)}
                           wide
                         />
                         <MetricCard label={t('derivedPart.bodiesLabel')} value={link.bodies.length} />

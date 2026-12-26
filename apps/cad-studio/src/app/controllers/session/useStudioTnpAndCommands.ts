@@ -682,6 +682,13 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
             window.dispatchEvent(new CustomEvent('barocss:open-design-plugin', { detail: { tab: 'convergent' } }));
           }
         },
+        openMoldSplit: () => {
+          cancel();
+          setPalette(false);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('barocss:open-design-plugin', { detail: { tab: 'mold' } }));
+          }
+        },
         convertSubdToNurbs: () => {
           cancel();
           setPalette(false);

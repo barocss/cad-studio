@@ -225,6 +225,16 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
         });
         setSimulationOutcome({ ...result, stampedResult });
         setSimulationOverlayEnabled(true);
+        setToast({
+          title: studioT(studioLocale, 'simulate.toast.solveCompleteTitle'),
+          hint: studioT(studioLocale, 'simulate.toast.solveCompleteHint', {
+            stress: result.fea.maxVonMisesMPa.toFixed(1),
+            sf: result.fea.minSafetyFactor.toFixed(2),
+            disp: result.fea.maxDisplacementMM.toFixed(3),
+          }),
+          detail: '',
+          autoDismissMs: 4200,
+        });
       } else {
         setSimulationOutcome(result);
         setToast({

@@ -81,6 +81,22 @@ export function PrintLayerHeight({
         else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
       }}
     /> mm
-    {message && <span id={statusId} role="status" className={invalid ? 'warn small block' : 'muted small block'}>{message}</span>}
+    {message && (
+      <>
+        <span id={statusId} role="status" className={invalid ? 'warn small block' : 'muted small block'}>
+          {message}
+        </span>
+        {invalid && (
+          <button
+            type="button"
+            data-print-layer-reset="true"
+            className="text-[11px] underline underline-offset-2 text-foreground hover:text-primary"
+            onClick={cancel}
+          >
+            {studioT(locale, 'mfg.print.layerHeight.resetBtn', { mm: saved })}
+          </button>
+        )}
+      </>
+    )}
   </>;
 }

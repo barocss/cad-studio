@@ -590,6 +590,10 @@ export function StudioLeftPanel({
           <DerivedPartPanel
             doc={doc}
             busy={busy}
+            workspacePartTabs={c.tabSessionBridgeRef.current?.listWorkspacePartTabs?.(doc)}
+            onCreateDerivedTab={(derivedDoc, title) =>
+              Boolean(c.tabSessionBridgeRef.current?.createPartTabWithDoc?.(derivedDoc, title))
+            }
             onApplyDoc={commit}
             onNotice={setToast}
           />
