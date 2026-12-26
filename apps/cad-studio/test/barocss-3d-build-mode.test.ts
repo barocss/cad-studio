@@ -1052,3 +1052,82 @@ test('isLocalInstantShortcutPrompt never intercepts modeling prompts mentioning 
     );
   }
 });
+
+test('@barocss/barocad v5 compiles & verifies smooth loft+shell, selective fillet/chamfer, smooth 3D sweep, and tilted sketch round-trip', () => {
+  const v5Script = `
+material ceramic base="#e2e8f0" metalness=0.1 roughness=0.35
+material anodized base="#1d4ed8" metalness=0.82 roughness=0.22
+material brass base="#d97706" metalness=0.88 roughness=0.24
+
+# 1. Smooth 3-section loft (circle -> ellipse -> circle) + open-top shell
+part vessel material=ceramic:
+  sketch s0 on xy at=[0, 0, 0]:
+    circle r=26
+  sketch s1 on xy at=[0, 0, 28]:
+    ellipse rx=34 ry=22
+  sketch s2 on xy at=[0, 0, 56]:
+    circle r=20
+  loft vase from [s0, s1, s2] smooth=true
+  shell vase t=3.5 open=top
+
+# 2. Selective top fillet + bottom chamfer
+part housing material=anodized:
+  box pedestal size=[50, 40, 24] at=[95, 0, 12]
+  fillet pedestal r=3 edges=top
+  chamfer pedestal d=2 edges=bottom
+
+# 3. Smooth 3D path + sweep + tilted sketch (rot=[0, 20, 0])
+part conduit material=brass:
+  sketch tube_prof on xy at=[-85, 0, 0]:
+    circle r=5
+  sketch tube_path on xy at=[-85, 0, 0]:
+    path [[0, 0, 0], [0, 14, 18], [18, 22, 36], [34, 10, 48]] smooth=true
+  sweep smooth_pipe profile=tube_prof path=tube_path smooth=true
+
+part bracket material=anodized:
+  sketch tilted_pad on xy at=[0, 80, 10] rot=[0, 20, 0]:
+    rect w=36 h=24
+  extrude angled_plate from tilted_pad depth=8
+`;
+
+  const t0 = performance.now();
+  const report = verifyBarocadScript(v5Script);
+  const elapsedMs = performance.now() - t0;
+
+  assert.equal(report.ok, true, `v5 verifyBarocadScript failed: ${report.errors.join('; ')}`);
+  assert.equal(report.errors.length, 0);
+  assert.equal(report.bodyCount, 4, `Expected 4 v5 bodies, got ${report.bodyCount}`);
+  assert.ok(report.totalVolumeMm3 > 1000, `Expected substantial positive volume, got ${report.totalVolumeMm3}`);
+  assert.ok(elapsedMs < 3000, `Expected v5 loft+shell+fillet/chamfer+sweep evaluation < 3000ms, took ${elapsedMs.toFixed(1)}ms`);
+
+  const compiled = compileBarocad(v5Script, 'BaroCAD v5 Integration');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+  assert.equal(compiled.kernelErrors.length, 0);
+
+  const evalBefore = evaluateDoc(compiled.doc, 1);
+  assert.equal(evalBefore.ok, true);
+  assert.equal(evalBefore.bodies.length, 4);
+  for (const b of evalBefore.bodies) {
+    assert.ok(typeof b.volume === 'number' && b.volume > 0, `Expected positive volume for ${b.key}, got ${b.volume}`);
+  }
+
+  // Round-trip via decompileStudioDocToBarocad -> compileBarocad
+  const decompiled = decompileStudioDocToBarocad(compiled.doc);
+  assert.ok(decompiled.includes('smooth=true'), 'Decompiled v5 script should preserve smooth=true');
+  assert.ok(decompiled.includes('rot=[0, 20, 0]'), 'Decompiled v5 script should preserve tilted sketch rot=[0, 20, 0]');
+
+  const recompiled = compileBarocad(decompiled, 'BaroCAD v5 RoundTrip');
+  assert.equal(
+    recompiled.ok,
+    true,
+    `v5 round-trip compile failed: ${!recompiled.ok ? recompiled.errors.join('; ') : ''}`,
+  );
+  if (!recompiled.ok) return;
+  const evalAfter = evaluateDoc(recompiled.doc, 1);
+  assert.equal(evalAfter.ok, true);
+  assert.equal(evalAfter.bodies.length, evalBefore.bodies.length);
+  for (const b of evalAfter.bodies) {
+    assert.ok(typeof b.volume === 'number' && b.volume > 0, `Expected positive round-trip volume for ${b.key}`);
+  }
+});
