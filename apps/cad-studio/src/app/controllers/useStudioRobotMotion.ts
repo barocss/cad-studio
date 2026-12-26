@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BASE } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -7,12 +7,18 @@ import { timedPathOf } from '@barocss/cad-model/robot';
 import type { useAssembly } from '../../assembly/useAssembly';
 import { collectRobotPartMeshes, type EngineClient } from '../../engine/client';
 import type { Lanes } from '../../engine/lanes';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { useRobotExports } from '../../robot/useRobotExports';
 import { refuseMotionSweep, timedMotion } from '../../state/motion';
+import { formatOsShortcut } from '../../state/studioHistoryControls';
 import { useJoints } from '../../state/useJoints';
-import { createValueStore, useStoreValue } from '../../state/valueStore';
+import { createValueStore, useStoreValue, type ValueStore } from '../../state/valueStore';
 import type { StudioNotice } from '../studioNotice';
 import type { PlacedBodyMap, usePlacedBodyEvaluation } from '../usePlacedBodyEvaluation';
+
+export type ExplodeValueStore = ValueStore<number> & {
+  recordUndo?: (beforeFactor: number, afterFactor?: number) => void;
+};
 
 export interface UseStudioRobotMotionParams {
   doc: StudioDoc;
@@ -145,7 +151,69 @@ export function useStudioRobotMotion({
     return workspace.voxels.map(v => ({ at: v.c as Vec3, t: best > 0 ? v.w / best : 0 }));
   }, [workspace]);
 
-  const explodeStore = useMemo(() => createValueStore(0), [docGeneration]);
+  const explodeStore = useMemo<ExplodeValueStore>(() => createValueStore(0), [docGeneration]);
+  const [explodeUndo, setExplodeUndo] = useState<number[]>([]);
+  const [explodeRedo, setExplodeRedo] = useState<number[]>([]);
+  const explodeUndoRef = useRef<number[]>([]);
+  const explodeRedoRef = useRef<number[]>([]);
+  useEffect(() => {
+    explodeUndoRef.current = [];
+    explodeRedoRef.current = [];
+    setExplodeUndo([]);
+    setExplodeRedo([]);
+  }, [doc, docGeneration]);
+  const recordExplodeUndo = useCallback((beforeFactor: number, afterFactor?: number) => {
+    const currentFactor = afterFactor ?? explodeStore.get();
+    if (!Number.isFinite(beforeFactor) || !Number.isFinite(currentFactor)) return;
+    if (Math.abs(beforeFactor - currentFactor) < 1e-6) return;
+    const nextUndo = [...explodeUndoRef.current.slice(-49), beforeFactor];
+    explodeUndoRef.current = nextUndo;
+    explodeRedoRef.current = [];
+    setExplodeUndo(nextUndo);
+    setExplodeRedo([]);
+  }, [explodeStore]);
+  explodeStore.recordUndo = recordExplodeUndo;
+  const undoExplode = useCallback(() => {
+    const prev = explodeUndoRef.current.at(-1);
+    if (prev === undefined) return;
+    const currentFactor = explodeStore.get();
+    const nextUndo = explodeUndoRef.current.slice(0, -1);
+    const nextRedo = [...explodeRedoRef.current.slice(-49), currentFactor];
+    explodeUndoRef.current = nextUndo;
+    explodeRedoRef.current = nextRedo;
+    setExplodeUndo(nextUndo);
+    setExplodeRedo(nextRedo);
+    explodeStore.set(prev);
+    const locale = loadStudioLocale();
+    onNotice({
+      title: studioT(locale, 'history.undoneTitle', { action: studioT(locale, 'history.action.explodeView') }),
+      hint: studioT(locale, 'history.pressRedoHint', { shortcut: formatOsShortcut('⇧⌘Z') }),
+      detail: '',
+    });
+  }, [explodeStore, onNotice]);
+  const redoExplode = useCallback(() => {
+    const next = explodeRedoRef.current.at(-1);
+    if (next === undefined) return;
+    const currentFactor = explodeStore.get();
+    const nextRedo = explodeRedoRef.current.slice(0, -1);
+    const nextUndo = [...explodeUndoRef.current.slice(-49), currentFactor];
+    explodeUndoRef.current = nextUndo;
+    explodeRedoRef.current = nextRedo;
+    setExplodeUndo(nextUndo);
+    setExplodeRedo(nextRedo);
+    explodeStore.set(next);
+    const locale = loadStudioLocale();
+    onNotice({
+      title: studioT(locale, 'history.redoneTitle', { action: studioT(locale, 'history.action.explodeView') }),
+      hint: studioT(locale, 'history.pressUndoHint', { shortcut: formatOsShortcut('⌘Z') }),
+      detail: '',
+    });
+  }, [explodeStore, onNotice]);
+  const explodeHistory = useMemo(() => ({
+    availability: { undo: explodeUndo.length > 0, redo: explodeRedo.length > 0 },
+    undo: undoExplode,
+    redo: redoExplode,
+  }), [explodeUndo.length, explodeRedo.length, undoExplode, redoExplode]);
   const manualExplodeStore = useMemo(() => createValueStore<ReadonlyMap<string, Vec3>>(new Map()), [docGeneration]);
   const [manualExplodeGizmoActive, setManualExplodeGizmoActive] = useState(false);
   useEffect(() => { setManualExplodeGizmoActive(false); }, [docGeneration]);
@@ -183,6 +251,8 @@ export function useStudioRobotMotion({
     underlaysShown,
     workspaceCloud,
     explodeStore,
+    explodeHistory,
+    recordExplodeUndo,
     manualExplodeStore,
     manualExplodeGizmoActive,
     setManualExplodeGizmoActive,

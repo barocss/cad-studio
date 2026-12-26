@@ -3,12 +3,14 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { editRingRows } from '@barocss/cad-model/engine';
 import { STARTER_RING_ROWS } from '../app/starterCatalogs';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { RowsEmpty } from './RowsEmpty';
 
 export function RingRows({ doc, onCommit, onError }: { doc: StudioDoc; onCommit(next: StudioDoc): void; onError(title: string, message: string): void }) {
+  const t = useStudioT();
   const rows = doc.rings?.rows ?? [];
   const apply = (add: unknown[], remove: string[] = []) => { const r = editRingRows(doc, add, remove); if ('error' in r) { onError('Ring row refused', r.error); return; } onCommit(r.doc); };
   const addFile = async (file: File) => {
@@ -16,7 +18,7 @@ export function RingRows({ doc, onCommit, onError }: { doc: StudioDoc; onCommit(
     catch (cause) { onError('Could not read the ring rows', cause instanceof Error ? cause.message : String(cause)); }
   };
   return <section aria-label="Ring rows">
-    <div className="card-title" style={{ marginTop: 8 }}>RINGS</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('parts.header.rings')}</div>
     {!rows.length && <RowsEmpty none="No ring rows" holds="JSON: shaftDiameterMM, grooveDiameterMM, grooveWidthMM; each citing its source or marked an estimate." />}
     {rows.map(r => <div key={r.id} className={ROW} aria-label={`Ring row ${r.id}`}>
       <span title={r.source ?? 'an estimate'}><b>{r.designation ?? r.id}</b> <span className="muted small">Ø{r.shaftDiameter} shaft · groove Ø{r.grooveDiameter} × {r.grooveWidth} · {r.source ?? 'estimate'}</span></span>

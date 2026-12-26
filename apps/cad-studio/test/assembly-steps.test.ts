@@ -18,7 +18,12 @@ import {
 } from '../src/app/assemblySteps';
 import { dispatchKey, type KeyboardBindings } from '../src/app/useStudioKeyboard';
 import { stepConnectionVisuals, type PlacedInstanceEntry } from '../src/app/stepConnectionHighlight';
-import { AssemblyStepsPanel } from '../src/ui/AssemblyStepsPanel';
+import { AssemblyStepsPanel, formatStepListHeader } from '../src/ui/AssemblyStepsPanel';
+import { computeActualExplodeMaxDisplacementMm } from '../src/ui/AssemblySdkInspectorSection';
+import { evaluateStudioSdkAssemblyFast } from '../src/assembly/sdkAssemblyBridge';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { t as studioT } from '../src/i18n/studioI18n';
+import { createStudioHistoryControls, describeHistoryAction } from '../src/state/studioHistoryControls';
 import { computeSafeExplodeOffsets } from '../src/viewport/assemblyExplode';
 import { PALETTE_EXTRA } from '../src/app/studioConstants';
 
@@ -608,4 +613,96 @@ test('#1625 per-part manual explode offset vectors scale cleanly and render in A
   assert.match(panelMarkup, /data-manual-explode-axis="x"/);
   assert.match(panelMarkup, /data-manual-explode-axis="y"/);
   assert.match(panelMarkup, /data-manual-explode-axis="z"/);
+});
+
+test('assembly step Undo/Redo history label, non-duplicate step numbering, chip disambiguation, and actual explode displacement + Undo (#2061, #2062)', () => {
+  const box = rectanglePart(40, 40, 12);
+  let assy: StudioDoc = { version: 1, nodes: [], outputs: {} } as unknown as StudioDoc;
+  assy = addPart(assy, { name: 'Part Studio 1', doc: box, position: [0, 0, 0], grounded: true }).doc;
+  assy = { ...assy, instances: [{ ...assy.instances![0]!, id: 'inst1' }] };
+  assy = addPart(assy, { name: 'Part Studio 1', doc: box, position: [0, 0, 12] }).doc;
+  assy = { ...assy, instances: [assy.instances![0]!, { ...assy.instances![1]!, id: 'inst2' }] };
+  assy = addMate(assy, { kind: 'coincident', a: { part: 'inst1', face: 'n1.top' }, b: { part: 'inst2', face: 'n1.bottom' } }).doc;
+
+  // Even when captureSignatures clones/updates mates alongside addAssemblyStep, history action must be assembly steps (never edit mate).
+  const withStepAndCapturedMates: StudioDoc = {
+    ...addAssemblyStep(assy, { add: ['inst1', 'inst2'] }).doc,
+    mates: assy.mates!.map(m => ({ ...m, a: { ...m.a, sig: { p: [20, 20, 12] as [number, number, number], d: [0, 0, 1] as [number, number, number] } } })),
+  };
+  assert.equal(describeHistoryAction(assy, withStepAndCapturedMates, 'ko'), '조립 단계 편집');
+  assert.equal(describeHistoryAction(assy, withStepAndCapturedMates, 'en'), 'Edit assembly steps');
+
+  // Step headers avoid duplicate `1. 1단계` / `1. Step 1` while keeping custom step titles numbered.
+  assert.equal(formatStepListHeader(0, 'Step 1', (k, v) => studioT('ko', k, v)), '1단계');
+  assert.equal(formatStepListHeader(0, 'Step 1', (k, v) => studioT('en', k, v)), 'Step 1');
+  assert.equal(formatStepListHeader(0, '베이스 조립', (k, v) => studioT('ko', k, v)), '1. 베이스 조립');
+
+  // Visible step chips disambiguate duplicate names (`#1`, `#2`) and never render raw `(inst2)` in visible text.
+  const koMarkup = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(AssemblyStepsPanel, {
+        doc: withStepAndCapturedMates,
+        index: 0,
+        offer: null,
+        faded: false,
+        problems: [],
+        onSelectPart: () => {},
+        onGo: () => {},
+        onFaded: () => {},
+        onNew: () => {},
+        onRename: () => {},
+        onNote: () => {},
+        onExplode: () => {},
+        onAddSelected: () => {},
+        onTransfer: () => {},
+        onTakeOut: () => {},
+        onCaptureView: () => {},
+        onResetView: () => {},
+        onClearView: () => {},
+        onMove: () => {},
+        onDelete: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.doesNotMatch(koMarkup, /1\.\s*1단계/);
+  assert.match(koMarkup, />1단계</);
+  assert.match(koMarkup, /Part Studio 1 #1/);
+  assert.match(koMarkup, /Part Studio 1 #2/);
+  assert.doesNotMatch(koMarkup, /<span class="muted">\s*\(inst[12]\)/);
+
+  // Explode displacement readout reflects actual world-space `computeSafeExplodeOffsets` magnitude (>> 3.9 mm at 50% on two 40x40x12 boxes).
+  const fast = evaluateStudioSdkAssemblyFast(assy, [], { assemblyName: 'Assembly 1', explodeScale: 0.5 });
+  assert.ok(fast);
+  const actualMaxMm = computeActualExplodeMaxDisplacementMm(
+    [],
+    fast.solved.resolvedBodies,
+    fast.partMappings,
+    0.5,
+    fast.exploded.displacements,
+  );
+  assert.ok(actualMaxMm >= 9, `expected actual explode max displacement >= 9 mm, got ${actualMaxMm}`);
+
+  // Layered explode-view Undo/Redo integrates cleanly with `createStudioHistoryControls`.
+  let explodeUndoCount = 0;
+  let explodeRedoCount = 0;
+  const controls = createStudioHistoryControls({
+    document: { current: assy, undo: [], redo: [], replay: () => {} },
+    sketch: { editing: false, availability: null, replay: () => {} },
+    cage: null,
+    skeleton: null,
+    explodeView: {
+      availability: { undo: true, redo: true },
+      undo: () => { explodeUndoCount += 1; },
+      redo: () => { explodeRedoCount += 1; },
+    },
+  });
+  assert.equal(controls.undo.disabled, false);
+  assert.equal(controls.redo.disabled, false);
+  controls.replay(false);
+  controls.replay(true);
+  assert.equal(explodeUndoCount, 1);
+  assert.equal(explodeRedoCount, 1);
 });

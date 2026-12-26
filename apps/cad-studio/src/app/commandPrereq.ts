@@ -81,17 +81,32 @@ const FALLBACK_PREREQ_META: Omit<CommandPrereq, 'reason' | 'pill'> & { readonly 
   action: 'pick',
 };
 
-const KO_LIBRARY_CATALOG_NOUNS: Readonly<Record<string, string>> = {
-  bearing: '베어링',
-  fastener: '파스너 규격',
-  mount: '마운트',
-  'o-ring': 'O-링',
-  drive: '구동계',
-  belt: '벨트·구동계',
-  chain: '체인·구동계',
-  connector: '커넥터',
-  'retaining ring': '리테이닝 링',
-};
+const LIBRARY_CATALOG_NOUN_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
+  bearing: 'prereq.noun.bearing',
+  fastener: 'prereq.noun.fastener',
+  mount: 'prereq.noun.mount',
+  'o-ring': 'prereq.noun.oring',
+  drive: 'prereq.noun.drive',
+  belt: 'prereq.noun.belt',
+  chain: 'prereq.noun.chain',
+  connector: 'prereq.noun.connector',
+  'retaining ring': 'prereq.noun.retainingRing',
+});
+
+const LIBRARY_SECTION_HEADER_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
+  bearings: 'parts.header.bearingsAndPins',
+  'bearings & pins': 'parts.header.bearingsAndPins',
+  drives: 'parts.header.drives',
+  gears: 'parts.header.gears',
+  'o-rings': 'parts.header.orings',
+  orings: 'parts.header.orings',
+  rings: 'parts.header.rings',
+  'retaining rings': 'parts.header.rings',
+  connectors: 'parts.header.connectors',
+  mounts: 'parts.header.mountsFlangesCollars',
+  'fastener sizes': 'parts.header.fastenersAndAnchors',
+  'shop rows': 'parts.header.shopRows',
+});
 
 /** Localize well-known English kernel prerequisite reasons so KO tooltips/notices never mix EN + KO (#546, #695). */
 export function localizePrereqReason(cleaned: string, locale: StudioLocale): string {
@@ -145,8 +160,11 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
     /^load your (bearing|fastener|mount|o-ring|drive|belt|chain|connector|retaining ring)s?\s+(?:rows|sizes) first \(library panel,\s*([^)]+)\): none is built in\.?$/i,
   );
   if (libraryMatch) {
-    const noun = KO_LIBRARY_CATALOG_NOUNS[libraryMatch[1].toLowerCase()] ?? libraryMatch[1];
-    const section = libraryMatch[2].trim();
+    const nounKey = LIBRARY_CATALOG_NOUN_KEYS[libraryMatch[1].toLowerCase()];
+    const noun = nounKey ? studioT(locale, nounKey) : libraryMatch[1];
+    const rawSection = libraryMatch[2].trim();
+    const sectionKey = LIBRARY_SECTION_HEADER_KEYS[rawSection.toLowerCase()];
+    const section = sectionKey ? studioT(locale, sectionKey) : rawSection;
     return studioT(locale, 'prereq.reason.library', { section, noun });
   }
   if (/^pick two or more flat solid faces or finished sketches\b/i.test(cleaned)) {
@@ -247,6 +265,21 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   }
   if (/^create or select a shaft\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.createShaftFirst');
+  }
+  if (/^select a shaft \(from the shaft command\)\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.selectShaftCommand');
+  }
+  if (/^the shaft has no keyseat:/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.shaftNoKeyseat');
+  }
+  if (/^select one bore \(a cylindrical hole's face\) of the hub\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.hubBore');
+  }
+  if (/^the shaft has no ring groove:/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.shaftNoRingGroove');
+  }
+  if (/^the shaft has no cross hole:/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.shaftNoCrossHole');
   }
   if (/^create a subd body first\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.createSubdFirst');

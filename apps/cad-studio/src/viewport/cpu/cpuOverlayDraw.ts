@@ -221,6 +221,7 @@ export function drawCpuOverlays(
           : overlay.state === 'designed'
             ? `rgba(148, 163, 184, ${baseAlpha})`
             : `rgba(250, 138, 31, ${baseAlpha})`;
+      const isVolumeOverlap = overlay.state === 'overlap';
       ctx.beginPath();
       for (let t = 0; t < triCount; t += step) {
         const i0 = idx[t * 3]! * 3;
@@ -241,11 +242,34 @@ export function drawCpuOverlays(
           M[1]! * pos[i2]! + M[5]! * pos[i2 + 1]! + M[9]! * pos[i2 + 2]! + M[13]!,
           M[2]! * pos[i2]! + M[6]! * pos[i2 + 1]! + M[10]! * pos[i2 + 2]! + M[14]!,
         ]);
-        if (p0[2] <= 0 || p1[2] <= 0 || p2[2] <= 0) continue;
+        if (!ortho && (p0[2] <= 0 || p1[2] <= 0 || p2[2] <= 0)) continue;
         if (!Number.isFinite(p0[0]) || !Number.isFinite(p1[0]) || !Number.isFinite(p2[0])) continue;
+        const cross2D = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+        if (Math.abs(cross2D) < 1e-4) continue;
+        if (!isVolumeOverlap) {
+          // Surface clearance decal: depth-test against the solid Z-buffer so facing surfaces
+          // hidden behind their own solid body never bleed onto the back/front solid silhouette (#2061).
+          const cx = (p0[0] + p1[0] + p2[0]) / 3;
+          const cy = (p0[1] + p1[1] + p2[1]) / 3;
+          const cz = (p0[2] + p1[2] + p2[2]) / 3;
+          const tol = ortho ? 0.75 : Math.max(0.6, Math.abs(cz) * 0.015);
+          const sampleVisible = (sx: number, sy: number, sz: number) => sz <= depthAt(sx, sy) + tol;
+          const visCenter = sampleVisible(cx, cy, cz);
+          const vis0 = sampleVisible(p0[0] * 0.7 + cx * 0.3, p0[1] * 0.7 + cy * 0.3, p0[2] * 0.7 + cz * 0.3);
+          const vis1 = sampleVisible(p1[0] * 0.7 + cx * 0.3, p1[1] * 0.7 + cy * 0.3, p1[2] * 0.7 + cz * 0.3);
+          const vis2 = sampleVisible(p2[0] * 0.7 + cx * 0.3, p2[1] * 0.7 + cy * 0.3, p2[2] * 0.7 + cz * 0.3);
+          if (!visCenter && !vis0 && !vis1 && !vis2) continue;
+        }
+        // Normalize screen-space winding to positive orientation so Canvas 2D's non-zero winding
+        // fill rule never cancels overlapping front/back subpaths into transparent holes (#2061).
         ctx.moveTo(p0[0], p0[1]);
-        ctx.lineTo(p1[0], p1[1]);
-        ctx.lineTo(p2[0], p2[1]);
+        if (cross2D > 0) {
+          ctx.lineTo(p1[0], p1[1]);
+          ctx.lineTo(p2[0], p2[1]);
+        } else {
+          ctx.lineTo(p2[0], p2[1]);
+          ctx.lineTo(p1[0], p1[1]);
+        }
         ctx.closePath();
       }
       ctx.fill();

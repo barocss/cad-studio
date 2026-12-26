@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from './atoms';
-import { useStoreValue, type ValueStore } from '../state/valueStore';
+import type { ExplodeValueStore } from '../app/controllers/useStudioRobotMotion';
+import { useStoreValue } from '../state/valueStore';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export function explodePercentOf(factor: number): number {
@@ -17,11 +19,19 @@ export function explodeFactorFromPercent(percent: number): number {
  * Exploded view control: keeps the 1-click preset cycle button (`Explode` / `Explode ×0.5` / `×1` / `×2`)
  * and adds a continuous 0%–100% slider right beside it for smooth real-time assembly inspection.
  */
-export function ExplodeButton({ store }: { store: ValueStore<number> }) {
+export function ExplodeButton({ store }: { store: ExplodeValueStore }) {
   const t = useStudioT();
   const explode = useStoreValue(store);
   const pct = explodePercentOf(explode);
   const sliderValue = Math.min(100, pct);
+  const dragBaseRef = useRef<number | null>(null);
+  const commitDragUndo = () => {
+    if (dragBaseRef.current !== null) {
+      const base = dragBaseRef.current;
+      dragBaseRef.current = null;
+      store.recordUndo?.(base);
+    }
+  };
   return (
     <span className="inline-flex items-center gap-0.5" data-explode-control>
       <Button
@@ -31,7 +41,12 @@ export function ExplodeButton({ store }: { store: ValueStore<number> }) {
         aria-label="Explode"
         data-tip={t('explode.tip')}
         data-tip-desc={t('explode.tipDesc')}
-        onClick={() => store.set(e => [0, 0.5, 1, 2][([0, 0.5, 1, 2].indexOf(e) + 1) % 4])}
+        onClick={() => {
+          const prev = store.get();
+          const next = [0, 0.5, 1, 2][([0, 0.5, 1, 2].indexOf(prev) + 1) % 4]!;
+          store.set(next);
+          store.recordUndo?.(prev, next);
+        }}
       >
         <Icon name="open_with" small />
         {explode ? t('explode.buttonFactor', { factor: explode }) : t('explode.tip')}
@@ -48,7 +63,17 @@ export function ExplodeButton({ store }: { store: ValueStore<number> }) {
           aria-label="Explode slider"
           data-explode-slider
           value={sliderValue}
-          onChange={e => store.set(explodeFactorFromPercent(Number(e.target.value)))}
+          onPointerDown={() => { dragBaseRef.current = store.get(); }}
+          onPointerUp={commitDragUndo}
+          onPointerCancel={commitDragUndo}
+          onKeyUp={commitDragUndo}
+          onBlur={commitDragUndo}
+          onChange={e => {
+            const prev = store.get();
+            const next = explodeFactorFromPercent(Number(e.target.value));
+            if (dragBaseRef.current === null) dragBaseRef.current = prev;
+            store.set(next);
+          }}
           className="h-1 w-10 cursor-pointer accent-primary"
         />
         <span data-explode-percent className="w-6 text-right font-mono tabular-nums text-foreground">

@@ -3,12 +3,14 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { editConnectorRows } from '@barocss/cad-model/engine';
 import { STARTER_CONNECTOR_ROWS } from '../app/starterCatalogs';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { RowsEmpty } from './RowsEmpty';
 
 export function ConnectorRows({ doc, onCommit, onError }: { doc: StudioDoc; onCommit(next: StudioDoc): void; onError(title: string, message: string): void }) {
+  const t = useStudioT();
   const rows = doc.connectors?.rows ?? [];
   const apply = (add: unknown[], remove: string[] = []) => { const r = editConnectorRows(doc, add, remove); if ('error' in r) { onError('Connector row refused', r.error); return; } onCommit(r.doc); };
   const addFile = async (file: File) => {
@@ -16,7 +18,7 @@ export function ConnectorRows({ doc, onCommit, onError }: { doc: StudioDoc; onCo
     catch (cause) { onError('Could not read the connector rows', cause instanceof Error ? cause.message : String(cause)); }
   };
   return <section aria-label="Connector rows">
-    <div className="card-title" style={{ marginTop: 8 }}>CONNECTORS</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('parts.header.connectors')}</div>
     {!rows.length && <RowsEmpty none="No connector rows" holds="JSON: the opening, the mating body, a keep-out; each citing its source or marked an estimate." />}
     {rows.map(r => <div key={r.id} className={ROW} aria-label={`Connector row ${r.id}`}>
       <span title={r.source ?? 'an estimate'}><b>{r.name ?? r.id}</b> <span className="muted small">{r.opening.shape} {r.opening.width} × {r.opening.height}, {r.opening.depth} deep · {r.source ?? 'estimate'}</span></span>

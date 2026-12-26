@@ -18,6 +18,7 @@ import type { Active } from '../app/commandState';
 import type { useProposalPreview } from '../state/useProposalPreview';
 import type { PmiSheetSnapshot } from './PmiSheetBridge';
 import type { SketchState } from './Viewport';
+import { buildDisambiguatedInstanceNameMap } from '../assembly/instanceDisplayLabels';
 import { instanceEvaluationCurrent, type instanceEvaluationSources } from './instanceEvaluation';
 import { poseMatrix } from './instancePose';
 import { useClearanceAnalysis } from './useClearanceAnalysis';
@@ -70,7 +71,29 @@ export function useClearancePreview({ model, editing, display, pose, settings }:
   // (O10: the root's shown bodies and every placed copy's, by the one key every producer gives a body — the worker matches them exactly.)
   const clearanceVisibleKeys = useMemo(() => [...bodies.filter(b => !lookOf(doc, b).hidden).map(b => b.key), ...instancesPlaced.flatMap(i => i.bodies.map(b => `${i.id}/${b.key}`))], [bodies, doc, instancesPlaced]);
   const clearanceVisibleInstances = useMemo(() => instancesPlaced.map(i => i.id), [instancesPlaced]);
-  const clearanceLabels = useMemo(() => new Map([...bodies.map(b => [b.key, bodyName(doc, b)] as const), ...(doc.instances ?? []).map(i => [i.id + '/', i.name ?? i.id] as const)]), [bodies, doc]);
+  const clearanceLabels = useMemo(() => {
+    const entries: [string, string][] = bodies.map(b => [b.key, bodyName(doc, b)]);
+    const disambiguated = buildDisambiguatedInstanceNameMap(doc.instances);
+    for (const inst of doc.instances ?? []) {
+      const instLabel = disambiguated.get(inst.id) ?? inst.name ?? inst.id;
+      entries.push([`${inst.id}/`, instLabel]);
+      const placed = instancesPlaced.find(p => p.id === inst.id);
+      if (placed) {
+        if (placed.bodies.length === 1) {
+          entries.push([`${inst.id}/${placed.bodies[0]!.key}`, instLabel]);
+        } else if (placed.bodies.length > 1) {
+          placed.bodies.forEach((b, idx) => {
+            const rawBodyLabel = bodyName(inst.doc, b)?.trim();
+            const cleanBody = rawBodyLabel && !/^(?:b|n|body_?)\d+$/i.test(rawBodyLabel)
+              ? rawBodyLabel
+              : `#${idx + 1}`;
+            entries.push([`${inst.id}/${b.key}`, `${instLabel} · ${cleanBody}`]);
+          });
+        }
+      }
+    }
+    return new Map(entries);
+  }, [bodies, doc, instancesPlaced]);
   const clearanceReady = (doc.instances ?? []).filter(i => !i.hidden).every(i => instanceEvaluationCurrent(instanceBodies.get(i.id), i, instanceSources.get(i.id)));
   const clearanceReason = rendering || drawing ? 'Assembly clearance is available in Model view.'
     : sketch || previewBodies || active || ghost || assembly.draft || cageEd.overlay || skel.tool ? 'Pending · finish the current edit to classify its geometry.'

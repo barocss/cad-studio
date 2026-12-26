@@ -301,10 +301,12 @@ export function StudioInspectorColumn({
     clearanceActive: previewMode === 'clearance',
   });
 
+  const activeDocumentDisplayName = effectiveTopBarFileName || fileName;
+
   useSyncSolvedAssemblyStore({
     doc,
     bodies,
-    name: fileName,
+    name: activeDocumentDisplayName,
     jointFk: robotMotion.jointFk,
     enabled:
       workspace === 'Assemble'
@@ -890,7 +892,7 @@ export function StudioInspectorColumn({
             documentSession={docGeneration}
             customPrinters={customPrinters}
             workspace={c.workspace}
-            activePartName={fileName}
+            activePartName={activeDocumentDisplayName}
             workspacePartTabs={c.tabSessionBridgeRef.current?.listWorkspacePartTabs?.(doc)}
             onCommit={next => {
               const prevCount = doc.instances?.length ?? 0;
@@ -916,7 +918,7 @@ export function StudioInspectorColumn({
           <>
             <BomPanel
               doc={doc}
-              name={fileName}
+              name={activeDocumentDisplayName}
               bodies={bodies}
               material={c.material}
               evaluate={d => (
@@ -927,15 +929,16 @@ export function StudioInspectorColumn({
               onCommit={next => commit(next, false)}
               onClose={() => setBomOpen(false)}
               onOpenCutList={() => setCutListView(true)}
-              onError={(title, hint) => setToast({ title, hint, detail: '', documentSource: { doc, name: fileName } })}
+              onError={(title, hint) => setToast({ title, hint, detail: '', documentSource: { doc, name: activeDocumentDisplayName } })}
             />
             <Suspense fallback={null}>
               <AssemblySdkInspectorSection
                 doc={doc}
                 bodies={bodies}
-                name={fileName}
+                name={activeDocumentDisplayName}
                 hideBomTable
                 explodeStore={robotMotion.explodeStore}
+                manualExplodeOffsets={manualExplodeOffsets}
                 jointFk={robotMotion.jointFk}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}
@@ -1208,8 +1211,9 @@ export function StudioInspectorColumn({
                 <AssemblySdkInspectorSection
                   doc={doc}
                   bodies={bodies}
-                  name={fileName}
+                  name={activeDocumentDisplayName}
                   explodeStore={robotMotion.explodeStore}
+                  manualExplodeOffsets={manualExplodeOffsets}
                   jointFk={robotMotion.jointFk}
                   onSelectBodies={setSelection}
                   onSelectInstance={id => pickInstanceRow(id, false)}

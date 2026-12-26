@@ -503,6 +503,8 @@
   "history.action.placeAssemblyPart": "place assembly part",
   "history.action.removeAssemblyPart": "remove assembly part",
   "history.action.editAssemblyPart": "edit assembly part",
+  "history.action.editAssemblySteps": "Edit assembly steps",
+  "history.action.explodeView": "Explode view",
   "history.action.jointPose": "joint pose",
   "history.action.materialAssignment": "material assignment",
   "history.action.renderSettings": "render settings",

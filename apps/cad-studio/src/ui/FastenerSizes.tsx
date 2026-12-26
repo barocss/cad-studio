@@ -9,6 +9,7 @@ import { loadShopFile, sampleFile, type ShopKind } from '../app/sizesFile';
 import { getPartsFieldLabels } from '../features/parts/partsAndFramesI18n';
 import { formatPartsError } from '../features/parts/partsErrorSanitizer';
 import { loadStudioLocale, subscribeStudioLocale, t, type StudioLocale } from '../i18n/studioI18n';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import sizes from '@barocss/cad-model/samples/rows/fastener-sizes.json';
 import casting from '@barocss/cad-model/samples/rows/casting-rules.json';
 import mounts from '@barocss/cad-model/samples/rows/mounts.json';
@@ -32,9 +33,10 @@ const KINDS: ShopEntry[] = [
 
 type Props = { doc: StudioDoc; onCommit(next: StudioDoc): void; onError(title: string, message: string): void; locale?: StudioLocale };
 function ShopRows({ doc, onCommit, onError, locale: localeProp }: Props) {
+  const ctxLocale = useStudioLocale();
   const [savedLocale, setSavedLocale] = useState<StudioLocale>(() => loadStudioLocale());
   useEffect(() => subscribeStudioLocale(setSavedLocale), []);
-  const locale = localeProp ?? savedLocale;
+  const locale = localeProp ?? (ctxLocale !== 'en' ? ctxLocale : savedLocale);
   const partLabels = getPartsFieldLabels(locale);
 
   const load = (kind: ShopKind, what: string, name: string, text: string) => {

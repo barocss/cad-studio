@@ -96,6 +96,10 @@ export const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey
   'parts-fastener': 'parts.header.fastenersAndAnchors',
   'parts-handles': 'parts.header.knobsAndHandwheels',
   'parts-mounts': 'parts.header.mountsFlangesCollars',
+  'parts-springs': 'parts.header.springs',
+  'parts-cam': 'parts.header.cam',
+  'parts-indexing': 'parts.header.indexingWheels',
+  'parts-linkages': 'parts.header.linkagesCouplings',
 });
 
 

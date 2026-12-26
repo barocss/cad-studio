@@ -1,11 +1,13 @@
 import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateVolumes } from '@barocss/cad-model/engine';
+import { cleanInstanceBaseName, resolveInsertedInstanceOrdinal } from './instanceDisplayLabels';
 
 export type InsertFlowStep = 'place' | 'ground-prompt' | 'mate-prompt' | 'done';
 
 export interface InsertFlowState {
   readonly step: InsertFlowStep;
   readonly insertedInstanceId: string;
+  readonly insertedInstanceName?: string;
   readonly position: readonly [number, number, number];
   readonly isFirstPart: boolean;
   readonly repeatCount: number;
@@ -19,14 +21,19 @@ export function startInsertFlow(
   insertedInstanceId: string,
   existingInstanceCount: number,
   position: readonly [number, number, number],
+  options?: {
+    readonly insertedInstanceName?: string;
+    readonly placementOrdinal?: number;
+  },
 ): InsertFlowState {
   const isFirstPart = existingInstanceCount === 0;
   return {
     step: isFirstPart ? 'ground-prompt' : 'mate-prompt',
     insertedInstanceId,
+    ...(options?.insertedInstanceName ? { insertedInstanceName: options.insertedInstanceName } : {}),
     position,
     isFirstPart,
-    repeatCount: 1,
+    repeatCount: options?.placementOrdinal ?? 1,
   };
 }
 
@@ -38,6 +45,7 @@ export function advanceInsertFlow(
   action: 'confirm-ground' | 'skip-ground' | 'start-mate' | 'skip-mate' | 'repeat-insert',
   nextInstanceId?: string,
   nextPosition?: readonly [number, number, number],
+  nextInstanceName?: string,
 ): InsertFlowState {
   if (action === 'confirm-ground' || action === 'skip-ground') {
     return { ...state, step: 'done' };
@@ -49,6 +57,11 @@ export function advanceInsertFlow(
     ...state,
     step: 'mate-prompt',
     insertedInstanceId: nextInstanceId ?? state.insertedInstanceId,
+    ...(nextInstanceName
+      ? { insertedInstanceName: nextInstanceName }
+      : state.insertedInstanceName
+        ? { insertedInstanceName: state.insertedInstanceName }
+        : {}),
     position: nextPosition ?? state.position,
     isFirstPart: false,
     repeatCount: state.repeatCount + 1,
@@ -165,8 +178,13 @@ export function commitValidatedAssemblyInsert({
     return false;
   }
   const existingCount = doc.instances?.length ?? 0;
-  onCommit({ ...doc, instances: [...(doc.instances ?? []), ...instances] });
-  const first = instances[0]!;
-  onSuccess?.(startInsertFlow(first.id, existingCount, first.position));
+  const nextInstances = [...(doc.instances ?? []), ...instances];
+  onCommit({ ...doc, instances: nextInstances });
+  const lastInserted = instances[instances.length - 1]!;
+  const { baseName, ordinal } = resolveInsertedInstanceOrdinal(nextInstances, lastInserted);
+  onSuccess?.(startInsertFlow(lastInserted.id, existingCount, lastInserted.position, {
+    insertedInstanceName: baseName || cleanInstanceBaseName(lastInserted),
+    placementOrdinal: ordinal,
+  }));
   return true;
 }

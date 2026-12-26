@@ -41,6 +41,8 @@ interface HistoryControlsOptions {
   skeleton: EditorHistory | null;
   /** Layered joint-pose preview undo/redo that reverts slider poses before touching document edits (#1624). */
   jointPose?: EditorHistory | null;
+  /** Layered assembly explode-view undo/redo so ⌘Z / ⇧⌘Z undoes and redoes explode factor changes (#2062). */
+  explodeView?: EditorHistory | null;
   /** Isolated inspection view undo/redo (Section View & Draft/Curvature/Zebra analysis) so Ctrl+Z never deletes 3D features (#1754). */
   inspection?: (EditorHistory & { readonly active: boolean; onBlocked?: (direction: 'undo' | 'redo') => void }) | null;
   /** Dirty NodeEditor feature draft: Undo rolls back the draft before popping committed document history (#1623). */
@@ -457,6 +459,9 @@ export function describeHistoryAction(
   if (afterDerivedCount > 0 && before.derivedLinks !== after.derivedLinks && stableJsonChanged(before.derivedLinks, after.derivedLinks)) {
     return studioT(locale, 'history.action.syncDerivedLink');
   }
+  if (before.assemblySteps !== after.assemblySteps && stableJsonChanged(before.assemblySteps, after.assemblySteps)) {
+    return studioT(locale, 'history.action.editAssemblySteps');
+  }
   if (after.nodes.length > before.nodes.length) {
     const diffCount = after.nodes.length - before.nodes.length;
     const insertIdx = findFirstDivergentNodeIndex(before.nodes, after.nodes);
@@ -605,7 +610,7 @@ export function describeHistoryAction(
   return studioT(locale, 'history.action.change');
 }
 
-export function createStudioHistoryControls({ document, sketch, cage, skeleton, jointPose, inspection, featureDraft, drawing }: HistoryControlsOptions) {
+export function createStudioHistoryControls({ document, sketch, cage, skeleton, jointPose, explodeView, inspection, featureDraft, drawing }: HistoryControlsOptions) {
   const locale = loadStudioLocale();
   const available = sketch.availability ?? cage?.availability ?? skeleton?.availability;
   const hasFeatureDraft = Boolean(!available && featureDraft?.dirty);
@@ -634,8 +639,11 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
   const inspectionUndoAvailable = inspectionIsolated && Boolean(inspection?.availability.undo);
   const inspectionRedoAvailable = inspectionIsolated && Boolean(inspection?.availability.redo);
   const inspectionLabel = studioT(locale, 'history.action.inspectionView');
-  const jointPoseUndoAvailable = !available && !hasFeatureDraft && !inspectionIsolated && !drawingIsolated && Boolean(jointPose?.availability.undo);
-  const jointPoseRedoAvailable = !available && !hasFeatureDraft && !inspectionIsolated && !drawingIsolated && Boolean(jointPose?.availability.redo);
+  const explodeUndoAvailable = !available && !hasFeatureDraft && !inspectionIsolated && !drawingIsolated && Boolean(explodeView?.availability.undo);
+  const explodeRedoAvailable = !available && !hasFeatureDraft && !inspectionIsolated && !drawingIsolated && Boolean(explodeView?.availability.redo);
+  const explodeLabel = studioT(locale, 'history.action.explodeView');
+  const jointPoseUndoAvailable = !available && !hasFeatureDraft && !inspectionIsolated && !drawingIsolated && !explodeUndoAvailable && Boolean(jointPose?.availability.undo);
+  const jointPoseRedoAvailable = !available && !hasFeatureDraft && !inspectionIsolated && !drawingIsolated && !explodeRedoAvailable && Boolean(jointPose?.availability.redo);
   const jointPoseLabel = studioT(locale, 'history.action.jointPose');
   return {
     undo: {
@@ -645,9 +653,11 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
           ? false
           : inspectionIsolated
             ? !inspectionUndoAvailable
-            : jointPoseUndoAvailable
+            : explodeUndoAvailable
               ? false
-              : !undoAllowed,
+              : jointPoseUndoAvailable
+                ? false
+                : !undoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.undoAction', { action: draftLabel })
         : hasFeatureDraft
@@ -656,13 +666,15 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
             ? (inspectionUndoAvailable
                 ? studioT(locale, 'history.undoAction', { action: inspectionLabel })
                 : studioT(locale, 'history.inspection.nothingToUndo'))
-            : jointPoseUndoAvailable
-              ? studioT(locale, 'history.undoAction', { action: jointPoseLabel })
-              : undoAllowed && undo
-                ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current, locale) })
-                : drawingIsolated
-                  ? studioT(locale, 'drawWs.undo.nothingToUndo')
-                  : studioT(locale, 'history.nothingToUndo'),
+            : explodeUndoAvailable
+              ? studioT(locale, 'history.undoAction', { action: explodeLabel })
+              : jointPoseUndoAvailable
+                ? studioT(locale, 'history.undoAction', { action: jointPoseLabel })
+                : undoAllowed && undo
+                  ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current, locale) })
+                  : drawingIsolated
+                    ? studioT(locale, 'drawWs.undo.nothingToUndo')
+                    : studioT(locale, 'history.nothingToUndo'),
     },
     redo: {
       disabled: available
@@ -671,9 +683,11 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
           ? true
           : inspectionIsolated
             ? !inspectionRedoAvailable
-            : jointPoseRedoAvailable
+            : explodeRedoAvailable
               ? false
-              : !redoAllowed,
+              : jointPoseRedoAvailable
+                ? false
+                : !redoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.redoAction', { action: draftLabel })
         : hasFeatureDraft
@@ -682,13 +696,15 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
             ? (inspectionRedoAvailable
                 ? studioT(locale, 'history.redoAction', { action: inspectionLabel })
                 : studioT(locale, 'history.inspection.nothingToRedo'))
-            : jointPoseRedoAvailable
-              ? studioT(locale, 'history.redoAction', { action: jointPoseLabel })
-              : redoAllowed && redo
-                ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
-                : drawingIsolated
-                  ? studioT(locale, 'drawWs.redo.nothingToRedo')
-                  : studioT(locale, 'history.nothingToRedo'),
+            : explodeRedoAvailable
+              ? studioT(locale, 'history.redoAction', { action: explodeLabel })
+              : jointPoseRedoAvailable
+                ? studioT(locale, 'history.redoAction', { action: jointPoseLabel })
+                : redoAllowed && redo
+                  ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
+                  : drawingIsolated
+                    ? studioT(locale, 'drawWs.redo.nothingToRedo')
+                    : studioT(locale, 'history.nothingToRedo'),
     },
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>) {
       const draft = cage ?? skeleton;
@@ -708,6 +724,8 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
         } else {
           inspection?.onBlocked?.(forward ? 'redo' : 'undo');
         }
+      } else if (!drawingIsolated && (forward ? explodeView?.availability.redo : explodeView?.availability.undo)) {
+        if (forward) explodeView!.redo(); else explodeView!.undo();
       } else if (!drawingIsolated && (forward ? jointPose?.availability.redo : jointPose?.availability.undo)) {
         if (forward) jointPose!.redo(); else jointPose!.undo();
       } else if (liveEntry) {

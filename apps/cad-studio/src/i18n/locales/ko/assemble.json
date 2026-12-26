@@ -739,5 +739,7 @@
   "bom.emptyAssemblyHint": "아직 배치된 부품이나 바디가 없습니다. 부품을 삽입하거나 솔리드를 생성하면 자재 명세서(BOM)가 표시됩니다.",
   "jointsPanel.intermediateLink": "중간 링크",
   "robot.workspace.noLimitsError": "{joint}의 모션 한계가 설정되지 않았습니다. 작업공간 해석 전에 최소/최대 한계를 설정하세요.",
-  "mate.overconstrainedWarning": "과구속 경고: 이 메이트를 추가하면 {part} 부품의 남은 자유도가 모두 사라져 고정(0 DOF) 상태로 전환됩니다."
+  "mate.overconstrainedWarning": "과구속 경고: 이 메이트를 추가하면 {part} 부품의 남은 자유도가 모두 사라져 고정(0 DOF) 상태로 전환됩니다.",
+  "assemble.instance.unnamedPart": "부품",
+  "assemble.instance.removedSuffix": "제거됨"
 }

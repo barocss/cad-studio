@@ -2,14 +2,20 @@
  * Parametric Assembly Solver, Exact Interference, `#30863` BOM Rollup (`indented | flat | per-parent`),
  * Exploded Transform Telemetry, and STEP AP242 Export section backed by `@barocss/cad/assembly`.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssemblyBomMode, Matrix4 } from '@barocss/cad/assembly';
 import type { Selection } from '@barocss/cad-model/app';
 import { getBlob, type BlobArray, type StudioDoc } from '@barocss/cad-model/doc';
 import { clearanceBlobRefs } from '../viewport/clearanceBlobs';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { FkResult } from '@barocss/cad-model/robot';
-import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
+import type { ExplodeValueStore } from '../app/controllers/useStudioRobotMotion';
+import { createValueStore, useStoreValue } from '../state/valueStore';
+import {
+  buildDisambiguatedInstanceNameMap,
+  humanizeRawAssemblyEntityId,
+} from '../assembly/instanceDisplayLabels';
+import { computeSafeExplodeOffsets, type ExplodePlacedInstance } from '../viewport/assemblyExplode';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -55,7 +61,8 @@ export interface AssemblySdkInspectorSectionProps {
   readonly bodies: readonly BodyResult[];
   readonly name: string;
   readonly hideBomTable?: boolean;
-  readonly explodeStore?: ValueStore<number>;
+  readonly explodeStore?: ExplodeValueStore;
+  readonly manualExplodeOffsets?: ReadonlyMap<string, Vec3> | null;
   readonly jointFk?: FkResult | null;
   readonly onSelectBodies?: (selection: Selection) => void;
   readonly onSelectInstance?: (instanceId: string) => void;
@@ -64,6 +71,87 @@ export interface AssemblySdkInspectorSectionProps {
 }
 
 const FALLBACK_EXPLODE_STORE = createValueStore(0);
+
+function extractWorldBoundsForBody(body: unknown): { readonly min: Vec3; readonly max: Vec3 } | null {
+  const bb = (body as { readonly bounds?: { readonly min: readonly number[]; readonly max: readonly number[] } } | undefined)?.bounds;
+  if (
+    bb
+    && bb.min.length >= 3
+    && bb.max.length >= 3
+    && [bb.min[0], bb.min[1], bb.min[2], bb.max[0], bb.max[1], bb.max[2]].every(Number.isFinite)
+  ) {
+    return {
+      min: [bb.min[0]!, bb.min[1]!, bb.min[2]!],
+      max: [bb.max[0]!, bb.max[1]!, bb.max[2]!],
+    };
+  }
+  const pos = (body as { readonly mesh?: { readonly positions?: ArrayLike<number> } } | undefined)?.mesh?.positions;
+  if (!pos || pos.length < 3) return null;
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i + 2 < pos.length; i += 3) {
+    const x = pos[i]!, y = pos[i + 1]!, z = pos[i + 2]!;
+    if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z;
+    if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
+  }
+  return Number.isFinite(minX)
+    ? { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] }
+    : null;
+}
+
+/**
+ * Computes the true world-space maximum explode displacement (mm) matching the 3D viewport's
+ * `computeSafeExplodeOffsets` radial/axial separation & manual per-part offsets (#2061, #2062).
+ */
+export function computeActualExplodeMaxDisplacementMm(
+  bodies: readonly BodyResult[],
+  resolvedBodies: readonly { readonly id: string; readonly bounds?: unknown; readonly mesh?: unknown }[],
+  partMappings: ReadonlyMap<string, { readonly instanceId?: string; readonly bodyIndex?: number }>,
+  explodeFactor: number,
+  fallbackDisplacements: Readonly<Record<string, readonly [number, number, number]>>,
+  manualOffsets?: ReadonlyMap<string, Vec3> | null,
+): number {
+  if (!(explodeFactor > 0)) return 0;
+  const rootPartBodies: BodyResult[] = [];
+  const byInstance = new Map<string, BodyResult[]>();
+  for (const rb of resolvedBodies) {
+    const box = extractWorldBoundsForBody(rb);
+    if (!box) continue;
+    const syntheticBody = {
+      key: rb.id,
+      mesh: { bounds: box },
+    } as unknown as BodyResult;
+    const mapped = partMappings.get(rb.id);
+    if (mapped?.instanceId) {
+      let list = byInstance.get(mapped.instanceId);
+      if (!list) {
+        list = [];
+        byInstance.set(mapped.instanceId, list);
+      }
+      list.push(syntheticBody);
+    } else {
+      rootPartBodies.push(syntheticBody);
+    }
+  }
+  const effectiveRoots = rootPartBodies.length > 0 ? rootPartBodies : bodies;
+  const placedInstances: ExplodePlacedInstance[] = [...byInstance.entries()].map(([id, instBodies]) => ({
+    id,
+    bodies: instBodies,
+  }));
+  if (placedInstances.length > 0) {
+    const offsets = computeSafeExplodeOffsets(effectiveRoots, placedInstances, explodeFactor, manualOffsets);
+    let maxMag = 0;
+    for (const d of offsets.values()) {
+      const mag = Math.hypot(d[0], d[1], d[2]);
+      if (mag > maxMag) maxMag = mag;
+    }
+    if (maxMag > 0) return maxMag;
+  }
+  return Object.values(fallbackDisplacements).reduce((acc, d) => {
+    const mag = Math.hypot(d[0], d[1], d[2]);
+    return mag > acc ? mag : acc;
+  }, 0);
+}
 
 /**
  * Module-level cache of the latest worker-computed clash/clearance result keyed by
@@ -84,6 +172,7 @@ export function AssemblySdkInspectorSection({
   name,
   hideBomTable = false,
   explodeStore,
+  manualExplodeOffsets = null,
   jointFk = null,
   onSelectBodies,
   onSelectInstance,
@@ -95,11 +184,40 @@ export function AssemblySdkInspectorSection({
   const [localExplodePct, setLocalExplodePct] = useState<number>(0);
   const storeExplodeFactor = useStoreValue(explodeStore ?? FALLBACK_EXPLODE_STORE, Boolean(explodeStore));
   const explodePct = explodeStore ? Math.round(Math.max(0, Math.min(1, storeExplodeFactor)) * 100) : localExplodePct;
+  const explodeDragBaseRef = useRef<number | null>(null);
+  const explodeIdleCommitTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const flushExplodeUndo = () => {
+    if (explodeIdleCommitTimerRef.current !== null) {
+      globalThis.clearTimeout(explodeIdleCommitTimerRef.current);
+      explodeIdleCommitTimerRef.current = null;
+    }
+    if (explodeDragBaseRef.current !== null) {
+      const base = explodeDragBaseRef.current;
+      explodeDragBaseRef.current = null;
+      explodeStore?.recordUndo?.(base);
+    }
+  };
+  useEffect(() => () => {
+    if (explodeIdleCommitTimerRef.current !== null) {
+      globalThis.clearTimeout(explodeIdleCommitTimerRef.current);
+    }
+  }, []);
   const setExplodePct = (nextPct: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(nextPct)));
-    if (explodeStore) explodeStore.set(clamped / 100);
-    else setLocalExplodePct(clamped);
+    if (explodeStore) {
+      if (explodeDragBaseRef.current === null) {
+        explodeDragBaseRef.current = explodeStore.get();
+      }
+      explodeStore.set(clamped / 100);
+      if (explodeIdleCommitTimerRef.current !== null) {
+        globalThis.clearTimeout(explodeIdleCommitTimerRef.current);
+      }
+      explodeIdleCommitTimerRef.current = globalThis.setTimeout(flushExplodeUndo, 280);
+    } else {
+      setLocalExplodePct(clamped);
+    }
   };
+  const knownPartNamesRef = useRef<Map<string, string>>(new Map());
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
   const [selectedClashKey, setSelectedClashKey] = useState<string | null>(null);
 
@@ -375,21 +493,44 @@ export function AssemblySdkInspectorSection({
   if (!report) return null;
 
   const { interference, clearance, bom, exploded } = report;
+  const fallbackPartWord = t('assemble.instance.unnamedPart');
+  const disambiguatedInstNames = buildDisambiguatedInstanceNameMap(doc.instances, fallbackPartWord);
+  const currentPartIds = new Set(report.solved.resolvedBodies.map(b => b.id));
+  for (const rb of report.solved.resolvedBodies) {
+    const mapped = report.partMappings.get(rb.id);
+    const instLabel = mapped?.instanceId ? disambiguatedInstNames.get(mapped.instanceId) : undefined;
+    const cleanLabel = instLabel || rb.name?.trim() || humanizeRawAssemblyEntityId(rb.id, fallbackPartWord);
+    knownPartNamesRef.current.set(rb.id, cleanLabel);
+  }
   const partDisplayName = (partId: string): string => {
+    const mapped = report.partMappings.get(partId);
+    if (mapped?.instanceId && disambiguatedInstNames.has(mapped.instanceId)) {
+      return disambiguatedInstNames.get(mapped.instanceId)!;
+    }
     const body = report.solved.resolvedBodies.find(b => b.id === partId);
-    return body?.name?.trim() || partId;
+    if (body?.name?.trim()) return body.name.trim();
+    const cached = knownPartNamesRef.current.get(partId);
+    if (cached) return cached;
+    return humanizeRawAssemblyEntityId(partId, fallbackPartWord);
   };
-  const activePairs = filterDistinctActiveInterferencePairs(interference.pairs);
+  // Prune deleted-instance pairs from stale worker clash lists after Undo removes an instance (#2062).
+  const activePairs = filterDistinctActiveInterferencePairs(interference.pairs).filter(
+    pair => currentPartIds.has(pair.idA) && currentPartIds.has(pair.idB),
+  );
   const pairSummary = summarizeDistinctInterferencePairs(activePairs);
   const selectedClashPair = selectedClashKey
     ? activePairs.find(pair => `${pair.idA}::${pair.idB}` === selectedClashKey) ?? null
     : null;
   const docDisplayName = (name ?? '').trim() || t('bom.untitledDoc');
   const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
-  const maxDispMm = Object.values(exploded.displacements).reduce((acc, d) => {
-    const mag = Math.hypot(d[0], d[1], d[2]);
-    return mag > acc ? mag : acc;
-  }, 0);
+  const maxDispMm = computeActualExplodeMaxDisplacementMm(
+    bodies,
+    report.solved.resolvedBodies,
+    report.partMappings,
+    explodePct / 100,
+    exploded.displacements,
+    manualExplodeOffsets,
+  );
   const homePoseTriage = evaluateSampleHomePose(
     name || 'assembly',
     activePairs.map(pair => ({
@@ -654,7 +795,7 @@ export function AssemblySdkInspectorSection({
           </label>
 
           <div className="mt-1 w-full overflow-x-auto">
-          <Table className="bom-table w-full" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
+          <Table className="bom-table table-auto min-w-[280px] w-full" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-7 whitespace-nowrap">#</TableHead>
@@ -714,6 +855,13 @@ export function AssemblySdkInspectorSection({
           aria-label={t('assemble.panel.explodeFactor')}
           data-sdk-explode-slider
           value={explodePct}
+          onPointerDown={() => {
+            if (explodeStore) explodeDragBaseRef.current = explodeStore.get();
+          }}
+          onPointerUp={flushExplodeUndo}
+          onPointerCancel={flushExplodeUndo}
+          onKeyUp={flushExplodeUndo}
+          onBlur={flushExplodeUndo}
           onValueChange={setExplodePct}
           className="h-1 w-full"
         />
