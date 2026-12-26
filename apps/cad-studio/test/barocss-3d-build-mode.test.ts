@@ -76,7 +76,10 @@ import {
   recompileBarocadEditSource,
   resolveTurntableActiveFromRenderSpec,
 } from '../src/buildMode/barocadRuntimeWiring';
-import { findCoupledGearFollowers } from '../src/buildMode/mateCollisionGuard';
+import {
+  findCoupledGearFollowers,
+  findCoupledLinearFollowers,
+} from '../src/buildMode/mateCollisionGuard';
 import { refineCurvedDisplayResult } from '@barocss/cad-worker';
 import { OrbitCamera } from '../src/viewport/camera';
 import { UI_ICONS } from '../src/ui/uiIcons';
@@ -1634,8 +1637,10 @@ check pitch > 6
   }
 });
 
-test('all 10/10 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 12/12 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
+    'epicyclic-gearbox',
+    'turbo-impeller',
     'winter-garden',
     'planetary-manifold',
     'laptop-stand',
@@ -2940,4 +2945,373 @@ mate drive_spin revolute frame driver_stage axis=z at=[0, 0, 5] limits=[-180, 18
   assert.ok(pulleyFollower, 'Expected explicit gear mate follower for belt_pulley');
   assert.ok(Math.abs(pulleyFollower!.ratio - 0.375) < 1e-9);
   assert.ok(Math.hypot(pulleyFollower!.pivot[0] - 95, pulleyFollower!.pivot[1] - 0) < 1e-6);
+});
+
+test('epicyclic internal ring gear coupling spins free ring at -(Z_sun/Z_ring) while holding fixed-partA ring at 0 deg as planets spin at -45 deg', () => {
+  const buildInternalRingToothHole = (teeth: number, mod: number, phaseDeg = 0) => {
+    const tipInR = (teeth / 2 - 1) * mod;
+    const rootOutR = (teeth / 2 + 1.25) * mod;
+    const dTheta = (2 * Math.PI) / teeth;
+    const phaseRad = (phaseDeg * Math.PI) / 180;
+    const psiTip = 0.16 * dTheta;
+    const psiMid = 0.25 * dTheta;
+    const psiRoot = 0.34 * dTheta;
+    const midR = 0.5 * (tipInR + rootOutR);
+    const pt = (r: number, ang: number): [number, number] => [r * Math.cos(ang), r * Math.sin(ang)];
+    const segments: Record<string, unknown>[] = [];
+    for (let k = 0; k < teeth; k++) {
+      const tc = phaseRad + k * dTheta;
+      segments.push({ kind: 'line', start: pt(rootOutR, tc - psiRoot) });
+      segments.push({ kind: 'line', start: pt(midR, tc - psiMid) });
+      segments.push({ kind: 'arc', start: pt(tipInR, tc - psiTip), center: [0, 0], direction: 'ccw' });
+      segments.push({ kind: 'line', start: pt(tipInR, tc + psiTip) });
+      segments.push({ kind: 'line', start: pt(midR, tc + psiMid) });
+      segments.push({ kind: 'arc', start: pt(rootOutR, tc + psiRoot), center: [0, 0], direction: 'ccw' });
+    }
+    return segments;
+  };
+
+  const baseDsl = `
+param mod = 2.0
+part carrier_base:
+  cylinder plate r=56 h=4 axis=z at=[0, 0, -2]
+
+part sun_drive:
+  gear sun teeth=18 module=mod h=10 bore=6 at=[0, 0, 8]
+
+part planet_a:
+  gear p1 teeth=12 module=mod h=10 bore=4 at=[30, 0, 8]
+
+part planet_b:
+  gear p2 teeth=12 module=mod h=10 bore=4 at=[-15, 25.9807621135, 8]
+
+part planet_c:
+  gear p3 teeth=12 module=mod h=10 bore=4 at=[-15, -25.9807621135, 8]
+
+mate sun_spin revolute carrier_base sun_drive axis=z at=[0, 0, 8] limits=[-180, 180]
+`;
+
+  const compiled = compileBarocad(baseDsl, 'Epicyclic Ring Test');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  for (const rimProfile of ['circle', 'loop'] as const) {
+    const holeSegments = buildInternalRingToothHole(42, 2.0, 4.2857142857);
+    const nodes = [...compiled.doc.nodes] as unknown as Record<string, unknown>[];
+    const skIdx = nodes.length;
+    nodes.push(
+      rimProfile === 'circle'
+        ? {
+            kind: 'sketch',
+            profile: 'circle',
+            center: [0, 0],
+            radius: 52,
+            holes: [holeSegments],
+            plane: { origin: [0, 0, 3], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+          }
+        : {
+            kind: 'sketch',
+            profile: 'loop',
+            segments: [{ kind: 'arc', start: [52, 0], center: [0, 0], direction: 'ccw' }],
+            holes: [holeSegments],
+            plane: { origin: [0, 0, 3], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+          },
+    );
+    const extIdx = nodes.length;
+    nodes.push({ kind: 'extrude', sketch: skIdx, height: 10 });
+
+    const docWithRing = {
+      ...compiled.doc,
+      nodes: nodes as unknown as typeof compiled.doc.nodes,
+      bodies: {
+        ...(compiled.doc.bodies ?? {}),
+        [`b${extIdx}`]: { name: 'ring_gear.ring' },
+      },
+    };
+
+    const evalRes = evaluateDoc(docWithRing, 1);
+    assert.equal(evalRes.ok, true, `Expected kernel evaluation success for ${rimProfile} internal ring gear`);
+    if (!evalRes.ok) return;
+
+    const bodyName = (idx: number) =>
+      docWithRing.bodies?.[evalRes.bodies[idx]!.key]?.name ?? evalRes.bodies[idx]!.key;
+
+    const sunIdx = evalRes.bodies.findIndex((_, i) => bodyName(i).startsWith('sun_drive.'));
+    const ringIdx = evalRes.bodies.findIndex((_, i) => bodyName(i).startsWith('ring_gear.'));
+    const planetIndices = evalRes.bodies
+      .map((_, i) => i)
+      .filter(i => bodyName(i).startsWith('planet_'));
+
+    assert.ok(sunIdx >= 0, 'Expected sun_drive body');
+    assert.ok(ringIdx >= 0, 'Expected ring_gear body');
+    assert.equal(planetIndices.length, 3, 'Expected 3 planet gear bodies');
+
+    // 1. Free ring_gear (mate.partA = carrier_base): Sun +30 deg -> Planets -45 deg -> Free Ring -(18/42)*30 = -12.8571 deg
+    const freeRingMates = compiled.mates;
+    const freeTransforms = buildMateBodyTransforms(
+      freeRingMates,
+      { sun_spin: 30 },
+      evalRes.bodies,
+      docWithRing,
+    );
+    assert.ok(freeTransforms, 'Expected transforms with free internal ring gear');
+    assert.equal(freeTransforms!.size, 5, 'Expected sun + 3 planets + free ring_gear to move');
+
+    const expectedPlanetAngleRad = (-45 * Math.PI) / 180;
+    for (const pIdx of planetIndices) {
+      const pMat = freeTransforms!.get(pIdx)!;
+      assert.ok(pMat, `Expected transform for ${bodyName(pIdx)}`);
+      assert.ok(Math.abs(pMat[0] - Math.cos(expectedPlanetAngleRad)) < 1e-9);
+      assert.ok(Math.abs(pMat[1] - Math.sin(expectedPlanetAngleRad)) < 1e-9);
+    }
+
+    const expectedRingAngleDeg = -(18 / 42) * 30; // -12.857142857... deg
+    const expectedRingAngleRad = (expectedRingAngleDeg * Math.PI) / 180;
+    const ringMat = freeTransforms!.get(ringIdx)!;
+    assert.ok(ringMat, `Expected transform for free ring_gear (${rimProfile})`);
+    assert.ok(
+      Math.abs(ringMat[0] - Math.cos(expectedRingAngleRad)) < 1e-9
+      && Math.abs(ringMat[1] - Math.sin(expectedRingAngleRad)) < 1e-9,
+      `Expected free internal ring rotation ${expectedRingAngleDeg.toFixed(4)} deg, got cos=${ringMat[0]}, sin=${ringMat[1]}`,
+    );
+    // Ring center [0, 0, 8] stays strictly stationary
+    const ringMovedCenterX = ringMat[0] * 0 + ringMat[4] * 0 + ringMat[8] * 8 + ringMat[12];
+    const ringMovedCenterY = ringMat[1] * 0 + ringMat[5] * 0 + ringMat[9] * 8 + ringMat[13];
+    assert.ok(Math.hypot(ringMovedCenterX, ringMovedCenterY) < 1e-6);
+
+    const freeClamp = clampMateValuesAgainstCollision(
+      freeRingMates,
+      { sun_spin: 180 },
+      evalRes.bodies,
+      docWithRing,
+    );
+    assert.equal(freeClamp.clampedMates.sun_spin?.collided, false);
+    assert.equal(freeClamp.effectiveValues.sun_spin, 180);
+
+    // 2. Fixed-partA ring_gear (mate.partA = ring_gear): Ring stays at 0 deg while Sun (+30 deg) & 3 Planets (-45 deg) spin
+    const fixedRingMates = [
+      {
+        ...compiled.mates[0]!,
+        partA: 'ring_gear',
+      },
+    ];
+    const fixedFollowers = findCoupledGearFollowers(
+      fixedRingMates[0]!,
+      [sunIdx],
+      evalRes.bodies,
+      docWithRing,
+      fixedRingMates,
+    );
+    assert.equal(fixedFollowers.length, 3, 'Expected only 3 planets coupled when ring_gear is fixed mate.partA');
+    assert.equal(
+      fixedFollowers.some(f => f.bodyIndex === ringIdx),
+      false,
+      'Fixed mate.partA ring_gear must never be added to coupled followers',
+    );
+
+    const fixedTransforms = buildMateBodyTransforms(
+      fixedRingMates,
+      { sun_spin: 30 },
+      evalRes.bodies,
+      docWithRing,
+    );
+    assert.ok(fixedTransforms);
+    assert.equal(fixedTransforms!.size, 4, 'Expected sun + 3 planets only when ring_gear is fixed partA');
+    assert.equal(fixedTransforms!.has(ringIdx), false, 'Fixed mate.partA ring_gear must remain at 0 deg');
+    for (const pIdx of planetIndices) {
+      const pMat = fixedTransforms!.get(pIdx)!;
+      assert.ok(Math.abs(pMat[0] - Math.cos(expectedPlanetAngleRad)) < 1e-9);
+      assert.ok(Math.abs(pMat[1] - Math.sin(expectedPlanetAngleRad)) < 1e-9);
+    }
+  }
+});
+
+test('rack-and-pinion coupling translates rack +12.5664 mm for +45 deg pinion spin and counter-rotates pinion +45 deg for +12.5664 mm rack slider travel', () => {
+  const buildRackPolygonPoints = (nTeeth: number, mod: number): [number, number][] => {
+    const pitch = Math.PI * mod;
+    const addendum = 1.0 * mod; // y_tip = +2.0 mm (pitch line at y = 0)
+    const dedendum = 1.25 * mod; // y_root = -2.5 mm (h_tooth = 2.25 * mod = 4.5 mm)
+    const backY = -8.0;
+    const alpha = (20 * Math.PI) / 180;
+    const halfToothPitch = 0.25 * pitch;
+    const tipHalfW = halfToothPitch - addendum * Math.tan(alpha);
+    const rootHalfW = halfToothPitch + dedendum * Math.tan(alpha);
+    const totalLen = nTeeth * pitch;
+    const xStart = -0.5 * totalLen;
+
+    const pts: [number, number][] = [[xStart - 2, backY]];
+    for (let k = 0; k < nTeeth; k++) {
+      // Position tooth valleys at x = 0 so bottom tooth of pinion at [0, +16] sits cleanly in rack valley at rest
+      const xc = xStart + (k + 0.5) * pitch;
+      pts.push([xc - rootHalfW, -dedendum]);
+      pts.push([xc - tipHalfW, addendum]);
+      pts.push([xc + tipHalfW, addendum]);
+      pts.push([xc + rootHalfW, -dedendum]);
+    }
+    pts.push([xStart + totalLen + 2, backY]);
+    return pts;
+  };
+
+  const pinionDsl = `
+param mod = 2.0
+part frame:
+  box base_plate size=[140, 60, 4] at=[0, 8, -9]
+
+part pinion_stage:
+  gear pinion teeth=16 module=mod h=10 bore=6 at=[0, 16, 0] rot=[0, 0, -90]
+
+mate pinion_spin revolute frame pinion_stage axis=z at=[0, 16, 0] limits=[-180, 180]
+`;
+
+  const compiled = compileBarocad(pinionDsl, 'Rack and Pinion Test');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  const rackPts = buildRackPolygonPoints(10, 2.0);
+  assert.ok(rackPts.length >= 16, 'Expected >= 16 vertices on linear rack profile');
+
+  for (const rackProfile of ['polygon', 'loop'] as const) {
+    const nodes = [...compiled.doc.nodes] as unknown as Record<string, unknown>[];
+    const skIdx = nodes.length;
+    nodes.push(
+      rackProfile === 'polygon'
+        ? {
+            kind: 'sketch',
+            profile: 'polygon',
+            points: rackPts,
+            plane: { origin: [0, 0, -5], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+          }
+        : {
+            kind: 'sketch',
+            profile: 'loop',
+            segments: rackPts.map(pt => ({ kind: 'line', start: pt })),
+            plane: { origin: [0, 0, -5], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+          },
+    );
+    const extIdx = nodes.length;
+    nodes.push({ kind: 'extrude', sketch: skIdx, height: 10 });
+
+    const docWithRack = {
+      ...compiled.doc,
+      nodes: nodes as unknown as typeof compiled.doc.nodes,
+      bodies: {
+        ...(compiled.doc.bodies ?? {}),
+        [`b${extIdx}`]: { name: 'rack_carriage.rack_bar' },
+      },
+    };
+
+    const evalRes = evaluateDoc(docWithRack, 1);
+    assert.equal(evalRes.ok, true, `Expected kernel evaluation success for ${rackProfile} rack`);
+    if (!evalRes.ok) return;
+
+    const bodyName = (idx: number) =>
+      docWithRack.bodies?.[evalRes.bodies[idx]!.key]?.name ?? evalRes.bodies[idx]!.key;
+
+    const pinionIdx = evalRes.bodies.findIndex((_, i) => bodyName(i).startsWith('pinion_stage.'));
+    const rackIdx = evalRes.bodies.findIndex((_, i) => bodyName(i).startsWith('rack_carriage.'));
+    assert.ok(pinionIdx >= 0, 'Expected pinion_stage body');
+    assert.ok(rackIdx >= 0, 'Expected rack_carriage body');
+
+    // 1. Revolute pinion (+45 deg = pi/4 rad) -> translates rack +16 * (pi/4) = +12.566370614 mm along +X
+    const expectedDx = 16 * (Math.PI / 4); // +12.566370614359172 mm
+    const linearFollowers = findCoupledLinearFollowers(
+      compiled.mates[0]!,
+      [pinionIdx],
+      evalRes.bodies,
+      docWithRack,
+      compiled.mates,
+    );
+    assert.equal(linearFollowers.length, 1, `Expected 1 linear rack follower (${rackProfile})`);
+    assert.equal(linearFollowers[0]!.bodyIndex, rackIdx);
+    assert.ok(Math.abs(linearFollowers[0]!.offsetPerDeg[0] - (16 * Math.PI) / 180) < 1e-9);
+    assert.ok(Math.abs(linearFollowers[0]!.offsetPerDeg[1]) < 1e-9);
+    assert.ok(Math.abs(linearFollowers[0]!.offsetPerDeg[2]) < 1e-9);
+
+    const revTransforms = buildMateBodyTransforms(
+      compiled.mates,
+      { pinion_spin: 45 },
+      evalRes.bodies,
+      docWithRack,
+    );
+    assert.ok(revTransforms);
+    const rackMat = revTransforms!.get(rackIdx)!;
+    assert.ok(rackMat, 'Expected translation matrix on rack_carriage');
+    assert.ok(
+      Math.abs(rackMat[12] - expectedDx) < 1e-6,
+      `Expected rack +X translation ${expectedDx.toFixed(4)} mm, got ${rackMat[12]}`,
+    );
+    assert.ok(Math.abs(rackMat[13]) < 1e-9 && Math.abs(rackMat[14]) < 1e-9);
+    assert.equal(rackMat[0], 1);
+    assert.equal(rackMat[5], 1);
+    assert.equal(rackMat[10], 1);
+
+    const revClamp = clampMateValuesAgainstCollision(
+      compiled.mates,
+      { pinion_spin: 90 },
+      evalRes.bodies,
+      docWithRack,
+    );
+    assert.equal(revClamp.clampedMates.pinion_spin?.collided, false);
+    assert.equal(revClamp.effectiveValues.pinion_spin, 90);
+
+    // Fixed-partA guard: if rack_carriage IS mate.partA, rack must not translate
+    const fixedRackMate = { ...compiled.mates[0]!, partA: 'rack_carriage' };
+    assert.equal(
+      findCoupledLinearFollowers(fixedRackMate, [pinionIdx], evalRes.bodies, docWithRack, [fixedRackMate]).length,
+      0,
+      'Fixed mate.partA rack must never move',
+    );
+
+    // 2. Reverse: Slider driving rack (+12.566370614 mm along +X) -> rotates pinion +45 deg around Z at [0, 16, 0]
+    const sliderMates = [
+      {
+        id: 'rack_slide',
+        kind: 'slider' as const,
+        partA: 'frame',
+        partB: 'rack_carriage',
+        axis: 'x' as const,
+        limits: [-30, 30] as const,
+      },
+    ];
+    const rackDrivenGears = findCoupledGearFollowers(
+      sliderMates[0]!,
+      [rackIdx],
+      evalRes.bodies,
+      docWithRack,
+      sliderMates,
+    );
+    assert.equal(rackDrivenGears.length, 1, `Expected pinion counter-rotation from slider rack (${rackProfile})`);
+    assert.equal(rackDrivenGears[0]!.bodyIndex, pinionIdx);
+    assert.equal(rackDrivenGears[0]!.axis, 'z');
+    assert.ok(Math.hypot(rackDrivenGears[0]!.pivot[0] - 0, rackDrivenGears[0]!.pivot[1] - 16) < 1e-6);
+
+    const sliderTransforms = buildMateBodyTransforms(
+      sliderMates,
+      { rack_slide: expectedDx },
+      evalRes.bodies,
+      docWithRack,
+    );
+    assert.ok(sliderTransforms);
+    const pinionMat = sliderTransforms!.get(pinionIdx)!;
+    assert.ok(pinionMat, 'Expected rotation matrix on pinion_stage from rack slider');
+    const expectedCos45 = Math.cos((45 * Math.PI) / 180);
+    const expectedSin45 = Math.sin((45 * Math.PI) / 180);
+    assert.ok(
+      Math.abs(pinionMat[0] - expectedCos45) < 1e-9 && Math.abs(pinionMat[1] - expectedSin45) < 1e-9,
+      `Expected +45 deg pinion rotation from +${expectedDx.toFixed(4)} mm rack travel, got cos=${pinionMat[0]}, sin=${pinionMat[1]}`,
+    );
+    // Pinion shaft center [0, 16, 0] stays stationary
+    const pxAfter = pinionMat[0] * 0 + pinionMat[4] * 16 + pinionMat[12];
+    const pyAfter = pinionMat[1] * 0 + pinionMat[5] * 16 + pinionMat[13];
+    assert.ok(Math.hypot(pxAfter - 0, pyAfter - 16) < 1e-6);
+
+    const sliderClamp = clampMateValuesAgainstCollision(
+      sliderMates,
+      { rack_slide: 20 },
+      evalRes.bodies,
+      docWithRack,
+    );
+    assert.equal(sliderClamp.clampedMates.rack_slide?.collided, false);
+    assert.equal(sliderClamp.effectiveValues.rack_slide, 20);
+  }
 });

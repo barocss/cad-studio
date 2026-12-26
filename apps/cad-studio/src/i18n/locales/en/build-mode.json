@@ -257,13 +257,21 @@
   "buildMode.samples.sectionTitle": "Showcase Samples & Rich Prompts",
   "buildMode.samples.sectionSub": "Select a prompt to customize dimensions, load a verified .barocad model instantly, or generate live with AI.",
   "buildMode.samples.toggleBtn": "Samples",
-  "buildMode.samples.toggleTip": "Browse 10 verified BaroCAD showcase samples and rich prompts",
+  "buildMode.samples.toggleTip": "Browse 12 verified BaroCAD showcase samples and rich prompts",
   "buildMode.samples.drawerTitle": "Showcase Samples ({count})",
   "buildMode.samples.closeDrawer": "Close sample picker",
   "buildMode.samples.selectPrompt": "Select Prompt",
   "buildMode.samples.instantLoad": "⚡ Instant Sample",
   "buildMode.samples.aiGenerate": "▶ AI Generate",
   "buildMode.samples.loadedReply": "Loaded verified showcase sample “{title}” ({parts} parts, {params} params) in instant B-Rep mode. Adjust parameters below, edit the .barocad code, or test motion and FEA on the right.",
+
+  "buildMode.sample.epicyclicGearbox.title": "Full Internal-Ring Epicyclic Gearbox",
+  "buildMode.sample.epicyclicGearbox.tags": "v10 Internal Ring · 5-Gear Mesh · Strut Spider",
+  "buildMode.sample.epicyclicGearbox.prompt": "Design a complete module-2.0 epicyclic planetary gearbox in BaroCAD v10 featuring an 18-tooth steel sun gear, 3 circular-repeated 12-tooth bronze planet gears, and a concentric 42-tooth cobalt internal ring gear (internal=true rim=7), braced by a 3-arm hollow rectangular strut spider carrier on an R16 flange with a revolute sun mate and 280 N torque FEA study.",
+
+  "buildMode.sample.turboImpeller.title": "Twisted Spline Turbo Impeller & Truss",
+  "buildMode.sample.turboImpeller.tags": "v10 Spline Loft · Hollow Struts · Open=[Top,Bottom]",
+  "buildMode.sample.turboImpeller.prompt": "Model a centrifugal turbo impeller assembly in BaroCAD v10 with 6 circular-repeated 3-section smooth-lofted freeform spline blades around a tapered titanium hub, shrouded inside a cobalt open=[top, bottom] multi-face shelled venturi duct mounted on 4 crossed hollow copper strut truss bays.",
 
   "buildMode.sample.winterGarden.title": "Victorian Glass Winter Garden",
   "buildMode.sample.winterGarden.tags": "v8 Glass Dome · 12× Pipe Ribs · Blueprint",

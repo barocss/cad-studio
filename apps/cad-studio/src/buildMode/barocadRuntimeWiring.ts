@@ -27,6 +27,7 @@ import {
   clampMateValuesAgainstCollision,
   findBridgedElasticSpringBodies,
   findCoupledGearFollowers,
+  findCoupledLinearFollowers,
   makeAxialScaleAroundAnchorMat4,
   type ClampMateValuesResult,
   type MateCollisionClampEntry,
@@ -190,23 +191,38 @@ export function buildMateBodyTransforms(
       result.set(idx, prev ? multiplyMat4(mat, prev) : mat);
     }
 
-    if (mate.kind === 'revolute' || mate.kind === 'cylindrical') {
-      const coupledFollowers = findCoupledGearFollowers(
-        mate,
-        matchedIndices,
-        bodies,
-        doc,
-        mates,
+    const coupledFollowers = findCoupledGearFollowers(
+      mate,
+      matchedIndices,
+      bodies,
+      doc,
+      mates,
+    );
+    for (const follower of coupledFollowers) {
+      const followerMat = makeRotationAroundPivotMat4(
+        follower.axis ?? axis,
+        val * follower.ratio,
+        follower.pivot,
       );
-      for (const follower of coupledFollowers) {
-        const followerMat = makeRotationAroundPivotMat4(
-          axis,
-          val * follower.ratio,
-          follower.pivot,
-        );
-        const prev = result.get(follower.bodyIndex);
-        result.set(follower.bodyIndex, prev ? multiplyMat4(followerMat, prev) : followerMat);
-      }
+      const prev = result.get(follower.bodyIndex);
+      result.set(follower.bodyIndex, prev ? multiplyMat4(followerMat, prev) : followerMat);
+    }
+
+    const coupledLinearFollowers = findCoupledLinearFollowers(
+      mate,
+      matchedIndices,
+      bodies,
+      doc,
+      mates,
+    );
+    for (const linear of coupledLinearFollowers) {
+      const linearMat = makeTranslationMat4(
+        val * linear.offsetPerDeg[0],
+        val * linear.offsetPerDeg[1],
+        val * linear.offsetPerDeg[2],
+      );
+      const prev = result.get(linear.bodyIndex);
+      result.set(linear.bodyIndex, prev ? multiplyMat4(linearMat, prev) : linearMat);
     }
 
     if (mate.kind === 'slider') {
