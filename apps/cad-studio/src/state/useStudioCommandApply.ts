@@ -1,5 +1,5 @@
 import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { carrySelection, patchValues, type Command, type Selection, type Values } from '@barocss/cad-model/app';
+import { carrySelection, lookOf, patchValues, type Command, type Selection, type Values } from '@barocss/cad-model/app';
 import { bodyKey, prefixDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from '../app/commandState';
@@ -244,11 +244,34 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
         });
       } else {
         const cmdLabel = localizedCommandTooltipLabel(active.cmd, (k, vars) => studioT(locale, k, vars));
+        let appliedHint = '';
+        let appliedDismissMs = 2200;
+        if (active.cmd.id === 'decimate') {
+          const pickedIdx = active.ctx.selection.bodies[0];
+          const sourceMeshBody =
+            (pickedIdx !== undefined ? active.ctx.bodies[pickedIdx] : undefined)
+            ?? active.ctx.bodies.find(b => b.family === 'faceted' && !lookOf(active.ctx.doc, b).hidden);
+          const beforeTris = sourceMeshBody ? Math.floor(sourceMeshBody.mesh.indices.length / 3) : 0;
+          const previewList = independentPreview?.bodies ?? previewBodies ?? [];
+          const resultMeshBody =
+            [...previewList].reverse().find(b => b.family === 'faceted')
+            ?? previewList[previewList.length - 1];
+          const afterTris = resultMeshBody ? Math.floor(resultMeshBody.mesh.indices.length / 3) : 0;
+          if (beforeTris > 0 && afterTris > 0) {
+            appliedHint = beforeTris === afterTris
+              ? studioT(locale, 'mesh.decimate.appliedMinBoundaryHint', { count: afterTris.toLocaleString() })
+              : studioT(locale, 'mesh.decimate.appliedToastHint', {
+                  before: beforeTris.toLocaleString(),
+                  after: afterTris.toLocaleString(),
+                });
+            appliedDismissMs = 3200;
+          }
+        }
         setToast({
           title: studioT(locale, 'hud.commandAppliedToast', { label: cmdLabel }),
-          hint: '',
+          hint: appliedHint,
           detail: '',
-          autoDismissMs: 2200,
+          autoDismissMs: appliedDismissMs,
         });
       }
     }

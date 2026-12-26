@@ -10,6 +10,7 @@ import { STEPS_COMMAND } from './assemblySteps';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 export const emptySel: Selection = { faces: [], edges: [], bodies: [] };
 export const NO_INSTANCES: PartInstance[] = [];
 /** No assembly cuts (a stable empty list for the Browser's rows). */
@@ -152,7 +153,7 @@ export const SOLID_TO_MESH_COMMAND: Command = {
   available: ctx => {
     const picked = ctx.selection.bodies.map(i => ctx.bodies[i]).find(b => b && b.family !== 'faceted' && b.mesh.indices.length > 0);
     const fallback = ctx.bodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
-    return picked || fallback ? OK : { ok: false, reason: 'Select or create a solid body to convert to a mesh.' };
+    return picked || fallback ? OK : { ok: false, reason: studioT(loadStudioLocale(), 'prereq.reason.solidToMesh') };
   },
 };
 
@@ -166,7 +167,7 @@ export const MESH_REPAIR_COMMAND: Command = {
   available: ctx => (
     ctx.doc.nodes.some(n => n.kind === 'mesh')
       ? OK
-      : { ok: false, reason: 'Select one mesh body (an imported STL, OBJ or scan).' }
+      : { ok: false, reason: studioT(loadStudioLocale(), 'prereq.reason.meshBody') }
   ),
 };
 

@@ -7,13 +7,15 @@ import {
 } from '@barocss/cad-interop/step-healing';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@barocss/studio-ui/button';
+import { trKernelQa, type KernelQaTranslateFn } from '../kernelLabDemos';
 
 export interface StepHealingDiagnosticsPanelProps {
   doc: StudioDoc;
   onCommit(next: StudioDoc, reset?: boolean): boolean;
+  t?: KernelQaTranslateFn;
 }
 
-export function StepHealingDiagnosticsPanel(_props: StepHealingDiagnosticsPanelProps) {
+export function StepHealingDiagnosticsPanel({ t }: StepHealingDiagnosticsPanelProps) {
   const [suite, setSuite] = useState<IndustrialStepStressSuiteResult | null>(() => runIndustrialStepStressSuite());
   const [uploadedReport, setUploadedReport] = useState<{ fileName: string; report: StepSourceDiagnosticsReport } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function StepHealingDiagnosticsPanel(_props: StepHealingDiagnosticsPanelP
   return (
     <div className="block" data-step-healing-panel="true">
       <div className="block-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        <span>STEP STRESS &amp; AUTO-HEAL</span>
+        <span>{trKernelQa(t, 'kernelQa.stepHealing.title', 'STEP STRESS & AUTO-HEAL')}</span>
         {suite && (
           <span
             className="mono"
@@ -49,7 +51,7 @@ export function StepHealingDiagnosticsPanel(_props: StepHealingDiagnosticsPanelP
               color: suite.allPassed ? '#4ade80' : '#f87171',
             }}
           >
-            {suite.allPassed ? '5/5 PASS' : 'CHECK'}
+            {suite.allPassed ? `5/5 ${trKernelQa(t, 'kernelQa.common.pass', 'PASS')}` : trKernelQa(t, 'kernelQa.common.check', 'CHECK')}
           </span>
         )}
       </div>
@@ -62,11 +64,11 @@ export function StepHealingDiagnosticsPanel(_props: StepHealingDiagnosticsPanelP
           data-step-stress-rerun="true"
           onClick={() => setSuite(runIndustrialStepStressSuite())}
         >
-          Run 5-Scenario Stress Suite
+          {trKernelQa(t, 'kernelQa.stepHealing.runBtn', 'Run 5-Scenario Stress Suite')}
         </Button>
         <Button type="button" size="xs" variant="outline" asChild>
           <label style={{ cursor: 'pointer' }}>
-            Audit &amp; Heal .STEP File…
+            {trKernelQa(t, 'kernelQa.stepHealing.uploadBtn', 'Audit & Heal .STEP File…')}
             <input type="file" accept=".step,.stp" hidden aria-label="Upload STEP file for diagnostics and auto-heal" onChange={e => { void handleStepFile(e); }} />
           </label>
         </Button>
@@ -77,7 +79,7 @@ export function StepHealingDiagnosticsPanel(_props: StepHealingDiagnosticsPanelP
       {suite && (
         <div style={{ marginTop: 8 }} data-step-stress-results="true">
           <div className="kv">
-            <span>Assembly Scale</span>
+            <span>{trKernelQa(t, 'kernelQa.stepHealing.assemblyScale', 'Assembly Scale')}</span>
             <span className="mono" style={{ whiteSpace: 'nowrap' }}>{suite.assemblyOccurrencesVerified} occ · {suite.totalElapsedMs} ms</span>
           </div>
           {suite.scenarios.map(sc => (

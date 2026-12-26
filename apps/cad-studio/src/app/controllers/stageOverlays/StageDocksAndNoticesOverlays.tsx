@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
+import { lazyNamed } from '../../resilientLazy';
 import { commands } from '@barocss/cad-model/app';
 import { featureLabel } from '@barocss/cad-model/doc';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
@@ -32,14 +33,15 @@ import { Button } from '@/components/ui/button';
 import type { StudioSessionController } from '../useStudioSessionController';
 import type { StageDocumentTabsController } from './useStageDocumentTabs';
 
-const CollabRoomBar = lazy(() => import('../../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
-const DeleteDependentsDialog = lazy(() => import('../../../ui/DeleteDependentsDialog').then(m => ({ default: m.DeleteDependentsDialog })));
-const DocumentTabStrip = lazy(() => import('../../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
-const GhostReferenceClearanceCard = lazy(() =>
-  import('../../../ui/GhostReferenceClearanceCard').then(m => ({ default: m.GhostReferenceClearanceCard })),
+const CollabRoomBar = lazyNamed(() => import('../../../ui/CollabRoomBar'), 'CollabRoomBar');
+const DeleteDependentsDialog = lazyNamed(() => import('../../../ui/DeleteDependentsDialog'), 'DeleteDependentsDialog');
+const DocumentTabStrip = lazyNamed(() => import('../../../ui/DocumentTabStrip'), 'DocumentTabStrip');
+const GhostReferenceClearanceCard = lazyNamed(
+  () => import('../../../ui/GhostReferenceClearanceCard'),
+  'GhostReferenceClearanceCard',
 );
-const ModelessQuickDrawBar = lazy(() => import('../../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
-const TnpReviewPopover = lazy(() => import('../../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
+const ModelessQuickDrawBar = lazyNamed(() => import('../../../ui/ModelessQuickDrawBar'), 'ModelessQuickDrawBar');
+const TnpReviewPopover = lazyNamed(() => import('../../../ui/TnpReviewPopover'), 'TnpReviewPopover');
 
 export interface StageDocksAndNoticesOverlaysProps {
   readonly c: StudioSessionController & { hudInInspector?: boolean };

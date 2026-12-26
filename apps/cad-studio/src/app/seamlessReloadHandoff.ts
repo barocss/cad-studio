@@ -10,6 +10,7 @@ const MAX_HANDOFF_HISTORY_ENTRIES = 12;
 export interface SeamlessReloadHandoff extends Recovery {
   readonly dirty: boolean;
   readonly workspace: StudioWorkspace;
+  readonly designDomain?: string;
   readonly undoStack?: readonly WorkHistory<StudioDoc>[];
   readonly redoStack?: readonly WorkHistory<StudioDoc>[];
 }
@@ -47,6 +48,8 @@ function sanitizeHandoffHistory(
 export function writeSeamlessReloadHandoff(
   input: {
     readonly fileName: string;
+    readonly displayLabel?: string;
+    readonly designDomain?: string;
     readonly doc: StudioDoc;
     readonly dirty: boolean;
     readonly workspace: StudioWorkspace;
@@ -71,8 +74,12 @@ export function writeSeamlessReloadHandoff(
   }
   try {
     const parsed = JSON.parse(baseText) as Recovery;
+    const trimmedDisplay = typeof input.displayLabel === 'string' ? input.displayLabel.trim() : '';
+    const trimmedDomain = typeof input.designDomain === 'string' ? input.designDomain.trim() : '';
     const basePayload: SeamlessReloadHandoff = {
       ...parsed,
+      ...(trimmedDisplay ? { displayLabel: trimmedDisplay } : {}),
+      ...(trimmedDomain ? { designDomain: trimmedDomain } : {}),
       dirty: Boolean(input.dirty),
       workspace: VALID_WORKSPACES.has(input.workspace) ? input.workspace : 'Design',
     };
@@ -137,8 +144,12 @@ export function peekSeamlessReloadHandoff(
         : 'Design';
     const undoStack = sanitizeHandoffHistory(parsed.undoStack);
     const redoStack = sanitizeHandoffHistory(parsed.redoStack);
+    const designDomain = typeof parsed.designDomain === 'string' && parsed.designDomain.trim()
+      ? parsed.designDomain.trim()
+      : undefined;
     return {
       ...(parsed as Recovery),
+      ...(designDomain ? { designDomain } : {}),
       dirty: Boolean(parsed.dirty),
       workspace,
       ...(undoStack ? { undoStack } : {}),

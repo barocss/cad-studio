@@ -1,4 +1,6 @@
-import { memo, Profiler, Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { memo, Profiler, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazyNamed } from '../../resilientLazy';
+import { domainForCommandId, type DesignRibbonDomainId } from '../../designRibbonDomains';
 import { bodyName, lookOf, refOf, selectedBodies, withLook } from '@barocss/cad-model/app';
 import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import { useStoreValue, type ValueStore } from '../../../state/valueStore';
@@ -14,7 +16,7 @@ import { InPlaceEditStatus } from '../../../ui/InPlaceEditStatus';
 import { summarizeEditDiffOverlay } from '../../editChangeDiffHelpers';
 import { Icon, Kbd } from '../../../ui/atoms';
 import { presetDefinitionOf } from '../../../viewport/navigationPreferences';
-import { formatShortcutKbd } from '../../repeatCommand';
+import { formatShortcutKbd, type RepeatableTarget } from '../../repeatCommand';
 import { PlaybackMetricOverlayHudLive } from '../../../ui/PlaybackMetricOverlayHud';
 import { ViewDisplayControls } from '../../../ui/ViewDisplayControls';
 import { emptySel } from '../../studioConstants';
@@ -23,13 +25,29 @@ import type { StudioSessionController } from '../useStudioSessionController';
 import { Button } from '@/components/ui/button';
 import { SmartDirectBanner } from './SmartDirectBanner';
 
-const DrawingWorkspace = lazy(() => import('../../../ui/DrawingWorkspace').then(m => ({ default: m.DrawingWorkspace })));
-const FloatingProposalBar = lazy(() => import('../../../ui/FloatingProposalBar').then(m => ({ default: m.FloatingProposalBar })));
-const QuickstartOverlay = lazy(() => import('../../../ui/QuickstartOverlay').then(m => ({ default: m.QuickstartOverlay })));
-const RenderCompareOverlay = lazy(() => import('../../../ui/RenderCompareOverlay').then(m => ({ default: m.RenderCompareOverlay })));
-const RenderShotsStrip = lazy(() => import('../../../ui/RenderShotsStrip').then(m => ({ default: m.RenderShotsStrip })));
-const SpatialPinPrompt = lazy(() => import('../../../ui/SpatialPinPrompt').then(m => ({ default: m.SpatialPinPrompt })));
-const Timeline = lazy(() => import('../../../ui/Timeline').then(m => ({ default: m.Timeline })));
+const DrawingWorkspace = lazyNamed(() => import('../../../ui/DrawingWorkspace'), 'DrawingWorkspace');
+const FloatingProposalBar = lazyNamed(() => import('../../../ui/FloatingProposalBar'), 'FloatingProposalBar');
+const QuickstartOverlay = lazyNamed(() => import('../../../ui/QuickstartOverlay'), 'QuickstartOverlay');
+const RenderCompareOverlay = lazyNamed(() => import('../../../ui/RenderCompareOverlay'), 'RenderCompareOverlay');
+const RenderShotsStrip = lazyNamed(() => import('../../../ui/RenderShotsStrip'), 'RenderShotsStrip');
+const SpatialPinPrompt = lazyNamed(() => import('../../../ui/SpatialPinPrompt'), 'SpatialPinPrompt');
+const Timeline = lazyNamed(() => import('../../../ui/Timeline'), 'Timeline');
+
+/**
+ * Hides domain-specific Repeat Last Command pills (e.g. Mesh `단순화 ⇧R`, Sheet `플랜지 ⇧R`,
+ * Surface `패치 ⇧R`, SubD `박스 ⇧R`) when the user returns to `← 솔리드` or switches to a
+ * different ribbon domain (#1964).
+ */
+export function isRepeatableTargetAllowedInDomain(
+  target: RepeatableTarget | null,
+  activeDesignDomain: DesignRibbonDomainId,
+): boolean {
+  if (!target) return false;
+  if (target.kind !== 'command') return true;
+  const cmdDomain = domainForCommandId(target.commandId);
+  if (cmdDomain === null) return true;
+  return cmdDomain === activeDesignDomain;
+}
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -132,6 +150,19 @@ export function StageWorkspaceAndChromeOverlays({
   );
   const [shotsStripCollapsed, setShotsStripCollapsed] = useState(false);
   const [shotsStripBottom, setShotsStripBottom] = useState(156);
+  const [activeDesignDomain, setActiveDesignDomain] = useState<DesignRibbonDomainId>('solid');
+  useEffect(() => {
+    const onDomainChanged = (event: Event) => {
+      const next = (event as CustomEvent<{ domain?: DesignRibbonDomainId }>).detail?.domain;
+      if (next) setActiveDesignDomain(next);
+    };
+    window.addEventListener('barocss:design-domain-changed', onDomainChanged);
+    window.addEventListener('barocss:switch-design-domain', onDomainChanged);
+    return () => {
+      window.removeEventListener('barocss:design-domain-changed', onDomainChanged);
+      window.removeEventListener('barocss:switch-design-domain', onDomainChanged);
+    };
+  }, []);
   const [lastSmartDirectSpecs, setLastSmartDirectSpecs] = useState<readonly SmartDirectHandleSpec[]>([]);
   useEffect(() => {
     if (smartDirectSpecs.length > 0) setLastSmartDirectSpecs(smartDirectSpecs);
@@ -529,7 +560,9 @@ export function StageWorkspaceAndChromeOverlays({
           mouseGesturesEnabled: mouseGesturePreferences.preferences.enabled,
         }}
         repeatCommand={{
-          target: workspace === 'Design' && !sketch ? lastRepeatableTarget : null,
+          target: workspace === 'Design' && !sketch && isRepeatableTargetAllowedInDomain(lastRepeatableTarget, activeDesignDomain)
+            ? lastRepeatableTarget
+            : null,
           shortcut: repeatShortcutPref.shortcut,
           onRepeat: () => { repeatLastCommand(); },
         }}

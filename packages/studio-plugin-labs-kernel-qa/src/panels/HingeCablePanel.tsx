@@ -5,15 +5,17 @@ import {
   hasDocHingeCableRoute,
   setDocHingePoseAngle,
 } from '@barocss/cad-model/assembly';
-import { buildHingeCableDemoDoc } from '../kernelLabDemos';
+import { buildHingeCableDemoDoc, trKernelQa } from '../kernelLabDemos';
+import type { KernelQaTranslateFn } from '../index';
 
 import { Button } from '@barocss/studio-ui/button';
 export interface HingeCablePanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
 }
 
-export function HingeCablePanel({ doc, onCommit }: HingeCablePanelProps) {
+export function HingeCablePanel({ doc, onCommit, t }: HingeCablePanelProps) {
   const hasRoute = useMemo(() => hasDocHingeCableRoute(doc), [doc]);
   const [guideRadiusMM, setGuideRadiusMM] = useState<number>(() => doc.parameters.hingeCableGuideRadiusMM ?? 12);
   const report = useMemo(
@@ -24,11 +26,11 @@ export function HingeCablePanel({ doc, onCommit }: HingeCablePanelProps) {
   if (!hasRoute || !report) {
     return (
       <div className="part-summary" data-testid="hinge-cable-panel">
-        <div className="card-title"><span>HINGE CABLE QUALIFICATION</span></div>
-        <div className="muted small">Load the hinged enclosure cable-routing fixture to sweep lid poses and check pinch clearance and bend radius.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.hingeCable.title', 'HINGE CABLE QUALIFICATION')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.hingeCable.desc', 'Load the hinged enclosure cable-routing fixture to sweep lid poses and check pinch clearance and bend radius.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildHingeCableDemoDoc())}>
-            Load Hinge Cable demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildHingeCableDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Hinge Cable demo', { name: 'Hinge Cable' })}
           </Button>
         </div>
       </div>
@@ -43,7 +45,7 @@ export function HingeCablePanel({ doc, onCommit }: HingeCablePanelProps) {
   return (
     <div className="part-summary" data-testid="hinge-cable-panel">
       <div className="card-title">
-        <span>HINGE CABLE QUALIFICATION</span>
+        <span>{trKernelQa(t, 'kernelQa.hingeCable.title', 'HINGE CABLE QUALIFICATION')}</span>
       </div>
       <div className="kv">
         <span>Route status</span>

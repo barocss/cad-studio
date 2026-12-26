@@ -13,9 +13,14 @@ import {
 } from '@barocss/cad/plugin';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 
+export type KernelQaTranslateFn = (key: string, vars?: Record<string, string | number>) => string;
+
 export interface KernelQaLabViewProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
+  readonly t?: KernelQaTranslateFn;
+  readonly sandboxIsolated?: boolean;
+  readonly isOriginDocIntact?: () => boolean;
 }
 
 export type KernelQaLabViewModule = {

@@ -141,7 +141,10 @@ test('#1335/#1336/#1342/#1345: seamless reload handoff preserves undo/redo, supp
     '#1336: unmemoized replaceDoc must not be in seamless reload useEffect dependencies',
   );
 
-  const appSrc = readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  const appSrc =
+    readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8')
+    + '\n'
+    + readFileSync(resolve(import.meta.dirname, '../src/app/appLazyViews.ts'), 'utf8');
   assert.match(appSrc, /lazyNamed\(loadStepExportPanel,\s*'StepExportPanel'\)/, '#1342: StepExportPanel must use lazyNamed');
   assert.match(appSrc, /data-step-export-recovery-card="true"/, '#1342: StepExportPanel must be isolated in SilentLazyBoundary');
 
@@ -261,11 +264,12 @@ test('#1433 live update stale-chunk resilience: StudioLeftPanel uses lazyNamed, 
   } = await import('../src/app/seamlessReloadHandoff');
   const { isStaleChunkError } = await import('../src/StudioErrorBoundary');
 
-  // Stale chunk detector catches any undefined lazy export property read (not only .default).
-  assert.equal(isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'default')")), true);
-  assert.equal(isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'SketchLayersPanel')")), true);
+  // Stale chunk detector only matches genuine dynamic-import/ChunkLoadError failures, never ordinary runtime TypeErrors (#1964).
+  assert.equal(isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'default')")), false);
+  assert.equal(isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'SketchLayersPanel')")), false);
+  assert.equal(isStaleChunkError(new Error('ChunkLoadError: lazy module export "MeshFileDialogs" was unavailable.')), true);
 
-  // Seamless reload handoff peek does not delete before restore succeeds.
+  // Seamless reload handoff peek does not delete before restore succeeds, and preserves displayLabel + designDomain (#1964).
   const store = new Map<string, string>();
   const mockStorage = {
     getItem: (k: string) => store.get(k) ?? null,
@@ -274,23 +278,167 @@ test('#1433 live update stale-chunk resilience: StudioLeftPanel uses lazyNamed, 
   };
   const doc = emptyDoc();
   const status = writeSeamlessReloadHandoff(
-    { fileName: 'LoftPart', doc, dirty: true, workspace: 'Design', now: 1000 },
+    {
+      fileName: 'Bracket-01',
+      displayLabel: '파트 57',
+      doc,
+      dirty: true,
+      workspace: 'Design',
+      designDomain: 'mesh',
+      now: 1000,
+    },
     mockStorage,
   );
   assert.equal(status, 'ok');
   const peeked1 = peekSeamlessReloadHandoff(mockStorage, 2000);
   const peeked2 = peekSeamlessReloadHandoff(mockStorage, 2000);
-  assert.equal(peeked1?.fileName, 'LoftPart');
-  assert.equal(peeked2?.fileName, 'LoftPart');
+  assert.equal(peeked1?.fileName, 'Bracket-01');
+  assert.equal(peeked1?.displayLabel, '파트 57');
+  assert.equal(peeked1?.designDomain, 'mesh');
+  assert.equal(peeked2?.displayLabel, '파트 57');
   clearSeamlessReloadHandoff(mockStorage);
   assert.equal(store.has(SEAMLESS_RELOAD_HANDOFF_KEY), false);
 
-  // StudioLeftPanel uses resilient lazyNamed (no raw React.lazy(.then(m => ({ default: ... })))).
+  // StudioLeftPanel & StageModalPortals use resilient lazyNamed (no raw React.lazy(.then(m => ({ default: ... })))).
   const leftPanelSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioLeftPanel.tsx'), 'utf8');
   assert.match(leftPanelSrc, /lazyNamed\(loadSketchLayersPanel,\s*'SketchLayersPanel'\)/);
   assert.doesNotMatch(leftPanelSrc, /lazy\(\(\)\s*=>\s*import\(/);
 
+  const stageModalsSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/StageModalPortals.tsx'), 'utf8');
+  assert.match(stageModalsSrc, /lazyNamed\(loadMeshFileDialogs,\s*'MeshFileDialogs'\)/);
+  assert.doesNotMatch(stageModalsSrc, /lazy\(\(\)\s*=>\s*import\(/);
+
   // StudioInspectorColumn idle-preloads MatePanel so Assemble -> Joint never hangs on live deploy.
   const inspectorSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
   assert.match(inspectorSrc, /void loadMatePanel\(\)\.catch\(\(\) => \{\}\);/);
+});
+
+test('#1964 Ribbon Repair Mesh action launches repairMesh cleanly, renders MeshFileDialogs without undefined.default, and StudioErrorBoundary shows truthful runtime copy in KO', async () => {
+  const { diagnoseMesh, repairMesh } = await import('@barocss/cad');
+  const { MESH_REPAIR_COMMAND } = await import('../src/app/studioConstants');
+  const { launchStudioCommand } = await import('../src/app/studioCommandLaunch');
+  const { MeshFileDialogs } = await import('../src/files/MeshFileDialogs');
+  const { createMeshImportController } = await import('../src/files/meshImportController');
+  const { withNode } = await import('@barocss/cad-model/doc');
+  const { StudioLocaleProvider } = await import('../src/i18n/StudioLocaleContext');
+
+  const cubePositions = [
+    0, 0, 0,  10, 0, 0,  10, 10, 0,  0, 10, 0,
+    0, 0, 10, 10, 0, 10, 10, 10, 10, 0, 10, 10,
+  ];
+  const cubeIndices = [
+    0, 2, 1, 0, 3, 2,
+    4, 5, 6, 4, 6, 7,
+    0, 1, 5, 0, 5, 4,
+    2, 3, 7, 2, 7, 6,
+    1, 2, 6, 1, 6, 5,
+    3, 0, 4, 3, 4, 7,
+  ];
+  let currentDoc: StudioDoc = withNode(emptyDoc(), {
+    kind: 'mesh',
+    name: 'Mesh Box',
+    unit: 'mm',
+    positions: cubePositions,
+    indices: cubeIndices,
+    representation: 'facets',
+  });
+  const controller = createMeshImportController(() => ({
+    doc: currentDoc,
+    captureOwner: () => ({ isCurrent: () => true }) as never,
+    onStop: () => {},
+    engine: {
+      diagnose: async (p: ArrayLike<number>, i: ArrayLike<number>) => diagnoseMesh(p, i),
+      repair: async (p: ArrayLike<number>, i: ArrayLike<number>, steps: never) => repairMesh(p, i, steps),
+    } as never,
+    nextRevision: () => 1,
+    onNotice: () => {},
+    onOpened: () => true,
+    onCommit: next => {
+      currentDoc = next;
+      return true;
+    },
+  }));
+
+  // Invoking exact Ribbon `복구` (`MESH_REPAIR_COMMAND`) through `launchStudioCommand` opens repair modal state cleanly.
+  let repairTask: Promise<void> | null = null;
+  const emptySelection = { faces: [], edges: [], bodies: [] };
+  const mockCtx = { doc: currentDoc, bodies: [], curves: [], selection: emptySelection } as never;
+  const launched = launchStudioCommand(MESH_REPAIR_COMMAND, undefined, {
+    model: {
+      doc: currentDoc,
+      evaluated: currentDoc,
+      ctx: mockCtx,
+      selection: emptySelection,
+      bodies: [],
+      unavailable: false,
+      fresh: true,
+      busy: false,
+      nativeVertexReady: true,
+      hasPlacedSelection: false,
+    },
+    owner: {
+      begin: () => 1,
+      canChangeDocument: () => true,
+      canUseEarlierCut: () => false,
+      cutIntent: () => 'default' as never,
+      canStartLinkedInset: () => false,
+    },
+    view: {
+      closePalette: () => {},
+      closeWorkspaceDrafts: () => {},
+      notice: () => {},
+      clearInputNotice: () => {},
+    },
+    entry: {
+      repairMesh: () => {
+        repairTask = controller.editRepair(0);
+      },
+    } as never,
+  });
+  assert.equal(launched, true);
+  await repairTask;
+  assert.ok(controller.repairAsk && controller.repairAsk.mode === 'edit', 'repairMesh must enter repair dialog state');
+
+  const dialogHtml = renderToStaticMarkup(
+    React.createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      React.createElement(MeshFileDialogs, {
+        controller: controller as never,
+      }),
+    ),
+  );
+  assert.match(dialogHtml, /메시 복구: Mesh Box/);
+  assert.match(dialogHtml, /복구 결과 확인/);
+
+  await controller.checkRepair();
+  const postCheckHtml = renderToStaticMarkup(
+    React.createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      React.createElement(MeshFileDialogs, {
+        controller: controller as never,
+      }),
+    ),
+  );
+  assert.match(postCheckHtml, /복구 적용/);
+
+  // Runtime TypeError in KO must render unexpected error copy ("예기치 않은 오류"), NEVER "업데이트되었습니다".
+  const prevStorage = (globalThis as Record<string, unknown>).localStorage;
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => (k === STUDIO_LOCALE_STORAGE_KEY ? 'ko' : null),
+    setItem: () => {},
+    removeItem: () => {},
+  };
+  try {
+    const err = new TypeError("Cannot read properties of undefined (reading 'default')");
+    const boundary = new StudioErrorBoundary({ children: React.createElement('div', null, 'ok') });
+    boundary.state = StudioErrorBoundary.getDerivedStateFromError(err);
+    const html = renderToStaticMarkup(boundary.render() as React.ReactElement);
+    assert.match(html, /예기치 않은 오류에서 복구되었습니다/);
+    assert.doesNotMatch(html, /업데이트되었습니다/);
+  } finally {
+    if (prevStorage === undefined) delete (globalThis as Record<string, unknown>).localStorage;
+    else (globalThis as Record<string, unknown>).localStorage = prevStorage;
+  }
 });

@@ -47,6 +47,8 @@ interface HistoryControlsOptions {
   inspection?: (EditorHistory & { readonly active: boolean; onBlocked?: (direction: 'undo' | 'redo') => void }) | null;
   /** Dirty NodeEditor feature draft: Undo rolls back the draft before popping committed document history, and Redo restores it (#1623, #2053). */
   featureDraft?: { dirty: boolean; canRedo?: boolean; undo(): void; redo?(): void } | null;
+  /** True when the active document is an isolated `Labs Demo` sandbox session with 0 intra-demo edits, allowing 1-step Undo back to the user's preserved document (#1969). */
+  labsSandboxActive?: boolean;
   /** Optional explicit override for 2D Drawing undo/redo isolation (#1606). Defaults to active DrawingWorkspace registration. */
   drawing?: boolean;
 }
@@ -610,7 +612,7 @@ export function describeHistoryAction(
   return studioT(locale, 'history.action.change');
 }
 
-export function createStudioHistoryControls({ document, sketch, cage, skeleton, jointPose, explodeView, inspection, featureDraft, drawing }: HistoryControlsOptions) {
+export function createStudioHistoryControls({ document, sketch, cage, skeleton, jointPose, explodeView, inspection, featureDraft, labsSandboxActive, drawing }: HistoryControlsOptions) {
   const locale = loadStudioLocale();
   const available = sketch.availability ?? cage?.availability ?? skeleton?.availability;
   const hasFeatureDraft = Boolean(!available && featureDraft?.dirty);
@@ -637,6 +639,8 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
   };
   const undoAllowed = canUndoEntry(undo);
   const redoAllowed = canRedoEntry(redo);
+  const labsDemoUndoAvailable = !available && !hasFeatureDraft && !inspectionIsolated && !drawingIsolated && !undoAllowed && Boolean(labsSandboxActive);
+  const labsDemoLabel = studioT(locale, 'history.action.loadLabsDemo');
   const inspectionUndoAvailable = inspectionIsolated && Boolean(inspection?.availability.undo);
   const inspectionRedoAvailable = inspectionIsolated && Boolean(inspection?.availability.redo);
   const inspectionLabel = studioT(locale, 'history.action.inspectionView');
@@ -658,7 +662,9 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
               ? false
               : jointPoseUndoAvailable
                 ? false
-                : !undoAllowed,
+                : labsDemoUndoAvailable
+                  ? false
+                  : !undoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.undoAction', { action: draftLabel })
         : hasFeatureDraft
@@ -673,9 +679,11 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
                 ? studioT(locale, 'history.undoAction', { action: jointPoseLabel })
                 : undoAllowed && undo
                   ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current, locale) })
-                  : drawingIsolated
-                    ? studioT(locale, 'drawWs.undo.nothingToUndo')
-                    : studioT(locale, 'history.nothingToUndo'),
+                  : labsDemoUndoAvailable
+                    ? studioT(locale, 'history.undoAction', { action: labsDemoLabel })
+                    : drawingIsolated
+                      ? studioT(locale, 'drawWs.undo.nothingToUndo')
+                      : studioT(locale, 'history.nothingToUndo'),
     },
     redo: {
       disabled: available
@@ -744,6 +752,8 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
           }
         }
         document.replay(forward, event);
+      } else if (!forward && labsDemoUndoAvailable) {
+        document.replay(false, event);
       }
     },
   };

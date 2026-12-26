@@ -105,7 +105,7 @@ export function useStudioSessionController(options?: StudioSessionOptions) {
     versionChatSync, versionActions, applyHoleOptions, applyBoxPreset, setHudExpressionDraft, applyHud, changeHudValue, patchHudValues, dragHudSlider, loadHoleFastenerSizes, featureDiagnostic, aiRuntime, setQuickstartDismissed, setSurfacedParams, chatPreviewDoc, setChatPreviewDoc, chatAndHealth, documentEntry,
   } = versionAndHud;
   const {
-    openLeftTab, showLeftTab, selectQuickFitPreset, enterQuickFit, exitQuickFit, resetQuickFit, copyQuickFitShareLink, showQuickstart, handleQuickstartPrompt, handleQuickstartCard, handleQuickstartDrop, handleViewportDropFiles, activeSurfacedParams, handleQuickParameterChange, switchDocumentTabSlot, commitFromLabs, restoreFromLabsDemo, recoveryActions, canExportIges, exportIges, routeAvailable, browserSummaryOpen, browserSummaryReady, browserProposalIdle, openSkeletonEditor, editingModelDim, modelDims, openModelDim, cancelModelDim, commitModelDim, pcbFitOverlayEnabled, setPcbFitOverlayEnabled, pcbStepManifest, pcbFitSpec, setPcbStepManifest, setPcbFitSpec, pcbRevision, hud, handleStepCameraInteract, spacePanProps,
+    openLeftTab, showLeftTab, selectQuickFitPreset, enterQuickFit, exitQuickFit, resetQuickFit, copyQuickFitShareLink, showQuickstart, handleQuickstartPrompt, handleQuickstartCard, handleQuickstartDrop, handleViewportDropFiles, activeSurfacedParams, handleQuickParameterChange, switchDocumentTabSlot, commitFromLabs, restoreFromLabsDemo, isLabsDemoOriginIntact, recoveryActions, canExportIges, exportIges, routeAvailable, browserSummaryOpen, browserSummaryReady, browserProposalIdle, openSkeletonEditor, editingModelDim, modelDims, openModelDim, cancelModelDim, commitModelDim, pcbFitOverlayEnabled, setPcbFitOverlayEnabled, pcbStepManifest, pcbFitSpec, setPcbStepManifest, setPcbFitSpec, pcbRevision, hud, handleStepCameraInteract, spacePanProps,
   } = tabsAndLabs;
 
   return {
@@ -170,7 +170,7 @@ export function useStudioSessionController(options?: StudioSessionOptions) {
     modelExports, stepAsk, stlAsk, askStlExport, exportStepFile, exportQuote, exportThreeMf,
     canExportIges, exportIges, exportSketchDxf, explodeTextNode,
     documentEntry, recovery, recoveryActions, tabSessionBridgeRef, switchDocumentTabSlot,
-    labsDemoOrigin, commitFromLabs, restoreFromLabsDemo,
+    labsDemoOrigin, commitFromLabs, restoreFromLabsDemo, isLabsDemoOriginIntact,
     activeSlotTitleOverride, setActiveSlotTitleOverride, effectiveTopBarFileName,
     startInPlace, finishInPlaceSession, cancelInPlaceSession,
     flatPattern, loadBendTable, setFlatView, unfoldedSheetKeys, toggleSheetUnfold3D,

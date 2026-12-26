@@ -12,9 +12,13 @@ import {
 } from '@barocss/cad-model/app';
 
 import { Button } from '@barocss/studio-ui/button';
+import type { KernelQaTranslateFn } from '../index';
+import { buildProfileSimilarityDemoDoc, trKernelQa } from '../kernelLabDemos';
+
 interface ProfileSimilarityPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
 }
 
 /**
@@ -25,7 +29,7 @@ interface ProfileSimilarityPanelProps {
  * - Explicit "Insert Copy" inserts a placed 3D `PartInstance` with preserved provenance
  *   (source id, revision, origin, license, confirmation, recipe) in 1 Undoable commit.
  */
-export function ProfileSimilarityPanel({ doc, onCommit }: ProfileSimilarityPanelProps) {
+export function ProfileSimilarityPanel({ doc, onCommit, t }: ProfileSimilarityPanelProps) {
   const enabled = doc.parameters.profileSimilarityDemo === 1;
   const profiles = useMemo(() => (enabled ? listStudioDocProfiles(doc) : []), [doc, enabled]);
   const corpus = useMemo(() => (enabled ? buildBuiltInProfileSimilarityCorpus() : []), [enabled]);
@@ -62,11 +66,11 @@ export function ProfileSimilarityPanel({ doc, onCommit }: ProfileSimilarityPanel
   if (!enabled || !search) {
     return (
       <div className="part-summary" data-profile-similarity-panel="true">
-        <div className="card-title"><span>PROFILE SIMILARITY</span></div>
-        <div className="muted small">Load the active bracket similarity fixture to run closed 2D profile retrieval and provenance-preserving part reuse.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.profileSim.title', 'PROFILE SIMILARITY')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.profileSim.desc', 'Load the active bracket similarity fixture to run closed 2D profile retrieval and provenance-preserving part reuse.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildActiveBracketSimilarityDoc())}>
-            Load Profile Similarity demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildProfileSimilarityDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Profile Similarity demo', { name: 'Profile Similarity' })}
           </Button>
         </div>
       </div>
@@ -97,7 +101,7 @@ export function ProfileSimilarityPanel({ doc, onCommit }: ProfileSimilarityPanel
   return (
     <div className="part-summary" data-profile-similarity-panel="true">
       <div className="card-title">
-        <span>PROFILE SIMILARITY</span>
+        <span>{trKernelQa(t, 'kernelQa.profileSim.title', 'PROFILE SIMILARITY')}</span>
       </div>
 
       <div className="kv">
@@ -198,14 +202,14 @@ export function ProfileSimilarityPanel({ doc, onCommit }: ProfileSimilarityPanel
                 className={'ghost small' + (inspected?.key === m.key ? ' active' : '')}
                 onClick={() => setInspectedKey(m.key)}
               >
-                Inspect (Read-only)
+                {trKernelQa(t, 'kernelQa.profileSim.inspectBtn', 'Inspect (Read-only)')}
               </button>
               <Button
                 type="button"
                 variant="outline" size="xs"
                 onClick={() => handleInsertCopy(m)}
               >
-                Insert Copy
+                {trKernelQa(t, 'kernelQa.profileSim.insertBtn', 'Insert Copy')}
               </Button>
             </div>
           </div>

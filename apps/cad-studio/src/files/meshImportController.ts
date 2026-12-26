@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { ImportOwner } from './importedFile';
 import { DEFAULT_REPAIR, isAbortError, type CadOperationProgress, type MeshDiagnosis, type MeshRepairResult, type MeshRepairSteps } from '@barocss/cad';
-import { emptyDoc, withNode, type MeshRepairRecord, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, withNode, type MeshRepairRecord, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioNotice } from '../app/studioNotice';
 import { getBlob, meshNodeBlobs, positionsArray, putBlob } from '@barocss/cad-model/doc';
 import { FACET_EXPLODE_TRIANGLES, FACET_PREVIEW_TRIANGLES, MESH_UNITS, meshInMM, type readMeshFile, type MeshUnit } from '@barocss/cad-model/engine/meshImport';
@@ -10,6 +10,67 @@ import { rememberStlCornerSource } from './stlCornerProvenance';
 import type { MeshDefectCategory } from '../ui/meshRepairDefectModel';
 import { pinImportedAsGhostReference } from '../assembly/ghostReferenceWorkflow';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+
+/**
+ * Collects all intermediate derived nodes along the `parent` chain from `sourceNodeIdx` back down to
+ * `meshNodeIdx` (e.g. `decimate`, `shell`, `hole`, `difference`, plus any private `cavity` tool mesh
+ * chain feeding a `difference` node in that span) whose evaluated geometry is already baked into
+ * `repair` when repairing a post-Hollow / post-Simplify mesh (#1439, #2023).
+ */
+export function collectBakedDerivedMeshNodes(
+  nodes: readonly ModelNode[],
+  meshNodeIdx: number,
+  sourceNodeIdx: number,
+): ReadonlySet<number> {
+  const out = new Set<number>();
+  if (meshNodeIdx < 0 || sourceNodeIdx <= meshNodeIdx || sourceNodeIdx >= nodes.length) {
+    return out;
+  }
+  const chain: number[] = [];
+  let cur: number | undefined = sourceNodeIdx;
+  let reachedMesh = false;
+  const visited = new Set<number>();
+  while (typeof cur === 'number' && cur >= 0 && cur < nodes.length && !visited.has(cur)) {
+    visited.add(cur);
+    if (cur === meshNodeIdx) {
+      reachedMesh = true;
+      break;
+    }
+    chain.push(cur);
+    const node = nodes[cur];
+    const parentRef: unknown =
+      node && 'parent' in node && node.parent && typeof node.parent === 'object' && 'node' in node.parent
+        ? (node.parent as { node?: number }).node
+        : undefined;
+    cur = typeof parentRef === 'number' ? parentRef : undefined;
+  }
+  if (!reachedMesh) return out;
+  for (const idx of chain) {
+    out.add(idx);
+    const node = nodes[idx];
+    if (node?.kind === 'difference' && node.tool && typeof node.tool.node === 'number') {
+      let toolIdx: number | undefined = node.tool.node;
+      const toolSeen = new Set<number>();
+      while (typeof toolIdx === 'number' && toolIdx >= 0 && toolIdx < nodes.length && !toolSeen.has(toolIdx)) {
+        toolSeen.add(toolIdx);
+        const toolNode = nodes[toolIdx];
+        if (toolNode?.kind === 'decimate' && toolNode.parent && typeof toolNode.parent.node === 'number') {
+          const nextToolIdx = toolNode.parent.node;
+          if (nodes[nextToolIdx]?.kind === 'mesh' && nodes[nextToolIdx]?.name === 'cavity') {
+            out.add(toolIdx);
+            out.add(nextToolIdx);
+          }
+          break;
+        }
+        if (toolNode?.kind === 'mesh' && toolNode.name === 'cavity') {
+          out.add(toolIdx);
+        }
+        break;
+      }
+    }
+  }
+  return out;
+}
 
 export interface MeshQuestion {
   owner?: ImportOwner;
@@ -244,7 +305,7 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
   };
   const applyRepair = async () => {
     const a = repairQuestionNow(); if (!a?.result) return;
-    const { doc, onCommit } = options();
+    const { doc, onCommit, onNotice } = options();
     const valid = begin(a.owner);
     if (a.mode === 'import') { await openMeshNode({ ...a, repair: { steps: a.steps, result: a.result } }); return; }
     const n = doc.nodes[a.node!]; if (n?.kind !== 'mesh') return;
@@ -255,7 +316,10 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
     const rest = { ...n }; delete rest.crossings;
     setRepairAsk(null);
     const derivedNodeIdx = a.sourceNodeIndex !== undefined && a.sourceNodeIndex !== a.node ? a.sourceNodeIndex : -1;
-    onCommit({
+    const bakedDerivedNodes = derivedNodeIdx >= 0
+      ? collectBakedDerivedMeshNodes(doc.nodes, a.node!, derivedNodeIdx)
+      : new Set<number>();
+    const committed = onCommit({
       ...doc,
       nodes: doc.nodes.map((x, i) => {
         if (i === a.node) {
@@ -265,13 +329,26 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
             ...(crossings ? { crossings: { count: crossings, at: a.diagnosis.selfIntersectionAt.map(p => [...p] as [number, number, number]) } } : {}),
           };
         }
-        // When repairing a post-decimate evaluated mesh, suppress the already-baked decimate node so it is not re-applied (#1439).
-        if (i === derivedNodeIdx && x.kind === 'decimate') {
+        // Suppress all intermediate derived mesh features (e.g. Hollow shell+drain hole or Simplify decimate)
+        // whose evaluated triangles are now baked into `a.node.repair` so they are never double-applied (#1439, #2023).
+        if (bakedDerivedNodes.has(i)) {
           return { ...x, suppressed: true };
         }
         return x;
       }),
     }, false);
+    if (committed) {
+      const locale = loadStudioLocale();
+      const statusText = a.result.report.closed
+        ? studioT(locale, 'mesh.repair.reportClosed')
+        : studioT(locale, 'mesh.repair.reportOpen');
+      onNotice({
+        title: studioT(locale, 'mesh.repair.appliedToastTitle'),
+        hint: studioT(locale, 'mesh.repair.appliedToastHint', { name: a.name, status: statusText.replace(/\.$/, '') }),
+        detail: '',
+        autoDismissMs: 3200,
+      });
+    }
   };
   /** A mesh node's repair opened again: diagnoses the latest evaluated mesh when present (e.g. post-Simplify), else the node's own blobs (#1439). */
   const editRepair = async (index: number, evaluatedMesh?: EvaluatedRepairMeshSource) => {

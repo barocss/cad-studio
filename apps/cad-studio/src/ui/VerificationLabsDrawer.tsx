@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import { PanelCard } from '@/components/ui/panel';
+import { isStaleChunkReloadInFlight } from '../StudioErrorBoundary';
 import {
   getLabPackId,
   getStudioPluginChannels,
@@ -86,12 +87,105 @@ export {
 
 const LAZY_VIEW_CACHE = new Map<string, LazyExoticComponent<ComponentType<StudioLabViewComponentProps>>>();
 
+interface PersistedLabsSelection {
+  readonly category: VerificationLabCategoryId;
+  readonly workbenchCategory: VerificationLabCategoryFilter;
+  readonly scopeFilter: VerificationLabScopeFilter;
+  readonly activeLab: VerificationLabId;
+}
+
+const LABS_SELECTION_STORAGE_KEY = 'studio.labs.selection.v1';
+let inMemoryLabsSelection: PersistedLabsSelection | null = null;
+
+export function loadPersistedLabsSelection(): PersistedLabsSelection {
+  if (inMemoryLabsSelection) return inMemoryLabsSelection;
+  const fallback: PersistedLabsSelection = {
+    category: 'domain',
+    workbenchCategory: 'all',
+    scopeFilter: 'all',
+    activeLab: 'direct-modeling',
+  };
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(LABS_SELECTION_STORAGE_KEY) : null;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<PersistedLabsSelection>;
+    const validCat = VERIFICATION_LAB_CATEGORIES.some(c => c.id === parsed.category)
+      ? parsed.category!
+      : 'domain';
+    const validWbCat: VerificationLabCategoryFilter =
+      parsed.workbenchCategory === 'all' || VERIFICATION_LAB_CATEGORIES.some(c => c.id === parsed.workbenchCategory)
+        ? parsed.workbenchCategory!
+        : 'all';
+    const validScope: VerificationLabScopeFilter =
+      parsed.scopeFilter === 'all' || VERIFICATION_LAB_SCOPES.some(s => s.id === parsed.scopeFilter)
+        ? parsed.scopeFilter!
+        : 'all';
+    const validLab = VERIFICATION_LAB_ENTRIES.some(e => e.id === parsed.activeLab)
+      ? parsed.activeLab!
+      : 'direct-modeling';
+    const loaded: PersistedLabsSelection = {
+      category: validCat,
+      workbenchCategory: validWbCat,
+      scopeFilter: validScope,
+      activeLab: validLab,
+    };
+    inMemoryLabsSelection = loaded;
+    return loaded;
+  } catch {
+    return fallback;
+  }
+}
+
+export function savePersistedLabsSelection(next: PersistedLabsSelection): void {
+  inMemoryLabsSelection = next;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(LABS_SELECTION_STORAGE_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
+/** Test-only helper to reset persisted Labs selection state between unit tests. */
+export function resetPersistedLabsSelectionForTest(): void {
+  inMemoryLabsSelection = null;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(LABS_SELECTION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore restricted environments.
+  }
+}
+
 function getLazyLabComponent(
   spec: LazyViewSpec,
 ): LazyExoticComponent<ComponentType<StudioLabViewComponentProps>> {
   let cached = LAZY_VIEW_CACHE.get(spec.id);
   if (!cached) {
-    cached = lazy(() => spec.load() as Promise<StudioLabViewModule>);
+    const loadOnce = async (): Promise<StudioLabViewModule> => {
+      const mod = (await spec.load()) as Partial<StudioLabViewModule> | undefined;
+      const resolved = mod && typeof mod === 'object' ? mod.default : undefined;
+      if (typeof resolved !== 'function' && (typeof resolved !== 'object' || resolved === null)) {
+        if (isStaleChunkReloadInFlight()) {
+          return new Promise<never>(() => {});
+        }
+        throw new Error(`ChunkLoadError: lab view "${spec.id}" module export was unavailable.`);
+      }
+      return { default: resolved };
+    };
+    cached = lazy(async () => {
+      try {
+        return await loadOnce();
+      } catch {
+        if (isStaleChunkReloadInFlight()) {
+          return new Promise<never>(() => {});
+        }
+        await new Promise<void>(resolve => { setTimeout(resolve, 60); });
+        return loadOnce();
+      }
+    });
     LAZY_VIEW_CACHE.set(spec.id, cached);
   }
   return cached;
@@ -102,6 +196,7 @@ export interface VerificationLabsDrawerProps {
   onCommit(next: StudioDoc, reset?: boolean): boolean;
   sandboxOriginName?: string | null;
   onRestoreFromSandbox?: () => void;
+  onVerifyOriginIntact?: () => boolean;
   defaultOpen?: boolean;
   /** Optional external request to open the drawer and focus a specific lab section (#1525). */
   requestedLab?: { readonly id: VerificationLabId; readonly seq: number } | null;
@@ -119,17 +214,23 @@ export function VerificationLabsDrawer({
   onCommit,
   sandboxOriginName = null,
   onRestoreFromSandbox,
+  onVerifyOriginIntact,
   defaultOpen = false,
   requestedLab = null,
 }: VerificationLabsDrawerProps) {
   const t = useStudioT();
+  const initialSel = useMemo(() => loadPersistedLabsSelection(), []);
   const [open, setOpen] = useState(defaultOpen);
   const [mode, setMode] = useState<LabsWorkbenchMode>(() => loadLabsWorkbenchMode());
-  const [enabledPacks, setEnabledPacks] = useState<readonly LabsPluginPackId[]>(() => loadEnabledLabPacks());
-  const [category, setCategory] = useState<VerificationLabCategoryId>('domain');
-  const [workbenchCategory, setWorkbenchCategory] = useState<VerificationLabCategoryFilter>('all');
-  const [scopeFilter, setScopeFilter] = useState<VerificationLabScopeFilter>('all');
-  const [activeLab, setActiveLab] = useState<VerificationLabId>('direct-modeling');
+  const [enabledPacks, setEnabledPacks] = useState<readonly LabsPluginPackId[]>(() => {
+    const base = loadEnabledLabPacks();
+    const activePackId = getLabPackId(initialSel.activeLab);
+    return base.includes(activePackId) ? base : toggleOptionalLabPack(base, activePackId);
+  });
+  const [category, setCategory] = useState<VerificationLabCategoryId>(() => initialSel.category);
+  const [workbenchCategory, setWorkbenchCategory] = useState<VerificationLabCategoryFilter>(() => initialSel.workbenchCategory);
+  const [scopeFilter, setScopeFilter] = useState<VerificationLabScopeFilter>(() => initialSel.scopeFilter);
+  const [activeLab, setActiveLab] = useState<VerificationLabId>(() => initialSel.activeLab);
   const [comboOpen, setComboOpen] = useState(false);
   const [mobileDirectoryOpen, setMobileDirectoryOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -431,9 +532,19 @@ export function VerificationLabsDrawer({
 
   const activeViewSpec = viewMap.get(activeLab) ?? null;
   const ActiveLabComponent = activeViewSpec ? getLazyLabComponent(activeViewSpec) : null;
-  const effectiveCommit = activeLab === 'step-named-ucs' || activeLab === 'ecad-mcad-harness'
-    ? (next: StudioDoc) => onCommit(next, false)
-    : onCommit;
+  const effectiveCommit = useCallback(
+    (next: StudioDoc, reset?: boolean) => onCommit(next, Boolean(reset)),
+    [onCommit],
+  );
+
+  useEffect(() => {
+    savePersistedLabsSelection({
+      category,
+      workbenchCategory,
+      scopeFilter,
+      activeLab,
+    });
+  }, [category, workbenchCategory, scopeFilter, activeLab]);
 
   const activeScopeMeta = VERIFICATION_LAB_SCOPE_META_MAP[activeEntry.scope];
 
@@ -594,6 +705,8 @@ export function VerificationLabsDrawer({
           doc={doc}
           onCommit={effectiveCommit}
           t={t as unknown as (key: string, vars?: Record<string, string | number>) => string}
+          sandboxIsolated={Boolean(sandboxOriginName)}
+          isOriginDocIntact={onVerifyOriginIntact}
         />
       ) : (
         <div className="labs-workbench-loading">{t('labsWorkbench.unavailableLab')}</div>

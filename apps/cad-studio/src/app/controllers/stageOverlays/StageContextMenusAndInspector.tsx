@@ -1,12 +1,13 @@
-import { Suspense, lazy } from 'react';
+import { Suspense } from 'react';
+import { lazyNamed } from '../../resilientLazy';
 import { switchTool } from '../../sketchControls';
 import type { StudioSessionController } from '../useStudioSessionController';
 
-const ContextMenu = lazy(() => import('../../../ui/ContextMenu').then(m => ({ default: m.ContextMenu })));
-const FeatureDependencyInspector = lazy(() => import('../../../ui/FeatureDependencyInspector').then(m => ({ default: m.FeatureDependencyInspector })));
-const FeatureHistoryMenu = lazy(() => import('../../../ui/FeatureHistoryMenu').then(m => ({ default: m.FeatureHistoryMenu })));
-const SelectOtherMenu = lazy(() => import('../../../ui/SelectOtherMenu').then(m => ({ default: m.SelectOtherMenu })));
-const ViewContextMenu = lazy(() => import('../../../ui/ViewContextMenu').then(m => ({ default: m.ViewContextMenu })));
+const ContextMenu = lazyNamed(() => import('../../../ui/ContextMenu'), 'ContextMenu');
+const FeatureDependencyInspector = lazyNamed(() => import('../../../ui/FeatureDependencyInspector'), 'FeatureDependencyInspector');
+const FeatureHistoryMenu = lazyNamed(() => import('../../../ui/FeatureHistoryMenu'), 'FeatureHistoryMenu');
+const SelectOtherMenu = lazyNamed(() => import('../../../ui/SelectOtherMenu'), 'SelectOtherMenu');
+const ViewContextMenu = lazyNamed(() => import('../../../ui/ViewContextMenu'), 'ViewContextMenu');
 
 export interface StageContextMenusAndInspectorProps {
   readonly c: StudioSessionController & { hudInInspector?: boolean };

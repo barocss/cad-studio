@@ -36,6 +36,8 @@ export interface StudioLabViewComponentProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
   readonly t?: (key: string, vars?: Record<string, string | number>) => string;
+  readonly sandboxIsolated?: boolean;
+  readonly isOriginDocIntact?: () => boolean;
 }
 
 export type StudioLabViewModule = {

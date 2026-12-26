@@ -17,10 +17,15 @@ import {
   MetricGrid,
 } from '@barocss/studio-ui/inspector';
 import { evaluateStudioClassASeamAudit } from '../classASeamAuditModel';
+import type { KernelQaTranslateFn } from '../index';
+import { formatProbeSummaryDocIntact, trKernelQa, verifyKernelProbeDocIntact } from '../kernelLabDemos';
 
 interface NurbsSurfaceJoinPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
+  readonly sandboxIsolated?: boolean;
+  readonly isOriginDocIntact?: () => boolean;
 }
 
 type NurbsLabTab = 'class-a-audit' | 'sew-fixture';
@@ -28,17 +33,23 @@ type NurbsLabTab = 'class-a-audit' | 'sew-fixture';
 /**
  * Interactive Class-A Seam Continuity Audit (G0/G1/G2/G3) & Native NURBS Surface-Joining Qualification Panel.
  */
-export function NurbsSurfaceJoinPanel({ doc, onCommit }: NurbsSurfaceJoinPanelProps) {
+export function NurbsSurfaceJoinPanel({
+  doc,
+  onCommit,
+  t,
+  sandboxIsolated,
+  isOriginDocIntact,
+}: NurbsSurfaceJoinPanelProps) {
   const preset = useMemo(() => readNurbsSewDemoPreset(doc), [doc]);
   const readout = useMemo(() => (preset ? qualifyStudioNurbsSewDoc(doc) : null), [doc, preset]);
   const [tab, setTab] = useState<NurbsLabTab>(() => (preset ? 'sew-fixture' : 'class-a-audit'));
-  const [refusalAudit, setRefusalAudit] = useState<StudioNurbsSewRefusalAudit | null>(null);
+  const [refusalAudit, setRefusalAudit] = useState<(StudioNurbsSewRefusalAudit & { readonly verifiedIntact: boolean }) | null>(null);
 
   const seamReport = useMemo(() => evaluateStudioClassASeamAudit(doc), [doc]);
 
   const selectPreset = (nextPreset: 'quarter-r5-h8' | 'quarter-r8-h12', tol = preset?.toleranceMM ?? 0.0001) => {
     setRefusalAudit(null);
-    onCommit(buildNurbsSewDemoDoc(nextPreset, tol));
+    onCommit(buildNurbsSewDemoDoc(nextPreset, tol), true);
   };
 
   return (
@@ -49,14 +60,14 @@ export function NurbsSurfaceJoinPanel({ doc, onCommit }: NurbsSurfaceJoinPanelPr
           onClick={() => setTab('class-a-audit')}
           cadTabId="nurbs-class-a-audit"
         >
-          Class-A Seams
+          {trKernelQa(t, 'kernelQa.nurbsJoin.tabClassA', 'Class-A Seams')}
         </DockTab>
         <DockTab
           active={tab === 'sew-fixture'}
           onClick={() => setTab('sew-fixture')}
           cadTabId="nurbs-sew-fixture"
         >
-          NURBS Sew Fixture
+          {trKernelQa(t, 'kernelQa.nurbsJoin.tabSew', 'NURBS Sew Fixture')}
         </DockTab>
       </DockTabs>
 
@@ -140,31 +151,49 @@ export function NurbsSurfaceJoinPanel({ doc, onCommit }: NurbsSurfaceJoinPanelPr
             )}
           </div>
         ) : (
-          <div className="text-[11.5px] text-muted-foreground">
-            Model at least one solid body to inspect live Class-A B-rep seam continuity.
+          <div className="flex flex-col gap-2 text-[12px] text-muted-foreground">
+            <p className="m-0 leading-relaxed">
+              {trKernelQa(
+                t,
+                'kernelQa.nurbsJoin.emptyClassADesc',
+                'Model at least one solid body to inspect live Class-A B-Rep seam continuity, or load the NURBS Sew demo fixture.',
+              )}
+            </p>
+            <div>
+              <Button
+                type="button"
+                size="xs"
+                variant="default"
+                onClick={() => {
+                  setTab('sew-fixture');
+                  onCommit(buildNurbsSewDemoDoc(), true);
+                }}
+              >
+                {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load NURBS Join Demo', { name: 'NURBS Join' })}
+              </Button>
+            </div>
           </div>
         )
       ) : !preset || !readout ? (
-        <InspectorSection title="NURBS &amp; Surface Join Qualification">
+        <InspectorSection title={trKernelQa(t, 'kernelQa.nurbsJoin.title', 'NURBS & Surface Join Qualification')}>
           <p className="m-0 text-[11.5px] leading-relaxed text-muted-foreground">
-            Load the trimmed-wall NURBS Sew qualification fixture to inspect analytic volume, coedge pairing,
-            and SURF-03/04/07/09 seam-coverage audits.
+            {trKernelQa(t, 'kernelQa.nurbsJoin.desc', 'Load the trimmed-wall NURBS Sew qualification fixture to inspect analytic volume, coedge pairing, and SURF-03/04/07/09 seam-coverage audits.')}
           </p>
           <Button
             type="button"
             size="xs"
             variant="default"
-            onClick={() => onCommit(buildNurbsSewDemoDoc())}
+            onClick={() => onCommit(buildNurbsSewDemoDoc(), true)}
           >
-            Load NURBS Join Demo
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load NURBS Join Demo', { name: 'NURBS Join' })}
           </Button>
         </InspectorSection>
       ) : (
         <InspectorSection
-          title="NURBS &amp; Surface Join"
+          title={trKernelQa(t, 'kernelQa.nurbsJoin.title', 'NURBS & Surface Join')}
           meta={
             <Badge variant={readout.qualified ? 'secondary' : 'destructive'} className="font-mono text-[10px]">
-              {readout.qualified ? 'QUALIFIED' : 'CHECK'}
+              {readout.qualified ? trKernelQa(t, 'kernelQa.common.qualified', 'QUALIFIED') : trKernelQa(t, 'kernelQa.common.check', 'CHECK')}
             </Badge>
           }
         >
@@ -175,11 +204,11 @@ export function NurbsSurfaceJoinPanel({ doc, onCommit }: NurbsSurfaceJoinPanelPr
               wide
             />
             <MetricCard
-              label="Volume"
+              label={trKernelQa(t, 'kernelQa.common.volume', 'Volume')}
               value={`${readout.measuredVolumeMM3.toFixed(1)} mm³`}
             />
             <MetricCard
-              label="Native Area"
+              label={trKernelQa(t, 'kernelQa.common.nativeArea', 'Native Area')}
               value={`${readout.measuredNativeAreaMM2.toFixed(1)} mm²`}
             />
             <MetricCard
@@ -222,10 +251,14 @@ export function NurbsSurfaceJoinPanel({ doc, onCommit }: NurbsSurfaceJoinPanelPr
               size="xs"
               variant="default"
               onClick={() => {
-                void runStudioNurbsSewRefusalAudit(doc).then(setRefusalAudit);
+                const beforeJson = JSON.stringify(doc);
+                void runStudioNurbsSewRefusalAudit(doc).then(res => {
+                  const verifiedIntact = res.docPreserved && verifyKernelProbeDocIntact(beforeJson, doc, sandboxIsolated, isOriginDocIntact);
+                  setRefusalAudit({ ...res, verifiedIntact });
+                });
               }}
             >
-              Run 4 Sew Refusal Probes
+              {trKernelQa(t, 'kernelQa.nurbsJoin.probeBtn', 'Run 4 Sew Refusal Probes')}
             </Button>
           </div>
 
@@ -234,7 +267,7 @@ export function NurbsSurfaceJoinPanel({ doc, onCommit }: NurbsSurfaceJoinPanelPr
               className="rounded-md border border-[var(--studio-accent-border)] bg-[var(--studio-accent-soft)] px-2 py-1.5 text-[11px] text-foreground"
               data-nurbs-refusal-audit="true"
             >
-              {refusalAudit.summary}
+              {formatProbeSummaryDocIntact(refusalAudit.summary, refusalAudit.verifiedIntact, t)}
             </div>
           )}
         </InspectorSection>

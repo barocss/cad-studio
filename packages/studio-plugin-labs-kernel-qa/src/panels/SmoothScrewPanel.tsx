@@ -9,9 +9,13 @@ import {
 } from '@barocss/cad-model/app';
 
 import { Button } from '@barocss/studio-ui/button';
+import type { KernelQaTranslateFn } from '../index';
+import { trKernelQa } from '../kernelLabDemos';
+
 interface SmoothScrewPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
 }
 
 /**
@@ -20,15 +24,15 @@ interface SmoothScrewPanelProps {
  * pitch-law integral, independent Cavalieri volume oracle, interior rigid-transform accuracy,
  * and switch between variable-pitch ramps, 1/1.25/2 turns, hand reversal, and section families.
  */
-export function SmoothScrewPanel({ doc, onCommit }: SmoothScrewPanelProps) {
+export function SmoothScrewPanel({ doc, onCommit, t }: SmoothScrewPanelProps) {
   const config = useMemo(() => readDocSmoothScrewConfig(doc), [doc]);
   const report = useMemo(() => (config ? qualifyDocSmoothScrew(doc) : null), [config, doc]);
 
   if (!config || !report) {
     return (
       <div className="part-summary" data-smooth-screw-panel="true">
-        <div className="card-title"><span>SMOOTH SCREW QUALIFICATION</span></div>
-        <div className="muted small">Load the variable-pitch Smooth Screw fixture to inspect analytic pitch-law integrals and Cavalieri volume oracles.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.smoothScrew.title', 'SMOOTH SCREW QUALIFICATION')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.smoothScrew.desc', 'Load the variable-pitch Smooth Screw fixture to inspect analytic pitch-law integrals and Cavalieri volume oracles.')}</div>
         <div style={{ marginTop: 6 }}>
           <Button
             type="button"
@@ -41,9 +45,9 @@ export function SmoothScrewPanel({ doc, onCommit }: SmoothScrewPanelProps) {
               startAngleDeg: 0,
               advanceSign: 1,
               tilted: false,
-            }))}
+            }), true)}
           >
-            Load Smooth Screw demo
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Smooth Screw demo', { name: 'Smooth Screw' })}
           </Button>
         </div>
       </div>
@@ -51,7 +55,7 @@ export function SmoothScrewPanel({ doc, onCommit }: SmoothScrewPanelProps) {
   }
 
   const update = (patch: Partial<StudioSmoothScrewConfig>) => {
-    onCommit(buildVariablePitchScrewDoc({ ...config, ...patch }));
+    onCommit(buildVariablePitchScrewDoc({ ...config, ...patch }), true);
   };
 
   const hand = config.turns >= 0 ? 'RH (+)' : 'LH (−)';
@@ -60,7 +64,7 @@ export function SmoothScrewPanel({ doc, onCommit }: SmoothScrewPanelProps) {
   return (
     <div className="part-summary" data-smooth-screw-panel="true">
       <div className="card-title">
-        <span>SMOOTH SCREW</span>
+        <span>{trKernelQa(t, 'kernelQa.smoothScrew.title', 'SMOOTH SCREW')}</span>
       </div>
       <div className="kv">Section <b>{config.profileKind}</b></div>
       <div className="kv">Turns &amp; Hand <b>{`${absTurns} turns · ${hand}`}</b></div>
@@ -68,7 +72,7 @@ export function SmoothScrewPanel({ doc, onCommit }: SmoothScrewPanelProps) {
       <div className="kv">Exact z(0.5) / z(1.0) <b>{`${report.halfwayHeightMM.toFixed(2)} / ${report.totalHeightMM.toFixed(2)} mm`}</b></div>
       <div className="kv">Cavalieri Volume <b>{`${report.measuredVolumeMM3.toFixed(1)} mm³ (err ${(report.volumeRelErr * 100).toFixed(4)}%)`}</b></div>
       <div className="kv">Max Axial / 3D Err <b>{`${report.maxInteriorAxialErrorMM.toExponential(1)} / ${report.maxInteriorPositionErrorMM.toFixed(4)} mm`}</b></div>
-      <div className="kv">Strict B-Rep <b>{report.strictBrepValid && report.qualified ? 'QUALIFIED' : 'CHECK'}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.strictBrep', 'Strict B-Rep')} <b>{report.strictBrepValid && report.qualified ? trKernelQa(t, 'kernelQa.common.qualified', 'QUALIFIED') : trKernelQa(t, 'kernelQa.common.check', 'CHECK')}</b></div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
         {(['asymmetric-pentagon', 'circular-coil', 'line-arc-segment'] as readonly SmoothScrewProfileKind[]).map(kind => (

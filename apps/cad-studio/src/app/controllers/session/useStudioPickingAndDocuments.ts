@@ -69,7 +69,7 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
     doc, docNow, activeStore, commandPickScope, previewFor, commandApply, setSelection, setDirectSel, setToast, editNode, marker, busy, bodies, openIntent, markerNow, shownVariant, canChangeDocument, nodeEditorDraft, engine, revision, setEditNode, setActive, workerSession, instanceSel, inPlace, active, workerSessionNow, setFilletPickedEdgeRequest, referenceProblems, sketch, rendering, drawing, directSel, previewBodies, workerFailure, bodyDrag, routePanelOpen, routePreviewBodies, parameterEdit, previewMode, editNodeNow, bodiesRef, inPlaceNow, parameterEditNow, clearOwnedNotice, halvesShownRef, setMenu, notice, layout, setSketch, setPreviewBodies, autoLookAtSketchRef, viewport, pendingAfterSketchCommandRef, footprintState, setInstanceSel, setPick, selection, skeletonSel, setSkeletonSel, setHiddenSkeletonKeys, setBusy, workOwnership, undoFor, workCompletion, evaluationEvidence, parameterRequest, setParameterEdit, setWorkerSession, workerFailureHandler, setWorkerFailure, setImportWorkerRecovery, setCandidateReview, routeAcceptedHandoff, claimBodies, setBodiesFor, discardRouteRef, setInstanceBodies, beginOpenIntent, cancelStepExportRef, setCheckpointReview, clearBodyClipboard, clearDocumentOpenNotice, cancelStlExportRef, setDocGeneration, setFileName, setDirty, undo, redo, undoStackNow, redoStackNow, setUndo, setRedo, setDocState, setMarker, cancelNativeReview, replacement, setBodies, setProjectedCurves, setCutDraft, setIsolatedInstances, setIsolatedBodyKeys, setPeekHiddenActive, workspace, instanceBodies, setInPlace, askDiscard, setAskDiscard, dirty, chatRunning, setVersionsOpen, setBomOpen, setLibraryOpen, setWorkspace, workspaceModeExit, docGeneration, fileName, isOpenCurrent, fileNameNow, saveAcceptanceScope, saveDocumentToken, currentOpenScope, localCandidateView, setReopenedTaskRun, setChat, setDecidedTaskRun, setLeftPanelTab, dirtyNow, chatRowFiles, candidateReview, routeContext, routeEditor, setChatOutbox, setAnalysis, setMapKind, setMouldResult, setMouldSpread,
   } = core;
   const {
-    refProblems, project, currentDocumentIdentity, setLabsDemoOrigin, resetVersionChatSession, recovery, tabSessionBridgeRef, persistLocalRecovery, embedConfig,
+    refProblems, project, currentDocumentIdentity, setLabsDemoOrigin, labsDemoOriginNow, restoreFromLabsDemoRef, resetVersionChatSession, recovery, tabSessionBridgeRef, persistLocalRecovery, embedConfig,
   } = lifecycle;
   const {
     commandDoc, evaluatedRef, evaluated, ownsEvaluatedSource, commandPreview, fresh, ctx, bearingEditScope, variants, section, measure, assembly, cageEd, skel, instDrag, exploded, shownDocNow, sectionRef, commit, commitAssembly, explodeStore, setPendingSketchPlanePick, pendingSketchPlanePick, meshCirclePick, modelUnavailable, nativeVertexReady, sectionFacePickRef, setSection, setSectionFacePick, activeRef, setMeasure, measureNativeReady, pickFilterRef, shownDoc, hiddenSkeletonKeySet, pickSkeletonRef, evalAbortRef, clearEvalProgress, noticeExpired, resetDocumentDraft, resetDocumentSection, clearPinnedFaces, setCompareBase, cancel, sectionLive, sectionExact, sectionExactShown, excludedSectionInstances, cageEdRef, instanceSources, stepsShown, stepsPanel, requestNativeOpen, setBrowserOpen, commitDirect, beginPlacedOpen, inspectionCameraClaimedGen, docGenerationNow, lanes, D, workingComparison, compareOverlay,
@@ -359,8 +359,20 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
       setUnfoldedSheetKeys(new Set());
       return;
     }
+    if ((undoStackNow.current?.length ?? 0) === 0 && labsDemoOriginNow.current) {
+      if (restoreFromLabsDemoRef.current()) {
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, 'history.undoneTitle', { action: studioT(locale, 'history.action.loadLabsDemo') }),
+          hint: '',
+          detail: '',
+          autoDismissMs: 3200,
+        });
+      }
+      return;
+    }
     rawDoUndo();
-  }, [rawDoUndo]);
+  }, [labsDemoOriginNow, rawDoUndo, restoreFromLabsDemoRef, setToast, undoStackNow]);
   const undoNow = useRef(doUndo); undoNow.current = doUndo;
 
   const featureHistory = useFeatureHistory({

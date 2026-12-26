@@ -13,11 +13,16 @@ import { applyCornerSmoothingG2 } from '../src/sketch/sketchVectorWaveB.ts';
 import { computeShapeBounds } from '../src/sketch/sketch2dTransform.ts';
 import type { SketchShape } from '@barocss/cad-model/sketch';
 
-test('#131 StudioErrorBoundary classifies React.lazy undefined default error & only calls preventDefault when reload fires', () => {
+test('#131 StudioErrorBoundary classifies genuine chunk-load failures only (never ordinary runtime TypeError) & only calls preventDefault when reload fires', () => {
   assert.equal(
     isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'default')")),
+    false,
+    'ordinary runtime TypeError must NOT be mislabeled as a studio app update (#1964)',
+  );
+  assert.equal(
+    isStaleChunkError(new Error('ChunkLoadError: lazy module export "MeshFileDialogs" was unavailable.')),
     true,
-    'React.lazy undefined default crash must be classified as a stale chunk error',
+    'explicit ChunkLoadError from lazyNamed must be classified as a stale chunk error',
   );
   assert.equal(isStaleChunkError('Failed to fetch dynamically imported module: /assets/foo.js'), true);
   assert.equal(isStaleChunkError('Normal runtime error'), false);

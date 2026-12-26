@@ -9,9 +9,13 @@ import {
 } from '@barocss/cad-model/assembly';
 
 import { Button } from '@barocss/studio-ui/button';
+import type { KernelQaTranslateFn } from '../index';
+import { trKernelQa } from '../kernelLabDemos';
+
 interface StepNamedUcsPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
 }
 
 /**
@@ -19,7 +23,7 @@ interface StepNamedUcsPanelProps {
  * Additive Adoption Panel (#205). Default selection is OFF; never mutates the document until
  * the user explicitly clicks Adopt.
  */
-export function StepNamedUcsPanel({ doc, onCommit }: StepNamedUcsPanelProps) {
+export function StepNamedUcsPanel({ doc, onCommit, t }: StepNamedUcsPanelProps) {
   const datums = useMemo(() => doc.references?.datums ?? [], [doc.references]);
   const planeDatums = useMemo(() => datums.filter(d => d.kind === 'plane'), [datums]);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]); // Default OFF per #205!
@@ -29,11 +33,11 @@ export function StepNamedUcsPanel({ doc, onCommit }: StepNamedUcsPanelProps) {
   if (doc.parameters.stepNamedUcsDemo !== 1 || planeDatums.length === 0) {
     return (
       <div className="part-summary" data-step-named-ucs-panel="true">
-        <div className="card-title"><span>STEP NAMED UCS</span></div>
-        <div className="muted small">Load the STEP Named Coordinate Systems fixture to test selective export, readback, and additive datum adoption.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.stepNamedUcs.title', 'STEP NAMED UCS')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.stepNamedUcs.desc', 'Load the STEP Named Coordinate Systems fixture to test selective export, readback, and additive datum adoption.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(makeStepNamedUcsFixtureDoc())}>
-            Load STEP Named UCS demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(makeStepNamedUcsFixtureDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load STEP Named UCS demo', { name: 'STEP Named UCS' })}
           </Button>
         </div>
       </div>
@@ -75,7 +79,7 @@ export function StepNamedUcsPanel({ doc, onCommit }: StepNamedUcsPanelProps) {
   return (
     <div className="part-summary" data-step-named-ucs-panel="true">
       <div className="card-title">
-        <span>STEP NAMED UCS</span>
+        <span>{trKernelQa(t, 'kernelQa.stepNamedUcs.title', 'STEP NAMED UCS')}</span>
       </div>
       <div className="kv">Root Plane Datums <b>{planeDatums.length}</b></div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
@@ -95,11 +99,13 @@ export function StepNamedUcsPanel({ doc, onCommit }: StepNamedUcsPanelProps) {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
         <Button type="button" variant="outline" size="xs" onClick={handleExportCheck}>
-          {selectedIds.length === 0 ? 'Check STEP (Off)' : `Export & Readback (${selectedIds.length})`}
+          {selectedIds.length === 0
+            ? trKernelQa(t, 'kernelQa.stepNamedUcs.checkOffBtn', 'Check STEP (Off)')
+            : trKernelQa(t, 'kernelQa.stepNamedUcs.exportReadbackBtn', `Export & Readback (${selectedIds.length})`, { count: selectedIds.length })}
         </Button>
         {result && result.data.readback.coordinateSystems.length > 0 && (
           <Button type="button" variant="outline" size="xs" onClick={handleAdopt}>
-            Adopt Readback ({result.data.readback.coordinateSystems.length})
+            {trKernelQa(t, 'kernelQa.stepNamedUcs.adoptBtn', `Adopt Readback (${result.data.readback.coordinateSystems.length})`, { count: result.data.readback.coordinateSystems.length })}
           </Button>
         )}
         {(selectedIds.length > 0 || result) && (
@@ -108,7 +114,7 @@ export function StepNamedUcsPanel({ doc, onCommit }: StepNamedUcsPanelProps) {
             variant="outline" size="xs"
             onClick={() => { setSelectedIds([]); setResult(null); setStatus('Reset selection (document unchanged).'); }}
           >
-            Cancel
+            {trKernelQa(t, 'kernelQa.common.cancel', 'Cancel')}
           </Button>
         )}
       </div>

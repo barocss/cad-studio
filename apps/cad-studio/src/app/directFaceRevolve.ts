@@ -1292,6 +1292,16 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapStudioFitMeshSectionCommand(cmd);
       FIT_MESH_SECTION_STUDIO_WRAPPED.set(cmd, wrapped);
+      FIT_MESH_SECTION_STUDIO_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'decimate' || cmd.id === 'convert-mesh-to-cad') {
+    let wrapped = MESH_TARGET_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioMeshTargetCommand(cmd);
+      MESH_TARGET_STUDIO_WRAPPED.set(cmd, wrapped);
+      MESH_TARGET_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }
@@ -1478,7 +1488,104 @@ const THICKEN_WRAPPED = new WeakMap<Command, Command>();
 const LATTICE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const SPLIT_BED_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const FIT_MESH_SECTION_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const MESH_TARGET_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const DELETE_FACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+function isStudioMeshBodyCandidate(ctx: Ctx, bodyIdx: number): boolean {
+  const body = ctx.bodies[bodyIdx];
+  if (!body) return false;
+  if (body.family === 'faceted' || body.family === 'mesh') return true;
+  const nodeIdx = body.ref?.node;
+  return typeof nodeIdx === 'number' && ctx.doc.nodes[nodeIdx]?.kind === 'mesh';
+}
+
+/**
+ * Resolves a context for `decimate` (`Simplify mesh`) and `convert-mesh-to-cad` (`To B-Rep`):
+ * - Uses the explicitly selected mesh body when `selectedBodies(ctx.selection).length === 1`.
+ * - Auto-targets the single visible mesh/faceted body in the document (e.g. after `Convert to Mesh`
+ *   hides the original B-Rep solid, or after `Hollow`) when `selectedBodies(ctx.selection).length === 0` (#2023).
+ */
+function resolveStudioMeshTargetCtx(ctx: Ctx): Ctx | null {
+  const picked = selectedBodies(ctx.selection);
+  if (picked.length > 1) return null;
+  if (picked.length === 1) {
+    return isStudioMeshBodyCandidate(ctx, picked[0]!) ? ctx : null;
+  }
+  const visibleMeshIndices: number[] = [];
+  const allMeshIndices: number[] = [];
+  for (let i = 0; i < ctx.bodies.length; i++) {
+    if (!isStudioMeshBodyCandidate(ctx, i)) continue;
+    allMeshIndices.push(i);
+    if (!lookOf(ctx.doc, ctx.bodies[i]!).hidden) {
+      visibleMeshIndices.push(i);
+    }
+  }
+  const targetIdx = visibleMeshIndices.length === 1
+    ? visibleMeshIndices[0]!
+    : (visibleMeshIndices.length === 0 && allMeshIndices.length === 1 ? allMeshIndices[0]! : -1);
+  if (targetIdx < 0) return null;
+  return {
+    ...ctx,
+    selection: {
+      faces: [],
+      edges: [],
+      bodies: [targetIdx],
+    },
+  };
+}
+
+function wrapStudioMeshTargetCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      const resolved = resolveStudioMeshTargetCtx(ctx);
+      if (resolved) return base.available(resolved);
+      return {
+        ok: false,
+        reason: studioT(loadStudioLocale(), 'prereq.reason.meshBody'),
+      };
+    },
+    defaults(ctx: Ctx) {
+      const resolved = resolveStudioMeshTargetCtx(ctx) ?? ctx;
+      return base.defaults?.(resolved) ?? {};
+    },
+    fields(ctx: Ctx, values: Values) {
+      const resolved = resolveStudioMeshTargetCtx(ctx) ?? ctx;
+      return base.fields?.(resolved, values) ?? [];
+    },
+    derive(ctx: Ctx, values: Values, changed, previous) {
+      if (!base.derive) return values;
+      const resolved = resolveStudioMeshTargetCtx(ctx) ?? ctx;
+      return base.derive(resolved, values, changed, previous);
+    },
+    steps(ctx: Ctx, values: Values) {
+      const resolved = resolveStudioMeshTargetCtx(ctx) ?? ctx;
+      return base.steps?.(resolved, values) ?? [];
+    },
+    handles(ctx: Ctx, values: Values) {
+      const resolved = resolveStudioMeshTargetCtx(ctx) ?? ctx;
+      return base.handles?.(resolved, values) ?? [];
+    },
+    onPick(ctx: Ctx, values: Values, hit) {
+      if (!base.onPick) return null;
+      const resolved = resolveStudioMeshTargetCtx(ctx) ?? ctx;
+      return base.onPick(resolved, values, hit);
+    },
+    build(ctx: Ctx, values: Values) {
+      const resolved = resolveStudioMeshTargetCtx(ctx);
+      if (!resolved) {
+        throw refusal('BAD_REFERENCE', studioT(loadStudioLocale(), 'prereq.reason.meshBody'));
+      }
+      if (base.id === 'decimate' && values.maxError !== undefined && values.maxError !== '') {
+        const maxErr = Number(values.maxError);
+        if (!Number.isFinite(maxErr) || maxErr < 0) {
+          throw refusal('VALUE', studioT(loadStudioLocale(), 'decimate.validation.maxErrorNonNegative'));
+        }
+      }
+      return base.build!(resolved, values);
+    },
+  };
+}
 
 function sourceNodeOfFaceName(nodes: StudioDoc['nodes'], faceName: string) {
   const dot = faceName.indexOf('.');

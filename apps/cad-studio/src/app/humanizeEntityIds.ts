@@ -3,6 +3,11 @@ import { bodyName, lookOf, refOf } from '@barocss/cad-model/app';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import {
+  detectHollowDrainHole,
+  isHollowOwnedShellNode,
+  resolveHollowFeatureLabel,
+} from '../features/mesh/meshConversionAndHollowGuards';
 
 const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+(?:_p\d+)?\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
 const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
@@ -90,19 +95,73 @@ function describeFaceSuffix(suffix: string, isPlanar?: boolean): string {
   return 'Face';
 }
 
+function collapseDuplicateMeshPrefix(label: string): string {
+  return label.replace(/^(Mesh)\s+Mesh\s+/i, '$1 ');
+}
+
 function resolveFeatureName(doc: StudioDoc | undefined, nodeId: string): string | null {
   if (!doc?.nodes?.length) return null;
   const idx = doc.nodes.findIndex((node, i) => (node.id ?? `n${i + 1}`) === nodeId);
   if (idx < 0) return null;
   const target = doc.nodes[idx];
   const explicitName = (target as { name?: string }).name?.trim();
-  if (explicitName) return explicitName;
+  if (explicitName) return collapseDuplicateMeshPrefix(explicitName);
+  if (detectHollowDrainHole(doc.nodes, idx)) {
+    return resolveHollowFeatureLabel(doc.nodes, idx, loadStudioLocale());
+  }
+  if (isHollowOwnedShellNode(doc.nodes, idx)) {
+    const locale = loadStudioLocale();
+    for (let i = idx + 1; i < doc.nodes.length; i++) {
+      const match = detectHollowDrainHole(doc.nodes, i);
+      if (match?.shellNodeIndex === idx) {
+        return resolveHollowFeatureLabel(doc.nodes, i, locale) ?? studioT(locale, 'mesh.overlay.action.hollow');
+      }
+    }
+    return studioT(locale, 'mesh.overlay.action.hollow');
+  }
   const baseTitle = shortKindTitle(target);
   let ordinal = 0;
   for (let i = 0; i <= idx; i++) {
     if (shortKindTitle(doc.nodes[i]) === baseTitle) ordinal++;
   }
   return `${baseTitle} ${ordinal}`;
+}
+
+/**
+ * Resolves a body key `b<nodeIdx>` to its owning body name (walking `parent` links past
+ * unnamed Hollow drain holes, closed Hollow shells, or `decimate` nodes back to the
+ * underlying mesh/solid name so `b4` resolves to `Mesh Box` rather than `Hole 1`, #2023).
+ */
+function resolveBodyNodeLabel(doc: StudioDoc | undefined, nodeIdx: number): string {
+  if (!Number.isFinite(nodeIdx) || !doc?.nodes?.[nodeIdx]) {
+    return `Body ${Number.isFinite(nodeIdx) ? nodeIdx + 1 : ''}`.trim();
+  }
+  let cursor: number | undefined = nodeIdx;
+  const seen = new Set<number>();
+  while (typeof cursor === 'number' && cursor >= 0 && cursor < doc.nodes.length && !seen.has(cursor)) {
+    seen.add(cursor);
+    const node: ModelNode | undefined = doc.nodes[cursor];
+    if (!node) break;
+    const explicit = (node as { name?: string }).name?.trim();
+    if (explicit && explicit !== 'cavity' && explicit !== 'lattice') {
+      return collapseDuplicateMeshPrefix(explicit);
+    }
+    const isUnnamedDerivedMeshOp =
+      Boolean(detectHollowDrainHole(doc.nodes, cursor))
+      || isHollowOwnedShellNode(doc.nodes, cursor)
+      || node.kind === 'decimate';
+    if (!isUnnamedDerivedMeshOp) {
+      return resolveFeatureName(doc, node.id ?? `n${cursor + 1}`) ?? `Body ${cursor + 1}`;
+    }
+    const parentRef: { node?: number } | undefined = (node as { parent?: { node?: number } }).parent;
+    if (parentRef && typeof parentRef.node === 'number') {
+      cursor = parentRef.node;
+      continue;
+    }
+    break;
+  }
+  const fallbackNode = doc.nodes[nodeIdx];
+  return (fallbackNode && resolveFeatureName(doc, fallbackNode.id ?? `n${nodeIdx + 1}`)) ?? `Body ${nodeIdx + 1}`;
 }
 
 /**
@@ -131,11 +190,9 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
     const bodyMatch = /^b(\d+)(?:_part(\d+)|_(neg|pos))?$/.exec(trimmed);
     if (bodyMatch) {
       const customName = doc?.bodies?.[trimmed]?.name?.trim();
-      if (customName) return customName;
+      if (customName) return collapseDuplicateMeshPrefix(customName);
       const nodeIdx = Number(bodyMatch[1]);
-      const base = Number.isFinite(nodeIdx) && doc?.nodes?.[nodeIdx]
-        ? (resolveFeatureName(doc, doc.nodes[nodeIdx].id ?? `n${nodeIdx + 1}`) ?? `Body ${nodeIdx + 1}`)
-        : `Body ${Number.isFinite(nodeIdx) ? nodeIdx + 1 : ''}`.trim();
+      const base = resolveBodyNodeLabel(doc, nodeIdx);
       if (bodyMatch[2] !== undefined) return `${base} #${Number(bodyMatch[2]) + 1}`;
       if (bodyMatch[3] === 'neg') return `${base} (-)`;
       if (bodyMatch[3] === 'pos') return `${base} (+)`;
@@ -187,11 +244,9 @@ export function humanizeHudStepText(text: string, doc?: StudioDoc): string {
   out = out.replace(BARE_NODE_ID_RE, (_m, nodeId: string) => resolveFeatureName(doc, nodeId) ?? 'Feature');
   out = out.replace(BODY_KEY_PART_RE, (full, idxStr: string, partStr?: string, sideStr?: string) => {
     const customName = doc?.bodies?.[full]?.name?.trim();
-    if (customName) return customName;
+    if (customName) return collapseDuplicateMeshPrefix(customName);
     const nodeIdx = Number(idxStr);
-    const base = Number.isFinite(nodeIdx) && doc?.nodes?.[nodeIdx]
-      ? (resolveFeatureName(doc, doc.nodes[nodeIdx].id ?? `n${nodeIdx + 1}`) ?? `Body ${nodeIdx + 1}`)
-      : `Body ${Number.isFinite(nodeIdx) ? nodeIdx + 1 : ''}`.trim();
+    const base = resolveBodyNodeLabel(doc, nodeIdx);
     if (partStr !== undefined) return `${base} #${Number(partStr) + 1}`;
     if (sideStr === 'neg') return `${base} (-)`;
     if (sideStr === 'pos') return `${base} (+)`;
@@ -254,7 +309,7 @@ export function formatStudioBodyName(
         raw = `${raw} · ${studioT(locale, 'parts.body.pulleyGrooves', { count: top.grooves })}`;
       }
     }
-    return raw
+    return collapseDuplicateMeshPrefix(raw)
       .replace(/\s*·\s*n\d+\.[A-Za-z0-9_.|@#-]+/g, '')
       .replace(/\bn\d+\.[A-Za-z0-9_.|@#-]+\b/g, '')
       .replace(/\bTop\b/g, studioT(locale, 'attachment.face.top'))

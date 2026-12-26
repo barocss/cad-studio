@@ -56,7 +56,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     notice, autoBodyPickFilterRef, selection, active, sketch, busy, doc, setToast, setManufactureTab, setPreviewMode, docNow, setMapKind, manufactureTab, setBomOpen, setLibraryOpen, setSelection, layout, chat, setChat, drawing, viewport, workspaceModeExit, commandDraft, nodeEditorDraft, hasNodeEditorDraft, canRedoNodeEditorDraft, sketchModeButton, setSketch, setEditNode, setPlaying, setWorkspace, setRendering, setDrawing, setDomainPackOverrides, commitRef, marker, rendering, routePanelOpen, inPlace, bodyDrag, previewMode, editNode, workerSession, engine, revision, workerSessionNow, openIntent, markerNow, shownVariant, previewBodies, bodies, docGeneration, viewBackend, workerFailure, routePreviewBodies, candidateReview, parameterEdit, isolatedInstances, mapKind, routeVisualDoc, instanceSel, bodiesRef, pmiEnabled, saveDocumentToken, canChangeDocument, setDoc, referenceProblems, setDirty, setInstanceSel, setDirectSel, fileName, massReady, instanceBodies, cancelStepExportRef, cancelStlExportRef, footprintState, undo, redo, undoStackNow, redoStackNow, constraintInspection, autoLookAtSketchRef, analysis, setAnalysis, surfaceAnalysisSettings, setSurfaceAnalysisSettings,
   } = core;
   const {
-    project, refProblems, dismissRecovery, effectiveTopBarFileName,
+    project, refProblems, dismissRecovery, effectiveTopBarFileName, labsDemoOrigin,
   } = lifecycle;
   const {
     setPickFilter, pickFilterRef, fresh, modelUnavailable, variants, ctx, explodeStore, setMeasure, section, setSection, compareOverlay, measure, cageEd, skel, assembly, exploded, evaluated, evaluatedRef, shownDoc, workingComparison, stepsDisp, instDrag, directShown, viewAnalysis, animatedAt, commitInspectionViews, inspectionCameraClaimedGen, docGenerationNow, ownsEvaluatedSource, shownDocNow, pushUndo, setBrowserOpen, commit, instanceSources, customPrinters, cageInputActive, sketch3dInputActive, joints,
@@ -503,6 +503,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     jointPose: joints.poseHistory,
     explodeView: evalAndCommits.robotMotion.explodeHistory,
     inspection: inspectionHistory,
+    labsSandboxActive: Boolean(labsDemoOrigin),
     featureDraft: editNode !== null && (hasNodeEditorDraft || canRedoNodeEditorDraft)
       ? {
           dirty: hasNodeEditorDraft,

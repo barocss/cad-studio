@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { commands, lookOf, withLook } from '@barocss/cad-model/app';
 import { readDrawing } from '@barocss/cad-model/drawing';
@@ -58,16 +58,17 @@ import { SilentLazyBoundary, lazyNamed } from '../../resilientLazy';
 import { Button } from '@/components/ui/button';
 import { ShortcutHelp } from '../../../ui/ShortcutHelp';
 
-const CutListModal = lazy(() => import('../../../ui/CutListDialog').then(m => ({ default: m.CutListModal })));
+const CutListModal = lazyNamed(() => import('../../../ui/CutListDialog'), 'CutListModal');
 const loadFlatPatternDialog = () => import('../../../ui/FlatPatternDialog');
 const FlatPatternDialog = lazyNamed(loadFlatPatternDialog, 'FlatPatternDialog');
-const MeshFileDialogs = lazy(() => import('../../../files/MeshFileDialogs').then(m => ({ default: m.MeshFileDialogs })));
-const DxfImportDialog = lazy(() => import('../../../files/DxfImportDialog').then(m => ({ default: m.DxfImportDialog })));
-const ModelExportDialogs = lazy(() => import('../../../files/ModelExportDialogs').then(m => ({ default: m.ModelExportDialogs })));
-const NavigationPreferencesDialog = lazy(() => import('../../../ui/NavigationPreferencesDialog').then(m => ({ default: m.NavigationPreferencesDialog })));
-const Palette = lazy(() => import('../../../ui/Palette').then(m => ({ default: m.Palette })));
-const SKeyShortcutBar = lazy(() => import('../../../ui/SKeyShortcutBar').then(m => ({ default: m.SKeyShortcutBar })));
-const GuidedTutorialOverlay = lazy(() => import('../../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
+export const loadMeshFileDialogs = () => import('../../../files/MeshFileDialogs');
+const MeshFileDialogs = lazyNamed(loadMeshFileDialogs, 'MeshFileDialogs');
+const DxfImportDialog = lazyNamed(() => import('../../../files/DxfImportDialog'), 'DxfImportDialog');
+const ModelExportDialogs = lazyNamed(() => import('../../../files/ModelExportDialogs'), 'ModelExportDialogs');
+const NavigationPreferencesDialog = lazyNamed(() => import('../../../ui/NavigationPreferencesDialog'), 'NavigationPreferencesDialog');
+const Palette = lazyNamed(() => import('../../../ui/Palette'), 'Palette');
+const SKeyShortcutBar = lazyNamed(() => import('../../../ui/SKeyShortcutBar'), 'SKeyShortcutBar');
+const GuidedTutorialOverlay = lazyNamed(() => import('../../../ui/GuidedTutorialOverlay'), 'GuidedTutorialOverlay');
 
 export interface StageModalPortalsProps {
   readonly c: StudioSessionController & { hudInInspector?: boolean };
@@ -121,6 +122,14 @@ export function StageModalPortals({
     setDisplayStates(loadDisplayStates(docStorageKey));
     setActiveDisplayStateId(null);
   }, [docStorageKey]);
+
+  // Idle-preload MeshFileDialogs whenever the Mesh domain pack is active or document contains a mesh node
+  // so Ribbon `복구` (`mesh-repair`) never encounters a cold or stale chunk (#1964).
+  const hasMeshInDoc = useMemo(() => doc.nodes.some(n => n.kind === 'mesh'), [doc.nodes]);
+  useEffect(() => {
+    if (!activeDomainPacks.has('mesh') && !hasMeshInDoc) return;
+    void loadMeshFileDialogs().catch(() => {});
+  }, [activeDomainPacks, hasMeshInDoc]);
 
   useEffect(() => {
     const onPointerMove = (event: PointerEvent) => {
@@ -646,15 +655,37 @@ export function StageModalPortals({
         </Suspense>
       )}
       {!workerFailure && (meshAsk || repairAsk || stlAsk || modelExports.dxfAsk) && (
-        <Suspense fallback={null}>
-          <MeshFileDialogs controller={meshImport}>
-            {stlAsk || modelExports.dxfAsk ? (
-              <Suspense fallback={null}>
-                <ModelExportDialogs controller={modelExports} />
-              </Suspense>
-            ) : null}
-          </MeshFileDialogs>
-        </Suspense>
+        <SilentLazyBoundary
+          fallback={
+            <div className="toast card recovery" role="alert" data-mesh-dialogs-recovery-card="true">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="toast-title">{studioT(studioLocale, 'inspector.panelErrorTitle')}</div>
+                <div className="toast-hint">{studioT(studioLocale, 'inspector.panelErrorDesc')}</div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  meshImport.setMeshAsk(null);
+                  meshImport.setRepairAsk(null);
+                }}
+              >
+                {studioT(studioLocale, 'stepExport.close')}
+              </Button>
+            </div>
+          }
+        >
+          <Suspense fallback={null}>
+            <MeshFileDialogs controller={meshImport}>
+              {stlAsk || modelExports.dxfAsk ? (
+                <Suspense fallback={null}>
+                  <ModelExportDialogs controller={modelExports} />
+                </Suspense>
+              ) : null}
+            </MeshFileDialogs>
+          </Suspense>
+        </SilentLazyBoundary>
       )}
       {sKeyBarOpen && (
         <Suspense fallback={null}>

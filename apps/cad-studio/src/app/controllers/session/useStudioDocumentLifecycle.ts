@@ -115,12 +115,16 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
     readonly undo: typeof undo;
     readonly redo: typeof redo;
     readonly activeSlotTitleOverride: { readonly slotId: string; readonly title: string } | null;
+    readonly originSnapshotJson?: string;
   } | null>(null);
   const labsDemoOriginNow = useRef(labsDemoOrigin);
   labsDemoOriginNow.current = labsDemoOrigin;
+  const restoreFromLabsDemoRef = useRef<() => boolean>(() => false);
   const undoStackNowRef = undoStackNow;
   const redoStackNowRef = redoStackNow;
   const effectiveTopBarFileName = activeSlotTitleOverride ? activeSlotTitleOverride.title : fileName;
+  const effectiveTopBarFileNameNow = useRef(effectiveTopBarFileName);
+  effectiveTopBarFileNameNow.current = effectiveTopBarFileName;
 
   const tabSessionBridgeRef = useRef<{
     getActiveIdentity(rootFileName: string): TabSlotSaveIdentity;
@@ -172,8 +176,19 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
     const handleBeforeChunkReload = () => {
       if (!embedConfig.embed) {
         const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, docNow.current);
+        const activeDisplayLabel = (effectiveTopBarFileNameNow.current || fileNameNow.current).trim();
+        let activeDesignDomain: string | undefined;
+        try {
+          activeDesignDomain = document
+            ?.querySelector<HTMLElement>('[data-design-domain]')
+            ?.getAttribute('data-design-domain') ?? undefined;
+        } catch {
+          // Ignore DOM access issues outside browser context.
+        }
         const handoffStatus = writeSeamlessReloadHandoff({
           fileName: fileNameNow.current,
+          displayLabel: activeDisplayLabel || undefined,
+          designDomain: activeDesignDomain,
           doc: docNow.current,
           dirty: dirtyNow.current || Boolean(inPlaceNow.current),
           workspace: workspaceNowRef.current,
@@ -251,7 +266,7 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
   }, [dirty, embedConfig.embed]);
 
   return {
-    project, embedConfig, tabSessionBridgeRef, refProblems, currentDocumentIdentity, setLabsDemoOrigin, resetVersionChatSession, recovery, persistLocalRecovery, dismissRecovery, chatAttachmentsRef, pendingRestoredAttachmentsRef, approvalAttachmentsEnabled, stagedVersionRestoreMapRef, liveChatMirrorRef, setVersionChatSyncState, versionChatSyncState, approvalAttachments, undoStackNowRef, redoStackNowRef, labsDemoOriginNow, activeSlotTitleOverride, setActiveSlotTitleOverride, recoveryRequest, labsDemoOrigin, effectiveTopBarFileName,
+    project, embedConfig, tabSessionBridgeRef, refProblems, currentDocumentIdentity, setLabsDemoOrigin, resetVersionChatSession, recovery, persistLocalRecovery, dismissRecovery, chatAttachmentsRef, pendingRestoredAttachmentsRef, approvalAttachmentsEnabled, stagedVersionRestoreMapRef, liveChatMirrorRef, setVersionChatSyncState, versionChatSyncState, approvalAttachments, undoStackNowRef, redoStackNowRef, labsDemoOriginNow, restoreFromLabsDemoRef, activeSlotTitleOverride, setActiveSlotTitleOverride, recoveryRequest, labsDemoOrigin, effectiveTopBarFileName, effectiveTopBarFileNameNow,
   };
 }
 
