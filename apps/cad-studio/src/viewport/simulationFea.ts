@@ -446,6 +446,7 @@ function pickPrimaryStructuralBody(bodies: readonly BodyResult[]): BodyResult | 
 export function buildAutoCantileverStudy(
   bodies: readonly BodyResult[],
   existing?: SimulationStudyDoc,
+  preferredLoadN?: number,
 ): SimulationStudyDoc | null {
   const body = pickPrimaryStructuralBody(bodies);
   if (!body) return null;
@@ -523,7 +524,10 @@ export function buildAutoCantileverStudy(
         centroid: [...chosenLoad.centroid] as [number, number, number],
         normal: [...chosenLoad.normal] as [number, number, number],
       },
-      magnitudeN: 250,
+      magnitudeN:
+        typeof preferredLoadN === 'number' && Number.isFinite(preferredLoadN) && preferredLoadN > 0
+          ? preferredLoadN
+          : 250,
       direction: '-z',
     }];
   }

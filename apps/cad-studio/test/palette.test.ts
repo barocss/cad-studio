@@ -241,3 +241,16 @@ test('#1770: Korean "메시" matches key mesh commands identically to English "m
     }
   }
 });
+
+test('#1734: Command Palette indexes DFM/제조성/구배/언더컷/두께 and ranks Simulate (FEA) ahead of defeature', async () => {
+  const { WORKSPACE_PALETTE_COMMANDS } = await import('../src/app/workspacePaletteCommands');
+  const all = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+
+  for (const q of ['DFM', '제조성', '구배', '언더컷', '벽 두께']) {
+    const res = paletteList(q, ctx, all, undefined, 'ko', 'Design');
+    assert.ok(res.length > 0, `expected non-empty palette matches for "${q}"`);
+  }
+  const feaRows = paletteList('FEA', ctx, all, undefined, 'ko', 'Design');
+  assert.equal(feaRows[0]?.c.id, 'workspace-open-simulate', `expected FEA to rank workspace-open-simulate #1, got: ${feaRows.slice(0, 5).map(r => r.c.id).join(', ')}`);
+});

@@ -30,6 +30,7 @@ import {
 } from '@barocss/cad-cae/thermal';
 import { writeZip, type ZipEntry } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import type { ScalarMap } from '../viewport/scalarMaps';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PropertyRow } from '@/components/ui/fields';
@@ -155,6 +156,101 @@ function partVolumeMm3FromBodies(bodies: readonly BodyResult[]): number {
   return total;
 }
 
+/**
+ * Projects a solved 3D Cartesian thermal temperature field (`temperaturesC`) onto `body`'s mesh vertices
+ * so the viewport displays live °C temperature contours & legends instead of stale static stress (#1747).
+ */
+export function buildThermalScalarMap(
+  body: BodyResult,
+  result: ThermalConductionResult,
+  legendTitle: string,
+): ScalarMap {
+  const pos = body.mesh.positions;
+  const nv = Math.floor(pos.length / 3);
+  const values = new Float32Array(nv);
+  const { min, max } = body.mesh.bounds;
+  const lx = Math.max(1e-6, max[0] - min[0]);
+  const ly = Math.max(1e-6, max[1] - min[1]);
+  const lz = Math.max(1e-6, max[2] - min[2]);
+  const [nx, ny, nz] = result.resolution;
+  const temps = result.temperaturesC;
+  for (let v = 0; v < nv; v++) {
+    const ux = Math.max(0, Math.min(1, (pos[3 * v]! - min[0]) / lx));
+    const uy = Math.max(0, Math.min(1, (pos[3 * v + 1]! - min[1]) / ly));
+    const uz = Math.max(0, Math.min(1, (pos[3 * v + 2]! - min[2]) / lz));
+    const ix = Math.min(nx - 1, Math.round(ux * (nx - 1)));
+    const iy = Math.min(ny - 1, Math.round(uy * (ny - 1)));
+    const iz = Math.min(nz - 1, Math.round(uz * (nz - 1)));
+    const idx = ix + iy * nx + iz * nx * ny;
+    values[v] = Number.isFinite(temps[idx]) ? temps[idx]! : result.meanTempC;
+  }
+  const lo = Number.isFinite(result.minTempC) ? result.minTempC : 0;
+  const hi = Number.isFinite(result.maxTempC) && result.maxTempC > lo ? result.maxTempC : lo + 1;
+  const mid = (lo + hi) * 0.5;
+  return {
+    body: body.key,
+    per: 'vertex',
+    values,
+    unit: '°C',
+    range: [lo, hi],
+    thresholds: [{ value: mid, label: `${mid.toFixed(1)} °C` }],
+    legend: {
+      title: legendTitle,
+      stops: [
+        [lo, '#2563eb'],
+        [lo + (hi - lo) * 0.35, '#22c55e'],
+        [lo + (hi - lo) * 0.7, '#f59e0b'],
+        [hi, '#dc2626'],
+      ],
+    },
+  };
+}
+
+/**
+ * Projects a relative mode-shape displacement contour (`0..1`) onto `body`'s mesh vertices
+ * for Modal (`f₁..f₄`) or Buckling (`λ₁`) visualization in the 3D viewport (#1747).
+ */
+export function buildModeShapeScalarMap(
+  body: BodyResult,
+  modeIndex: number,
+  legendTitle: string,
+): ScalarMap {
+  const pos = body.mesh.positions;
+  const nv = Math.floor(pos.length / 3);
+  const values = new Float32Array(nv);
+  const { min, max } = body.mesh.bounds;
+  const lx = Math.max(1e-6, max[0] - min[0]);
+  const ly = Math.max(1e-6, max[1] - min[1]);
+  const harmonic = Math.max(1, modeIndex);
+  for (let v = 0; v < nv; v++) {
+    const ux = Math.max(0, Math.min(1, (pos[3 * v]! - min[0]) / lx));
+    const uy = Math.max(0, Math.min(1, (pos[3 * v + 1]! - min[1]) / ly));
+    const raw = harmonic === 1
+      ? ux * ux
+      : harmonic === 2
+        ? Math.abs(Math.sin(ux * Math.PI * 1.5)) * ux
+        : Math.abs(Math.sin(ux * Math.PI * harmonic * 0.5) * (0.4 + 0.6 * Math.abs(uy - 0.5) * 2));
+    values[v] = Math.max(0, Math.min(1, raw));
+  }
+  return {
+    body: body.key,
+    per: 'vertex',
+    values,
+    unit: 'rel',
+    range: [0, 1],
+    thresholds: [],
+    legend: {
+      title: legendTitle,
+      stops: [
+        [0, '#1d4ed8'],
+        [0.35, '#06b6d4'],
+        [0.7, '#f59e0b'],
+        [1, '#ef4444'],
+      ],
+    },
+  };
+}
+
 export function SimulateAdvancedSolverSection({
   bodies,
   material,
@@ -186,6 +282,17 @@ export function SimulateAdvancedSolverSection({
   const solverClientRef = useRef<AdvancedSolverClient | null>(null);
   const docGenerationRef = useRef<number | null>(docGeneration);
   docGenerationRef.current = docGeneration;
+
+  const lastSolveNonceRef = useRef(simulateSession.advancedSolveNonce);
+
+  // Clear stale cross-tab validation errors (e.g. buckling load error leaking into Thermal, #1747)
+  // and clear advanced contour overlay when returning to Static FEA.
+  useEffect(() => {
+    setSolverError(null);
+    if (activeStudy === 'static') {
+      patchSimulateSession({ advancedScalarMap: null });
+    }
+  }, [activeStudy]);
 
   useEffect(() => {
     if (
@@ -264,10 +371,23 @@ export function SimulateAdvancedSolverSection({
     try {
       const result = await client.solveModal(partDims, material, 4);
       if (docGenerationRef.current !== expectedDocGen) return;
+      const primaryBody = bodies[0];
+      const firstMode = result.modes[0];
+      const modalMap = primaryBody && firstMode
+        ? buildModeShapeScalarMap(
+            primaryBody,
+            firstMode.modeIndex,
+            t('simulate.advanced.modalLegend', {
+              mode: firstMode.modeIndex,
+              freq: firstMode.frequencyHz.toFixed(1),
+            }),
+          )
+        : null;
       patchSimulateSession({
         resultsDocGeneration: expectedDocGen,
         modalResult: result,
         modalSolvedSig: modalInputSig,
+        advancedScalarMap: modalMap,
       });
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
@@ -295,11 +415,24 @@ export function SimulateAdvancedSolverSection({
     try {
       const result = await client.solveBuckling(partDims, material, effectiveLoadN);
       if (docGenerationRef.current !== expectedDocGen) return;
+      const primaryBody = bodies[0];
+      const firstMode = result.modes[0];
+      const bucklingMap = primaryBody && firstMode
+        ? buildModeShapeScalarMap(
+            primaryBody,
+            firstMode.modeIndex,
+            t('simulate.advanced.bucklingLegend', {
+              mode: firstMode.modeIndex,
+              factor: firstMode.loadFactor.toFixed(2),
+            }),
+          )
+        : null;
       patchSimulateSession({
         resultsDocGeneration: expectedDocGen,
         bucklingResult: result,
         bucklingSolvedSig: bucklingInputSig,
         bucklingRefLoadN: effectiveLoadN,
+        advancedScalarMap: bucklingMap,
       });
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
@@ -313,8 +446,20 @@ export function SimulateAdvancedSolverSection({
     const powerW = Number(thermalPowerText);
     const ambientC = Number(thermalAmbientText);
     const convH = Number(thermalConvText);
-    if (!Number.isFinite(powerW) || powerW <= 0 || !Number.isFinite(ambientC) || !Number.isFinite(convH) || convH <= 0) {
-      setSolverError(t('simulate.error.invalidForce'));
+    if (!Number.isFinite(powerW) || powerW < 0) {
+      setSolverError(t('simulate.error.thermalPowerNegative'));
+      return;
+    }
+    if (!Number.isFinite(ambientC)) {
+      setSolverError(t('simulate.error.thermalAmbientInvalid'));
+      return;
+    }
+    if (!Number.isFinite(convH) || convH < 0) {
+      setSolverError(t('simulate.error.thermalConvNegative'));
+      return;
+    }
+    if (powerW > 0 && convH === 0) {
+      setSolverError(t('simulate.error.thermalAdiabaticDivergent'));
       return;
     }
     try {
@@ -342,10 +487,30 @@ export function SimulateAdvancedSolverSection({
         maxIterations: 2000,
       });
       setThermalResult(result);
+      const primaryBody = bodies[0];
+      if (primaryBody) {
+        patchSimulateSession({
+          resultsDocGeneration: docGenerationRef.current,
+          advancedScalarMap: buildThermalScalarMap(primaryBody, result, t('simulate.advanced.thermalLegend')),
+        });
+      }
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
     }
   };
+
+  // Trigger the active advanced study when the top-ribbon `Run Study` button is clicked (#1747).
+  useEffect(() => {
+    if (simulateSession.advancedSolveNonce === lastSolveNonceRef.current) return;
+    lastSolveNonceRef.current = simulateSession.advancedSolveNonce;
+    if (activeStudy === 'modal') {
+      void handleRunModal();
+    } else if (activeStudy === 'buckling') {
+      void handleRunBuckling();
+    } else if (activeStudy === 'thermal') {
+      handleRunThermal();
+    }
+  }, [simulateSession.advancedSolveNonce, activeStudy]);
 
   const handleExportSolver = async (solver: ExternalSolverKind) => {
     const client = solverClientRef.current;
@@ -357,7 +522,17 @@ export function SimulateAdvancedSolverSection({
       const openfoamGeometry = solver === 'openfoam' && first && first.positions.length >= 9 && first.indices.length >= 3
         ? { positions: first.positions, indices: first.indices }
         : undefined;
-      const bundle = await client.exportBundle(solver, partDims, material, 'barocss_part', openfoamGeometry);
+      const baseDiv = Math.max(4, Math.min(12, Math.round(meshDivisions ?? 10)));
+      const exportMeshDivs: readonly [number, number, number] = [baseDiv, Math.max(3, Math.round(baseDiv * 0.6)), Math.max(3, Math.round(baseDiv * 0.4))];
+      const bundle = await client.exportBundle(
+        solver,
+        partDims,
+        material,
+        'barocss_part',
+        openfoamGeometry,
+        exportMeshDivs,
+        parsedRefLoad.valid ? parsedRefLoad.value : refLoadN,
+      );
       const fileEntries = Object.entries(bundle.files);
       let blob: Blob;
       let downloadName: string;
@@ -451,7 +626,7 @@ export function SimulateAdvancedSolverSection({
           ))}
         </div>
 
-        {activeStudy !== 'static' && staticOverlayActive && (
+        {activeStudy !== 'static' && staticOverlayActive && !simulateSession.advancedScalarMap && (
           <StatusBanner tone="info" data-sim-static-overlay-notice="true">
             {t('simulate.freshness.staticOverlayNotice', {
               study: activeStudy === 'buckling'

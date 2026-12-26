@@ -43,6 +43,8 @@ export interface AdvancedSolverClient {
     material: FeaMaterialId,
     jobName?: string,
     openfoamGeometry?: OpenFoamGeometryPayload,
+    meshDivisions?: readonly [number, number, number],
+    appliedLoadN?: number,
   ): Promise<ExternalSolverCaseBundle>;
   parseVtkAscii(filename: string, sourceText: string): Promise<ImportedVtkSummaryPayload>;
   dispose(): void;
@@ -109,7 +111,7 @@ export function createAdvancedSolverClient(): AdvancedSolverClient {
       if ('error' in reply || reply.type !== 'buckling') throw new Error('Unexpected buckling solver reply.');
       return reply.result;
     },
-    async exportBundle(solver, partDims, material, jobName = 'barocss_part', openfoamGeometry) {
+    async exportBundle(solver, partDims, material, jobName = 'barocss_part', openfoamGeometry, meshDivisions, appliedLoadN) {
       const reply = await send({
         type: 'export',
         request: nextId++,
@@ -118,6 +120,8 @@ export function createAdvancedSolverClient(): AdvancedSolverClient {
         material,
         jobName,
         ...(openfoamGeometry ? { openfoamGeometry } : {}),
+        ...(meshDivisions ? { meshDivisions } : {}),
+        ...(appliedLoadN !== undefined ? { appliedLoadN } : {}),
       });
       if ('error' in reply || reply.type !== 'export') throw new Error('Unexpected solver export reply.');
       return reply.bundle;

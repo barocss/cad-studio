@@ -36,5 +36,6 @@
   "simulate.dynamics.eventsEmpty": "접촉 충격 또는 토크 한계 초과가 감지되지 않았습니다.",
   "simulate.dynamics.eventContact": "접촉 충격 ({value} N)",
   "simulate.dynamics.eventTorque": "토크 한계 초과 ({value} / {limit} N·m)",
-  "simulate.dynamics.eventJumpAria": "{time}초 이벤트로 이동"
+  "simulate.dynamics.eventJumpAria": "{time}초 이벤트로 이동",
+  "simulate.dynamics.needAssemblyJoints": "정방향 동역학을 실행하려면 어셈블리 부품과 조인트(메이트)를 하나 이상 추가하세요."
 }

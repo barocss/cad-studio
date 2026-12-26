@@ -10,6 +10,7 @@ import {
   withDocCamSetup,
   withDocCamStock,
 } from '../../cam/camDocSetup';
+import { extractCamDocFeatures } from '../../cam/camDocFeatures';
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import { brepsForDoc } from '../../viewport/constructionPlaneGeometry';
 import { hasImportedStepAssembly } from '@barocss/cad-model/assembly';
@@ -748,6 +749,11 @@ export function StudioInspectorColumn({
               onCustomToolsChange: (nextTools) => {
                 commit(withDocCamSetup(doc, { customTools: nextTools }));
               },
+              onSaveCustomToolAndAssign: (nextTools, nextOps) => {
+                commit(withDocCamSetup(doc, { customTools: nextTools, operations: nextOps }));
+              },
+              detectedHoleDiametersMm: extractCamDocFeatures(doc).holes.map(h => h.diameterMM),
+              hasGeneratedGcode: bodies.some(b => (b?.mesh?.indices?.length ?? 0) > 0),
               stock: (() => {
                 const visible = bodies.filter(b => (b?.mesh?.indices?.length ?? 0) > 0 && !lookOf(doc, b).hidden);
                 const partSize: [number, number, number] | null = visible.length > 0

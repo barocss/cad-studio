@@ -1,5 +1,6 @@
 import type { SimulationStudyDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
+import { getSimulatePanelSession } from '../app/workspacePanelSession';
 import {
   loadDirectionVector,
   resolveSimulationTargetAcrossBodies,
@@ -11,6 +12,8 @@ export interface FeaBoundaryOverlayProps {
   readonly study: SimulationStudyDoc;
   readonly cameraDistance: number;
   readonly projectSegment: (a: Vec3, b: Vec3) => readonly [readonly [number, number], readonly [number, number]] | null;
+  /** Optional set of load IDs whose inline draft is currently invalid (hides stale 3D arrows, #1734). */
+  readonly invalidLoadIds?: ReadonlySet<string>;
 }
 
 export interface ProjectedFeaArrow {
@@ -37,10 +40,12 @@ export function buildFeaBoundaryOverlayPrimitives({
   study,
   cameraDistance,
   projectSegment,
+  invalidLoadIds,
 }: FeaBoundaryOverlayProps): {
   readonly arrows: readonly ProjectedFeaArrow[];
   readonly supports: readonly ProjectedFeaSupport[];
 } {
+  const effectiveInvalidIds = invalidLoadIds ?? new Set(getSimulatePanelSession().invalidLoadIds);
   const arrowWorldLen = Math.max(8, Math.min(48, cameraDistance * 0.14));
   const arrows: ProjectedFeaArrow[] = [];
   const supports: ProjectedFeaSupport[] = [];
@@ -64,6 +69,9 @@ export function buildFeaBoundaryOverlayPrimitives({
   }
 
   for (const load of study.loads) {
+    if (effectiveInvalidIds.has(load.id) || !Number.isFinite(load.magnitudeN) || load.magnitudeN <= 0) {
+      continue;
+    }
     const resolved = resolveSimulationTargetAcrossBodies(bodies, load.target);
     const faceNormal: Vec3 = resolved?.face.normal ?? load.target.normal ?? [0, 0, 1];
     const anchor: Vec3 | null = resolved

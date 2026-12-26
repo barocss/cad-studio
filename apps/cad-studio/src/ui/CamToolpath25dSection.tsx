@@ -87,7 +87,7 @@ export function CamToolpath25dSection({
 
   const handleLimitClamp = (fieldLabel: string, min: number, max: number, edge: 'min' | 'max' | null) => {
     if (edge === 'min') {
-      setLimitNotice(t('cam.limit.clampedMin', { field: fieldLabel, min }));
+      setLimitNotice(t('cam.limit.negativeRejected', { field: fieldLabel, min }));
     } else if (edge === 'max') {
       setLimitNotice(t('cam.limit.clampedMax', { field: fieldLabel, max }));
     } else {

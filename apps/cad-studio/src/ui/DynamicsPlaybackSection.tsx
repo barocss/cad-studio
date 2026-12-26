@@ -198,8 +198,18 @@ export function DynamicsPlaybackSection({
     };
   }, [playing, result, timeScale]);
 
+  const hasAssemblyJoints = (doc.instances?.length ?? 0) > 0 && (doc.mates?.length ?? 0) > 0;
+  const [singleBodyWarning, setSingleBodyWarning] = useState(false);
+
   const handleRun = useCallback(() => {
     stopPlayback();
+    // Guard against fabricating contact impact forces on single-body parts with 0 assembly joints (#1747).
+    if (!hasAssemblyJoints) {
+      setSingleBodyWarning(true);
+      setOutcome(null);
+      return;
+    }
+    setSingleBodyWarning(false);
     const durationS = Number(durationText);
     const gravityMPerS2 = Number(gravityText);
     const torqueLimitNm = Number(torqueLimitText);
@@ -212,7 +222,7 @@ export function DynamicsPlaybackSection({
     setCursorImmediate(0);
     setActiveEventId(null);
     setHighlightJointId(null);
-  }, [doc, effectiveBodies, durationText, gravityText, torqueLimitText, stopPlayback, setCursorImmediate]);
+  }, [hasAssemblyJoints, doc, effectiveBodies, durationText, gravityText, torqueLimitText, stopPlayback, setCursorImmediate]);
 
   const handleResetPose = useCallback(() => {
     stopPlayback();
@@ -306,6 +316,11 @@ export function DynamicsPlaybackSection({
             {result ? t('simulate.dynamics.rerunBtn') : t('simulate.dynamics.runBtn')}
           </Button>
         </div>
+        {singleBodyWarning && (
+          <StatusBanner tone="warn" data-dynamics-need-joints="true">
+            {t('simulate.dynamics.needAssemblyJoints')}
+          </StatusBanner>
+        )}
 
         <div className="grid grid-cols-3 gap-1.5">
           <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
