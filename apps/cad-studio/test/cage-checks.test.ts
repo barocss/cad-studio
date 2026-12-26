@@ -7,11 +7,13 @@ import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import {
   applyCageBoxSelection,
   canBridgeTwoSelectedFaces,
+  countCageWeldNearPairs,
+  formatCageOpErrorMessage,
   pickCageInBox,
   runCageOpWithInitialOffset,
   selectCageBoundaryEdges,
 } from '../src/subd/useCageEditor';
-import { startSession, validationOf, type StudioCage } from '@barocss/cad-model/subd/cageEdit';
+import { cageBoundaryReadiness, insetCageSelection, startSession, validationOf, type StudioCage } from '@barocss/cad-model/subd/cageEdit';
 const render = (patch: Partial<ReturnType<typeof validationOf>>, locale: 'en' | 'ko' = 'en') => renderToStaticMarkup(
   createElement(
     StudioLocaleProvider,
@@ -80,4 +82,49 @@ test('#2003: boundary edge selection, box multi-select, and 2-face atomic Bridge
   const bridged = runCageOpWithInitialOffset(sTwoFaces, 'bridge');
   assert.equal(bridged.undo.length, 1, 'atomic 2-face Bridge must push exactly 1 Undo entry');
   assert.equal(validationOf(bridged).boundaryEdges.length, 0, 'bridged cage must remain closed');
+});
+
+test('#1877: open hole select-loop selects full 4-edge rim for Fill, weld-near pair count, and KO error localization', () => {
+  const boxCage: StudioCage = {
+    positions: [
+      0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0,
+      0, 0, 10, 10, 0, 10, 10, 10, 10, 0, 10, 10,
+    ],
+    faces: [
+      [0, 3, 2, 1],
+      [0, 1, 5, 4],
+      [1, 2, 6, 5],
+      [2, 3, 7, 6],
+      [3, 0, 4, 7],
+      [4, 5, 6, 7],
+    ],
+  };
+  const base = startSession(0, boxCage);
+  const inset = insetCageSelection({ ...base, mode: 'face', sel: { vertices: [], edges: [], faces: [5] } }, 2);
+  const holed = runCageOpWithInitialOffset(inset, 'delete');
+  const openEdges = validationOf(holed).boundaryEdges;
+  assert.equal(openEdges.length, 4);
+
+  const singleEdgePicked = {
+    ...holed,
+    mode: 'edge' as const,
+    sel: { vertices: [], edges: [openEdges[0]!], faces: [] },
+  };
+  const looped = runCageOpWithInitialOffset(singleEdgePicked, 'select-loop');
+  assert.equal(looped.sel.edges.length, 4, 'select-loop on one open hole edge must select all 4 hole edges');
+  assert.equal(cageBoundaryReadiness(looped, 'fill').ok, true, 'Fill must be ready immediately after open boundary Loop');
+
+  // Weld-near live pair counter respects user-configured tolerance.
+  const closeCage: StudioCage = {
+    positions: [0, 0, 0, 0.25, 0, 0, 10, 0, 0, 0, 10, 0],
+    faces: [[0, 1, 2, 3]],
+  };
+  const sClose = { ...startSession(0, closeCage), mode: 'vertex' as const, sel: { vertices: [0, 1, 2, 3], edges: [], faces: [] } };
+  assert.equal(countCageWeldNearPairs(sClose, 0.01), 0);
+  assert.equal(countCageWeldNearPairs(sClose, 0.5), 1);
+
+  const weldErr = formatCageOpErrorMessage('SubD: weld: no two of the vertices are within 0.01 mm');
+  assert.ok(weldErr.hint.includes('0.01'));
+  const mirrorErr = formatCageOpErrorMessage('SubD: mirror: a face crosses the X plane (insert an edge loop on it first)');
+  assert.ok(mirrorErr.hint.includes('X'));
 });

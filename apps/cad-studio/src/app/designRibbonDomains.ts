@@ -376,7 +376,7 @@ export const DOMAIN_RIBBON_GROUPS: Record<Exclude<DesignRibbonDomainId, 'solid' 
   ],
   subd: [
     { label: 'Primitives', ids: ['subd-box', 'subd-sphere', 'subd-cylinder', 'subd-cone', 'subd-torus', 'subd-tube', 'subd-plane', 'subd-from-body'] },
-    { label: 'Edit', ids: ['subd-edit'] },
+    { label: 'Edit', ids: ['subd-edit', 'subd-to-nurbs'] },
   ],
 };
 

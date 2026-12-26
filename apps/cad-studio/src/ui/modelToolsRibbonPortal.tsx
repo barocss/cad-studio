@@ -7,7 +7,7 @@ import { type DesignRibbonDomainId } from '../app/designRibbonDomains';
 import { PROJECT_TO_SKETCH } from '../app/materialFootprint';
 import { SKETCH_AT_MIDPOINT } from '../app/midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SHEET_UNFOLD_3D_COMMAND, SOLID_TO_MESH_COMMAND } from '../app/studioConstants';
+import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SHEET_UNFOLD_3D_COMMAND, SOLID_TO_MESH_COMMAND, SUBD_TO_NURBS_COMMAND } from '../app/studioConstants';
 import type { SketchTool } from '../viewport/Viewport';
 import type { StudioI18nKey, StudioLocale } from '../i18n/studioI18n';
 import {
@@ -130,6 +130,7 @@ export const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
   FRAME_MITER_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
+  SUBD_TO_NURBS_COMMAND,
 ];
 export const SKETCH_LAUNCH_FEATURES = SKETCH_LAUNCH_FEATURE_IDS
   .map(id => commands.find(c => c.id === id))

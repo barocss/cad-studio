@@ -2070,11 +2070,11 @@ export function withSheetCornerReliefEditCommand(
   };
 }
 
-const TRIM_SURFACE_AXIS_OPTIONS = [
-  { value: 'z', label: 'Z (horizontal cut)' },
-  { value: 'x', label: 'X (YZ cut)' },
-  { value: 'y', label: 'Y (XZ cut)' },
-  { value: 'custom', label: 'Custom normal' },
+const getTrimSurfaceAxisOptions = (locale: StudioLocale) => [
+  { value: 'z', label: studioT(locale, 'trimSurface.axis.z') },
+  { value: 'x', label: studioT(locale, 'trimSurface.axis.x') },
+  { value: 'y', label: studioT(locale, 'trimSurface.axis.y') },
+  { value: 'custom', label: studioT(locale, 'trimSurface.axis.custom') },
 ] as const;
 
 function parseTrimPlaneAxis(normal: readonly [number, number, number]): {
@@ -2132,6 +2132,7 @@ export function withTrimSurfaceEditCommand(
       offset: initialOffset,
     }),
     fields: (c, v) => {
+      const locale = loadStudioLocale();
       const baseFields = baseEdit.fields?.(c, v) ?? [];
       const keepFields = baseFields.filter(f => f.key !== 'offset' && f.key !== 'axis' && f.key !== 'nx' && f.key !== 'ny' && f.key !== 'nz');
       return [
@@ -2140,7 +2141,7 @@ export function withTrimSurfaceEditCommand(
           key: 'axis',
           label: 'Plane normal (when 1 body)',
           kind: 'choice' as const,
-          options: [...TRIM_SURFACE_AXIS_OPTIONS],
+          options: [...getTrimSurfaceAxisOptions(locale)],
         },
         { key: 'nx', label: 'Normal X', kind: 'number' as const, step: 0.1, when: vals => vals.axis === 'custom' },
         { key: 'ny', label: 'Normal Y', kind: 'number' as const, step: 0.1, when: vals => vals.axis === 'custom' },

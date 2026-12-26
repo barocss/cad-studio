@@ -145,3 +145,23 @@ test('mate-face inputs bind the current explicit occurrence and base targets bef
   const hidden = { ...root, instances: root.instances!.map(i => i.id === 'housing' ? { ...i, hidden: true } : i) };
   assert.throws(() => faceKey(bearingFaceInput(hidden, 'bearing-a', child)), /is hidden/);
 });
+
+test('#1774: syncParametricMadeValues updates Bolt fastener label length from 20 -> 30 mm', async () => {
+  const { syncParametricMadeValues } = await import('../src/app/studioParameterActions');
+  const { featureLabel } = await import('@barocss/cad-model/doc');
+  const doc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', id: 's0', profile: 'circle', radius: 3 } as unknown as ModelNode,
+      {
+        kind: 'extrude',
+        id: 'n1',
+        sketch: 0,
+        height: 30,
+        made: { command: 'fastener', values: { kind: 'hex-bolt', size: 'M6', length: '20' } },
+      } as unknown as ModelNode,
+    ],
+  };
+  const synced = syncParametricMadeValues(doc);
+  assert.equal(featureLabel(synced.nodes[1]!, 1, synced.nodes), 'Bolt M6×30');
+});

@@ -40,6 +40,8 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Worm bore': '웜 보어',
   'Mating worm starts': '맞물림 웜 줄 수',
   'Mating worm Ø': '맞물림 웜 지름',
+  'Quads along X': 'X 방향 쿼드 수',
+  'Quads along Y': 'Y 방향 쿼드 수',
   'Chain row': '체인 규격 행',
   'Belt row': '벨트 규격 행',
   'Tip Ø (prefilled ¾ of the way to the point)': '이끝원 지름 (권장값 자동 입력)',
@@ -989,7 +991,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Patch surface', '패치 곡면'],
   ['Extend surface', '곡면 연장'],
   ['Thicken surface', '곡면 두께 주기'],
-  ['Trim surface', '곡면 자르기'],
+  ['Trim surface', '곡면 트림'],
   ['Sew surface', '곡면 봉합'],
   ['Unstitch surface', '곡면 분리'],
   ['Unstitch Surface', '곡면 분리'],
@@ -1778,6 +1780,27 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (/^The end cap does not fit that end\b/i.test(trimmed)) {
     return studioT(locale, 'frame.notice.endCapDoesNotFit');
   }
+  if (/a wall t > 0,\s*a voxel 0 < h/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.print.hollowParamsInvalid');
+  }
+  const hollowTooThickMatch = /no point of the part is deeper than the wall\s*\(([\d.]+)\s*mm\):\s*it is thinner than\s*([\d.]+)\s*mm everywhere/i.exec(trimmed);
+  if (hollowTooThickMatch) {
+    return studioT(locale, 'diagnostic.print.hollowTooThick', { wall: hollowTooThickMatch[1]!, twice: hollowTooThickMatch[2]! });
+  }
+  const bedFitsMatch = /The part\s*\(([^)]+?)\s*mm\)\s*fits\s+(.+?)\s+as it is/i.exec(trimmed);
+  if (bedFitsMatch) {
+    return studioT(locale, 'diagnostic.print.bedSplitFits', { dims: bedFitsMatch[1]!, printer: bedFitsMatch[2]! });
+  }
+  if (/^Select one mesh body\b/i.test(trimmed)) {
+    return studioT(locale, 'mesh.error.selectOneMeshBody');
+  }
+  if (/^Watertight$/i.test(trimmed)) {
+    return studioT(locale, 'mesh.notice.watertight');
+  }
+  const sectionCurvesMatch = /^Section curves @\s*(.+)$/i.exec(trimmed);
+  if (sectionCurvesMatch) {
+    return studioT(locale, 'mesh.notice.sectionCurvesAt', { value: sectionCurvesMatch[1]!.trim() });
+  }
   if (/^The bead['’]s seam is not flat\.?$/i.test(trimmed)) {
     return studioT(locale, 'mesh.error.beadSeamNotPlanar');
   }
@@ -1951,6 +1974,13 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   );
   return localizedFaceRefs
     .replace(/\bHeal through hole\b/gi, studioT(locale, 'deleteFace.healThroughHole'))
+    .replace(/\bHeal chamfer\b/gi, studioT(locale, 'deleteFace.healChamfer'))
+    .replace(/\bHeal fillet\b/gi, studioT(locale, 'deleteFace.healFillet'))
+    .replace(/\bHEAL CHAMFER\b/g, studioT(locale, 'deleteFace.healChamfer'))
+    .replace(/\bHEAL FILLET\b/g, studioT(locale, 'deleteFace.healFillet'))
+    .replace(/\bC_CHF_(\d+)\b/g, (_, n: string) => `모따기 ${n}`)
+    .replace(/\bR_FIL_(\d+)\b/g, (_, n: string) => `필렛 ${n}`)
+    .replace(/,\s*repaired\b/gi, studioT(locale, 'mesh.notice.repairedSuffix'))
     .replace(/\bopen-path-sweep\b/gi, studioT(locale, 'diagnostic.notice.openPathSweep'))
     .replace(/\bThin extrude\b/gi, studioT(locale, 'diagnostic.notice.thinExtrude'))
     .replace(/\bExtrude\.height\b/g, `${studioT(locale, 'directEdit.inverse.node.extrude')} · ${studioT(locale, 'directEdit.inverse.param.height')}`)

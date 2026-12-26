@@ -33,6 +33,8 @@ export interface MeshRepairPanelProps {
   onAsIs?: () => void;
   asIsLabel: string;
   onCancel(): void;
+  /** Optional precomputed mesh surface area (mm²) shown in the repair summary (#1770). */
+  surfaceAreaMm2?: number;
   /** Currently highlighted defect category on the 3D canvas (controlled when wired to Viewport). */
   highlightedCategory?: MeshDefectCategory | null;
   /** Currently highlighted individual hole index on the 3D canvas. */
@@ -162,6 +164,11 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
                   .join(', '),
               })}`
             : repairStrings.closedAndCleanSummary(d.triangles)}
+          {typeof p.surfaceAreaMm2 === 'number' && Number.isFinite(p.surfaceAreaMm2) && p.surfaceAreaMm2 > 0 && (
+            <span className="ml-1.5 font-mono text-muted-foreground" data-mesh-repair-surface-area="true">
+              · {t('mesh.repair.surfaceArea', { area: fmt(p.surfaceAreaMm2) })}
+            </span>
+          )}
         </div>
 
         {/* Real-time remaining defect summary bar */}

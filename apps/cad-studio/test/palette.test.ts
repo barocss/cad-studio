@@ -230,3 +230,14 @@ test('#1876: Command Palette matches Korean draft synonym 구배 and categorizes
   const { localizedCommandTooltipLabel } = await import('../src/ui/commandI18n');
   assert.equal(localizedCommandTooltipLabel({ id: 'assembly-steps', label: 'Assembly steps' } as Command, trKo), '어셈블리 단계');
 });
+
+test('#1770: Korean "메시" matches key mesh commands identically to English "mesh"', () => {
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const koIds = new Set(paletteList('메시', ctx, commands, undefined, 'ko', 'Design').map(r => r.c.id));
+  const enIds = new Set(paletteList('mesh', ctx, commands, undefined, 'en', 'Design').map(r => r.c.id));
+  for (const id of ['decimate', 'fit-mesh-section', 'hollow', 'lattice', 'split-bed', 'convert-mesh-to-cad']) {
+    if (enIds.has(id)) {
+      assert.ok(koIds.has(id), `Expected Korean "메시" palette query to include "${id}" (got: ${[...koIds].join(', ')})`);
+    }
+  }
+});

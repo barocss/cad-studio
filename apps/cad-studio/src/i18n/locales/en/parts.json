@@ -237,5 +237,14 @@
   "parts.tappedHole.comparisonUnavailable": "Tap drill comparison unavailable: no unique matching loaded size row.",
   "parts.tappedHole.loadedTapDrill": "Loaded row tap drill Ø{tap} mm.",
   "parts.tappedHole.loadedTapDrillMatches": "Loaded row tap drill Ø{tap} mm · matches the actual drill.",
-  "parts.tappedHole.loadedTapDrillDiffers": "Loaded row tap drill Ø{tap} mm · differs from the actual drill."
+  "parts.tappedHole.loadedTapDrillDiffers": "Loaded row tap drill Ø{tap} mm · differs from the actual drill.",
+  "interference.staleCheckTitle": "Interference check not started",
+  "interference.staleCheckHint": "Wait for the current part to finish evaluating, or fix the failing feature first.",
+  "interference.staleCheckFallback": "Checking last valid geometry — a feature failed to evaluate.",
+  "interference.jumpToFailed": "Focus failing feature",
+  "thread.externalMismatchHint": "Picked shaft is Ø{actual} mm. Closest ISO preset is {preset} (Ø{nominal} mm). Select a matching preset or resize the shaft.",
+  "gear.derivedUnavailable": "Invalid module (≤ 0) — derived tip radius unavailable",
+  "bearing.field.row": "Bearing row",
+  "bearing.field.step": "On step",
+  "fastener.editDirectHint": "Edit size, length, and placement directly."
 }

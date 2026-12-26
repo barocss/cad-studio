@@ -94,7 +94,7 @@ import { Button } from '@/components/ui/button';
 import { SliderWithReadout } from '@/components/ui/inspector';
 import { clampRectTubeOuterRadiusForSize } from '../app/frameStudioCommands';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { formatTreeFeatureLabel, translateFieldChoiceLabel, translateHudStepText, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateFieldChoiceLabel, translateHudStepText, translateNodeFieldHint, translateNodeFieldLabel, translateNoticeText } from '../i18n/fieldsRibbonI18n';
 import { syncParametricMadeValues } from '../app/studioParameterActions';
 import {
   formatNodeEditorApplyDisabledReason,
@@ -1591,12 +1591,63 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     augmentCamEditFields(draft, index, augmentRailRevolveEditFields(draft, index, deduplicatedEditable)),
     doc ?? (effectiveDoc as StudioDoc),
   );
+  // Preserve `Bearing row` (spec) & `On step` controls during Bearing timeline re-edit (#1774).
+  const activeNodeForMech = draft[index];
+  const mechAugmentedEditable: EditField[] = activeNodeForMech?.kind === 'bearing'
+    ? (() => {
+        const nextFields = [...baseAugmentedEditable];
+        const bearingRows = doc?.bearings?.rows ?? [];
+        const hasRow = nextFields.some(f => f.key === 'row');
+        const hasStep = nextFields.some(f => f.key === 'step');
+        const injected: EditField[] = [];
+        if (!hasRow && bearingRows.length > 0) {
+          injected.push({
+            kind: 'choice',
+            key: 'row',
+            label: studioT(locale, 'bearing.field.row'),
+            options: bearingRows.map(r => ({
+              value: r.id,
+              label: `${r.designation ?? r.id} · Ø${r.bore} × Ø${r.outside} × ${r.width}`,
+            })),
+            get: ns => (ns[index]?.kind === 'bearing' ? ns[index].row : ''),
+            set: (ns, value) => ns.map((item, k) => (k === index && item.kind === 'bearing' ? { ...item, row: value } : item)),
+          });
+        }
+        if (!hasStep) {
+          const shaftNode = draft[activeNodeForMech.shaft];
+          const maxSteps = shaftNode && shaftNode.kind === 'shaft' ? Math.max(1, shaftNode.steps.length) : 12;
+          injected.push({
+            kind: 'number',
+            key: 'step',
+            label: studioT(locale, 'bearing.field.step'),
+            integerRange: { min: 1, max: maxSteps },
+            get: ns => (ns[index]?.kind === 'bearing' ? ns[index].step + 1 : 1),
+            set: (ns, value) => ns.map((item, k) => {
+              if (k !== index || item.kind !== 'bearing') return item;
+              const clamped = Math.max(1, Math.min(maxSteps, Math.round(value)));
+              return { ...item, step: clamped - 1 };
+            }),
+          });
+        }
+        return injected.length > 0 ? [...injected, ...nextFields] : nextFields;
+      })()
+    : baseAugmentedEditable;
+  // Suppress negative derived Tool tip radius (`rho`) when gear module <= 0 (#1774).
+  const sanitizedAugmentedEditable: EditField[] = (activeNodeForMech?.kind === 'gear' || activeNodeForMech?.kind === 'bevel-gear')
+    ? (() => {
+        const modVal = dimNumber((activeNodeForMech as { module?: unknown }).module as number, effectiveParameters);
+        if (Number.isFinite(modVal) && modVal <= 0) {
+          return mechAugmentedEditable.filter(f => f.key !== 'rho');
+        }
+        return mechAugmentedEditable;
+      })()
+    : mechAugmentedEditable;
   // Ensure `fillet` re-edit always exposes Section (Circular / Conic / G2) + rho/tension
   // so users can switch fillet cross-section in History edit just like during creation (#1760).
   const augmentedEditable: typeof rawEditable = (() => {
     const curFillet = draft[index];
-    if (curFillet?.kind !== 'fillet' || baseAugmentedEditable.some(f => f.key === 'filletSection')) {
-      return baseAugmentedEditable;
+    if (curFillet?.kind !== 'fillet' || sanitizedAugmentedEditable.some(f => f.key === 'filletSection')) {
+      return sanitizedAugmentedEditable;
     }
     const extra: typeof rawEditable = [
       {
@@ -1633,7 +1684,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           }),
       },
     ];
-    if (curFillet.section?.kind === 'conic' && !baseAugmentedEditable.some(f => f.key === 'rho')) {
+    if (curFillet.section?.kind === 'conic' && !sanitizedAugmentedEditable.some(f => f.key === 'rho')) {
       extra.push({
         kind: 'number' as const,
         key: 'rho',
@@ -1649,7 +1700,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               : n,
           ),
       });
-    } else if (curFillet.section?.kind === 'g2' && !baseAugmentedEditable.some(f => f.key === 'tension')) {
+    } else if (curFillet.section?.kind === 'g2' && !sanitizedAugmentedEditable.some(f => f.key === 'tension')) {
       extra.push({
         kind: 'number' as const,
         key: 'tension',
@@ -1666,7 +1717,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           ),
       });
     }
-    return [...baseAugmentedEditable, ...extra];
+    return [...sanitizedAugmentedEditable, ...extra];
   })();
   // Ensure `sheet-corner-relief` re-edit always exposes Shape (Square/Round) (#1397),
   // and `sheet-hem` re-edit always exposes Start/End offsets (`o0`/`o1`) (#1651).
@@ -3441,7 +3492,47 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}
         </div>
-      ); }) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? t('nodeEditor.editProfileWithSketch') : savedFeatureEdit ? t('nodeEditor.editSavedGroup', { label: savedFeatureEdit.label }) : onEditOffset ? t('nodeEditor.editSavedGroup', { label: t('nodeEditor.editOffset') }) : t('nodeEditor.noEditableDimensions')}</div>}
+      ); }) : node?.kind === 'delete-face' ? (() => {
+        const targetFaces = Array.isArray(node.faces) ? node.faces : [];
+        const hasChamferHint = targetFaces.some(name => /chamfer|chf/i.test(name));
+        const hasFilletHint = targetFaces.some(name => /fillet|fil/i.test(name));
+        const healModeLabel = hasChamferHint
+          ? t('deleteFace.healChamfer')
+          : hasFilletHint
+            ? t('deleteFace.healFillet')
+            : t('deleteFace.healPlane');
+        return (
+          <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2" data-node-editor-delete-face="true">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-foreground">{t('deleteFace.reeditTargetFaces')}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">{targetFaces.length}</span>
+            </div>
+            {targetFaces.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {targetFaces.map((faceName, faceIdx) => {
+                  const rawName = humanizeFaceName(faceName, doc ?? (effectiveDoc as StudioDoc));
+                  const displayName = translateNoticeText(locale, translateHudStepText(locale, rawName));
+                  return (
+                    <span
+                      key={`${faceName}:${faceIdx}`}
+                      className="inline-flex items-center rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[11.5px] text-foreground"
+                    >
+                      {displayName}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+              <span className="text-muted-foreground">{t('deleteFace.reeditHealMode')}</span>
+              <span className="font-medium text-foreground">{healModeLabel}</span>
+            </div>
+            <p className="text-[11.5px] text-muted-foreground">{t('deleteFace.reeditHint')}</p>
+          </div>
+        );
+      })() : (node?.kind === 'gear' || node?.kind === 'bevel-gear') && Number.isFinite(dimNumber((node as { module?: unknown }).module as number, effectiveParameters)) && dimNumber((node as { module?: unknown }).module as number, effectiveParameters) <= 0 ? (
+        <div className="muted small" role="status" data-gear-derived-unavailable="true">{t('gear.derivedUnavailable')}</div>
+      ) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? t('nodeEditor.editProfileWithSketch') : savedFeatureEdit ? t('nodeEditor.editSavedGroup', { label: savedFeatureEdit.label }) : onEditOffset ? t('nodeEditor.editSavedGroup', { label: t('nodeEditor.editOffset') }) : t('nodeEditor.noEditableDimensions')}</div>}
       {draft[index]?.kind === 'shell' && (() => {
         const shellNode = draft[index];
         const openFaces = shellNode.kind === 'shell' && Array.isArray(shellNode.open) ? shellNode.open : [];

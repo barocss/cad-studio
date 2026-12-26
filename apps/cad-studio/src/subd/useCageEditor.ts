@@ -10,7 +10,7 @@ import { triangleMesh } from '@barocss/cad-model/engine';
 import { refOf } from '@barocss/cad-model/app';
 import type { TransformGizmo } from '../viewport/gizmo';
 import type { CageOverlay } from '../viewport/Viewport';
-import { dragged, cageEdgeSlideDirections, fullCage, previewTriangles, redoSession, runOp, select, setCreaseWeight as applyCreaseWeight, startSession, undoSession, validationOf, type CageHit, type CageMode, type CageOp, type CageSession, type StudioCage } from '@barocss/cad-model/subd/cageEdit';
+import { dragged, cageEdgeSlideDirections, fullCage, openRun, previewTriangles, redoSession, runOp, select, selectedVertices, setCreaseWeight as applyCreaseWeight, startSession, undoSession, validationOf, type CageHit, type CageMode, type CageOp, type CageSession, type StudioCage } from '@barocss/cad-model/subd/cageEdit';
 import { cageLocalDirection } from '@barocss/cad-model/subd/cageLocalDirection';
 import { scale } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
@@ -207,13 +207,78 @@ export function canBridgeTwoSelectedFaces(session: CageSession): boolean {
 }
 
 /**
+ * Counts how many distinct pairs of currently selected cage vertices lie within `toleranceMm`
+ * so the `Weld near` tolerance UI shows a live preview count before welding (#1877).
+ */
+export function countCageWeldNearPairs(session: CageSession, toleranceMm: number): number {
+  if (!Number.isFinite(toleranceMm) || toleranceMm <= 0) return 0;
+  const vs = selectedVertices(session);
+  if (vs.length < 2) return 0;
+  const pos = session.cage.positions;
+  const tolSq = toleranceMm * toleranceMm;
+  let pairs = 0;
+  for (let i = 0; i < vs.length; i++) {
+    const a = vs[i]!;
+    const ax = pos[3 * a]!, ay = pos[3 * a + 1]!, az = pos[3 * a + 2]!;
+    for (let j = i + 1; j < vs.length; j++) {
+      const b = vs[j]!;
+      const dx = ax - pos[3 * b]!;
+      const dy = ay - pos[3 * b + 1]!;
+      const dz = az - pos[3 * b + 2]!;
+      if (dx * dx + dy * dy + dz * dz <= tolSq) pairs++;
+    }
+  }
+  return pairs;
+}
+
+/**
+ * Formats SubD cage operation error strings using active locale keys (#1877).
+ */
+export function formatCageOpErrorMessage(raw: string): { title: string; hint: string } {
+  const locale = loadStudioLocale();
+  const cleaned = raw.replace(/^SubD:\s*/i, '').trim();
+  const weldMatch = /^weld:\s*no two of the vertices are within\s*([0-9.]+)\s*mm/i.exec(cleaned);
+  if (weldMatch) {
+    return {
+      title: studioT(locale, 'cage.op.notDone'),
+      hint: studioT(locale, 'cage.error.weldNoPairs', { tol: weldMatch[1]! }),
+    };
+  }
+  const mirrorMatch = /^mirror:\s*a face crosses the\s*([XYZ])\s*plane/i.exec(cleaned);
+  if (mirrorMatch) {
+    return {
+      title: studioT(locale, 'cage.op.notDone'),
+      hint: studioT(locale, 'cage.error.mirrorCrossesPlane', { axis: mirrorMatch[1]!.toUpperCase() }),
+    };
+  }
+  return { title: studioT(locale, 'cage.op.notDone'), hint: cleaned };
+}
+
+/**
  * Runs a SubD cage op; for `extrude`, immediately offsets the new cap along its outward face normal
  * so the cage is valid manifold geometry on click (zero degenerate 0-height faces, #540) while keeping
  * one single Undo entry and leaving the gizmo ready for further drag or numeric refinement.
+ * For `select-loop` on an open boundary edge, walks the full connected open boundary rim (`openRun`)
+ * so `Fill (F)` is immediately ready on single-edge hole selections (#1877).
  * For `bridge` with 2 disjoint opposing faces selected, removes both caps and bridges their rims in
  * one single Undo entry (#2003).
  */
-export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): CageSession {
+export function runCageOpWithInitialOffset(session: CageSession, op: CageOp, tolerance = 0.01): CageSession {
+  if (op === 'select-loop' && session.sel.edges.length >= 1) {
+    const [a, b] = session.sel.edges[0]!;
+    const rim = openRun(session.cage, a, b);
+    if (rim && rim.length > 1) {
+      return {
+        ...session,
+        mode: 'edge',
+        sel: {
+          vertices: [],
+          edges: rim.map(([u, v]) => [u, v] as [number, number]),
+          faces: [],
+        },
+      };
+    }
+  }
   if (op === 'bridge' && canBridgeTwoSelectedFaces(session)) {
     const prevBoundary = new Set(
       validationOf(session).boundaryEdges.map(([a, b]) => (a < b ? `${a}:${b}` : `${b}:${a}`)),
@@ -243,7 +308,7 @@ export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): Ca
       redo: [],
     };
   }
-  const next = runOp(session, op);
+  const next = runOp(session, op, tolerance);
   if (op !== 'extrude') return next;
   let dir: [number, number, number] = [0, 0, 1];
   try {
@@ -301,7 +366,7 @@ export interface CageEditor {
   gizmo: TransformGizmo | null;
   /** The bodies to show: the edited node's body replaced by the preview or the exact body of the session's cage. */
   shown(bodies: BodyResult[]): BodyResult[];
-  setMode(m: CageMode): void; toggleSmooth(): void; op(o: CageOp): void; setCreaseWeight(percent: number): void; undo(): void; redo(): void; done(options?: { readonly allowPendingPreview?: boolean }): boolean; cancel(): void;
+  setMode(m: CageMode): void; toggleSmooth(): void; op(o: CageOp, tolerance?: number): void; setCreaseWeight(percent: number): void; undo(): void; redo(): void; done(options?: { readonly allowPendingPreview?: boolean }): boolean; cancel(): void;
   /** A key while editing: handled (true) or not. */
   onKey(e: KeyboardEvent, keymap?: KeymapPreferences): boolean;
   /** Milliseconds the last preview took (drag frames), for the panel. */
@@ -394,7 +459,12 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     cancelDrag();
     setSession(s => {
       if (!s) return s;
-      try { return f(s); } catch (e) { fail('Not done', e instanceof Error ? e.message.replace(/^SubD: /, '') : String(e)); return s; }
+      try { return f(s); } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const formatted = formatCageOpErrorMessage(msg);
+        fail(formatted.title, formatted.hint);
+        return s;
+      }
     });
   }, [fail, previewActive, cancelDrag]);
 
@@ -616,7 +686,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     onPick: (hit, additive, grow) => guard(s => select(s, hit, additive, grow)),
     onPickMany,
     setMode, toggleSmooth,
-    op: o => { if (previewActive) return; if (o === 'insert-loop') previewLoop('0.5'); else guard(s => runCageOpWithInitialOffset(s, o)); },
+    op: (o, tolerance) => { if (previewActive) return; if (o === 'insert-loop') previewLoop('0.5'); else guard(s => runCageOpWithInitialOffset(s, o, tolerance)); },
     setCreaseWeight: percent => { if (previewActive) return; guard(s => applyCreaseWeight(s, percent)); },
     undo: () => guard(undoSession), redo: () => guard(redoSession),
     done, cancel, onKey,

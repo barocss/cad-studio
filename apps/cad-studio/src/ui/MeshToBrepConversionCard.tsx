@@ -37,6 +37,31 @@ export interface MeshToBrepConversionCardProps {
   readonly onRunMeshCommand?: (commandId: MeshQuickActionId, body?: BodyResult) => void;
 }
 
+export function computeMeshTriangleAreaMm2(
+  positions: ArrayLike<number> | undefined,
+  indices: ArrayLike<number> | undefined,
+): number {
+  if (!positions || !indices || indices.length < 3) return 0;
+  let area = 0;
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const a = indices[i]! * 3;
+    const b = indices[i + 1]! * 3;
+    const c = indices[i + 2]! * 3;
+    const abx = positions[b]! - positions[a]!;
+    const aby = positions[b + 1]! - positions[a + 1]!;
+    const abz = positions[b + 2]! - positions[a + 2]!;
+    const acx = positions[c]! - positions[a]!;
+    const acy = positions[c + 1]! - positions[a + 1]!;
+    const acz = positions[c + 2]! - positions[a + 2]!;
+    const cx = aby * acz - abz * acy;
+    const cy = abz * acx - abx * acz;
+    const cz = abx * acy - aby * acx;
+    const triArea = 0.5 * Math.hypot(cx, cy, cz);
+    if (Number.isFinite(triArea)) area += triArea;
+  }
+  return area;
+}
+
 export function MeshToBrepConversionCard({
   doc,
   body,
@@ -54,6 +79,12 @@ export function MeshToBrepConversionCard({
   const wireStats = useMemo(
     () => extractMeshWireframeLines(body.mesh.positions, body.mesh.indices),
     [body.mesh.positions, body.mesh.indices],
+  );
+  const surfaceAreaMm2 = useMemo(
+    () => (body.area && Number.isFinite(body.area) && body.area > 0
+      ? body.area
+      : computeMeshTriangleAreaMm2(body.mesh.positions, body.mesh.indices)),
+    [body.area, body.mesh.positions, body.mesh.indices],
   );
   const displayTriangles = assessment.triangleCount || wireStats.triangleCount;
   const displayVertices = wireStats.uniqueVertexCount;
@@ -159,6 +190,12 @@ export function MeshToBrepConversionCard({
           <span>{t('meshFlow.watertightLabel')}</span>
           <b className="break-keep text-right">{t(effectiveWatertight ? 'meshFlow.watertightYes' : 'meshFlow.watertightNo')}</b>
         </div>
+        {surfaceAreaMm2 > 0 && (
+          <div className="kv" data-mesh-surface-area-mm2={surfaceAreaMm2}>
+            <span>{t('mesh.overlay.surfaceArea')}</span>
+            <b className="font-mono">{fmt(Math.round(surfaceAreaMm2 * 10) / 10)} mm²</b>
+          </div>
+        )}
         {effectiveFeasible && (
           <>
             <div className="kv" data-mesh-analytic-faces={assessment.analyticFaces}>
