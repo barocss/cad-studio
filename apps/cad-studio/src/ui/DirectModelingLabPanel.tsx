@@ -116,7 +116,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
     try {
       const next = runPromoteDirectNode(doc, nodeIndex, defaultParam);
       onCommit(next);
-      setStatusNote(`Promoted feature to live parameter ${defaultParam}`);
+      setStatusNote(t('directMain.statusPromotedParam', { param: defaultParam }));
     } catch (err) {
       setErrorText(formatDirectBridgeError(err, locale));
     }
@@ -128,7 +128,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
     try {
       const res = runFreezeHistory(doc, outputKey);
       onCommit(res.doc);
-      setStatusNote(`Frozen ${res.collapsedNodeCount} history features into 1 lossless base-feature B-rep`);
+      setStatusNote(t('directMain.statusFrozen', { count: res.collapsedNodeCount }));
     } catch (err) {
       setErrorText(formatDirectBridgeError(err, locale));
     }
@@ -287,7 +287,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
           </InspectorSection>
 
           {promotableNodes.length > 0 && (
-            <InspectorSection title="Promote Direct Edits to Parameters">
+            <InspectorSection title={t('directMain.promoteDirectHeading')}>
               <div className="flex flex-col gap-1">
                 {promotableNodes.map((item) => (
                   <div
@@ -302,7 +302,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
                       onClick={() => handlePromote(item.index, item.defaultParamName)}
                       data-cad-promote-node={item.index}
                     >
-                      Promote → {item.defaultParamName}
+                      {t('directMain.promoteAction', { param: item.defaultParamName })}
                     </Button>
                   </div>
                 ))}
@@ -310,7 +310,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
             </InspectorSection>
           )}
 
-          <InspectorSection title="History Checkpoint">
+          <InspectorSection title={t('directMain.freezeHeading')}>
             <Button
               type="button"
               size="xs"
@@ -319,7 +319,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
               onClick={handleFreezeHistory}
               data-cad-action="direct-bridge-freeze"
             >
-              Freeze History to Base-Feature B-rep
+              {t('directMain.freezeBtn')}
             </Button>
           </InspectorSection>
 

@@ -202,7 +202,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           </span>
         </div>
       </InspectorFieldRow>
-      <div className="insp-toggle-bar" role="group" aria-label="Body visibility toggles">
+      <div className="insp-toggle-bar" role="group" aria-label={t('inspector.body.visibilityTogglesAria')}>
         <label className={'insp-toggle-pill' + (!look.hidden ? ' on' : '')}>
           <Checkbox
             checked={!look.hidden}

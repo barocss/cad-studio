@@ -1851,8 +1851,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         return {
           ...f,
           options: [
-            { value: 'lip', label: 'Lip (raised)' },
-            { value: 'groove', label: 'Groove (recessed)' },
+            { value: 'lip', label: t('hud.lipGroove.lipRaised') },
+            { value: 'groove', label: t('hud.lipGroove.grooveRecessed') },
           ],
         };
       }
@@ -1860,11 +1860,19 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         return {
           ...f,
           options: [
-            { value: 'inner', label: 'Inner wall' },
-            { value: 'outer', label: 'Outer wall' },
+            { value: 'inner', label: t('hud.lipGroove.innerWall') },
+            { value: 'outer', label: t('hud.lipGroove.outerWall') },
           ],
         };
       }
+    }
+    if (draft[index]?.kind === 'mounting-boss') {
+      if (f.key === 'outerDiameter') return { ...f, label: t('plastic.boss.outerDiaLabel') };
+      if (f.key === 'ribCount') return { ...f, label: t('plastic.boss.ribCountLabel') };
+    }
+    if (draft[index]?.kind === 'snap-fit') {
+      if (f.key === 'baseThickness') return { ...f, label: t('plastic.snapFit.baseThicknessLabel') };
+      if (f.key === 'retentionAngle') return { ...f, label: t('plastic.snapFit.retentionAngleLabel') };
     }
     return f;
   });
@@ -2655,10 +2663,31 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     && !isDownstreamChildFailure(current.error),
   );
 
+  const bossHoleDepthProblem = (() => {
+    if (node?.kind !== 'mounting-boss') return null;
+    const holeDia = node.holeDiameter !== undefined ? dimNumber(node.holeDiameter, effectiveParameters) : 0;
+    const holeDepth = node.holeDepth !== undefined ? dimNumber(node.holeDepth, effectiveParameters) : 0;
+    const height = dimNumber(node.height, effectiveParameters);
+    if (Number.isFinite(holeDia) && holeDia > 0 && Number.isFinite(holeDepth) && Number.isFinite(height) && height > 0 && holeDepth > height + 1e-6) {
+      return t('plastic.boss.holeDepthExceedsHeight', {
+        holeDepth: Math.round(holeDepth * 100) / 100,
+        height: Math.round(height * 100) / 100,
+      });
+    }
+    return null;
+  })();
+  const linearPatternSpacingProblem = (() => {
+    if (node?.kind !== 'linear-pattern') return null;
+    const spacing = dimNumber(node.spacing, effectiveParameters);
+    if (!Number.isFinite(spacing) || spacing <= 0) {
+      return t('hud.pattern.validation.spacingPositive');
+    }
+    return null;
+  })();
   const apply = (opener?: HTMLElement, overrideDraft?: ModelNode[]) => {
     const nextNodes = overrideDraft ?? draft;
     const hasChanges = overrideDraft ? nextNodes !== nodes : changed;
-    if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || request.current
+    if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || bossHoleDepthProblem || linearPatternSpacingProblem || request.current
       || (!overrideDraft && (hasLivePreviewError || hasEvaluationError))
       || node?.kind === 'extrude' && current?.error?.historyField === 'draft') return;
     setRedoDraftSnapshot(null);
@@ -2723,7 +2752,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     ordinaryLocked,
     blockOppositeRadiusApply,
     incompleteInset,
-    hasInvalidNumber: hasInvalidNumber || cellGridWallInvalid,
+    hasInvalidNumber: hasInvalidNumber || cellGridWallInvalid || Boolean(bossHoleDepthProblem) || Boolean(linearPatternSpacingProblem),
     hasLengthProblem: Boolean(lengthProblem),
     hasActiveEvaluationPending: current !== null && !current.error,
     hasExtrudeDraftError: Boolean(current !== null && node?.kind === 'extrude' && current.error?.historyField === 'draft'),
@@ -2733,9 +2762,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const applyDisabled = applyDisabledReason !== null;
   const applyDisabledReasonText = cellGridWallInvalid
     ? t('cellGrid.validation.wallExceedsCell', { wall: cellGridWallCheck.wallWidth, cell: cellGridWallCheck.cellSize })
-    : applyDisabledReason
-      ? formatNodeEditorApplyDisabledReason(applyDisabledReason, locale)
-      : null;
+    : bossHoleDepthProblem
+      ?? linearPatternSpacingProblem
+      ?? (applyDisabledReason
+        ? formatNodeEditorApplyDisabledReason(applyDisabledReason, locale)
+        : null);
   return (
     <div className="node-editor" onKeyDown={event => {
       if (
@@ -3363,7 +3394,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const refusedHistoryField = current?.error?.historyField === f.key;
         const extrudeFailure = node?.kind === 'extrude' && f.key === 'draft' && refusedHistoryField ? current?.error : undefined;
         const parsedLabel = splitFieldLabel(f.label);
-        const isCylinderHeightField = node?.kind === 'extrude' && node.made?.command === 'cylinder' && parsedLabel.displayLabel === 'Depth';
+        const isCylinderHeightField = node?.kind === 'extrude' && (node.made?.command === 'cylinder' || node.made?.command === 'box') && parsedLabel.displayLabel === 'Depth';
         const isSnapFitDirectionField = node?.kind === 'snap-fit' && f.key === 'direction';
         const isVentAngleField = node?.kind === 'vent' && f.key === 'angle';
         const isSurfaceExtrudeSymDistance =
@@ -3656,16 +3687,16 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isSheetHemAngle = node?.kind === 'sheet-hem' && f.key === 'angle';
             const isSheetHemRadius = node?.kind === 'sheet-hem' && f.key === 'radius';
             const sheetHemAngleMax = node?.kind === 'sheet-hem' && node.hemType === 'teardrop' ? 250 : 270;
-            const sliderMin = specBounds?.min !== undefined && displayUnit === '°'
-              ? specBounds.min
-              : isSheetFlangeAngle
-                ? 1
-                : isSheetHemAngle
-                  ? 185
-                  : isSheetHemRadius
-                    ? 0.5
-                    : isDraftAngleField
-                      ? -44
+            const sliderMin = isDraftAngleField
+              ? -44
+              : specBounds?.min !== undefined && displayUnit === '°'
+                ? specBounds.min
+                : isSheetFlangeAngle
+                  ? 1
+                  : isSheetHemAngle
+                    ? 185
+                    : isSheetHemRadius
+                      ? 0.5
                       : isPositiveFullAngleDeg
                         ? (numberBounds.min ?? 1)
                         : displayUnit === '°'
@@ -3686,17 +3717,19 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                       ? 0
                                       : node?.kind === 'extend-surface' && f.key === 'distance'
                                         ? 0.1
-                                        : (specBounds?.min ?? numberBounds.min ?? 0.1);
-            const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
-              ? specBounds.max
-              : isSheetFlangeAngle
-                ? 179
-                : isSheetHemAngle
-                  ? sheetHemAngleMax
-                  : isSheetHemRadius
-                    ? Math.max(13, Math.ceil(currentNumeric * 1.5))
-                    : isDraftAngleField
-                      ? 44
+                                        : (node?.kind === 'linear-pattern' && f.key === 'spacing')
+                                          ? 0
+                                          : (specBounds?.min ?? numberBounds.min ?? 0.1);
+            const sliderMax = isDraftAngleField
+              ? 44
+              : specBounds?.max !== undefined && displayUnit === '°'
+                ? specBounds.max
+                : isSheetFlangeAngle
+                  ? 179
+                  : isSheetHemAngle
+                    ? sheetHemAngleMax
+                    : isSheetHemRadius
+                      ? Math.max(13, Math.ceil(currentNumeric * 1.5))
                       : isPositiveFullAngleDeg
                         ? (numberBounds.max ?? 360)
                         : displayUnit === '°'
@@ -4243,6 +4276,24 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           data-cell-grid-wall-error="true"
         >
           {t('cellGrid.validation.wallExceedsCell', { wall: cellGridWallCheck.wallWidth, cell: cellGridWallCheck.cellSize })}
+        </div>
+      )}
+      {bossHoleDepthProblem && (
+        <div
+          className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"
+          role="alert"
+          data-boss-hole-depth-error="true"
+        >
+          {bossHoleDepthProblem}
+        </div>
+      )}
+      {linearPatternSpacingProblem && (
+        <div
+          className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"
+          role="alert"
+          data-linear-pattern-spacing-error="true"
+        >
+          {linearPatternSpacingProblem}
         </div>
       )}
       {machineSafeLimit && (

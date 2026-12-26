@@ -239,3 +239,48 @@ test('#1708: LibraryPanel renders configuration selector for non-active Part Stu
   assert.ok(html.includes('data-library-part-config-select="tab-part-1"'), 'Expected config selector for non-active Part Studio tab');
   assert.ok(html.includes('Compact') && html.includes('Heavy'));
 });
+
+test('#2066: unitless N parameter, syncParametricMadeValues formula Box dims, and Design Table i18n/empty-name guards', async () => {
+  const { parameterUnit } = await import('../src/app/quickstartTemplates');
+  const { syncParametricMadeValues } = await import('../src/app/studioParameterActions');
+  const { unitLabelForDimension, inferParameterDimension } = await import('../src/app/unitDimensionalEquations');
+
+  // Unit parity for single-letter count parameter N
+  assert.equal(parameterUnit('N'), '');
+  assert.equal(parameterUnit('n'), '');
+  assert.equal(inferParameterDimension('N'), 'dimensionless');
+  assert.equal(unitLabelForDimension(inferParameterDimension('N')), '#');
+  assert.equal(parameterUnit('W'), 'mm');
+
+  // Formula-driven Box height H = W * 0.5 refreshes made.values even when doc.parameters.H is stale
+  const formulaBoxDoc: StudioDoc = {
+    ...emptyDoc(),
+    parameters: { W: 100, D: 40, H: 40 },
+    parameterExpressions: { H: 'W * 0.5' },
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [{ parameter: 'W' }, { parameter: 'D' }] },
+      {
+        kind: 'extrude',
+        sketch: 0,
+        height: { parameter: 'H' },
+        made: { command: 'box', values: { w: 80, d: 40, h: 40 } },
+      },
+    ],
+  } as unknown as StudioDoc;
+  const synced = syncParametricMadeValues(formulaBoxDoc);
+  const made = (synced.nodes[1] as { made?: { values?: Record<string, unknown> } }).made;
+  assert.equal(made?.values?.w, 100);
+  assert.equal(made?.values?.d, 40);
+  assert.equal(made?.values?.h, 50);
+
+  // Source guards for empty/duplicate rename validation, localized Config default, and disabled applied button
+  const dtSrc = (await import('node:fs')).readFileSync(
+    (await import('node:path')).resolve(import.meta.dirname, '../src/ui/DesignTablePanel.tsx'),
+    'utf8',
+  );
+  assert.match(dtSrc, /designTable\.defaultConfigName/);
+  assert.match(dtSrc, /designTable\.errorEmptyName/);
+  assert.match(dtSrc, /designTable\.errorDuplicateName/);
+  assert.match(dtSrc, /disabled=\{busy \|\| showAppliedBadge\}/);
+  assert.match(dtSrc, /nameDrafts\[idx\]/);
+});

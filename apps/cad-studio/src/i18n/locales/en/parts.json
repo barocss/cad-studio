@@ -276,5 +276,22 @@
   "thread.depthLabel": "depth {depth} mm",
   "thread.internalMismatchHint": "Hole bore Ø{bore} mm does not match {preset} (tap drill Ø{tapDrill} mm). Resize the bore to Ø{tapDrill} mm for {preset}, or to Ø{altTapDrill} mm for {altPreset}.",
   "keyway.routedToShaftTitle": "Edit shaft keyseats on the Shaft feature",
-  "keyway.routedToShaftHint": "Standalone Keyway is for hub bores (inner hole faces). Opened the selected shaft's Keyseat editor."
+  "keyway.routedToShaftHint": "Standalone Keyway is for hub bores (inner hole faces). Opened the selected shaft's Keyseat editor.",
+  "designTable.defaultConfigName": "Config",
+  "designTable.errorEmptyName": "Configuration name cannot be empty.",
+  "designTable.errorDuplicateName": "A configuration named \"{name}\" already exists.",
+  "params.extras.dagAria": "Parameter dependency graph",
+  "params.extras.dagTip": "{param} ({unit}) · {upstream} upstream · {features} features",
+  "params.extras.dagFeatureSuffix": "{count}F",
+  "params.aria.newName": "New parameter name",
+  "params.aria.newValue": "New parameter value",
+  "params.aria.add": "Add parameter",
+  "params.aria.nameOf": "Name of {name}",
+  "params.aria.valueOf": "Value of {name}",
+  "params.aria.unitFor": "Unit for {name}",
+  "params.aria.slide": "Slide {name}",
+  "params.aria.insert": "Insert parameter {name}",
+  "params.aria.usedBy": "Used by references for {name}",
+  "params.aria.delete": "Delete {name}",
+  "params.aria.highlightAll": "Highlight all readers of {name}"
 }

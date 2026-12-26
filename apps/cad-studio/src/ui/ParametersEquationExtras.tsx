@@ -99,19 +99,24 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
       )}
 
       {dagPills.length > 0 && (
-        <div className="flex flex-wrap gap-1" role="list" aria-label="Parameter dependency DAG pills">
+        <div className="flex flex-wrap gap-1" role="list" aria-label={t('params.extras.dagAria')}>
           {dagPills.map((pill) => (
             <Button
               key={pill.parameter}
               size="xs"
               variant={pill.hasCycle ? 'destructive' : 'outline'}
               className="h-5 gap-1 px-1.5 font-mono text-[10px]"
-              title={`${pill.parameter} (${pill.unitLabel}) · ${pill.upstreamParams.length} upstream · ${pill.downstreamFeatureCount} features`}
+              title={t('params.extras.dagTip', {
+                param: pill.parameter,
+                unit: pill.unitLabel,
+                upstream: pill.upstreamParams.length,
+                features: pill.downstreamFeatureCount,
+              })}
               onClick={() => onSelectParameter?.(pill.parameter)}
             >
               <span>{pill.parameter}</span>
               <span className="text-[var(--muted)]">{pill.unitLabel}</span>
-              <span>→{pill.downstreamFeatureCount}F</span>
+              <span>→{t('params.extras.dagFeatureSuffix', { count: pill.downstreamFeatureCount })}</span>
             </Button>
           ))}
         </div>

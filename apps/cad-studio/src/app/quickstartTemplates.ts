@@ -160,7 +160,7 @@ export interface ParameterSliderBounds {
 /** Infers display unit (`mm`, `°`, `×`, or unitless `''` for counts) from a CAD parameter name. */
 export function parameterUnit(name: string): string {
   const n = name.trim();
-  if (/^(count|num|qty|teeth|holes|copies|ribs|fins|blades|slots|rows|cols|steps|segments|sides|turns|bolts)\b|_(count|num|qty|teeth|holes|copies|ribs|fins|blades|slots|rows|cols|steps|segments|sides|turns|bolts)$/i.test(n)) return '';
+  if (/^(count|num|qty|teeth|holes|copies|ribs|fins|blades|slots|rows|cols|steps|segments|sides|turns|bolts|n)\b|_(count|num|qty|teeth|holes|copies|ribs|fins|blades|slots|rows|cols|steps|segments|sides|turns|bolts|n)$/i.test(n)) return '';
   if (/(^|_)(angle|deg|degrees|tilt|draft|twist|taper|sweep_angle)$/i.test(n)) return '°';
   if (/(^|_)(ratio|factor|scale)$/i.test(n)) return '×';
   return 'mm';

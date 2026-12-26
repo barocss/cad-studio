@@ -200,3 +200,45 @@ test('#1982 plastics KO tree labels, create<->re-edit label parity, and target f
   assert.match(nodeEditorSrc, /data-plastic-target-face=\{node\.kind\}/);
   assert.match(nodeEditorSrc, /node\?\.kind === 'vent'[\s\S]*key: 'boundary'/);
 });
+
+test('#2064: boss holeDepth > height guard, snap-fit footprint overhang check, and lip-groove KO choices', async () => {
+  const { evaluateHudDomainGuards } = await import('../src/ui/hudDomainGuards');
+  const { resolvePlasticFaceBoundViolation } = await import('../src/app/gizmoSafeLimits');
+
+  const bossActive = {
+    cmd: { id: 'mounting-boss', label: 'Mounting Boss', icon: 'cad-cylinder', group: 'create', available: () => ({ ok: true }), build: () => ({}) },
+    ctx: { doc: { nodes: [], parameters: {}, outputs: {} }, bodies: [], selection: { bodies: [], faces: [], edges: [], sketches: [] } },
+    values: { outerDiameter: 10, height: 10, holeDiameter: 3.5, holeDepth: 11, draft: 1.5 },
+    preview: 'idle',
+  } as any;
+  const bossGuard = evaluateHudDomainGuards(bossActive, 'ko');
+  assert.equal(bossGuard.domainBlocked, true);
+  assert.ok(bossGuard.domainErrorSummary?.includes('11'));
+  assert.ok(bossGuard.domainErrorSummary?.includes('10'));
+
+  // Snap-fit base overhanging the 50 mm face edge at V=47 with baseThickness=2.2, hookUndercut=1.4 -> 47+3.6 > 50
+  const bodyMesh = {
+    positions: new Float32Array([0, 0, 20, 80, 0, 20, 80, 50, 20, 0, 50, 20]),
+    faceOfVertex: new Int32Array([0, 0, 0, 0]),
+    bounds: { min: [0, 0, 0], max: [80, 50, 20] },
+    faces: [{ name: 'top', kind: 'plane', normal: [0, 0, 1], centroid: [40, 25, 20], area: 4000 }],
+  };
+  const snapActive = {
+    cmd: { id: 'snap-fit', label: 'Snap-fit', icon: 'cad-extrude', group: 'create', available: () => ({ ok: true }), build: () => ({}) },
+    ctx: { doc: { nodes: [], parameters: {}, outputs: {} }, bodies: [{ key: 'b0', mesh: bodyMesh }], selection: { bodies: [], faces: [{ body: 0, face: 0 }], edges: [], sketches: [] } },
+    values: { beamLength: 10, width: 8, baseThickness: 2.2, hookUndercut: 1.4, direction: 0, x: 40, y: 47 },
+    preview: 'idle',
+  } as any;
+  const snapViolation = resolvePlasticFaceBoundViolation(snapActive, [{ key: 'b0', mesh: bodyMesh }] as any);
+  assert.ok(snapViolation, 'Expected snap-fit base footprint overhang violation at y=47 on 50 mm face');
+  assert.equal(snapViolation?.fieldKey, 'y');
+
+  // NodeEditor localizes lip-groove choices via i18n keys, unifies Boss/Snap-fit labels, and prioritizes draft [-44,44]
+  const nodeEditorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.lipRaised'\)/);
+  assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.grooveRecessed'\)/);
+  assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.innerWall'\)/);
+  assert.match(nodeEditorSrc, /t\('hud\.lipGroove\.outerWall'\)/);
+  assert.match(nodeEditorSrc, /data-boss-hole-depth-error="true"/);
+  assert.match(nodeEditorSrc, /const sliderMin = isDraftAngleField\s*\?\s*-44/);
+});

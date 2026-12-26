@@ -89,7 +89,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
             <div className={row}>
               <Input
                 className="min-w-0 flex-1 mono"
-                aria-label={`Name of ${name}`}
+                aria-label={t('params.aria.nameOf', { name })}
                 title={name}
                 defaultValue={name}
                 key={'n' + name}
@@ -111,7 +111,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                   type="number"
                   step="any"
                   className="w-[72px] shrink-0 text-right tabular-nums"
-                  aria-label={`Value of ${name}`}
+                  aria-label={t('params.aria.valueOf', { name })}
                   value={sliderDrafts[name] !== undefined ? String(Number(sliderDrafts[name].toFixed(2))) : (draft[name] ?? (Number.isFinite(value) ? String(Number(value.toFixed(2))) : String(value)))}
                   onChange={e => setDraft(d => ({ ...d, [name]: e.target.value }))}
                   onFocus={() => setActiveParam(name)}
@@ -138,7 +138,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                   }}
                 />
                 {unit && (
-                  <span className="param-unit mono" aria-label={`Unit for ${name}`}>{unit}</span>
+                  <span className="param-unit mono" aria-label={t('params.aria.unitFor', { name })}>{unit}</span>
                 )}
               </div>
             </div>
@@ -146,7 +146,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
               <div className="param-inline-slider-row">
                 <Slider
                   className="param-inline-slider"
-                  aria-label={`Slide ${name}`}
+                  aria-label={t('params.aria.slide', { name })}
                   min={sliderMin}
                   max={sliderMax}
                   step={bounds.step}

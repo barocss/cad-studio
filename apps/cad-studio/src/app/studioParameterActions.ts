@@ -1,4 +1,5 @@
 import { dimNumber, isConstructionPlaneNode, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateNumericExpressionDetailed } from './mathExpression';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { evaluateConstructionPlaneNode, isRefusal } from '@barocss/cad-model/engine';
 import { resolveSkeletons } from '@barocss/cad-model/engine';
@@ -15,7 +16,25 @@ import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
  * with their latest evaluated parameter dimensions so timeline chips and headers stay in sync (#1471).
  */
 export function syncParametricMadeValues(doc: StudioDoc): StudioDoc {
-  const params = doc.parameters ?? {};
+  const params: Record<string, number> = { ...(doc.parameters ?? {}) };
+  const exprs = doc.parameterExpressions ?? {};
+  const exprKeys = Object.keys(exprs).filter(k => typeof exprs[k] === 'string' && exprs[k]!.trim().length > 0);
+  if (exprKeys.length > 0) {
+    for (let pass = 0; pass < exprKeys.length + 1; pass++) {
+      let exprChanged = false;
+      for (const k of exprKeys) {
+        const ev = evaluateNumericExpressionDetailed(exprs[k]!, params);
+        if (ev.ok && Number.isFinite(ev.value)) {
+          const rounded = Math.round(ev.value * 1e6) / 1e6;
+          if (params[k] !== rounded) {
+            params[k] = rounded;
+            exprChanged = true;
+          }
+        }
+      }
+      if (!exprChanged) break;
+    }
+  }
   const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
   let changed = false;
   const nextNodes = doc.nodes.map((node): ModelNode => {

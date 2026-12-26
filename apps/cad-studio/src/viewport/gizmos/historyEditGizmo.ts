@@ -3760,9 +3760,9 @@ export function resolveIdleEditCommand({
     return ribEditCmd;
   }
   if (baseEdit && (targetNode?.kind === 'face-dome' || targetNode?.kind === 'face-thread' || targetNode?.kind === 'thicken')) {
-    // Gate face-dome re-edit handle strictly behind active feature editing so confirming Dome
-    // never leaves a lingering orange height arrow gizmo in the viewport (#1604).
-    if (targetNode.kind === 'face-dome' && !isEditingThisNode) return null;
+    // Gate face-dome / face-thread / thicken re-edit handles strictly behind active feature editing
+    // so confirming or undoing never leaves a lingering orange arrow gizmo in the viewport (#1604, #2065).
+    if ((targetNode.kind === 'face-dome' || targetNode.kind === 'face-thread' || targetNode.kind === 'thicken') && !isEditingThisNode) return null;
     return {
       ...baseEdit,
       handles: (c, v) => {
@@ -3814,7 +3814,7 @@ export function resolveIdleEditCommand({
           }
           const fCy = (fMinY + fMaxY) / 2;
           const span = Math.max(0.5, fMaxZ - fMinZ);
-          const rawLen = Number(v.len ?? 0);
+          const rawLen = Number(v.len ?? (targetNode.length !== undefined ? dimNumber(targetNode.length, c.doc.parameters) : 0));
           const zAt = Number.isFinite(rawLen) && rawLen > 0
             ? (fromPlus ? Math.max(fMinZ, fMaxZ - Math.min(rawLen, span)) : Math.min(fMaxZ, fMinZ + Math.min(rawLen, span)))
             : (fromPlus ? fMaxZ : fMinZ);

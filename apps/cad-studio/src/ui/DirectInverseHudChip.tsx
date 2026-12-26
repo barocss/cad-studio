@@ -36,6 +36,12 @@ const INVERSE_PARAM_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze
   thickness: 'directEdit.inverse.param.thickness',
   width: 'directEdit.inverse.param.width',
   size: 'directEdit.inverse.param.size',
+  'min.x': 'directEdit.inverse.param.minX',
+  'max.x': 'directEdit.inverse.param.maxX',
+  'min.y': 'directEdit.inverse.param.minY',
+  'max.y': 'directEdit.inverse.param.maxY',
+  'min.z': 'directEdit.inverse.param.minZ',
+  'max.z': 'directEdit.inverse.param.maxZ',
 });
 
 export function localizeInverseTargetLabel(rawTarget: string, t: StudioTranslateFn): string {

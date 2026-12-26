@@ -276,5 +276,22 @@
   "thread.depthLabel": "깊이 {depth} mm",
   "thread.internalMismatchHint": "구멍 내경 Ø{bore} mm는 {preset}(표준 탭 드릴 Ø{tapDrill} mm)과 맞지 않습니다. {altPreset}을 쓰려면 구멍을 Ø{altTapDrill} mm로 수정하거나 {preset}에 맞게 Ø{tapDrill} mm로 조정하세요.",
   "keyway.routedToShaftTitle": "축 외면 키홈은 '축' 피처에서 편집합니다",
-  "keyway.routedToShaftHint": "독립 '키홈'은 허브 보어(구멍 내면) 전용입니다. 선택한 축의 키시트(Keyseat) 편집 패널을 열었습니다."
+  "keyway.routedToShaftHint": "독립 '키홈'은 허브 보어(구멍 내면) 전용입니다. 선택한 축의 키시트(Keyseat) 편집 패널을 열었습니다.",
+  "designTable.defaultConfigName": "구성",
+  "designTable.errorEmptyName": "구성 이름은 비워 둘 수 없습니다.",
+  "designTable.errorDuplicateName": "\"{name}\" 구성 이름이 이미 있습니다.",
+  "params.extras.dagAria": "파라미터 참조 관계",
+  "params.extras.dagTip": "{param} ({unit}) · 상위 변수 {upstream}개 · 연결 피처 {features}개",
+  "params.extras.dagFeatureSuffix": "{count}피처",
+  "params.aria.newName": "새 파라미터 이름",
+  "params.aria.newValue": "새 파라미터 값",
+  "params.aria.add": "파라미터 추가",
+  "params.aria.nameOf": "{name} 이름",
+  "params.aria.valueOf": "{name} 값",
+  "params.aria.unitFor": "{name} 단위",
+  "params.aria.slide": "{name} 슬라이더 조절",
+  "params.aria.insert": "{name} 파라미터 삽입",
+  "params.aria.usedBy": "{name} 참조 관계",
+  "params.aria.delete": "{name} 삭제",
+  "params.aria.highlightAll": "{name} 참조 항목 모두 강조"
 }

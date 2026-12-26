@@ -199,4 +199,31 @@ test('QA regressions (#1903, #1864, #1854, #1843, #1842): hole choices, pattern 
   // #1854: 6-DOF OpenAxis URL localized in KO while EN stays intact
   assert.equal(studioT('ko', 'v0524.nav.sixDofOpenAxisUrl'), 'OpenAxis WebSocket 주소');
   assert.equal(studioT('en', 'v0524.nav.sixDofOpenAxisUrl'), 'OpenAxis WebSocket URL');
+
+  // #2065 & #2060: KO localization for Offset face, Box, Dome, disconnected solid pieces, and inverse min.y
+  assert.equal(formatTreeFeatureLabel('Offset face +5 mm', 'ko'), '면 오프셋 +5 mm');
+  assert.equal(formatTreeFeatureLabel('Offset Face', 'ko'), '면 오프셋');
+  assert.equal(formatTreeFeatureLabel('Box', 'ko'), '박스');
+  assert.equal(formatTreeFeatureLabel('Dome 1', 'ko'), '돔 1');
+  assert.equal(formatTreeFeatureLabel('Thicken Offset surface 5 2', 'ko'), '두께 주기 곡면 오프셋 5 2');
+  const { localizeInverseTargetLabel } = await import('../src/ui/DirectInverseHudChip');
+  assert.equal(localizeInverseTargetLabel('Sketch.min.y', tKo), '스케치 · 하단 Y');
+  assert.equal(studioT('ko', 'inspector.note.disconnectedSolidPiecesGrouped', { count: 4 }), '4개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다.');
+
+  // #2065: Thread glyph sanitization replaces both ↧ (\u21a7) and ⌵ (\u2335) and keeps gizmo gated on isEditingThisNode
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const threadSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/sheetAndThreadControls.tsx'), 'utf8');
+  assert.equal((threadSrc.match(/\\u21a7\\u2335/g) ?? []).length, 2);
+  assert.equal((threadSrc.match(/formatSafeThreadCallout\(/g) ?? []).length, 3);
+  assert.match(threadSrc, /whitespace-nowrap/);
+  const gizmoSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/gizmos/historyEditGizmo.ts'), 'utf8');
+  assert.match(gizmoSrc, /targetNode\.kind === 'face-thread' \|\| targetNode\.kind === 'thicken'\) && !isEditingThisNode/);
+  const inspectorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SelectionInspector.tsx'), 'utf8');
+  assert.match(inspectorSrc, /\(separate\|disconnected\)/);
+  const hudSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/Hud.tsx'), 'utf8');
+  assert.match(hudSrc, /label\.toLowerCase\(\)\.includes\('offset face'\)/);
+  const nodeEditorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEditorSrc, /node\.made\?\.command === 'cylinder' \|\| node\.made\?\.command === 'box'/);
+  assert.match(nodeEditorSrc, /data-linear-pattern-spacing-error="true"/);
 });

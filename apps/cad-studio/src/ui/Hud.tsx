@@ -1349,8 +1349,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             || (active.cmd.id === 'edit' && field.key === 'offset')
             || (active.cmd.id === 'offset-plane' && field.key === 'distance')
             || (active.cmd.id === 'offset-surface' && field.key === 'distance')
-            || (active.cmd.id === 'edit' && field.key === 'distance' && (active.cmd.label.toLowerCase().includes('offset surface') || active.cmd.label.toLowerCase().includes('offset plane')))
-            || ((active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit') && field.key === 'd')
+            || (active.cmd.id === 'edit' && (field.key === 'distance' || field.key === 'd') && (
+              active.cmd.label.toLowerCase().includes('offset surface')
+              || active.cmd.label.toLowerCase().includes('offset plane')
+              || active.cmd.label.toLowerCase().includes('offset face')
+            ))
+            || ((active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit') && (field.key === 'd' || field.key === 'distance'))
             || (active.cmd.id === 'gusset' && field.key === 'offset')
             || (active.cmd.id === 'sheet-gusset' && field.key === 'offset')
             || (active.cmd.id === 'fit-mesh-section' && field.key === 'offset');
@@ -1369,7 +1373,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             );
           const sMax = isSignedSurfaceOffset
             ? (Math.abs(curNum) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(curNum) * 1.2) / 10) * 10))
-            : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
+            : isDraftAngleHudField
+              ? 44
+              : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
               ? proactiveMax
               : specBounds?.max !== undefined && resolvedUnit === 'deg'
               ? specBounds.max
@@ -1409,15 +1415,19 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             || Boolean(specBounds?.zeroNeutral);
           const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
-            : specBounds?.min !== undefined && resolvedUnit === 'deg'
-              ? specBounds.min
-              : Number.isFinite(resolvedMinB)
-                ? resolvedMinB
-                : isZeroAllowedHudMm
-                  ? 0
-                  : resolvedUnit === 'deg'
-                    ? (isDraftAngleHudField ? -44 : isPositiveFullAngleDeg ? 1 : -360)
-                    : 0.1;
+            : isDraftAngleHudField
+              ? -44
+              : specBounds?.min !== undefined && resolvedUnit === 'deg'
+                ? specBounds.min
+                : Number.isFinite(resolvedMinB)
+                  ? resolvedMinB
+                  : isZeroAllowedHudMm
+                    ? 0
+                    : resolvedUnit === 'deg'
+                      ? (isPositiveFullAngleDeg ? 1 : -360)
+                      : (active.cmd.id === 'linear-pattern' || active.cmd.id === 'linear-feature-pattern') && field.key === 'spacing'
+                        ? 0
+                        : 0.1;
           const rawStep = resolveHudNumericStep({
             cmdId: active.cmd.id,
             field,
