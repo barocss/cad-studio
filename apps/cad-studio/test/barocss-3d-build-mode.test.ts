@@ -1562,10 +1562,10 @@ function isMeshTopologicallyWatertight(positions: ArrayLike<number>, indices: Ar
   return true;
 }
 
-test('@barocss/barocad@0.5.112 v6 compiles and verifies helix, thread, emboss/engrave, and subassembly into watertight B-Rep solids', () => {
-  assert.ok(BAROCAD_SYSTEM_PROMPT.includes('BaroCAD v6 DSL Grammar'), 'Expected BaroCAD v6 system prompt');
-  for (const token of ['helix', 'thread', 'emboss', 'engrave', 'subassembly']) {
-    assert.ok(BAROCAD_SYSTEM_PROMPT.includes(token), `Expected v6 system prompt to document "${token}"`);
+test('@barocss/barocad@0.5.114 v6-v8 compiles and verifies helix, thread, emboss/engrave, subassembly, let, gear, pipe, dome, corner_r, and repeat into watertight B-Rep solids', () => {
+  assert.ok(/BaroCAD v(?:[6-9]|\d{2,})\b/.test(BAROCAD_SYSTEM_PROMPT), 'Expected BaroCAD v8+ system prompt');
+  for (const token of ['helix', 'thread', 'emboss', 'engrave', 'subassembly', 'let ', 'gear ', 'pipe ', 'dome ', 'corner_r', 'repeat ']) {
+    assert.ok(BAROCAD_SYSTEM_PROMPT.includes(token), `Expected v8 system prompt to document "${token}"`);
   }
 
   const v6Script = `
@@ -1633,8 +1633,10 @@ check pitch > 6
   }
 });
 
-test('all 8/8 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 10/10 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
+    'winter-garden',
+    'planetary-manifold',
     'laptop-stand',
     'ceramic-carafe',
     'gear-wheel',

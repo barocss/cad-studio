@@ -7,38 +7,38 @@ settings:
 overrides:
   undici: 7.30.0
   cmdk>@radix-ui/react-primitive: 2.1.11
-  '@barocss/barocad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-barocad-0.5.112.tgz
-  '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-  '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-  '@barocss/cad-cli': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cli-0.5.112.tgz
-  '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz
-  '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-  '@barocss/cad-react': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-react-0.5.112.tgz
-  '@barocss/viewer': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-viewer-0.5.112.tgz
-  '@barocss/gpu': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
-  '@barocss/cad-frames': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz
-  '@barocss/cad-sheet': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-sheet-0.5.112.tgz
-  '@barocss/cad-parts': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz
-  '@barocss/cad-cae': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
-  '@barocss/physics': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-physics-0.5.112.tgz
-  '@barocss/plugin-ai-diff': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz
-  '@barocss/plugin-convergent-mesh': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz
-  '@barocss/plugin-lattice-3mf': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz
-  '@barocss/plugin-mold-plastics': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-mold-plastics-0.5.112.tgz
-  '@barocss/plugin-plm-streaming': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-plm-streaming-0.5.112.tgz
-  '@barocss/plugin-vcarve-text': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz
-  '@barocss/plugin-runtime': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-runtime-0.5.112.tgz
-  '@barocss/cad-solver': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-solver-0.5.112.tgz
-  '@barocss/cad-drawing': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-drawing-0.5.112.tgz
-  '@barocss/cad-agent': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-agent-0.5.112.tgz
+  '@barocss/barocad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-barocad-0.5.114.tgz
+  '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+  '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+  '@barocss/cad-cli': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cli-0.5.114.tgz
+  '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz
+  '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+  '@barocss/cad-react': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-react-0.5.114.tgz
+  '@barocss/viewer': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-viewer-0.5.114.tgz
+  '@barocss/gpu': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
+  '@barocss/cad-frames': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz
+  '@barocss/cad-sheet': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-sheet-0.5.114.tgz
+  '@barocss/cad-parts': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz
+  '@barocss/cad-cae': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
+  '@barocss/physics': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-physics-0.5.114.tgz
+  '@barocss/plugin-ai-diff': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz
+  '@barocss/plugin-convergent-mesh': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz
+  '@barocss/plugin-lattice-3mf': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz
+  '@barocss/plugin-mold-plastics': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-mold-plastics-0.5.114.tgz
+  '@barocss/plugin-plm-streaming': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-plm-streaming-0.5.114.tgz
+  '@barocss/plugin-vcarve-text': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz
+  '@barocss/plugin-runtime': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-runtime-0.5.114.tgz
+  '@barocss/cad-solver': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-solver-0.5.114.tgz
+  '@barocss/cad-drawing': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-drawing-0.5.114.tgz
+  '@barocss/cad-agent': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-agent-0.5.114.tgz
 
 importers:
 
   .:
     devDependencies:
       '@barocss/cad-cli':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cli-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cli-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cli-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cli-0.5.114.tgz
       '@eslint/js':
         specifier: ^9.35.0
         version: 9.39.5
@@ -72,56 +72,56 @@ importers:
         specifier: 4.0.140
         version: 4.0.140(react@19.2.3)(zod@4.6.5)
       '@barocss/barocad':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-barocad-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-barocad-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-barocad-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-barocad-0.5.114.tgz
       '@barocss/cad':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
       '@barocss/cad-cae':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
       '@barocss/cad-frames':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz
       '@barocss/cad-interop':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
       '@barocss/cad-model':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
       '@barocss/cad-parts':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz
       '@barocss/cad-projection':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz
       '@barocss/cad-sheet':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-sheet-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-sheet-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-sheet-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-sheet-0.5.114.tgz
       '@barocss/cad-worker':
         specifier: workspace:*
         version: link:../../packages/barocss-cad-worker
       '@barocss/gpu':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
       '@barocss/plugin-ai-diff':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz
       '@barocss/plugin-convergent-mesh':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz
       '@barocss/plugin-lattice-3mf':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz
       '@barocss/plugin-mold-plastics':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-mold-plastics-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-mold-plastics-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-mold-plastics-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-mold-plastics-0.5.114.tgz
       '@barocss/plugin-plm-streaming':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-plm-streaming-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-plm-streaming-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-plm-streaming-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-plm-streaming-0.5.114.tgz
       '@barocss/plugin-vcarve-text':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz
       '@barocss/studio-plugin-labs-cae-showcase':
         specifier: workspace:*
         version: link:../../packages/studio-plugin-labs-cae-showcase
@@ -214,26 +214,26 @@ importers:
   apps/cad-viewer:
     dependencies:
       '@barocss/cad':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
       '@barocss/cad-interop':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
       '@barocss/cad-model':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
       '@barocss/cad-react':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-react-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-react-0.5.112.tgz(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-react-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-react-0.5.114.tgz(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@barocss/gpu':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
       '@barocss/studio-ui':
         specifier: workspace:*
         version: link:../../packages/barocss-studio-ui
       '@barocss/viewer':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-viewer-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-viewer-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-viewer-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-viewer-0.5.114.tgz
       '@radix-ui/react-dialog':
         specifier: 1.2.0
         version: 1.2.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
@@ -281,8 +281,8 @@ importers:
   apps/casual-studio:
     dependencies:
       '@barocss/cad-model':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
       '@barocss/cad-worker':
         specifier: workspace:*
         version: link:../../packages/barocss-cad-worker
@@ -294,23 +294,23 @@ importers:
   packages/barocss-cad-worker:
     dependencies:
       '@barocss/cad':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
       '@barocss/cad-model':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
       '@barocss/plugin-ai-diff':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz
       '@barocss/plugin-convergent-mesh':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz
       '@barocss/plugin-lattice-3mf':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz
       '@barocss/plugin-vcarve-text':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz
     devDependencies:
       '@types/node':
         specifier: 26.6.4
@@ -383,26 +383,26 @@ importers:
   packages/studio-plugin-labs-cae-showcase:
     dependencies:
       '@barocss/cad':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
       '@barocss/cad-cae':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
       '@barocss/cad-frames':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz
       '@barocss/cad-interop':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
       '@barocss/cad-model':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
       '@barocss/cad-parts':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz
       '@barocss/gpu':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
       '@barocss/studio-ui':
         specifier: workspace:*
         version: link:../barocss-studio-ui
@@ -420,17 +420,17 @@ importers:
   packages/studio-plugin-labs-kernel-qa:
     dependencies:
       '@barocss/cad':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
       '@barocss/cad-cae':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
       '@barocss/cad-interop':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
       '@barocss/cad-model':
-        specifier: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-        version: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
       '@barocss/studio-ui':
         specifier: workspace:*
         version: link:../barocss-studio-ui
@@ -545,34 +545,34 @@ packages:
     resolution: {integrity: sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg==}
     engines: {node: '>=6.9.0'}
 
-  '@barocss/barocad@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-barocad-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-barocad-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/barocad@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-barocad-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-barocad-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-agent@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-agent-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-agent-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-agent@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-agent-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-agent-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-cae@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-cae@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-cli@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cli-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cli-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-cli@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cli-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cli-0.5.114.tgz}
+    version: 0.5.114
     hasBin: true
 
-  '@barocss/cad-drawing@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-drawing-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-drawing-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-drawing@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-drawing-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-drawing-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-frames@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-frames@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-interop@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-interop@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz}
+    version: 0.5.114
     peerDependencies:
       '@babylonjs/core': 9.29.0
       pixi.js: 7.2.4
@@ -588,76 +588,76 @@ packages:
       three:
         optional: true
 
-  '@barocss/cad-model@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-model@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-parts@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-parts@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-projection@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-projection@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-react@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-react-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-react-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-react@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-react-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-react-0.5.114.tgz}
+    version: 0.5.114
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@barocss/cad-sheet@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-sheet-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-sheet-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-sheet@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-sheet-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-sheet-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad-solver@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-solver-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-solver-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad-solver@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-solver-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-solver-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/cad@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/cad@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/gpu@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/gpu@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/physics@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-physics-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-physics-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/physics@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-physics-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-physics-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/plugin-ai-diff@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/plugin-ai-diff@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/plugin-convergent-mesh@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/plugin-convergent-mesh@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/plugin-lattice-3mf@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/plugin-lattice-3mf@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/plugin-mold-plastics@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-mold-plastics-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-mold-plastics-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/plugin-mold-plastics@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-mold-plastics-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-mold-plastics-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/plugin-plm-streaming@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-plm-streaming-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-plm-streaming-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/plugin-plm-streaming@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-plm-streaming-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-plm-streaming-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/plugin-runtime@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-runtime-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-runtime-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/plugin-runtime@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-runtime-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-runtime-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/plugin-vcarve-text@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/plugin-vcarve-text@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz}
+    version: 0.5.114
 
-  '@barocss/viewer@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-viewer-0.5.112.tgz':
-    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.112/barocss-viewer-0.5.112.tgz}
-    version: 0.5.112
+  '@barocss/viewer@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-viewer-0.5.114.tgz':
+    resolution: {tarball: https://github.com/barocss/cad/releases/download/v0.5.114/barocss-viewer-0.5.114.tgz}
+    version: 0.5.114
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -3628,82 +3628,82 @@ snapshots:
       '@babel/helper-string-parser': 7.29.20
       '@babel/helper-validator-identifier': 7.29.20
 
-  '@barocss/barocad@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-barocad-0.5.112.tgz':
+  '@barocss/barocad@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-barocad-0.5.114.tgz':
     dependencies:
-      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
     transitivePeerDependencies:
       - '@babylonjs/core'
       - pixi.js
       - pixi3d
       - three
 
-  '@barocss/cad-agent@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-agent-0.5.112.tgz':
+  '@barocss/cad-agent@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-agent-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/cad-drawing': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-drawing-0.5.112.tgz
-      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/cad-drawing': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-drawing-0.5.114.tgz
+      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
     transitivePeerDependencies:
       - '@babylonjs/core'
       - pixi.js
       - pixi3d
       - three
 
-  '@barocss/cad-cae@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz':
+  '@barocss/cad-cae@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/cad-cli@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cli-0.5.112.tgz':
+  '@barocss/cad-cli@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cli-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/cad-agent': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-agent-0.5.112.tgz
-      '@barocss/cad-cae': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
-      '@barocss/cad-drawing': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-drawing-0.5.112.tgz
-      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz
-      '@barocss/cad-solver': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-solver-0.5.112.tgz
-      '@barocss/plugin-ai-diff': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz
-      '@barocss/plugin-convergent-mesh': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz
-      '@barocss/plugin-lattice-3mf': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz
-      '@barocss/plugin-runtime': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-runtime-0.5.112.tgz
-      '@barocss/plugin-vcarve-text': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/cad-agent': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-agent-0.5.114.tgz
+      '@barocss/cad-cae': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
+      '@barocss/cad-drawing': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-drawing-0.5.114.tgz
+      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz
+      '@barocss/cad-solver': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-solver-0.5.114.tgz
+      '@barocss/plugin-ai-diff': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz
+      '@barocss/plugin-convergent-mesh': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz
+      '@barocss/plugin-lattice-3mf': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz
+      '@barocss/plugin-runtime': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-runtime-0.5.114.tgz
+      '@barocss/plugin-vcarve-text': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz
     transitivePeerDependencies:
       - '@babylonjs/core'
       - pixi.js
       - pixi3d
       - three
 
-  '@barocss/cad-drawing@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-drawing-0.5.112.tgz':
+  '@barocss/cad-drawing@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-drawing-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
-      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
+      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz
     transitivePeerDependencies:
       - '@babylonjs/core'
       - pixi.js
       - pixi3d
       - three
 
-  '@barocss/cad-frames@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz':
+  '@barocss/cad-frames@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/cad-interop@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz':
+  '@barocss/cad-interop@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/plugin-convergent-mesh': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/plugin-convergent-mesh': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz
 
-  '@barocss/cad-model@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz':
+  '@barocss/cad-model@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/cad-cae': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-cae-0.5.112.tgz
-      '@barocss/cad-frames': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-frames-0.5.112.tgz
-      '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-      '@barocss/cad-parts': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz
-      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz
-      '@barocss/cad-sheet': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-sheet-0.5.112.tgz
-      '@barocss/cad-solver': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-solver-0.5.112.tgz
-      '@barocss/physics': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-physics-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/cad-cae': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-cae-0.5.114.tgz
+      '@barocss/cad-frames': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-frames-0.5.114.tgz
+      '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+      '@barocss/cad-parts': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz
+      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz
+      '@barocss/cad-sheet': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-sheet-0.5.114.tgz
+      '@barocss/cad-solver': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-solver-0.5.114.tgz
+      '@barocss/physics': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-physics-0.5.114.tgz
       zod: 4.6.5
     transitivePeerDependencies:
       - '@babylonjs/core'
@@ -3711,20 +3711,20 @@ snapshots:
       - pixi3d
       - three
 
-  '@barocss/cad-parts@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-parts-0.5.112.tgz':
+  '@barocss/cad-parts@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-parts-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/cad-projection@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz':
+  '@barocss/cad-projection@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/plugin-vcarve-text': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/plugin-vcarve-text': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz
 
-  '@barocss/cad-react@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-react-0.5.112.tgz(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
+  '@barocss/cad-react@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-react-0.5.114.tgz(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-projection-0.5.112.tgz
-      '@barocss/viewer': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-viewer-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/cad-projection': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-projection-0.5.114.tgz
+      '@barocss/viewer': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-viewer-0.5.114.tgz
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)
     transitivePeerDependencies:
@@ -3733,62 +3733,62 @@ snapshots:
       - pixi3d
       - three
 
-  '@barocss/cad-sheet@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-sheet-0.5.112.tgz':
+  '@barocss/cad-sheet@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-sheet-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/cad-solver@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-solver-0.5.112.tgz':
+  '@barocss/cad-solver@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-solver-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/cad@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz': {}
+  '@barocss/cad@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz': {}
 
-  '@barocss/gpu@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz':
+  '@barocss/gpu@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/physics@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-physics-0.5.112.tgz':
+  '@barocss/physics@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-physics-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/plugin-ai-diff@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-ai-diff-0.5.112.tgz':
+  '@barocss/plugin-ai-diff@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-ai-diff-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/plugin-convergent-mesh@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-convergent-mesh-0.5.112.tgz':
+  '@barocss/plugin-convergent-mesh@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-convergent-mesh-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/plugin-lattice-3mf@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-lattice-3mf-0.5.112.tgz':
+  '@barocss/plugin-lattice-3mf@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-lattice-3mf-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/plugin-mold-plastics@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-mold-plastics-0.5.112.tgz':
+  '@barocss/plugin-mold-plastics@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-mold-plastics-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/plugin-plm-streaming@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-plm-streaming-0.5.112.tgz':
+  '@barocss/plugin-plm-streaming@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-plm-streaming-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/plugin-runtime@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-runtime-0.5.112.tgz':
+  '@barocss/plugin-runtime@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-runtime-0.5.114.tgz':
     dependencies:
-      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-model-0.5.112.tgz
+      '@barocss/cad-model': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-model-0.5.114.tgz
     transitivePeerDependencies:
       - '@babylonjs/core'
       - pixi.js
       - pixi3d
       - three
 
-  '@barocss/plugin-vcarve-text@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-plugin-vcarve-text-0.5.112.tgz':
+  '@barocss/plugin-vcarve-text@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-plugin-vcarve-text-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
 
-  '@barocss/viewer@https://github.com/barocss/cad/releases/download/v0.5.112/barocss-viewer-0.5.112.tgz':
+  '@barocss/viewer@https://github.com/barocss/cad/releases/download/v0.5.114/barocss-viewer-0.5.114.tgz':
     dependencies:
-      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-0.5.112.tgz
-      '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-cad-interop-0.5.112.tgz
-      '@barocss/gpu': https://github.com/barocss/cad/releases/download/v0.5.112/barocss-gpu-0.5.112.tgz
+      '@barocss/cad': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-0.5.114.tgz
+      '@barocss/cad-interop': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-cad-interop-0.5.114.tgz
+      '@barocss/gpu': https://github.com/barocss/cad/releases/download/v0.5.114/barocss-gpu-0.5.114.tgz
     transitivePeerDependencies:
       - '@babylonjs/core'
       - pixi.js
