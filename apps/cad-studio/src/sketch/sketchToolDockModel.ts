@@ -249,7 +249,7 @@ const MULTI_POINT_CONSTRAINTS: readonly FloatingConstraintAction[] = Object.free
   Object.freeze({ id: 'coincident', label: 'Coincident', shortLabel: 'Coinc', glyph: '⊙', hint: 'Merge/lock endpoints together' }),
   Object.freeze({ id: 'horizontal', label: 'Horizontal Align', shortLabel: 'H', glyph: '―', hint: 'Align points horizontally' }),
   Object.freeze({ id: 'vertical', label: 'Vertical Align', shortLabel: 'V', glyph: '│', hint: 'Align points vertically' }),
-  Object.freeze({ id: 'symmetric', label: 'Symmetric', shortLabel: 'Sym', glyph: '⫰', hint: 'Mirror symmetrically' }),
+  Object.freeze({ id: 'symmetric', label: 'Symmetric', shortLabel: 'Sym', glyph: '⇔', hint: 'Mirror symmetrically' }),
   Object.freeze({ id: 'distance', label: 'Distance', shortLabel: 'Dist', glyph: '↔', hint: 'Lock point-to-point distance' }),
 ]);
 

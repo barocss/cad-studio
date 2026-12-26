@@ -469,7 +469,7 @@
   "numberRange.integerRange": "{min}~{max} 사이의 정수",
   "numberRange.ratioRange": "{min}~{max} 사이의 배율(실수)",
   "numberRange.mmRange": "{min}~{max} mm",
-  "hud.applyValidValue": "유효값 적용 ({value})",
+  "hud.applyValidValue": "안전값 적용 ({value})",
   "knurl.validation.outOfRange": "{min}~{max} 범위의 값을 입력하세요.",
   "torus.validation.tubeLessThanRing": "튜브 반지름은 링 반지름보다 작아야 합니다.",
   "primitive.invalidDimensionsTitle": "치수가 올바르지 않습니다",

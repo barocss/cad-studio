@@ -1246,6 +1246,9 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Default') return studioT(locale, 'hud.option.default');
   if (cleaned === 'In a row') return studioT(locale, 'hud.choice.inARow');
   if (cleaned === 'On a circle') return studioT(locale, 'hud.choice.onACircle');
+  if (cleaned === 'Along the normal' || cleaned === 'Normal') return studioT(locale, 'hud.choice.alongNormal');
+  if (cleaned === 'Against it' || cleaned === 'Reverse') return studioT(locale, 'hud.choice.againstNormal');
+  if (cleaned === 'Both sides') return studioT(locale, 'hud.choice.bothSides');
   const direct = ISSUE719_BATCH3_TABLES.choice[locale][cleaned];
   if (direct) return direct;
   if (locale === 'ko') {

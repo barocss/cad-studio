@@ -11,6 +11,10 @@ import {
   sketchEntityZoomBounds,
   type SketchMobilitySnapshot,
 } from '../src/sketch/sketchDofReport';
+import { SKETCH_CONSTRAINT_PRESETS } from '../src/sketch/sketchRibbonDof';
+import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
+import fs from 'node:fs';
+import path from 'node:path';
 import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
 import { studioSketchViewportActions } from '../src/viewport/studioSketchViewportActions';
 import { applyInlineSegmentDimensionToShapes } from '../src/sketch/inlineSegmentDimension';
@@ -528,4 +532,33 @@ test('#2013 follow-up: fit-point spline Enter finish, sequential sketch numberin
   assert.equal(formatTreeFeatureLabel('Sketch · rectangle', 'ko'), '스케치 · 사각형');
   assert.equal(formatTreeFeatureLabel('Sketch · spline', 'ko'), '스케치 · 스플라인');
   assert.equal(formatTreeFeatureLabel('Sketch · equation curve', 'ko'), '스케치 · 방정식 곡선');
+});
+
+test('#1902: symmetric glyph uses supported symbol, armed count is 3, hint pill stacks cleanly, and timeline stepTag is localized', () => {
+  const ribbonSym = SKETCH_CONSTRAINT_PRESETS.find(s => s.id === 'symmetric');
+  assert.equal(ribbonSym?.glyph, '⇔');
+  const dockModelSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/sketch/sketchToolDockModel.ts'), 'utf8');
+  assert.match(dockModelSrc, /id:\s*'symmetric'[^}]*glyph:\s*'⇔'/);
+  assert.doesNotMatch(dockModelSrc, /⫰/);
+
+  const dockSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /pendingConstraintId === 'symmetric' \? 3 : 2/);
+  assert.match(dockSrc, /sketch-bottom-hint-pill[^\n]*z-\[45\]/);
+
+  const cssSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(cssSrc, /\.sketch-bottom-hint-pill[\s\S]*?z-index:\s*45/);
+  assert.match(cssSrc, /\.history-rollback-banner[\s\S]*?word-break:\s*keep-all/);
+
+  const sampleDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 4,
+    parameters: {},
+    nodes: [
+      { id: 'n0', kind: 'sketch', profile: 'rectangle', width: 64, height: 32 },
+      { id: 'n1', kind: 'extrude', sketch: 0, height: 8 },
+    ],
+  } as never;
+  const summaryKo = buildHistoryChipSummary(sampleDoc, 1, 1, 'ko', { index: 0, total: 2 });
+  assert.equal(summaryKo.stepTag, '단계 1 / 2');
+  assert.doesNotMatch(summaryKo.tooltip, /undefined/);
 });

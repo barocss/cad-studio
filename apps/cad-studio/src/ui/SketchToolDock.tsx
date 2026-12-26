@@ -218,7 +218,7 @@ export function SketchToolDock({
     ? t('sketch.constraints.armedHint', {
         label: `${pendingConstraintSpec.glyph} ${t(pendingConstraintSpec.labelKey)}`,
         picked: selectedCount,
-        needed: pendingConstraintId === 'horizontal' || pendingConstraintId === 'vertical' || pendingConstraintId === 'fix' ? 1 : 2,
+        needed: pendingConstraintId === 'horizontal' || pendingConstraintId === 'vertical' || pendingConstraintId === 'fix' ? 1 : pendingConstraintId === 'symmetric' ? 3 : 2,
       })
     : null;
   const constraintFailedHint = constraintConflict
@@ -507,7 +507,7 @@ export function SketchToolDock({
 
       {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip stacked cleanly below the floating sketch ribbon & active modify pill (#1369) */}
       <div
-        className={`sketch-bottom-hint-pill pointer-events-none relative z-20 mt-1 max-w-[min(88vw,560px)] truncate rounded-full border px-3.5 py-1 text-[11.5px] tracking-tight shadow-sm backdrop-blur-md ${
+        className={`sketch-bottom-hint-pill pointer-events-none relative z-[45] mt-1.5 max-w-[min(88vw,560px)] truncate rounded-full border px-3.5 py-1 text-[11.5px] tracking-tight shadow-sm backdrop-blur-md ${
           constraintConflict !== null
             ? 'border-red-500/60 bg-red-500/12 font-medium text-red-700 dark:text-red-300'
             : activeModifyPill !== null || constraintHintText !== null || pendingConstraintId !== null

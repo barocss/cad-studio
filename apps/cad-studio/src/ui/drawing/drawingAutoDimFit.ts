@@ -2,8 +2,10 @@ import {
   SCALES,
   fromSheet,
   layoutSheet,
+  newDimensionId,
   relayoutAutoDimensionsForScale,
   sectionExtents,
+  snapPoints,
   toSheet,
   withSections,
   type DrawingDimension,
@@ -355,11 +357,61 @@ export function capAndClampAutoDimensions(
   }
 
   const changed = droppedCount > 0 || clampedCount > 0 || packedPlaces.size > 0;
-  if (!changed) return { settings, droppedCount: 0, clampedCount: 0 };
+  let finalDimensions = nextDimensions;
+  let ensuredDepth = false;
+  // Guarantee overall Y-depth dimension is preserved when auto-dimension runs on an orthogonal part
+  // (prevents `OVERALL_MISSING` depth warnings on boxes/plates with holes, #2002).
+  if (dims.some(d => d.auto) && views.top?.min && views.top?.max) {
+    const depthExt = views.top.max[1] - views.top.min[1];
+    if (Number.isFinite(depthExt) && depthExt > 1e-4) {
+      const hasDepth = finalDimensions.some(d => {
+        if (d.kind !== 'linear') return false;
+        const a = dimPointXY(d.a);
+        const b = dimPointXY(d.b);
+        if (!a || !b) return false;
+        if (d.view === 'top' && d.orient === 'vertical') {
+          return Math.abs(Math.abs(b[1] - a[1]) - depthExt) <= 1e-3 * Math.max(1, depthExt);
+        }
+        if (d.view === 'right' && d.orient === 'horizontal') {
+          return Math.abs(Math.abs(b[0] - a[0]) - depthExt) <= 1e-3 * Math.max(1, depthExt);
+        }
+        return false;
+      });
+      if (!hasDepth && Array.isArray(views.top.right) && Array.isArray(views.top.up) && views.top.edges.every(e => Array.isArray(e.pieces))) {
+        const snaps = snapPoints(views.top);
+        const minSnap = snaps.reduce<typeof snaps[number] | null>((best, s) => (!best || s.at[1] < best.at[1] ? s : best), null);
+        const maxSnap = snaps.reduce<typeof snaps[number] | null>((best, s) => (!best || s.at[1] > best.at[1] ? s : best), null);
+        const tol = 1e-4 * Math.max(1, depthExt);
+        if (minSnap && maxSnap && Math.abs(minSnap.at[1] - views.top.min[1]) <= tol && Math.abs(maxSnap.at[1] - views.top.max[1]) <= tol) {
+          const vpTop = placementForView(layout, 'top');
+          const availTop = vpTop ? availableSideRoomMm(vpTop, placed, layout) : null;
+          const placeLeft = availTop ? availTop.left >= availTop.right : true;
+          const paperOff = FIRST_ROW_PAPER_MM;
+          const modelOff = vpTop && vpTop.scale > 0 ? paperOff / vpTop.scale : 8;
+          const placeX = placeLeft ? views.top.min[0] - modelOff : views.top.max[0] + modelOff;
+          finalDimensions = [
+            ...finalDimensions,
+            {
+              id: newDimensionId(finalDimensions),
+              kind: 'linear',
+              view: 'top',
+              orient: 'vertical',
+              a: minSnap.ref,
+              b: maxSnap.ref,
+              place: [placeX, (views.top.min[1] + views.top.max[1]) * 0.5],
+              auto: true,
+            } as DrawingDimension,
+          ];
+          ensuredDepth = true;
+        }
+      }
+    }
+  }
+  if (!changed && !ensuredDepth) return { settings, droppedCount: 0, clampedCount: 0 };
 
   const nextSettings: DrawingSettings = {
     ...settings,
-    dimensions: nextDimensions,
+    dimensions: finalDimensions,
     ...(settings.room ? { room: { ...settings.room, ...roomByView } } : {}),
   };
   return { settings: nextSettings, droppedCount, clampedCount };

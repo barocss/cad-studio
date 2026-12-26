@@ -36,7 +36,7 @@ import {
   resolveSweepCurveGizmoSpecsFromNode,
 } from './sweepLoftPatternGizmo';
 import { clampGizmoAngle, parseOptionalNumber } from './shared';
-import { PATTERN_MAX_SAFE_COUNT } from '../../app/gizmoSafeLimits';
+import { computeThickenHistorySafeMaxMm, PATTERN_MAX_SAFE_COUNT } from '../../app/gizmoSafeLimits';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 import { readOpenPathSweepMeta, updateOpenPathSweepSection } from '../../sketch/openPathSweepBridge';
 import {
@@ -3200,7 +3200,19 @@ export function resolveIdleEditCommand({
           return [{ key: 'len', at: [fMaxX, fCy, zAt], dir, min: 0, max: span, step: 0.5 }];
         }
         if (targetNode.kind === 'thicken') {
-          const primaryFace = ownerBody.mesh.faces.reduce<typeof ownerBody.mesh.faces[number] | undefined>(
+          // Prefer the parent open surface / curved cylindrical wall face so re-edit gizmo anchor,
+          // radial normal, and safe max match creation instead of snapping onto a flat cap (#1772).
+          const parentIdx = typeof targetNode.parent?.node === 'number' ? targetNode.parent.node : -1;
+          const parentBody = parentIdx >= 0 ? c.bodies.find(b => refOf(b).node === parentIdx) : undefined;
+          const sourceBody = parentBody ?? ownerBody;
+          const curvedWall = sourceBody.mesh.faces.reduce<typeof sourceBody.mesh.faces[number] | undefined>(
+            (best, f) => {
+              if (f.kind === 'plane') return best;
+              return !best || f.area > best.area ? f : best;
+            },
+            undefined,
+          );
+          const primaryFace = curvedWall ?? sourceBody.mesh.faces.reduce<typeof sourceBody.mesh.faces[number] | undefined>(
             (best, f) => (!best || f.area > best.area ? f : best),
             undefined,
           );
@@ -3209,7 +3221,8 @@ export function resolveIdleEditCommand({
           const nl = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
           const sign = v.side === 'reverse' ? -1 : 1;
           const dir: Vec3 = [(rawN[0] / nl) * sign, (rawN[1] / nl) * sign, (rawN[2] / nl) * sign];
-          return [{ key: 't', at: cPt, dir, min: 0.1, step: 0.25 }];
+          const safeMax = computeThickenHistorySafeMaxMm(c.doc.nodes, index, v.side);
+          return [{ key: 't', at: cPt, dir, min: 0.1, ...(safeMax !== null ? { max: safeMax } : {}), step: 0.25 }];
         }
         return [];
       },

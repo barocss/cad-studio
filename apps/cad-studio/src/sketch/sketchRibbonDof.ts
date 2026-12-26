@@ -26,7 +26,7 @@ export const SKETCH_CONSTRAINT_PRESETS: readonly SketchConstraintPreset[] = Obje
   Object.freeze({ id: 'perpendicular', label: 'Perpendicular', shortLabel: 'Perp', glyph: '⊥', hint: 'Lock two segments at 90°' }),
   Object.freeze({ id: 'tangent', label: 'Tangent', shortLabel: 'Tang', glyph: '⏣', hint: 'Make an arc or circle smooth tangent to a line or arc' }),
   Object.freeze({ id: 'equal', label: 'Equal', shortLabel: 'Equal', glyph: '=', hint: 'Constrain two lengths or radii to stay equal' }),
-  Object.freeze({ id: 'symmetric', label: 'Symmetric', shortLabel: 'Sym', glyph: '⫰', hint: 'Mirror geometry symmetrically across a centerline' }),
+  Object.freeze({ id: 'symmetric', label: 'Symmetric', shortLabel: 'Sym', glyph: '⇔', hint: 'Mirror geometry symmetrically across a centerline' }),
   Object.freeze({ id: 'fix', label: 'Fix', shortLabel: 'Fix', glyph: '⚓', hint: 'Anchor a vertex or entity at its current coordinates' }),
 ]);
 

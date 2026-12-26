@@ -308,6 +308,10 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^A curved face bends tighter than this wall thickness\b/i.test(trimmed)) {
     return studioT(locale, 'surface.error.thickenFoldHint');
   }
+  const disconnectedUnionTitle = /^The selected bodies do not form a single connected solid\s*\((\d+)\s+separate pieces?\)/i.exec(trimmed);
+  if (disconnectedUnionTitle) {
+    return studioT(locale, 'boolean.error.disconnectedUnionTitle');
+  }
   if (/^Select one mesh body\b/i.test(trimmed)) {
     return studioT(locale, 'prereq.reason.meshBody');
   }
@@ -387,6 +391,10 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   }
   if (/^A curved face bends tighter than this wall thickness\b/i.test(trimmed)) {
     return studioT(locale, 'surface.error.thickenFoldHint');
+  }
+  const disconnectedUnionHint = /^The selected bodies do not form a single connected solid\s*\((\d+)\s+separate pieces?\)/i.exec(trimmed);
+  if (disconnectedUnionHint) {
+    return studioT(locale, 'boolean.error.disconnectedUnion', { count: disconnectedUnionHint[1]! });
   }
   if (/^Select one mesh body\b/i.test(trimmed)) {
     return studioT(locale, 'prereq.reason.meshBody');
