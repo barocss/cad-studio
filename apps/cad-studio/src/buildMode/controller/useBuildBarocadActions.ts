@@ -29,6 +29,7 @@ import {
   stripBarocadAndPatchBlocks,
 } from '../barocadPatchApplier';
 import {
+  attachResolvedBarocadSimulation,
   cacheStudioDocEvaluation,
   decompileAndVerifyStudioDoc,
   getOrEvaluateCompiledDoc,
@@ -340,11 +341,12 @@ export function useBuildBarocadActions({
       versionLabel?: string,
       extraWarnings?: readonly string[],
     ) => {
-      const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
+      const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
         compiled.doc,
         render,
         compiled.render,
       );
+      const nextDoc = attachResolvedBarocadSimulation(atomicDoc, verifiedBodies, compiled.studies);
       cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(compiled));
       registerDocGearMetadata(nextDoc, compiled.gears);
       pendingAutoFrameRef.current = true;
@@ -898,10 +900,15 @@ export function useBuildBarocadActions({
         );
         return;
       }
-      const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
+      const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
         verified.compiled.doc,
         render,
         verified.compiled.render,
+      );
+      const nextDoc = attachResolvedBarocadSimulation(
+        atomicDoc,
+        verified.verifiedBodies,
+        verified.compiled.studies,
       );
       cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled));
       registerDocGearMetadata(nextDoc, verified.compiled.gears);
@@ -1154,10 +1161,15 @@ export function useBuildBarocadActions({
           );
           return;
         }
-        const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
+        const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
           verified.compiled.doc,
           render,
           verified.compiled.render,
+        );
+        const nextDoc = attachResolvedBarocadSimulation(
+          atomicDoc,
+          verified.verifiedBodies,
+          verified.compiled.studies,
         );
         cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled));
         registerDocGearMetadata(nextDoc, verified.compiled.gears);
@@ -1244,10 +1256,15 @@ export function useBuildBarocadActions({
         return;
       }
 
-      const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
+      const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
         verified.compiled.doc,
         render,
         verified.compiled.render,
+      );
+      const nextDoc = attachResolvedBarocadSimulation(
+        atomicDoc,
+        verified.verifiedBodies,
+        verified.compiled.studies,
       );
       cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled));
       registerDocGearMetadata(nextDoc, verified.compiled.gears);

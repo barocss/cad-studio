@@ -41,18 +41,27 @@ export type SimulationFaceTargetWithConstraint = SimulationFaceTarget & {
 
 /** Detects B-Rep faces that have both a rigid (`fixed`/`pin`) support and a force load assigned (#1510). */
 export function detectFixedLoadFaceConflicts(study: SimulationStudyDoc): readonly string[] {
+  const faceIdentityKey = (t: SimulationFaceTarget): string => {
+    if (t.centroid) {
+      const cx = Math.round(t.centroid[0] * 100);
+      const cy = Math.round(t.centroid[1] * 100);
+      const cz = Math.round(t.centroid[2] * 100);
+      return `${t.bodyKey}:${t.face}@${cx},${cy},${cz}`;
+    }
+    return `${t.bodyKey}:${t.face}`;
+  };
   const rigidKeys = new Set<string>();
   for (const raw of study.fixedFaces) {
     const target = raw as SimulationFaceTargetWithConstraint;
     const kind = target.constraintKind ?? 'fixed';
     if (kind === 'fixed' || kind === 'pin') {
-      rigidKeys.add(`${target.bodyKey}:${target.face}`);
+      rigidKeys.add(faceIdentityKey(target));
     }
   }
   const conflicts: string[] = [];
   const seen = new Set<string>();
   for (const load of study.loads) {
-    const key = `${load.target.bodyKey}:${load.target.face}`;
+    const key = faceIdentityKey(load.target);
     if (rigidKeys.has(key) && !seen.has(key)) {
       seen.add(key);
       conflicts.push(load.target.face);
@@ -174,37 +183,138 @@ function isPointInsideClosedMesh(bvh: TriangleBvh, x: number, y: number, z: numb
   return (hits & 1) === 1;
 }
 
+const SEMANTIC_FACE_DIR_VECTORS: Readonly<Record<string, readonly [number, number, number]>> = {
+  top: [0, 0, 1],
+  bottom: [0, 0, -1],
+  right: [1, 0, 0],
+  left: [-1, 0, 0],
+  back: [0, 1, 0],
+  front: [0, -1, 0],
+};
+
+function pickSemanticDirectionFace(
+  body: BodyResult,
+  dirVec: readonly [number, number, number],
+): DisplayFace | null {
+  const allFaces = body.mesh.faces;
+  if (!allFaces.length) return null;
+  const nonHole = allFaces.filter(f => !/\.hole\d*\.|^hole\d*\./i.test(f.name));
+  const candidates = nonHole.length >= 2 ? nonHole : allFaces;
+  const [vx, vy, vz] = dirVec;
+  const bMinProj =
+    (vx >= 0 ? body.mesh.bounds.min[0] * vx : body.mesh.bounds.max[0] * vx)
+    + (vy >= 0 ? body.mesh.bounds.min[1] * vy : body.mesh.bounds.max[1] * vy)
+    + (vz >= 0 ? body.mesh.bounds.min[2] * vz : body.mesh.bounds.max[2] * vz);
+  const bMaxProj =
+    (vx >= 0 ? body.mesh.bounds.max[0] * vx : body.mesh.bounds.min[0] * vx)
+    + (vy >= 0 ? body.mesh.bounds.max[1] * vy : body.mesh.bounds.min[1] * vy)
+    + (vz >= 0 ? body.mesh.bounds.max[2] * vz : body.mesh.bounds.min[2] * vz);
+  const span = Math.max(1e-3, bMaxProj - bMinProj);
+
+  const maxProjByFace = new Map<number, number>();
+  const maxDotByFace = new Map<number, number>();
+  const pos = body.mesh.positions;
+  const nrm = body.mesh.normals;
+  const fov = body.mesh.faceOfVertex;
+  const vertCount = Math.min(fov.length, Math.floor(pos.length / 3));
+  for (let vi = 0; vi < vertCount; vi++) {
+    const fi = Math.round(fov[vi]);
+    const proj = pos[vi * 3] * vx + pos[vi * 3 + 1] * vy + pos[vi * 3 + 2] * vz;
+    const prevProj = maxProjByFace.get(fi);
+    if (prevProj === undefined || proj > prevProj) {
+      maxProjByFace.set(fi, proj);
+    }
+    if (vi * 3 + 2 < nrm.length) {
+      const nd = nrm[vi * 3] * vx + nrm[vi * 3 + 1] * vy + nrm[vi * 3 + 2] * vz;
+      const prevDot = maxDotByFace.get(fi);
+      if (prevDot === undefined || nd > prevDot) {
+        maxDotByFace.set(fi, nd);
+      }
+    }
+  }
+
+  let best = candidates[0];
+  let bestScore = -Infinity;
+  for (const face of candidates) {
+    const meanDot = face.normal[0] * vx + face.normal[1] * vy + face.normal[2] * vz;
+    const meanLen = Math.hypot(face.normal[0], face.normal[1], face.normal[2]);
+    // Periodic 360° cylindrical faces have ~0 mean normal; use vertex normal alignment so outer rims beat end caps.
+    const normalDot = meanLen > 0.25 ? meanDot : (maxDotByFace.get(face.index) ?? meanDot);
+    const centroidProj = face.centroid[0] * vx + face.centroid[1] * vy + face.centroid[2] * vz;
+    const extremeProj = maxProjByFace.get(face.index) ?? centroidProj;
+    const effProj = meanLen > 0.25 ? centroidProj : 0.5 * centroidProj + 0.5 * extremeProj;
+    const normCoord = (effProj - bMinProj) / span;
+    const score = 0.6 * normCoord + 0.4 * normalDot;
+    if (score > bestScore) {
+      bestScore = score;
+      best = face;
+    }
+  }
+  return best;
+}
+
 /**
- * Resolve a saved SimulationFaceTarget onto a live DisplayFace by persistent name, then tight
- * centroid+normal proximity fallback. When `strictDistanceMm` is provided, rejects stale targets
- * whose saved centroid is far from every face on `body` (e.g. after Union / body deletion, #1570).
+ * Resolve a saved SimulationFaceTarget onto a live DisplayFace by unique persistent name, then
+ * semantic direction token (`top`/`bottom`/`left`/`right`/`front`/`back`), then tight
+ * centroid+normal proximity fallback (also disambiguating duplicate boolean face names).
+ * When `strictDistanceMm` is provided, rejects stale targets whose saved centroid is far from
+ * every face on `body` (e.g. after Union / body deletion, #1570).
  */
 export function resolveSimulationFace(
   body: BodyResult,
   target: SimulationFaceTarget,
   strictDistanceMm?: number,
 ): DisplayFace | null {
-  const byName = body.mesh.faces.find(f => f.name === target.face);
-  if (byName) return byName;
-  if (!target.centroid || !body.mesh.faces.length) return null;
-  let best: DisplayFace | null = null;
-  let bestD2 = Infinity;
-  const maxD2 = strictDistanceMm !== undefined ? strictDistanceMm * strictDistanceMm : Infinity;
-  for (const face of body.mesh.faces) {
-    if (target.normal) {
-      const dot = face.normal[0] * target.normal[0] + face.normal[1] * target.normal[1] + face.normal[2] * target.normal[2];
-      if (dot < 0.85) continue;
-    }
-    const dx = face.centroid[0] - target.centroid[0];
-    const dy = face.centroid[1] - target.centroid[1];
-    const dz = face.centroid[2] - target.centroid[2];
-    const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < bestD2 && d2 <= maxD2) {
-      bestD2 = d2;
-      best = face;
-    }
+  const nameMatches = target.face
+    ? body.mesh.faces.filter(f => f.name === target.face)
+    : [];
+  if (nameMatches.length === 1) {
+    return nameMatches[0];
   }
-  return best;
+  if (!target.centroid) {
+    if (nameMatches.length > 0) return nameMatches[0];
+    const semanticVec = SEMANTIC_FACE_DIR_VECTORS[target.face.trim().toLowerCase()];
+    if (semanticVec) {
+      return pickSemanticDirectionFace(body, semanticVec);
+    }
+    return null;
+  }
+  if (!body.mesh.faces.length) return null;
+  const maxD2 = strictDistanceMm !== undefined ? strictDistanceMm * strictDistanceMm : Infinity;
+  const searchFacePool = (pool: readonly DisplayFace[]): DisplayFace | null => {
+    let best: DisplayFace | null = null;
+    let bestD2 = Infinity;
+    for (const face of pool) {
+      if (target.normal) {
+        const tLen = Math.hypot(target.normal[0], target.normal[1], target.normal[2]);
+        const fLen = Math.hypot(face.normal[0], face.normal[1], face.normal[2]);
+        if (tLen > 0.25 && fLen > 0.25) {
+          const dot =
+            (face.normal[0] * target.normal[0]
+              + face.normal[1] * target.normal[1]
+              + face.normal[2] * target.normal[2])
+            / (tLen * fLen);
+          if (dot < 0.85) continue;
+        } else if ((tLen > 0.25) !== (fLen > 0.25)) {
+          continue;
+        }
+      }
+      const dx = face.centroid[0] - target.centroid![0];
+      const dy = face.centroid[1] - target.centroid![1];
+      const dz = face.centroid[2] - target.centroid![2];
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestD2 && d2 <= maxD2) {
+        bestD2 = d2;
+        best = face;
+      }
+    }
+    return best;
+  };
+  if (nameMatches.length > 1) {
+    const matchedByNameAndPose = searchFacePool(nameMatches);
+    if (matchedByNameAndPose) return matchedByNameAndPose;
+  }
+  return searchFacePool(body.mesh.faces);
 }
 
 export interface StaleBoundaryConditionStatus {
@@ -301,12 +411,43 @@ export function loadDirectionVector(direction: SimulationLoadDirection, faceNorm
   return [-faceNormal[0] / len, -faceNormal[1] / len, -faceNormal[2] / len];
 }
 
+function pickPrimaryStructuralBody(bodies: readonly BodyResult[]): BodyResult | undefined {
+  const candidates = bodies.filter(
+    b => b.mesh.indices.length > 0 && b.mesh.faces.length >= 2 && b.topology?.kind !== 'sheet',
+  );
+  const pool = candidates.length > 0
+    ? candidates
+    : bodies.filter(b => b.mesh.indices.length > 0 && b.mesh.faces.length >= 2);
+  if (pool.length <= 1) return pool[0];
+
+  let best = pool[0]!;
+  let bestScore = -Infinity;
+  for (const b of pool) {
+    const sx = Math.max(0, b.mesh.bounds.max[0] - b.mesh.bounds.min[0]);
+    const sy = Math.max(0, b.mesh.bounds.max[1] - b.mesh.bounds.min[1]);
+    const sz = Math.max(0, b.mesh.bounds.max[2] - b.mesh.bounds.min[2]);
+    const aabbVol = sx * sy * sz;
+    const vol = typeof b.volume === 'number' && Number.isFinite(b.volume) && b.volume > 0
+      ? b.volume
+      : aabbVol * 0.5;
+    const bodyCount = b.topology?.bodyCount ?? 1;
+    // Prefer contiguous single-body structural solids with largest physical volume over multi-island pattern seeds.
+    const shellFactor = bodyCount > 1 ? 0.25 / bodyCount : 1.0;
+    const score = vol * shellFactor;
+    if (score > bestScore) {
+      bestScore = score;
+      best = b;
+    }
+  }
+  return best;
+}
+
 /** Auto-detects a clean cantilever study (min-X fixed face + max-X/top downward force) on any live B-Rep body. */
 export function buildAutoCantileverStudy(
   bodies: readonly BodyResult[],
   existing?: SimulationStudyDoc,
 ): SimulationStudyDoc | null {
-  const body = bodies.find(b => b.mesh.indices.length > 0 && b.mesh.faces.length >= 2);
+  const body = pickPrimaryStructuralBody(bodies);
   if (!body) return null;
   const allFaces = body.mesh.faces;
   // Prefer outer/structural faces over small internal bolt-hole walls so thin annular
@@ -458,7 +599,11 @@ function collectBondedMultiBodyComponent(
   return solidBodies.filter(b => visited.has(b.key));
 }
 
-function buildVoxelHexMeshFromDisplays(meshes: readonly DisplayMesh[], maxAxisDivisions: number): VoxelFeaGrid | null {
+function buildVoxelHexMeshFromDisplays(
+  meshes: readonly DisplayMesh[],
+  maxAxisDivisions: number,
+  bcAnchorPoints?: readonly Vec3[],
+): VoxelFeaGrid | null {
   if (!meshes.length) return null;
   const bMin: Vec3 = [Infinity, Infinity, Infinity];
   const bMax: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -473,9 +618,16 @@ function buildVoxelHexMeshFromDisplays(meshes: readonly DisplayMesh[], maxAxisDi
   const sz = Math.max(1e-3, bMax[2] - bMin[2]);
   const maxSpan = Math.max(sx, sy, sz);
   const clampedMax = Math.max(4, Math.min(20, Math.round(maxAxisDivisions)));
-  const nx = Math.max(2, Math.min(clampedMax, Math.round((sx / maxSpan) * clampedMax)));
-  const ny = Math.max(2, Math.min(clampedMax, Math.round((sy / maxSpan) * clampedMax)));
-  const nz = Math.max(2, Math.min(clampedMax, Math.round((sz / maxSpan) * clampedMax)));
+  let nx = Math.max(2, Math.min(clampedMax, Math.round((sx / maxSpan) * clampedMax)));
+  let ny = Math.max(2, Math.min(clampedMax, Math.round((sy / maxSpan) * clampedMax)));
+  let nz = Math.max(2, Math.min(clampedMax, Math.round((sz / maxSpan) * clampedMax)));
+  const maxElementsBudget = Math.max(
+    128,
+    clampedMax * clampedMax * Math.max(3, Math.round(clampedMax * 0.6)),
+  );
+  if (nx < 3 && (nx + 1) * ny * nz <= maxElementsBudget) nx = 3;
+  if (ny < 3 && nx * (ny + 1) * nz <= maxElementsBudget) ny = 3;
+  if (nz < 3 && nx * ny * (nz + 1) <= maxElementsBudget) nz = 3;
 
   const dx = sx / nx;
   const dy = sy / ny;
@@ -521,10 +673,14 @@ function buildVoxelHexMeshFromDisplays(meshes: readonly DisplayMesh[], maxAxisDi
     active.fill(1);
     activeCount = cellCount;
   } else {
-    // Keep only the largest 6-connected solid voxel component so the stiffness matrix is non-singular.
+    // Keep only a single 6-connected solid voxel component so the stiffness matrix is non-singular.
+    // When multiple disconnected islands exist (e.g. a circular pattern body), prefer the component
+    // that actually touches the boundary-condition anchor faces rather than an unloaded island.
     const visited = new Uint8Array(cellCount);
     let bestComp: number[] = [];
+    let bestCompScore = -Infinity;
     const queue = new Int32Array(cellCount);
+    const anchorRadius2 = Math.pow(Math.hypot(dx, dy, dz) * 1.35, 2);
     for (let start = 0; start < cellCount; start++) {
       if (!active[start] || visited[start]) continue;
       let head = 0, tail = 0;
@@ -552,7 +708,32 @@ function buildVoxelHexMeshFromDisplays(meshes: readonly DisplayMesh[], maxAxisDi
           }
         }
       }
-      if (comp.length > bestComp.length) bestComp = comp;
+      let matchedAnchors = 0;
+      if (bcAnchorPoints && bcAnchorPoints.length > 0) {
+        for (const [ax, ay, az] of bcAnchorPoints) {
+          let hit = false;
+          for (let ci = 0; ci < comp.length; ci++) {
+            const c = comp[ci];
+            const ix = c % nx;
+            const iy = Math.floor(c / nx) % ny;
+            const iz = Math.floor(c / (nx * ny));
+            const cx = bMin[0] + (ix + 0.5) * dx;
+            const cy = bMin[1] + (iy + 0.5) * dy;
+            const cz = bMin[2] + (iz + 0.5) * dz;
+            const d2 = (cx - ax) ** 2 + (cy - ay) ** 2 + (cz - az) ** 2;
+            if (d2 <= anchorRadius2) {
+              hit = true;
+              break;
+            }
+          }
+          if (hit) matchedAnchors++;
+        }
+      }
+      const compScore = matchedAnchors * 1_000_000 + comp.length;
+      if (compScore > bestCompScore) {
+        bestCompScore = compScore;
+        bestComp = comp;
+      }
     }
     active.fill(0);
     for (const c of bestComp) active[c] = 1;
@@ -611,11 +792,17 @@ function buildVoxelHexMeshFromDisplays(meshes: readonly DisplayMesh[], maxAxisDi
   };
 }
 
+interface SelectFeaNodesOptions {
+  readonly excludeNode?: (ni: number) => boolean;
+  readonly maxFallbackDistMm?: number;
+}
+
 /** Collects active FEA mesh nodes touching the triangles of a specific DisplayFace. */
 function selectFeaNodesForFace(
   grid: VoxelFeaGrid,
   display: DisplayMesh,
   faceIndex: number,
+  options?: SelectFeaNodesOptions,
 ): number[] {
   const faceTris: number[] = [];
   const triCount = display.indices.length / 3;
@@ -625,16 +812,46 @@ function selectFeaNodesForFace(
   }
   if (!faceTris.length) return [];
 
-  const cellDiag = Math.hypot(grid.dx, grid.dy, grid.dz);
-  const tol2 = Math.pow(cellDiag * 0.65, 2);
   const pos = display.positions;
   const idx = display.indices;
+  let maxNormalProjStep = 0;
+  for (let k = 0; k < faceTris.length; k++) {
+    const t = faceTris[k];
+    const ia = idx[t * 3] * 3;
+    const ib = idx[t * 3 + 1] * 3;
+    const ic = idx[t * 3 + 2] * 3;
+    const abx = pos[ib] - pos[ia], aby = pos[ib + 1] - pos[ia + 1], abz = pos[ib + 2] - pos[ia + 2];
+    const acx = pos[ic] - pos[ia], acy = pos[ic + 1] - pos[ia + 1], acz = pos[ic + 2] - pos[ia + 2];
+    const cx = aby * acz - abz * acy;
+    const cy = abz * acx - abx * acz;
+    const cz = abx * acy - aby * acx;
+    const len = Math.hypot(cx, cy, cz);
+    if (len > 1e-12) {
+      const projStep = (Math.abs(cx) * grid.dx + Math.abs(cy) * grid.dy + Math.abs(cz) * grid.dz) / len;
+      if (projStep > maxNormalProjStep) maxNormalProjStep = projStep;
+    }
+  }
+  const effectiveStep = maxNormalProjStep > 1e-9
+    ? maxNormalProjStep
+    : Math.min(grid.dx, grid.dy, grid.dz);
+  // Projecting voxel brick size `(dx, dy, dz)` onto the face's triangle normals keeps capture radius
+  // `< 0.75 * dz` on horizontal thin plates (never stealing opposite-face nodes across thin Z thickness!)
+  // while naturally scaling to `~0.75 * cellDiag` on 45° diagonal or curved staircase boundaries.
+  const tol2 = Math.pow(effectiveStep * 0.75, 2);
+  const excludeNode = options?.excludeNode;
+  const maxFallbackD2 =
+    options?.maxFallbackDistMm !== undefined
+      ? options.maxFallbackDistMm * options.maxFallbackDistMm
+      : Infinity;
+
   const nodes = grid.mesh.nodes;
   const picked: number[] = [];
+  const ranked: { ni: number; d2: number }[] = [];
   let closestNode = -1;
   let closestD2 = Infinity;
 
   for (let ni = 0; ni < grid.mesh.nodeCount; ni++) {
+    if (excludeNode?.(ni)) continue;
     const x = nodes[ni * 3], y = nodes[ni * 3 + 1], z = nodes[ni * 3 + 2];
     let minD2 = Infinity;
     for (let k = 0; k < faceTris.length; k++) {
@@ -646,20 +863,14 @@ function selectFeaNodesForFace(
       closestNode = ni;
     }
     if (minD2 <= tol2) picked.push(ni);
-  }
-
-  if (picked.length < 3 && closestNode >= 0) {
-    // Ensure at least 3 non-collinear nodes on thin/small faces so rigid-body modes are eliminated.
-    const ranked: { ni: number; d2: number }[] = [];
-    for (let ni = 0; ni < grid.mesh.nodeCount; ni++) {
-      const x = nodes[ni * 3], y = nodes[ni * 3 + 1], z = nodes[ni * 3 + 2];
-      let minD2 = Infinity;
-      for (let k = 0; k < faceTris.length; k++) {
-        const d2 = pointTriangleDistance2(pos, idx, faceTris[k], x, y, z);
-        if (d2 < minD2) minD2 = d2;
-      }
+    if (minD2 <= maxFallbackD2) {
       ranked.push({ ni, d2: minD2 });
     }
+  }
+
+  if (picked.length < 3 && closestNode >= 0 && ranked.length > 0) {
+    // Ensure at least 3 non-collinear nodes on thin/small faces (or narrow gear tooth tips)
+    // within `maxFallbackDistMm` so rigid-body modes and staircase gaps are handled cleanly.
     ranked.sort((a, b) => a.d2 - b.d2);
     return ranked.slice(0, Math.min(4, ranked.length)).map(r => r.ni);
   }
@@ -928,12 +1139,18 @@ export function solveStudioSimulation(
 
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const material = FEA_MATERIALS[study.material];
+  const bcAnchors: Vec3[] = [
+    ...resolvedFixedEntries.map(e => e.face.centroid),
+    ...resolvedLoadEntries.map(e => e.face.centroid),
+  ];
   const grid = buildVoxelHexMeshFromDisplays(
     bondedBodies.map(b => b.mesh),
     study.meshDivisions ?? 10,
+    bcAnchors,
   );
   if (!grid || grid.mesh.elementCount < 1) return ERR_HEX8_MESH_FAILED;
 
+  const rigidFixedFaceKeys = new Set<string>();
   const nodeLockMap = new Map<number, { fixX: boolean; fixY: boolean; fixZ: boolean }>();
   const resolvedFixed: { target: SimulationFaceTarget; face: DisplayFace }[] = [];
   for (const { target: rawTarget, body: targetBody, face } of resolvedFixedEntries) {
@@ -941,6 +1158,9 @@ export function solveStudioSimulation(
     const target = rawTarget as SimulationFaceTargetWithConstraint;
     resolvedFixed.push({ target, face });
     const kind = target.constraintKind ?? 'fixed';
+    if (kind === 'fixed' || kind === 'pin') {
+      rigidFixedFaceKeys.add(`${targetBody.key}:${face.index}`);
+    }
     const normalAxis = target.normalAxis ?? dominantAxisFromNormal(face.normal ?? target.normal);
     const locks = resolveConstraintAxisLocks({ kind, normalAxis });
     for (const ni of selectFeaNodesForFace(grid, targetBody.mesh, face.index)) {
@@ -970,6 +1190,14 @@ export function solveStudioSimulation(
     });
   }
 
+  const isRigidlyFixedNode = (ni: number): boolean => {
+    const lock = nodeLockMap.get(ni);
+    if (!lock) return false;
+    // Exclude nodes that are rigidly fixed in all 3 axes; roller nodes remain free tangentially (#1510).
+    return lock.fixX && lock.fixY && lock.fixZ;
+  };
+  const maxLoadFallbackDistMm = Math.hypot(grid.dx, grid.dy, grid.dz) * 1.35;
+
   const loads: FeaNodalLoad[] = [];
   const resolvedLoads: { load: SimulationForceLoad; face: DisplayFace; vectorN: Vec3 }[] = [];
   let loadedNodeCount = 0;
@@ -978,11 +1206,12 @@ export function solveStudioSimulation(
     const dir = loadDirectionVector(load.direction, face.normal);
     const totalVec: Vec3 = [dir[0] * load.magnitudeN, dir[1] * load.magnitudeN, dir[2] * load.magnitudeN];
     resolvedLoads.push({ load, face, vectorN: totalVec });
-    const faceNodes = selectFeaNodesForFace(grid, targetBody.mesh, face.index).filter(ni => {
-      const lock = nodeLockMap.get(ni);
-      if (!lock) return true;
-      // Exclude nodes that are rigidly fixed in all 3 axes; roller nodes remain free tangentially (#1510).
-      return !(lock.fixX && lock.fixY && lock.fixZ);
+    if (rigidFixedFaceKeys.has(`${targetBody.key}:${face.index}`)) {
+      continue;
+    }
+    const faceNodes = selectFeaNodesForFace(grid, targetBody.mesh, face.index, {
+      excludeNode: isRigidlyFixedNode,
+      maxFallbackDistMm: maxLoadFallbackDistMm,
     });
     if (!faceNodes.length) continue;
     loadedNodeCount += faceNodes.length;

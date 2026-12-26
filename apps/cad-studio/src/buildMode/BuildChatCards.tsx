@@ -262,47 +262,73 @@ function BarocadCodeCard({
             return (
               <div
                 key={p.name}
-                className="flex flex-col gap-1.5 rounded-lg border border-[#23293a] bg-[#171c29] px-2.5 py-1.5"
+                className="flex flex-col gap-1.5 rounded-lg border border-[#23293a] bg-[#171c29] px-2.5 py-2"
                 data-build-barocad-param-tile={p.name}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex min-w-0 items-center gap-1" title={meta.tooltip}>
-                    <span
-                      className={
-                        meta.codeNameBadge
-                          ? 'truncate text-[12px] font-medium text-[#e2e8f0]'
-                          : 'truncate font-mono text-[12px] text-[#cbd5e1]'
-                      }
-                      data-build-barocad-param-label={p.name}
-                    >
-                      {meta.primaryLabel}
-                    </span>
-                    {meta.codeNameBadge && (
+                {meta.codeNameBadge ? (
+                  <>
+                    <div className="min-w-0" title={meta.tooltip}>
                       <span
-                        className="shrink-0 font-mono text-[11px] text-[#94a3b8]"
+                        className="block break-words text-xs font-medium leading-snug text-[#e2e8f0]"
+                        data-build-barocad-param-label={p.name}
+                      >
+                        {meta.primaryLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span
+                        className="min-w-0 truncate font-mono text-[11px] text-[#94a3b8]"
+                        title={meta.codeNameBadge}
                         data-build-barocad-param-code={p.name}
                       >
                         {meta.codeNameBadge}
                       </span>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <BarocadParamInput
-                      param={p}
-                      meta={meta}
-                      onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
-                    />
-                    {unitText && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <BarocadParamInput
+                          param={p}
+                          meta={meta}
+                          onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
+                        />
+                        {unitText && (
+                          <span
+                            className="rounded border border-[#2c3448] bg-[#101521] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#7db4ff]"
+                            data-build-barocad-param-unit={p.name}
+                            data-build-barocad-param-unit-code={meta.unitBadge ?? undefined}
+                          >
+                            {unitText}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="min-w-0 flex-1" title={meta.tooltip}>
                       <span
-                        className="rounded border border-[#2c3448] bg-[#101521] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#7db4ff]"
-                        data-build-barocad-param-unit={p.name}
-                        data-build-barocad-param-unit-code={meta.unitBadge ?? undefined}
+                        className="block truncate font-mono text-xs text-[#cbd5e1]"
+                        data-build-barocad-param-label={p.name}
                       >
-                        {unitText}
+                        {meta.primaryLabel}
                       </span>
-                    )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <BarocadParamInput
+                        param={p}
+                        meta={meta}
+                        onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
+                      />
+                      {unitText && (
+                        <span
+                          className="rounded border border-[#2c3448] bg-[#101521] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#7db4ff]"
+                          data-build-barocad-param-unit={p.name}
+                          data-build-barocad-param-unit-code={meta.unitBadge ?? undefined}
+                        >
+                          {unitText}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
                 {meta.hasBounds && (
                   <Slider
                     min={meta.min!}
