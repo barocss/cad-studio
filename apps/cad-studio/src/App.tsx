@@ -213,6 +213,7 @@ function StudioShell() {
   } | null>(null);
   const buildPreviewSeqRef = useRef(0);
   const buildCommitHandoffDocRef = useRef<StudioDoc | null>(null);
+  const pendingBuildCommitDocRef = useRef<StudioDoc | null>(null);
   const setBuildMode = useCallback((next: boolean) => {
     setBuildModeState(next);
     persistBuildModePreference(next);
@@ -1331,6 +1332,7 @@ function StudioShell() {
   useEffect(() => {
     if (!buildMode) {
       buildCommitHandoffDocRef.current = null;
+      pendingBuildCommitDocRef.current = null;
       if (buildPreviewOverride !== null) setBuildPreviewOverride(null);
       return;
     }
@@ -1339,6 +1341,14 @@ function StudioShell() {
       setBuildPreviewOverride(null);
     }
   }, [buildMode, buildPreviewOverride, evaluated]);
+
+  useEffect(() => {
+    if (!buildMode || busy || !pendingBuildCommitDocRef.current) return;
+    const queued = pendingBuildCommitDocRef.current;
+    pendingBuildCommitDocRef.current = null;
+    buildCommitHandoffDocRef.current = buildPreviewOverride ? queued : null;
+    commit(queued);
+  }, [buildMode, buildPreviewOverride, busy, commit]);
 
   const effectiveViewportBodies = activeBuildPreview ? activeBuildPreview.bodies : viewportBodies;
   const buildPreviewAppearance = useMemo(() => {
@@ -2152,6 +2162,11 @@ function StudioShell() {
             simulationOutcome={c.simulationOutcome}
             onCommitDoc={nextDoc => {
               ++buildPreviewSeqRef.current;
+              if (busy) {
+                pendingBuildCommitDocRef.current = nextDoc;
+                return;
+              }
+              pendingBuildCommitDocRef.current = null;
               buildCommitHandoffDocRef.current = buildPreviewOverride ? nextDoc : null;
               commit(nextDoc);
             }}
@@ -2159,18 +2174,21 @@ function StudioShell() {
             onPreviewStreamingDoc={handleBuildPreviewStreamingDoc}
             onNewBuild={() => {
               ++buildPreviewSeqRef.current;
+              pendingBuildCommitDocRef.current = null;
               buildCommitHandoffDocRef.current = null;
               setBuildPreviewOverride(null);
               documentEntry.newPart({ currentTarget: null } as unknown as React.MouseEvent<HTMLButtonElement>);
             }}
             onUndo={() => {
               ++buildPreviewSeqRef.current;
+              pendingBuildCommitDocRef.current = null;
               buildCommitHandoffDocRef.current = null;
               setBuildPreviewOverride(null);
               historyControls.replay(false);
             }}
             onRedo={() => {
               ++buildPreviewSeqRef.current;
+              pendingBuildCommitDocRef.current = null;
               buildCommitHandoffDocRef.current = null;
               setBuildPreviewOverride(null);
               historyControls.replay(true);
