@@ -15,6 +15,7 @@ import type { Active } from './commandState';
 import { DEFAULT_HUD_TEXT } from './defaultSketchFont';
 import { CHAMFER_ALL_LAUNCHER, FILLET_ALL_LAUNCHER, newFilletActive, type FilletType } from './filletFamily';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
+import { clampVentDefaultsToFaceBounds } from './gizmoSafeLimits';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
 import { wrapCardGuideCommandForSolid } from './solidCardGuideCommand';
 
@@ -135,6 +136,10 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
   const ownsModel = cmd.id === 'extrude' && join.available && isIndependentExtrudeJoinProfile(startCtx)
     ? join.captureOwner() : undefined;
   const values = prePickedReplaceValues ?? { ...(cmd.defaults?.(startCtx) ?? {}), ...initial };
+  if (cmd.id === 'vent' && initial?.x === undefined && initial?.y === undefined) {
+    const clampedVent = clampVentDefaultsToFaceBounds(startCtx, values);
+    Object.assign(values, clampedVent);
+  }
   if (chamferBodyWide && initial?.distance === undefined && typeof values.distance === 'number' && Number.isFinite(values.distance)) {
     values.distance = computeSafeBodyEdgeRadius(chamferBodyWide.body, chamferBodyWide.edges, values.distance);
     if (typeof values.distance2 === 'number' && Number.isFinite(values.distance2) && initial?.distance2 === undefined) {

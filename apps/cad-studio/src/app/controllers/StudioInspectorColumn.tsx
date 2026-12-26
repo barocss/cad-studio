@@ -1598,7 +1598,7 @@ export function StudioInspectorColumn({
                 try { effectivePlane = evaluateConstructionPlaneNode(doc, skNode.planeRef, undefined, brepsForDoc(doc)).plane; } catch { /* fallback */ }
               }
               const planeLabel = refPlaneNode && skNode.planeRef !== undefined
-                ? featureLabel(refPlaneNode, skNode.planeRef, doc.nodes)
+                ? formatTreeFeatureLabel(featureLabel(refPlaneNode, skNode.planeRef, doc.nodes), loadStudioLocale())
                 : !effectivePlane || Math.abs(effectivePlane.normal[2]) > 0.99
                   ? (effectivePlane && Math.abs(effectivePlane.origin[2]) > 1e-4 ? `XY (Z=${fmt(effectivePlane.origin[2])} mm)` : 'XY')
                   : Math.abs(effectivePlane.normal[1]) > 0.99
@@ -1768,7 +1768,7 @@ export function StudioInspectorColumn({
             {(selection.sketches?.length ?? 0) >= 2 && !selection.faces.length && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length && !skeletonSel.length && editNode === null && (() => {
               const skIndices = selection.sketches ?? [];
               const labels = skIndices
-                .map(i => (doc.nodes[i]?.kind === 'sketch' ? featureLabel(doc.nodes[i], i, doc.nodes) : null))
+                .map(i => (doc.nodes[i]?.kind === 'sketch' ? formatTreeFeatureLabel(featureLabel(doc.nodes[i], i, doc.nodes), loadStudioLocale()) : null))
                 .filter((x): x is string => x !== null);
               if (labels.length < 2) return null;
               const surfaceLoftCmd = commands.find(item => item.id === 'surface-loft');
@@ -1823,7 +1823,7 @@ export function StudioInspectorColumn({
               const primaryOwnerSweep = ownedSweeps[0]?.sweepIndex;
               const primaryOwnerName =
                 primaryOwnerSweep !== undefined && doc.nodes[primaryOwnerSweep]
-                  ? featureLabel(doc.nodes[primaryOwnerSweep], primaryOwnerSweep, doc.nodes)
+                  ? formatTreeFeatureLabel(featureLabel(doc.nodes[primaryOwnerSweep], primaryOwnerSweep, doc.nodes), loadStudioLocale())
                   : null;
               return (
                 <div className="insp-body part-summary" data-skeleton-inspector-card="true">

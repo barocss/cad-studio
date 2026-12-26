@@ -2385,7 +2385,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {onEditSketch && <Button variant="outline" size="sm" aria-label={t('nodeEditor.editSketch')} title={t('nodeEditor.reopenSketchTip')} onClick={() => { retireEvaluation(); onEditSketch(); }}><Icon name="draw" small /> {t('nodeEditor.editSketch')}</Button>}
       {insetBinding && insetTarget !== undefined && insetTargetNode && <div role="group" aria-label={t('nodeEditor.linkedInsetAria')}>
         <div className="field"><span>{t('nodeEditor.insetSourceFace')}</span><span className="break-all">{insetBinding.face}</span></div>
-        <div className="field"><span>{t('nodeEditor.sketchTarget')}</span><span>{featureLabel(insetTargetNode, insetTarget, nodes)} ({featureId(nodes, insetTarget)})</span></div>
+        <div className="field"><span>{t('nodeEditor.sketchTarget')}</span><span>{formatTreeFeatureLabel(featureLabel(insetTargetNode, insetTarget, nodes), locale)} ({featureId(nodes, insetTarget)})</span></div>
         {(!insetField || draftingInsetDistance) && <div className="field"><span>{t('nodeEditor.appliedInsetDistance')}</span><span>{insetBinding.insetMM} mm</span></div>}
         {insetRelinkProblem && !draftingInsetDistance && <p className="small muted">{insetRelinkProblem}</p>}
         {onRelinkInset && <p className="small muted">{t('nodeEditor.relinkInsetHint')}</p>}

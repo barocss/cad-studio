@@ -605,5 +605,9 @@
   "hud.thread.holeFace": "Hole Ø{dia}",
   "hud.knurl.externalCylinder": "External cylinder Ø{dia} mm",
   "hud.smoothTurn.prereq": "Select one standalone rectangle, straight triangle or closed line-and-arc sketch without holes or separate regions.",
-  "hud.fastenerSizesRequired": "Load fastener sizes first"
+  "hud.fastenerSizesRequired": "Load fastener sizes first",
+  "hud.spring.wireDiaPositive": "Wire diameter must be greater than 0 mm.",
+  "hud.spring.meanCoilDiaPositive": "Mean coil diameter must be greater than 0 mm.",
+  "hud.spring.wireExceedsCoil": "Wire Ø ({wire} mm) must be smaller than mean coil Ø ({coil} mm).",
+  "hud.gear.teethRangeHint": "Gear teeth must be a whole number from {min} to {max}."
 }

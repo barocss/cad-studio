@@ -95,5 +95,7 @@
   "sketch.reason.constraintDrivenNeedPick": "Select an edge or 2 points to add a driven reference dimension.",
   "sketch.reason.topologySplitFailed": "Could not analytically split target segment.",
   "sketch.reason.edgeExtrudeInvalidShape": "Select one or more edges on a rectangle, polygon, or polyline.",
-  "sketch.reason.edgeExtrudeNeedEdge": "Pick at least one sketch edge first."
+  "sketch.reason.edgeExtrudeNeedEdge": "Pick at least one sketch edge first.",
+  "sketch.constraint.conflictCoincidentTangent": "Conflict: concentric (coincident) circles cannot also be tangent.",
+  "sketch.constraint.conflictTangentCoincident": "Conflict: tangent circles cannot also be concentric (coincident)."
 }

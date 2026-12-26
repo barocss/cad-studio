@@ -3067,6 +3067,9 @@ export function resolveIdleEditCommand({
     return isEditingThisNode ? createPatternHistoryEditCommand(index, doc) : null;
   }
   if (!baseEdit && targetNode?.kind === 'rib') {
+    // Gate rib re-edit gizmos strictly behind active feature editing so applying/exiting
+    // clears the yellow 3D height/width/offset handles immediately (#2012).
+    if (!isEditingThisNode) return null;
     const RIB_ENGAGEMENT = 1;
     const min = targetNode.min.map(Number) as [number, number, number];
     const max = targetNode.max.map(Number) as [number, number, number];

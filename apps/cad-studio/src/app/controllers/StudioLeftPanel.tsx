@@ -334,9 +334,22 @@ export function StudioLeftPanel({
     instancesBusy: placedBusy,
   });
   const sketchElementCount = sketch ? getSketchShapes(sketch).length + referenceCanvases.canvases.length : 0;
+  // When returning to 3D with sketches/skeletons but 0 solid bodies yet, show the committed
+  // sketch/path count so the Browser header/pill never flashes `브라우저 (0)` (#2013).
+  const committedSketchCount =
+    !sketch && browserReadout.mode === 'part' && browserReadout.count === 0
+      ? treeModel.doc.nodes.filter(
+          n =>
+            !n.suppressed
+            && (n.kind === 'sketch' || n.kind === 'driven-sketch' || n.kind === 'rounded-rectangle-inset' || n.kind === 'skeleton'),
+        ).length
+      : 0;
   const badges = useMemo(
-    () => ({ tree: sketch ? sketchElementCount : browserReadout.count, specs: paramCount || null }),
-    [browserReadout.count, paramCount, sketch, sketchElementCount],
+    () => ({
+      tree: sketch ? sketchElementCount : (browserReadout.count > 0 ? browserReadout.count : committedSketchCount),
+      specs: paramCount || null,
+    }),
+    [browserReadout.count, committedSketchCount, paramCount, sketch, sketchElementCount],
   );
   const showSketchElements = Boolean(sketch && sketchLayers && sketchLeftMode === 'elements');
   const sketchRefImages = useMemo(

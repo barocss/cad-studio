@@ -339,6 +339,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       slotPendingAnchor.current = null;
       rectCenterAnchor.current = null;
       rectPendingAnchor.current = null;
+      splineFit.current = null;
     }
   }
   const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'spline-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
@@ -838,7 +839,44 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         if (dimPullOutRef.current) { clearDimPullOut(); clearCrossDim(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
         if (crossDimFirstAnchor.current) { clearCrossDim(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
       }
-      if (drag.current.mode !== 'spline' && !drag.current.splineArm) return;
+      if (drag.current.mode !== 'spline' && !drag.current.splineArm) {
+        const isPlainEnter = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+          && (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter');
+        const targetEl = e.target as HTMLElement | null;
+        const isEditableTarget = Boolean(targetEl && (targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA' || targetEl.tagName === 'SELECT' || targetEl.isContentEditable));
+        const hasOpenModal = typeof document !== 'undefined'
+          && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0);
+        if (
+          isPlainEnter
+          && !isEditableTarget
+          && !hasOpenModal
+          && propsRef.current.sketch?.tool === 'spline'
+          && splineFit.current
+          && splineFit.current.length >= 2
+          && propsRef.current.onSketchFinishSpline
+        ) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          const committedFit = [...splineFit.current];
+          const o = splineOutline(committedFit, false);
+          const settled: SketchShape = {
+            kind: 'polygon',
+            points: o.points,
+            bulges: o.bulges,
+            closed: false,
+            fromSpline: true,
+            pending: false,
+            spline: { fit: committedFit, closed: false },
+          };
+          splineFit.current = null;
+          liveShape.current = null;
+          sketchDraft.current.alignment = null;
+          propsRef.current.onSketchFinishSpline(settled);
+          requestRef.current();
+          return;
+        }
+        return;
+      }
       e.stopImmediatePropagation();
       e.preventDefault();
       if (e.key === 'Escape') splineCancelRef.current();

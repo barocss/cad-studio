@@ -2321,3 +2321,122 @@ test('#2036 & #2019: hem ignores L-shaped thickness rim faces, flange re-edit gi
   assert.equal(visuals.length, 1, `expected single deduplicated preview visual for offset-plane edit, got ${visuals.length}`);
   assert.equal(visuals[0]?.preview, true);
 });
+
+test('#2012 & #2010: rib hides idle gizmo and humanizes n2.floor, vent clamps default UV inside wall bounds, spring caps wire Ø < coil Ø, and gear validates teeth synchronously', async () => {
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const {
+    clampVentDefaultsToFaceBounds,
+    resolveProactiveFieldMax,
+    validateSpringValues,
+  } = await import('../src/app/gizmoSafeLimits');
+  const { evaluateHudDomainGuards } = await import('../src/ui/hudDomainGuards');
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { resolveIdleEditCommand } = await import('../src/viewport/gizmos/historyEditGizmo');
+
+  // 1. Rib face label humanization (#2012)
+  assert.match(formatTreeFeatureLabel('Rib · Top n2.floor · 20 × 2 × 5 mm', 'ko'), /바닥면/);
+  assert.ok(!formatTreeFeatureLabel('Rib · Top n2.floor · 20 × 2 × 5 mm', 'ko').includes('n2.floor'));
+
+  // 2. Rib edit gizmo MUST be hidden when NOT actively editing that rib (#2012)
+  const ribDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [80, 50] },
+      { kind: 'extrude', id: 'n1', sketch: 0, height: 20 },
+      { kind: 'rib', id: 'n2', parent: { node: 1, side: 'solid' }, min: [30, 24, 2], max: [50, 26, 7], sigs: { 'n1.top': { p: [40, 25, 2], d: [0, 0, 1] } } },
+    ],
+    outputs: { b1: { node: 2, side: 'solid' } },
+    nextId: 3,
+  } as const;
+  const idleRibBase = {
+    active: null,
+    sketch: null,
+    rendering: false,
+    drawing: false,
+    measure: false,
+    assemblyDraft: null,
+    instanceCount: 0,
+    idleEditDisabled: false,
+    selection: { bodies: [0], faces: [], edges: [] },
+    bodies: [{ key: 'b1', ref: { node: 2, side: 'solid' } }],
+    evaluated: { nodes: ribDoc.nodes },
+    doc: ribDoc,
+    marker: null,
+  };
+  assert.equal(resolveIdleEditCommand({ ...idleRibBase, editNode: null } as never), null, 'rib gizmo must NOT linger when editNode !== 2');
+  const activeRibEdit = resolveIdleEditCommand({ ...idleRibBase, editNode: 2 } as never);
+  assert.ok(activeRibEdit?.handles, 'rib gizmo must still mount while actively editing node 2');
+
+  // 3. Vent default center UV clamped inside shelled enclosure inner back wall (#2012)
+  const shellDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [80, 50] },
+      { kind: 'extrude', id: 'n1', sketch: 0, height: 20 },
+      { kind: 'shell', id: 'n2', parent: { node: 1, side: 'solid' }, thickness: 2.5, open: ['n1.top'] },
+    ],
+    outputs: { b1: { node: 2, side: 'solid' } },
+    nextId: 3,
+  } as const;
+  const shellEv = evaluateDoc(shellDoc as never, 0);
+  assert.ok(shellEv.ok && shellEv.bodies.length === 1);
+  const shellBody = shellEv.bodies[0]!;
+  const innerBackIdx = shellBody.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[1] < -0.9 && f.centroid[1] > 40);
+  assert.ok(innerBackIdx >= 0, 'expected inner back wall face on shelled enclosure');
+  const clampedVent = clampVentDefaultsToFaceBounds(
+    { bodies: [shellBody], selection: { bodies: [], faces: [{ body: 0, face: innerBackIdx }], edges: [] } },
+    { pattern: 'linear', boundary: 'rectangle', width: 40, height: 10, x: 40, y: 19.5 },
+  );
+  assert.ok(Number(clampedVent.y) <= 15, `expected clamped vent center V <= 15 mm, got ${clampedVent.y}`);
+  const ventCmd = commands.find(c => c.id === 'vent')!;
+  const ventGuard = evaluateHudDomainGuards(
+    {
+      cmd: ventCmd,
+      ctx: { doc: shellDoc, bodies: [shellBody], selection: { bodies: [], faces: [{ body: 0, face: innerBackIdx }], edges: [] } },
+      values: clampedVent,
+      preview: 'ok',
+    } as unknown as Active,
+    'ko',
+  );
+  assert.equal(ventGuard.domainBlocked, false, `clamped vent defaults must open valid, got: ${ventGuard.domainErrorSummary}`);
+
+  // 4. Spring physical validation & slider cap (#2010): 0 < wire Ø < mean coil Ø
+  assert.equal(validateSpringValues({ d: 2, D: 20 }), null);
+  assert.equal(validateSpringValues({ d: 0, D: 20 })?.diagnosticCode, 'SPRING_WIRE_POSITIVE');
+  assert.equal(validateSpringValues({ d: -2, D: 20 })?.diagnosticCode, 'SPRING_WIRE_POSITIVE');
+  assert.equal(validateSpringValues({ d: 100, D: 20 })?.diagnosticCode, 'SPRING_WIRE_EXCEEDS_COIL');
+  const springCmd = commands.find(c => c.id === 'spring')!;
+  const spring100 = {
+    cmd: springCmd,
+    ctx: { doc: { nodes: [] }, bodies: [], selection: { bodies: [], faces: [], edges: [] } },
+    values: { type: 'compression', d: 100, D: 20, n: 6, p: 5 },
+    preview: 'ok',
+  } as unknown as Active;
+  const springCap = resolveProactiveFieldMax(spring100, 'd', []);
+  assert.ok(springCap !== null && springCap < 20, `spring wire Ø slider must stay < coil Ø (20 mm), got ${springCap}`);
+  const springGuard = evaluateHudDomainGuards(spring100, 'ko');
+  assert.equal(springGuard.domainBlocked, true);
+  assert.match(springGuard.domainErrorSummary ?? '', /평균 코일 지름/);
+
+  // 5. Gear tooth count validation (#2010): 0, -5, 500 blocked with localized range hint
+  const gearCmd = commands.find(c => c.id === 'gear')!;
+  for (const badTeeth of [0, -5, 500]) {
+    const gearGuard = evaluateHudDomainGuards(
+      {
+        cmd: gearCmd,
+        ctx: { doc: { nodes: [] }, bodies: [], selection: { bodies: [], faces: [], edges: [] } },
+        values: { m: 2, teeth: badTeeth, b: 10 },
+        preview: 'busy',
+      } as unknown as Active,
+      'ko',
+    );
+    assert.equal(gearGuard.domainBlocked, true, `gear teeth=${badTeeth} must be blocked`);
+    assert.match(gearGuard.domainErrorSummary ?? '', /6~200/);
+  }
+});

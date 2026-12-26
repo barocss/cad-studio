@@ -4,7 +4,7 @@ import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
-import type { SketchTextShape } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchTextShape } from '@barocss/cad-model/sketch';
 import type { EngineClient } from '../../engine/client';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { clearConstraintInspection, type ConstraintInspectionStore } from '../../sketch/constraintInspection';
@@ -232,6 +232,21 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
       });
     },
     onSketchTextPlace: (point: [number, number]) => placeTextAt(point),
+    onSketchFinishSpline: (settled: SketchShape) => {
+      if (!sketch || docNow.current !== doc) return;
+      const before = sketch;
+      const next: SketchState = {
+        ...before,
+        tool: 'spline',
+        shape: null,
+        done: [...(before.done ?? []), settled],
+        activeOutlineIndex: undefined,
+        picked: [],
+        editDim: null,
+      };
+      recordSketchDraft(before, next);
+      setSketch(next);
+    },
     dragTrim: { doc, scope: acceptanceScope, apply: sketchActions.dragTrim },
     pathGap: pathGap.input,
     circleChord: circleChord.input,

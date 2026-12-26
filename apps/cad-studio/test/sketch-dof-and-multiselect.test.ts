@@ -384,3 +384,148 @@ test('rectangle inline onDimCommit records history (fromPanel=true), reduces 4 D
     assert.equal(conflict.ok, false, 'Opposite-edge conflicting width dimension must be refused');
   }
 });
+
+test('#2013: circle-circle coincident aligns centers and persists, tangent rejects contradictory concentric circles, and multi-shape spline+circle DOF aggregates cleanly', async () => {
+  const { splineOutline } = await import('@barocss/cad-model/sketch/spline');
+  const { getSketchGeometricConstraints } = await import('../src/sketch/sketch2dTransformCore');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // 1. Two equal-radius circles 15 mm apart: Coincident aligns centers (0 mm gap) & persists constraint
+  const c1: SketchShape = { kind: 'circle', c: [0, 0], r: 5 };
+  const c2: SketchShape = { kind: 'circle', c: [15, 0], r: 5 };
+  const sketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'select',
+    shape: c2,
+    done: [c1],
+    picked: [],
+  };
+  const coincRes = applyAdaptiveConstraintWithConflictCheck(sketch, 'coincident', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(coincRes.ok, true);
+  if (!coincRes.ok) return;
+  const shapesAfterCoinc = [...coincRes.next.done, ...(coincRes.next.shape ? [coincRes.next.shape] : [])];
+  assert.equal(shapesAfterCoinc.length, 2);
+  const movedC1 = shapesAfterCoinc[0] as Extract<SketchShape, { kind: 'circle' }>;
+  const movedC2 = shapesAfterCoinc[1] as Extract<SketchShape, { kind: 'circle' }>;
+  assert.equal(Math.hypot(movedC2.c[0] - movedC1.c[0], movedC2.c[1] - movedC1.c[1]), 0, 'Coincident must align circle centers to 0 mm distance');
+  assert.ok(getSketchGeometricConstraints(coincRes.next).some(g => g.kind === 'coincident'), 'Coincident constraint must be persisted on sketch');
+
+  // 2. Contradictory Tangent after Coincident MUST be refused with conflict message (never false success toast)
+  const tangentConflict = applyAdaptiveConstraintWithConflictCheck(coincRes.next, 'tangent', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(tangentConflict.ok, false, 'Tangent on concentric (coincident) circles must be refused as contradictory');
+  assert.match(tangentConflict.reason, /conflict|모순/i);
+
+  // 3. Reverse direction: Tangent on disjoint circles succeeds & persists, then Coincident is refused
+  const tangentOk = applyAdaptiveConstraintWithConflictCheck(sketch, 'tangent', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(tangentOk.ok, true);
+  if (!tangentOk.ok) return;
+  const coincConflict = applyAdaptiveConstraintWithConflictCheck(tangentOk.next, 'coincident', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(coincConflict.ok, false, 'Coincident on tangent circles must be refused as contradictory');
+
+  // 4. Multi-shape DOF: 4-pt fit spline + Ø10 circle must aggregate total DOF (never drop to 3)
+  const fit: [number, number][] = [[0, 0], [10, 8], [20, -4], [30, 6]];
+  const sp = splineOutline(fit, false);
+  const splineShape: SketchShape = {
+    kind: 'polygon',
+    points: sp.points,
+    bulges: sp.bulges,
+    closed: false,
+    fromSpline: true,
+    spline: { fit, closed: false },
+  };
+  const splineOnlyDof = computeSketchDofReport({ plane: xyPlane(), tool: 'select', shape: splineShape, done: [], picked: [] })?.dof ?? 0;
+  const combinedDof = computeSketchDofReport({ plane: xyPlane(), tool: 'select', shape: { kind: 'circle', c: [40, 0], r: 5 }, done: [splineShape], picked: [] })?.dof ?? 0;
+  assert.ok(combinedDof > splineOnlyDof && combinedDof >= 3, `Expected combined spline+circle DOF (${combinedDof}) > spline-only DOF (${splineOnlyDof})`);
+
+  // 5. KO inferred edge direction labels localized cleanly (no raw 'edge 1 cw' leak)
+  assert.equal(studioT('ko', 'sketch.inferred.edgeCw', { index: '1' }), '모서리 1 시계');
+  assert.equal(studioT('ko', 'sketch.inferred.edgeCcw', { index: '4' }), '모서리 4 반시계');
+});
+
+test('#2013 follow-up: fit-point spline Enter finish, sequential sketch numbering, and KO Sketch · circle header', async () => {
+  const { splineOutline } = await import('@barocss/cad-model/sketch/spline');
+  const { finishActiveOpenSketchChain, hasActiveOpenSketchChain } = await import('../src/sketch/sketchUxV2');
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { SketchRow } = await import('../src/ui/BrowserGeometryRows');
+
+  // 1. Fit-point spline open chain detection & Enter commit
+  const fit1: [number, number][] = [[0, 0]];
+  const sp1 = splineOutline([[0, 0], [10, 0]], false);
+  const onePtSpline: SketchState = {
+    plane: xyPlane(),
+    tool: 'spline',
+    shape: { kind: 'polygon', points: sp1.points, bulges: sp1.bulges, closed: false, fromSpline: true, spline: { fit: fit1, closed: false } },
+    done: [],
+    picked: [],
+  };
+  assert.equal(hasActiveOpenSketchChain(onePtSpline), false, 'Single fit-point spline is not yet finishable');
+
+  const fit4: [number, number][] = [[0, 0], [10, 8], [20, -4], [30, 6]];
+  const sp4 = splineOutline(fit4, false);
+  const fourPtSpline: SketchState = {
+    plane: xyPlane(),
+    tool: 'spline',
+    shape: { kind: 'polygon', points: sp4.points, bulges: sp4.bulges, closed: false, fromSpline: true, spline: { fit: fit4, closed: false } },
+    done: [],
+    picked: [],
+  };
+  assert.equal(hasActiveOpenSketchChain(fourPtSpline), true, 'Open >=2 fit-point spline must be finishable with Enter');
+  const finishedSpline = finishActiveOpenSketchChain(fourPtSpline);
+  assert.ok(finishedSpline, 'finishActiveOpenSketchChain must commit an open fit-point spline');
+  assert.equal(finishedSpline!.tool, 'spline', 'Spline tool remains armed after Enter finish');
+  assert.equal(finishedSpline!.shape, null, 'Active draft shape clears after Enter finish');
+  assert.equal(finishedSpline!.done?.length, 1, 'Committed spline moves into draft.done for Undo/Redo');
+  const committed = finishedSpline!.done![0] as Extract<SketchShape, { kind: 'polygon' }>;
+  assert.equal(committed.fromSpline, true);
+  assert.equal(committed.closed, false);
+  assert.equal(committed.pending, false);
+  assert.deepEqual(committed.spline?.fit, fit4);
+
+  const closedSpline: SketchState = {
+    ...fourPtSpline,
+    shape: { kind: 'polygon', points: sp4.points, bulges: sp4.bulges, closed: true, fromSpline: true, spline: { fit: fit4, closed: true } },
+  };
+  assert.equal(hasActiveOpenSketchChain(closedSpline), false, 'Closed spline must not trigger open-chain Enter finish');
+
+  // 2. Sequential sketch numbering ignores intervening solid/fillet/plane nodes
+  const mockDoc = {
+    nodes: [
+      { kind: 'sketch', profile: 'circle', c: [0, 0], r: 5 },
+      { kind: 'extrude', sketch: 0, height: 10 },
+      { kind: 'fillet', radius: 1, edges: [] },
+      { kind: 'offset-plane', base: 'xy', offset: 20 },
+      { kind: 'sketch', profile: 'rectangle', a: [0, 0], b: [10, 10] },
+    ],
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+  const collectText = (node: unknown): string => {
+    if (typeof node === 'string' || typeof node === 'number') return String(node);
+    if (!node || typeof node !== 'object') return '';
+    if (Array.isArray(node)) return node.map(collectText).join('');
+    const props = (node as { props?: { children?: unknown } }).props;
+    return props ? collectText(props.children) : '';
+  };
+  const row0 = SketchRow({ doc: mockDoc, index: 0, readers: new Set(), onPick: () => {} });
+  const row4 = SketchRow({ doc: mockDoc, index: 4, readers: new Set(), onPick: () => {} });
+  assert.match(collectText(row0), /Sketch 1|스케치 1/);
+  assert.match(collectText(row4), /Sketch 2|스케치 2/);
+  assert.doesNotMatch(collectText(row4), /Sketch 5|스케치 5/);
+
+  // 3. Mixed-case `Sketch · circle` & related headers localize completely in KO
+  assert.equal(formatTreeFeatureLabel('Sketch · circle', 'ko'), '스케치 · 원');
+  assert.equal(formatTreeFeatureLabel('SKETCH · CIRCLE', 'ko'), '스케치 · 원');
+  assert.equal(formatTreeFeatureLabel('Sketch · rectangle', 'ko'), '스케치 · 사각형');
+  assert.equal(formatTreeFeatureLabel('Sketch · spline', 'ko'), '스케치 · 스플라인');
+  assert.equal(formatTreeFeatureLabel('Sketch · equation curve', 'ko'), '스케치 · 방정식 곡선');
+});
