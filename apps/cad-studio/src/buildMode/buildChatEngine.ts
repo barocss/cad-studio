@@ -156,7 +156,7 @@ export function runBuildChatPrompt(input: BuildChatEngineInput): BuildRunResult 
       assistantMessage: { id: makeMsgId('msg'), role: 'assistant', text: t('buildMode.reply.exportTriggered', { format: '3MF' }), timestamp: now },
     };
   }
-  if (/(export\s*step|step\s*내보내기|step\s*저장|step\/3mf)/i.test(lower)) {
+  if (/(export\s*step|step\s*내보내기|step\s*저장|step\s*\/\s*3mf)/i.test(lower)) {
     return {
       nextTab: 'build',
       triggerAction: 'export-step',
@@ -171,7 +171,7 @@ export function runBuildChatPrompt(input: BuildChatEngineInput): BuildRunResult 
     };
   }
 
-  if (/(test\s*physics|physics|gravity|stability|물리|중력|안정성|낙하)/i.test(lower)) {
+  if (/(test\s*physics|physics|gravity|stability|drop\s*test|drop\s*settle|물리|중력|안정성|낙하)/i.test(lower)) {
     return {
       nextTab: 'try',
       triggerAction: 'play-gravity',
