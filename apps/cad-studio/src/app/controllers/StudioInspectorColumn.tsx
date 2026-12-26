@@ -308,6 +308,7 @@ export function StudioInspectorColumn({
     bodies,
     name: activeDocumentDisplayName,
     jointFk: robotMotion.jointFk,
+    defaultMaterialId: c.material,
     enabled:
       workspace === 'Assemble'
       || surface === 'bom'
@@ -941,6 +942,7 @@ export function StudioInspectorColumn({
                 doc={doc}
                 bodies={bodies}
                 name={activeDocumentDisplayName}
+                defaultMaterialId={c.material}
                 hideBomTable
                 explodeStore={robotMotion.explodeStore}
                 manualExplodeOffsets={manualExplodeOffsets}
@@ -1217,6 +1219,7 @@ export function StudioInspectorColumn({
                   doc={doc}
                   bodies={bodies}
                   name={activeDocumentDisplayName}
+                  defaultMaterialId={c.material}
                   explodeStore={robotMotion.explodeStore}
                   manualExplodeOffsets={manualExplodeOffsets}
                   jointFk={robotMotion.jointFk}

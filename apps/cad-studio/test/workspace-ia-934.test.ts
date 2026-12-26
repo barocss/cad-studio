@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -472,4 +472,33 @@ test('StudioStore initializes 5-workspace IA defaults cleanly', () => {
   assert.equal(view.quickFitMode, false);
   assert.equal(view.rendering, false);
   assert.equal(view.drawing, false);
+});
+
+test('#1963/#2006/#1967 controller wiring: Assembly Steps gates on Assemble, URDF palette expands dock, Clearance uses assembledInstancePoseMap', () => {
+  const evalCommitsSrc = readFileSync(
+    resolve(studioRoot, 'src/app/controllers/session/useStudioEvaluationAndCommits.ts'),
+    'utf8',
+  );
+  assert.match(evalCommitsSrc, /available:\s*workspace === 'Assemble' && !bomOpen/);
+  assert.match(evalCommitsSrc, /assembledInstancePoseMap/);
+
+  const wsExportSrc = readFileSync(
+    resolve(studioRoot, 'src/app/controllers/session/useStudioWorkspaceAndExport.ts'),
+    'utf8',
+  );
+  assert.match(wsExportSrc, /if \(stepsShown\) stepsPanel\.onClose\(\);/);
+  assert.match(wsExportSrc, /detail\.subAction === 'robot-export-urdf'/);
+  assert.match(wsExportSrc, /robot\.export\.needJointTitle/);
+
+  const vpBrowserSrc = readFileSync(
+    resolve(studioRoot, 'src/app/controllers/session/useStudioViewportAndBrowser.ts'),
+    'utf8',
+  );
+  assert.match(vpBrowserSrc, /instancePoseMap:\s*assembledInstancePoseMap/);
+
+  const tabsSrc = readFileSync(
+    resolve(studioRoot, 'src/app/controllers/stageOverlays/useStageDocumentTabs.ts'),
+    'utf8',
+  );
+  assert.match(tabsSrc, /effectiveSavedName = isSlotEmpty \? null : savedName/);
 });

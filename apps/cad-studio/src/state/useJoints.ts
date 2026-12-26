@@ -263,14 +263,22 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
   const [poseRedo, setPoseRedo] = useState<Record<string, number>[]>([]);
   const poseUndoRef = useRef<Record<string, number>[]>([]);
   const poseRedoRef = useRef<Record<string, number>[]>([]);
+  const committedPoseRef = useRef<string>('');
   // Clear local joint-pose undo/redo whenever the document or joint tree changes so Ctrl+Z
-  // always matches the most recent user action (#1624).
+  // always matches the most recent user action (#1624). Also clear any stale uncommitted preview
+  // delta when Undo/Redo changes the committed `doc.robot.pose` (#2011).
   useEffect(() => {
     poseUndoRef.current = [];
     poseRedoRef.current = [];
     setPoseUndo([]);
     setPoseRedo([]);
-  }, [docIdentity, jointTree]);
+    const nextCommittedKey = JSON.stringify(readCommittedJointPose(docIdentity as StudioDoc | undefined));
+    if (committedPoseRef.current !== '' && committedPoseRef.current !== nextCommittedKey) {
+      jointInputStore.set({});
+      poseStore.set({});
+    }
+    committedPoseRef.current = nextCommittedKey;
+  }, [docIdentity, jointTree, jointInputStore, poseStore]);
   const recordPoseUndo = useCallback((beforePose: Record<string, number>) => {
     const currentPose = poseStore.get();
     if (posesEqual(beforePose, currentPose)) return;

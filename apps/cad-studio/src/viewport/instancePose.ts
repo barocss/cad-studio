@@ -102,9 +102,60 @@ export function subtractCommittedJointPose(
   return out;
 }
 
-type Placed = { id: string; bodies: readonly BodyResult[]; grounded?: boolean };
+type Placed = {
+  id: string;
+  bodies: readonly BodyResult[];
+  grounded?: boolean;
+  /** Synchronous rigid correction (`T_target * inv(T_eval)`) while async placed-body evaluation catches up (#2011). */
+  placementDelta?: Motion;
+};
 
 const MOTION_EPS = 1e-12;
+
+/**
+ * Computes the rigid world-space correction `T_to * inv(T_from)` moving bodies evaluated at `fromPlace`
+ * directly to `toPlace` on the exact same render commit (e.g. Undo/Redo of baked joint poses, #2011).
+ * Returns `null` when both placements already match within `1e-9`.
+ */
+export function relativeRigidPlacementMotion(
+  fromPlace: { readonly m: readonly number[]; readonly t: readonly number[] },
+  toPlace: { readonly m: readonly number[]; readonly t: readonly number[] },
+): Motion | null {
+  const fm = fromPlace.m, ft = fromPlace.t;
+  const tm = toPlace.m, tt = toPlace.t;
+  let same = true;
+  for (let k = 0; k < 9; k++) {
+    if (Math.abs((fm[k] ?? 0) - (tm[k] ?? 0)) > 1e-9) { same = false; break; }
+  }
+  if (same) {
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs((ft[k] ?? 0) - (tt[k] ?? 0)) > 1e-9) { same = false; break; }
+    }
+  }
+  if (same) return null;
+  const invFrom: Motion = {
+    R: Float64Array.from([
+      fm[0] ?? 1, fm[3] ?? 0, fm[6] ?? 0,
+      fm[1] ?? 0, fm[4] ?? 1, fm[7] ?? 0,
+      fm[2] ?? 0, fm[5] ?? 0, fm[8] ?? 1,
+    ]),
+    t: Float64Array.from([
+      -((fm[0] ?? 1) * (ft[0] ?? 0) + (fm[3] ?? 0) * (ft[1] ?? 0) + (fm[6] ?? 0) * (ft[2] ?? 0)),
+      -((fm[1] ?? 0) * (ft[0] ?? 0) + (fm[4] ?? 1) * (ft[1] ?? 0) + (fm[7] ?? 0) * (ft[2] ?? 0)),
+      -((fm[2] ?? 0) * (ft[0] ?? 0) + (fm[5] ?? 0) * (ft[1] ?? 0) + (fm[8] ?? 1) * (ft[2] ?? 0)),
+    ]),
+  };
+  const target: Motion = {
+    R: Float64Array.from([
+      tm[0] ?? 1, tm[1] ?? 0, tm[2] ?? 0,
+      tm[3] ?? 0, tm[4] ?? 1, tm[5] ?? 0,
+      tm[6] ?? 0, tm[7] ?? 0, tm[8] ?? 1,
+    ]),
+    t: Float64Array.from([tt[0] ?? 0, tt[1] ?? 0, tt[2] ?? 0]),
+  };
+  const delta = composeInto({ R: new Float64Array(9), t: new Float64Array(3) }, target, invFrom);
+  return isMotionMoved(delta) ? delta : null;
+}
 
 function isMotionMoved(m: Motion): boolean {
   return Math.abs(m.t[0]) > MOTION_EPS
@@ -320,13 +371,26 @@ export function instancePoses(
   manualOffsets?: ReadonlyMap<string, Vec3> | null,
 ): Map<string, Float64Array> {
   const groundedIds = instances.filter(i => i.grounded).map(i => i.id);
-  const motions = fk
+  const fkMotions = fk
     ? resolveAnchoredInstanceMotions(
         instances.map(i => i.id),
         fk,
         { hasBaseBodies: part.length > 0, baseLinkId, groundedIds },
       )
     : new Map<string, Motion>();
+  const motions = new Map<string, Motion>();
+  for (const i of instances) {
+    const fkM = fkMotions.get(i.id);
+    const syncM = i.placementDelta;
+    if (fkM && syncM) {
+      const combined = composeInto({ R: new Float64Array(9), t: new Float64Array(3) }, fkM, syncM);
+      if (isMotionMoved(combined)) motions.set(i.id, combined);
+    } else if (fkM) {
+      motions.set(i.id, fkM);
+    } else if (syncM && isMotionMoved(syncM)) {
+      motions.set(i.id, syncM);
+    }
+  }
   const out = new Map<string, Float64Array>();
   const posedInstances = motions.size ? instances.map(i => { const m = motions.get(i.id); return m ? posedBoxes(i, m) : i; }) : instances;
   const offsets = explode ? computeSafeExplodeOffsets(part, posedInstances, explode, manualOffsets) : null;

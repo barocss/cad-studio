@@ -64,6 +64,8 @@ export interface StudioSdkAssemblyBuildOptions {
   readonly lockToWorldMatrices?: boolean;
   /** When true, skips coaxial `concentric + coincident -> revolute` pairing so every authored mate edge stays 1:1. */
   readonly preserveRawMateKinds?: boolean;
+  /** Active Studio session material ID fallback (matches SelectionInspector mass density when body material is assumed, #1967). */
+  readonly defaultMaterialId?: string;
 }
 
 export interface StudioSdkAssemblyFastEvaluation {
@@ -240,9 +242,9 @@ function extractBrepsFromDoc(doc: StudioDoc): readonly { readonly id: string; re
     const snap = cachedSnapshotOf(doc);
     const out: { id: string; brep: Brep }[] = [];
     for (let i = 0; i < snap.outputs.length; i++) {
-      const item = snap.outputs[i];
+      const item = snap.outputs[i] as { readonly id?: string; readonly feature?: string; readonly brep?: Brep };
       if (item.brep) {
-        out.push({ id: item.feature || `body_${i + 1}`, brep: item.brep });
+        out.push({ id: item.id || item.feature || `body_${i + 1}`, brep: item.brep });
       }
     }
     const frozen = Object.freeze(out);
@@ -316,33 +318,47 @@ export function resolveSdkPartMaterialAndDensity(
   brep?: Brep,
   physicalOverrideMassKg?: number,
   fallbackBodyIndex?: number,
+  defaultMaterialId?: string,
 ): { readonly material: string; readonly densityKgM3: number } {
   const nodeIdx = doc.nodes.findIndex(n => (n as { readonly id?: string }).id === body.key);
   const nodeKey = nodeIdx >= 0 ? `b${nodeIdx}` : undefined;
   const altKey = fallbackBodyIndex !== undefined ? `b${fallbackBodyIndex}` : undefined;
   const probeBody =
-    nodeKey && !doc.bodies?.[body.key]
-      ? { key: nodeKey }
-      : altKey && !doc.bodies?.[body.key] && doc.bodies?.[altKey]
-        ? { key: altKey }
-        : body;
+    doc.bodies?.[body.key]
+      ? body
+      : nodeKey && doc.bodies?.[nodeKey]
+        ? { key: nodeKey }
+        : altKey && doc.bodies?.[altKey]
+          ? { key: altKey }
+          : nodeKey
+            ? { key: nodeKey }
+            : body;
   const resolvedMat = bodyMaterialOf(doc, probeBody);
   const titleBlockRaw = doc.drawing?.titleBlock?.material?.trim();
   const titleBlockMatched = resolvedMat.assumed ? matchCatalogMaterialByLabelOrId(titleBlockRaw) : null;
+  const sessionMatched = resolvedMat.assumed && !titleBlockMatched
+    ? matchCatalogMaterialByLabelOrId(defaultMaterialId)
+    : null;
 
   const materialLabel = !resolvedMat.assumed
     ? resolvedMat.material.label
     : titleBlockMatched
       ? titleBlockMatched.label
-      : titleBlockRaw || resolvedMat.material.label || 'Aluminum 6061';
+      : titleBlockRaw
+        ? titleBlockRaw
+        : sessionMatched
+          ? sessionMatched.label
+          : resolvedMat.material.label || 'Aluminum 6061';
 
   let densityKgM3 = !resolvedMat.assumed
     ? resolvedMat.material.density * 1000
     : titleBlockMatched
       ? titleBlockMatched.densityKgM3
-      : Number.isFinite(resolvedMat.material.density) && resolvedMat.material.density > 0
-        ? resolvedMat.material.density * 1000
-        : DEFAULT_DENSITY_KG_M3;
+      : sessionMatched
+        ? sessionMatched.densityKgM3
+        : Number.isFinite(resolvedMat.material.density) && resolvedMat.material.density > 0
+          ? resolvedMat.material.density * 1000
+          : DEFAULT_DENSITY_KG_M3;
 
   const bodyLookOverrideKg = (lookOf(doc, probeBody) as { readonly physicalOverride?: { readonly massKg?: number } }).physicalOverride?.massKg;
   const overrideMassKg =
@@ -412,6 +428,7 @@ function addInstanceToAssembly(
         childBreps[i].brep,
         undefined,
         i,
+        options.defaultMaterialId,
       );
       sub.addPart(partId, childBreps[i].brep, {
         name: childBreps.length > 1 ? `${inst.name || safeId} #${i + 1}` : (inst.name || safeId),
@@ -457,6 +474,7 @@ function addInstanceToAssembly(
       childBreps[0].brep,
       inst.physicalOverride?.massKg,
       0,
+      options.defaultMaterialId,
     );
     const explicitNumber = inst.partNumber || inst.doc.drawing?.titleBlock?.number;
     const rawName = inst.name || safeId;
@@ -669,6 +687,7 @@ export function buildAndSolveStudioSdkAssembly(
       rootBreps[i].brep,
       undefined,
       i,
+      options.defaultMaterialId,
     );
     asm.addPart(partId, rootBreps[i].brep, {
       name: rootMeta.name,
@@ -1424,12 +1443,14 @@ export function evaluateStudioSdkAssemblyFast(
     readonly explodeScale?: number;
     readonly instanceWorldMatrices?: Readonly<Record<string, Matrix4>>;
     readonly preserveRawMateKinds?: boolean;
+    readonly defaultMaterialId?: string;
   } = {},
 ): StudioSdkAssemblyFastEvaluation | null {
   try {
     const built = buildAndSolveStudioSdkAssembly(doc, bodies, options.assemblyName, {
       ...(options.instanceWorldMatrices ? { instanceWorldMatrices: options.instanceWorldMatrices } : {}),
       ...(options.preserveRawMateKinds ? { preserveRawMateKinds: true } : {}),
+      ...(options.defaultMaterialId ? { defaultMaterialId: options.defaultMaterialId } : {}),
     });
     if (!built) return null;
     const { solved, solvedState, partMappings } = built;

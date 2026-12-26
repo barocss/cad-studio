@@ -343,11 +343,18 @@ export function useStageDocumentTabs(
         c.setActiveSlotTitleOverride(null);
       }
     } else {
+      const isSlotEmpty =
+        c.doc.nodes.length === 0 && (c.doc.instances?.length ?? 0) === 0 && !c.doc.drawing;
       const savedName = tabDocsRef.current?.getSlotMeta(slotId).savedFileName ?? null;
       const localizedTitle = formatDocumentTabTitle(activeTab, studioLocale);
+      // Clear stale savedFileName (e.g. previously loaded `arm-2r`) when an empty Assembly tab is active (#2006).
+      const effectiveSavedName = isSlotEmpty ? null : savedName;
+      if (isSlotEmpty && savedName) {
+        tabDocsRef.current?.setSlotMeta(slotId, { savedFileName: null });
+      }
       c.setActiveSlotTitleOverride({
         slotId,
-        title: savedName || localizedTitle || slotId,
+        title: effectiveSavedName || localizedTitle || slotId,
       });
     }
   }, [c.bodies.length, c.doc.drawing, c.doc.instances?.length, c.doc.nodes.length, c.fileName, c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs, studioLocale]);

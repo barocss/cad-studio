@@ -11,7 +11,7 @@ import { explodeOffsets, movedBody } from '@barocss/cad-model/assembly';
 import { jointTreeOf } from '@barocss/cad-model/robot';
 import { forwardKinematics } from '@barocss/cad-model/robot';
 import { posedInstances } from '@barocss/cad-model/robot';
-import { boundsUnder, instancePoses, motionOf, poseMatrix } from '../src/viewport/instancePose';
+import { applyJointPoseToDoc, boundsUnder, instancePoses, motionOf, poseMatrix, relativeRigidPlacementMotion } from '../src/viewport/instancePose';
 import { GpuRenderer } from '../src/viewport/gpuRenderer';
 import type { InstanceItem } from '../src/viewport/renderer';
 
@@ -233,5 +233,75 @@ test('an edge-free shared surface survives selection swaps and removal of the ot
   assert.equal(shared.disposed, true);
   assert.equal(privateSurface.disposed, true);
   assert.equal(log.disposed, log.geometries);
+});
+
+test('#2011 relativeRigidPlacementMotion keeps arm-2r viewport synced on frame 0 across 0° -> 45° -> Undo (0°) -> Redo (45°)', async () => {
+  const arm2r = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../src/samples/robots/arm-2r.bcad'), 'utf8'),
+  ) as StudioDoc;
+  const s0 = solveDoc(arm2r);
+  const baseEval = await evaluatePart(s0.doc, 1);
+  assert.ok(baseEval.ok);
+  const inst0 = s0.doc.instances![0]!;
+  const linkEval = await evaluatePart(inst0.doc, 1);
+  assert.ok(linkEval.ok);
+  const tree0 = jointTreeOf(s0.doc, { instances: s0.doc.instances ?? [], problems: s0.problems }, tablesFor(s0.doc));
+  const doc45 = applyJointPoseToDoc(s0.doc, tree0, { 'base~a': (45 * Math.PI) / 180 }, baseEval.bodies.length > 0);
+  assert.ok(doc45);
+  const inst45 = doc45.instances![0]!;
+
+  // Helper placing link mesh at any authored instance transform (simulating async instanceBodies)
+  const placeAt = (inst: typeof inst0) =>
+    linkEval.bodies.map(b =>
+      placeBody(
+        { ...b, mesh: { ...b.mesh, positions: b.mesh.positions.slice(), normals: b.mesh.normals.slice(), edgeLines: b.mesh.edgeLines.slice() } },
+        rotationMatrix(inst.rotation),
+        inst.position,
+      ),
+    );
+  const bodiesAt0 = placeAt(inst0);
+  const bodiesAt45 = placeAt(inst45);
+
+  const p0 = { m: rotationMatrix(inst0.rotation), t: inst0.position };
+  const p45 = { m: rotationMatrix(inst45.rotation), t: inst45.position };
+
+  // Undo (doc is 0° while stale async instanceBodies are still at 45°): placementDelta must land on exact 0° vertices
+  const undoDelta = relativeRigidPlacementMotion(p45, p0);
+  assert.ok(undoDelta, 'undo placementDelta must be non-null when doc returns to 0°');
+  const undoPoses = instancePoses(
+    baseEval.bodies,
+    [{ id: inst0.id, bodies: bodiesAt45, placement: poseMatrix({ R: Float64Array.from(p0.m), t: Float64Array.from(p0.t) }, undefined), placementDelta: undoDelta }],
+    null,
+    0,
+  );
+  const MUndo = undoPoses.get(inst0.id)!;
+  assert.ok(MUndo);
+  let maxUndoErr = 0;
+  for (let v = 0; v < bodiesAt45[0]!.mesh.positions.length; v += 3) {
+    const got = apply(MUndo, bodiesAt45[0]!.mesh.positions, v);
+    for (let c = 0; c < 3; c++) maxUndoErr = Math.max(maxUndoErr, Math.abs(got[c] - bodiesAt0[0]!.mesh.positions[v + c]));
+  }
+  assert.ok(maxUndoErr < 1e-4, `undo frame-0 vertex error ${maxUndoErr} mm`);
+
+  // Redo (doc is 45° while stale async instanceBodies are still at 0°): placementDelta must land on exact 45° vertices
+  const redoDelta = relativeRigidPlacementMotion(p0, p45);
+  assert.ok(redoDelta, 'redo placementDelta must be non-null when doc advances to 45°');
+  const redoPoses = instancePoses(
+    baseEval.bodies,
+    [{ id: inst0.id, bodies: bodiesAt0, placement: poseMatrix({ R: Float64Array.from(p45.m), t: Float64Array.from(p45.t) }, undefined), placementDelta: redoDelta }],
+    null,
+    0,
+  );
+  const MRedo = redoPoses.get(inst0.id)!;
+  assert.ok(MRedo);
+  let maxRedoErr = 0;
+  for (let v = 0; v < bodiesAt0[0]!.mesh.positions.length; v += 3) {
+    const got = apply(MRedo, bodiesAt0[0]!.mesh.positions, v);
+    for (let c = 0; c < 3; c++) maxRedoErr = Math.max(maxRedoErr, Math.abs(got[c] - bodiesAt45[0]!.mesh.positions[v + c]));
+  }
+  assert.ok(maxRedoErr < 1e-4, `redo frame-0 vertex error ${maxRedoErr} mm`);
+
+  // Identical placements return null (zero redundant transform work)
+  assert.equal(relativeRigidPlacementMotion(p0, p0), null);
 });
 

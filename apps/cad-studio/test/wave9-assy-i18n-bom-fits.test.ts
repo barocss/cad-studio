@@ -23,6 +23,7 @@ import { evaluateStudioSdkAssemblyFast, resolveSdkPartMaterialAndDensity } from 
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext.tsx';
 import { findMissingI18nKeys, t as studioT } from '../src/i18n/studioI18n.ts';
 import { createValueStore } from '../src/state/valueStore.ts';
+import { AssemblySdkInspectorSection } from '../src/ui/AssemblySdkInspectorSection.tsx';
 import { AssemblyStepsPanel } from '../src/ui/AssemblyStepsPanel.tsx';
 import { BearingRows } from '../src/ui/BearingRows.tsx';
 import { BomPanel, resolveBomMaterialLabel } from '../src/ui/BomPanel.tsx';
@@ -483,4 +484,58 @@ test('multi-instance disambiguation (#1/#2), zero inst1/inst2/b1 exposure, facin
   );
   assert.doesNotMatch(libBearingsPrereqKo.reason, /BEARINGS/);
   assert.match(libBearingsPrereqKo.reason, /베어링 · 핀/);
+});
+
+test('#1967/#2006 raw inst1/inst2 ordinal, ABS BOM density parity (33.2 g vs 86.3 g), uncomputed clash 미실행 badge, and p2 humanization', async () => {
+  // 1. Raw sibling instance names (`inst1`, `inst2`) resolve ordinal 2 on second insert (#1967)
+  const ord = resolveInsertedInstanceOrdinal(
+    [
+      { id: 'inst1', name: 'inst1' },
+      { id: 'inst2', name: 'inst2' },
+    ],
+    { id: 'inst2', name: 'inst2' },
+    '부품',
+  );
+  assert.equal(ord.ordinal, 2);
+  assert.equal(humanizeRawAssemblyEntityId('p2', '부품'), '부품 #2');
+
+  // 2. Session default material ABS (1.04 g/cm³) drives SDK BOM mass parity (2 * 16.6 g = 33.2 g, not 86.3 g Aluminum)
+  const partDoc = rectanglePart(40, 20, 19.9775); // ~15,982 mm³
+  const asmDoc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [
+      { id: 'p1', name: 'p1', doc: partDoc, position: [0, 0, 0], rotation: [0, 0, 0] },
+      { id: 'p2', name: 'p2', doc: partDoc, position: [20, 0, 0], rotation: [0, 0, 0] },
+    ],
+  };
+  const evaluated = evaluateDoc(partDoc);
+  const absMeta = resolveSdkPartMaterialAndDensity(partDoc, { key: 'b0' }, evaluated.bodies[0]?.brep, undefined, 0, 'abs');
+  assert.equal(absMeta.material, 'ABS');
+  assert.ok(Math.abs(absMeta.densityKgM3 - 1040) < 1e-6, `expected ABS 1040 kg/m³, got ${absMeta.densityKgM3}`);
+  const sdkEvalAbs = evaluateStudioSdkAssemblyFast(asmDoc, [], { defaultMaterialId: 'abs', bomMode: 'flat' });
+  assert.ok(sdkEvalAbs);
+  const absMassG = sdkEvalAbs.bom.totalMassKg * 1000;
+  assert.ok(Math.abs(absMassG - 33.24) < 0.25, `expected ~33.2 g for 2× ABS parts, got ${absMassG.toFixed(2)} g`);
+
+  // 3. Large (>12 parts) uncomputed SDK clash renders '미실행' (pending), NEVER '간섭 0건' (#2006)
+  const manyInstances = Array.from({ length: 13 }, (_, idx) => ({
+    id: `p${idx + 1}`,
+    name: `p${idx + 1}`,
+    doc: partDoc,
+    position: [idx * 10, 0, 0] as [number, number, number],
+    rotation: [0, 0, 0] as [number, number, number],
+  }));
+  const largeDoc: StudioDoc = { ...emptyDoc(), instances: manyInstances };
+  const pendingHtmlKo = renderKo(
+    createElement(AssemblySdkInspectorSection, {
+      doc: largeDoc,
+      bodies: [],
+      name: '어셈블리 1',
+      defaultMaterialId: 'abs',
+    }),
+  );
+  assert.match(pendingHtmlKo, /data-sdk-clash-state="pending"/);
+  assert.match(pendingHtmlKo, /미실행/);
+  assert.doesNotMatch(pendingHtmlKo, /간섭 0건/);
+  assert.match(pendingHtmlKo, /data-sdk-min-clearance="true">[^<]*—/);
 });

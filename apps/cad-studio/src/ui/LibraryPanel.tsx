@@ -746,10 +746,10 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                   </Select>
                 )}
                 {workspace === 'Assemble' ? (
-                  <>
+                  <div className="flex shrink-0 items-center gap-1 ml-auto">
                     <Button variant="secondary" size="xs" className="whitespace-nowrap shrink-0" aria-label={`Place ${p.id}`} data-library-primary-place="true" data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
                     <Button variant="ghost" size="xs" className="whitespace-nowrap shrink-0" aria-label={`Insert ${p.id}`} data-tip={t('library.mergeIntoPart')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.mergeIntoPart')}</Button>
-                  </>
+                  </div>
                 ) : (
                   <>
                     <Button variant="ghost" className="whitespace-nowrap shrink-0" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>

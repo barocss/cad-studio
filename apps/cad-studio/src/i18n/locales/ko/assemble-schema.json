@@ -240,5 +240,19 @@
   "robot.workspace.noLimitsError": "{joint}의 모션 한계가 설정되지 않았습니다. 작업공간 해석 전에 최소/최대 한계를 설정하세요.",
   "mate.overconstrainedWarning": "과구속 경고: 이 메이트를 추가하면 {part} 부품의 남은 자유도가 모두 사라져 고정(0 DOF) 상태로 전환됩니다.",
   "assemble.instance.unnamedPart": "부품",
-  "assemble.instance.removedSuffix": "제거됨"
+  "assemble.instance.removedSuffix": "제거됨",
+  "assemble.panel.clashNotRun": "미실행",
+  "mate.guide.valueError": "메이트 입력값 범위를 확인하세요",
+  "mate.error.angleRange": "0°에서 180° 사이의 각도를 입력하세요.",
+  "mate.error.distanceNonNegative": "0 mm 이상의 거리를 입력하세요.",
+  "mate.error.distanceFinite": "거리를 입력하세요.",
+  "robot.export.needJointTitle": "로봇 내보내기에 필요한 조인트가 없습니다",
+  "robot.export.needJointHint": "URDF / MJCF로 내보내기 전에 두 부품 사이에 메이트(회전·슬라이더 등)를 추가해 조인트를 구성하세요.",
+  "robot.export.readyTitle": "로봇 내보내기 준비됨",
+  "robot.export.readyHint": "아래 조인트 패널의 URDF 내보내기 또는 MJCF 내보내기 버튼을 사용하세요.",
+  "explode.sliderAria": "분해도 슬라이더",
+  "mate.aria.type": "메이트 유형",
+  "mate.aria.planeOf": "기준면 부품",
+  "mate.aria.referencePart": "기준 부품",
+  "mate.aria.referenceGeometry": "기준 형상"
 }

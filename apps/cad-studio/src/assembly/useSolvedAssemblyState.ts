@@ -18,6 +18,7 @@ export interface SolvedAssemblyStoreSnapshot {
   readonly bodies: readonly BodyResult[];
   readonly assemblyName: string;
   readonly jointFk: FkResult | null;
+  readonly defaultMaterialId?: string;
   readonly instanceWorldMatrices: Readonly<Record<string, Matrix4>>;
   readonly evaluation: StudioSdkAssemblyFastEvaluation | null;
   readonly solvedState: SolvedAssemblyState | null;
@@ -43,6 +44,7 @@ function matchesSnapshotInputs(
   bodies: readonly BodyResult[],
   assemblyName: string,
   jointFk: FkResult | null,
+  defaultMaterialId?: string,
 ): snap is SolvedAssemblyStoreSnapshot {
   return (
     snap !== null
@@ -50,11 +52,12 @@ function matchesSnapshotInputs(
     && snap.bodies === bodies
     && snap.assemblyName === assemblyName
     && snap.jointFk === jointFk
+    && snap.defaultMaterialId === defaultMaterialId
   );
 }
 
 /**
- * Computes (or returns the already-cached) `SolvedAssemblyStoreSnapshot` for `(doc, bodies, assemblyName, jointFk)`
+ * Computes (or returns the already-cached) `SolvedAssemblyStoreSnapshot` for `(doc, bodies, assemblyName, jointFk, defaultMaterialId)`
  * and publishes it to `SOLVED_ASSEMBLY_STATE_STORE` so every subscriber shares the exact same `SolvedAssemblyState`.
  */
 export function ensureSolvedAssemblySnapshot(
@@ -63,10 +66,11 @@ export function ensureSolvedAssemblySnapshot(
   bodies: readonly BodyResult[],
   assemblyName = 'Studio Assembly',
   jointFk: FkResult | null = null,
+  defaultMaterialId?: string,
 ): SolvedAssemblyStoreSnapshot {
   const normalizedName = assemblyName || 'Studio Assembly';
   const current = SOLVED_ASSEMBLY_STATE_STORE.get();
-  if (matchesSnapshotInputs(current, doc, bodies, normalizedName, jointFk)) {
+  if (matchesSnapshotInputs(current, doc, bodies, normalizedName, jointFk, defaultMaterialId)) {
     return current;
   }
   const homeWorldMatrices = bridge.buildStudioInstanceWorldMatrices(doc, null);
@@ -75,6 +79,7 @@ export function ensureSolvedAssemblySnapshot(
     bomMode: 'flat',
     explodeScale: 0,
     instanceWorldMatrices: homeWorldMatrices,
+    ...(defaultMaterialId ? { defaultMaterialId } : {}),
   });
   const instanceWorldMatrices = jointFk
     ? bridge.buildStudioInstanceWorldMatrices(doc, jointFk)
@@ -84,6 +89,7 @@ export function ensureSolvedAssemblySnapshot(
     bodies,
     assemblyName: normalizedName,
     jointFk,
+    ...(defaultMaterialId ? { defaultMaterialId } : {}),
     instanceWorldMatrices,
     evaluation,
     solvedState: evaluation?.solvedState ?? null,
@@ -113,29 +119,31 @@ export function useSyncSolvedAssemblyStore({
   bodies,
   name,
   jointFk = null,
+  defaultMaterialId,
   enabled = true,
 }: {
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
   readonly name: string;
   readonly jointFk?: FkResult | null;
+  readonly defaultMaterialId?: string;
   readonly enabled?: boolean;
 }): void {
   useEffect(() => {
     if (!enabled) return;
     const normalizedName = name || 'Studio Assembly';
     if (cachedBridgeModule) {
-      ensureSolvedAssemblySnapshot(cachedBridgeModule, doc, bodies, normalizedName, jointFk);
+      ensureSolvedAssemblySnapshot(cachedBridgeModule, doc, bodies, normalizedName, jointFk, defaultMaterialId);
       return;
     }
     let cancelled = false;
     void import('./sdkAssemblyBridge').then(mod => {
       cachedBridgeModule = mod;
       if (cancelled) return;
-      ensureSolvedAssemblySnapshot(mod, doc, bodies, normalizedName, jointFk);
+      ensureSolvedAssemblySnapshot(mod, doc, bodies, normalizedName, jointFk, defaultMaterialId);
     });
     return () => {
       cancelled = true;
     };
-  }, [doc, bodies, name, jointFk, enabled]);
+  }, [doc, bodies, name, jointFk, defaultMaterialId, enabled]);
 }

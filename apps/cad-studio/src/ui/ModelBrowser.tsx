@@ -521,7 +521,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
                 className="browser-section-toggle"
                 expanded={isExpanded}
                 onToggle={() => toggleSection('instances')}
-                title={<div className="ol-head">{t('tree.instances')} <span className="muted sr-only">{data.count}</span></div>}
+                title={<div className="ol-head">{t('tree.instances')}</div>}
                 count={data.count}
               />
             );

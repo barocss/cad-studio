@@ -67,7 +67,18 @@ export function StudioNoticeStack({
   const t = useStudioT();
   const stackRef = useRef<HTMLDivElement | null>(null);
   const rawRecoveryName = recovery?.displayLabel || recovery?.fileName || '';
-  const recoveryDisplayName = rawRecoveryName === 'Untitled' ? t('file.untitled') : rawRecoveryName;
+  const recoveryPartMatch = /^Part Studio\s+(\d+)$/.exec(rawRecoveryName.trim());
+  const recoveryAsmMatch = /^Assembly\s+(\d+)$/.exec(rawRecoveryName.trim());
+  const recoveryDwgMatch = /^Drawing\s+(\d+)$/.exec(rawRecoveryName.trim());
+  const recoveryDisplayName = recoveryPartMatch
+    ? t('tabs.default.partStudio', { n: recoveryPartMatch[1]! })
+    : recoveryAsmMatch
+      ? t('tabs.default.assembly', { n: recoveryAsmMatch[1]! })
+      : recoveryDwgMatch
+        ? t('tabs.default.drawing', { n: recoveryDwgMatch[1]! })
+        : rawRecoveryName === 'Untitled'
+          ? t('file.untitled')
+          : rawRecoveryName;
   const recoveryKey = recovery ? `${recovery.savedAt}:${recoveryDisplayName}:${recovery.kind ?? 'unsaved'}` : null;
   const [deferredKey, setDeferredKey] = useState<string | null>(() =>
     initialRecoveryDeferred && recoveryKey ? recoveryKey : null,

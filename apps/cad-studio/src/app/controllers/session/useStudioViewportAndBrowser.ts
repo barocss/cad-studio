@@ -69,7 +69,7 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
     project, refProblems,
   } = lifecycle;
   const {
-    fresh, placedBusy, inspectionCameraClaimedGen, docGenerationNow, modelUnavailable, section, measure, assembly, cageEd, skel, compareOverlay, stepsDisp, cageInputActive, stepConnVisuals, pickFilter, D, underlaysShown, evaluated, shownDoc, workingComparison, printEnabled, camEnabled, shownDocNow, ownsEvaluatedSource, poleEditor, instanceSources, viewAnalysis, directShown, instancePreview, instancePoseMap, instDrag, instancesPlaced, clearanceEnabled, printing, commitInstances, namesDoc, interference, browserOpen, setBrowserOpen, instanceEdit, variants, sectionDragFrom, evaluatedRef, expandBrowserAncestorsRef, ctx, commit, recordEditDiffRef, jointTree, evaluatePlaybackMetricsRef, playbackMetricBindings, poseStore,
+    fresh, placedBusy, inspectionCameraClaimedGen, docGenerationNow, modelUnavailable, section, measure, assembly, cageEd, skel, compareOverlay, stepsDisp, cageInputActive, stepConnVisuals, pickFilter, D, underlaysShown, evaluated, shownDoc, workingComparison, printEnabled, camEnabled, shownDocNow, ownsEvaluatedSource, poleEditor, instanceSources, viewAnalysis, directShown, instancePreview, assembledInstancePoseMap, instDrag, instancesPlaced, clearanceEnabled, printing, commitInstances, namesDoc, interference, browserOpen, setBrowserOpen, instanceEdit, variants, sectionDragFrom, evaluatedRef, expandBrowserAncestorsRef, ctx, commit, recordEditDiffRef, jointTree, evaluatePlaybackMetricsRef, playbackMetricBindings, poseStore,
   } = evalAndCommits;
   const {
     readFeatureTransitionDraft, dragCmd, autoFinishSketchForLaunchRef,
@@ -197,7 +197,7 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
   const { clearanceReason, clearanceDisplay, clearanceLabels, clearanceDoc, clearanceMotions, clearanceStampedResult } = useClearancePreview({
     model: { doc, bodies, marker, fresh, instanceBodies, instanceSources }, editing: { rendering, drawing, sketch, active, previewBodies, ghost, assembly, cageEd, skel },
     display: { viewAnalysis, scalarMaps, mouldShown, directShown, section, instancePreview },
-    pose: { instancePoseMap, instDrag, dragTransforms, animatedOffsets, shownBodies, instancesPlaced }, settings: { clearanceEnabled, clearanceNear, isolatedInstances },
+    pose: { instancePoseMap: assembledInstancePoseMap, instDrag, dragTransforms, animatedOffsets, shownBodies, instancesPlaced }, settings: { clearanceEnabled, clearanceNear, isolatedInstances },
   });
   const { printOptions, printReason, printWarnings, printScopeHint, printState, printDisplay, camReason, camState, camDisplay, patchCam } = useManufacturingPreviews({
     model: { doc, bodies, fresh, refShown }, editing: { rendering, drawing, sketch, active, previewBodies, ghost, assembly, cageEd, skel, bodyDrag },
