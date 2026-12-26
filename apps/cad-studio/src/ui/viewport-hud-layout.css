@@ -4105,6 +4105,16 @@
   overflow-x: hidden;
 }
 
+.studio.ia-3panel .dock > .dock-scroll > .dock-body,
+.studio.ia-3panel .dock > .dock-scroll > .dock-body > * {
+  flex: 0 0 auto;
+  min-height: auto;
+}
+
+.studio.ia-3panel .dock > .dock-scroll > .dock-body {
+  padding-bottom: 28px;
+}
+
 .studio.ia-3panel .dock .card.props,
 .studio.ia-3panel .dock .right-col > * {
   overflow: visible;

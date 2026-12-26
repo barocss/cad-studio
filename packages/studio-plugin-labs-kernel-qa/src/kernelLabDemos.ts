@@ -1,5 +1,69 @@
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { buildActiveBracketSimilarityDoc } from '@barocss/cad-model/app';
 import { circleHoleLoop, groupSketchCirclesAsRigidBlock } from '@barocss/cad-model/sketch';
+import type { KernelQaTranslateFn } from './index';
+export type { KernelQaTranslateFn };
+
+/** Translates a `kernelQa.*` i18n key when Studio `t` is provided, falling back to `fallback` when omitted or unresolved. */
+export function trKernelQa(
+  t: KernelQaTranslateFn | undefined,
+  key: string,
+  fallback: string,
+  vars?: Record<string, string | number>,
+): string {
+  if (!t) return fallback;
+  const out = t(key, vars);
+  return out && out !== key ? out : fallback;
+}
+
+/**
+ * Verifies truthful document integrity for Refusal / Collapse / Policy probes (#1969):
+ * 1. Pre-probe serialized `doc` baseline must equal post-probe `doc` (the probe itself never mutates `doc`).
+ * 2. When mounted in Studio (`sandboxIsolated !== undefined`), the lab fixture MUST be isolated inside the
+ *    `Labs Demo` sandbox (`sandboxIsolated === true`) AND the user's preserved origin document baseline
+ *    (`isOriginDocIntact`) must remain 100% untouched — preventing false `Doc intact: YES` on an overwritten user doc.
+ */
+export function verifyKernelProbeDocIntact(
+  beforeProbeJson: string,
+  afterProbeDoc: StudioDoc,
+  sandboxIsolated?: boolean,
+  isOriginDocIntact?: () => boolean,
+): boolean {
+  if (JSON.stringify(afterProbeDoc) !== beforeProbeJson) return false;
+  if (sandboxIsolated === false) return false;
+  if (isOriginDocIntact && !isOriginDocIntact()) return false;
+  return true;
+}
+
+export function formatDocIntactLabel(intact: boolean, t?: KernelQaTranslateFn): string {
+  return intact
+    ? trKernelQa(t, 'kernelQa.common.docIntactYes', 'Doc intact: YES')
+    : trKernelQa(t, 'kernelQa.common.docIntactNo', 'Doc intact: NO');
+}
+
+export function formatProbeSummaryDocIntact(
+  rawSummary: string,
+  intact: boolean,
+  t?: KernelQaTranslateFn,
+): string {
+  const label = formatDocIntactLabel(intact, t);
+  if (/Doc intact:\s*(?:YES|NO)/i.test(rawSummary)) {
+    return rawSummary.replace(/Doc intact:\s*(?:YES|NO)/i, label);
+  }
+  return `${rawSummary} · ${label}`;
+}
+
+/** Builds the active bracket similarity fixture stamped with `profileSimilarityDemo: 1` (#1969). */
+export function buildProfileSimilarityDemoDoc(): StudioDoc {
+  const base = buildActiveBracketSimilarityDoc();
+  return {
+    ...base,
+    parameters: {
+      ...base.parameters,
+      profileSimilarityDemo: 1,
+    },
+  };
+}
 
 function boxPart(min: [number, number], max: [number, number], height: number): StudioDoc {
   let doc = emptyDoc();

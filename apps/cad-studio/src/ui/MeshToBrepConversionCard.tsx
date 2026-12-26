@@ -157,7 +157,7 @@ export function MeshToBrepConversionCard({
       <div className="insp-kv-list flex flex-col gap-0.5 text-[12px]">
         <div className="kv" data-mesh-watertight={effectiveWatertight ? 'true' : 'false'}>
           <span>{t('meshFlow.watertightLabel')}</span>
-          <b>{t(effectiveWatertight ? 'meshFlow.watertightYes' : 'meshFlow.watertightNo')}</b>
+          <b className="break-keep text-right">{t(effectiveWatertight ? 'meshFlow.watertightYes' : 'meshFlow.watertightNo')}</b>
         </div>
         {effectiveFeasible && (
           <>

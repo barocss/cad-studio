@@ -13,17 +13,19 @@ import {
   applyFitDiameterProposalToDoc,
   extractDocSleeveMating,
 } from '@barocss/cad-model/mfg';
-import { buildFitCouponDemoDoc } from '../kernelLabDemos';
+import { buildFitCouponDemoDoc, trKernelQa } from '../kernelLabDemos';
+import type { KernelQaTranslateFn } from '../index';
 
 import { NativeSelect } from '@barocss/studio-ui/native-select';
 
 import { Button } from '@barocss/studio-ui/button';
 export interface FitCouponPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
 }
 
-export function FitCouponPanel({ doc, onCommit }: FitCouponPanelProps) {
+export function FitCouponPanel({ doc, onCommit, t }: FitCouponPanelProps) {
   const mating = useMemo(() => extractDocSleeveMating(doc), [doc]);
   const extracted = useMemo(() => (mating ? extractSleeveFitCoupons(mating, [0.10, 0.20, 0.30]) : null), [mating]);
   const [printer, setPrinter] = useState('Bambu X1C');
@@ -37,11 +39,11 @@ export function FitCouponPanel({ doc, onCommit }: FitCouponPanelProps) {
   if (!mating || !extracted) {
     return (
       <div className="part-summary" data-testid="fit-coupon-panel">
-        <div className="card-title"><span>FIT COUPON CALIBRATION</span></div>
-        <div className="muted small">Load the revolved sleeve housing fixture to extract standalone tolerance test coupons and calibrate bore fit.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.fitCoupon.title', 'FIT COUPON CALIBRATION')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.fitCoupon.desc', 'Load the revolved sleeve housing fixture to extract standalone tolerance test coupons and calibrate bore fit.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildFitCouponDemoDoc())}>
-            Load Fit Coupon demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildFitCouponDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Fit Coupon demo', { name: 'Fit Coupon' })}
           </Button>
         </div>
       </div>
@@ -61,7 +63,7 @@ export function FitCouponPanel({ doc, onCommit }: FitCouponPanelProps) {
   return (
     <div className="part-summary" data-testid="fit-coupon-panel">
       <div className="card-title">
-        <span>PHYSICAL FIT-TEST COUPONS</span>
+        <span>{trKernelQa(t, 'kernelQa.fitCoupon.title', 'PHYSICAL FIT-TEST COUPONS')}</span>
       </div>
       <div className="kv">
         <span>Measured ref</span>
@@ -175,7 +177,7 @@ export function FitCouponPanel({ doc, onCommit }: FitCouponPanelProps) {
                   onCommit(applied.doc);
                 }}
               >
-                Apply Confirmed Diameter
+                {trKernelQa(t, 'kernelQa.fitCoupon.applyBtn', 'Apply Confirmed Diameter')}
               </Button>
             </div>
           )}

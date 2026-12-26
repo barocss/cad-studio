@@ -10,9 +10,15 @@ import {
 } from '@barocss/cad-model/app';
 
 import { Button } from '@barocss/studio-ui/button';
+import type { KernelQaTranslateFn } from '../index';
+import { formatProbeSummaryDocIntact, trKernelQa, verifyKernelProbeDocIntact } from '../kernelLabDemos';
+
 interface ExactThickenPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
+  readonly sandboxIsolated?: boolean;
+  readonly isOriginDocIntact?: () => boolean;
 }
 
 /**
@@ -21,19 +27,25 @@ interface ExactThickenPanelProps {
  * cylinder sector (`570π = 1790.71 mm³`), downstream box Boolean, exact planar tilted trapezoid,
  * analytic vs NURBS `offsetSurface` certification, and `OFFSET_FOLDS` refusal probes.
  */
-export function ExactThickenPanel({ doc, onCommit }: ExactThickenPanelProps) {
+export function ExactThickenPanel({
+  doc,
+  onCommit,
+  t,
+  sandboxIsolated,
+  isOriginDocIntact,
+}: ExactThickenPanelProps) {
   const config = useMemo(() => readExactThickenDemoConfig(doc), [doc]);
   const readout = useMemo(() => (config ? qualifyStudioExactThickenDoc(doc) : null), [config, doc]);
-  const [foldAudit, setFoldAudit] = useState<StudioExactThickenRefusalAudit | null>(null);
+  const [foldAudit, setFoldAudit] = useState<(StudioExactThickenRefusalAudit & { readonly verifiedIntact: boolean }) | null>(null);
 
   if (!config || !readout) {
     return (
       <div className="part-summary" data-exact-thicken-panel="true">
-        <div className="card-title"><span>EXACT THICKEN</span></div>
-        <div className="muted small">Load the Exact Thicken fixture to verify analytical offset-surface thickening and fold-refusal audits.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.exactThicken.title', 'EXACT THICKEN')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.exactThicken.desc', 'Load the Exact Thicken fixture to verify analytical offset-surface thickening and fold-refusal audits.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildExactThickenDemoDoc())}>
-            Load Exact Thicken demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildExactThickenDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Exact Thicken demo', { name: 'Exact Thicken' })}
           </Button>
         </div>
       </div>
@@ -42,7 +54,7 @@ export function ExactThickenPanel({ doc, onCommit }: ExactThickenPanelProps) {
 
   const apply = (next: StudioExactThickenConfig) => {
     setFoldAudit(null);
-    onCommit(buildExactThickenDemoDoc(next));
+    onCommit(buildExactThickenDemoDoc(next), true);
   };
 
   const os = readout.offsetSurfaceSummary;
@@ -50,17 +62,17 @@ export function ExactThickenPanel({ doc, onCommit }: ExactThickenPanelProps) {
   return (
     <div className="part-summary" data-exact-thicken-panel="true">
       <div className="card-title">
-        <span>EXACT THICKEN &amp; OFFSET</span>
+        <span>{trKernelQa(t, 'kernelQa.exactThicken.title', 'EXACT THICKEN & OFFSET')}</span>
       </div>
 
-      <div className="kv">Scene <b>{readout.label}</b></div>
-      <div className="kv">Status <b>{readout.qualified ? 'QUALIFIED' : 'CHECK'}</b></div>
-      <div className="kv">Strict B-Rep / Faces <b>{`${readout.strictValid ? 'VALID' : 'ERR'} · ${readout.faceCount} faces`}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.scene', 'Scene')} <b>{readout.label}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.status', 'Status')} <b>{readout.qualified ? trKernelQa(t, 'kernelQa.common.qualified', 'QUALIFIED') : trKernelQa(t, 'kernelQa.common.check', 'CHECK')}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.strictBrep', 'Strict B-Rep / Faces')} <b>{`${readout.strictValid ? 'VALID' : 'ERR'} · ${readout.faceCount} faces`}</b></div>
       <div className="kv">
-        Volume <b>{`${readout.measuredVolumeMM3.toFixed(4)} mm³${readout.volumeRelError !== null ? ` (rel ${readout.volumeRelError.toExponential(1)})` : ''}`}</b>
+        {trKernelQa(t, 'kernelQa.common.volume', 'Volume')} <b>{`${readout.measuredVolumeMM3.toFixed(4)} mm³${readout.volumeRelError !== null ? ` (rel ${readout.volumeRelError.toExponential(1)})` : ''}`}</b>
       </div>
       <div className="kv">
-        Native Area <b>{`${readout.measuredNativeAreaMM2.toFixed(2)} mm²`}</b>
+        {trKernelQa(t, 'kernelQa.common.nativeArea', 'Native Area')} <b>{`${readout.measuredNativeAreaMM2.toFixed(2)} mm²`}</b>
       </div>
       <div className="kv">
         Analytic Offset <b>{`Plane:${os.planeExact ? 'EXACT' : 'ERR'} · Cyl:${os.cylinderExact ? 'EXACT' : 'ERR'} · Sph:${os.sphereExact ? 'EXACT' : 'ERR'} · Tor:${os.torusExact ? 'EXACT' : 'ERR'}`}</b>
@@ -104,9 +116,14 @@ export function ExactThickenPanel({ doc, onCommit }: ExactThickenPanelProps) {
         <Button
           type="button"
           variant="outline" size="xs"
-          onClick={() => setFoldAudit(runStudioOffsetFoldAudit(doc))}
+          onClick={() => {
+            const beforeJson = JSON.stringify(doc);
+            const res = runStudioOffsetFoldAudit(doc);
+            const verifiedIntact = res.docPreserved && verifyKernelProbeDocIntact(beforeJson, doc, sandboxIsolated, isOriginDocIntact);
+            setFoldAudit({ ...res, verifiedIntact });
+          }}
         >
-          Test OFFSET_FOLDS Refusals
+          {trKernelQa(t, 'kernelQa.exactThicken.probeBtn', 'Test OFFSET_FOLDS Refusals')}
         </Button>
       </div>
 
@@ -115,7 +132,7 @@ export function ExactThickenPanel({ doc, onCommit }: ExactThickenPanelProps) {
           style={{ marginTop: 6, padding: '4px 6px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', fontSize: 11 }}
           data-exact-thicken-fold-audit="true"
         >
-          {foldAudit.summary}
+          {formatProbeSummaryDocIntact(foldAudit.summary, foldAudit.verifiedIntact, t)}
         </div>
       )}
     </div>

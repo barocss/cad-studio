@@ -10,9 +10,15 @@ import {
 } from '@barocss/cad-model/app';
 
 import { Button } from '@barocss/studio-ui/button';
+import type { KernelQaTranslateFn } from '../index';
+import { formatProbeSummaryDocIntact, trKernelQa, verifyKernelProbeDocIntact } from '../kernelLabDemos';
+
 interface DirectManipulationPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
+  readonly sandboxIsolated?: boolean;
+  readonly isOriginDocIntact?: () => boolean;
 }
 
 /**
@@ -21,19 +27,25 @@ interface DirectManipulationPanelProps {
  * multi-face signed normal offsets vs rigid body placement, oblique-prism adjacent-face
  * re-extension, strict B-Rep pcurve/lineage checks, and non-mutating collapse/hold probes.
  */
-export function DirectManipulationPanel({ doc, onCommit }: DirectManipulationPanelProps) {
+export function DirectManipulationPanel({
+  doc,
+  onCommit,
+  t,
+  sandboxIsolated,
+  isOriginDocIntact,
+}: DirectManipulationPanelProps) {
   const config = useMemo(() => readDirectManipDemoConfig(doc), [doc]);
   const readout = useMemo(() => (config ? qualifyStudioDirectManipDoc(doc) : null), [config, doc]);
-  const [audit, setAudit] = useState<StudioDirectManipAuditResult | null>(null);
+  const [audit, setAudit] = useState<(StudioDirectManipAuditResult & { readonly verifiedIntact: boolean }) | null>(null);
 
   if (!config || !readout) {
     return (
       <div className="part-summary" data-direct-manip-panel="true">
-        <div className="card-title"><span>DIRECT MANIPULATION</span></div>
-        <div className="muted small">Load the B-Rep Direct Manipulation fixture to test oblique-prism face offsets, adjacent-face re-extension, and pcurve/lineage audits.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.directManip.title', 'DIRECT MANIPULATION')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.directManip.desc', 'Load the B-Rep Direct Manipulation fixture to test oblique-prism face offsets, adjacent-face re-extension, and pcurve/lineage audits.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildDirectManipDemoDoc())}>
-            Load Direct Manipulation demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildDirectManipDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Direct Manipulation demo', { name: 'Direct Manipulation' })}
           </Button>
         </div>
       </div>
@@ -42,20 +54,20 @@ export function DirectManipulationPanel({ doc, onCommit }: DirectManipulationPan
 
   const apply = (next: StudioDirectManipConfig) => {
     setAudit(null);
-    onCommit(buildDirectManipDemoDoc(next));
+    onCommit(buildDirectManipDemoDoc(next), true);
   };
 
   return (
     <div className="part-summary" data-direct-manip-panel="true">
       <div className="card-title">
-        <span>DIRECT MANIPULATION</span>
+        <span>{trKernelQa(t, 'kernelQa.directManip.title', 'DIRECT MANIPULATION')}</span>
       </div>
 
-      <div className="kv">Scene <b>{readout.label}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.scene', 'Scene')} <b>{readout.label}</b></div>
       <div className="kv">Classification <b>{readout.classification}</b></div>
-      <div className="kv">Status <b>{readout.qualified ? 'QUALIFIED' : 'CHECK'}</b></div>
-      <div className="kv">Measured Volume <b>{`${readout.measuredVolumeMM3.toFixed(3)} mm³`}</b></div>
-      <div className="kv">Analytic Oracle <b>{`${readout.expectedVolumeMM3.toFixed(3)} mm³ (err ${readout.volumeErrorMM3.toExponential(1)})`}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.status', 'Status')} <b>{readout.qualified ? trKernelQa(t, 'kernelQa.common.qualified', 'QUALIFIED') : trKernelQa(t, 'kernelQa.common.check', 'CHECK')}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.volume', 'Measured Volume')} <b>{`${readout.measuredVolumeMM3.toFixed(3)} mm³`}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.oracle', 'Analytic Oracle')} <b>{`${readout.expectedVolumeMM3.toFixed(3)} mm³ (err ${readout.volumeErrorMM3.toExponential(1)})`}</b></div>
       {readout.sharedCornerXY && (
         <div className="kv">
           Shared XY Corner <b>{`(${readout.sharedCornerXY[0].toFixed(2)}, ${readout.sharedCornerXY[1].toFixed(2)}) mm`}</b>
@@ -110,9 +122,14 @@ export function DirectManipulationPanel({ doc, onCommit }: DirectManipulationPan
         <Button
           type="button"
           variant="outline" size="xs"
-          onClick={() => setAudit(runStudioDirectManipAudit(doc))}
+          onClick={() => {
+            const beforeJson = JSON.stringify(doc);
+            const res = runStudioDirectManipAudit(doc);
+            const verifiedIntact = res.docPreserved && verifyKernelProbeDocIntact(beforeJson, doc, sandboxIsolated, isOriginDocIntact);
+            setAudit({ ...res, verifiedIntact });
+          }}
         >
-          Test Collapse &amp; Holds
+          {trKernelQa(t, 'kernelQa.directManip.probeBtn', 'Test Collapse & Holds')}
         </Button>
       </div>
 
@@ -121,7 +138,7 @@ export function DirectManipulationPanel({ doc, onCommit }: DirectManipulationPan
           style={{ marginTop: 6, padding: '4px 6px', borderRadius: 4, background: 'rgba(245,158,11,0.12)', fontSize: 11 }}
           data-direct-manip-audit="true"
         >
-          {audit.summary}
+          {formatProbeSummaryDocIntact(audit.summary, audit.verifiedIntact, t)}
         </div>
       )}
     </div>

@@ -324,12 +324,13 @@ const PLASTIC_DETAIL_ITEMS: readonly DomainRibbonItem[] = [
 const MESH_REVERSE_ITEMS: readonly DomainRibbonItem[] = [
   'solid-to-mesh',
   'mesh-repair',
+  'decimate',
   {
     id: 'mesh-convert-split',
     primaryId: 'convert-mesh-to-cad',
     label: 'To B-Rep',
     sectionTitle: 'Mesh Reverse',
-    menuIds: ['convert-mesh-to-cad', 'fit-mesh-section', 'decimate'],
+    menuIds: ['convert-mesh-to-cad', 'fit-mesh-section'],
   },
 ];
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findDependentOpenPathSweeps, isOpenPathSketchNode, type OpenPathSweepOptions } from '../../../sketch/openPathSweepBridge';
 import { prepareSketchLaunch, resolveActiveConstructionPlaneRef } from '../../../sketch/sketchLaunch';
 import { resolveDirect3DSweepLaunchTarget } from '../../../skeleton/skeletonCurveBridge';
-import { commands, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values, bodyName } from '@barocss/cad-model/app';
+import { commands, lookOf, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values, bodyName } from '@barocss/cad-model/app';
 import { nextUniqueMeshBodyName } from '../../../ui/meshToBrepFlowModel';
 import { isEarlierFeaturePatternSource, isFeaturePatternTargetKind, withNode, type ModelNode, type StudioDoc, featureLabel } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -639,6 +639,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
               triangles: String(Math.floor(target.mesh.indices.length / 3)),
             }),
             detail: '',
+            autoDismissMs: 3600,
           });
         },
         repairMesh: () => {
@@ -648,6 +649,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           const pickedMesh = selectedBodies(activeSelection)
             .map(idx => liveBodies[idx])
             .find(b => Boolean(b && b.family === 'faceted'))
+            ?? liveBodies.find(b => b.family === 'faceted' && !lookOf(liveDoc, b).hidden)
             ?? liveBodies.find(b => b.family === 'faceted');
           const selectedNodeIdx = pickedMesh ? refOf(pickedMesh).node : -1;
           let nodeIdx = selectedNodeIdx;
@@ -803,7 +805,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           });
         },
         feature: ({ command, cutSource }) => ({
-          launch: { command, ctx, doc, shownDoc, selection, cutSource, hasDirectSelection: directSel.length > 0, nativePlaneReady: footprintState.current.midpointReady || footprintState.current.insetReady, snapStep },
+          launch: { command, ctx: activeCtx, doc, shownDoc, selection: activeSelection, cutSource, hasDirectSelection: directSel.length > 0, nativePlaneReady: footprintState.current.midpointReady || footprintState.current.insetReady, snapStep },
           evaluated, viewport, rememberOpener,
           prepareFillet: () => { commandPreview.retire(); commandApply.clearApply(); },
           join: {

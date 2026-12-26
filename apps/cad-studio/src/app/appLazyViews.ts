@@ -1,4 +1,3 @@
-import { lazy } from 'react';
 import { lazyNamed } from './resilientLazy';
 
 export const EMPTY_PROFILES: never[] = [];
@@ -6,52 +5,22 @@ export const EMPTY_MODEL_DIMS: never[] = [];
 
 export const loadHud = () => import('../ui/Hud');
 export const Hud = lazyNamed(loadHud, 'Hud');
-export const NamedSectionViews = lazy(() =>
-  import('../ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })),
-);
-export const ChatPanel = lazy(() =>
-  import('../ui/ChatPanel').then(m => ({ default: m.ChatPanel })),
-);
+export const NamedSectionViews = lazyNamed(() => import('../ui/NamedSectionViews'), 'NamedSectionViews');
+export const ChatPanel = lazyNamed(() => import('../ui/ChatPanel'), 'ChatPanel');
 export const loadModelExportDialogs = () => import('../files/ModelExportDialogs');
 export const loadStepExportPanel = () => import('../files/StepExportPanel');
 export const ModelExportDialogs = lazyNamed(loadModelExportDialogs, 'ModelExportDialogs');
 export const StepExportPanel = lazyNamed(loadStepExportPanel, 'StepExportPanel');
-export const ProposalBrowser = lazy(() =>
-  import('../ui/ProposalBrowser').then(m => ({ default: m.ProposalBrowser })),
-);
-export const QuickFitModeView = lazy(() =>
-  import('../ui/QuickFitModeView').then(m => ({ default: m.QuickFitModeView })),
-);
-export const BarocssBuildWorkspace = lazy(() =>
-  import('../buildMode/BarocssBuildWorkspace').then(m => ({ default: m.BarocssBuildWorkspace })),
-);
-export const CarveViewsPanel = lazy(() =>
-  import('../ui/CarveViewsPanel').then(m => ({ default: m.CarveViewsPanel })),
-);
-export const TpmsLatticePanel = lazy(() =>
-  import('../ui/TpmsLatticePanel').then(m => ({ default: m.TpmsLatticePanel })),
-);
-export const DesignPluginsPanel = lazy(() =>
-  import('../ui/DesignPluginsPanel').then(m => ({ default: m.DesignPluginsPanel })),
-);
-export const RouteBundlePanel = lazy(() =>
-  import('../ui/RouteBundlePanel').then(m => ({ default: m.RouteBundlePanel })),
-);
-export const VariantExplorerOverlay = lazy(() =>
-  import('../ui/VariantExplorerOverlay').then(m => ({ default: m.VariantExplorerOverlay })),
-);
-export const VariantParameterScrubber = lazy(() =>
-  import('../ui/VariantParameterScrubber').then(m => ({ default: m.VariantParameterScrubber })),
-);
-export const VerificationLabsDrawer = lazy(() =>
-  import('../ui/VerificationLabsDrawer').then(m => ({ default: m.VerificationLabsDrawer })),
-);
-export const PluginMarketplaceDialog = lazy(() =>
-  import('../ui/PluginMarketplaceDialog').then(m => ({ default: m.PluginMarketplaceDialog })),
-);
-export const AgentMcpSetupDialog = lazy(() =>
-  import('../ui/AgentMcpSetupDialog').then(m => ({ default: m.AgentMcpSetupDialog })),
-);
-export const PmiSheetBridge = lazy(() =>
-  import('../viewport/PmiSheetBridge').then(m => ({ default: m.PmiSheetBridge })),
-);
+export const ProposalBrowser = lazyNamed(() => import('../ui/ProposalBrowser'), 'ProposalBrowser');
+export const QuickFitModeView = lazyNamed(() => import('../ui/QuickFitModeView'), 'QuickFitModeView');
+export const BarocssBuildWorkspace = lazyNamed(() => import('../buildMode/BarocssBuildWorkspace'), 'BarocssBuildWorkspace');
+export const CarveViewsPanel = lazyNamed(() => import('../ui/CarveViewsPanel'), 'CarveViewsPanel');
+export const TpmsLatticePanel = lazyNamed(() => import('../ui/TpmsLatticePanel'), 'TpmsLatticePanel');
+export const DesignPluginsPanel = lazyNamed(() => import('../ui/DesignPluginsPanel'), 'DesignPluginsPanel');
+export const RouteBundlePanel = lazyNamed(() => import('../ui/RouteBundlePanel'), 'RouteBundlePanel');
+export const VariantExplorerOverlay = lazyNamed(() => import('../ui/VariantExplorerOverlay'), 'VariantExplorerOverlay');
+export const VariantParameterScrubber = lazyNamed(() => import('../ui/VariantParameterScrubber'), 'VariantParameterScrubber');
+export const VerificationLabsDrawer = lazyNamed(() => import('../ui/VerificationLabsDrawer'), 'VerificationLabsDrawer');
+export const PluginMarketplaceDialog = lazyNamed(() => import('../ui/PluginMarketplaceDialog'), 'PluginMarketplaceDialog');
+export const AgentMcpSetupDialog = lazyNamed(() => import('../ui/AgentMcpSetupDialog'), 'AgentMcpSetupDialog');
+export const PmiSheetBridge = lazyNamed(() => import('../viewport/PmiSheetBridge'), 'PmiSheetBridge');

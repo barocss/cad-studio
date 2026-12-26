@@ -10,9 +10,15 @@ import {
 } from '@barocss/cad-model/app';
 
 import { Button } from '@barocss/studio-ui/button';
+import type { KernelQaTranslateFn } from '../index';
+import { formatDocIntactLabel, trKernelQa, verifyKernelProbeDocIntact } from '../kernelLabDemos';
+
 interface BooleanContactPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
+  readonly sandboxIsolated?: boolean;
+  readonly isOriginDocIntact?: () => boolean;
 }
 
 /**
@@ -21,19 +27,25 @@ interface BooleanContactPanelProps {
  * cavities, closed-shell tangent controls & typed `#9` refusal preservation, operand-order
  * commutativity (`A op B` vs `B op A` fingerprint parity), and the 4-seed 800-case audit ledger.
  */
-export function BooleanContactPanel({ doc, onCommit }: BooleanContactPanelProps) {
+export function BooleanContactPanel({
+  doc,
+  onCommit,
+  t,
+  sandboxIsolated,
+  isOriginDocIntact,
+}: BooleanContactPanelProps) {
   const config = useMemo(() => readBooleanContactDemoConfig(doc), [doc]);
   const readout = useMemo(() => (config ? qualifyStudioBooleanContactDoc(doc) : null), [config, doc]);
-  const [refusalProbe, setRefusalProbe] = useState<StudioTangentRefusalCheck | null>(null);
+  const [refusalProbe, setRefusalProbe] = useState<(StudioTangentRefusalCheck & { readonly verifiedIntact: boolean }) | null>(null);
 
   if (!config || !readout) {
     return (
       <div className="part-summary" data-boolean-contact-panel="true">
-        <div className="card-title"><span>BOOLEAN CONTACT</span></div>
-        <div className="muted small">Load the Boolean Contact qualification fixture to inspect tangent/coplanar contact scenes and refusal probes.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.booleanContact.title', 'BOOLEAN CONTACT')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.booleanContact.desc', 'Load the Boolean Contact qualification fixture to inspect tangent/coplanar contact scenes and refusal probes.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildBooleanContactDemoDoc())}>
-            Load Boolean Contact demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildBooleanContactDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Boolean Contact demo', { name: 'Boolean Contact' })}
           </Button>
         </div>
       </div>
@@ -42,7 +54,7 @@ export function BooleanContactPanel({ doc, onCommit }: BooleanContactPanelProps)
 
   const switchScene = (scene: BooleanContactSceneKind, swapped = false) => {
     setRefusalProbe(null);
-    onCommit(buildBooleanContactDemoDoc({ scene, swapped }));
+    onCommit(buildBooleanContactDemoDoc({ scene, swapped }), true);
   };
 
   const canSwap =
@@ -53,14 +65,14 @@ export function BooleanContactPanel({ doc, onCommit }: BooleanContactPanelProps)
   return (
     <div className="part-summary" data-boolean-contact-panel="true">
       <div className="card-title">
-        <span>BOOLEAN CONTACT</span>
+        <span>{trKernelQa(t, 'kernelQa.booleanContact.title', 'BOOLEAN CONTACT')}</span>
       </div>
 
-      <div className="kv">Scene <b>{readout.label}</b></div>
-      <div className="kv">Status <b>{readout.qualified ? 'QUALIFIED' : 'CHECK'}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.scene', 'Scene')} <b>{readout.label}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.status', 'Status')} <b>{readout.qualified ? trKernelQa(t, 'kernelQa.common.qualified', 'QUALIFIED') : trKernelQa(t, 'kernelQa.common.check', 'CHECK')}</b></div>
       <div className="kv">Representation <b>{`${readout.representation} (expect ${readout.expectedRepresentation})`}</b></div>
-      <div className="kv">Measured Volume <b>{`${readout.measuredVolumeMM3.toFixed(4)} mm³`}</b></div>
-      <div className="kv">Analytic Oracle <b>{`${readout.expectedVolumeMM3.toFixed(4)} mm³ (err ${readout.volumeErrorMM3.toExponential(1)})`}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.volume', 'Measured Volume')} <b>{`${readout.measuredVolumeMM3.toFixed(4)} mm³`}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.oracle', 'Analytic Oracle')} <b>{`${readout.expectedVolumeMM3.toFixed(4)} mm³ (err ${readout.volumeErrorMM3.toExponential(1)})`}</b></div>
       <div className="kv">Fingerprint <b>{readout.fingerprint}</b></div>
       <div className="kv">4-Seed Fuzz (800) <b>{`${L.totalOk}/${L.totalCases} OK · ${L.totalRefused} routed · ${L.totalWrong} WRONG`}</b></div>
       <div className="kv">Commutativity <b>{`${L.commutativitySame}/${L.commutativityPairs} SAME · ${L.commutativityOneSided} ONE-SIDED`}</b></div>
@@ -99,9 +111,14 @@ export function BooleanContactPanel({ doc, onCommit }: BooleanContactPanelProps)
         <Button
           type="button"
           variant="outline" size="xs"
-          onClick={() => setRefusalProbe(runShellTangentRefusalProbe(doc))}
+          onClick={() => {
+            const beforeJson = JSON.stringify(doc);
+            const res = runShellTangentRefusalProbe(doc);
+            const verifiedIntact = res.docPreserved && verifyKernelProbeDocIntact(beforeJson, doc, sandboxIsolated, isOriginDocIntact);
+            setRefusalProbe({ ...res, verifiedIntact });
+          }}
         >
-          Test Tangent Refusal (r=1.0)
+          {trKernelQa(t, 'kernelQa.booleanContact.probeBtn', 'Test Tangent Refusal (r=1.0)')}
         </Button>
       </div>
 
@@ -113,7 +130,7 @@ export function BooleanContactPanel({ doc, onCommit }: BooleanContactPanelProps)
           <div>
             <b>{refusalProbe.refused ? `Refused (${refusalProbe.disposition?.code})` : 'Unexpected pass'}</b>
             {' · '}
-            {`Route ${refusalProbe.disposition?.ownerIssue ?? '?'} · Doc intact: ${refusalProbe.docPreserved ? 'YES' : 'NO'}`}
+            {`Route ${refusalProbe.disposition?.ownerIssue ?? '?'} · ${formatDocIntactLabel(refusalProbe.verifiedIntact, t)}`}
           </div>
           {refusalProbe.disposition?.message && (
             <div style={{ opacity: 0.85, marginTop: 2 }}>{refusalProbe.disposition.message.slice(0, 120)}</div>

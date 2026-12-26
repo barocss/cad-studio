@@ -11,10 +11,12 @@ import {
 import type { SurfaceBoundary } from '@barocss/cad';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@barocss/studio-ui/button';
+import { trKernelQa, type KernelQaTranslateFn } from '../kernelLabDemos';
 
 export interface NativePointTangentPanelProps {
   doc: StudioDoc;
   onCommit(next: StudioDoc, reset?: boolean): boolean;
+  t?: KernelQaTranslateFn;
 }
 
 const OBJECT_OPTIONS: readonly { id: NativeGeometryObjectId; label: string }[] = [
@@ -31,7 +33,7 @@ function fmtVec3(v: readonly [number, number, number]): string {
   return `(${v[0].toFixed(3)}, ${v[1].toFixed(3)}, ${v[2].toFixed(3)})`;
 }
 
-export function NativePointTangentPanel({ onCommit }: NativePointTangentPanelProps) {
+export function NativePointTangentPanel({ onCommit, t }: NativePointTangentPanelProps) {
   const controller = useMemo(
     () => new NativeGeometryQueryController(buildAcceptedNativeGeometryModel(), 'cyl_patch_q1', 'cyl_patch_q1'),
     [],
@@ -97,9 +99,9 @@ export function NativePointTangentPanel({ onCommit }: NativePointTangentPanelPro
 
   return (
     <div className="block" data-native-d1-panel="true">
-      <div className="block-title">NATIVE EVALUATION (POINT &amp; D1)</div>
+      <div className="block-title">{trKernelQa(t, 'kernelQa.nativePoint.title', 'NATIVE EVALUATION (POINT & D1)')}</div>
       <div className="kv">
-        <span>Inspected / Shown</span>
+        <span>{trKernelQa(t, 'kernelQa.nativePoint.inspectedShown', 'Inspected / Shown')}</span>
         <span className="mono">{inspectedId} · cyl_patch_q1</span>
       </div>
 
@@ -172,10 +174,10 @@ export function NativePointTangentPanel({ onCommit }: NativePointTangentPanelPro
           </label>
         )}
         <Button type="button" size="xs" variant="outline" onClick={evaluateExplicit}>
-          Evaluate D1
+          {trKernelQa(t, 'kernelQa.nativePoint.evalBtn', 'Evaluate D1')}
         </Button>
         <Button type="button" size="xs" variant="default" onClick={runSuite}>
-          Run Native D1 Suite
+          {trKernelQa(t, 'kernelQa.nativePoint.suiteBtn', 'Run Native D1 Suite')}
         </Button>
       </div>
 

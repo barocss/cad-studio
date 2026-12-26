@@ -7,15 +7,17 @@ import {
   hasDocBatchFastenerScope,
   previewDocBatchFasteners,
 } from '@barocss/cad-model/assembly';
-import { buildBatchFastenerDemoDoc } from '../kernelLabDemos';
+import { buildBatchFastenerDemoDoc, trKernelQa } from '../kernelLabDemos';
+import type { KernelQaTranslateFn } from '../index';
 
 import { Button } from '@barocss/studio-ui/button';
 export interface BatchFastenerPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
 }
 
-export function BatchFastenerPanel({ doc, onCommit }: BatchFastenerPanelProps) {
+export function BatchFastenerPanel({ doc, onCommit, t }: BatchFastenerPanelProps) {
   const inScope = useMemo(() => hasDocBatchFastenerScope(doc), [doc]);
   const [preview, setPreview] = useState<TwoPlateBatchFastenerPreview | null>(null);
   const [approvedIds, setApprovedIds] = useState<string[]>([]);
@@ -25,11 +27,11 @@ export function BatchFastenerPanel({ doc, onCommit }: BatchFastenerPanelProps) {
   if (!inScope) {
     return (
       <div className="part-summary" data-testid="batch-fastener-panel">
-        <div className="card-title"><span>BATCH FASTENER POPULATE</span></div>
-        <div className="muted small">Load the 5-hole two-plate assembly fixture to preview coaxial hole matching, occupied/misaligned triage, and batch BOM updates.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.batchFastener.title', 'BATCH FASTENER POPULATE')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.batchFastener.desc', 'Load the 5-hole two-plate assembly fixture to preview coaxial hole matching, occupied/misaligned triage, and batch BOM updates.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildBatchFastenerDemoDoc())}>
-            Load Batch Fastener demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildBatchFastenerDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Batch Fastener demo', { name: 'Batch Fastener' })}
           </Button>
         </div>
       </div>
@@ -52,7 +54,7 @@ export function BatchFastenerPanel({ doc, onCommit }: BatchFastenerPanelProps) {
   return (
     <div className="part-summary" data-testid="batch-fastener-panel">
       <div className="card-title">
-        <span>BATCH FASTENER PREVIEW</span>
+        <span>{trKernelQa(t, 'kernelQa.batchFastener.title', 'BATCH FASTENER PREVIEW')}</span>
       </div>
       <div className="kv">
         <span>Fastener BOM total</span>
@@ -67,7 +69,7 @@ export function BatchFastenerPanel({ doc, onCommit }: BatchFastenerPanelProps) {
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
         <Button type="button" variant="outline" size="xs" onClick={openPreview}>
-          Preview Fasteners
+          {trKernelQa(t, 'kernelQa.batchFastener.previewBtn', 'Preview Fasteners')}
         </Button>
         {preview && (
           <>
@@ -76,7 +78,7 @@ export function BatchFastenerPanel({ doc, onCommit }: BatchFastenerPanelProps) {
               variant="outline" size="xs"
               onClick={() => { setPreview(null); setApprovedIds([]); setStatusMsg('Preview cancelled (document unchanged).'); }}
             >
-              Cancel
+              {trKernelQa(t, 'kernelQa.common.cancel', 'Cancel')}
             </Button>
             <Button
               type="button"
@@ -94,7 +96,7 @@ export function BatchFastenerPanel({ doc, onCommit }: BatchFastenerPanelProps) {
                 onCommit(applied.doc);
               }}
             >
-              Apply Approved ({approvedIds.length})
+              {trKernelQa(t, 'kernelQa.batchFastener.applyBtn', `Apply Approved (${approvedIds.length})`, { count: approvedIds.length })}
             </Button>
           </>
         )}

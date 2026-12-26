@@ -10,9 +10,15 @@ import {
 } from '@barocss/cad-model/app';
 
 import { Button } from '@barocss/studio-ui/button';
+import type { KernelQaTranslateFn } from '../index';
+import { formatDocIntactLabel, trKernelQa, verifyKernelProbeDocIntact } from '../kernelLabDemos';
+
 interface KernelThroughputPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
+  readonly sandboxIsolated?: boolean;
+  readonly isOriginDocIntact?: () => boolean;
 }
 
 /**
@@ -21,19 +27,25 @@ interface KernelThroughputPanelProps {
  * viewport metrics, 100-face Boolean timing, 500/2000-hole scaling up to 4,006 faces,
  * Boolean-chain log-log slope, and recorded Increment 3 A/B verdict.
  */
-export function KernelThroughputPanel({ doc, onCommit }: KernelThroughputPanelProps) {
+export function KernelThroughputPanel({
+  doc,
+  onCommit,
+  t,
+  sandboxIsolated,
+  isOriginDocIntact,
+}: KernelThroughputPanelProps) {
   const config = useMemo(() => readThroughputDemoConfig(doc), [doc]);
   const readout = useMemo(() => (config ? qualifyStudioThroughputDoc(doc) : null), [config, doc]);
-  const [full, setFull] = useState<StudioThroughputFullSuiteResult | null>(null);
+  const [full, setFull] = useState<(StudioThroughputFullSuiteResult & { readonly verifiedIntact: boolean }) | null>(null);
 
   if (!config || !readout) {
     return (
       <div className="part-summary" data-kernel-throughput-panel="true">
-        <div className="card-title"><span>KERNEL THROUGHPUT</span></div>
-        <div className="muted small">Load the Kernel Throughput benchmark fixture to measure high-feature evaluation speed and hole-plate scaling.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.throughput.title', 'KERNEL THROUGHPUT')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.throughput.desc', 'Load the Kernel Throughput benchmark fixture to measure high-feature evaluation speed and hole-plate scaling.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildThroughputDemoDoc())}>
-            Load Kernel Throughput demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildThroughputDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Kernel Throughput demo', { name: 'Kernel Throughput' })}
           </Button>
         </div>
       </div>
@@ -42,7 +54,7 @@ export function KernelThroughputPanel({ doc, onCommit }: KernelThroughputPanelPr
 
   const apply = (scene: StudioThroughputScene) => {
     setFull(null);
-    onCommit(buildThroughputDemoDoc({ scene }));
+    onCommit(buildThroughputDemoDoc({ scene }), true);
   };
 
   const p2000 = full?.report.holePlateRows[full.report.holePlateRows.length - 1];
@@ -50,11 +62,11 @@ export function KernelThroughputPanel({ doc, onCommit }: KernelThroughputPanelPr
   return (
     <div className="part-summary" data-kernel-throughput-panel="true">
       <div className="card-title">
-        <span>KERNEL THROUGHPUT</span>
+        <span>{trKernelQa(t, 'kernelQa.throughput.title', 'KERNEL THROUGHPUT')}</span>
       </div>
 
-      <div className="kv">Scene <b>{readout.label}</b></div>
-      <div className="kv">Status <b>{readout.qualified ? 'QUALIFIED' : 'CHECK'}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.scene', 'Scene')} <b>{readout.label}</b></div>
+      <div className="kv">{trKernelQa(t, 'kernelQa.common.status', 'Status')} <b>{readout.qualified ? trKernelQa(t, 'kernelQa.common.qualified', 'QUALIFIED') : trKernelQa(t, 'kernelQa.common.check', 'CHECK')}</b></div>
       <div className="kv">3D Solid <b>{`${readout.strictValid ? 'VALID' : 'ERR'} · ${readout.faceCount} faces · ${readout.edgeCount} edges`}</b></div>
       <div className="kv">Studio Eval <b>{`${readout.evalMs.toFixed(1)} ms · Vol ${readout.volumeMM3.toFixed(1)} mm³`}</b></div>
       <div className="kv">102×102 Boolean <b>{`${readout.quick100FaceBoolMs.toFixed(1)} ms (≤100 ms: ${readout.quick100FaceBoolPassed ? 'PASS' : 'FAIL'})`}</b></div>
@@ -89,9 +101,14 @@ export function KernelThroughputPanel({ doc, onCommit }: KernelThroughputPanelPr
         <Button
           type="button"
           variant="outline" size="xs"
-          onClick={() => setFull(runStudioThroughputFullSuite(doc))}
+          onClick={() => {
+            const beforeJson = JSON.stringify(doc);
+            const res = runStudioThroughputFullSuite(doc);
+            const verifiedIntact = res.docIntact && verifyKernelProbeDocIntact(beforeJson, doc, sandboxIsolated, isOriginDocIntact);
+            setFull({ ...res, verifiedIntact });
+          }}
         >
-          Run Full 2000-Hole Suite
+          {trKernelQa(t, 'kernelQa.throughput.suiteBtn', 'Run Full 2000-Hole Suite')}
         </Button>
       </div>
 
@@ -99,7 +116,7 @@ export function KernelThroughputPanel({ doc, onCommit }: KernelThroughputPanelPr
         <div className="kv" style={{ marginTop: 6 }} data-throughput-full-suite="true">
           Full Suite{' '}
           <b>
-            {`2000-hole: ${p2000.faces} faces in ${p2000.ms.toFixed(0)} ms · 100f Bool: ${full.report.hundredFaceBoolean.ms.toFixed(1)} ms · Chain slope: ${full.report.booleanChainSlope.toFixed(2)} · 12-fillet: ${full.report.boxFillet12.ms.toFixed(0)} ms · Doc intact: ${full.docIntact ? 'YES' : 'NO'}`}
+            {`2000-hole: ${p2000.faces} faces in ${p2000.ms.toFixed(0)} ms · 100f Bool: ${full.report.hundredFaceBoolean.ms.toFixed(1)} ms · Chain slope: ${full.report.booleanChainSlope.toFixed(2)} · 12-fillet: ${full.report.boxFillet12.ms.toFixed(0)} ms · ${formatDocIntactLabel(full.verifiedIntact, t)}`}
           </b>
         </div>
       )}

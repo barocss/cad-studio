@@ -202,22 +202,23 @@ function SplitToolButton({
   const { primary, items } = resolveSplitCommands(spec);
   if (!primary) return null;
   const isOpen = openMenu === spec.id;
-  const help = primary.id === 'extrude' ? extrudeRailHelp(ctx, current) : undefined;
-  const available = help ?? studioCommandAvailability(primary, ctx);
-  const anyMenuActive = items.some(item => item.id === activeId);
+  const activeMenuItem = items.find(item => item.id === activeId);
+  const displayedCmd = activeMenuItem ?? primary;
+  const help = displayedCmd.id === 'extrude' ? extrudeRailHelp(ctx, current) : undefined;
+  const available = help ?? studioCommandAvailability(displayedCmd, ctx);
   const menuHandlers = { onStart: onStartFromMenu, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
 
   return (
     <div ref={anchorRef} className={'rail-flyout-anchor ribbon-split-group' + (stacked ? ' ribbon-split-tile' : '')} data-split-id={spec.id}>
       <ToolButton
-        c={primary}
+        c={displayedCmd}
         ok={available.ok}
         reason={available.ok ? '' : available.reason}
-        on={activeId === primary.id}
+        on={activeId === displayedCmd.id}
         showLabel={showPrimaryLabel}
         stacked={stacked}
         unlocked={unlocked}
-        displayLabel={stacked ? localizedRibbonLabel(primary, t) : undefined}
+        displayLabel={stacked ? localizedRibbonLabel(displayedCmd, t) : undefined}
         focusHelp={!!help}
         helpText={help?.description}
         onStart={onStartPrimary}
@@ -227,12 +228,12 @@ function SplitToolButton({
       />
       {items.length > 1 && (
         <ToolIconButton
-          state={isOpen || (anyMenuActive && activeId !== primary.id) ? 'on' : 'idle'}
+          state={isOpen ? 'on' : 'idle'}
           className="ribbon-split-caret"
           aria-expanded={isOpen}
-          aria-label={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
-          data-tip={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
-          data-tip-desc={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
+          aria-label={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(displayedCmd, t) })}
+          data-tip={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(displayedCmd, t) })}
+          data-tip-desc={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(displayedCmd, t) })}
           data-tip-no-diagram="true"
           onClick={() => onToggleMenu(spec.id)}
         >
@@ -1039,6 +1040,9 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
       commandRowRef.current.scrollLeft = 0;
     }
     updateScrollState();
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('barocss:design-domain-changed', { detail: { domain: effectiveDomain } }));
+    }
   }, [effectiveDomain, updateScrollState]);
 
   useEffect(() => {
@@ -1388,7 +1392,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
       >
       {(() => {
         const renderTransformPatternBooleanGroup = () => (
-          <div className="ribbon-group" role="group" aria-label="Transform, Pattern, and Boolean" data-ribbon-shared="true">
+          <div className="ribbon-group" role="group" aria-label={t('ribbon.groupAria.transformBool')} data-ribbon-shared="true">
             <div className="ribbon-group-items">
               <SplitToolButton
                 spec={SOLID_TRANSFORM_SPLIT}
@@ -1498,7 +1502,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
           <>
             {effectiveDomain === 'solid' && (
               <>
-                <div className="ribbon-group" role="group" aria-label="Create commands">
+                <div className="ribbon-group" role="group" aria-label={t('ribbon.groupAria.createCommands')}>
                   <div className="ribbon-group-items">
                     <SplitToolButton
                       spec={SOLID_SKETCH_SPLIT}
@@ -1675,7 +1679,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
 
             {effectiveDomain === 'parts' && (
               <>
-                <div className="ribbon-group" role="group" aria-label="Transmission commands">
+                <div className="ribbon-group" role="group" aria-label={t('ribbon.groupAria.transmissionCommands')}>
                   <div className="ribbon-group-items">
                     {PARTS_SPLITS.map(spec => (
                       <SplitToolButton
@@ -1719,8 +1723,14 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                 {DOMAIN_RIBBON_GROUPS[effectiveDomain].map(group => {
                   const groupKey = RIBBON_GROUP_I18N_KEY[group.label];
                   const groupLabel = groupKey ? t(groupKey) : group.label;
+                  const domainLabelForAria = DOMAIN_I18N_KEY[effectiveDomain] ? t(DOMAIN_I18N_KEY[effectiveDomain]) : effectiveDomain;
                   return (
-                    <div key={group.label} className="ribbon-group" role="group" aria-label={`${effectiveDomain} ${groupLabel} commands`}>
+                    <div
+                      key={group.label}
+                      className="ribbon-group"
+                      role="group"
+                      aria-label={t('ribbon.groupAria.domainGroup', { domain: domainLabelForAria, group: groupLabel })}
+                    >
                       <div className="ribbon-group-items">
                         {group.items
                           ? group.items.map(renderDomainItem)
@@ -1798,7 +1808,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
         );
       })()}
 
-      <div className="ribbon-group" role="group" aria-label="Construct and Inspect" data-ribbon-shared="true">
+      <div className="ribbon-group" role="group" aria-label={t('ribbon.groupAria.constructInspect')} data-ribbon-shared="true">
         <div className="ribbon-group-items">
           {referenceCanvases && (
             <input

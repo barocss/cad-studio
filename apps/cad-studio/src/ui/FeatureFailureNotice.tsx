@@ -305,6 +305,21 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^The wall thickness folds across a tight curve\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.thicken.foldsTitle');
   }
+  if (/^A curved face bends tighter than this wall thickness\b/i.test(trimmed)) {
+    return studioT(locale, 'surface.error.thickenFoldHint');
+  }
+  if (/^Select one mesh body\b/i.test(trimmed)) {
+    return studioT(locale, 'prereq.reason.meshBody');
+  }
+  if (/^Invalid keep percentage\.?$/i.test(trimmed)) {
+    return studioT(locale, 'decimate.validation.keepTitle');
+  }
+  if (/^Keep between 1 and 99% of the triangles\.?$/i.test(trimmed)) {
+    return studioT(locale, 'decimate.validation.keepRange');
+  }
+  if (/^Target triangle count must be at least 4\.?$/i.test(trimmed)) {
+    return studioT(locale, 'decimate.validation.trianglesMin');
+  }
   if (/^Replacement would collapse the solid\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.replaceFaceCollapse.title');
   }
@@ -369,6 +384,18 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   }
   if (/^The wall thickness folds across a tight curve\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.thicken.foldsTitle');
+  }
+  if (/^A curved face bends tighter than this wall thickness\b/i.test(trimmed)) {
+    return studioT(locale, 'surface.error.thickenFoldHint');
+  }
+  if (/^Select one mesh body\b/i.test(trimmed)) {
+    return studioT(locale, 'prereq.reason.meshBody');
+  }
+  if (/^Keep between 1 and 99% of the triangles\.?$/i.test(trimmed)) {
+    return studioT(locale, 'decimate.validation.keepRange');
+  }
+  if (/^Target triangle count must be at least 4\.?$/i.test(trimmed)) {
+    return studioT(locale, 'decimate.validation.trianglesMin');
   }
   if (/^It must fit on both faces meeting at the edge/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.radiusExceedsFace.hint');
@@ -551,6 +578,7 @@ export function FeatureFailureNotice({
     BEAD_TOO_NARROW: { titleKey: 'diagnostic.beadTooNarrow.title', hintKey: 'diagnostic.beadTooNarrow.hint', badgeKey: 'diagnostic.beadTooNarrow.badge' },
     BEAD_TOO_DEEP: { titleKey: 'diagnostic.beadTooDeep.title', hintKey: 'diagnostic.beadTooDeep.hint', badgeKey: 'diagnostic.beadTooDeep.badge' },
     SHELL_NO_HOLLOW: { titleKey: 'diagnostic.shellNoHollow.title', hintKey: 'diagnostic.shellNoHollow.hint', badgeKey: 'diagnostic.shellNoHollow.badge' },
+    OFFSET_FOLDS: { titleKey: 'diagnostic.thicken.foldsTitle', hintKey: 'surface.error.thickenFoldHint', badgeKey: 'diagnostic.parameter.badge' },
     SHELL_REGIONS_SHARP: { titleKey: 'diagnostic.shellRegionsSharp.title', hintKey: 'diagnostic.shellRegionsSharp.hint', badgeKey: 'diagnostic.shellRegionsSharp.badge' },
     SHELL_NOT_CLOSED: { titleKey: 'diagnostic.shellNotClosed.title', hintKey: 'diagnostic.shellNotClosed.hint', badgeKey: 'diagnostic.shellNotClosed.badge' },
     CORNER_SETBACK_EXCEEDS_EDGE: { titleKey: 'diagnostic.cornerSetbackExceedsEdge.title', hintKey: 'diagnostic.cornerSetbackExceedsEdge.hint', badgeKey: 'diagnostic.cornerSetbackExceedsEdge.badge' },

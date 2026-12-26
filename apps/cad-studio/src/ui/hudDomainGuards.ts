@@ -292,6 +292,15 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
         }
       }
     }
+    if (!decimateErrorSummary) {
+      const rawMaxErr = active.values.maxError;
+      if (rawMaxErr !== undefined && rawMaxErr !== '') {
+        const errNum = Number(rawMaxErr);
+        if (!Number.isFinite(errNum) || errNum < 0) {
+          decimateErrorSummary = studioT(locale, 'decimate.validation.maxErrorNonNegative');
+        }
+      }
+    }
   }
 
   let embossMaxSafeDepthMm: number | null = null;
@@ -541,6 +550,12 @@ export function resolveHudFieldDomainMeta(
       floatingHint,
       minOverride: TO_BREP_PLANAR_ANGLE_MIN_DEG,
       maxOverride: TO_BREP_PLANAR_ANGLE_MAX_DEG,
+    };
+  }
+  if (cmdId === 'decimate' && fieldKey === 'maxError') {
+    return {
+      floatingHint,
+      minOverride: 0,
     };
   }
   return { floatingHint };

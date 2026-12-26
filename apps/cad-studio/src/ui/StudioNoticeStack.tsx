@@ -212,7 +212,7 @@ export function StudioNoticeStack({
         </ToolIconButton>
       )}
     </div>}
-      {recovery && isRecoveryDeferred && (
+      {recovery && isRecoveryDeferred && !notice && (
         <Button
           type="button"
           variant="outline"

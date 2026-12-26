@@ -8,15 +8,17 @@ import {
   ungroupSketchRigidBlock,
   type SketchRigidBlockPreviewResult,
 } from '@barocss/cad-model/sketch';
-import { buildRigidBlockDemoDoc } from '../kernelLabDemos';
+import { buildRigidBlockDemoDoc, trKernelQa } from '../kernelLabDemos';
+import type { KernelQaTranslateFn } from '../index';
 
 import { Button } from '@barocss/studio-ui/button';
 export interface RigidBlockPanelProps {
   readonly doc: StudioDoc;
-  readonly onCommit: (next: StudioDoc) => void;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean | void;
+  readonly t?: KernelQaTranslateFn;
 }
 
-export function RigidBlockPanel({ doc, onCommit }: RigidBlockPanelProps) {
+export function RigidBlockPanel({ doc, onCommit, t }: RigidBlockPanelProps) {
   const blocks = useMemo(() => listDocRigidBlocks(doc), [doc]);
   const [deltaX, setDeltaX] = useState('7');
   const [deltaY, setDeltaY] = useState('3');
@@ -27,11 +29,11 @@ export function RigidBlockPanel({ doc, onCommit }: RigidBlockPanelProps) {
   if (blocks.length === 0) {
     return (
       <div className="part-summary" data-testid="rigid-block-panel">
-        <div className="card-title"><span>RIGID SKETCH BLOCKS</span></div>
-        <div className="muted small">Load the 3-hole bolt-triad plate fixture to preview and apply rigid-body sketch block transforms.</div>
+        <div className="card-title"><span>{trKernelQa(t, 'kernelQa.rigidBlock.title', 'RIGID SKETCH BLOCKS')}</span></div>
+        <div className="muted small">{trKernelQa(t, 'kernelQa.rigidBlock.desc', 'Load the 3-hole bolt-triad plate fixture to preview and apply rigid-body sketch block transforms.')}</div>
         <div style={{ marginTop: 6 }}>
-          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildRigidBlockDemoDoc())}>
-            Load Rigid Block demo
+          <Button type="button" variant="outline" size="xs" onClick={() => onCommit(buildRigidBlockDemoDoc(), true)}>
+            {trKernelQa(t, 'kernelQa.common.loadDemo', 'Load Rigid Block demo', { name: 'Rigid Block' })}
           </Button>
         </div>
       </div>
@@ -47,7 +49,7 @@ export function RigidBlockPanel({ doc, onCommit }: RigidBlockPanelProps) {
   return (
     <div className="part-summary" data-testid="rigid-block-panel">
       <div className="card-title">
-        <span>RIGID SKETCH BLOCKS · {blocks.length}</span>
+        <span>{trKernelQa(t, 'kernelQa.rigidBlock.title', 'RIGID SKETCH BLOCKS')} · {blocks.length}</span>
       </div>
       {blocks.map(({ sketchNodeIndex, record }) => {
         const block = record.block;
@@ -134,7 +136,7 @@ export function RigidBlockPanel({ doc, onCommit }: RigidBlockPanelProps) {
                   setStatus(res.ok ? 'Preview ready (document unchanged).' : null);
                 }}
               >
-                Preview
+                {trKernelQa(t, 'kernelQa.common.preview', 'Preview')}
               </Button>
               {activePreview && (
                 <Button
@@ -142,7 +144,7 @@ export function RigidBlockPanel({ doc, onCommit }: RigidBlockPanelProps) {
                   variant="outline" size="xs"
                   onClick={() => { setPreview(null); setStatus('Preview cancelled (document unchanged).'); }}
                 >
-                  Cancel
+                  {trKernelQa(t, 'kernelQa.common.cancel', 'Cancel')}
                 </Button>
               )}
               <Button
@@ -159,7 +161,7 @@ export function RigidBlockPanel({ doc, onCommit }: RigidBlockPanelProps) {
                   onCommit(res.previewDoc);
                 }}
               >
-                Apply
+                {trKernelQa(t, 'kernelQa.common.apply', 'Apply')}
               </Button>
               <Button
                 type="button"
@@ -175,7 +177,7 @@ export function RigidBlockPanel({ doc, onCommit }: RigidBlockPanelProps) {
                   onCommit(res.doc);
                 }}
               >
-                Ungroup
+                {trKernelQa(t, 'kernelQa.rigidBlock.ungroupBtn', 'Ungroup')}
               </Button>
             </div>
           </div>

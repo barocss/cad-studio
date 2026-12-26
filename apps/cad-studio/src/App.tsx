@@ -2953,6 +2953,7 @@ function StudioShell() {
               onCommit={c.commitFromLabs}
               sandboxOriginName={c.labsDemoOrigin?.fileName ?? null}
               onRestoreFromSandbox={c.restoreFromLabsDemo}
+              onVerifyOriginIntact={c.isLabsDemoOriginIntact}
               defaultOpen
               requestedLab={requestedLab}
             />

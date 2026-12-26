@@ -78,17 +78,18 @@ const PART_DATUM_NODE_KINDS = new Set([
 ]);
 
 export interface PartEmptyInspectorState {
-  readonly kind: 'has-bodies' | 'empty' | 'sketches-only';
+  readonly kind: 'has-bodies' | 'has-instances' | 'empty' | 'sketches-only';
   readonly sketchCount: number;
   readonly datumCount: number;
+  readonly instanceCount?: number;
 }
 
 /**
  * Classifies whether the Design inspector should show "Empty Part Studio" vs a
- * sketch/datum summary card when `bodies.length === 0` (e.g. after undoing the first Extrude, #1357).
+ * sketch/datum/instance summary card when `bodies.length === 0` (e.g. after undoing the first Extrude or viewing an assembly fixture, #1357, #1969).
  */
 export function classifyPartEmptyInspectorState(
-  doc: Pick<StudioDoc, 'nodes'>,
+  doc: Pick<StudioDoc, 'nodes' | 'instances'>,
   bodyCount: number,
 ): PartEmptyInspectorState {
   let sketchCount = 0;
@@ -100,6 +101,10 @@ export function classifyPartEmptyInspectorState(
   }
   if (bodyCount > 0) {
     return { kind: 'has-bodies', sketchCount, datumCount };
+  }
+  const instanceCount = doc.instances?.length ?? 0;
+  if (instanceCount > 0) {
+    return { kind: 'has-instances', sketchCount, datumCount, instanceCount };
   }
   if (sketchCount > 0 || datumCount > 0) {
     return { kind: 'sketches-only', sketchCount, datumCount };
@@ -360,6 +365,30 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     const groupedPiecesMatch = /^Contains\s+(\d+)\s+separate\s+solid\s+pieces\s+grouped\s+as\s+one\s+body\s+[—-]\s+switch\s+Result\s+to\s+"Separate bodies"\s+to\s+keep\s+independent\s+solids\.?$/i.exec(raw);
     if (groupedPiecesMatch) {
       return translate('inspector.note.separateSolidPiecesGrouped', { count: groupedPiecesMatch[1] });
+    }
+    const simplifiedMatch = /^Simplified:\s*([0-9,]+)\s*(?:→|->)\s*([0-9,]+)\s*triangles\s*\(stopped at (.+)\)\.?$/i.exec(raw);
+    if (simplifiedMatch) {
+      const stopReason = simplifiedMatch[3].trim().toLowerCase();
+      const key = stopReason.includes('asked count')
+        ? 'mesh.note.simplifiedTarget'
+        : stopReason.includes('error bound')
+          ? 'mesh.note.simplifiedError'
+          : 'mesh.note.simplifiedBoundary';
+      return translate(key, { before: simplifiedMatch[1], after: simplifiedMatch[2] });
+    }
+    const measuredDistMatch = /^Measured distance from the original:\s*at most\s*([0-9.eE+-]+\s*mm)\s*\(([0-9.eE+-]+\s*mm)\s*to it,\s*([0-9.eE+-]+\s*mm)\s*back;\s*RMS\s*([0-9.eE+-]+\s*mm),\s*over\s*([0-9,]+)\s*points\)\.?$/i.exec(raw);
+    if (measuredDistMatch) {
+      return translate('mesh.note.measuredDistance', {
+        hausdorff: measuredDistMatch[1].trim(),
+        toResult: measuredDistMatch[2].trim(),
+        toOrig: measuredDistMatch[3].trim(),
+        rms: measuredDistMatch[4].trim(),
+        samples: measuredDistMatch[5].trim(),
+      });
+    }
+    const collapsesRefusedMatch = /^([0-9,]+)\s*collapses refused:\s*they would fold a triangle or break the surface\.?$/i.exec(raw);
+    if (collapsesRefusedMatch) {
+      return translate('mesh.note.collapsesRefused', { count: collapsesRefusedMatch[1].trim() });
     }
     return raw;
   };
@@ -624,6 +653,19 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             </div>
           ) : (() => {
             const emptyState = classifyPartEmptyInspectorState(doc, bodies.length);
+            if (emptyState.kind === 'has-instances') {
+              const count = emptyState.instanceCount ?? (doc.instances?.length ?? 0);
+              return (
+                <div className="insp-body part-summary" data-instances-only-part-inspector="true">
+                  <div className="insp-row-head">
+                    <span className="insp-group-title">{t('inspector.empty.hasInstancesTitle', { count })}</span>
+                  </div>
+                  <p className="m-0 text-[12px] leading-snug text-muted-foreground">
+                    {t('inspector.empty.hasInstancesHint', { count })}
+                  </p>
+                </div>
+              );
+            }
             if (emptyState.kind === 'sketches-only') {
               const summaryBadge = emptyState.sketchCount > 0
                 ? t('inspector.sketchOnlyNoBodies', { count: emptyState.sketchCount })

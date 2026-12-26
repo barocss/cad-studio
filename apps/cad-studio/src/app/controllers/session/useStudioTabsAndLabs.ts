@@ -46,7 +46,7 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
     leftPanelTab, setLeftPanelTab, setQuickFitPreset, setFileName, setWorkspace, setQuickFitMode, docNow, quickFitPreset, setToast, selection, instanceSel, directSel, skeletonSel, quickFitMode, workspace, doc, sketch, drawing, rendering, active, palette, help, chat, setChat, setChatOutbox, setPendingBlankSketchDoc, activeStore, bodies, setActive, dirty, undo, redo, dirtyNow, undoFor, setSelection, setDirectSel, setInstanceSel, setPick, setBomOpen, workOwnership, setDirty, setUndo, setRedo, fileNameNow, viewport, beginOpenIntent, currentOpenScope, isOpenCurrent, fileName, openIntent, busy, workerFailure, marker, inPlace, chatRunning, previewBodies, inPlaceNow, shownVariant, nodeEditorDraft, parameterEditNow, acceptanceScope, workCompletion, workspaceModeExit, setSkeletonSel, setEditNode, pendingSketchLaunch, editNode, docGeneration, instanceBodies, engine,
   } = core;
   const {
-    embedConfig, project, undoStackNowRef, redoStackNowRef, labsDemoOriginNow, activeSlotTitleOverride, setLabsDemoOrigin, setActiveSlotTitleOverride, recovery, recoveryRequest, tabSessionBridgeRef, dismissRecovery,
+    embedConfig, project, undoStackNowRef, redoStackNowRef, labsDemoOriginNow, restoreFromLabsDemoRef, activeSlotTitleOverride, setLabsDemoOrigin, setActiveSlotTitleOverride, recovery, recoveryRequest, tabSessionBridgeRef, dismissRecovery,
   } = lifecycle;
   const {
     browserOpen, toggleBrowser, setBrowserOpen, skel, cageEd, fresh, commandDoc, setMeasure, assembly, commit, D, shownDoc, section, workingComparison, ownsEvaluatedSource, sectionRef, cageEdRef, cancel, printEnabled, camEnabled, cageInputActive, measure, modelUnavailable, variants, evaluated, placedBusy, cancelOpenFit, onStepCameraInteract,
@@ -341,6 +341,7 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
       undo: undoStackNowRef.current,
       redo: redoStackNowRef.current,
       activeSlotTitleOverride,
+      originSnapshotJson: JSON.stringify(docNow.current),
     };
     undoFor.current = null;
     project.detach();
@@ -376,6 +377,14 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
     viewport.current?.fit();
     return true;
   }, [project, replaceDoc]);
+  restoreFromLabsDemoRef.current = restoreFromLabsDemo;
+
+  const isLabsDemoOriginIntact = useCallback((): boolean => {
+    const origin = labsDemoOriginNow.current;
+    if (!origin) return false;
+    if (!origin.originSnapshotJson) return true;
+    return JSON.stringify(origin.doc) === origin.originSnapshotJson;
+  }, [labsDemoOriginNow]);
 
   const recoveryActions = createStudioRecoveryActions({
     offer: recovery, pending: recoveryRequest, owner: { onOpenIntent: beginOpenIntent, currentOpenScope, isOpenCurrent },
@@ -423,10 +432,28 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
     setRedo(restoredRedo);
     settleRecovery();
     dismissRecoveryRef.current();
+    if (handoff.designDomain && handoff.designDomain !== 'solid' && typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('barocss:switch-design-domain', { detail: { domain: handoff.designDomain } }));
+      }, 0);
+    }
     const locale = loadStudioLocale();
+    const rawDisplay = (handoff.displayLabel || handoff.fileName).trim();
+    const partM = /^Part Studio\s+(\d+)$/.exec(rawDisplay);
+    const asmM = /^Assembly\s+(\d+)$/.exec(rawDisplay);
+    const dwgM = /^Drawing\s+(\d+)$/.exec(rawDisplay);
+    const localizedReloadDocName = partM
+      ? studioT(locale, 'tabs.default.partStudio', { n: partM[1]! })
+      : asmM
+        ? studioT(locale, 'tabs.default.assembly', { n: asmM[1]! })
+        : dwgM
+          ? studioT(locale, 'tabs.default.drawing', { n: dwgM[1]! })
+          : rawDisplay === 'Untitled' || !rawDisplay
+            ? studioT(locale, 'file.untitled')
+            : rawDisplay;
     setToast({
       title: studioT(locale, 'sessionToast.seamlessReloadTitle'),
-      hint: studioT(locale, 'sessionToast.seamlessReloadHint', { name: handoff.fileName }),
+      hint: studioT(locale, 'sessionToast.seamlessReloadHint', { name: localizedReloadDocName }),
       detail: '',
     });
     void loadRecoveryBlobs(handoff.doc).catch(() => []);
@@ -576,7 +603,7 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
   const spacePanProps = useMemo(() => ({ heldRef: spaceHeldRef, usedRef: spaceUsedRef }), []);
 
   return {
-    openSkeletonEditor, openLeftTab, showLeftTab, enterQuickFit, exitQuickFit, selectQuickFitPreset, resetQuickFit, copyQuickFitShareLink, canExportIges, exportIges, recoveryActions, switchDocumentTabSlot, commitFromLabs, restoreFromLabsDemo, handleStepCameraInteract, routeAvailable, modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim, spacePanProps, browserSummaryOpen, browserSummaryReady, browserProposalIdle, showQuickstart, handleQuickstartPrompt, handleQuickstartCard, handleQuickstartDrop, handleViewportDropFiles, activeSurfacedParams, handleQuickParameterChange, pcbStepManifest, setPcbStepManifest, pcbFitSpec, setPcbFitSpec, pcbFitOverlayEnabled, setPcbFitOverlayEnabled, pcbRevision, hud,
+    openSkeletonEditor, openLeftTab, showLeftTab, enterQuickFit, exitQuickFit, selectQuickFitPreset, resetQuickFit, copyQuickFitShareLink, canExportIges, exportIges, recoveryActions, switchDocumentTabSlot, commitFromLabs, restoreFromLabsDemo, isLabsDemoOriginIntact, handleStepCameraInteract, routeAvailable, modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim, spacePanProps, browserSummaryOpen, browserSummaryReady, browserProposalIdle, showQuickstart, handleQuickstartPrompt, handleQuickstartCard, handleQuickstartDrop, handleViewportDropFiles, activeSurfacedParams, handleQuickParameterChange, pcbStepManifest, setPcbStepManifest, pcbFitSpec, setPcbFitSpec, pcbFitOverlayEnabled, setPcbFitOverlayEnabled, pcbRevision, hud,
   };
 }
 
