@@ -222,5 +222,17 @@
   "cam.displayEstimateWithGcode": "시각화 추정치 · 하단 G-code 생성됨",
   "cam.ops.skipDrillWarning": "드릴 공구(Ø{toolDia} mm)가 홀 {count}개(최소 Ø{minHole} mm)보다 커 과절삭 방지를 위해 건너뛰었습니다.",
   "cam.staleGeometryBanner": "3D 형상이 변경되었습니다 — 가공 깊이 및 툴패스를 갱신하세요.",
-  "cam.limit.negativeRejected": "{field} 값은 {min} 이상이어야 합니다 (음수 입력 거부 · {min}으로 보정됨)."
+  "cam.staleRefreshStockBtn": "소재·툴패스 갱신",
+  "cam.limit.negativeRejected": "{field} 값은 {min} 이상이어야 합니다 (음수 입력 거부 · {min}으로 보정됨).",
+  "cam.tools.err.numberRange": "공구 번호(T#)는 1~99 사이의 정수여야 합니다.",
+  "cam.tools.err.numberDuplicate": "T{num} 공구 번호가 이미 사용 중입니다 — T{suggested} 등 미사용 번호를 입력하세요.",
+  "cam.tools.err.diameterRange": "공구 직경은 0.5~50 mm 범위여야 합니다.",
+  "cam.tools.err.flutesRange": "날 수는 1~8 사이의 정수여야 합니다.",
+  "cam.tools.err.fluteLenRange": "날장은 2~150 mm 범위여야 합니다.",
+  "cam.tools.err.overhangRange": "전장/돌출은 6~220 mm 범위여야 합니다.",
+  "cam.tools.err.fluteGtOverhang": "날장은 전장/돌출 길이를 초과할 수 없습니다.",
+  "cam.tools.err.shankRange": "생크 직경은 1~50 mm 범위여야 합니다.",
+  "cam.tools.err.holderLtShank": "홀더 외경은 생크 직경 이상(최대 120 mm)이어야 합니다.",
+  "cam.tools.err.holderLenRange": "홀더 길이는 10~200 mm 범위여야 합니다.",
+  "camDrill.detectedHoleRow": "검출 홀: Ø{dia} × 깊이 {depth} mm @ ({x}, {y})"
 }

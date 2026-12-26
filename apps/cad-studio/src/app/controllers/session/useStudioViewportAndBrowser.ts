@@ -9,6 +9,7 @@ import { shouldAutoFitLoadedDocument } from '../../projectOpenFit';
 import { shouldAllowOpenSketchForCommand } from '../../../sketch/openPathSweepBridge';
 import { planHiddenTargetRestore } from '../../hiddenTargetRestore';
 import { createMirrorHistoryEditCommand, isMirrorHistoryNode } from '../../mirrorHistoryEditEnhance';
+import { resolveSheetCornerReliefSnappedCtx } from '../../directFaceRevolve';
 import type { HiddenCursorCandidateInstance, HiddenCursorHit } from '../../../viewport/hiddenUnderCursor';
 import type { SelectOtherCandidate } from '../../../viewport/selectOther';
 import { isEarlierFeaturePatternSource, type StudioDoc } from '@barocss/cad-model/doc';
@@ -146,9 +147,40 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
     bridge.rememberPick(hit, additive);
     onPick(hit, additive);
   }, [setSkeletonSel, feaMapActive, bridge, onPick]);
+  const cornerReliefMatchedSelection = useMemo(() => {
+    const base = viewportSelection.selection;
+    if (!active || active.cmd.id !== 'sheet-corner-relief' || active.ctx.selection.edges.length !== 1) return base;
+    const snappedCtx = resolveSheetCornerReliefSnappedCtx(active.ctx);
+    const snappedRef = snappedCtx.selection.edges[0];
+    if (!snappedRef) return base;
+    const sourceEdge = snappedCtx.bodies[snappedRef.body]?.mesh.edges[snappedRef.edge];
+    if (!sourceEdge) return { ...base, edges: [snappedRef] };
+    const displayedBody = shownBodies[snappedRef.body] ?? bodies[snappedRef.body];
+    if (!displayedBody) return { ...base, edges: [snappedRef] };
+    const dist = (p: readonly [number, number, number], q: readonly [number, number, number]) =>
+      Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    let bestIdx = -1;
+    let bestErr = Infinity;
+    for (let i = 0; i < displayedBody.mesh.edges.length; i++) {
+      const cand = displayedBody.mesh.edges[i];
+      if (!cand) continue;
+      const dDirect = dist(cand.a, sourceEdge.a) + dist(cand.b, sourceEdge.b);
+      const dFlip = dist(cand.a, sourceEdge.b) + dist(cand.b, sourceEdge.a);
+      const err = Math.min(dDirect, dFlip);
+      if (err < bestErr) {
+        bestErr = err;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0 && bestErr <= 0.25) {
+      return { ...base, edges: [{ body: snappedRef.body, edge: bestIdx }] };
+    }
+    return { ...base, edges: [] };
+  }, [active, viewportSelection.selection, shownBodies, bodies]);
+
   const modelSelection = useMemo(() => sceneSelection({
     display: {
-      selection: cageInputActive ? emptySel : viewportSelection.selection,
+      selection: cageInputActive ? emptySel : cornerReliefMatchedSelection,
       pickedVertices: modelUnavailable || historyPreviewBodies ? undefined : selection.vertices,
       hoverBody: null,
       instanceSelection: assembly.draft ? assembly.highlight.instances : steppedSelection,

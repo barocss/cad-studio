@@ -50,6 +50,7 @@ import {
   findActiveOperationSegment,
   getCamOperationTools,
   moveCamOperation,
+  nextFreeCamToolNumber,
   parseDefaultCamOperationName,
   removeCamOperation,
   resolveOperationJumpMoveIndex,
@@ -57,8 +58,10 @@ import {
   toggleCamOperation,
   updateCamOperation,
   upsertCustomCamTool,
+  validateCustomCamToolDraft,
   type CamOperationConfig,
   type CamOperationKind,
+  type CustomCamToolValidationCode,
 } from '../ui/camOperationsModel';
 
 const CUSTOM_TOOL_KINDS: readonly CamLibraryToolKind[] = [
@@ -231,13 +234,15 @@ export function CamPanel({
   const [toolDraftName, setToolDraftName] = useState('Ø8 Custom Endmill');
   const [toolDraftNumber, setToolDraftNumber] = useState(5);
   const [toolDraftKind, setToolDraftKind] = useState<CamLibraryToolKind>('flat-endmill');
-  const [toolDraftDia, setToolDraftDia] = useState(8);
-  const [toolDraftFlutes, setToolDraftFlutes] = useState(3);
-  const [toolDraftFluteLen, setToolDraftFluteLen] = useState(24);
-  const [toolDraftOverhang, setToolDraftOverhang] = useState(42);
-  const [toolDraftShankDia, setToolDraftShankDia] = useState(8);
-  const [toolDraftHolderDia, setToolDraftHolderDia] = useState(32);
-  const [toolDraftHolderLen, setToolDraftHolderLen] = useState(45);
+  const [toolDraftDiaText, setToolDraftDiaText] = useState('8');
+  const [toolDraftFlutesText, setToolDraftFlutesText] = useState('3');
+  const [toolDraftFluteLenText, setToolDraftFluteLenText] = useState('24');
+  const [toolDraftOverhangText, setToolDraftOverhangText] = useState('42');
+  const [toolDraftShankDiaText, setToolDraftShankDiaText] = useState('8');
+  const [toolDraftHolderDiaText, setToolDraftHolderDiaText] = useState('32');
+  const [toolDraftHolderLenText, setToolDraftHolderLenText] = useState('45');
+  const [toolDraftError, setToolDraftError] = useState<string | null>(null);
+  const [toolDraftNumberText, setToolDraftNumberText] = useState('5');
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<CamPlaybackSpeed>(1);
   const [loop, setLoop] = useState(false);
@@ -426,8 +431,27 @@ export function CamPanel({
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
     <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</div>
     {stockGeometryStale && (
-      <div role="status" data-cam-stale-geometry="true" className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground">
-        {t('cam.staleGeometryBanner')}
+      <div role="status" data-cam-stale-geometry="true" className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-foreground">
+        <span>{t('cam.staleGeometryBanner')}</span>
+        {stock?.partSize && (
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            data-cam-refresh-stale-stock="true"
+            onClick={() => {
+              if (!stock.partSize) return;
+              setBlockDims([
+                Math.ceil(stock.partSize[0] + 10),
+                Math.ceil(stock.partSize[1] + 10),
+                Math.ceil(stock.partSize[2] + 6),
+              ]);
+              stock.onAutoSet(5);
+            }}
+          >
+            {t('cam.staleRefreshStockBtn')}
+          </Button>
+        )}
       </div>
     )}
     {drillOvercutWarning && (
@@ -739,7 +763,18 @@ export function CamPanel({
                         variant="ghost"
                         className="h-5 px-1.5 text-[10px] text-primary"
                         data-cam-custom-tool-toggle="true"
-                        onClick={() => setToolEditorOpen((v) => !v)}
+                        onClick={() => {
+                          setToolEditorOpen((v) => {
+                            const next = !v;
+                            if (next) {
+                              const freeNum = nextFreeCamToolNumber(libraryTools);
+                              setToolDraftNumber(freeNum);
+                              setToolDraftNumberText(String(freeNum));
+                              setToolDraftError(null);
+                            }
+                            return next;
+                          });
+                        }}
                       >
                         {toolEditorOpen ? t('cam.tools.closeToggle') : t('cam.tools.addToggle')}
                       </Button>
@@ -764,15 +799,17 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.number')}</span>
                             <Input
-                              type="number"
-                              min={1}
-                              max={99}
-                              step={1}
-                              value={toolDraftNumber}
+                              type="text"
+                              inputMode="numeric"
+                              value={toolDraftNumberText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n >= 1) setToolDraftNumber(Math.min(99, Math.round(n)));
+                                const raw = e.target.value;
+                                setToolDraftNumberText(raw);
+                                setToolDraftError(null);
+                                const n = Number(raw);
+                                if (Number.isFinite(n)) setToolDraftNumber(Math.round(n));
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-number="true"
                             />
@@ -798,15 +835,14 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.diameter')}</span>
                             <Input
-                              type="number"
-                              min={0.5}
-                              max={50}
-                              step={0.5}
-                              value={toolDraftDia}
+                              type="text"
+                              inputMode="decimal"
+                              value={toolDraftDiaText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n > 0) setToolDraftDia(Math.min(50, n));
+                                setToolDraftDiaText(e.target.value);
+                                setToolDraftError(null);
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-dia="true"
                             />
@@ -814,15 +850,14 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.flutes')}</span>
                             <Input
-                              type="number"
-                              min={1}
-                              max={8}
-                              step={1}
-                              value={toolDraftFlutes}
+                              type="text"
+                              inputMode="numeric"
+                              value={toolDraftFlutesText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n >= 1) setToolDraftFlutes(Math.min(8, Math.round(n)));
+                                setToolDraftFlutesText(e.target.value);
+                                setToolDraftError(null);
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-flutes="true"
                             />
@@ -832,15 +867,14 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.fluteLength')}</span>
                             <Input
-                              type="number"
-                              min={2}
-                              max={150}
-                              step={1}
-                              value={toolDraftFluteLen}
+                              type="text"
+                              inputMode="decimal"
+                              value={toolDraftFluteLenText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n > 0) setToolDraftFluteLen(Math.min(150, n));
+                                setToolDraftFluteLenText(e.target.value);
+                                setToolDraftError(null);
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-flute-len="true"
                             />
@@ -848,15 +882,14 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.overhang')}</span>
                             <Input
-                              type="number"
-                              min={6}
-                              max={220}
-                              step={1}
-                              value={toolDraftOverhang}
+                              type="text"
+                              inputMode="decimal"
+                              value={toolDraftOverhangText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n > 0) setToolDraftOverhang(Math.min(220, n));
+                                setToolDraftOverhangText(e.target.value);
+                                setToolDraftError(null);
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-overhang="true"
                             />
@@ -864,15 +897,14 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.shankDia')}</span>
                             <Input
-                              type="number"
-                              min={1}
-                              max={50}
-                              step={0.5}
-                              value={toolDraftShankDia}
+                              type="text"
+                              inputMode="decimal"
+                              value={toolDraftShankDiaText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n > 0) setToolDraftShankDia(Math.min(50, n));
+                                setToolDraftShankDiaText(e.target.value);
+                                setToolDraftError(null);
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-shank="true"
                             />
@@ -882,15 +914,14 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.holderDia')}</span>
                             <Input
-                              type="number"
-                              min={10}
-                              max={120}
-                              step={1}
-                              value={toolDraftHolderDia}
+                              type="text"
+                              inputMode="decimal"
+                              value={toolDraftHolderDiaText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n > 0) setToolDraftHolderDia(Math.min(120, n));
+                                setToolDraftHolderDiaText(e.target.value);
+                                setToolDraftError(null);
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-holder-dia="true"
                             />
@@ -898,20 +929,24 @@ export function CamPanel({
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.holderLen')}</span>
                             <Input
-                              type="number"
-                              min={10}
-                              max={200}
-                              step={1}
-                              value={toolDraftHolderLen}
+                              type="text"
+                              inputMode="decimal"
+                              value={toolDraftHolderLenText}
                               onChange={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (Number.isFinite(n) && n > 0) setToolDraftHolderLen(Math.min(200, n));
+                                setToolDraftHolderLenText(e.target.value);
+                                setToolDraftError(null);
                               }}
+                              onKeyDown={(e) => e.stopPropagation()}
                               className="h-6 px-1.5 font-mono text-[10.5px]"
                               data-cam-tool-draft-holder-len="true"
                             />
                           </label>
                         </div>
+                        {toolDraftError && (
+                          <div role="alert" data-cam-tool-draft-error="true" className="rounded border border-destructive/40 bg-destructive/10 px-1.5 py-1 text-[10.5px] leading-snug text-destructive">
+                            {toolDraftError}
+                          </div>
+                        )}
                         <Button
                           type="button"
                           size="xs"
@@ -919,21 +954,40 @@ export function CamPanel({
                           className="w-full text-[10.5px]"
                           data-cam-tool-draft-save="true"
                           onClick={() => {
-                            const created = createCustomCamToolEntry(
-                              {
-                                name: toolDraftName,
-                                number: toolDraftNumber,
-                                kind: toolDraftKind,
-                                diameterMM: toolDraftDia,
-                                flutes: toolDraftFlutes,
-                                fluteLengthMM: toolDraftFluteLen,
-                                overhangMM: toolDraftOverhang,
-                                shankDiameterMM: toolDraftShankDia,
-                                holderOuterDiameterMM: toolDraftHolderDia,
-                                holderLengthMM: toolDraftHolderLen,
-                              },
-                              libraryTools,
-                            );
+                            const draft = {
+                              name: toolDraftName,
+                              number: Number(toolDraftNumberText.trim()),
+                              kind: toolDraftKind,
+                              diameterMM: Number(toolDraftDiaText.trim()),
+                              flutes: Number(toolDraftFlutesText.trim()),
+                              fluteLengthMM: Number(toolDraftFluteLenText.trim()),
+                              overhangMM: Number(toolDraftOverhangText.trim()),
+                              shankDiameterMM: Number(toolDraftShankDiaText.trim()),
+                              holderOuterDiameterMM: toolDraftHolderDiaText.trim() === '' ? undefined : Number(toolDraftHolderDiaText.trim()),
+                              holderLengthMM: toolDraftHolderLenText.trim() === '' ? undefined : Number(toolDraftHolderLenText.trim()),
+                            };
+                            const validation = validateCustomCamToolDraft(draft, libraryTools);
+                            if (!validation.ok) {
+                              const errorKeyMap: Record<CustomCamToolValidationCode, string> = {
+                                number_range: 'cam.tools.err.numberRange',
+                                number_duplicate: 'cam.tools.err.numberDuplicate',
+                                diameter_range: 'cam.tools.err.diameterRange',
+                                flutes_range: 'cam.tools.err.flutesRange',
+                                flute_len_range: 'cam.tools.err.fluteLenRange',
+                                overhang_range: 'cam.tools.err.overhangRange',
+                                flute_gt_overhang: 'cam.tools.err.fluteGtOverhang',
+                                shank_range: 'cam.tools.err.shankRange',
+                                holder_lt_shank: 'cam.tools.err.holderLtShank',
+                                holder_len_range: 'cam.tools.err.holderLenRange',
+                              };
+                              const code = validation.code!;
+                              setToolDraftError(t(errorKeyMap[code] as Parameters<typeof t>[0], {
+                                num: Number.isFinite(draft.number) ? draft.number : toolDraftNumber,
+                                suggested: validation.suggestedNumber ?? nextFreeCamToolNumber(libraryTools),
+                              }));
+                              return;
+                            }
+                            const created = createCustomCamToolEntry(draft, libraryTools);
                             const nextTools = upsertCustomCamTool(customTools, created);
                             const nextOps = updateCamOperation(operations, entry.op.id, { toolId: created.id }, nextTools);
                             if (onSaveCustomToolAndAssign) {
@@ -942,7 +996,10 @@ export function CamPanel({
                               commitCustomTools(nextTools);
                               commitOperations(nextOps);
                             }
-                            setToolDraftNumber(Math.min(99, created.number + 1));
+                            const nextNum = nextFreeCamToolNumber([...libraryTools, created]);
+                            setToolDraftNumber(nextNum);
+                            setToolDraftNumberText(String(nextNum));
+                            setToolDraftError(null);
                             setToolEditorOpen(false);
                           }}
                         >

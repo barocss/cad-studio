@@ -221,7 +221,7 @@ export function StudioInspectorColumn({
     render, renderGeometryReady, renderShots, commitRender, exportImage, fov, setFov,
     measurementReadouts, cutDraft, cutEditor, nestedPartPanel, groupMoveBlocked,
     canChangeDocument, commit, commitInstances, commitParts, commitAssembly, commitDirect,
-    commitFitTables, pushUndo, setDoc, setDirty, setSelection, setInstanceSel, setDirectSel,
+    commitFitTables, pushUndo, clearRedo, setDoc, setDirty, setSelection, setInstanceSel, setDirectSel,
     setEditNode, setActive, setToast, variants, rebuildStore, effectiveDisplayMode, viewDisplay,
     modelExports, assembly, bearingEditor, setInstanceEdit, instDrag,
     instanceBodies, placedBusy, pickInstanceRow, patternEdit, startInPlace, robotMotion, videoBusy, recordVideo,
@@ -1154,7 +1154,7 @@ export function StudioInspectorColumn({
               loopMotionContext={robotMotion.loopMotionContext}
               chosenMotion={robotMotion.chosenMotion}
               video={{ busy: videoBusy, record: recordVideo }}
-              changes={{ canChangeDocument, pushUndo, setDoc, setDirty }}
+              changes={{ canChangeDocument, pushUndo, setDoc, setDirty, clearRedo }}
               engine={engine}
               metricOverlays={{
                 bindings: playbackMetricBindings,

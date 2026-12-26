@@ -285,5 +285,8 @@
   "transformFace.field.axisZ": "Axis Z",
   "transformFace.preset.xAxis": "X axis",
   "transformFace.preset.yAxis": "Y axis",
-  "transformFace.preset.zAxis": "Z axis"
+  "transformFace.preset.zAxis": "Z axis",
+  "surface.extrude.totalDistance": "Total distance (symmetric)",
+  "diagnostic.shellUnsupported.title": "Shell can't hollow this body yet",
+  "diagnostic.shellUnsupported.hint": "Shell supports flat and cylindrical bodies; run Shell before adding loft or blend faces."
 }

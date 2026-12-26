@@ -7,7 +7,11 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
-import { StudioErrorBoundary } from '../src/StudioErrorBoundary';
+import {
+  StudioErrorBoundary,
+  buildCacheBustedReloadUrl,
+  tryRecoverStaleChunkReload,
+} from '../src/StudioErrorBoundary';
 import { ViewportErrorBoundary } from '../src/viewport/ViewportErrorBoundary';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import {
@@ -466,4 +470,39 @@ test('#2001: loadPalette resolves Palette export and zero raw React.lazy(.then(m
   };
   walk(srcRoot);
   assert.deepEqual(offenders, [], `Expected all lazy imports to use resilient lazyNamed(), found: ${offenders.join(', ')}`);
+});
+
+test('#1717: stale-chunk reload uses cache-busted URL + retry cap and localizes curly-apostrophe Shell refusal & Edit Replace face', async () => {
+  const busted = buildCacheBustedReloadUrl('https://cad.barocss.com/?renderer=cpu', 12345);
+  assert.match(busted, /barocss_reload=12345/);
+  assert.match(busted, /renderer=cpu/);
+
+  const mem = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v); },
+  };
+  let reloads = 0;
+  assert.equal(tryRecoverStaleChunkReload(storage, () => { reloads++; }, 1000), true);
+  assert.equal(tryRecoverStaleChunkReload(storage, () => { reloads++; }, 5000), false); // cooldown blocks
+  assert.equal(tryRecoverStaleChunkReload(storage, () => { reloads++; }, 40_000), true); // 2nd retry allowed
+  assert.equal(tryRecoverStaleChunkReload(storage, () => { reloads++; }, 80_000), false); // capped at 2 to prevent loop
+  assert.equal(reloads, 2);
+
+  const { localizeExtraValidationTitle, localizeExtraValidationHint } = await import('../src/ui/FeatureFailureNotice');
+  assert.equal(
+    localizeExtraValidationTitle('Shell can’t hollow this body yet', 'ko'),
+    '이 바디는 아직 쉘로 비울 수 없습니다',
+  );
+  assert.match(
+    localizeExtraValidationHint('Shell supports flat/cylindrical bodies; shell before adding loft or blend faces.', 'ko'),
+    /쉘은 평면·원통 바디를 지원합니다/,
+  );
+
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  assert.equal(formatTreeFeatureLabel('Edit Replace face', 'ko'), '면 교체 편집');
+  assert.equal(formatTreeFeatureLabel('Offset Face +10 mm', 'ko'), '면 이동 +10 mm');
+  assert.equal(formatTreeFeatureLabel('Box · negative', 'ko'), '박스 · 음의 방향');
+  assert.equal(formatTreeFeatureLabel('Surface Extrude 80 · SYM', 'ko'), '곡면 돌출 80 · 대칭');
+  assert.equal(formatTreeFeatureLabel('Fillet 1 · Face', 'ko'), '필렛 1 · 면');
 });

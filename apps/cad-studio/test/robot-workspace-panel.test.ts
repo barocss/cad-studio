@@ -78,3 +78,23 @@ test('workspace UI accepts every integer in its displayed range, not only step-1
   for (const n of [0, 6, 99, 100.5, 200001, NaN, Infinity, -Infinity])
     assert.equal(workspaceSampleProblem(n), 'Enter a whole number from 100 to 200000.');
 });
+
+test('#1719: robot workflow exposes Edit frame, IK reach/collision guard, clearRedo, .mjcf accept & Assemble switch', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const root = path.resolve(import.meta.dirname, '../src');
+  const gallerySrc = fs.readFileSync(path.join(root, 'ui/TemplateGalleryModal.tsx'), 'utf8');
+  assert.match(gallerySrc, /\[data-rail-mode="Assemble"\]/);
+  const importedSrc = fs.readFileSync(path.join(root, 'files/importedFile.ts'), 'utf8');
+  assert.match(importedSrc, /\\.\(urdf\|mjcf\|xml\)\$/i);
+  const topbarSrc = fs.readFileSync(path.join(root, 'ui/StudioTopBar.tsx'), 'utf8');
+  assert.match(topbarSrc, /\.urdf,\.mjcf,\.xml/);
+  const exportSrc = fs.readFileSync(path.join(root, 'robot/useRobotExports.ts'), 'utf8');
+  assert.match(exportSrc, /robot\.export\.mjcfWrittenHint/);
+  const jointsSrc = fs.readFileSync(path.join(root, 'ui/JointsPanel.tsx'), 'utf8');
+  assert.match(jointsSrc, /data-robot-frame-edit=/);
+  assert.match(jointsSrc, /jointsPanel\.ik\.unreachableBlocked/);
+  assert.match(jointsSrc, /jointsPanel\.ik\.selfCollisionBlocked/);
+  const inspSrc = fs.readFileSync(path.join(root, 'robot/RobotInspector.tsx'), 'utf8');
+  assert.match(inspSrc, /clearRedo\?\.\(\)/);
+});

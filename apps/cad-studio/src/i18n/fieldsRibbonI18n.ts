@@ -1424,6 +1424,14 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
       return `패널 컷아웃 (${sKo})`;
     })
     .replace(/^Panel cutout\b/i, '패널 컷아웃')
+    .replace(/\bOffset [Ff]ace\b/g, '면 이동')
+    .replace(/\bReplace [Ff]ace\b/g, '면 교체')
+    .replace(/\bBox\s*·\s*negative\b/gi, '박스 · 음의 방향')
+    .replace(/\bBox\s*·\s*positive\b/gi, '박스 · 양의 방향')
+    .replace(/·\s*sym(?:metric)?\b/gi, '· 대칭')
+    .replace(/\b(Fillet|Chamfer)\s+(\d+)\s*·\s*Face\b/gi, (_m, kind: string, n: string) =>
+      `${/^fillet$/i.test(kind) ? '필렛' : '모따기'} ${n} · 면`,
+    )
     .replace(/^Rest\s*\(([^)]+)\)/i, (_m, mode) => {
       const m = String(mode).trim();
       const mKo = /^raised$/i.test(m) ? '돌출' : /^pocket$/i.test(m) ? '포켓' : /^rimmed$/i.test(m) ? '테두리' : m;

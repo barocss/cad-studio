@@ -222,5 +222,17 @@
   "cam.displayEstimateWithGcode": "display estimate · G-code generated below",
   "cam.ops.skipDrillWarning": "Drill Ø{toolDia} mm exceeds {count} hole(s) (min Ø{minHole} mm) — skipped to prevent overcut.",
   "cam.staleGeometryBanner": "3D model geometry changed — re-run or update stock to refresh depths & 3D toolpath.",
-  "cam.limit.negativeRejected": "{field} must be ≥ {min} (negative input rejected, kept at {min})."
+  "cam.staleRefreshStockBtn": "Update Stock & Toolpath",
+  "cam.limit.negativeRejected": "{field} must be ≥ {min} (negative input rejected, kept at {min}).",
+  "cam.tools.err.numberRange": "Tool number (T#) must be an integer between 1 and 99.",
+  "cam.tools.err.numberDuplicate": "T{num} is already in use — use T{suggested} or another free number.",
+  "cam.tools.err.diameterRange": "Tool diameter must be between 0.5 and 50 mm.",
+  "cam.tools.err.flutesRange": "Flute count must be an integer between 1 and 8.",
+  "cam.tools.err.fluteLenRange": "Flute length must be between 2 and 150 mm.",
+  "cam.tools.err.overhangRange": "Overall length / overhang must be between 6 and 220 mm.",
+  "cam.tools.err.fluteGtOverhang": "Flute length cannot exceed overall length / overhang.",
+  "cam.tools.err.shankRange": "Shank diameter must be between 1 and 50 mm.",
+  "cam.tools.err.holderLtShank": "Holder outer diameter must be greater than or equal to shank diameter (max 120 mm).",
+  "cam.tools.err.holderLenRange": "Holder length must be between 10 and 200 mm.",
+  "camDrill.detectedHoleRow": "Detected hole: Ø{dia} × {depth} mm @ ({x}, {y})"
 }

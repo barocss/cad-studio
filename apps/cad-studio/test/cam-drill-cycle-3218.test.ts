@@ -6,7 +6,9 @@ import {
   CAM_DRILL_DEFAULTS,
   DRILL_PATTERN_PRESETS,
   evaluateCamDrillCycle,
+  formatDrillCannedCycleGcode,
 } from '../src/ui/camDrillCyclePanelModel';
+import { extractCamDocFeatures } from '../src/cam/camDocFeatures';
 
 function makeDocWithTwoHoles(): StudioDoc {
   let doc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [60, 32] });
@@ -74,4 +76,30 @@ test('Peck Drill links to active solid cylindrical holes and blocks through-cut 
     () => throughCut.buildReleaseArtifact(),
     (err: unknown) => err instanceof StudioGcodeGateRefusalError && err.code === 'CAM_GCODE_RELEASE_REFUSED',
   );
+});
+
+test('#1727: active-doc-holes extracts real Ø16 × 25 @ (40,30) bore and emits Fanuc G83 canned cycle', () => {
+  let doc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [80, 60] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 25 });
+  doc = withNode(doc, { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [40, 30], radius: 8 });
+  const features = extractCamDocFeatures(doc);
+  assert.equal(features.hasSolid, true);
+  assert.equal(features.holes.length, 1);
+  assert.ok(Math.abs(features.holes[0]!.diameterMM - 16) < 0.05, `expected Ø16, got ${features.holes[0]!.diameterMM}`);
+  assert.ok(Math.abs(features.holes[0]!.depthMM - 25) < 0.05, `expected depth 25, got ${features.holes[0]!.depthMM}`);
+  assert.ok(Math.abs(features.holes[0]!.relX - 40) < 0.05, `expected relX 40, got ${features.holes[0]!.relX}`);
+  assert.ok(Math.abs(features.holes[0]!.relY - 30) < 0.05, `expected relY 30, got ${features.holes[0]!.relY}`);
+
+  const nc = formatDrillCannedCycleGcode({
+    holes: [[40, 30]],
+    diameterMM: 16,
+    depthMM: 25,
+    peckDepthMM: 5,
+    retractZMM: 2,
+    safeZMM: 12,
+    spindleRpm: 3200,
+    plungeFeedMMPerMin: 240,
+  });
+  assert.match(nc, /G98 G83 X40 Y30 Z-25 R2 Q5 F240/);
+  assert.match(nc, /\bG80\b/);
 });

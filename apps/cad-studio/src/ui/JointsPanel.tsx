@@ -90,9 +90,9 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay, onEditMate, liveInterference }: {
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCheckIkCollision, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay, onEditMate, liveInterference }: {
   tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
-  values: Record<string, number>; onValue(key: string, v: number): void; onRecordPoseUndo?(beforePose: Record<string, number>): void; onApplyPose?(pose: Record<string, number>): void; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
+  values: Record<string, number>; onValue(key: string, v: number): void; onRecordPoseUndo?(beforePose: Record<string, number>): void; onApplyPose?(pose: Record<string, number>): void; onCheckIkCollision?(absPose: Record<string, number>): { readonly clashCount: number; readonly totalOverlapVolumeMm3: number }; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
   links?: LinkInertia[];
   /** Writes the robot as URDF (RM4), a zip of robot.urdf and its meshes. */
@@ -144,6 +144,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
   const t = useStudioT();
   const [massesOpen, setMassesOpen] = useState(false);
   const [framesOpen, setFramesOpen] = useState(false);
+  const [editingFrameName, setEditingFrameName] = useState<string | null>(null);
   const [ikOpen, setIkOpen] = useState(false);
   const [editingInertiaLink, setEditingInertiaLink] = useState<string | null>(null);
   const [homeReset, setHomeReset] = useState(0);
@@ -379,17 +380,58 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             <div key={f.name} className="py-0.5 text-[11px]" aria-label={`Frame ${f.name}`} title={`${f.kind ?? 'frame'} on ${name(f.link)}: origin in mm, its Z axis as a unit vector`}>
               <div className="flex items-center justify-between gap-1">
                 <div className="min-w-0 truncate">{f.name} <span className="muted">{f.kind ?? 'frame'} · {name(f.link)}</span></div>
-                {onRemoveFrame && (
-                  <Button type="button" variant="ghost" size="xs" className="h-5 px-1 text-[10px]" data-robot-frame-remove={f.name} onClick={() => onRemoveFrame(f.name)}>
-                    {t('jointsPanel.frames.remove')}
-                  </Button>
-                )}
+                <div className="flex shrink-0 items-center gap-0.5">
+                  {onUpsertFrame && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-5 px-1 text-[10px]"
+                      data-robot-frame-edit={f.name}
+                      onClick={() => {
+                        setEditingFrameName(f.name);
+                        setFramesOpen(true);
+                      }}
+                    >
+                      {t('jointsPanel.frames.edit')}
+                    </Button>
+                  )}
+                  {onRemoveFrame && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-5 px-1 text-[10px]"
+                      data-robot-frame-remove={f.name}
+                      onClick={() => {
+                        if (editingFrameName === f.name) setEditingFrameName(null);
+                        onRemoveFrame(f.name);
+                      }}
+                    >
+                      {t('jointsPanel.frames.remove')}
+                    </Button>
+                  )}
+                </div>
               </div>
               <b className="mono flex flex-wrap justify-end gap-x-1 [&>span]:whitespace-nowrap"><span>({f.o.map(mm1).join(', ')})</span>{' '}<span>· Z ({f.z.map(v => fix3(v)).join(', ')})</span></b>
             </div>
           ))}
           {framesOpen && onUpsertFrame && (
-            <RobotFrameEditor tree={tree} nameOf={name} onSave={onUpsertFrame} />
+            <RobotFrameEditor
+              tree={tree}
+              nameOf={name}
+              editingName={editingFrameName}
+              existingSettings={editingFrameName ? doc?.robot?.frames?.[editingFrameName] : undefined}
+              onCancelEdit={() => setEditingFrameName(null)}
+              onSave={(frameName, settings) => {
+                if (editingFrameName && editingFrameName !== frameName) {
+                  onRemoveFrame?.(editingFrameName);
+                }
+                const res = onUpsertFrame(frameName, settings);
+                if (res !== false) setEditingFrameName(null);
+                return res;
+              }}
+            />
           )}
         </div>
       )}
@@ -403,7 +445,15 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             </Button>
           </div>
           {ikOpen && (
-            <RobotTcpIkEditor tree={tree} doc={doc} resetKey={homeReset} currentPose={values} nameOf={name} onApplyPose={onApplyPose} />
+            <RobotTcpIkEditor
+              tree={tree}
+              doc={doc}
+              resetKey={homeReset}
+              currentPose={values}
+              nameOf={name}
+              onApplyPose={onApplyPose}
+              onCheckCollision={onCheckIkCollision}
+            />
           )}
         </div>
       )}
@@ -1148,10 +1198,16 @@ function JointLimitEditor({
 function RobotFrameEditor({
   tree,
   nameOf,
+  editingName,
+  existingSettings,
+  onCancelEdit,
   onSave,
 }: {
   tree: JointTree;
   nameOf(linkId: string): string;
+  editingName?: string | null;
+  existingSettings?: FrameSettings;
+  onCancelEdit?(): void;
   onSave(name: string, settings: FrameSettings): boolean | void;
 }) {
   const t = useStudioT();
@@ -1168,6 +1224,21 @@ function RobotFrameEditor({
     rz: '0',
   });
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!editingName || !existingSettings) return;
+    setDraft({
+      name: editingName,
+      link: existingSettings.link,
+      kind: existingSettings.kind === 'sensor' ? 'sensor' : 'tool',
+      x: String(existingSettings.position?.[0] ?? 0),
+      y: String(existingSettings.position?.[1] ?? 0),
+      z: String(existingSettings.position?.[2] ?? 0),
+      rx: String(existingSettings.rotation?.[0] ?? 0),
+      ry: String(existingSettings.rotation?.[1] ?? 0),
+      rz: String(existingSettings.rotation?.[2] ?? 0),
+    });
+    setError(null);
+  }, [editingName, existingSettings]);
   const update = (field: keyof RobotFrameDraft, value: string) => {
     setDraft(prev => ({ ...prev, [field]: value }));
     setError(null);
@@ -1250,14 +1321,21 @@ function RobotFrameEditor({
         ))}
       </div>
       {error && <div className="hud-error" role="alert">{error}</div>}
-      <Button type="button" variant="secondary" size="xs" data-robot-frame-save="true" onClick={submit}>
-        {t('jointsPanel.frames.save')}
-      </Button>
+      <div className="flex items-center gap-1">
+        <Button type="button" variant="secondary" size="xs" className="flex-1" data-robot-frame-save="true" onClick={submit}>
+          {t(editingName ? 'jointsPanel.frames.update' : 'jointsPanel.frames.save')}
+        </Button>
+        {editingName && onCancelEdit && (
+          <Button type="button" variant="ghost" size="xs" onClick={onCancelEdit}>
+            {t('jointsPanel.cancel')}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
 
-/** Live Assembly TCP Inverse Kinematics (IK) target editor (#1482). */
+/** Live Assembly TCP Inverse Kinematics (IK) target editor (#1482, #1719). */
 function RobotTcpIkEditor({
   tree,
   doc,
@@ -1265,6 +1343,7 @@ function RobotTcpIkEditor({
   currentPose,
   nameOf,
   onApplyPose,
+  onCheckCollision,
 }: {
   tree: JointTree;
   doc?: StudioDoc;
@@ -1272,6 +1351,7 @@ function RobotTcpIkEditor({
   currentPose: Readonly<Record<string, number>>;
   nameOf(linkId: string): string;
   onApplyPose(pose: Record<string, number>): void;
+  onCheckCollision?: (absPose: Record<string, number>) => { readonly clashCount: number; readonly totalOverlapVolumeMm3: number };
 }) {
   const t = useStudioT();
   const defaultTarget = defaultMovableIkTarget(tree);
@@ -1279,6 +1359,7 @@ function RobotTcpIkEditor({
   const [x, setX] = useState('0');
   const [y, setY] = useState('0');
   const [z, setZ] = useState('0');
+  const [avoidCollisions, setAvoidCollisions] = useState(true);
   const [prevPose, setPrevPose] = useState<Record<string, number> | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1286,12 +1367,18 @@ function RobotTcpIkEditor({
   const parseRef = (key: string): { kind: 'frame'; name: string } | { kind: 'link'; id: string } =>
     key.startsWith('frame:') ? { kind: 'frame', name: key.slice(6) } : { kind: 'link', id: key.slice(5) };
 
+  const currentPoseRef = useRef(currentPose);
+  currentPoseRef.current = currentPose;
+  const lastResetKeyRef = useRef(resetKey);
+
   // Reset stale IK convergence banner / undo pose when Home Pose is clicked or document switches (#2025).
   useEffect(() => {
+    const isHomeReset = resetKey !== lastResetKeyRef.current;
+    lastResetKeyRef.current = resetKey;
     setPrevPose(null);
     setStatus(null);
     setError(null);
-    const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), {});
+    const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), isHomeReset ? {} : currentPoseRef.current);
     if (pos) {
       setX(mm1(pos[0]));
       setY(mm1(pos[1]));
@@ -1329,7 +1416,7 @@ function RobotTcpIkEditor({
   }, [tree]);
 
   const readCurrent = () => {
-    const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), currentPose);
+    const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), currentPoseRef.current);
     if (!pos) return;
     setX(mm1(pos[0]));
     setY(mm1(pos[1]));
@@ -1337,8 +1424,6 @@ function RobotTcpIkEditor({
     setError(null);
   };
 
-  const currentPoseRef = useRef(currentPose);
-  currentPoseRef.current = currentPose;
   useEffect(() => {
     const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), currentPoseRef.current);
     if (pos) {
@@ -1353,21 +1438,36 @@ function RobotTcpIkEditor({
       targetRef: parseRef(targetKey),
       targetMm: [Number(x), Number(y), Number(z)],
       mode: 'position',
-      currentPose,
+      currentPose: currentPoseRef.current,
     });
     if (!outcome.ok) {
       setError(localizeIkErrorMessage(outcome.message, t));
       setStatus(null);
       return;
     }
-    setPrevPose({ ...currentPose });
     const cleanedQ: Record<string, number> = {};
     for (const [k, v] of Object.entries(outcome.result.q)) {
       cleanedQ[k] = Number.isFinite(v) && Math.abs(v) < 1e-6 ? 0 : v;
     }
-    onApplyPose({ ...currentPose, ...cleanedQ });
+    const nextAbsPose = { ...currentPoseRef.current, ...cleanedQ };
+    const errMmNum = outcome.result.errorM * 1000;
+    const errMm = errMmNum.toFixed(2);
+    if (!outcome.result.reached && errMmNum > 5) {
+      setError(t('jointsPanel.ik.unreachableBlocked', { errMm, iters: outcome.result.iterations }));
+      setStatus(null);
+      return;
+    }
+    if (avoidCollisions && onCheckCollision) {
+      const collision = onCheckCollision(nextAbsPose);
+      if (collision.clashCount > 0) {
+        setError(t('jointsPanel.ik.selfCollisionBlocked', { count: collision.clashCount }));
+        setStatus(null);
+        return;
+      }
+    }
+    setPrevPose({ ...currentPoseRef.current });
+    onApplyPose(nextAbsPose);
     setError(null);
-    const errMm = (outcome.result.errorM * 1000).toFixed(2);
     const baseMsg = outcome.result.reached
       ? t('jointsPanel.ik.reached', { errMm, iters: outcome.result.iterations })
       : t('jointsPanel.ik.unreached', { errMm, iters: outcome.result.iterations });
@@ -1392,6 +1492,12 @@ function RobotTcpIkEditor({
         <label className="flex flex-col gap-0.5"><span className="muted">Y (mm)</span><Input type="number" step="any" className="h-6 px-1 font-mono text-[11px]" data-robot-ik-input="y" value={y} onChange={e => setY(e.target.value)} /></label>
         <label className="flex flex-col gap-0.5"><span className="muted">Z (mm)</span><Input type="number" step="any" className="h-6 px-1 font-mono text-[11px]" data-robot-ik-input="z" value={z} onChange={e => setZ(e.target.value)} /></label>
       </div>
+      {onCheckCollision && (
+        <label className="flex cursor-pointer items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <input type="checkbox" checked={avoidCollisions} onChange={e => setAvoidCollisions(e.target.checked)} data-robot-ik-collision-guard="true" />
+          <span>{t('jointsPanel.ik.collisionGuard')}</span>
+        </label>
+      )}
       <div className="flex flex-wrap gap-1">
         <Button type="button" variant="default" size="xs" data-robot-ik-solve="true" onClick={solve}>{t('jointsPanel.ik.solveApply')}</Button>
         <Button type="button" variant="outline" size="xs" onClick={readCurrent}>{t('jointsPanel.ik.readCurrent')}</Button>

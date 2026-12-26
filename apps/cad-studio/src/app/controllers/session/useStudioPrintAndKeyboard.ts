@@ -310,7 +310,15 @@ export function useStudioPrintAndKeyboard({ core, lifecycle, evalAndCommits, tnp
     dialog: {
       blocked: help || navPrefsOpen || workspaceModeExit.pending || !!cascade, paletteOpen: palette,
       openPalette: () => setPalette(true), closePalette: () => setPalette(false), openHelp: () => setHelp(true),
-      dismissInspection: () => !help && !navPrefsOpen && !palette && !stepAsk && !workspaceModeExit.pending && (cancelNativeReview(true) || clearConstraintInspection(constraintInspection, sketch)),
+      dismissInspection: () => {
+        if (help || navPrefsOpen || palette || stepAsk || workspaceModeExit.pending) return false;
+        if (cancelNativeReview(true) || clearConstraintInspection(constraintInspection, sketch)) return true;
+        if (core.editNode !== null && !active && !sketch) {
+          core.setEditNode(null);
+          return true;
+        }
+        return false;
+      },
       heldDraftFace: heldDraftFace.view ? heldDraftFace.cancel : undefined,
       heldShellFace: shellFaceEditor.current ? shellFaceEditor.cancel : undefined,
       finishEdge: finishEdgeEditor.current ? finishEdgeEditor.cancel : undefined,

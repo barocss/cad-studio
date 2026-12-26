@@ -1012,7 +1012,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       if (selected) void file.insertPart(selected);
       event.target.value = '';
     }} />
-    <input ref={fileInput} data-studio-file-input="model" aria-label={t('topbar.modelFileAria')} type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb,.emn,.emp,.idf,.urdf,.xml"
+    <input ref={fileInput} data-studio-file-input="model" aria-label={t('topbar.modelFileAria')} type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb,.emn,.emp,.idf,.urdf,.mjcf,.xml"
       hidden onChange={event => {
         const selected = event.target.files?.[0], origin = fileOpenFocus.current;
         fileOpenFocus.current = null;

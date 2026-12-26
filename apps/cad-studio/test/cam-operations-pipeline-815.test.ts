@@ -20,6 +20,8 @@ import {
 } from '../src/cam/camDocSetup';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import {
+  nextFreeCamToolNumber,
+  validateCustomCamToolDraft,
   CAM_OPERATION_KINDS,
   addCamOperation,
   createCustomCamToolEntry,
@@ -380,4 +382,95 @@ test('#1740: atomic custom tool save + op assignment updates StudioDoc in a sing
   assert.equal(neg4.clamped, 'min');
   assert.equal(neg2.value, CAM_LACE_PARAM_LIMITS.toolDiaMM.min);
   assert.equal(neg2.clamped, 'min');
+});
+
+test('#1727: custom tool validator catches duplicate T#, negative diameter, flute>overhang, holder<shank and suggests free T#', () => {
+  const existingTools = BUILTIN_CAM_TOOL_ENTRIES;
+  const freeNum = nextFreeCamToolNumber(existingTools);
+  assert.ok(!existingTools.some((t) => t.number === freeNum));
+
+  const valid = validateCustomCamToolDraft(
+    {
+      name: '8mm 4F Carbide',
+      number: freeNum,
+      kind: 'flat-endmill',
+      diameterMM: 8,
+      flutes: 4,
+      fluteLengthMM: 20,
+      overhangMM: 60,
+      shankDiameterMM: 8,
+      holderOuterDiameterMM: 32,
+      holderLengthMM: 45,
+    },
+    existingTools,
+  );
+  assert.equal(valid.ok, true);
+
+  const dup = validateCustomCamToolDraft(
+    {
+      name: 'Dup',
+      number: existingTools[0]!.number,
+      kind: 'flat-endmill',
+      diameterMM: 8,
+      flutes: 4,
+      fluteLengthMM: 20,
+      overhangMM: 60,
+      shankDiameterMM: 8,
+      holderOuterDiameterMM: 32,
+      holderLengthMM: 45,
+    },
+    existingTools,
+  );
+  assert.equal(dup.ok, false);
+  assert.equal(dup.code, 'number_duplicate');
+  assert.equal(dup.suggestedNumber, freeNum);
+
+  const negDia = validateCustomCamToolDraft(
+    {
+      name: 'Neg',
+      number: freeNum,
+      kind: 'flat-endmill',
+      diameterMM: -5,
+      flutes: 3,
+      fluteLengthMM: 20,
+      overhangMM: 60,
+      shankDiameterMM: 8,
+    },
+    existingTools,
+  );
+  assert.equal(negDia.ok, false);
+  assert.equal(negDia.code, 'diameter_range');
+
+  const fluteTooLong = validateCustomCamToolDraft(
+    {
+      name: 'Long flute',
+      number: freeNum,
+      kind: 'flat-endmill',
+      diameterMM: 8,
+      flutes: 3,
+      fluteLengthMM: 60,
+      overhangMM: 40,
+      shankDiameterMM: 8,
+    },
+    existingTools,
+  );
+  assert.equal(fluteTooLong.ok, false);
+  assert.equal(fluteTooLong.code, 'flute_gt_overhang');
+
+  const holderSmall = validateCustomCamToolDraft(
+    {
+      name: 'Small holder',
+      number: freeNum,
+      kind: 'flat-endmill',
+      diameterMM: 8,
+      flutes: 3,
+      fluteLengthMM: 20,
+      overhangMM: 60,
+      shankDiameterMM: 8,
+      holderOuterDiameterMM: 5,
+    },
+    existingTools,
+  );
+  assert.equal(holderSmall.ok, false);
+  assert.equal(holderSmall.code, 'holder_lt_shank');
 });

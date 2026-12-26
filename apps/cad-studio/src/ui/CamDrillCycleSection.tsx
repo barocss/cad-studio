@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { extractCamDocFeatures } from '../cam/camDocFeatures';
 import { CAM_DRILL_PARAM_LIMITS } from '../cam/camCutParamValidation';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { CamBoundedNumberInput } from './CamBoundedNumberInput';
@@ -50,12 +51,29 @@ export function CamDrillCycleSection({
   const selectPreset = (id: DrillPatternPresetId) => {
     setPresetId(id);
     setLimitNotice(null);
+    if (id === 'active-doc-holes') {
+      const features = extractCamDocFeatures(doc);
+      const firstHole = features.holes[0];
+      if (firstHole) {
+        setDrillDiaMM(Number(firstHole.diameterMM.toFixed(2)));
+        setHoleDepthMM(Number(firstHole.depthMM.toFixed(2)));
+        return;
+      }
+    }
     const p = DRILL_PATTERN_PRESETS.find((x) => x.id === id);
     if (p) {
       setDrillDiaMM(p.defaultDiaMM);
       setHoleDepthMM(p.defaultDepthMM);
     }
   };
+
+  useEffect(() => {
+    if (presetId !== 'active-doc-holes') return;
+    const firstHole = extractCamDocFeatures(doc).holes[0];
+    if (!firstHole) return;
+    setDrillDiaMM(Number(firstHole.diameterMM.toFixed(2)));
+    setHoleDepthMM(Number(firstHole.depthMM.toFixed(2)));
+  }, [presetId, doc]);
 
   const handleLimitClamp = (fieldLabel: string, min: number, max: number, edge: 'min' | 'max' | null) => {
     if (edge === 'min') {
@@ -257,6 +275,30 @@ export function CamDrillCycleSection({
                   alt={t('camDrill.imgAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
+              )}
+
+              {res.detectedHoles.length > 0 && (
+                <div className="rounded border border-border/60 bg-background/60 px-2 py-1 font-mono text-[10px] text-muted-foreground" data-cam-drill-detected-holes="true">
+                  {res.detectedHoles.map((h) => (
+                    <div key={h.id}>
+                      {t('camDrill.detectedHoleRow', {
+                        dia: h.diameterMM.toFixed(1),
+                        depth: h.depthMM.toFixed(1),
+                        x: h.relX.toFixed(1),
+                        y: h.relY.toFixed(1),
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {res.cannedCycleGcode && (
+                <pre
+                  data-cam-drill-canned-gcode="true"
+                  className="max-h-28 overflow-auto rounded border border-border/60 bg-[#0f172a] p-2 font-mono text-[10px] leading-snug text-slate-200"
+                >
+                  {res.cannedCycleGcode}
+                </pre>
               )}
 
               <StudioGcodeGateBar

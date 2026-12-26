@@ -304,5 +304,14 @@
   "designTable.overrideFormulaTip": "Use a fixed value instead of the formula in this configuration",
   "designTable.useFormulaTip": "Revert to formula-driven computed value",
   "designTable.materialLabel": "Material",
-  "designTable.materialDefault": "Document default"
+  "designTable.materialDefault": "Document default",
+  "robot.export.mjcfWrittenHint": "{file} saved (MuJoCo XML & meshes).",
+  "robot.ik.needJointTitle": "No movable robot joints yet",
+  "robot.frames.needJointTitle": "No robot links or joints yet",
+  "robot.frames.needJointHint": "Place assembly links & joints first, or open a built-in robot sample.",
+  "jointsPanel.frames.edit": "Edit",
+  "jointsPanel.frames.update": "Update frame",
+  "jointsPanel.ik.collisionGuard": "Block self-colliding IK poses",
+  "jointsPanel.ik.unreachableBlocked": "Target is out of reach (residual {errMm} mm after {iters} iters) — pose not applied.",
+  "jointsPanel.ik.selfCollisionBlocked": "IK pose blocked: {count} self-collision pair(s) detected."
 }

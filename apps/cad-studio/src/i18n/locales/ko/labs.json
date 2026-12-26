@@ -246,7 +246,7 @@
   "nodeEditor.reopenSketchTip": "원본 스케치 다시 열기",
   "nodeEditor.insetSourceFace": "인셋 원본 면",
   "nodeEditor.editProfileWithSketch": "스케치 편집으로 프로파일 치수를 수정하세요.",
-  "nodeEditor.editSavedGroup": "저장된 그룹을 편집하려면 {label}을(를) 사용하세요.",
+  "nodeEditor.editSavedGroup": "저장된 그룹을 편집하려면 {label} 기능을 사용하세요.",
   "nodeEditor.noEditableDimensions": "이 피처에는 편집 가능한 치수가 없습니다.",
   "nodeEditor.apply": "적용",
   "nodeEditor.reset": "재설정",

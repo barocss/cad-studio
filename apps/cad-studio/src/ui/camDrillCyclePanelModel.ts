@@ -5,7 +5,7 @@ import {
 } from '@barocss/cad-cae/cam';
 import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { extractCamDocFeatures } from '../cam/camDocFeatures';
+import { extractCamDocFeatures, type CamDocHoleFeature } from '../cam/camDocFeatures';
 import {
   emitStudioGatedGCode,
   StudioGcodeGateRefusalError,
@@ -106,6 +106,8 @@ export interface CamDrillEvalResult {
   readonly pecksPerHole: number;
   readonly cycleLabel: string;
   readonly rapidSavedPct: number;
+  readonly detectedHoles: readonly CamDocHoleFeature[];
+  readonly cannedCycleGcode: string;
   readonly toolpath: CamToolpath | null;
   readonly pathSvg: string;
   readonly gcodeLines: number;
@@ -114,6 +116,49 @@ export interface CamDrillEvalResult {
   readonly previewArtifact: CamGCodeReleaseArtifact | null;
   readonly buildReleaseArtifact: () => CamGCodeReleaseArtifact;
   readonly buildBypassArtifact: (bypass: { reason: string; actor?: string }) => CamGCodeReleaseArtifact;
+}
+
+/** Formats Fanuc `G83` (peck) or `G81` (standard) canned-cycle NC blocks for the ordered hole list (#1727). */
+export function formatDrillCannedCycleGcode(options: {
+  readonly holes: readonly CamXY2D[];
+  readonly diameterMM: number;
+  readonly depthMM: number;
+  readonly peckDepthMM: number;
+  readonly retractZMM: number;
+  readonly safeZMM: number;
+  readonly spindleRpm: number;
+  readonly plungeFeedMMPerMin: number;
+  readonly programName?: string;
+}): string {
+  const { holes, diameterMM, depthMM, peckDepthMM, retractZMM, safeZMM, spindleRpm, plungeFeedMMPerMin } = options;
+  if (!holes.length) return '';
+  const pecksPerHole = peckDepthMM > 0 ? Math.ceil(depthMM / peckDepthMM) : 1;
+  const isPeck = peckDepthMM > 0 && pecksPerHole > 1;
+  const cycle = isPeck ? 'G83' : 'G81';
+  const fmt = (n: number) => Number(n.toFixed(3)).toString();
+  const lines = [
+    '%',
+    options.programName ?? 'O3218',
+    `(DRILL CANNED CYCLE ${cycle} · D${fmt(diameterMM)}mm × Z-${fmt(depthMM)}mm)`,
+    'G21 G90 G17 G40 G49',
+    'T5 M6',
+    'G43 H5',
+    `S${Math.round(spindleRpm)} M3`,
+    `G0 Z${fmt(safeZMM)}`,
+  ];
+  holes.forEach(([x, y], idx) => {
+    if (idx === 0) {
+      lines.push(
+        isPeck
+          ? `G98 ${cycle} X${fmt(x)} Y${fmt(y)} Z-${fmt(depthMM)} R${fmt(retractZMM)} Q${fmt(peckDepthMM)} F${fmt(plungeFeedMMPerMin)}`
+          : `G98 ${cycle} X${fmt(x)} Y${fmt(y)} Z-${fmt(depthMM)} R${fmt(retractZMM)} F${fmt(plungeFeedMMPerMin)}`,
+      );
+    } else {
+      lines.push(`X${fmt(x)} Y${fmt(y)}`);
+    }
+  });
+  lines.push('G80', `G0 Z${fmt(safeZMM)}`, 'M5', 'M30', '%');
+  return lines.join('\n');
 }
 
 export function evaluateCamDrillCycle(
@@ -132,6 +177,7 @@ export function evaluateCamDrillCycle(
   const plunge = Math.max(30, Math.min(2000, input.plungeFeedMMPerMin));
 
   let holes: readonly CamXY2D[] = preset.holes;
+  let detectedHoles: readonly CamDocHoleFeature[] = [];
   if (preset.id === 'active-doc-holes') {
     const features = extractCamDocFeatures(doc);
     if (!features.hasSolid || features.holes.length === 0) {
@@ -142,6 +188,8 @@ export function evaluateCamDrillCycle(
         pecksPerHole: 0,
         cycleLabel: 'G81 DRILL',
         rapidSavedPct: 0,
+        detectedHoles: [],
+        cannedCycleGcode: '',
         toolpath: null,
         pathSvg: '',
         gcodeLines: 0,
@@ -152,6 +200,7 @@ export function evaluateCamDrillCycle(
         buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3218', mode: 'release', bypass }),
       };
     }
+    detectedHoles = features.holes;
     holes = features.holes.map((h) => [h.relX, h.relY] as const);
   }
 
@@ -295,6 +344,18 @@ export function evaluateCamDrillCycle(
         bypass,
       });
 
+    const cannedCycleGcode = formatDrillCannedCycleGcode({
+      holes: visited,
+      diameterMM: dia,
+      depthMM: depth,
+      peckDepthMM: peck,
+      retractZMM: cutParams.retractZMM,
+      safeZMM: cutParams.safeZMM,
+      spindleRpm: rpm,
+      plungeFeedMMPerMin: plunge,
+      programName: 'O3218',
+    });
+
     return {
       valid: true,
       error: null,
@@ -302,11 +363,13 @@ export function evaluateCamDrillCycle(
       pecksPerHole,
       cycleLabel,
       rapidSavedPct,
+      detectedHoles,
+      cannedCycleGcode,
       toolpath: activePath,
       pathSvg,
       gcodeLines: lines.length,
-      gcodePreview: lines.slice(0, 12).join('\n'),
-      gcodeFull,
+      gcodePreview: cannedCycleGcode || lines.slice(0, 12).join('\n'),
+      gcodeFull: cannedCycleGcode || gcodeFull,
       previewArtifact,
       buildReleaseArtifact,
       buildBypassArtifact,
@@ -319,6 +382,8 @@ export function evaluateCamDrillCycle(
       pecksPerHole: 0,
       cycleLabel: 'G81 DRILL',
       rapidSavedPct: 0,
+      detectedHoles: [],
+      cannedCycleGcode: '',
       toolpath: null,
       pathSvg: '',
       gcodeLines: 0,

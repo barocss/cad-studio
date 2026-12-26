@@ -23,6 +23,7 @@ import {
   toggleShellOpenFaceSelection,
 } from '../app/commandFirstProfile';
 import { isFrameMemberBody } from '../app/frameStudioCommands';
+import { resolveSheetCornerReliefSnappedCtx } from '../app/directFaceRevolve';
 import { emptySel } from '../app/studioConstants';
 import type { createValueStore } from '../state/valueStore';
 import { planeFromFace, type Section } from './sectionView';
@@ -77,7 +78,10 @@ export function retargetActiveSheetEdgePick(
   edge: { body: number; edge: number },
 ): { selection: Selection; ctx: Active['ctx']; values: Values; preview: 'busy' | 'input' } | { error: string } | null {
   if (cur.cmd.id === 'sheet-corner-relief') {
-    const nextSelection: Selection = { ...emptySel, edges: [edge] };
+    const rawSelection: Selection = { ...emptySel, edges: [edge] };
+    const rawCtx: Active['ctx'] = { ...cur.ctx, selection: rawSelection };
+    const snappedCtx = resolveSheetCornerReliefSnappedCtx(rawCtx);
+    const nextSelection = snappedCtx.selection;
     const nextCtx: Active['ctx'] = { ...cur.ctx, selection: nextSelection };
     const avail = cur.cmd.available(nextCtx);
     if (!avail.ok) return { error: avail.reason };

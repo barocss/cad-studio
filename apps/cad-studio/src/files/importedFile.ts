@@ -71,12 +71,12 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
         dxf?.setDxfAsk({ name, source, hasExistingNodes: doc.nodes.length > 0 });
         return;
       }
-      // A URDF (.urdf) or MuJoCo MJCF (.xml) robot description imports into an editable assembly document (#1482).
-      if (/\.(urdf|xml)$/i.test(file.name)) {
+      // A URDF (.urdf) or MuJoCo MJCF (.mjcf, .xml) robot description imports into an editable assembly document (#1482, #1719).
+      if (/\.(urdf|mjcf|xml)$/i.test(file.name)) {
         const source = await file.text();
         if (!ownership.isCurrent()) return;
         const locale = loadStudioLocale();
-        const isMjcf = /<\s*mujoco\b/i.test(source);
+        const isMjcf = /\.mjcf$/i.test(file.name) || /<\s*mujoco\b/i.test(source);
         const isUrdf = /\.urdf$/i.test(file.name) || /<\s*robot\b/i.test(source);
         if (!isMjcf && !isUrdf) {
           setToast({
@@ -91,7 +91,7 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
         const imported = isMjcf ? importMjcfToStudioDoc(source) : importUrdfToStudioDoc(source);
         if (!ownership.isCurrent()) return;
         setStage(null);
-        const fallbackName = file.name.replace(/\.(urdf|xml)$/i, '').trim() || 'robot';
+        const fallbackName = file.name.replace(/\.(urdf|mjcf|xml)$/i, '').trim() || 'robot';
         const displayName = imported.robotName || fallbackName;
         onOpened(imported.doc, displayName, () => {
           setToast({

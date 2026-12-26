@@ -209,6 +209,14 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
         return;
       }
       void writeZip([{ name: 'robot.xml', data: new TextEncoder().encode(r.xml), deflate: true }, ...r.files.map(f => ({ name: f.path, data: f.data, deflate: true })), { name: 'robot.source.json', data: sourceBytes(sourceRecord(doc, ['robot.xml', ...r.files.map(f => f.path)], { robot: true })), deflate: true }]).then(z => downloadBytes(z, `${fileName}-mjcf.zip`, 'application/zip'));
+      onNotice({
+        title: studioT(locale, 'robot.export.mjcfWritten'),
+        hint: r.notes.length
+          ? r.notes.map(n => localizeRobotExportMessage(n, locale)).join(' ')
+          : studioT(locale, 'robot.export.mjcfWrittenHint', { file: `${fileName}-mjcf.zip` }),
+        detail: '',
+        autoDismissMs: 4500,
+      });
     });
   };
   const exportSdfFile = () => {

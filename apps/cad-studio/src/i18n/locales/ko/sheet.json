@@ -285,5 +285,8 @@
   "transformFace.field.axisZ": "회전축 Z",
   "transformFace.preset.xAxis": "X축",
   "transformFace.preset.yAxis": "Y축",
-  "transformFace.preset.zAxis": "Z축"
+  "transformFace.preset.zAxis": "Z축",
+  "surface.extrude.totalDistance": "전체 거리 (대칭)",
+  "diagnostic.shellUnsupported.title": "이 바디는 아직 쉘로 비울 수 없습니다",
+  "diagnostic.shellUnsupported.hint": "쉘은 평면·원통 바디를 지원합니다. 로프트나 블렌드 면을 추가하기 전에 쉘을 먼저 적용하세요."
 }

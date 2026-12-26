@@ -2476,8 +2476,8 @@ function StudioShell() {
             releaseBundle: { run: () => modelExports.exportReleaseBundle(), disabled: modelExports.releaseBundleBusy },
             editableCopy: modelExports.editableCopy,
             iges: canExportIges ? exportIges : undefined,
-            urdf: robotMotion.jointTree && activeDomainPacks.has('robotics') ? { run: robotMotion.robotExports.exportUrdfFile, disabled: !robotMotion.robotReady } : undefined,
-            mjcf: robotMotion.jointTree && activeDomainPacks.has('robotics') ? { run: robotMotion.robotExports.exportMjcfFile, disabled: !robotMotion.robotReady } : undefined,
+            urdf: robotMotion.jointTree && (activeDomainPacks.has('robotics') || workspace === 'Assemble') ? { run: robotMotion.robotExports.exportUrdfFile, disabled: !robotMotion.robotReady } : undefined,
+            mjcf: robotMotion.jointTree && (activeDomainPacks.has('robotics') || workspace === 'Assemble') ? { run: robotMotion.robotExports.exportMjcfFile, disabled: !robotMotion.robotReady } : undefined,
           }}
           health={{
             report: chatAndHealth.designHealth,
