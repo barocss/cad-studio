@@ -959,7 +959,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         && (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter')
         && hasActiveOpenSketchChain(latestSketchRef.current)
         && latestSketchRef.current.shape?.kind === 'polygon'
-        && latestSketchRef.current.shape.points.length >= 2
+        && (latestSketchRef.current.tool === 'spline'
+          ? (latestSketchRef.current.shape.spline?.fit.length ?? 0) >= 2
+          : latestSketchRef.current.shape.points.length >= 2)
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();

@@ -432,6 +432,7 @@ export function BezierSection({ s, onShape, onError }: { s: Extract<SketchShape,
 }
 /** A spline outline's fit points (X, Y) and handle directions (degrees; empty is automatic), applied on Enter or blur. */
 export function SplineSection({ s, def, onShape, onFitShape, onError }: { s: Polygon; def: SplineDef; onShape(shape: SketchShape | null): void; onFitShape(shape: SketchShape | null): void; onError(e: string | null): void }) {
+  const t = useStudioT();
   const auto = splineAutoHandles(def.fit, def.closed);
   useEffect(() => () => onError(null), [onError]);
   const setFit = (i: number, k: number, text: string) => { const v = Number(text); if (text === '' || !Number.isFinite(v)) return; applySpline(s, { ...def, fit: def.fit.map((p, j) => j === i ? (k === 0 ? [v, p[1]] : [p[0], v]) as [number, number] : p) }, onFitShape, onError); };
@@ -441,7 +442,7 @@ export function SplineSection({ s, def, onShape, onFitShape, onError }: { s: Pol
     applySpline(s, { ...def, handles: handles.some(h => h !== null) ? handles : undefined }, onShape, onError);
   };
   return <>
-    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>SPLINE <InfoTip title="Spline editing" desc="Enter applies; empty handle uses automatic tangent." auditId="sketch-spline-help" /></div>
+    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.shape.spline')} <InfoTip title="Spline editing" desc="Enter applies; empty handle uses automatic tangent." auditId="sketch-spline-help" /></div>
     <div className="pts pts-4" role="group" aria-label="Spline fit points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)' }}>
       <span /><span>X</span><span>Y</span><span>Handle °</span>
       {def.fit.map((p, i) => [

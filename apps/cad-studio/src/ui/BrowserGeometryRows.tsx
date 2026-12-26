@@ -235,7 +235,15 @@ export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangeP
   const customName = sketchNode && 'name' in sketchNode && typeof sketchNode.name === 'string' && sketchNode.name.trim()
     ? sketchNode.name.trim()
     : null;
-  const displayLabel = customName ?? `${t('cmd.sketch')} ${index + 1}`;
+  // Number sketches sequentially among sketch nodes rather than raw `doc.nodes` index so
+  // intervening solids/fillets/planes never cause `Sketch 1 -> 5 -> 6 -> 10` skips (#2013).
+  const sketchOrdinal = doc
+    ? doc.nodes
+        .slice(0, index + 1)
+        .filter(n => n.kind === 'sketch' || n.kind === 'driven-sketch' || n.kind === 'rounded-rectangle-inset')
+        .length || index + 1
+    : index + 1;
+  const displayLabel = customName ?? `${t('cmd.sketch')} ${sketchOrdinal}`;
   const active = selected?.includes(index) ? ' sel' : '';
   const isReader = readers.has(index);
   const cls = active + (isReader ? ' param-reader-highlight' : '') + (isSuppressed ? ' suppressed' : '');
@@ -278,7 +286,7 @@ export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangeP
       data-node-index={index}
       data-param-reader={isReader ? 'true' : undefined}
       data-sketch-broken-links={brokenLinks > 0 ? String(brokenLinks) : undefined}
-      aria-label={t('a11y.tree.selectSketch', { index: index + 1 })}
+      aria-label={t('a11y.tree.selectSketch', { index: sketchOrdinal })}
       title={brokenTip}
       data-tip={brokenTip}
       className={'ol' + cls}
@@ -304,7 +312,7 @@ export function SketchRow({ doc, index, selected, readers, onPick, onShiftRangeP
         className="ol-del"
         data-tree-delete="sketch"
         data-sketch-delete={index}
-        aria-label={`Delete Sketch ${index + 1}`}
+        aria-label={`Delete Sketch ${sketchOrdinal}`}
         data-tip={t('tree.row.deleteSketch', { index: index + 1 })}
         title={t('tree.row.deleteSketch', { index: index + 1 })}
         onClick={event => {

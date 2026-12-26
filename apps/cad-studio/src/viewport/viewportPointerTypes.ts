@@ -253,6 +253,8 @@ export interface ViewportPointerProps {
   onSketchContextMenu?(at: { x: number; y: number }, point: [number, number] | null): void;
   /** Text tool click on the sketch plane at snapped `at` (plane mm). */
   onSketchTextPlace?(at: [number, number]): void;
+  /** Plain Enter during fit-point spline drawing commits placed fit points (excluding live hover cursor). */
+  onSketchFinishSpline?(settled: SketchShape): void;
   /** Select / Dimension tool clicks on the outline (null: empty space); opening and committing the dimension editor. */
   onSketchPick?(hit: SketchViewportPick | null, additive: boolean): void;
   onDimEdit?(key: string | null): void;

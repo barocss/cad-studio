@@ -90,19 +90,23 @@ export function resolvePostDrawSketchTransition(input: PostDrawTransitionInput):
 }
 
 /**
- * Returns true when the sketch currently has an active open `Line` / `Arc` chain in progress
- * (`tool` is `'polygon'` or `'arc'`, `shape` is an open polygon with at least 1 placed point).
+ * Returns true when the sketch currently has an active open `Line` / `Arc` / `Spline` chain in progress
+ * (`tool` is `'polygon'` or `'arc'` with at least 1 placed point, or `'spline'` with at least 2 fit points).
  */
 export function hasActiveOpenSketchChain(draft: SketchState | null | undefined): boolean {
   if (!draft) return false;
+  if (draft.tool === 'spline') {
+    return draft.shape?.kind === 'polygon' && !draft.shape.closed && Boolean(draft.shape.spline) && (draft.shape.spline?.fit.length ?? 0) >= 2;
+  }
   if (draft.tool !== 'polygon' && draft.tool !== 'arc') return false;
   return draft.shape?.kind === 'polygon' && !draft.shape.closed && draft.shape.points.length >= 1;
 }
 
 /**
- * Finishes an active open `Line` / `Arc` chain cleanly while keeping the active draw tool armed:
- * - Deduplicates any trailing zero-length straight vertex (e.g., from double-click on the last vertex).
- * - If at least 2 points remain, commits the settled open polyline into `draft.done` (`pending: false`)
+ * Finishes an active open `Line` / `Arc` / `Spline` chain cleanly while keeping the active draw tool armed:
+ * - For `spline`, preserves the exact fit points (`fromSpline: true`, `spline: { fit, closed: false }`) and commits into `draft.done`.
+ * - For `polygon`/`arc`, deduplicates any trailing zero-length straight vertex (e.g., from double-click on the last vertex).
+ * - If at least 2 points remain, commits the settled open path into `draft.done` (`pending: false`)
  *   and resets `draft.shape = null` so the next click starts a fresh disconnected chain.
  * - If only 1 dangling point was placed, clears `draft.shape = null` while keeping the tool armed.
  * Returns `null` when no active open chain is present.
@@ -110,6 +114,27 @@ export function hasActiveOpenSketchChain(draft: SketchState | null | undefined):
 export function finishActiveOpenSketchChain(draft: SketchState | null | undefined): SketchState | null {
   if (!hasActiveOpenSketchChain(draft) || !draft || draft.shape?.kind !== 'polygon') return null;
   const poly = draft.shape;
+  if (draft.tool === 'spline' && poly.spline) {
+    const settledSpline: Polygon = {
+      ...poly,
+      closed: false,
+      fromSpline: true,
+      pending: false,
+      spline: {
+        ...poly.spline,
+        fit: [...poly.spline.fit],
+        closed: false,
+      },
+    };
+    return {
+      ...draft,
+      shape: null,
+      done: [...(draft.done ?? []), settledSpline],
+      activeOutlineIndex: undefined,
+      picked: [],
+      editDim: null,
+    };
+  }
   const pts = [...poly.points];
   const bulges = poly.bulges ? [...poly.bulges] : pts.map(() => 0);
   while (pts.length >= 2) {

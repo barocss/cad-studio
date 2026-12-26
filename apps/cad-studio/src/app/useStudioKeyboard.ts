@@ -446,8 +446,14 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       } else if (typing) {
         event.preventDefault();
         if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
-      } else if (hasActiveOpenSketchChain(draft) && draft.shape?.kind === 'polygon' && draft.shape.points.length >= 2) {
-        // Plain Enter on an active open Line/Arc chain finishes the chain while keeping the tool armed.
+      } else if (
+        hasActiveOpenSketchChain(draft)
+        && draft.shape?.kind === 'polygon'
+        && (draft.tool === 'spline'
+          ? (draft.shape.spline?.fit.length ?? 0) >= 2
+          : draft.shape.points.length >= 2)
+      ) {
+        // Plain Enter on an active open Line/Arc/Spline chain finishes the chain while keeping the tool armed.
         event.preventDefault();
         if (!sketch.finishOpenChain?.()) {
           sketch.update(s => finishActiveOpenSketchChain(s) ?? s);
