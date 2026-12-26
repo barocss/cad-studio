@@ -10,6 +10,7 @@ import {
   resolveSheetLoftedFlangeMaxSafeThicknessMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
+  validateSpringValues,
   validateSubdBoxValues,
 } from '../app/gizmoSafeLimits';
 import {
@@ -483,9 +484,40 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let springErrorSummary: string | null = null;
+  if (cmdId === 'spring') {
+    const springViolation = validateSpringValues(active.values);
+    if (springViolation) {
+      springErrorSummary = springViolation.diagnosticCode === 'SPRING_WIRE_POSITIVE'
+        ? studioT(locale, 'hud.spring.wireDiaPositive')
+        : springViolation.diagnosticCode === 'SPRING_COIL_POSITIVE'
+          ? studioT(locale, 'hud.spring.meanCoilDiaPositive')
+          : studioT(locale, 'hud.spring.wireExceedsCoil', {
+              wire: String(springViolation.measured),
+              coil: String(active.values.D),
+            });
+    }
+  }
+
+  let gearTeethErrorSummary: string | null = null;
+  if (
+    (cmdId === 'gear' || cmdId === 'internal-gear' || cmdId === 'bevel-gear' || cmdId === 'worm-wheel')
+    && active.values.teeth !== undefined
+    && active.values.teeth !== ''
+  ) {
+    const rawTeeth = Number(active.values.teeth);
+    const minTeeth = cmdId === 'internal-gear' ? 8 : 6;
+    const maxTeeth = 200;
+    if (!Number.isInteger(rawTeeth) || rawTeeth < minTeeth || rawTeeth > maxTeeth) {
+      gearTeethErrorSummary = studioT(locale, 'hud.gear.teethRangeHint', { min: String(minTeeth), max: String(maxTeeth) });
+    }
+  }
+
   const domainErrorSummary =
     holeErrorSummary
     ?? linearPatternSpacingError
+    ?? springErrorSummary
+    ?? gearTeethErrorSummary
     ?? (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
     ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
     ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null)

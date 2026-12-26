@@ -1323,7 +1323,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             );
           const sMax = isSignedSurfaceOffset
             ? (Math.abs(curNum) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(curNum) * 1.2) / 10) * 10))
-            : specBounds?.max !== undefined && resolvedUnit === 'deg'
+            : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
+              ? proactiveMax
+              : specBounds?.max !== undefined && resolvedUnit === 'deg'
               ? specBounds.max
               : Number.isFinite(rawMax) && Number(rawMax) <= 360
                 ? Number(rawMax)

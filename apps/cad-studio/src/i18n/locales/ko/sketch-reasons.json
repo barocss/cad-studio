@@ -95,5 +95,7 @@
   "sketch.reason.constraintDrivenNeedPick": "참조 치수를 추가하려면 모서리 1개 또는 점 2개를 선택하세요.",
   "sketch.reason.topologySplitFailed": "대상 세그먼트를 해석적으로 분할할 수 없습니다.",
   "sketch.reason.edgeExtrudeInvalidShape": "사각형, 다각형 또는 폴리라인에서 모서리를 1개 이상 선택하세요.",
-  "sketch.reason.edgeExtrudeNeedEdge": "먼저 스케치 모서리를 1개 이상 선택하세요."
+  "sketch.reason.edgeExtrudeNeedEdge": "먼저 스케치 모서리를 1개 이상 선택하세요.",
+  "sketch.constraint.conflictCoincidentTangent": "모순 구속: 동심(일치) 관계의 두 원에는 접선 구속을 추가할 수 없습니다.",
+  "sketch.constraint.conflictTangentCoincident": "모순 구속: 접선 관계의 두 원에는 동심(일치) 구속을 추가할 수 없습니다."
 }

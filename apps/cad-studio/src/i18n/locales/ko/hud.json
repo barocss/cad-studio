@@ -605,5 +605,9 @@
   "hud.thread.holeFace": "구멍 Ø{dia}",
   "hud.knurl.externalCylinder": "외부 원통 Ø{dia} mm",
   "hud.smoothTurn.prereq": "구멍이나 분리된 영역이 없는 단일 사각형, 직선 삼각형 또는 닫힌 선·호 스케치 1개를 선택하세요.",
-  "hud.fastenerSizesRequired": "체결부품 규격 로드 필요"
+  "hud.fastenerSizesRequired": "체결부품 규격 로드 필요",
+  "hud.spring.wireDiaPositive": "선경 Ø는 0 mm보다 커야 합니다.",
+  "hud.spring.meanCoilDiaPositive": "평균 코일 지름 Ø는 0 mm보다 커야 합니다.",
+  "hud.spring.wireExceedsCoil": "선경 Ø({wire} mm)는 평균 코일 지름 Ø({coil} mm)보다 작아야 합니다.",
+  "hud.gear.teethRangeHint": "기어 잇수는 {min}~{max} 사이의 정수여야 합니다."
 }

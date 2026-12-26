@@ -42,6 +42,7 @@ import {
   resolveSheetHemMaxSafeRollRadiusMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
+  validateSpringValues,
   validateSubdBoxValues,
 } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
@@ -676,6 +677,83 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
                   unit: 'mm',
                   recoveryHint: hint,
                   context: { fieldKey: 'distance' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
+        if (
+          active.cmd.id === 'spring'
+          && (field.key === 'd' || field.key === 'D')
+        ) {
+          const springViolation = validateSpringValues(active.values);
+          if (springViolation) {
+            lifetime.current.retire();
+            abortInFlightPreview();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const hint = springViolation.diagnosticCode === 'SPRING_WIRE_POSITIVE'
+              ? studioT(locale, 'hud.spring.wireDiaPositive')
+              : springViolation.diagnosticCode === 'SPRING_COIL_POSITIVE'
+                ? studioT(locale, 'hud.spring.meanCoilDiaPositive')
+                : studioT(locale, 'hud.spring.wireExceedsCoil', {
+                    wire: String(springViolation.measured),
+                    coil: String(active.values.D),
+                  });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: springViolation.diagnosticCode,
+                  measured: springViolation.measured,
+                  limit: springViolation.limit,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: springViolation.fieldKey },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
+        if (
+          field.kind === 'count'
+          && (active.cmd.id === 'gear' || active.cmd.id === 'internal-gear' || active.cmd.id === 'bevel-gear' || active.cmd.id === 'worm-wheel')
+          && field.key === 'teeth'
+        ) {
+          const rawTeeth = Number(active.values[field.key]);
+          const minTeeth = field.min ?? 6;
+          const maxTeeth = field.max ?? 200;
+          if (!Number.isInteger(rawTeeth) || rawTeeth < minTeeth || rawTeeth > maxTeeth) {
+            lifetime.current.retire();
+            abortInFlightPreview();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const safeVal = Math.min(maxTeeth, Math.max(minTeeth, Number.isFinite(rawTeeth) ? Math.round(rawTeeth) : 20));
+            const hint = studioT(locale, 'hud.gear.teethRangeHint', { min: String(minTeeth), max: String(maxTeeth) });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'GEAR_TEETH_RANGE',
+                  measured: Number.isFinite(rawTeeth) ? rawTeeth : 0,
+                  limit: safeVal,
+                  unit: 'count',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'teeth' },
                 },
               },
             } : a);

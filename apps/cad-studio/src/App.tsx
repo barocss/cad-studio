@@ -78,6 +78,7 @@ import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
 import { computeSketchDofReport } from './sketch/sketchDofReport';
+import { getSketchGeometricConstraints, withSketchGeometricConstraints } from './sketch/sketch2dTransformCore';
 import type { CanvasVectorTool, SymmetryAxis } from './sketch/canvasVectorNetwork';
 import { syncSketchAssociativePatterns } from './sketch/sketchPattern2d';
 import { computeSketchTreeAutoCollapseTransition } from './sketch/sketchToolDockModel';
@@ -846,6 +847,7 @@ function StudioShell() {
   const sketchMainIds = sketch?.mainIds;
   const sketchBand = sketch?.band;
   const sketchHideConstruction = sketch?.hideConstruction;
+  const sketchGeometricConstraints = sketch ? getSketchGeometricConstraints(sketch) : undefined;
   const sketchAnalysis = useMemo(() => {
     if (!sketchPresent || !sketchPlane) {
       return {
@@ -854,7 +856,7 @@ function StudioShell() {
         ribbonDof: null,
       };
     }
-    const geometrySketch: SketchState = {
+    const baseGeometrySketch: SketchState = {
       plane: sketchPlane,
       tool: 'select',
       shape: sketchShape,
@@ -866,6 +868,9 @@ function StudioShell() {
       band: sketchBand,
       hideConstruction: sketchHideConstruction,
     };
+    const geometrySketch = sketchGeometricConstraints?.length
+      ? withSketchGeometricConstraints(baseGeometrySketch, sketchGeometricConstraints)
+      : baseGeometrySketch;
     const shapes = getSketchShapes(geometrySketch);
     const dofReport = shapes.length > 0 ? computeSketchDofReport(geometrySketch) : null;
     const eligible = expandSketchShapesForRegions(shapes);
@@ -890,6 +895,7 @@ function StudioShell() {
     sketchMainIds,
     sketchBand,
     sketchHideConstruction,
+    sketchGeometricConstraints,
     t,
   ]);
   const sketchHealth = sketchAnalysis.health;

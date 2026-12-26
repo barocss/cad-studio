@@ -1230,12 +1230,90 @@ export function resolveSplitBedMaxSafePinLengthMm(
  * Unified proactive upper bound for 3D gizmos and HUD spinbuttons/sliders.
  * Returns `null` when no geometric upper bound applies.
  */
+export interface SpringValidationViolation {
+  readonly diagnosticCode: 'SPRING_WIRE_POSITIVE' | 'SPRING_COIL_POSITIVE' | 'SPRING_WIRE_EXCEEDS_COIL';
+  readonly fieldKey: 'd' | 'D';
+  readonly measured: number;
+  readonly limit: number;
+}
+
+/**
+ * Validates physical coil spring geometry bounds (`0 < wire Ø < mean coil Ø`) so oversized
+ * wire diameters (e.g. `100 mm` on a `20 mm` coil) fail immediately instead of expanding the slider (#2010).
+ */
+export function validateSpringValues(
+  values: Readonly<Record<string, unknown>>,
+): SpringValidationViolation | null {
+  const wire = Number(values.d);
+  const coil = Number(values.D);
+  if (values.d !== undefined && values.d !== '' && (!Number.isFinite(wire) || wire <= 0)) {
+    return { diagnosticCode: 'SPRING_WIRE_POSITIVE', fieldKey: 'd', measured: Number.isFinite(wire) ? wire : 0, limit: 0.1 };
+  }
+  if (values.D !== undefined && values.D !== '' && (!Number.isFinite(coil) || coil <= 0)) {
+    return { diagnosticCode: 'SPRING_COIL_POSITIVE', fieldKey: 'D', measured: Number.isFinite(coil) ? coil : 0, limit: 0.5 };
+  }
+  if (Number.isFinite(wire) && Number.isFinite(coil) && wire > 0 && coil > 0 && wire >= coil) {
+    const safeWire = Math.max(0.1, Math.floor((coil - 0.1) * 10) / 10);
+    return { diagnosticCode: 'SPRING_WIRE_EXCEEDS_COIL', fieldKey: 'd', measured: wire, limit: safeWire };
+  }
+  return null;
+}
+
+/**
+ * Computes safe interior `(x, y)` default center coordinates for `vent` on the selected planar face,
+ * clamping away from the raw click point when clicking near an enclosure wall edge (#2012).
+ */
+export function clampVentDefaultsToFaceBounds(
+  ctx: { readonly selection: Active['ctx']['selection']; readonly bodies: readonly BodyResult[] },
+  values: Record<string, unknown>,
+): Record<string, unknown> {
+  const probe = { cmd: { id: 'vent' }, ctx, values } as unknown as Active;
+  const uv = resolvePlanarFaceUVBounds(probe, ctx.bodies);
+  if (!uv) return values;
+  const isCircle = values.boundary === 'circle';
+  const rawW = Number(values.width);
+  const rawH = Number(isCircle ? values.width : values.height);
+  const margin = 0.5;
+  const maxW = Math.max(1, uv.spanU - margin * 2);
+  const maxH = Math.max(1, uv.spanV - margin * 2);
+  const w = Number.isFinite(rawW) && rawW > 0 ? Math.min(rawW, isCircle ? Math.min(maxW, maxH) : maxW) : Math.min(40, maxW * 0.6);
+  const h = isCircle ? w : (Number.isFinite(rawH) && rawH > 0 ? Math.min(rawH, maxH) : Math.min(24, maxH * 0.6));
+  const halfW = w / 2;
+  const halfH = h / 2;
+  const minSafeU = Math.min(uv.centerU, uv.minU + halfW + margin);
+  const maxSafeU = Math.max(uv.centerU, uv.maxU - halfW - margin);
+  const minSafeV = Math.min(uv.centerV, uv.minV + halfH + margin);
+  const maxSafeV = Math.max(uv.centerV, uv.maxV - halfH - margin);
+  const rawU = Number(values.x ?? uv.centerU);
+  const rawV = Number(values.y ?? uv.centerV);
+  const nextX = Math.round(Math.min(maxSafeU, Math.max(minSafeU, Number.isFinite(rawU) ? rawU : uv.centerU)) * 10) / 10;
+  const nextY = Math.round(Math.min(maxSafeV, Math.max(minSafeV, Number.isFinite(rawV) ? rawV : uv.centerV)) * 10) / 10;
+  const nextW = Math.round(w * 10) / 10;
+  const nextH = Math.round(h * 10) / 10;
+  return {
+    ...values,
+    width: nextW,
+    ...(isCircle ? {} : { height: nextH }),
+    x: nextX,
+    y: nextY,
+  };
+}
+
 export function resolveProactiveFieldMax(
   active: Active | null | undefined,
   fieldKey: string,
   bodies: readonly BodyResult[],
 ): number | null {
   if (!active) return null;
+  if (
+    (active.cmd.id === 'spring' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-spring'))
+    && fieldKey === 'd'
+  ) {
+    const coil = Number(active.values.D);
+    if (Number.isFinite(coil) && coil > 0.2) {
+      return Math.max(0.5, Math.floor((coil - 0.1) * 10) / 10);
+    }
+  }
   if (
     (active.cmd.id === 'split-bed' || (active.cmd.id === 'edit' && active.cmd.label === 'Split to fit the bed'))
     && fieldKey === 'length'

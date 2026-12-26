@@ -438,7 +438,7 @@ export function isDegenerateSketchShape(shape: SketchShape | null | undefined): 
   return false;
 }
 
-export type PersistedGeometricConstraintKind = 'parallel' | 'perpendicular' | 'equal' | 'coincident' | 'midpoint' | 'symmetric';
+export type PersistedGeometricConstraintKind = 'parallel' | 'perpendicular' | 'equal' | 'coincident' | 'midpoint' | 'symmetric' | 'tangent';
 
 export interface PersistedGeometricConstraint {
   readonly id: string;

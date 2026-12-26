@@ -584,20 +584,25 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onNotify?.(t('sketch.modify.pattern'), localizedErr);
         return;
       }
+      // Apply the associative pattern sketch update and keep tool/mode switches strictly non-destructive
+      // so the right Sketch Inspector never goes blank immediately after 2D Pattern (#2013).
+      const nextPatternSketch: SketchState = {
+        ...res.sketch,
+        tool: 'select',
+      };
       onUpdateSketch(() => {
-        latestSketchRef.current = res.sketch;
-        return res.sketch;
+        latestSketchRef.current = nextPatternSketch;
+        return nextPatternSketch;
       });
       onChangeSelectedShapes([...res.addedIndices]);
       handleChangeActiveModifyPill(null);
-      onSelectSketchTool('select');
       onChangeMode('select');
       onNotify?.(
         t('sketch.modify.pattern'),
         t('sketch.pattern.appliedHint', { count: res.addedIndices.length }),
       );
     },
-    [handleChangeActiveModifyPill, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes.length, sketch, t, validSelectedIndices],
+    [handleChangeActiveModifyPill, onChangeMode, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes.length, sketch, t, validSelectedIndices],
   );
 
   const handleApplyProject3D = useCallback(

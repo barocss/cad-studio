@@ -384,3 +384,72 @@ test('rectangle inline onDimCommit records history (fromPanel=true), reduces 4 D
     assert.equal(conflict.ok, false, 'Opposite-edge conflicting width dimension must be refused');
   }
 });
+
+test('#2013: circle-circle coincident aligns centers and persists, tangent rejects contradictory concentric circles, and multi-shape spline+circle DOF aggregates cleanly', async () => {
+  const { splineOutline } = await import('@barocss/cad-model/sketch/spline');
+  const { getSketchGeometricConstraints } = await import('../src/sketch/sketch2dTransformCore');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // 1. Two equal-radius circles 15 mm apart: Coincident aligns centers (0 mm gap) & persists constraint
+  const c1: SketchShape = { kind: 'circle', c: [0, 0], r: 5 };
+  const c2: SketchShape = { kind: 'circle', c: [15, 0], r: 5 };
+  const sketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'select',
+    shape: c2,
+    done: [c1],
+    picked: [],
+  };
+  const coincRes = applyAdaptiveConstraintWithConflictCheck(sketch, 'coincident', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(coincRes.ok, true);
+  if (!coincRes.ok) return;
+  const shapesAfterCoinc = [...coincRes.next.done, ...(coincRes.next.shape ? [coincRes.next.shape] : [])];
+  assert.equal(shapesAfterCoinc.length, 2);
+  const movedC1 = shapesAfterCoinc[0] as Extract<SketchShape, { kind: 'circle' }>;
+  const movedC2 = shapesAfterCoinc[1] as Extract<SketchShape, { kind: 'circle' }>;
+  assert.equal(Math.hypot(movedC2.c[0] - movedC1.c[0], movedC2.c[1] - movedC1.c[1]), 0, 'Coincident must align circle centers to 0 mm distance');
+  assert.ok(getSketchGeometricConstraints(coincRes.next).some(g => g.kind === 'coincident'), 'Coincident constraint must be persisted on sketch');
+
+  // 2. Contradictory Tangent after Coincident MUST be refused with conflict message (never false success toast)
+  const tangentConflict = applyAdaptiveConstraintWithConflictCheck(coincRes.next, 'tangent', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(tangentConflict.ok, false, 'Tangent on concentric (coincident) circles must be refused as contradictory');
+  assert.match(tangentConflict.reason, /conflict|모순/i);
+
+  // 3. Reverse direction: Tangent on disjoint circles succeeds & persists, then Coincident is refused
+  const tangentOk = applyAdaptiveConstraintWithConflictCheck(sketch, 'tangent', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(tangentOk.ok, true);
+  if (!tangentOk.ok) return;
+  const coincConflict = applyAdaptiveConstraintWithConflictCheck(tangentOk.next, 'coincident', {
+    selectedShapeIndices: [0, 1],
+    isPathEditing: false,
+  });
+  assert.equal(coincConflict.ok, false, 'Coincident on tangent circles must be refused as contradictory');
+
+  // 4. Multi-shape DOF: 4-pt fit spline + Ø10 circle must aggregate total DOF (never drop to 3)
+  const fit: [number, number][] = [[0, 0], [10, 8], [20, -4], [30, 6]];
+  const sp = splineOutline(fit, false);
+  const splineShape: SketchShape = {
+    kind: 'polygon',
+    points: sp.points,
+    bulges: sp.bulges,
+    closed: false,
+    fromSpline: true,
+    spline: { fit, closed: false },
+  };
+  const splineOnlyDof = computeSketchDofReport({ plane: xyPlane(), tool: 'select', shape: splineShape, done: [], picked: [] })?.dof ?? 0;
+  const combinedDof = computeSketchDofReport({ plane: xyPlane(), tool: 'select', shape: { kind: 'circle', c: [40, 0], r: 5 }, done: [splineShape], picked: [] })?.dof ?? 0;
+  assert.ok(combinedDof > splineOnlyDof && combinedDof >= 3, `Expected combined spline+circle DOF (${combinedDof}) > spline-only DOF (${splineOnlyDof})`);
+
+  // 5. KO inferred edge direction labels localized cleanly (no raw 'edge 1 cw' leak)
+  assert.equal(studioT('ko', 'sketch.inferred.edgeCw', { index: '1' }), '모서리 1 시계');
+  assert.equal(studioT('ko', 'sketch.inferred.edgeCcw', { index: '4' }), '모서리 4 반시계');
+});

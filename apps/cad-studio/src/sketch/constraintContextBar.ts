@@ -34,6 +34,7 @@ import { findSketchOpenEnds } from './openEnds';
 import {
   addSketchGeometricConstraint,
   applyShapesToSketch,
+  getSketchGeometricConstraints,
   getSketchShapes,
   isShapeFixed,
   setShapeFixed,
@@ -1048,12 +1049,31 @@ export function applyAdaptiveConstraintWithConflictCheck(
     // Coincident on Circle+Circle (concentric), Circle+Arc (concentric), Arc+Arc (concentric), or Circle+Line (snap endpoint to rim)
     if (constraintId === 'coincident') {
       if (circles.length >= 2) {
+        const existingGeo = getSketchGeometricConstraints(sketch);
+        const c0Idx = circles[0]!.idx;
+        const c1Idx = circles[1]!.idx;
+        const existingTangent = existingGeo.find(
+          c => c.kind === 'tangent' && c.shapeIndices.includes(c0Idx) && c.shapeIndices.includes(c1Idx),
+        );
+        if (existingTangent) {
+          return {
+            ok: false,
+            rejected: true,
+            reason: cT('sketch.constraint.conflictTangentCoincident'),
+            conflictIds: [existingTangent.id],
+            conflictLabels: [localizedConstraintName('tangent')],
+            alternative: { kind: 'remove-conflict', labelKey: 'sketch.constraint.altRemoveConflict', targetConstraintId: existingTangent.id },
+          };
+        }
         const anchorC = circles[0]!.shape.c;
         const updates = new Map<number, SketchShape>();
         for (const item of circles.slice(1)) {
           updates.set(item.idx, { ...item.shape, c: [anchorC[0], anchorC[1]] });
         }
-        return commitMultiShapes(updates);
+        return commitMultiShapes(updates, undefined, {
+          kind: 'coincident',
+          indices: circles.map(item => item.idx),
+        });
       }
       if (circles.length === 1 && openLines.length === 1) {
         const circ = circles[0]!.shape;
@@ -1099,14 +1119,31 @@ export function applyAdaptiveConstraintWithConflictCheck(
     // Tangent on Circle+Circle, Circle+Line, Circle+Arc, Line+Arc, or Circle+Rectangle/Polygon
     if (constraintId === 'tangent') {
       if (circles.length >= 2) {
-        const c1 = circles[0]!.shape;
+        const c1Item = circles[0]!;
+        const c1 = c1Item.shape;
         const c2Item = circles[1]!;
         const c2 = c2Item.shape;
+        const existingGeo = getSketchGeometricConstraints(sketch);
+        const existingCoincident = existingGeo.find(
+          c => c.kind === 'coincident' && c.shapeIndices.includes(c1Item.idx) && c.shapeIndices.includes(c2Item.idx),
+        );
         const dx = c2.c[0] - c1.c[0];
         const dy = c2.c[1] - c1.c[1];
         const dist = Math.hypot(dx, dy);
-        const ux = dist > 1e-6 ? dx / dist : 1;
-        const uy = dist > 1e-6 ? dy / dist : 0;
+        // Two concentric circles cannot satisfy non-degenerate tangency (#2013).
+        if (existingCoincident || dist < 1e-4) {
+          const conflictId = existingCoincident?.id ?? `coincident:${c1Item.idx}:${c2Item.idx}`;
+          return {
+            ok: false,
+            rejected: true,
+            reason: cT('sketch.constraint.conflictCoincidentTangent'),
+            conflictIds: [conflictId],
+            conflictLabels: [localizedConstraintName('coincident')],
+            alternative: { kind: 'remove-conflict', labelKey: 'sketch.constraint.altRemoveConflict', targetConstraintId: conflictId },
+          };
+        }
+        const ux = dx / dist;
+        const uy = dy / dist;
         // Prefer external tangency (r1 + r2) unless c2 is clearly inside c1
         const internalDist = Math.abs(c1.r - c2.r);
         const externalDist = c1.r + c2.r;
@@ -1114,7 +1151,10 @@ export function applyAdaptiveConstraintWithConflictCheck(
           ? internalDist
           : externalDist;
         const nextCenter: [number, number] = [round2(c1.c[0] + ux * targetDist), round2(c1.c[1] + uy * targetDist)];
-        return commitMultiShapes(new Map([[c2Item.idx, { ...c2, c: nextCenter }]]));
+        return commitMultiShapes(new Map([[c2Item.idx, { ...c2, c: nextCenter }]]), undefined, {
+          kind: 'tangent',
+          indices: [c1Item.idx, c2Item.idx],
+        });
       }
       if (circles.length === 1 && openLines.length === 1) {
         const circItem = circles[0]!;
