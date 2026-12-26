@@ -74,6 +74,12 @@ import {
   resolveTurntableActiveFromRenderSpec,
 } from '../src/buildMode/barocadRuntimeWiring';
 import { OrbitCamera } from '../src/viewport/camera';
+import { UI_ICONS } from '../src/ui/uiIcons';
+import {
+  BUILD_SAMPLE_CATALOG,
+  findBuildSampleById,
+  type BuildSampleId,
+} from '../src/buildMode/buildSampleCatalog';
 
 const makeT = (locale: StudioLocale): BuildTranslateFn =>
   (key: StudioMessageKey, vars?: Readonly<Record<string, string | number>>) => studioT(locale, key, vars);
@@ -1510,5 +1516,198 @@ test('buildMode source, agyRunner, and EN/KO i18n JSON contain zero third-party 
       null,
       `Forbidden third-party trademark "${match?.[0] ?? ''}" found in ${path.relative(process.cwd(), file)}`,
     );
+  }
+});
+
+function isMeshTopologicallyWatertight(positions: ArrayLike<number>, indices: ArrayLike<number>): boolean {
+  if (positions.length < 12 || indices.length < 12 || indices.length % 3 !== 0) return false;
+  const vKey = (vi: number) =>
+    `${Math.round(positions[vi * 3] * 1e4)},${Math.round(positions[vi * 3 + 1] * 1e4)},${Math.round(positions[vi * 3 + 2] * 1e4)}`;
+  const edgeCounts = new Map<string, number>();
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = vKey(indices[i]);
+    const b = vKey(indices[i + 1]);
+    const c = vKey(indices[i + 2]);
+    if (a === b || b === c || c === a) continue;
+    for (const [u, v] of [[a, b], [b, c], [c, a]] as const) {
+      const k = u < v ? `${u}|${v}` : `${v}|${u}`;
+      edgeCounts.set(k, (edgeCounts.get(k) ?? 0) + 1);
+    }
+  }
+  if (edgeCounts.size === 0) return false;
+  for (const count of edgeCounts.values()) {
+    if (count < 2) return false;
+  }
+  return true;
+}
+
+test('@barocss/barocad@0.5.112 v6 compiles and verifies helix, thread, emboss/engrave, and subassembly into watertight B-Rep solids', () => {
+  assert.ok(BAROCAD_SYSTEM_PROMPT.includes('BaroCAD v6 DSL Grammar'), 'Expected BaroCAD v6 system prompt');
+  for (const token of ['helix', 'thread', 'emboss', 'engrave', 'subassembly']) {
+    assert.ok(BAROCAD_SYSTEM_PROMPT.includes(token), `Expected v6 system prompt to document "${token}"`);
+  }
+
+  const v6Script = `
+param spring_r = 18 [12..28]
+param pitch = 12 [8..18]
+param turns = 3.5 [2..6]
+
+material cobalt base="#2563eb" metalness=0.75 roughness=0.24
+material slate base="#334155" metalness=0.68 roughness=0.30
+material alloy base="#cbd5e1" metalness=0.88 roughness=0.22
+
+render:
+  look studio-white
+  exposure 1.08
+  rim 0.78
+  camera iso
+
+part spring_unit material=cobalt:
+  helix coil r=spring_r pitch=pitch turns=turns wire=2.6 at=[0, 0, 26]
+
+part threaded_housing material=slate:
+  box block size=[54, 42, 18] at=[0, 0, 9]
+  engrave block text="V6" depth=0.8 size=6 face=front
+  emboss block text="OK" depth=0.9 size=6 face=top
+  cylinder port_nut r=9 h=10 axis=x at=[31, 0, 9] material=alloy
+  thread port_nut d=11 pitch=2.0 length=6.0 internal=true axis=x at=[31, 0, 9]
+
+part roller_arm material=alloy:
+  box beam size=[40, 6, 6] at=[0, 0, 6]
+
+part roller_wheel material=slate:
+  cylinder wheel r=9 h=6 axis=y
+
+subassembly roller_pod:
+  place roller_arm as arm at=[0, 0, 0]
+  place roller_wheel as w_front at=[16, 0, 0]
+  place roller_wheel as w_rear at=[-16, 0, 0]
+
+place roller_pod as pod_left at=[0, 30, 9]
+place roller_pod as pod_right at=[0, -30, 9]
+
+check pitch > 6
+`;
+
+  const report = verifyBarocadScript(v6Script, { strictBrep: true });
+  assert.equal(report.ok, true, `BaroCAD v6 verification failed: ${report.errors.join('; ')}`);
+  assert.equal(report.errors.length, 0);
+  assert.ok(report.bodyCount >= 8, `Expected >= 8 bodies from v6 script, got ${report.bodyCount}`);
+  assert.ok(report.totalVolumeMm3 > 1000);
+  assert.equal(report.checksPassed, 1);
+
+  const compiled = compileBarocad(v6Script, 'BaroCAD v6 Suite');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+  assert.equal(compiled.warnings.length, 0);
+  assert.equal(compiled.kernelErrors.length, 0);
+  const evalRes = evaluateDoc(compiled.doc, 1);
+  assert.equal(evalRes.ok, true);
+  for (const body of evalRes.bodies) {
+    assert.equal(
+      isMeshTopologicallyWatertight(body.mesh.positions, body.mesh.indices),
+      true,
+      `Expected watertight mesh for v6 body "${body.key}"`,
+    );
+  }
+});
+
+test('all 8/8 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+  const expectedIds: readonly BuildSampleId[] = [
+    'laptop-stand',
+    'ceramic-carafe',
+    'gear-wheel',
+    'drone-frame',
+    'watch-case',
+    'coil-damper',
+    'engraved-enclosure',
+    'modular-rover',
+  ];
+  assert.deepEqual(
+    BUILD_SAMPLE_CATALOG.map(s => s.id),
+    expectedIds,
+  );
+  assert.equal(findBuildSampleById('non-existent-sample'), null);
+
+  const tEn = makeT('en');
+  const tKo = makeT('ko');
+
+  for (const sample of BUILD_SAMPLE_CATALOG) {
+    assert.equal(findBuildSampleById(sample.id)?.id, sample.id);
+    assert.equal(
+      Object.hasOwn(UI_ICONS, sample.icon),
+      true,
+      `Sample "${sample.id}" icon "${sample.icon}" must exist in UI_ICONS`,
+    );
+
+    // EN & KO localized title, tags, and rich prompt (>= 30 chars, routes to AI modeling)
+    const enTitle = tEn(sample.titleKey).trim();
+    const koTitle = tKo(sample.titleKey).trim();
+    const enTags = tEn(sample.tagsKey).trim();
+    const koTags = tKo(sample.tagsKey).trim();
+    const enPrompt = tEn(sample.promptKey).trim();
+    const koPrompt = tKo(sample.promptKey).trim();
+
+    assert.ok(enTitle.length >= 4 && !enTitle.startsWith('buildMode.'), `Invalid EN title for ${sample.id}`);
+    assert.ok(koTitle.length >= 4 && !koTitle.startsWith('buildMode.'), `Invalid KO title for ${sample.id}`);
+    assert.ok(enTags.length >= 6 && !enTags.startsWith('buildMode.'), `Invalid EN tags for ${sample.id}`);
+    assert.ok(koTags.length >= 6 && !koTags.startsWith('buildMode.'), `Invalid KO tags for ${sample.id}`);
+    assert.ok(
+      enPrompt.length >= 30 && !enPrompt.startsWith('buildMode.'),
+      `Expected rich EN prompt (>= 30 chars) for ${sample.id}, got ${enPrompt.length}`,
+    );
+    assert.ok(
+      koPrompt.length >= 30 && !koPrompt.startsWith('buildMode.'),
+      `Expected rich KO prompt (>= 30 chars) for ${sample.id}, got ${koPrompt.length}`,
+    );
+    assert.equal(
+      isLocalInstantShortcutPrompt(enPrompt),
+      false,
+      `Sample EN prompt "${sample.id}" must route to live AI, not local shortcut`,
+    );
+    assert.equal(
+      isLocalInstantShortcutPrompt(koPrompt),
+      false,
+      `Sample KO prompt "${sample.id}" must route to live AI, not local shortcut`,
+    );
+
+    // Headless B-Rep verification & compile check
+    const report = verifyBarocadScript(sample.barocadSource, { strictBrep: true });
+    assert.equal(
+      report.ok,
+      true,
+      `Sample "${sample.id}" failed verifyBarocadScript: ${report.errors.join('; ')}`,
+    );
+    assert.equal(report.errors.length, 0);
+    assert.ok(report.bodyCount >= 1, `Expected >= 1 body for "${sample.id}"`);
+    assert.ok(report.totalVolumeMm3 > 0, `Expected positive volume for "${sample.id}"`);
+    assert.ok(report.checksTotal >= 1 && report.checksPassed === report.checksTotal);
+    assert.equal(report.hasRenderSpec, true);
+
+    const compiled = compileBarocad(sample.barocadSource, enTitle);
+    assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+    if (!compiled.ok) continue;
+    assert.ok(compiled.evaluatedBodyCount >= 1);
+    assert.equal(compiled.warnings.length, 0, `Unexpected warnings on "${sample.id}": ${compiled.warnings.join('; ')}`);
+    assert.equal(compiled.kernelErrors.length, 0);
+
+    const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+    const evalRes = evaluateDoc(nextDoc, 1);
+    assert.equal(evalRes.ok, true);
+    assert.equal(evalRes.bodies.length, report.bodyCount);
+
+    // Telemetry watertightness pill + topological closed-manifold triangle edge check
+    const pills = computeBuildVerificationPills(evalRes.bodies, tEn);
+    const manifoldPill = pills.find(p => p.id === 'manifold');
+    assert.equal(manifoldPill?.ok, true, `Expected manifold verification pill ok=true for "${sample.id}"`);
+
+    for (const body of evalRes.bodies) {
+      const watertight = isMeshTopologicallyWatertight(body.mesh.positions, body.mesh.indices);
+      assert.equal(
+        watertight,
+        true,
+        `Expected topologically watertight manifold B-Rep mesh on sample "${sample.id}" body "${body.key}"`,
+      );
+    }
   }
 });

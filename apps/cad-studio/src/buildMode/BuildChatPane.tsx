@@ -26,6 +26,8 @@ import {
 import type { BuildChatConnectionState } from './buildChatSseBridge';
 import { BuildChatCards } from './BuildChatCards';
 import { BuildVersionHistoryMenu } from './BuildPartsAndVersionsPopover';
+import { BuildSampleGallery } from './BuildSampleGallery';
+import type { BuildSampleId } from './buildSampleCatalog';
 
 function readImageFileAsAttachment(file: File): Promise<BuildImageAttachment | null> {
   const mime = resolveSupportedBuildImageMime(file.type, file.name);
@@ -72,6 +74,7 @@ export interface BuildChatPaneProps {
   readonly onSelfImproveBarocad?: (messageId: string) => void;
   readonly onDecompileCurrentDoc?: () => void;
   readonly onDownloadBarocad?: (source: string) => void;
+  readonly onLoadBarocadSample?: (sampleId: BuildSampleId) => void;
 }
 
 export function BuildChatPane({
@@ -104,14 +107,49 @@ export function BuildChatPane({
   onSelfImproveBarocad,
   onDecompileCurrentDoc,
   onDownloadBarocad,
+  onLoadBarocadSample,
 }: BuildChatPaneProps) {
   const t = useStudioT();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [collapsedPills, setCollapsedPills] = useState<Readonly<Record<string, boolean>>>({});
   const [pendingImages, setPendingImages] = useState<readonly BuildImageAttachment[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [versionMenuOpen, setVersionMenuOpen] = useState(false);
+  const [samplesDrawerOpen, setSamplesDrawerOpen] = useState(false);
+
+  const handleSelectSamplePrompt = useCallback(
+    (promptText: string) => {
+      onDraftPromptChange(promptText);
+      setSamplesDrawerOpen(false);
+      window.requestAnimationFrame(() => {
+        const el = composerInputRef.current;
+        if (el) {
+          el.focus();
+          const end = promptText.length;
+          el.setSelectionRange(end, end);
+        }
+      });
+    },
+    [onDraftPromptChange],
+  );
+
+  const handleInstantSampleLoad = useCallback(
+    (sampleId: BuildSampleId) => {
+      setSamplesDrawerOpen(false);
+      onLoadBarocadSample?.(sampleId);
+    },
+    [onLoadBarocadSample],
+  );
+
+  const handleGenerateSampleAi = useCallback(
+    (promptText: string) => {
+      setSamplesDrawerOpen(false);
+      onSendPrompt(promptText);
+    },
+    [onSendPrompt],
+  );
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -121,6 +159,7 @@ export function BuildChatPane({
   useEffect(() => {
     if (messages.length === 0) {
       setPendingImages([]);
+      setSamplesDrawerOpen(false);
     }
   }, [messages.length]);
 
@@ -389,14 +428,23 @@ export function BuildChatPane({
         data-build-chat-stream="true"
       >
         {messages.length === 0 && (
-          <div className="rounded-xl border border-[#232836] bg-[#1a1f2c]/70 p-4">
-            <h2 className="text-[14px] font-semibold text-[#f1f5f9]">
-              {t('buildMode.chat.welcomeTitle')}
-            </h2>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-[#94a3b8]">
-              {t('buildMode.chat.welcomeBody')}
-            </p>
-          </div>
+          <>
+            <div className="rounded-xl border border-[#232836] bg-[#1a1f2c]/70 p-4">
+              <h2 className="text-[14px] font-semibold text-[#f1f5f9]">
+                {t('buildMode.chat.welcomeTitle')}
+              </h2>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-[#94a3b8]">
+                {t('buildMode.chat.welcomeBody')}
+              </p>
+            </div>
+            <BuildSampleGallery
+              variant="welcome"
+              streaming={streaming}
+              onSelectPrompt={handleSelectSamplePrompt}
+              onInstantLoad={handleInstantSampleLoad}
+              onGenerateAi={handleGenerateSampleAi}
+            />
+          </>
         )}
 
         {messages.map(msg => {
@@ -500,8 +548,36 @@ export function BuildChatPane({
         )}
       </div>
 
+      {samplesDrawerOpen && (
+        <BuildSampleGallery
+          variant="drawer"
+          streaming={streaming}
+          onSelectPrompt={handleSelectSamplePrompt}
+          onInstantLoad={handleInstantSampleLoad}
+          onGenerateAi={handleGenerateSampleAi}
+          onClose={() => setSamplesDrawerOpen(false)}
+        />
+      )}
+
       {/* Quick Suggestion Chips */}
       <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[#232836] px-3.5 pt-2.5 pb-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-expanded={samplesDrawerOpen}
+          title={t('buildMode.samples.toggleTip')}
+          className={
+            samplesDrawerOpen
+              ? 'h-7 gap-1 rounded-full border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white hover:bg-primary/25'
+              : 'h-7 gap-1 rounded-full border-[#2e384e] bg-[#1a2233] px-2.5 text-[12px] font-medium text-[#7db4ff] hover:border-primary/70 hover:bg-primary/15 hover:text-white'
+          }
+          onClick={() => setSamplesDrawerOpen(prev => !prev)}
+          data-build-samples-toggle="true"
+        >
+          <Icon name="lightbulb" small />
+          <span>{t('buildMode.samples.toggleBtn')}</span>
+        </Button>
         {suggestionChips.map(chip => (
           <Button
             key={chip.id}
@@ -576,6 +652,7 @@ export function BuildChatPane({
           )}
 
           <Textarea
+            ref={composerInputRef}
             rows={2}
             value={draftPrompt}
             onChange={event => onDraftPromptChange(event.target.value)}

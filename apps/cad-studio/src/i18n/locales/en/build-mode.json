@@ -222,5 +222,48 @@
   "buildMode.parts.isolate": "Isolate",
   "buildMode.parts.isolated": "Isolated",
   "buildMode.parts.hide": "Hide",
-  "buildMode.parts.show": "Show"
+  "buildMode.parts.show": "Show",
+
+  "buildMode.samples.sectionTitle": "Showcase Samples & Rich Prompts",
+  "buildMode.samples.sectionSub": "Select a prompt to customize dimensions, load a verified .barocad model instantly, or generate live with AI.",
+  "buildMode.samples.toggleBtn": "Samples",
+  "buildMode.samples.toggleTip": "Browse 8 verified BaroCAD showcase samples and rich prompts",
+  "buildMode.samples.drawerTitle": "Showcase Samples ({count})",
+  "buildMode.samples.closeDrawer": "Close sample picker",
+  "buildMode.samples.selectPrompt": "Select Prompt",
+  "buildMode.samples.instantLoad": "⚡ Instant Sample",
+  "buildMode.samples.aiGenerate": "▶ AI Generate",
+  "buildMode.samples.loadedReply": "Loaded verified showcase sample “{title}” ({parts} parts, {params} params) in instant B-Rep mode. Adjust parameters below, edit the .barocad code, or test motion and FEA on the right.",
+
+  "buildMode.sample.laptopStand.title": "Articulated Laptop Stand",
+  "buildMode.sample.laptopStand.tags": "Revolute Mate · 20N FEA · Brushed Al",
+  "buildMode.sample.laptopStand.prompt": "Design a 210×180 mm brushed aluminum folding laptop stand with 6 mm plate thickness, dual Ø28 mm airflow cutouts, a 14° angled upper tray with dark grip lip, a revolute tilt hinge mate (-15° to +35°), and a 20 N vertical load aluminum FEA stress study on a Studio White background.",
+
+  "buildMode.sample.ceramicCarafe.title": "Sculpted Ceramic Carafe",
+  "buildMode.sample.ceramicCarafe.tags": "Smooth Loft · Open Shell · Turntable",
+  "buildMode.sample.ceramicCarafe.prompt": "Model a 124 mm tall pour-over porcelain carafe using a smooth loft from an Ø80 mm circular base to an elliptical 54×42 mm spout rim, hollowed with a 3.6 mm open-top shell and fitted with a warm walnut grip collar ring under Warm Hero lighting with a 16-second turntable.",
+
+  "buildMode.sample.gearWheel.title": "Precision Spur Gear",
+  "buildMode.sample.gearWheel.tags": "Circular Pattern · 16 Teeth · 180N FEA",
+  "buildMode.sample.gearWheel.prompt": "Create a 16-tooth machined steel spur gear with 42 mm pitch radius, 14 mm face width, raised Ø36 mm central hub, Ø14 mm shaft bore with a pressed bronze sleeve bushing, dual Ø8 mm lightening holes, and a 180 N tangential torque steel FEA study in Dark Rim studio lighting.",
+
+  "buildMode.sample.droneFrame.title": "Quadcopter Carbon X-Frame",
+  "buildMode.sample.droneFrame.tags": "4× Placed Arms · Carbon · 60N FEA",
+  "buildMode.sample.droneFrame.prompt": "Build a symmetric quadcopter X-frame with an 88×52 mm dual-deck woven carbon core bay, four anodized cobalt aluminum standoffs, four placed 96 mm motor arms with copper stator bells and Ø44 mm toroidal prop guards, and a 60 N upward thrust carbon FEA study in Dark Rim lighting.",
+
+  "buildMode.sample.watchCase.title": "Titanium Chronograph Case",
+  "buildMode.sample.watchCase.tags": "v6 Thread · Mirror Lugs · Slider Mate",
+  "buildMode.sample.watchCase.prompt": "Design a Ø42 mm brushed titanium watch case (11 mm thick) with top chamfered bezel, deep navy dial plate, mirrored strap lugs, an internally threaded crown tube (1.4 mm pitch), and a rose-gold fluted crown on a 3.5 mm pull-out slider mate under Dark Rim turntable lighting.",
+
+  "buildMode.sample.coilDamper.title": "Helical Coilover Damper",
+  "buildMode.sample.coilDamper.tags": "v6 Helix · Threaded Perch · 350N FEA",
+  "buildMode.sample.coilDamper.prompt": "Model an adjustable coilover suspension damper featuring a 4-turn cobalt-coated helical spring (22 mm coil radius, 6.4 mm wire diameter, 14 mm pitch), dark anodized reservoir with internal perch threads, chrome piston rod, axial slider stroke mate, and 350 N steel compression FEA study on Studio White.",
+
+  "buildMode.sample.engravedEnclosure.title": "IP67 Engraved Sensor Housing",
+  "buildMode.sample.engravedEnclosure.tags": "v6 Emboss & Engrave · Shell · Thread",
+  "buildMode.sample.engravedEnclosure.prompt": "Create a 104×72×36 mm machined slate-aluminum electronics enclosure with 3.2 mm open-top shell walls, mounting ears with Ø5.2 mm bolt holes, front-face engraved \"IP67\" rating text, a chamfered cobalt top lid embossed with \"BARO\" on a vertical slider mate, and an M11 threaded brass cable port.",
+
+  "buildMode.sample.modularRover.title": "4WD Modular Rover Bogie",
+  "buildMode.sample.modularRover.tags": "v6 Subassembly · 4 Wheels · Revolute",
+  "buildMode.sample.modularRover.prompt": "Design a 148×82 mm modular exploration rover with an aerospace-white chamfered deck, deep-navy solar array, titanium camera mast embossed with \"V6\", and reusable left/right 2-wheel rocker-bogie subassemblies (Ø36 mm rubber tires on titanium hubs) articulated with a ±18° revolute suspension mate."
 }

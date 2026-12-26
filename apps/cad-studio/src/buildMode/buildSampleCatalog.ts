@@ -1,0 +1,382 @@
+import type { StudioMessageKey } from '../i18n/studioI18n';
+
+export type BuildSampleId =
+  | 'laptop-stand'
+  | 'ceramic-carafe'
+  | 'gear-wheel'
+  | 'drone-frame'
+  | 'watch-case'
+  | 'coil-damper'
+  | 'engraved-enclosure'
+  | 'modular-rover';
+
+export interface BuildSampleItem {
+  readonly id: BuildSampleId;
+  readonly icon: string;
+  readonly titleKey: StudioMessageKey;
+  readonly tagsKey: StudioMessageKey;
+  readonly promptKey: StudioMessageKey;
+  readonly barocadSource: string;
+}
+
+export const BUILD_SAMPLE_CATALOG: readonly BuildSampleItem[] = [
+  {
+    id: 'laptop-stand',
+    icon: 'layers',
+    titleKey: 'buildMode.sample.laptopStand.title',
+    tagsKey: 'buildMode.sample.laptopStand.tags',
+    promptKey: 'buildMode.sample.laptopStand.prompt',
+    barocadSource: `param base_w = 210 [160..280]
+param base_d = 180 [140..240]
+param plate_t = 6 [4..10]
+param deck_h = 68 [45..110]
+
+material brushed_al base="#cbd5e1" metalness=0.88 roughness=0.24 clearcoat=0.35
+material grip_pad base="#1e293b" metalness=0.08 roughness=0.78
+
+render:
+  look studio-white
+  exposure 1.08
+  rim 0.78
+  roughness 0.26
+  camera iso
+
+part base material=brushed_al:
+  box foot_plate size=[base_w, base_d, plate_t] at=[0, 0, plate_t/2]
+  hole foot_plate d=28 through=true at=[-52, 0, plate_t/2] axis=z
+  hole foot_plate d=28 through=true at=[52, 0, plate_t/2] axis=z
+  chamfer foot_plate d=1.2 edges=top
+  box rear_riser size=[base_w*0.72, 14, deck_h] at=[0, -base_d/2 + 16, deck_h/2]
+
+part deck material=brushed_al:
+  box tray size=[base_w, base_d*0.86, plate_t] at=[0, 6, deck_h + plate_t/2] rot=[14, 0, 0]
+  box front_lip size=[base_w*0.64, 10, 14] at=[0, base_d*0.42, deck_h - 10] material=grip_pad
+
+mate tilt_hinge revolute base deck axis=x at=[0, -base_d/2 + 16, deck_h] limits=[-15, 35]
+
+study load_20n:
+  material aluminum
+  fix bottom
+  load 20 on top dir=[0, 0, -1]
+
+check base_w >= 150
+check deck_h > plate_t * 5`,
+  },
+  {
+    id: 'ceramic-carafe',
+    icon: 'waves',
+    titleKey: 'buildMode.sample.ceramicCarafe.title',
+    tagsKey: 'buildMode.sample.ceramicCarafe.tags',
+    promptKey: 'buildMode.sample.ceramicCarafe.prompt',
+    barocadSource: `param base_r = 40 [28..58]
+param spout_rx = 27 [18..42]
+param spout_ry = 21 [14..34]
+param height = 124 [88..180]
+param wall = 3.6 [2.4..6]
+
+material porcelain base="#f1f5f9" metalness=0.06 roughness=0.32 clearcoat=0.65
+material walnut_collar base="#7c4a2d" metalness=0.10 roughness=0.58
+
+render:
+  look warm-hero
+  exposure 1.06
+  rim 0.72
+  roughness 0.32
+  camera iso
+  turntable true seconds=16
+
+part vessel material=porcelain:
+  sketch s_base on xy at=[0, 0, 0]:
+    circle r=base_r
+  sketch s_top on xy at=[0, 0, height]:
+    ellipse rx=spout_rx ry=spout_ry
+  loft body from [s_base, s_top] smooth=true
+  shell body t=wall open=top
+
+part grip_ring material=walnut_collar:
+  torus collar R=spout_rx + 5.5 r=3.6 axis=z at=[0, 0, height*0.72]
+
+check spout_ry > wall * 3
+check height > base_r * 2`,
+  },
+  {
+    id: 'gear-wheel',
+    icon: 'settings',
+    titleKey: 'buildMode.sample.gearWheel.title',
+    tagsKey: 'buildMode.sample.gearWheel.tags',
+    promptKey: 'buildMode.sample.gearWheel.prompt',
+    barocadSource: `param pitch_r = 42 [28..70]
+param face_w = 14 [8..28]
+param hub_r = 18 [12..28]
+param bore_d = 14 [8..22]
+param teeth_n = 16 [10..28]
+
+material gear_steel base="#94a3b8" metalness=0.90 roughness=0.22
+material bronze_bush base="#d97706" metalness=0.86 roughness=0.26
+
+render:
+  look dark-rim
+  exposure 1.14
+  rim 0.92
+  roughness 0.24
+  camera iso
+
+part spur_gear material=gear_steel:
+  cylinder rim_disc r=pitch_r - 2.5 h=face_w axis=z at=[0, 0, face_w/2]
+  box tooth_seed size=[6.5, 4.8, face_w] at=[pitch_r, 0, face_w/2]
+  pattern gear_teeth from tooth_seed circular count=teeth_n axis=z
+  cylinder center_hub r=hub_r h=face_w + 8 axis=z at=[0, 0, (face_w + 8)/2]
+  hole center_hub d=bore_d through=true at=[0, 0, (face_w + 8)/2] axis=z
+  hole rim_disc d=8 through=true at=[pitch_r*0.58, 0, face_w/2] axis=z
+  hole rim_disc d=8 through=true at=[-pitch_r*0.58, 0, face_w/2] axis=z
+
+part bushing material=bronze_bush:
+  cylinder sleeve r=bore_d/2 - 0.2 h=face_w + 8 axis=z at=[0, 0, (face_w + 8)/2]
+  hole sleeve d=bore_d*0.58 through=true at=[0, 0, (face_w + 8)/2] axis=z
+
+study torque_180n:
+  material steel
+  fix bottom
+  load 180 on right dir=[0, 1, 0]
+
+check pitch_r > hub_r + 12
+check hub_r * 2 > bore_d + 8`,
+  },
+  {
+    id: 'drone-frame',
+    icon: 'hub',
+    titleKey: 'buildMode.sample.droneFrame.title',
+    tagsKey: 'buildMode.sample.droneFrame.tags',
+    promptKey: 'buildMode.sample.droneFrame.prompt',
+    barocadSource: `param arm_len = 96 [68..140]
+param arm_w = 14 [10..22]
+param deck_t = 4 [3..7]
+param motor_r = 14 [10..20]
+
+material weave_carbon base="#1e293b" metalness=0.24 roughness=0.42
+material cobalt_alloy base="#2563eb" metalness=0.86 roughness=0.20
+material stator_copper base="#ea580c" metalness=0.88 roughness=0.25
+
+render:
+  look dark-rim
+  exposure 1.15
+  rim 0.95
+  roughness 0.28
+  camera iso
+
+part core_bay material=weave_carbon:
+  box lower_deck size=[88, 52, deck_t] at=[0, 0, deck_t/2]
+  box upper_deck size=[76, 44, deck_t] at=[0, 0, 22]
+  cylinder standoff_fl r=2.6 h=18 axis=z at=[28, 16, 11] material=cobalt_alloy
+  cylinder standoff_fr r=2.6 h=18 axis=z at=[28, -16, 11] material=cobalt_alloy
+  cylinder standoff_rl r=2.6 h=18 axis=z at=[-28, 16, 11] material=cobalt_alloy
+  cylinder standoff_rr r=2.6 h=18 axis=z at=[-28, -16, 11] material=cobalt_alloy
+
+part motor_arm material=weave_carbon:
+  box boom size=[arm_len, arm_w, deck_t + 1] at=[arm_len/2, 0, (deck_t + 1)/2]
+  cylinder mount_pad r=motor_r + 2 h=deck_t + 1 axis=z at=[arm_len, 0, (deck_t + 1)/2]
+  cylinder stator_bell r=motor_r h=11 axis=z at=[arm_len, 0, deck_t + 6.5] material=stator_copper
+  torus prop_guard R=motor_r + 8 r=2.2 axis=z at=[arm_len, 0, deck_t + 10] material=cobalt_alloy
+
+place motor_arm as arm_fl rot=[0, 0, 42]
+place motor_arm as arm_fr rot=[0, 0, -42]
+place motor_arm as arm_rl rot=[0, 0, 138]
+place motor_arm as arm_rr rot=[0, 0, -138]
+
+study thrust_60n:
+  material carbon
+  fix bottom
+  load 60 on top dir=[0, 0, 1]
+
+check arm_len > motor_r * 4`,
+  },
+  {
+    id: 'watch-case',
+    icon: 'adjust',
+    titleKey: 'buildMode.sample.watchCase.title',
+    tagsKey: 'buildMode.sample.watchCase.tags',
+    promptKey: 'buildMode.sample.watchCase.prompt',
+    barocadSource: `param case_r = 21 [17..26]
+param case_h = 11 [8..16]
+param dial_r = 17.5 [14..22]
+param crown_d = 6.4 [4.8..8.4]
+
+material brushed_ti base="#94a3b8" metalness=0.88 roughness=0.22 clearcoat=0.3
+material dial_navy base="#0f172a" metalness=0.35 roughness=0.28 clearcoat=0.85
+material rose_crown base="#d97706" metalness=0.92 roughness=0.18
+
+render:
+  look dark-rim
+  exposure 1.16
+  rim 0.94
+  roughness 0.22
+  camera iso
+  turntable true seconds=14
+
+part case_body material=brushed_ti:
+  cylinder mid_case r=case_r h=case_h axis=z at=[0, 0, case_h/2]
+  chamfer mid_case d=1.1 edges=top
+  cylinder crown_tube r=crown_d*0.58 h=4.2 axis=y at=[0, -case_r - 1.2, case_h/2]
+  thread crown_tube d=crown_d*0.76 pitch=1.4 length=3.2 internal=true axis=y at=[0, -case_r - 1.4, case_h/2]
+  cylinder dial_plate r=dial_r h=1.6 axis=z at=[0, 0, case_h - 0.6] material=dial_navy
+  torus bezel_ring R=dial_r + 1.4 r=1.3 axis=z at=[0, 0, case_h + 0.4]
+  box lug_pair_l size=[10, 4.2, 5.5] at=[0, case_r + 2.5, 4.5]
+  mirror lugs_top from lug_pair_l across xz
+
+part crown_assembly material=rose_crown:
+  cylinder stem r=crown_d*0.32 h=5.5 axis=y at=[0, -case_r - 2.6, case_h/2]
+  cylinder head r=crown_d*0.62 h=3.4 axis=y at=[0, -case_r - 5.8, case_h/2]
+
+mate crown_pull slider case_body crown_assembly axis=y limits=[-3.5, 0]
+
+check case_r > dial_r + 2
+check crown_d < case_h`,
+  },
+  {
+    id: 'coil-damper',
+    icon: 'graphic_eq',
+    titleKey: 'buildMode.sample.coilDamper.title',
+    tagsKey: 'buildMode.sample.coilDamper.tags',
+    promptKey: 'buildMode.sample.coilDamper.prompt',
+    barocadSource: `param coil_r = 22 [16..34]
+param wire_r = 3.2 [2.0..4.8]
+param pitch = 14 [9.5..22]
+param turns = 4 [3..6]
+param rod_r = 6.5 [4.5..10]
+
+material spring_cobalt base="#2563eb" metalness=0.72 roughness=0.26 clearcoat=0.55
+material anodized_dark base="#1e293b" metalness=0.78 roughness=0.28
+material chrome_rod base="#e2e8f0" metalness=0.96 roughness=0.12
+
+render:
+  look studio-white
+  exposure 1.08
+  rim 0.80
+  roughness 0.24
+  camera iso
+
+part damper_body material=anodized_dark:
+  cylinder reservoir r=coil_r - wire_r - 2.4 h=turns * pitch * 0.58 axis=z at=[0, 0, turns * pitch * 0.29]
+  cylinder lower_perch r=coil_r + wire_r + 2 h=6 axis=z at=[0, 0, 9]
+  thread lower_perch d=(coil_r - wire_r - 2.0)*2 pitch=2.5 length=5.0 internal=true axis=z at=[0, 0, 9]
+
+part coil_spring material=spring_cobalt:
+  helix main_coil r=coil_r pitch=pitch turns=turns wire=wire_r at=[0, 0, 14 + (turns * pitch)/2]
+
+part upper_mount material=anodized_dark:
+  cylinder piston_rod r=rod_r h=turns * pitch * 0.62 axis=z at=[0, 0, 14 + turns * pitch * 0.72] material=chrome_rod
+  cylinder top_perch r=coil_r + wire_r + 2 h=7 axis=z at=[0, 0, 16 + turns * pitch]
+
+mate damper_stroke slider damper_body upper_mount axis=z limits=[-12, 10]
+
+study compression_350n:
+  material steel
+  fix bottom
+  load 350 on top dir=[0, 0, -1]
+
+check pitch > wire_r * 2.4
+check coil_r > wire_r + rod_r + 4`,
+  },
+  {
+    id: 'engraved-enclosure',
+    icon: 'inventory_2',
+    titleKey: 'buildMode.sample.engravedEnclosure.title',
+    tagsKey: 'buildMode.sample.engravedEnclosure.tags',
+    promptKey: 'buildMode.sample.engravedEnclosure.prompt',
+    barocadSource: `param width = 104 [74..160]
+param depth = 72 [52..120]
+param height = 36 [24..64]
+param wall = 3.2 [2.2..5.5]
+param lid_t = 5 [3.5..8]
+
+material slate_housing base="#334155" metalness=0.68 roughness=0.32
+material cobalt_lid base="#1d4ed8" metalness=0.78 roughness=0.24 clearcoat=0.45
+material brass_gland base="#d97706" metalness=0.88 roughness=0.22
+
+render:
+  look studio-white
+  exposure 1.06
+  rim 0.76
+  roughness 0.28
+  camera iso
+
+part enclosure_base material=slate_housing:
+  box tub size=[width, depth, height] at=[0, 0, height/2]
+  shell tub t=wall open=top
+  engrave tub text="IP67" depth=0.9 size=6.5 face=front
+  box mount_ear_l size=[12, 26, 4.5] at=[-width/2 - 5, 0, 2.25]
+  hole mount_ear_l d=5.2 through=true at=[-width/2 - 5, 0, 2.25] axis=z
+  box mount_ear_r size=[12, 26, 4.5] at=[width/2 + 5, 0, 2.25]
+  hole mount_ear_r d=5.2 through=true at=[width/2 + 5, 0, 2.25] axis=z
+
+part top_cover material=cobalt_lid:
+  box lid size=[width, depth, lid_t] at=[0, 0, height + lid_t/2 + 1]
+  chamfer lid d=1.2 edges=top
+  emboss lid text="BARO" depth=1.0 size=7.5 face=top
+
+part cable_port material=brass_gland:
+  cylinder gland_nut r=9 h=10 axis=x at=[width/2 + 5, 0, height*0.52]
+  thread gland_nut d=11 pitch=2.0 length=6.0 internal=true axis=x at=[width/2 + 5, 0, height*0.52]
+
+mate lid_open slider enclosure_base top_cover axis=z limits=[0, 24]
+
+check width > wall * 10
+check height > wall * 5`,
+  },
+  {
+    id: 'modular-rover',
+    icon: 'widgets',
+    titleKey: 'buildMode.sample.modularRover.title',
+    tagsKey: 'buildMode.sample.modularRover.tags',
+    promptKey: 'buildMode.sample.modularRover.prompt',
+    barocadSource: `param chassis_len = 148 [110..210]
+param chassis_w = 82 [60..120]
+param bogie_span = 76 [56..110]
+param wheel_r = 18 [13..26]
+param wheel_w = 13 [9..20]
+
+material rover_white base="#e2e8f0" metalness=0.25 roughness=0.34 clearcoat=0.4
+material solar_navy base="#1e3a8a" metalness=0.65 roughness=0.20 clearcoat=0.8
+material tire_rubber base="#1f2937" metalness=0.06 roughness=0.82
+material ti_frame base="#94a3b8" metalness=0.88 roughness=0.24
+
+render:
+  look dark-rim
+  exposure 1.14
+  rim 0.90
+  roughness 0.26
+  camera iso
+
+part rover_hull material=rover_white:
+  box main_deck size=[chassis_len, chassis_w, 22] at=[0, 0, wheel_r + 16]
+  chamfer main_deck d=2.0 edges=top
+  box solar_panel size=[chassis_len*0.72, chassis_w*0.82, 2.6] at=[-8, 0, wheel_r + 28.3] material=solar_navy
+  cylinder mast_post r=4.2 h=28 axis=z at=[chassis_len*0.30, 0, wheel_r + 40] material=ti_frame
+  box nav_head size=[18, 28, 12] at=[chassis_len*0.30, 0, wheel_r + 56]
+  emboss nav_head text="V6" depth=0.8 size=5 face=front
+
+part rocker_beam material=ti_frame:
+  box strut size=[bogie_span + 14, 7, 8] at=[0, 0, 12]
+
+part drive_wheel:
+  cylinder tire r=wheel_r h=wheel_w axis=y material=tire_rubber
+  cylinder hub r=wheel_r*0.56 h=wheel_w + 1.2 axis=y material=ti_frame
+
+subassembly bogie_unit:
+  place rocker_beam as arm at=[0, 0, 0]
+  place drive_wheel as wheel_front at=[bogie_span/2, 0, 0]
+  place drive_wheel as wheel_rear at=[-bogie_span/2, 0, 0]
+
+place bogie_unit as bogie_left at=[0, chassis_w/2 + wheel_w/2 + 4, wheel_r]
+place bogie_unit as bogie_right at=[0, -chassis_w/2 - wheel_w/2 - 4, wheel_r]
+
+mate rocker_left revolute rover_hull bogie_left axis=y at=[0, chassis_w/2 + 4, wheel_r + 12] limits=[-18, 18]
+
+check bogie_span > wheel_r * 3
+check chassis_len > bogie_span + 30`,
+  },
+] as const;
+
+export function findBuildSampleById(sampleId: string): BuildSampleItem | null {
+  return BUILD_SAMPLE_CATALOG.find(item => item.id === sampleId) ?? null;
+}

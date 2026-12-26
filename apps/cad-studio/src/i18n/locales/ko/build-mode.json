@@ -222,5 +222,48 @@
   "buildMode.parts.isolate": "단독",
   "buildMode.parts.isolated": "단독 중",
   "buildMode.parts.hide": "숨김",
-  "buildMode.parts.show": "표시"
+  "buildMode.parts.show": "표시",
+
+  "buildMode.samples.sectionTitle": "쇼케이스 샘플 & 상세 프롬프트",
+  "buildMode.samples.sectionSub": "프롬프트를 선택해 치수·재질을 원하는 대로 수정하거나, 검증된 .barocad 샘플을 즉시 로드하고 AI 생성을 실행해 보세요.",
+  "buildMode.samples.toggleBtn": "샘플 프롬프트",
+  "buildMode.samples.toggleTip": "검증된 8종 BaroCAD 쇼케이스 샘플 및 상세 프롬프트 열기",
+  "buildMode.samples.drawerTitle": "쇼케이스 샘플 ({count})",
+  "buildMode.samples.closeDrawer": "샘플 목록 닫기",
+  "buildMode.samples.selectPrompt": "프롬프트 선택",
+  "buildMode.samples.instantLoad": "⚡ 샘플 로드",
+  "buildMode.samples.aiGenerate": "▶ AI 생성",
+  "buildMode.samples.loadedReply": "검증된 쇼케이스 샘플 “{title}”({parts}개 파트, 파라미터 {params}개)을 즉시 로드하고 B-Rep 솔리드를 검증했습니다. 아래 파라미터·코드를 수정하거나 오른쪽 탭에서 동작 및 응력 해석을 실행해 보세요.",
+
+  "buildMode.sample.laptopStand.title": "접이식 알루미늄 노트북 스탠드",
+  "buildMode.sample.laptopStand.tags": "회전 힌지 메이트 · 20N 응력 해석 · 알루미늄",
+  "buildMode.sample.laptopStand.prompt": "210×180 mm 브러시드 알루미늄 접이식 노트북 스탠드를 설계해 줘. 두께 6 mm 베이스에 Ø28 mm 통풍 홀 2개와 상단 모따기를 넣고, 미끄럼 방지 스톱 립이 달린 14° 경사 상판, 회전 힌지 메이트(-15°~+35°), 20 N 수직 하중 알루미늄 응력 해석 스터디, 스튜디오 화이트 배경 조명을 포함해 줘.",
+
+  "buildMode.sample.ceramicCarafe.title": "로프트 세라믹 드립 카라페",
+  "buildMode.sample.ceramicCarafe.tags": "스무스 로프트 · 오픈 쉘 · 턴테이블",
+  "buildMode.sample.ceramicCarafe.prompt": "높이 124 mm 세라믹 핸드드립 카라페를 모델링해 줘. Ø80 mm 원형 바닥에서 54×42 mm 타원형 상단 추출구까지 스무스 로프트로 연결한 뒤 두께 3.6 mm 상단 개방 쉘로 내부를 비우고, 월넛 우드 그립 링과 웜 히어로 조명 및 16초 턴테이블 회전을 적용해 줘.",
+
+  "buildMode.sample.gearWheel.title": "정밀 스퍼 기어 & 브론즈 부싱",
+  "buildMode.sample.gearWheel.tags": "원형 패턴 16치 · 강철 · 180N 응력 해석",
+  "buildMode.sample.gearWheel.prompt": "피치 반경 42 mm, 치폭 14 mm, 잇수 16개의 가공 강철 스퍼 기어를 설계해 줘. 돌출된 Ø36 mm 중앙 허브와 Ø14 mm 축 보어 내부에 브론즈 슬리브 부싱을 결합하고, Ø8 mm 경량화 홀 2개와 180 N 접선 토크 강철 응력 해석 스터디를 다크 림 스튜디오 조명으로 구성해 줘.",
+
+  "buildMode.sample.droneFrame.title": "쿼드콥터 카본 X-프레임",
+  "buildMode.sample.droneFrame.tags": "4× 암 배치 · 카본 파이버 · 60N 응력 해석",
+  "buildMode.sample.droneFrame.prompt": "88×52 mm 이중 데크 카본 코어 베이와 코발트 아노다이징 알루미늄 스탠드오프 4개를 갖춘 대칭형 쿼드콥터 X-프레임을 만들어 줘. 구리 스테이터 벨과 토러스 프로펠러 가드가 달린 96 mm 모터 암 4개를 대각선 배치하고, 60 N 상향 추력 카본 응력 해석 스터디와 다크 림 조명을 설정해 줘.",
+
+  "buildMode.sample.watchCase.title": "티타늄 크로노그래프 워치 케이스",
+  "buildMode.sample.watchCase.tags": "v6 나사산 · 대칭 러그 · 슬라이더 메이트",
+  "buildMode.sample.watchCase.prompt": "직경 42 mm, 두께 11 mm 브러시드 티타늄 워치 케이스를 설계해 줘. 상단 모따기 베젤과 딥 네이비 다이얼, 대칭 미러 스트랩 러그, 내부 나사산(피치 1.4 mm)이 가공된 크라운 튜브, 그리고 3.5 mm 인출 슬라이더 메이트로 움직이는 로즈골드 크라운을 다크 림 턴테이블 조명으로 연출해 줘.",
+
+  "buildMode.sample.coilDamper.title": "헬리컬 코일오버 서스펜션 댐퍼",
+  "buildMode.sample.coilDamper.tags": "v6 헬릭스 스프링 · 나사산 · 350N 해석",
+  "buildMode.sample.coilDamper.prompt": "코발트 코팅 4회전 헬리컬 코일 스프링(코일 반경 22 mm, 선경 6.4 mm, 피치 14 mm)이 장착된 코일오버 서스펜션 댐퍼를 모델링해 줘. 내부 조절 나사산이 있는 다크 아노다이징 실린더 바디, 크롬 피스톤 로드, Z축 스트로크 슬라이더 메이트, 350 N 압축 강철 응력 해석 스터디를 스튜디오 화이트 배경에 구성해 줘.",
+
+  "buildMode.sample.engravedEnclosure.title": "IP67 각인·양각 센서 인클로저",
+  "buildMode.sample.engravedEnclosure.tags": "v6 양각·음각 텍스트 · 쉘 · 나사산 포트",
+  "buildMode.sample.engravedEnclosure.prompt": "104×72×36 mm 슬레이트 알루미늄 방수 센서 하우징을 설계해 줘. 두께 3.2 mm 상단 개방 쉘 본체 양옆에 Ø5.2 mm 볼트 홀 마운팅 플랜지를 달고 전면에 \"IP67\" 음각 각인을 새긴 뒤, 상면에 \"BARO\" 양각 로고가 들어간 코발트 커버(수직 슬라이더 메이트)와 M11 내부 나사산 황동 케이블 포트를 결합해 줘.",
+
+  "buildMode.sample.modularRover.title": "모듈형 4륜 탐사 로버 보기에셈블리",
+  "buildMode.sample.modularRover.tags": "v6 서브어셈블리 · 4륜 보기 · 회전 메이트",
+  "buildMode.sample.modularRover.prompt": "148×82 mm 에어로스페이스 화이트 메인 데크와 네이비 솔라 패널, 전면에 \"V6\" 양각 마킹이 새겨진 티타늄 카메라 마스트를 갖춘 모듈형 4륜 탐사 로버를 설계해 줘. 티타늄 허브와 Ø36 mm 러버 타이어 2개를 묶은 로커-보기 서브어셈블리를 좌우 대칭 배치하고 ±18° 회전 서스펜션 메이트를 연결해 줘."
 }
