@@ -745,7 +745,23 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const reopenedPatterns = node.patterns ?? stored.patterns;
     const baseDraft = switchToPickingTool({ plane, tool: 'select', shape, done, ...(authoredRestored.selectedRegionIds?.length ? { selectedRegionIds: authoredRestored.selectedRegionIds } : {}), base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(reopenedPatterns?.length ? { patterns: [...reopenedPatterns] } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
     const reopenedRefs = node.projectedRefs ?? stored.projectedRefs;
-    const draft = reopenedRefs?.length ? withSketchProjectedRefs(baseDraft, [...reopenedRefs]) : baseDraft;
+    const draftWithRefs = reopenedRefs?.length ? withSketchProjectedRefs(baseDraft, [...reopenedRefs]) : baseDraft;
+    // When upstream projected geometry resized (e.g. parent box 40 -> 50 mm), re-sync associative
+    // offsets immediately on reopen so derived inner/filleted offset loops track the new outline (#1537).
+    let draft = draftWithRefs;
+    if (draftWithRefs.offsets?.length && reopenedRefs?.length && !draftWithRefs.band) {
+      const synced = syncSketchOffsets(draftShapeOrder(draftWithRefs), draftWithRefs.offsets, sourceDoc.parameters, { pruneMissingSources: false, skipProfileCheck: true });
+      if (synced.ok) {
+        const activeIdx = draftWithRefs.shape !== null
+          ? (draftWithRefs.activeOutlineIndex !== undefined ? draftWithRefs.activeOutlineIndex : (draftWithRefs.done?.length ?? 0))
+          : -1;
+        if (activeIdx >= 0 && activeIdx < synced.shapes.length) {
+          draft = { ...draftWithRefs, shape: synced.shapes[activeIdx]!, done: synced.shapes.filter((_, k) => k !== activeIdx), offsets: synced.offsets };
+        } else {
+          draft = { ...draftWithRefs, shape: null, done: synced.shapes, activeOutlineIndex: undefined, offsets: synced.offsets };
+        }
+      }
+    }
     reopenedDraft.current = { doc: sourceDoc, source: stored, draft, recoveredLengths: new WeakSet() };
     setSketch(draft);
     const shouldEnterPathEdit = opts?.enterPathEdit ?? isSweepPathSketch(sourceDoc, index);

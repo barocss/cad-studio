@@ -595,7 +595,7 @@
   "cage.selfIntersectionWarn": "This cage crosses itself ({count} intersecting triangle pair(s)). Undo or move vertices back before clicking Done.",
   "cage.selfIntersectionNotice": "Self-intersection detected ({count} crossing(s)). Adjust the cage or undo before applying.",
   "subd.nurbsReadyTitle": "SubD converted to NURBS / B-Rep solid",
-  "subd.nurbsReadyHint": "{name} is an exact B-Rep solid ready for Hole, Fillet, Shell, and Boolean operations.",
+  "subd.nurbsReadyHint": "{name} is an exact B-Rep solid. Use flat or tangent faces for Hole, Fillet, Shell (body faces), and Boolean operations.",
   "cage.dragFrame.edge": "Edge tangent",
   "cage.dragFrame.face": "Face normal",
   "cage.dragFrame.faceU": "Face U",

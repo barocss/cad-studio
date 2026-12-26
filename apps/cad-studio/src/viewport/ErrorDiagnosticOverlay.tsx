@@ -179,6 +179,12 @@ export function ErrorDiagnosticCallout({
   const { diagnostic, failure, safeRepair, entities, summary } = resolved;
   const metricLabels = diagnosticMetricLabels(diagnostic, 'Requested', locale);
   const unit = diagnostic.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
+  const hideNegativeSentinel = (resolved.family === 'fillet' || resolved.family === 'chamfer' || resolved.family === 'shell' || resolved.family === 'thicken')
+    && diagnostic.measured !== undefined
+    && diagnostic.measured < 0
+    && diagnostic.limit !== undefined
+    && diagnostic.limit > 0;
+  const showMeasuredMetric = diagnostic.measured !== undefined && !hideNegativeSentinel;
 
   const style: CSSProperties | undefined = position
     ? { left: Math.round(position.left), top: Math.round(position.top) }
@@ -226,9 +232,9 @@ export function ErrorDiagnosticCallout({
 
       <div className="error-diag-summary">{summary}</div>
 
-      {(diagnostic.measured !== undefined || diagnostic.limit !== undefined || diagnostic.location) && (
+      {(showMeasuredMetric || diagnostic.limit !== undefined || diagnostic.location) && (
         <div className="error-diag-metrics mono">
-          {diagnostic.measured !== undefined && (
+          {showMeasuredMetric && diagnostic.measured !== undefined && (
             <span className="error-diag-metric measured">
               {metricLabels.measured}: {formatDiagnosticValue(diagnostic.measured, unit)}
             </span>

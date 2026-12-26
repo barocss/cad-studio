@@ -215,22 +215,31 @@ function sheetDimCount(entry: Record<string, unknown> | undefined): number {
   return Array.isArray(entry?.dimensions) ? entry.dimensions.length : 0;
 }
 
+function hasBomTableEntry(tables: unknown): boolean {
+  return Array.isArray(tables) && tables.some(row => Boolean(row && typeof row === 'object' && (row as { from?: unknown }).from === 'bom'));
+}
+
 function describeDrawingEntryChange(
   prev: Record<string, unknown> | undefined,
   next: Record<string, unknown> | undefined,
   locale: StudioLocale,
 ): string | null {
-  const sectionsChanged = stableJsonChanged(prev?.sections, next?.sections);
+  const sectionsChanged = stableJsonChanged(prev?.sections ?? [], next?.sections ?? []);
   const viewsChanged = stableJsonChanged(prev?.views, next?.views)
     || stableJsonChanged(prev?.viewOffsets, next?.viewOffsets);
-  const dimsChanged = stableJsonChanged(prev?.dimensions, next?.dimensions);
-  const otherAnnotChanged = stableJsonChanged(prev?.annotations, next?.annotations)
-    || stableJsonChanged(prev?.frames, next?.frames)
-    || stableJsonChanged(prev?.datumTargets, next?.datumTargets);
+  const dimsChanged = stableJsonChanged(prev?.dimensions ?? [], next?.dimensions ?? []);
+  const bomChanged = hasBomTableEntry(prev?.tables) !== hasBomTableEntry(next?.tables)
+    || Boolean(prev?.balloons) !== Boolean(next?.balloons);
+  const otherAnnotChanged = stableJsonChanged(prev?.annotations ?? [], next?.annotations ?? [])
+    || stableJsonChanged(prev?.frames ?? [], next?.frames ?? [])
+    || stableJsonChanged(prev?.datumTargets ?? [], next?.datumTargets ?? []);
   const scaleChanged = stableJsonChanged(prev?.scale, next?.scale);
   const sheetMetaChanged = stableJsonChanged(prev?.sheet, next?.sheet)
     || stableJsonChanged(prev?.titleBlock, next?.titleBlock);
 
+  if (bomChanged && !sectionsChanged && !dimsChanged && !scaleChanged) {
+    return studioT(locale, 'history.action.drawingBom');
+  }
   if (sectionsChanged && !scaleChanged) {
     return studioT(locale, 'history.action.drawingSection');
   }

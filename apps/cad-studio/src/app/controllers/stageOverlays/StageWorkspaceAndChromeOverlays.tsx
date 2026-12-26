@@ -104,7 +104,14 @@ export interface StageWorkspaceAndChromeOverlaysProps {
   readonly mergedHighlightedNodes: readonly number[] | undefined;
   readonly onHighlightNodeInViewport: (nodeIndex: number | null) => void;
   readonly onOpenGuidedTutorial: () => void;
-  readonly getDrawingRecoveryTargets: () => { tabId: string; slotId: string; title: string }[];
+  readonly getDrawingRecoveryTargets: () => {
+    tabId: string;
+    slotId: string;
+    title: string;
+    kind: 'part' | 'assembly' | 'drawing' | 'bom' | 'analysis' | 'cam' | 'render';
+    annotationCount: number;
+    isActive: boolean;
+  }[];
   readonly onSelectDrawingRecoveryTarget: (tabId: string) => void;
 }
 

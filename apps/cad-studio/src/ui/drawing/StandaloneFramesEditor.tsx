@@ -22,6 +22,28 @@ function localizeDimViewName(id: string, t: StudioTranslateFn): string {
   return key ? t(key) : id;
 }
 
+const STANDALONE_CHAR_KEY: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
+  position: 'drawWs.gdt.char.position',
+  straightness: 'drawWs.gdt.char.straightness',
+  flatness: 'drawWs.gdt.char.flatness',
+  circularity: 'drawWs.gdt.char.circularity',
+  cylindricity: 'drawWs.gdt.char.cylindricity',
+  'profile-line': 'drawWs.gdt.char.profile-line',
+  'profile-surface': 'drawWs.gdt.char.profile-surface',
+  parallelism: 'drawWs.gdt.char.parallelism',
+  perpendicularity: 'drawWs.gdt.char.perpendicularity',
+  angularity: 'drawWs.gdt.char.angularity',
+  concentricity: 'drawWs.gdt.char.concentricity',
+  symmetry: 'drawWs.gdt.char.symmetry',
+  'circular-runout': 'drawWs.gdt.char.circular-runout',
+  'total-runout': 'drawWs.gdt.char.total-runout',
+});
+
+function localizeCharacteristic(characteristic: string, t: StudioTranslateFn): string {
+  const key = STANDALONE_CHAR_KEY[characteristic];
+  return key ? t(key) : characteristic.replaceAll('-', ' ');
+}
+
 const WRAP: CSSProperties = { minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', boxSizing: 'border-box' };
 
 export function StandaloneFramesEditor({ settings, availableViews, selected, ready, onSelect, onAdd, onMove, onRemove }: {
@@ -45,7 +67,7 @@ export function StandaloneFramesEditor({ settings, availableViews, selected, rea
     </label>
     <Button variant="outline" size="sm" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(view) || (settings.frames?.length ?? 0) >= 200} onClick={() => onAdd(view)}>{t('drawWs.standalone.add')}</Button>
     {frames.map((frame, index) => <div key={frame.id} className={selected === frame.id ? 'dw-dim sel' : 'dw-dim'} style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', width: '100%', alignItems: 'stretch' }}>
-      <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto', justifyContent: 'flex-start', textAlign: 'left' }} aria-pressed={selected === frame.id} onClick={() => onSelect(frame.id)}>{t('drawWs.standalone.rowLabel', { index: index + 1, characteristic: frame.characteristic.replaceAll('-', ' '), view: localizeDimViewName(frame.view, t) })}</Button>
+      <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto', justifyContent: 'flex-start', textAlign: 'left' }} aria-pressed={selected === frame.id} onClick={() => onSelect(frame.id)}>{t('drawWs.standalone.rowLabel', { index: index + 1, characteristic: localizeCharacteristic(frame.characteristic, t), view: localizeDimViewName(frame.view, t) })}</Button>
       {!availableViews.includes(frame.view) && <div role="status" className="text-[11px]">{t('drawWs.standalone.viewNotShown')}</div>}
       <Collapsible className="text-[11px]" style={WRAP}>
         <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.standalone.details')}</CollapsibleTrigger>

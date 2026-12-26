@@ -87,6 +87,153 @@ function segsIntersectStrict2D(a: XY, b: XY, c: XY, d: XY): boolean {
     && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
 }
 
+function pointInTriangleUnoriented2D(p: XY, a: XY, b: XY, c: XY): boolean {
+  const area2 = cross2D(a, b, c);
+  if (area2 > 0) return pointInTriangle2D(p, a, b, c);
+  if (area2 < 0) return pointInTriangle2D(p, a, c, b);
+  return false;
+}
+
+/** True if ray from `curr` toward `target` lies inside the interior sector of CCW polygon corner (prev, curr, next). */
+function inInteriorConeCCW(prev: XY, curr: XY, next: XY, target: XY): boolean {
+  if (cross2D(prev, curr, next) > 1e-9) {
+    // Strictly convex corner: target must be strictly left of (curr->next) and (prev->curr).
+    return cross2D(curr, target, prev) < -1e-9 && cross2D(curr, next, target) > 1e-9;
+  }
+  // Reflex or straight corner: target must NOT lie in the exterior wedge.
+  return !(cross2D(curr, target, next) < -1e-9 && cross2D(curr, prev, target) > 1e-9);
+}
+
+/**
+ * Finds a mutually visible vertex on CCW polygon `poly` from the rightmost vertex `holePt` of a CW hole
+ * using Eberly's +X ray-cast + minimum-angle reflex-vertex rule so bridges never cut across the hole
+ * interior or reflex notches (#1536).
+ */
+function findHoleBridgeVertex(poly: readonly XY[], holePt: XY): number {
+  const n = poly.length;
+  const mx = holePt[0];
+  const my = holePt[1];
+  let bestIx = Infinity;
+  let bestEdge = -1;
+  let exactVertIdx = -1;
+
+  for (let i = 0; i < n; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % n]!;
+    // Handle horizontal edge lying right on the +X ray.
+    if (Math.abs(a[1] - my) <= 1e-9 && Math.abs(b[1] - my) <= 1e-9) {
+      if (Math.max(a[0], b[0]) < mx - 1e-9) continue;
+      const candX = a[0] >= mx - 1e-9 ? a[0] : b[0];
+      if (candX < bestIx - 1e-9) {
+        bestIx = candX;
+        bestEdge = i;
+        exactVertIdx = a[0] >= mx - 1e-9 ? i : (i + 1) % n;
+      }
+      continue;
+    }
+    // Rightward-visible boundary edges of a CCW ring cross the +X ray upward (a.y <= my <= b.y).
+    if (!(a[1] <= my + 1e-9 && b[1] >= my - 1e-9 && b[1] - a[1] > 1e-9)) continue;
+    const t = (my - a[1]) / (b[1] - a[1]);
+    const ix = a[0] + t * (b[0] - a[0]);
+    if (ix < mx - 1e-9) continue;
+    if (ix < bestIx - 1e-9) {
+      bestIx = ix;
+      bestEdge = i;
+      if (Math.abs(ix - a[0]) <= 1e-7 && Math.abs(my - a[1]) <= 1e-7) {
+        exactVertIdx = i;
+      } else if (Math.abs(ix - b[0]) <= 1e-7 && Math.abs(my - b[1]) <= 1e-7) {
+        exactVertIdx = (i + 1) % n;
+      } else {
+        exactVertIdx = -1;
+      }
+    }
+  }
+
+  // Exact vertex hit (also disambiguates duplicate vertex occurrences from earlier bridges via interior cone).
+  if (exactVertIdx >= 0) {
+    const hit = poly[exactVertIdx]!;
+    for (let i = 0; i < n; i++) {
+      const p = poly[i]!;
+      if (Math.hypot(p[0] - hit[0], p[1] - hit[1]) > 1e-7) continue;
+      if (inInteriorConeCCW(poly[(i + n - 1) % n]!, p, poly[(i + 1) % n]!, holePt)) {
+        return i;
+      }
+    }
+    return exactVertIdx;
+  }
+
+  if (bestEdge >= 0) {
+    const nextIdx = (bestEdge + 1) % n;
+    const a = poly[bestEdge]!;
+    const b = poly[nextIdx]!;
+    const pIdx = a[0] >= b[0] ? bestEdge : nextIdx;
+    const pPt = poly[pIdx]!;
+    const hitPt: XY = [bestIx, my];
+
+    // Check reflex vertices inside triangle (holePt, hitPt, pPt) to prevent crossing concave notches.
+    let bestReflexIdx = -1;
+    let bestTan = Infinity;
+    let bestDist = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (i === bestEdge || i === nextIdx) continue;
+      const r = poly[i]!;
+      if (r[0] < mx - 1e-9) continue;
+      if (Math.hypot(r[0] - mx, r[1] - my) <= 1e-7) continue;
+      const prev = poly[(i + n - 1) % n]!;
+      const next = poly[(i + 1) % n]!;
+      // Skip strictly convex vertices; only reflex/flat corners can occlude segment (holePt -> pPt).
+      if (cross2D(prev, r, next) > 1e-9) continue;
+      if (!pointInTriangleUnoriented2D(r, holePt, hitPt, pPt)) continue;
+      if (!inInteriorConeCCW(prev, r, next, holePt)) continue;
+      const dx = Math.max(1e-12, r[0] - mx);
+      const tanAngle = Math.abs(r[1] - my) / dx;
+      const dist = Math.hypot(r[0] - mx, r[1] - my);
+      if (tanAngle < bestTan - 1e-9 || (Math.abs(tanAngle - bestTan) <= 1e-9 && dist < bestDist)) {
+        bestTan = tanAngle;
+        bestDist = dist;
+        bestReflexIdx = i;
+      }
+    }
+    if (bestReflexIdx >= 0) return bestReflexIdx;
+
+    // Disambiguate if pPt shares coordinates with a previously bridged outer vertex.
+    for (let i = 0; i < n; i++) {
+      const p = poly[i]!;
+      if (Math.hypot(p[0] - pPt[0], p[1] - pPt[1]) > 1e-7) continue;
+      if (inInteriorConeCCW(poly[(i + n - 1) % n]!, p, poly[(i + 1) % n]!, holePt)) {
+        return i;
+      }
+    }
+    return pIdx;
+  }
+
+  // Numerical fallback: shortest unblocked vertex in the +X half-plane (or global if none).
+  for (const requireRight of [true, false]) {
+    let bestOuterIdx = -1;
+    let bestDist = Infinity;
+    for (let oi = 0; oi < n; oi++) {
+      const cand = poly[oi]!;
+      if (requireRight && cand[0] < mx - 1e-9) continue;
+      const dist = Math.hypot(cand[0] - mx, cand[1] - my);
+      if (dist >= bestDist) continue;
+      let blocked = false;
+      for (let e = 0; e < n; e++) {
+        if (e === oi || (e + 1) % n === oi) continue;
+        if (segsIntersectStrict2D(holePt, cand, poly[e]!, poly[(e + 1) % n]!)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        bestDist = dist;
+        bestOuterIdx = oi;
+      }
+    }
+    if (bestOuterIdx >= 0) return bestOuterIdx;
+  }
+  return 0;
+}
+
 function mergeHolesIntoOuterCCW(outerCCW: readonly XY[], holesCW: readonly (readonly XY[])[]): XY[] {
   let poly: XY[] = [...outerCCW];
   if (holesCW.length === 0) return poly;
@@ -104,28 +251,7 @@ function mergeHolesIntoOuterCCW(outerCCW: readonly XY[], holesCW: readonly (read
 
   for (const { hole, maxIdx } of sortedHoles) {
     const holePt = hole[maxIdx]!;
-    let bestOuterIdx = -1;
-    let bestDist = Infinity;
-    for (let oi = 0; oi < poly.length; oi++) {
-      const cand = poly[oi]!;
-      const dist = Math.hypot(cand[0] - holePt[0], cand[1] - holePt[1]);
-      if (dist >= bestDist) continue;
-      let blocked = false;
-      for (let e = 0; e < poly.length; e++) {
-        const ea = poly[e]!;
-        const eb = poly[(e + 1) % poly.length]!;
-        if (e === oi || (e + 1) % poly.length === oi) continue;
-        if (segsIntersectStrict2D(holePt, cand, ea, eb)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (!blocked) {
-        bestDist = dist;
-        bestOuterIdx = oi;
-      }
-    }
-    if (bestOuterIdx < 0) bestOuterIdx = 0;
+    const bestOuterIdx = findHoleBridgeVertex(poly, holePt);
     const rotatedHole: XY[] = [];
     for (let k = 0; k < hole.length; k++) {
       rotatedHole.push(hole[(maxIdx + k) % hole.length]!);

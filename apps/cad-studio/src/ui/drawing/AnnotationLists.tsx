@@ -15,7 +15,8 @@ import { FIELD, TICK, withTable } from './sheetShared';
 import type { EdgeConditionDraft, Tool } from './workspaceTypes';
 
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
+import { translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
 type BuiltSheet = ReturnType<typeof buildSheet>;
 type ResolvedInspectionItem = ReturnType<typeof resolveAllInspectionItems>[number];
@@ -77,6 +78,15 @@ export function AnnotationLists({
   onUpdateEdgeCondition,
 }: AnnotationListsProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const localizeViewLabel = (view: string) => {
+    if (view.startsWith('section:')) return t('drawWs.caption.section', { id: view.slice('section:'.length) });
+    if (view.startsWith('detail:')) return t('drawWs.caption.detail', { id: view.slice('detail:'.length) });
+    if (view === 'front' || view === 'top' || view === 'right' || view === 'iso' || view === 'dimetric' || view === 'trimetric') {
+      return translateDrawingViewLabel(locale, view);
+    }
+    return view;
+  };
   const lostLabel = t('drawAnnot.lost');
   const hiddenSuffix = ` · ${t('drawAnnot.hidden')}`;
   return <>
@@ -159,7 +169,7 @@ export function AnnotationLists({
           <div className={'dw-dim' + (selected?.kind === 'ordinate-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ord.title', { axis: r.group.axis, coord: r.group.lineCoord }) : r.reason}>
             <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.ord.selectAria', { id: r.group.id })} aria-pressed={selected?.kind === 'ordinate-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'ordinate-group', id: r.group.id })}>
-              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b>{' '}<span>{r.group.view} · {r.group.members.length}</span>
+              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b>{' '}<span>{localizeViewLabel(r.group.view)} · {r.group.members.length}</span>
             </button>
             <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.addAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onStartOrdinateMembers(r.group.view, r.group.id); }}>+</Button>
             {onToggleOrdinateAutoSpace && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.autoSpaceAria', { id: r.group.id })} aria-pressed={r.group.autoSpace !== false} onClick={e => { e.stopPropagation(); onToggleOrdinateAutoSpace(r.group.id); }}>{r.group.autoSpace !== false ? t('drawAnnot.ord.auto') : t('drawAnnot.ord.manual')}</Button>}
@@ -183,7 +193,7 @@ export function AnnotationLists({
           <div className={'dw-dim' + (selected?.kind === 'baseline-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ord.title', { axis: r.group.axis, coord: r.group.lineCoord }) : r.reason}>
             <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.base.selectAria', { id: r.group.id })} aria-pressed={selected?.kind === 'baseline-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'baseline-group', id: r.group.id })}>
-              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b>{' '}<span>{r.group.view} · {r.group.members.length}</span>
+              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b>{' '}<span>{localizeViewLabel(r.group.view)} · {r.group.members.length}</span>
             </button>
             {onStartBaselineMembers && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.addAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onStartBaselineMembers(r.group.view, r.group.id); }}>+</Button>}
             {onMoveBaselineLine && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.moveAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onMoveBaselineLine(r.group.id, 6); }}>{t('drawAnnot.move')}</Button>}
