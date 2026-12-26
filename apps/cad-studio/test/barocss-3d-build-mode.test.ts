@@ -1637,8 +1637,10 @@ check pitch > 6
   }
 });
 
-test('all 10/10 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 12/12 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
+    'epicyclic-gearbox',
+    'turbo-impeller',
     'winter-garden',
     'planetary-manifold',
     'laptop-stand',

@@ -257,13 +257,21 @@
   "buildMode.samples.sectionTitle": "쇼케이스 샘플 & 상세 프롬프트",
   "buildMode.samples.sectionSub": "프롬프트를 선택해 치수·재질을 원하는 대로 수정하거나, 검증된 .barocad 샘플을 즉시 로드하고 AI 생성을 실행해 보세요.",
   "buildMode.samples.toggleBtn": "샘플 프롬프트",
-  "buildMode.samples.toggleTip": "검증된 10종 BaroCAD 쇼케이스 샘플 및 상세 프롬프트 열기",
+  "buildMode.samples.toggleTip": "검증된 12종 BaroCAD 쇼케이스 샘플 및 상세 프롬프트 열기",
   "buildMode.samples.drawerTitle": "쇼케이스 샘플 ({count})",
   "buildMode.samples.closeDrawer": "샘플 목록 닫기",
   "buildMode.samples.selectPrompt": "프롬프트 선택",
   "buildMode.samples.instantLoad": "⚡ 샘플 로드",
   "buildMode.samples.aiGenerate": "▶ AI 생성",
   "buildMode.samples.loadedReply": "검증된 쇼케이스 샘플 “{title}”({parts}개 파트, 파라미터 {params}개)을 즉시 로드하고 B-Rep 솔리드를 검증했습니다. 아래 파라미터·코드를 수정하거나 오른쪽 탭에서 동작 및 응력 해석을 실행해 보세요.",
+
+  "buildMode.sample.epicyclicGearbox.title": "완전형 내접 링기어 유성 감속기",
+  "buildMode.sample.epicyclicGearbox.tags": "v10 내접 링기어 · 5기어 연동 · 스파이더 스트럿",
+  "buildMode.sample.epicyclicGearbox.prompt": "BaroCAD v10 문법으로 18치 강철 선 기어, repeat 3 circular로 맞물리는 12치 브론즈 유성 기어 3개, 그리고 외곽 42치 내접 링 기어(gear internal=true rim=7)가 동시에 맞물리는 완전형 유성 기어 감속기를 설계해 줘. 코너 아크 R16 베이스 위에 중공 각관 strut 스파이더 캐리어 암 3개를 얹고, 선 기어 회전 메이트와 280 N 토크 응력 해석을 다크 림 조명으로 구성해 줘.",
+
+  "buildMode.sample.turboImpeller.title": "트위스트 스플라인 터보 임펠러 & 트러스",
+  "buildMode.sample.turboImpeller.tags": "v10 2D 스플라인 로프트 · 중공 스트럿 · 관통 쉘",
+  "buildMode.sample.turboImpeller.prompt": "BaroCAD v10 문법으로 3층 자유곡선 spline 에어포일 단면을 스무스 트위스트 로프트한 곡면 임펠러 블레이드 6개(repeat circular)와 테이퍼 티타늄 로터 허브를 설계해 줘. 상·하면 다중 개방 쉘(shell open=[top, bottom])로 만든 코발트 벤투리 슈라우드 덕트와 X자 대각선 중공 구리 파이프 strut 트러스 지지대 4조를 결합해 줘.",
 
   "buildMode.sample.winterGarden.title": "빅토리아 유리 돔 온실 (53m 1:100)",
   "buildMode.sample.winterGarden.tags": "v8 유리 돔 · 12× 중공 파이프 리브 · 도면 쇼릴",

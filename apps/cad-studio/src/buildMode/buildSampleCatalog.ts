@@ -1,6 +1,8 @@
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export type BuildSampleId =
+  | 'epicyclic-gearbox'
+  | 'turbo-impeller'
   | 'winter-garden'
   | 'planetary-manifold'
   | 'laptop-stand'
@@ -22,6 +24,128 @@ export interface BuildSampleItem {
 }
 
 export const BUILD_SAMPLE_CATALOG: readonly BuildSampleItem[] = [
+  {
+    id: 'epicyclic-gearbox',
+    icon: 'settings',
+    titleKey: 'buildMode.sample.epicyclicGearbox.title',
+    tagsKey: 'buildMode.sample.epicyclicGearbox.tags',
+    promptKey: 'buildMode.sample.epicyclicGearbox.prompt',
+    barocadSource: `param mod = 2.0 [1.4..3.0]
+param sun_teeth = 18 [12..24]
+param planet_teeth = 12 [9..18]
+param gear_h = 14 [8..22]
+
+let ring_teeth = sun_teeth + 2 * planet_teeth
+let orbit_r = (sun_teeth + planet_teeth) * mod / 2
+let ring_outer_r = (ring_teeth / 2 + 1.25) * mod + 7
+let base_half = ring_outer_r + 12
+
+material sun_steel base="#e2e8f0" metalness=0.92 roughness=0.18
+material planet_bronze base="#d97706" metalness=0.88 roughness=0.24
+material ring_cobalt base="#1d4ed8" metalness=0.16 roughness=0.26 clearcoat=0.38
+material carrier_slate base="#1e293b" metalness=0.78 roughness=0.30
+material spider_ti base="#94a3b8" metalness=0.88 roughness=0.24
+
+render:
+  look dark-rim
+  exposure 1.15
+  rim 0.92
+  roughness 0.24
+  camera iso
+
+part carrier_frame material=carrier_slate:
+  sketch flange_sk on xy:
+    polygon [[-base_half, -base_half], [base_half, -base_half], [base_half, base_half], [-base_half, base_half]] corner_r=16
+  extrude base_plate from flange_sk depth=7
+  hole base_plate d=10 through=true at=[0, 0, 3.5] axis=z
+
+part sun_drive material=sun_steel:
+  gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 7]
+
+part ring_housing material=ring_cobalt:
+  gear ring_gear teeth=ring_teeth module=mod h=gear_h internal=true rim=7 at=[0, 0, 7]
+
+part planet_stage material=planet_bronze:
+  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 7]
+
+part carrier_spider material=spider_ti:
+  cylinder pin r=2.8 h=gear_h + 7 axis=z at=[orbit_r, 0, 7 + (gear_h + 7)/2]
+  strut brace from=[11, 0, 7 + gear_h + 4] to=[orbit_r, 0, 7 + gear_h + 4] size=[6.5, 4.5] wall=1.1
+
+repeat 3 circular axis=z:
+  place planet_stage as planet_unit at=[orbit_r, 0, 0]
+  place carrier_spider as spider_arm
+
+mate sun_spin revolute carrier_frame sun_drive axis=z at=[0, 0, 7] limits=[-180, 180]
+
+study torque_280n:
+  material steel
+  fix bottom
+  load 280 on right dir=[0, 1, 0]
+
+check ring_teeth > sun_teeth + planet_teeth`,
+  },
+  {
+    id: 'turbo-impeller',
+    icon: 'conversion_path',
+    titleKey: 'buildMode.sample.turboImpeller.title',
+    tagsKey: 'buildMode.sample.turboImpeller.tags',
+    promptKey: 'buildMode.sample.turboImpeller.prompt',
+    barocadSource: `param shroud_r = 54 [42..72]
+param hub_r = 16 [12..24]
+param blade_h = 26 [18..38]
+param blade_n = 6 [5..9]
+
+let base_z = 14
+let mid_z = base_z + blade_h * 0.5
+let top_z = base_z + blade_h
+let foot_r = shroud_r + 8
+
+material ti_rotor base="#cbd5e1" metalness=0.90 roughness=0.20
+material cobalt_shroud base="#1d4ed8" metalness=0.14 roughness=0.26 clearcoat=0.38
+material carbon_stand base="#1e293b" metalness=0.16 roughness=0.36 clearcoat=0.26
+material copper_strut base="#ea580c" metalness=0.88 roughness=0.22
+
+render:
+  look dark-rim
+  exposure 1.16
+  rim 0.94
+  roughness 0.22
+  camera iso
+
+part test_stand material=carbon_stand:
+  cylinder plinth_ring r=foot_r + 6 h=5 axis=z at=[0, 0, 2.5]
+  hole plinth_ring d=foot_r * 1.45 through=true at=[0, 0, 2.5] axis=z
+
+part truss_leg material=copper_strut:
+  strut leg_a from=[foot_r, -8, 5] to=[shroud_r - 1, 6, base_z] r=2.6 wall=0.7
+  strut leg_b from=[foot_r, 8, 5] to=[shroud_r - 1, -6, base_z] r=2.6 wall=0.7
+
+part venturi_duct material=cobalt_shroud:
+  cylinder duct_raw r=shroud_r h=blade_h + 4 axis=z at=[0, 0, base_z + (blade_h + 4)/2 - 2]
+  shell duct_raw t=3.2 open=[top, bottom]
+
+part rotor_hub material=ti_rotor:
+  cone nose_cone r1=hub_r + 3 r2=hub_r * 0.58 h=blade_h + 4 axis=z at=[0, 0, base_z + (blade_h + 4)/2 - 1]
+  hole nose_cone d=8 through=true at=[0, 0, base_z + 6] axis=z
+
+part twisted_blade material=ti_rotor:
+  sketch s_root on xy at=[0, 0, base_z]:
+    spline [[hub_r - 1, -2.2], [hub_r + 14, -4.5], [shroud_r - 7, -1.2], [hub_r + 15, 2.4]]
+  sketch s_mid on xy at=[0, 0, mid_z]:
+    spline [[hub_r - 2, 1.5], [hub_r + 13, 3.8], [shroud_r - 8, 9.5], [hub_r + 12, 8.2]]
+  sketch s_tip on xy at=[0, 0, top_z]:
+    spline [[hub_r * 0.65, 5.2], [hub_r + 9, 10.5], [shroud_r - 11, 18.0], [hub_r + 7, 14.2]]
+  loft vane from [s_root, s_mid, s_tip] smooth=true
+
+repeat 4 circular axis=z:
+  place truss_leg as stand_bay
+
+repeat blade_n circular axis=z:
+  place twisted_blade as blade
+
+check shroud_r > hub_r + 22`,
+  },
   {
     id: 'winter-garden',
     icon: 'architecture',
