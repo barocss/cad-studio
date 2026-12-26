@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { type P2, type SketchMirrorRelation, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
+import { addSketchOffset, type P2, type SketchMirrorRelation, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import { clickCanvasPaintBucket, computePenSmartGuides, evaluateCanvasPaintBucketHover, penEndChain, penPlaceVertexWithSymmetry, resolveSelectedCornerVertexIndices, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type SymmetryAxis, type TangentSymmetryMode, type VertexTapSample } from '../sketch/canvasVectorNetwork';
 import { altClickBucketDissolveWall, deleteAndHealNetworkVertices, findMidPathInsertTarget, healDeleteSegmentWithRegionRetention, joinVectorNetworkSelection, setVertexTangentSymmetry, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { outlineStrokeToClosedProfile } from '../sketch/sketchVectorWaveB';
@@ -459,14 +459,62 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     onNotify?.(t('sketch.modify.toast.filletReady'), `R${filletRadiusMm} mm`);
   }, [filletRadiusMm, onChangeMode, onNotify, onSelectSketchTool, t]);
 
+  const applyLinkedOrDirectOffset = useCallback(
+    (sourceShapes: readonly SketchShape[], targetIndices: readonly number[], signedDistanceMm: number): { readonly ok: true; readonly addedIndices: number[] } | { readonly ok: false } => {
+      const targets = targetIndices.length > 0
+        ? targetIndices.filter(i => i >= 0 && i < sourceShapes.length)
+        : sourceShapes.length > 0 ? [sourceShapes.length - 1] : [];
+      if (targets.length === 0 || !Number.isFinite(signedDistanceMm) || Math.abs(signedDistanceMm) < 1e-6) {
+        return { ok: false };
+      }
+      // Prefer parametric kernel `addSketchOffset` for single-target offsets so resizing the
+      // source rectangle updates its offset loop automatically instead of crossing (#2059).
+      if (targets.length === 1) {
+        const cur = latestSketchRef.current;
+        const idx = targets[0]!;
+        const targetShape = sourceShapes[idx];
+        const isOpenTarget = Boolean(targetShape && targetShape.kind === 'polygon' && !targetShape.closed);
+        const added = addSketchOffset(
+          [...sourceShapes],
+          cur.offsets,
+          cur.offsetSeq,
+          idx,
+          { distance: Math.abs(signedDistanceMm), side: signedDistanceMm >= 0 ? 'out' : 'in' },
+          parameters ?? {},
+          { skipProfileCheck: Boolean(cur.band) || isOpenTarget || sourceShapes.length > 1 },
+        );
+        if (added.ok && added.shapes.length > sourceShapes.length) {
+          const addedIndices: number[] = [];
+          for (let k = sourceShapes.length; k < added.shapes.length; k++) addedIndices.push(k);
+          onUpdateSketch(prev => {
+            if (!prev) return prev;
+            const next = applyShapesToSketch(prev, added.shapes, addedIndices[addedIndices.length - 1]);
+            const withLinks: SketchState = {
+              ...next,
+              offsets: added.offsets,
+              offsetSeq: added.offsetSeq,
+            };
+            latestSketchRef.current = withLinks;
+            return withLinks;
+          });
+          return { ok: true, addedIndices };
+        }
+      }
+      const res = offsetSelectedShapes(sourceShapes, targets, signedDistanceMm);
+      if (!res.ok) return { ok: false };
+      applyShapesUpdate(res.shapes);
+      return { ok: true, addedIndices: res.addedIndices };
+    },
+    [applyShapesUpdate, onUpdateSketch, parameters],
+  );
+
   const handleApplyModifyOffset = useCallback(
     (signedDistanceMm: number) => {
-      const res = offsetSelectedShapes(shapes, validSelectedIndices, signedDistanceMm);
+      const res = applyLinkedOrDirectOffset(shapes, validSelectedIndices, signedDistanceMm);
       if (!res.ok) {
         onNotify?.(t('sketch.modify.toast.offsetFailed'), t('sketch.modify.toast.offsetFailedDesc'));
         return;
       }
-      applyShapesUpdate(res.shapes);
       onChangeSelectedShapes(res.addedIndices);
       const dir = signedDistanceMm >= 0 ? t('sketch.modify.pill.outward') : t('sketch.modify.pill.inward');
       const dist = String(Math.round(Math.abs(signedDistanceMm) * 100) / 100);
@@ -475,7 +523,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         t('sketch.modify.toast.offsetAppliedDesc', { dir, dist }),
       );
     },
-    [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices],
+    [applyLinkedOrDirectOffset, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices],
   );
 
   const handleApplyModifyMirror = useCallback(
@@ -1330,7 +1378,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           return;
         }
         if (activeMode === 'fillet') {
-          onChangeMode('select');
+          onChangeMode(null);
           onSelectSketchTool('select');
           return;
         }
@@ -1539,12 +1587,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         setOffsetDir(effectiveDir);
         const distMm = Math.abs(rawDist);
         const signed = effectiveDir === 'inward' ? -distMm : distMm;
-        const res = offsetSelectedShapes(currentShapes, activeTargets, signed);
+        const res = applyLinkedOrDirectOffset(currentShapes, activeTargets, signed);
         if (!res.ok) {
           onNotify?.(t('sketch.modify.toast.offsetFailed'), t('sketch.modify.toast.offsetFailedDesc'));
           return;
         }
-        applyShapesUpdate(res.shapes);
         onChangeSelectedShapes(res.addedIndices);
         setModifyTargetIndices(null);
         const dirLabel = signed >= 0 ? t('sketch.modify.pill.outward') : t('sketch.modify.pill.inward');

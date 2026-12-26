@@ -208,7 +208,7 @@ export function SketchDockCornerAndTransformPills({
             data-sketch-fillet-pill-close="true"
             onClick={() => {
               onSelectSketchTool('select');
-              onChangeCanvasMode('select');
+              onChangeCanvasMode(null);
             }}
           >
             ×

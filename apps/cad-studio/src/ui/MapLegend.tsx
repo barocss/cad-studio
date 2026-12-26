@@ -20,13 +20,16 @@ function labelled(map: ScalarMap, lo: number, span: number): ScalarMap['threshol
   }
   return out;
 }
-/** Formats scalar map legend values consistently with FEA KPI cards (#1812). */
+/** Formats scalar map legend values consistently with FEA KPI cards (#1812, #2055). */
 export function formatMapLegendValue(v: number, unit?: string): string {
   const abs = Math.abs(v);
   if (unit === 'mm') {
     if (abs >= 100) return v.toFixed(0);
     if (abs >= 10) return v.toFixed(1);
     if (abs === 0) return '0.000';
+    if (abs < 0.00001) return v.toExponential(2);
+    if (abs < 0.001) return v.toFixed(5);
+    if (abs < 0.01) return v.toFixed(4);
     return v.toFixed(3);
   }
   if (unit === 'MPa') {
@@ -35,6 +38,21 @@ export function formatMapLegendValue(v: number, unit?: string): string {
     return v.toFixed(2);
   }
   return abs >= 100 ? v.toFixed(0) : abs >= 10 ? v.toFixed(1) : v.toFixed(2);
+}
+
+/** Formats displacement magnitudes in mm with micro-meter suffix for non-zero sub-micron/sub-0.001 mm values (#2055). */
+export function formatDisplacementReadoutMm(v: number): { readonly mm: string; readonly um: string | null } {
+  const abs = Math.abs(v);
+  if (abs >= 1000) return { mm: `${v.toExponential(1)} mm`, um: null };
+  if (abs > 0 && abs < 0.001) {
+    const mmNum = abs < 0.00001 ? v.toExponential(2) : v.toFixed(5);
+    const umNum = (v * 1000).toFixed(abs * 1000 < 0.1 ? 3 : 2);
+    return { mm: `${mmNum} mm`, um: `${umNum} µm` };
+  }
+  if (abs >= 0.001 && abs < 0.01) {
+    return { mm: `${v.toFixed(4)} mm`, um: null };
+  }
+  return { mm: `${v.toFixed(3)} mm`, um: null };
 }
 
 const FEA_LEGEND_MATERIAL_KEYS: Readonly<Record<string, 'simulate.mat.aluminum6061' | 'simulate.mat.steelA36' | 'simulate.mat.stainless304' | 'simulate.mat.titaniumTi6Al4V' | 'simulate.mat.abs'>> = Object.freeze({

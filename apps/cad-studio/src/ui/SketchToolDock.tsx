@@ -174,6 +174,17 @@ export function SketchToolDock({
   const [filletRadiusInput, setFilletRadiusInput] = useState(String(filletRadiusMm));
   const filletSkipNextBlurRef = useRef(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const prevSketchToolRef = useRef(sketch.tool);
+
+  // Clear inline Modify pill if user switches sketch tool from the top ribbon (prevents dual active Offset + Dimension, #2059).
+  useEffect(() => {
+    const prevTool = prevSketchToolRef.current;
+    prevSketchToolRef.current = sketch.tool;
+    if (prevTool !== sketch.tool && sketch.tool !== 'select' && activeModifyPill !== null) {
+      if (onChangeActiveModifyPill) onChangeActiveModifyPill(null);
+      else setInternalModifyPill(null);
+    }
+  }, [activeModifyPill, onChangeActiveModifyPill, sketch.tool]);
 
   useEffect(() => {
     setFilletRadiusInput(String(filletRadiusMm));
@@ -386,6 +397,7 @@ export function SketchToolDock({
           title={t('sketch.dock.dimTip')}
           onClick={() => {
             setOpenFlyout(null);
+            setActiveModifyPill(null);
             onChangeCanvasMode(null);
             onSelectSketchTool('dimension');
           }}

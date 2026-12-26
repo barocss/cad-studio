@@ -30,9 +30,13 @@ export function KicadPcbSection({ doc, onCommit }: KicadPcbSectionProps) {
   const [heightOverrides, setHeightOverrides] = useState<Record<string, number>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState<boolean>(false);
 
   const evalRes = useMemo(() => evaluateKicadPcbSource(sourceText), [sourceText]);
   const hasUnloadedSourceEdits = Boolean(loadedSourceText !== null && loadedSourceText !== sourceText && doc?.pcb);
+  const hasExistingNonPcbContent = Boolean(
+    doc && !doc.pcb && ((doc.nodes?.length ?? 0) > 0 || (doc.instances?.length ?? 0) > 0),
+  );
 
   const selectPreset = (nextId: KicadBoardPresetId) => {
     const p = getKicadBoardPreset(nextId);
@@ -41,14 +45,16 @@ export function KicadPcbSection({ doc, onCommit }: KicadPcbSectionProps) {
     setHeightOverrides({});
     setStatusMsg(null);
     setErrorMsg(null);
+    setConfirmReplaceOpen(false);
   };
 
-  const handleLoad3d = () => {
+  const commitBuiltPcb = (resetAsLabsDemo: boolean) => {
     setStatusMsg(null);
     setErrorMsg(null);
+    setConfirmReplaceOpen(false);
     try {
       const built = buildKicadBoardStudioDoc(evalRes, { componentHeightOverrides: heightOverrides });
-      onCommit(built.doc, false);
+      onCommit(built.doc, resetAsLabsDemo);
       setLoadedSourceText(sourceText);
       const koSuffix = built.keepoutCount > 0 ? ` · ${built.keepoutCount} keep-out` : '';
       setStatusMsg(
@@ -57,6 +63,14 @@ export function KicadPcbSection({ doc, onCommit }: KicadPcbSectionProps) {
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const handleLoad3d = () => {
+    if (hasExistingNonPcbContent) {
+      setConfirmReplaceOpen(true);
+      return;
+    }
+    commitBuiltPcb(false);
   };
 
   const handleHeightOverrideChange = (refdes: string, v: number) => {
@@ -328,6 +342,44 @@ export function KicadPcbSection({ doc, onCommit }: KicadPcbSectionProps) {
             className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
           >
             {errorMsg}
+          </div>
+        )}
+        {confirmReplaceOpen && (
+          <div
+            role="alertdialog"
+            aria-label={lt('Current document already has geometry. Loading this PCB will replace it.')}
+            data-kicad-overwrite-confirm="true"
+            className="flex flex-col gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-2 text-[11px] text-foreground"
+          >
+            <span>{lt('Current document already has geometry. Loading this PCB will replace it.')}</span>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                type="button"
+                size="xs"
+                variant="default"
+                data-cad-action="kicad-load-labs-demo"
+                onClick={() => commitBuiltPcb(true)}
+              >
+                {lt('Open in Labs Demo (keep current doc)')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-cad-action="kicad-load-replace-doc"
+                onClick={() => commitBuiltPcb(false)}
+              >
+                {lt('Replace current document')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => setConfirmReplaceOpen(false)}
+              >
+                {lt('Cancel')}
+              </Button>
+            </div>
           </div>
         )}
         {hasUnloadedSourceEdits && (

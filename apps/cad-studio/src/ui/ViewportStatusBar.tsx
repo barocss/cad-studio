@@ -227,9 +227,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
       )
     : baseLocalizedStatusText;
   const projectionLabel = ortho ? t('statusBar.orthoShort') : t('statusBar.perspShort');
-  const statusRestText = localizedStatusText.startsWith(projectionLabel)
-    ? localizedStatusText.slice(projectionLabel.length)
-    : ` · ${localizedStatusText}`;
+  const isStandaloneBusyOrError = busy || modelUnavailable;
+  const statusRestText = isStandaloneBusyOrError
+    ? ` · ${localizedStatusText}`
+    : localizedStatusText.startsWith(projectionLabel)
+      ? localizedStatusText.slice(projectionLabel.length)
+      : ` · ${localizedStatusText}`;
   const projectionBadge = onToggleOrtho ? (
     <button
       type="button"

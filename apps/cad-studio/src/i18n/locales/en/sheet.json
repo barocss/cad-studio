@@ -366,5 +366,10 @@
   "directMain.paramPull": "Offset {n}",
   "sheet.node.thickness": "Thickness",
   "diagnostic.shell.positiveThickness": "Wall thickness must be greater than 0 mm.",
-  "diagnostic.shell.leavesNoHollow": "A wall of {wall} mm leaves no hollow cavity inside this body."
+  "diagnostic.shell.leavesNoHollow": "A wall of {wall} mm leaves no hollow cavity inside this body.",
+  "sketch.dof.scopeTotal": "Total sketch",
+  "sketch.dof.selectedNote": "Selected: {count}",
+  "history.action.pcbAutoEnclosureCreate": "Create PCB enclosure",
+  "history.action.pcbAutoEnclosureEdit": "Edit PCB enclosure",
+  "history.action.pcbAutoEnclosureDelete": "Delete PCB enclosure"
 }

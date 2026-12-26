@@ -1434,6 +1434,8 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Frame\s+(.+?)\s*·\s*slope\s+([\d.+-]+)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · 기울기 $2 · $3개 부재')
     .replace(/^Frame\s+(.+?)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · $2개 부재')
     .replace(/^Frame\s+/i, '프레임 ')
+    .replace(/\bSheet plate\b/gi, '판금 플레이트')
+    .replace(/\bBody\s+(\d+)\b/g, '바디 $1')
     .replace(/\bRHS\b/g, '사각강관')
     .replace(/\bSHS\b/g, '정사각강관')
     .replace(/\bCHS\b/g, '원형강관')

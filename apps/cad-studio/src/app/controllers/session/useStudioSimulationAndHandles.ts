@@ -38,6 +38,7 @@ import { useViewportSelectionPresentation } from '../../../viewport/useViewportS
 import { sameMeshes } from '../../bodyResults';
 import { probeClass1ParametricInverse } from '../../directEditInverseBridge';
 import { buildTnpGhostTargets, resolveActiveTnpViewportSelection, type TnpGhostReattachAction } from '../../tnpGhostOverlay';
+import { formatMapLegendValue } from '../../../ui/MapLegend';
 import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
 import { readFilletPickedEdgeHighlight } from '../../filletPickedEdgeHighlight';
 import { diagnoseFilletBottleneck, shouldDiagnoseFilletBottleneck } from '../../filletTangentAndBottleneck';
@@ -241,7 +242,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
               ? result.fea.maxVonMisesMPa.toFixed(1)
               : result.fea.maxVonMisesMPa.toFixed(2),
             sf: result.fea.minSafetyFactor.toFixed(2),
-            disp: result.fea.maxDisplacementMM.toFixed(3),
+            disp: formatMapLegendValue(result.fea.maxDisplacementMM, 'mm'),
           }),
           detail: '',
           autoDismissMs: 4200,

@@ -41,9 +41,7 @@ import { ContactStopToolbarChip } from './ContactStopControl';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { useExclusivePopover } from '../app/popoverBus';
 import { SectionBar } from './SectionBar';
-const MapLegend = lazyNamed(() => import('./MapLegend'), 'MapLegend');
-const MouldLegend = lazyNamed(() => import('./MapLegend'), 'MouldLegend');
-const ThicknessUnavailableLegend = lazyNamed(() => import('./MapLegend'), 'ThicknessUnavailableLegend');
+import { MapLegend, MouldLegend, ThicknessUnavailableLegend } from './MapLegend';
 import { SelectMenu } from './SelectMenu';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

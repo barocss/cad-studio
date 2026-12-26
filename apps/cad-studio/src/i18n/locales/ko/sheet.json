@@ -366,5 +366,10 @@
   "directMain.paramPull": "면 이동 {n}",
   "sheet.node.thickness": "두께",
   "diagnostic.shell.positiveThickness": "벽 두께는 0 mm보다 커야 합니다.",
-  "diagnostic.shell.leavesNoHollow": "벽 두께 {wall} mm는 바디 내부에 빈 공간을 남기지 못합니다."
+  "diagnostic.shell.leavesNoHollow": "벽 두께 {wall} mm는 바디 내부에 빈 공간을 남기지 못합니다.",
+  "sketch.dof.scopeTotal": "전체 스케치",
+  "sketch.dof.selectedNote": "선택: {count}개",
+  "history.action.pcbAutoEnclosureCreate": "PCB 인클로저 생성",
+  "history.action.pcbAutoEnclosureEdit": "PCB 인클로저 편집",
+  "history.action.pcbAutoEnclosureDelete": "PCB 인클로저 삭제"
 }
