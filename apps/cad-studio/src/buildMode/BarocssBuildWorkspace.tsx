@@ -261,6 +261,7 @@ export function BarocssBuildWorkspace({
         onResetPhysics={ctrl.handleResetPhysics}
         mates={ctrl.compiledMates}
         mateValues={ctrl.mateValues}
+        clampedMates={ctrl.clampedMates}
         matePlaying={ctrl.matePlaying}
         onMateValueChange={ctrl.handleSetMateValue}
         onToggleMatePlaying={ctrl.handleToggleMatePlaying}

@@ -21,6 +21,21 @@ import {
   type BarocadStudySpec,
 } from './barocadCompiler';
 import type { BuildLookPreset } from './buildModeTypes';
+import {
+  axisToIndex,
+  bodyMatchesPartName,
+  clampMateValuesAgainstCollision,
+  findBridgedElasticSpringBodies,
+  makeAxialScaleAroundAnchorMat4,
+  type ClampMateValuesResult,
+  type MateCollisionClampEntry,
+} from './mateCollisionGuard';
+
+export {
+  clampMateValuesAgainstCollision,
+  type ClampMateValuesResult,
+  type MateCollisionClampEntry,
+};
 
 export type ArticulatedBarocadMate = BarocadMateSpec & {
   readonly kind: 'revolute' | 'slider' | 'cylindrical';
@@ -48,16 +63,6 @@ export function getMateLimits(mate: BarocadMateSpec): readonly [number, number] 
 export function getMateInitialValue(mate: BarocadMateSpec): number {
   const [min, max] = getMateLimits(mate);
   return Math.max(min, Math.min(max, 0));
-}
-
-function bodyMatchesPart(body: BodyResult, partName: string, doc: StudioDoc): boolean {
-  const label = doc.bodies?.[body.key]?.name ?? body.key;
-  return (
-    label === partName
-    || label.startsWith(`${partName}.`)
-    || label.startsWith(`${partName}_`)
-    || body.key === partName
-  );
 }
 
 function makeTranslationMat4(tx: number, ty: number, tz: number): Float64Array {
@@ -98,7 +103,6 @@ function makeRotationAroundPivotMat4(
   const ty = py - (r10 * px + r11 * py + r12 * pz);
   const tz = pz - (r20 * px + r21 * py + r22 * pz);
 
-  // Column-major 4x4 matrix matching Viewport / edgeHighlightOverlay convention.
   return new Float64Array([
     r00, r10, r20, 0,
     r01, r11, r21, 0,
@@ -122,8 +126,9 @@ function multiplyMat4(a: Float64Array, b: Float64Array): Float64Array {
 }
 
 /**
- * Computes live rigid-body 4x4 column-major transforms (keyed by index in `bodies`)
- * for articulated `.barocad` mates (`revolute`, `cylindrical`, `slider`).
+ * Computes live 4x4 column-major body transforms (keyed by index in `bodies`)
+ * for articulated `.barocad` mates (`revolute`, `cylindrical`, `slider`), including
+ * axial deformation coupling for bridged elastic spring / helix bodies.
  */
 export function buildMateBodyTransforms(
   mates: readonly BarocadMateSpec[],
@@ -140,14 +145,18 @@ export function buildMateBodyTransforms(
     if (!Number.isFinite(val) || Math.abs(val) < 1e-6) continue;
 
     const matchedIndices: number[] = [];
+    const partAIndices: number[] = [];
     for (let i = 0; i < bodies.length; i++) {
-      if (bodyMatchesPart(bodies[i], mate.partB, doc)) {
+      if (bodyMatchesPartName(bodies[i], mate.partB, doc)) {
         matchedIndices.push(i);
+      } else if (bodyMatchesPartName(bodies[i], mate.partA, doc)) {
+        partAIndices.push(i);
       }
     }
     if (matchedIndices.length === 0) continue;
 
     const axis = mate.axis ?? 'z';
+    const axisIdx = axisToIndex(axis);
     let mat: Float64Array;
     if (mate.kind === 'slider') {
       const tx = axis === 'x' ? val : 0;
@@ -178,6 +187,24 @@ export function buildMateBodyTransforms(
     for (const idx of matchedIndices) {
       const prev = result.get(idx);
       result.set(idx, prev ? multiplyMat4(mat, prev) : mat);
+    }
+
+    if (mate.kind === 'slider') {
+      const elasticSpecs = findBridgedElasticSpringBodies(
+        mate,
+        axisIdx,
+        partAIndices,
+        matchedIndices,
+        bodies,
+        doc,
+      );
+      for (const spec of elasticSpecs) {
+        const signedDelta = spec.dirSign * val;
+        const scale = Math.max(0.2, (spec.restLength + signedDelta) / spec.restLength);
+        const springMat = makeAxialScaleAroundAnchorMat4(spec.axisIdx, scale, spec.anchorPos);
+        const prev = result.get(spec.bodyIndex);
+        result.set(spec.bodyIndex, prev ? multiplyMat4(springMat, prev) : springMat);
+      }
     }
   }
 

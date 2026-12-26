@@ -1,4 +1,4 @@
-import type { Appearance, Hex, RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
+import { directionFrom, type Appearance, type Hex, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   applyStudioLightingPreset,
   ENGINEERING_MATERIAL_SWATCHES,
@@ -69,13 +69,24 @@ export function applyBuildLookPreset(
     }
     case 'studio-white': {
       base = applyStudioLightingPreset(current, 'studio-soft');
+      const studioFillLights = base.lights.map((light, idx) =>
+        idx === 2
+          ? {
+              ...light,
+              direction: directionFrom(-35, -28),
+              color: '#f1f5f9' as Hex,
+              intensity: 0.76,
+            }
+          : { ...light },
+      );
       base = {
         ...base,
+        lights: studioFillLights,
         environment: {
           ...base.environment,
           top: '#f8fafc',
           bottom: '#e2e8f0',
-          ambient: 0.52,
+          ambient: 0.58,
           exposure: 1.02,
         },
       };

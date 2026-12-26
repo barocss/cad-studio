@@ -145,6 +145,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const {
     compiledMates,
     mateValues,
+    clampedMates,
     matePlaying,
     compiledStudies,
     tryStatusNote,
@@ -407,6 +408,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     currentBarocadSource,
     compiledMates,
     mateValues,
+    clampedMates,
     matePlaying,
     compiledStudies,
     pushLoadKg,

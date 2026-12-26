@@ -68,6 +68,8 @@
   "buildMode.try.mateKind.revolute": "Revolute",
   "buildMode.try.mateKind.slider": "Slider",
   "buildMode.try.mateKind.cylindrical": "Cylindrical",
+  "buildMode.try.contactLimit": "Contact limit",
+  "buildMode.try.contactLimitNote": "Contact limit · {mate} stopped at {value}",
 
   "buildMode.stress.runTest": "Run Stress Test",
   "buildMode.stress.running": "Solving FEA…",

@@ -10,7 +10,11 @@ import type {
   BarocadStudyMaterial,
   BarocadStudySpec,
 } from './barocadCompiler';
-import { getArticulatedMates, getMateLimits } from './barocadRuntimeWiring';
+import {
+  getArticulatedMates,
+  getMateLimits,
+  type MateCollisionClampEntry,
+} from './barocadRuntimeWiring';
 import {
   BUILD_PRINTER_BED_PRESETS,
   type BuildCameraPreset,
@@ -92,6 +96,7 @@ export interface BuildStagePillsProps {
   readonly onResetPhysics: () => void;
   readonly mates?: readonly BarocadMateSpec[];
   readonly mateValues?: Readonly<Record<string, number>>;
+  readonly clampedMates?: Readonly<Record<string, MateCollisionClampEntry>>;
   readonly matePlaying?: boolean;
   readonly onMateValueChange?: (mateId: string, value: number) => void;
   readonly onToggleMatePlaying?: () => void;
@@ -154,6 +159,7 @@ export function BuildStagePills({
   onResetPhysics,
   mates = [],
   mateValues = {},
+  clampedMates = {},
   matePlaying = false,
   onMateValueChange,
   onToggleMatePlaying,
@@ -543,14 +549,23 @@ export function BuildStagePills({
                 </Button>
                 {articulatedMates.map(mate => {
                   const [min, max] = getMateLimits(mate);
-                  const val = mateValues[mate.id] ?? Math.max(min, Math.min(max, 0));
+                  const rawVal = mateValues[mate.id] ?? Math.max(min, Math.min(max, 0));
+                  const clampInfo = clampedMates[mate.id];
+                  const appliedVal = clampInfo ? clampInfo.applied : rawVal;
+                  const isCollided = Boolean(clampInfo?.collided);
                   const isSlider = mate.kind === 'slider';
                   const step = isSlider ? 0.5 : 1;
-                  const readout = isSlider ? `${val.toFixed(1)} mm` : `${Math.round(val)}°`;
+                  const readout = isSlider
+                    ? `${appliedVal.toFixed(1)} mm`
+                    : `${Math.round(appliedVal)}°`;
                   return (
                     <label
                       key={mate.id}
-                      className="flex items-center gap-2 rounded-lg border border-[#23293a] bg-[#1b202d]/90 px-2.5 py-1"
+                      className={
+                        isCollided
+                          ? 'flex items-center gap-2 rounded-lg border border-amber-500/45 bg-[#1b202d]/95 px-2.5 py-1'
+                          : 'flex items-center gap-2 rounded-lg border border-[#23293a] bg-[#1b202d]/90 px-2.5 py-1'
+                      }
                       data-build-mate-control={mate.id}
                     >
                       <span className="font-medium text-[#e2e8f0]">{mate.id}</span>
@@ -561,7 +576,7 @@ export function BuildStagePills({
                         min={min}
                         max={max}
                         step={step}
-                        value={val}
+                        value={rawVal}
                         aria-label={mate.id}
                         onChange={event => onMateValueChange?.(mate.id, Number(event.target.value))}
                         className="w-24"
@@ -570,6 +585,14 @@ export function BuildStagePills({
                       <span className="w-14 text-right font-mono text-[12px] text-[#cbd5e1]">
                         {readout}
                       </span>
+                      {isCollided && (
+                        <span
+                          className="rounded border border-amber-500/40 bg-amber-950/80 px-1.5 py-0.5 text-[11px] font-medium text-amber-200"
+                          data-build-mate-contact-badge={mate.id}
+                        >
+                          {t('buildMode.try.contactLimit')}
+                        </span>
+                      )}
                     </label>
                   );
                 })}

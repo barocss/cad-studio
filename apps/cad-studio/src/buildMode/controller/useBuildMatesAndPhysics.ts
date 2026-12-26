@@ -3,6 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { BarocadMateSpec, BarocadStudySpec } from '../barocadCompiler';
 import {
+  clampMateValuesAgainstCollision,
   getArticulatedMates,
   getMateInitialValue,
   getMateLimits,
@@ -58,6 +59,23 @@ export function useBuildMatesAndPhysics({
 
   const articulatedMates = useMemo(() => getArticulatedMates(compiledMates), [compiledMates]);
   const physicsMetrics = useMemo(() => computePhysicsAssemblyMetrics(bodies), [bodies]);
+  const collisionClamp = useMemo(
+    () => clampMateValuesAgainstCollision(compiledMates, mateValues, bodies, doc),
+    [bodies, compiledMates, doc, mateValues],
+  );
+  const clampedMates = collisionClamp.clampedMates;
+
+  const contactLimitStatusNote = useMemo(() => {
+    for (const mate of articulatedMates) {
+      const entry = clampedMates[mate.id];
+      if (entry?.collided) {
+        const formattedVal =
+          mate.kind === 'slider' ? `${entry.applied.toFixed(1)} mm` : `${Math.round(entry.applied)}°`;
+        return t('buildMode.try.contactLimitNote', { mate: mate.id, value: formattedVal });
+      }
+    }
+    return null;
+  }, [articulatedMates, clampedMates, t]);
 
   const syncCompiledMatesAndStudies = useCallback(
     (mates: readonly BarocadMateSpec[], studies: readonly BarocadStudySpec[]) => {
@@ -94,12 +112,12 @@ export function useBuildMatesAndPhysics({
     const transforms = composePhysicsAndMateBodyTransforms(
       physicsTransform,
       compiledMates,
-      mateValues,
+      collisionClamp.effectiveValues,
       bodies,
       doc,
     );
     onApplyBodyTransformsRef.current?.(transforms);
-  }, [bodies, compiledMates, doc, mateValues, physicsTransform]);
+  }, [bodies, collisionClamp.effectiveValues, compiledMates, doc, physicsTransform]);
 
   useEffect(
     () => () => {
@@ -295,9 +313,10 @@ export function useBuildMatesAndPhysics({
   return {
     compiledMates,
     mateValues,
+    clampedMates,
     matePlaying,
     compiledStudies,
-    tryStatusNote,
+    tryStatusNote: tryStatusNote ?? contactLimitStatusNote,
     pushLoadKg,
     physicsMode,
     physicsTipped,

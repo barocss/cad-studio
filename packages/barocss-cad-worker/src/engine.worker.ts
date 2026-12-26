@@ -22,6 +22,7 @@ import type { DimView, DrawingSection, DrawingSettings } from '@barocss/cad-mode
 import type { DrawingFix, DrawingIssue } from '@barocss/cad-model/drawing';
 import { WireReceiver, type WireDoc } from '@barocss/cad-model/engine/wireDoc';
 import { receiveStepMetadata, type StepMetadata } from './stepMetadata';
+import { refineCurvedDisplayResult } from './smoothDisplayFallback';
 import type { mouldView } from './mouldView';
 import type { proposalDiffFor } from '@barocss/cad-model/chat/proposalDiff';
 import type { RobotSweepInput, RobotWorkspaceInput } from './robotTasks';
@@ -393,7 +394,12 @@ if (typeof self !== 'undefined') {
           else if (request.type === 'part') result = await evaluatePartAsync(request.doc, request.revision, 8, request.slot, request.screwWinding, evalOpts, yieldTick);
           else if (request.type === 'preview' || request.type === 'section') {
             result = await evaluatePreviewAsync(request.doc, request.revision, 8, request.type, request.type === 'preview' ? request.cutFeature : undefined, request.type === 'preview' ? request.flangeFeature : undefined, evalOpts, yieldTick);
-          } else result = await evaluateDocAsync(request.doc, request.revision, 8, true, request.screwWinding, { ...evalOpts, smoothDisplay: true }, yieldTick);
+          } else {
+            result = await evaluateDocAsync(request.doc, request.revision, 8, true, request.screwWinding, { ...evalOpts, smoothDisplay: true }, yieldTick);
+            if (!controller.signal.aborted && result.ok) {
+              result = refineCurvedDisplayResult(request.doc, request.revision, result, request.screwWinding);
+            }
+          }
           if (controller.signal.aborted) throw new CadOperationAbortError();
         } catch (e) {
           if (isAbortError(e)) {

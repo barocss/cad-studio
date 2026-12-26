@@ -4,6 +4,7 @@ import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
+import type { MateCollisionClampEntry } from './barocadRuntimeWiring';
 import type {
   BuildCameraPreset,
   BuildLookPreset,
@@ -60,6 +61,7 @@ export interface BuildArtifactStageProps {
   readonly onResetPhysics: () => void;
   readonly mates?: readonly BarocadMateSpec[];
   readonly mateValues?: Readonly<Record<string, number>>;
+  readonly clampedMates?: Readonly<Record<string, MateCollisionClampEntry>>;
   readonly matePlaying?: boolean;
   readonly onMateValueChange?: (mateId: string, value: number) => void;
   readonly onToggleMatePlaying?: () => void;
@@ -126,6 +128,7 @@ export function BuildArtifactStage({
   onResetPhysics,
   mates,
   mateValues,
+  clampedMates,
   matePlaying,
   onMateValueChange,
   onToggleMatePlaying,
@@ -437,6 +440,7 @@ export function BuildArtifactStage({
         onResetPhysics={onResetPhysics}
         mates={mates}
         mateValues={mateValues}
+        clampedMates={clampedMates}
         matePlaying={matePlaying}
         onMateValueChange={onMateValueChange}
         onToggleMatePlaying={onToggleMatePlaying}

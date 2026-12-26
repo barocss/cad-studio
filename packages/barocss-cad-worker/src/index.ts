@@ -22,6 +22,7 @@ export {
 } from './client';
 export { Lanes } from './lanes';
 export { stepMetadata, receiveStepMetadata, type StepMetadata } from './stepMetadata';
+export { refineCurvedDisplayResult } from './smoothDisplayFallback';
 export { mouldView, type MouldLoop, type MouldView } from './mouldView';
 export { proposalDrawingCallouts, type ProposalCalloutChange, type ProposalCalloutReply } from './proposalDrawingCallouts';
 export {

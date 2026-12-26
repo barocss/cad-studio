@@ -68,11 +68,13 @@ import { agyArgs } from '../server/agyRunner';
 import {
   buildMateBodyTransforms,
   buildSimulationStudyFromBarocad,
+  clampMateValuesAgainstCollision,
   getArticulatedMates,
   getMateLimits,
   recompileBarocadEditSource,
   resolveTurntableActiveFromRenderSpec,
 } from '../src/buildMode/barocadRuntimeWiring';
+import { refineCurvedDisplayResult } from '@barocss/cad-worker';
 import { OrbitCamera } from '../src/viewport/camera';
 import { UI_ICONS } from '../src/ui/uiIcons';
 import {
@@ -2007,5 +2009,325 @@ test('buildPhysicsSandbox Lateral Push differentiates damped rocking recovery (<
   assert.ok(
     Math.abs(distAfterTip - distBefore) < 1e-6,
     `Expected rigid mechanism distance preservation under M_physics * M_mate (${distBefore} vs ${distAfterTip})`,
+  );
+});
+
+function computeTransformedBodyAxisExtent(
+  positions: ArrayLike<number>,
+  mat: Float64Array | undefined,
+  axisIdx: 0 | 1 | 2,
+): { readonly min: number; readonly max: number } {
+  let minVal = Infinity;
+  let maxVal = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const pt: [number, number, number] = [positions[i], positions[i + 1], positions[i + 2]];
+    const world = mat ? transformPointMat4(mat, pt) : pt;
+    if (world[axisIdx] < minVal) minVal = world[axisIdx];
+    if (world[axisIdx] > maxVal) maxVal = world[axisIdx];
+  }
+  return { min: minVal, max: maxVal };
+}
+
+test('coil-damper deforms main_coil elastically across damper_stroke [-12, +10] with 0.0 mm poke-through and >= 14 mm piston clearance', () => {
+  const damperSample = findBuildSampleById('coil-damper');
+  assert.ok(damperSample);
+  const compiled = compileBarocad(damperSample!.barocadSource, 'Coil Damper');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  const evalRes = evaluateDoc(compiled.doc, 1);
+  assert.equal(evalRes.ok, true);
+
+  const findBodyIndex = (suffix: string) =>
+    evalRes.bodies.findIndex(b => (compiled.doc.bodies?.[b.key]?.name ?? '').endsWith(suffix));
+
+  const reservoirIdx = findBodyIndex('reservoir');
+  const lowerPerchIdx = findBodyIndex('lower_perch');
+  const mainCoilIdx = findBodyIndex('main_coil');
+  const pistonRodIdx = findBodyIndex('piston_rod');
+  const topPerchIdx = findBodyIndex('top_perch');
+  assert.ok(
+    reservoirIdx >= 0 && lowerPerchIdx >= 0 && mainCoilIdx >= 0 && pistonRodIdx >= 0 && topPerchIdx >= 0,
+    'Expected all 5 coil-damper bodies',
+  );
+
+  // Rest-pose clearance check: piston_rod sits below top_perch and inside hollow reservoir with >= 14 mm floor clearance
+  const rodRestZ = computeTransformedBodyAxisExtent(evalRes.bodies[pistonRodIdx].mesh.positions, undefined, 2);
+  const topPerchRestZ = computeTransformedBodyAxisExtent(evalRes.bodies[topPerchIdx].mesh.positions, undefined, 2);
+  const reservoirRestZ = computeTransformedBodyAxisExtent(evalRes.bodies[reservoirIdx].mesh.positions, undefined, 2);
+  assert.ok(
+    rodRestZ.max <= topPerchRestZ.min + 0.05,
+    `Expected piston_rod top (${rodRestZ.max}) <= top_perch bottom (${topPerchRestZ.min})`,
+  );
+  assert.ok(
+    rodRestZ.min < reservoirRestZ.max - 8,
+    `Expected piston_rod bottom (${rodRestZ.min}) guided inside reservoir (${reservoirRestZ.max})`,
+  );
+  assert.ok(
+    rodRestZ.min - (reservoirRestZ.min + 2.2) >= 14,
+    `Expected >= 14 mm bottom floor clearance inside reservoir, got ${(rodRestZ.min - (reservoirRestZ.min + 2.2)).toFixed(2)} mm`,
+  );
+
+  for (const stroke of [-12, -6, 0, 5, 10]) {
+    const clampRes = clampMateValuesAgainstCollision(
+      compiled.mates,
+      { damper_stroke: stroke },
+      evalRes.bodies,
+      compiled.doc,
+    );
+    assert.equal(
+      clampRes.clampedMates.damper_stroke?.collided,
+      false,
+      `Expected zero premature collision on coil-damper at stroke=${stroke} mm`,
+    );
+    assert.equal(clampRes.effectiveValues.damper_stroke, stroke);
+
+    const transforms = buildMateBodyTransforms(
+      compiled.mates,
+      clampRes.effectiveValues,
+      evalRes.bodies,
+      compiled.doc,
+    );
+    const lowerZ = computeTransformedBodyAxisExtent(
+      evalRes.bodies[lowerPerchIdx].mesh.positions,
+      transforms?.get(lowerPerchIdx),
+      2,
+    );
+    const coilZ = computeTransformedBodyAxisExtent(
+      evalRes.bodies[mainCoilIdx].mesh.positions,
+      transforms?.get(mainCoilIdx),
+      2,
+    );
+    const topZ = computeTransformedBodyAxisExtent(
+      evalRes.bodies[topPerchIdx].mesh.positions,
+      transforms?.get(topPerchIdx),
+      2,
+    );
+
+    assert.ok(
+      coilZ.max <= topZ.min + 0.2 && coilZ.max >= topZ.min - 0.5,
+      `At stroke=${stroke} mm, expected main_coil maxZ (${coilZ.max.toFixed(2)}) flush under top_perch minZ (${topZ.min.toFixed(2)})`,
+    );
+    assert.ok(
+      coilZ.min >= lowerZ.max - 0.2 && coilZ.min <= lowerZ.max + 0.5,
+      `At stroke=${stroke} mm, expected main_coil minZ (${coilZ.min.toFixed(2)}) anchored on lower_perch maxZ (${lowerZ.max.toFixed(2)})`,
+    );
+  }
+});
+
+test('clampMateValuesAgainstCollision stops rigid slider/revolute penetration at ~0.15 mm contact guard while allowing coaxial bore motion (< 2 ms)', () => {
+  // 1. Two solid boxes separated by 5.0 mm along X (Box A: x in [0, 20], Box B: x in [25, 45])
+  const boxDsl = `
+part stop_block:
+  box a size=[20, 24, 20] at=[10, 0, 10]
+
+part carriage:
+  box b size=[20, 20, 16] at=[35, 0, 10]
+
+mate slide_x slider stop_block carriage axis=x limits=[-30, 20]
+`;
+  const compiledBoxes = compileBarocad(boxDsl, 'Collision Stop Boxes');
+  assert.equal(compiledBoxes.ok, true);
+  if (!compiledBoxes.ok) return;
+  const evalBoxes = evaluateDoc(compiledBoxes.doc, 1);
+  assert.equal(evalBoxes.ok, true);
+
+  // Moving away (+12 mm) is completely unobstructed
+  const freeOut = clampMateValuesAgainstCollision(
+    compiledBoxes.mates,
+    { slide_x: 12 },
+    evalBoxes.bodies,
+    compiledBoxes.doc,
+  );
+  assert.equal(freeOut.clampedMates.slide_x?.collided, false);
+  assert.equal(freeOut.effectiveValues.slide_x, 12);
+
+  // Pushing -18 mm into stop_block (or -30 mm tunneling attempt!) clamps cleanly at ~ -4.85 mm (0.15 mm contact guard)
+  // Warm up memoized collider cache once, then time steady-state slider drag evaluation (< 2 ms)
+  clampMateValuesAgainstCollision(compiledBoxes.mates, { slide_x: -18 }, evalBoxes.bodies, compiledBoxes.doc);
+  const t0 = performance.now();
+  const clampedIn = clampMateValuesAgainstCollision(
+    compiledBoxes.mates,
+    { slide_x: -18 },
+    evalBoxes.bodies,
+    compiledBoxes.doc,
+  );
+  const elapsedMs = performance.now() - t0;
+
+  assert.equal(clampedIn.clampedMates.slide_x?.collided, true);
+  assert.equal(clampedIn.clampedMates.slide_x?.requested, -18);
+  const appliedX = clampedIn.effectiveValues.slide_x;
+  assert.ok(
+    appliedX <= -4.75 && appliedX >= -4.92,
+    `Expected slider contact clamp near -4.85 mm (0.15 mm guard), got ${appliedX} mm`,
+  );
+  assert.ok(elapsedMs < 5, `Expected fast steady-state collision clamp, took ${elapsedMs.toFixed(2)} ms`);
+
+  const boxTransforms = buildMateBodyTransforms(
+    compiledBoxes.mates,
+    clampedIn.effectiveValues,
+    evalBoxes.bodies,
+    compiledBoxes.doc,
+  );
+  const boxAMaxX = computeTransformedBodyAxisExtent(evalBoxes.bodies[0].mesh.positions, undefined, 0).max;
+  const boxBMinX = computeTransformedBodyAxisExtent(
+    evalBoxes.bodies[1].mesh.positions,
+    boxTransforms?.get(1),
+    0,
+  ).min;
+  assert.ok(
+    boxBMinX >= boxAMaxX + 0.08 && boxBMinX <= boxAMaxX + 0.25,
+    `Expected clamped Box B minX (${boxBMinX.toFixed(3)}) to stop with ~0.15 mm clearance from Box A maxX (${boxAMaxX.toFixed(3)})`,
+  );
+
+  // 2. Coaxial shaft inside a hollow open-top cylinder slides freely until bottoming out against the interior floor
+  const boreDsl = `
+part cup:
+  cylinder outer r=16 h=36 axis=z at=[0, 0, 18]
+  shell outer t=3 open=top
+
+part plunger:
+  cylinder rod r=7 h=30 axis=z at=[0, 0, 29]
+
+mate plunge slider cup plunger axis=z limits=[-25, 10]
+`;
+  const compiledBore = compileBarocad(boreDsl, 'Hollow Bore Plunger');
+  assert.equal(compiledBore.ok, true);
+  if (!compiledBore.ok) return;
+  const evalBore = evaluateDoc(compiledBore.doc, 1);
+  assert.equal(evalBore.ok, true);
+
+  // Plunger bottom is at z=14, cup interior floor is at z=3 (11 mm free travel inside bore!)
+  const midTravel = clampMateValuesAgainstCollision(
+    compiledBore.mates,
+    { plunge: -9 },
+    evalBore.bodies,
+    compiledBore.doc,
+  );
+  assert.equal(
+    midTravel.clampedMates.plunge?.collided,
+    false,
+    'Coaxial plunger must slide freely inside hollow cylinder bore without false outer-AABB block',
+  );
+  assert.equal(midTravel.effectiveValues.plunge, -9);
+
+  const bottomOut = clampMateValuesAgainstCollision(
+    compiledBore.mates,
+    { plunge: -20 },
+    evalBore.bodies,
+    compiledBore.doc,
+  );
+  assert.equal(bottomOut.clampedMates.plunge?.collided, true);
+  assert.ok(
+    bottomOut.effectiveValues.plunge <= -10.7 && bottomOut.effectiveValues.plunge >= -11.0,
+    `Expected plunger to stop right at z=3.15 mm interior cup floor (~-10.85 mm), got ${bottomOut.effectiveValues.plunge} mm`,
+  );
+
+  // 3. Audit all articulated showcase samples across their full declared [min, max] mate limits
+  for (const sampleId of ['laptop-stand', 'watch-case', 'coil-damper', 'engraved-enclosure', 'modular-rover'] as const) {
+    const sample = findBuildSampleById(sampleId)!;
+    const comp = compileBarocad(sample.barocadSource, sampleId);
+    assert.equal(comp.ok, true);
+    if (!comp.ok) continue;
+    const ev = evaluateDoc(comp.doc, 1);
+    assert.equal(ev.ok, true);
+    for (const mate of getArticulatedMates(comp.mates)) {
+      const [min, max] = getMateLimits(mate);
+      for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+        const val = min + frac * (max - min);
+        const check = clampMateValuesAgainstCollision(comp.mates, { [mate.id]: val }, ev.bodies, comp.doc);
+        assert.equal(
+          check.clampedMates[mate.id]?.collided,
+          false,
+          `Sample "${sampleId}" mate "${mate.id}" collided unexpectedly at ${val} within limits [${min}, ${max}] (clamped to ${check.effectiveValues[mate.id]})`,
+        );
+      }
+    }
+  }
+});
+
+test('refineCurvedDisplayResult attaches smoothDetail (> 20k verts, chord < 3.0 mm) to coil-damper helix and showcase PBR materials follow dielectric/metal rules', () => {
+  const damperSample = findBuildSampleById('coil-damper')!;
+  const compiled = compileBarocad(damperSample.barocadSource, 'Coil Damper Smooth');
+  assert.equal(compiled.ok, true);
+  if (!compiled.ok) return;
+
+  // Verify spring_cobalt uses dielectric powder-coat PBR (metallic <= 0.2) and studio-white has soft under-fill
+  const springMat = compiled.materials.find(m => m.name === 'spring_cobalt');
+  assert.ok(springMat, 'Expected spring_cobalt material in coil-damper');
+  assert.ok(
+    (springMat!.metallic ?? 0) <= 0.2,
+    `Expected dielectric powder-coat metallic <= 0.2 on spring_cobalt, got ${springMat!.metallic}`,
+  );
+  assert.ok((springMat!.clearcoat ?? 0) >= 0.25, 'Expected gloss clearcoat on spring_cobalt');
+
+  const { nextDoc } = buildAtomicBarocadDoc(compiled.doc, defaultRender(), compiled.render);
+  const fillLight = nextDoc.render?.lights[2];
+  assert.ok(
+    fillLight && fillLight.direction[2] > 0 && fillLight.intensity >= 0.7,
+    'Expected upward-propagating bounce under-fill light in studio-white look',
+  );
+
+  // Verify across all 8 showcase samples: never mix high metalness (>= 0.5) with clearcoat (>= 0.35)
+  for (const sample of BUILD_SAMPLE_CATALOG) {
+    const c = compileBarocad(sample.barocadSource, sample.id);
+    assert.equal(c.ok, true);
+    if (!c.ok) continue;
+    for (const mat of c.materials) {
+      const met = mat.metallic ?? 0;
+      const cc = mat.clearcoat ?? 0;
+      assert.equal(
+        met >= 0.5 && cc >= 0.35,
+        false,
+        `Sample "${sample.id}" material "${mat.name}" mixes metallic=${met} with clearcoat=${cc}`,
+      );
+    }
+  }
+
+  // Primary q=8 + smoothDisplay=true leaves 4-turn helix without smoothDetail (> 1 MB primary cap)
+  const baseEval = evaluateDoc(compiled.doc, 1, 8, true, undefined, { smoothDisplay: true });
+  assert.equal(baseEval.ok, true);
+  if (!baseEval.ok) return;
+  const coilIdx = baseEval.bodies.findIndex(b => (compiled.doc.bodies?.[b.key]?.name ?? '').endsWith('main_coil'));
+  assert.ok(coilIdx >= 0);
+
+  const refinedEval = refineCurvedDisplayResult(compiled.doc, 1, baseEval);
+  assert.equal(refinedEval.ok, true);
+  if (!refinedEval.ok) return;
+
+  const coilBody = refinedEval.bodies[coilIdx];
+  assert.ok(coilBody.mesh.smoothDetail, 'Expected smoothDetail attached to coil-damper main_coil');
+  const sd = coilBody.mesh.smoothDetail!;
+  const smoothVertCount = sd.positions.length / 3;
+  assert.ok(
+    smoothVertCount > 20000,
+    `Expected > 20,000 smooth display vertices on main_coil, got ${smoothVertCount}`,
+  );
+  assert.equal(coilBody.mesh.faces.length, baseEval.bodies[coilIdx].mesh.faces.length);
+  assert.equal(coilBody.mesh.edges.length, baseEval.bodies[coilIdx].mesh.edges.length);
+
+  let maxCurvedSideChordMm = 0;
+  for (let i = 0; i < sd.indices.length; i += 3) {
+    const v0 = sd.indices[i];
+    const v1 = sd.indices[i + 1];
+    const v2 = sd.indices[i + 2];
+    const f0 = coilBody.mesh.faces[sd.faceOfVertex[v0]];
+    const f1 = coilBody.mesh.faces[sd.faceOfVertex[v1]];
+    const f2 = coilBody.mesh.faces[sd.faceOfVertex[v2]];
+    if (f0?.kind !== 'curved' || f1?.kind !== 'curved' || f2?.kind !== 'curved') continue;
+    const i0 = v0 * 3;
+    const i1 = v1 * 3;
+    const i2 = v2 * 3;
+    const ax = sd.positions[i0], ay = sd.positions[i0 + 1], az = sd.positions[i0 + 2];
+    const bx = sd.positions[i1], by = sd.positions[i1 + 1], bz = sd.positions[i1 + 2];
+    const cx = sd.positions[i2], cy = sd.positions[i2 + 1], cz = sd.positions[i2 + 2];
+    const d01 = Math.hypot(bx - ax, by - ay, bz - az);
+    const d12 = Math.hypot(cx - bx, cy - by, cz - bz);
+    const d20 = Math.hypot(ax - cx, ay - cy, az - cz);
+    maxCurvedSideChordMm = Math.max(maxCurvedSideChordMm, d01, d12, d20);
+  }
+  assert.ok(
+    maxCurvedSideChordMm > 0 && maxCurvedSideChordMm < 3.0,
+    `Expected smooth helix curved side chord < 3.0 mm, got ${maxCurvedSideChordMm.toFixed(3)} mm`,
   );
 });

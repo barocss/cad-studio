@@ -68,6 +68,8 @@
   "buildMode.try.mateKind.revolute": "회전",
   "buildMode.try.mateKind.slider": "슬라이더",
   "buildMode.try.mateKind.cylindrical": "원통",
+  "buildMode.try.contactLimit": "접촉 한계 정지",
+  "buildMode.try.contactLimitNote": "접촉 한계 정지 · {mate} 동작이 {value}에서 정지됨",
 
   "buildMode.stress.runTest": "응력 해석 실행",
   "buildMode.stress.running": "FEA 해석 중…",
