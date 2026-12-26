@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { starterDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { commands, type Ctx } from '@barocss/cad-model/app';
+import { commands, editCommand, type Ctx } from '@barocss/cad-model/app';
+import { resolveStudioCommand } from '../src/app/directFaceRevolve.ts';
 import { classifyCommandPrereq } from '../src/app/commandPrereq.ts';
 import { isZeroDeltaNeutralField } from '../src/app/commandZeroNeutral.ts';
 import { DOMAIN_RIBBON_GROUPS } from '../src/app/designRibbonDomains.ts';
@@ -60,12 +61,12 @@ test('#1949 End-to-end Surface pipeline: Ruled -> Extend (linear default) -> Tri
   assert.equal(trimCmd.available(sheetCtx).ok, true, 'Trim must unlock on open sheet');
   assert.equal(thickenCmd.available(sheetCtx).ok, true, 'Thicken must unlock on open sheet');
 
-  // 4. Extend defaults to linear (G1) and succeeds out-of-the-box
+  // 4. Extend defaults to linear (G1) and succeeds along the open ruled boundary edge (v-max)
   const extendDefaults = extendCmd.defaults!(sheetCtx);
   assert.equal(extendDefaults.mode, 'linear');
-  doc = extendCmd.build!(sheetCtx, extendDefaults);
+  doc = extendCmd.build!(sheetCtx, { ...extendDefaults, side: 'v-max' });
   ev = evaluateDoc(doc, 2);
-  assert.ok(ev.ok, `Extend surface failed: ${ev.ok ? '' : ev.error}`);
+  assert.ok(ev.ok, `Extend surface failed: ${ev.ok ? '' : JSON.stringify(ev.error)}`);
   const extSheetIdx = ev.bodies.findIndex(b => b.topology?.kind === 'sheet');
   assert.ok(extSheetIdx >= 0);
 
@@ -185,4 +186,36 @@ test('Surface, direct-edit & multi-body regression batch: offset 0mm, network/ru
   } finally {
     saveStudioLocale('en');
   }
+
+  // 7. Ruled surface accepts a single open 2D sketch curve directly via Studio wrapper (#1731)
+  const openSketchDoc = {
+    ...baseDoc,
+    nodes: [
+      { kind: 'sketch', id: 'n_open', profile: 'polygon', points: [[0, 0], [30, 0], [30, 20]], closed: false, plane: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } },
+    ],
+    outputs: {},
+  } as unknown as typeof baseDoc;
+  const wrappedRuled = resolveStudioCommand(commands.find(c => c.id === 'ruled-surface')!);
+  const openCtx: Ctx = { doc: openSketchDoc, bodies: [], selection: { faces: [], edges: [], bodies: [], sketches: [0] } };
+  assert.equal(wrappedRuled.available(openCtx).ok, true);
+  const builtRuledFromSketch = wrappedRuled.build!(openCtx, { ...wrappedRuled.defaults!(openCtx), length: 15 });
+  assert.equal(builtRuledFromSketch.nodes.at(-1)?.kind, 'surface-extrude');
+
+  // 8. Network surface re-edit produces a distinct immutable doc snapshot preserving downstream union (#1731)
+  const chainNodes = [
+    { kind: 'network-surface', id: 'n0', width: 40, depth: 30, uCrown: 12, vCrown: 8, centerHeight: 10, twist: 15, mode: 'smooth', flip: false },
+    { kind: 'thicken', id: 'n1', parent: { node: 0, side: 'sheet' }, thickness: 3, side: 'one' },
+    { kind: 'sketch', id: 'n2', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+    { kind: 'extrude', id: 'n3', sketch: 2, height: 10 },
+    { kind: 'union', id: 'n4', left: { node: 1, side: 'solid' }, right: { node: 3, side: 'solid' } },
+  ] as unknown as typeof baseDoc.nodes;
+  const chainDoc = { ...baseDoc, nodes: chainNodes };
+  const nsEdit = editCommand(0, chainNodes, chainDoc)!;
+  const nsWrapped = withNetworkSurfaceEditHandles(nsEdit, 0, chainNodes);
+  const nsCtx: Ctx = { doc: chainDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const editedDoc = nsWrapped.build!(nsCtx, { ...nsWrapped.defaults!(nsCtx), width: 60 });
+  assert.notEqual(editedDoc, chainDoc);
+  assert.equal((editedDoc.nodes[0] as { width?: number }).width, 60);
+  assert.equal((chainDoc.nodes[0] as { width?: number }).width, 40);
+  assert.equal(editedDoc.nodes[4]?.kind, 'union');
 });

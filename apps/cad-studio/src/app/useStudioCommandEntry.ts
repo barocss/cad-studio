@@ -391,6 +391,17 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
       values.mode = 'all';
     }
   }
+  if (cmd.id === 'extend-surface' && initial?.side === undefined) {
+    const selBody = startCtx.selection.bodies[0] !== undefined
+      ? startCtx.bodies[startCtx.selection.bodies[0]]
+      : startCtx.selection.faces[0]
+        ? startCtx.bodies[startCtx.selection.faces[0].body]
+        : startCtx.bodies.find(b => Boolean(b.sheet));
+    const selNode = selBody?.ref ? startCtx.doc.nodes[selBody.ref.node] : undefined;
+    if (selNode?.kind === 'ruled-surface') {
+      values.side = 'v-max';
+    }
+  }
   if (chamferBodyWide && initial?.distance === undefined && typeof values.distance === 'number' && Number.isFinite(values.distance)) {
     values.distance = computeSafeBodyEdgeRadius(chamferBodyWide.body, chamferBodyWide.edges, values.distance);
     if (typeof values.distance2 === 'number' && Number.isFinite(values.distance2) && initial?.distance2 === undefined) {

@@ -454,6 +454,7 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
 const EXTRUDE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const PIVOT_FACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const TRIM_SURFACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const RULED_SURFACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const PANEL_CUTOUT_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const SHEET_CORNER_RELIEF_WRAPPED = new WeakMap<Command, Command>();
 const SUBD_BOX_WRAPPED = new WeakMap<Command, Command>();
@@ -913,6 +914,48 @@ function wrapStudioHollowCommand(base: Command): Command {
   };
 }
 
+function wrapStudioRuledSurfaceCommand(base: Command): Command {
+  const surfaceExtrudeCmd = () => commands.find(c => c.id === 'surface-extrude');
+  const isSingleOpenSketch = (ctx: Ctx): boolean => {
+    const skSel = ctx.selection.sketches ?? [];
+    if (skSel.length !== 1 || ctx.selection.edges.length > 0 || ctx.selection.faces.length > 0) return false;
+    const node = ctx.doc.nodes[skSel[0]!];
+    return Boolean(node && node.kind === 'sketch' && (node.profile === 'curve' || node.profile === 'equation-curve' || (node.profile === 'polygon' && node.closed === false)));
+  };
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      const orig = base.available(ctx);
+      if (orig.ok) return orig;
+      const se = surfaceExtrudeCmd();
+      if (se && isSingleOpenSketch(ctx) && se.available(ctx).ok) {
+        return { ok: true };
+      }
+      return orig;
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        if (!base.available(ctx).ok && isSingleOpenSketch(ctx)) {
+          const se = surfaceExtrudeCmd();
+          if (se?.build) {
+            const seDefaults = se.defaults?.(ctx) ?? {};
+            const len = Number(values.length ?? 12);
+            const draft = Number(values.draftAngle ?? 0);
+            const sign = values.flip === 'yes' ? -1 : 1;
+            return se.build(ctx, {
+              ...seDefaults,
+              distance: Number.isFinite(len) && len > 0 ? len * sign : 12 * sign,
+              draftAngle: Number.isFinite(draft) ? draft : 0,
+              direction: 'one',
+            });
+          }
+        }
+        return base.build!(ctx, values);
+      },
+    } : {}),
+  };
+}
+
 function wrapStudioTrimSurfaceCommand(base: Command): Command {
   const isSheet = (b: Ctx['bodies'][number] | undefined) =>
     Boolean(b && (b.topology?.kind === 'sheet' || (b.topology?.openShells ?? 0) > 0));
@@ -1368,6 +1411,15 @@ export function resolveStudioCommand(cmd: Command): Command {
       wrapped = wrapStudioTrimSurfaceCommand(cmd);
       TRIM_SURFACE_STUDIO_WRAPPED.set(cmd, wrapped);
       TRIM_SURFACE_STUDIO_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'ruled-surface') {
+    let wrapped = RULED_SURFACE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioRuledSurfaceCommand(cmd);
+      RULED_SURFACE_STUDIO_WRAPPED.set(cmd, wrapped);
+      RULED_SURFACE_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }

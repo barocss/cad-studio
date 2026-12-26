@@ -66,6 +66,8 @@ export interface AssemblySdkInspectorSectionProps {
   readonly explodeStore?: ExplodeValueStore;
   readonly manualExplodeOffsets?: ReadonlyMap<string, Vec3> | null;
   readonly jointFk?: FkResult | null;
+  /** Single-source minimum clearance gap (mm) from active `clearanceDisplay` so Solver · BOM matches Clearance panel (#1733). */
+  readonly clearanceDisplayMinGapMm?: number;
   readonly onSelectBodies?: (selection: Selection) => void;
   readonly onSelectInstance?: (instanceId: string) => void;
   /** Highlights 3D interference overlap boxes in vivid red across WebGPU and CPU renderers (#1625). */
@@ -177,6 +179,7 @@ export function AssemblySdkInspectorSection({
   explodeStore,
   manualExplodeOffsets = null,
   jointFk = null,
+  clearanceDisplayMinGapMm,
   onSelectBodies,
   onSelectInstance,
   onHighlightInterference,
@@ -651,7 +654,11 @@ export function AssemblySdkInspectorSection({
         <div>
           <div className="text-[9px] uppercase text-muted-foreground">{t('assemble.panel.minClear')}</div>
           <div className="font-semibold text-foreground" data-sdk-min-clearance="true">
-            {hasComputedClash && Number.isFinite(clearance.minClearanceMm) ? `${clearance.minClearanceMm.toFixed(2)} mm` : '—'}
+            {clearanceDisplayMinGapMm !== undefined && Number.isFinite(clearanceDisplayMinGapMm)
+              ? `${clearanceDisplayMinGapMm.toFixed(2)} mm`
+              : hasComputedClash && Number.isFinite(clearance.minClearanceMm)
+                ? `${clearance.minClearanceMm.toFixed(2)} mm`
+                : '—'}
           </div>
         </div>
         <div>

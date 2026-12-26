@@ -877,7 +877,10 @@ export function FeatureFailureNotice({
         const suppressZeroZeroMetrics = unit === 'mm' && kd.measured === 0 && kd.limit === 0;
         const suppressFullRoundOrientationMetrics =
           /A full round takes flat top faces|full.?round.*facing up|완전 라운드.*윗면/i.test(`${error.title} ${error.detail} ${error.hint ?? ''}`);
-        const suppressEqualLimitMetrics = kd.measured !== undefined && displayLimit !== undefined && Math.abs(kd.measured - displayLimit) < 1e-6;
+        const suppressEqualLimitMetrics = !/SEW_INDETERMINATE_CORNER/i.test(kd.diagnosticCode ?? '')
+          && kd.measured !== undefined
+          && displayLimit !== undefined
+          && Math.abs(kd.measured - displayLimit) < 1e-6;
         const suppressRatioTopologyMetrics = unit === 'ratio' && (
           /no longer exists|edge.*not found|blend.*failed|could not find|missing|unresolved|tnp/i.test(`${error.title} ${error.detail} ${error.hint ?? ''}`)
           || /TNP|HEAL|SEMANTIC|EDGE|FILLET|BLEND/i.test(kd.diagnosticCode ?? '')

@@ -3,7 +3,8 @@ import { resolveStudioCommand } from './directFaceRevolve';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SHEET_UNFOLD_3D_COMMAND, SOLID_TO_MESH_COMMAND } from './studioConstants';
+import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SHEET_UNFOLD_3D_COMMAND, SOLID_TO_MESH_COMMAND, SUBD_TO_NURBS_COMMAND } from './studioConstants';
+import { FRAME_MITER_COMMAND } from './frameStudioCommands';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { detectDocumentDomainPacks, type DomainPackId } from './workspaceIa';
 
@@ -326,8 +327,13 @@ const PLASTIC_DETAIL_ITEMS: readonly DomainRibbonItem[] = [
 
 const MESH_REVERSE_ITEMS: readonly DomainRibbonItem[] = [
   'solid-to-mesh',
-  'mesh-repair',
-  'decimate',
+  {
+    id: 'mesh-cleanup-split',
+    primaryId: 'mesh-repair',
+    label: 'Repair & Simplify',
+    sectionTitle: 'Mesh Cleanup',
+    menuIds: ['mesh-repair', 'decimate'],
+  },
   {
     id: 'mesh-convert-split',
     primaryId: 'convert-mesh-to-cad',
@@ -618,8 +624,10 @@ const STUDIO_EXTRA_COMMANDS: readonly Command[] = [
   SHEET_UNFOLD_3D_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
   FRAME_CUT_LIST_COMMAND,
+  FRAME_MITER_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
+  SUBD_TO_NURBS_COMMAND,
 ];
 
 const COMMAND_BY_ID = new Map<string, Command>([

@@ -954,6 +954,7 @@ export function StudioInspectorColumn({
                 explodeStore={robotMotion.explodeStore}
                 manualExplodeOffsets={manualExplodeOffsets}
                 jointFk={robotMotion.jointFk}
+                clearanceDisplayMinGapMm={clearanceDisplay?.pairs.length ? Math.min(...clearanceDisplay.pairs.map(p => Number.isFinite(p.minGap) ? p.minGap : Infinity)) : undefined}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}
                 onHighlightInterference={onHighlightInterference}
@@ -1233,6 +1234,7 @@ export function StudioInspectorColumn({
                   explodeStore={robotMotion.explodeStore}
                   manualExplodeOffsets={manualExplodeOffsets}
                   jointFk={robotMotion.jointFk}
+                  clearanceDisplayMinGapMm={clearanceDisplay?.pairs.length ? Math.min(...clearanceDisplay.pairs.map(p => Number.isFinite(p.minGap) ? p.minGap : Infinity)) : undefined}
                   onSelectBodies={setSelection}
                   onSelectInstance={id => pickInstanceRow(id, false)}
                   onHighlightInterference={onHighlightInterference}
