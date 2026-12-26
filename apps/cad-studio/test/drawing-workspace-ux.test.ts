@@ -610,3 +610,96 @@ test('#1922: ISO 128 production sheet localizes labels/MAT/REV and standard shee
   const dimText = localizedGroups[1].marks[0];
   assert.equal(dimText.kind === 'text' ? dimText.text : '', 'Ø8 관통');
 });
+
+test('#2052: extended title-block properties strip avoids overlap, Add section reuses A-A, and ShortcutHelp/autoDim localize KO cleanly', async () => {
+  const { layoutSheet } = await import('@barocss/cad-model/drawing');
+  const { nextAvailableSectionId, resolveTitleBlockPropertiesStripRect } = await import('../src/ui/drawing/sectionDefaults');
+  const { formatAutoDimensionToast } = await import('../src/ui/drawing/useDrawingExports');
+  const { ShortcutHelp } = await import('../src/ui/ShortcutHelp');
+  const { TOOLS } = await import('../src/ui/drawing/workspaceTypes');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const { StudioLocaleProvider } = await import('../src/i18n/StudioLocaleContext');
+  const { translateDrawingViewLabel } = await import('../src/i18n/drawingPanelsI18n');
+
+  // 1. MAT/MASS summary strip stays strictly above extended title block across A4 & A3
+  const mockViews = {
+    front: { edges: [], min: [0, 0], max: [40, 20] },
+    top: { edges: [], min: [0, 0], max: [40, 30] },
+    right: { edges: [], min: [0, 0], max: [30, 20] },
+  } as unknown as Parameters<typeof layoutSheet>[0];
+  for (const sheet of ['A4', 'A3'] as const) {
+    for (const template of ['basic', 'extended'] as const) {
+      const layout = layoutSheet(mockViews, {
+        sheet,
+        scale: 1,
+        projection: 'third',
+        hidden: true,
+        titleBlock: { template, drawnBy: '홍길동', organization: 'BaroCSS', number: 'DRW-01' },
+      });
+      const strip = resolveTitleBlockPropertiesStripRect(layout.title);
+      assert.ok(
+        strip.y + strip.height <= layout.title[1] + 1e-6,
+        `properties strip (${strip.y}..${strip.y + strip.height}) overlaps ${sheet} ${template} title block starting at ${layout.title[1]}`,
+      );
+      assert.ok(strip.y >= 10, `strip must remain inside sheet frame: ${strip.y}`);
+    }
+  }
+
+  // 2. Section label allocation reuses A when section A-A is unchecked & unreserved
+  assert.equal(nextAvailableSectionId([], { details: [] }, new Set()), 'A');
+  assert.equal(nextAvailableSectionId([{ id: 'A', view: 'front', at: 10 }], { details: [] }, new Set()), 'B');
+  assert.equal(nextAvailableSectionId([{ id: 'A', view: 'top', at: 10 }], { details: [] }, new Set()), 'B');
+  assert.equal(nextAvailableSectionId([], { details: [{ id: 'A' } as never] }, new Set()), 'B');
+  assert.equal(nextAvailableSectionId([], { details: [] }, new Set(['A'])), 'B');
+
+  // 3. Localized section view dropdown options in KO
+  assert.equal(translateDrawingViewLabel('ko', 'top'), '평면도');
+  assert.equal(translateDrawingViewLabel('ko', 'front'), '정면도');
+  assert.equal(translateDrawingViewLabel('ko', 'right'), '우측면도');
+
+  // 4. Drawing ShortcutHelp tools localize all 24 entries cleanly in KO (zero English leaks)
+  const localizedTools = TOOLS.map(item => {
+    const labelKey = `drawing.tool.${item.tool}.label` as Parameters<typeof studioT>[1];
+    const hintKey = `drawing.tool.${item.tool}.hint` as Parameters<typeof studioT>[1];
+    return {
+      tool: item.tool,
+      label: studioT('ko', labelKey),
+      key: item.key,
+      hint: studioT('ko', hintKey),
+    };
+  });
+  const leakedLabels = ['Select', 'Linear dimension', 'Diameter', 'Radius', 'Arc length', '45° Chamfer', 'Wall thickness', 'Side diameter', 'Circle gap', 'Curved centerline', 'Hole row', 'Centerline', 'Virtual sharp', 'Center of mass', 'Ordinate'];
+  for (const entry of localizedTools) {
+    assert.ok(entry.label && !entry.label.startsWith('drawing.tool.'), `missing KO label for ${entry.tool}`);
+    assert.ok(entry.hint && !entry.hint.startsWith('drawing.tool.'), `missing KO hint for ${entry.tool}`);
+    assert.ok(!leakedLabels.includes(entry.label), `Drawing ShortcutHelp leaked English label "${entry.label}" in KO locale`);
+  }
+  assert.equal(localizedTools.find(e => e.tool === 'linear')?.label, '선형 치수');
+  assert.equal(localizedTools.find(e => e.tool === 'center-of-mass')?.label, '무게중심 기호');
+  // Sanity-check ShortcutHelp renders without throwing in KO locale
+  renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ShortcutHelp, { drawingTools: localizedTools, onClose: () => {} }),
+    ),
+  );
+
+  // 5. Auto-dimension kept-views toast localizes cleanly in KO
+  const toast = formatAutoDimensionToast({
+    locale: 'ko',
+    placedCount: 6,
+    sheet: 'A4',
+    scale: 1,
+    overall: 4,
+    levels: 0,
+    holePositions: 2,
+    callouts: 0,
+    keptCount: 0,
+    issuesLeft: 0,
+    viewNote: studioT('ko', 'drawWs.autoDim.keptViews', { views: studioT('ko', 'drawWs.caption.right') }),
+    detail: '',
+  });
+  assert.ok(!toast.title.includes('kept right'), `auto-dim toast leaked "kept right": ${toast.title}`);
+  assert.match(toast.title, /우측면도 유지/);
+});

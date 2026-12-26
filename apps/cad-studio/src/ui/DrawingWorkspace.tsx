@@ -45,6 +45,7 @@ import { Button } from '@/components/ui/button';
 import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, formatMassGrams, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, resolveDrawingEffectiveMaterialLabel, resolveDrawingScopeMassGrams, shouldShowStaticDrawingPreview } from './drawing/projectionSheetBridge';
 import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingFrame, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
 import { resolveInitialDrawingSettings, translateDrawingCanvasMessage } from './drawing/initialDrawingScope';
+import { resolveTitleBlockPropertiesStripRect } from './drawing/sectionDefaults';
 import { ShortcutHelp } from './ShortcutHelp';
 import { today, useDrawingSheet } from './useDrawingSheet';
 import { Kbd } from './atoms';
@@ -894,7 +895,23 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         shortcutButtonRef={shortcutButton}
         onFitSheet={handleFitSheet}
       />
-      {shortcutHelp && <ShortcutHelp drawingTools={TOOLS} returnFocus={shortcutOpener.current} onClose={() => setShortcutHelp(false)} />}
+      {shortcutHelp && (
+        <ShortcutHelp
+          drawingTools={TOOLS.map(item => {
+            const labelKey = `drawing.tool.${item.tool}.label` as Parameters<typeof t>[0];
+            const hintKey = `drawing.tool.${item.tool}.hint` as Parameters<typeof t>[0];
+            const localizedLabel = t(labelKey);
+            const localizedHint = t(hintKey);
+            return {
+              label: localizedLabel && localizedLabel !== labelKey ? localizedLabel : item.label,
+              key: item.key,
+              hint: localizedHint && localizedHint !== hintKey ? localizedHint : item.hint,
+            };
+          })}
+          returnFocus={shortcutOpener.current}
+          onClose={() => setShortcutHelp(false)}
+        />
+      )}
 
       <div className="dw-canvas" data-focus-scope="viewport" tabIndex={-1}>
         <MemoDrawingAiCopilotBar
@@ -1026,32 +1043,29 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
             <rect className="dw-sheet" x={0} y={0} width={W} height={H} fill="#fff" />
             <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round" fontFamily="Helvetica, Arial, sans-serif" dangerouslySetInnerHTML={{ __html: applyDimensionTextHeightToSheetMarkup(shownMarkup, projectionConfig.dimensionTextHeightMm) }} />
             {(sheetEffectiveMaterial || sheetMassDisplay) && (() => {
-              const [tx0, ty0, tx1] = layout.title;
-              const tw = Math.max(90, tx1 - tx0);
-              const splitX = tx1 - Math.min(40, tw * 0.35);
-              const stripY = Math.max(10, ty0 - 8);
+              const strip = resolveTitleBlockPropertiesStripRect(layout.title);
               return (
                 <g data-sheet-title-block-properties="true" pointerEvents="none" fontFamily="Helvetica, Arial, sans-serif">
                   <rect
-                    x={tx0}
-                    y={stripY}
-                    width={tw}
-                    height={8}
+                    x={strip.x}
+                    y={strip.y}
+                    width={strip.width}
+                    height={strip.height}
                     fill="#ffffff"
                     stroke="#000000"
                     strokeWidth="0.3"
                   />
                   <line
-                    x1={splitX}
-                    y1={stripY}
-                    x2={splitX}
-                    y2={stripY + 8}
+                    x1={strip.splitX}
+                    y1={strip.y}
+                    x2={strip.splitX}
+                    y2={strip.y + strip.height}
                     stroke="#000000"
                     strokeWidth="0.25"
                   />
                   <text
-                    x={tx0 + 2}
-                    y={stripY + 5.4}
+                    x={strip.x + 2}
+                    y={strip.y + 5.4}
                     fontSize="2.6"
                     fill="#111111"
                     data-sheet-title-material={sheetEffectiveMaterial ?? ''}
@@ -1059,8 +1073,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                     {`${t('drawing.sheetTitle.materialShort')}: ${sheetEffectiveMaterial ?? '—'}`}
                   </text>
                   <text
-                    x={splitX + 2}
-                    y={stripY + 5.4}
+                    x={strip.splitX + 2}
+                    y={strip.y + 5.4}
                     fontSize="2.6"
                     fill="#111111"
                     data-sheet-title-mass={sheetMassDisplay ?? ''}

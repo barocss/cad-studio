@@ -15,6 +15,7 @@ import { projectOverlaySegment } from './curvatureCombSegments';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import { constructionPlaneEditTargetIndex } from './gizmos/historyEditGizmo';
 
 /** Localizes construction plane viewport labels (including `Preview · ` prefix and `Offset plane`, #1913). */
 export function formatConstructionPlaneLabel(rawLabel: string, locale: StudioLocale = loadStudioLocale()): string {
@@ -123,7 +124,9 @@ export function buildConstructionPlaneVisuals(
   hiddenIndices?: ReadonlySet<number>,
 ): ConstructionPlaneVisual[] {
   const visuals: ConstructionPlaneVisual[] = [];
-  const isEditingConstructionPlane = active !== null && active.cmd.id === 'edit' && active.values && 'offset' in active.values && active.cmd.build !== undefined;
+  const editTargetIdx = active ? constructionPlaneEditTargetIndex(active.cmd) : null;
+  const isEditingConstructionPlane = active !== null && active.cmd.id === 'edit' && active.cmd.build !== undefined
+    && (editTargetIdx !== null || Boolean(active.values && ('offset' in active.values || (editNode !== null && isConstructionPlaneNode(doc.nodes[editNode])))));
   const needsBrep = doc.nodes.some(n => !n.suppressed && isConstructionPlaneNode(n) && (n.kind !== 'plane-along-path' || n.source.kind === 'edge'))
     || (active !== null && (CONSTRUCTION_PLANE_COMMAND_IDS.has(active.cmd.id) || isEditingConstructionPlane));
   const brepMap = needsBrep ? brepsForDoc(doc) : undefined;
@@ -151,13 +154,18 @@ export function buildConstructionPlaneVisuals(
       let idx = previewDoc.nodes.length - 1;
       let replacedIdx = -1;
       if (isEditingConstructionPlane) {
-        const changedIdx = previewDoc.nodes.findIndex((n, k) => isConstructionPlaneNode(n) && n !== doc.nodes[k]);
-        if (changedIdx >= 0) {
-          idx = changedIdx;
-          replacedIdx = changedIdx;
-        } else if (editNode !== null && isConstructionPlaneNode(doc.nodes[editNode])) {
-          idx = editNode;
-          replacedIdx = editNode;
+        if (editTargetIdx !== null && isConstructionPlaneNode(previewDoc.nodes[editTargetIdx])) {
+          idx = editTargetIdx;
+          replacedIdx = editTargetIdx;
+        } else {
+          const changedIdx = previewDoc.nodes.findIndex((n, k) => isConstructionPlaneNode(n) && n !== doc.nodes[k]);
+          if (changedIdx >= 0) {
+            idx = changedIdx;
+            replacedIdx = changedIdx;
+          } else if (editNode !== null && isConstructionPlaneNode(doc.nodes[editNode])) {
+            idx = editNode;
+            replacedIdx = editNode;
+          }
         }
       }
       const target = previewDoc.nodes[idx];

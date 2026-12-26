@@ -310,11 +310,15 @@ function syncClippedRibbonItems(rowEl: HTMLElement | null): void {
   const parent = rowEl.parentElement;
   const leftBtn = parent?.querySelector<HTMLElement>('.ribbon-scroll-left');
   const rightBtn = parent?.querySelector<HTMLElement>('.ribbon-scroll-right');
+  const returnSolidGroup = parent?.querySelector<HTMLElement>('.ribbon-return-solid-group');
   const leftBtnRect = leftBtn?.getBoundingClientRect();
   const rightBtnRect = rightBtn?.getBoundingClientRect();
-  const safeLeft = leftBtnRect && leftBtnRect.width > 0
-    ? Math.max(rowRect.left, leftBtnRect.right)
-    : rowRect.left;
+  const returnGroupRect = returnSolidGroup?.getBoundingClientRect();
+  const safeLeft = Math.max(
+    rowRect.left,
+    leftBtnRect && leftBtnRect.width > 0 ? leftBtnRect.right : rowRect.left,
+    returnGroupRect && returnGroupRect.width > 0 ? returnGroupRect.right : rowRect.left,
+  );
   const safeRight = rightBtnRect && rightBtnRect.width > 0
     ? Math.min(rowRect.right, rightBtnRect.left)
     : rowRect.right;

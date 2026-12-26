@@ -61,6 +61,8 @@ export interface NumericDraftInputProps {
   readonly dataAttr?: Readonly<Record<string, string>>;
   /** Return `false` if domain-level validation rejects the value (keeps draft editable and clears on revert). */
   readonly onCommit: (next: number) => boolean | void;
+  /** Optional Enter-key commit callback invoked after valid `onCommit` so enclosing editors can apply immediately (#2036). */
+  readonly onSubmit?: (next: number, opener?: HTMLElement | null) => void;
 }
 
 /**
@@ -80,6 +82,7 @@ export const NumericDraftInput = memo(function NumericDraftInput({
   className,
   dataAttr,
   onCommit,
+  onSubmit,
 }: NumericDraftInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const lastEmittedRef = useRef<number | null>(null);
@@ -105,7 +108,7 @@ export const NumericDraftInput = memo(function NumericDraftInput({
     return true;
   };
 
-  const commitOrRevert = (raw: string) => {
+  const commitOrRevert = (raw: string, submitAfterCommit = false, opener?: HTMLElement | null) => {
     const parsed = validateNumericDraft(raw, rule);
     setDraft(null);
     focusValueRef.current = null;
@@ -115,13 +118,16 @@ export const NumericDraftInput = memo(function NumericDraftInput({
     }
     if (parsed === value) {
       onRevert?.();
+      if (submitAfterCommit) onSubmit?.(parsed, opener);
       return;
     }
     lastEmittedRef.current = null;
     const accepted = onCommit(parsed);
     if (accepted === false) {
       onRevert?.();
+      return;
     }
+    if (submitAfterCommit) onSubmit?.(parsed, opener);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -130,7 +136,7 @@ export const NumericDraftInput = memo(function NumericDraftInput({
     if (code === 'Enter' || code === 'NumpadEnter' || (!code && e.key === 'Enter')) {
       e.preventDefault();
       e.stopPropagation();
-      commitOrRevert(draft ?? formatNumericDraft(value));
+      commitOrRevert(draft ?? formatNumericDraft(value), true, e.currentTarget);
       return;
     }
     if (code === 'Escape' || (!code && e.key === 'Escape')) {

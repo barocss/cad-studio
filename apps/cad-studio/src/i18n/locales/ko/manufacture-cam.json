@@ -75,7 +75,7 @@
   "sheetLab.sub.pressBrake": "프레스 브레이크",
   "sheetLab.sub.bendTree": "절곡 트리",
   "sheetLab.enclosure.heading": "판금 릴리프 & 2D 네스팅",
-  "sheetLab.enclosure.alloyKFactor": "합금 & K-계수",
+  "sheetLab.enclosure.alloyKFactor": "합금 & K-팩터",
   "sheetLab.enclosure.flatPattern": "전개도",
   "sheetLab.enclosure.flatPatternValue": "{w}×{h} mm · 절곡 {bends}개 · 오차 {err} mm",
   "sheetLab.enclosure.ventReliefs": "통풍구 & 릴리프",

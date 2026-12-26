@@ -2191,3 +2191,133 @@ test('#1857 & #1856: SubD box negative/excessive inputs fail fast and Sheet Corn
   assert.ok(maxSafe >= 3.5, `default R+T (3.5 mm) must be allowed, got maxSafe=${maxSafe}`);
   assert.ok(maxSafe < 20, `excessive 20 mm relief must exceed safe limit, got maxSafe=${maxSafe}`);
 });
+
+test('#2036 & #2019: hem ignores L-shaped thickness rim faces, flange re-edit gizmo tracks real flange tip on all 4 sides, K-factor KO unified, and offset-plane edit deduplicates preview', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const { editCommand } = await import('@barocss/cad-model/app');
+  const { buildConstructionPlaneVisuals } = await import('../src/viewport/constructionPlanes');
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { withOffsetPlaneEditHandles, withSheetFlangeEditHandles } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { resolveSheetHemMaxSafeLengthMm } = await import('../src/app/gizmoSafeLimits');
+
+  // 1. Hem safe limit on 80x50x1.5 plate with 25 mm 90° and 45° flanges (#2036)
+  for (const angle of [90, 45]) {
+    const doc = {
+      format: 'barocss-cad-model',
+      schema: 3,
+      units: 'mm',
+      parameters: {},
+      nodes: [
+        { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [80, 50] },
+        { kind: 'sheet-base', id: 'n1', sketch: 0, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 },
+        { kind: 'sheet-flange', id: 'n2', parent: { node: 1, side: 'solid' }, edges: ['n1.side0|n1.top'], length: 25, angle },
+      ],
+      outputs: { b1: { node: 2, side: 'solid' } },
+      nextId: 3,
+    } as const;
+    const ev = evaluateDoc(doc as never, 0);
+    assert.ok(ev.ok && ev.bodies.length === 1);
+    const body = ev.bodies[0]!;
+    const side3TopIdx = body.mesh.edges.findIndex(e => e.names.includes('n1.side3|n1.top'));
+    assert.ok(side3TopIdx >= 0, `expected n1.side3|n1.top edge at angle ${angle}`);
+    const hemOnBase = {
+      cmd: commands.find(c => c.id === 'sheet-hem')!,
+      ctx: { doc, bodies: [body], selection: { bodies: [], faces: [], edges: [{ body: 0, edge: side3TopIdx }] } },
+      values: { hemType: 'open', length: 8 },
+      preview: 'ok',
+    } as unknown as Active;
+    const safeLen = resolveSheetHemMaxSafeLengthMm(hemOnBase, [body]);
+    assert.ok(safeLen !== null && safeLen > 50, `expected base-plate hem safe limit > 50 mm at ${angle}°, got ${safeLen}`);
+
+    // Flange tip edge stays bounded by the 25 mm flange leg (not base plate).
+    const tipEdgeIdx = body.mesh.edges.findIndex(e => e.names.includes('n2.leg.outer|n2.tip'));
+    assert.ok(tipEdgeIdx >= 0, `expected n2.leg.outer|n2.tip edge at angle ${angle}`);
+    const hemOnFlange = {
+      ...hemOnBase,
+      ctx: { doc, bodies: [body], selection: { bodies: [], faces: [], edges: [{ body: 0, edge: tipEdgeIdx }] } },
+    } as unknown as Active;
+    const flangeSafe = resolveSheetHemMaxSafeLengthMm(hemOnFlange, [body]);
+    assert.ok(flangeSafe !== null && flangeSafe >= 15 && flangeSafe <= 25, `expected flange hem safe limit ~18–21 mm at ${angle}°, got ${flangeSafe}`);
+  }
+
+  // 2. Flange re-edit gizmo anchors on the actual built flange tip for all 4 base edges (#2036)
+  for (const edgeName of ['n1.side0|n1.top', 'n1.side1|n1.top', 'n1.side2|n1.top', 'n1.side3|n1.top']) {
+    const doc = {
+      format: 'barocss-cad-model',
+      schema: 3,
+      units: 'mm',
+      parameters: {},
+      nodes: [
+        { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [80, 50] },
+        { kind: 'sheet-base', id: 'n1', sketch: 0, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 },
+        { kind: 'sheet-flange', id: 'n2', parent: { node: 1, side: 'solid' }, edges: [edgeName], length: 25, angle: 90 },
+      ],
+      outputs: { b1: { node: 2, side: 'solid' } },
+      nextId: 3,
+    } as const;
+    const ev = evaluateDoc(doc as never, 0);
+    assert.ok(ev.ok && ev.bodies.length === 1);
+    const body = ev.bodies[0]!;
+    const tipFace = body.mesh.faces.find(f => f.name === 'n2.tip')!;
+    assert.ok(tipFace, `expected n2.tip face for ${edgeName}`);
+    const rawEdit = editCommand(2, doc.nodes as never, doc as never)!;
+    const wrapped = withSheetFlangeEditHandles(rawEdit, 2, doc.nodes as never);
+    const handles = wrapped.handles!(
+      { doc: doc as never, bodies: [body], selection: { bodies: [0], faces: [], edges: [] } },
+      { length: 25, angle: 90 },
+    );
+    const lenHandle = handles.find(h => h.key === 'length');
+    assert.ok(lenHandle, `expected length handle for ${edgeName}`);
+    const distToTip = Math.hypot(
+      lenHandle.at[0] - tipFace.centroid[0],
+      lenHandle.at[1] - tipFace.centroid[1],
+      lenHandle.at[2] - tipFace.centroid[2],
+    );
+    assert.ok(distToTip < 1.5, `flange re-edit length handle deviated ${distToTip.toFixed(2)} mm from n2.tip on ${edgeName}`);
+  }
+
+  // 3. KO K-팩터 terminology parity & tree label localization (#2036, #2019)
+  const labsKo = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/labs.json'), 'utf8'));
+  const modelingKo = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/modeling.json'), 'utf8'));
+  const mfgKo = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/manufacture-cam.json'), 'utf8'));
+  const formingKo = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/simulate-forming.json'), 'utf8'));
+  assert.equal(labsKo['v0523.sheet.kFactor'], 'K-팩터');
+  assert.ok(!String(labsKo['v0523.sheet.outOfRange']).includes('K-계수'));
+  assert.ok(!String(modelingKo['flatPattern.ruleSourceK']).includes('K-계수'));
+  assert.ok(!String(mfgKo['sheetLab.enclosure.alloyKFactor']).includes('K-계수'));
+  assert.ok(!String(formingKo['sheetLab.brake.kFactor']).includes('K-계수'));
+  assert.equal(formatTreeFeatureLabel('Copy surface (1 face)', 'ko'), '곡면 복사 (면 1개)');
+  assert.equal(formatTreeFeatureLabel('COPY SURFACE (1 FACE)', 'ko'), '곡면 복사 (면 1개)');
+  assert.match(formatTreeFeatureLabel('Sheet Base 1 · Side 3', 'ko'), /판금 베이스 1.*측면 3/);
+
+  // 4. Editing an offset-plane replaces its committed visual instead of rendering overlapping duplicate (#2019)
+  const planeDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      {
+        kind: 'offset-plane',
+        id: 'p0',
+        source: { kind: 'plane', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] } },
+        offset: 30,
+      },
+    ],
+    outputs: {},
+    nextId: 1,
+  } as const;
+  const rawPlaneEdit = editCommand(0, planeDoc.nodes as never, planeDoc as never)!;
+  const wrappedPlaneEdit = withOffsetPlaneEditHandles(rawPlaneEdit, 0, planeDoc.nodes as never);
+  const planeActive = {
+    cmd: wrappedPlaneEdit,
+    ctx: { doc: planeDoc, bodies: [], selection: { bodies: [], faces: [], edges: [] } },
+    values: { ...(wrappedPlaneEdit.defaults?.({ doc: planeDoc, bodies: [], selection: { bodies: [], faces: [], edges: [] } } as never) ?? {}), offset: 30 },
+    preview: 'ok',
+  } as unknown as Active;
+  const visuals = buildConstructionPlaneVisuals(planeDoc as never, planeActive, null);
+  assert.equal(visuals.length, 1, `expected single deduplicated preview visual for offset-plane edit, got ${visuals.length}`);
+  assert.equal(visuals[0]?.preview, true);
+});

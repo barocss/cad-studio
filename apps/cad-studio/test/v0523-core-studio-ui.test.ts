@@ -348,7 +348,7 @@ describe('v0.5.23 Core Kernel Studio UI wiring (Step B)', () => {
       ),
     );
     assert.ok(sheetKoHtml.includes('전개 방식'));
-    assert.ok(sheetKoHtml.includes('K-계수'));
+    assert.ok(sheetKoHtml.includes('K-팩터'));
     assert.ok(sheetKoHtml.includes('굽힘 차감 (BD)'));
     assert.ok(sheetKoHtml.includes('굽힘 보정 (BA)'));
     assert.ok(sheetKoHtml.includes('data-sheet-unfold-readout="true"'));
