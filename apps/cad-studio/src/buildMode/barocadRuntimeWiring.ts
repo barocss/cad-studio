@@ -389,31 +389,60 @@ const FACE_DIR_VECTOR: Readonly<Record<BarocadFaceDirection, readonly [number, n
 function pickFaceForDirection(
   body: BodyResult,
   dir: BarocadFaceDirection,
-  excludeFaceNames?: ReadonlySet<string>,
+  excludeFaceIndices?: ReadonlySet<number>,
 ): DisplayFace | null {
   const allFaces = body.mesh.faces;
   if (allFaces.length === 0) return null;
   const nonHole = allFaces.filter(f => !/\.hole\d*\.|^hole\d*\./i.test(f.name));
   const pool = nonHole.length >= 2 ? nonHole : allFaces;
-  const filtered = excludeFaceNames
-    ? pool.filter(f => !excludeFaceNames.has(f.name))
+  const filtered = excludeFaceIndices
+    ? pool.filter(f => !excludeFaceIndices.has(f.index))
     : pool;
   const candidates = filtered.length > 0 ? filtered : pool;
 
   const [vx, vy, vz] = FACE_DIR_VECTOR[dir];
-  const axisIdx = vx !== 0 ? 0 : vy !== 0 ? 1 : 2;
-  const sign = vx !== 0 ? vx : vy !== 0 ? vy : vz;
-  const bMin = body.mesh.bounds.min[axisIdx];
-  const bMax = body.mesh.bounds.max[axisIdx];
-  const span = Math.max(1e-3, bMax - bMin);
+  const bMinProj =
+    (vx >= 0 ? body.mesh.bounds.min[0] * vx : body.mesh.bounds.max[0] * vx)
+    + (vy >= 0 ? body.mesh.bounds.min[1] * vy : body.mesh.bounds.max[1] * vy)
+    + (vz >= 0 ? body.mesh.bounds.min[2] * vz : body.mesh.bounds.max[2] * vz);
+  const bMaxProj =
+    (vx >= 0 ? body.mesh.bounds.max[0] * vx : body.mesh.bounds.min[0] * vx)
+    + (vy >= 0 ? body.mesh.bounds.max[1] * vy : body.mesh.bounds.min[1] * vy)
+    + (vz >= 0 ? body.mesh.bounds.max[2] * vz : body.mesh.bounds.min[2] * vz);
+  const span = Math.max(1e-3, bMaxProj - bMinProj);
+
+  const maxProjByFace = new Map<number, number>();
+  const maxDotByFace = new Map<number, number>();
+  const pos = body.mesh.positions;
+  const nrm = body.mesh.normals;
+  const fov = body.mesh.faceOfVertex;
+  const vertCount = Math.min(fov.length, Math.floor(pos.length / 3));
+  for (let vi = 0; vi < vertCount; vi++) {
+    const fi = Math.round(fov[vi]);
+    const proj = pos[vi * 3] * vx + pos[vi * 3 + 1] * vy + pos[vi * 3 + 2] * vz;
+    const prevProj = maxProjByFace.get(fi);
+    if (prevProj === undefined || proj > prevProj) {
+      maxProjByFace.set(fi, proj);
+    }
+    if (vi * 3 + 2 < nrm.length) {
+      const nd = nrm[vi * 3] * vx + nrm[vi * 3 + 1] * vy + nrm[vi * 3 + 2] * vz;
+      const prevDot = maxDotByFace.get(fi);
+      if (prevDot === undefined || nd > prevDot) {
+        maxDotByFace.set(fi, nd);
+      }
+    }
+  }
 
   let best: DisplayFace = candidates[0];
   let bestScore = -Infinity;
   for (const face of candidates) {
-    const normalDot = face.normal[0] * vx + face.normal[1] * vy + face.normal[2] * vz;
-    const normCoord = sign > 0
-      ? (face.centroid[axisIdx] - bMin) / span
-      : (bMax - face.centroid[axisIdx]) / span;
+    const meanDot = face.normal[0] * vx + face.normal[1] * vy + face.normal[2] * vz;
+    const meanLen = Math.hypot(face.normal[0], face.normal[1], face.normal[2]);
+    const normalDot = meanLen > 0.25 ? meanDot : (maxDotByFace.get(face.index) ?? meanDot);
+    const centroidProj = face.centroid[0] * vx + face.centroid[1] * vy + face.centroid[2] * vz;
+    const extremeProj = maxProjByFace.get(face.index) ?? centroidProj;
+    const effProj = meanLen > 0.25 ? centroidProj : 0.5 * centroidProj + 0.5 * extremeProj;
+    const normCoord = (effProj - bMinProj) / span;
     const score = 0.6 * normCoord + 0.4 * normalDot;
     if (score > bestScore) {
       bestScore = score;
@@ -448,7 +477,10 @@ export function buildSimulationStudyFromBarocad(
 ): SimulationStudyDoc | null {
   const base = buildAutoCantileverStudy(bodies);
   if (!base) return null;
-  const body = bodies.find(b => b.mesh.indices.length > 0 && b.mesh.faces.length >= 2);
+  const primaryBodyKey = base.fixedFaces[0]?.bodyKey;
+  const body =
+    (primaryBodyKey ? bodies.find(b => b.key === primaryBodyKey) : undefined)
+    ?? bodies.find(b => b.mesh.indices.length > 0 && b.mesh.faces.length >= 2);
   if (!body) return base;
 
   const material: SimulationMaterialId = barocadStudy.material
@@ -456,11 +488,11 @@ export function buildSimulationStudyFromBarocad(
     : base.material;
 
   const fixedFaces: SimulationFaceTarget[] = [];
-  const fixedFaceNames = new Set<string>();
+  const fixedFaceIndices = new Set<number>();
   for (const dir of barocadStudy.fixes) {
     const face = pickFaceForDirection(body, dir);
-    if (face && !fixedFaceNames.has(face.name)) {
-      fixedFaceNames.add(face.name);
+    if (face && !fixedFaceIndices.has(face.index)) {
+      fixedFaceIndices.add(face.index);
       fixedFaces.push({
         bodyKey: body.key,
         face: face.name,
@@ -469,12 +501,17 @@ export function buildSimulationStudyFromBarocad(
       });
     }
   }
+  if (fixedFaces.length === 0) {
+    for (const fallbackFix of base.fixedFaces) {
+      const match = body.mesh.faces.find(f => f.name === fallbackFix.face);
+      if (match) fixedFaceIndices.add(match.index);
+    }
+  }
   const finalFixedFaces = fixedFaces.length > 0 ? fixedFaces : base.fixedFaces;
-  const usedFixedNames = new Set(finalFixedFaces.map(f => f.face));
 
   const loads: SimulationForceLoad[] = [];
   barocadStudy.loads.forEach((ld, idx) => {
-    const face = pickFaceForDirection(body, ld.on, usedFixedNames);
+    const face = pickFaceForDirection(body, ld.on, fixedFaceIndices);
     if (!face) return;
     loads.push({
       id: `${barocadStudy.name}-load-${idx + 1}`,
@@ -494,6 +531,29 @@ export function buildSimulationStudyFromBarocad(
     material,
     fixedFaces: finalFixedFaces,
     loads: loads.length > 0 ? loads : base.loads,
+  };
+}
+
+/**
+ * Replaces raw semantic `doc.simulation` face placeholders (`'bottom'`, `'top'`, etc. without
+ * `centroid`/`normal`) with concrete B-Rep `DisplayFace` names, centroids, and normals resolved
+ * from `verifiedBodies` so both Build Mode Stress Test and CAD Simulation Mode work seamlessly.
+ */
+export function attachResolvedBarocadSimulation(
+  doc: StudioDoc,
+  verifiedBodies: readonly BodyResult[],
+  studies: readonly BarocadStudySpec[],
+): StudioDoc {
+  if (studies.length === 0 || verifiedBodies.length === 0) {
+    return doc;
+  }
+  const resolvedSimulation = buildSimulationStudyFromBarocad(verifiedBodies, studies[0]!);
+  if (!resolvedSimulation) {
+    return doc;
+  }
+  return {
+    ...doc,
+    simulation: resolvedSimulation,
   };
 }
 
@@ -545,10 +605,15 @@ export function recompileBarocadEditSource(
       error: verified.errors.join('\n') || 'Invalid BaroCAD source',
     };
   }
-  const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(
+  const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
     verified.compiled.doc,
     currentRender,
     verified.compiled.render,
+  );
+  const nextDoc = attachResolvedBarocadSimulation(
+    atomicDoc,
+    verified.verifiedBodies,
+    verified.compiled.studies,
   );
   cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled, evaluateFn));
   registerDocGearMetadata(nextDoc, verified.compiled.gears);

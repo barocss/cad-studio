@@ -74,6 +74,7 @@ import {
 import { createParametricBoxDoc } from '../src/buildMode/buildTelemetry';
 import { agyArgs } from '../server/agyRunner';
 import {
+  attachResolvedBarocadSimulation,
   buildMateBodyTransforms,
   buildSimulationStudyFromBarocad,
   clampMateValuesAgainstCollision,
@@ -87,6 +88,7 @@ import {
   resolveTurntableActiveFromRenderSpec,
   verifyCompiledBarocad,
 } from '../src/buildMode/barocadRuntimeWiring';
+import { solveStudioSimulation } from '../src/viewport/simulationFea';
 import { useBuildBarocadActions } from '../src/buildMode/controller/useBuildBarocadActions';
 import {
   findCoupledGearFollowers,
@@ -4460,4 +4462,193 @@ test('flagship BaroCAD v11 precision-leadscrew-stage exercises dimension-typed l
   const rep = verifyBarocadScript(tweaked, { strictBrep: true });
   assert.equal(rep.ok, true, `precision-leadscrew-stage failed at extremes: ${rep.errors.join('; ')}`);
   assert.equal(rep.bodyCount, verified.verifiedBodies.length + 2, 'flange_bolts 4 -> 6 must add 2 bolt bodies');
+});
+
+test('solveStudioSimulation runs real Hex8 Stress Test FEA across every BUILD_SAMPLE_CATALOG showcase with a study: block without ERR_NO_FREE_LOAD_NODES on thin plates', () => {
+  const studySamples = BUILD_SAMPLE_CATALOG.filter(sample => {
+    const compiled = compileBarocad(sample.barocadSource, sample.id);
+    return compiled.ok && compiled.studies.length > 0;
+  });
+  assert.ok(
+    studySamples.length >= 8,
+    `Expected at least 8 showcases with study: blocks, found ${studySamples.length}`,
+  );
+  const studySampleIds = studySamples.map(s => s.id);
+  for (const requiredId of ['aircraft-carrier', 'precision-leadscrew-stage', 'epicyclic-gearbox'] as const) {
+    assert.equal(
+      studySampleIds.includes(requiredId),
+      true,
+      `Expected ${requiredId} to include a study: block`,
+    );
+  }
+
+  for (const sample of studySamples) {
+    const compiled = compileBarocad(sample.barocadSource, sample.id);
+    assert.equal(compiled.ok, true, `${sample.id} failed to compile`);
+    if (!compiled.ok) continue;
+    const verified = verifyCompiledBarocad(compiled);
+    assert.equal(verified.ok, true, `${sample.id} failed verification`);
+    if (!verified.ok) continue;
+
+    // 1. Build Mode `onRunFea(compiledStudies[0])` path
+    const study = buildSimulationStudyFromBarocad(verified.verifiedBodies, compiled.studies[0]!);
+    assert.ok(study, `Expected buildSimulationStudyFromBarocad to succeed for ${sample.id}`);
+    const simResult = solveStudioSimulation(verified.verifiedBodies, study!);
+    assert.equal(
+      simResult.ok,
+      true,
+      `${sample.id} Stress Test FEA failed: ${!simResult.ok ? `${simResult.errorKey ?? ''} ${simResult.message}` : ''}`,
+    );
+    if (!simResult.ok) continue;
+    assert.ok(simResult.fixedNodeCount >= 3, `${sample.id} expected >= 3 fixed nodes, got ${simResult.fixedNodeCount}`);
+    assert.ok(simResult.loadedNodeCount > 0, `${sample.id} expected > 0 free loaded nodes, got ${simResult.loadedNodeCount}`);
+    assert.equal(simResult.fea.converged, true, `${sample.id} FEA did not converge`);
+    assert.ok(simResult.fea.maxVonMisesMPa > 0, `${sample.id} expected positive Von Mises stress`);
+    assert.equal(Number.isFinite(simResult.fea.minSafetyFactor), true, `${sample.id} expected finite minSafetyFactor`);
+
+    // 2. Resolved `doc.simulation` (`attachResolvedBarocadSimulation`) & raw semantic `compiled.doc.simulation` paths
+    const docWithResolvedSim = attachResolvedBarocadSimulation(
+      compiled.doc,
+      verified.verifiedBodies,
+      compiled.studies,
+    );
+    assert.ok(docWithResolvedSim.simulation?.fixedFaces[0]?.centroid, `${sample.id} expected resolved simulation centroid`);
+    const docSimResult = solveStudioSimulation(verified.verifiedBodies, docWithResolvedSim.simulation!);
+    assert.equal(docSimResult.ok, true, `${sample.id} doc.simulation solve failed`);
+
+    if (compiled.doc.simulation) {
+      const semanticSimResult = solveStudioSimulation(verified.verifiedBodies, compiled.doc.simulation);
+      assert.equal(semanticSimResult.ok, true, `${sample.id} semantic compiled.doc.simulation solve failed`);
+    }
+  }
+
+  // Genuine conflict check: assigning fixed support AND load to the exact same B-Rep face still returns noFreeLoadNodes
+  const stageSample = findBuildSampleById('precision-leadscrew-stage')!;
+  const stageCompiled = compileBarocad(stageSample.barocadSource, 'precision-leadscrew-stage');
+  assert.equal(stageCompiled.ok, true);
+  if (stageCompiled.ok) {
+    const stageVerified = verifyCompiledBarocad(stageCompiled);
+    assert.equal(stageVerified.ok, true);
+    if (stageVerified.ok) {
+      const validStudy = buildSimulationStudyFromBarocad(stageVerified.verifiedBodies, stageCompiled.studies[0]!)!;
+      const conflictOutcome = solveStudioSimulation(stageVerified.verifiedBodies, {
+        ...validStudy,
+        loads: [{ ...validStudy.loads[0]!, target: validStudy.fixedFaces[0]! }],
+      });
+      assert.equal(conflictOutcome.ok, false);
+      if (!conflictOutcome.ok) {
+        assert.equal(conflictOutcome.errorKey, 'simulate.error.noFreeLoadNodes');
+      }
+    }
+  }
+});
+
+test('BuildChatCards renders full-width stacked parameter labels without Car.../Lead... truncation and barocadPatchApplier preserves param label/unit/type/[min..max] across terse AI patches', () => {
+  const stageSample = findBuildSampleById('precision-leadscrew-stage')!;
+
+  // 1. Terse AI patch omitting label/unit/type/[min..max] preserves all existing param metadata
+  const tersePatched = applyBarocadPatch(
+    stageSample.barocadSource,
+    'param mount_angle = 8deg\nparam flange_bolts = 6',
+  );
+  const terseCompiled = compileBarocad(tersePatched, 'terse-patched-stage');
+  assert.equal(terseCompiled.ok, true, !terseCompiled.ok ? terseCompiled.errors.join('; ') : '');
+  if (!terseCompiled.ok) return;
+
+  const angleAfterTerse = terseCompiled.params.find(p => p.name === 'mount_angle')!;
+  const boltsAfterTerse = terseCompiled.params.find(p => p.name === 'flange_bolts')!;
+  assert.equal(angleAfterTerse.value, 8);
+  assert.equal(angleAfterTerse.min, -15);
+  assert.equal(angleAfterTerse.max, 15);
+  assert.equal(angleAfterTerse.unit, 'deg');
+  assert.equal(angleAfterTerse.dimensionType, 'angle');
+  assert.equal(angleAfterTerse.label, 'Table Tilt Angle');
+  assert.equal(boltsAfterTerse.value, 6);
+  assert.equal(boltsAfterTerse.min, 2);
+  assert.equal(boltsAfterTerse.max, 6);
+  assert.equal(boltsAfterTerse.dimensionType, 'count');
+  assert.equal(boltsAfterTerse.label, 'Flange Bolt Count');
+
+  // 2. AI patch supplying `[min..max]` while omitting `unit=...` / `type=...` / `label="..."` also preserves metadata
+  const rangeOnlyPatched = applyBarocadPatch(
+    stageSample.barocadSource,
+    'param mount_angle = 8deg [-15deg..15deg]\nparam flange_bolts = 6 [2..6]',
+  );
+  const rangeOnlyCompiled = compileBarocad(rangeOnlyPatched, 'range-only-patched-stage');
+  assert.equal(rangeOnlyCompiled.ok, true, !rangeOnlyCompiled.ok ? rangeOnlyCompiled.errors.join('; ') : '');
+  if (!rangeOnlyCompiled.ok) return;
+  assert.equal(
+    rangeOnlyCompiled.params.find(p => p.name === 'mount_angle')?.label,
+    'Table Tilt Angle',
+  );
+  assert.equal(
+    rangeOnlyCompiled.params.find(p => p.name === 'flange_bolts')?.label,
+    'Flange Bolt Count',
+  );
+  assert.equal(
+    rangeOnlyCompiled.params.find(p => p.name === 'flange_bolts')?.dimensionType,
+    'count',
+  );
+
+  // 3. Out-of-bounds terse patch (`stroke = 52mm` > `44mm` old max) drops incompatible old `[0mm..44mm]` so compile succeeds while preserving `unit=mm` & `label="Carriage Stroke"`
+  const widenedPatched = applyBarocadPatch(stageSample.barocadSource, 'param stroke = 52mm');
+  const widenedCompiled = compileBarocad(widenedPatched, 'widened-patched-stage');
+  assert.equal(widenedCompiled.ok, true, !widenedCompiled.ok ? widenedCompiled.errors.join('; ') : '');
+  if (!widenedCompiled.ok) return;
+  const strokeWidened = widenedCompiled.params.find(p => p.name === 'stroke')!;
+  assert.equal(strokeWidened.value, 52);
+  assert.equal(strokeWidened.unit, 'mm');
+  assert.equal(strokeWidened.label, 'Carriage Stroke');
+
+  // 4. Stacked 2-column parameter tile markup renders full untruncated `primaryLabel` header row
+  const msg: BuildChatMessage = {
+    id: 'msg-v4-stacked-tiles',
+    role: 'assistant',
+    text: 'Updated stage tilt and flange bolts.',
+    timestamp: 1,
+    barocad: {
+      source: rangeOnlyPatched,
+      params: rangeOnlyCompiled.params,
+      parts: rangeOnlyCompiled.parts,
+      checks: rangeOnlyCompiled.checks,
+      nodeCount: rangeOnlyCompiled.nodeCount,
+    },
+  };
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildChatCards, {
+        message: msg,
+        isPillsCollapsed: false,
+        canUndo: false,
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  for (const fullLabel of [
+    'Carriage Stroke',
+    'Leadscrew Pitch',
+    'Table Tilt Angle',
+    'Flange Bolt Count',
+  ]) {
+    assert.equal(html.includes(fullLabel), true, `Expected full parameter label "${fullLabel}" in card markup`);
+  }
+  for (const paramName of ['stroke', 'pitch', 'mount_angle', 'flange_bolts']) {
+    const labelSpanRe = new RegExp(
+      `<span[^>]*class="([^"]*)"[^>]*data-build-barocad-param-label="${paramName}"`,
+    );
+    const match = labelSpanRe.exec(html);
+    assert.ok(match, `Expected data-build-barocad-param-label="${paramName}" span`);
+    assert.equal(
+      match![1]!.includes('truncate'),
+      false,
+      `Labeled parameter header "${paramName}" must span full tile width without single-row truncate class (got "${match![1]}")`,
+    );
+  }
 });
