@@ -301,3 +301,18 @@ test('ShortcutHelp (?) renders 2D Sketch Shortcuts section with all canonical ke
   assert.equal(enObj['help.sketch.sectionTitle'], '2D Sketch Shortcuts');
   assert.equal(koObj['help.sketch.sectionTitle'], '2D 스케치 단축키');
 });
+
+test('#1724: Ctrl+A / Cmd+A resolves to select-all identically under EN and Korean IME (KeyA)', () => {
+  assert.deepEqual(
+    resolveSketchPhysicalKeyAction({ key: 'ㅁ', code: 'KeyA', ctrlKey: true }),
+    { kind: 'select-all' },
+  );
+  assert.deepEqual(
+    resolveSketchPhysicalKeyAction({ key: 'a', code: 'KeyA', metaKey: true }),
+    { kind: 'select-all' },
+  );
+  assert.equal(
+    resolveSketchPhysicalKeyAction({ key: 'a', code: 'KeyA', ctrlKey: true, target: { tagName: 'INPUT' } as unknown as EventTarget }),
+    null,
+  );
+});

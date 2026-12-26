@@ -365,7 +365,13 @@ export const Viewport = memo(forwardRef<ViewportHandle, ViewportProps>(function 
 
   const sketching = !!props.sketch;
   const { sketchRail, frameSketch, frameActiveSketch, faceActiveSketch } = useViewportSketchFraming(
-    canvas, camera, sketching, props.sketch?.plane, () => propsRef.current.sketch?.plane, requestRef,
+    canvas,
+    camera,
+    sketching,
+    props.sketch?.plane,
+    () => propsRef.current.sketch?.plane,
+    requestRef,
+    Boolean(props.navigationPreferences?.autoLookAtSketch),
   );
 
   useViewportHandleApi({

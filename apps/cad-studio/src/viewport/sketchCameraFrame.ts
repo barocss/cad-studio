@@ -12,3 +12,19 @@ export function applySketchCameraFrame(camera: OrbitCamera, frame: SketchCameraF
   camera.frameAt(toWorld(plane, [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]),
     [max[0] - min[0], max[1] - min[1]], area?.left ?? 0, area ? 1 - area.right : 0);
 }
+
+/** Returns true when switching sketch planes (`XY -> XZ / YZ`) should auto-align the camera normal (#1710). */
+export function shouldAutoRealignOnPlaneChange(
+  prevNormal: readonly [number, number, number] | null | undefined,
+  nextNormal: readonly [number, number, number] | null | undefined,
+  autoLookAtSketch: boolean,
+): boolean {
+  if (!autoLookAtSketch || !prevNormal || !nextNormal) return false;
+  const pl = Math.hypot(prevNormal[0], prevNormal[1], prevNormal[2]);
+  const nl = Math.hypot(nextNormal[0], nextNormal[1], nextNormal[2]);
+  if (pl < 1e-9 || nl < 1e-9) return false;
+  const dot =
+    (prevNormal[0] * nextNormal[0] + prevNormal[1] * nextNormal[1] + prevNormal[2] * nextNormal[2])
+    / (pl * nl);
+  return dot < 0.999;
+}

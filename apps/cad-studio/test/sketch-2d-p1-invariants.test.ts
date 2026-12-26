@@ -30,6 +30,11 @@ import {
 import { findSketchOpenEnds } from '../src/sketch/openEnds';
 import { analyzeSketchDiagnostics } from '../src/sketch/sketchDiagnostics';
 import { localizeInlineDimensionError } from '../src/app/inlineDimensionHelper';
+import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n';
+import { createPrecisionDrawState, parsePrecisionExpression, resolvePrecisionRectFallbackCursor } from '../src/sketch/precisionDrawInput';
+import { shouldAutoRealignOnPlaneChange } from '../src/viewport/sketchCameraFrame';
+import { outlineStrokeToClosedProfile } from '../src/sketch/sketchVectorWaveB';
+import { sketchProfileSummary } from '../src/ui/sketchSettledStatus';
 import { evaluateSeesawFrameAt, solveSeesawBendingCycle, DEFAULT_SEESAW_BENDING_PARAMS } from '../src/ui/seesawBendingModel';
 import { saveStudioLocale } from '../src/i18n/studioI18n';
 import {
@@ -563,6 +568,46 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
       assert.ok(tMid > 0.1, `Expected positive mid-stroke tonnage, got ${tMid}`);
       assert.equal(tEnd, 0);
       assert.notEqual(t0, tMid);
+    });
+
+    it('localizes Sketch - rectangle header and enforces 10000 mm max sketch precision limit (#1710)', () => {
+      assert.equal(formatTreeFeatureLabel('Sketch - rectangle', 'ko'), '스케치 · 사각형');
+      assert.equal(formatTreeFeatureLabel('Sketch - circle', 'ko'), '스케치 · 원');
+      const rectState = createPrecisionDrawState('rectangle');
+      const huge = parsePrecisionExpression('99999', {}, rectState.fields[0]!);
+      assert.equal(huge.ok, false);
+      if (!huge.ok) {
+        assert.ok(huge.error.includes('10000'), `Expected max limit message, got: ${huge.error}`);
+      }
+      const valid = parsePrecisionExpression('20', {}, rectState.fields[0]!);
+      assert.equal(valid.ok, true);
+      if (valid.ok) assert.equal(valid.value, 20);
+
+      // #1710: Auto look-at re-aligns camera normal when switching XY -> XZ -> YZ
+      assert.equal(shouldAutoRealignOnPlaneChange([0, 0, 1], [0, -1, 0], true), true);
+      assert.equal(shouldAutoRealignOnPlaneChange([0, -1, 0], [1, 0, 0], true), true);
+      assert.equal(shouldAutoRealignOnPlaneChange([0, 0, 1], [0, 0, 1], true), false);
+      assert.equal(shouldAutoRealignOnPlaneChange([0, 0, 1], [0, -1, 0], false), false);
+
+      // #1710: Rectangle Enter preserves live height when fallbackCursor is collinear with anchor
+      const liveRect: Extract<SketchShape, { kind: 'rectangle' }> = { kind: 'rectangle', a: [0, 0], b: [40, 25] };
+      assert.deepEqual(resolvePrecisionRectFallbackCursor(liveRect, [20, 0]), [20, 25]);
+      assert.deepEqual(resolvePrecisionRectFallbackCursor(liveRect, [0, 15]), [40, 15]);
+
+      // #1724: Outlining 1 of 2 open paths reduces open-guide count from 2 -> 1
+      const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [20, 10] };
+      const p1: SketchShape = { kind: 'polygon', points: [[30, 0], [40, 10]], closed: false, pending: false };
+      const p2: SketchShape = { kind: 'polygon', points: [[50, 0], [60, 10]], closed: false, pending: false };
+      const beforeOut = sketchProfileSummary({ done: [rect, p1], shape: p2 }, null, {}, 'ko');
+      assert.equal(beforeOut.openEnds, 4);
+      assert.ok(beforeOut.profileLabel.includes('2'), `Expected 2 open guides before outline, got: ${beforeOut.profileLabel}`);
+      const outlined = outlineStrokeToClosedProfile(p2, { thicknessMm: 2, cap: 'round', join: 'round' });
+      assert.equal(outlined.ok, true);
+      if (outlined.ok) {
+        const afterOut = sketchProfileSummary({ done: [rect, p1], shape: outlined.shape }, null, {}, 'ko');
+        assert.equal(afterOut.openEnds, 2);
+        assert.ok(afterOut.profileLabel.includes('1'), `Expected 1 open guide after outline, got: ${afterOut.profileLabel}`);
+      }
     });
   });
 });

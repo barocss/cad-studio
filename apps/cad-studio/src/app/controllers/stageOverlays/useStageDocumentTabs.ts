@@ -672,6 +672,19 @@ export function useStageDocumentTabs(
     }
   }, [applyTabDocTransition, c.docNow]);
 
+  useEffect(() => {
+    const onOpenBomTab = () => {
+      const existingBom = documentTabsRef.current.tabs.find((t) => t.kind === 'bom');
+      if (existingBom) {
+        handleSelectDocumentTab(existingBom);
+      } else {
+        handleAddDocumentTab('bom');
+      }
+    };
+    window.addEventListener('barocss:open-bom-tab', onOpenBomTab);
+    return () => window.removeEventListener('barocss:open-bom-tab', onOpenBomTab);
+  }, [handleAddDocumentTab, handleSelectDocumentTab]);
+
   return {
     documentTabs,
     handleSelectDocumentTab,

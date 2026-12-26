@@ -1452,15 +1452,25 @@ export function drawSketchOverlay({
     });
     const summaryText = parts.join('   ·   ');
     const hintText = draft.precision.error ?? studioT(locale, activeInput ? 'sketchPrecision.hintTabEnterEsc' : 'sketchPrecision.hintTypeValue');
+    const rightDockReserve =
+      typeof document !== 'undefined' && typeof window !== 'undefined'
+        ? (() => {
+            const dock = document.querySelector<HTMLElement>('aside.dock');
+            if (!dock) return 0;
+            const rect = dock.getBoundingClientRect();
+            return rect.width > 0 && rect.left < window.innerWidth ? Math.min(340, Math.max(0, window.innerWidth - rect.left + 8)) : 0;
+          })()
+        : 0;
+    const safeRightEdge = Math.max(260, w - (rightDockReserve > 0 && w >= window.innerWidth - 16 ? rightDockReserve : 0));
     const boxW = Math.max(
       activeInput ? 248 : 210,
       Math.min(
-        Math.max(248, w - 32),
+        Math.max(248, safeRightEdge - 32),
         Math.ceil(Math.max(estimateWidth(summaryText, 12.5), estimateWidth(hintText, 12)) + 28),
       ),
     );
     const boxH = 50;
-    const px = Math.max(16, Math.min(w - boxW - 16, anchor[0] + 18));
+    const px = Math.max(16, Math.min(safeRightEdge - boxW - 16, anchor[0] + 18));
     const py = Math.max(68, Math.min(h - boxH - 16, anchor[1] - boxH - 12));
     items.push(
       <g

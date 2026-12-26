@@ -73,6 +73,7 @@ import {
   createPrecisionDrawState,
   hasActivePrecisionInput,
   resolvePrecisionClickCommit,
+  resolvePrecisionRectFallbackCursor,
   type PrecisionDrawMode,
   type PrecisionDrawState,
 } from '../sketch/precisionDrawInput';
@@ -1092,14 +1093,18 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           const baseRect: Extract<SketchShape, { kind: 'rectangle' }> = s?.kind === 'rectangle' && !wasPending
             ? s
             : { kind: 'rectangle', a: rectPendingAnchor.current!.at, b: rectPendingAnchor.current!.at };
-          const rawNextRect = applyPrecisionCommitToRectangle(
+          const rectCursor = resolvePrecisionRectFallbackCursor(
             centerAnchor ? { ...baseRect, a: centerAnchor } : baseRect,
             fallbackCursor,
+          );
+          const rawNextRect = applyPrecisionCommitToRectangle(
+            centerAnchor ? { ...baseRect, a: centerAnchor } : baseRect,
+            rectCursor,
             committedState,
           );
           const nextRect = centerAnchor
             ? (() => {
-                const centered = computeCenterRectangleFromAnchor(centerAnchor, fallbackCursor, {
+                const centered = computeCenterRectangleFromAnchor(centerAnchor, rectCursor, {
                   width: Math.abs(rawNextRect.b[0] - centerAnchor[0]),
                   height: Math.abs(rawNextRect.b[1] - centerAnchor[1]),
                 });

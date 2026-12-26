@@ -97,5 +97,9 @@
   "sketch.reason.edgeExtrudeInvalidShape": "Select one or more edges on a rectangle, polygon, or polyline.",
   "sketch.reason.edgeExtrudeNeedEdge": "Pick at least one sketch edge first.",
   "sketch.constraint.conflictCoincidentTangent": "Conflict: concentric (coincident) circles cannot also be tangent.",
-  "sketch.constraint.conflictTangentCoincident": "Conflict: tangent circles cannot also be concentric (coincident)."
+  "sketch.constraint.conflictTangentCoincident": "Conflict: tangent circles cannot also be concentric (coincident).",
+  "sketch.reason.joinNeedSelectedOpenEnds": "Select open path(s) to join. Closed shapes cannot be joined.",
+  "sketch.reason.constraintsDroppedTitle": "Constraint removed",
+  "sketch.reason.constraintsDroppedHint": "{count} H/V constraint(s) were cleared after modifying the segment.",
+  "sketch.reason.dimensionMaxLimit": "Dimension exceeds the safe limit (max {max} mm)."
 }

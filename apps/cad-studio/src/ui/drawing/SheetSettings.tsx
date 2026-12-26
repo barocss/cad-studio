@@ -74,7 +74,7 @@ export function isSectionCutWithinViewBounds(
   return { ok: true };
 }
 
-export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange, surfaceRoughnessCallouts, onSurfaceRoughnessCalloutsChange }: {
+export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange, surfaceRoughnessCallouts, onSurfaceRoughnessCalloutsChange, onSelectConfiguration }: {
   sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies']; bom?: Sheet['bom'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
   /** The scope changed: what was picked or dragged on the sheet is let go. */ onScopeChanged(): void; turnTo(o: Orientation): Promise<void>;
@@ -86,6 +86,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
   onSectionPresentationChange?(sectionId: string, next: SectionPresentationEntry | undefined): void;
   surfaceRoughnessCallouts?: readonly SurfaceRoughnessCallout[];
   onSurfaceRoughnessCalloutsChange?(next: readonly SurfaceRoughnessCallout[]): void;
+  onSelectConfiguration?(configName: string): void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -176,6 +177,33 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           <option value="assembly">{translateDrawing(locale, 'sheet.scopeAssembly')}</option>
         </NativeSelect></label>
         <DrawingBodyScopeControls state={bodyScope} sourceDoc={sourceDoc} settings={settings} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.ws.scopeUnchanged'), hint, detail: '' })} onChanged={onScopeChanged} />
+        {onSelectConfiguration && (sourceDoc.designTable?.rows?.length ?? 0) > 1 && (() => {
+          const dtRows = sourceDoc.designTable!.rows;
+          const activeId = sourceDoc.designTable?.activeConfigurationId;
+          const matched = activeId ? dtRows.find(r => r.rowId === activeId || r.id === activeId || r.name === activeId) : undefined;
+          return (
+            <label className={FIELD}>
+              <span>{t('designTable.configurationsTitle')}</span>
+              <NativeSelect
+                className={CONTROL}
+                aria-label={t('library.activePartConfigAria')}
+                data-drawing-config-select="true"
+                value={matched?.name ?? dtRows[0]?.name ?? ''}
+                onChange={e => {
+                  const chosen = e.currentTarget.value;
+                  if (chosen) {
+                    onSelectConfiguration(chosen);
+                    onScopeChanged();
+                  }
+                }}
+              >
+                {dtRows.map(r => (
+                  <option key={r.rowId ?? r.id ?? r.name} value={r.name}>{r.name}</option>
+                ))}
+              </NativeSelect>
+            </label>
+          );
+        })()}
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.size')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaSize')} value={settings.sheet} onChange={e => {
           const nextSettings = { ...settings, sheet: e.target.value as 'A4' };
           onChange(views ? capAndClampAutoDimensions(nextSettings, views, cutsMade ? sheetSections(cutsMade) : []).settings : nextSettings);

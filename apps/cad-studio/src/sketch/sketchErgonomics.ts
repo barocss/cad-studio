@@ -86,6 +86,7 @@ export type SketchPhysicalKeyAction =
   | { readonly kind: 'copy' }
   | { readonly kind: 'paste' }
   | { readonly kind: 'duplicate' }
+  | { readonly kind: 'select-all' }
   | { readonly kind: 'flip'; readonly axis: 'horizontal' | 'vertical' }
   | { readonly kind: 'nudge'; readonly direction: 'up' | 'down' | 'left' | 'right'; readonly shiftKey: boolean; readonly altKey: boolean }
   | { readonly kind: 'delete'; readonly shiftKey: boolean }
@@ -188,6 +189,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
     if (shift && letter === 'e') return { kind: 'extrude-preview' };
     if (shift && letter === 'o') return { kind: 'outline-stroke' };
     if (shift && letter === 'x') return { kind: 'slice' };
+    if (!shift && letter === 'a') return { kind: 'select-all' };
     if (!shift && letter === 'c') return { kind: 'copy' };
     if (!shift && letter === 'v') return { kind: 'paste' };
     if (!shift && letter === 'd') return { kind: 'duplicate' };

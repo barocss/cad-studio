@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { emptyDoc, starterDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   captureCurrentSuppressedFeatures,
   createBlankConfigurationRow,
+  DESIGN_TABLE_MATERIAL_PRESETS,
   exportRowsToCsv,
   extractSuppressibleFeatures,
   formatBboxMM,
@@ -11,10 +14,13 @@ import {
   generateQuickFamilyRows,
   importRowsFromCsv,
   materializeDesignRow,
+  readUnifiedConfigurationRows,
+  resolveDesignRowEffectiveParameters,
   runDesignTableEvaluation,
   safeDiffConfigurations,
   seedDesignTableRows,
   setRowParameterValue,
+  syncRowsToDocDesignTable,
   toggleRowFeatureSuppression,
 } from '../src/ui/designTablePanelModel';
 
@@ -165,4 +171,71 @@ test('captureCurrentSuppressedFeatures preserves tree feature suppression when s
   assert.equal(Boolean(docB.nodes[2].suppressed), false, 'Config B should unsuppress hole');
   const docA = materializeDesignRow(docB, cfgA);
   assert.equal(Boolean(docA.nodes[2].suppressed), true, 'Config A must restore hole suppression');
+});
+
+test('#1708: DesignTable evaluates dependent formulas (D = W * 0.75, H = D / 2), supports override & material persistence', () => {
+  let doc: StudioDoc = {
+    ...emptyDoc(),
+    parameters: { W: 80, D: 60, H: 30 },
+    parameterExpressions: { D: 'W * 0.75', H: 'D / 2' },
+  };
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [{ name: 'W' }, { name: 'D' }] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: { name: 'H' } });
+
+  const steel = DESIGN_TABLE_MATERIAL_PRESETS.find((m) => m.id === 'steel-1018')!;
+  const heavyRow = {
+    name: 'Heavy',
+    material: steel.label,
+    densityGPerCm3: steel.densityGPerCm3,
+    parameters: { W: 120, D: 69, H: 30 },
+  };
+
+  // Without override: formula evaluates W=120 -> D=90, H=45 (never stale 69 / 30)
+  const { effectiveParams, formulaKeys } = resolveDesignRowEffectiveParameters(doc, heavyRow);
+  assert.ok(formulaKeys.has('D') && formulaKeys.has('H'));
+  assert.equal(effectiveParams.W, 120);
+  assert.equal(effectiveParams.D, 90);
+  assert.equal(effectiveParams.H, 45);
+
+  const materializedFormula = materializeDesignRow(doc, heavyRow);
+  assert.equal(materializedFormula.parameters.D, 90);
+  assert.equal(materializedFormula.parameters.H, 45);
+
+  // With explicit override on D: D stays 100 while H follows D / 2 = 50 -> overridden D kept on apply
+  const overridden = materializeDesignRow(doc, { ...heavyRow, parameters: { W: 120, D: 100, H: 30 } }, new Set(['D']));
+  assert.equal(overridden.parameters.D, 100);
+
+  // Material & activeConfigurationId persist cleanly across doc round-trip
+  const synced = syncRowsToDocDesignTable(doc, [heavyRow], 'Heavy');
+  assert.ok(synced.designTable?.activeConfigurationId);
+  const roundTripped = readUnifiedConfigurationRows(synced);
+  assert.equal(roundTripped[0]?.material, steel.label);
+  assert.equal(roundTripped[0]?.densityGPerCm3, steel.densityGPerCm3);
+});
+
+test('#1708: LibraryPanel renders configuration selector for non-active Part Studio tabs in Assembly', async () => {
+  const { LibraryPanel } = await import('../src/ui/LibraryPanel');
+  let partDoc: StudioDoc = { ...emptyDoc(), parameters: { W: 80 } };
+  partDoc = withNode(partDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [{ name: 'W' }, 30] });
+  partDoc = withNode(partDoc, { kind: 'extrude', sketch: 0, height: 10 });
+  const configuredPart = syncRowsToDocDesignTable(
+    partDoc,
+    [
+      { name: 'Compact', parameters: { W: 60 } },
+      { name: 'Heavy', parameters: { W: 120 } },
+    ],
+    'Compact',
+  );
+  const html = renderToStaticMarkup(createElement(LibraryPanel, {
+    doc: emptyDoc(),
+    documentSession: 1,
+    workspace: 'Assemble',
+    workspacePartTabs: [{ tabId: 'tab-part-1', title: 'Part Studio 1', doc: configuredPart, isActive: false }],
+    onCommit: () => {},
+    onFitTableCommit: () => {},
+    onError: () => {},
+    onClose: () => {},
+  }));
+  assert.ok(html.includes('data-library-part-config-select="tab-part-1"'), 'Expected config selector for non-active Part Studio tab');
+  assert.ok(html.includes('Compact') && html.includes('Heavy'));
 });

@@ -1348,6 +1348,24 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   if (editPrefix && editPrefix[1]) {
     return `${formatTreeFeatureLabel(editPrefix[1], locale)} 편집`;
   }
+  const sketchDashShape = /^Sketch\s*[-–]\s*([a-zA-Z0-9 _-]+)$/i.exec(out);
+  if (sketchDashShape && sketchDashShape[1]) {
+    const rawKind = sketchDashShape[1].trim().toLowerCase();
+    const shapeKey =
+      rawKind === 'rectangle' ? 'sketch.shape.rectangle'
+        : rawKind === 'circle' ? 'sketch.shape.circle'
+          : rawKind === 'slot' ? 'sketch.shape.slot'
+            : rawKind === 'polygon' ? 'sketch.shape.polygon'
+              : rawKind === 'ellipse' ? 'ribbon.sketchToolLabel.ellipse'
+                : rawKind === 'outline' ? 'sketch.shape.outline'
+                  : rawKind === 'text' ? 'sketch.tool.text'
+                    : rawKind === 'spline' ? 'ribbon.sketchToolLabel.spline'
+                      : rawKind === 'bezier' || rawKind === 'bézier' ? 'ribbon.sketchToolLabel.bezier'
+                        : null;
+    if (shapeKey) {
+      return `${studioT(locale, 'cmd.sketch')} · ${studioT(locale, shapeKey)}`;
+    }
+  }
   const textReliefDot = /^Text\s+(emboss|engrave)\s*·\s*(.+)$/i.exec(out);
   if (textReliefDot) {
     const modeLabel = studioT(locale, textReliefDot[1]!.toLowerCase() === 'emboss' ? 'plastic.textRelief.emboss' : 'plastic.textRelief.deboss');

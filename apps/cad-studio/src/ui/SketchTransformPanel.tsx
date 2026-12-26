@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -275,6 +275,14 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   const [angleDraft, setAngleDraft] = useState('0');
   const [smoothingDraft, setSmoothingDraft] = useState<{ readonly idx: number; readonly pct: number }>({ idx: -1, pct: 0 });
   const [scaleDraft, setScaleDraft] = useState('1.5');
+  const lastAppliedScaleSigRef = useRef<string | null>(null);
+  const shapesSig = JSON.stringify(shapes);
+  useEffect(() => {
+    if (lastAppliedScaleSigRef.current !== null && shapesSig !== lastAppliedScaleSigRef.current) {
+      lastAppliedScaleSigRef.current = null;
+      setScaleDraft('1');
+    }
+  }, [shapesSig]);
   const [cornerRadiusDraft, setCornerRadiusDraft] = useState<number | null>(null);
   const [activeApplyField, setActiveApplyField] = useState<'corner-radius' | 'scale' | 'unknown'>('unknown');
   const [outlineThickness, setOutlineThickness] = useState('2');
@@ -455,7 +463,9 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
-      return applyShapesToSketch(prev, scaleShapesProportionally(cur, validIndices, action.factor), preferredActiveIdx);
+      const scaled = scaleShapesProportionally(cur, validIndices, action.factor);
+      lastAppliedScaleSigRef.current = JSON.stringify(scaled);
+      return applyShapesToSketch(prev, scaled, preferredActiveIdx);
     });
     onNotify?.(t('sketch.modify.scale'), `${action.factor}×`);
     setActiveApplyField('unknown');

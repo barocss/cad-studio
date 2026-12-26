@@ -821,9 +821,15 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       const drag = dragStateRef.current;
       if (drag) {
         const beforeDrag = dragStartSketchRef.current;
-        if (drag.kind === 'shape-move' && drag.moved) {
-          lastStepDeltaRef.current = { kind: 'move', dx: drag.lastDx, dy: drag.lastDy };
-          if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+        if (drag.kind === 'shape-move') {
+          if (drag.moved) {
+            lastStepDeltaRef.current = { kind: 'move', dx: drag.lastDx, dy: drag.lastDy };
+            if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+          } else if (drag.plainClickIndex !== undefined) {
+            // Narrow multi-selection to the plain-clicked shape so subsequent 2D Pattern/Modify
+            // only targets the visibly active shape (#1721).
+            onChangeSelectedShapes([drag.plainClickIndex]);
+          }
         } else if (drag.kind === 'shape-scale') {
           lastStepDeltaRef.current = { kind: 'scale', scaleX: drag.lastScaleX, scaleY: drag.lastScaleY };
           setActiveScaleFactor(null);
@@ -952,13 +958,19 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
             if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
           }
         } else if (drag.kind === 'marquee') {
+          const dist = Math.hypot(drag.currentPt[0] - drag.startPt[0], drag.currentPt[1] - drag.startPt[1]);
+          if (dist > 1e-4) {
+            const hit = selectShapesInMarquee(shapes, drag.startPt, drag.currentPt);
+            const merged = drag.additive ? [...new Set([...drag.baseSelection, ...hit])] : hit;
+            onChangeSelectedShapes(merged);
+          }
           setMarqueeRect(null);
         } else if (drag.kind === 'pen-drag') {
           if (drag.dragged) {
             commitNetworkToSketch(networkRef.current, true);
           }
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
-        } else if (drag.kind !== 'shape-move') {
+        } else {
           commitNetworkToSketch(networkRef.current, true);
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         }
@@ -986,13 +998,19 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
     if (!inlineDim) return;
     const parsed = parseInlineDimensionFormula(inlineDim.value, parameters);
     if (!parsed.ok) {
-      const displayError = /positive/i.test(parsed.reason)
+      const displayError = /positive|greater than zero/i.test(parsed.reason)
         ? t('sketch.validation.dimensionPositive')
         : (localizeInlineDimensionError(parsed.reason) ?? parsed.reason);
       setInlineDim(prev => (prev ? { ...prev, error: displayError } : null));
-      if (/positive/i.test(parsed.reason)) {
+      if (/positive|greater than zero/i.test(parsed.reason)) {
         onNotify?.(displayError);
       }
+      return;
+    }
+    if (Math.abs(parsed.value) > 10000) {
+      const maxMsg = t('sketch.reason.dimensionMaxLimit', { max: 10000 });
+      setInlineDim(prev => (prev ? { ...prev, error: maxMsg } : null));
+      onNotify?.(maxMsg);
       return;
     }
     if (parsed.declaredParam) {

@@ -137,6 +137,10 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         window.dispatchEvent(new CustomEvent('barocss:open-design-table'));
         return;
       }
+      if (detail.subAction === 'open-bom-tab') {
+        window.dispatchEvent(new CustomEvent('barocss:open-bom-tab'));
+        return;
+      }
       if (detail.subAction === 'file-import') {
         fileOpenFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         fileInput.current?.click();

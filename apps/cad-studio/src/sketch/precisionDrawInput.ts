@@ -158,6 +158,9 @@ export function parsePrecisionExpression(
   if (field.positiveOnly && value <= 1e-6) {
     return { ok: false, error: studioT(loadStudioLocale(), 'sketch.validation.dimensionPositive') };
   }
+  if (field.unit === 'mm' && Math.abs(value) > 10000) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'sketch.reason.dimensionMaxLimit', { max: 10000 }) };
+  }
   const isPlainNumber = PLAIN_NUMBER_RE.test(exprBody) && scale === 1;
   return {
     ok: true,
@@ -585,6 +588,24 @@ export function applyPrecisionCommitToRectangle(
     b: constrained.b,
     ...(Object.keys(nextExprs).length > 0 ? { expressions: nextExprs } : {}),
   };
+}
+
+/**
+ * Preserves live non-zero width/height from `baseRect.b` when `fallbackCursor` collapses onto `baseRect.a`
+ * so pressing `Enter` after typing one dimension commits `W × liveH` (or `liveW × H`) cleanly (#1710).
+ */
+export function resolvePrecisionRectFallbackCursor(
+  baseRect: Extract<SketchShape, { kind: 'rectangle' }>,
+  fallbackCursor: P2,
+): P2 {
+  const dx = fallbackCursor[0] - baseRect.a[0];
+  const dy = fallbackCursor[1] - baseRect.a[1];
+  const liveDx = baseRect.b[0] - baseRect.a[0];
+  const liveDy = baseRect.b[1] - baseRect.a[1];
+  return [
+    Math.abs(dx) < 1e-4 && Math.abs(liveDx) >= 1e-4 ? baseRect.b[0] : fallbackCursor[0],
+    Math.abs(dy) < 1e-4 && Math.abs(liveDy) >= 1e-4 ? baseRect.b[1] : fallbackCursor[1],
+  ];
 }
 
 /** Commits a circle with exact precision diameter (r = diameter / 2) and optional expression. */

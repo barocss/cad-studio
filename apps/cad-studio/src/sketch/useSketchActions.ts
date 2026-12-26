@@ -426,13 +426,14 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       );
     }
 
+    const activeIdx = Math.max(0, Math.min(added.shapes.length - 1, targetInfo.index));
     const next: SketchState = {
       ...detachSketchLink(sketch),
-      shape: null,
-      done: added.shapes,
+      shape: added.shapes[activeIdx] ?? null,
+      done: added.shapes.filter((_, i) => i !== activeIdx),
       offsets: added.offsets,
       offsetSeq: added.offsetSeq,
-      activeOutlineIndex: undefined,
+      activeOutlineIndex: added.shapes.length > 0 ? activeIdx : undefined,
       picked: [],
       editDim: null,
     };
@@ -584,8 +585,28 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       });
       return;
     }
-    if (op === 'split') {
-      const locale = loadStudioLocale();
+    const countHvConstraints = (list: readonly SketchShape[]): number => {
+      let count = 0;
+      for (const sh of list) {
+        if (sh.kind === 'polygon' && sh.hv) {
+          count += (sh.hv.h?.length ?? 0) + (sh.hv.v?.length ?? 0);
+        }
+      }
+      return count;
+    };
+    const beforeHvCount = (op === 'split' || op === 'extend') ? countHvConstraints(ready) : 0;
+    const finalShapesForToast = (op === 'split' || op === 'extend') ? preserveConstraintsAfterTrim(shapes, r.shapes) : r.shapes;
+    const afterHvCount = (op === 'split' || op === 'extend') ? countHvConstraints(finalShapesForToast) : 0;
+    const droppedHv = Math.max(0, beforeHvCount - afterHvCount);
+    const locale = loadStudioLocale();
+    if (droppedHv > 0) {
+      setToast({
+        title: studioT(locale, 'sketch.reason.constraintsDroppedTitle'),
+        hint: studioT(locale, 'sketch.reason.constraintsDroppedHint', { count: droppedHv }),
+        detail: '',
+        autoDismissMs: 3600,
+      });
+    } else if (op === 'split') {
       setToast({
         title: studioT(locale, 'sketchToast.splitApplied'),
         hint: studioT(locale, 'sketchToast.splitAppliedHint'),

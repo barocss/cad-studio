@@ -3,7 +3,7 @@ import type { SketchPlane } from '@barocss/cad-model/sketch';
 import type { ScreenBox } from '../ui/sketchConstraintMarkLayout';
 import type { OrbitCamera } from './camera';
 import { modelFitArea } from './modelFitArea';
-import { applySketchCameraFrame, ownsSketchCameraFrame, type SketchCameraFrame } from './sketchCameraFrame';
+import { applySketchCameraFrame, ownsSketchCameraFrame, shouldAutoRealignOnPlaneChange, type SketchCameraFrame } from './sketchCameraFrame';
 
 export function useViewportSketchFraming(
   canvas: RefObject<HTMLCanvasElement | null>,
@@ -12,6 +12,7 @@ export function useViewportSketchFraming(
   plane: SketchPlane | undefined,
   readActivePlane: () => SketchPlane | undefined,
   request: RefObject<() => void>,
+  autoLookAtSketch = false,
 ) {
   const sketchRail = useRef<ScreenBox | undefined>(undefined);
   useLayoutEffect(() => {
@@ -40,18 +41,29 @@ export function useViewportSketchFraming(
   }, [canvas, request, sketching]);
 
   const pending = useRef<SketchCameraFrame | null>(null);
+  const prevPlaneNormal = useRef<readonly [number, number, number] | null>(null);
   const applyFrame = useCallback((view: HTMLCanvasElement, frame: SketchCameraFrame) => {
     applySketchCameraFrame(camera.current, frame, view.clientWidth, view.clientHeight, modelFitArea(view));
     request.current();
   }, [camera, request]);
 
-  // Apply a queued frame after the Sketch rail replaces the Model rail.
+  // Apply a queued frame after the Sketch rail replaces the Model rail, and always
+  // re-align the camera normal when switching planes (`XY -> XZ / YZ`) with Auto Look-At ON (#1710).
   useLayoutEffect(() => {
     const frame = pending.current;
     const view = canvas.current;
     pending.current = null;
-    if (view && ownsSketchCameraFrame(frame, plane)) applyFrame(view, frame);
-  }, [applyFrame, canvas, plane]);
+    const prevNormal = prevPlaneNormal.current;
+    prevPlaneNormal.current = sketching && plane ? plane.normal : null;
+    if (view && ownsSketchCameraFrame(frame, plane)) {
+      applyFrame(view, frame);
+      return;
+    }
+    if (sketching && plane && shouldAutoRealignOnPlaneChange(prevNormal, plane.normal, autoLookAtSketch)) {
+      camera.current.faceNormal(plane.normal);
+      request.current();
+    }
+  }, [applyFrame, autoLookAtSketch, camera, canvas, plane, request, sketching]);
 
   return {
     sketchRail,

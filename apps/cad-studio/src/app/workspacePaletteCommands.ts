@@ -7,6 +7,7 @@ export type WorkspacePaletteSubAction =
   | 'open-workspace'
   | 'open-parameters'
   | 'open-design-table'
+  | 'open-bom-tab'
   | 'drawing-dimension'
   | 'drawing-bom'
   | 'manufacture-toolpath'
@@ -295,6 +296,15 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     available: () => OK,
   },
   {
+    id: 'open-bom-tab',
+    label: 'Variables & BOM Tab',
+    icon: 'list',
+    group: 'inspect',
+    keywords: 'variables bom tab b 변수 bom 탭 자재명세서 변수·bom',
+    hint: 'Switch to or open the Variables & BOM document tab',
+    available: () => OK,
+  },
+  {
     id: 'file-import',
     label: 'Import (STEP / STL / DXF / KiCad PCB / IDF / .bcad)',
     icon: 'folder_open',
@@ -460,6 +470,7 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'ecad-fit-check': { workspace: 'Design', subAction: 'ecad-fit-check' },
   'open-parameters': { workspace: 'Design', subAction: 'open-parameters' },
   'open-design-table': { workspace: 'Design', subAction: 'open-design-table' },
+  'open-bom-tab': { workspace: 'Design', subAction: 'open-bom-tab' },
   'file-import': { workspace: 'Design', subAction: 'file-import' },
   'file-new-document': { workspace: 'Design', subAction: 'file-new-document' },
   'file-project-versions': { workspace: 'Design', subAction: 'file-project-versions' },
