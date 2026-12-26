@@ -140,17 +140,35 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
   const pendingAutoFrameRef = useRef(false);
   const prevBodiesSigRef = useRef(bodiesSignature);
+  const onResetViewRef = useRef(onResetView);
+  onResetViewRef.current = onResetView;
+  const autoFrameRafRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (autoFrameRafRef.current != null) {
+      window.cancelAnimationFrame(autoFrameRafRef.current);
+      autoFrameRafRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (prevBodiesSigRef.current === bodiesSignature) return;
     prevBodiesSigRef.current = bodiesSignature;
     if (!pendingAutoFrameRef.current || bodies.length === 0) return;
     pendingAutoFrameRef.current = false;
-    const rafId = window.requestAnimationFrame(() => {
-      onResetView();
+    if (autoFrameRafRef.current != null) {
+      window.cancelAnimationFrame(autoFrameRafRef.current);
+    }
+    // Wait two animation frames so useViewportSceneSync has uploaded the new B-Rep
+    // body meshes before fit() computes scene bounds, and keep the scheduled frame
+    // alive across unrelated streaming/message re-renders.
+    autoFrameRafRef.current = window.requestAnimationFrame(() => {
+      autoFrameRafRef.current = window.requestAnimationFrame(() => {
+        autoFrameRafRef.current = null;
+        onResetViewRef.current();
+      });
     });
-    return () => { window.cancelAnimationFrame(rafId); };
-  }, [bodies.length, bodiesSignature, onResetView]);
+  }, [bodies.length, bodiesSignature]);
 
   const activePin = useMemo(() => pins.find(p => p.id === activePinId) ?? null, [pins, activePinId]);
   const stability = useMemo(() => computeStabilitySummary(bodies), [bodies]);
