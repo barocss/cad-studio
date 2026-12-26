@@ -131,7 +131,7 @@ part sun_drive material=alloy_steel:
   gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 8]
 
 part planet_pinion material=bronze_planet:
-  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 8] rot=[0, 0, 180 / planet_teeth]
+  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 8]
 
 part lube_manifold material=copper_pipe:
   pipe oil_line path=[[pipe_x, 0, 8], [pipe_x, 0, pipe_top_z], [0, 0, pipe_top_z]] r=3.2 wall=0.8 corner_r=12
