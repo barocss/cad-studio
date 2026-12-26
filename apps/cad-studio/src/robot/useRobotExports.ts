@@ -215,7 +215,6 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
           ? r.notes.map(n => localizeRobotExportMessage(n, locale)).join(' ')
           : studioT(locale, 'robot.export.mjcfWrittenHint', { file: `${fileName}-mjcf.zip` }),
         detail: '',
-        autoDismissMs: 4500,
       });
     });
   };

@@ -415,7 +415,7 @@ export function useViewportSceneSync({
         }
       }
     }
-    r.setOverlayLines('frames:fov', fovSegments.length ? { segments: fovSegments, color: [0.22, 0.74, 0.97], width: 1.25, over: true } : null);
+    r.setOverlayLines('frames:fov', fovSegments.length ? { segments: fovSegments, color: '#38bdf8', width: 1.25, over: true } : null);
     request();
   }, [framesKey, frameSize, backend]);
 
