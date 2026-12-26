@@ -11,9 +11,12 @@ import { emptyDoc } from '@barocss/cad-model/doc';
 import { computeDesignHealth, type HealthCheckItem } from '../src/app/designHealth';
 import { buildExportMenuItems, ExportMenu, type ExportMenuExchange } from '../src/ui/ExportMenu';
 import { DesignHealthPill } from '../src/ui/DesignHealthPill';
-import { validateExportFileStem } from '../src/files/exportFilename';
+import { sanitizeExportFileStem, validateExportFileStem } from '../src/files/exportFilename';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
-import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
+import { STUDIO_LOCALE_STORAGE_KEY, t as studioT } from '../src/i18n/studioI18n';
+import { formatDocumentTabTitle } from '../src/ui/DocumentTabStrip';
+import { localizeStepLoss } from '../src/files/StepExportPanel';
+import { readFileSync } from 'node:fs';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
@@ -626,4 +629,62 @@ test('StudioTopBar title rename Escape cancels edit and restores previous tab ti
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
+});
+
+test('#2029: Active document tab title ("파트 56") syncs export filename stem, STEP/3MF messages localize 100% without raw paths/hashes, and ModelExportDialogs uses isolated Suspense', () => {
+  // 1. Active Korean tab title "파트 56" formats & sanitizes cleanly without reverting to "Bracket-01".
+  const localizedTabTitle = formatDocumentTabTitle({ title: 'Part Studio 56' }, 'ko');
+  assert.equal(localizedTabTitle, '파트 56');
+  assert.equal(sanitizeExportFileStem(localizedTabTitle), '파트 56');
+
+  const menuHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ExportMenu, {
+        defaultOpen: true,
+        exchange: {
+          fileStem: sanitizeExportFileStem(localizedTabTitle),
+          onFileStemChange: () => {},
+          stl() {},
+          async threeMf() {},
+          async step() {},
+        },
+      }),
+    ),
+  );
+  assert.match(menuHtml, /aria-label="내보내기 파일 이름"[^>]*value="파트 56"/);
+  assert.doesNotMatch(menuHtml, /Bracket-01/);
+
+  // 2. STEP loss message "Native parameters and expressions are not included." localizes cleanly in KO and EN.
+  assert.equal(
+    localizeStepLoss('Native parameters and expressions are not included.', (k, v) => studioT('ko', k, v)),
+    '네이티브 파라미터와 수식은 포함되지 않습니다.',
+  );
+  assert.equal(
+    localizeStepLoss('Native parameters and expressions are not included.', (k, v) => studioT('en', k, v)),
+    'Native parameters and expressions are not included.',
+  );
+
+  // 3. 3MF Korean toast strings contain zero English "1 body", zero "/Metadata/thumbnail.png" internal path,
+  // and `exportThreeMf` omits raw 16-char sourceRevision hashes from user-facing toast hints.
+  const koTitle = studioT('ko', 'toast.threeMfExportWritten', {
+    count: studioT('ko', 'stlExport.bodyCountOne'),
+    triangles: '12',
+    size: '352 KB',
+  });
+  assert.equal(koTitle, '3MF 내보내기 완료: 바디 1개, 삼각형 12개 · 352 KB');
+  const koThumb = studioT('ko', 'threeMf.toast.embeddedThumbnail');
+  assert.equal(koThumb, 'PNG 썸네일이 포함되었습니다.');
+  assert.doesNotMatch(koThumb, /Metadata\/thumbnail\.png/);
+
+  const exportsSrc = readFileSync(resolve('src/files/useModelExports.ts'), 'utf8');
+  assert.doesNotMatch(exportsSrc, /threeMf\.toast\.sourceRevision/, '3MF toast must not expose raw 16-char source revision hashes');
+
+  // 4. ModelExportDialogs is wrapped in its own isolated <Suspense fallback={null}> so opening STL export never suspends ancestor UI.
+  const portalsSrc = readFileSync(
+    resolve('src/app/controllers/stageOverlays/StageModalPortals.tsx'),
+    'utf8',
+  );
+  assert.match(portalsSrc, /<Suspense fallback=\{null\}>\s*<ModelExportDialogs controller=\{modelExports\} \/>\s*<\/Suspense>/);
 });

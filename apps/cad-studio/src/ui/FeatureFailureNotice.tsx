@@ -172,6 +172,13 @@ export function sanitizeKernelDetailText(
   if (/gear:\s*teeth must be an integer/i.test(stripped)) {
     return studioT(locale, 'diagnostic.validation.gearTeethRange');
   }
+  const holeSplitsMatch = /^(?:hole:\s*)?the hole splits the solid into\s+(\d+)\s+disconnected pieces\.?$/i.exec(stripped);
+  if (holeSplitsMatch) {
+    return studioT(locale, 'diagnostic.hole.splitsSolidDetail', { count: holeSplitsMatch[1]! });
+  }
+  if (/^(?:hole:\s*)?the hole removes the entire solid\.?$/i.test(stripped)) {
+    return studioT(locale, 'diagnostic.hole.removesEntireSolidDetail');
+  }
 
   const withoutParenBodyKey = replaceInternalBodyIds(stripped, locale);
   const humanized = humanizeHudStepText(withoutParenBodyKey, doc);
@@ -523,6 +530,17 @@ export function FeatureFailureNotice({
         activeEl.scrollIntoView({ block: 'nearest' });
       }
       return;
+    }
+    // Only scroll the inspector scroll container if the notice bottom actually overflows
+    // below the visible scroll fold, so short forms (like Hole) never clip their top
+    // subheader row ("유형: 관통 · 진입 면") beneath the 48px sticky header (#2028).
+    const scroller = el.closest?.('.dock-scroll') as HTMLElement | null;
+    if (scroller && typeof scroller.getBoundingClientRect === 'function' && typeof el.getBoundingClientRect === 'function') {
+      const scrollerRect = scroller.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      if (scrollerRect.height > 0 && elRect.bottom <= scrollerRect.bottom - 8) {
+        return;
+      }
     }
     el.scrollIntoView({ block: 'nearest' });
   }, [kd.diagnosticCode, kd.measured, kd.limit, error.title, error.detail]);

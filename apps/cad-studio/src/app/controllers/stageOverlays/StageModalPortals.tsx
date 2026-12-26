@@ -644,7 +644,11 @@ export function StageModalPortals({
       {!workerFailure && (meshAsk || repairAsk || stlAsk || modelExports.dxfAsk) && (
         <Suspense fallback={null}>
           <MeshFileDialogs controller={meshImport}>
-            {stlAsk || modelExports.dxfAsk ? <ModelExportDialogs controller={modelExports} /> : null}
+            {stlAsk || modelExports.dxfAsk ? (
+              <Suspense fallback={null}>
+                <ModelExportDialogs controller={modelExports} />
+              </Suspense>
+            ) : null}
           </MeshFileDialogs>
         </Suspense>
       )}

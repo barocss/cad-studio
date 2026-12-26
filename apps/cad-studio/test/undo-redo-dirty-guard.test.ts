@@ -25,6 +25,9 @@ import {
 } from '../src/state/inspectionHistory';
 import { DEFAULT_SURFACE_ANALYSIS_SETTINGS } from '../src/viewport/analysis';
 import { localizedRibbonLabel } from '../src/ui/commandI18n';
+import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 function baseDoc(): StudioDoc {
   return {
@@ -868,4 +871,77 @@ test('#1773 real 3-step Undo/Redo round-trip: Gear z20->z24 re-edit after Bolt M
   assert.match(boltUndoLabelKo, /볼트·너트/, '2nd Undo should now target Bolt M6x20');
   makeControls().replay(false);
   assert.equal(doc.nodes.length, docBeforeBolt.nodes.length, '2nd Undo removes Bolt M6x20 cleanly');
+});
+
+test('#2053: Spur gear z20 -> z24 re-edit updates timeline chip label immediately, Enter key commits numeric NodeEditor input, and draft/committed Undo -> Redo round-trips cleanly', () => {
+  const gearCmd = commands.find(c => c.id === 'gear');
+  assert.ok(gearCmd && gearCmd.build);
+  const empty = emptyDoc();
+  const baseCtx = {
+    doc: empty,
+    bodies: [],
+    selection: { bodies: [], faces: [], edges: [] },
+    bearingAssembly: { root: empty, owner: 'base' },
+  } as never;
+  const docZ20 = gearCmd.build(baseCtx, { ...(gearCmd.defaults?.(baseCtx) ?? {}), m: 2, teeth: 20, b: 10 });
+
+  // Initial timeline chip label in Korean is '스퍼 기어 m2 z20'.
+  const chipZ20 = buildHistoryChipSummary(docZ20, 0, docZ20.nodes.length, 'ko');
+  assert.equal(chipZ20.label, '스퍼 기어 m2 z20');
+
+  // Re-edit Teeth 20 -> 24 via normalized NodeEditor field: timeline chip updates immediately to '스퍼 기어 m2 z24'.
+  const gearFields = normalizeNodeEditorEditFields(docZ20.nodes[0], editFields(docZ20.nodes, 0));
+  const teethField = gearFields.find(f => f.key === 'teeth' && f.kind === 'number');
+  assert.ok(teethField && teethField.kind === 'number');
+  const nodesZ24 = teethField.set(docZ20.nodes, 24);
+  const docZ24: StudioDoc = { ...docZ20, nodes: nodesZ24 };
+  const chipZ24 = buildHistoryChipSummary(docZ24, 0, docZ24.nodes.length, 'ko');
+  assert.equal(chipZ24.label, '스퍼 기어 m2 z24');
+
+  // Layer A: Uncommitted NodeEditor draft supports BOTH Ctrl+Z (24 -> 20) AND Ctrl+Shift+Z Redo (20 -> 24).
+  let draftTeeth = 24;
+  let draftDirty = true;
+  let draftCanRedo = false;
+  const makeDraftControls = () =>
+    createStudioHistoryControls({
+      document: {
+        current: docZ20,
+        undo: [],
+        redo: [],
+        replay: () => {},
+      },
+      sketch: { editing: false, availability: null, replay: () => {} },
+      cage: null,
+      skeleton: null,
+      featureDraft: (draftDirty || draftCanRedo)
+        ? {
+            dirty: draftDirty,
+            canRedo: draftCanRedo,
+            undo: () => {
+              draftTeeth = 20;
+              draftDirty = false;
+              draftCanRedo = true;
+            },
+            redo: () => {
+              draftTeeth = 24;
+              draftDirty = true;
+              draftCanRedo = false;
+            },
+          }
+        : null,
+    });
+  assert.equal(makeDraftControls().undo.disabled, false);
+  makeDraftControls().replay(false);
+  assert.equal(draftTeeth, 20);
+  assert.equal(makeDraftControls().redo.disabled, false, 'Redo button must enable after undoing a NodeEditor draft');
+  makeDraftControls().replay(true);
+  assert.equal(draftTeeth, 24, 'Ctrl+Shift+Z Redo must restore 24 teeth on undone draft');
+
+  // Layer B: NodeEditor numeric <input> onKeyDown must not swallow Enter before NodeEditor container apply().
+  const nodeEditorSrc = readFileSync(resolve('src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(
+    nodeEditorSrc,
+    /e\.key === 'Enter' \|\| e\.code === 'Enter' \|\| e\.code === 'NumpadEnter'/,
+    'NodeEditor numeric input must allow Enter / NumpadEnter to reach container apply handler',
+  );
 });

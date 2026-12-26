@@ -53,7 +53,7 @@ export interface StudioWorkspaceAndExportParams {
  */
 export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, tnpAndCommands, sketchAndGestures, pickingAndDocuments }: StudioWorkspaceAndExportParams) {
   const {
-    notice, autoBodyPickFilterRef, selection, active, sketch, busy, doc, setToast, setManufactureTab, setPreviewMode, docNow, setMapKind, manufactureTab, setBomOpen, setLibraryOpen, setSelection, layout, chat, setChat, drawing, viewport, workspaceModeExit, commandDraft, nodeEditorDraft, hasNodeEditorDraft, sketchModeButton, setSketch, setEditNode, setPlaying, setWorkspace, setRendering, setDrawing, setDomainPackOverrides, commitRef, marker, rendering, routePanelOpen, inPlace, bodyDrag, previewMode, editNode, workerSession, engine, revision, workerSessionNow, openIntent, markerNow, shownVariant, previewBodies, bodies, docGeneration, viewBackend, workerFailure, routePreviewBodies, candidateReview, parameterEdit, isolatedInstances, mapKind, routeVisualDoc, instanceSel, bodiesRef, pmiEnabled, saveDocumentToken, canChangeDocument, setDoc, referenceProblems, setDirty, setInstanceSel, setDirectSel, fileName, massReady, instanceBodies, fileNameNow, cancelStepExportRef, cancelStlExportRef, footprintState, undo, redo, undoStackNow, redoStackNow, constraintInspection, autoLookAtSketchRef, analysis, setAnalysis, surfaceAnalysisSettings, setSurfaceAnalysisSettings,
+    notice, autoBodyPickFilterRef, selection, active, sketch, busy, doc, setToast, setManufactureTab, setPreviewMode, docNow, setMapKind, manufactureTab, setBomOpen, setLibraryOpen, setSelection, layout, chat, setChat, drawing, viewport, workspaceModeExit, commandDraft, nodeEditorDraft, hasNodeEditorDraft, canRedoNodeEditorDraft, sketchModeButton, setSketch, setEditNode, setPlaying, setWorkspace, setRendering, setDrawing, setDomainPackOverrides, commitRef, marker, rendering, routePanelOpen, inPlace, bodyDrag, previewMode, editNode, workerSession, engine, revision, workerSessionNow, openIntent, markerNow, shownVariant, previewBodies, bodies, docGeneration, viewBackend, workerFailure, routePreviewBodies, candidateReview, parameterEdit, isolatedInstances, mapKind, routeVisualDoc, instanceSel, bodiesRef, pmiEnabled, saveDocumentToken, canChangeDocument, setDoc, referenceProblems, setDirty, setInstanceSel, setDirectSel, fileName, massReady, instanceBodies, cancelStepExportRef, cancelStlExportRef, footprintState, undo, redo, undoStackNow, redoStackNow, constraintInspection, autoLookAtSketchRef, analysis, setAnalysis, surfaceAnalysisSettings, setSurfaceAnalysisSettings,
   } = core;
   const {
     project, refProblems, dismissRecovery, effectiveTopBarFileName,
@@ -388,9 +388,15 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
       });
     }
   };
+  const effectiveExportFileName =
+    effectiveTopBarFileName === 'Untitled'
+      ? studioT(loadStudioLocale(), 'file.untitled')
+      : effectiveTopBarFileName;
+  const effectiveExportFileNameNow = useRef(effectiveExportFileName);
+  effectiveExportFileNameNow.current = effectiveExportFileName;
   const modelExports = useModelExports({
     model: { doc, evaluated, shown: shownDoc, bodies, fresh, busy, massReady, instanceBodies, instancesFresh: (shownDoc.instances ?? []).filter(i => !i.hidden).every(i => { const source = instanceSources.get(i.id), have = instanceBodies.get(i.id); return source?.ok && have?.sourceKey === source.key && samePlacement(have.inst, i); }) },
-    engine, fileName: inPlace ? inPlace.name : effectiveTopBarFileName, current: { doc: docNow, evaluated: evaluatedRef, shown: shownDocNow, name: inPlace ? undefined : fileNameNow }, onNotice: setToast, customPrinters,
+    engine, fileName: inPlace ? inPlace.name : effectiveExportFileName, current: { doc: docNow, evaluated: evaluatedRef, shown: shownDocNow, name: inPlace ? undefined : effectiveExportFileNameNow }, onNotice: setToast, customPrinters,
     selectedBodyIndices: selectedBodies(selection),
     captureThumbnail: async () => {
       try {
@@ -497,7 +503,14 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     jointPose: joints.poseHistory,
     explodeView: evalAndCommits.robotMotion.explodeHistory,
     inspection: inspectionHistory,
-    featureDraft: editNode !== null && hasNodeEditorDraft ? { dirty: true, undo: () => nodeEditorDraft.current?.reset?.() } : null,
+    featureDraft: editNode !== null && (hasNodeEditorDraft || canRedoNodeEditorDraft)
+      ? {
+          dirty: hasNodeEditorDraft,
+          canRedo: canRedoNodeEditorDraft,
+          undo: () => nodeEditorDraft.current?.reset?.(),
+          redo: () => nodeEditorDraft.current?.redo?.(),
+        }
+      : null,
   });
 
   return {

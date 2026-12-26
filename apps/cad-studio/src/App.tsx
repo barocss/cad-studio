@@ -1939,7 +1939,11 @@ function StudioShell() {
             onAskAi={prompt => { exitQuickFit(); setChat(true); setChatOutbox({ id: Date.now(), text: prompt }); }}
             onExitQuickFit={exitQuickFit}
           />
-          {(modelExports.stlAsk || modelExports.dxfAsk) && <ModelExportDialogs controller={modelExports} />}
+          {(modelExports.stlAsk || modelExports.dxfAsk) && (
+            <Suspense fallback={null}>
+              <ModelExportDialogs controller={modelExports} />
+            </Suspense>
+          )}
         </Suspense>
         <ViewportNoticeSlot>
           <StudioNoticeStack
@@ -2264,7 +2268,11 @@ function StudioShell() {
             }}
             onNotify={(title, hint) => setToast({ title, hint, detail: '' })}
           />
-          {(modelExports.stlAsk || modelExports.dxfAsk) && <ModelExportDialogs controller={modelExports} />}
+          {(modelExports.stlAsk || modelExports.dxfAsk) && (
+            <Suspense fallback={null}>
+              <ModelExportDialogs controller={modelExports} />
+            </Suspense>
+          )}
         </Suspense>
         <ViewportNoticeSlot>
           <StudioNoticeStack
@@ -2428,6 +2436,7 @@ function StudioShell() {
           exchange={{
             fileStem: modelExports.exportFileStem,
             onFileStemChange: modelExports.changeExportFileStem,
+            onOpenPreload: () => { void loadModelExportDialogs().catch(() => {}); },
             stl: askStlExport,
             obj: modelExports.exportObj,
             glb: modelExports.exportGlb,

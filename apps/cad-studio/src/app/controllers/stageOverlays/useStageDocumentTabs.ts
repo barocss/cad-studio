@@ -278,8 +278,25 @@ export function useStageDocumentTabs(
       }
     }
     const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
-    if (!activeTab || slotId === ROOT_DOC_SLOT_ID) {
+    if (!activeTab) {
       c.setActiveSlotTitleOverride(null);
+    } else if (slotId === ROOT_DOC_SLOT_ID) {
+      const savedName = tabDocsRef.current?.getSlotMeta(slotId).savedFileName ?? null;
+      const localizedTitle = formatDocumentTabTitle(activeTab, studioLocale);
+      const rootFileName = c.fileName.trim();
+      const isDefaultRootFileName = !rootFileName || rootFileName === 'Bracket-01' || rootFileName === 'Untitled';
+      const hasCustomOrNumberedRootTab = activeTab.title.trim() !== 'Part Studio 1';
+      // When the active root tab carries its own title (e.g. "Part Studio 56" -> "파트 56") or a
+      // fresh blank part ("Untitled") is active, sync effectiveTopBarFileName & ExportMenu's default
+      // filename stem to the active document tab instead of leaving stale "Bracket-01" (#2029).
+      if (isDefaultRootFileName && (hasCustomOrNumberedRootTab || rootFileName === 'Untitled')) {
+        c.setActiveSlotTitleOverride({
+          slotId,
+          title: savedName || localizedTitle || slotId,
+        });
+      } else {
+        c.setActiveSlotTitleOverride(null);
+      }
     } else {
       const savedName = tabDocsRef.current?.getSlotMeta(slotId).savedFileName ?? null;
       const localizedTitle = formatDocumentTabTitle(activeTab, studioLocale);
@@ -288,7 +305,7 @@ export function useStageDocumentTabs(
         title: savedName || localizedTitle || slotId,
       });
     }
-  }, [c.bodies.length, c.doc.drawing, c.doc.instances?.length, c.doc.nodes.length, c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs, studioLocale]);
+  }, [c.bodies.length, c.doc.drawing, c.doc.instances?.length, c.doc.nodes.length, c.fileName, c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs, studioLocale]);
 
   useEffect(() => {
     if (restoringTabStateRef.current || restoredDocTabKeyRef.current === docTabKey) {

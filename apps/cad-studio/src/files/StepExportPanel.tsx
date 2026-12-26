@@ -57,6 +57,9 @@ export function localizeStepLoss(loss: string, t: StudioTranslateFn): string {
   if (/^Native feature history is not included;\s*STEP contains the resulting geometry\.?$/i.test(trimmed)) {
     return t('stepExport.loss.noNativeHistory');
   }
+  if (/^Native parameters and expressions are not included\.?$/i.test(trimmed)) {
+    return t('stepExport.loss.noNativeParameters');
+  }
   if (/^Bounding-box validation is not included in this STEP file\.?$/i.test(trimmed)) {
     return t('stepExport.loss.noBboxValidation');
   }
