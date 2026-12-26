@@ -6,6 +6,12 @@ export type BuildTab = 'view' | 'try' | 'stress' | 'build';
 
 export type BuildLookPreset = 'dark-rim' | 'studio-white' | 'matte-black' | 'cad-clay';
 
+export type BuildCameraPreset = 'iso' | 'front' | 'right' | 'top';
+
+export type BuildBarocadEditResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: string };
+
 export interface BuildPin {
   readonly id: string;
   readonly number: number;

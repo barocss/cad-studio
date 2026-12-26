@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { BarocadParam } from './barocadCompiler';
 import type {
   BuildBarocadCardData,
+  BuildBarocadEditResult,
   BuildChatMessage,
   BuildCritiqueItem,
   BuildVariantCard,
@@ -88,6 +90,7 @@ function BarocadCodeCard({
   barocad,
   streaming,
   onUpdateParam,
+  onEditSource,
   onSelfImprove,
   onDownload,
 }: {
@@ -95,12 +98,58 @@ function BarocadCodeCard({
   readonly barocad: BuildBarocadCardData;
   readonly streaming?: boolean;
   readonly onUpdateParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onEditSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImprove?: (messageId: string) => void;
   readonly onDownload?: (source: string) => void;
 }) {
   const t = useStudioT();
   const [codeExpanded, setCodeExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draftSource, setDraftSource] = useState(barocad.source);
+  const [editError, setEditError] = useState<string | null>(null);
   const passedCount = barocad.checks.filter(c => c.passed).length;
+
+  useEffect(() => {
+    if (!editing) {
+      setDraftSource(barocad.source);
+    }
+  }, [barocad.source, editing]);
+
+  const handleStartEdit = () => {
+    setDraftSource(barocad.source);
+    setEditError(null);
+    setEditing(true);
+    setCodeExpanded(true);
+  };
+
+  const handleCancelEdit = () => {
+    setEditing(false);
+    setEditError(null);
+    setDraftSource(barocad.source);
+  };
+
+  const handleApplyEdit = () => {
+    if (!onEditSource) return;
+    const res = onEditSource(messageId, draftSource);
+    if (res.ok) {
+      setEditing(false);
+      setEditError(null);
+    } else {
+      setEditError(res.error);
+    }
+  };
+
+  const handleEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      handleApplyEdit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      handleCancelEdit();
+    }
+  };
 
   return (
     <div
@@ -211,12 +260,83 @@ function BarocadCodeCard({
       )}
 
       {codeExpanded && (
-        <pre
-          className="max-h-56 overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed text-[#cbd5e1]"
-          data-build-barocad-source="true"
-        >
-          <code>{barocad.source}</code>
-        </pre>
+        <div className="space-y-1.5" data-build-barocad-drawer="true">
+          {!editing ? (
+            <div className="relative">
+              {onEditSource && (
+                <div className="mb-1.5 flex items-center justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={streaming}
+                    className="h-6 border-[#2a3142] bg-[#1a2030] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
+                    onClick={handleStartEdit}
+                    data-build-barocad-edit="true"
+                  >
+                    {t('buildMode.barocad.editCode')}
+                  </Button>
+                </div>
+              )}
+              <pre
+                className="max-h-56 overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed text-[#cbd5e1]"
+                data-build-barocad-source="true"
+              >
+                <code>{barocad.source}</code>
+              </pre>
+            </div>
+          ) : (
+            <div className="space-y-1.5 rounded-lg border border-[#3b82f6]/45 bg-[#0c0f17] p-2">
+              <Textarea
+                rows={10}
+                value={draftSource}
+                onChange={event => setDraftSource(event.target.value)}
+                onKeyDown={handleEditorKeyDown}
+                placeholder={t('buildMode.barocad.editPlaceholder')}
+                spellCheck={false}
+                className="max-h-72 min-h-[140px] w-full resize-y border-[#23293a] bg-[#090c13] p-2 font-mono text-[11px] leading-relaxed text-[#e2e8f0] focus-visible:ring-1 focus-visible:ring-[#3b82f6]"
+                data-build-barocad-editor="true"
+              />
+              {editError && (
+                <div
+                  role="alert"
+                  className="whitespace-pre-wrap rounded-md border border-rose-500/45 bg-rose-500/10 px-2 py-1.5 font-mono text-[11px] leading-snug text-rose-200"
+                  data-build-barocad-edit-error="true"
+                >
+                  {editError}
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#94a3b8]">
+                  {t('buildMode.barocad.editHint')}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-6 border-[#2a3142] bg-[#1a2030] px-2 text-[11px] font-medium text-[#cbd5e1] hover:text-white"
+                    onClick={handleCancelEdit}
+                    data-build-barocad-cancel="true"
+                  >
+                    {t('buildMode.barocad.cancelEdit')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="xs"
+                    disabled={streaming || !draftSource.trim()}
+                    className="h-6 bg-[#3b82f6] px-2.5 text-[11px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-40"
+                    onClick={handleApplyEdit}
+                    data-build-barocad-apply="true"
+                  >
+                    {t('buildMode.barocad.applyCode')}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
@@ -234,6 +354,7 @@ export interface BuildChatCardsProps {
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
   readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onEditBarocadSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImproveBarocad?: (messageId: string) => void;
   readonly onDownloadBarocad?: (source: string) => void;
 }
@@ -250,6 +371,7 @@ export function BuildChatCards({
   onToggleCritiqueItem,
   onApplyCritique,
   onUpdateBarocadParam,
+  onEditBarocadSource,
   onSelfImproveBarocad,
   onDownloadBarocad,
 }: BuildChatCardsProps) {
@@ -263,6 +385,7 @@ export function BuildChatCards({
           barocad={message.barocad}
           streaming={streaming}
           onUpdateParam={onUpdateBarocadParam}
+          onEditSource={onEditBarocadSource}
           onSelfImprove={onSelfImproveBarocad}
           onDownload={onDownloadBarocad}
         />
