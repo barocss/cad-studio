@@ -1,4 +1,4 @@
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { dimNumber, type Dim, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { BarocadMateSpec } from './barocadCompiler';
 
@@ -39,6 +39,12 @@ export interface CoupledGearFollowerSpec {
   readonly bodyIndex: number;
   readonly ratio: number;
   readonly pivot: readonly [number, number, number];
+  readonly axis?: 'x' | 'y' | 'z';
+}
+
+export interface CoupledLinearFollowerSpec {
+  readonly bodyIndex: number;
+  readonly offsetPerDeg: readonly [number, number, number];
 }
 
 interface AxisBounds {
@@ -251,12 +257,28 @@ export function findBridgedElasticSpringBodies(
 
 interface DetectedInvoluteGearInfo {
   readonly bodyIndex: number;
+  readonly internal: boolean;
   readonly teeth: number;
   readonly mod: number;
   readonly pitchRadius: number;
   readonly tipRadius: number;
   readonly rootRadius: number;
+  readonly outerRadius: number;
   readonly center: readonly [number, number, number];
+  readonly axialMin: number;
+  readonly axialMax: number;
+  readonly faceWidth: number;
+  readonly partPrefix: string | null;
+}
+
+interface DetectedInvoluteRackInfo {
+  readonly bodyIndex: number;
+  readonly mod: number;
+  readonly pitchLinePoint: readonly [number, number, number];
+  readonly outwardToothNormal: readonly [number, number, number];
+  readonly travelDir: readonly [number, number, number];
+  readonly extrudeAxis: 'x' | 'y' | 'z';
+  readonly halfLength: number;
   readonly axialMin: number;
   readonly axialMax: number;
   readonly faceWidth: number;
@@ -330,12 +352,54 @@ function parseFiniteVec3(raw: unknown, fallback: readonly [number, number, numbe
   return fallback;
 }
 
-function detectInvoluteGearBody(
+function dotVec3(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function subVec3(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): readonly [number, number, number] {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+
+function scaleVec3(
+  v: readonly [number, number, number],
+  s: number,
+): readonly [number, number, number] {
+  return [v[0] * s, v[1] * s, v[2] * s];
+}
+
+function axisToUnitVec3(axis: 'x' | 'y' | 'z'): readonly [number, number, number] {
+  if (axis === 'x') return [1, 0, 0];
+  if (axis === 'y') return [0, 1, 0];
+  return [0, 0, 1];
+}
+
+function readFiniteDim(
+  raw: unknown,
+  parameters: Readonly<Record<string, number>> | null | undefined,
+): number {
+  if (typeof raw === 'number') return raw;
+  const resolved = dimNumber(raw as Dim, parameters);
+  if (Number.isFinite(resolved)) return resolved;
+  return Number(raw);
+}
+
+interface TracedExtrudeSketchChain {
+  readonly extrudeNode: Record<string, unknown>;
+  readonly skNode: Record<string, unknown>;
+  readonly reverseTransforms: readonly RigidNodeTransformStep[];
+  readonly pureRigidChain: boolean;
+}
+
+function traceExtrudeSketchChain(
   body: BodyResult,
-  bodyIndex: number,
-  targetAxis: 'x' | 'y' | 'z',
   doc: StudioDoc,
-): DetectedInvoluteGearInfo | null {
+): TracedExtrudeSketchChain | null {
   if (body.mesh.indices.length === 0) return null;
   const keyMatch = /^b(\d+)$/.exec(body.key);
   if (!keyMatch) return null;
@@ -393,11 +457,23 @@ function detectInvoluteGearBody(
   const skIdx = extrudeNode.sketch;
   if (!Number.isInteger(skIdx) || skIdx < 0 || skIdx >= doc.nodes.length) return null;
   const skNode = doc.nodes[skIdx] as unknown as Record<string, unknown>;
-  if (!skNode || skNode.kind !== 'sketch' || skNode.profile !== 'loop' || !Array.isArray(skNode.segments)) {
-    return null;
-  }
+  if (!skNode || skNode.kind !== 'sketch') return null;
 
-  const segments = skNode.segments as readonly Record<string, unknown>[];
+  return { extrudeNode, skNode, reverseTransforms, pureRigidChain };
+}
+
+interface ParsedInvoluteToothLoop {
+  readonly teeth: number;
+  readonly rMin: number;
+  readonly rMax: number;
+  readonly c0x: number;
+  readonly c0y: number;
+}
+
+function parseInvoluteToothLoop(
+  segments: readonly Record<string, unknown>[],
+  parameters: Readonly<Record<string, number>> | null | undefined,
+): ParsedInvoluteToothLoop | null {
   if (segments.length < 24) return null;
 
   const arcRadii: number[] = [];
@@ -422,10 +498,10 @@ function detectInvoluteGearBody(
     ) {
       return null;
     }
-    const sx = Number(start[0]);
-    const sy = Number(start[1]);
-    const cx = Number(center[0]);
-    const cy = Number(center[1]);
+    const sx = readFiniteDim(start[0], parameters);
+    const sy = readFiniteDim(start[1], parameters);
+    const cx = readFiniteDim(center[0], parameters);
+    const cy = readFiniteDim(center[1], parameters);
     if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(cx) || !Number.isFinite(cy)) {
       return null;
     }
@@ -446,34 +522,149 @@ function detectInvoluteGearBody(
   const teeth = arcRadii.length / 2;
   if (teeth < 6 || teeth > 200) return null;
 
-  let Ra = -Infinity;
-  let Rf = Infinity;
+  let rMax = -Infinity;
+  let rMin = Infinity;
   for (const r of arcRadii) {
-    if (r > Ra) Ra = r;
-    if (r < Rf) Rf = r;
+    if (r > rMax) rMax = r;
+    if (r < rMin) rMin = r;
   }
-  const radialBand = Ra - Rf;
+  const radialBand = rMax - rMin;
   if (!Number.isFinite(radialBand) || radialBand <= 1e-3) return null;
 
   const bandTol = 0.06 * radialBand;
-  let prevIsTip: boolean | null = null;
-  let firstIsTip: boolean | null = null;
-  let tipCount = 0;
+  let prevIsMax: boolean | null = null;
+  let firstIsMax: boolean | null = null;
+  let maxCount = 0;
 
   for (const r of arcRadii) {
-    const isTip = Math.abs(r - Ra) <= bandTol;
-    const isRoot = Math.abs(r - Rf) <= bandTol;
-    if (!isTip && !isRoot) return null;
-    if (prevIsTip !== null && isTip === prevIsTip) return null;
-    if (firstIsTip === null) firstIsTip = isTip;
-    prevIsTip = isTip;
-    if (isTip) tipCount++;
+    const isMax = Math.abs(r - rMax) <= bandTol;
+    const isMin = Math.abs(r - rMin) <= bandTol;
+    if (!isMax && !isMin) return null;
+    if (prevIsMax !== null && isMax === prevIsMax) return null;
+    if (firstIsMax === null) firstIsMax = isMax;
+    prevIsMax = isMax;
+    if (isMax) maxCount++;
   }
-  if (tipCount !== teeth || prevIsTip === firstIsTip) return null;
+  if (maxCount !== teeth || prevIsMax === firstIsMax) return null;
 
-  const mod = (Ra - Rf) / 2.25;
-  if (!Number.isFinite(mod) || mod <= 1e-3) return null;
-  if (Math.abs(Ra - (teeth / 2 + 1) * mod) > 0.15 * mod) return null;
+  return { teeth, rMin, rMax, c0x, c0y };
+}
+
+function extractOuterCircularRimRadius(
+  skNode: Record<string, unknown>,
+  parameters: Readonly<Record<string, number>> | null | undefined,
+): number | null {
+  if (skNode.profile === 'circle') {
+    const r = readFiniteDim(skNode.radius, parameters);
+    return Number.isFinite(r) && r > 1e-4 ? r : null;
+  }
+  if (skNode.profile === 'loop' && skNode.closed !== false && Array.isArray(skNode.segments)) {
+    const segs = skNode.segments as readonly Record<string, unknown>[];
+    if (segs.length === 0) return null;
+    let c0x = 0;
+    let c0y = 0;
+    let r0 = 0;
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (!seg || typeof seg !== 'object' || seg.kind !== 'arc') return null;
+      const start = seg.start;
+      const center = seg.center;
+      if (!Array.isArray(start) || start.length < 2 || !Array.isArray(center) || center.length < 2) {
+        return null;
+      }
+      const sx = readFiniteDim(start[0], parameters);
+      const sy = readFiniteDim(start[1], parameters);
+      const cx = readFiniteDim(center[0], parameters);
+      const cy = readFiniteDim(center[1], parameters);
+      if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(cx) || !Number.isFinite(cy)) {
+        return null;
+      }
+      const r = Math.hypot(sx - cx, sy - cy);
+      if (!Number.isFinite(r) || r <= 1e-4) return null;
+      if (i === 0) {
+        c0x = cx;
+        c0y = cy;
+        r0 = r;
+      } else if (Math.hypot(cx - c0x, cy - c0y) > 1e-2 || Math.abs(r - r0) > 1e-2) {
+        return null;
+      }
+    }
+    return r0;
+  }
+  return null;
+}
+
+function detectInvoluteGearBody(
+  body: BodyResult,
+  bodyIndex: number,
+  targetAxis: 'x' | 'y' | 'z',
+  doc: StudioDoc,
+): DetectedInvoluteGearInfo | null {
+  const traced = traceExtrudeSketchChain(body, doc);
+  if (!traced) return null;
+  const { extrudeNode, skNode, reverseTransforms, pureRigidChain } = traced;
+  const params = doc.parameters;
+
+  let internal = false;
+  let teeth = 0;
+  let mod = 0;
+  let tipRadius = 0;
+  let rootRadius = 0;
+  let outerRadius = 0;
+  let c0x = 0;
+  let c0y = 0;
+
+  if (skNode.profile === 'loop' && Array.isArray(skNode.segments)) {
+    const extLoop = parseInvoluteToothLoop(skNode.segments as readonly Record<string, unknown>[], params);
+    if (extLoop) {
+      const Ra = extLoop.rMax;
+      const Rf = extLoop.rMin;
+      const candidateMod = (Ra - Rf) / 2.25;
+      if (
+        Number.isFinite(candidateMod)
+        && candidateMod > 1e-3
+        && Math.abs(Ra - (extLoop.teeth / 2 + 1) * candidateMod) <= 0.15 * candidateMod
+      ) {
+        internal = false;
+        teeth = extLoop.teeth;
+        mod = candidateMod;
+        tipRadius = Ra;
+        rootRadius = Rf;
+        outerRadius = Ra;
+        c0x = extLoop.c0x;
+        c0y = extLoop.c0y;
+      }
+    }
+  }
+
+  if (mod <= 0 && Array.isArray(skNode.holes) && skNode.holes.length > 0) {
+    const outerRimR = extractOuterCircularRimRadius(skNode, params);
+    if (outerRimR !== null) {
+      for (const rawHole of skNode.holes) {
+        if (!Array.isArray(rawHole)) continue;
+        const intLoop = parseInvoluteToothLoop(rawHole as readonly Record<string, unknown>[], params);
+        if (!intLoop || intLoop.teeth < 12) continue;
+        const rTipIn = intLoop.rMin;
+        const rRootOut = intLoop.rMax;
+        const candidateMod = (rRootOut - rTipIn) / 2.25;
+        if (!Number.isFinite(candidateMod) || candidateMod <= 1e-3) continue;
+        if (Math.abs(rTipIn - (intLoop.teeth / 2 - 1) * candidateMod) > 0.15 * candidateMod) continue;
+        if (outerRimR <= rRootOut + 1e-3) continue;
+
+        internal = true;
+        teeth = intLoop.teeth;
+        mod = candidateMod;
+        tipRadius = rTipIn;
+        rootRadius = rRootOut;
+        outerRadius = outerRimR;
+        c0x = intLoop.c0x;
+        c0y = intLoop.c0y;
+        break;
+      }
+    }
+  }
+
+  if (mod <= 0) return null;
   const pitchRadius = 0.5 * teeth * mod;
 
   const axisIdx = axisToIndex(targetAxis);
@@ -482,7 +673,7 @@ function detectInvoluteGearBody(
   const b = body.mesh.bounds;
   const uSpan = b.max[uAxis] - b.min[uAxis];
   const vSpan = b.max[vAxis] - b.min[vAxis];
-  const expectedDiam = 2 * Ra;
+  const expectedDiam = 2 * outerRadius;
   if (
     Math.abs(uSpan - expectedDiam) > 0.15 * expectedDiam
     || Math.abs(vSpan - expectedDiam) > 0.15 * expectedDiam
@@ -505,7 +696,7 @@ function detectInvoluteGearBody(
     const normal = normalizeVec3(parseFiniteVec3(planeObj.normal, [0, 0, 1]));
     const xAxis = normalizeVec3(parseFiniteVec3(planeObj.xAxis, [1, 0, 0]));
     const yAxis = normalizeVec3(crossVec3(normal, xAxis));
-    const rawHeight = Number(extrudeNode.height ?? extrudeNode.depth ?? 0);
+    const rawHeight = readFiniteDim(extrudeNode.height ?? extrudeNode.depth ?? 0, params);
     const height = Number.isFinite(rawHeight) ? rawHeight : 0;
     const zMidLocal = extrudeNode.symmetric === true ? 0 : 0.5 * height;
 
@@ -531,7 +722,7 @@ function detectInvoluteGearBody(
     }
     if (
       Math.hypot(pt[0] - boundsCenter[0], pt[1] - boundsCenter[1], pt[2] - boundsCenter[2])
-      <= 0.35 * Ra
+      <= 0.35 * outerRadius
     ) {
       center = pt;
     }
@@ -543,11 +734,13 @@ function detectInvoluteGearBody(
 
   return {
     bodyIndex,
+    internal,
     teeth,
     mod,
     pitchRadius,
-    tipRadius: Ra,
-    rootRadius: Rf,
+    tipRadius,
+    rootRadius,
+    outerRadius,
     center,
     axialMin,
     axialMax,
@@ -556,37 +749,395 @@ function detectInvoluteGearBody(
   };
 }
 
-/**
- * Detects coupled involute spur gear followers (and explicit `kind === 'gear'` mates)
- * driven by a `revolute` or `cylindrical` mate, propagating signed meshing ratios via BFS.
- */
-export function findCoupledGearFollowers(
+function detectInvoluteRackBody(
+  body: BodyResult,
+  bodyIndex: number,
+  doc: StudioDoc,
+): DetectedInvoluteRackInfo | null {
+  const traced = traceExtrudeSketchChain(body, doc);
+  if (!traced || !traced.pureRigidChain) return null;
+  const { extrudeNode, skNode, reverseTransforms } = traced;
+  const params = doc.parameters;
+
+  if (skNode.closed === false) return null;
+  if (skNode.profile !== 'polygon' && skNode.profile !== 'loop') return null;
+
+  const rawPts: [number, number][] = [];
+  const rawIsLine: boolean[] = [];
+
+  if (skNode.profile === 'polygon') {
+    if (!Array.isArray(skNode.points)) return null;
+    for (const pt of skNode.points) {
+      if (!Array.isArray(pt) || pt.length < 2) return null;
+      const x = readFiniteDim(pt[0], params);
+      const y = readFiniteDim(pt[1], params);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      rawPts.push([x, y]);
+      rawIsLine.push(true);
+    }
+  } else {
+    if (!Array.isArray(skNode.segments)) return null;
+    const segs = skNode.segments as readonly Record<string, unknown>[];
+    if (parseInvoluteToothLoop(segs, params) !== null) return null;
+    if (extractOuterCircularRimRadius(skNode, params) !== null) return null;
+    for (const seg of segs) {
+      if (!seg || typeof seg !== 'object' || !Array.isArray(seg.start) || seg.start.length < 2) {
+        return null;
+      }
+      const x = readFiniteDim(seg.start[0], params);
+      const y = readFiniteDim(seg.start[1], params);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      rawPts.push([x, y]);
+      rawIsLine.push(seg.kind === 'line');
+    }
+  }
+
+  const pts: [number, number][] = [];
+  const edgeIsLine: boolean[] = [];
+  for (let i = 0; i < rawPts.length; i++) {
+    const cur = rawPts[i];
+    if (pts.length > 0) {
+      const prev = pts[pts.length - 1];
+      if (Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) <= 1e-6) {
+        continue;
+      }
+    }
+    pts.push(cur);
+    edgeIsLine.push(rawIsLine[i]);
+  }
+  if (
+    pts.length >= 2
+    && Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) <= 1e-6
+  ) {
+    pts.pop();
+    edgeIsLine.pop();
+  }
+
+  const m = pts.length;
+  if (m < 16) return null;
+
+  // Collect deduplicated candidate outward tooth normals from straight polygon edges
+  const candidateNormals: [number, number][] = [];
+  const seenNormalKeys = new Set<string>();
+  for (let i = 0; i < m; i++) {
+    if (!edgeIsLine[i]) continue;
+    const a = pts[i];
+    const b = pts[(i + 1) % m];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len <= 1e-4) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+    for (const [nx, ny] of [[-uy, ux], [uy, -ux]] as const) {
+      const key = `${Math.round(nx * 1000)},${Math.round(ny * 1000)}`;
+      if (!seenNormalKeys.has(key)) {
+        seenNormalKeys.add(key);
+        candidateNormals.push([nx, ny]);
+      }
+    }
+  }
+
+  const hArr = new Float64Array(m);
+  const sArr = new Float64Array(m);
+
+  let matchedMod = 0;
+  let matchedTeeth = 0;
+  let matchedPitch = 0;
+  let matchedPitch2D: [number, number] = [0, 0];
+  let matchedNormal2D: [number, number] = [0, 1];
+  let matchedTravel2D: [number, number] = [1, 0];
+
+  for (const [nx, ny] of candidateNormals) {
+    const tx = -ny;
+    const ty = nx;
+
+    let hMax = -Infinity;
+    let hMin = Infinity;
+    for (let i = 0; i < m; i++) {
+      const h = nx * pts[i][0] + ny * pts[i][1];
+      const s = tx * pts[i][0] + ty * pts[i][1];
+      hArr[i] = h;
+      sArr[i] = s;
+      if (h > hMax) hMax = h;
+      if (h < hMin) hMin = h;
+    }
+
+    const totalH = hMax - hMin;
+    if (!Number.isFinite(totalH) || totalH <= 1e-3) continue;
+    const topTol = Math.max(1e-3, 1e-3 * totalH);
+
+    // Find a non-top vertex so cyclic crest runs never split across index 0
+    let startAnchor = -1;
+    for (let i = 0; i < m; i++) {
+      if (hMax - hArr[i] > topTol) {
+        startAnchor = i;
+        break;
+      }
+    }
+    if (startAnchor < 0) continue;
+
+    interface CrestRun {
+      readonly firstIdx: number;
+      readonly lastIdx: number;
+      readonly sMin: number;
+      readonly sMax: number;
+      readonly sMid: number;
+      readonly width: number;
+    }
+
+    const runs: CrestRun[] = [];
+    let step = 1;
+    let validCrests = true;
+    while (step < m) {
+      const idx = (startAnchor + step) % m;
+      if (hMax - hArr[idx] > topTol) {
+        step++;
+        continue;
+      }
+      const runIndices: number[] = [idx];
+      let sMin = sArr[idx];
+      let sMax = sArr[idx];
+      while (step + 1 < m) {
+        const prevIdx = runIndices[runIndices.length - 1];
+        const nextIdx = (startAnchor + step + 1) % m;
+        if (hMax - hArr[nextIdx] > topTol) break;
+        if (!edgeIsLine[prevIdx]) {
+          validCrests = false;
+          break;
+        }
+        runIndices.push(nextIdx);
+        if (sArr[nextIdx] < sMin) sMin = sArr[nextIdx];
+        if (sArr[nextIdx] > sMax) sMax = sArr[nextIdx];
+        step++;
+      }
+      if (!validCrests) break;
+      const width = sMax - sMin;
+      if (runIndices.length >= 2 && width > 1e-3) {
+        runs.push({
+          firstIdx: runIndices[0],
+          lastIdx: runIndices[runIndices.length - 1],
+          sMin,
+          sMax,
+          sMid: 0.5 * (sMin + sMax),
+          width,
+        });
+      }
+      step++;
+    }
+
+    if (!validCrests || runs.length < 4) continue;
+    const nTeeth = runs.length;
+
+    // Determine monotonic cyclic order of crests from minimum sMid to maximum sMid
+    let idxMinS = 0;
+    for (let i = 1; i < nTeeth; i++) {
+      if (runs[i].sMid < runs[idxMinS].sMid) idxMinS = i;
+    }
+
+    let cycDir: 1 | -1 | 0 = 0;
+    let incOk = true;
+    let decOk = true;
+    for (let k = 0; k < nTeeth - 1; k++) {
+      const aInc = runs[(idxMinS + k) % nTeeth];
+      const bInc = runs[(idxMinS + k + 1) % nTeeth];
+      if (bInc.sMid <= aInc.sMid) incOk = false;
+
+      const aDec = runs[(idxMinS - k + nTeeth) % nTeeth];
+      const bDec = runs[(idxMinS - k - 1 + 2 * nTeeth) % nTeeth];
+      if (bDec.sMid <= aDec.sMid) decOk = false;
+    }
+    if (incOk) cycDir = 1;
+    else if (decOk) cycDir = -1;
+    if (cycDir === 0) continue;
+
+    const ordered: CrestRun[] = [];
+    for (let k = 0; k < nTeeth; k++) {
+      ordered.push(runs[(idxMinS + cycDir * k + 2 * nTeeth) % nTeeth]);
+    }
+
+    const pitch = (ordered[nTeeth - 1].sMid - ordered[0].sMid) / (nTeeth - 1);
+    const mod = pitch / Math.PI;
+    if (!Number.isFinite(mod) || mod < 0.05) continue;
+
+    let uniformPitchAndWidth = true;
+    let widthSum = 0;
+    for (const c of ordered) widthSum += c.width;
+    const meanWidth = widthSum / nTeeth;
+    if (meanWidth < 0.06 * pitch || meanWidth > 0.80 * pitch) continue;
+
+    for (let k = 0; k < nTeeth; k++) {
+      if (Math.abs(ordered[k].width - meanWidth) > 0.12 * pitch) {
+        uniformPitchAndWidth = false;
+        break;
+      }
+      if (k < nTeeth - 1) {
+        const pk = ordered[k + 1].sMid - ordered[k].sMid;
+        if (Math.abs(pk - pitch) > 0.06 * pitch) {
+          uniformPitchAndWidth = false;
+          break;
+        }
+      }
+    }
+    if (!uniformPitchAndWidth) continue;
+
+    // Inspect each of the (nTeeth - 1) inter-tooth valleys along the cyclic boundary
+    let minRootH = Infinity;
+    let depthSum = 0;
+    let valleysValid = true;
+
+    for (let k = 0; k < nTeeth - 1; k++) {
+      const cA = ordered[k];
+      const cB = ordered[k + 1];
+      let vIdx = cycDir === 1 ? (cA.lastIdx + 1) % m : (cB.lastIdx + 1) % m;
+      const stopIdx = cycDir === 1 ? cB.firstIdx : cA.firstIdx;
+
+      let valleyMinH = Infinity;
+      let valleyCount = 0;
+      let guard = 0;
+      while (vIdx !== stopIdx && guard < m) {
+        if (hArr[vIdx] < valleyMinH) valleyMinH = hArr[vIdx];
+        valleyCount++;
+        vIdx = (vIdx + 1) % m;
+        guard++;
+      }
+      if (valleyCount === 0 || !Number.isFinite(valleyMinH)) {
+        valleysValid = false;
+        break;
+      }
+      const toothDepth = hMax - valleyMinH;
+      if (Math.abs(toothDepth - 2.25 * mod) > 0.28 * mod) {
+        valleysValid = false;
+        break;
+      }
+      if (valleyMinH < minRootH) minRootH = valleyMinH;
+      depthSum += toothDepth;
+    }
+    if (!valleysValid) continue;
+
+    const meanDepth = depthSum / (nTeeth - 1);
+    if (Math.abs(meanDepth - 2.25 * mod) > 0.22 * mod) continue;
+
+    // Solid backing bar must extend strictly below the tooth roots on the -normal side
+    if (hMin >= minRootH - 0.05 * mod) continue;
+
+    const sCenter = 0.5 * (ordered[0].sMid + ordered[nTeeth - 1].sMid);
+    const hPitch = hMax - mod;
+    matchedMod = mod;
+    matchedTeeth = nTeeth;
+    matchedPitch = pitch;
+    matchedPitch2D = [sCenter * tx + hPitch * nx, sCenter * ty + hPitch * ny];
+    matchedNormal2D = [nx, ny];
+    matchedTravel2D = [tx, ty];
+    break;
+  }
+
+  if (matchedMod <= 0 || matchedTeeth < 4) return null;
+
+  const planeObj = (skNode.plane ?? {}) as Record<string, unknown>;
+  const origin = parseFiniteVec3(planeObj.origin, [0, 0, 0]);
+  const normal = normalizeVec3(parseFiniteVec3(planeObj.normal, [0, 0, 1]));
+  const xAxis = normalizeVec3(parseFiniteVec3(planeObj.xAxis, [1, 0, 0]));
+  const yAxis = normalizeVec3(crossVec3(normal, xAxis));
+  const rawHeight = readFiniteDim(extrudeNode.height ?? extrudeNode.depth ?? 0, params);
+  const height = Number.isFinite(rawHeight) ? rawHeight : 0;
+  const zMidLocal = extrudeNode.symmetric === true ? 0 : 0.5 * height;
+
+  let pitchLinePoint: readonly [number, number, number] = [
+    origin[0] + matchedPitch2D[0] * xAxis[0] + matchedPitch2D[1] * yAxis[0] + zMidLocal * normal[0],
+    origin[1] + matchedPitch2D[0] * xAxis[1] + matchedPitch2D[1] * yAxis[1] + zMidLocal * normal[1],
+    origin[2] + matchedPitch2D[0] * xAxis[2] + matchedPitch2D[1] * yAxis[2] + zMidLocal * normal[2],
+  ];
+  let outwardToothNormal: readonly [number, number, number] = [
+    matchedNormal2D[0] * xAxis[0] + matchedNormal2D[1] * yAxis[0],
+    matchedNormal2D[0] * xAxis[1] + matchedNormal2D[1] * yAxis[1],
+    matchedNormal2D[0] * xAxis[2] + matchedNormal2D[1] * yAxis[2],
+  ];
+  let travelDir: readonly [number, number, number] = [
+    matchedTravel2D[0] * xAxis[0] + matchedTravel2D[1] * yAxis[0],
+    matchedTravel2D[0] * xAxis[1] + matchedTravel2D[1] * yAxis[1],
+    matchedTravel2D[0] * xAxis[2] + matchedTravel2D[1] * yAxis[2],
+  ];
+  let worldExtrudeAxis = normal;
+
+  for (let ti = reverseTransforms.length - 1; ti >= 0; ti--) {
+    const step = reverseTransforms[ti];
+    if (step.kind === 'translate') {
+      pitchLinePoint = [
+        pitchLinePoint[0] + step.offset[0],
+        pitchLinePoint[1] + step.offset[1],
+        pitchLinePoint[2] + step.offset[2],
+      ];
+    } else {
+      pitchLinePoint = rotatePointAroundPivot(pitchLinePoint, step.axis, step.angle, step.pivot);
+      outwardToothNormal = rotatePointAroundPivot(outwardToothNormal, step.axis, step.angle, [0, 0, 0]);
+      travelDir = rotatePointAroundPivot(travelDir, step.axis, step.angle, [0, 0, 0]);
+      worldExtrudeAxis = rotatePointAroundPivot(worldExtrudeAxis, step.axis, step.angle, [0, 0, 0]);
+    }
+  }
+
+  outwardToothNormal = normalizeVec3(outwardToothNormal);
+  travelDir = normalizeVec3(travelDir);
+  worldExtrudeAxis = normalizeVec3(worldExtrudeAxis);
+
+  let extrudeAxis: 'x' | 'y' | 'z' | null = null;
+  if (Math.abs(worldExtrudeAxis[0]) >= 0.96) extrudeAxis = 'x';
+  else if (Math.abs(worldExtrudeAxis[1]) >= 0.96) extrudeAxis = 'y';
+  else if (Math.abs(worldExtrudeAxis[2]) >= 0.96) extrudeAxis = 'z';
+  if (!extrudeAxis) return null;
+
+  const b = body.mesh.bounds;
+  const boundMargin = 2 * matchedMod + 1;
+  if (
+    pitchLinePoint[0] < b.min[0] - boundMargin || pitchLinePoint[0] > b.max[0] + boundMargin
+    || pitchLinePoint[1] < b.min[1] - boundMargin || pitchLinePoint[1] > b.max[1] + boundMargin
+    || pitchLinePoint[2] < b.min[2] - boundMargin || pitchLinePoint[2] > b.max[2] + boundMargin
+  ) {
+    return null;
+  }
+
+  const axisIdx = axisToIndex(extrudeAxis);
+  const axialMin = b.min[axisIdx];
+  const axialMax = b.max[axisIdx];
+  const faceWidth = Math.max(1e-3, axialMax - axialMin);
+
+  return {
+    bodyIndex,
+    mod: matchedMod,
+    pitchLinePoint,
+    outwardToothNormal,
+    travelDir,
+    extrudeAxis,
+    halfLength: 0.5 * matchedTeeth * matchedPitch,
+    axialMin,
+    axialMax,
+    faceWidth,
+    partPrefix: extractBodyPartPrefix(body, doc),
+  };
+}
+
+interface SolvedCoupledMateKinematics {
+  readonly coupledGearFollowers: readonly CoupledGearFollowerSpec[];
+  readonly coupledLinearFollowers: readonly CoupledLinearFollowerSpec[];
+}
+
+function solveCoupledMateKinematics(
   mate: BarocadMateSpec,
   partBIndices: readonly number[],
   bodies: readonly BodyResult[],
   doc: StudioDoc,
   allMates?: readonly BarocadMateSpec[],
-): readonly CoupledGearFollowerSpec[] {
+): SolvedCoupledMateKinematics {
   if (
-    (mate.kind !== 'revolute' && mate.kind !== 'cylindrical')
+    (mate.kind !== 'revolute' && mate.kind !== 'cylindrical' && mate.kind !== 'slider')
     || partBIndices.length === 0
     || bodies.length < 2
   ) {
-    return [];
+    return { coupledGearFollowers: [], coupledLinearFollowers: [] };
   }
 
   const boundsB = unionBoundsForIndices(bodies, partBIndices);
-  if (!boundsB) return [];
-
-  const axis = mate.axis ?? 'z';
-  const axisIdx = axisToIndex(axis);
-  const uAxis = ((axisIdx + 1) % 3) as 0 | 1 | 2;
-  const vAxis = ((axisIdx + 2) % 3) as 0 | 1 | 2;
-  const matePivot: readonly [number, number, number] = mate.at ?? [
-    0.5 * (boundsB.min[0] + boundsB.max[0]),
-    0.5 * (boundsB.min[1] + boundsB.max[1]),
-    0.5 * (boundsB.min[2] + boundsB.max[2]),
-  ];
+  if (!boundsB) return { coupledGearFollowers: [], coupledLinearFollowers: [] };
 
   const partBSet = new Set(partBIndices);
   const partASet = new Set<number>();
@@ -596,35 +1147,53 @@ export function findCoupledGearFollowers(
     }
   }
 
+  const racksByIndex = new Map<number, DetectedInvoluteRackInfo>();
+  for (let i = 0; i < bodies.length; i++) {
+    const rack = detectInvoluteRackBody(bodies[i], i, doc);
+    if (rack) {
+      racksByIndex.set(i, rack);
+    }
+  }
+
+  let gearAxis: 'x' | 'y' | 'z' | null = null;
+  const drivingRacks: DetectedInvoluteRackInfo[] = [];
+
+  if (mate.kind === 'slider') {
+    const sliderVec = axisToUnitVec3(mate.axis ?? 'z');
+    for (const idx of partBIndices) {
+      const rack = racksByIndex.get(idx);
+      if (!rack) continue;
+      if (Math.abs(dotVec3(sliderVec, rack.travelDir)) < 0.96) continue;
+      if (!gearAxis) gearAxis = rack.extrudeAxis;
+      if (rack.extrudeAxis === gearAxis) {
+        drivingRacks.push(rack);
+      }
+    }
+    if (!gearAxis || drivingRacks.length === 0) {
+      return { coupledGearFollowers: [], coupledLinearFollowers: [] };
+    }
+  } else {
+    gearAxis = mate.axis ?? 'z';
+  }
+
+  const gearAxisIdx = axisToIndex(gearAxis);
+  const uAxis = ((gearAxisIdx + 1) % 3) as 0 | 1 | 2;
+  const vAxis = ((gearAxisIdx + 2) % 3) as 0 | 1 | 2;
+  const gearAxisVec = axisToUnitVec3(gearAxis);
+
   const detectedByIndex = new Map<number, DetectedInvoluteGearInfo>();
   for (let i = 0; i < bodies.length; i++) {
-    const info = detectInvoluteGearBody(bodies[i], i, axis, doc);
+    const info = detectInvoluteGearBody(bodies[i], i, gearAxis, doc);
     if (info) {
       detectedByIndex.set(i, info);
     }
   }
 
   const queue: { readonly gear: DetectedInvoluteGearInfo; readonly ratio: number }[] = [];
+  const activeGears: { readonly gear: DetectedInvoluteGearInfo; readonly ratio: number }[] = [];
   const visitedGears = new Set<number>();
   const followersByBody = new Map<number, CoupledGearFollowerSpec>();
   const knownPartRatios = new Map<string, { readonly ratio: number; readonly gear?: DetectedInvoluteGearInfo }>();
-
-  for (const idx of partBIndices) {
-    visitedGears.add(idx);
-    const g = detectedByIndex.get(idx);
-    if (!g) continue;
-    const pivotDist2D = Math.hypot(g.center[uAxis] - matePivot[uAxis], g.center[vAxis] - matePivot[vAxis]);
-    if (pivotDist2D <= Math.max(0.5, 0.15 * g.mod)) {
-      queue.push({ gear: g, ratio: 1 });
-      knownPartRatios.set(mate.partB, { ratio: 1, gear: g });
-      if (g.partPrefix) {
-        knownPartRatios.set(g.partPrefix, { ratio: 1, gear: g });
-      }
-    }
-  }
-  if (!knownPartRatios.has(mate.partB)) {
-    knownPartRatios.set(mate.partB, { ratio: 1 });
-  }
 
   const recordFollowerPart = (
     primaryBodyIndex: number,
@@ -633,7 +1202,15 @@ export function findCoupledGearFollowers(
     partPrefix: string | null,
     gearInfo?: DetectedInvoluteGearInfo,
   ) => {
-    followersByBody.set(primaryBodyIndex, { bodyIndex: primaryBodyIndex, ratio, pivot });
+    followersByBody.set(primaryBodyIndex, {
+      bodyIndex: primaryBodyIndex,
+      ratio,
+      pivot,
+      axis: gearAxis!,
+    });
+    if (gearInfo) {
+      activeGears.push({ gear: gearInfo, ratio });
+    }
     if (partPrefix && partPrefix !== mate.partA && partPrefix !== mate.partB) {
       if (!knownPartRatios.has(partPrefix)) {
         knownPartRatios.set(partPrefix, { ratio, gear: gearInfo });
@@ -642,21 +1219,79 @@ export function findCoupledGearFollowers(
         if (partBSet.has(j) || partASet.has(j) || followersByBody.has(j)) continue;
         if (bodies[j].mesh.indices.length === 0) continue;
         if (extractBodyPartPrefix(bodies[j], doc) !== partPrefix) continue;
-        followersByBody.set(j, { bodyIndex: j, ratio, pivot });
-        const coaxial = detectedByIndex.get(j);
-        if (coaxial && !visitedGears.has(j)) {
-          const d2 = Math.hypot(coaxial.center[uAxis] - pivot[uAxis], coaxial.center[vAxis] - pivot[vAxis]);
-          if (d2 <= Math.max(0.5, 0.15 * coaxial.mod)) {
-            visitedGears.add(j);
-            queue.push({ gear: coaxial, ratio });
+        const siblingGear = detectedByIndex.get(j);
+        if (siblingGear) {
+          const d2 = Math.hypot(siblingGear.center[uAxis] - pivot[uAxis], siblingGear.center[vAxis] - pivot[vAxis]);
+          if (d2 > Math.max(0.5, 0.15 * siblingGear.mod)) {
+            continue;
           }
+          followersByBody.set(j, { bodyIndex: j, ratio, pivot, axis: gearAxis! });
+          if (!visitedGears.has(j)) {
+            visitedGears.add(j);
+            queue.push({ gear: siblingGear, ratio });
+            activeGears.push({ gear: siblingGear, ratio });
+          }
+        } else {
+          followersByBody.set(j, { bodyIndex: j, ratio, pivot, axis: gearAxis! });
         }
       }
     }
   };
 
+  if (mate.kind === 'slider') {
+    const sliderVec = axisToUnitVec3(mate.axis ?? 'z');
+    for (const rack of drivingRacks) {
+      const contactVelUnit = crossVec3(rack.outwardToothNormal, gearAxisVec);
+      for (const g of detectedByIndex.values()) {
+        if (g.internal || visitedGears.has(g.bodyIndex) || partBSet.has(g.bodyIndex) || partASet.has(g.bodyIndex)) {
+          continue;
+        }
+        if (Math.abs(rack.mod - g.mod) > 0.08 * g.mod) continue;
+        const axialOverlap = Math.min(rack.axialMax, g.axialMax) - Math.max(rack.axialMin, g.axialMin);
+        if (axialOverlap < 0.2 * Math.min(rack.faceWidth, g.faceWidth)) continue;
+
+        const rel = subVec3(g.center, rack.pitchLinePoint);
+        const perpDist = dotVec3(rel, rack.outwardToothNormal);
+        if (Math.abs(perpDist - g.pitchRadius) > 0.35 * g.mod) continue;
+        const alongDist = Math.abs(dotVec3(rel, rack.travelDir));
+        if (alongDist > rack.halfLength + g.pitchRadius + rack.mod) continue;
+
+        const ratioG = (dotVec3(sliderVec, contactVelUnit) / g.pitchRadius) * (180 / Math.PI);
+        if (Math.abs(ratioG) <= 1e-9) continue;
+
+        visitedGears.add(g.bodyIndex);
+        recordFollowerPart(g.bodyIndex, ratioG, g.center, g.partPrefix, g);
+        queue.push({ gear: g, ratio: ratioG });
+      }
+    }
+  } else {
+    const matePivot: readonly [number, number, number] = mate.at ?? [
+      0.5 * (boundsB.min[0] + boundsB.max[0]),
+      0.5 * (boundsB.min[1] + boundsB.max[1]),
+      0.5 * (boundsB.min[2] + boundsB.max[2]),
+    ];
+
+    for (const idx of partBIndices) {
+      visitedGears.add(idx);
+      const g = detectedByIndex.get(idx);
+      if (!g) continue;
+      const pivotDist2D = Math.hypot(g.center[uAxis] - matePivot[uAxis], g.center[vAxis] - matePivot[vAxis]);
+      if (pivotDist2D <= Math.max(0.5, 0.15 * g.mod)) {
+        queue.push({ gear: g, ratio: 1 });
+        activeGears.push({ gear: g, ratio: 1 });
+        knownPartRatios.set(mate.partB, { ratio: 1, gear: g });
+        if (g.partPrefix) {
+          knownPartRatios.set(g.partPrefix, { ratio: 1, gear: g });
+        }
+      }
+    }
+    if (!knownPartRatios.has(mate.partB)) {
+      knownPartRatios.set(mate.partB, { ratio: 1 });
+    }
+  }
+
   const explicitGearMates = (allMates ?? []).filter(
-    m => (m.kind as string) === 'gear' && (m.axis ?? 'z') === axis,
+    m => (m.kind as string) === 'gear' && (m.axis ?? 'z') === gearAxis,
   );
 
   let progressed = true;
@@ -675,9 +1310,21 @@ export function findCoupledGearFollowers(
           a.center[uAxis] - b.center[uAxis],
           a.center[vAxis] - b.center[vAxis],
         );
-        if (Math.abs(dist2D - (a.pitchRadius + b.pitchRadius)) > 0.28 * a.mod) continue;
 
-        const ratioB = -ratioA * (a.teeth / b.teeth);
+        let ratioB: number;
+        if (!a.internal && !b.internal) {
+          if (Math.abs(dist2D - (a.pitchRadius + b.pitchRadius)) > 0.28 * a.mod) continue;
+          ratioB = -ratioA * (a.teeth / b.teeth);
+        } else if (a.internal !== b.internal) {
+          const ring = a.internal ? a : b;
+          const ext = a.internal ? b : a;
+          if (ring.teeth <= ext.teeth + 2) continue;
+          if (Math.abs(dist2D - Math.abs(a.pitchRadius - b.pitchRadius)) > 0.28 * a.mod) continue;
+          ratioB = ratioA * (a.teeth / b.teeth);
+        } else {
+          continue;
+        }
+
         visitedGears.add(b.bodyIndex);
         recordFollowerPart(b.bodyIndex, ratioB, b.center, b.partPrefix, b);
         queue.push({ gear: b, ratio: ratioB });
@@ -713,7 +1360,8 @@ export function findCoupledGearFollowers(
       if (typeof rawExplicitRatio === 'number' && Number.isFinite(rawExplicitRatio) && Math.abs(rawExplicitRatio) > 1e-6) {
         ratioTarget = forward ? srcInfo.ratio * rawExplicitRatio : srcInfo.ratio / rawExplicitRatio;
       } else if (srcInfo.gear && targetGear) {
-        ratioTarget = -srcInfo.ratio * (srcInfo.gear.teeth / targetGear.teeth);
+        const sign = srcInfo.gear.internal !== targetGear.internal ? 1 : -1;
+        ratioTarget = sign * srcInfo.ratio * (srcInfo.gear.teeth / targetGear.teeth);
       } else {
         ratioTarget = -srcInfo.ratio;
       }
@@ -738,7 +1386,93 @@ export function findCoupledGearFollowers(
     }
   }
 
-  return [...followersByBody.values()];
+  // Propagate rotational external gear motion -> linear involute rack translation
+  const linearFollowersByBody = new Map<number, CoupledLinearFollowerSpec>();
+  for (const { gear: g, ratio: ratioG } of activeGears) {
+    if (g.internal) continue;
+    for (const rack of racksByIndex.values()) {
+      if (
+        rack.extrudeAxis !== gearAxis
+        || partBSet.has(rack.bodyIndex)
+        || partASet.has(rack.bodyIndex)
+        || followersByBody.has(rack.bodyIndex)
+        || linearFollowersByBody.has(rack.bodyIndex)
+      ) {
+        continue;
+      }
+      if (Math.abs(rack.mod - g.mod) > 0.08 * g.mod) continue;
+      const axialOverlap = Math.min(rack.axialMax, g.axialMax) - Math.max(rack.axialMin, g.axialMin);
+      if (axialOverlap < 0.2 * Math.min(rack.faceWidth, g.faceWidth)) continue;
+
+      const rel = subVec3(g.center, rack.pitchLinePoint);
+      const perpDist = dotVec3(rel, rack.outwardToothNormal);
+      if (Math.abs(perpDist - g.pitchRadius) > 0.35 * g.mod) continue;
+      const alongDist = Math.abs(dotVec3(rel, rack.travelDir));
+      if (alongDist > rack.halfLength + g.pitchRadius + rack.mod) continue;
+
+      // v_contact = A x (-Rp * outwardToothNormal) = -Rp * (A x outwardToothNormal), projected onto rack.travelDir
+      const vPerRad = scaleVec3(crossVec3(gearAxisVec, rack.outwardToothNormal), -g.pitchRadius);
+      const tangentScalar = dotVec3(vPerRad, rack.travelDir);
+      if (Math.abs(tangentScalar) <= 1e-9) continue;
+
+      const offsetPerDeg = scaleVec3(
+        rack.travelDir,
+        (Math.PI / 180) * ratioG * tangentScalar,
+      );
+      linearFollowersByBody.set(rack.bodyIndex, {
+        bodyIndex: rack.bodyIndex,
+        offsetPerDeg,
+      });
+
+      if (rack.partPrefix && rack.partPrefix !== mate.partA && rack.partPrefix !== mate.partB) {
+        for (let j = 0; j < bodies.length; j++) {
+          if (
+            partBSet.has(j)
+            || partASet.has(j)
+            || followersByBody.has(j)
+            || linearFollowersByBody.has(j)
+            || bodies[j].mesh.indices.length === 0
+          ) {
+            continue;
+          }
+          if (extractBodyPartPrefix(bodies[j], doc) !== rack.partPrefix) continue;
+          linearFollowersByBody.set(j, { bodyIndex: j, offsetPerDeg });
+        }
+      }
+    }
+  }
+
+  return {
+    coupledGearFollowers: [...followersByBody.values()],
+    coupledLinearFollowers: [...linearFollowersByBody.values()],
+  };
+}
+
+/**
+ * Detects coupled involute spur & internal ring gear followers (plus rack-driven pinions
+ * and explicit `kind === 'gear'` mates), propagating signed meshing ratios via BFS.
+ */
+export function findCoupledGearFollowers(
+  mate: BarocadMateSpec,
+  partBIndices: readonly number[],
+  bodies: readonly BodyResult[],
+  doc: StudioDoc,
+  allMates?: readonly BarocadMateSpec[],
+): readonly CoupledGearFollowerSpec[] {
+  return solveCoupledMateKinematics(mate, partBIndices, bodies, doc, allMates).coupledGearFollowers;
+}
+
+/**
+ * Detects linear involute rack followers coupled to rotating pinion gears.
+ */
+export function findCoupledLinearFollowers(
+  mate: BarocadMateSpec,
+  partBIndices: readonly number[],
+  bodies: readonly BodyResult[],
+  doc: StudioDoc,
+  allMates?: readonly BarocadMateSpec[],
+): readonly CoupledLinearFollowerSpec[] {
+  return solveCoupledMateKinematics(mate, partBIndices, bodies, doc, allMates).coupledLinearFollowers;
 }
 
 function buildSurfaceSamplePoints(positions: ArrayLike<number>, indices: ArrayLike<number>): Float64Array {
@@ -1273,8 +2007,17 @@ export function clampMateValuesAgainstCollision(
       doc,
     );
     const elasticSet = new Set(elasticSpecs.map(s => s.bodyIndex));
-    const coupledFollowers = findCoupledGearFollowers(mate, partBIndices, bodies, doc, mates);
-    const coupledSet = new Set(coupledFollowers.map(f => f.bodyIndex));
+    const { coupledGearFollowers, coupledLinearFollowers } = solveCoupledMateKinematics(
+      mate,
+      partBIndices,
+      bodies,
+      doc,
+      mates,
+    );
+    const coupledSet = new Set<number>([
+      ...coupledGearFollowers.map(f => f.bodyIndex),
+      ...coupledLinearFollowers.map(f => f.bodyIndex),
+    ]);
     const partBSet = new Set(partBIndices);
 
     const staticIndices: number[] = [];
