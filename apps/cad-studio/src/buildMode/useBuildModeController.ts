@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { featureLabel, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, featureLabel, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { newChatBlobs, type ChatBlobs } from '../chat/client';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
@@ -46,16 +46,28 @@ import {
   computeStabilitySummary,
   runBuildChatPrompt,
 } from './buildChatEngine';
-import type {
-  BuildBarocadEditResult,
-  BuildCameraPreset,
-  BuildChatMessage,
-  BuildCritiqueItem,
-  BuildLookPreset,
-  BuildPin,
-  BuildTab,
-  BuildVariantCard,
+import {
+  findBuildPrinterBedPreset,
+  type BuildBarocadEditResult,
+  type BuildCameraPreset,
+  type BuildChatMessage,
+  type BuildCritiqueItem,
+  type BuildImageAttachment,
+  type BuildLookPreset,
+  type BuildPin,
+  type BuildPrinterBedPresetId,
+  type BuildTab,
+  type BuildVariantCard,
+  type BuildVersionSnapshot,
 } from './buildModeTypes';
+import {
+  appendVersionSnapshot,
+  buildPartSummaryItems,
+  createInitialVersionSnapshot,
+  findVersionSnapshotById,
+  togglePartHiddenKey,
+  togglePartIsolatedKey,
+} from './BuildPartsAndVersionsPopover';
 
 export interface UseBuildModeControllerOptions {
   readonly fileName: string;
@@ -77,6 +89,15 @@ export interface UseBuildModeControllerOptions {
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
+  readonly onExportDxf?: () => void;
+  readonly hiddenBodyKeys?: ReadonlySet<string>;
+  readonly isolatedBodyKeys?: ReadonlySet<string>;
+  readonly onChangePartFilters?: (next: {
+    readonly hiddenKeys: ReadonlySet<string>;
+    readonly isolatedKeys: ReadonlySet<string>;
+  }) => void;
+  readonly onClearMeasure?: () => void;
+  readonly onClearBedPreview?: () => void;
   readonly onResetView: () => void;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
   readonly onTurntableChange?: (active: boolean) => void;
@@ -106,6 +127,12 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onExportStep,
     onExportThreeMf,
     onExportStl,
+    onExportDxf,
+    hiddenBodyKeys,
+    isolatedBodyKeys,
+    onChangePartFilters,
+    onClearMeasure,
+    onClearBedPreview,
     onResetView,
     onSetCameraView,
     onTurntableChange,
@@ -141,6 +168,19 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const [compiledStudies, setCompiledStudies] = useState<readonly BarocadStudySpec[]>([]);
   const [turntableActive, setTurntableActive] = useState(false);
   const [activeCameraPreset, setActiveCameraPreset] = useState<BuildCameraPreset | null>('iso');
+  const [printerBedPreset, setPrinterBedPreset] = useState<BuildPrinterBedPresetId>('standard-256');
+  const [localHiddenBodyKeys, setLocalHiddenBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [localIsolatedBodyKeys, setLocalIsolatedBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [versionSnapshots, setVersionSnapshots] = useState<readonly BuildVersionSnapshot[]>(() => [
+    createInitialVersionSnapshot({
+      doc,
+      render,
+      bodyCount: bodies.length,
+      label: t('buildMode.version.initial'),
+      lookPreset: 'dark-rim',
+    }),
+  ]);
+  const [activeVersionId, setActiveVersionId] = useState<string>('');
   const pinCounterRef = useRef(0);
 
   const onApplyBodyTransformsRef = useRef(onApplyBodyTransforms);
@@ -267,7 +307,125 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
   const activePin = useMemo(() => pins.find(p => p.id === activePinId) ?? null, [pins, activePinId]);
   const stability = useMemo(() => computeStabilitySummary(bodies), [bodies]);
-  const buildPlate = useMemo(() => computeBuildPlateSummary(bodies), [bodies]);
+  const buildPlate = useMemo(
+    () => computeBuildPlateSummary(bodies, findBuildPrinterBedPreset(printerBedPreset).dims),
+    [bodies, printerBedPreset],
+  );
+  const effectiveHiddenBodyKeys = hiddenBodyKeys ?? localHiddenBodyKeys;
+  const effectiveIsolatedBodyKeys = isolatedBodyKeys ?? localIsolatedBodyKeys;
+  const partItems = useMemo(
+    () =>
+      buildPartSummaryItems(
+        bodies,
+        doc,
+        effectiveHiddenBodyKeys,
+        effectiveIsolatedBodyKeys,
+        index => t('buildMode.parts.fallbackName', { index }),
+      ),
+    [bodies, doc, effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, t],
+  );
+  const hasActivePartFilter = effectiveHiddenBodyKeys.size > 0 || effectiveIsolatedBodyKeys.size > 0;
+
+  const updatePartFilters = useCallback(
+    (next: { readonly hiddenKeys: ReadonlySet<string>; readonly isolatedKeys: ReadonlySet<string> }) => {
+      setLocalHiddenBodyKeys(next.hiddenKeys);
+      setLocalIsolatedBodyKeys(next.isolatedKeys);
+      onChangePartFilters?.(next);
+    },
+    [onChangePartFilters],
+  );
+
+  const handleTogglePartHidden = useCallback(
+    (bodyKey: string) => {
+      updatePartFilters(togglePartHiddenKey(effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, bodyKey));
+    },
+    [effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, updatePartFilters],
+  );
+
+  const handleTogglePartIsolate = useCallback(
+    (bodyKey: string) => {
+      updatePartFilters(togglePartIsolatedKey(effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, bodyKey));
+    },
+    [effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, updatePartFilters],
+  );
+
+  const handleShowAllParts = useCallback(() => {
+    updatePartFilters({ hiddenKeys: new Set(), isolatedKeys: new Set() });
+  }, [updatePartFilters]);
+
+  useEffect(() => {
+    if (
+      bodies.length > 0
+      && versionSnapshots.length === 1
+      && versionSnapshots[0]?.versionNumber === 1
+      && versionSnapshots[0]?.bodyCount === 0
+    ) {
+      setVersionSnapshots(prev =>
+        prev.length === 1 && prev[0]?.versionNumber === 1 && prev[0]?.bodyCount === 0
+          ? [{ ...prev[0], doc, render, bodyCount: bodies.length }]
+          : prev,
+      );
+    }
+  }, [bodies.length, doc, render, versionSnapshots]);
+
+  const activeSnapshot = useMemo(
+    () =>
+      (activeVersionId ? findVersionSnapshotById(versionSnapshots, activeVersionId) : null)
+      ?? versionSnapshots[versionSnapshots.length - 1]
+      ?? null,
+    [activeVersionId, versionSnapshots],
+  );
+  const effectiveActiveVersionId = activeSnapshot?.id ?? null;
+  const activeVersionNumber = activeSnapshot?.versionNumber ?? Math.max(1, historyVersion);
+
+  const recordVersionSnapshot = useCallback(
+    (input: {
+      readonly label: string;
+      readonly doc: StudioDoc;
+      readonly render: RenderSettings;
+      readonly bodyCount: number;
+      readonly barocadSource?: string | null;
+      readonly lookPreset?: BuildLookPreset;
+      readonly mates?: readonly BarocadMateSpec[];
+      readonly studies?: readonly BarocadStudySpec[];
+    }) => {
+      setVersionSnapshots(prev => {
+        const next = appendVersionSnapshot(prev, input);
+        const newest = next[next.length - 1];
+        if (newest) setActiveVersionId(newest.id);
+        return next;
+      });
+      setHistoryVersion(v => v + 1);
+    },
+    [],
+  );
+
+  const handleRestoreVersion = useCallback(
+    (snapshotId: string) => {
+      const snap = findVersionSnapshotById(versionSnapshots, snapshotId);
+      if (!snap) return;
+      setActiveVersionId(snap.id);
+      pendingAutoFrameRef.current = true;
+      const restoredDoc: StudioDoc = { ...snap.doc, render: snap.render };
+      onCommitDoc(restoredDoc);
+      onCommitRender(snap.render);
+      if (snap.lookPreset) setLookPreset(snap.lookPreset);
+      setCurrentBarocadSource(snap.barocadSource);
+      syncCompiledMatesAndStudies(snap.mates ?? [], snap.studies ?? []);
+      handleShowAllParts();
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          onResetViewRef.current();
+        });
+      });
+      onNotify(
+        t('buildMode.versionPill', { version: snap.versionNumber }),
+        t('buildMode.version.restoredToast', { version: snap.versionNumber, label: snap.label }),
+      );
+    },
+    [handleShowAllParts, onCommitDoc, onCommitRender, onNotify, syncCompiledMatesAndStudies, t, versionSnapshots],
+  );
+
   const assemblySteps = useMemo(
     () => doc.nodes.map((node, idx) => formatTreeFeatureLabel(featureLabel(node, idx, doc.nodes), locale)),
     [doc.nodes, locale],
@@ -363,7 +521,18 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       return;
     }
     onCommitDoc(result.doc);
-    setHistoryVersion(v => v + 1);
+    const evalNext = evaluateDoc(result.doc, 1);
+    const nextBodies = evalNext.ok ? evalNext.bodies : bodies;
+    recordVersionSnapshot({
+      label: `fillet ${result.valueMm} mm`,
+      doc: result.doc,
+      render,
+      bodyCount: nextBodies.length,
+      barocadSource: currentBarocadSource,
+      lookPreset,
+      mates: compiledMates,
+      studies: compiledStudies,
+    });
     onNotify(t('buildMode.tab.stress'), t('buildMode.stress.applied'));
     setMessages(prev => [
       ...prev,
@@ -381,17 +550,50 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const applyDeterministicResult = useCallback((trimmed: string, pinForTurn: BuildPin | null, replaceMsgId?: string) => {
     const res = runBuildChatPrompt({ prompt: trimmed, doc, bodies, render, activePin: pinForTurn, t });
     if (res.captureBeforeSnapshot) void captureBefore();
+    const committedDoc = res.nextDoc ?? doc;
+    const committedRender = res.nextRender ?? render;
+    const committedLook = res.nextLookPreset ?? lookPreset;
     if (res.nextDoc && res.nextRender) {
       pendingAutoFrameRef.current = true;
-      onCommitDoc({ ...res.nextDoc, render: res.nextRender });
-      setHistoryVersion(v => v + 1);
+      const mergedDoc = { ...res.nextDoc, render: res.nextRender };
+      onCommitDoc(mergedDoc);
+      const ev = evaluateDoc(mergedDoc, 1);
+      recordVersionSnapshot({
+        label: trimmed,
+        doc: mergedDoc,
+        render: res.nextRender,
+        bodyCount: ev.ok ? ev.bodies.length : bodies.length,
+        barocadSource: currentBarocadSource,
+        lookPreset: committedLook,
+        mates: compiledMates,
+        studies: compiledStudies,
+      });
     } else if (res.nextDoc) {
       pendingAutoFrameRef.current = true;
       onCommitDoc(res.nextDoc);
-      setHistoryVersion(v => v + 1);
+      const ev = evaluateDoc(res.nextDoc, 1);
+      recordVersionSnapshot({
+        label: trimmed,
+        doc: res.nextDoc,
+        render: committedRender,
+        bodyCount: ev.ok ? ev.bodies.length : bodies.length,
+        barocadSource: currentBarocadSource,
+        lookPreset: committedLook,
+        mates: compiledMates,
+        studies: compiledStudies,
+      });
     } else if (res.nextRender) {
       onCommitRender(res.nextRender);
-      setHistoryVersion(v => v + 1);
+      recordVersionSnapshot({
+        label: trimmed,
+        doc: committedDoc,
+        render: res.nextRender,
+        bodyCount: bodies.length,
+        barocadSource: currentBarocadSource,
+        lookPreset: committedLook,
+        mates: compiledMates,
+        studies: compiledStudies,
+      });
     }
     if (res.nextLookPreset) setLookPreset(res.nextLookPreset);
     if (res.nextTab) setActiveTab(res.nextTab);
@@ -400,13 +602,15 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     else if (res.triggerAction === 'export-step') onExportStep();
     else if (res.triggerAction === 'export-3mf') onExportThreeMf();
     else if (res.triggerAction === 'export-stl') onExportStl();
+    else if (res.triggerAction === 'export-dxf') onExportDxf?.();
 
     setMessages(prev =>
       replaceMsgId ? prev.map(m => (m.id === replaceMsgId ? res.assistantMessage : m)) : [...prev, res.assistantMessage],
     );
   }, [
-    bodies, captureBefore, doc, handlePlayGravity, handleRunStressTest,
-    onCommitDoc, onCommitRender, onExportStep, onExportStl, onExportThreeMf, onResetView, render, t,
+    bodies, captureBefore, compiledMates, compiledStudies, currentBarocadSource, doc,
+    handlePlayGravity, handleRunStressTest, lookPreset, onCommitDoc, onCommitRender,
+    onExportDxf, onExportStep, onExportStl, onExportThreeMf, recordVersionSnapshot, render, t,
   ]);
 
   const verifyCompiledBarocad = useCallback((compiled: BarocadCompileResult): {
@@ -438,16 +642,27 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     compiled: Extract<BarocadCompileResult, { readonly ok: true }>,
     verifiedBodies: readonly BodyResult[],
     proseText: string,
+    versionLabel?: string,
   ) => {
     const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(compiled.doc, render, compiled.render);
     pendingAutoFrameRef.current = true;
     onCommitDoc(nextDoc);
+    const effectiveLook = nextLookPreset ?? lookPreset;
     if (nextLookPreset) setLookPreset(nextLookPreset);
     if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
     setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(compiled.render, prev));
     syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
     setCurrentBarocadSource(code);
-    setHistoryVersion(v => v + 1);
+    recordVersionSnapshot({
+      label: versionLabel || proseText.split('\n')[0] || fileName,
+      doc: nextDoc,
+      render: nextDoc.render ?? render,
+      bodyCount: verifiedBodies.length,
+      barocadSource: code,
+      lookPreset: effectiveLook,
+      mates: compiled.mates,
+      studies: compiled.studies,
+    });
     const pills = computeBuildVerificationPills(verifiedBodies, t);
     setMessages(prev => prev.map(m => (
       m.id === streamMsgId
@@ -466,7 +681,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
           }
         : m
     )));
-  }, [fileName, onApplySectionPlane, onCommitDoc, render, t]);
+  }, [fileName, lookPreset, onApplySectionPlane, onCommitDoc, recordVersionSnapshot, render, syncCompiledMatesAndStudies, t]);
 
   const healBarocadIfNeeded = useCallback(async (
     initialCode: string,
@@ -514,14 +729,28 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     return { code, text, verified };
   }, [doc, fileName, t, verifyCompiledBarocad]);
 
-  const handleSendPrompt = useCallback((rawText: string) => {
-    const trimmed = rawText.trim();
+  const handleSendPrompt = useCallback((
+    rawText: string,
+    attachments: readonly BuildImageAttachment[] = [],
+  ) => {
+    const hasImages = attachments.length > 0;
+    const trimmed = rawText.trim() || (hasImages ? t('buildMode.chat.defaultImagePrompt') : '');
     if (!trimmed || streaming) return;
     const pinForTurn = activePin;
     const userMsg: BuildChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
       text: trimmed,
+      ...(hasImages
+        ? {
+            imageAttachments: attachments.map(({ id, name, mediaType, previewUrl }) => ({
+              id,
+              name,
+              mediaType,
+              previewUrl,
+            })),
+          }
+        : {}),
       pinRef: pinForTurn ?? undefined,
       timestamp: Date.now(),
     };
@@ -544,7 +773,15 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     setActiveToolLabel(null);
     let committedLiveDoc: StudioDoc | undefined;
 
-    const codeFirstPrompt = formatBarocadCodeFirstPrompt(trimmed, currentBarocadSource, pinForTurn);
+    const codeFirstPrompt = formatBarocadCodeFirstPrompt(
+      trimmed,
+      currentBarocadSource,
+      pinForTurn,
+      attachments.length,
+    );
+    const turnImages = hasImages
+      ? attachments.map(a => ({ media_type: a.mediaType, data: a.base64Data }))
+      : undefined;
 
     void (async () => {
       const result = await streamBuildChatTurn({
@@ -553,6 +790,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         turns: priorTurns,
         activePin: pinForTurn,
         codeFirst: true,
+        images: turnImages,
         session: chatSessionRef.current,
         blobs: chatBlobsRef.current,
         captureViewportSnapshot: onCaptureViewportSnapshot,
@@ -602,7 +840,14 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         setActiveToolLabel(null);
 
         if (verified.ok) {
-          commitBarocadResultToMessage(streamMsgId, code, verified.compiled, verified.verifiedBodies, stripBarocadBlock(text));
+          commitBarocadResultToMessage(
+            streamMsgId,
+            code,
+            verified.compiled,
+            verified.verifiedBodies,
+            stripBarocadBlock(text),
+            trimmed,
+          );
           return;
         }
 
@@ -622,11 +867,20 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       if (result.nextDoc && result.nextDoc !== committedLiveDoc) {
         pendingAutoFrameRef.current = true;
         onCommitDoc(result.nextDoc);
-        setHistoryVersion(v => v + 1);
       }
       if (finalDoc) {
         const evalRes = evaluateDoc(finalDoc, 1);
         if (evalRes.ok) verifiedBodies = evalRes.bodies;
+        recordVersionSnapshot({
+          label: trimmed,
+          doc: finalDoc,
+          render: finalDoc.render ?? render,
+          bodyCount: verifiedBodies.length,
+          barocadSource: currentBarocadSource,
+          lookPreset,
+          mates: compiledMates,
+          studies: compiledStudies,
+        });
       }
       const pills = finalDoc ? computeBuildVerificationPills(verifiedBodies, t) : undefined;
       setMessages(prev => prev.map(m => (
@@ -636,9 +890,10 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       )));
     })();
   }, [
-    activePin, applyDeterministicResult, bodies, commitBarocadResultToMessage, connection.mode,
-    currentBarocadSource, doc, fileName, healBarocadIfNeeded, messages,
-    onCaptureViewportSnapshot, onCommitDoc, onResetView, streaming, t,
+    activePin, applyDeterministicResult, bodies, commitBarocadResultToMessage, compiledMates,
+    compiledStudies, connection.mode, currentBarocadSource, doc, fileName, healBarocadIfNeeded,
+    lookPreset, messages, onCaptureViewportSnapshot, onCommitDoc, recordVersionSnapshot, render,
+    streaming, t,
   ]);
 
   const handleSelfImproveBarocad = useCallback((messageId: string) => {
@@ -760,7 +1015,16 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(verified.compiled.render, prev));
     syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
     setCurrentBarocadSource(nextSource);
-    setHistoryVersion(v => v + 1);
+    recordVersionSnapshot({
+      label: t('buildMode.version.paramUpdate', { param: paramName, value: newValue }),
+      doc: nextDoc,
+      render: nextDoc.render ?? render,
+      bodyCount: verified.verifiedBodies.length,
+      barocadSource: nextSource,
+      lookPreset: nextLookPreset ?? lookPreset,
+      mates: verified.compiled.mates,
+      studies: verified.compiled.studies,
+    });
     const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
     setMessages(prev => prev.map(m => (
       m.id === messageId && m.barocad
@@ -778,7 +1042,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
           }
         : m
     )));
-  }, [currentBarocadSource, fileName, messages, onApplySectionPlane, onCommitDoc, onNotify, render, syncCompiledMatesAndStudies, t, verifyCompiledBarocad]);
+  }, [currentBarocadSource, fileName, lookPreset, messages, onApplySectionPlane, onCommitDoc, onNotify, recordVersionSnapshot, render, syncCompiledMatesAndStudies, t, verifyCompiledBarocad]);
 
   const handleEditBarocadSource = useCallback((messageId: string, nextSource: string): BuildBarocadEditResult => {
     const res = recompileBarocadEditSource(nextSource, fileName, render);
@@ -792,7 +1056,16 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     if (res.nextTurntableActive !== undefined) setTurntableActive(res.nextTurntableActive);
     syncCompiledMatesAndStudies(res.compiled.mates, res.compiled.studies);
     setCurrentBarocadSource(nextSource);
-    setHistoryVersion(v => v + 1);
+    recordVersionSnapshot({
+      label: t('buildMode.version.codeEdit'),
+      doc: res.nextDoc,
+      render: res.nextDoc.render ?? render,
+      bodyCount: res.verifiedBodies.length,
+      barocadSource: nextSource,
+      lookPreset: res.nextLookPreset ?? lookPreset,
+      mates: res.compiled.mates,
+      studies: res.compiled.studies,
+    });
     const pills = computeBuildVerificationPills(res.verifiedBodies, t);
     setMessages(prev => prev.map(m => (
       m.id === messageId && m.barocad
@@ -811,7 +1084,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         : m
     )));
     return { ok: true };
-  }, [fileName, onApplySectionPlane, onCommitDoc, render, syncCompiledMatesAndStudies, t]);
+  }, [fileName, lookPreset, onApplySectionPlane, onCommitDoc, recordVersionSnapshot, render, syncCompiledMatesAndStudies, t]);
 
   const handleToggleTurntable = useCallback(() => {
     setTurntableActive(prev => !prev);
@@ -837,6 +1110,16 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       syncCompiledMatesAndStudies(compiled.mates, compiled.studies);
       const evalRes = evaluateDoc(compiled.doc, 1);
       const verifiedBodies = evalRes.ok && evalRes.bodies.length > 0 ? evalRes.bodies : bodies;
+      recordVersionSnapshot({
+        label: `${fileName} (.barocad)`,
+        doc,
+        render,
+        bodyCount: verifiedBodies.length,
+        barocadSource: source,
+        lookPreset,
+        mates: compiled.mates,
+        studies: compiled.studies,
+      });
       const pills = computeBuildVerificationPills(verifiedBodies, t);
       setMessages(prev => [
         ...prev,
@@ -876,7 +1159,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         timestamp: Date.now(),
       },
     ]);
-  }, [bodies, doc, fileName, onApplySectionPlane, onNotify, t]);
+  }, [bodies, doc, fileName, lookPreset, onApplySectionPlane, onNotify, recordVersionSnapshot, render, syncCompiledMatesAndStudies, t]);
 
   const handleDownloadBarocad = useCallback((sourceOverride?: string) => {
     let source = sourceOverride ?? currentBarocadSource;
@@ -918,7 +1201,16 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(verified.compiled.render, prev));
       syncCompiledMatesAndStudies(verified.compiled.mates, verified.compiled.studies);
       setCurrentBarocadSource(text);
-      setHistoryVersion(v => v + 1);
+      recordVersionSnapshot({
+        label: file.name,
+        doc: nextDoc,
+        render: nextDoc.render ?? render,
+        bodyCount: verified.verifiedBodies.length,
+        barocadSource: text,
+        lookPreset: nextLookPreset ?? lookPreset,
+        mates: verified.compiled.mates,
+        studies: verified.compiled.studies,
+      });
       const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
       setMessages(prev => [
         ...prev,
@@ -939,24 +1231,50 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         },
       ]);
     });
-  }, [onApplySectionPlane, onCommitDoc, onNotify, render, t, verifyCompiledBarocad]);
+  }, [lookPreset, onApplySectionPlane, onCommitDoc, onNotify, recordVersionSnapshot, render, syncCompiledMatesAndStudies, t, verifyCompiledBarocad]);
 
   const handleSelectLookPreset = useCallback((preset: BuildLookPreset) => {
     void captureBefore();
     const { nextRender } = applyBuildLookPreset(render, preset);
     setLookPreset(preset);
     onCommitRender(nextRender);
-    setHistoryVersion(v => v + 1);
-  }, [captureBefore, onCommitRender, render]);
+    const lookLabelKey =
+      preset === 'dark-rim'
+        ? 'buildMode.look.darkRim'
+        : preset === 'studio-white'
+          ? 'buildMode.look.studioWhite'
+          : preset === 'matte-black'
+            ? 'buildMode.look.matteBlack'
+            : 'buildMode.look.cadClay';
+    recordVersionSnapshot({
+      label: t('buildMode.version.lookUpdate', { look: t(lookLabelKey) }),
+      doc,
+      render: nextRender,
+      bodyCount: bodies.length,
+      barocadSource: currentBarocadSource,
+      lookPreset: preset,
+      mates: compiledMates,
+      studies: compiledStudies,
+    });
+  }, [bodies.length, captureBefore, compiledMates, compiledStudies, currentBarocadSource, doc, onCommitRender, recordVersionSnapshot, render, t]);
 
   const handleSelectVariant = useCallback((messageId: string, variant: BuildVariantCard) => {
     void captureBefore();
     const { nextRender } = applyBuildLookPreset(render, variant.lookPreset, variant.materialId);
     setLookPreset(variant.lookPreset);
     onCommitRender(nextRender);
-    setHistoryVersion(v => v + 1);
+    recordVersionSnapshot({
+      label: variant.title,
+      doc,
+      render: nextRender,
+      bodyCount: bodies.length,
+      barocadSource: currentBarocadSource,
+      lookPreset: variant.lookPreset,
+      mates: compiledMates,
+      studies: compiledStudies,
+    });
     setMessages(prev => prev.map(m => (m.id === messageId ? { ...m, activeVariantId: variant.id } : m)));
-  }, [captureBefore, onCommitRender, render]);
+  }, [bodies.length, captureBefore, compiledMates, compiledStudies, currentBarocadSource, doc, onCommitRender, recordVersionSnapshot, render]);
 
   const handleToggleCritiqueItem = useCallback((messageId: string, itemId: string) => {
     setMessages(prev => prev.map(m => (
@@ -970,9 +1288,18 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     void captureBefore();
     const { nextRender, diffs } = applyCritiqueItemsToRender(render, items);
     onCommitRender(nextRender);
-    setHistoryVersion(v => v + 1);
+    recordVersionSnapshot({
+      label: t('buildMode.chat.critiqueTitle'),
+      doc,
+      render: nextRender,
+      bodyCount: bodies.length,
+      barocadSource: currentBarocadSource,
+      lookPreset,
+      mates: compiledMates,
+      studies: compiledStudies,
+    });
     setMessages(prev => prev.map(m => (m.id === messageId ? { ...m, critiqueApplied: true, specDiffs: diffs } : m)));
-  }, [captureBefore, onCommitRender, render]);
+  }, [bodies.length, captureBefore, compiledMates, compiledStudies, currentBarocadSource, doc, lookPreset, onCommitRender, recordVersionSnapshot, render, t]);
 
   const handlePlacePin = useCallback((screenX: number, screenY: number) => {
     pinCounterRef.current += 1;
@@ -1002,6 +1329,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const handleNewBuild = useCallback(() => {
     pendingAutoFrameRef.current = false;
     onNewBuild();
+    handleShowAllParts();
+    onClearMeasure?.();
+    onClearBedPreview?.();
     setMessages([]);
     setPins([]);
     pinCounterRef.current = 0;
@@ -1013,6 +1343,15 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onExplodeFactor(0);
     setTryStatusNote(null);
     setHistoryVersion(1);
+    const seed = createInitialVersionSnapshot({
+      doc: emptyDoc(),
+      render,
+      bodyCount: 0,
+      label: t('buildMode.version.initial'),
+      lookPreset: 'dark-rim',
+    });
+    setVersionSnapshots([seed]);
+    setActiveVersionId(seed.id);
     setCurrentBarocadSource(null);
     setCompiledMates([]);
     setMateValues({});
@@ -1020,7 +1359,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     setCompiledStudies([]);
     onApplyBodyTransformsRef.current?.(null);
     chatSessionRef.current = undefined;
-  }, [onExplodeFactor, onNewBuild]);
+  }, [handleShowAllParts, onClearBedPreview, onClearMeasure, onExplodeFactor, onNewBuild, render, t]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1046,6 +1385,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     connection, streaming, activeToolLabel, activeTab, lookPreset, explodePct,
     pinDropArmed, pins, activePin, activePinId, beforeSnapshotUrl, splitCompareOpen,
     turntableActive, activeCameraPreset,
+    printerBedPreset, setPrinterBedPreset,
+    partItems, hasActivePartFilter, handleTogglePartHidden, handleTogglePartIsolate, handleShowAllParts,
+    versionSnapshots, activeVersionId: effectiveActiveVersionId, activeVersionNumber, handleRestoreVersion,
     draftPrompt, messages, tryStatusNote, feaRunning, historyVersion, currentBarocadSource,
     compiledMates, mateValues, matePlaying, compiledStudies,
     stability, buildPlate, assemblySteps,

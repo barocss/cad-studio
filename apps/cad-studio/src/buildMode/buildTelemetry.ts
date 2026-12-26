@@ -1,10 +1,12 @@
 import { emptyDoc, prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type {
-  BuildPlateSummary,
-  BuildStabilitySummary,
-  BuildTranslateFn,
-  BuildVerificationPill,
+import {
+  BUILD_PRINTER_BED_PRESETS,
+  type BuildPlateSummary,
+  type BuildPrinterBedDimensions,
+  type BuildStabilitySummary,
+  type BuildTranslateFn,
+  type BuildVerificationPill,
 } from './buildModeTypes';
 
 /** Computes B-Rep build verification pills from live evaluated bodies. */
@@ -94,19 +96,42 @@ export function computeStabilitySummary(bodies: readonly BodyResult[]): BuildSta
   return { hasBodies: true, stable: aspectRatio >= 0.45, massGrams, comZMm, baseMarginPct };
 }
 
-/** Computes build-plate readiness telemetry for the `Build It` tab from live bodies. */
-export function computeBuildPlateSummary(bodies: readonly BodyResult[]): BuildPlateSummary {
+/** Computes build-plate readiness and bed-fit telemetry for the `Build It` tab from live bodies. */
+export function computeBuildPlateSummary(
+  bodies: readonly BodyResult[],
+  bedDims: BuildPrinterBedDimensions = BUILD_PRINTER_BED_PRESETS[0].dims,
+): BuildPlateSummary {
   const solids = bodies.filter(b => b.role !== 'infill' && !b.band && b.mesh.indices.length > 0);
   if (solids.length === 0) {
-    return { partCount: 0, estMassGrams: 0, estMinutes: 0, hasOverhangRisk: false };
+    return {
+      partCount: 0,
+      estMassGrams: 0,
+      estMinutes: 0,
+      hasOverhangRisk: false,
+      modelSpanMm: [0, 0, 0],
+      bedDims,
+      fitsBed: true,
+    };
   }
 
   let totalVolMm3 = 0;
   let maxZSpan = 0;
   let hasOverhangRisk = false;
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
 
   for (const b of solids) {
     const { min, max } = b.mesh.bounds;
+    minX = Math.min(minX, min[0]);
+    minY = Math.min(minY, min[1]);
+    minZ = Math.min(minZ, min[2]);
+    maxX = Math.max(maxX, max[0]);
+    maxY = Math.max(maxY, max[1]);
+    maxZ = Math.max(maxZ, max[2]);
     const dx = Math.max(1, max[0] - min[0]);
     const dy = Math.max(1, max[1] - min[1]);
     const dz = Math.max(1, max[2] - min[2]);
@@ -118,10 +143,26 @@ export function computeBuildPlateSummary(bodies: readonly BodyResult[]): BuildPl
     if (dz > Math.max(dx, dy) * 1.8) hasOverhangRisk = true;
   }
 
+  const spanX = Math.max(0, Math.round((maxX - minX) * 10) / 10);
+  const spanY = Math.max(0, Math.round((maxY - minY) * 10) / 10);
+  const spanZ = Math.max(0, Math.round((maxZ - minZ) * 10) / 10);
+  const fitsXY =
+    (spanX <= bedDims.widthMm && spanY <= bedDims.depthMm)
+    || (spanY <= bedDims.widthMm && spanX <= bedDims.depthMm);
+  const fitsBed = fitsXY && spanZ <= bedDims.heightMm;
+
   const estMassGrams = Math.max(2, Math.round((totalVolMm3 / 1000) * 0.58 * 10) / 10);
   const estMinutes = Math.max(8, Math.round((totalVolMm3 / 1000) * 2.1 + maxZSpan * 0.45));
 
-  return { partCount: solids.length, estMassGrams, estMinutes, hasOverhangRisk };
+  return {
+    partCount: solids.length,
+    estMassGrams,
+    estMinutes,
+    hasOverhangRisk,
+    modelSpanMm: [spanX, spanY, spanZ],
+    bedDims,
+    fitsBed,
+  };
 }
 
 /** Creates a parametric desk phone stand document (base + cable slot). */

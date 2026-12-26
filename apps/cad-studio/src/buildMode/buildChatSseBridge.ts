@@ -36,7 +36,7 @@ export function isLocalInstantShortcutPrompt(prompt: string): boolean {
   const lower = prompt.trim().toLowerCase();
   if (!lower) return true;
   if (hasModelingOrCreationIntent(lower)) return false;
-  if (/(export\s*(3mf|step|stl)|(3mf|step|stl)\s*(내보내기|저장)|step\s*\/\s*3mf)/i.test(lower)) return true;
+  if (/(export\s*(3mf|step|stl|dxf)|(3mf|step|stl|dxf)\s*(내보내기|저장)|step\s*\/\s*3mf)/i.test(lower)) return true;
   if (/(test\s*physics|physics|gravity|stability|drop\s*test|drop\s*settle|물리|중력|안정성|낙하)/i.test(lower)) return true;
   if (/(stress\s*test|fea|응력|구조\s*해석)/i.test(lower)) return true;
   if (/(build\s*plate|빌드\s*플레이트)/i.test(lower)) return true;
@@ -79,16 +79,23 @@ export function formatPromptWithPinMetadata(prompt: string, pin: BuildPin | null
   return `[Spatial Pin Context: ${pinMeta}]\n${prompt}`;
 }
 
-/** Wraps a user modeling request with the BaroCAD DSL prompt, prior source (if any), and active Pin. */
+export const BAROCAD_REFERENCE_IMAGE_HINT =
+  'Reference photo/sketch attached: analyze its proportions, features, and dimensions carefully and synthesize an accurate parametric barocad model.';
+
+/** Wraps a user modeling request with the BaroCAD DSL prompt, prior source (if any), active Pin, and reference photo/sketch hint. */
 export function formatBarocadCodeFirstPrompt(
   prompt: string,
   currentSource: string | null | undefined,
   pin?: BuildPin | null,
+  referenceImageCount = 0,
 ): string {
   const userRequest = formatPromptWithPinMetadata(prompt, pin);
   const parts = [BAROCAD_SYSTEM_PROMPT];
   if (currentSource?.trim()) {
     parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${currentSource.trim()}\n\`\`\``);
+  }
+  if (referenceImageCount > 0) {
+    parts.push(BAROCAD_REFERENCE_IMAGE_HINT);
   }
   parts.push(`User request:\n${userRequest}`);
   return parts.join('\n\n');
@@ -113,6 +120,7 @@ export interface StreamBuildChatTurnOptions {
   readonly turns: readonly string[];
   readonly activePin?: BuildPin | null;
   readonly codeFirst?: boolean;
+  readonly images?: readonly { readonly media_type: string; readonly data: string }[];
   readonly includeViewportSnapshot?: boolean;
   readonly session?: string;
   readonly blobs?: ChatBlobs;
@@ -146,6 +154,7 @@ export async function streamBuildChatTurn(
     turns,
     activePin,
     codeFirst,
+    images,
     includeViewportSnapshot,
     session,
     blobs = newChatBlobs(),
@@ -176,6 +185,9 @@ export async function streamBuildChatTurn(
     turns,
     session,
     ...(codeFirst ? { codeFirst: true } : {}),
+    ...(images && images.length > 0
+      ? { images: images.map(img => ({ media_type: img.media_type, data: img.data })) }
+      : {}),
     blobs,
     viewportSnapshot,
     signal,

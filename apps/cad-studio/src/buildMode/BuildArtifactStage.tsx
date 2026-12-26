@@ -9,9 +9,11 @@ import type {
   BuildLookPreset,
   BuildPin,
   BuildPlateSummary,
+  BuildPrinterBedPresetId,
   BuildStabilitySummary,
   BuildTab,
 } from './buildModeTypes';
+import type { BuildPartSummaryItem } from './BuildPartsAndVersionsPopover';
 import { BuildStagePills } from './BuildStagePills';
 
 export interface BuildArtifactStageProps {
@@ -35,6 +37,14 @@ export interface BuildArtifactStageProps {
   readonly onToggleSplitCompare: () => void;
   readonly turntableActive?: boolean;
   readonly onToggleTurntable?: () => void;
+  readonly measureActive?: boolean;
+  readonly measureReadoutLabel?: string | null;
+  readonly onToggleMeasure?: () => void;
+  readonly partItems?: readonly BuildPartSummaryItem[];
+  readonly hasActivePartFilter?: boolean;
+  readonly onTogglePartIsolate?: (bodyKey: string) => void;
+  readonly onTogglePartHidden?: (bodyKey: string) => void;
+  readonly onShowAllParts?: () => void;
   readonly activeCameraPreset?: BuildCameraPreset | null;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
   readonly onResetView: () => void;
@@ -54,10 +64,15 @@ export interface BuildArtifactStageProps {
   readonly onRunStressTest: () => void;
   readonly onApplyReinforceFillet: () => void;
   readonly buildPlate: BuildPlateSummary;
+  readonly printerBedPreset?: BuildPrinterBedPresetId;
+  readonly onSelectPrinterBedPreset?: (presetId: BuildPrinterBedPresetId) => void;
+  readonly bedPreviewActive?: boolean;
+  readonly onToggleBedPreview?: () => void;
   readonly assemblySteps: readonly string[];
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
+  readonly onExportDxf?: () => void;
   readonly onExportBarocad?: () => void;
   readonly canExportBarocad?: boolean;
   readonly onExitToCad: () => void;
@@ -84,6 +99,14 @@ export function BuildArtifactStage({
   onToggleSplitCompare,
   turntableActive,
   onToggleTurntable,
+  measureActive,
+  measureReadoutLabel,
+  onToggleMeasure,
+  partItems,
+  hasActivePartFilter,
+  onTogglePartIsolate,
+  onTogglePartHidden,
+  onShowAllParts,
   activeCameraPreset,
   onSetCameraView,
   onResetView,
@@ -103,10 +126,15 @@ export function BuildArtifactStage({
   onRunStressTest,
   onApplyReinforceFillet,
   buildPlate,
+  printerBedPreset,
+  onSelectPrinterBedPreset,
+  bedPreviewActive,
+  onToggleBedPreview,
   assemblySteps,
   onExportStep,
   onExportThreeMf,
   onExportStl,
+  onExportDxf,
   onExportBarocad,
   canExportBarocad,
   onExitToCad,
@@ -115,6 +143,7 @@ export function BuildArtifactStage({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
+  const [partsOpen, setPartsOpen] = useState(false);
   const [splitPct, setSplitPct] = useState(50);
   const [draggingSplit, setDraggingSplit] = useState(false);
 
@@ -124,6 +153,12 @@ export function BuildArtifactStage({
     window.addEventListener('click', onDocClick);
     return () => window.removeEventListener('click', onDocClick);
   }, [exportMenuOpen]);
+
+  useEffect(() => {
+    if (activeTab !== 'view' && partsOpen) {
+      setPartsOpen(false);
+    }
+  }, [activeTab, partsOpen]);
 
   const handleStageOverlayClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!pinDropArmed || !stageRef.current) return;
@@ -267,7 +302,7 @@ export function BuildArtifactStage({
                 data-build-tab={tab.id}
                 className={
                   active
-                    ? 'h-7 rounded-lg border border-[#3b82f6]/50 bg-[#3b82f6]/20 px-3 text-[12px] font-semibold text-white hover:bg-[#3b82f6]/25'
+                    ? 'h-7 rounded-lg border border-primary bg-primary/20 px-3 text-[12px] font-semibold text-white hover:bg-primary/25'
                     : 'h-7 rounded-lg border border-transparent px-3 text-[12px] font-medium text-[#94a3b8] hover:bg-transparent hover:text-white'
                 }
               >
@@ -338,6 +373,17 @@ export function BuildArtifactStage({
                 >
                   {t('buildMode.exportStl')}
                 </Button>
+                {onExportDxf && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                    onClick={() => { setExportMenuOpen(false); onExportDxf(); }}
+                  >
+                    {t('buildMode.exportDxf')}
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -358,6 +404,16 @@ export function BuildArtifactStage({
         onToggleSplitCompare={onToggleSplitCompare}
         turntableActive={turntableActive}
         onToggleTurntable={onToggleTurntable}
+        measureActive={measureActive}
+        measureReadoutLabel={measureReadoutLabel}
+        onToggleMeasure={onToggleMeasure}
+        partItems={partItems}
+        partsOpen={partsOpen}
+        hasActivePartFilter={hasActivePartFilter}
+        onToggleParts={() => setPartsOpen(v => !v)}
+        onTogglePartIsolate={onTogglePartIsolate}
+        onTogglePartHidden={onTogglePartHidden}
+        onShowAllParts={onShowAllParts}
         activeCameraPreset={activeCameraPreset}
         onSetCameraView={onSetCameraView}
         onResetView={onResetView}
@@ -377,12 +433,17 @@ export function BuildArtifactStage({
         onRunStressTest={onRunStressTest}
         onApplyReinforceFillet={onApplyReinforceFillet}
         buildPlate={buildPlate}
+        printerBedPreset={printerBedPreset}
+        onSelectPrinterBedPreset={onSelectPrinterBedPreset}
+        bedPreviewActive={bedPreviewActive}
+        onToggleBedPreview={onToggleBedPreview}
         assemblySteps={assemblySteps}
         stepsOpen={stepsOpen}
         onToggleSteps={() => setStepsOpen(v => !v)}
         onExportStep={onExportStep}
         onExportThreeMf={onExportThreeMf}
         onExportStl={onExportStl}
+        onExportDxf={onExportDxf}
         onExportBarocad={onExportBarocad}
         canExportBarocad={canExportBarocad}
       />

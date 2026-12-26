@@ -182,6 +182,7 @@ import {
 } from './app/appLazyViews';
 
 import { BUILD_MODE_STORAGE_KEY, persistBuildModePreference, resolveInitialBuildMode } from './buildMode/buildModeTypes';
+import { resolveViewportBodyFilterIndices } from './buildMode/BuildPartsAndVersionsPopover';
 
 registerDefaultCadExtensions();
 
@@ -204,6 +205,8 @@ function StudioShell() {
   });
   const [buildMateTransforms, setBuildMateTransforms] = useState<Map<number, Float64Array> | null>(null);
   const [buildTurntableActive, setBuildTurntableActive] = useState(false);
+  const [buildHiddenBodyKeys, setBuildHiddenBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [buildIsolatedBodyKeys, setBuildIsolatedBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
   const setBuildMode = useCallback((next: boolean) => {
     setBuildModeState(next);
     persistBuildModePreference(next);
@@ -1298,6 +1301,24 @@ function StudioShell() {
     commit,
   });
 
+  const buildBodyFilter = useMemo(
+    () =>
+      buildMode && (buildHiddenBodyKeys.size > 0 || buildIsolatedBodyKeys.size > 0)
+        ? resolveViewportBodyFilterIndices(viewportBodies, buildHiddenBodyKeys, buildIsolatedBodyKeys)
+        : null,
+    [buildMode, viewportBodies, buildHiddenBodyKeys, buildIsolatedBodyKeys],
+  );
+  const effectiveViewportHiddenBodies = useMemo(
+    () =>
+      buildBodyFilter && buildBodyFilter.hiddenIndices.size > 0
+        ? new Set<number>([...hiddenBodies, ...buildBodyFilter.hiddenIndices])
+        : hiddenBodies,
+    [buildBodyFilter, hiddenBodies],
+  );
+  const effectiveViewportIsolatedBodies =
+    buildBodyFilter?.isolatedIndices
+    ?? (displayScopeReason || stepsDisp?.opaque ? undefined : isolatedBodies);
+
   const viewportElement = (
     <ViewportErrorBoundary>
       <SceneViewport
@@ -1386,7 +1407,7 @@ function StudioShell() {
       contactLinks={robotMotion.contactShown && robotMotion.motionContact ? robotMotion.motionContact.links : undefined}
       connectionHighlights={connectionHighlights}
       stepConnectionOverlay={stepConnectionOverlay}
-      render={rendering || buildMode ? render : null}
+      render={rendering || (buildMode && !printEnabled) ? render : null}
       analysis={rendering ? null : viewAnalysis}
       curvatureProbe={analysis === 'curvature' ? hoverCurvatureProbe : null}
       onCurvatureProbe={setHoverCurvatureProbe}
@@ -1417,7 +1438,7 @@ function StudioShell() {
       meshAssembly={meshAssembly.batches}
       clearance={clearanceDisplay}
       isolatedInstances={displayScopeReason ? undefined : stepsDisp?.opaque ?? isolatedInstances}
-      isolatedBodies={displayScopeReason || stepsDisp?.opaque ? undefined : isolatedBodies}
+      isolatedBodies={effectiveViewportIsolatedBodies}
       isolationContextMode={stepsDisp?.opaque ? 'ghost' : isolationContextMode}
       peekTargetStore={peekHitStore}
       peekHiddenActive={peekHiddenActive}
@@ -1443,7 +1464,7 @@ function StudioShell() {
       bodyMaterials={bodyMaterials}
       bodyLookKeys={bodyLookKeys}
       faceColors={faceColors}
-      hiddenBodies={hiddenBodies}
+      hiddenBodies={effectiveViewportHiddenBodies}
       snapStep={snapStep}
       sketchAlignmentGuides={sketchSession.sketchAlignmentGuides.enabled}
       sketchActions={sketchSession.sketchViewportActions}
@@ -2026,6 +2047,50 @@ function StudioShell() {
             canUndo={!historyControls.undo.disabled}
             canRedo={!historyControls.redo.disabled}
             sectionActive={Boolean(c.section)}
+            measureActive={Boolean(c.measure)}
+            measureReadoutLabel={
+              measurementReadouts.activeMeasurementAttachment?.label
+              ?? measurementReadouts.measureOverlay?.label
+              ?? measurementReadouts.measurementLine?.label
+              ?? null
+            }
+            onToggleMeasure={() => {
+              if (c.measure) {
+                c.setMeasure(null);
+              } else {
+                if (printEnabled) choosePreview('none');
+                if (c.pickFilter !== 'all') c.setPickFilter('all');
+                c.setSelection(emptySel);
+                c.setMeasure([]);
+              }
+            }}
+            onClearMeasure={() => {
+              if (c.measure) c.setMeasure(null);
+            }}
+            hiddenBodyKeys={buildHiddenBodyKeys}
+            isolatedBodyKeys={buildIsolatedBodyKeys}
+            onChangePartFilters={({ hiddenKeys, isolatedKeys }) => {
+              setBuildHiddenBodyKeys(hiddenKeys);
+              setBuildIsolatedBodyKeys(isolatedKeys);
+            }}
+            bedPreviewActive={printEnabled}
+            onToggleBedPreview={() => {
+              if (printEnabled) {
+                choosePreview('none');
+                return;
+              }
+              if (c.section) {
+                c.setSectionFacePick(null);
+                c.setSection(null);
+              }
+              if (c.measure) {
+                c.setMeasure(null);
+              }
+              choosePreview('print');
+            }}
+            onClearBedPreview={() => {
+              if (printEnabled) choosePreview('none');
+            }}
             simulationOutcome={c.simulationOutcome}
             onCommitDoc={nextDoc => { commit(nextDoc); }}
             onCommitRender={nextRender => { c.commitRender(nextRender); }}
@@ -2076,6 +2141,7 @@ function StudioShell() {
             onExportStep={() => { void exportStepFile(); }}
             onExportThreeMf={() => { void exportThreeMf(); }}
             onExportStl={askStlExport}
+            onExportDxf={modelExports.askDxfExport}
             onImportFile={file => { void open(file); }}
             onResetView={() => { viewport.current?.fit(); }}
             onSetCameraView={view => { viewport.current?.setView(view); }}
@@ -2091,6 +2157,10 @@ function StudioShell() {
             onExitToCad={() => {
               setBuildTurntableActive(false);
               setBuildMateTransforms(null);
+              setBuildHiddenBodyKeys(new Set());
+              setBuildIsolatedBodyKeys(new Set());
+              if (c.measure) c.setMeasure(null);
+              if (printEnabled) choosePreview('none');
               setBuildMode(false);
             }}
             onNotify={(title, hint) => setToast({ title, hint, detail: '' })}

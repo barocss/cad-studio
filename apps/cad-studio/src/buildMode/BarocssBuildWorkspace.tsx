@@ -18,6 +18,19 @@ export interface BarocssBuildWorkspaceProps {
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly sectionActive: boolean;
+  readonly measureActive?: boolean;
+  readonly measureReadoutLabel?: string | null;
+  readonly onToggleMeasure?: () => void;
+  readonly onClearMeasure?: () => void;
+  readonly hiddenBodyKeys?: ReadonlySet<string>;
+  readonly isolatedBodyKeys?: ReadonlySet<string>;
+  readonly onChangePartFilters?: (next: {
+    readonly hiddenKeys: ReadonlySet<string>;
+    readonly isolatedKeys: ReadonlySet<string>;
+  }) => void;
+  readonly bedPreviewActive?: boolean;
+  readonly onToggleBedPreview?: () => void;
+  readonly onClearBedPreview?: () => void;
   readonly simulationOutcome: StudioSimulationOutcome | null;
   readonly onCommitDoc: (nextDoc: StudioDoc) => void;
   readonly onCommitRender: (nextRender: RenderSettings) => void;
@@ -32,6 +45,7 @@ export interface BarocssBuildWorkspaceProps {
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
   readonly onExportStl: () => void;
+  readonly onExportDxf?: () => void;
   readonly onImportFile: (file: File) => void;
   readonly onResetView: () => void;
   readonly onSetCameraView?: (preset: BuildCameraPreset) => void;
@@ -51,6 +65,16 @@ export function BarocssBuildWorkspace({
   canUndo,
   canRedo,
   sectionActive,
+  measureActive = false,
+  measureReadoutLabel = null,
+  onToggleMeasure,
+  onClearMeasure,
+  hiddenBodyKeys,
+  isolatedBodyKeys,
+  onChangePartFilters,
+  bedPreviewActive = false,
+  onToggleBedPreview,
+  onClearBedPreview,
   simulationOutcome,
   onCommitDoc,
   onCommitRender,
@@ -65,6 +89,7 @@ export function BarocssBuildWorkspace({
   onExportStep,
   onExportThreeMf,
   onExportStl,
+  onExportDxf,
   onImportFile,
   onResetView,
   onSetCameraView,
@@ -97,6 +122,12 @@ export function BarocssBuildWorkspace({
     onExportStep,
     onExportThreeMf,
     onExportStl,
+    onExportDxf,
+    hiddenBodyKeys,
+    isolatedBodyKeys,
+    onChangePartFilters,
+    onClearMeasure,
+    onClearBedPreview,
     onResetView,
     onSetCameraView,
     onTurntableChange,
@@ -133,7 +164,10 @@ export function BarocssBuildWorkspace({
       >
         <BuildChatPane
           fileName={fileName}
-          versionNumber={Math.max(1, ctrl.historyVersion + doc.nodes.length)}
+          versionNumber={ctrl.activeVersionNumber}
+          versionSnapshots={ctrl.versionSnapshots}
+          activeVersionId={ctrl.activeVersionId}
+          onRestoreVersion={ctrl.handleRestoreVersion}
           featureCount={doc.nodes.length}
           canUndo={canUndo}
           connection={ctrl.connection}
@@ -154,6 +188,7 @@ export function BarocssBuildWorkspace({
               onImportFile(file);
             }
           }}
+          onNotify={onNotify}
           onSelectVariant={ctrl.handleSelectVariant}
           onRefineVariant={variant => ctrl.setDraftPrompt(`${variant.title}: `)}
           onToggleCritiqueItem={ctrl.handleToggleCritiqueItem}
@@ -187,7 +222,10 @@ export function BarocssBuildWorkspace({
         sectionActive={sectionActive}
         onToggleSection={onToggleSection}
         pinDropArmed={ctrl.pinDropArmed}
-        onTogglePinDrop={() => ctrl.setPinDropArmed(v => !v)}
+        onTogglePinDrop={() => {
+          if (!ctrl.pinDropArmed) onClearMeasure?.();
+          ctrl.setPinDropArmed(v => !v);
+        }}
         pins={ctrl.pins}
         activePinId={ctrl.activePinId}
         onPlacePin={ctrl.handlePlacePin}
@@ -197,6 +235,17 @@ export function BarocssBuildWorkspace({
         onToggleSplitCompare={ctrl.handleToggleSplitCompare}
         turntableActive={ctrl.turntableActive}
         onToggleTurntable={ctrl.handleToggleTurntable}
+        measureActive={measureActive}
+        measureReadoutLabel={measureReadoutLabel}
+        onToggleMeasure={() => {
+          if (!measureActive) ctrl.setPinDropArmed(false);
+          onToggleMeasure?.();
+        }}
+        partItems={ctrl.partItems}
+        hasActivePartFilter={ctrl.hasActivePartFilter}
+        onTogglePartIsolate={ctrl.handleTogglePartIsolate}
+        onTogglePartHidden={ctrl.handleTogglePartHidden}
+        onShowAllParts={ctrl.handleShowAllParts}
         activeCameraPreset={ctrl.activeCameraPreset}
         onSetCameraView={ctrl.handleSetCameraView}
         onResetView={onResetView}
@@ -216,10 +265,15 @@ export function BarocssBuildWorkspace({
         onRunStressTest={ctrl.handleRunStressTest}
         onApplyReinforceFillet={ctrl.handleApplyReinforceFillet}
         buildPlate={ctrl.buildPlate}
+        printerBedPreset={ctrl.printerBedPreset}
+        onSelectPrinterBedPreset={ctrl.setPrinterBedPreset}
+        bedPreviewActive={bedPreviewActive}
+        onToggleBedPreview={onToggleBedPreview}
         assemblySteps={ctrl.assemblySteps}
         onExportStep={onExportStep}
         onExportThreeMf={onExportThreeMf}
         onExportStl={onExportStl}
+        onExportDxf={onExportDxf}
         onExportBarocad={() => ctrl.handleDownloadBarocad()}
         canExportBarocad={Boolean(ctrl.currentBarocadSource) || doc.nodes.length > 0}
         onExitToCad={onExitToCad}

@@ -170,6 +170,13 @@ export function runBuildChatPrompt(input: BuildChatEngineInput): BuildRunResult 
       assistantMessage: { id: makeMsgId('msg'), role: 'assistant', text: t('buildMode.reply.exportTriggered', { format: 'STL' }), timestamp: now },
     };
   }
+  if (/(export\s*dxf|dxf\s*내보내기|dxf\s*저장)/i.test(lower)) {
+    return {
+      nextTab: 'build',
+      triggerAction: 'export-dxf',
+      assistantMessage: { id: makeMsgId('msg'), role: 'assistant', text: t('buildMode.reply.exportTriggered', { format: 'DXF' }), timestamp: now },
+    };
+  }
 
   if (/(test\s*physics|physics|gravity|stability|drop\s*test|drop\s*settle|물리|중력|안정성|낙하)/i.test(lower)) {
     return {

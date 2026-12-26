@@ -32,6 +32,7 @@ import {
   verifyBarocadScript,
 } from '../src/buildMode/barocadCompiler';
 import {
+  BAROCAD_REFERENCE_IMAGE_HINT,
   formatBarocadCodeFirstPrompt,
   formatBarocadSelfImprovePrompt,
   formatPromptWithPinMetadata,
@@ -41,11 +42,29 @@ import {
   streamBuildChatTurn,
 } from '../src/buildMode/buildChatSseBridge';
 import {
+  BUILD_PRINTER_BED_PRESETS,
+  findBuildPrinterBedPreset,
+  MAX_BUILD_IMAGE_ATTACHMENTS,
+  parseDataUrlToBuildImage,
   resolveInitialBuildMode,
+  resolveSupportedBuildImageMime,
   type BuildCameraPreset,
   type BuildPin,
   type BuildTranslateFn,
 } from '../src/buildMode/buildModeTypes';
+import {
+  appendVersionSnapshot,
+  buildPartSummaryItems,
+  computePartDimensionsMm,
+  createInitialVersionSnapshot,
+  findVersionSnapshotById,
+  MAX_BUILD_VERSION_SNAPSHOTS,
+  resolveViewportBodyFilterIndices,
+  togglePartHiddenKey,
+  togglePartIsolatedKey,
+} from '../src/buildMode/BuildPartsAndVersionsPopover';
+import { createParametricBoxDoc } from '../src/buildMode/buildTelemetry';
+import { agyArgs } from '../server/agyRunner';
 import {
   buildMateBodyTransforms,
   buildSimulationStudyFromBarocad,
@@ -1207,4 +1226,289 @@ test('turntable auto-sync and 4-view camera presets (iso/front/right/top) behave
     poses.add(`${cam.yaw.toFixed(4)}:${cam.pitch.toFixed(4)}`);
   }
   assert.equal(poses.size, 4, 'All 4 build-mode camera presets must produce distinct viewing angles');
+});
+
+test('multimodal photo/hand-sketch image attachments parse cleanly, inject reference hint, forward to runServerTurn, and enable agyArgs --mode auto with --effort low', async () => {
+  assert.equal(MAX_BUILD_IMAGE_ATTACHMENTS, 3);
+  assert.equal(resolveSupportedBuildImageMime('image/png'), 'image/png');
+  assert.equal(resolveSupportedBuildImageMime('image/jpeg'), 'image/jpeg');
+  assert.equal(resolveSupportedBuildImageMime('', 'sketch.webp'), 'image/webp');
+  assert.equal(resolveSupportedBuildImageMime('application/pdf', 'drawing.pdf'), null);
+
+  const parsed = parseDataUrlToBuildImage(
+    'img-1',
+    'hand-sketch.png',
+    'data:image/png;base64,iVBORw0KGgo=\n',
+  );
+  assert.ok(parsed, 'Expected valid BuildImageAttachment');
+  assert.equal(parsed?.mediaType, 'image/png');
+  assert.equal(parsed?.base64Data, 'iVBORw0KGgo=');
+  assert.equal(parsed?.previewUrl.startsWith('data:image/png;base64,'), true);
+  assert.equal(parseDataUrlToBuildImage('bad', 'bad.txt', 'data:text/plain;base64,YWJj'), null);
+
+  const promptWithoutImage = formatBarocadCodeFirstPrompt('Build a phone stand', null, null, 0);
+  assert.equal(promptWithoutImage.includes(BAROCAD_REFERENCE_IMAGE_HINT), false);
+
+  const promptWithImage = formatBarocadCodeFirstPrompt(
+    '첨부한 참고 이미지/스케치를 바탕으로 3D 모델을 설계해줘',
+    null,
+    null,
+    2,
+  );
+  assert.equal(promptWithImage.includes(BAROCAD_REFERENCE_IMAGE_HINT), true);
+
+  let forwardedImages: { media_type: string; data: string }[] | undefined;
+  const turnRes = await streamBuildChatTurn({
+    prompt: promptWithImage,
+    doc: emptyDoc(),
+    turns: ['첨부한 참고 이미지/스케치를 바탕으로 3D 모델을 설계해줘'],
+    codeFirst: true,
+    images: [
+      { media_type: 'image/png', data: 'iVBORw0KGgo=' },
+      { media_type: 'image/webp', data: 'UklGRg==' },
+    ],
+    onTextDelta: () => {},
+    onToolStep: () => {},
+    runTurnFn: async opts => {
+      forwardedImages = opts.images;
+      return { type: 'done', end: 'done' };
+    },
+  });
+  assert.equal(turnRes.ok, true);
+  assert.deepEqual(forwardedImages, [
+    { media_type: 'image/png', data: 'iVBORw0KGgo=' },
+    { media_type: 'image/webp', data: 'UklGRg==' },
+  ]);
+
+  // agyArgs without images in codeFirst mode keeps lightweight --effort low only
+  const argsNoImages = agyArgs({ prompt: 'box', codeFirst: true });
+  assert.equal(argsNoImages.includes('--mode'), false);
+  assert.deepEqual(argsNoImages.slice(-2), ['--effort', 'low']);
+
+  // agyArgs with hasImages=true in codeFirst mode enables --mode auto alongside --effort low so agy reads staged images
+  const argsWithImages = agyArgs({ prompt: 'sketch to 3d', codeFirst: true, hasImages: true });
+  const modeIdx = argsWithImages.indexOf('--mode');
+  const effortIdx = argsWithImages.indexOf('--effort');
+  assert.ok(modeIdx >= 0 && argsWithImages[modeIdx + 1] === 'auto', 'Expected --mode auto when codeFirst && hasImages');
+  assert.ok(effortIdx > modeIdx && argsWithImages[effortIdx + 1] === 'low', 'Expected --effort low alongside --mode auto');
+  assert.equal(argsWithImages.includes('--dangerously-skip-permissions'), false);
+});
+
+test('version history snapshots record commits up to 25 entries and support 1-click full restore', () => {
+  const renderA = defaultRender();
+  const docV1 = emptyDoc();
+  let snapshots = [
+    createInitialVersionSnapshot({
+      doc: docV1,
+      render: renderA,
+      bodyCount: 0,
+      label: 'Initial model',
+      lookPreset: 'dark-rim',
+      timestamp: 1000,
+    }),
+  ];
+  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots[0].versionNumber, 1);
+
+  const compiledV2 = compileBarocad(
+    'part base:\n  box block size=[70, 50, 12] at=[0, 0, 6]\npart arm:\n  box lever size=[12, 40, 55] at=[0, -15, 33]\nmate tilt revolute base arm axis=x at=[0, -15, 12] limits=[-20, 45]\nstudy drop:\n  material aluminum\n  fix bottom\n  load 120 on top dir=[0, 0, -1]',
+    'Stand v2',
+  );
+  assert.equal(compiledV2.ok, true);
+  if (!compiledV2.ok) return;
+  const renderB = applyBuildLookPreset(renderA, 'studio-white').nextRender;
+
+  snapshots = [
+    ...appendVersionSnapshot(snapshots, {
+      doc: compiledV2.doc,
+      render: renderB,
+      bodyCount: 2,
+      label: 'Articulated stand\nwith study',
+      barocadSource: 'part stand: ...',
+      lookPreset: 'studio-white',
+      mates: compiledV2.mates,
+      studies: compiledV2.studies,
+      timestamp: 2000,
+    }),
+  ];
+  assert.equal(snapshots.length, 2);
+  const v2Id = snapshots[1].id;
+  assert.equal(snapshots[1].versionNumber, 2);
+  assert.equal(snapshots[1].label, 'Articulated stand with study');
+
+  // Append 28 more snapshots to verify 25-snapshot ring cap and monotonic versionNumber
+  for (let i = 0; i < 28; i += 1) {
+    snapshots = [
+      ...appendVersionSnapshot(snapshots, {
+        doc: createParametricBoxDoc(30 + i, 20, 10),
+        render: renderA,
+        bodyCount: 1,
+        label: `Iteration ${i + 3}`,
+        barocadSource: `box b size=[${30 + i}, 20, 10]`,
+        timestamp: 3000 + i,
+      }),
+    ];
+  }
+  assert.equal(snapshots.length, MAX_BUILD_VERSION_SNAPSHOTS);
+  assert.equal(snapshots[0].versionNumber, 6, 'Oldest retained snapshot should be v6 after 30 total commits');
+  assert.equal(snapshots[snapshots.length - 1].versionNumber, 30);
+
+  // Restore lookup finds target snapshot with intact doc, render, source, mates, and studies
+  const targetSnap = findVersionSnapshotById(
+    [
+      snapshots[0],
+      {
+        id: v2Id,
+        versionNumber: 2,
+        label: 'Stand v2',
+        timestamp: 2000,
+        doc: compiledV2.doc,
+        render: renderB,
+        barocadSource: 'part stand: ...',
+        bodyCount: 2,
+        lookPreset: 'studio-white',
+        mates: compiledV2.mates,
+        studies: compiledV2.studies,
+      },
+    ],
+    v2Id,
+  );
+  assert.ok(targetSnap);
+  assert.equal(targetSnap?.bodyCount, 2);
+  assert.equal(targetSnap?.lookPreset, 'studio-white');
+  assert.equal(targetSnap?.mates?.length, 1);
+  assert.equal(targetSnap?.studies?.length, 1);
+  assert.equal(findVersionSnapshotById(snapshots, 'non-existent'), null);
+});
+
+test('printer bed presets parameterize computeBuildPlateSummary fit/overflow math and DXF export shortcut works', () => {
+  assert.equal(BUILD_PRINTER_BED_PRESETS.length, 3);
+  const stdBed = findBuildPrinterBedPreset('standard-256').dims;
+  const midBed = findBuildPrinterBedPreset('mid-250').dims;
+  const compactBed = findBuildPrinterBedPreset('compact-220').dims;
+  assert.deepEqual(stdBed, { widthMm: 256, depthMm: 256, heightMm: 256 });
+  assert.deepEqual(midBed, { widthMm: 250, depthMm: 210, heightMm: 220 });
+  assert.deepEqual(compactBed, { widthMm: 220, depthMm: 220, heightMm: 250 });
+
+  // Rotated 205 x 235 x 90 mm plate fits 256x256 and 250x210 (via 90° bed XY orientation), overflows 220x220
+  const mediumPlateEval = evaluateDoc(createParametricBoxDoc(205, 235, 90), 1);
+  assert.equal(mediumPlateEval.ok, true);
+  assert.equal(computeBuildPlateSummary(mediumPlateEval.bodies, stdBed).fitsBed, true);
+  assert.equal(computeBuildPlateSummary(mediumPlateEval.bodies, midBed).fitsBed, true);
+  assert.equal(computeBuildPlateSummary(mediumPlateEval.bodies, compactBed).fitsBed, false);
+
+  // Tall 100 x 100 x 240 mm tower fits 256h and 250h compact, overflows 220h mid bed
+  const tallTowerEval = evaluateDoc(createParametricBoxDoc(100, 100, 240), 1);
+  assert.equal(tallTowerEval.ok, true);
+  assert.equal(computeBuildPlateSummary(tallTowerEval.bodies, stdBed).fitsBed, true);
+  assert.equal(computeBuildPlateSummary(tallTowerEval.bodies, midBed).fitsBed, false);
+  assert.equal(computeBuildPlateSummary(tallTowerEval.bodies, compactBed).fitsBed, true);
+
+  // DXF export local shortcut & deterministic engine action
+  assert.equal(isLocalInstantShortcutPrompt('Export DXF'), true);
+  assert.equal(isLocalInstantShortcutPrompt('DXF 내보내기'), true);
+  const dxfEn = runBuildChatPrompt({
+    prompt: 'Export DXF',
+    doc: starterDoc(),
+    bodies: [],
+    render: defaultRender(),
+    t: makeT('en'),
+  });
+  assert.equal(dxfEn.nextTab, 'build');
+  assert.equal(dxfEn.triggerAction, 'export-dxf');
+});
+
+test('Parts popover helpers compute exact W×D×H mm dimensions and manage hide/show/isolate viewport index filters', () => {
+  const compiled = compileBarocad(
+    `
+part enclosure:
+  box housing size=[80, 50, 24] at=[0, 0, 12]
+  box lid size=[80, 50, 4] at=[0, 0, 28]
+part knob:
+  cylinder dial r=10 h=12 axis=z at=[20, 0, 36]
+`,
+    'Enclosure Assembly',
+  );
+  assert.equal(compiled.ok, true);
+  if (!compiled.ok) return;
+  const evalRes = evaluateDoc(compiled.doc, 1);
+  assert.equal(evalRes.ok, true);
+  assert.equal(evalRes.bodies.length, 3);
+
+  assert.deepEqual(computePartDimensionsMm(evalRes.bodies[0]), [80, 50, 24]);
+  assert.deepEqual(computePartDimensionsMm(evalRes.bodies[1]), [80, 50, 4]);
+  assert.deepEqual(computePartDimensionsMm(evalRes.bodies[2]), [20, 20, 12]);
+
+  const initialItems = buildPartSummaryItems(
+    evalRes.bodies,
+    compiled.doc,
+    new Set(),
+    new Set(),
+    idx => `Part #${idx}`,
+  );
+  assert.equal(initialItems.length, 3);
+  assert.equal(initialItems[0].name, 'enclosure.housing');
+  assert.equal(initialItems[0].dimsLabel, '80×50×24 mm');
+  assert.equal(initialItems[2].name, 'knob.dial');
+  assert.equal(initialItems[2].dimsLabel, '20×20×12 mm');
+
+  // Hide housing, then isolate housing -> housing unhides and becomes sole isolated body
+  const k0 = evalRes.bodies[0].key;
+  const k1 = evalRes.bodies[1].key;
+  let state = togglePartHiddenKey(new Set(), new Set(), k0);
+  assert.equal(state.hiddenKeys.has(k0), true);
+
+  const filterAfterHide = resolveViewportBodyFilterIndices(evalRes.bodies, state.hiddenKeys, state.isolatedKeys);
+  assert.deepEqual([...filterAfterHide.hiddenIndices], [0]);
+  assert.equal(filterAfterHide.isolatedIndices, undefined);
+
+  state = togglePartIsolatedKey(state.hiddenKeys, state.isolatedKeys, k0);
+  assert.equal(state.hiddenKeys.has(k0), false, 'Isolating a hidden part must unhide it');
+  assert.equal(state.isolatedKeys.has(k0), true);
+
+  // Isolating lid switches active isolation from housing to lid
+  state = togglePartIsolatedKey(state.hiddenKeys, state.isolatedKeys, k1);
+  assert.deepEqual([...state.isolatedKeys], [k1]);
+  const filterAfterIsolate = resolveViewportBodyFilterIndices(evalRes.bodies, state.hiddenKeys, state.isolatedKeys);
+  assert.deepEqual([...(filterAfterIsolate.isolatedIndices ?? [])], [1]);
+});
+
+test('buildMode source, agyRunner, and EN/KO i18n JSON contain zero third-party CAD/3D-printer/AI brand trademarks', () => {
+  const forbiddenTokens = [
+    ['bam', 'bu'].join(''),
+    ['pru', 'sa'].join(''),
+    ['mk', '4'].join(''),
+    ['en', 'der'].join(''),
+    ['crea', 'lity'].join(''),
+    ['ulti', 'maker'].join(''),
+    ['solid', 'works'].join(''),
+    ['fu', 'sion'].join(''),
+    ['on', 'shape'].join(''),
+    ['rhi', 'no'].join(''),
+    ['ca', 'tia'].join(''),
+    ['clau', 'de'].join(''),
+    ['chat', 'gpt'].join(''),
+    ['open', 'ai'].join(''),
+  ];
+  const trademarkRe = new RegExp(`\\b(${forbiddenTokens.join('|')})\\b`, 'i');
+
+  const filesToScan = [
+    path.resolve(process.cwd(), 'src/i18n/locales/en/build-mode.json'),
+    path.resolve(process.cwd(), 'src/i18n/locales/ko/build-mode.json'),
+    path.resolve(process.cwd(), 'server/agyRunner.ts'),
+    ...fs
+      .readdirSync(path.resolve(process.cwd(), 'src/buildMode'))
+      .filter(f => /\.(ts|tsx)$/.test(f))
+      .map(f => path.resolve(process.cwd(), 'src/buildMode', f)),
+  ];
+
+  for (const file of filesToScan) {
+    const content = fs.readFileSync(file, 'utf8');
+    const match = content.match(trademarkRe);
+    assert.equal(
+      match,
+      null,
+      `Forbidden third-party trademark "${match?.[0] ?? ''}" found in ${path.relative(process.cwd(), file)}`,
+    );
+  }
 });
