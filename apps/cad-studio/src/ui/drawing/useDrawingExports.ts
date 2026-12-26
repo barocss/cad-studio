@@ -32,6 +32,7 @@ import { SIDE_NAMES } from './sheetShared';
 import { getAutoDimToastVerdict } from '../../drawing/drawingSheetLayersState';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { sheetsPdfWithUnicodeOutlines } from './unicodeOutlinePdf';
+import { applyDrawingSheetPresentation, type SectionPresentationMap } from './sectionPresentation';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../../app/workspacePaletteCommands';
 
 type SheetPipeline = ReturnType<typeof useDrawingSheet>;
@@ -88,6 +89,7 @@ export interface UseDrawingExportsParams {
   fileName: string;
   lostOccurrences: ReturnType<typeof occurrenceLosses>;
   dxfSection: string | null;
+  sectionPresentation?: SectionPresentationMap;
   projectionActionOwner: object;
   liveProjectionAction: { current: object };
   commitWhole: (next: DrawingSettings) => boolean;
@@ -149,6 +151,7 @@ export function useDrawingExports({
   fileName,
   lostOccurrences,
   dxfSection,
+  sectionPresentation,
   projectionActionOwner,
   liveProjectionAction,
   commitWhole,
@@ -200,7 +203,7 @@ export function useDrawingExports({
   };
 
   const [dxfVersion, setDxfVersion] = useState<DxfVersion>('AC1015');
-  const [pdfTextMode, setPdfTextMode] = useState<PdfTextMode>('text');
+  const [pdfTextMode, setPdfTextMode] = useState<PdfTextMode>('outline');
   const [projectionConfig, setProjectionConfig] = useState<ProjectionSheetExportConfig>(() => ({
     ...DEFAULT_PROJECTION_EXPORT_CONFIG,
     sheetSize: settings.sheet === 'A3' ? 'A3' : 'A4',
@@ -226,7 +229,14 @@ export function useDrawingExports({
   const exportSvg = () => {
     if (!exportableSheet) return;
     try {
-      const bytes = new TextEncoder().encode(sheetSvg(exportableSheet, title));
+      const locale = loadStudioLocale();
+      const styled = applyDrawingSheetPresentation(exportableSheet, {
+        sectionPresentation,
+        layout,
+        sections: cuts,
+        t: (k, p) => studioT(locale, k, p),
+      }) ?? exportableSheet;
+      const bytes = new TextEncoder().encode(sheetSvg(styled, title));
       confirmExport('SVG', lostOccurrences.map(occurrenceLossText), () =>
         downloadBytes(bytes, `${fileName}${sheetSuffix}.svg`, 'image/svg+xml'));
     } catch (error) {
@@ -237,7 +247,16 @@ export function useDrawingExports({
 
   const exportPdf = () => {
     if (!sheet || !canExportPdf) return;
-    const all = sheetTotal > 1 && views ? buildSheets(views, wholeSettings, { title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, ...(bom ? { bom } : {}) }, cuts).map(x => x.sheet) : [sheet];
+    const rawAll = sheetTotal > 1 && views ? buildSheets(views, wholeSettings, { title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, ...(bom ? { bom } : {}) }, cuts).map(x => x.sheet) : [sheet];
+    const exportLocale = loadStudioLocale();
+    const all = rawAll.map(page =>
+      applyDrawingSheetPresentation(page, {
+        sectionPresentation,
+        layout: page === sheet ? layout : undefined,
+        sections: cuts,
+        t: (k, p) => studioT(exportLocale, k, p),
+      }) ?? page,
+    );
     const missingFits = all.flatMap((page, index) => page.dimensions.flatMap(dimension => {
       if (!dimension.ok || dimension.kind !== 'diameter') return [];
       const reason = fitMissOf(dimension.dim.edge, 2 * dimension.radius);
@@ -251,7 +270,9 @@ export function useDrawingExports({
       .map(loss => `${sheetName(wholeSettings, index)} · ${occurrenceLossText(loss)}`)) : [];
     confirmExport('PDF', losses, () => {
       const locale = loadStudioLocale();
-      if (pdfTextMode === 'outline') {
+      if (pdfTextMode === 'outline' || all.some(page => pdfMissing(page, { textMode: 'text' }).length > 0)) {
+        // Always route drawings containing non-ASCII/Hangul glyphs through Unicode vector outlines
+        // so Korean title blocks & BOM text never degrade to '?' in exported PDFs (#1968, #601).
         const rendered = sheetsPdfWithUnicodeOutlines(all, title);
         downloadBytes(rendered.bytes, `${fileName}.pdf`, 'application/pdf');
         if (rendered.unresolvedChars.length) {
@@ -351,7 +372,7 @@ export function useDrawingExports({
     const notes = [...report.dimensions.skipped.map(x => `${x.what} (${x.view}): ${x.why}`), ...report.left.map(x => x.message), ...(report.readable ? [] : [`The smallest hole is under ${MIN_HOLE_ON_PAPER_MM} mm on paper at this scale: a larger sheet reads better.`])];
     onToast(formatAutoDimensionToast({
       locale,
-      placedCount: n,
+      placedCount: renderedCount > 0 ? renderedCount : n,
       sheet: appliedSheet,
       scale: appliedScale,
       overall: a.overall,

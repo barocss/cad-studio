@@ -984,3 +984,55 @@ test('Structural Frame re-edit skips per-keystroke background preview pileup, ke
     'NodeEditor must expose in-flight apply as cancellable via Ctrl+Z / Reset',
   );
 });
+
+test('inspection view Undo never severs document modeling history and section changes label as section view', () => {
+  const before = baseDoc();
+  const afterExtrude = withNode(before, { kind: 'extrude', sketch: { points: [[0, 0], [10, 0], [10, 10], [0, 10]], closed: true }, height: 12 } as never);
+  let activeDoc: StudioDoc = afterExtrude;
+  const undoStack: { doc: StudioDoc }[] = [{ doc: before }];
+  const redoStack: { doc: StudioDoc }[] = [];
+
+  // When a pure display inspection mode (`zebra` / `curvature`) is active with guardWhenEmpty=false
+  // and its local stack is empty, Undo MUST remain enabled and fall through to modeling history (#1962).
+  const controls = createStudioHistoryControls({
+    document: {
+      current: activeDoc,
+      undo: undoStack,
+      redo: redoStack,
+      replay(forward: boolean) {
+        if (!forward) {
+          const prev = undoStack.pop();
+          if (prev) {
+            redoStack.push({ doc: activeDoc });
+            activeDoc = prev.doc;
+          }
+        } else {
+          const next = redoStack.pop();
+          if (next) {
+            undoStack.push({ doc: activeDoc });
+            activeDoc = next.doc;
+          }
+        }
+      },
+    },
+    sketch: { editing: false, availability: null, replay: () => {} },
+    cage: null,
+    skeleton: null,
+    inspection: {
+      active: true,
+      guardWhenEmpty: false,
+      availability: { undo: false, redo: false },
+      undo: () => assert.fail('must not consume inspection undo when inspection stack is empty'),
+      redo: () => assert.fail('must not consume inspection redo when inspection stack is empty'),
+    },
+  });
+
+  assert.equal(controls.undo.disabled, false, 'Top-toolbar Undo must remain enabled for document modeling history');
+  controls.replay(false);
+  assert.equal(activeDoc, before, 'Undo must step back into modeling history');
+
+  const sectionBefore = { ...before, drawing: { sheet: 'A4', sections: [] } } as unknown as StudioDoc;
+  const sectionAfter = { ...before, drawing: { sheet: 'A4', sections: [{ id: 'A', view: 'top', at: 16 }] } } as unknown as StudioDoc;
+  assert.equal(describeHistoryAction(sectionBefore, sectionAfter, 'ko'), '단면도');
+  assert.equal(describeHistoryAction(sectionBefore, sectionAfter, 'en'), 'section view');
+});

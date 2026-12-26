@@ -1247,7 +1247,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
 
   /** A new note at a sheet point (with a leader to a view point), selected with its text ready to type. */
   const addNote = (at: XY, leader?: DrawingNote['leader']) => {
-    const note: DrawingNote = { id: newNoteId(), text: 'NOTE', at: [Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10], ...(leader ? { leader } : {}) };
+    const note: DrawingNote = { id: newNoteId(), text: msg('drawing.defaultNoteText'), at: [Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10], ...(leader ? { leader } : {}) };
     if (!onChange({ ...settings, notes: [...(settings.notes ?? []), note] })) return;
     selectAnnotationRow('note', note.id);
     setNoteDraft(note.text);

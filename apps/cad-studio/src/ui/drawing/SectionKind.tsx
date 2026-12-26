@@ -41,23 +41,29 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
     onBlur={() => { const v = Number(draft?.text); if (draft?.key === key && draft.text.trim() !== '' && Number.isFinite(v)) set(v); setDraft(null); }}
     onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
   const setSteps = (steps: SectionStep[]) => { const sorted = [...steps].sort((a, b) => a.past - b.past); if (sorted.some((s, k) => k && s.past === sorted[k - 1].past)) return; onSet({ ...x, steps: sorted }); };
-  const hatchPending = hatchDraftPending || draft !== null;
+  const hatchPending = hatchDraftPending;
   const nativeHatch = hatchPartScope && sectionHatchSupported(x);
   const overlayHatchSupported = !x.dir && (!!x.steps || brokenOutActive || !!x.half || !!x.removed || !!x.revolved) && !!onPresentationChange;
-  const hatchEnabled = (nativeHatch || overlayHatchSupported) && !hatchPending;
+  const hatchStyleSupported = (nativeHatch || overlayHatchSupported) && !hatchPending;
+  const hatchEnabled = hatchStyleSupported && draft === null;
   const hatchShown = nativeHatch ? !x.hideHatch : !presentation?.hatch?.hidden;
   const hatchSpacing = presentation?.hatch?.spacingMm ?? 2.5;
   const hatchAngle = presentation?.hatch?.angleDeg ?? 45;
+  const hatchSpacingDraft = draft?.key === `hs${x.id}` ? Number(draft.text) : hatchSpacing;
+  const hatchSpacingInvalid = draft?.key === `hs${x.id}` && (draft.text.trim() === '' || !Number.isFinite(hatchSpacingDraft) || hatchSpacingDraft < 0.5 || hatchSpacingDraft > 50);
+  const hatchAngleDraft = draft?.key === `ha${x.id}` ? Number(draft.text) : hatchAngle;
+  const hatchAngleInvalid = draft?.key === `ha${x.id}` && (draft.text.trim() === '' || !Number.isFinite(hatchAngleDraft) || hatchAngleDraft < -180 || hatchAngleDraft > 180);
   const updatePresentation = (patch: Partial<SectionPresentationEntry>) => {
     if (!onPresentationChange) return;
     const merged: SectionPresentationEntry = { ...presentation, ...patch };
     onPresentationChange(merged);
   };
   return <>
-    <label className={FIELD} onPointerDown={e => { if (hatchPending) e.preventDefault(); }}><span>{t('drawing.section.hatchLabel', { id: x.id })}</span><input type="checkbox" className={TICK} aria-label={`Section ${x.id} hatch`} checked={hatchShown} disabled={!hatchEnabled}
-      title={hatchPending ? 'Finish or cancel the section input before changing hatch visibility.' : hatchEnabled ? 'This section view only. Details and the standalone 1:1 section DXF are unchanged.' : 'Hatch visibility is available only for full principal sections in a part drawing.'}
+    <label className={FIELD} onPointerDown={e => { if (hatchPending) e.preventDefault(); }}><span>{t('drawing.section.hatchLabel', { id: x.id })}</span><input type="checkbox" className={TICK} aria-label={t('drawing.section.hatchAria', { id: x.id })} checked={hatchShown} disabled={!hatchStyleSupported}
+      title={hatchPending ? t('drawing.section.hatchPendingNotice') : hatchEnabled ? t('drawing.section.hatchToggleTitle') : t('drawing.section.hatchOnlyPrincipal')}
       onChange={e => {
-        if (!hatchEnabled) return;
+        if (!hatchStyleSupported) return;
+        setDraft(null);
         if (nativeHatch) {
           const next = withSectionHatch(x, e.target.checked, hatchPartScope);
           if (next !== x) onSet(next);
@@ -68,21 +74,32 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
           updatePresentation({ hatch: { ...presentation?.hatch, hidden: !e.target.checked } });
         }
       }} /></label>
-    {hatchShown && hatchEnabled && onPresentationChange && (
-      <div className={WRAP} aria-label={`Section ${x.id} hatch style`}>
+    {/* Keep hatch spacing/angle inputs mounted while editing so entering 0 never unmounts & locks the UI (#1968). */}
+    {hatchShown && hatchStyleSupported && onPresentationChange && (
+      <div className={WRAP} aria-label={t('drawing.section.hatchStyleAria', { id: x.id })}>
         <span>{t('drawWs.section.hatchSpacing')}</span>
-        {num(`hs${x.id}`, hatchSpacing, `Section ${x.id} hatch spacing`, v => {
+        {num(`hs${x.id}`, hatchSpacing, t('drawing.section.hatchSpacingAria', { id: x.id }), v => {
           if (v >= 0.5 && v <= 50) updatePresentation({ hatch: { ...presentation?.hatch, spacingMm: round(v) } });
         })}
         <span>{t('drawWs.section.hatchAngle')}</span>
-        {num(`ha${x.id}`, hatchAngle, `Section ${x.id} hatch angle`, v => {
+        {num(`ha${x.id}`, hatchAngle, t('drawing.section.hatchAngleAria', { id: x.id }), v => {
           if (v >= -180 && v <= 180) updatePresentation({ hatch: { ...presentation?.hatch, angleDeg: round(v) } });
         })}
       </div>
     )}
-    {hatchPending && <div className="muted">Finish or cancel the section input before changing hatch visibility.</div>}
-    {x.hideHatch && <div className="muted">Show this section’s hatch before changing its kind.</div>}
-    <label className={FIELD}><span>{t('drawing.section.kindLabel', { id: x.id })}</span><NativeSelect className={CONTROL} aria-label={`Section ${x.id} kind`} disabled={!!x.hideHatch} value={kind} onChange={e => {
+    {hatchSpacingInvalid && (
+      <div role="alert" data-section-hatch-spacing-error="true" className="text-[11px] leading-snug text-destructive">
+        {t('drawing.section.hatchSpacingRange', { min: 0.5, max: 50 })}
+      </div>
+    )}
+    {hatchAngleInvalid && (
+      <div role="alert" data-section-hatch-angle-error="true" className="text-[11px] leading-snug text-destructive">
+        {t('drawing.section.hatchAngleRange', { min: -180, max: 180 })}
+      </div>
+    )}
+    {hatchPending && <div className="muted">{t('drawing.section.hatchPendingNotice')}</div>}
+    {x.hideHatch && <div className="muted">{t('drawing.section.showHatchFirst')}</div>}
+    <label className={FIELD}><span>{t('drawing.section.kindLabel', { id: x.id })}</span><NativeSelect className={CONTROL} aria-label={t('drawing.section.kindAria', { id: x.id })} disabled={!!x.hideHatch} value={kind} onChange={e => {
       if (x.hideHatch) return;
       const k = e.target.value;
       if (k === 'broken-out') {
@@ -103,7 +120,7 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
       onSet(k === 'half' ? { ...plain(), half: { line: 'vertical', at: mid(0), cut: 'after' } } : k === 'offset' ? { ...plain(), steps: [{ past: mid(0), at: x.at }] } : k === 'removed' ? { ...plain(), removed: {} } : k === 'revolved' ? { ...plain(), revolved: true } : plain());
     }}><option value="full">{t('drawing.section.kindFull')}</option>{!x.dir && <><option value="half">{t('drawing.section.kindHalf')}</option><option value="offset">{t('drawing.section.kindOffset')}</option><option value="broken-out">{t('drawWs.section.kindBrokenOut')}</option></>}<option value="removed">{t('drawing.section.kindRemoved')}</option>{!x.dir && <option value="revolved">{t('drawing.section.kindRevolved')}</option>}</NativeSelect></label>
     {brokenOutActive && presentation?.brokenOut && onPresentationChange && (
-      <div className={WRAP} aria-label={`Section ${x.id} broken-out boundary`}>
+      <div className={WRAP} aria-label={t('drawing.section.brokenOutAria', { id: x.id })}>
         <span>{t('drawWs.section.brokenOutCenterX')}</span>
         {num(`bx${x.id}`, presentation.brokenOut.centerU, `Section ${x.id} broken-out center X`, v => updatePresentation({ brokenOut: { ...presentation.brokenOut!, centerU: round(v) } }))}
         <span>{t('drawWs.section.brokenOutCenterY')}</span>
@@ -119,8 +136,8 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
         const removed = { ...x.removed! }; delete removed.scale;
         onSet({ ...x, removed: scale === undefined ? removed : { ...removed, scale } }); return true;
       }} />}
-    {x.removed && <Button variant="ghost" size="xs" aria-label={`Reset section ${x.id} paper position`} disabled={!x.removed.at || hatchPending}
-      title={hatchPending ? 'Finish or cancel the section input before moving it.' : 'Automatically place this removed section on its assigned sheet. Keeps its cut, scale and annotations; does not shrink it if there is no room.'}
+    {x.removed && <Button variant="ghost" size="xs" aria-label={t('drawing.section.resetPosAria', { id: x.id })} disabled={!x.removed.at || hatchPending}
+      title={hatchPending ? t('drawing.section.removedPendingTitle') : 'Automatically place this removed section on its assigned sheet. Keeps its cut, scale and annotations; does not shrink it if there is no room.'}
       onClick={() => onSet(resetRemovedSectionPaperPosition(x))}>{t('drawing.section.autoPlace')}</Button>}
     {x.half && <div className={WRAP} aria-label={`Section ${x.id} centreline`}>
       <NativeSelect className={CONTROL} aria-label={`Section ${x.id} centreline direction`} value={x.half.line} onChange={e => { const line = e.target.value as 'vertical'; onSet({ ...x, half: { ...x.half!, line, at: mid(line === 'vertical' ? 0 : 1) } }); }}>

@@ -32,6 +32,28 @@ import { sectionTextClearanceScope } from '@barocss/cad-model/drawing/sectionTex
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
+import { resolveDrawingEffectiveMaterialLabel } from './drawing/projectionSheetBridge';
+
+/**
+ * Fill empty/missing BOM material cells with the sheet's resolved effective material
+ * (matching the title block, e.g. `알루미늄 6061`) so the BOM table never shows `—`
+ * while the title block displays a material (#1968).
+ */
+export function enrichBomLinesMaterial<T extends { readonly lines: readonly { readonly material: string | null }[] }>(
+  bom: T,
+  fallbackMaterial: string | undefined,
+): T {
+  const trimmed = fallbackMaterial?.trim();
+  if (!trimmed) return bom;
+  let changed = false;
+  const nextLines = bom.lines.map(line => {
+    const existing = typeof line.material === 'string' ? line.material.trim() : '';
+    if (existing && existing !== '—') return line;
+    changed = true;
+    return { ...line, material: trimmed };
+  });
+  return changed ? { ...bom, lines: nextLines } : bom;
+}
 
 function localizeDrawingTableContent<T>(content: T, locale: StudioLocale): T {
   if (!content || typeof content !== 'object' || 'error' in (content as Record<string, unknown>)) {
@@ -199,7 +221,15 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
   const readBom = wantsBom || drawingSetWantsBom || (scope.kind === 'assembly' && (doc.instances?.length ?? 0) > 0);
   const [bomRead, setBomRead] = useState<{ doc: StudioDoc; title: string; engine: EngineClient; workerSession: number | undefined; result: { bom: Bom } | { error: string } } | null>(null);
   const currentBom = readBom && bomRead?.doc === doc && bomRead.title === title && bomRead.engine === engine && bomRead.workerSession === workerSession ? bomRead.result : null;
-  const bom = currentBom && 'bom' in currentBom ? currentBom.bom : null;
+  const rawBom = currentBom && 'bom' in currentBom ? currentBom.bom : null;
+  const effectiveBomMaterial = useMemo(
+    () => settings.titleBlock?.material?.trim() || resolveDrawingEffectiveMaterialLabel(sourceDoc, bodies, locale),
+    [settings.titleBlock?.material, sourceDoc, bodies, locale],
+  );
+  const bom = useMemo(
+    () => (rawBom ? enrichBomLinesMaterial(rawBom, effectiveBomMaterial) : null),
+    [rawBom, effectiveBomMaterial],
+  );
   const bomError = currentBom && 'error' in currentBom ? currentBom.error : null;
   const bomPending = active && readBom && !scoped.error && !currentBom;
   const bomRevision = useRef(1);
@@ -216,15 +246,15 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
     x.id,
     x.from === 'bom' && !bom && bomPending
       ? { title: x.title ?? studioT(locale, 'bom.title'), columns: [{ key: 'status', label: 'STATUS' }], rows: [[studioT(locale, 'drawing.bom.calculating')]] }
-      : localizeDrawingTableContent(tableContent(x, { doc, ...(bodies ? { bodies } : {}), ...(bom ? { bom } : {}) }), locale),
+      : localizeDrawingTableContent(tableContent(x, { doc, locale, ...(bodies ? { bodies } : {}), ...(bom ? { bom } : {}) }), locale),
   ])), [settings.tables, doc, bodies, bom, bomPending, locale]);
   const tableContentOf = useCallback((x: DrawingTable, context?: { resolved: readonly Resolved[]; settings: DrawingSettings }) => {
     if (x.from === 'fits') {
       if (!projectionCurrent || !context) return { error: 'Fit dimension list is waiting for the current drawing projection.' };
-      return tableContent(x, { doc: sourceDoc, drawing: { ...context, wholeSettings: readDrawing(sourceDoc.drawing) } });
+      return tableContent(x, { doc: sourceDoc, locale, drawing: { ...context, wholeSettings: readDrawing(sourceDoc.drawing) } });
     }
     return sourced.get(x.id) ?? (x.from === 'bom' && bom
-      ? localizeDrawingTableContent(tableContent(x, { doc, bom }), locale) : { error: 'its source was not run for this sheet' });
+      ? localizeDrawingTableContent(tableContent(x, { doc, locale, bom }), locale) : { error: 'its source was not run for this sheet' });
   }, [sourced, doc, bom, sourceDoc, projectionCurrent, locale]);
   const { hasSheet, hasFrame, kinds, hasBought } = useMemo(() => {
     const list = bodies ?? [];

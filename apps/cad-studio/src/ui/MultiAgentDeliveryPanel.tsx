@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildMultiAgentAssemblyFixtureDoc,
   buildMultiAgentConflictFixtureDoc,
@@ -8,6 +8,7 @@ import {
   applyPostOpenRiserEdit,
   exportAndVerifyAssemblyExchange,
   inspectMultiAgentDocState,
+  inspectWebMcpDocState,
   runInteractivePairApproval,
   runMultiAgentDeliveryQualificationSuite,
   type AssemblyDrawingExchangeReceipt,
@@ -15,6 +16,7 @@ import {
 } from '@barocss/cad-model/chat';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface MultiAgentDeliveryPanelProps {
   doc: StudioDoc;
@@ -22,6 +24,7 @@ export interface MultiAgentDeliveryPanelProps {
 }
 
 export function MultiAgentDeliveryPanel({ doc, onCommit }: MultiAgentDeliveryPanelProps) {
+  const t = useStudioT();
   const [busy, setBusy] = useState(false);
   const [statusLine, setStatusLine] = useState<string>('');
   const [exchange, setExchange] = useState<AssemblyDrawingExchangeReceipt | null>(null);
@@ -31,6 +34,31 @@ export function MultiAgentDeliveryPanel({ doc, onCommit }: MultiAgentDeliveryPan
   const isFixtureAssembly = info.parts.some(p => p.id === 'p1') && info.parts.some(p => p.id === 'p2');
   const riserPart = info.parts.find(p => p.id === 'p1');
   const gaugePart = info.parts.find(p => p.id === 'p2');
+
+  // Show live Part Studio solid body count & total volume via inspectWebMcpDocState when not viewing a 2-part fixture assembly (#1973).
+  const partStudioSummary = useMemo(() => {
+    if (isFixtureAssembly || !doc.nodes.length) return null;
+    try {
+      const inspected = inspectWebMcpDocState(doc);
+      if (inspected.bodyCount <= 0) return null;
+      return { partCount: inspected.bodyCount, totalVolumeMm3: inspected.volume };
+    } catch {
+      return null;
+    }
+  }, [doc, isFixtureAssembly]);
+
+  const wasFixtureRef = useRef(isFixtureAssembly);
+  useEffect(() => {
+    // Clear stale fixture status ("Loaded PARTS_MEET conflict fixture...") immediately when returning to the user's part doc (#1973).
+    if (wasFixtureRef.current && !isFixtureAssembly) {
+      setStatusLine('');
+      setExchange(null);
+    }
+    wasFixtureRef.current = isFixtureAssembly;
+  }, [isFixtureAssembly]);
+
+  const displayPartCount = isFixtureAssembly ? info.partCount : (partStudioSummary?.partCount ?? info.partCount);
+  const displayVolumeMm3 = isFixtureAssembly ? info.totalVolumeMm3 : (partStudioSummary?.totalVolumeMm3 ?? info.totalVolumeMm3);
 
   const handleLoadFixture = () => {
     const next = buildMultiAgentAssemblyFixtureDoc(5, 3, 45);
@@ -102,47 +130,56 @@ export function MultiAgentDeliveryPanel({ doc, onCommit }: MultiAgentDeliveryPan
 
   return (
     <div className="block" data-multi-agent-delivery-panel="true">
-      <div className="block-title">MULTI-AGENT DELIVERY</div>
-      <div className="kv"><span>Assembly Rev</span><span className="mono">{info.revision} · {info.partCount} parts</span></div>
+      <div className="block-title">{t('labs.multiAgent.title')}</div>
       <div className="kv">
-        <span>Occurrences</span>
+        <span>{isFixtureAssembly ? t('labs.multiAgent.assemblyRev') : t('labs.multiAgent.partStudioRev')}</span>
+        <span className="mono">{info.revision} · {t('labs.multiAgent.partsCount', { count: displayPartCount })}</span>
+      </div>
+      <div className="kv">
+        <span>{t('labs.multiAgent.occurrences')}</span>
         <span className="mono">
           {riserPart ? `p1 ${riserPart.heightMm}mm (${riserPart.volumeMm3.toFixed(0)} mm³)` : '—'}
           {gaugePart ? ` · p2 ${gaugePart.heightMm}mm (${gaugePart.volumeMm3.toFixed(0)} mm³)` : ''}
         </span>
       </div>
-      <div className="kv"><span>Total Volume</span><span className="mono">{info.totalVolumeMm3.toFixed(1)} mm³ · {info.acceptCount} approval</span></div>
-      <div className="kv"><span>Profiles / Cost</span><span className="mono">{MULTI_AGENT_DELIVERY_PROFILES.length} profiles · 2 local workers · $0</span></div>
+      <div className="kv">
+        <span>{t('labs.multiAgent.totalVolume')}</span>
+        <span className="mono">{displayVolumeMm3.toFixed(1)} mm³ · {t('labs.multiAgent.approvalsCount', { count: info.acceptCount })}</span>
+      </div>
+      <div className="kv">
+        <span>{t('labs.multiAgent.profilesCost')}</span>
+        <span className="mono">{MULTI_AGENT_DELIVERY_PROFILES.length} profiles · 2 local workers · $0</span>
+      </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
         <Button type="button" size="xs" variant="outline" disabled={busy} onClick={handleLoadFixture}>
-          Baseline 5/3 mm
+          {t('labs.multiAgent.baselineBtn')}
         </Button>
         <Button type="button" size="xs" variant="outline" disabled={busy} onClick={handleLoadConflict}>
-          Conflict Fixture
+          {t('labs.multiAgent.conflictBtn')}
         </Button>
         {isFixtureAssembly && (
           <>
             <Button type="button" size="xs" variant="default" disabled={busy} onClick={() => void handleApproveBoth()}>
-              Approve Both (6 / 4 mm)
+              {t('labs.multiAgent.approveBothBtn')}
             </Button>
             <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void handlePostOpenEdit()}>
-              Post-Open Riser → 8 mm
+              {t('labs.multiAgent.postOpenBtn')}
             </Button>
             <Button type="button" size="xs" variant="outline" disabled={busy} onClick={handleExportExchange}>
-              Verify SVG + STEP AP214
+              {t('labs.multiAgent.verifyBtn')}
             </Button>
           </>
         )}
         <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void handleRunSuite()}>
-          Run Full Delivery Suite
+          {t('labs.multiAgent.runSuiteBtn')}
         </Button>
       </div>
 
       {exchange && (
         <div className="kv" style={{ marginTop: 6 }} data-multi-agent-exchange="true">
           <span>SVG / STEP</span>
-          <span className="mono">
+          <span className="mono min-w-0 break-words whitespace-normal">
             SVG {exchange.frontViewEdgeCount} front edges · STEP AP214 {exchange.stepOccurrenceCount} occ · {exchange.stepTotalVolumeMm3.toFixed(0)} mm³
           </span>
         </div>
@@ -150,15 +187,15 @@ export function MultiAgentDeliveryPanel({ doc, onCommit }: MultiAgentDeliveryPan
 
       {statusLine && (
         <div className="kv" style={{ marginTop: 4 }} data-multi-agent-status="true">
-          <span>Status</span>
-          <span className="mono">{statusLine}</span>
+          <span>{t('labs.multiAgent.status')}</span>
+          <span className="mono min-w-0 break-words whitespace-normal">{statusLine}</span>
         </div>
       )}
 
       {suiteReport && (
         <div className="kv" style={{ marginTop: 4 }} data-multi-agent-suite="true">
-          <span>Qualification</span>
-          <span className="mono">
+          <span>{t('labs.multiAgent.qualification')}</span>
+          <span className="mono min-w-0 break-words whitespace-normal">
             {suiteReport.qualified ? 'QUALIFIED' : 'FAILED'} · {suiteReport.summary} · CAD={suiteReport.dependencies.cadFeatureDependencies.length} / Agent={suiteReport.dependencies.agentWorkDependencies.length}
           </span>
         </div>

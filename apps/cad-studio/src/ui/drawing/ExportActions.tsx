@@ -66,6 +66,31 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
   useEffect(() => () => {
     if (noticeTimer.current !== null && typeof window !== 'undefined') window.clearTimeout(noticeTimer.current);
   }, []);
+  const [dimTextDraft, setDimTextDraft] = useState<string | null>(null);
+  const [dimTextError, setDimTextError] = useState<string | null>(null);
+  const commitDimTextDraft = (raw: string) => {
+    const trimmed = raw.trim();
+    setDimTextDraft(null);
+    if (!trimmed) { setDimTextError(null); return; }
+    const v = Number(trimmed);
+    if (!Number.isFinite(v)) {
+      setDimTextError(t('drawing.dimText.rangeHint', { min: DIMENSION_TEXT_HEIGHT_BOUNDS.min, max: DIMENSION_TEXT_HEIGHT_BOUNDS.max }));
+      return;
+    }
+    if (v < DIMENSION_TEXT_HEIGHT_BOUNDS.min || v > DIMENSION_TEXT_HEIGHT_BOUNDS.max) {
+      setDimTextError(t('drawing.dimText.rangeHint', { min: DIMENSION_TEXT_HEIGHT_BOUNDS.min, max: DIMENSION_TEXT_HEIGHT_BOUNDS.max }));
+      projectionExport?.onChange({
+        ...projectionExport.config,
+        dimensionTextHeightMm: clampDimensionTextHeightMm(v),
+      });
+      return;
+    }
+    setDimTextError(null);
+    projectionExport?.onChange({
+      ...projectionExport.config,
+      dimensionTextHeightMm: clampDimensionTextHeightMm(v),
+    });
+  };
   const pendingFormat = confirmation?.format;
   useEffect(() => {
     if (pendingFormat) confirmPanel.current?.focus();
@@ -174,26 +199,29 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
               <span>{translateDrawing(locale, 'export.dimText')}</span>
               <span className="num flex items-center gap-1">
                 <Input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   className="h-6 w-20 text-right font-mono text-[11px]"
-                  min={DIMENSION_TEXT_HEIGHT_BOUNDS.min}
-                  max={DIMENSION_TEXT_HEIGHT_BOUNDS.max}
-                  step={0.5}
                   aria-label={t('drawExport.dimTextHeightAria')}
+                  aria-invalid={Boolean(dimTextError)}
                   data-projection-dim-text-height
-                  value={projectionExport.config.dimensionTextHeightMm}
-                  onChange={e => {
-                    const v = Number(e.target.value);
-                    if (!Number.isFinite(v)) return;
-                    projectionExport.onChange({
-                      ...projectionExport.config,
-                      dimensionTextHeightMm: clampDimensionTextHeightMm(v),
-                    });
+                  value={dimTextDraft ?? String(projectionExport.config.dimensionTextHeightMm)}
+                  onFocus={e => e.currentTarget.select()}
+                  onChange={e => setDimTextDraft(e.target.value)}
+                  onBlur={e => { if (dimTextDraft !== null) commitDimTextDraft(e.target.value); }}
+                  onKeyDown={e => {
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDimTextDraft(null); setDimTextError(null); }
+                    else if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); commitDimTextDraft(e.currentTarget.value); }
                   }}
                 />
                 <em>mm</em>
               </span>
             </label>
+            {dimTextError && (
+              <div role="alert" data-dim-text-error="true" className="text-[11px] leading-snug text-destructive">
+                {dimTextError}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
               <Button
                 type="button"
