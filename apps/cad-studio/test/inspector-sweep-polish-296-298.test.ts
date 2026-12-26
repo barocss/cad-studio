@@ -382,7 +382,16 @@ test('#296/#294: SelectionInspector renders paired Mass+Volume in Part Overview,
 
 test('#290/#295: light/dark contrast classes on StudioTopBar & SketchToolDock + 100% EN/KO i18n parity', () => {
   const topBarSrc = readFileSync(resolve(process.cwd(), 'src/ui/StudioTopBar.tsx'), 'utf8');
-  const dockSrc = readFileSync(resolve(process.cwd(), 'src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = [
+    'src/ui/SketchToolDock.tsx',
+    'src/ui/sketchDock/SketchDockDrawTools.tsx',
+    'src/ui/sketchDock/SketchDockModifyAndConstraintsMenu.tsx',
+    'src/ui/sketchDock/SketchDockContextBars.tsx',
+    'src/ui/sketchDock/SketchDockCornerAndTransformPills.tsx',
+    'src/ui/sketchDock/SketchDockPatternAndAdvancePills.tsx',
+  ]
+    .map(rel => readFileSync(resolve(process.cwd(), rel), 'utf8'))
+    .join('\n');
 
   assert.doesNotMatch(topBarSrc, /(?<!dark:)text-(amber|emerald|red)-(200|300)\b/);
   assert.doesNotMatch(dockSrc, /(?<!dark:)text-(amber|red)-(200|300)\b/);

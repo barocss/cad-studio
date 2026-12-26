@@ -52,7 +52,7 @@ test('#988 Sketch plane bar clearance, Cancel+Esc label, dark-mode shaded region
   assert.match(topbarSrc, /t\('common\.cancel'\)/, 'Sketch bar exit button must show explicit Cancel label');
   assert.match(topbarSrc, /<ShortcutKeys keys="Esc"/, 'Sketch bar exit button must show Esc shortcut');
 
-  const dockSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/sketchDock/SketchDockModifyAndConstraintsMenu.tsx'), 'utf8');
   assert.match(
     dockSrc,
     /regionShadeEnabled[\s\S]*border-primary\/70 bg-primary\/15[\s\S]*data-sketch-region-shade-toggle="true"/,

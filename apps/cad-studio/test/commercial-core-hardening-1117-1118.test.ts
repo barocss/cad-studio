@@ -269,7 +269,13 @@ test('Live Bug C: Slot stays parametric on double-click and anchors opposite sta
 
 test('Live Bug D + Phase 5: Orthogonal zero-duplicate 2D Sketch tool groups, Core vs Labs domain tiers, and EN/KO i18n parity', () => {
   const srcRoot = path.resolve(import.meta.dirname, '../src');
-  const dockSrc = fs.readFileSync(path.join(srcRoot, 'ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = [
+    'ui/SketchToolDock.tsx',
+    'ui/sketchDock/SketchDockDrawTools.tsx',
+    'ui/sketchDock/SketchDockModifyAndConstraintsMenu.tsx',
+  ]
+    .map(rel => fs.readFileSync(path.join(srcRoot, rel), 'utf8'))
+    .join('\n');
 
   // Orthogonal flyouts exist and catch-all "shapes" flyout is completely eliminated
   for (const flyout of ['select', 'line', 'rect', 'circle', 'arc', 'modify', 'constraints']) {

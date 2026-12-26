@@ -264,7 +264,17 @@ test('#202 EN/KO i18n parity, collapsed expert list, and zero third-party tradem
   const constraintListSrc = readFileSync(path.join(STUDIO_SRC, 'ui/ConstraintList.tsx'), 'utf8');
   assert.match(constraintListSrc, /data-expert-constraint-list-toggle/, 'expert constraint list must be collapsible and collapsed by default');
 
-  for (const rel of ['sketch/constraintContextBar.ts', 'ui/SketchToolDock.tsx', 'ui/StudioTopBar.tsx']) {
+  for (const rel of [
+    'sketch/constraintContextBar.ts',
+    'ui/SketchToolDock.tsx',
+    'ui/sketchDock/sketchDockHelpers.ts',
+    'ui/sketchDock/SketchDockDrawTools.tsx',
+    'ui/sketchDock/SketchDockModifyAndConstraintsMenu.tsx',
+    'ui/sketchDock/SketchDockContextBars.tsx',
+    'ui/sketchDock/SketchDockCornerAndTransformPills.tsx',
+    'ui/sketchDock/SketchDockPatternAndAdvancePills.tsx',
+    'ui/StudioTopBar.tsx',
+  ]) {
     const src = readFileSync(path.join(STUDIO_SRC, rel), 'utf8');
     assert.doesNotMatch(src, /figma|solidworks|fusion360|shapr|plasticity/i, `${rel} must contain zero third-party trademarks`);
   }
@@ -275,7 +285,7 @@ test('#1384 Midpoint geometric constraint is exposed in catalog/dock and snaps c
   assert.equal(translate('ko', 'sketch.constraint.midpoint'), '중간점');
   assert.equal(translate('ko', 'sketch.constraint.short.midpoint'), '중간');
 
-  const dockSrc = readFileSync(path.join(STUDIO_SRC, 'ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = readFileSync(path.join(STUDIO_SRC, 'ui/sketchDock/sketchDockHelpers.ts'), 'utf8');
   assert.match(dockSrc, /'midpoint'/, 'SketchToolDock geometric constraint menu must include midpoint');
 
   // 1. Circle + open line -> circle center snaps to line midpoint

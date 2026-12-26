@@ -145,7 +145,7 @@ test('#328 Case A: SketchToolDock fillet radius input syncs/restores invalid dra
   assert.deepEqual(committed, [6]);
 
   // Source wiring check: aria-invalid + destructive border + onBlur/onKeyDown on data-sketch-fillet-radius-input
-  const dockSrc = readFileSync(resolve(process.cwd(), 'src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = readFileSync(resolve(process.cwd(), 'src/ui/sketchDock/SketchDockCornerAndTransformPills.tsx'), 'utf8');
   assert.ok(dockSrc.includes('aria-invalid={filletRadiusInvalid ? true : undefined}'));
   assert.ok(dockSrc.includes('border-destructive text-destructive'));
   assert.ok(dockSrc.includes('onBlur={e => filletHandlers.onBlur(e)}'));

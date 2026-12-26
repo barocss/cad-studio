@@ -505,7 +505,12 @@ test('P2 Batch 2 (#424 & #422): Selected planar face surface drag engages SmartD
   assert.match(ptrSrc, /picked\.face\.body === selFace\.body[\s\S]*?picked\.face\.face === selFace\.face/);
   assert.match(ptrSrc, /if \(!\(d\.handleFromFaceSurface && !d\.moved\)\)/);
 
-  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = [
+    '../src/ui/sketchDock/SketchDockModifyAndConstraintsMenu.tsx',
+    '../src/ui/sketchDock/sketchDockHelpers.ts',
+  ]
+    .map(rel => readFileSync(resolve(import.meta.dirname, rel), 'utf8'))
+    .join('\n');
   assert.match(dockSrc, /data-sketch-dock-tool="constraints"/);
   assert.match(dockSrc, /data-sketch-dock-flyout="constraints"/);
   assert.match(dockSrc, /data-sketch-modify-item="constraints"/);
@@ -1277,7 +1282,7 @@ test('Solo Wave 8 (#496, #497, #498, #499, #500, #501, #502): CPU edge picking, 
   assert.match(vpSrc, /chipY \+ chipH \/ 2 > h - 136 && chipX - chipW \/ 2 < 360/, '#500/#535: 3D dim chip must clear bottom-left status + CPU zone');
 
   // #501 [P2]: Floating constraint bar hides while activeModifyPill (offset/mirror) is open
-  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/sketchDock/SketchDockContextBars.tsx'), 'utf8');
   assert.match(dockSrc, /adaptiveConstraints\.hasSelection && activeModifyPill === null/, '#501: floating constraint bar must not overlap Offset options bar');
 
   // #502 [P2]: GCS solver popover uses dark-mode high-contrast emerald/amber text & KO Circle/Region strings
@@ -1561,7 +1566,7 @@ test('Solo Wave 12 (#533, #534, #535): 2D Sketch Ctrl+Enter & L shortcut routing
   assert.equal(treeLineDecision.action, 'dispatch-viewport', '#533: L key from model-tree button in sketch mode must dispatch to viewport');
 
   // #534 [P1]: 2D Fillet hides floating constraint bar & 3D Sketch dock clears viewport bottom toolbar
-  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/sketchDock/SketchDockContextBars.tsx'), 'utf8');
   assert.match(dockSrc, /adaptiveConstraints\.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet'/, '#534: 2D Fillet must hide floating selection constraint bar');
   const skelDockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SkeletonFloatingDock.tsx'), 'utf8');
   assert.match(skelDockSrc, /bottom-\[168px\].*xl:bottom-\[156px\]/, '#534: 3D Sketch floating dock must sit cleanly above bottom viewport toolbar');
@@ -1643,7 +1648,7 @@ test('Solo Wave 13 (#537, #538): Multi-shape Parallel/Perp/Equal constraints, ar
   assert.match(linuxHint, /Ctrl\+D 반복/, '#538: ⌘D must map to Ctrl+D on Linux');
 
   // #538 [P2]: Floating constraint bar hides when Shapes/Constraints flyout is open
-  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/sketchDock/SketchDockContextBars.tsx'), 'utf8');
   assert.match(dockSrc, /activeModifyPill === null && activeCanvasMode !== 'fillet' && openFlyout === null/, '#538: floating constraint bar must hide while flyout menu is open');
   assert.equal(studioT('ko', 'sketch.shape.ellipse'), '타원');
   assert.equal(studioT('ko', 'sketch.equation.title'), '수식 곡선');
@@ -1891,7 +1896,7 @@ test('Wave 17 regressions (#553 Quickstart yields to selection & chip stacking, 
     overlaySrc.includes('filletFirstSegment,\n      filletRadiusMm,'),
     '#555: handleSvgPointerDown dependency array must include filletRadiusMm and filletFirstSegment',
   );
-  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/sketchDock/SketchDockCornerAndTransformPills.tsx'), 'utf8');
   assert.match(
     dockSrc,
     /data-sketch-fillet-pill="true"\s+onPointerDown=\{e => e\.stopPropagation\(\)\}/,
