@@ -40,6 +40,7 @@ import {
   wrapBeltDriveCommand,
   wrapBevelGearCommand,
   wrapCamCommand,
+  wrapGearCommand,
   wrapGearMeshCommand,
   wrapGearRackCommand,
 } from './mcadCommands/machineElementsCommands';
@@ -1231,7 +1232,8 @@ export function resolveStudioCommand(cmd: Command): Command {
     return wrapped;
   }
   if (
-    cmd.id === 'gear-mesh'
+    cmd.id === 'gear'
+    || cmd.id === 'gear-mesh'
     || cmd.id === 'gear-rack'
     || cmd.id === 'cam'
     || cmd.id === 'belt-drive'
@@ -1240,7 +1242,9 @@ export function resolveStudioCommand(cmd: Command): Command {
   ) {
     let wrapped = MACHINE_ELEMENT_WRAPPED.get(cmd);
     if (!wrapped) {
-      wrapped = cmd.id === 'gear-mesh'
+      wrapped = cmd.id === 'gear'
+        ? wrapGearCommand(cmd)
+        : cmd.id === 'gear-mesh'
         ? wrapGearMeshCommand(cmd)
         : cmd.id === 'gear-rack'
           ? wrapGearRackCommand(cmd)

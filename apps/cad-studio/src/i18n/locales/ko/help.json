@@ -299,7 +299,7 @@
   "tooltip.beltDrive": "다중 풀리 벨트 드라이브 배치 생성",
   "tooltip.shaft": "단차 기계 축(샤프트) 생성",
   "tooltip.key": "평행 축 키 생성",
-  "tooltip.keyway": "축 또는 허브에 키홈 절삭",
+  "tooltip.keyway": "허브 보어(구멍 내면)에 키홈 절삭",
   "tooltip.coupling": "강성 축 커플링 생성",
   "tooltip.retainingRing": "스냅링 또는 고정링 홈 생성",
   "tooltip.bearing": "표준 구름 베어링 생성",

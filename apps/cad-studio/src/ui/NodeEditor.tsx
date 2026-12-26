@@ -1689,7 +1689,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     recoveredLengths.current = new WeakMap();
     return () => { request.current = null; };
   }, [nodes, index]);
-  useEffect(() => { setStationDraftOrigin({nodes,index}); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setRedoDraftSnapshot(null); setEvaluation(null); setModeProblem(null); setLengthProblem(null); setReadingEnd(false); setLoftGuideChoice(null); }, [nodes, index]);
+  useLayoutEffect(() => { setStationDraftOrigin({nodes,index}); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setRedoDraftSnapshot(null); setEvaluation(null); setModeProblem(null); setLengthProblem(null); setReadingEnd(false); setLoftGuideChoice(null); }, [nodes, index]);
   const current = evaluation?.nodes === nodes && evaluation.index === index ? evaluation : null;
   useLayoutEffect(() => {
     const opener = current?.opener, error = current?.error;
@@ -1734,6 +1734,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     draft[index],
     isSheetRuleNodeKind ? rawEditable.filter(f => f.key !== 'k') : rawEditable,
   ).map(f => {
+    if (draft[index]?.kind === 'spring' && f.key === 'ends') {
+      return { ...f, label: 'Spring ends' };
+    }
     if (draft[index]?.kind === 'sheet-corner-relief' && f.key === 'size') {
       return { ...f, label: 'Size (default R + T)' };
     }

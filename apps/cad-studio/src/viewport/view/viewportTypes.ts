@@ -61,8 +61,8 @@ type EdgeCurvatureMeasurement = Parameters<typeof ContinuityLocation>[0]['curve'
 export interface ViewportHandle {
   /** Frames everything, or the box given (the picked bodies). */
   fit(box?: { min: Vec3; max: Vec3 }): void;
-  /** Frames the scene only if `box` (or current scene bounds) lies completely outside the viewport (#574). */
-  fitIfOffscreen?(box?: { min: Vec3; max: Vec3 }): boolean;
+  /** Frames the scene only if `box` (or current scene bounds) lies outside the unobstructed viewport (#574, #1532). */
+  fitIfOffscreen?(box?: { min: Vec3; max: Vec3 }, options?: { rightInsetPx?: number }): boolean;
   setView(name: Parameters<OrbitCamera['setView']>[0]): void; toggleOrtho(): boolean; camera: OrbitCamera;
   startSketchPrimitiveAt(owner: SketchState, at: [number, number]): boolean;
   /** A straight view onto the sketch plane, framing its rectangle (plane coordinates) in the area not covered by `insets` (CSS px). */

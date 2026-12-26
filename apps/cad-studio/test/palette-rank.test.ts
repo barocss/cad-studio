@@ -51,3 +51,30 @@ test('#1484: short acronym "IK" matches robotics IK commands and never falsely m
   assert.ok(robotResults.includes('robot-workspace-analysis'), `expected robot-workspace-analysis in ${robotResults.join(', ')}`);
   assert.ok(robotResults.includes('robot-open-samples'), `expected robot-open-samples in ${robotResults.join(', ')}`);
 });
+
+test('TC-07-10: Ctrl+K category badges and core domain terms reverse-index to expected commands', async () => {
+  const { paletteList } = await import('../src/ui/paletteList');
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+  const ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const combined = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  const cases: ReadonlyArray<readonly [string, readonly string[]]> = [
+    ['[서피스]', ['offset-surface', 'surface-patch', 'sew']],
+    ['서피스', ['offset-surface', 'surface-patch', 'sew']],
+    ['[SubD]', ['subd-box', 'subd-sphere']],
+    ['[플라스틱]', ['mounting-boss', 'vent', 'snap-fit']],
+    ['DFM', ['workspace-open-manufacture']],
+    ['구배', ['draft']],
+    ['언더컷', ['workspace-open-manufacture', 'draft']],
+    ['두께', ['workspace-open-manufacture']],
+    ['FEA', ['workspace-open-simulate']],
+  ];
+  for (const [query, expectedAny] of cases) {
+    const ids = paletteList(query, ctx, combined, undefined, 'ko', 'Design').map(item => item.c.id);
+    assert.ok(
+      expectedAny.some(id => ids.slice(0, 12).includes(id)),
+      `query "${query}" missed expected command (${expectedAny.join(' | ')}) in top 12: ${ids.slice(0, 12).join(', ')}`,
+    );
+  }
+  const feaTop = paletteList('FEA', ctx, combined, undefined, 'ko', 'Design')[0]?.c.id;
+  assert.equal(feaTop, 'workspace-open-simulate');
+});

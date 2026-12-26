@@ -319,6 +319,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
     if (repeatFeedbackTimerRef.current) clearTimeout(repeatFeedbackTimerRef.current);
   }, []);
   const repeatLastCommandRef = useRef<() => boolean>(() => false);
+  const openHistoryFeatureAtRef = useRef<((index: number) => void) | null>(null);
   const editRepairRef = useRef<((index: number, evaluatedMesh?: { positions: ArrayLike<number>; indices: ArrayLike<number>; sourceNodeIndex?: number }) => Promise<void>) | null>(null);
 
   const start = useCallback((cmd: Command, initial?: Values, selectionOverride?: Selection): boolean => {
@@ -418,6 +419,32 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
       const loopCurves = extractClosed3DSkeletonLoopCurves(doc.nodes[skelIdx], doc.parameters);
       if (loopCurves) {
         effectiveCmd = createSkeletonSurfacePatchCommand(cmd, loopCurves, skelIdx);
+      }
+    }
+    // #1531: Standalone `keyway` requires a hub bore (inner hole face). When a cylindrical outer face
+    // or body of a `shaft` is selected instead, route directly to that shaft's Keyseat editor with a toast.
+    if (effectiveCmd.id === 'keyway' && !effectiveCmd.available(activeCtx).ok) {
+      const pickedBodies = new Set<number>();
+      for (const b of activeSelection.bodies) pickedBodies.add(b);
+      for (const f of activeSelection.faces) pickedBodies.add(f.body);
+      if (pickedBodies.size === 1) {
+        const bIdx = [...pickedBodies][0]!;
+        const ref = bodies[bIdx]?.ref;
+        const targetNode = ref ? doc.nodes[ref.node] : undefined;
+        if (ref && targetNode?.kind === 'shaft' && ref.side === 'solid') {
+          setPalette(false);
+          if (layout.dockCollapsed) layout.setDockCollapsed(false);
+          if (!dockDockedRef.current) layout.setDockSheet(true);
+          openHistoryFeatureAtRef.current?.(ref.node);
+          const locale = loadStudioLocale();
+          setToast({
+            title: studioT(locale, 'keyway.routedToShaftTitle'),
+            hint: studioT(locale, 'keyway.routedToShaftHint'),
+            detail: '',
+            autoDismissMs: 4200,
+          });
+          return true;
+        }
       }
     }
     const launched = launchStudioCommand(effectiveCmd, initial, {
@@ -821,6 +848,30 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         activate: setActive,
       },
     });
+    if (launched && effectiveCmd.fields) {
+      // #1532: Auto-expand collapsed right inspector when launching a creation/feature command
+      // from the ribbon or palette so the form is immediately visible.
+      if (layout.dockCollapsed) layout.setDockCollapsed(false);
+      if (!dockDockedRef.current) layout.setDockSheet(true);
+      // Soft-frame placed previews (`x`/`y`/`z`, e.g. `beside(ctx, gap)` pushing gear/spring/bolt/pillow-block
+      // into X = 78..135 mm) so the preview body and 3D gizmos stay clear of the open right inspector dock.
+      const launchedActive = activeStore.get();
+      if (launchedActive && launchedActive.cmd.id === effectiveCmd.id) {
+        const vx = Number(launchedActive.values.x);
+        const vy = Number(launchedActive.values.y);
+        const vz = Number(launchedActive.values.z ?? 0);
+        if (Number.isFinite(vx) && Number.isFinite(vy) && Number.isFinite(vz)) {
+          const half = Math.max(16, Number(launchedActive.values.m ?? 0) * Number(launchedActive.values.teeth ?? 0) * 0.5 || 20);
+          const box = {
+            min: [vx - half, vy - half, vz - half] as [number, number, number],
+            max: [vx + half, vy + half, vz + half] as [number, number, number],
+          };
+          requestAnimationFrame(() => {
+            viewport.current?.fitIfOffscreen?.(box, { rightInsetPx: dockDockedRef.current ? 340 : 0 });
+          });
+        }
+      }
+    }
     if (launched && isTrackableModelCommandId(cmd.id)) {
       setLastModelCommand({
         kind: 'command',
@@ -887,6 +938,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
   const matchBoxDimensions = useBoxDimensionEntry({ doc, bodies, start,
     picks: editNode === null && !sketch && !measure && !variants.showing && !assembly.draft ? solidVertexPair : undefined,
     canOpen: () => ownsEvaluatedSource() && !project.opening() && editNodeNow.current === null && !activeStore.get() });
+  openHistoryFeatureAtRef.current = openHistoryFeatureAt;
   useEffect(() => { if (restart && !active) { setRestart(null); start(commands.find(c => c.id === restart.id) ?? restart); } }, [restart, active, start, setRestart]);
 
   const { dragCmd, toolDragStart, toolDragEnd, onSpot } = useStudioShapePlacement(ctx, setActive, setPreviewBodies);

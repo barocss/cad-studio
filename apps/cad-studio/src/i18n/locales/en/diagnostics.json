@@ -100,6 +100,7 @@
   "prereq.pill.flatFace": "Requires: Flat face",
   "prereq.pill.holeTarget": "Requires: Planar / Cylindrical / Plane",
   "prereq.pill.shaft": "Requires: Shaft / Bore",
+  "prereq.pill.hubBore": "Requires: Hub bore (inner hole face)",
   "prereq.pill.sheetFace": "Requires: Sheet face",
   "prereq.pill.edgeOrSketch": "Requires: Edge or Sketch",
   "prereq.pill.sketch": "Requires: Sketch",

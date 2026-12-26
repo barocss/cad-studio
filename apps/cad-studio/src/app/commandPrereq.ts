@@ -59,6 +59,7 @@ const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\bplanar face\b.*\bwall\b|\bouter wall\b.*\bthrough-bore\b/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', action: 'pick' } },
   { pattern: /\bplanar face\b.*\bsnap groove\b/, meta: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', action: 'pick' } },
   { pattern: /\bsupported extrusion face\b|\btarget face to replace\b|\bplanar face on a solid to replace\b|교체할\s*(?:대상\s*)?면/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.replaceFace', action: 'pick' } },
+  { pattern: /\bselect one bore\b|\bhub['’]s? bore\b|허브\s*보어|구멍\s*내면/, meta: { kind: 'shaft', badge: 'Bore', pillKey: 'prereq.pill.hubBore', action: 'pick' } },
   { pattern: /\bshaft\b|\bkeyseat\b|\bgroove\b|\bbore\b|샤프트|축\s*또는\s*구멍|키홈/, meta: { kind: 'shaft', badge: 'Shaft', pillKey: 'prereq.pill.shaft', action: 'pick' } },
   { pattern: /\bplanar skin face\b|시트\s*면/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.sheetFace', action: 'pick' } },
   { pattern: /\bconnected edges\b.*\bsketch\b|모서리.*또는.*스케치/, meta: { kind: 'edge', badge: 'Ed/Sk', pillKey: 'prereq.pill.edgeOrSketch', action: 'pick' } },

@@ -100,6 +100,7 @@
   "prereq.pill.flatFace": "필수: 평면 면",
   "prereq.pill.holeTarget": "필수: 평면·원통·기준 평면",
   "prereq.pill.shaft": "필수: 축 / 구멍",
+  "prereq.pill.hubBore": "필수: 허브 보어(구멍 내면)",
   "prereq.pill.sheetFace": "필수: 시트 면",
   "prereq.pill.edgeOrSketch": "필수: 모서리 또는 스케치",
   "prereq.pill.sketch": "필수: 스케치",
