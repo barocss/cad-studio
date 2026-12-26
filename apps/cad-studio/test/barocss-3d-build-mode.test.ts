@@ -212,8 +212,11 @@ test('buildChatEngine triggers Try It, Stress Test, Build It, and Exports (EN/KO
 });
 
 test('buildChatSseBridge probes status, formats pin context, and streams SSE turns cleanly', async () => {
-  const live = await probeBuildChatConnection(async () => ({ enabled: true, model: 'gemini-4-carbon' }));
-  assert.deepEqual(live, { mode: 'gemini-live', model: 'gemini-4-carbon' });
+  const live = await probeBuildChatConnection(async () => ({ enabled: true, runtime: 'direct', model: 'gemini-4-carbon' }));
+  assert.deepEqual(live, { mode: 'gemini-live', runtime: 'direct', model: 'gemini-4-carbon' });
+
+  const agyLive = await probeBuildChatConnection(async () => ({ enabled: true, runtime: 'agy' as 'cli', model: 'agy-1' }));
+  assert.deepEqual(agyLive, { mode: 'gemini-live', runtime: 'agy', model: 'agy-1' });
 
   const offline = await probeBuildChatConnection(async () => ({ enabled: false }));
   assert.deepEqual(offline, { mode: 'local-instant' });
