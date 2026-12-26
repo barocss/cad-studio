@@ -1,3 +1,6 @@
+import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
@@ -168,13 +171,15 @@ export function BuildStagePills({
                 <span className="text-[12px] font-semibold text-[#f1f5f9]">
                   {t('buildMode.build.stepsTitle')}
                 </span>
-                <button
+                <Button
                   type="button"
-                  className="text-[#94a3b8] hover:text-white"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 w-6 p-0 text-[#94a3b8] hover:text-white"
                   onClick={onToggleSteps}
                 >
                   <Icon name="close" small />
-                </button>
+                </Button>
               </div>
               {assemblySteps.length === 0 ? (
                 <p className="text-[12px] text-[#94a3b8]">{t('buildMode.build.emptySteps')}</p>
@@ -204,79 +209,87 @@ export function BuildStagePills({
           >
             <label className="flex items-center gap-2 pr-1">
               <span className="text-[#94a3b8]">{t('buildMode.view.explode')}</span>
-              <input
-                type="range"
+              <Slider
                 min={0}
                 max={100}
                 value={explodePct}
+                aria-label={t('buildMode.view.explode')}
                 onChange={event => onExplodeChange(Number(event.target.value))}
-                className="w-20 accent-[#3b82f6]"
+                className="w-20"
                 data-build-explode-slider="true"
               />
               <span className="w-8 font-mono text-[11px] text-[#cbd5e1]">{explodePct}%</span>
             </label>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onToggleSection}
               data-build-section-btn="true"
               className={
                 sectionActive
-                  ? 'rounded-lg border border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 py-1 font-medium text-white'
-                  : 'rounded-lg border border-[#2a3142] bg-[#1b202d] px-2.5 py-1 font-medium text-[#cbd5e1] hover:text-white'
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-white'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.view.section')}
-            </button>
+            </Button>
 
-            <select
+            <NativeSelect
               aria-label={t('buildMode.view.studioLook')}
               value={lookPreset}
               onChange={event => onSelectLookPreset(event.target.value as BuildLookPreset)}
               data-build-look-select="true"
-              className="h-7 rounded-lg border border-[#2a3142] bg-[#1b202d] px-2 text-[12px] text-[#e2e8f0] focus:border-[#3b82f6] focus:outline-none"
+              className="h-7 rounded-lg border-[#2a3142] bg-[#1b202d] px-2 text-[12px] text-[#e2e8f0]"
             >
               {LOOK_PRESET_OPTIONS.map(opt => (
                 <option key={opt.id} value={opt.id}>
                   {t(opt.labelKey)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onTogglePinDrop}
               data-build-pin-btn="true"
               className={
                 pinDropArmed
-                  ? 'rounded-lg border border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 py-1 font-medium text-[#7db4ff]'
-                  : 'rounded-lg border border-[#2a3142] bg-[#1b202d] px-2.5 py-1 font-medium text-[#cbd5e1] hover:text-white'
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.view.dropPin')}
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onToggleSplitCompare}
               data-build-compare-btn="true"
               className={
                 splitCompareOpen
-                  ? 'rounded-lg border border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 py-1 font-medium text-[#7db4ff]'
-                  : 'rounded-lg border border-[#2a3142] bg-[#1b202d] px-2.5 py-1 font-medium text-[#cbd5e1] hover:text-white'
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.view.splitCompare')}
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onResetView}
               data-build-reset-view-btn="true"
-              className="rounded-lg border border-[#2a3142] bg-[#1b202d] px-2.5 py-1 font-medium text-[#cbd5e1] hover:text-white"
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
             >
               {t('buildMode.view.resetView')}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -285,29 +298,35 @@ export function BuildStagePills({
             className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-try-pill="true"
           >
-            <button
+            <Button
               type="button"
+              variant="default"
+              size="xs"
               onClick={onPlayGravity}
-              className="rounded-lg bg-[#3b82f6] px-3 py-1.5 font-semibold text-white hover:bg-[#2563eb]"
+              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
               data-build-play-gravity="true"
             >
               {t('buildMode.try.playGravity')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onPushTest}
-              className="rounded-lg border border-[#2a3142] bg-[#1b202d] px-3 py-1.5 font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
               data-build-push-test="true"
             >
               {t('buildMode.try.pushTest')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onResetPhysics}
-              className="rounded-lg border border-[#2a3142] bg-[#1b202d] px-3 py-1.5 font-medium text-[#cbd5e1] hover:text-white"
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
             >
               {t('buildMode.try.reset')}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -316,25 +335,29 @@ export function BuildStagePills({
             className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-stress-pill="true"
           >
-            <button
+            <Button
               type="button"
+              variant="default"
+              size="xs"
               onClick={onRunStressTest}
               disabled={feaRunning}
-              className="rounded-lg bg-[#3b82f6] px-3 py-1.5 font-semibold text-white hover:bg-[#2563eb] disabled:opacity-50"
+              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-50"
               data-build-run-fea="true"
             >
               {feaRunning ? t('buildMode.stress.running') : t('buildMode.stress.runTest')}
-            </button>
+            </Button>
             <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
             <span className="text-[#cbd5e1]">{t('buildMode.stress.reinforceTip')}</span>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onApplyReinforceFillet}
-              className="rounded-lg border border-[#3b82f6]/50 bg-[#3b82f6]/15 px-2.5 py-1 font-semibold text-[#7db4ff] hover:bg-[#3b82f6]/25"
+              className="h-7 border-[#3b82f6]/50 bg-[#3b82f6]/15 px-2.5 text-[12px] font-semibold text-[#7db4ff] hover:bg-[#3b82f6]/25"
               data-build-apply-reinforce="true"
             >
               {t('buildMode.stress.apply')}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -343,42 +366,50 @@ export function BuildStagePills({
             className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-export-pill="true"
           >
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onToggleSteps}
               className={
                 stepsOpen
-                  ? 'rounded-lg border border-[#3b82f6] bg-[#3b82f6]/20 px-3 py-1.5 font-medium text-white'
-                  : 'rounded-lg border border-[#2a3142] bg-[#1b202d] px-3 py-1.5 font-medium text-[#cbd5e1] hover:text-white'
+                  ? 'h-7 border-[#3b82f6] bg-[#3b82f6]/20 px-3 text-[12px] font-medium text-white'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.build.assemblySteps')}
-            </button>
+            </Button>
             <span className="h-4 w-px bg-[#2a3142]" aria-hidden="true" />
-            <button
+            <Button
               type="button"
+              variant="default"
+              size="xs"
               onClick={onExportThreeMf}
-              className="rounded-lg bg-[#3b82f6] px-3 py-1.5 font-semibold text-white hover:bg-[#2563eb]"
+              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb]"
               data-build-export-3mf="true"
             >
               {t('buildMode.exportThreeMf')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onExportStep}
-              className="rounded-lg border border-[#2a3142] bg-[#1b202d] px-3 py-1.5 font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
               data-build-export-step="true"
             >
               {t('buildMode.exportStep')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={onExportStl}
-              className="rounded-lg border border-[#2a3142] bg-[#1b202d] px-3 py-1.5 font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-[#3b82f6]/50"
               data-build-export-stl="true"
             >
               {t('buildMode.exportStl')}
-            </button>
+            </Button>
           </div>
         )}
       </div>

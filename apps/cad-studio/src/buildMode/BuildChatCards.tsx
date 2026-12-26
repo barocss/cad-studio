@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type {
@@ -35,9 +37,11 @@ export function BuildChatCards({
     <>
       {message.verificationPills && message.verificationPills.length > 0 && (
         <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2">
-          <button
+          <Button
             type="button"
-            className="flex w-full items-center justify-between text-left text-[12px] font-medium text-emerald-300"
+            variant="ghost"
+            size="xs"
+            className="flex h-auto w-full items-center justify-between p-0 text-left text-[12px] font-medium text-emerald-300 hover:bg-transparent hover:text-emerald-200"
             onClick={onTogglePills}
           >
             <span className="inline-flex items-center gap-1.5">
@@ -47,7 +51,7 @@ export function BuildChatCards({
             <span className="text-[11px] text-emerald-400/80">
               {isPillsCollapsed ? '+' : '−'}
             </span>
-          </button>
+          </Button>
           {!isPillsCollapsed && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {message.verificationPills.map(pill => (
@@ -77,14 +81,16 @@ export function BuildChatCards({
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
               {t('buildMode.chat.deltaTitle')}
             </span>
-            <button
+            <Button
               type="button"
-              className="text-[12px] font-medium text-[#7db4ff] hover:underline disabled:opacity-40"
+              variant="ghost"
+              size="xs"
+              className="h-auto px-1 py-0 text-[12px] font-medium text-[#7db4ff] hover:bg-transparent hover:underline disabled:opacity-40"
               disabled={!canUndo}
               onClick={onUndo}
             >
               {t('buildMode.undo')}
-            </button>
+            </Button>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {message.specDiffs.map((diff, idx) => (
@@ -122,9 +128,10 @@ export function BuildChatCards({
                       : 'flex items-center gap-2.5 rounded-xl border border-[#2a3142] bg-[#131722] p-2.5 transition-colors hover:border-[#3b82f6]/50'
                   }
                 >
-                  <button
+                  <Button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    variant="ghost"
+                    className="flex h-auto min-w-0 flex-1 items-center justify-start gap-2.5 p-0 text-left hover:bg-transparent"
                     onClick={() => onSelectVariant(message.id, variant)}
                     data-build-variant-card={variant.key}
                   >
@@ -142,14 +149,16 @@ export function BuildChatCards({
                         {variant.subtitle}
                       </span>
                     </span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="shrink-0 rounded-md border border-[#3b82f6]/40 bg-[#3b82f6]/15 px-2 py-1 text-[11px] font-medium text-[#7db4ff] hover:bg-[#3b82f6]/25"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 shrink-0 border-[#3b82f6]/40 bg-[#3b82f6]/15 px-2 text-[11px] font-medium text-[#7db4ff] hover:bg-[#3b82f6]/25 hover:text-white"
                     onClick={() => onRefineVariant(variant)}
                   >
                     {t('buildMode.chat.refineThis')}
-                  </button>
+                  </Button>
                 </div>
               );
             })}
@@ -168,24 +177,28 @@ export function BuildChatCards({
             </span>
             <div className="flex items-center gap-1.5">
               {message.critiqueApplied && (
-                <button
+                <Button
                   type="button"
-                  className="rounded-md border border-[#2a3142] px-2 py-0.5 text-[11px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50"
+                  variant="outline"
+                  size="xs"
+                  className="h-6 border-[#2a3142] bg-transparent px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50"
                   disabled={!canUndo}
                   onClick={onUndo}
                 >
                   {t('buildMode.undo')}
-                </button>
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
-                className="rounded-md bg-[#3b82f6] px-2.5 py-1 text-[12px] font-medium text-white hover:bg-[#2563eb] disabled:opacity-40"
+                variant="default"
+                size="xs"
+                className="h-7 bg-[#3b82f6] px-2.5 text-[12px] font-medium text-white hover:bg-[#2563eb] disabled:opacity-40"
                 disabled={!message.critiqueItems.some(i => i.checked)}
                 onClick={() => onApplyCritique(message.id, message.critiqueItems ?? [])}
                 data-build-critique-apply="true"
               >
                 {message.critiqueApplied ? t('buildMode.chat.applied') : t('buildMode.chat.applyAll')}
-              </button>
+              </Button>
             </div>
           </div>
           <div className="space-y-1.5">
@@ -194,11 +207,10 @@ export function BuildChatCards({
                 key={item.id}
                 className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#232836] bg-[#181d2a] p-2 hover:border-[#3b82f6]/40"
               >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-3.5 accent-[#3b82f6]"
+                <Checkbox
+                  className="mt-0.5"
                   checked={item.checked}
-                  onChange={() => onToggleCritiqueItem(message.id, item.id)}
+                  onCheckedChange={() => onToggleCritiqueItem(message.id, item.id)}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] font-medium text-[#e2e8f0]">

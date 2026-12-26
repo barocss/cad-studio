@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type {
@@ -135,9 +137,11 @@ export function BuildChatPane({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
+          <Button
             type="button"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] transition-colors hover:border-[#3b82f6]/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            variant="outline"
+            size="xs"
+            className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
             disabled={!canUndo}
             onClick={onUndo}
             data-build-undo-btn="true"
@@ -145,16 +149,18 @@ export function BuildChatPane({
           >
             <Icon name="undo" small />
             <span>{t('buildMode.undo')}</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] transition-colors hover:border-[#3b82f6]/50 hover:text-white"
+            variant="outline"
+            size="xs"
+            className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
             onClick={onNewBuild}
             data-build-new-btn="true"
           >
             <Icon name="add_box" small />
             <span>{t('buildMode.newBuild')}</span>
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -232,15 +238,17 @@ export function BuildChatPane({
       {/* Quick Suggestion Chips */}
       <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[#232836] px-3.5 pt-2.5 pb-1.5">
         {suggestionChips.map(chip => (
-          <button
+          <Button
             key={chip.id}
             type="button"
-            className="rounded-full border border-[#2a3142] bg-[#1a1f2c] px-2.5 py-1 text-[12px] font-medium text-[#cbd5e1] transition-colors hover:border-[#3b82f6]/60 hover:bg-[#20283b] hover:text-white"
+            variant="outline"
+            size="xs"
+            className="h-7 rounded-full border-[#2a3142] bg-[#1a1f2c] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/60 hover:bg-[#20283b] hover:text-white"
             onClick={() => onSendPrompt(chip.label)}
             data-build-chip={chip.id}
           >
             {chip.label}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -252,48 +260,54 @@ export function BuildChatPane({
               <span className="truncate font-medium">
                 {t('buildMode.chat.pinTag', { number: activePin.number, label: activePin.label })}
               </span>
-              <button
+              <Button
                 type="button"
-                className="shrink-0 text-[#cbd5e1] hover:text-white"
+                variant="ghost"
+                size="xs"
+                className="h-5 w-5 shrink-0 p-0 text-[#cbd5e1] hover:bg-transparent hover:text-white"
                 onClick={onClearActivePin}
                 aria-label={t('buildMode.chat.removePin')}
               >
                 <Icon name="close" small />
-              </button>
+              </Button>
             </div>
           )}
 
-          <textarea
+          <Textarea
             rows={2}
             value={draftPrompt}
             onChange={event => onDraftPromptChange(event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('buildMode.chat.placeholder')}
-            className="w-full resize-none bg-transparent px-1 py-0.5 text-[13px] leading-snug text-[#f1f5f9] placeholder:text-[#64748b] focus:outline-none"
+            className="min-h-[44px] w-full resize-none border-0 bg-transparent px-1 py-0.5 text-[13px] leading-snug text-[#f1f5f9] shadow-none placeholder:text-[#64748b] focus-visible:ring-0"
             data-build-chat-input="true"
           />
 
           <div className="mt-1.5 flex items-center justify-between gap-2">
-            <button
+            <Button
               type="button"
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] transition-colors hover:border-[#3b82f6]/50 hover:text-white"
+              variant="outline"
+              size="xs"
+              className="h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
               onClick={() => fileInputRef.current?.click()}
               title={t('buildMode.chat.attachFile')}
               data-build-attach-btn="true"
             >
               <Icon name="folder_open" small />
               <span>STEP / CAD</span>
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
-              className="inline-flex h-7 items-center gap-1 rounded-md bg-[#3b82f6] px-3 text-[12px] font-semibold text-white transition-colors hover:bg-[#2563eb] disabled:cursor-not-allowed disabled:opacity-40"
+              variant="default"
+              size="xs"
+              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-40"
               disabled={streaming || !draftPrompt.trim()}
               onClick={handleSubmit}
               data-build-send-btn="true"
             >
               <span>{t('buildMode.chat.send')}</span>
-            </button>
+            </Button>
           </div>
         </div>
 

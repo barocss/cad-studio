@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
@@ -162,21 +163,23 @@ export function BuildArtifactStage({
       {activeTab === 'view' && pins.map(pin => {
         const isSelected = pin.id === activePinId;
         return (
-          <button
+          <Button
             key={pin.id}
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => onSelectPin(pin)}
             style={{ left: `${pin.screenX * 100}%`, top: `${pin.screenY * 100}%` }}
             className={
               isSelected
-                ? 'absolute z-20 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-[#3b82f6] font-mono text-[12px] font-bold text-white shadow-[0_0_18px_rgba(59,130,246,0.85)]'
-                : 'absolute z-20 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#7db4ff] bg-[#162136]/90 font-mono text-[12px] font-bold text-[#7db4ff] shadow-md hover:bg-[#3b82f6] hover:text-white'
+                ? 'absolute z-20 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-[#3b82f6] p-0 font-mono text-[12px] font-bold text-white shadow-[0_0_18px_rgba(59,130,246,0.85)] hover:bg-[#2563eb]'
+                : 'absolute z-20 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#7db4ff] bg-[#162136]/90 p-0 font-mono text-[12px] font-bold text-[#7db4ff] shadow-md hover:bg-[#3b82f6] hover:text-white'
             }
             title={t('buildMode.chat.pinTag', { number: pin.number, label: pin.label })}
             data-build-pin-marker={pin.number}
           >
             {pin.number}
-          </button>
+          </Button>
         );
       })}
 
@@ -227,74 +230,86 @@ export function BuildArtifactStage({
           {tabs.map(tab => {
             const active = activeTab === tab.id;
             return (
-              <button
+              <Button
                 key={tab.id}
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => onChangeTab(tab.id)}
                 data-build-tab={tab.id}
                 className={
                   active
-                    ? 'rounded-lg border border-[#3b82f6]/50 bg-[#3b82f6]/20 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors'
-                    : 'rounded-lg border border-transparent px-3 py-1.5 text-[12px] font-medium text-[#94a3b8] transition-colors hover:text-white'
+                    ? 'h-7 rounded-lg border border-[#3b82f6]/50 bg-[#3b82f6]/20 px-3 text-[12px] font-semibold text-white hover:bg-[#3b82f6]/25'
+                    : 'h-7 rounded-lg border border-transparent px-3 text-[12px] font-medium text-[#94a3b8] hover:bg-transparent hover:text-white'
                 }
               >
                 {tab.label}
-              </button>
+              </Button>
             );
           })}
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onExitToCad}
             title={t('buildMode.cadEditTip')}
             data-build-cad-edit-btn="true"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#2a3142] bg-[#151821]/92 px-3 text-[12px] font-medium text-[#e2e8f0] shadow-lg backdrop-blur-md transition-colors hover:border-[#3b82f6]/55 hover:text-white"
+            className="h-9 gap-1.5 rounded-xl border-[#2a3142] bg-[#151821]/92 px-3 text-[12px] font-medium text-[#e2e8f0] shadow-lg backdrop-blur-md hover:border-[#3b82f6]/55 hover:text-white"
           >
             <Icon name="tune" small />
             <span>{t('buildMode.cadEdit')}</span>
-          </button>
+          </Button>
 
           <div className="relative">
-            <button
+            <Button
               type="button"
+              variant="default"
+              size="sm"
               onClick={event => {
                 event.stopPropagation();
                 setExportMenuOpen(prev => !prev);
               }}
               data-build-export-primary="true"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#3b82f6] px-3.5 text-[12px] font-semibold text-white shadow-lg transition-colors hover:bg-[#2563eb]"
+              className="h-9 gap-1.5 rounded-xl bg-[#3b82f6] px-3.5 text-[12px] font-semibold text-white shadow-lg hover:bg-[#2563eb]"
             >
               <Icon name="download" small />
               <span>{t('buildMode.exportPrimary')}</span>
-            </button>
+            </Button>
             {exportMenuOpen && (
               <div
                 className="absolute right-0 top-full mt-1.5 w-44 rounded-xl border border-[#2a3142] bg-[#151821] p-1 shadow-xl"
                 onClick={event => event.stopPropagation()}
               >
-                <button
+                <Button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                  variant="ghost"
+                  size="sm"
+                  className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
                   onClick={() => { setExportMenuOpen(false); onExportStep(); }}
                 >
                   {t('buildMode.exportStep')}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                  variant="ghost"
+                  size="sm"
+                  className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
                   onClick={() => { setExportMenuOpen(false); onExportThreeMf(); }}
                 >
                   {t('buildMode.exportThreeMf')}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                  variant="ghost"
+                  size="sm"
+                  className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
                   onClick={() => { setExportMenuOpen(false); onExportStl(); }}
                 >
                   {t('buildMode.exportStl')}
-                </button>
+                </Button>
               </div>
             )}
           </div>
