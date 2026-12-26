@@ -35,9 +35,9 @@ import {
 } from '../src/chat/viewportSnapshot';
 import { summarize, type AgentRuntimeMode, type AgentTurnRunner, type ChatServerEvent, type TurnImage, type TurnUsage } from './agentRunner';
 import { claudeArgs, createCliRunner, DEFAULT_MODEL, MAX_TURNS, resolveConfiguredMaxTurns, userMessage, type CliSpawn } from './cliRunner';
-import { createDirectAiRunner, type DirectAiRunnerOptions } from './directAiRunner';
+import { createDirectAiRunner, resolveDirectAiConfig, type DirectAiRunnerOptions } from './directAiRunner';
 
-export { DEFAULT_MODEL, MAX_TURNS, claudeArgs, userMessage, summarize };
+export { DEFAULT_MODEL, MAX_TURNS, claudeArgs, userMessage, summarize, resolveDirectAiConfig };
 export type { AgentRuntimeMode, AgentTurnRunner, ChatServerEvent, TurnImage, TurnUsage };
 
 const MAX_BODY = 32 * 1024 * 1024;
@@ -73,6 +73,23 @@ export interface ChatServerOptions {
 
 /** The studio's own origins: the Vite dev server (52020) and preview server (4173), on 127.0.0.1 and localhost. */
 export const DEFAULT_ORIGINS = ['52020', '4173'].flatMap(port => [`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
+
+/** Resolves the strict allowed Studio origin list from explicit options or `CAD_STUDIO_CHAT_ORIGINS`. */
+export function resolveConfiguredOrigins(explicit?: readonly string[], envValue = process.env.CAD_STUDIO_CHAT_ORIGINS): string[] {
+  if (explicit) return [...new Set(explicit.map(o => o.trim().replace(/\/+$/, '')).filter(Boolean))];
+  const extra = (envValue ?? '').split(',').map(o => o.trim().replace(/\/+$/, '')).filter(Boolean);
+  return [...new Set([...DEFAULT_ORIGINS, ...extra])];
+}
+
+/** Formats the active chat server runtime label for startup diagnostics. */
+export function formatChatServerRuntimeLabel(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.CAD_STUDIO_AI_RUNTIME?.trim().toLowerCase() === 'direct') {
+    const cfg = resolveDirectAiConfig({ env });
+    const models = cfg.fastModel === cfg.complexModel ? cfg.complexModel : `${cfg.fastModel} + ${cfg.complexModel}`;
+    return `direct: ${cfg.provider} / ${models}`;
+  }
+  return 'claude CLI';
+}
 
 /**
  * Whether a request comes from the studio itself. Any web page in the user's browser can reach a
@@ -163,7 +180,7 @@ export function createChatServer(options: ChatServerOptions) {
   const teamDir = options.teamLibraries ?? process.env.CAD_STUDIO_TEAM_LIBRARIES ?? null;
   const taskRunDir = options.taskRunDir ?? process.env.CAD_STUDIO_TASK_RUN_DIR ?? join(homedir(), '.barocss', 'cad-task-runs');
   const localRuns = createLocalTaskRuns(taskRunDir);
-  const origins = options.origins ?? [...DEFAULT_ORIGINS, ...(process.env.CAD_STUDIO_CHAT_ORIGINS ?? '').split(',').map(o => o.trim()).filter(Boolean)];
+  const origins = resolveConfiguredOrigins(options.origins);
   return async (req: IncomingMessage, res: ServerResponse) => {
     const path = (req.url ?? '').split('?')[0].replace(/^\/api\/chat/, '') || '/';
     if (!fromStudio(req, origins)) return sendJson(res, 403, { error: 'Only the studio may use the chat server (set CAD_STUDIO_CHAT_ORIGINS to allow another origin).' });

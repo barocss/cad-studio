@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   buildExternalMcpConfigSnippets,
+  byokProviderInfo,
   detectWebGpuCapability,
   discoverOpenAiCompatibleModels,
   readAiRuntimeSettings,
@@ -36,8 +37,8 @@ test('aiRuntime supports OpenRouter, multi-role model routing persistence, WebGP
       },
       routing: {
         planningModel: 'anthropic/claude-opus-4.6',
-        fastEditModel: 'google/gemini-2.5-flash',
-        visionQaModel: 'google/gemini-2.5-pro',
+        fastEditModel: 'google/gemini-helium',
+        visionQaModel: 'google/gemini-4-carbon',
       },
     },
     store,
@@ -47,8 +48,10 @@ test('aiRuntime supports OpenRouter, multi-role model routing persistence, WebGP
   const loaded = readAiRuntimeSettings(store);
   assert.equal(loaded.byok.provider, 'openrouter');
   assert.equal(resolveRoleModel(loaded, 'planning'), 'anthropic/claude-opus-4.6');
-  assert.equal(resolveRoleModel(loaded, 'fastEdit'), 'google/gemini-2.5-flash');
-  assert.equal(resolveRoleModel(loaded, 'visionQa'), 'google/gemini-2.5-pro');
+  assert.equal(resolveRoleModel(loaded, 'fastEdit'), 'google/gemini-helium');
+  assert.equal(resolveRoleModel(loaded, 'visionQa'), 'google/gemini-4-carbon');
+  assert.equal(byokProviderInfo('google').defaultModel, 'gemini-4-carbon');
+  assert.deepEqual(byokProviderInfo('google').recommendedModels, ['gemini-4-carbon', 'gemini-helium']);
 
   assert.equal(detectWebGpuCapability({ gpu: {} }).backend, 'webgpu');
   assert.equal(detectWebGpuCapability({}).supported, false);

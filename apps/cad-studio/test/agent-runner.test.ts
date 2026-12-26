@@ -8,7 +8,7 @@ import { MockLanguageModelV3, simulateReadableStream } from 'ai/test';
 import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { DYNAMIC_TOOL_BUDGET_CHARS } from '@barocss/cad-model/chat';
-import { createChatServer, stateNote } from '../server/chatServer';
+import { createChatServer, formatChatServerRuntimeLabel, resolveConfiguredOrigins, stateNote } from '../server/chatServer';
 import type { ChatServerEvent } from '../server/agentRunner';
 import {
   buildAnthropicRequestBody,
@@ -301,8 +301,8 @@ test('DirectAiRunner forwards native vision images to the model and resumes mult
 
   const runner = createDirectAiRunner({
     provider: 'google',
-    fastModel: 'gemini-2.5-flash',
-    complexModel: 'gemini-2.5-pro',
+    fastModel: 'gemini-helium',
+    complexModel: 'gemini-4-carbon',
     languageModel: () => mockModel,
     onTurnPlanned: info => seenRoutes.push(info.route),
   });
@@ -327,7 +327,7 @@ test('DirectAiRunner forwards native vision images to the model and resumes mult
 
     // Vision image routed to complexModel and passed as a file/image part to the provider.
     assert.equal(seenRoutes[0].intent, 'complex_design');
-    assert.equal(seenRoutes[0].modelId, 'gemini-2.5-pro');
+    assert.equal(seenRoutes[0].modelId, 'gemini-4-carbon');
     const firstPrompt = seenPrompts[0] as Array<{ role: string; content: unknown }>;
     const userMsg1 = firstPrompt.find(m => m.role === 'user')!;
     assert.ok(Array.isArray(userMsg1.content));
@@ -353,7 +353,7 @@ test('DirectAiRunner forwards native vision images to the model and resumes mult
 
     // Turn 2 kept prior session messages and routed simple edit to fastModel.
     assert.equal(seenRoutes[1].intent, 'simple_edit');
-    assert.equal(seenRoutes[1].modelId, 'gemini-2.5-flash');
+    assert.equal(seenRoutes[1].modelId, 'gemini-helium');
     const secondPrompt = seenPrompts[1] as Array<{ role: string }>;
     assert.ok(secondPrompt.filter(m => m.role === 'user').length >= 2, 'resumed session retains prior user turns');
   } finally {
@@ -377,6 +377,27 @@ test('intent routing and multi-provider env resolution cover Anthropic, Gemini, 
   const geminiCfg = resolveDirectAiConfig({ env: { GEMINI_API_KEY: 'gm-test' } });
   assert.equal(geminiCfg.provider, 'google');
   assert.equal(geminiCfg.configured, true);
+  assert.equal(geminiCfg.fastModel, 'gemini-helium');
+  assert.equal(geminiCfg.complexModel, 'gemini-4-carbon');
+  assert.equal(geminiCfg.model, 'gemini-4-carbon');
+  assert.equal(selectModelForTurn(geminiCfg, { text: 'Edit height to 10', doc: plate, imagesCount: 0, workspaceMode: 'model' }).modelId, 'gemini-helium');
+  assert.equal(selectModelForTurn(geminiCfg, { text: 'Create a 3-part assembly', doc: plate, imagesCount: 0, workspaceMode: 'assembly' }).modelId, 'gemini-4-carbon');
+  assert.equal(
+    formatChatServerRuntimeLabel({ CAD_STUDIO_AI_RUNTIME: 'direct', GEMINI_API_KEY: 'gm-test' }),
+    'direct: google / gemini-helium + gemini-4-carbon',
+  );
+  assert.equal(formatChatServerRuntimeLabel({}), 'claude CLI');
+  assert.deepEqual(
+    resolveConfiguredOrigins(undefined, 'http://127.0.0.1:52030/, http://localhost:52030'),
+    [
+      'http://127.0.0.1:52020',
+      'http://localhost:52020',
+      'http://127.0.0.1:4173',
+      'http://localhost:4173',
+      'http://127.0.0.1:52030',
+      'http://localhost:52030',
+    ],
+  );
 
   const openaiCfg = resolveDirectAiConfig({ env: { OPENAI_API_KEY: 'sk-oai-test' } });
   assert.equal(openaiCfg.provider, 'openai');
@@ -443,7 +464,7 @@ test('built-in HTTP/SSE provider adapters (Anthropic, Gemini, OpenAI-compatible)
   assert.ok(gemReq.systemInstruction);
   assert.equal(((gemReq.contents as any[])[0].parts[0]).inlineData.mimeType, 'image/png');
   const gemModel = createGoogleGeminiLanguageModel({
-    modelId: 'gemini-2.5-pro',
+    modelId: 'gemini-4-carbon',
     apiKey: 'test-gem',
     fetch: async () => sseResponse([
       `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ functionCall: { name: 'query__measure', args: { a: 'n1.top' } } }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 15 } })}\n\n`,

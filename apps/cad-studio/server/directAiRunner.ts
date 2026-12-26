@@ -132,8 +132,8 @@ const DEFAULT_PROVIDER_MODELS: Record<DirectAiProvider, { fast: string; complex:
     baseUrl: 'https://api.anthropic.com/v1',
   },
   google: {
-    fast: 'gemini-2.5-flash',
-    complex: 'gemini-2.5-pro',
+    fast: 'gemini-helium',
+    complex: 'gemini-4-carbon',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
   },
   openai: {
