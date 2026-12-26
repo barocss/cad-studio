@@ -39,3 +39,80 @@ test('#1442: Hud.tsx exposes HudFaceThreadControls on initial creation and local
   assert.match(koHint, /탭 드릴/);
   assert.doesNotMatch(koHint, /Nominal Ø/);
 });
+
+test('thread callouts replace U+21A7 depth glyph cleanly with localized depth text (zero tofu)', async () => {
+  const { formatSafeThreadCallout } = await import('../src/ui/sheetAndThreadControls');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const ko = formatSafeThreadCallout('M10×1.5 ↧ 50', (k, vars) => studioT('ko', k, vars));
+  assert.equal(ko, 'M10×1.5 · 깊이 50 mm');
+  assert.equal(ko.includes('\u21a7'), false);
+  const en = formatSafeThreadCallout('M10×1.5 ↧ 50', (k, vars) => studioT('en', k, vars));
+  assert.equal(en, 'M10×1.5 · depth 50 mm');
+  assert.equal(en.includes('\u21a7'), false);
+});
+
+test('clamped preview banner distinguishes lower-bound, upper-bound, and step/seat mismatch fallbacks', async () => {
+  const { resolveClampedPreviewBannerKey } = await import('../src/ui/Hud');
+  assert.equal(
+    resolveClampedPreviewBannerKey({ commandId: 'gear', key: 'm', heldValue: 2, requestedValue: 0 }),
+    'hud.clampedPreviewHoldingMinValue',
+  );
+  assert.equal(
+    resolveClampedPreviewBannerKey({ commandId: 'gear', key: 'helix', heldValue: 45, requestedValue: 85 }),
+    'hud.clampedPreviewHoldingValue',
+  );
+  assert.equal(
+    resolveClampedPreviewBannerKey({ commandId: 'bearing', key: 'step', heldValue: 1, requestedValue: 2 }),
+    'hud.clampedPreviewHoldingLastValid',
+  );
+});
+
+test('mechanical kernel errors for gear and shaft map to specific localized parameter-range copy', async () => {
+  const { resolveMechanicalKernelFailureCopy } = await import('../src/ui/FeatureFailureNotice');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const trKo = (k: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', k, vars);
+
+  const bore = resolveMechanicalKernelFailureCopy(
+    'BORE_INTERSECTION',
+    '[BORE_INTERSECTION] a bore of 50 mm leaves less than the 2 mm rim below the root circle (Ø35.000 mm): at most Ø31.000',
+    trKo,
+  );
+  assert.ok(bore);
+  assert.match(bore.title, /이뿌리원/);
+  assert.match(bore.hint, /50/);
+  assert.match(bore.hint, /31\.000/);
+
+  const helix = resolveMechanicalKernelFailureCopy(
+    'UNSUPPORTED_GEAR_KIND',
+    '[UNSUPPORTED_GEAR_KIND] helix angle 85°: from above 0 to 45° in this stage',
+    trKo,
+  );
+  assert.ok(helix);
+  assert.match(helix.title, /헬리컬/);
+  assert.match(helix.hint, /85°/);
+  assert.match(helix.hint, /45°/);
+
+  const teeth = resolveMechanicalKernelFailureCopy(
+    'INVALID_INPUT',
+    '[INVALID_INPUT] a generated root takes at least 6 teeth in this stage',
+    trKo,
+  );
+  assert.ok(teeth);
+  assert.match(teeth.title, /6/);
+
+  const shaftD = resolveMechanicalKernelFailureCopy(
+    'SHAFT_STEPS',
+    "[SHAFT_STEPS] step 1's diameter must be a number of mm above 0",
+    trKo,
+  );
+  assert.ok(shaftD);
+  assert.match(shaftD.title, /단 1.*지름/);
+
+  const shaftL = resolveMechanicalKernelFailureCopy(
+    'SHAFT_STEPS',
+    "[SHAFT_STEPS] step 1's length must be a number of mm above 0",
+    trKo,
+  );
+  assert.ok(shaftL);
+  assert.match(shaftL.title, /단 1.*길이/);
+});

@@ -284,6 +284,18 @@ export function paletteList(
       if (
         c.id === 'panel-cutout'
         || c.id === 'plastic-rest'
+        || c.id === 'lip-groove'
+        || c.id === 'mounting-boss'
+        || c.id === 'vent'
+        || c.id === 'snap-fit'
+      ) {
+        for (const kw of ['플라스틱', 'plastic']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (
+        c.id === 'panel-cutout'
+        || c.id === 'plastic-rest'
         || c.id === 'connector'
         || c.id === 'mounting-boss'
         || c.id === 'sheet-card-guide'
@@ -309,7 +321,9 @@ export function paletteList(
       }
       return { c, ok: av.get(c)!.ok, ...(extraLabels.length > 0 ? { extraLabels } : {}) };
     });
-  const qNorm = q.trim().toLowerCase();
+  // Allow searching bracketed category badges (`[서피스]`, `[SubD]`, `[플라스틱]`) directly (#1737 TC-07-10).
+  const normalizedQuery = q.trim().replace(/^\[([^\]]+)\]$/, '$1');
+  const qNorm = normalizedQuery.toLowerCase();
   const exactMatchSet = new Set<string>();
   if (qNorm) {
     for (const item of itemsWithMeta) {
@@ -317,8 +331,8 @@ export function paletteList(
       if (r !== null && r < 1) exactMatchSet.add(item.c.id);
     }
   }
-  const ordered = paletteOrder(itemsWithMeta, q).map(({ c }) => ({ c, a: av.get(c)! }));
-  if (!q.trim()) {
+  const ordered = paletteOrder(itemsWithMeta, normalizedQuery).map(({ c }) => ({ c, a: av.get(c)! }));
+  if (!normalizedQuery) {
     return [...ordered].sort((x, y) => {
       const rx = RECOMMENDED_RANK.get(x.c.id);
       const ry = RECOMMENDED_RANK.get(y.c.id);

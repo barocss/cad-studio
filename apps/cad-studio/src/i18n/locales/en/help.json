@@ -299,7 +299,7 @@
   "tooltip.beltDrive": "Generate a multi-pulley belt drive layout",
   "tooltip.shaft": "Generate a stepped mechanical shaft",
   "tooltip.key": "Generate a parallel shaft key",
-  "tooltip.keyway": "Cut a mating keyway slot on a shaft or hub",
+  "tooltip.keyway": "Cut a keyway slot in a hub bore (inner hole face)",
   "tooltip.coupling": "Generate a rigid shaft coupling",
   "tooltip.retainingRing": "Generate a retaining ring or snap-ring groove",
   "tooltip.bearing": "Generate a standard rolling-element bearing",

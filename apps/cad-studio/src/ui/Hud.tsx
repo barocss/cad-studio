@@ -99,6 +99,39 @@ import {
   HUD_GUIDANCE_HINT_I18N,
 } from './hudLabelMaps';
 
+/**
+ * Selects the localized clamped-preview banner message key so lower-bound violations (e.g. `Module = 0`),
+ * upper-bound violations, and non-bound mismatch fallbacks (e.g. bearing `On step = 2` seat mismatch)
+ * never misreport a lower bound or mismatch as "exceeds maximum valid value" (#1532).
+ */
+export function resolveClampedPreviewBannerKey(options: {
+  readonly commandId?: string;
+  readonly key?: string;
+  readonly heldValue: unknown;
+  readonly requestedValue: unknown;
+  readonly errorCode?: string;
+  readonly errorDetail?: string;
+  readonly fieldKind?: string;
+}): 'hud.clampedPreviewHoldingValue' | 'hud.clampedPreviewHoldingMinValue' | 'hud.clampedPreviewHoldingLastValid' {
+  const { commandId, key, heldValue, requestedValue, errorCode, errorDetail, fieldKind } = options;
+  const code = (errorCode ?? '').toUpperCase();
+  const detail = errorDetail ?? '';
+  if (
+    fieldKind === 'choice'
+    || code === 'SEAT_FIT'
+    || (commandId === 'bearing' && key === 'step')
+    || /seat.*(?:does not match|mismatch)|diameter mismatch/i.test(detail)
+  ) {
+    return 'hud.clampedPreviewHoldingLastValid';
+  }
+  const heldNum = Number(heldValue);
+  const reqNum = Number(requestedValue);
+  if (Number.isFinite(heldNum) && Number.isFinite(reqNum) && heldNum !== reqNum) {
+    return reqNum < heldNum ? 'hud.clampedPreviewHoldingMinValue' : 'hud.clampedPreviewHoldingValue';
+  }
+  return 'hud.clampedPreviewHoldingLastValid';
+}
+
 const FIELD = 'h-7! w-full px-2! text-[12px]! font-medium bg-[var(--studio-field)] border-[var(--studio-border)] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35';
 const EMPTY_SELECT_VALUE = '__empty__';
 
@@ -2052,7 +2085,18 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {!selectionGuidance && clampedPreview && (
         <InspectorCallout tone="warning" data-hud-clamped-preview="true">
           {clampedDisplayValue
-            ? t('hud.clampedPreviewHoldingValue', { value: clampedDisplayValue })
+            ? t(
+                resolveClampedPreviewBannerKey({
+                  commandId: active.cmd.id,
+                  key: clampedPreview.key,
+                  heldValue: clampedPreview.value,
+                  requestedValue: clampedPreview.key ? active.values[clampedPreview.key] : undefined,
+                  errorCode: view.error?.code,
+                  errorDetail: `${view.error?.title ?? ''} ${view.error?.detail ?? ''}`,
+                  fieldKind: clampedPreview.key ? fields.find(f => f.key === clampedPreview.key)?.kind : undefined,
+                }),
+                { value: clampedDisplayValue },
+              )
             : t('hud.clampedPreviewHolding')}
         </InspectorCallout>
       )}

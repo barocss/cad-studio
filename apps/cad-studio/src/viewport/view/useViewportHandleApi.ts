@@ -96,15 +96,42 @@ export function useViewportHandleApi({
       if (b) fitBounds(b);
       request();
     },
-    fitIfOffscreen(box) {
+    fitIfOffscreen(box, options) {
       const el = canvas.current;
       const checkBox = box ?? boundsForFit();
       if (!el || !checkBox) return false;
       const w = el.clientWidth, h = el.clientHeight;
       if (!(w > 0 && h > 0)) return false;
+      const rightInset = Math.max(0, Math.min(w - 160, options?.rightInsetPx ?? 0));
+      const safeW = Math.max(160, w - rightInset);
       camera.current.aspect = w / Math.max(1, h);
-      if (camera.current.isBoundsInView(checkBox, w, h)) return false;
-      const targetBounds = boundsForFit() ?? checkBox;
+      const inFullView = camera.current.isBoundsInView(checkBox, w, h);
+      const inSafeView = rightInset > 0
+        ? (() => {
+            // Ensure the preview box center projects strictly inside the unobstructed region [0, safeW].
+            const cx = 0.5 * (checkBox.min[0] + checkBox.max[0]);
+            const cy = 0.5 * (checkBox.min[1] + checkBox.max[1]);
+            const cz = 0.5 * (checkBox.min[2] + checkBox.max[2]);
+            const proj = camera.current.project([cx, cy, cz], w, h);
+            return Boolean(proj && proj[0] >= 16 && proj[0] <= safeW - 16 && proj[1] >= 16 && proj[1] <= h - 16);
+          })()
+        : true;
+      if (inFullView && inSafeView) return false;
+      const sceneBounds = boundsForFit();
+      const targetBounds = sceneBounds && box
+        ? {
+            min: [
+              Math.min(sceneBounds.min[0], box.min[0]),
+              Math.min(sceneBounds.min[1], box.min[1]),
+              Math.min(sceneBounds.min[2], box.min[2]),
+            ] as Vec3,
+            max: [
+              Math.max(sceneBounds.max[0], box.max[0]),
+              Math.max(sceneBounds.max[1], box.max[1]),
+              Math.max(sceneBounds.max[2], box.max[2]),
+            ] as Vec3,
+          }
+        : sceneBounds ?? checkBox;
       propsRef.current.onUserCameraInteract?.();
       fitBounds(targetBounds);
       request();

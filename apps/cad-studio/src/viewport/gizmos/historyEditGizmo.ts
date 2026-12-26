@@ -10,7 +10,7 @@ import {
   createPatternHistoryEditCommand,
   isPatternHistoryEditTarget,
 } from '../../app/mcadAxisUnconstrainedCommands';
-import { withRackEditHandles, withWormEditHandles } from '../../app/mcadCommands/machineElementsCommands';
+import { withKeywayEditHandles, withRackEditHandles, withSpringEditHandles, withWormEditHandles } from '../../app/mcadCommands/machineElementsCommands';
 import { resolveSketchNodePlane } from '../../app/splitToolPicker';
 import { brepsForDoc } from '../constructionPlaneGeometry';
 import type { SplitGizmoAxis, TransformGizmo } from '../gizmo';
@@ -3510,6 +3510,12 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'worm') {
     return withWormEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'spring') {
+    return withSpringEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'keyway') {
+    return withKeywayEditHandles(baseEdit, index, nodesForEdit);
   }
   if (baseEdit && targetNode?.kind === 'sheet-hem') {
     return isEditingThisNode ? withSheetHemEditHandles(baseEdit, index, nodesForEdit) : null;

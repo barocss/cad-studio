@@ -142,6 +142,19 @@ export const SheetUnfoldControls = memo(function SheetUnfoldControls({
   );
 });
 
+/**
+ * Replaces the Unicode depth arrow (`↧`, U+21A7) with universally rendered localized depth text
+ * so missing-glyph fonts never display tofu boxes (`M10×1.5 ▯ 50`, #1532).
+ */
+export function formatSafeThreadCallout(
+  raw: string,
+  t: (key: 'thread.depthLabel', vars?: Record<string, string | number>) => string,
+): string {
+  return raw
+    .replace(/\s*\u21a7\s*([0-9]+(?:\.[0-9]+)?(?:\s*mm)?)/gi, (_m, d: string) => ` · ${t('thread.depthLabel', { depth: d.replace(/\s*mm$/i, '') })}`)
+    .replace(/\u21a7/g, '↓');
+}
+
 export const FaceThreadControls = memo(function FaceThreadControls({
   node,
   parameters,
@@ -173,10 +186,10 @@ export const FaceThreadControls = memo(function FaceThreadControls({
         effectiveDepthMM: node.length !== undefined ? dimNumber(node.length, parameters) : undefined,
         fullLength: node.length === undefined,
       });
-      return raw.replace(/\u21a7/g, '↓');
+      return formatSafeThreadCallout(raw, t);
     }
-    return (node.designation ?? '').replace(/\u21a7/g, '↓');
-  }, [node, parameters, matched]);
+    return formatSafeThreadCallout(node.designation ?? '', t);
+  }, [node, parameters, matched, t]);
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/40 p-2" data-tier-a-control="face-thread">
@@ -406,10 +419,10 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
         effectiveDepthMM: Number(values.len) > 0 ? Number(values.len) : undefined,
         fullLength: !(Number(values.len) > 0),
       });
-      return raw.replace(/\u21a7/g, '↓');
+      return formatSafeThreadCallout(raw, t);
     }
     return '';
-  }, [values.d, values.pitch, values.hand, values.len, matched]);
+  }, [values.d, values.pitch, values.hand, values.len, matched, t]);
 
   const applyPreset = (designation: string) => {
     if (!designation) {
@@ -503,6 +516,28 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
           })}
         </div>
       )}
+
+      {internalPresetMismatch && pickedFace && recommended && (() => {
+        const lowerAlt = catalog
+          .filter(entry => entry.designation.startsWith('M') && (entry.majorDiameterMM - entry.pitchMM) <= pickedFace.diameterMm + 0.05)
+          .sort((a, b) => Math.abs((a.majorDiameterMM - a.pitchMM) - pickedFace.diameterMm) - Math.abs((b.majorDiameterMM - b.pitchMM) - pickedFace.diameterMm))[0];
+        const altEntry = lowerAlt ?? recommended;
+        return (
+          <div
+            role="alert"
+            data-thread-internal-mismatch-hint="true"
+            className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground"
+          >
+            {t('thread.internalMismatchHint', {
+              bore: String(Math.round(pickedFace.diameterMm * 100) / 100),
+              preset: recommended.designation,
+              tapDrill: String(Math.round((recommended.majorDiameterMM - recommended.pitchMM) * 100) / 100),
+              altPreset: altEntry.designation,
+              altTapDrill: String(Math.round((altEntry.majorDiameterMM - altEntry.pitchMM) * 100) / 100),
+            })}
+          </div>
+        );
+      })()}
 
       {callout && (
         <div className="flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">

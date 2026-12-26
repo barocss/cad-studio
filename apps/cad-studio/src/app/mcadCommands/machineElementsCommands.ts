@@ -1215,3 +1215,178 @@ export function wrapBearingCommand(base: Command): Command {
     },
   };
 }
+
+const SPUR_GEAR_ROOT_CREATE_OPTIONS: readonly { readonly value: string; readonly label: string }[] = [
+  { value: 'spur-gear@1', label: 'Cut by the rack' },
+  { value: 'spur-gear@0', label: 'Schematic' },
+];
+
+/**
+ * Wraps `gear` creation command to expose `Root` (`spur-gear@1` vs `spur-gear@0`),
+ * `Tool tip radius` (`rho`), and `Rotation` (`rot`) symmetrically with timeline re-edit (#1531).
+ * Note: `pressureAngle` is intentionally NOT exposed here against `@barocss/cad-model` v0.5.118
+ * because `partFeatureMechanical.ts` drops `node.pressureAngle` when lowering `kind: 'gear'`.
+ */
+export function wrapGearCommand(base: Command): Command {
+  return {
+    ...base,
+    fields: base.fields
+      ? (ctx: Ctx, values: Values): Field[] => {
+          const baseFields = [...base.fields!(ctx, values)];
+          if (!baseFields.some(f => f.key === 'root')) {
+            baseFields.push(
+              { key: 'root', label: 'Root', kind: 'choice', options: SPUR_GEAR_ROOT_CREATE_OPTIONS },
+              { key: 'rho', label: 'Tool tip radius', kind: 'mm', min: 0, when: v => (v.root ?? 'spur-gear@1') === 'spur-gear@1' },
+            );
+          }
+          if (!baseFields.some(f => f.key === 'rot')) {
+            baseFields.push({ key: 'rot', label: 'Rotation', kind: 'deg' });
+          }
+          return baseFields;
+        }
+      : undefined,
+    defaults: base.defaults
+      ? (ctx: Ctx): Values => ({
+          ...base.defaults!(ctx),
+          root: 'spur-gear@1',
+          rho: 0,
+          rot: 0,
+        })
+      : undefined,
+    build(ctx: Ctx, values: Values): StudioDoc {
+      const nextDoc = base.build ? base.build(ctx, values) : ctx.doc;
+      const idx = nextDoc.nodes.length - 1;
+      const gearNode = nextDoc.nodes[idx];
+      if (gearNode?.kind !== 'gear') return nextDoc;
+      const rootGen = values.root === 'spur-gear@0' ? 'spur-gear@0' : 'spur-gear@1';
+      const rawRho = numVal(values.rho, 0);
+      const rawRot = numVal(values.rot, 0);
+      const patched: Record<string, unknown> = {
+        ...gearNode,
+        generator: rootGen,
+      };
+      if (rootGen === 'spur-gear@1' && rawRho > 0) {
+        patched.toolTipRadius = rawRho;
+      } else {
+        delete patched.toolTipRadius;
+      }
+      if (rawRot !== 0) {
+        patched.rotation = rawRot;
+      } else {
+        delete patched.rotation;
+      }
+      const nextNodes = [...nextDoc.nodes];
+      nextNodes[idx] = patched as ModelNode;
+      return { ...nextDoc, nodes: nextNodes };
+    },
+  };
+}
+
+/**
+ * Attach mean coil diameter (`D`) 3D gizmo arrow handle to `spring` timeline re-edit,
+ * matching creation-time gizmo parity (#1531).
+ */
+export function withSpringEditHandles(rawCmd: Command, index: number, nodes: readonly ModelNode[]): Command {
+  const node = nodes[index];
+  if (node?.kind !== 'spring') return rawCmd;
+  return {
+    ...rawCmd,
+    handles(ctx: Ctx, values: Values): HandleSpec[] {
+      const existing = rawCmd.handles ? [...rawCmd.handles(ctx, values)] : [];
+      if (existing.some(h => h.key === 'D')) return existing;
+      const cur = ctx.doc.nodes[index];
+      if (cur?.kind !== 'spring') return existing;
+      const D = Math.max(0.5, numVal(values.D, resolveDimNumber(cur.diameter, ctx.doc.parameters) || 20));
+      const [x, y] = cur.center ?? [0, 0];
+      const z = resolveDimNumber(cur.from ?? 0, ctx.doc.parameters) || 0;
+      return [
+        ...existing,
+        {
+          key: 'D',
+          at: [x + D / 2, y, z],
+          dir: [1, 0, 0],
+          scale: 2,
+          min: 0.5,
+          step: 0.5,
+        },
+      ];
+    },
+  };
+}
+
+/**
+ * Attach depth (`t2`) radial arrow and angular placement (`angle`) arc 3D gizmo handles to
+ * `keyway` timeline re-edit, matching creation-time gizmo parity (#1531).
+ */
+export function withKeywayEditHandles(rawCmd: Command, index: number, nodes: readonly ModelNode[]): Command {
+  const node = nodes[index];
+  if (node?.kind !== 'keyway') return rawCmd;
+  return {
+    ...rawCmd,
+    handles(ctx: Ctx, values: Values): HandleSpec[] {
+      const existing = rawCmd.handles ? [...rawCmd.handles(ctx, values)] : [];
+      if (existing.some(h => h.key === 't2' || h.key === 'depth')) return existing;
+      const cur = ctx.doc.nodes[index];
+      if (cur?.kind !== 'keyway') return existing;
+      const parentBody = ctx.bodies.find(b => b.ref?.node === cur.parent.node && b.ref?.side === cur.parent.side);
+      const faceBase = cur.face.split('+')[0]!.split('#')[0]!;
+      const boreFace = parentBody?.mesh.faces.find(f =>
+        f.exact?.kind === 'cylinder' && (f.name === cur.face || f.name.split('+')[0]!.split('#')[0] === faceBase),
+      );
+      if (!boreFace || boreFace.exact?.kind !== 'cylinder') return existing;
+      const e = boreFace.exact;
+      const d = [
+        boreFace.centroid[0] - e.c[0],
+        boreFace.centroid[1] - e.c[1],
+        boreFace.centroid[2] - e.c[2],
+      ];
+      const along = d[0]! * e.a[0] + d[1]! * e.a[1] + d[2]! * e.a[2];
+      const midC: [number, number, number] = [
+        e.c[0] + e.a[0] * along,
+        e.c[1] + e.a[1] * along,
+        e.c[2] + e.a[2] * along,
+      ];
+      const axLen = Math.hypot(e.a[0], e.a[1], e.a[2]) || 1;
+      const ax: [number, number, number] = [e.a[0] / axLen, e.a[1] / axLen, e.a[2] / axLen];
+      const ref: [number, number, number] = Math.abs(ax[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const ux = ax[1] * ref[2] - ax[2] * ref[1];
+      const uy = ax[2] * ref[0] - ax[0] * ref[2];
+      const uz = ax[0] * ref[1] - ax[1] * ref[0];
+      const uLen = Math.hypot(ux, uy, uz) || 1;
+      const u: [number, number, number] = [ux / uLen, uy / uLen, uz / uLen];
+      const w: [number, number, number] = [
+        ax[1] * u[2] - ax[2] * u[1],
+        ax[2] * u[0] - ax[0] * u[2],
+        ax[0] * u[1] - ax[1] * u[0],
+      ];
+      const rad = (numVal(values.angle, cur.angle ?? 0) * Math.PI) / 180;
+      const cs = Math.cos(rad);
+      const sn = Math.sin(rad);
+      const dir: [number, number, number] = [u[0] * cs + w[0] * sn, u[1] * cs + w[1] * sn, u[2] * cs + w[2] * sn];
+      const tan: [number, number, number] = [-u[0] * sn + w[0] * cs, -u[1] * sn + w[1] * cs, -u[2] * sn + w[2] * cs];
+      const t2 = Math.max(0.1, numVal(values.depth ?? values.t2, resolveDimNumber(cur.depth, ctx.doc.parameters) || 2.8));
+      const arcR = Math.max(e.r + 6, 12);
+      const arcFrom: [number, number, number] = [midC[0] + u[0] * arcR, midC[1] + u[1] * arcR, midC[2] + u[2] * arcR];
+      const depthKey = values.depth !== undefined ? 'depth' : 't2';
+      return [
+        ...existing,
+        {
+          key: depthKey,
+          at: [midC[0] + dir[0] * (e.r + t2), midC[1] + dir[1] * (e.r + t2), midC[2] + dir[2] * (e.r + t2)],
+          dir,
+          min: 0.1,
+          step: 0.2,
+        },
+        {
+          key: 'angle',
+          at: [midC[0] + dir[0] * arcR, midC[1] + dir[1] * arcR, midC[2] + dir[2] * arcR],
+          dir: tan,
+          min: -360,
+          max: 360,
+          step: 5,
+          arc: { centre: midC, axis: ax, from: arcFrom },
+        },
+      ];
+    },
+  };
+}

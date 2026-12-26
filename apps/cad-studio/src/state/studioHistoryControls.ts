@@ -493,6 +493,16 @@ export function describeHistoryAction(
     const diffCount = before.nodes.length - after.nodes.length;
     const removeIdx = findFirstDivergentNodeIndex(after.nodes, before.nodes);
     const removedSlice = before.nodes.slice(removeIdx, removeIdx + diffCount);
+    // Editing a Fastener between Cosmetic (multi-node sketch/extrude chain) and Modelled (1 helix node)
+    // shrinks `nodes.length` (e.g. 5 -> 1); report "Edit Fastener" instead of "Delete Sketch · Polygon" (#1531).
+    const beforeHasFastener = removedSlice.some(n => n && 'made' in n && n.made?.command === 'fastener')
+      || before.nodes.slice(removeIdx, Math.min(before.nodes.length, removeIdx + diffCount + 2))
+        .some(n => n && 'made' in n && n.made?.command === 'fastener');
+    const afterAtEdit = after.nodes[removeIdx];
+    const afterHasFastener = Boolean(afterAtEdit && 'made' in afterAtEdit && afterAtEdit.made?.command === 'fastener');
+    if (beforeHasFastener && afterHasFastener) {
+      return studioT(locale, 'history.action.editFeature', { feature: studioT(locale, 'cmd.fastener') });
+    }
     const removed = classifyNodeBatch(removedSlice, locale, before.nodes);
     if (removed) return studioT(locale, 'history.action.deleteFeature', { feature: removed });
     if ((removeIdx < after.nodes.length || removedSlice.length > 1) && removedSlice.length > 0) {

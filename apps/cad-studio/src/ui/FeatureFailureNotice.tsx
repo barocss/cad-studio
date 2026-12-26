@@ -522,6 +522,131 @@ export function localizeDiagnosticFeatureName(name: string, locale: StudioLocale
     .replace(/\balong\s+/gi, '· ');
 }
 
+export interface MechanicalKernelFailureCopy {
+  readonly title: string;
+  readonly hint: string;
+  readonly badgeKey: StudioI18nKey;
+}
+
+/**
+ * Translates `@barocss/cad-parts` gear and stepped-shaft kernel error payloads into specific,
+ * range-aware localized titles and hints instead of collapsing them into generic build failure copy (#1532).
+ */
+export function resolveMechanicalKernelFailureCopy(
+  codeUpper: string,
+  rawCombined: string,
+  t: (key: StudioI18nKey, vars?: Record<string, string | number>) => string,
+): MechanicalKernelFailureCopy | null {
+  const boreMatch = /a bore of\s+([0-9.]+)\s*mm\s+leaves less than.*root circle\s*\(Ø?([0-9.]+)\s*mm\):\s*at most\s*Ø?([0-9.]+)/i.exec(rawCombined);
+  if (codeUpper === 'BORE_INTERSECTION' || boreMatch) {
+    return {
+      title: t('gear.err.boreTitle'),
+      hint: t('gear.err.boreHint', {
+        bore: boreMatch?.[1] ?? '—',
+        root: boreMatch?.[2] ?? '—',
+        maxBore: boreMatch?.[3] ?? '—',
+      }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  const helixMatch = /helix angle\s+([0-9.+-]+)°/i.exec(rawCombined);
+  if (helixMatch) {
+    return {
+      title: t('gear.err.helixTitle'),
+      hint: t('gear.err.helixHint', { angle: helixMatch[1]! }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  const paMatch = /pressure angle\s+([0-9.+-]+)°/i.exec(rawCombined);
+  if (paMatch && /12°.*35°/.test(rawCombined)) {
+    return {
+      title: t('gear.err.pressureAngleTitle'),
+      hint: t('gear.err.pressureAngleHint', { angle: paMatch[1]! }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  const minTeethMatch = /generated root takes at least\s+(\d+)\s+teeth/i.exec(rawCombined);
+  if (minTeethMatch) {
+    return {
+      title: t('gear.err.teethMinTitle'),
+      hint: t('gear.err.teethMinHint', { min: minTeethMatch[1]! }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  if (/teeth must be a whole number/i.test(rawCombined)) {
+    return {
+      title: t('gear.err.teethWholeTitle'),
+      hint: t('gear.err.teethWholeHint'),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  if (/(?:normalModule|module)\s+must be a number of mm above 0,\s*at most\s*100/i.test(rawCombined)) {
+    return {
+      title: t('gear.err.moduleTitle'),
+      hint: t('gear.err.moduleHint'),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  if (/faceWidth must be a number of mm above 0/i.test(rawCombined)) {
+    return {
+      title: t('gear.err.faceWidthTitle'),
+      hint: t('gear.err.faceWidthHint'),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  const undercutMatch = /(\d+)\s+teeth.*at\s+([0-9.]+)°.*undercut.*x\s*=\s*([0-9.+-]+)/i.exec(rawCombined);
+  if (undercutMatch) {
+    return {
+      title: t('gear.err.undercutTitle'),
+      hint: t('gear.err.undercutHint', {
+        teeth: undercutMatch[1]!,
+        angle: undercutMatch[2]!,
+        shift: undercutMatch[3]!,
+      }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  const shiftRangeMatch = /profile shift\s+[0-9.+-]+:\s*from\s+([0-9.+-]+)\s+to\s+([0-9.+-]+)/i.exec(rawCombined);
+  if (codeUpper === 'UNSUPPORTED_PROFILE_SHIFT' && shiftRangeMatch) {
+    return {
+      title: t('gear.err.shiftRangeTitle'),
+      hint: t('gear.err.shiftRangeHint', { min: shiftRangeMatch[1]!, max: shiftRangeMatch[2]! }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  if (codeUpper === 'SELF_INTERSECTION' && /(?:tooth comes to a point|undercut fillet|undercut cuts|tool cuts through the tooth)/i.test(rawCombined)) {
+    return {
+      title: t('gear.err.selfIntersectTitle'),
+      hint: t('gear.err.selfIntersectHint'),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  const stepDiaMatch = /step\s+(\d+)'s\s+diameter must be a number of mm above 0/i.exec(rawCombined);
+  if (stepDiaMatch) {
+    return {
+      title: t('shaft.err.stepDiaTitle', { step: stepDiaMatch[1]! }),
+      hint: t('shaft.err.stepDiaHint', { step: stepDiaMatch[1]! }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  const stepLenMatch = /step\s+(\d+)'s\s+length must be a number of mm above 0/i.exec(rawCombined);
+  if (stepLenMatch) {
+    return {
+      title: t('shaft.err.stepLenTitle', { step: stepLenMatch[1]! }),
+      hint: t('shaft.err.stepLenHint', { step: stepLenMatch[1]! }),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  if (codeUpper === 'KEYSEAT_DIMENSIONS') {
+    return {
+      title: t('shaft.err.keyseatTitle'),
+      hint: t('shaft.err.keyseatHint'),
+      badgeKey: 'diagnostic.parameter.badge',
+    };
+  }
+  return null;
+}
+
 export interface FeatureFailureNoticeProps {
   error: FeatureFailure;
   id?: string;
@@ -772,7 +897,10 @@ export function FeatureFailureNotice({
     || /\[FASTENER_SIZE_ROW\]/i.test(rawCombined)
     || /samples\/rows\/fastener-sizes\.json/i.test(rawCombined);
   const isLoftSectionsMustClimb = /loft sections must climb|sections\[\d+\]\s+must lie above/i.test(rawCombined);
-  const displayTitle = isFastenerSizeRowMissing
+  const mechanicalCopy = resolveMechanicalKernelFailureCopy(codeUpper, rawCombined, t);
+  const displayTitle = mechanicalCopy
+    ? mechanicalCopy.title
+    : isFastenerSizeRowMissing
     ? t('diagnostic.fastenerSizeRow.title')
     : isLoftSectionsMustClimb
     ? t('diagnostic.loftMustClimb.title')
@@ -800,7 +928,9 @@ export function FeatureFailureNotice({
   const isCapNonPlanar = /open boundary loops? (?:are|is) not planar|non-planar openings/i.test(rawCombined);
   const isBoundaryFillUnenclosed = /do not enclose any closed watertight volume|no closed watertight cell/i.test(rawCombined);
   const isTopologySolidFail = /could not make a solid/i.test(rawCombined);
-  const displayHint = isCapNonPlanar
+  const displayHint = mechanicalCopy
+    ? mechanicalCopy.hint
+    : isCapNonPlanar
     ? t('surface.cap.nonPlanarHint')
     : isBoundaryFillUnenclosed
       ? t('surface.boundaryFill.notEnclosedHint')
@@ -829,7 +959,9 @@ export function FeatureFailureNotice({
     (kd.measured !== undefined && Number.isFinite(kd.measured) && kd.measured <= 0)
     || error.code === 'VALUE'
     || /greater than 0|must be positive|양수|0보다/i.test(rawCombined);
-  const displayBadge = isEdgeNotSheetFailure
+  const displayBadge = mechanicalCopy
+    ? t(mechanicalCopy.badgeKey)
+    : isEdgeNotSheetFailure
     ? t('diagnostic.edgeNotSheet.badge')
     : isNonPositiveValueRefusal && (codeUpper === 'CHAMFER_REFUSAL' || codeUpper === 'FILLET_REFUSAL' || codeUpper === 'RADIUS_EXCEEDS_FACE')
       ? t('diagnostic.parameter.badge')

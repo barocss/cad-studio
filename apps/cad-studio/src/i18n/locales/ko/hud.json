@@ -321,6 +321,8 @@
   "inspector.edge.extrudeSurface": "곡면 돌출",
   "hud.clampedPreviewHolding": "경계 한계 초과 — 3D 미리보기를 마지막 유효 형상으로 유지 중입니다.",
   "hud.clampedPreviewHoldingValue": "경계 한계 초과 — 3D 미리보기를 최대 유효값({value})으로 유지 중입니다.",
+  "hud.clampedPreviewHoldingMinValue": "하한 미달 — 3D 미리보기를 최소 유효값({value})으로 유지 중입니다.",
+  "hud.clampedPreviewHoldingLastValid": "입력 조건 불일치 — 3D 미리보기를 이전 유효값({value})으로 유지 중입니다.",
   "hud.applyClamped": "안전값 적용",
   "hud.applyClampedValue": "안전값 적용 ({value})",
   "hud.status.unchanged": "변경 없음",
