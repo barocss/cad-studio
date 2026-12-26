@@ -175,6 +175,20 @@ export function paletteList(
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      const isMeshCommand =
+        c.id.includes('mesh')
+        || c.id === 'decimate'
+        || c.id === 'fit-mesh-section'
+        || c.id === 'hollow'
+        || c.id === 'lattice'
+        || c.id === 'split-bed'
+        || c.id === 'convert-mesh-to-cad'
+        || /\bmesh\b/i.test(`${c.id} ${c.label} ${c.keywords ?? ''}`);
+      if (isMeshCommand) {
+        for (const kw of ['메시', '메쉬', 'mesh', 'stl', 'obj', 'scan']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === 'split-line' || c.id === 'split-face') {
         for (const kw of ['파팅', '파팅 라인', '금형', '금형 분할', 'parting', 'parting line', 'mold']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

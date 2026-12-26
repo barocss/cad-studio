@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../coilHistoryEdit';
 import { isParametricRevolvePrimitiveNode, revolvePrimitiveHistoryEditCommand } from '../../torusHistoryEdit';
 import { createPatternHistoryEditCommand } from '../../mcadAxisUnconstrainedCommands';
-import { editCommand, DRAFT_EDIT, isExtrudeToFace, isReferencePlaneEdit, refOf, selectedBodies, bodyName } from '@barocss/cad-model/app';
+import { editCommand, fastenerHistoryEdit, DRAFT_EDIT, isExtrudeToFace, isReferencePlaneEdit, refOf, selectedBodies, bodyName } from '@barocss/cad-model/app';
 import { createHollowHistoryEditCommand, withExtendSurfaceEditHandles, withFitMeshSectionEditHandles, withOffsetPlaneEditHandles, withOffsetSurfaceEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../../viewport/gizmos/historyEditGizmo';
 import { detectHollowDrainHole } from '../../../features/mesh/meshConversionAndHollowGuards';
 import { shouldAutoFitLoadedDocument } from '../../projectOpenFit';
@@ -626,6 +626,19 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
         setRestart(mirrorCmd);
         return;
       }
+    }
+    // Launch saved Fastener re-edit directly (skipping the 2-step `Edit Fastener` wrapper)
+    // so the 3D placement gizmo mounts immediately on re-edit (#1774).
+    const fastenerEdit = fastenerHistoryEdit(index, docNow.current.nodes, docNow.current);
+    if (fastenerEdit?.command) {
+      setMarker(null);
+      setEditNode(null);
+      setActive(null);
+      setPreviewBodies(null);
+      if (layout.dockCollapsed) layout.setDockCollapsed(false);
+      if (!dockDocked) layout.setDockSheet(true);
+      setRestart(fastenerEdit.command);
+      return;
     }
     const restoredRegions = restoreMultiRegionSelectionForNode(targetNode, ownerBodyIdx);
     if (restoredRegions) {

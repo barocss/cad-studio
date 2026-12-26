@@ -830,6 +830,47 @@ function wrapStudioPivotFaceCommand(base: Command): Command {
   };
 }
 
+/**
+ * Computes an adaptive default SDF voxel size `h` (mm) for `hollow` so CPU previews complete
+ * quickly across both small and medium parts while always satisfying `0 < h ≤ t/2` (#1770).
+ */
+export function computeAdaptiveHollowVoxelMm(
+  bounds: { min: readonly [number, number, number]; max: readonly [number, number, number] } | undefined,
+  wallMm: number,
+  targetMaxVoxels = 24000,
+): number {
+  const t = Number.isFinite(wallMm) && wallMm > 0 ? wallMm : 2;
+  const maxValid = Math.max(0.1, Math.round((t / 2) * 100) / 100);
+  if (!bounds) return Math.min(0.5, maxValid);
+  const dx = Math.max(1e-3, bounds.max[0] - bounds.min[0]);
+  const dy = Math.max(1e-3, bounds.max[1] - bounds.min[1]);
+  const dz = Math.max(1e-3, bounds.max[2] - bounds.min[2]);
+  const volume = dx * dy * dz;
+  if (!Number.isFinite(volume) || volume <= 0) return Math.min(0.5, maxValid);
+  const estimatedH = Math.cbrt(volume / Math.max(1000, targetMaxVoxels));
+  const rounded = Math.ceil(estimatedH * 20) / 20;
+  return Math.max(0.5, Math.min(maxValid, rounded));
+}
+
+const HOLLOW_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+function wrapStudioHollowCommand(base: Command): Command {
+  return {
+    ...base,
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : { t: 2, h: 0.5, drain: 4 };
+      const selIdx = selectedBodies(ctx.selection);
+      const target = (selIdx.length === 1 ? ctx.bodies[selIdx[0]!] : undefined) ?? (ctx.bodies.length === 1 ? ctx.bodies[0] : undefined);
+      const wall = Number(baseDefaults.t ?? 2);
+      const adaptiveH = computeAdaptiveHollowVoxelMm(target?.mesh.bounds, wall);
+      return {
+        ...baseDefaults,
+        h: adaptiveH,
+      };
+    },
+  };
+}
+
 function wrapStudioTrimSurfaceCommand(base: Command): Command {
   const isSheet = (b: Ctx['bodies'][number] | undefined) =>
     Boolean(b && (b.topology?.kind === 'sheet' || (b.topology?.openShells ?? 0) > 0));
@@ -1271,6 +1312,16 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapStudioTrimSurfaceCommand(cmd);
       TRIM_SURFACE_STUDIO_WRAPPED.set(cmd, wrapped);
+      TRIM_SURFACE_STUDIO_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'hollow') {
+    let wrapped = HOLLOW_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioHollowCommand(cmd);
+      HOLLOW_STUDIO_WRAPPED.set(cmd, wrapped);
+      HOLLOW_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }

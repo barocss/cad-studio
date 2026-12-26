@@ -19,6 +19,34 @@ export function syncParametricMadeValues(doc: StudioDoc): StudioDoc {
   const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
   let changed = false;
   const nextNodes = doc.nodes.map((node): ModelNode => {
+    if (node.kind === 'extrude' && node.made?.command === 'fastener' && node.made.values) {
+      const h = round6(Math.abs(dimNumber(node.height, params)));
+      const curLen = Number(node.made.values.length);
+      if (Number.isFinite(h) && h > 0 && Number.isFinite(curLen) && Math.abs(curLen - h) > 1e-4) {
+        changed = true;
+        return { ...node, made: { ...node.made, values: { ...node.made.values, length: String(h) } } };
+      }
+      return node;
+    }
+    if (node.kind === 'union' && node.made?.command === 'fastener' && node.made.values) {
+      const refs = [node.left, node.right];
+      let maxShaftLen: number | null = null;
+      for (const p of refs) {
+        const ref = doc.nodes[p?.node];
+        if (ref && ref.kind === 'extrude') {
+          const h = round6(Math.abs(dimNumber(ref.height, params)));
+          if (Number.isFinite(h) && h > 0 && (maxShaftLen === null || h > maxShaftLen)) {
+            maxShaftLen = h;
+          }
+        }
+      }
+      const curLen = Number(node.made.values.length);
+      if (maxShaftLen !== null && Number.isFinite(curLen) && Math.abs(curLen - maxShaftLen) > 1e-4) {
+        changed = true;
+        return { ...node, made: { ...node.made, values: { ...node.made.values, length: String(maxShaftLen) } } };
+      }
+      return node;
+    }
     if (node.kind !== 'extrude' || !node.made?.values) return node;
     const sketchNode = doc.nodes[node.sketch];
     if (!sketchNode || sketchNode.kind !== 'sketch') return node;

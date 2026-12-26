@@ -237,5 +237,14 @@
   "parts.tappedHole.comparisonUnavailable": "탭 드릴 비교 불가: 일치하는 체결부품 규격 행이 없습니다.",
   "parts.tappedHole.loadedTapDrill": "규격표 탭 드릴 Ø{tap} mm.",
   "parts.tappedHole.loadedTapDrillMatches": "규격표 탭 드릴 Ø{tap} mm · 실제 드릴 지름과 일치합니다.",
-  "parts.tappedHole.loadedTapDrillDiffers": "규격표 탭 드릴 Ø{tap} mm · 실제 드릴 지름과 다릅니다."
+  "parts.tappedHole.loadedTapDrillDiffers": "규격표 탭 드릴 Ø{tap} mm · 실제 드릴 지름과 다릅니다.",
+  "interference.staleCheckTitle": "간섭 검사를 시작하지 못했습니다",
+  "interference.staleCheckHint": "현재 파트 평가가 끝나거나 실패한 피처를 수정한 뒤 다시 시도하세요.",
+  "interference.staleCheckFallback": "평가 실패 상태 — 마지막 정상 형상 기준으로 간섭 검사를 실행했습니다.",
+  "interference.jumpToFailed": "실패한 피처로 이동",
+  "thread.externalMismatchHint": "선택한 축 지름은 Ø{actual} mm입니다. 가장 가까운 ISO 규격은 {preset}(Ø{nominal} mm)입니다. 축 지름을 조정하거나 규격을 직접 선택하세요.",
+  "gear.derivedUnavailable": "모듈이 0 이하이므로 파생 끝단 반지름을 계산할 수 없습니다",
+  "bearing.field.row": "베어링 규격",
+  "bearing.field.step": "장착 단",
+  "fastener.editDirectHint": "규격, 길이 및 배치를 직접 편집합니다."
 }

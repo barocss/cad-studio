@@ -353,10 +353,24 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
     [pickedFace, catalog],
   );
   const autoAppliedRef = useRef(false);
+  const externalPresetMismatch = Boolean(
+    pickedFace
+    && pickedFace.isExternal
+    && recommended
+    && Math.abs(recommended.majorDiameterMM - pickedFace.diameterMm) > 0.35,
+  );
+  const internalPresetMismatch = Boolean(
+    pickedFace
+    && !pickedFace.isExternal
+    && recommended
+    && hasThreadHoleDiameterMismatch(pickedFace.diameterMm, recommended.majorDiameterMM, recommended.pitchMM, false),
+  );
 
   useEffect(() => {
     if (autoAppliedRef.current || currentDesignation || !recommended) return;
     autoAppliedRef.current = true;
+    // Never auto-select an ISO preset that immediately fails nominal diameter validation (#1774).
+    if (externalPresetMismatch || internalPresetMismatch) return;
     const patch: Values = {
       d: recommended.majorDiameterMM,
       pitch: recommended.pitchMM,
@@ -369,7 +383,7 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
       onChange('pitch', recommended.pitchMM);
       onChange('threadDesignation', recommended.designation);
     }
-  }, [currentDesignation, recommended, onPatchValues, onChange]);
+  }, [currentDesignation, recommended, externalPresetMismatch, internalPresetMismatch, onPatchValues, onChange]);
 
   const matched = useMemo(() => {
     if (currentDesignation) return lookupThreadCatalog(currentDesignation);
@@ -475,6 +489,20 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
           })}
         </NativeSelect>
       </label>
+
+      {externalPresetMismatch && !currentDesignation && pickedFace && recommended && (
+        <div
+          role="status"
+          data-thread-external-mismatch-hint="true"
+          className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground"
+        >
+          {t('thread.externalMismatchHint', {
+            actual: String(Math.round(pickedFace.diameterMm * 100) / 100),
+            preset: recommended.designation,
+            nominal: String(recommended.majorDiameterMM),
+          })}
+        </div>
+      )}
 
       {callout && (
         <div className="flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">

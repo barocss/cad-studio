@@ -3,6 +3,7 @@ import { fmt } from '@barocss/cad-model/doc';
 import { MESH_UNITS, type MeshUnit } from '@barocss/cad-model/engine/meshImport';
 import { Icon } from '../ui/atoms';
 import { MeshRepairPanel } from '../ui/MeshRepairPanel';
+import { computeMeshTriangleAreaMm2 } from '../ui/MeshToBrepConversionCard';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { MeshImportController } from './useMeshImport';
 
@@ -50,6 +51,7 @@ export function MeshFileDialogs({ controller, children }: { controller: MeshImpo
       </div>}
       {children}
       {repairAsk && <MeshRepairPanel title={repairAsk.mode === 'import' ? t('mesh.import.needsRepairTitle', { file: `${repairAsk.name}${repairAsk.format ? `.${repairAsk.format.toLowerCase()}` : ''}` }) : `${t('mesh.repair.titlePrefix')} ${repairAsk.name}`}
+        surfaceAreaMm2={computeMeshTriangleAreaMm2(repairAsk.positions, repairAsk.indices)}
         diagnosis={repairAsk.diagnosis} steps={repairAsk.steps} onSteps={steps => setRepairAsk(a => a && { ...a, steps, result: null })} report={repairAsk.result?.report ?? null} busy={stage !== null}
         onCheck={() => void checkRepair()} onApply={() => void applyRepair()}
         {...(repairAsk.diagnosis.closed ? { onAsIs: repairAsk.mode === 'import' ? () => void openMeshNode(repairAsk) : removeRepair } : {})}

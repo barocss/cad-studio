@@ -6,6 +6,7 @@ import { checkInterferencePairs, type InterferenceReport } from '../app/checkInt
 import { stampStudioInterferenceResult } from '../app/resultFreshnessUi';
 import type { StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type Source = { input: StudioDoc };
 type Run = { source: Source };
@@ -51,8 +52,26 @@ export function useInterferenceCheck(source: Source, ownsInput: () => boolean, e
     }
   }, [source, ownsInput, engine]);
   const checkSelection = useCallback(() => {
+    const locale = loadStudioLocale();
     if (!ready) {
-      setToast({ title: 'Interference check not started', hint: 'Wait for the current part to finish evaluating.', detail: '' });
+      if (bodies.length > 0) {
+        setToast({
+          title: studioT(locale, 'interference.staleCheckTitle'),
+          hint: studioT(locale, 'interference.staleCheckFallback'),
+          detail: '',
+        });
+        const picked = selectedBodies(selection);
+        const selected = picked.length > 1;
+        const list = selected ? picked.map(index => bodies[index]).filter(Boolean) : bodies.slice();
+        setEditNode(null);
+        void start(list, selected ? 'selected' : 'all');
+        return;
+      }
+      setToast({
+        title: studioT(locale, 'interference.staleCheckTitle'),
+        hint: studioT(locale, 'interference.staleCheckHint'),
+        detail: '',
+      });
       return;
     }
     const picked = selectedBodies(selection);

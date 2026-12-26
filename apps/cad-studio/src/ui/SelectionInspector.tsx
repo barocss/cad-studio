@@ -346,10 +346,11 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             tooth: gearDimMatch[6],
           });
     }
-    const gearRackMatch = /^Root cut by the basic rack \(tip radius\s*([0-9.]+)\s*mm\):\s*the involute from Ø([0-9.]+)\s*\(the form circle\)(.*)$/i.exec(raw);
+    const gearRackMatch = /^Root cut by the basic rack \(tip radius\s*(-?[0-9.]+)\s*mm\):\s*the involute from Ø([0-9.]+)\s*\(the form circle\)(.*)$/i.exec(raw);
     if (gearRackMatch) {
+      const tipNum = Number(gearRackMatch[1]);
       return translate('parts.note.gearRackRoot', {
-        tipRadius: gearRackMatch[1],
+        tipRadius: Number.isFinite(tipNum) && tipNum < 0 ? '—' : gearRackMatch[1],
         formDia: gearRackMatch[2],
         rest: gearRackMatch[3] ?? '',
       });
@@ -834,10 +835,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               )}
               <div className="insp-row-head">
                 <span className="insp-group-title">{t('inspector.partOverview')}</span>
-                <span className="insp-pill">
-                  {visiblePartBodies.length === 1
+                <span className="insp-pill" data-part-overview-body-count={bodies.length}>
+                  {bodies.length === 1
                     ? t('inspector.bodyCountOne')
-                    : t('inspector.bodyCountMany', { count: visiblePartBodies.length })}
+                    : t('inspector.bodyCountMany', { count: bodies.length })}
                 </span>
               </div>
               {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{formatMassBadgeLabel(partBadge.label, t)}</span>}

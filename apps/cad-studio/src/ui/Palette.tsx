@@ -201,7 +201,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
                   {t('palette.jumpWorkspaceBadge', { workspace: jumpWorkspaceLabel })}
                 </span>
               )}
-              {packMeta && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
+              {packMeta && packMeta.id !== 'developer' && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
                 <span className="pack-pill">{t(`pack.short.${packMeta.id}` as Parameters<typeof t>[0])}</span>
               )}
               {availability !== 'ready' && (
