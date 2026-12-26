@@ -3,6 +3,7 @@ import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
+import type { BarocadRenderSectionSpec } from './barocadCompiler';
 import { BuildChatPane } from './BuildChatPane';
 import { BuildArtifactStage } from './BuildArtifactStage';
 import { useBuildModeController } from './useBuildModeController';
@@ -24,6 +25,7 @@ export interface BarocssBuildWorkspaceProps {
   readonly onRedo: () => void;
   readonly onExplodeFactor: (factor: number) => void;
   readonly onToggleSection: () => void;
+  readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
   readonly onRunFea: () => void;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
@@ -53,6 +55,7 @@ export function BarocssBuildWorkspace({
   onRedo,
   onExplodeFactor,
   onToggleSection,
+  onApplySectionPlane,
   onRunFea,
   onExportStep,
   onExportThreeMf,
@@ -81,6 +84,7 @@ export function BarocssBuildWorkspace({
     onUndo,
     onRedo,
     onExplodeFactor,
+    onApplySectionPlane,
     onRunFea,
     onExportStep,
     onExportThreeMf,
@@ -146,6 +150,7 @@ export function BarocssBuildWorkspace({
           onApplyCritique={ctrl.handleApplyCritique}
           onUpdateBarocadParam={ctrl.handleUpdateBarocadParam}
           onSelfImproveBarocad={ctrl.handleSelfImproveBarocad}
+          onDecompileCurrentDoc={ctrl.handleDecompileCurrentDoc}
           onDownloadBarocad={ctrl.handleDownloadBarocad}
         />
       </div>
@@ -195,7 +200,7 @@ export function BarocssBuildWorkspace({
         onExportThreeMf={onExportThreeMf}
         onExportStl={onExportStl}
         onExportBarocad={() => ctrl.handleDownloadBarocad()}
-        canExportBarocad={Boolean(ctrl.currentBarocadSource)}
+        canExportBarocad={Boolean(ctrl.currentBarocadSource) || doc.nodes.length > 0}
         onExitToCad={onExitToCad}
       />
     </div>

@@ -35,6 +35,7 @@ export interface BuildChatPaneProps {
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
   readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
   readonly onSelfImproveBarocad?: (messageId: string) => void;
+  readonly onDecompileCurrentDoc?: () => void;
   readonly onDownloadBarocad?: (source: string) => void;
 }
 
@@ -61,6 +62,7 @@ export function BuildChatPane({
   onApplyCritique,
   onUpdateBarocadParam,
   onSelfImproveBarocad,
+  onDecompileCurrentDoc,
   onDownloadBarocad,
 }: BuildChatPaneProps) {
   const t = useStudioT();
@@ -145,6 +147,21 @@ export function BuildChatPane({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {onDecompileCurrentDoc && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#7db4ff] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
+              disabled={streaming || featureCount === 0}
+              onClick={onDecompileCurrentDoc}
+              data-build-decompile-btn="true"
+              title={t('buildMode.barocad.decompileTip')}
+            >
+              <Icon name="wrap_text" small />
+              <span>{t('buildMode.barocad.decompileBtn')}</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

@@ -15,11 +15,13 @@ import {
 import {
   buildBarocadDownloadFilename,
   compileBarocad,
+  decompileStudioDocToBarocad,
   extractBarocadBlock,
   formatKernelEvalError,
   stripBarocadBlock,
   updateBarocadParam,
   type BarocadCompileResult,
+  type BarocadRenderSectionSpec,
 } from './barocadCompiler';
 import {
   formatBarocadCodeFirstPrompt,
@@ -58,6 +60,7 @@ export interface UseBuildModeControllerOptions {
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly onExplodeFactor: (factor: number) => void;
+  readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
   readonly onRunFea: () => void;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
@@ -83,6 +86,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onUndo,
     onRedo,
     onExplodeFactor,
+    onApplySectionPlane,
     onRunFea,
     onExportStep,
     onExportThreeMf,
@@ -114,6 +118,39 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const [feaRunning, setFeaRunning] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(1);
   const [currentBarocadSource, setCurrentBarocadSource] = useState<string | null>(null);
+
+  const bodiesSignature = useMemo(() => {
+    if (bodies.length === 0) return '0';
+    const first = bodies[0];
+    const last = bodies[bodies.length - 1];
+    const fMin = first.mesh.bounds.min;
+    const fMax = first.mesh.bounds.max;
+    const lMin = last.mesh.bounds.min;
+    const lMax = last.mesh.bounds.max;
+    return [
+      bodies.length,
+      first.key,
+      last.key,
+      fMin[0].toFixed(2), fMin[1].toFixed(2), fMin[2].toFixed(2),
+      fMax[0].toFixed(2), fMax[1].toFixed(2), fMax[2].toFixed(2),
+      lMin[0].toFixed(2), lMin[1].toFixed(2), lMin[2].toFixed(2),
+      lMax[0].toFixed(2), lMax[1].toFixed(2), lMax[2].toFixed(2),
+    ].join('|');
+  }, [bodies]);
+
+  const pendingAutoFrameRef = useRef(false);
+  const prevBodiesSigRef = useRef(bodiesSignature);
+
+  useEffect(() => {
+    if (prevBodiesSigRef.current === bodiesSignature) return;
+    prevBodiesSigRef.current = bodiesSignature;
+    if (!pendingAutoFrameRef.current || bodies.length === 0) return;
+    pendingAutoFrameRef.current = false;
+    const rafId = window.requestAnimationFrame(() => {
+      onResetView();
+    });
+    return () => { window.cancelAnimationFrame(rafId); };
+  }, [bodies.length, bodiesSignature, onResetView]);
 
   const activePin = useMemo(() => pins.find(p => p.id === activePinId) ?? null, [pins, activePinId]);
   const stability = useMemo(() => computeStabilitySummary(bodies), [bodies]);
@@ -214,13 +251,13 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     const res = runBuildChatPrompt({ prompt: trimmed, doc, bodies, render, activePin: pinForTurn, t });
     if (res.captureBeforeSnapshot) void captureBefore();
     if (res.nextDoc && res.nextRender) {
+      pendingAutoFrameRef.current = true;
       onCommitDoc({ ...res.nextDoc, render: res.nextRender });
       setHistoryVersion(v => v + 1);
-      window.setTimeout(() => onResetView(), 120);
     } else if (res.nextDoc) {
+      pendingAutoFrameRef.current = true;
       onCommitDoc(res.nextDoc);
       setHistoryVersion(v => v + 1);
-      window.setTimeout(() => onResetView(), 120);
     } else if (res.nextRender) {
       onCommitRender(res.nextRender);
       setHistoryVersion(v => v + 1);
@@ -272,11 +309,12 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     proseText: string,
   ) => {
     const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(compiled.doc, render, compiled.render);
+    pendingAutoFrameRef.current = true;
     onCommitDoc(nextDoc);
     if (nextLookPreset) setLookPreset(nextLookPreset);
+    if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
     setCurrentBarocadSource(code);
     setHistoryVersion(v => v + 1);
-    window.setTimeout(() => onResetView(), 120);
     const pills = computeBuildVerificationPills(verifiedBodies, t);
     setMessages(prev => prev.map(m => (
       m.id === streamMsgId
@@ -295,7 +333,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
           }
         : m
     )));
-  }, [fileName, onCommitDoc, onResetView, render, t]);
+  }, [fileName, onApplySectionPlane, onCommitDoc, render, t]);
 
   const healBarocadIfNeeded = useCallback(async (
     initialCode: string,
@@ -395,9 +433,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         },
         onDocUpdate: liveDoc => {
           committedLiveDoc = liveDoc;
+          pendingAutoFrameRef.current = true;
           onCommitDoc(liveDoc);
           setHistoryVersion(v => v + 1);
-          window.setTimeout(() => onResetView(), 120);
         },
       });
 
@@ -446,9 +484,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       let verifiedBodies = bodies;
       const finalDoc = result.nextDoc ?? committedLiveDoc;
       if (result.nextDoc && result.nextDoc !== committedLiveDoc) {
+        pendingAutoFrameRef.current = true;
         onCommitDoc(result.nextDoc);
         setHistoryVersion(v => v + 1);
-        window.setTimeout(() => onResetView(), 120);
       }
       if (finalDoc) {
         const evalRes = evaluateDoc(finalDoc, 1);
@@ -582,6 +620,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(verified.compiled.doc, render, verified.compiled.render);
     onCommitDoc(nextDoc);
     if (nextLookPreset) setLookPreset(nextLookPreset);
+    if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
     setCurrentBarocadSource(nextSource);
     setHistoryVersion(v => v + 1);
     const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
@@ -601,10 +640,68 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
           }
         : m
     )));
-  }, [currentBarocadSource, fileName, messages, onCommitDoc, onNotify, render, t, verifyCompiledBarocad]);
+  }, [currentBarocadSource, fileName, messages, onApplySectionPlane, onCommitDoc, onNotify, render, t, verifyCompiledBarocad]);
+
+  const handleDecompileCurrentDoc = useCallback(() => {
+    if (doc.nodes.length === 0) {
+      onNotify(t('buildMode.barocad.decompileBtn'), t('buildMode.barocad.decompileEmpty'));
+      return;
+    }
+    const source = decompileStudioDocToBarocad(doc);
+    const compiled = compileBarocad(source, fileName);
+    setCurrentBarocadSource(source);
+
+    if (compiled.ok) {
+      if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
+      const evalRes = evaluateDoc(compiled.doc, 1);
+      const verifiedBodies = evalRes.ok && evalRes.bodies.length > 0 ? evalRes.bodies : bodies;
+      const pills = computeBuildVerificationPills(verifiedBodies, t);
+      setMessages(prev => [
+        ...prev,
+        {
+          id: `decompile-barocad-${Date.now()}`,
+          role: 'assistant',
+          text: t('buildMode.barocad.decompiled', { name: fileName, parts: compiled.parts.length }),
+          verificationPills: pills,
+          barocad: {
+            source,
+            params: compiled.params,
+            parts: compiled.parts,
+            checks: compiled.checks,
+            nodeCount: compiled.nodeCount,
+            ...(compiled.warnings.length > 0 ? { warnings: compiled.warnings } : {}),
+          },
+          timestamp: Date.now(),
+        },
+      ]);
+      return;
+    }
+
+    setMessages(prev => [
+      ...prev,
+      {
+        id: `decompile-barocad-${Date.now()}`,
+        role: 'assistant',
+        text: t('buildMode.barocad.decompilePartial', { error: compiled.errors[0] ?? 'Check syntax' }),
+        barocad: {
+          source,
+          params: [],
+          parts: [],
+          checks: [],
+          nodeCount: doc.nodes.length,
+          warnings: compiled.errors,
+        },
+        timestamp: Date.now(),
+      },
+    ]);
+  }, [bodies, doc, fileName, onApplySectionPlane, onNotify, t]);
 
   const handleDownloadBarocad = useCallback((sourceOverride?: string) => {
-    const source = sourceOverride ?? currentBarocadSource;
+    let source = sourceOverride ?? currentBarocadSource;
+    if (!source && doc.nodes.length > 0) {
+      source = decompileStudioDocToBarocad(doc);
+      setCurrentBarocadSource(source);
+    }
     if (!source) return;
     const blob = new Blob([source], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -615,7 +712,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, [currentBarocadSource, fileName]);
+  }, [currentBarocadSource, doc, fileName]);
 
   const handleImportBarocadFile = useCallback((file: File) => {
     void file.text().then(text => {
@@ -632,11 +729,12 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         return;
       }
       const { nextDoc, nextLookPreset } = buildAtomicBarocadDoc(verified.compiled.doc, render, verified.compiled.render);
+      pendingAutoFrameRef.current = true;
       onCommitDoc(nextDoc);
       if (nextLookPreset) setLookPreset(nextLookPreset);
+      if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
       setCurrentBarocadSource(text);
       setHistoryVersion(v => v + 1);
-      window.setTimeout(() => onResetView(), 120);
       const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
       setMessages(prev => [
         ...prev,
@@ -657,7 +755,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
         },
       ]);
     });
-  }, [onCommitDoc, onNotify, onResetView, render, t, verifyCompiledBarocad]);
+  }, [onApplySectionPlane, onCommitDoc, onNotify, render, t, verifyCompiledBarocad]);
 
   const handleSelectLookPreset = useCallback((preset: BuildLookPreset) => {
     void captureBefore();
@@ -716,6 +814,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   }, [beforeSnapshotUrl, onCaptureViewportPng, splitCompareOpen]);
 
   const handleNewBuild = useCallback(() => {
+    pendingAutoFrameRef.current = false;
     onNewBuild();
     setMessages([]);
     setPins([]);
@@ -759,7 +858,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     handleSelectVariant, handleToggleCritiqueItem, handleApplyCritique,
     handlePlacePin, handleToggleSplitCompare, handlePlayGravity, handlePushTest,
     handleResetPhysics, handleRunStressTest, handleApplyReinforceFillet,
-    handleUpdateBarocadParam, handleSelfImproveBarocad, handleDownloadBarocad,
-    handleImportBarocadFile,
+    handleUpdateBarocadParam, handleSelfImproveBarocad, handleDecompileCurrentDoc,
+    handleDownloadBarocad, handleImportBarocadFile,
   };
 }

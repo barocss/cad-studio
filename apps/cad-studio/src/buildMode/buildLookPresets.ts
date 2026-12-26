@@ -357,7 +357,7 @@ export function applyCritiqueItemsToRender(
 }
 
 /**
- * Applies a BaroCAD v2 `render:` block + `material` PBR overrides onto live `RenderSettings`.
+ * Applies a BaroCAD v2–v4 `render:` block + `material` PBR overrides onto live `RenderSettings`.
  */
 export function applyBarocadRenderSpec(
   current: RenderSettings,
@@ -367,8 +367,10 @@ export function applyBarocadRenderSpec(
     ...current,
     defaultAppearance: { ...current.defaultAppearance },
     appearances: { ...current.appearances },
+    materials: { ...current.materials },
     lights: current.lights.map(l => ({ ...l })),
     environment: { ...current.environment },
+    animation: { ...current.animation },
   };
   let nextLookPreset: BuildLookPreset | undefined;
 
@@ -377,6 +379,7 @@ export function applyBarocadRenderSpec(
       const { nextRender } = applyBuildLookPreset(next, 'cad-clay', 'titanium');
       next = {
         ...nextRender,
+        materials: { ...next.materials },
         lights: nextRender.lights.map((light, idx) =>
           idx === 0 ? { ...light, color: '#fff0db' as Hex } : { ...light },
         ),
@@ -392,9 +395,24 @@ export function applyBarocadRenderSpec(
       nextLookPreset = 'cad-clay';
     } else {
       const { nextRender } = applyBuildLookPreset(next, spec.look);
-      next = nextRender;
+      next = { ...nextRender, materials: { ...next.materials } };
       nextLookPreset = spec.look;
     }
+  }
+
+  if (typeof spec.background === 'string' && /^#[0-9a-f]{3,8}$/i.test(spec.background)) {
+    const bgHex = spec.background as Hex;
+    next = {
+      ...next,
+      environment: { ...next.environment, top: bgHex, bottom: bgHex },
+    };
+  }
+
+  if (typeof spec.groundShadow === 'boolean') {
+    next = {
+      ...next,
+      environment: { ...next.environment, ground: spec.groundShadow },
+    };
   }
 
   if (typeof spec.exposure === 'number' && Number.isFinite(spec.exposure)) {
@@ -418,17 +436,56 @@ export function applyBarocadRenderSpec(
     };
   }
 
+  if (typeof spec.fov === 'number' && Number.isFinite(spec.fov)) {
+    const clampedFov = round2(Math.max(10, Math.min(120, spec.fov)));
+    next = {
+      ...next,
+      camera: next.camera
+        ? { ...next.camera, fovY: clampedFov }
+        : {
+            target: spec.cameraTarget
+              ? [spec.cameraTarget[0], spec.cameraTarget[1], spec.cameraTarget[2]]
+              : [0, 0, 0],
+            distance: 200,
+            yaw: 45,
+            pitch: 30,
+            fovY: clampedFov,
+            ortho: false,
+          },
+    };
+  }
+
+  if (spec.turntable) {
+    next = {
+      ...next,
+      animation: {
+        ...next.animation,
+        turntable: spec.turntable.enabled,
+        ...(typeof spec.turntable.seconds === 'number' && Number.isFinite(spec.turntable.seconds)
+          ? { duration: spec.turntable.seconds }
+          : {}),
+      },
+    };
+  }
+
   if (spec.bodyAppearances && Object.keys(spec.bodyAppearances).length > 0) {
     const appearances: Record<string, Appearance> = {};
+    const materials: Record<string, string> = { ...next.materials };
     for (const [key, mat] of Object.entries(spec.bodyAppearances)) {
       appearances[key] = {
         color: mat.color as Hex,
         metallic: mat.metallic ?? next.defaultAppearance.metallic,
         roughness: mat.roughness ?? next.defaultAppearance.roughness,
         opacity: mat.opacity ?? 1,
+        ...(typeof mat.clearcoat === 'number' && Number.isFinite(mat.clearcoat)
+          ? { clearcoat: round2(Math.max(0, Math.min(1, mat.clearcoat))) }
+          : {}),
       };
+      if (typeof mat.emissive === 'string' && mat.emissive.trim().length > 0) {
+        materials[`barocad:emissive:${key}`] = mat.emissive;
+      }
     }
-    next = { ...next, appearances };
+    next = { ...next, appearances, materials };
   }
 
   return { nextRender: next, nextLookPreset };

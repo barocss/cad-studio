@@ -23,11 +23,13 @@ import {
   BAROCAD_SYSTEM_PROMPT,
   buildBarocadDownloadFilename,
   compileBarocad,
+  decompileStudioDocToBarocad,
   evaluateBarocadExpr,
   extractBarocadBlock,
   formatKernelEvalError,
   stripBarocadBlock,
   updateBarocadParam,
+  verifyBarocadScript,
 } from '../src/buildMode/barocadCompiler';
 import {
   formatBarocadCodeFirstPrompt,
@@ -746,4 +748,163 @@ place wheel as wheel_rr at=[-wheelbase/2, -track_y, wheel_r]
     assert.equal(colors.filter(c => c === '#1f2937').length, 4, 'Expected 4 rubber tire bodies');
     assert.equal(colors.filter(c => c === '#d1d5db').length, 4, 'Expected 4 alloy rim bodies');
   }
+});
+
+test('decompileStudioDocToBarocad -> compileBarocad round-trip preserves starterDoc and Bugatti doc', () => {
+  // 1. Starter doc round-trip
+  const starter = starterDoc();
+  const starterBefore = evaluateDoc(starter, 1);
+  assert.equal(starterBefore.ok, true);
+  assert.ok(starterBefore.bodies.length >= 1);
+
+  const starterDsl = decompileStudioDocToBarocad(starter);
+  assert.ok(starterDsl.trim().length > 0, 'Expected non-empty decompiled BaroCAD for starterDoc');
+  const starterRecompiled = compileBarocad(starterDsl, 'Starter RoundTrip');
+  assert.equal(
+    starterRecompiled.ok,
+    true,
+    `Starter round-trip compile failed: ${!starterRecompiled.ok ? starterRecompiled.errors.join('; ') : ''}`,
+  );
+  if (!starterRecompiled.ok) return;
+  const starterAfter = evaluateDoc(starterRecompiled.doc, 1);
+  assert.equal(starterAfter.ok, true);
+  assert.equal(starterAfter.bodies.length, starterBefore.bodies.length);
+  const starterVolBefore = starterBefore.bodies.reduce((s, b) => s + (b.volume ?? 0), 0);
+  const starterVolAfter = starterAfter.bodies.reduce((s, b) => s + (b.volume ?? 0), 0);
+  assert.ok(
+    Math.abs(starterVolAfter - starterVolBefore) / Math.max(1, starterVolBefore) < 0.05,
+    `Starter round-trip volume drift too large: before=${starterVolBefore}, after=${starterVolAfter}`,
+  );
+
+  // 2. Multi-part Bugatti doc round-trip
+  const bugattiDsl = `
+param len = 188 [140..260]
+param width = 88 [64..120]
+param wheelbase = 108 [80..150]
+param wheel_r = 16 [10..24]
+param wheel_w = 13 [8..20]
+
+material bugatti_blue base="#0b3d91" metalness=0.86 roughness=0.20 clearcoat=0.9
+material rubber_tire base="#1f2937" metalness=0.05 roughness=0.80
+
+part chassis material=bugatti_blue:
+  box lower_body size=[len, width*0.86, 22] at=[0, 0, wheel_r + 6]
+  box cabin size=[len*0.44, width*0.62, 18] at=[-6, 0, wheel_r + 24]
+
+part wheel:
+  cylinder tire r=wheel_r h=wheel_w axis=y material=rubber_tire
+
+place wheel as wheel_fl at=[wheelbase/2, width/2-4, wheel_r]
+place wheel as wheel_fr at=[wheelbase/2, -(width/2-4), wheel_r]
+place wheel as wheel_rl at=[-wheelbase/2, width/2-4, wheel_r]
+place wheel as wheel_rr at=[-wheelbase/2, -(width/2-4), wheel_r]
+`;
+  const bugattiCompiled = compileBarocad(bugattiDsl, 'Bugatti');
+  assert.equal(bugattiCompiled.ok, true);
+  if (!bugattiCompiled.ok) return;
+
+  const bugattiDecompiled = decompileStudioDocToBarocad(bugattiCompiled.doc);
+  assert.ok(bugattiDecompiled.includes('clearcoat=0.9'), 'Decompiled Bugatti should preserve clearcoat');
+  const bugattiRecompiled = compileBarocad(bugattiDecompiled, 'Bugatti RoundTrip');
+  assert.equal(
+    bugattiRecompiled.ok,
+    true,
+    `Bugatti round-trip compile failed: ${!bugattiRecompiled.ok ? bugattiRecompiled.errors.join('; ') : ''}`,
+  );
+  if (!bugattiRecompiled.ok) return;
+  const bugattiEval = evaluateDoc(bugattiRecompiled.doc, 1);
+  assert.equal(bugattiEval.ok, true);
+  assert.equal(bugattiEval.bodies.length, 6);
+  for (const b of bugattiEval.bodies) {
+    assert.ok(typeof b.volume === 'number' && b.volume > 0);
+  }
+});
+
+test('applyBarocadRenderSpec propagates v4 background, fov, groundShadow, section, clearcoat, and emissive', () => {
+  const dsl = `
+material coat_blue base="#0b3d91" metalness=0.85 roughness=0.18 clearcoat=0.92 emissive="#1d4ed8"
+
+render:
+  look dark-rim
+  background "#090d16"
+  fov 38
+  ground_shadow false
+  section x offset=12
+  turntable true seconds=12
+
+part body material=coat_blue:
+  box block size=[60, 40, 24] at=[0, 0, 12]
+`;
+  const compiled = compileBarocad(dsl, 'Render v4');
+  assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+  if (!compiled.ok) return;
+
+  assert.ok(compiled.render, 'Expected render spec');
+  assert.equal(compiled.render?.background, '#090d16');
+  assert.equal(compiled.render?.fov, 38);
+  assert.equal(compiled.render?.groundShadow, false);
+  assert.deepEqual(compiled.render?.section, { axis: 'x', offset: 12 });
+
+  const { nextRender, nextLookPreset } = applyBarocadRenderSpec(defaultRender(), compiled.render!);
+  assert.equal(nextLookPreset, 'dark-rim');
+  assert.equal(nextRender.environment.top, '#090d16');
+  assert.equal(nextRender.environment.bottom, '#090d16');
+  assert.equal(nextRender.environment.ground, false);
+  assert.equal(nextRender.camera?.fovY, 38);
+  assert.equal(nextRender.animation.turntable, true);
+  assert.equal(nextRender.animation.duration, 12);
+
+  const appearances = Object.values(nextRender.appearances);
+  assert.equal(appearances.length, 1);
+  assert.equal(appearances[0]?.clearcoat, 0.92);
+  const emissiveEntries = Object.entries(nextRender.materials).filter(([k]) => k.startsWith('barocad:emissive:'));
+  assert.equal(emissiveEntries.length, 1);
+  assert.equal(emissiveEntries[0]?.[1], '#1d4ed8');
+});
+
+test('verifyBarocadScript passes on BaroCAD v4 shell + hole + pattern + ellipse + sweep + render: script', () => {
+  const v4Script = `
+param w = 70 [40..120]
+param d = 50 [30..90]
+param h = 28 [16..60]
+param wall = 3 [2..6]
+
+material housing base="#334155" metalness=0.6 roughness=0.35 clearcoat=0.4
+material accent base="#3b82f6" metalness=0.8 roughness=0.22
+
+render:
+  look studio-white
+  background "#f1f5f9"
+  fov 40
+  ground_shadow true
+  section y offset=0
+
+part enclosure material=housing:
+  box shell_base size=[w, d, h] at=[0, 0, h/2]
+  shell shell_base t=wall open=top
+  hole shell_base d=8 through=true at=[0, 0, h/2] axis=z
+
+part boss_array material=accent:
+  cylinder pin r=3 h=12 axis=z at=[-20, -14, 6]
+  pattern pins from pin linear count=3 step=[20, 0, 0]
+
+part handle material=accent:
+  sketch grip_profile on xy at=[0, 42, 10]:
+    ellipse rx=5 ry=3
+  sketch grip_path on xz at=[0, 42, 0]:
+    path [[0, 10], [0, 32], [28, 32]]
+  sweep grip profile=grip_profile path=grip_path
+
+check w > wall * 4
+check h > wall * 3
+`;
+
+  const report = verifyBarocadScript(v4Script);
+  assert.equal(report.ok, true, `verifyBarocadScript failed: ${report.errors.join('; ')}`);
+  assert.ok(report.bodyCount >= 3, `Expected >= 3 bodies, got ${report.bodyCount}`);
+  assert.ok(report.totalVolumeMm3 > 1000, `Expected positive volume, got ${report.totalVolumeMm3}`);
+  assert.equal(report.checksPassed, 2);
+  assert.equal(report.checksTotal, 2);
+  assert.equal(report.hasRenderSpec, true);
+  assert.equal(report.errors.length, 0);
 });
