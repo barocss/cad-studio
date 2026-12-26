@@ -34,7 +34,6 @@ import {
 import {
   formatBarocadCodeFirstPrompt,
   formatBarocadSelfImprovePrompt,
-  isLocalInstantShortcutPrompt,
   probeBuildChatConnection,
   streamBuildChatTurn,
   type BuildChatConnectionState,
@@ -506,7 +505,9 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     };
     setDraftPrompt('');
 
-    const useLiveServer = connection.mode === 'gemini-live' && !isLocalInstantShortcutPrompt(trimmed);
+    // Chat always talks to AI when the live Antigravity/Gemini server is connected.
+    // Deterministic local fallback only runs when offline.
+    const useLiveServer = connection.mode === 'gemini-live';
     if (!useLiveServer) {
       setMessages(prev => [...prev, userMsg]);
       applyDeterministicResult(trimmed, pinForTurn);
