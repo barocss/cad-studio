@@ -7,7 +7,7 @@ import {
   type SetStateAction,
 } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { newChatBlobs, type ChatBlobs } from '../../chat/client';
 import type { ViewportSnapshot } from '../../chat/viewportSnapshot';
 import type { StudioLocale } from '../../i18n/studioI18n';
@@ -182,7 +182,7 @@ export function useBuildBarocadActions({
         && compiled.evaluatedBodyCount > 0
         && (prefix.closed || compiled.doc.nodes.length > lastPreviewNodeCount)
       ) {
-        if ((compiled as { readonly evalResult?: EvalResult }).evalResult) {
+        if (compiled.evalResult) {
           getOrEvaluateCompiledDoc(compiled);
         }
         lastPreviewNodeCount = compiled.doc.nodes.length;

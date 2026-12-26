@@ -2,16 +2,19 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
 import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { BarocadParam } from './barocadCompiler';
-import type {
-  BuildBarocadCardData,
-  BuildBarocadEditResult,
-  BuildChatMessage,
-  BuildCritiqueItem,
-  BuildVariantCard,
+import {
+  resolveBarocadParamDisplayMeta,
+  type BarocadParamDisplayMeta,
+  type BuildBarocadCardData,
+  type BuildBarocadEditResult,
+  type BuildChatMessage,
+  type BuildCritiqueItem,
+  type BuildVariantCard,
 } from './buildModeTypes';
 
 function formatParamValue(value: number): string {
@@ -20,9 +23,11 @@ function formatParamValue(value: number): string {
 
 function BarocadParamInput({
   param,
+  meta,
   onCommit,
 }: {
   readonly param: BarocadParam;
+  readonly meta: BarocadParamDisplayMeta;
   readonly onCommit: (value: number) => void;
 }) {
   const formatted = formatParamValue(param.value);
@@ -36,12 +41,17 @@ function BarocadParamInput({
   const commit = () => {
     const trimmed = draft.trim();
     const nextVal = Number(trimmed);
-    if (!trimmed || !Number.isFinite(nextVal) || nextVal <= 0) {
+    if (
+      !trimmed
+      || !Number.isFinite(nextVal)
+      || (!meta.allowZeroOrNegative && nextVal <= 0)
+    ) {
       setDraft(formatParamValue(param.value));
       return;
     }
-    if (Math.abs(nextVal - param.value) > 1e-6) {
-      onCommit(nextVal);
+    const normalizedVal = meta.dimensionType === 'count' ? Math.round(nextVal) : nextVal;
+    if (Math.abs(normalizedVal - param.value) > 1e-6) {
+      onCommit(normalizedVal);
     } else {
       setDraft(formatParamValue(param.value));
     }
@@ -53,8 +63,8 @@ function BarocadParamInput({
       value={draft}
       min={param.min}
       max={param.max}
-      step="any"
-      aria-label={param.name}
+      step={meta.inputStep}
+      aria-label={meta.primaryLabel}
       data-build-barocad-param={param.name}
       className="h-6 w-16 border-[#2c3448] bg-[#0f131d] px-1.5 py-0 text-right font-mono text-[11px] text-[#f1f5f9]"
       onChange={event => {
@@ -241,20 +251,74 @@ function BarocadCodeCard({
 
       {barocad.params.length > 0 && (
         <div className="grid grid-cols-2 gap-1.5" data-build-barocad-params="true">
-          {barocad.params.map(p => (
-            <div
-              key={p.name}
-              className="flex items-center justify-between gap-1.5 rounded-lg border border-[#23293a] bg-[#171c29] px-2 py-1"
-            >
-              <span className="truncate font-mono text-[11px] text-[#94a3b8]" title={p.name}>
-                {p.name}
-              </span>
-              <BarocadParamInput
-                param={p}
-                onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
-              />
-            </div>
-          ))}
+          {barocad.params.map(p => {
+            const meta = resolveBarocadParamDisplayMeta(p);
+            const unitText =
+              meta.unitBadge === 'count'
+                ? t('buildMode.barocad.unitCount')
+                : meta.unitBadge === 'ratio'
+                  ? t('buildMode.barocad.unitRatio')
+                  : meta.unitBadge;
+            return (
+              <div
+                key={p.name}
+                className="flex flex-col gap-1.5 rounded-lg border border-[#23293a] bg-[#171c29] px-2.5 py-1.5"
+                data-build-barocad-param-tile={p.name}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1" title={meta.tooltip}>
+                    <span
+                      className={
+                        meta.codeNameBadge
+                          ? 'truncate text-[12px] font-medium text-[#e2e8f0]'
+                          : 'truncate font-mono text-[12px] text-[#cbd5e1]'
+                      }
+                      data-build-barocad-param-label={p.name}
+                    >
+                      {meta.primaryLabel}
+                    </span>
+                    {meta.codeNameBadge && (
+                      <span
+                        className="shrink-0 font-mono text-[11px] text-[#94a3b8]"
+                        data-build-barocad-param-code={p.name}
+                      >
+                        {meta.codeNameBadge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <BarocadParamInput
+                      param={p}
+                      meta={meta}
+                      onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
+                    />
+                    {unitText && (
+                      <span
+                        className="rounded border border-[#2c3448] bg-[#101521] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#7db4ff]"
+                        data-build-barocad-param-unit={p.name}
+                        data-build-barocad-param-unit-code={meta.unitBadge ?? undefined}
+                      >
+                        {unitText}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {meta.hasBounds && (
+                  <Slider
+                    min={meta.min!}
+                    max={meta.max!}
+                    step={meta.sliderStep}
+                    value={Math.max(meta.min!, Math.min(meta.max!, p.value))}
+                    disabled={streaming}
+                    aria-label={meta.primaryLabel}
+                    onValueChange={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
+                    className="w-full"
+                    data-build-barocad-param-slider={p.name}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 

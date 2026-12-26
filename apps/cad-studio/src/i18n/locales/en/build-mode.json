@@ -202,6 +202,8 @@
   "buildMode.barocad.partsCount": "{count} parts",
   "buildMode.barocad.paramsCount": "{count} params",
   "buildMode.barocad.checksPassed": "{passed}/{total} checks",
+  "buildMode.barocad.unitCount": "count",
+  "buildMode.barocad.unitRatio": "ratio",
   "buildMode.barocad.showCode": "Code",
   "buildMode.barocad.hideCode": "Hide Code",
   "buildMode.barocad.editCode": "Edit",
@@ -257,7 +259,7 @@
   "buildMode.samples.sectionTitle": "Showcase Samples & Rich Prompts",
   "buildMode.samples.sectionSub": "Select a prompt to customize dimensions, load a verified .barocad model instantly, or generate live with AI.",
   "buildMode.samples.toggleBtn": "Samples",
-  "buildMode.samples.toggleTip": "Browse 13 verified BaroCAD showcase samples and rich prompts",
+  "buildMode.samples.toggleTip": "Browse 14 verified BaroCAD showcase samples and rich prompts",
   "buildMode.samples.drawerTitle": "Showcase Samples ({count})",
   "buildMode.samples.closeDrawer": "Close sample picker",
   "buildMode.samples.selectPrompt": "Select Prompt",
@@ -268,6 +270,10 @@
   "buildMode.sample.aircraftCarrier.title": "1:700 Multi-Subassembly Aircraft Carrier",
   "buildMode.sample.aircraftCarrier.tags": "41-Body Naval Flagship · 3-Spline Loft · Elevator Mate",
   "buildMode.sample.aircraftCarrier.prompt": "Design a 1:700 scale 336 m supercarrier (480×112 mm) in BaroCAD v10 with a 3-section smooth-lofted naval spline hull and twin mirrored bronze propulsion pods, an R6 asymmetric overhanging angled flight deck embossed with hull number \"77\", a starboard stealth island tower topped by a 4-leg tapered hollow strut lattice mast and phased-array radome dome, a vertical slider-articulated starboard deck-edge aircraft elevator (-12..0 mm), and 5 delta-wing carrier_jet subassemblies (4 linear-repeated along the flight line plus 1 on the elevator).",
+
+  "buildMode.sample.precisionLeadscrewStage.title": "Precision Leadscrew Linear Stage",
+  "buildMode.sample.precisionLeadscrewStage.tags": "v11 Hangul Emboss · ISO Thread · Typed Params & fn",
+  "buildMode.sample.precisionLeadscrewStage.prompt": "Design a 16.4 cm precision CNC leadscrew linear actuator stage in BaroCAD v11 using dimension-typed labeled parameters (stroke in mm, pitch in mm, mount_angle in deg, flange_bolts count), 0-indexed rail_y list subscripts and pure fn nut_x(s) formulas, a 2-manifold external ISO threaded M12 steel leadscrew meshing visually inside an internal-threaded bronze carriage nut, dual hardened guide rails, a Korean Hangul & CAD tolerance embossed nameplate (\"정밀 이송축 M12×2 (Ø12±0.05)\"), circular-repeated motor flange bolts, synchronized X-axis slider + revolute mates, and a 320 N aluminum FEA study.",
 
   "buildMode.sample.epicyclicGearbox.title": "Full Internal-Ring Epicyclic Gearbox",
   "buildMode.sample.epicyclicGearbox.tags": "v10 Internal Ring · 5-Gear Mesh · Strut Spider",

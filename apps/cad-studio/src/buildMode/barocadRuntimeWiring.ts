@@ -71,7 +71,7 @@ export function getOrEvaluateCompiledDoc(
   compiled: Extract<BarocadCompileResult, { readonly ok: true }>,
   evaluateFn: (doc: StudioDoc, rev: number) => EvalResult = evaluateDoc,
 ): EvalResult {
-  const embedded = (compiled as { readonly evalResult?: EvalResult }).evalResult;
+  const embedded = compiled.evalResult;
   if (embedded && typeof embedded.ok === 'boolean') {
     STUDIO_DOC_EVAL_CACHE.set(compiled.doc, embedded);
     return embedded;
