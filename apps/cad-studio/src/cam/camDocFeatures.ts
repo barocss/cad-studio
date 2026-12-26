@@ -88,7 +88,7 @@ function extractBoresFromBrep(
 
   for (const face of brep.faces) {
     const analytic = face.analytic;
-    if (analytic && analytic.kind === 'cylinder' && analytic.outward === -1) {
+    if (analytic && analytic.kind === 'cylinder' && analytic.outward !== 1) {
       // Only consider vertical Z-axis bores for 3-axis vertical milling/drilling
       if (Math.abs(analytic.axis[2]) < 0.85) continue;
       const dia = analytic.radius * 2;
@@ -125,26 +125,37 @@ function extractBoresFromBrep(
       const loop = loopMap.get(loopId);
       if (!loop || loop.kind !== 'inner') continue;
       const pts: [number, number, number][] = [];
+      const seenVerts = new Set<string>();
       for (const ceId of loop.coedges) {
         const ce = coedgeMap.get(ceId);
         if (!ce) continue;
         const edge = edgeMap.get(ce.edge);
         if (!edge) continue;
-        const v0 = vertexMap.get(edge.vertices[0]);
-        if (v0) pts.push([v0.point[0], v0.point[1], v0.point[2]]);
+        for (const vid of edge.vertices) {
+          if (seenVerts.has(vid)) continue;
+          seenVerts.add(vid);
+          const v = vertexMap.get(vid);
+          if (v && Number.isFinite(v.point[0]) && Number.isFinite(v.point[1]) && Number.isFinite(v.point[2])) {
+            pts.push([v.point[0], v.point[1], v.point[2]]);
+          }
+        }
       }
       if (pts.length < 2) continue;
-      let sx = 0;
-      let sy = 0;
-      let sz = 0;
+      let lpMinX = Infinity;
+      let lpMaxX = -Infinity;
+      let lpMinY = Infinity;
+      let lpMaxY = -Infinity;
+      let lpMaxZ = -Infinity;
       for (const p of pts) {
-        sx += p[0];
-        sy += p[1];
-        sz += p[2];
+        if (p[0] < lpMinX) lpMinX = p[0];
+        if (p[0] > lpMaxX) lpMaxX = p[0];
+        if (p[1] < lpMinY) lpMinY = p[1];
+        if (p[1] > lpMaxY) lpMaxY = p[1];
+        if (p[2] > lpMaxZ) lpMaxZ = p[2];
       }
-      const cx = sx / pts.length;
-      const cy = sy / pts.length;
-      const cz = sz / pts.length;
+      const cx = (lpMinX + lpMaxX) * 0.5;
+      const cy = (lpMinY + lpMaxY) * 0.5;
+      const cz = lpMaxZ;
       // Only consider loops near the top face or any horizontal plane
       if (cz < minZ - 1e-3) continue;
       let maxR = 0;

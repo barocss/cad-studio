@@ -22,11 +22,41 @@ interface StudioErrorBoundaryState {
 const INITIAL_STATE: StudioErrorBoundaryState = { error: null };
 
 const STALE_CHUNK_RELOAD_KEY = 'barocss:vite-preload-reload-ts';
+const STALE_CHUNK_RELOAD_COUNT_KEY = 'barocss:vite-preload-reload-count';
+const STALE_CHUNK_CACHE_BUST_PARAM = 'barocss_reload';
+const STALE_CHUNK_MAX_AUTO_RELOADS = 2;
 const STALE_CHUNK_COOLDOWN_MS = 30_000;
 const OFFLINE_CACHE_PREFIX = 'barocss-cad-studio-offline-';
 const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS/;
 
 let staleChunkReloadInFlight = false;
+
+/** Builds a cache-busted navigation URL that bypasses stale CDN/browser `index.html` copies (#1717). */
+export function buildCacheBustedReloadUrl(href: string, now = Date.now()): string {
+  try {
+    const url = new URL(href);
+    url.searchParams.set(STALE_CHUNK_CACHE_BUST_PARAM, String(now));
+    return url.toString();
+  } catch {
+    const sep = href.includes('?') ? '&' : '?';
+    return `${href}${sep}${STALE_CHUNK_CACHE_BUST_PARAM}=${now}`;
+  }
+}
+
+/** Strips the one-shot cache-busting reload parameter from the URL after recovery boot. */
+export function clearCacheBustReloadParamFromLocation(): void {
+  if (typeof window === 'undefined' || !window.location?.href || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(STALE_CHUNK_CACHE_BUST_PARAM)) return;
+    url.searchParams.delete(STALE_CHUNK_CACHE_BUST_PARAM);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  } catch {
+    // Ignore history API restrictions.
+  }
+}
+
+clearCacheBustReloadParamFromLocation();
 
 /** Returns true while a stale-chunk cache purge + reload is actively in flight (#1433). */
 export function isStaleChunkReloadInFlight(): boolean {
@@ -101,14 +131,15 @@ export async function purgeStaleOfflineCachesAndUpdateSw(timeoutMs = 150): Promi
   ]);
 }
 
-function reloadAfterPurge(): void {
-  if (typeof window === 'undefined' || typeof window.location?.reload !== 'function') return;
+function reloadAfterPurge(manual = false): void {
+  if (typeof window === 'undefined') return;
+  if (typeof window.location?.replace !== 'function' && typeof window.location?.reload !== 'function') return;
   staleChunkReloadInFlight = true;
   setTimeout(() => {
     staleChunkReloadInFlight = false;
   }, 5_000);
   try {
-    // Allow active session autosave to flush synchronously before any fallback reload (#478, #482).
+    // Allow active session autosave + reload handoff to flush synchronously before navigating (#478, #482, #1717).
     window.dispatchEvent(new Event('barocss:before-chunk-reload'));
   } catch {
     // Ignore event dispatch failures.
@@ -117,28 +148,59 @@ function reloadAfterPurge(): void {
   const doReload = () => {
     if (reloaded) return;
     reloaded = true;
+    try {
+      const targetUrl = buildCacheBustedReloadUrl(window.location.href);
+      if (typeof window.location?.replace === 'function') {
+        window.location.replace(targetUrl);
+        return;
+      }
+    } catch {
+      // Fall back to standard reload below.
+    }
     window.location.reload();
   };
-  void purgeStaleOfflineCachesAndUpdateSw().finally(doReload);
+  const refreshHtml = async () => {
+    await purgeStaleOfflineCachesAndUpdateSw();
+    try {
+      if (typeof fetch === 'function' && window.location?.pathname) {
+        await Promise.race([
+          fetch(window.location.pathname, { cache: 'reload', credentials: 'same-origin' }).catch(() => undefined),
+          new Promise<void>(resolve => { setTimeout(resolve, manual ? 400 : 250); }),
+        ]);
+      }
+    } catch {
+      // Ignore network errors and proceed with cache-busted replace.
+    }
+  };
+  void refreshHtml().finally(doReload);
 }
 
 /**
- * Triggers a single safe page reload (guarded by sessionStorage cooldown so it never loops)
- * when a stale hashed asset fails to load after a live redeploy (#109, #131).
+ * Triggers a single safe cache-busted page reload (guarded by sessionStorage cooldown + retry
+ * counter so stale CDN HTML never traps the app in an infinite reload loop) (#109, #131, #1717).
  */
 export function tryRecoverStaleChunkReload(
   storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof sessionStorage !== 'undefined' ? sessionStorage : null,
-  reload: (() => void) | null = typeof window !== 'undefined' && typeof window.location?.reload === 'function' ? reloadAfterPurge : null,
+  reload: (() => void) | null = typeof window !== 'undefined' && typeof window.location?.reload === 'function' ? () => reloadAfterPurge(false) : null,
   now = Date.now(),
 ): boolean {
   if (!reload) return false;
   try {
     const raw = storage?.getItem(STALE_CHUNK_RELOAD_KEY);
     const prevTs = raw ? Number(raw) : 0;
+    const rawCount = storage?.getItem(STALE_CHUNK_RELOAD_COUNT_KEY);
+    const prevCount = rawCount ? Number(rawCount) : 0;
     if (Number.isFinite(prevTs) && prevTs > 0 && now - prevTs < STALE_CHUNK_COOLDOWN_MS) {
       return false;
     }
+    const nextCount = Number.isFinite(prevTs) && prevTs > 0 && now - prevTs < STALE_CHUNK_COOLDOWN_MS * 4
+      ? prevCount + 1
+      : 1;
+    if (nextCount > STALE_CHUNK_MAX_AUTO_RELOADS) {
+      return false;
+    }
     storage?.setItem(STALE_CHUNK_RELOAD_KEY, String(now));
+    storage?.setItem(STALE_CHUNK_RELOAD_COUNT_KEY, String(nextCount));
   } catch {
     // Private browsing or blocked storage: still attempt a reload once.
   }
@@ -265,7 +327,13 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
 
   private readonly handleReloadPage = (): void => {
     resetTransientStudioUiState();
-    reloadAfterPurge();
+    try {
+      sessionStorage.removeItem(STALE_CHUNK_RELOAD_COUNT_KEY);
+      sessionStorage.removeItem(STALE_CHUNK_RELOAD_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+    reloadAfterPurge(true);
   };
 
   override render(): ReactNode {

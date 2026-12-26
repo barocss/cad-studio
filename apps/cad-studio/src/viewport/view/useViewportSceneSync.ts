@@ -377,6 +377,45 @@ export function useViewportSceneSync({
       const segments = list.flatMap(f => [...f.o, ...frameAxisEnds(f, frameSize)[axis]]);
       r.setOverlayLines('frames:' + axis, segments.length ? { segments, color, width: 2, over: true } : null);
     }
+    // Render Camera FOV frustums & LiDAR scan cones for named sensor frames (#1719).
+    const fovSegments: number[] = [];
+    for (const f of list) {
+      if ((f.kind ?? 'tool') !== 'sensor') continue;
+      const lower = f.name.toLowerCase();
+      const axes = frameAxisEnds(f, 1);
+      const ux: Vec3 = [axes.x[0] - f.o[0], axes.x[1] - f.o[1], axes.x[2] - f.o[2]];
+      const uy: Vec3 = [axes.y[0] - f.o[0], axes.y[1] - f.o[1], axes.y[2] - f.o[2]];
+      const uz: Vec3 = [axes.z[0] - f.o[0], axes.z[1] - f.o[1], axes.z[2] - f.o[2]];
+      const pt = (sx: number, sy: number, sz: number): Vec3 => [
+        f.o[0] + ux[0] * sx + uy[0] * sy + uz[0] * sz,
+        f.o[1] + ux[1] * sx + uy[1] * sy + uz[1] * sz,
+        f.o[2] + ux[2] * sx + uy[2] * sy + uz[2] * sz,
+      ];
+      if (/cam|camera|rgb|depth/.test(lower)) {
+        const d = frameSize * 2.2;
+        const hw = d * 0.55;
+        const hh = d * 0.36;
+        const c0 = pt(-hw, -hh, d);
+        const c1 = pt(hw, -hh, d);
+        const c2 = pt(hw, hh, d);
+        const c3 = pt(-hw, hh, d);
+        fovSegments.push(...f.o, ...c0, ...f.o, ...c1, ...f.o, ...c2, ...f.o, ...c3);
+        fovSegments.push(...c0, ...c1, ...c1, ...c2, ...c2, ...c3, ...c3, ...c0);
+      } else if (/lidar|laser|scan/.test(lower)) {
+        const rScan = frameSize * 2.0;
+        const zRing = frameSize * 0.35;
+        const segs = 16;
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2;
+          const a1 = ((i + 1) / segs) * Math.PI * 2;
+          const p0 = pt(Math.cos(a0) * rScan, Math.sin(a0) * rScan, zRing);
+          const p1 = pt(Math.cos(a1) * rScan, Math.sin(a1) * rScan, zRing);
+          fovSegments.push(...p0, ...p1);
+          if (i % 4 === 0) fovSegments.push(...f.o, ...p0);
+        }
+      }
+    }
+    r.setOverlayLines('frames:fov', fovSegments.length ? { segments: fovSegments, color: '#38bdf8', width: 1.25, over: true } : null);
     request();
   }, [framesKey, frameSize, backend]);
 

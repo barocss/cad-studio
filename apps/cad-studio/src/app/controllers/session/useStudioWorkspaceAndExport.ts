@@ -237,6 +237,31 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
         setDomainPackOverrides(prev => ({ ...prev, robotics: true }));
         layout.setDockCollapsed(false);
         if (!dockDockedRef.current) layout.setDockSheet(true);
+        if (detail.subAction === 'robot-tcp-ik' || detail.subAction === 'robot-sensor-frames') {
+          const locale = loadStudioLocale();
+          const curDoc = docNow.current;
+          const hasMates = (curDoc.mates?.length ?? 0) > 0 && (curDoc.instances?.length ?? 0) > 0;
+          if (!hasMates) {
+            setToast({
+              title: studioT(locale, detail.subAction === 'robot-tcp-ik' ? 'robot.ik.needJointTitle' : 'robot.frames.needJointTitle'),
+              hint: studioT(locale, 'robot.frames.needJointHint'),
+              detail: '',
+              autoDismissMs: 4500,
+            });
+          } else {
+            const targetAttr = detail.subAction === 'robot-tcp-ik' ? '[data-robot-ik-toggle="true"]' : '[data-robot-frames-toggle="true"]';
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                const btn = typeof document !== 'undefined' ? document.querySelector<HTMLButtonElement>(targetAttr) : null;
+                if (btn) {
+                  if (btn.getAttribute('aria-expanded') === 'false') btn.click();
+                  btn.scrollIntoView({ block: 'nearest' });
+                  btn.focus?.();
+                }
+              });
+            });
+          }
+        }
         if (detail.subAction === 'robot-export-urdf') {
           const locale = loadStudioLocale();
           const curDoc = docNow.current;

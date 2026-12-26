@@ -302,6 +302,9 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^Every width, depth, height and radius needs a positive value\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.positiveDimensions');
   }
+  if (/^Shell can['’]t hollow this body yet\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shellUnsupported.title');
+  }
   if (/^The wall thickness folds across a tight curve\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.thicken.foldsTitle');
   }
@@ -386,6 +389,9 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/^Every width, depth, height and radius needs a positive value\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.positiveDimensions');
   }
+  if (/^Shell can['’]t hollow this body yet\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shellUnsupported.title');
+  }
   if (/^The wall thickness folds across a tight curve\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.thicken.foldsTitle');
   }
@@ -411,6 +417,9 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/^Use a (?:radius|Distance|fillet size|chamfer size) (?:a little |strictly )?smaller than the circle/i.test(trimmed)
     || /^Use a (?:fillet|chamfer) size strictly smaller than/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.radiusExceedsCircle.hint');
+  }
+  if (/^Shell supports flat\/cylindrical bodies;\s*shell before adding loft or blend faces\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shellUnsupported.hint');
   }
   if (/^Use a thinner wall: it must leave room inside the body\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.shellNoHollow.hint');

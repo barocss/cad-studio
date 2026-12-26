@@ -305,4 +305,14 @@ test('#1495: Replace Face prereq tag & entry banner are localized (not Shaft/Bor
   assert.match(multiPieceKo, /5개/);
   assert.match(multiPieceKo, /개별 바디/);
   assert.doesNotMatch(multiPieceKo, /Separate bodies/);
+
+  // #1697: Newer Replace Face prerequisite phrasing must match replaceFace (not surface).
+  const replaceFaceNewKo = classifyCommandPrereq(
+    'Select a planar face on a solid to replace with a tilted plane or an independent open surface sheet.',
+    'ko',
+  );
+  assert.equal(replaceFaceNewKo.kind, 'face');
+  assert.equal(replaceFaceNewKo.pill, '필수: 교체할 면 · 참조 면/곡면');
+  assert.notEqual(replaceFaceNewKo.pill, '필수: 곡면');
+  assert.match(replaceFaceNewKo.reason, /교체할 대상 면/);
 });

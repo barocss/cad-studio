@@ -3253,13 +3253,19 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const isCylinderHeightField = node?.kind === 'extrude' && node.made?.command === 'cylinder' && parsedLabel.displayLabel === 'Depth';
         const isSnapFitDirectionField = node?.kind === 'snap-fit' && f.key === 'direction';
         const isVentAngleField = node?.kind === 'vent' && f.key === 'angle';
+        const isSurfaceExtrudeSymDistance =
+          node?.kind === 'surface-extrude'
+          && f.key === 'distance'
+          && Boolean((node as { symmetric?: boolean; extent?: string }).symmetric || (node as { extent?: string }).extent === 'symmetric' || (node as { extent?: string }).extent === 'sym');
         const labelKey = isCylinderHeightField
           ? 'nodeEditor.field.height'
-          : isSnapFitDirectionField
-            ? 'hud.field.hookDirection'
-            : isVentAngleField
-              ? 'hud.field.patternAngle'
-              : NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
+          : isSurfaceExtrudeSymDistance
+            ? 'surface.extrude.totalDistance'
+            : isSnapFitDirectionField
+              ? 'hud.field.hookDirection'
+              : isVentAngleField
+                ? 'hud.field.patternAngle'
+                : NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
         const localizedDisplayLabel = labelKey
           ? t(labelKey)
           : (translateNodeEditorFieldLabel(parsedLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedLabel.displayLabel));

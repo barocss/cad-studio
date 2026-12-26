@@ -582,9 +582,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         : `= ${field.kind === 'count' ? Math.round(fieldExpr.value) : fieldExpr.value}${exprUnit} · press Enter`
       : null;
     const exprHintId = exprHint ? `hud-expr-hint-${field.key}` : undefined;
-    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label]
-      ? t(HUD_FIELD_LABEL_I18N[field.label])
-      : translateHudFieldLabel(locale, field.label);
+    const isSurfaceExtrudeSymDistance =
+      active.cmd.id === 'surface-extrude'
+      && field.key === 'distance'
+      && (String(active.values.extent ?? '') === 'symmetric' || String(active.values.extent ?? '') === 'sym');
+    const localizedFieldLabel = isSurfaceExtrudeSymDistance
+      ? t('surface.extrude.totalDistance')
+      : HUD_FIELD_LABEL_I18N[field.label]
+        ? t(HUD_FIELD_LABEL_I18N[field.label])
+        : translateHudFieldLabel(locale, field.label);
     let control: ReactNode;
     const isBinarySwitchChoice =
       field.kind === 'choice'

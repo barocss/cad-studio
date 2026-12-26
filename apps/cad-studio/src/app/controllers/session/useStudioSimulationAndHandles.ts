@@ -297,7 +297,20 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
   }, [simulationOutcome, feaDeformScale, feaCustomLegendRange]);
   const [simulateSession] = useSimulatePanelSession();
   const feaOutcomeFresh = simulationOutcome?.ok && simulationOutcome.stampedResult
-    ? inputFreshnessOf(simulationOutcome.stampedResult, doc).state === 'current'
+    ? (() => {
+        const freshness = inputFreshnessOf(simulationOutcome.stampedResult, doc);
+        if (freshness.state === 'current') return true;
+        // Treat display-field-only changes or an in-flight auto-setup commit whose geometry/material
+        // still matches the active doc as current so initial Von Mises legend mounts immediately (#1697).
+        const geomChanged = freshness.changed.some(c => c === 'model' || c === 'material');
+        if (geomChanged) return false;
+        return Boolean(
+          freshness.changed.length === 1
+          && freshness.changed[0] === 'simulation'
+          && simulationOutcome.resolvedFaces.fixed.length > 0
+          && (doc.simulation?.fixedFaces.length ?? 0) === simulationOutcome.resolvedFaces.fixed.length,
+        );
+      })()
     : true;
   const advancedMapActive =
     workspace === 'Simulate'

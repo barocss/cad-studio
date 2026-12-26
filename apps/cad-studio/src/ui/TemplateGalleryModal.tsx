@@ -161,12 +161,21 @@ export function TemplateGalleryModal({
     setLoadingItemName(sample.title);
     void robotSampleFile(sample)
       .then(file => open(file))
-      .then(() => {
+      .then((opened) => {
         if (!mountedRef.current) return;
         setLoadingItemId(null);
         setLoadingItemName(null);
         onClose(false);
         onCloseOverflow?.();
+        if (opened !== false && typeof window !== 'undefined') {
+          // Open built-in robot templates directly in Assemble/Robotics so joints/IK/URDF are ready (#1719).
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+              const railBtn = document.querySelector<HTMLButtonElement>('[data-rail-mode="Assemble"]');
+              railBtn?.click();
+            });
+          });
+        }
       }, e => {
         if (mountedRef.current) {
           setLoadingItemId(null);

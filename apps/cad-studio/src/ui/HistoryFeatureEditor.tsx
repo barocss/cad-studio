@@ -60,6 +60,7 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
     if (raw === 'Edit Mirror') return studioT(locale, 'nodeEditor.editMirror');
     if (raw === 'Edit Boolean operation') return studioT(locale, 'nodeEditor.editBoolean');
     if (raw === 'Edit Subtract operands') return studioT(locale, 'nodeEditor.editSubtract');
+    if (raw === 'Edit Replace face') return studioT(locale, 'cmd.editReplaceFace');
     return raw;
   };
   const savedPath = sweepPathHistoryEdit(commandDoc, editNode);

@@ -47,6 +47,7 @@ export interface RobotInspectorChanges {
   pushUndo(): void;
   setDoc(next: StudioDoc): boolean;
   setDirty(dirty: boolean): void;
+  clearRedo?(): void;
 }
 
 export interface RobotInspectorProps {
@@ -62,10 +63,11 @@ export interface RobotInspectorProps {
   onEditMate?: (id: string, patch: Partial<Mate>) => string | null;
   contactStop?: { enabled: boolean; toggle(): void };
   onHighlightInterference?: (boxes: readonly InterferenceBox3D[] | null) => void;
+  onImportRobotFile?: (file: File) => void | Promise<boolean | void>;
 }
 
 /** Existing joints/motion inspector, using the assembly's robot export controller. */
-export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay, onEditMate, contactStop, onHighlightInterference }: RobotInspectorProps) {
+export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay, onEditMate, contactStop, onHighlightInterference, onImportRobotFile }: RobotInspectorProps) {
   const pathCheckReq = useRef(0);
   const { model: { doc, bodies, instanceBodies }, fileName, onNotice: setToast, jointTree, robotReady, linkInertias, jointMasses,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
@@ -74,7 +76,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
     motionLoop, setMotionLoop, motionSpeed, setMotionSpeed, includeMotionTimeScaleOverlay, setIncludeMotionTimeScaleOverlay, playMotion, scrubMotion, stopMotion, motionChoice,
     setMotionChoice, freezeMotion, showMotionAt, motionContact, contactShown } = joints;
   const { busy: videoBusy, record: recordVideo } = video;
-  const { canChangeDocument, pushUndo, setDoc, setDirty } = changes;
+  const { canChangeDocument, pushUndo, setDoc, setDirty, clearRedo } = changes;
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   const [localContactStop, setLocalContactStop] = useState(false);
   const [contactStoppedPart, setContactStoppedPart] = useState<string | null>(null);
@@ -207,6 +209,13 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           setJointPlaying(null);
           setJointValues(subtractCommittedJointPose(absPose, committedPose));
           recordPoseUndo(before);
+          // Clear any stale document redo branch once IK commits a new pose (#1719).
+          clearRedo?.();
+        }}
+        onCheckIkCollision={absPose => {
+          const delta = subtractCommittedJointPose(absPose, committedPose);
+          const result = evaluateInterferenceAt(delta);
+          return { clashCount: result.clashCount, totalOverlapVolumeMm3: result.totalOverlapVolumeMm3 };
         }}
         onCommitJointPose={(k, absVal) => {
           stopMotion();
@@ -472,6 +481,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           formatSweep(sweepTimed(jointTree, links, path));
         }}
         onExportMjcf={exportMjcfFile}
+        onImportRobotFile={onImportRobotFile}
         onExportSdf={exportSdfFile}
         onExportUsd={exportUsdFile}
         onEditLimit={applyJointSettings}

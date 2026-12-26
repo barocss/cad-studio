@@ -62,6 +62,7 @@ import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
 import { NO_INSTANCES, PALETTE_EXTRA } from '../studioConstants';
 import { resolveInspectorSurface } from '../workspaceIa';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { RobotXmlPasteImport } from '../../robot/RobotXmlPasteImport';
 import { useStoreValue } from '../../state/valueStore';
 import type { InterferenceBox3D } from '../../assembly/liveJointInterference';
 import type { StudioSessionController } from './useStudioSessionController';
@@ -221,7 +222,7 @@ export function StudioInspectorColumn({
     render, renderGeometryReady, renderShots, commitRender, exportImage, fov, setFov,
     measurementReadouts, cutDraft, cutEditor, nestedPartPanel, groupMoveBlocked,
     canChangeDocument, commit, commitInstances, commitParts, commitAssembly, commitDirect,
-    commitFitTables, pushUndo, setDoc, setDirty, setSelection, setInstanceSel, setDirectSel,
+    commitFitTables, pushUndo, clearRedo, setDoc, setDirty, setSelection, setInstanceSel, setDirectSel,
     setEditNode, setActive, setToast, variants, rebuildStore, effectiveDisplayMode, viewDisplay,
     modelExports, assembly, bearingEditor, setInstanceEdit, instDrag,
     instanceBodies, placedBusy, pickInstanceRow, patternEdit, startInPlace, robotMotion, videoBusy, recordVideo,
@@ -1154,7 +1155,7 @@ export function StudioInspectorColumn({
               loopMotionContext={robotMotion.loopMotionContext}
               chosenMotion={robotMotion.chosenMotion}
               video={{ busy: videoBusy, record: recordVideo }}
-              changes={{ canChangeDocument, pushUndo, setDoc, setDirty }}
+              changes={{ canChangeDocument, pushUndo, setDoc, setDirty, clearRedo }}
               engine={engine}
               metricOverlays={{
                 bindings: playbackMetricBindings,
@@ -1167,6 +1168,7 @@ export function StudioInspectorColumn({
               onEditMate={assembly.edit}
               contactStop={c.contactStop ? { enabled: c.contactStop.enabled, toggle: c.contactStop.toggle } : undefined}
               onHighlightInterference={onHighlightInterference}
+              onImportRobotFile={c.open}
             />
             <GravityExperimentPanel doc={robotMotion.robotExports.effectiveRobotDoc} joints={robotMotion.jointTree.joints} />
           </>
@@ -1212,6 +1214,7 @@ export function StudioInspectorColumn({
                     {t('joints.convertBodiesBtn', { count: bodies.length })}
                   </Button>
                 )}
+                <RobotXmlPasteImport onImportFile={c.open} />
               </div>
             )}
           </aside>

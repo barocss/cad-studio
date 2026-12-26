@@ -197,6 +197,85 @@ export function resolveCamOperationTool(
   }
 }
 
+export type CustomCamToolValidationCode =
+  | 'number_range'
+  | 'number_duplicate'
+  | 'diameter_range'
+  | 'flutes_range'
+  | 'flute_len_range'
+  | 'overhang_range'
+  | 'flute_gt_overhang'
+  | 'shank_range'
+  | 'holder_lt_shank'
+  | 'holder_len_range';
+
+export interface CustomCamToolValidationResult {
+  readonly ok: boolean;
+  readonly code?: CustomCamToolValidationCode;
+  readonly suggestedNumber?: number;
+}
+
+/** Returns the smallest unused CNC tool number `T1..T99` in `existingTools`. */
+export function nextFreeCamToolNumber(existingTools: readonly CamToolLibraryEntry[]): number {
+  const used = new Set(existingTools.map((t) => Math.round(t.number)));
+  for (let n = 1; n <= 99; n++) {
+    if (!used.has(n)) return n;
+  }
+  return 99;
+}
+
+/**
+ * Validates physical cutter/holder constraints and T-number uniqueness before saving a custom CAM tool (#1727).
+ */
+export function validateCustomCamToolDraft(
+  draft: CamCustomToolDraft,
+  existingTools: readonly CamToolLibraryEntry[],
+): CustomCamToolValidationResult {
+  const num = Number(draft.number);
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > 99) {
+    return { ok: false, code: 'number_range', suggestedNumber: nextFreeCamToolNumber(existingTools) };
+  }
+  if (existingTools.some((t) => Math.round(t.number) === num && t.id !== draft.id)) {
+    return { ok: false, code: 'number_duplicate', suggestedNumber: nextFreeCamToolNumber(existingTools) };
+  }
+  const dia = Number(draft.diameterMM);
+  if (!Number.isFinite(dia) || dia < 0.5 || dia > 50) {
+    return { ok: false, code: 'diameter_range' };
+  }
+  const flutes = Number(draft.flutes);
+  if (!Number.isFinite(flutes) || !Number.isInteger(flutes) || flutes < 1 || flutes > 8) {
+    return { ok: false, code: 'flutes_range' };
+  }
+  const fluteLen = Number(draft.fluteLengthMM);
+  if (!Number.isFinite(fluteLen) || fluteLen < 2 || fluteLen > 150) {
+    return { ok: false, code: 'flute_len_range' };
+  }
+  const overhang = Number(draft.overhangMM);
+  if (!Number.isFinite(overhang) || overhang < 6 || overhang > 220) {
+    return { ok: false, code: 'overhang_range' };
+  }
+  if (fluteLen > overhang) {
+    return { ok: false, code: 'flute_gt_overhang' };
+  }
+  const shankDia = Number(draft.shankDiameterMM);
+  if (!Number.isFinite(shankDia) || shankDia < 1 || shankDia > 50) {
+    return { ok: false, code: 'shank_range' };
+  }
+  if (draft.holderOuterDiameterMM !== undefined) {
+    const holderDia = Number(draft.holderOuterDiameterMM);
+    if (!Number.isFinite(holderDia) || holderDia < shankDia || holderDia > 120) {
+      return { ok: false, code: 'holder_lt_shank' };
+    }
+  }
+  if (draft.holderLengthMM !== undefined) {
+    const holderLen = Number(draft.holderLengthMM);
+    if (!Number.isFinite(holderLen) || holderLen < 10 || holderLen > 200) {
+      return { ok: false, code: 'holder_len_range' };
+    }
+  }
+  return { ok: true };
+}
+
 export function createCustomCamToolEntry(
   draft: CamCustomToolDraft,
   existingTools: readonly CamToolLibraryEntry[],
@@ -204,10 +283,12 @@ export function createCustomCamToolEntry(
   const diameterMM = clampPositive(draft.diameterMM, 0.5, 50, 6);
   const flutes = Math.max(1, Math.min(8, Math.round(Number.isFinite(draft.flutes) ? draft.flutes : 3)));
   const fluteLengthMM = clampPositive(draft.fluteLengthMM, 2, 150, Math.max(12, diameterMM * 3));
-  const overhangMM = clampPositive(draft.overhangMM, fluteLengthMM + 2, 220, fluteLengthMM + 12);
+  const overhangMM = clampPositive(draft.overhangMM, fluteLengthMM, 220, fluteLengthMM + 12);
   const shankDiameterMM = clampPositive(draft.shankDiameterMM, 1, 50, diameterMM);
-  const maxNum = existingTools.reduce((acc, t) => Math.max(acc, t.number), 0);
-  const number = Math.max(1, Math.min(99, Math.round(Number.isFinite(draft.number) && draft.number > 0 ? draft.number : maxNum + 1)));
+  const requestedNum = Number.isFinite(draft.number) && draft.number >= 1 ? Math.round(draft.number) : nextFreeCamToolNumber(existingTools);
+  const number = existingTools.some((t) => Math.round(t.number) === requestedNum && t.id !== draft.id)
+    ? nextFreeCamToolNumber(existingTools)
+    : Math.max(1, Math.min(99, requestedNum));
   const id =
     draft.id && draft.id.trim().length > 0
       ? draft.id.trim()
@@ -219,10 +300,10 @@ export function createCustomCamToolEntry(
   const hasHolder =
     draft.holderOuterDiameterMM !== undefined &&
     Number.isFinite(draft.holderOuterDiameterMM) &&
-    draft.holderOuterDiameterMM > shankDiameterMM;
+    draft.holderOuterDiameterMM >= shankDiameterMM;
   const holder = hasHolder
     ? {
-        diameterMM: clampPositive(draft.holderOuterDiameterMM!, shankDiameterMM + 2, 120, Math.max(24, shankDiameterMM * 3)),
+        diameterMM: clampPositive(draft.holderOuterDiameterMM!, shankDiameterMM, 120, Math.max(24, shankDiameterMM * 3)),
         lengthMM: clampPositive(draft.holderLengthMM ?? 40, 10, 200, 40),
         fluteLengthMM: overhangMM,
       }
