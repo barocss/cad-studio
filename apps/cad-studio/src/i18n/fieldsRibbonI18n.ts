@@ -2137,6 +2137,26 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (/^(?:\[HOLE_SIZE\]\s*)?The countersink must be wider than the hole\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.holeCountersinkWider.title');
   }
+  if (/^Shell does not support this face\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shell.unsupportedFaceTitle');
+  }
+  const blendFaceShellMatch = /^Fillet or chamfer blend face "([^"]+)" cannot be left open in Shell; select a flat or curved body face instead\.?$/i.exec(trimmed);
+  if (blendFaceShellMatch) {
+    return studioT(locale, 'diagnostic.shell.blendFaceOpenHint', { name: blendFaceShellMatch[1] });
+  }
+  const sharpRegionsLocMatch = /^Two smooth regions meet at a sharp edge near (.+?) mm\. Shell does not support this junction\.?$/i.exec(trimmed);
+  if (sharpRegionsLocMatch) {
+    return studioT(locale, 'diagnostic.shell.sharpRegionsHint', { location: sharpRegionsLocMatch[1].trim() });
+  }
+  if (/^Two smooth regions meet at a sharp edge\. Shell does not support this junction\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shell.sharpRegionsHintNoLoc');
+  }
+  if (/^Select flat or straight cylindrical faces to open\b/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shell.legacyOpenFaceHint');
+  }
+  if (/^The selected face is not flat\b/i.test(trimmed)) {
+    return studioT(locale, 'prereq.reason.holeNotFlat');
+  }
   if (/Surface emboss profile extends past the target face boundary/i.test(trimmed)) {
     return studioT(locale, 'emboss.error.profilePastBoundary');
   }

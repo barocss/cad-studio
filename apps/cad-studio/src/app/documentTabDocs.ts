@@ -128,7 +128,13 @@ export interface DocumentTabDocStore<TBinding = unknown> {
     tabs: readonly DocumentTab[],
     currentDoc: StudioDoc,
     preferredSlotId?: string | null,
-  ): readonly { readonly tab: DocumentTab; readonly slotId: string; readonly doc: StudioDoc; readonly hasAuthoredDrawing: boolean }[];
+  ): readonly {
+    readonly tab: DocumentTab;
+    readonly slotId: string;
+    readonly doc: StudioDoc;
+    readonly hasAuthoredDrawing: boolean;
+    readonly annotationCount: number;
+  }[];
   switchToTab(tab: Pick<DocumentTab, 'id' | 'kind'>, currentDoc: StudioDoc, fallbackDoc?: StudioDoc): DocumentTabDocTransition;
   addTab(newTab: Pick<DocumentTab, 'id' | 'kind'>, currentDoc: StudioDoc, initialDoc?: StudioDoc): DocumentTabDocTransition;
   duplicateTab(
@@ -173,15 +179,54 @@ function docHasDrawableGeometry(doc: StudioDoc | null | undefined): boolean {
   );
 }
 
+function countAuthoredDrawingAnnotations(doc: StudioDoc | null | undefined): number {
+  if (!doc?.drawing) return 0;
+  const d = doc.drawing as {
+    sections?: unknown[];
+    dimensions?: unknown[];
+    frames?: unknown[];
+    notes?: unknown[];
+    datumTargets?: unknown[];
+    tables?: unknown[];
+    balloons?: boolean;
+    sheets?: {
+      sections?: unknown[];
+      dimensions?: unknown[];
+      frames?: unknown[];
+      notes?: unknown[];
+      datumTargets?: unknown[];
+      tables?: unknown[];
+      balloons?: boolean;
+    }[];
+  };
+  let count =
+    (d.sections?.length ?? 0)
+    + (d.dimensions?.length ?? 0)
+    + (d.frames?.length ?? 0)
+    + (d.notes?.length ?? 0)
+    + (d.datumTargets?.length ?? 0)
+    + (d.tables?.length ?? 0)
+    + (d.balloons ? 1 : 0);
+  if (Array.isArray(d.sheets)) {
+    for (const s of d.sheets) {
+      count +=
+        (s?.sections?.length ?? 0)
+        + (s?.dimensions?.length ?? 0)
+        + (s?.frames?.length ?? 0)
+        + (s?.notes?.length ?? 0)
+        + (s?.datumTargets?.length ?? 0)
+        + (s?.tables?.length ?? 0)
+        + (s?.balloons ? 1 : 0);
+    }
+  }
+  return count;
+}
+
 function docHasAuthoredDrawing(doc: StudioDoc | null | undefined): boolean {
   if (!doc?.drawing) return false;
-  const d = doc.drawing as { dimensions?: unknown[]; notes?: unknown[]; sheets?: unknown[]; views?: unknown[] };
-  return Boolean(
-    (d.dimensions?.length ?? 0) > 0
-    || (d.notes?.length ?? 0) > 0
-    || (d.sheets?.length ?? 0) > 0
-    || (d.views?.length ?? 0) > 0,
-  );
+  if (countAuthoredDrawingAnnotations(doc) > 0) return true;
+  const d = doc.drawing as { sheets?: unknown[]; views?: unknown[] };
+  return Boolean((d.sheets?.length ?? 0) > 0 || (d.views?.length ?? 0) > 0);
 }
 
 /**
@@ -292,7 +337,7 @@ export function createDocumentTabDocStore<TBinding = unknown>(
     findDrawingCapableSlots(tabs, currentDoc, preferredSlotId) {
       docs.set(activeSlotId, currentDoc);
       const seenSlots = new Set<string>();
-      const candidates: { tab: DocumentTab; slotId: string; doc: StudioDoc; hasAuthoredDrawing: boolean }[] = [];
+      const candidates: { tab: DocumentTab; slotId: string; doc: StudioDoc; hasAuthoredDrawing: boolean; annotationCount: number }[] = [];
       for (const tab of tabs) {
         if (!isDocOwningTabKind(tab.kind)) continue;
         const slotId = documentSlotForTab(tab);
@@ -305,12 +350,14 @@ export function createDocumentTabDocStore<TBinding = unknown>(
           slotId,
           doc: slotDoc,
           hasAuthoredDrawing: docHasAuthoredDrawing(slotDoc),
+          annotationCount: countAuthoredDrawingAnnotations(slotDoc),
         });
       }
       candidates.sort((a, b) => {
         const aPref = preferredSlotId && a.slotId === preferredSlotId ? 1 : 0;
         const bPref = preferredSlotId && b.slotId === preferredSlotId ? 1 : 0;
         if (aPref !== bPref) return bPref - aPref;
+        if (a.annotationCount !== b.annotationCount) return b.annotationCount - a.annotationCount;
         if (a.hasAuthoredDrawing !== b.hasAuthoredDrawing) return Number(b.hasAuthoredDrawing) - Number(a.hasAuthoredDrawing);
         return 0;
       });

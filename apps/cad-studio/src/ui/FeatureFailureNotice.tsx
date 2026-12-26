@@ -680,7 +680,13 @@ export function FeatureFailureNotice({
   const resolved = diagnostic ?? resolveFeatureDiagnostic({ error, bodies: [] });
   const { diagnostic: kd, safeRepair, overflowRepair, entities } = resolved;
   const unit = kd.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
-  const metricLabels = diagnosticMetricLabels(kd, 'Measured', locale);
+  const replacedNegativeSentinel = Boolean(kd.context?.replacedNegativeSentinel);
+  const hideNegativeSentinel = (resolved.family === 'fillet' || resolved.family === 'chamfer' || resolved.family === 'shell' || resolved.family === 'thicken')
+    && kd.measured !== undefined
+    && kd.measured < 0
+    && kd.limit !== undefined
+    && kd.limit > 0;
+  const metricLabels = diagnosticMetricLabels(kd, replacedNegativeSentinel ? 'Requested' : 'Measured', locale);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -1020,7 +1026,7 @@ export function FeatureFailureNotice({
           || /TNP|HEAL|SEMANTIC|EDGE|FILLET|BLEND/i.test(kd.diagnosticCode ?? '')
         );
         const suppressBogusMetrics = suppressZeroZeroMetrics || suppressFullRoundOrientationMetrics || suppressEqualLimitMetrics || isTopologySolidFail || suppressRatioTopologyMetrics;
-        const showMeasured = kd.measured !== undefined && !suppressBogusMetrics;
+        const showMeasured = kd.measured !== undefined && !suppressBogusMetrics && !hideNegativeSentinel;
         const showLimit = displayLimit !== undefined && !suppressBogusMetrics;
         if (!showMeasured && !showLimit && entities.length === 0) return null;
         return (

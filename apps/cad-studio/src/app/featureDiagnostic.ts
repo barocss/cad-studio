@@ -792,7 +792,17 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     bodyScopedFamily && preferredBodyIndices.length > 0,
   );
   const parsedBounds = parseNumericBoundsFromText(family, fullText, values, node);
-  const measured = native?.measured ?? parsedBounds.measured;
+  const isPositiveOnlyFamily = family === 'shell' || family === 'thicken' || family === 'fillet' || family === 'chamfer';
+  // Filter negative internal kernel failure sentinels (e.g. fillet returning measured: -7 alongside limit: 0.1 mm)
+  // when the user actually requested a positive value (#1536).
+  const isNegativeSentinelFromKernel = isPositiveOnlyFamily
+    && native?.measured !== undefined
+    && Number.isFinite(native.measured)
+    && native.measured < 0
+    && !(parsedBounds.measured !== undefined && Number.isFinite(parsedBounds.measured) && parsedBounds.measured <= 0);
+  const measured = isNegativeSentinelFromKernel
+    ? parsedBounds.measured
+    : (native?.measured ?? parsedBounds.measured);
   let limit = native?.limit ?? parsedBounds.limit;
   let unit: KernelDiagnosticUnit | undefined = native?.unit ?? parsedBounds.unit;
   let repairSource: SafeLimitRepair['source'] = native?.limit !== undefined
@@ -816,7 +826,6 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     || error.code === 'SELECTION'
     || isTopologicalFilletRefusal;
 
-  const isPositiveOnlyFamily = family === 'shell' || family === 'thicken' || family === 'fillet' || family === 'chamfer';
   const isLowerBoundViolation = isPositiveOnlyFamily && measured !== undefined && Number.isFinite(measured) && measured <= 0;
 
   if (isLowerBoundViolation) {
@@ -884,6 +893,9 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
   }
 
   const location = native?.location ?? parseLocationFromText(fullText);
+  const metricDefault: 'Requested' | 'Measured' = isNegativeSentinelFromKernel && measured !== undefined
+    ? 'Requested'
+    : 'Measured';
   const diagnostic: KernelDiagnostic = {
     diagnosticCode: native?.diagnosticCode ?? error.code ?? `${family.toUpperCase()}_REFUSAL`,
     ...(entityIds.length > 0 ? { entityIds } : {}),
@@ -892,7 +904,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     ...(unit ? { unit } : {}),
     ...(location ? { location } : {}),
     ...(native?.recoveryHint || error.hint ? { recoveryHint: native?.recoveryHint ?? error.hint } : {}),
-    ...(native?.context ? { context: native.context } : {}),
+    ...(native?.context || metricDefault === 'Requested' ? { context: { ...(native?.context ?? {}), ...(metricDefault === 'Requested' ? { replacedNegativeSentinel: true } : {}) } } : {}),
   };
 
   // Compute 1-click deterministic safe-limit repair when a finite safe numeric bound exists.

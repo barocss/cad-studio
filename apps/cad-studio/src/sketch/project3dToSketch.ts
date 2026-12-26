@@ -594,14 +594,27 @@ export function executeProject3DToSketch(input: {
     return { ok: false, shapes: [...existingShapes], addedIndices: [], projectedShapes: [], projectedRefs: [], reason: 'no-bodies' };
   }
 
-  let projected: SketchShape[] = [];
-  let projectedRefs: SketchProjectedRef[] = [];
+  const projected: SketchShape[] = [];
+  const projectedRefs: SketchProjectedRef[] = [];
+  const appendUniqueShape = (sh: SketchShape, ref: SketchProjectedRef | null): boolean => {
+    if (existingShapes.some(existing => areProjectedShapesEquivalent(existing, sh))) return false;
+    if (projected.some(existing => areProjectedShapesEquivalent(existing, sh))) return false;
+    projected.push(sh);
+    if (ref) projectedRefs.push(ref);
+    return true;
+  };
   if (pickedShapes && pickedShapes.length > 0) {
-    projected = [...pickedShapes];
-    if (pickedProjectedRefs?.length) projectedRefs = [...pickedProjectedRefs];
+    pickedShapes.forEach((sh, idx) => {
+      const ref = pickedProjectedRefs?.[idx] ?? (pickedProjectedRefs?.length === 1 ? pickedProjectedRefs[0] : null);
+      appendUniqueShape(sh, ref);
+    });
   } else if (mode === 'intersect') {
-    projected = intersectBodiesWithSketchPlane(bodies, plane, { hiddenBodies, construction });
-    projectedRefs = collectIntersectProjectedRefs(bodies, plane, projected, hiddenBodies);
+    const sliced = intersectBodiesWithSketchPlane(bodies, plane, { hiddenBodies, construction });
+    const slicedRefs = collectIntersectProjectedRefs(bodies, plane, sliced, hiddenBodies);
+    sliced.forEach((sh, idx) => {
+      const ref = slicedRefs[idx] ?? (slicedRefs.length === 1 ? slicedRefs[0] : null);
+      appendUniqueShape(sh, ref);
+    });
   } else if (mode === 'edges') {
     const selEdges = selection3D?.edges ?? [];
     if (selEdges.length > 0) {
@@ -611,13 +624,12 @@ export function executeProject3DToSketch(input: {
         const edge = body?.mesh.edges[ref.edge];
         if (!body || !edge) continue;
         const sh = project3DEdgeToSketch(extractEdgePolyline3D(body.mesh, ref.edge, edge), plane, { construction });
-        if (sh) {
-          projected.push(sh);
-          const entityName = edge.names?.[0];
-          if (body.ref && entityName) {
-            projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'edge', shape: sh }));
-          }
-        }
+        if (!sh) continue;
+        const entityName = edge.names?.[0];
+        const projRef = body.ref && entityName
+          ? buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'edge', shape: sh })
+          : null;
+        appendUniqueShape(sh, projRef);
       }
     } else {
       // Project all sharp/boundary edges of selected 3D bodies (or all visible bodies if none selected)
@@ -627,13 +639,12 @@ export function executeProject3DToSketch(input: {
         if (targetBodies && !targetBodies.has(bi)) return;
         body.mesh.edges.forEach((edge, ei) => {
           const sh = project3DEdgeToSketch(extractEdgePolyline3D(body.mesh, ei, edge), plane, { construction });
-          if (sh && !projected.some(existing => areProjectedShapesEquivalent(existing, sh))) {
-            projected.push(sh);
-            const entityName = edge.names?.[0];
-            if (body.ref && entityName) {
-              projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'edge', shape: sh }));
-            }
-          }
+          if (!sh) return;
+          const entityName = edge.names?.[0];
+          const projRef = body.ref && entityName
+            ? buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'edge', shape: sh })
+            : null;
+          appendUniqueShape(sh, projRef);
         });
       });
     }
@@ -647,12 +658,17 @@ export function executeProject3DToSketch(input: {
         const loop3d = extractFaceBoundaryLoops3D(body.mesh, ref.face);
         if (!loop3d) continue;
         const res = project3DFaceToSketch(loop3d, plane, { construction });
-        projected.push(...res.shapes);
+        if (res.shapes.length === 0) continue;
         const faceMeta = body.mesh.faces[ref.face];
         const entityName = faceMeta?.name || faceMeta?.nativePlaneName;
-        if (body.ref && entityName && res.shapes[0]) {
-          projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'face', shape: res.shapes[0] }));
+        const projRef = body.ref && entityName && res.shapes[0]
+          ? buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'face', shape: res.shapes[0] })
+          : null;
+        let addedAny = false;
+        for (const sh of res.shapes) {
+          if (appendUniqueShape(sh, null)) addedAny = true;
         }
+        if (addedAny && projRef) projectedRefs.push(projRef);
       }
     } else {
       // Project faces parallel to `sketch.plane` (`|dot(face.normal, plane.normal)| >= 0.98`),
@@ -689,9 +705,7 @@ export function executeProject3DToSketch(input: {
       for (const cand of candidates) {
         let addedAny = false;
         for (const sh of cand.shapes) {
-          if (projected.some(existing => areProjectedShapesEquivalent(existing, sh))) continue;
-          projected.push(sh);
-          addedAny = true;
+          if (appendUniqueShape(sh, null)) addedAny = true;
         }
         if (addedAny && cand.ref) {
           projectedRefs.push(cand.ref);

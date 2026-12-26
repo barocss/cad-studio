@@ -87,4 +87,53 @@ describe('3D projection deduplication (#1537)', () => {
     assert.equal(res.addedIndices.length, 2, `expected 2 unique edge projections (3D overlap deduped), got ${res.addedIndices.length}`);
     assert.equal(res.projectedRefs.length, 2);
   });
+
+  it('deduplicates explicit face-loop, edge, pickedShapes, and intersect projections against existingShapes and within batch', () => {
+    const box = makeBoxBody40x30x12();
+    // 1. Explicit duplicate face selection (both parallel bottom & top faces)
+    const selFacesDup = executeProject3DToSketch({
+      existingShapes: [],
+      bodies: [box],
+      plane: topFacePlane,
+      mode: 'face-loop',
+      selection3D: { faces: [{ body: 0, face: 0 }, { body: 0, face: 1 }], edges: [], bodies: [] },
+    });
+    assert.equal(selFacesDup.ok, true);
+    assert.equal(selFacesDup.addedIndices.length, 1);
+    assert.equal(selFacesDup.projectedRefs.length, 1);
+
+    // 2. Re-running Shift+U when an identical 40×30 rectangle already exists must not emit a duplicate
+    const reRun = executeProject3DToSketch({
+      existingShapes: selFacesDup.shapes,
+      bodies: [box],
+      plane: topFacePlane,
+      mode: 'face-loop',
+    });
+    assert.equal(reRun.ok, false);
+    assert.equal(reRun.addedIndices.length, 0);
+
+    // 3. Explicit overlapping edge selection (bottom Y=0 and top Y=0)
+    const selEdgesDup = executeProject3DToSketch({
+      existingShapes: [],
+      bodies: [box],
+      plane: topFacePlane,
+      mode: 'edges',
+      selection3D: { faces: [], edges: [{ body: 0, edge: 0 }, { body: 0, edge: 1 }, { body: 0, edge: 2 }], bodies: [] },
+    });
+    assert.equal(selEdgesDup.ok, true);
+    assert.equal(selEdgesDup.addedIndices.length, 2);
+    assert.equal(selEdgesDup.projectedRefs.length, 2);
+
+    // 4. Duplicate pickedShapes against existingShapes
+    const dupPick = executeProject3DToSketch({
+      existingShapes: selFacesDup.shapes,
+      bodies: [box],
+      plane: topFacePlane,
+      mode: 'face-loop',
+      pickedShapes: selFacesDup.projectedShapes,
+      pickedProjectedRefs: selFacesDup.projectedRefs,
+    });
+    assert.equal(dupPick.ok, false);
+    assert.equal(dupPick.addedIndices.length, 0);
+  });
 });

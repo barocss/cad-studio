@@ -239,7 +239,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
     if (id === null) { setMessage('A drawing can contain up to 200 geometric control frames.'); return; }
     cancel(); setSelected(null); setSelectedTarget(null); setSelectedFrame(frame?.id ?? null); setTool('select'); setDrag(null);
     setPending({ kind: 'standalone-frame', view, frame: frame ?? { id, view, place: [0, 0], characteristic: 'position', value: 0.1, datums: [] }, moving: !!frame, settings, sourceDoc, model });
-    setMessage(`Click the sheet to place the frame. View: ${viewLabel(view)}. Esc cancels.`);
+    setMessage(studioT(loadStudioLocale(), 'drawWs.ws.hintStandaloneFrame', { view: viewLabel(view) }));
   };
 
   /** A line or area target: its points are clicked in a view (a snapped edge end or centre, else the exact point). */

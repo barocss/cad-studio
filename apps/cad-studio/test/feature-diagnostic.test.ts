@@ -1176,3 +1176,78 @@ test('arrives-with fillet safe max, palette aliases, and KO localization for mes
   assert.match(nodeEditorSrc, /made\?\.command === 'lattice'/);
   assert.match(nodeEditorSrc, /f\.key === 'draft' && node\?\.kind !== 'mounting-boss' && node\?\.kind !== 'plastic-rest'/);
 });
+
+test('#1536 guards negative internal fillet sentinel (-7 mm) and localizes Shell/Hole refusals in KO', () => {
+  // 1. Fillet refusal carrying negative internal kernel sentinel (-7) alongside requested radius r=1 mm and limit=0.1 mm
+  const resolvedWithReq = resolveFeatureDiagnostic({
+    error: {
+      title: 'Fillet surface failed tolerance',
+      hint: 'Reduce the radius.',
+      detail: 'RADIUS_EXCEEDS_FACE',
+      diagnostic: {
+        diagnosticCode: 'RADIUS_EXCEEDS_FACE',
+        measured: -7,
+        limit: 0.1,
+        unit: 'mm',
+      },
+    },
+    bodies: [],
+    commandId: 'fillet',
+    values: { r: 1 },
+    origin: 'hud',
+  });
+  assert.equal(resolvedWithReq.diagnostic.measured, 1, 'must replace negative kernel sentinel -7 with requested positive radius 1 mm');
+  assert.equal(resolvedWithReq.diagnostic.context?.replacedNegativeSentinel, true);
+  assert.equal(resolvedWithReq.diagnostic.limit, 0.1);
+  const htmlWithReq = renderToStaticMarkup(
+    createElement(FeatureFailureNotice, {
+      error: { title: 'Fillet surface failed tolerance', hint: 'Reduce the radius.', detail: 'RADIUS_EXCEEDS_FACE' },
+      diagnostic: resolvedWithReq,
+    }),
+  );
+  assert.doesNotMatch(htmlWithReq, /-7\s*mm/, 'rendered diagnostic card must never leak -7 mm');
+  assert.match(htmlWithReq, /0\.1 mm/);
+
+  // 2. Even without a requested value (or pre-built diagnostic with measured: -7), FeatureFailureNotice hides -7 mm
+  const rawNegativeDiag = {
+    failure: { title: 'Fillet failed', hint: 'Reduce radius', detail: '' },
+    diagnostic: { diagnosticCode: 'RADIUS_EXCEEDS_FACE', measured: -7, limit: 0.1, unit: 'mm' as const },
+    family: 'fillet' as const,
+    severity: 'error' as const,
+    summary: 'Fillet failed',
+    entities: [],
+    anchorPoint: null,
+    safeRepair: null,
+    aiChips: [],
+    origin: 'hud' as const,
+  };
+  const htmlHidden = renderToStaticMarkup(
+    createElement(FeatureFailureNotice, {
+      error: rawNegativeDiag.failure,
+      diagnostic: rawNegativeDiag,
+    }),
+  );
+  assert.doesNotMatch(htmlHidden, /-7\s*mm/, 'pre-built negative sentinel must be suppressed from FeatureFailureNotice');
+  assert.match(htmlHidden, /0\.1 mm/);
+
+  // 3. Shell & Hole refusal messages localize cleanly in KO
+  assert.equal(translateNoticeText('ko', 'Shell does not support this face'), studioT('ko', 'diagnostic.shell.unsupportedFaceTitle'));
+  assert.match(
+    translateNoticeText('ko', 'Fillet or chamfer blend face "n2.face" cannot be left open in Shell; select a flat or curved body face instead.'),
+    /블렌드 면.*n2\.face/,
+  );
+  assert.match(
+    translateNoticeText('ko', 'Two smooth regions meet at a sharp edge near 10, 20, 30 mm. Shell does not support this junction.'),
+    /10, 20, 30 mm/,
+  );
+  assert.match(
+    translateNoticeText('ko', 'Select flat or straight cylindrical faces to open: double-curved faces cannot be left open in Shell.'),
+    /유효한 바디 면/,
+  );
+  assert.match(
+    translateNoticeText('ko', 'The selected face is not flat.'),
+    /접평면/,
+  );
+  // KO Hole prereq no longer claims ±X, ±Y, or ±Z only (v0.5.118 #5284)
+  assert.doesNotMatch(studioT('ko', 'prereq.reason.holeNotFlat'), /±X/);
+});

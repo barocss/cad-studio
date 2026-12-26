@@ -493,23 +493,29 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
   });
   startInPlaceRef.current = startInPlaceNow;
   const toggleSheetUnfold3D = useCallback((bodyKey: string) => {
-    setUnfoldedSheetKeys(prev => {
-      const next = new Set(prev);
-      if (next.has(bodyKey)) {
+    if (unfoldedSheetKeysRef.current.has(bodyKey)) {
+      setUnfoldedSheetKeys(prev => {
+        if (!prev.has(bodyKey)) return prev;
+        const next = new Set(prev);
         next.delete(bodyKey);
         return next;
-      }
-      // Verify the 3D unfolded mesh can actually be built before flipping UI state to "Refold" (#1550, #1546).
-      const targetBody = bodiesRef.current.find(b => b.key === bodyKey);
-      if (!targetBody || !buildUnfoldedSheet3DBody(targetBody)) {
-        const locale = loadStudioLocale();
-        setToast({
-          title: studioT(locale, 'sheet.unfold3d.unavailableTitle'),
-          hint: studioT(locale, 'sheet.unfold3d.unavailableHint'),
-          detail: '',
-        });
-        return prev;
-      }
+      });
+      return;
+    }
+    // Verify the 3D unfolded mesh can actually be built before flipping UI state to "Refold" (#1550, #1546, #1536).
+    const targetBody = bodiesRef.current.find(b => b.key === bodyKey);
+    if (!targetBody || !buildUnfoldedSheet3DBody(targetBody)) {
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'sheet.unfold3d.unavailableTitle'),
+        hint: studioT(locale, targetBody?.flat ? 'sheet.unfold3d.buildFailedHint' : 'sheet.unfold3d.noSheetHint'),
+        detail: '',
+      });
+      return;
+    }
+    setUnfoldedSheetKeys(prev => {
+      if (prev.has(bodyKey)) return prev;
+      const next = new Set(prev);
       next.add(bodyKey);
       return next;
     });

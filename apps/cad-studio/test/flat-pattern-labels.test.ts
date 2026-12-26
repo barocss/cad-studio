@@ -273,3 +273,116 @@ test('#1546 seedSheetFormingUv seeds Burring/Louver from clicked face UV and avo
   );
   assert.ok(Math.hypot(Number(seededAvoid.u) - 60, Number(seededAvoid.v) - 45) >= 8, `expected collision-free UV shift away from (60,45), got (${seededAvoid.u},${seededAvoid.v})`);
 });
+
+test('#1536 buildUnfoldedSheet3DBody unfolds multi-flange (90° + 45° butt) sheet body with Ø6 flange hole into exact flat 3D mesh without bridge overlap', async () => {
+  const { emptyDoc, withNode } = await import('@barocss/cad-model/doc');
+  const convCmd = commands.find(c => c.id === 'sheet-convert')!;
+  const flCmd = commands.find(c => c.id === 'sheet-flange')!;
+  const holeCmd = commands.find(c => c.id === 'hole')!;
+
+  const measureUnfoldedTop = (u: NonNullable<ReturnType<typeof buildUnfoldedSheet3DBody>>, flat: FlatPattern) => {
+    const pos = u.mesh.positions;
+    const idx = u.mesh.indices;
+    const fov = u.mesh.faceOfVertex;
+    let topArea = 0;
+    let negTris = 0;
+    const topTris: Array<readonly [readonly [number, number], readonly [number, number], readonly [number, number]]> = [];
+    for (let i = 0; i < idx.length; i += 3) {
+      const i0 = idx[i]!;
+      const i1 = idx[i + 1]!;
+      const i2 = idx[i + 2]!;
+      if (fov[i0] !== 0) continue;
+      const ax = pos[i0 * 3]!;
+      const ay = pos[i0 * 3 + 1]!;
+      const bx = pos[i1 * 3]!;
+      const by = pos[i1 * 3 + 1]!;
+      const cx = pos[i2 * 3]!;
+      const cy = pos[i2 * 3 + 1]!;
+      const ta = 0.5 * ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+      if (ta <= 0) negTris++;
+      topArea += ta;
+      topTris.push([[ax, ay], [bx, by], [cx, cy]]);
+    }
+    const offX = u.nativeBounds!.min[0] - flat.box.min[0];
+    const offY = u.nativeBounds!.min[1] - flat.box.min[1];
+    const cross = (a: readonly [number, number], b: readonly [number, number], c: readonly [number, number]) =>
+      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    let holesCovered = 0;
+    for (const loop of flat.loops.filter(l => !l.outer)) {
+      const seg = loop.segments[0];
+      if (!seg || seg.kind !== 'arc') continue;
+      const hc: readonly [number, number] = [seg.center[0] + offX, seg.center[1] + offY];
+      if (topTris.some(([a, b, c]) => cross(a, b, hc) >= 0 && cross(b, c, hc) >= 0 && cross(c, a, hc) >= 0)) {
+        holesCovered++;
+      }
+    }
+    return { topArea, negTris, holesCovered };
+  };
+
+  let doc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [80, 60] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 2 });
+  let ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const convCtx = { doc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [], sketches: [], vertices: [] } };
+  doc = convCmd.build!(convCtx, { ...convCmd.defaults!(convCtx), bendRadius: 2, kFactor: 0.5 });
+  ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  const eRightIdx = ev.bodies[0]!.mesh.edges.findIndex(e => Math.abs(e.a[0] - 80) < 0.1 && Math.abs(e.b[0] - 80) < 0.1 && Math.abs(e.a[2] - 2) < 0.1 && Math.abs(e.b[2] - 2) < 0.1);
+  const fl90Ctx = { doc, bodies: ev.bodies, selection: { faces: [], edges: [{ body: 0, edge: eRightIdx }], bodies: [], sketches: [], vertices: [] } };
+  doc = flCmd.build!(fl90Ctx, { ...flCmd.defaults!(fl90Ctx), length: 25, angle: 90, r: 2 });
+  ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  const eFrontIdx = ev.bodies[0]!.mesh.edges.findIndex(e => Math.abs(e.a[1] - 0) < 0.1 && Math.abs(e.b[1] - 0) < 0.1 && Math.abs(e.a[2] - 2) < 0.1 && Math.abs(e.b[2] - 2) < 0.1 && Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) > 50);
+  const fl45Ctx = { doc, bodies: ev.bodies, selection: { faces: [], edges: [{ body: 0, edge: eFrontIdx }], bodies: [], sketches: [], vertices: [] } };
+  doc = flCmd.build!(fl45Ctx, { ...flCmd.defaults!(fl45Ctx), length: 20, angle: 45, r: 2, cornerOverlap: 'butt', cornerGap: 0.2, direction: 'up', position: 'material-inside', measure: 'outer' });
+  ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  assert.ok(Math.abs(ev.bodies[0]!.volume - 15631.5) < 1.0, `expected exact #1536 two-flange volume ~15631.5, got ${ev.bodies[0]!.volume}`);
+
+  const fVertIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[0] > 0.9 && f.centroid[2] > 10);
+  const holeCtx = { doc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: fVertIdx }], edges: [], bodies: [], sketches: [], vertices: [] } };
+  doc = holeCmd.build!(holeCtx, { ...holeCmd.defaults!(holeCtx), d: 6, r: 3 });
+  ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  const body = ev.bodies[0]!;
+  assert.ok(Math.abs(body.volume - 15574.9) < 1.0, `expected exact #1536 volume ~15574.9 after Ø6 hole, got ${body.volume}`);
+  assert.ok(body.flat, 'multi-flange + Ø6 hole body must carry flat pattern');
+  assert.equal(body.flat!.loops.length, 2, 'flat pattern must include outer loop + Ø6 hole loop');
+  const unfolded = buildUnfoldedSheet3DBody(body);
+  assert.ok(unfolded, 'buildUnfoldedSheet3DBody must succeed for multi-flange + Ø6 hole sheet body');
+  assert.ok(Math.abs(unfolded!.nativeBounds!.max[2] - unfolded!.nativeBounds!.min[2] - 2) < 1e-4, 'unfolded sheet thickness must be 2 mm');
+  assert.ok(unfolded!.mesh.faces.length > 20, 'unfolded mesh must include outer + Ø6 hole side walls');
+  assert.ok(unfolded!.mesh.bounds.max[0] - unfolded!.mesh.bounds.min[0] > 100, '90° flange must unfold past 100 mm');
+  assert.ok(unfolded!.mesh.bounds.max[1] - unfolded!.mesh.bounds.min[1] > 80, '45° flange must unfold past 80 mm');
+
+  // Verify exact developed area / volume (previously +1194 mm³ error from hole bridge crossing the hole interior!).
+  const stats = measureUnfoldedTop(unfolded!, body.flat!);
+  assert.equal(stats.negTris, 0, 'unfolded top face must contain zero flipped triangles');
+  assert.equal(stats.holesCovered, 0, 'Ø6 flange hole center must remain open (not bridged over)');
+  assert.ok(Math.abs(stats.topArea - body.flat!.area!) < 0.5, `expected developed top area ${body.flat!.area}±0.5, got ${stats.topArea}`);
+  assert.ok(Math.abs(unfolded!.volume - body.flat!.area! * 2) < 1.0, `expected unfolded volume ${body.flat!.area! * 2}±1.0, got ${unfolded!.volume}`);
+
+  // Also verify multi-hole (flange hole + base plate hole) stays exact and hole-open.
+  const fBaseIdx = body.mesh.faces.findIndex(f => f.normal[2] > 0.9 && f.centroid[0] < 70);
+  const h2Ctx = { doc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: fBaseIdx }], edges: [], bodies: [], sketches: [], vertices: [] } };
+  doc = holeCmd.build!(h2Ctx, { ...holeCmd.defaults!(h2Ctx), r: 4 });
+  ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const b2 = ev.bodies[0]!;
+  const u2 = buildUnfoldedSheet3DBody(b2)!;
+  assert.ok(u2 && b2.flat!.loops.length === 3);
+  const stats2 = measureUnfoldedTop(u2, b2.flat!);
+  assert.equal(stats2.negTris, 0);
+  assert.equal(stats2.holesCovered, 0);
+  assert.ok(Math.abs(stats2.topArea - b2.flat!.area!) < 1.0, `expected 2-hole area ${b2.flat!.area}±1.0, got ${stats2.topArea}`);
+});

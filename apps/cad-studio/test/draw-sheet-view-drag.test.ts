@@ -227,3 +227,44 @@ test('#1607: Orthographic projection alignment locks TOP in X and RIGHT in Y whe
   assert.ok(Math.abs(isoW2 - isoW1 * 0.5) < 1e-3, `Expected ISO width ${isoW1 * 0.5}, got ${isoW2}`);
   assert.ok(Math.abs(isoH2 - isoH1 * 0.5) < 1e-3, `Expected ISO height ${isoH1 * 0.5}, got ${isoH2}`);
 });
+
+test('#1696 drawing recovery targets count authored annotations and history labels BOM toggles accurately', async () => {
+  const { createDocumentTabDocStore } = await import('../src/app/documentTabDocs.ts');
+  const { createDefaultDocumentTabs } = await import('../src/app/documentTabs.ts');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls.ts');
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+  const { studioT } = await import('../src/i18n/studioI18n.ts').then(m => ({ studioT: m.t }));
+
+  const initialTabs = createDefaultDocumentTabs();
+  const asmTab = { id: 'tab-assembly-1', kind: 'assembly' as const, title: 'Assembly 1', workspaceTarget: 'Design' as const };
+  const tabs = [...initialTabs.tabs.filter(t => t.id !== 'tab-assembly-1'), asmTab];
+  const store = createDocumentTabDocStore(initialTabs);
+  const partDoc = { ...emptyDoc(), nodes: [{ kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [30, 35] }, { kind: 'extrude', sketch: 0, height: 30 }] } as never;
+  const asmDoc = {
+    ...emptyDoc(),
+    instances: [{ id: 'i1', source: 'part', doc: partDoc, xform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }],
+    drawing: {
+      sheet: 'A4',
+      orientation: 'y-',
+      sections: [{ id: 'A', view: 'front', at: 15 }],
+      dimensions: [{ id: 'd1', kind: 'linear', view: 'front', orient: 'horizontal' }, { id: 'd2', kind: 'linear', view: 'front', orient: 'vertical' }],
+      frames: [{ id: 'f1', view: 'front', characteristic: 'position', value: 0.1, place: [0, 0], datums: [] }],
+      tables: [{ id: 't1', from: 'bom', at: [0, 0] }],
+      balloons: true,
+    },
+  } as never;
+  store.hydrateAllDocs({ root: partDoc, 'tab-assembly-1': asmDoc }, 'root');
+  const targets = store.findDrawingCapableSlots(tabs, partDoc, null);
+  assert.equal(targets.length, 2);
+  assert.equal(targets[0]!.tab.id, 'tab-assembly-1', 'authored Assembly drawing with annotations must sort ahead of blank Part drawing');
+  assert.equal(targets[0]!.annotationCount, 6);
+  assert.equal(targets[1]!.annotationCount, 0);
+
+  // BOM add/remove history action label must say BOM, never Drawing dimension
+  const baseWithSheet = { ...emptyDoc(), drawing: { sheet: 'A4', dimensions: [] } } as never;
+  const afterBom = { ...emptyDoc(), drawing: { sheet: 'A4', dimensions: [], tables: [{ id: 'bom', from: 'bom', at: [0, 0] }], balloons: true } } as never;
+  assert.equal(describeHistoryAction(emptyDoc(), afterBom, 'ko'), studioT('ko', 'history.action.drawingBom'));
+  assert.equal(describeHistoryAction(baseWithSheet, afterBom, 'ko'), studioT('ko', 'history.action.drawingBom'));
+  assert.equal(describeHistoryAction(afterBom, baseWithSheet, 'ko'), studioT('ko', 'history.action.drawingBom'));
+  assert.equal(describeHistoryAction(afterBom, emptyDoc(), 'ko'), studioT('ko', 'history.action.drawingBom'));
+});

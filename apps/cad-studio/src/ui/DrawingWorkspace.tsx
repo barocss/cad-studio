@@ -86,6 +86,9 @@ export interface DrawingEmptyRecoveryTarget {
   readonly tabId: string;
   readonly slotId: string;
   readonly title: string;
+  readonly kind?: 'part' | 'assembly' | 'drawing' | 'bom' | 'analysis' | 'cam' | 'render';
+  readonly annotationCount?: number;
+  readonly isActive?: boolean;
 }
 
 export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies, settings: rawWholeSettings, modelInput, workerSession, sourceCurrent, fileName, defaultMaterialId, onChange: sourceOnChange, onToast, onClearToast, referencePreview, onClearReferencePreview, onReferenceLabels, onAskDrawingAi, emptyRecoveryTargets, onSelectRecoveryTarget, onSelectConfiguration }: {
@@ -948,14 +951,43 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   );
 
   const activeTab = inspectorTabState.tab;
+  const activeTabAnnotationCount =
+    (wholeSettings.sections?.length ?? 0)
+    + (wholeSettings.dimensions?.length ?? 0)
+    + (wholeSettings.frames?.length ?? 0)
+    + (wholeSettings.notes?.length ?? 0)
+    + (wholeSettings.datumTargets?.length ?? 0)
+    + (wholeSettings.tables?.length ?? 0)
+    + (wholeSettings.balloons ? 1 : 0);
+  const authoredOtherTabTarget = useMemo(
+    () => (emptyRecoveryTargets ?? []).find(target => !target.isActive && (target.annotationCount ?? 0) > 0),
+    [emptyRecoveryTargets],
+  );
+  const assemblyTabTarget = useMemo(
+    () => (emptyRecoveryTargets ?? []).find(target => !target.isActive && target.kind === 'assembly'),
+    [emptyRecoveryTargets],
+  );
+  const liveBomEnabled = Boolean(settings.tables?.some(tbl => tbl.from === 'bom'));
+  const liveBomShowBalloons = Boolean(settings.balloons);
+  const liveProjectionConfig = useMemo(
+    () => ({
+      ...projectionConfig,
+      bom: {
+        ...projectionConfig.bom,
+        enabled: liveBomEnabled,
+        showBalloons: liveBomShowBalloons,
+      },
+    }),
+    [projectionConfig, liveBomEnabled, liveBomShowBalloons],
+  );
   const activeInspectorPanel = useMemo(() => {
-    return <DrawingInspectorTabsBody sourceDoc={sourceDoc} sourceCurrent={sourceCurrent} fileName={fileName} wholeSettings={wholeSettings} sheetTotal={sheetTotal} current={current} settings={settings} sheetPipeline={sheetPipeline} bodyScope={bodyScope} scopeRead={scopeRead} scope={scope} scopeKey={scopeKey} doc={doc} views={views} projectionCurrent={projectionCurrent} cutsMade={cutsMade} busy={busy} title={title} cuts={cuts} cutA={cutA} layout={layout} hasSheet={hasSheet} hasFrame={hasFrame} kinds={kinds} hasBought={hasBought} sheet={sheet} comBodyList={comBodyList} setComBodyChoice={setComBodyChoice} activeComBodyKey={activeComBodyKey} recordedRevisions={recordedRevisions} setRevMarkerChoice={setRevMarkerChoice} breakPreview={breakPreview} setBreakPreview={setBreakPreview} breakRevision={breakRevision} activeMarkerRevision={activeMarkerRevision} crop={crop} tool={tool} setTool={setTool} ecDraft={ecDraft} setEcDraft={setEcDraft} setPending={setPending} setHover={setHover} selected={selected} setSelected={setSelected} selectedTarget={selectedTarget} setSelectedTarget={setSelectedTarget} selectedFrame={selectedFrame} setSelectedFrame={setSelectedFrame} setInspectedTarget={setInspectedTarget} targetChoices={targetChoices} setTargetChoices={setTargetChoices} setReselectTarget={setReselectTarget} targetDraft={targetDraft} setTargetDraft={setTargetDraft} setRadiusMove={setRadiusMove} setMessage={setMessage} setDrag={setDrag} detailShape={detailShape} setDetailShape={setDetailShape} noteDraft={noteDraft} setNoteDraft={setNoteDraft} noteAttach={noteAttach} noteAttachReady={noteAttachReady} tolDraft={tolDraft} setTolDraft={setTolDraft} noteBox={noteBox} svg={svg} lossByDimension={lossByDimension} issues={issues} suggestions={suggestions} allInspectionResolved={allInspectionResolved} exportableSheet={exportableSheet} canExportPdf={canExportPdf} dimensionCsvReady={dimensionCsvReady} dxfVersion={dxfVersion} pdfTextMode={pdfTextMode} projectionConfig={projectionConfig} projectionExportStats={projectionExportStats} exportConfirmation={exportConfirmation} dxfCut={dxfCut} selDim={selDim} extensionReady={extensionReady} decimalsReady={decimalsReady} arrowReady={arrowReady} crossingBreakCandidates={crossingBreakCandidates} selNote={selNote} currentRadiusMoveDimId={currentRadiusMoveDimId} breakReady={breakReady} canExportInspectionCsv={canExportInspectionCsv} latestActionsRef={latestActionsRef} liveSectionList={liveSectionList} liveSectionA={liveSectionA} sectionPresentation={sectionPresentation} onSectionPresentationChange={handleSectionPresentationChange} surfaceRoughnessCallouts={surfaceRoughnessCallouts} onSurfaceRoughnessCalloutsChange={handleSurfaceRoughnessChangeTracked} onSelectConfiguration={onSelectConfiguration} activeTab={activeTab} />;
+    return <DrawingInspectorTabsBody sourceDoc={sourceDoc} sourceCurrent={sourceCurrent} fileName={fileName} wholeSettings={wholeSettings} sheetTotal={sheetTotal} current={current} settings={settings} sheetPipeline={sheetPipeline} bodyScope={bodyScope} scopeRead={scopeRead} scope={scope} scopeKey={scopeKey} doc={doc} views={views} projectionCurrent={projectionCurrent} cutsMade={cutsMade} busy={busy} title={title} cuts={cuts} cutA={cutA} layout={layout} hasSheet={hasSheet} hasFrame={hasFrame} kinds={kinds} hasBought={hasBought} sheet={sheet} comBodyList={comBodyList} setComBodyChoice={setComBodyChoice} activeComBodyKey={activeComBodyKey} recordedRevisions={recordedRevisions} setRevMarkerChoice={setRevMarkerChoice} breakPreview={breakPreview} setBreakPreview={setBreakPreview} breakRevision={breakRevision} activeMarkerRevision={activeMarkerRevision} crop={crop} tool={tool} setTool={setTool} ecDraft={ecDraft} setEcDraft={setEcDraft} setPending={setPending} setHover={setHover} selected={selected} setSelected={setSelected} selectedTarget={selectedTarget} setSelectedTarget={setSelectedTarget} selectedFrame={selectedFrame} setSelectedFrame={setSelectedFrame} setInspectedTarget={setInspectedTarget} targetChoices={targetChoices} setTargetChoices={setTargetChoices} setReselectTarget={setReselectTarget} targetDraft={targetDraft} setTargetDraft={setTargetDraft} setRadiusMove={setRadiusMove} setMessage={setMessage} setDrag={setDrag} detailShape={detailShape} setDetailShape={setDetailShape} noteDraft={noteDraft} setNoteDraft={setNoteDraft} noteAttach={noteAttach} noteAttachReady={noteAttachReady} tolDraft={tolDraft} setTolDraft={setTolDraft} noteBox={noteBox} svg={svg} lossByDimension={lossByDimension} issues={issues} suggestions={suggestions} allInspectionResolved={allInspectionResolved} exportableSheet={exportableSheet} canExportPdf={canExportPdf} dimensionCsvReady={dimensionCsvReady} dxfVersion={dxfVersion} pdfTextMode={pdfTextMode} projectionConfig={liveProjectionConfig} projectionExportStats={projectionExportStats} exportConfirmation={exportConfirmation} dxfCut={dxfCut} selDim={selDim} extensionReady={extensionReady} decimalsReady={decimalsReady} arrowReady={arrowReady} crossingBreakCandidates={crossingBreakCandidates} selNote={selNote} currentRadiusMoveDimId={currentRadiusMoveDimId} breakReady={breakReady} canExportInspectionCsv={canExportInspectionCsv} latestActionsRef={latestActionsRef} liveSectionList={liveSectionList} liveSectionA={liveSectionA} sectionPresentation={sectionPresentation} onSectionPresentationChange={handleSectionPresentationChange} surfaceRoughnessCallouts={surfaceRoughnessCallouts} onSurfaceRoughnessCalloutsChange={handleSurfaceRoughnessChangeTracked} onSelectConfiguration={onSelectConfiguration} assemblyTabTarget={assemblyTabTarget} onSelectAssemblyTab={onSelectRecoveryTarget} activeTab={activeTab} />;
   }, [
     activeTab,
     // Sheet tab inputs
     bodyScope, scopeRead, scope, views, layout, liveSectionA, liveSectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy,
     settings, wholeSettings, sourceDoc, fileName, current, crop, sheet, detailShape, breakRevision, breakReady, breakPreview,
-    sectionPresentation, handleSectionPresentationChange, surfaceRoughnessCallouts, handleSurfaceRoughnessChangeTracked, onSelectConfiguration,
+    sectionPresentation, handleSectionPresentationChange, surfaceRoughnessCallouts, handleSurfaceRoughnessChangeTracked, onSelectConfiguration, assemblyTabTarget, onSelectRecoveryTarget,
     // Inspect tab inputs
     selDim, tolDraft, selectedFrame, noteAttachReady, selNote, noteDraft, noteAttach, decimalsReady, currentRadiusMoveDimId,
     extensionReady, arrowReady, crossingBreakCandidates, lossByDimension, tool, selected, comBodyList, activeComBodyKey,
@@ -963,7 +995,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     // Checks tab inputs
     sheetTotal, issues, suggestions, scopeKey, sourceCurrent, projectionCurrent, targetDraft, selectedTarget, targetChoices,
     // Export tab inputs
-    dimensionCsvReady, canExportInspectionCsv, exportableSheet, canExportPdf, cuts, dxfVersion, pdfTextMode, dxfCut, exportConfirmation, projectionConfig, projectionExportStats,
+    dimensionCsvReady, canExportInspectionCsv, exportableSheet, canExportPdf, cuts, dxfVersion, pdfTextMode, dxfCut, exportConfirmation, liveProjectionConfig, projectionExportStats,
   ]);
 
   const breakViewSvgPreview = useMemo(
@@ -975,8 +1007,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     pending || noteAttach || radiusMove || reattach || currentRimChoice || targetChoices.length || reselectTarget,
   );
   const canShowStaticPreview = shouldShowStaticDrawingPreview(tool, hasActiveCanvasToolOrSession);
-  const hasProductionExtras = hasActiveProductionSheetFeatures(projectionConfig);
-  const showProductionPreview = canShowStaticPreview && hasProductionExtras && (projectionConfig.previewTab ?? 'production') === 'production';
+  const hasProductionExtras = hasActiveProductionSheetFeatures(liveProjectionConfig);
+  const showProductionPreview = canShowStaticPreview && hasProductionExtras && (liveProjectionConfig.previewTab ?? 'production') === 'production';
 
   const sheetEffectiveMassGrams = useMemo(
     () => resolveDrawingScopeMassGrams(scope, sheetPipeline.bodies, model, bom),
@@ -989,14 +1021,14 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const sheetMassDisplay = formatMassGrams(sheetEffectiveMassGrams);
 
   const productionSheetSvgPreview = useMemo(() => {
-    if (!views || projectionConfig.breakView.enabled || !showProductionPreview) {
+    if (!views || liveProjectionConfig.breakView.enabled || !showProductionPreview) {
       return null;
     }
     try {
       const rawSvg = exportProjectionSheetSvg({
         views,
         settings,
-        config: projectionConfig,
+        config: liveProjectionConfig,
         title: sheetPipeline.title,
         date: today(),
         resolvedScale: layout?.scale,
@@ -1028,7 +1060,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     } catch {
       return null;
     }
-  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams, sheetEffectiveMaterial, sheet?.dimensions, cuts, balloonOffsets, bom, surfaceRoughnessCallouts, locale, t]);
+  }, [views, settings, liveProjectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams, sheetEffectiveMaterial, sheet?.dimensions, cuts, balloonOffsets, bom, surfaceRoughnessCallouts, locale, t]);
 
   return (
     <div className="dw" aria-label={t('drawWs.ws.ariaWorkspace')}>
@@ -1058,6 +1090,30 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
       )}
 
       <div className="dw-canvas" data-focus-scope="viewport" tabIndex={-1}>
+        {activeTabAnnotationCount === 0 && authoredOtherTabTarget && onSelectRecoveryTarget && (
+          <div
+            className="mx-3 mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/50 bg-primary/10 px-3 py-1.5 text-[12.5px] text-foreground"
+            role="status"
+            data-drawing-context-switch-banner="true"
+          >
+            <span>
+              {t('drawing.contextBanner.title', {
+                title: authoredOtherTabTarget.title,
+                count: authoredOtherTabTarget.annotationCount ?? 0,
+              })}
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              data-drawing-context-switch-btn={authoredOtherTabTarget.tabId}
+              className="border border-primary/60 font-medium text-[var(--studio-accent-text)]"
+              onClick={() => onSelectRecoveryTarget(authoredOtherTabTarget.tabId)}
+            >
+              {t('drawing.contextBanner.switchBtn', { title: authoredOtherTabTarget.title })}
+            </Button>
+          </div>
+        )}
         <MemoDrawingAiCopilotBar
           context={drawingAiContext}
           canAutoDimension={canAutoDimension}
@@ -1152,8 +1208,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
               data-production-sheet-svg-preview="true"
               data-prod-detail={String(projectionConfig.detailView.enabled)}
               data-prod-hatch={projectionConfig.sectionHatchMaterial}
-              data-prod-bom={String(projectionConfig.bom.enabled)}
-              data-prod-bom-mode={projectionConfig.bom.mode}
+              data-prod-bom={String(liveProjectionConfig.bom.enabled)}
+              data-prod-bom-mode={liveProjectionConfig.bom.mode}
               aria-label={t('drawWs.ws.ariaProductionPreview')}
             >
               <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-700">
@@ -1161,7 +1217,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                   {t('drawWs.ws.productionBanner', { size: projectionConfig.sheetSize })}
                   {projectionConfig.detailView.enabled ? ` · ${t('drawWs.ws.productionBannerDetail', { id: projectionConfig.detailView.id, scale: projectionConfig.detailView.scale })}` : ''}
                   {projectionConfig.sectionHatchMaterial !== 'none' ? ` · ${t('drawWs.ws.productionBannerHatch', { material: projectionConfig.sectionHatchMaterial })}` : ''}
-                  {projectionConfig.bom.enabled ? ` · ${t('drawWs.ws.productionBannerBom', { mode: projectionConfig.bom.mode })}${projectionConfig.bom.showBalloons ? t('drawWs.ws.productionBannerBalloons') : ''}` : ''}
+                  {liveProjectionConfig.bom.enabled ? ` · ${t('drawWs.ws.productionBannerBom', { mode: liveProjectionConfig.bom.mode })}${liveProjectionConfig.bom.showBalloons ? t('drawWs.ws.productionBannerBalloons') : ''}` : ''}
                 </span>
                 <Button
                   type="button"

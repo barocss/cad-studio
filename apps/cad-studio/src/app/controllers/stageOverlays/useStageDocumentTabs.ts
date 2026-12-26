@@ -40,7 +40,14 @@ export interface StageDocumentTabsController {
   readonly handleReorderDocumentTab: (fromIndex: number, toIndex: number) => void;
   readonly handleDeleteDocumentTab: (tabId: string) => void;
   readonly handleCloseOtherDocumentTabs: (keepTabId: string) => void;
-  readonly getDrawingRecoveryTargets: () => { tabId: string; slotId: string; title: string }[];
+  readonly getDrawingRecoveryTargets: () => {
+    tabId: string;
+    slotId: string;
+    title: string;
+    kind: DocumentTabKind;
+    annotationCount: number;
+    isActive: boolean;
+  }[];
   readonly selectDrawingRecoveryTarget: (tabId: string) => void;
 }
 
@@ -672,6 +679,7 @@ export function useStageDocumentTabs(
   }, [applyTabDocTransition, c, docTabKey, workspace]);
 
   const getDrawingRecoveryTargets = useCallback(() => {
+    const activeSlot = tabDocsRef.current?.activeSlotId ?? ROOT_DOC_SLOT_ID;
     return (tabDocsRef.current?.findDrawingCapableSlots(
       documentTabs.tabs,
       c.docNow.current,
@@ -680,6 +688,9 @@ export function useStageDocumentTabs(
       tabId: item.tab.id,
       slotId: item.slotId,
       title: item.tab.title,
+      kind: item.tab.kind,
+      annotationCount: item.annotationCount,
+      isActive: item.slotId === activeSlot,
     }));
   }, [c.docNow, documentTabs.tabs]);
 

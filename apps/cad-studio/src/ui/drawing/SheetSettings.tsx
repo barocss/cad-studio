@@ -74,7 +74,7 @@ export function isSectionCutWithinViewBounds(
   return { ok: true };
 }
 
-export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange, surfaceRoughnessCallouts, onSurfaceRoughnessCalloutsChange, onSelectConfiguration }: {
+export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange, surfaceRoughnessCallouts, onSurfaceRoughnessCalloutsChange, onSelectConfiguration, assemblyTabTarget, onSelectAssemblyTab }: {
   sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies']; bom?: Sheet['bom'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
   /** The scope changed: what was picked or dragged on the sheet is let go. */ onScopeChanged(): void; turnTo(o: Orientation): Promise<void>;
@@ -87,6 +87,8 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
   surfaceRoughnessCallouts?: readonly SurfaceRoughnessCallout[];
   onSurfaceRoughnessCalloutsChange?(next: readonly SurfaceRoughnessCallout[]): void;
   onSelectConfiguration?(configName: string): void;
+  assemblyTabTarget?: { readonly tabId: string; readonly title: string };
+  onSelectAssemblyTab?(tabId: string): void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -152,6 +154,11 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.scope')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaScope')} disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : scope.body ? `body:${scope.body.key}` : 'part'} onChange={e => {
           const value = e.target.value;
           try {
+            if (value === 'assembly' && (sourceDoc.instances?.length ?? 0) === 0 && assemblyTabTarget && onSelectAssemblyTab) {
+              onScopeChanged();
+              onSelectAssemblyTab(assemblyTabTarget.tabId);
+              return;
+            }
             if (value.startsWith('body:')) {
               const key = value.slice(5);
               const matched = bodyScope.choices.find(b => b.key === key) ?? (scope.kind === 'part' && scope.body?.key === key ? scope.body : undefined);
@@ -174,7 +181,16 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           ))}
           {scope.kind === 'part' && scope.part && !sourceDoc.instances?.some(i => i.id === scope.part) && <option value={`part:${scope.part}`}>{t('drawWs.sheet.missingPart', { id: scope.part })}</option>}
           {(sourceDoc.instances ?? []).map(i => <option key={i.id} value={`part:${i.id}`}>{translateDrawing(locale, 'sheet.scopePartItem', { id: i.id })}</option>)}
-          <option value="assembly">{translateDrawing(locale, 'sheet.scopeAssembly')}</option>
+          <option
+            value="assembly"
+            disabled={(sourceDoc.instances?.length ?? 0) === 0 && !assemblyTabTarget && scope.kind !== 'assembly'}
+          >
+            {(sourceDoc.instances?.length ?? 0) === 0 && assemblyTabTarget
+              ? t('drawing.sheet.scopeAssemblyOpensTab', { title: assemblyTabTarget.title })
+              : (sourceDoc.instances?.length ?? 0) === 0 && scope.kind !== 'assembly'
+                ? t('drawing.sheet.scopeAssemblyNoInstances')
+                : translateDrawing(locale, 'sheet.scopeAssembly')}
+          </option>
         </NativeSelect></label>
         <DrawingBodyScopeControls state={bodyScope} sourceDoc={sourceDoc} settings={settings} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.ws.scopeUnchanged'), hint, detail: '' })} onChanged={onScopeChanged} />
         {onSelectConfiguration && (sourceDoc.designTable?.rows?.length ?? 0) > 1 && (() => {
