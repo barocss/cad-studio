@@ -134,5 +134,13 @@
   "buildMode.status.localInstant": "로컬 즉시",
   "buildMode.status.streaming": "Gemini로 3D 모델 생성 중…",
   "buildMode.status.streamingAgy": "Antigravity가 3D 모델을 생성하는 중...",
-  "buildMode.status.toolStep": "도구: {name}"
+  "buildMode.status.toolStep": "도구: {name}",
+  "buildMode.barocad.title": "BaroCAD",
+  "buildMode.barocad.partsCount": "파트 {count}개",
+  "buildMode.barocad.paramsCount": "파라미터 {count}개",
+  "buildMode.barocad.checksPassed": "검증 {passed}/{total}",
+  "buildMode.barocad.showCode": "코드 보기",
+  "buildMode.barocad.hideCode": "코드 숨기기",
+  "buildMode.barocad.healing": "BaroCAD 문법 자동 수정 중…",
+  "buildMode.barocad.compileError": "BaroCAD 컴파일 오류: {error}"
 }

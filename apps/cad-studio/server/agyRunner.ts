@@ -82,6 +82,7 @@ export interface AgyArgsOptions {
   model?: string;
   mode?: 'auto' | 'accept-edits' | 'plan';
   skipPermissions?: boolean;
+  codeFirst?: boolean;
 }
 
 export interface AgyParsedLine {
@@ -136,8 +137,8 @@ export function agyArgs(o: AgyArgsOptions): string[] {
     '-p', o.prompt,
     '--output-format', 'stream-json',
     '--disable-slash-commands',
-    '--mode', o.mode ?? 'auto',
-    ...(o.skipPermissions ? ['--dangerously-skip-permissions'] : []),
+    ...(o.codeFirst ? ['--effort', 'low'] : ['--mode', o.mode ?? 'auto']),
+    ...(!o.codeFirst && o.skipPermissions ? ['--dangerously-skip-permissions'] : []),
     ...(o.session ? ['--conversation', o.session] : []),
     ...(explicitModel ? ['--model', explicitModel] : []),
   ];
@@ -331,12 +332,13 @@ export function createAgyRunner(options: AgyRunnerOptions): AgentTurnRunner {
     async runTurn(request: AgentTurnRequest, ctx: AgentTurnContext): Promise<void> {
       const model = request.model ?? configuredModel;
       const maxTurns = request.maxTurns ?? MAX_TURNS;
+      const codeFirst = request.codeFirst === true;
 
       const imageBundle = writeTurnImages(request.workDir, request.images);
       const imageNote = imageBundle
         ? `\n\n[Attached viewport/reference images saved locally; inspect with view_file:\n${imageBundle.paths.map(p => `- ${p}`).join('\n')}]`
         : '';
-      const cadPreamble = options.mcpScript ? `${AGY_CAD_PREAMBLE}\n\n` : '';
+      const cadPreamble = !codeFirst && options.mcpScript ? `${AGY_CAD_PREAMBLE}\n\n` : '';
       const prompt = `${cadPreamble}${request.prompt}${imageNote}`;
 
       const defaultRegisterMcp: AgyMcpRegister = async regOpts => {
@@ -372,7 +374,7 @@ export function createAgyRunner(options: AgyRunnerOptions): AgentTurnRunner {
       };
 
       try {
-        if (options.mcpScript) {
+        if (!codeFirst && options.mcpScript) {
           const mcpEnv: Record<string, string> = {
             CAD_CHAT_STATE: request.statePath,
             ...(request.selectedTools.nativeCheck && request.taskRunDir ? { CAD_CHAT_TASK_RUN_ROOT: request.taskRunDir } : {}),
@@ -399,13 +401,14 @@ export function createAgyRunner(options: AgyRunnerOptions): AgentTurnRunner {
           }
         }
 
-        const skipPermissions = options.skipPermissions ?? Boolean(options.mcpScript);
+        const skipPermissions = codeFirst ? false : (options.skipPermissions ?? Boolean(options.mcpScript));
         const args = agyArgs({
           prompt,
           ...(request.session ? { session: request.session } : {}),
           ...(model ? { model } : {}),
           mode: options.mode ?? 'auto',
           ...(skipPermissions ? { skipPermissions: true } : {}),
+          ...(codeFirst ? { codeFirst: true } : {}),
         });
 
         let child: ChildProcess;

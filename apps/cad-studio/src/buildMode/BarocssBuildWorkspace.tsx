@@ -138,6 +138,7 @@ export function BarocssBuildWorkspace({
           onRefineVariant={variant => ctrl.setDraftPrompt(`${variant.title}: `)}
           onToggleCritiqueItem={ctrl.handleToggleCritiqueItem}
           onApplyCritique={ctrl.handleApplyCritique}
+          onUpdateBarocadParam={ctrl.handleUpdateBarocadParam}
         />
       </div>
 

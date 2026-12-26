@@ -8,6 +8,7 @@ import {
   type TurnEvent,
 } from '../chat/client';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
+import { BAROCAD_SYSTEM_PROMPT } from './barocadCompiler';
 import type { BuildPin } from './buildModeTypes';
 
 export type BuildChatConnectionState =
@@ -65,11 +66,27 @@ export function formatPromptWithPinMetadata(prompt: string, pin: BuildPin | null
   return `[Spatial Pin Context: ${pinMeta}]\n${prompt}`;
 }
 
+/** Wraps a user modeling request with the BaroCAD DSL prompt, prior source (if any), and active Pin. */
+export function formatBarocadCodeFirstPrompt(
+  prompt: string,
+  currentSource: string | null | undefined,
+  pin?: BuildPin | null,
+): string {
+  const userRequest = formatPromptWithPinMetadata(prompt, pin);
+  const parts = [BAROCAD_SYSTEM_PROMPT];
+  if (currentSource?.trim()) {
+    parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${currentSource.trim()}\n\`\`\``);
+  }
+  parts.push(`User request:\n${userRequest}`);
+  return parts.join('\n\n');
+}
+
 export interface StreamBuildChatTurnOptions {
   readonly prompt: string;
   readonly doc: StudioDoc;
   readonly turns: readonly string[];
   readonly activePin?: BuildPin | null;
+  readonly codeFirst?: boolean;
   readonly session?: string;
   readonly blobs?: ChatBlobs;
   readonly captureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
@@ -101,6 +118,7 @@ export async function streamBuildChatTurn(
     doc,
     turns,
     activePin,
+    codeFirst,
     session,
     blobs = newChatBlobs(),
     captureViewportSnapshot,
@@ -112,7 +130,7 @@ export async function streamBuildChatTurn(
   } = options;
 
   let viewportSnapshot: ViewportSnapshot | undefined;
-  if (captureViewportSnapshot) {
+  if (!codeFirst && captureViewportSnapshot) {
     try {
       const snap = await captureViewportSnapshot();
       if (snap) viewportSnapshot = snap;
@@ -125,10 +143,11 @@ export async function streamBuildChatTurn(
   let latestDoc: StudioDoc | undefined;
 
   const done = await runTurnFn({
-    text: formatPromptWithPinMetadata(prompt, activePin),
+    text: codeFirst ? prompt : formatPromptWithPinMetadata(prompt, activePin),
     doc,
     turns,
     session,
+    ...(codeFirst ? { codeFirst: true } : {}),
     blobs,
     viewportSnapshot,
     signal,

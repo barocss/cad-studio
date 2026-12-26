@@ -96,6 +96,8 @@ export interface AgentTurnRequest {
   model?: string;
   /** Maximum agent tool/model steps for this turn. */
   maxTurns?: number;
+  /** When true, runs in fast code-first mode without MCP registration or tool permissions. */
+  codeFirst?: boolean;
 }
 
 export interface AgentTurnContext {

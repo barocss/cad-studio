@@ -1,5 +1,6 @@
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioMessageKey } from '../i18n/studioI18n';
+import type { BarocadCheck, BarocadParam } from './barocadCompiler';
 
 export type BuildTab = 'view' | 'try' | 'stress' | 'build';
 
@@ -58,12 +59,22 @@ export interface BuildToolStep {
   readonly isError?: boolean;
 }
 
+export interface BuildBarocadCardData {
+  readonly source: string;
+  readonly params: readonly BarocadParam[];
+  readonly parts: readonly string[];
+  readonly checks: readonly BarocadCheck[];
+  readonly nodeCount: number;
+  readonly warnings?: readonly string[];
+}
+
 export interface BuildChatMessage {
   readonly id: string;
   readonly role: 'user' | 'assistant';
   readonly text: string;
   readonly isError?: boolean;
   readonly toolSteps?: readonly BuildToolStep[];
+  readonly barocad?: BuildBarocadCardData;
   readonly pinRef?: BuildPin;
   readonly verificationPills?: readonly BuildVerificationPill[];
   readonly specDiffs?: readonly BuildSpecDiff[];

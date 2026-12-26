@@ -18,6 +18,15 @@ import {
   buildRenderCritiqueItems,
 } from '../src/buildMode/buildLookPresets';
 import {
+  BAROCAD_SYSTEM_PROMPT,
+  compileBarocad,
+  evaluateBarocadExpr,
+  extractBarocadBlock,
+  stripBarocadBlock,
+  updateBarocadParam,
+} from '../src/buildMode/barocadCompiler';
+import {
+  formatBarocadCodeFirstPrompt,
   formatPromptWithPinMetadata,
   isLocalInstantShortcutPrompt,
   probeBuildChatConnection,
@@ -311,4 +320,108 @@ test('mode persistence, look presets, and stability/build-plate telemetry behave
   }
   assert.equal(buildLookVariantCards(makeT('en')).length, 3);
   assert.equal(buildRenderCritiqueItems(render, makeT('en')).length, 3);
+});
+
+test('compileBarocad compiles PartDown-style part + place Bugatti sports car DSL into verified B-Rep solids', () => {
+  const bugattiDsl = `
+# Bugatti-inspired sports car with reusable wheel template
+param len = 188 [140..260]
+param width = 88 [64..120]
+param wheelbase = 108 [80..150]
+param wheel_r = 16 [10..24]
+param wheel_w = 13 [8..20]
+param track_y = width / 2 - 4
+
+part chassis color="#0b3d91":
+  sketch side_profile on xz:
+    polygon [[-94, 10], [-88, 28], [-38, 32], [-10, 34], [48, 30], [88, 20], [94, 12], [94, 10]]
+  extrude hull from side_profile depth=width symmetric=true
+  sketch cabin_profile on xz:
+    polygon [[-36, 30], [-14, 48], [20, 47], [46, 32], [46, 30]]
+  extrude cabin from cabin_profile depth=width*0.64 symmetric=true color="#111827"
+  box horseshoe_grille size=[8, 26, 14] at=[91, 0, 17] color="#d1d5db"
+  box rear_wing size=[14, width*0.94, 4] at=[-82, 0, 42] color="#0f172a"
+
+part wheel:
+  cylinder tire r=wheel_r h=wheel_w axis=y color="#1f2937"
+  cylinder rim r=wheel_r*0.62 h=wheel_w+1 axis=y color="#d1d5db"
+
+place wheel as wheel_fl at=[wheelbase/2, track_y, wheel_r]
+place wheel as wheel_fr at=[wheelbase/2, -track_y, wheel_r]
+place wheel as wheel_rl at=[-wheelbase/2, track_y, wheel_r]
+place wheel as wheel_rr at=[-wheelbase/2, -track_y, wheel_r]
+
+check wheel_r * 2 < len * 0.35
+check wheelbase < len * 0.75
+`;
+
+  const res = compileBarocad(bugattiDsl, 'Bugatti Sports Car');
+  assert.equal(res.ok, true, `Expected Bugatti BaroCAD to compile: ${!res.ok ? res.errors.join('; ') : ''}`);
+  if (!res.ok) return;
+
+  assert.equal(res.params.length, 6);
+  assert.deepEqual(res.parts, ['chassis', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']);
+  assert.equal(res.checks.length, 2);
+  assert.equal(res.checks.every(c => c.passed), true);
+
+  const evalRes = evaluateDoc(res.doc, 1);
+  assert.equal(evalRes.ok, true);
+  // 4 chassis sub-bodies + 4 wheels x 2 (tire + rim) = 12 bodies
+  assert.equal(evalRes.bodies.length, 12, `Expected 12 evaluated bodies, got ${evalRes.bodies.length}`);
+  for (const b of evalRes.bodies) {
+    assert.ok(typeof b.volume === 'number' && b.volume > 0, `Expected positive volume for body ${b.key}`);
+  }
+  const lookNames = Object.values(res.doc.bodies ?? {}).map(l => l.name);
+  assert.ok(lookNames.includes('chassis.hull'), 'Expected chassis.hull look name');
+  assert.ok(lookNames.includes('wheel_fl.tire'), 'Expected wheel_fl.tire look name');
+  assert.ok(lookNames.includes('wheel_rr.rim'), 'Expected wheel_rr.rim look name');
+  const chassisHullLook = Object.values(res.doc.bodies ?? {}).find(l => l.name === 'chassis.hull');
+  assert.equal(chassisHullLook?.color, '#0b3d91', 'Expected child to inherit part default color');
+
+  // Live parameter update recompiles cleanly
+  const tweaked = updateBarocadParam(bugattiDsl, 'wheel_r', 19);
+  const res2 = compileBarocad(tweaked);
+  assert.equal(res2.ok, true);
+  if (res2.ok) {
+    assert.equal(res2.params.find(p => p.name === 'wheel_r')?.value, 19);
+  }
+});
+
+test('compileBarocad supports sphere, cone, torus, boolean subtract, fillet, and safe expression errors', () => {
+  const markdown = `Built a test assembly.\n\n\`\`\`barocad
+param s = 40
+box base size=[s, s, 20] at=[0, 0, 10] color="#334155"
+cylinder bore r=8 h=26 axis=z at=[0, 0, 10]
+subtract base bore
+fillet base r=1.5
+sphere dome r=10 at=[55, 0, 10] color="#2563eb"
+cone tip r1=10 r2=3 h=18 axis=z at=[-55, 0, 9] color="#f59e0b"
+torus ring R=14 r=3 axis=z at=[0, 55, 5] color="#10b981"
+check sin(pi / 2) == 1
+\`\`\``;
+
+  const extracted = extractBarocadBlock(markdown);
+  assert.ok(extracted);
+  assert.equal(stripBarocadBlock(markdown), 'Built a test assembly.');
+  assert.ok(BAROCAD_SYSTEM_PROMPT.includes('```barocad'));
+  assert.ok(formatBarocadCodeFirstPrompt('Make a car', extracted).includes('Current BaroCAD model:'));
+
+  const compiled = compileBarocad(extracted!);
+  assert.equal(compiled.ok, true, `Expected primitives+boolean+fillet to compile: ${!compiled.ok ? compiled.errors.join('; ') : ''}`);
+  if (compiled.ok) {
+    const evalRes = evaluateDoc(compiled.doc, 1);
+    assert.equal(evalRes.ok, true);
+    assert.ok(evalRes.bodies.length >= 4);
+    assert.equal(compiled.checks[0]?.passed, true);
+  }
+
+  // Expression safety & error reporting
+  assert.throws(() => evaluateBarocadExpr('process.exit(1)', {}), /Unexpected|Unknown/);
+  assert.throws(() => evaluateBarocadExpr('10 / 0', {}), /Division by zero/);
+  const bad = compileBarocad('box b size=[unknown_var, 10, 10]');
+  assert.equal(bad.ok, false);
+  if (!bad.ok) {
+    assert.ok(bad.errors.length >= 1);
+    assert.match(bad.errors[0], /Line 1:.*unknown_var/);
+  }
 });
