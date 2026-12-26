@@ -301,7 +301,12 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       if (cur.cmd.id === 'shell' && hit.face) {
         const pickedBodies = selectedBodies(cur.ctx.selection);
         const targetBody = pickedBodies[0] ?? hit.face.body;
-        const nextSelection = toggleShellOpenFaceSelection(cur.ctx.selection, targetBody, hit.face);
+        let nextSelection = toggleShellOpenFaceSelection(cur.ctx.selection, targetBody, hit.face);
+        // When no open faces have been picked yet and the user clicks a face on a different body,
+        // retarget shell to that clicked body instead of silently stalling at Open faces: 0 (#1987).
+        if (!nextSelection && cur.ctx.selection.faces.length === 0) {
+          nextSelection = toggleShellOpenFaceSelection(emptySel, hit.face.body, hit.face);
+        }
         if (nextSelection) {
           const nextCtx = { ...cur.ctx, selection: nextSelection };
           const avail = cur.cmd.available(nextCtx);
@@ -314,6 +319,12 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
           setActive(a => (a === cur ? { ...a, ctx: nextCtx, values: { ...nextDefaults, ...a.values }, preview: 'busy', error: undefined } : a));
           return;
         }
+        setToast({
+          title: studioT(loadStudioLocale(), 'pick.notThatOneTitle', { label: cur.cmd.label }),
+          hint: studioT(loadStudioLocale(), 'hud.shell.openFacesEmptyHint'),
+          detail: '',
+        });
+        return;
       }
       if (cur.cmd.id === 'hole' && hit.face) {
         const retarget = retargetActiveCurvedHolePick(cur, hit);

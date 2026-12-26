@@ -5,6 +5,9 @@ import { evaluateDoc } from '@barocss/cad-model/engine';
 import { signaturesOf } from '@barocss/cad-model/engine';
 import { toSig } from '@barocss/cad-model/engine';
 import { isShellOpeningChange, proveShellOpeningChange } from '../src/state/shellOpeningHistory';
+import { resolveShellThicknessHandleSpec } from '../src/viewport/gizmos/shellHoleGizmo';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 const modes = { closed: '', top: 'top', bottom: 'bottom', left: 'side3', right: 'side1', front: 'side0', back: 'side2' } as const;
 const shellVolume = { closed: 6384, top: 4512, bottom: 4512, left: 6072, right: 6072, front: 5952, back: 5952 };
 type Opening = keyof typeof modes;
@@ -159,4 +162,41 @@ test('JSON signed-zero normalization does not invalidate an unchanged native cap
   assert.ok(sh.kind === 'shell'); if (sh.kind !== 'shell') throw new Error('shell');
   assert.ok(Object.is(sh.sigs!['n1.top'].p[0], 0));
   assert.ok(proveShellOpeningChange(reopened, mode(reopened, 'bottom'), reply.bodies));
+});
+
+test('#1987 shell thickness gizmo binds to selected target body (not stale body[0]) and picking retargets when no open faces exist', () => {
+  const sphereDoc = withNode(
+    { format: 'barocss-cad-model', schema: 3, units: 'mm', parameters: {}, nodes: [], outputs: {}, nextId: 0 },
+    { kind: 'sphere', radius: 10, center: [100, 0, 0] } as any,
+  );
+  const boxDoc = rectanglePart(20, 20, 10);
+  const sphereEval = evaluateDoc(sphereDoc, 1);
+  const boxEval = evaluateDoc(boxDoc, 1);
+  assert.ok(sphereEval.ok && boxEval.ok);
+  const bodies = [sphereEval.bodies[0]!, boxEval.bodies[0]!];
+
+  // Selecting body 1 (box) while body 0 (sphere) sits at bodies[0] must place gizmo on box (z near 10, x near 10), never sphere (x near 100)
+  const spec = resolveShellThicknessHandleSpec(
+    {
+      cmd: { id: 'shell' } as any,
+      values: { t: 2 },
+      ctx: {
+        doc: boxDoc,
+        bodies,
+        selection: { bodies: [1], faces: [{ body: 0, face: 0 }], edges: [] },
+      } as any,
+    },
+    bodies,
+  );
+  assert.ok(spec);
+  assert.ok(Math.abs(spec.at[0] - 10) < 2, `expected shell gizmo on box x~10, got ${spec.at[0]}`);
+  assert.ok(spec.at[0] < 50, 'shell gizmo must not snap to sphere at x=100');
+
+  const pickSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/useViewportPicking.ts'), 'utf8');
+  assert.match(pickSrc, /cur\.ctx\.selection\.faces\.length === 0/);
+  assert.match(pickSrc, /toggleShellOpenFaceSelection\(emptySel, hit\.face\.body, hit\.face\)/);
+
+  const editorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(editorSrc, /data-linear-pattern-flip="true"/);
+  assert.match(editorSrc, /node\?\.kind === 'shell' && \(f\.key === 't' \|\| f\.key === 'thickness'\)/);
 });

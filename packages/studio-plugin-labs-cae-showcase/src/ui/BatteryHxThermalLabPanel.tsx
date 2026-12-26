@@ -324,9 +324,10 @@ export function BatteryHxThermalLabPanel(_props: BatteryHxThermalLabPanelProps) 
                   <Input
                     type="number"
                     min="1"
+                    max="400"
                     step="4"
                     value={seriesCount}
-                    onChange={(e) => setSeriesCount(Math.max(1, Number(e.target.value) || 1))}
+                    onChange={(e) => setSeriesCount(Math.min(400, Math.max(1, Math.round(Number(e.target.value) || 1))))}
                     className="h-6 px-1.5 font-mono text-[11px]"
                   />
                 </label>
@@ -335,9 +336,10 @@ export function BatteryHxThermalLabPanel(_props: BatteryHxThermalLabPanelProps) 
                   <Input
                     type="number"
                     min="1"
+                    max="100"
                     step="1"
                     value={parallelCount}
-                    onChange={(e) => setParallelCount(Math.max(1, Number(e.target.value) || 1))}
+                    onChange={(e) => setParallelCount(Math.min(100, Math.max(1, Math.round(Number(e.target.value) || 1))))}
                     className="h-6 px-1.5 font-mono text-[11px]"
                   />
                 </label>
@@ -464,7 +466,7 @@ export function BatteryHxThermalLabPanel(_props: BatteryHxThermalLabPanelProps) 
                   variant={hxRes.meetsTemaFactorRule ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
                 >
-                  F = {hxRes.correctionFactorF.toFixed(2)} {hxRes.meetsTemaFactorRule ? 'TEMA OK' : 'Cross Risk'}
+                  {`F = ${hxRes.correctionFactorF.toFixed(2)} · ${hxRes.meetsTemaFactorRule ? 'TEMA OK' : 'Cross Risk'}`}
                 </Badge>
               ) : (
                 <Badge variant="destructive" className="font-mono text-[10px]">

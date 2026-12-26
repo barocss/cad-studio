@@ -13,6 +13,9 @@ import {
 } from '../src/fea/modalMassCheck';
 import { evaluateMeshConvergence } from '../src/fea/meshConvergenceHint';
 import { resolveFeaMaterialSync } from '../src/fea/materialSync';
+import { formatDirectBridgeError } from '../src/ui/directHistoryBridgePanelModel';
+import { filterVerificationLabs } from '../src/ui/verificationLabsSearchModel';
+import { evaluateAccurateStructuralFeaSuite } from '../src/ui/StructuralFeaLabPanel';
 import {
   dominantAxisFromNormal,
   MAX_LOAD_AREA_MM2,
@@ -363,4 +366,40 @@ test('#1512: Left rail Simulate icon, Palette z-index, recovery-reopen above map
   assert.equal(syncAl.matchesPartMaterial, true);
   assert.equal(syncAl.usedFallback, false);
   assert.equal(syncAl.warningKey, null);
+});
+
+test('#1970 FEA mid-span Gauss-point verification passes (<5%), direct error parses JSON cleanly, and Korean lab search finds robotics', () => {
+  const feaReport = evaluateAccurateStructuralFeaSuite();
+  assert.equal(feaReport.qualified, true, `expected FEA suite qualified, got: ${feaReport.summary}`);
+  assert.ok(feaReport.cantileverDeflectionErrPct < 5.0, `δ err ${feaReport.cantileverDeflectionErrPct}%`);
+  assert.ok(feaReport.cantileverStressErrPct < 5.0, `σ err ${feaReport.cantileverStressErrPct}%`);
+  assert.equal(feaReport.negativeControlsPassed, feaReport.negativeControlsTotal);
+
+  const rawJsonErr = new Error(
+    '[VALUE] Direct-to-History edit failed evaluation: {"title":"The kernel could not build this","hint":"Undo the last change","detail":"[BAD_VALUE] Offset face: distance must be a finite nonzero native length.","code":"BAD_VALUE"}',
+  );
+  const formattedKo = formatDirectBridgeError(rawJsonErr, 'ko');
+  assert.doesNotMatch(formattedKo, /\{|"title"|"code"/);
+  assert.match(formattedKo, /면 오프셋/);
+  assert.equal(
+    formatDirectBridgeError(new Error('Push/pull distance must be a non-zero number.'), 'ko'),
+    '밀기/당기기 거리는 0이 아닌 숫자여야 합니다.',
+  );
+
+  const koLabHits = filterVerificationLabs('로보틱스', 'all', 'all').entries;
+  assert.ok(koLabHits.some(e => e.id === 'robotics-urdf-ik'), 'Korean search "로보틱스" must match robotics-urdf-ik');
+
+  const shrinkSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../../../packages/studio-plugin-labs-cae-showcase/src/ui/ShrinkFitVesselLabPanel.tsx'),
+    'utf8',
+  );
+  assert.match(shrinkSrc, /hubOuterMM <= nomDiaMM/);
+  assert.match(shrinkSrc, /data-shrink-fit-status="invalid"/);
+
+  const batSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../../../packages/studio-plugin-labs-cae-showcase/src/ui/BatteryHxThermalLabPanel.tsx'),
+    'utf8',
+  );
+  assert.match(batSrc, /F = \$\{hxRes\.correctionFactorF\.toFixed\(2\)\} · /);
+  assert.match(batSrc, /Math\.min\(400,/);
 });

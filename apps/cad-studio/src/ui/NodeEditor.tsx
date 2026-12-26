@@ -1079,6 +1079,48 @@ export function augmentNodeEditorFields(
       },
     );
   }
+  // #1982: Expose Vent boundary shape and UV center fields during history re-edit to match creation HUD.
+  if (node?.kind === 'vent') {
+    if (!out.some(f => f.key === 'boundary')) {
+      out.push({
+        kind: 'choice',
+        key: 'boundary',
+        label: 'Boundary shape',
+        options: [
+          { value: 'rectangle', label: 'Rectangle' },
+          { value: 'circle', label: 'Circle' },
+        ],
+        get: ns => (ns[index]?.kind === 'vent' ? (ns[index].boundary ?? 'rectangle') : 'rectangle'),
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'vent'
+          ? { ...item, boundary: v === 'circle' ? 'circle' : 'rectangle' }
+          : item)),
+      });
+    }
+    if (!out.some(f => f.key === 'x')) {
+      out.push(
+        {
+          kind: 'number',
+          key: 'x',
+          label: 'Centre U',
+          unit: 'mm',
+          get: ns => (ns[index]?.kind === 'vent' ? Number(ns[index].center?.[0] ?? 0) : NaN),
+          set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'vent'
+            ? { ...item, center: [v, Number(item.center?.[1] ?? 0)] as [number, number] }
+            : item)),
+        },
+        {
+          kind: 'number',
+          key: 'y',
+          label: 'Centre V',
+          unit: 'mm',
+          get: ns => (ns[index]?.kind === 'vent' ? Number(ns[index].center?.[1] ?? 0) : NaN),
+          set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'vent'
+            ? { ...item, center: [Number(item.center?.[0] ?? 0), v] as [number, number] }
+            : item)),
+        },
+      );
+    }
+  }
   // #1395: Expose initial SubD Box dimensions and division count during history re-edit.
   if (node?.kind === 'subd' && node.made?.command === 'subd-box' && node.made.values && !out.some(f => f.key === 'w')) {
     const subdBoxCmd = commandById('subd-box');
@@ -2399,21 +2441,52 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           onChange={event => { retireEvaluation(); setTyped(values => ({ ...values, sourceWidth: event.target.value })); }} /><em>mm</em>
       </span></div>}
       {linearPattern && <div className="field"><span>{t('nodeEditor.distanceMode')}</span>
-        <Select
-          value={linearPattern.kind === 'linear-pattern' ? 'spacing' : 'span'}
-          disabled={pending}
-          onValueChange={v => changeDistanceMode(v as LinearPatternDistanceMode)}
-        >
-          <SelectTrigger size="sm" aria-label={t('nodeEditor.distanceMode')} className="h-7 text-[12px]">
-            <SelectValue>
-              {linearPattern.kind === 'linear-pattern' ? t('nodeEditor.distanceModeSpacing') : t('nodeEditor.distanceModeSpan')}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="spacing">{t('nodeEditor.distanceModeSpacing')}</SelectItem>
-            <SelectItem value="span">{t('nodeEditor.distanceModeSpan')}</SelectItem>
-          </SelectContent>
-        </Select>
+        <span className="flex min-w-0 items-center gap-1">
+          <Select
+            value={linearPattern.kind === 'linear-pattern' ? 'spacing' : 'span'}
+            disabled={pending}
+            onValueChange={v => changeDistanceMode(v as LinearPatternDistanceMode)}
+          >
+            <SelectTrigger size="sm" aria-label={t('nodeEditor.distanceMode')} className="h-7 flex-1 text-[12px]">
+              <SelectValue>
+                {linearPattern.kind === 'linear-pattern' ? t('nodeEditor.distanceModeSpacing') : t('nodeEditor.distanceModeSpan')}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="spacing">{t('nodeEditor.distanceModeSpacing')}</SelectItem>
+              <SelectItem value="span">{t('nodeEditor.distanceModeSpan')}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-7 shrink-0 px-1.5 text-[11px]"
+            data-linear-pattern-flip="true"
+            disabled={ordinaryLocked}
+            aria-label={t('hud.flipLinearPatternDirection')}
+            title={t('hud.flipLinearPatternDirection')}
+            onClick={() => {
+              retireEvaluation();
+              setDraft(current => current.map((item, k) => {
+                if (k !== index || (item.kind !== 'linear-pattern' && item.kind !== 'linear-span-pattern')) return item;
+                const baseDir: [number, number, number] = item.direction
+                  ? [item.direction[0], item.direction[1], item.direction[2]]
+                  : item.axis === 'x'
+                    ? [1, 0, 0]
+                    : item.axis === 'y'
+                      ? [0, 1, 0]
+                      : [0, 0, 1];
+                return {
+                  ...item,
+                  direction: [-baseDir[0] || 0, -baseDir[1] || 0, -baseDir[2] || 0] as [number, number, number],
+                };
+              }));
+            }}
+          >
+            ⇄
+          </Button>
+        </span>
       </div>}
       {node?.kind === 'sew' && <SewSourceList names={node.names} />}
       {splitProblem && <p role="status" className="hud-error">{splitProblem}</p>}
@@ -2509,6 +2582,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           <span className="truncate font-mono text-xs">{humanizeFaceName(node.face, doc)}</span>
         </div>
       )}
+      {(node?.kind === 'mounting-boss' || node?.kind === 'snap-fit' || node?.kind === 'vent') && node.face && (
+        <div className="field" data-plastic-target-face={node.kind}>
+          <span>{t('nodeEditor.sourceFace')}</span>
+          <span className="truncate font-mono text-xs">{humanizeFaceName(node.face, doc)}</span>
+        </div>
+      )}
       {node?.kind === 'align' && <>
         <div className="field"><span>{t('nodeEditor.sourceFace')}</span><span>{node.source.face}</span></div>
         {readAlignTargets ? <AlignHistoryTarget key={index} value={node.target} disabled={ordinaryLocked || !!node.suppressed} read={readAlignTargets}
@@ -2600,11 +2679,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const parsedLabel = splitFieldLabel(f.label);
         const isCylinderHeightField = node?.kind === 'extrude' && node.made?.command === 'cylinder' && parsedLabel.displayLabel === 'Depth';
         const isSnapFitDirectionField = node?.kind === 'snap-fit' && f.key === 'direction';
+        const isVentAngleField = node?.kind === 'vent' && f.key === 'angle';
         const labelKey = isCylinderHeightField
           ? 'nodeEditor.field.height'
           : isSnapFitDirectionField
             ? 'hud.field.hookDirection'
-            : NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
+            : isVentAngleField
+              ? 'hud.field.patternAngle'
+              : NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
         const localizedDisplayLabel = labelKey
           ? t(labelKey)
           : (translateNodeEditorFieldLabel(parsedLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedLabel.displayLabel));
@@ -2937,7 +3019,17 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                       ? thickenSafeMax
                                       : node?.kind === 'thicken' && (f.key === 't' || f.key === 'thickness')
                                         ? Math.min(200, Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5)))
-                                        : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
+                                        : node?.kind === 'shell' && (f.key === 't' || f.key === 'thickness')
+                                          ? (() => {
+                                              const parentNode = draft[node.parent.node];
+                                              const pExtrude = parentNode?.kind === 'extrude' ? parentNode : null;
+                                              const pHeight = pExtrude ? Math.abs(dimNumber(pExtrude.height, effectiveParameters)) : NaN;
+                                              if (Number.isFinite(pHeight) && pHeight > 1) {
+                                                return Math.max(0.5, Math.floor((pHeight / 2 - 0.5) * 10) / 10);
+                                              }
+                                              return Math.max(4.5, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                                            })()
+                                          : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
                                         ? Math.min(25, Math.max(10, Math.ceil(Math.abs(currentNumeric))))
                                         : node?.kind === 'sheet-flange' && (f.key === 'bendRadius' || f.key === 'r')
                                           ? (() => {
@@ -3241,7 +3333,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 })}
               </div>
             ) : (
-              <span className="text-[11.5px] text-muted-foreground">{t('hud.shell.openFacesClosedHint')}</span>
+              <span className="text-[11.5px] text-muted-foreground">
+                {t('hud.shell.openFacesClosedHint')} {t('hud.shell.openFacesEmptyHint')}
+              </span>
             )}
           </div>
         );

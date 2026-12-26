@@ -22,6 +22,8 @@ import {
   resolveBossAutoStartState,
   sanitizePlasticTargetLabel,
 } from '../src/features/plastic/plasticWorkspacePolish.ts';
+import { formatTreeFeatureLabel, translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n.ts';
+import { translateNodeEditorFieldLabel } from '../src/i18n/sketchFeatureUxI18n.ts';
 
 test('rib validation blocks 0, negative, and oversized 10000 mm values with EN/KO copy', () => {
   const bracket = { sizeX: 64, sizeY: 32, sizeZ: 8 };
@@ -169,4 +171,32 @@ test('EN/KO commands and modeling locale files maintain 100% key parity under 40
     const koKeys = Object.keys(JSON.parse(koRaw.toString('utf8'))).sort();
     assert.deepEqual(enKeys, koKeys, `${domain} EN/KO keys must match 100%`);
   }
+});
+
+test('#1982 plastics KO tree labels, create<->re-edit label parity, and target face/vent fields', () => {
+  assert.equal(formatTreeFeatureLabel('Vent (linear) 3 mm', 'ko'), '통풍구 (선형) 3 mm');
+  assert.equal(formatTreeFeatureLabel('Vent (honeycomb) 2 mm', 'ko'), '통풍구 (벌집형) 2 mm');
+  assert.equal(formatTreeFeatureLabel('Vent (radial) 1.5 mm', 'ko'), '통풍구 (방사형) 1.5 mm');
+  assert.equal(formatTreeFeatureLabel('Lip 2.5 × 1.5 (inner)', 'ko'), '립 2.5 × 1.5 (안쪽)');
+  assert.equal(formatTreeFeatureLabel('Groove 2 × 1 (outer)', 'ko'), '그루브 2 × 1 (바깥쪽)');
+
+  assert.equal(translateNodeEditorFieldLabel('Outer Ø', 'ko'), '외경 Ø');
+  assert.equal(translateNodeEditorFieldLabel('Radial ribs', 'ko'), '방사형 리브 수');
+  assert.equal(translateNodeEditorFieldLabel('Base thickness', 'ko'), '밑면 두께');
+  assert.equal(translateNodeEditorFieldLabel('Retention angle', 'ko'), '걸림 각도');
+  assert.equal(translateNodeEditorFieldLabel('Rim width', 'ko'), '테두리 너비');
+  assert.equal(translateNodeEditorFieldLabel('Spar width', 'ko'), '살대 너비');
+  assert.equal(translateNodeEditorFieldLabel('Slot width', 'ko'), '슬롯 너비');
+  assert.equal(translateNodeEditorFieldLabel('Cut depth (0: through)', 'ko'), '절삭 깊이 (0: 관통)');
+  assert.equal(translateNodeEditorFieldLabel('Boundary shape', 'ko'), '경계 형상');
+  assert.equal(translateNodeEditorFieldLabel('Centre U', 'ko'), '중심 U');
+  assert.equal(translateNodeEditorFieldLabel('Centre V', 'ko'), '중심 V');
+  assert.equal(translateNodeChoiceLabel('ko', 'Rectangle'), '직사각형');
+  assert.equal(translateNodeChoiceLabel('ko', 'Circle'), '원형');
+  assert.equal(translateNodeChoiceLabel('ko', 'Lip (raised)'), '립 (돌출)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Inner wall'), '안쪽 벽');
+
+  const nodeEditorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEditorSrc, /data-plastic-target-face=\{node\.kind\}/);
+  assert.match(nodeEditorSrc, /node\?\.kind === 'vent'[\s\S]*key: 'boundary'/);
 });

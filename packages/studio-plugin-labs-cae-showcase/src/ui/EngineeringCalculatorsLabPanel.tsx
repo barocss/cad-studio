@@ -398,9 +398,10 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 <Input
                   type="number"
                   min="2"
+                  max="500"
                   step="2"
                   value={plateThicknessMM}
-                  onChange={(e) => setPlateThicknessMM(Math.max(2, Number(e.target.value) || 2))}
+                  onChange={(e) => setPlateThicknessMM(Math.min(500, Math.max(2, Number(e.target.value) || 2)))}
                   className="h-6 px-1.5 font-mono text-[11px]"
                 />
               </label>

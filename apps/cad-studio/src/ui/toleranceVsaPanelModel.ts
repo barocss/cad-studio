@@ -138,6 +138,24 @@ export function executeParametricVsa(
     readonly monteCarloSamples?: number;
   } = {},
 ): ParametricToleranceReport {
+  const invalidRows = rows.filter(
+    (r) =>
+      r.enabled
+      && (
+        !Number.isFinite(r.plusTol)
+        || !Number.isFinite(r.minusTol)
+        || r.plusTol < 0
+        || r.minusTol < 0
+        || (r.nominal > 0 && (r.plusTol >= r.nominal || r.minusTol >= r.nominal))
+      ),
+  );
+  if (invalidRows.length > 0) {
+    const first = invalidRows[0]!;
+    throw new Error(
+      `Tolerance for ${first.parameter} must be >= 0 and strictly less than nominal (${first.nominal} mm).`,
+    );
+  }
+
   const tolerances: ToleranceInputSpec[] = rows
     .filter((r) => r.enabled && (r.plusTol > 0 || r.minusTol > 0))
     .map((r) => ({

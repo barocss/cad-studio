@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import {
   VSA_DISTRIBUTION_OPTIONS,
@@ -50,4 +52,18 @@ test('Parametric B-rep VSA model computes exact Jacobian, RSS, Halton QMC, Cp/Cp
   assert.ok(full.capability.yieldPct > 99);
   assert.ok(full.monteCarlo !== null);
   assert.equal(full.monteCarlo.validCount, 16);
+});
+
+test('#1970 executeParametricVsa rejects tolerance >= nominal (no negative worst-case mass) and KO empty tab hint says 속성', () => {
+  const doc = buildParametricVsaDemoDoc();
+  const rows = seedVsaToleranceRows(doc).map(r => (r.parameter === 'L' ? { ...r, plusTol: 99999, minusTol: 99999 } : r));
+  assert.throws(
+    () => executeParametricVsa(doc, rows, 'mass', { monteCarloSamples: 0 }),
+    /strictly less than nominal/,
+  );
+
+  const koDrawGdt = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/draw-gdt.json'), 'utf8'),
+  ) as Record<string, string>;
+  assert.equal(koDrawGdt['tolLab.vsa.emptySpecsTab'], '속성');
 });
