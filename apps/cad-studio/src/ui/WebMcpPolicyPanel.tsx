@@ -68,7 +68,7 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
   const loadFixture = (kind: WebMcpFixtureKind, label: string) => {
     const next = buildWebMcpFixtureDoc(kind);
     onCommit(next, true);
-    setLastAction(`Loaded ${label}`);
+    setLastAction(t('labs.webmcp.loaded', { label }));
   };
 
   const triggerDirectApply = async (
@@ -83,9 +83,9 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
       if (outcome.ok) {
         onCommit(outcome.doc);
         const vol = outcome.bodies[0]?.volume ?? 0;
-        setLastAction(`APPLIED (${outcome.historyId}): ${label} · Vol ${vol.toFixed(1)} mm³ · 0 open proposals`);
+        setLastAction(t('labs.webmcp.applied', { id: outcome.historyId, label, vol: vol.toFixed(1) }));
       } else {
-        setLastAction(`REFUSED [${outcome.code}]: ${outcome.message}`);
+        setLastAction(t('labs.webmcp.refused', { code: outcome.code, message: outcome.message }));
       }
     } finally {
       setBusy(false);
@@ -97,7 +97,10 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
     try {
       const report = await runWebMcpPolicyParitySuite();
       setMatrixReport(report);
-      setLastAction(`Matrix ${report.qualified ? 'QUALIFIED' : 'FAILED'}: ${report.summary}`);
+      setLastAction(t('labs.webmcp.matrixStatus', {
+        status: t(report.qualified ? 'labs.webmcp.qualified' : 'labs.webmcp.failed'),
+        summary: report.summary,
+      }));
     } finally {
       setBusy(false);
     }
@@ -108,46 +111,46 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
 
   return (
     <div className="block" data-webmcp-policy-panel="true">
-      <div className="block-title">WEBMCP L2 POLICY</div>
-      <div className="kv"><span>Policy Gate</span><span className="mono">{liveInfo.protection.ok ? `ELIGIBLE (L${autonomyLevel} Direct-Apply)` : `REFUSE (${liveInfo.protection.code})`}</span></div>
+      <div className="block-title">{t('labs.webmcp.title')}</div>
+      <div className="kv"><span>{t('labs.webmcp.policyGate')}</span><span className="mono min-w-0 break-words whitespace-normal">{liveInfo.protection.ok ? t('labs.webmcp.eligible', { level: autonomyLevel }) : t('labs.webmcp.refuse', { code: liveInfo.protection.code ?? '' })}</span></div>
       <div className="kv" data-webmcp-remote-policy="true">
         <span>{t('mcp.remote.title')}</span>
-        <span className="mono">
+        <span className="mono min-w-0 break-words whitespace-normal">
           {t('mcp.remote.exposedCount', { allowed: remoteSummary.allowed, total: remoteSummary.total })} · {t('mcp.remote.localOnlyBlocked', { count: remoteSummary.localOnly })}
         </span>
       </div>
-      <div className="kv"><span>Revision</span><span className="mono">{liveInfo.rev} · {liveInfo.faces} faces</span></div>
-      <div className="kv"><span>Solid Volume</span><span className="mono">{liveInfo.volume.toFixed(1)} mm³ · {liveInfo.bodyCount} body</span></div>
-      <div className="kv"><span>Direct History</span><span className="mono">{liveInfo.directCount} direct_apply · {(doc.proposals?.length ?? 0)} open proposals</span></div>
-      <div className="kv"><span>Qualified Profiles</span><span className="mono">{WEBMCP_QUALIFIED_PROFILES.map(p => p.id.replace('browser-', '')).join(' · ')}</span></div>
+      <div className="kv"><span>{t('labs.webmcp.revision')}</span><span className="mono min-w-0 break-words whitespace-normal">{liveInfo.rev} · {t('labs.webmcp.facesCount', { count: liveInfo.faces })}</span></div>
+      <div className="kv"><span>{t('labs.webmcp.solidVolume')}</span><span className="mono min-w-0 break-words whitespace-normal">{liveInfo.volume.toFixed(1)} mm³ · {t('labs.webmcp.bodyCount', { count: liveInfo.bodyCount })}</span></div>
+      <div className="kv"><span>{t('labs.webmcp.directHistory')}</span><span className="mono min-w-0 break-words whitespace-normal">{t('labs.webmcp.directHistorySummary', { direct: liveInfo.directCount, proposals: doc.proposals?.length ?? 0 })}</span></div>
+      <div className="kv"><span>{t('labs.webmcp.qualifiedProfiles')}</span><span className="mono min-w-0 break-words whitespace-normal">{WEBMCP_QUALIFIED_PROFILES.map(p => p.id.replace('browser-', '')).join(' · ')}</span></div>
       {liveInfo.lastHistory?.kind === 'direct_apply' && (
         <div className="kv" data-webmcp-last-history="true">
-          <span>Audit Record</span>
-          <span className="mono">{liveInfo.lastHistory.id} · {liveInfo.lastHistory.by.agent} · {liveInfo.lastHistory.direct_apply?.grantId}</span>
+          <span>{t('labs.webmcp.auditRecord')}</span>
+          <span className="mono min-w-0 break-words whitespace-normal">{liveInfo.lastHistory.id} · {liveInfo.lastHistory.by.agent} · {liveInfo.lastHistory.direct_apply?.grantId}</span>
         </div>
       )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
         <Button type="button" size="xs" variant={autonomyLevel === 2 ? 'secondary' : 'outline'} onClick={() => setAutonomyLevel(2)}>
-          L2 Smart Copilot
+          {t('labs.webmcp.l2Smart')}
         </Button>
         <Button type="button" size="xs" variant={autonomyLevel === 1 ? 'secondary' : 'outline'} onClick={() => setAutonomyLevel(1)}>
-          L1 Review All
+          {t('labs.webmcp.l1Review')}
         </Button>
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('parametric-bracket', 'Parametric 5-Hole Bracket')}>
-          Param Bracket
+        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('parametric-bracket', t('labs.webmcp.paramBracket'))}>
+          {t('labs.webmcp.paramBracket')}
         </Button>
-        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('standalone-extrude', 'Standalone Extrude 80×50×10')}>
-          Extrude 10 mm
+        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('standalone-extrude', t('labs.webmcp.extrude10'))}>
+          {t('labs.webmcp.extrude10')}
         </Button>
-        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('empty-part', 'Empty Part')}>
-          Empty Part
+        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('empty-part', t('labs.webmcp.emptyPart'))}>
+          {t('labs.webmcp.emptyPart')}
         </Button>
-        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('protected-assembly', 'Protected Assembly')}>
-          Protected Asm
+        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => loadFixture('protected-assembly', t('labs.webmcp.protectedAsm'))}>
+          {t('labs.webmcp.protectedAsm')}
         </Button>
       </div>
 
@@ -161,16 +164,16 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
               disabled={busy}
               onClick={() => void triggerDirectApply('edit-parameter', 'plateHeight', { value: nextParamHeight }, `plateHeight → ${nextParamHeight} mm`)}
             >
-              Direct Param → {nextParamHeight} mm
+              {t('labs.webmcp.directParam', { value: nextParamHeight })}
             </Button>
             <Button
               type="button"
               size="xs"
               variant="outline"
               disabled={busy}
-              onClick={() => void triggerDirectApply('edit-parameter', 'plateHeight', { value: 4 }, 'plateHeight → 4 mm (Hard Req Breach)')}
+              onClick={() => void triggerDirectApply('edit-parameter', 'plateHeight', { value: 4 }, 'plateHeight → 4 mm')}
             >
-              Test Hard-Risk 4 mm
+              {t('labs.webmcp.testHardRisk')}
             </Button>
           </>
         )}
@@ -182,7 +185,7 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
             disabled={busy}
             onClick={() => void triggerDirectApply('edit-extrude', liveInfo.firstBodyKey!, { height: nextExtrudeHeight }, `Extrude → ${nextExtrudeHeight} mm`)}
           >
-            Direct Extrude → {nextExtrudeHeight} mm
+            {t('labs.webmcp.directExtrude', { value: nextExtrudeHeight })}
           </Button>
         )}
         {liveInfo.isEmpty && (
@@ -192,38 +195,38 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
               size="xs"
               variant="outline"
               disabled={busy}
-              onClick={() => void triggerDirectApply('first-box', 'empty-part', { width: 80, depth: 50, height: 10 }, 'First Box 80×50×10')}
+              onClick={() => void triggerDirectApply('first-box', 'empty-part', { width: 80, depth: 50, height: 10 }, t('labs.webmcp.directFirstBox'))}
             >
-              Direct First Box
+              {t('labs.webmcp.directFirstBox')}
             </Button>
             <Button
               type="button"
               size="xs"
               variant="outline"
               disabled={busy}
-              onClick={() => void triggerDirectApply('first-cylinder', 'empty-part', { radius: 5, height: 12 }, 'First Cylinder R5×12')}
+              onClick={() => void triggerDirectApply('first-cylinder', 'empty-part', { radius: 5, height: 12 }, t('labs.webmcp.directCylinder'))}
             >
-              Direct Cylinder
+              {t('labs.webmcp.directCylinder')}
             </Button>
           </>
         )}
         <Button type="button" size="xs" variant="default" disabled={busy} onClick={() => void runFullMatrix()}>
-          Run Full L2 Parity & Security Matrix
+          {t('labs.webmcp.runMatrix')}
         </Button>
       </div>
 
       {lastAction && (
         <div className="kv" style={{ marginTop: 6 }} data-webmcp-last-action="true">
-          <span>Result</span>
-          <span className="mono">{lastAction}</span>
+          <span>{t('labs.webmcp.result')}</span>
+          <span className="mono min-w-0 break-words whitespace-normal">{lastAction}</span>
         </div>
       )}
 
       {matrixReport && (
         <div className="kv" style={{ marginTop: 4 }} data-webmcp-matrix-report="true">
-          <span>Parity Matrix</span>
-          <span className="mono">
-            {matrixReport.qualified ? 'QUALIFIED' : 'FAILED'} · {matrixReport.summary}
+          <span>{t('labs.webmcp.parityMatrix')}</span>
+          <span className="mono min-w-0 break-words whitespace-normal">
+            {t(matrixReport.qualified ? 'labs.webmcp.qualified' : 'labs.webmcp.failed')} · {matrixReport.summary}
           </span>
         </div>
       )}

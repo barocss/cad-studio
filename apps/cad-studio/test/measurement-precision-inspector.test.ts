@@ -465,3 +465,27 @@ test('#1915/#1919/#1894 Measure initial panel, driving-dim reset on clear/planar
   const hudCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
   assert.match(hudCss, /:has\(\.viewport-notice-slot \.toast\)\s*\[data-recovery-reopen='true'\]/);
 });
+
+test('Measure mode opens Inspect tab, guards sketch-plane hijack on face click, and labs panels are fully localized', () => {
+  const appSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  assert.match(appSrc, /prevMeasureActiveRef/);
+  assert.match(appSrc, /c\.measurementReadouts\.hasActiveMeasurement/);
+
+  const pickingSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/viewport/useViewportPicking.ts'), 'utf8');
+  assert.match(pickingSrc, /if \(!blocked && !activeNow && !measure && hit\.face && onPickSketchPlaneFace/);
+
+  const multiAgentSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/MultiAgentDeliveryPanel.tsx'), 'utf8');
+  assert.match(multiAgentSrc, /partStudioSummary/);
+  assert.match(multiAgentSrc, /wasFixtureRef/);
+  assert.match(multiAgentSrc, /labs\.multiAgent\.title/);
+
+  const webmcpSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/WebMcpPolicyPanel.tsx'), 'utf8');
+  assert.match(webmcpSrc, /labs\.webmcp\.title/);
+  assert.match(webmcpSrc, /labs\.webmcp\.runMatrix/);
+  assert.doesNotMatch(webmcpSrc, />WEBMCP L2 POLICY</);
+  assert.doesNotMatch(webmcpSrc, />Run Full L2 Parity & Security Matrix</);
+
+  const sectionBarSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/SectionBar.tsx'), 'utf8');
+  assert.match(sectionBarSrc, /onFocus=\{event => event\.currentTarget\.select\(\)\}/);
+  assert.match(sectionBarSrc, /setOffsetDraft\(null\)/);
+});

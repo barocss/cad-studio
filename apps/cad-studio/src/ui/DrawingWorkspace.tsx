@@ -35,7 +35,7 @@ import { MIN_CENTER_MARK_GROUP_MEMBERS } from '@barocss/cad-model/drawing/center
 import { breakPreviewBandsOnSheet, type FeatureSafeBreakProposal, type SheetViewId } from '@barocss/cad-model/drawing';
 import { revisionOf } from '@barocss/cad-model/engine';
 import { HOLE_TABLE_MAX_MEMBERS } from '@barocss/cad-model/drawing/holeTable';
-import { resolveAllInspectionItems } from '@barocss/cad-model/drawing/inspectionItems';
+import { dimensionTargetKey, resolveAllInspectionItems } from '@barocss/cad-model/drawing/inspectionItems';
 import { type DrawingDetail } from '@barocss/cad-model/drawing';
 import { clipProjectionOutside } from '@barocss/cad-model/drawing';
 import { occurrenceLosses, occurrenceLossText } from './drawing/occurrenceLoss';
@@ -341,6 +341,31 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     () => (views ? resolveAllInspectionItems(views, wholeSettings, sheet?.dimensions ?? [], presetFor(wholeSettings)) : []),
     [views, wholeSettings, sheet?.dimensions],
   );
+  // Fall back to placed ok dimensions when no explicit inspection balloons exist so
+  // Export -> Inspection CSV works immediately after Auto-Dimension (#1971).
+  const resolvedInspectionForCsv = useMemo(() => {
+    if (allInspectionResolved.length > 0) return allInspectionResolved;
+    const placedDims = (sheet?.dimensions ?? []).filter(d => d.ok);
+    if (!placedDims.length) return allInspectionResolved;
+    return placedDims.map((dim, idx) => {
+      const rawNominal = 'distance' in dim && typeof dim.distance === 'number'
+        ? dim.distance
+        : 'radius' in dim && typeof dim.radius === 'number'
+          ? dim.radius * 2
+          : null;
+      return {
+        item: { id: `auto-${idx + 1}`, number: idx + 1, dim: dim.dim.id, targetKey: dimensionTargetKey(dim.dim) },
+        status: 'ok' as const,
+        reason: null,
+        sheetNumber: current + 1,
+        view: dim.dim.view,
+        nominalMm: rawNominal,
+        displayText: dim.text,
+        tolerance: { kind: 'none' as const, summary: null, code: null, lowerMm: null, upperMm: null },
+        reusedFromRevision: null,
+      };
+    });
+  }, [allInspectionResolved, sheet?.dimensions, current]);
   const highlightedDimensionIds = useMemo(() => {
     const base = selectedDimensionIds ? [...selectedDimensionIds] : [];
     if (selected?.kind === 'inspection-item') {
@@ -454,7 +479,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   /** Placing a dimension (its points picked): where it goes, read in its own view wherever the pointer is on the sheet —
    *  beyond the views' reach too (hoverAt finds a view only within 30 mm), so a click out on the paper places it. */
   const { placingAt, commitDims, changeDimensionTemplate, resolveDimensionGroup, previewDimensionGroup, commitFrames, removeFrame, commitTargets, cancel, startNoteAttach, chooseNoteEndpoint, chooseTarget, placeFrame, startCircleSeparationReselect, changeCircleSeparationMode, startCylinderDiameterReselect, startRadialThicknessReselect, startChamferReselect, startReattachment, cancelReattachment, confirmReattachment, startDiameter, click, removeDetail, addNote, removeNoteLeader, duplicateNote } = createDrawingAnnotationActions({ sourceDoc, wholeSettings, current, settings, scopeRead, scope, doc, model, currentModel, bodies, views, projectionCurrent, busy, title, cuts, layout, callout, threads, bom, tableContentOf, weldJoints, bodyFaces, bodyMassSources, svgSectionTextClearance, sheet, comBodyList, activeComBodyKey, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropReady, cropOwner, liveCrop, tool, setTool, circleGapMode, setCircleGapMode, ecDraft, pending, setPending, selected, setSelected, groupReady, setSelectedTarget, setSelectedFrame, setRimChoice, currentRimChoice, rimLabel, reattach, setReattach, currentReattachment, setTargetChoices, reselectTarget, setReselectTarget, targetDraft, selectAnnotationRow, setRadiusMove, setMessage, requestControlDeletion, setDrag, detailShape, clearDimensionGroup, noteDraft, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTypeNote, svg, lossByDimension, sheetPoint, mmPerPx, placementAt, projectionAt, getLate: () => ({ setInspectorTabState, focusChecksTargetTab }) });
-  const { onPointerDown, onPointerMove, onPointerUp, onWheel, commitCenterMarkGroup, toggleCenterMarkGroupLines, toggleCenterOfMassHidden, toggleOrdinateMemberJog, removeOrdinateMember, moveOrdinateBaseline, toggleOrdinateAutoSpace, removeBaselineMember, moveBaselineLine, commitHoleTable, renameHoleTableTag, moveHoleTableRow, nudgeHoleTable, nudgeRevisionMarker, toggleRevisionMarkerHidden, addInspectionItemForDim, renumberInspectionItem, recordInspectionBaseline, exportInspectionCsv, updateEdgeCondition, removeAnnotation } = createDrawingPointerAndTableActions({ sourceDoc, sourceCurrent, fileName, onToast, wholeSettings, current, settings, currentModel, bodies, views, busy, title, layout, bodyMassSources, sheet, activeMarkerRevision, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropOwner, liveCrop, tool, setTool, pending, setPending, setHover, selected, setSelected, setDimensionGroup, activeDimensionGroup, setSelectedTarget, setSelectedFrame, setSelectedView, svg, radiusMove, setRadiusMove, jogDrag, setJogDrag, setMessage, requestControlDeletion, drag, setDrag, clearDimensionGroup, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTolDraft, allInspectionResolved, W, setBox, viewBox, sheetPoint, mmPerPx, placementAt, hoverAt, placingAt, commitDims, resolveDimensionGroup, previewDimensionGroup, commitFrames, commitTargets, cancel, chooseNoteEndpoint, click, addNote, getLate: () => ({ exportableSheet, liveExtensionOwner, currentRadiusMove, radiusPoint, checkRadiusOrigin, editRadius, selectedLinearGeom, currentJogDrag, changeExtensionJog }) });
+  const { onPointerDown, onPointerMove, onPointerUp, onWheel, commitCenterMarkGroup, toggleCenterMarkGroupLines, toggleCenterOfMassHidden, toggleOrdinateMemberJog, removeOrdinateMember, moveOrdinateBaseline, toggleOrdinateAutoSpace, removeBaselineMember, moveBaselineLine, commitHoleTable, renameHoleTableTag, moveHoleTableRow, nudgeHoleTable, nudgeRevisionMarker, toggleRevisionMarkerHidden, addInspectionItemForDim, renumberInspectionItem, recordInspectionBaseline, exportInspectionCsv, updateEdgeCondition, removeAnnotation } = createDrawingPointerAndTableActions({ sourceDoc, sourceCurrent, fileName, onToast, wholeSettings, current, settings, currentModel, bodies, views, busy, title, layout, bodyMassSources, sheet, activeMarkerRevision, projectionActionOwner, liveProjectionAction, commitWhole, onChange, cropOwner, liveCrop, tool, setTool, pending, setPending, setHover, selected, setSelected, setDimensionGroup, activeDimensionGroup, setSelectedTarget, setSelectedFrame, setSelectedView, svg, radiusMove, setRadiusMove, jogDrag, setJogDrag, setMessage, requestControlDeletion, drag, setDrag, clearDimensionGroup, setNoteDraft, noteAttach, setNoteAttach, noteAttachReady, setTolDraft, allInspectionResolved: resolvedInspectionForCsv, W, setBox, viewBox, sheetPoint, mmPerPx, placementAt, hoverAt, placingAt, commitDims, resolveDimensionGroup, previewDimensionGroup, commitFrames, commitTargets, cancel, chooseNoteEndpoint, click, addNote, getLate: () => ({ exportableSheet, liveExtensionOwner, currentRadiusMove, radiusPoint, checkRadiusOrigin, editRadius, selectedLinearGeom, currentJogDrag, changeExtensionJog }) });
   const activeKeymap = useActiveKeymap();
   const canDeleteSelection = drawingCanDeleteSelection({ tool, pending: !!pending || !!noteAttach || !!radiusMove, drag: !!drag, reattach: !!reattach, rimChoice: !!currentRimChoice, targetChoices: targetChoices.length, reselectTarget: !!reselectTarget, hasSelection: !!(selected || selectedTarget || selectedFrame) });
   useEffect(() => {
@@ -588,6 +613,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   } = useDrawingExports({
     engine, sheetPipeline, wholeSettings, settings, current, sheetTotal, drawingSetWantsBom,
     sourceCurrent, fileName, lostOccurrences, dxfSection, projectionActionOwner, liveProjectionAction,
+    sectionPresentation,
     commitWhole, onChange, onToast,
   });
   useEffect(() => {
@@ -728,7 +754,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const canFixIssues = !!views && !!layout && sourceCurrent && !busy && issues.some(x => x.fix && (scope.kind !== 'assembly' || x.fix.kind !== 'auto-dimension'));
   const currentRadiusMoveDimId = currentRadiusMove?.dim.id;
   const breakReady = sourceCurrent && projectionCurrent && !busy && currentModel.current === model;
-  const canExportInspectionCsv = !!exportableSheet && allInspectionResolved.length > 0 && !busy && sourceCurrent;
+  const canExportInspectionCsv = !!exportableSheet && resolvedInspectionForCsv.length > 0 && !busy && sourceCurrent;
 
   // Keep latest handlers in a ref so memoized chrome and active inspector panel bail out cleanly
   // during 60fps 2D canvas hover/pan/zoom/drag without risking stale closures when clicked.

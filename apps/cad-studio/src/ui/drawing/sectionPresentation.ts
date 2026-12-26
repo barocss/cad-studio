@@ -510,6 +510,317 @@ export function localizeDrawingSheetGroups(
 }
 
 /**
+ * CJK-aware sans-serif advance width estimate (mm) so Hangul headers/cells (`부품표`, `재질`, `알루미늄 6061`)
+ * and bold uppercase Latin headers (`MATERIAL`, `ROW`) never collide on SVG or PDF sheets (#1968).
+ */
+export function drawingTextWidth(text: string, size: number, bold = false): number {
+  let em = 0;
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    if ((code >= 0xac00 && code <= 0xd7a3) || (code >= 0x3130 && code <= 0x318f) || (code >= 0x4e00 && code <= 0x9fff)) {
+      em += bold ? 1.12 : 1.04;
+    } else if (/[0-9]/.test(ch)) {
+      em += bold ? 0.64 : 0.6;
+    } else if (ch === '.' || ch === ',' || ch === ' ' || ch === ':' || ch === '/' || ch === ';') {
+      em += 0.34;
+    } else if (ch === '-' || ch === '(' || ch === ')' || ch === '›') {
+      em += 0.4;
+    } else if (ch === '–' || ch === '—' || ch === '…') {
+      em += 1.05;
+    } else if (/[iIjl]/.test(ch)) {
+      em += 0.3;
+    } else if (/[mwMW]/.test(ch)) {
+      em += bold ? 0.98 : 0.92;
+    } else if (/[A-Z]|Ø/.test(ch)) {
+      em += bold ? 0.82 : 0.76;
+    } else {
+      em += bold ? 0.68 : 0.62;
+    }
+  }
+  return em * size;
+}
+
+function wrapNoteLines(text: string, size: number, maxWidthMm: number): string[] {
+  if (maxWidthMm <= size * 4 || drawingTextWidth(text, size, false) <= maxWidthMm) return [text];
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (drawingTextWidth(candidate, size, false) <= maxWidthMm) {
+      line = candidate;
+      continue;
+    }
+    if (line) {
+      lines.push(line);
+      line = '';
+    }
+    if (drawingTextWidth(word, size, false) <= maxWidthMm) {
+      line = word;
+    } else {
+      let chunk = '';
+      for (const ch of word) {
+        if (chunk && drawingTextWidth(chunk + ch, size, false) > maxWidthMm) {
+          lines.push(chunk);
+          chunk = ch;
+        } else {
+          chunk += ch;
+        }
+      }
+      line = chunk;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [text];
+}
+
+function clusterSorted(values: number[], tol = 0.6): number[] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const v of sorted) {
+    if (!out.length || v - out[out.length - 1]! > tol) out.push(v);
+  }
+  return out;
+}
+
+/**
+ * Re-lays out `role === 'table'` groups (BOM, bend list, cut list) using CJK-aware text widths,
+ * capped font/row heights, generous column padding, frame-edge clamping, and wrapped footnotes
+ * so headers (`MATERIAL` / `ROW`), item names (`Bracket-01` / `QTY`), and footnotes never overlap
+ * or spill beyond the A4 border or title block (#1968, #1971).
+ */
+export function relayoutDrawingTableGroups(
+  groups: Sheet['groups'],
+  layout?: SheetLayout | null,
+): Sheet['groups'] {
+  let changed = false;
+  const next = groups.map(g => {
+    if (g.role !== 'table') return g;
+    const hLines = g.marks.filter((m): m is Extract<Mark, { kind: 'line' }> => m.kind === 'line' && Math.abs(m.a[1] - m.b[1]) < 0.05);
+    const vLines = g.marks.filter((m): m is Extract<Mark, { kind: 'line' }> => m.kind === 'line' && Math.abs(m.a[0] - m.b[0]) < 0.05);
+    const texts = g.marks.filter((m): m is Extract<Mark, { kind: 'text' }> => m.kind === 'text');
+    if (hLines.length < 2 || vLines.length < 2 || texts.length < 2) return g;
+
+    const x0 = Math.min(...vLines.map(l => l.a[0]));
+    const x1 = Math.max(...vLines.map(l => l.a[0]));
+    const y0 = Math.min(...hLines.map(l => l.a[1]));
+    const y1 = Math.max(...hLines.map(l => l.a[1]));
+    if (!(x1 > x0 + 5) || !(y1 > y0 + 3)) return g;
+
+    const internalCols = clusterSorted(
+      vLines.map(l => l.a[0]).filter(x => x > x0 + 0.5 && x < x1 - 0.5),
+      0.5,
+    );
+    const colEdges = [x0, ...internalCols, x1];
+    const colCount = colEdges.length - 1;
+    if (colCount < 2) return g;
+
+    const gridTexts = texts.filter(m => m.at[1] >= y0 - 0.5 && m.at[1] <= y1 + 0.5);
+    const noteTexts = texts.filter(m => m.at[1] > y1 + 0.5);
+    if (!gridTexts.length) return g;
+
+    const rowYs = clusterSorted(gridTexts.map(m => m.at[1]), 0.6);
+    const rowBuckets: Extract<Mark, { kind: 'text' }>[][] = rowYs.map(() => []);
+    for (const m of gridTexts) {
+      let best = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < rowYs.length; i++) {
+        const d = Math.abs(m.at[1] - rowYs[i]!);
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      }
+      rowBuckets[best]!.push(m);
+    }
+
+    const firstRow = rowBuckets[0]!;
+    const hasTitle = firstRow.length === 1 && rowBuckets.length >= 2 && firstRow[0]!.bold === true && (firstRow[0]!.anchor ?? 'start') === 'start';
+    const titleMark = hasTitle ? firstRow[0]! : null;
+    const bodyRows = hasTitle ? rowBuckets.slice(1) : rowBuckets;
+    if (!bodyRows.length) return g;
+
+    const findCol = (m: Extract<Mark, { kind: 'text' }>): number => {
+      const approxW = drawingTextWidth(m.text, m.size, !!m.bold);
+      const cx = m.anchor === 'end' ? m.at[0] - Math.min(2, approxW * 0.25) : m.anchor === 'start' ? m.at[0] + Math.min(2, approxW * 0.25) : m.at[0];
+      for (let i = 0; i < colCount; i++) {
+        if (cx >= colEdges[i]! - 0.5 && cx <= colEdges[i + 1]! + 0.5) return i;
+      }
+      let best = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < colCount; i++) {
+        const mid = (colEdges[i]! + colEdges[i + 1]!) * 0.5;
+        const d = Math.abs(cx - mid);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      return best;
+    };
+
+    const gridCells: Array<Array<Extract<Mark, { kind: 'text' }> | undefined>> = bodyRows.map(row => {
+      const cells: Array<Extract<Mark, { kind: 'text' }> | undefined> = new Array(colCount);
+      for (const m of row) cells[findCol(m)] = m;
+      return cells;
+    });
+
+    const rawSize = gridTexts[0]!.size || 2.5;
+    let textHeight = Math.min(3.2, Math.max(1.8, rawSize));
+    let pad = 2.0;
+
+    const frame = layout?.frame;
+    const minLeft = frame ? frame[0] + 2 : 2;
+    const maxRight = frame ? frame[2] - 2 : Math.max(x1, 290);
+    const maxAllowedW = Math.max(40, maxRight - minLeft);
+
+    const computeWidths = (sz: number, p: number): number[] => {
+      const widths = new Array(colCount).fill(p * 2 + sz * 1.4);
+      for (let c = 0; c < colCount; c++) {
+        for (const row of gridCells) {
+          const cell = row[c];
+          if (!cell) continue;
+          widths[c] = Math.max(widths[c], drawingTextWidth(cell.text, sz, !!cell.bold) + p * 2);
+        }
+      }
+      if (titleMark) {
+        const titleNeed = drawingTextWidth(titleMark.text, sz, true) + p * 2;
+        const total = widths.reduce((a, b) => a + b, 0);
+        if (titleNeed > total) widths[widths.length - 1] += titleNeed - total;
+      }
+      return widths;
+    };
+
+    let widths = computeWidths(textHeight, pad);
+    let totalW = widths.reduce((a, b) => a + b, 0);
+    while (totalW > maxAllowedW && textHeight > 1.5) {
+      textHeight = Math.max(1.5, textHeight - 0.15);
+      pad = Math.max(1.0, pad - 0.2);
+      widths = computeWidths(textHeight, pad);
+      totalW = widths.reduce((a, b) => a + b, 0);
+    }
+
+    const rowHeight = Math.max(4.6, 5.2 * (textHeight / 2.5));
+    const maxNoteW = Math.max(40, Math.min(maxAllowedW, Math.max(totalW, maxRight - Math.max(minLeft, x0))));
+    const wrappedNotes = noteTexts.flatMap(n => wrapNoteLines(n.text, Math.min(2.3, textHeight * 0.92), maxNoteW));
+
+    const newGridH = (titleMark ? 1 : 0) * rowHeight + gridCells.length * rowHeight;
+    const noteLineH = Math.max(3.6, rowHeight * 0.78);
+    const newTotalH = newGridH + wrappedNotes.length * noteLineH;
+
+    // Anchor right-aligned when table sits near the right margin so widening columns never overflows A4 right border.
+    const nearRight = frame ? x1 >= frame[2] - 12 : false;
+    let newX0 = nearRight ? maxRight - totalW : x0;
+    if (newX0 + totalW > maxRight) newX0 = maxRight - totalW;
+    if (newX0 < minLeft) newX0 = minLeft;
+    const newX1 = newX0 + totalW;
+
+    let newY0 = y0;
+    const titleBox = layout?.title;
+    if (titleBox && newX1 > titleBox[0] - 1 && newX0 < titleBox[2] + 1 && newY0 + newTotalH > titleBox[1] - 1.5 && newY0 < titleBox[1]) {
+      newY0 = Math.max(frame ? frame[1] + 2 : 2, titleBox[1] - 2 - newTotalH);
+    }
+    const newY1 = newY0 + newGridH;
+
+    const marks: Mark[] = [
+      { kind: 'line', a: [newX0, newY0], b: [newX1, newY0], pen: 'visible' },
+      { kind: 'line', a: [newX1, newY0], b: [newX1, newY1], pen: 'visible' },
+      { kind: 'line', a: [newX1, newY1], b: [newX0, newY1], pen: 'visible' },
+      { kind: 'line', a: [newX0, newY1], b: [newX0, newY0], pen: 'visible' },
+    ];
+    const base = rowHeight / 2 + textHeight * 0.35;
+    let y = newY0;
+    if (titleMark) {
+      marks.push({ kind: 'text', at: [newX0 + pad, y + base], text: titleMark.text, size: textHeight, anchor: 'start', bold: true });
+      y += rowHeight;
+      marks.push({ kind: 'line', a: [newX0, y], b: [newX1, y], pen: 'thin' });
+    }
+    const lefts: number[] = [];
+    let cx = newX0;
+    for (const w of widths) { lefts.push(cx); cx += w; }
+    const textAt = (col: number, anchor: 'start' | 'middle' | 'end', yy: number): XY => [
+      anchor === 'start' ? lefts[col]! + pad : anchor === 'end' ? lefts[col]! + widths[col]! - pad : lefts[col]! + widths[col]! * 0.5,
+      yy + base,
+    ];
+    for (let r = 0; r < gridCells.length; r++) {
+      const row = gridCells[r]!;
+      for (let c = 0; c < colCount; c++) {
+        const cell = row[c];
+        if (!cell) continue;
+        const anchor = cell.anchor ?? 'start';
+        marks.push({
+          kind: 'text',
+          at: textAt(c, anchor, y),
+          text: cell.text,
+          size: textHeight,
+          anchor,
+          ...(cell.bold ? { bold: true } : {}),
+        });
+      }
+      y += rowHeight;
+      if (r === 0) marks.push({ kind: 'line', a: [newX0, y], b: [newX1, y], pen: 'visible' });
+      else if (r < gridCells.length - 1) marks.push({ kind: 'line', a: [newX0, y], b: [newX1, y], pen: 'thin' });
+    }
+    const ruleTop = titleMark ? newY0 + rowHeight : newY0;
+    for (let i = 1; i < lefts.length; i++) {
+      marks.push({ kind: 'line', a: [lefts[i]!, ruleTop], b: [lefts[i]!, newY1], pen: 'thin' });
+    }
+    const noteSize = Math.min(2.3, textHeight * 0.92);
+    const noteBase = noteLineH / 2 + noteSize * 0.35;
+    for (let i = 0; i < wrappedNotes.length; i++) {
+      marks.push({ kind: 'text', at: [newX0, newY1 + i * noteLineH + noteBase], text: wrappedNotes[i]!, size: noteSize, anchor: 'start' });
+    }
+
+    changed = true;
+    return { ...g, marks };
+  });
+  return changed ? next : groups;
+}
+
+/**
+ * Nudges parent-view cutting-plane section labels (`A`, `B`, ...) slightly clear when they
+ * overlap a dimension label/line (`32`) or adjacent view box (`FRONT`), preventing #1968/#1971 overlap.
+ */
+function resolveSectionArrowDimensionCollisions(groups: Sheet['groups']): Sheet['groups'] {
+  const obstacles: Box[] = [];
+  for (const g of groups) {
+    if (g.role === 'dimension') {
+      for (const m of g.marks) {
+        const b = markBox(m);
+        if (b) obstacles.push(b);
+      }
+    }
+  }
+  if (!obstacles.length) return groups;
+  let changed = false;
+  const next = groups.map(g => {
+    if (g.role !== 'section' || !g.view) return g;
+    let groupChanged = false;
+    const nextMarks = g.marks.map(m => {
+      if (m.kind !== 'text') return m;
+      const tb = textBox(m);
+      if (!obstacles.some(ob => boxesOverlap(tb, ob, 0.8))) return m;
+      const shifts: XY[] = [
+        [0, -4.5], [0, 4.5], [-4.5, 0], [4.5, 0],
+        [-4.5, -4.5], [4.5, -4.5], [-4.5, 4.5], [4.5, 4.5],
+      ];
+      for (const [dx, dy] of shifts) {
+        const probe: Extract<Mark, { kind: 'text' }> = { ...m, at: [m.at[0] + dx, m.at[1] + dy] };
+        const pb = textBox(probe);
+        if (!obstacles.some(ob => boxesOverlap(pb, ob, 0.6))) {
+          groupChanged = true;
+          return probe;
+        }
+      }
+      return m;
+    });
+    if (groupChanged) {
+      changed = true;
+      return { ...g, marks: nextMarks };
+    }
+    return g;
+  });
+  return changed ? next : groups;
+}
+
+/**
  * Post-processes a built drawing `Sheet` to apply:
  * 1. Per-section hatch visibility, spacing (mm), and angle (deg) overrides (including Offset stepped sections).
  * 2. Broken-out (partial) section wavy break boundary clamped strictly inside the view box (preventing label overlap & ghost empty views, #1607).
@@ -653,6 +964,18 @@ export function applyDrawingSheetPresentation(
   const captionResolvedGroups = resolveViewCaptionDimensionCollisions(groups);
   if (captionResolvedGroups !== groups) {
     groups = captionResolvedGroups;
+    mutated = true;
+  }
+
+  const arrowResolvedGroups = resolveSectionArrowDimensionCollisions(groups);
+  if (arrowResolvedGroups !== groups) {
+    groups = arrowResolvedGroups;
+    mutated = true;
+  }
+
+  const relaidTables = relayoutDrawingTableGroups(groups, layout);
+  if (relaidTables !== groups) {
+    groups = relaidTables;
     mutated = true;
   }
 

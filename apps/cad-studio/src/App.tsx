@@ -1839,6 +1839,19 @@ function StudioShell() {
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
   }, [activeInspectorTask, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  // Guarantee Measure always opens the Inspect dock tab & dedicated MeasurementInspector panel
+  // even if another inspector task was already active before entering Measure (#1973).
+  const prevMeasureActiveRef = useRef(false);
+  useEffect(() => {
+    const activeNow = Boolean(c.measurementReadouts.hasActiveMeasurement);
+    const wasActive = prevMeasureActiveRef.current;
+    prevMeasureActiveRef.current = activeNow;
+    if (!activeNow || wasActive) return;
+    if (chat && !proposalsForceChatSlot) setChat(false);
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [c.measurementReadouts.hasActiveMeasurement, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
   // #1488: Opening any feature editor from the bottom timeline or browser must switch back to Inspect,
   // dismiss Labs / Design Plugin drawers, and uncollapse the right dock so NodeEditor is immediately visible.
   // Only react on editNode transitions so clicking AI Copilot while a feature editor is open never gets immediately reverted.

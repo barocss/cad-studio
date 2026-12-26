@@ -2,7 +2,7 @@
 // or three planes (each along an axis or from a face, its offset typed or dragged) — and the drag handles for each plane.
 // The kept region is the intersection of the planes' kept sides — or, a cut-out (G20: two or three planes), their union:
 // the corner where the planes' cut-away sides meet removed.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SectionOutlineMode } from '@barocss/cad-model/app/sectionSketchProfile';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { fmt } from '@barocss/cad-model/doc';
@@ -128,6 +128,10 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
   const excluded = !!sectionExclusion?.ids.length;
   const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
   const [offsetDraft, setOffsetDraft] = useState<string | null>(null);
+  const firstPlaneOffset = section.planes[0]?.offset;
+  useEffect(() => {
+    setOffsetDraft(null);
+  }, [firstPlaneOffset, section.mode]);
   const showAdvanced = advancedOpen || isSectionAdvancedMode(section, {
     facePick,
     vertexMoveActive: vertexMove?.active,
@@ -229,6 +233,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               value={offsetDraft ?? String(roundedDisplayVal)}
               className="h-6! w-14 px-1! font-mono text-[11px]! text-foreground"
               onChange={event => setOffsetDraft(event.currentTarget.value)}
+              onFocus={event => event.currentTarget.select()}
               onBlur={event => {
                 if (offsetDraft !== null) commitOffsetDraft(event.currentTarget.value);
               }}

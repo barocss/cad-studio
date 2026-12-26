@@ -6,7 +6,7 @@ import type { FriendlyError } from '@barocss/cad-model/engine';
 import { changeDrawingScope } from '@barocss/cad-model/drawing';
 import { defaultSectionCutAt, nextAvailableSectionId } from './sectionDefaults';
 import { ORIENTATIONS, scaleLabel, sheetSections, type Orientation } from '@barocss/cad-model/drawing';
-import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing';
+import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type DrawingViews, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing';
 import { INCH_FRACTION_DENOMINATORS, type InchFractionDenominator } from '@barocss/cad-model/drawing';
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
@@ -44,6 +44,36 @@ import {
 } from '../../drawing/surfaceRoughnessCallout';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
+/**
+ * Returns the valid cut coordinate interval `[min, max]` along a section's cutting axis
+ * for the given projected parent view so out-of-part values like `Y = -1` are rejected
+ * instead of silently creating a blank `Section A–A` (#1971, #1968).
+ */
+export function resolveSectionCutAxisRange(
+  views: DrawingViews | null | undefined,
+  viewId: SectionViewId,
+): readonly [number, number] | null {
+  const proj = views?.[viewId];
+  if (!proj?.min || !proj?.max) return null;
+  const lo = proj.min[1];
+  const hi = proj.max[1];
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
+  return [lo, hi];
+}
+
+export function isSectionCutWithinViewBounds(
+  views: DrawingViews | null | undefined,
+  viewId: SectionViewId,
+  atMm: number,
+): { readonly ok: true } | { readonly ok: false; readonly min: number; readonly max: number } {
+  const range = resolveSectionCutAxisRange(views, viewId);
+  if (!range) return { ok: true };
+  if (atMm < range[0] + 1e-6 || atMm > range[1] - 1e-6) {
+    return { ok: false, min: range[0], max: range[1] };
+  }
+  return { ok: true };
+}
+
 export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bom, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange }: {
   sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies']; bom?: Sheet['bom'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
@@ -58,7 +88,28 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
   const locale = useStudioLocale();
   const t = useStudioT();
   const [sectionY, setSectionY] = useState<string | null>(null);
+  const [sectionYError, setSectionYError] = useState<string | null>(null);
   const [sectionAt, setSectionAt] = useState<{ id: string; text: string } | null>(null);
+  const [sectionAtError, setSectionAtError] = useState<{ id: string; message: string } | null>(null);
+  const [dimTextDraft, setDimTextDraft] = useState<string | null>(null);
+  const [dimTextError, setDimTextError] = useState<string | null>(null);
+  const commitDimTextDraft = (raw: string) => {
+    const trimmed = raw.trim();
+    setDimTextDraft(null);
+    if (!trimmed) { setDimTextError(null); return; }
+    const v = Number(trimmed);
+    if (!Number.isFinite(v)) {
+      setDimTextError(t('drawing.dimText.rangeHint', { min: DIMENSION_TEXT_HEIGHT_BOUNDS.min, max: DIMENSION_TEXT_HEIGHT_BOUNDS.max }));
+      return;
+    }
+    const clamped = Math.min(DIMENSION_TEXT_HEIGHT_BOUNDS.max, Math.max(DIMENSION_TEXT_HEIGHT_BOUNDS.min, v));
+    if (v < DIMENSION_TEXT_HEIGHT_BOUNDS.min || v > DIMENSION_TEXT_HEIGHT_BOUNDS.max) {
+      setDimTextError(t('drawing.dimText.rangeHint', { min: DIMENSION_TEXT_HEIGHT_BOUNDS.min, max: DIMENSION_TEXT_HEIGHT_BOUNDS.max }));
+    } else {
+      setDimTextError(null);
+    }
+    onDimensionTextHeightChange?.(clamped);
+  };
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [srMetric, setSrMetric] = useState<SurfaceRoughnessMetric>('Ra');
   const [srValue, setSrValue] = useState<string>('1.6');
@@ -145,28 +196,35 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           }}
         />
         {onDimensionTextHeightChange && (
+          <>
           <label className={FIELD}>
             <span>{translateDrawing(locale, 'sheet.dimText')}</span>
             <span className="num flex items-center gap-1">
               <Input
-                type="number"
+                type="text"
+                inputMode="decimal"
                 className="w-20 text-right font-mono text-[11px]"
-                min={DIMENSION_TEXT_HEIGHT_BOUNDS.min}
-                max={DIMENSION_TEXT_HEIGHT_BOUNDS.max}
-                step={0.5}
                 aria-label={t('drawWs.sheet.ariaDimTextHeight')}
+                aria-invalid={Boolean(dimTextError)}
                 data-dim-text-height-mm
-                value={dimensionTextHeightMm}
-                onChange={e => {
-                  const v = Number(e.target.value);
-                  if (Number.isFinite(v) && v >= DIMENSION_TEXT_HEIGHT_BOUNDS.min && v <= DIMENSION_TEXT_HEIGHT_BOUNDS.max) {
-                    onDimensionTextHeightChange(v);
-                  }
+                value={dimTextDraft ?? String(dimensionTextHeightMm)}
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => setDimTextDraft(e.target.value)}
+                onBlur={e => { if (dimTextDraft !== null) commitDimTextDraft(e.target.value); }}
+                onKeyDown={e => {
+                  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDimTextDraft(null); setDimTextError(null); }
+                  else if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); commitDimTextDraft(e.currentTarget.value); }
                 }}
               />
               <em>mm</em>
             </span>
           </label>
+          {dimTextError && (
+            <div role="alert" data-sheet-dim-text-error="true" className="text-[11px] leading-snug text-destructive">
+              {dimTextError}
+            </div>
+          )}
+          </>
         )}
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.frontFrom')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaFrontViewSide')} value={settings.orientation ?? 'y-'} onChange={e => void turnTo(e.target.value as Orientation)}>
           {ORIENTATIONS.map(o => <option key={o} value={o}>{o === 'y-' ? t('drawWs.sheet.frontSideDefault') : SIDE_NAMES[o]}</option>)}</NativeSelect></label>
@@ -204,10 +262,27 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           const at = defaultSectionCutAt(views, bodies, 'front', settings.orientation);
           onChange(withSections(settings, e.target.checked && !heldA && at !== null && !rest.some(x => x.id === 'A') && !settings.details?.some(d => d.id === 'A') ? [{ id: 'A', view: 'front', at }, ...rest] : rest));
         }} /></label>
-        {sectionA && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutAtY')}</span><span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label={t('drawWs.sheet.ariaSectionY')} value={sectionY ?? sectionA.at}
+        {sectionA && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutAtY')}</span><span className="num flex items-center gap-1"><Input type="text" inputMode="decimal" className="w-20 text-right" aria-label={t('drawWs.sheet.ariaSectionY')} aria-invalid={Boolean(sectionYError)} value={sectionY ?? String(sectionA.at)}
+          onFocus={e => e.currentTarget.select()}
           onChange={e => setSectionY(e.target.value)}
-          onBlur={() => { const y = Number(sectionY); if (sectionY !== null && sectionY.trim() !== '' && Number.isFinite(y)) onChange(withSections(settings, sectionList.map(x => x === sectionA ? { ...x, at: y } : x))); setSectionY(null); }}
-          onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionY(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span></label>}
+          onBlur={() => {
+            if (sectionY !== null && sectionY.trim() !== '') {
+              const y = Number(sectionY);
+              if (Number.isFinite(y)) {
+                const check = isSectionCutWithinViewBounds(views, sectionA.view, y);
+                if (!check.ok) {
+                  setSectionYError(t('drawing.section.cutOutOfBounds', { at: y, min: Math.round(check.min * 100) / 100, max: Math.round(check.max * 100) / 100 }));
+                  setSectionY(null);
+                  return;
+                }
+                setSectionYError(null);
+                onChange(withSections(settings, sectionList.map(x => x === sectionA ? { ...x, at: y } : x)));
+              }
+            }
+            setSectionY(null);
+          }}
+          onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionY(null); setSectionYError(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span></label>}
+        {sectionA && sectionYError && <div role="alert" data-section-y-error="true" className="text-[11px] leading-snug text-destructive">{sectionYError}</div>}
         {sectionA && <SectionKind section={sectionA} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} presentation={sectionPresentation?.[sectionA.id]} onPresentationChange={onSectionPresentationChange ? next => onSectionPresentationChange(sectionA.id, next) : undefined} onSet={next => onChange(withSections(settings, sectionList.map(x => x === sectionA ? next : x)))} />}
         {sectionA && cutA && !cutA.result.ok && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{translateDrawing(locale, 'sheet.sectionAA')}: {translateDrawingSectionError(locale, cutA.result.error)}</div>}
         {/* (O148 X1: more sections, each square to the front, top or right view's depth; letters in order.) */}
@@ -217,12 +292,29 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
             <span>{t('drawWs.sheet.sectionLabel', { id: x.id })}</span>
             <NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaSectionView', { id: x.id })} value={x.view} onChange={e => { const view = e.target.value as SectionViewId, at = defaultSectionCutAt(views, bodies, view, settings.orientation); if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
               {SECTION_VIEWS.map(v => <option key={v} value={v}>{translateDrawingViewLabel(locale, v)}</option>)}</NativeSelect>
-            <span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label={t('drawWs.sheet.ariaSectionAt', { id: x.id })} value={sectionAt?.id === x.id ? sectionAt.text : x.at}
+            <span className="num flex items-center gap-1"><Input type="text" inputMode="decimal" className="w-20 text-right" aria-label={t('drawWs.sheet.ariaSectionAt', { id: x.id })} value={sectionAt?.id === x.id ? sectionAt.text : String(x.at)}
+              onFocus={e => e.currentTarget.select()}
               onChange={e => setSectionAt({ id: x.id, text: e.target.value })}
-              onBlur={() => { const v = Number(sectionAt?.text); if (sectionAt?.id === x.id && sectionAt.text.trim() !== '' && Number.isFinite(v)) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, at: v } : y))); setSectionAt(null); }}
-              onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionAt(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span>
+              onBlur={() => {
+                if (sectionAt?.id === x.id && sectionAt.text.trim() !== '') {
+                  const v = Number(sectionAt.text);
+                  if (Number.isFinite(v)) {
+                    const check = isSectionCutWithinViewBounds(views, x.view, v);
+                    if (!check.ok) {
+                      setSectionAtError({ id: x.id, message: t('drawing.section.cutOutOfBounds', { at: v, min: Math.round(check.min * 100) / 100, max: Math.round(check.max * 100) / 100 }) });
+                      setSectionAt(null);
+                      return;
+                    }
+                    setSectionAtError(prev => (prev?.id === x.id ? null : prev));
+                    onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, at: v } : y)));
+                  }
+                }
+                setSectionAt(null);
+              }}
+              onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionAt(null); setSectionAtError(prev => (prev?.id === x.id ? null : prev)); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span>
             <Button variant="ghost" size="xs" aria-label={t('drawWs.sheet.ariaRemoveSection', { id: x.id })} title={t('drawWs.sheet.removeSectionTitle', { id: x.id })} onClick={() => onChange(withSections(settings, sectionList.filter(y => y !== x)))}><Icon name="close" small /></Button>
           </div>
+            {sectionAtError?.id === x.id && <div role="alert" data-section-at-error={x.id} className="text-[11px] leading-snug text-destructive">{sectionAtError.message}</div>}
             {made && !made.result.ok && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{translateDrawingSectionError(locale, made.result.error)}</div>}
             <SectionKind section={x} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} presentation={sectionPresentation?.[x.id]} onPresentationChange={onSectionPresentationChange ? next => onSectionPresentationChange(x.id, next) : undefined} onSet={next => onChange(withSections(settings, sectionList.map(y => y === x ? next : y)))} />
           </div>;
@@ -242,7 +334,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
               <span>{translateDrawing(locale, 'sheet.flatPatternView')}</span>
               <Checkbox
                 className={TICK}
-                aria-label="Flat pattern view"
+                aria-label={translateDrawing(locale, 'sheet.flatPatternView')}
                 data-drawing-flat-pattern-toggle="true"
                 checked={!!settings.flatPatterns?.length}
                 onChange={e => {
@@ -261,7 +353,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
                 <span>{translateDrawing(locale, 'sheet.bendTable')}</span>
                 <Checkbox
                   className={TICK}
-                  aria-label="Bend table"
+                  aria-label={translateDrawing(locale, 'sheet.bendTable')}
                   data-drawing-bend-table-toggle="true"
                   checked={!!settings.tables?.some(x => x.from === 'bends')}
                   onChange={e => {
@@ -280,23 +372,23 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawing.sheet.viewsAndTablesSummary')}</CollapsibleTrigger>
           <CollapsibleContent>
           <div className="flex flex-col gap-0.5 pt-1">
-            {([['right', 'Right view'], ['iso', 'Isometric view'], ['dimetric', 'Dimetric view'], ['trimetric', 'Trimetric view']] as const).map(([v, label]) => <label key={v} className={FIELD}><span>{translateDrawingViewLabel(locale, v)}</span><Checkbox className={TICK} aria-label={label} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
+            {(['right', 'iso', 'dimetric', 'trimetric'] as const).map(v => <label key={v} className={FIELD}><span>{translateDrawingViewLabel(locale, v)}</span><Checkbox className={TICK} aria-label={translateDrawingViewLabel(locale, v)} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
               const on = new Set<SheetViewId>(settings.views ?? VIEW_IDS); if (e.target.checked) on.add(v); else on.delete(v);
               const next = { ...settings }; delete next.views;
               const isDefaultFour = on.size === VIEW_IDS.length && VIEW_IDS.every(x => on.has(x));
               onChange(isDefaultFour ? next : { ...next, views: ALL_VIEW_IDS.filter(x => on.has(x)) });
             }} /></label>)}
-            <label className={FIELD}><span>{translateDrawing(locale, 'sheet.tangentEdges')}</span><Checkbox className={TICK} aria-label="Tangent edges" checked={!!settings.tangent} onChange={e => { const rest = { ...settings }; delete rest.tangent; onChange(e.target.checked ? { ...rest, tangent: true } : rest); }} /></label>
-            <label className={FIELD}><span>{translateDrawing(locale, 'sheet.centreLines')}</span><Checkbox className={TICK} aria-label="Centre lines" checked={settings.centers !== false} onChange={e => { const rest = { ...settings }; delete rest.centers; onChange(e.target.checked ? rest : { ...rest, centers: false }); }} /></label>
-            {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutList')}</span><Checkbox className={TICK} aria-label="Cut list table" checked={!!settings.tables?.some(x => x.from === 'cut-list')} onChange={e => onChange(withTable(settings, 'cut-list', e.target.checked))} /></label>}
+            <label className={FIELD}><span>{translateDrawing(locale, 'sheet.tangentEdges')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.tangentEdges')} checked={!!settings.tangent} onChange={e => { const rest = { ...settings }; delete rest.tangent; onChange(e.target.checked ? { ...rest, tangent: true } : rest); }} /></label>
+            <label className={FIELD}><span>{translateDrawing(locale, 'sheet.centreLines')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.centreLines')} checked={settings.centers !== false} onChange={e => { const rest = { ...settings }; delete rest.centers; onChange(e.target.checked ? rest : { ...rest, centers: false }); }} /></label>
+            {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutList')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.cutList')} checked={!!settings.tables?.some(x => x.from === 'cut-list')} onChange={e => onChange(withTable(settings, 'cut-list', e.target.checked))} /></label>}
             {/* (FRd1, O118: the frame's welds as a table, W1… with the cut list's items.) */}
-            {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldList')}</span><Checkbox className={TICK} aria-label="Weld list table" checked={!!settings.tables?.some(x => x.from === 'weld-list')} onChange={e => onChange(withTable(settings, 'weld-list', e.target.checked))} /></label>}
-            {hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldSymbols')}</span><Checkbox className={TICK} aria-label="Weld symbols" checked={!!settings.weldSymbols} onChange={e => { const { weldSymbols: _w, ...base } = settings; void _w; onChange(e.target.checked ? { ...base, weldSymbols: true } : base); }} /></label>}
-            {!later && (kinds.size > 0 || hasBought) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.elementList')}</span><Checkbox className={TICK} aria-label="Element list table" checked={!!settings.tables?.some(x => x.from === 'elements')} onChange={e => onChange(withTable(settings, 'elements', e.target.checked))} /></label>}
-            {!later && kinds.has('spring') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.springData')}</span><Checkbox className={TICK} aria-label="Spring data table" checked={!!settings.tables?.some(x => x.from === 'springs')} onChange={e => onChange(withTable(settings, 'springs', e.target.checked))} /></label>}
-            {!later && kinds.has('oring-gland') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.glandTable')}</span><Checkbox className={TICK} aria-label="Gland table" checked={!!settings.tables?.some(x => x.from === 'glands')} onChange={e => onChange(withTable(settings, 'glands', e.target.checked))} /></label>}
+            {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldList')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.weldList')} checked={!!settings.tables?.some(x => x.from === 'weld-list')} onChange={e => onChange(withTable(settings, 'weld-list', e.target.checked))} /></label>}
+            {hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldSymbols')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.weldSymbols')} checked={!!settings.weldSymbols} onChange={e => { const { weldSymbols: _w, ...base } = settings; void _w; onChange(e.target.checked ? { ...base, weldSymbols: true } : base); }} /></label>}
+            {!later && (kinds.size > 0 || hasBought) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.elementList')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.elementList')} checked={!!settings.tables?.some(x => x.from === 'elements')} onChange={e => onChange(withTable(settings, 'elements', e.target.checked))} /></label>}
+            {!later && kinds.has('spring') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.springData')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.springData')} checked={!!settings.tables?.some(x => x.from === 'springs')} onChange={e => onChange(withTable(settings, 'springs', e.target.checked))} /></label>}
+            {!later && kinds.has('oring-gland') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.glandTable')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.glandTable')} checked={!!settings.tables?.some(x => x.from === 'glands')} onChange={e => onChange(withTable(settings, 'glands', e.target.checked))} /></label>}
             {/* (O147 B2: the BOM as a table and its item balloons, for an assembly or a part with machine elements.) */}
-            {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bomTable')}</span><Checkbox className={TICK} aria-label="BOM table" checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => {
+            {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bomTable')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.bomTable')} checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => {
               const nextBom = e.target.checked;
               const preserved = resolveDrawingSheetLayers({
                 showSectionAA: Boolean(sectionA),
@@ -311,7 +403,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
                 ...(settings.dimensions ? { dimensions: settings.dimensions.filter(d => preserved.visibleDimensionIds.includes(d.id)) } : {}),
               });
             }} /></label>}
-            {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.balloons')}</span><Checkbox className={TICK} aria-label="Balloons" checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
+            {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.balloons')}</span><Checkbox className={TICK} aria-label={translateDrawing(locale, 'sheet.balloons')} checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
           </div>
           </CollapsibleContent>
         </Collapsible>

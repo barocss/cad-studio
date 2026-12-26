@@ -8,7 +8,8 @@ import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
-import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
+import { translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
 
@@ -56,7 +57,36 @@ export function DimensionsList({
   foreshortenMovingId = null, onForeshorten, onForeshortenMove, onForeshortenRemove,
 }: DimensionsListProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const unavailableReason = useId();
+  const localizeDimKind = (dim: NonNullable<Sheet['sheet']>['dimensions'][number]['dim']) => {
+    if (dim.kind === 'linear') {
+      const k = dim.orient === 'horizontal' ? 'drawing.dim.orient.horizontal' : dim.orient === 'vertical' ? 'drawing.dim.orient.vertical' : 'drawing.dim.orient.aligned';
+      return t(k);
+    }
+    const kindKeyMap: Readonly<Record<string, Parameters<typeof t>[0]>> = {
+      diameter: 'drawing.dim.kind.diameter',
+      radius: 'drawing.dim.kind.radius',
+      angle: 'drawing.dim.kind.angle',
+      'reflex-angle': 'drawing.dim.kind.reflex-angle',
+      'arc-length': 'drawing.dim.kind.arc-length',
+      chamfer: 'drawing.dim.kind.chamfer',
+      'radial-thickness': 'drawing.dim.kind.radial-thickness',
+      'cylinder-diameter': 'drawing.dim.kind.cylinder-diameter',
+      'circle-separation': 'drawing.dim.kind.circle-separation',
+      com: 'drawing.dim.kind.com',
+    };
+    const key = kindKeyMap[dim.kind];
+    return key ? t(key) : dim.kind;
+  };
+  const localizeDimView = (view: string) => {
+    if (view.startsWith('section:')) return t('drawWs.caption.section', { id: view.slice('section:'.length) });
+    if (view.startsWith('detail:')) return t('drawWs.caption.detail', { id: view.slice('detail:'.length) });
+    if (view === 'front' || view === 'top' || view === 'right' || view === 'iso' || view === 'dimetric' || view === 'trimetric') {
+      return translateDrawingViewLabel(locale, view);
+    }
+    return view;
+  };
   const assembly = scope.kind === 'assembly';
   const lost = sheet?.dimensions.filter(r => !r.ok) ?? [];
   return <>
@@ -77,7 +107,7 @@ export function DimensionsList({
                 event.currentTarget.focus();
                 onSelect(r.dim.id);
               }}>
-              <b>{r.ok ? dimensionLine(r, presetFor(settings)) : t('drawDims.lost')}</b>{' '}<span>{r.dim.kind === 'linear' ? r.dim.orient : r.dim.kind} · {r.dim.view}</span>
+              <b>{r.ok ? dimensionLine(r, presetFor(settings)) : t('drawDims.lost')}</b>{' '}<span>{localizeDimKind(r.dim)} · {localizeDimView(r.dim.view)}</span>
             </button>
             {selected === r.dim.id && !assembly && onTemplate && (
               <label className="small" style={{ flexBasis: '100%', order: 2, display: 'flex', alignItems: 'center', gap: 6 }}>

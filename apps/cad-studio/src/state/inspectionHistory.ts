@@ -42,6 +42,15 @@ export function isInspectionSnapshotActive(snap: InspectionHistorySnapshot): boo
   return snap.section !== null || snap.analysis !== null;
 }
 
+/**
+ * Only geometry-cutting Section View and angle-editing Draft Analysis isolate empty-stack
+ * Ctrl+Z from the modeling document (#1754). Pure display/shader overlays (`zebra`, `curvature`)
+ * must never sever access to the modeling Undo/Redo history stack once exhausted (#1962).
+ */
+export function shouldGuardModelingUndoDuringInspection(snap: InspectionHistorySnapshot): boolean {
+  return snap.section !== null || snap.analysis === 'draft';
+}
+
 export function sameInspectionSnapshot(a: InspectionHistorySnapshot, b: InspectionHistorySnapshot): boolean {
   if (a.sectionHatchOn !== b.sectionHatchOn) return false;
   if (a.analysis !== b.analysis) return false;
@@ -166,6 +175,7 @@ export interface UseInspectionHistoryOptions {
 
 export interface InspectionHistoryController {
   readonly active: boolean;
+  readonly guardWhenEmpty?: boolean;
   readonly availability: { readonly undo: boolean; readonly redo: boolean };
   undo(): void;
   redo(): void;
@@ -249,8 +259,10 @@ export function useInspectionHistory({
   }, []);
 
   const active = isInspectionSnapshotActive(snapshot);
+  const guardWhenEmpty = shouldGuardModelingUndoDuringInspection(snapshot);
   return {
     active,
+    guardWhenEmpty,
     availability: {
       undo: active && history.undoStack.length > 0,
       redo: active && history.redoStack.length > 0,

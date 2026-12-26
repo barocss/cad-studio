@@ -225,7 +225,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     if (onReferenceFacePick(hit, blocked) || onRevolveAxisPick(hit, blocked) || onTransformFacePick(hit, blocked)) return;
     // Family and Chamfer attempts retire queued Apply even when an instance was removed or hidden.
     const activeNow = activeStore.get();
-    if (!blocked && !activeNow && hit.face && onPickSketchPlaneFace?.(hit.face)) return;
+    if (!blocked && !activeNow && !measure && hit.face && onPickSketchPlaneFace?.(hit.face)) return;
     if (activeNow?.fillet || activeNow?.cmd.id === 'chamfer') {
       let filletHit: typeof hit & { sourceResolved?: boolean } = hit;
       if (sectionRef?.current && !hit.instance) {
