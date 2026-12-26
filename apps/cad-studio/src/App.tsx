@@ -1602,9 +1602,12 @@ function StudioShell() {
   });
 
   const [dockTab, setDockTab] = useState<'inspect' | 'display' | 'labs'>('inspect');
-  // Auto-open and switch right dock to Properties whenever a history feature editor is opened (#448).
+  // Auto-open and switch right dock to Properties whenever a history feature editor is opened (#448, #1703).
   useEffect(() => {
     if (editNode === null) return;
+    setDesignPluginTab(null);
+    setTpmsLatticePanelOpen(false);
+    setCarvePanelOpen(false);
     setDockTab('inspect');
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
@@ -2625,7 +2628,19 @@ function StudioShell() {
               }}
               tpmsLatticeAction={{
                 active: tpmsLatticePanelOpen && !sketch && !active,
-                onOpen: handleOpenTpmsLattice,
+                onOpen: () => {
+                  if (!tpmsLatticePanelOpen) {
+                    dismissExclusiveInspectors({ keepSelection: true });
+                    c.interference.close();
+                    c.setMeasure(null);
+                    c.setCutDraft(null);
+                    if (chat && !proposalsForceChatSlot) setChat(false);
+                    setDockTab('display');
+                    layout.setDockCollapsed(false);
+                    if (!dockDocked) layout.setDockSheet(true);
+                  }
+                  handleOpenTpmsLattice();
+                },
               }}
               designPluginsAction={{
                 activeTab: !sketch && !active ? designPluginTab : null,

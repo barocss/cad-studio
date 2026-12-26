@@ -299,5 +299,21 @@
   "blendSurface.sideB": "Side B",
   "blendSurface.bulgeRangeError": "Blend surface: Bulge {side} must be between {min} and {max}.",
   "surfacePatch.bulgeRangeError": "Surface patch: bulge must be a finite number in [-2, 2].",
-  "drawWs.material.al6061": "Aluminum 6061"
+  "drawWs.material.al6061": "Aluminum 6061",
+  "fillet.section.label": "Section",
+  "fillet.section.circular": "Circular (G1)",
+  "fillet.section.conic": "Conic (rho)",
+  "fillet.section.g2": "Curvature (G2)",
+  "fillet.face.pickFirst": "Select the first face.",
+  "fillet.face.pickSecond": "Select the second face on the same body (or Shift-click).",
+  "fillet.face.pickFullRound": "Select a flat top face of the rib or wall.",
+  "fillet.face.slotA": "Face A",
+  "fillet.face.slotB": "Face B",
+  "fillet.edgeChipLabel": "Edge {index}",
+  "cap.result.surface": "Surface",
+  "cap.result.solid": "Solid (close volume)",
+  "subd.field.centerX": "Center X",
+  "subd.field.centerY": "Center Y",
+  "subd.field.positionZ": "Position Z",
+  "subd.badge": "SubD"
 }

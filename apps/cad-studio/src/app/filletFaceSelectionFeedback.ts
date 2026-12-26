@@ -1,4 +1,5 @@
 import type { Active } from './commandState';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** Presentation only: suppress only the exact build error for an incomplete face pick. */
 export function filletFaceSelectionFeedback(active: Active): { text: string; hideError: boolean } | undefined {
@@ -9,8 +10,9 @@ export function filletFaceSelectionFeedback(active: Active): { text: string; hid
   const waiting = type === 'face' ? picks.length < 2 : picks.length === 0;
   const available = active.cmd.available(active.ctx);
   if (waiting) {
-    const text = type === 'full-round' ? 'Select a flat top face of the rib or wall.'
-      : picks.length === 0 ? 'Select the first face.' : 'Shift-click the second face on the same body.';
+    const locale = loadStudioLocale();
+    const text = type === 'full-round' ? studioT(locale, 'fillet.face.pickFullRound')
+      : picks.length === 0 ? studioT(locale, 'fillet.face.pickFirst') : studioT(locale, 'fillet.face.pickSecond');
     const error = active.error;
     const hideError = !available.ok && active.preview === 'error' && error?.title === 'Invalid input'
       && error.hint === `Error: ${available.reason}` && error.detail === '';

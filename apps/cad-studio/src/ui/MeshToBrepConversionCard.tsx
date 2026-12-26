@@ -86,7 +86,7 @@ export function MeshToBrepConversionCard({
       : computeMeshTriangleAreaMm2(body.mesh.positions, body.mesh.indices)),
     [body.area, body.mesh.positions, body.mesh.indices],
   );
-  const displayTriangles = assessment.triangleCount || wireStats.triangleCount;
+  const displayTriangles = wireStats.triangleCount || assessment.triangleCount;
   const displayVertices = wireStats.uniqueVertexCount;
   // When wireframe extraction truncated a dense mesh (>120k tris), its partial edge count
   // produces artificial open boundaries at the truncation cut (#1869). Never show truncated
@@ -235,25 +235,20 @@ export function MeshToBrepConversionCard({
           aria-label={t('mesh.overlay.quickActionsAria')}
           data-mesh-quick-actions="true"
         >
-          {MESH_QUICK_ACTIONS.map(action => {
-            const solidOnlyBlocked = action.id === 'hollow';
-            return (
+          {MESH_QUICK_ACTIONS.map(action => (
               <Button
                 key={action.id}
                 type="button"
                 size="xs"
                 variant="outline"
                 className="h-7 justify-center px-1.5 text-[11.5px]"
-                disabled={disabled || solidOnlyBlocked}
-                title={solidOnlyBlocked ? t('mesh.overlay.action.hollowSolidOnlyTip') : undefined}
-                aria-label={solidOnlyBlocked ? `${t(action.labelKey)} — ${t('mesh.overlay.action.hollowSolidOnlyTip')}` : undefined}
+                disabled={disabled}
                 data-mesh-quick-action={action.id}
                 onClick={() => onRunMeshCommand(action.id, body)}
               >
                 {t(action.labelKey)}
               </Button>
-            );
-          })}
+          ))}
         </div>
       )}
 

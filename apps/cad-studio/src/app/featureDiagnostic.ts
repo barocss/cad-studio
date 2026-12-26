@@ -289,6 +289,16 @@ function parseNumericBoundsFromText(
   }
 
   if (maxMm) return { measured, limit: Number(maxMm[1]), unit: 'mm' };
+  // Pattern 2b: fillet kernel rollover bound ("rolling over the next face arrives with R10.4") (#1703).
+  if (family === 'fillet' || family === 'chamfer') {
+    const arrivesWithR = /\barrives?\s+with\s+R\s*(\d+(?:\.\d+)?)\b/i.exec(text);
+    if (arrivesWithR) {
+      const lim = Number(arrivesWithR[1]);
+      if (Number.isFinite(lim) && lim > 0) {
+        return { measured, limit: lim, unit: 'mm' };
+      }
+    }
+  }
   if (maxDeg) {
     const degLimit = Number(maxDeg[1]);
     // Do not misattribute a trailing angle clause (e.g. "and draft angle under 85°") in a

@@ -299,5 +299,21 @@
   "blendSurface.sideB": "측면 B",
   "blendSurface.bulgeRangeError": "곡면 블렌드: 볼록도 {side} 값은 {min}~{max} 범위여야 합니다.",
   "surfacePatch.bulgeRangeError": "곡면 패치: 볼록도는 -2~2 범위의 숫자여야 합니다.",
-  "drawWs.material.al6061": "알루미늄 6061"
+  "drawWs.material.al6061": "알루미늄 6061",
+  "fillet.section.label": "단면 형상",
+  "fillet.section.circular": "원호 (G1)",
+  "fillet.section.conic": "원뿔곡선 (rho)",
+  "fillet.section.g2": "곡률 연속 (G2)",
+  "fillet.face.pickFirst": "첫 번째 면을 선택하세요.",
+  "fillet.face.pickSecond": "같은 바디의 두 번째 면을 선택하세요 (또는 Shift+클릭).",
+  "fillet.face.pickFullRound": "리브나 벽의 평평한 윗면을 선택하세요.",
+  "fillet.face.slotA": "면 A",
+  "fillet.face.slotB": "면 B",
+  "fillet.edgeChipLabel": "모서리 {index}",
+  "cap.result.surface": "곡면 (열린 시트)",
+  "cap.result.solid": "솔리드 (체적 닫기)",
+  "subd.field.centerX": "중심 X",
+  "subd.field.centerY": "중심 Y",
+  "subd.field.positionZ": "위치 Z",
+  "subd.badge": "SubD"
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { carrySelection, lookOf, patchValues, type Command, type Selection, type Values } from '@barocss/cad-model/app';
+import { carrySelection, lookOf, patchValues, refOf, type Command, type Selection, type Values } from '@barocss/cad-model/app';
 import { bodyKey, prefixDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from '../app/commandState';
@@ -180,6 +180,24 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
           nextBodies[key] = { ...(nextBodies[key] ?? {}), hidden: true };
         }
         next = { ...next, bodies: nextBodies };
+      }
+    }
+    // When replacing a solid face with an independent open surface sheet, auto-hide the consumed
+    // reference sheet so it does not visually occlude the resulting solid (undoable via ⌘Z) (#1713).
+    if (active.cmd.id === 'replace-face' && active.values.keepSheet !== 'yes' && next.nodes.length > doc.nodes.length) {
+      const added = next.nodes[next.nodes.length - 1];
+      const sheetRefNode = added && added.kind === 'replace-face' && added.sheet ? added.sheet.node : undefined;
+      if (typeof sheetRefNode === 'number') {
+        const sheetBody = active.ctx.bodies.find(b => refOf(b).node === sheetRefNode && b.family === 'sheet');
+        if (sheetBody) {
+          next = {
+            ...next,
+            bodies: {
+              ...(next.bodies ?? {}),
+              [sheetBody.key]: { ...(next.bodies?.[sheetBody.key] ?? {}), hidden: true },
+            },
+          };
+        }
       }
     }
     if (active.cmd.id === SHARED_HOLE_LAYOUT_EDIT && next === doc) {

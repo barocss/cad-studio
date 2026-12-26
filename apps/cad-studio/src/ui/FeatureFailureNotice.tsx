@@ -827,6 +827,7 @@ export function FeatureFailureNotice({
   const localizeValidationTitle = (title: string): string | null => {
     if (/^Enter a value$/i.test(title)) return t('diagnostic.validation.enterValue');
     if (/^The value is out of range$/i.test(title)) return t('diagnostic.validation.outOfRange');
+    if (/^Draft needs a nonzero angle below 45°$/i.test(title)) return t('mesh.draft.below45Title');
     const validMatch = /^Enter a valid (.+)$/i.exec(title);
     if (validMatch) {
       return t('diagnostic.validation.enterValid', {
@@ -842,6 +843,7 @@ export function FeatureFailureNotice({
     if (/^Target radius must be positive\.?$/i.test(hint)) return t('diagnostic.validation.targetRadiusPositive');
     if (/^Greater than 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.gtZeroMm');
     if (/^Any number except 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.nonZeroMm');
+    if (/Enter a nonzero angle between [−-]45° and 45°/i.test(hint)) return t('mesh.draft.angleRangeError');
     const emptyMatch = /^(.+) is empty\.?$/i.exec(hint);
     if (emptyMatch) {
       return t('diagnostic.validation.fieldEmpty', {

@@ -192,7 +192,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
               aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
               onSelect={() => triggerPaletteRow(c)}>
-              <span className="palette-cat-tag whitespace-nowrap shrink-0">{resolvePaletteCategoryTag(c, t)}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label whitespace-nowrap shrink-0">{displayLabel}</span>{filletType(c.id) && <span className="muted whitespace-nowrap shrink-0">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
+              <span className="palette-cat-tag whitespace-nowrap shrink-0">{resolvePaletteCategoryTag(c, t)}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label whitespace-nowrap shrink-0">{displayLabel}</span>{c.id.startsWith('subd-') && <span className="pack-pill whitespace-nowrap shrink-0" data-palette-subd-badge="true">{t('subd.badge')}</span>}{filletType(c.id) && <span className="muted whitespace-nowrap shrink-0">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
               {localizedDesc && a.ok && !blocked && (
                 <span className="hidden truncate text-[11px] text-muted-foreground sm:inline" data-palette-desc="true">{localizedDesc}</span>
               )}

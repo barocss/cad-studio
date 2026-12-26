@@ -102,6 +102,8 @@ export function useAppCarveWorkflow({
           discardRouteRef.current?.();
           setRoutePanelOpen(false);
         }
+        cancel();
+        setEditNode(null);
         setCarvePanelOpen(false);
         setDesignPluginTab(null);
         setDockCollapsed(false);
@@ -109,7 +111,7 @@ export function useAppCarveWorkflow({
       }
       return next;
     });
-  }, [discardRouteRef, dockDocked, routePanelOpen, setDockCollapsed, setDockSheet, setRoutePanelOpen]);
+  }, [cancel, discardRouteRef, dockDocked, routePanelOpen, setDockCollapsed, setDockSheet, setEditNode, setRoutePanelOpen]);
 
   const handleOpenDesignPlugin = useCallback(
     (tab: DesignPluginTab) => {

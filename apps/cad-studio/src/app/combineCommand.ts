@@ -77,8 +77,11 @@ function parseBodyIndex(raw: unknown, max: number): number {
 }
 
 function resolveDefaultPair(ctx: Ctx): [number, number] {
-  const isVisible = (i: number) =>
-    i >= 0 && i < ctx.bodies.length && !ctx.doc.bodies?.[ctx.bodies[i]!.key]?.hidden;
+  const isVisible = (i: number) => {
+    const b = ctx.bodies[i];
+    if (!b) return false;
+    return !ctx.doc.bodies?.[b.key]?.hidden;
+  };
   const picked = selectedBodies(ctx.selection).filter(i => i >= 0 && i < ctx.bodies.length);
   const pickedVisible = picked.filter(isVisible);
   const visibleIndices = ctx.bodies.map((_, i) => i).filter(isVisible);
@@ -86,7 +89,7 @@ function resolveDefaultPair(ctx: Ctx): [number, number] {
   const tool = pickedVisible[1]
     ?? visibleIndices.find(i => i !== target)
     ?? picked.find(i => i !== target)
-    ?? ctx.bodies.findIndex((_, i) => i !== target);
+    ?? ctx.bodies.findIndex((_, i) => i !== target && isVisible(i));
   return [target, tool >= 0 ? tool : target];
 }
 

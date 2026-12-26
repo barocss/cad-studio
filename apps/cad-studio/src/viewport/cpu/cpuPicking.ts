@@ -193,7 +193,11 @@ export function rayHitBodies(
       const py = dz * e2x - dx * e2z;
       const pz = dx * e2y - dy * e2x;
       const det = e1x * px + e1y * py + e1z * pz;
-      if (det > -1e-12 && det < 1e-12) continue;
+      // Closed solids wind triangles CCW outward (det > 0 faces the camera). Back-face cull
+      // opposite interior cavity walls on closed solids so picking a shell exterior never hits
+      // the far inner wall (#1698). Keep two-sided picking for open sheets and clipped sections.
+      const isSheet = d.body.topology?.kind === 'sheet' || (d.body.topology?.openShells ?? 0) > 0;
+      if (!isSheet && !clip ? det <= 1e-12 : (det > -1e-12 && det < 1e-12)) continue;
       const inv = 1 / det;
       const tvx = ox - ax, tvy = oy - ay, tvz = oz - az;
       const u = (tvx * px + tvy * py + tvz * pz) * inv;

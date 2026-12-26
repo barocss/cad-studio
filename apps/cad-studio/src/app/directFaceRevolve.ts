@@ -859,7 +859,7 @@ function wrapStudioPivotFaceCommand(base: Command): Command {
         if (!fallback) return base.build!(ctx, values);
         const angle = Number(values.deg ?? 5);
         if (!Number.isFinite(angle) || angle === 0 || Math.abs(angle) >= 45) {
-          throw refusal('DRAFT_ANGLE', 'Enter a nonzero angle between −45° and 45°.');
+          throw refusal('DRAFT_ANGLE', studioT(loadStudioLocale(), 'mesh.draft.angleRangeError'));
         }
         return withNode(ctx.doc, {
           kind: 'draft',
@@ -899,12 +899,37 @@ export function computeAdaptiveHollowVoxelMm(
 const HOLLOW_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 
 function wrapStudioHollowCommand(base: Command): Command {
+  const resolveSingleVisibleHollowCtx = (ctx: Ctx): Ctx => {
+    const selIdx = selectedBodies(ctx.selection);
+    if (selIdx.length === 1 && ctx.bodies[selIdx[0]!]) return ctx;
+    const visibleEntries = ctx.bodies
+      .map((b, i) => ({ b, i }))
+      .filter(({ b }) => !lookOf(ctx.doc, b).hidden);
+    if (visibleEntries.length === 1) {
+      const only = visibleEntries[0]!;
+      return {
+        ...ctx,
+        bodies: [only.b],
+        selection: { faces: [], edges: [], bodies: [0] },
+      };
+    }
+    return ctx;
+  };
   return {
     ...base,
+    available(ctx: Ctx) {
+      const resolved = resolveSingleVisibleHollowCtx(ctx);
+      const res = base.available(resolved);
+      if (!res.ok && /^select one solid body to hollow for printing/i.test(res.reason)) {
+        return { ok: false, reason: studioT(loadStudioLocale(), 'mesh.hollow.selectSingleHint') };
+      }
+      return res;
+    },
     defaults(ctx: Ctx): Values {
-      const baseDefaults = base.defaults ? base.defaults(ctx) : { t: 2, h: 0.5, drain: 4 };
-      const selIdx = selectedBodies(ctx.selection);
-      const target = (selIdx.length === 1 ? ctx.bodies[selIdx[0]!] : undefined) ?? (ctx.bodies.length === 1 ? ctx.bodies[0] : undefined);
+      const resolved = resolveSingleVisibleHollowCtx(ctx);
+      const baseDefaults = base.defaults ? base.defaults(resolved) : { t: 2, h: 0.5, drain: 4 };
+      const selIdx = selectedBodies(resolved.selection);
+      const target = (selIdx.length === 1 ? resolved.bodies[selIdx[0]!] : undefined) ?? (resolved.bodies.length === 1 ? resolved.bodies[0] : undefined);
       const wall = Number(baseDefaults.t ?? 2);
       const adaptiveH = computeAdaptiveHollowVoxelMm(target?.mesh.bounds, wall);
       return {
@@ -912,6 +937,12 @@ function wrapStudioHollowCommand(base: Command): Command {
         h: adaptiveH,
       };
     },
+    ...(base.handles ? {
+      handles: (ctx: Ctx, values: Values) => base.handles!(resolveSingleVisibleHollowCtx(ctx), values),
+    } : {}),
+    ...(base.build ? {
+      build: (ctx: Ctx, values: Values) => base.build!(resolveSingleVisibleHollowCtx(ctx), values),
+    } : {}),
   };
 }
 
@@ -1985,7 +2016,26 @@ function wrapStudioLatticeCommand(base: Command): Command {
       return base.handles?.(activeBodiesCtxForLattice(ctx), values) ?? [];
     },
     build(ctx: Ctx, values: Values) {
-      return base.build!(activeBodiesCtxForLattice(ctx), values);
+      const built = base.build!(activeBodiesCtxForLattice(ctx), values);
+      const lastIdx = built.nodes.length - 1;
+      const last = built.nodes[lastIdx];
+      if (last?.kind === 'mesh' && (last.role === 'infill' || last.name === 'lattice')) {
+        const madeValues = {
+          kind: String(values.kind ?? 'gyroid'),
+          cell: Number(values.cell ?? 8),
+          thickness: Number(values.thickness ?? 0.6),
+          h: Number(values.h ?? 0.5),
+        };
+        return {
+          ...built,
+          nodes: built.nodes.map((n, i) => (
+            i === lastIdx
+              ? ({ ...n, made: { command: 'lattice', values: madeValues } } as typeof n)
+              : n
+          )),
+        };
+      }
+      return built;
     },
   };
 }

@@ -2814,3 +2814,172 @@ test('#1749, #1744, #1738: plastic-rest decimal draft rule, coil pitch/localized
   assert.ok(tfHandles[0]!.arc, 'transform-face rotate re-edit must attach an arc handle');
   assert.deepEqual(tfHandles[0]!.arc!.axis, [0, 0, 1]);
 });
+
+test('subd-box quads bound is 1..10, draft hero slider is -44..44, and closed-solid CPU picking culls backfaces (#1713, #1698)', async () => {
+  const { SUBD_BOX_MAX_QUADS_PER_SIDE, validateSubdBoxValues } = await import('../src/app/gizmoSafeLimits');
+  const { resolveSelectedFeatureHero } = await import('../src/ui/featureHeroModel');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const { rayHitBodies } = await import('../src/viewport/cpu/cpuPicking');
+  const { OrbitCamera } = await import('../src/viewport/camera');
+
+  // 1. SubD Box bounds: w/d/h > 0 and integer n in [1, 10]
+  assert.equal(SUBD_BOX_MAX_QUADS_PER_SIDE, 10);
+  assert.equal(validateSubdBoxValues({ w: 0, d: 20, h: 10, n: 3 })?.kind, 'dimensions');
+  assert.equal(validateSubdBoxValues({ w: 30, d: 20, h: 10, n: 10 }), null);
+  assert.equal(validateSubdBoxValues({ w: 30, d: 20, h: 10, n: 11 })?.kind, 'quads');
+  assert.equal(validateSubdBoxValues({ w: 30, d: 20, h: 10, n: 100 })?.kind, 'quads');
+
+  // 2. Draft FeatureHero slider stays within -44..44 deg
+  const draftDoc = {
+    format: 'barocss-cad-model',
+    schema: 4,
+    units: 'mm',
+    parameters: {},
+    outputs: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [-10, -10], max: [10, 10] },
+      { kind: 'extrude', sketch: 0, height: 10 },
+      { kind: 'draft', parent: { node: 1, side: 'solid' }, faces: ['n1.side0'], pull: [0, 0, 1], neutral: 0, angle: 10 },
+    ],
+  } as never;
+  const hero = resolveSelectedFeatureHero({
+    doc: draftDoc,
+    bodies: [{ key: 'b1', ref: { node: 2, side: 'solid' }, mesh: { bounds: { min: [-10, -10, 0], max: [10, 10, 10] }, faces: [], edges: [], positions: [], indices: [], faceOfVertex: [] } }] as never,
+    selection: { bodies: [0], faces: [], edges: [] },
+    editNode: null,
+  });
+  assert.equal(hero?.params[0]?.min, -44);
+  assert.equal(hero?.params[0]?.max, 44);
+
+  // 3. Split-bed macro undo toast uses `베드 크기로 분할` instead of trailing pin cylinder
+  const baseDoc = { format: 'barocss-cad-model', schema: 4, units: 'mm', parameters: {}, outputs: {}, nodes: [{ kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [300, 60] }, { kind: 'extrude', sketch: 0, height: 20 }] };
+  const afterSplitBed = {
+    ...baseDoc,
+    nodes: [
+      ...baseDoc.nodes,
+      { kind: 'split', parent: { node: 1, side: 'solid' }, axis: 'x', at: 150 },
+      { kind: 'hole', parent: { node: 2, side: 'negative' }, center: [0, 0], radius: 3.3, axis: 'x', side: 'max', depth: 10 },
+      { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 3 },
+      { kind: 'extrude', sketch: 4, height: 20 },
+    ],
+  };
+  assert.equal(describeHistoryAction(baseDoc as never, afterSplitBed as never, 'ko'), '베드 크기로 분할');
+  assert.equal(describeHistoryAction(baseDoc as never, afterSplitBed as never, 'en'), 'Split to fit the bed');
+
+  // 4. Closed-solid CPU ray picking culls back-facing interior opposite wall (face 0) and hits camera-facing front wall (face 1)
+  const backFacingTriMesh = {
+    bounds: { min: [-10, -10, -10], max: [10, 10, 10] },
+    positions: new Float32Array([
+      // Face 0 (closer to +Z camera at z=5, BUT wound clockwise / back-facing toward +Z so det < 0)
+      -5, -5, 5,   -5, 5, 5,   5, -5, 5,
+      // Face 1 (farther at z=0, wound CCW outward facing +Z so det > 0)
+      -5, -5, 0,   5, -5, 0,   -5, 5, 0,
+    ]),
+    indices: new Uint32Array([0, 1, 2, 3, 4, 5]),
+    faceOfVertex: new Float32Array([0, 0, 0, 1, 1, 1]),
+    faces: [],
+    edges: [],
+  };
+  const cam = new OrbitCamera();
+  cam.target = [0, 0, 0];
+  cam.yaw = 0;
+  cam.pitch = Math.PI / 2;
+  cam.distance = 40;
+  const view = {
+    hidden: new Set(),
+    ghostBodies: new Set(),
+    offsets: new Map(),
+    exploded: false,
+    isolatedBodies: new Set(),
+    bodyFilters: undefined,
+  } as never;
+  const solidHit = rayHitBodies(
+    [{ index: 0, body: { key: 'b0', topology: { kind: 'solid', openShells: 0 }, mesh: backFacingTriMesh } }] as never,
+    { byId: new Map() } as never,
+    null,
+    200,
+    200,
+    400,
+    400,
+    cam,
+    view,
+    false,
+  );
+  assert.equal(solidHit?.face, 1, 'Closed solid must cull closer back-facing interior triangle');
+  const sheetHit = rayHitBodies(
+    [{ index: 0, body: { key: 'b0', topology: { kind: 'sheet', openShells: 1 }, mesh: backFacingTriMesh } }] as never,
+    { byId: new Map() } as never,
+    null,
+    200,
+    200,
+    400,
+    400,
+    cam,
+    view,
+    false,
+  );
+  assert.equal(sheetHit?.face, 0, 'Open sheet must preserve two-sided ray picking');
+});
+
+test('Ctrl+Y redo parity, cap-surface inspector edit cleanup, chamfer HandleValueBox onConfirm, and mounting-boss/vent drag handles (#1711, #1703, #1698)', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { resolveUndoRedoDirection, isUndoRedoKeyEvent } = await import('../src/app/commands/inputArbitrator');
+  const { withMountingBossEditHandles, withVentEditHandles } = await import('../src/viewport/gizmos/historyEditGizmo');
+
+  // 1. Ctrl+Y / Cmd+Y / Shift+Mod+Z all resolve to 'redo' identically (IME-safe via event.code)
+  for (const ev of [
+    { key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false },
+    { key: 'Y', code: 'KeyY', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false },
+    { key: 'ㅛ', code: 'KeyY', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false },
+    { key: 'y', code: 'KeyY', ctrlKey: false, shiftKey: false, altKey: false, metaKey: true },
+    { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true, altKey: false, metaKey: false },
+  ]) {
+    assert.equal(resolveUndoRedoDirection(ev), 'redo', `Expected redo for ${JSON.stringify(ev)}`);
+    assert.equal(isUndoRedoKeyEvent(ev), true);
+  }
+  assert.equal(resolveUndoRedoDirection({ key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false }), 'undo');
+
+  // 2. App clears designPluginTab/TPMS/carve overlays on editNode transition; commit clears parallel 'edit' active gizmo
+  const appSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  assert.match(appSrc, /if \(editNode === null\) return;\s*setDesignPluginTab\(null\);\s*setTpmsLatticePanelOpen\(false\);\s*setCarvePanelOpen\(false\);\s*setDockTab\('inspect'\);/);
+  const evalCommitSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/app/controllers/session/useStudioEvaluationAndCommits.ts'), 'utf8');
+  assert.match(evalCommitSrc, /if \(ok && editNode !== null && activeStore\.get\(\)\?\.cmd\.id === 'edit'\)/);
+  const overlaysSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/viewport/view/useViewportOverlays.tsx'), 'utf8');
+  assert.match(overlaysSrc, /onConfirm=\{\(\) => \{ valueBox\.current = null; \}\}/);
+
+  // 3. MeshToBrepConversionCard reads live wireStats.triangleCount before cached assessment
+  const meshCardSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/MeshToBrepConversionCard.tsx'), 'utf8');
+  assert.match(meshCardSrc, /const displayTriangles = wireStats\.triangleCount \|\| assessment\.triangleCount;/);
+
+  // 4. mounting-boss outerDiameter and vent width handles expose scale: 2 drag geometry
+  const dummyBody = {
+    key: 'b1',
+    ref: { node: 0, side: 'solid' },
+    mesh: {
+      bounds: { min: [-40, -30, 0], max: [40, 30, 20] },
+      faces: [{ name: 'n0.top', centroid: [0, 0, 20], normal: [0, 0, 1], kind: 'plane' }],
+      edges: [],
+      positions: [],
+      indices: [],
+      faceOfVertex: [],
+    },
+  };
+  const bossNodes = [
+    { kind: 'box', width: 80, depth: 60, height: 20 },
+    { kind: 'mounting-boss', parent: { node: 0, side: 'solid' }, face: 'n0.top', center: [0, 0], outerDiameter: 10, height: 14, holeDiameter: 4, holeDepth: 10, draft: 2 },
+  ] as never;
+  const bossCmd = withMountingBossEditHandles({ id: 'edit', label: 'Edit boss', icon: 'cad-boss', group: 'modify', available: () => ({ ok: true }) } as never, 1, bossNodes);
+  const bossHandles = bossCmd.handles?.({ doc: { nodes: bossNodes }, bodies: [dummyBody], selection: { bodies: [], faces: [], edges: [] } } as never, { x: 0, y: 0, height: 14, outerDiameter: 10 }) ?? [];
+  const bossDia = bossHandles.find(h => h.key === 'outerDiameter');
+  assert.equal(bossDia?.scale, 2);
+
+  const ventNodes = [
+    { kind: 'box', width: 80, depth: 60, height: 20 },
+    { kind: 'vent', parent: { node: 0, side: 'solid' }, face: 'n0.top', boundary: 'rectangle', center: [0, 0], width: 40, height: 24 },
+  ] as never;
+  const ventCmd = withVentEditHandles({ id: 'edit', label: 'Edit vent', icon: 'cad-vent', group: 'modify', available: () => ({ ok: true }) } as never, 1, ventNodes);
+  const ventHandles = ventCmd.handles?.({ doc: { nodes: ventNodes }, bodies: [dummyBody], selection: { bodies: [], faces: [], edges: [] } } as never, { x: 0, y: 0, width: 40, height: 24 }) ?? [];
+  const ventW = ventHandles.find(h => h.key === 'width');
+  assert.equal(ventW?.scale, 2);
+});

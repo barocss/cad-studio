@@ -159,9 +159,16 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
     if (feaMapActive && hit?.point) {
       setFeaProbePoint([hit.point[0], hit.point[1], hit.point[2]]);
     }
-    bridge.rememberPick(hit, additive);
-    onPick(hit, additive);
-  }, [setSkeletonSel, feaMapActive, bridge, onPick]);
+    const autoAdditiveFaceFillet = Boolean(
+      !additive
+      && active?.fillet?.type === 'face'
+      && hit?.face
+      && active.ctx.selection.faces.length === 1
+      && !active.ctx.selection.faces.some(f => f.body === hit.face!.body && f.face === hit.face!.face),
+    );
+    bridge.rememberPick(hit, additive || autoAdditiveFaceFillet);
+    onPick(hit, additive || autoAdditiveFaceFillet);
+  }, [setSkeletonSel, feaMapActive, bridge, onPick, active]);
   const cornerReliefMatchedSelection = useMemo(() => {
     const base = viewportSelection.selection;
     if (!active || active.cmd.id !== 'sheet-corner-relief' || active.ctx.selection.edges.length !== 1) return base;
@@ -192,7 +199,6 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
     }
     return { ...base, edges: [] };
   }, [active, viewportSelection.selection, shownBodies, bodies]);
-
   const modelSelection = useMemo(() => sceneSelection({
     display: {
       selection: cageInputActive ? emptySel : cornerReliefMatchedSelection,
@@ -207,7 +213,7 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
     draftFace: !heldDraftFace.view ? null : heldDraftFace.view.kind === 'ready' ? { kind: 'ready' } : { kind: 'picking', pick: heldDraftFace.pick },
     shellFace: shellFaceEditor.current ? shellFaceEditor.pick : undefined,
     finishEdge: finishEdgePick, proposedInstances: placedProposal,
-    filter: assembly.draft ? 'face' : pickFilter, command: { active: !!active, edgeFillet: active?.fillet?.type === 'edge', chamfer: active?.cmd.id === 'chamfer', facePick: active?.cmd.id === 'draft' || active?.cmd.id === DRAFT_EDIT || (active ? (isReferencePlaneEdit(active.cmd.id, active.values) || isExtrudeToFace(active.cmd.id, active.values)) : false) },
+    filter: assembly.draft ? 'face' : pickFilter, command: { active: !!active, edgeFillet: active?.fillet?.type === 'edge', chamfer: active?.cmd.id === 'chamfer', facePick: active?.cmd.id === 'draft' || active?.cmd.id === DRAFT_EDIT || active?.fillet?.type === 'face' || active?.fillet?.type === 'full-round' || (active ? (isReferencePlaneEdit(active.cmd.id, active.values) || isExtrudeToFace(active.cmd.id, active.values)) : false) },
     bandRailsAvailable: !section && !measure && !assembly.draft, meshBoxCrossing,
   }), [
     cageInputActive, viewportSelection.selection, modelUnavailable, historyPreviewBodies, selection.vertices,

@@ -712,15 +712,15 @@ export function StageWorkspaceAndChromeOverlays({
       {(() => {
         const bannerSpecs = smartDirectSpecs.length > 0
           ? smartDirectSpecs
-          : (active ? lastSmartDirectSpecs : []);
-        return !rendering && !drawing && !sketch && bannerSpecs.length > 0 ? (
+          : (active && active.cmd.id !== 'extrude' && active.cmd.id !== 'thin-extrude' ? lastSmartDirectSpecs : []);
+        return !rendering && !drawing && !sketch && !active && bannerSpecs.length > 0 ? (
           <SmartDirectBanner
             specs={bannerSpecs}
             smartEdgeMode={smartEdgeMode}
             setSmartEdgeMode={setSmartEdgeMode}
             smartFaceMode={smartFaceMode}
             setSmartFaceMode={setSmartFaceMode}
-            inactive={!!active}
+            inactive={false}
           />
         ) : null;
       })()}

@@ -308,6 +308,13 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
       changes: { canChangeDocument, pushUndo, setDoc, setMarker, setDirty, setEditNode, setSelection, setToast,
         retireBodies: () => { setBodies([]); claimBodies.current = true; } },
     });
+    // Clear any parallel History/HandleValueBox edit command (`cmd.id === 'edit'`) opened while
+    // editing this feature so its orange arrow gizmo never lingers after Apply (#1711).
+    if (ok && editNode !== null && activeStore.get()?.cmd.id === 'edit') {
+      commandApply.clear();
+      setActive(null);
+      setPreviewBodies(null);
+    }
     // Metadata-only commits (e.g. Design Table row add/rename/edit where geometry nodes, parameters,
     // and instances are unchanged) do not trigger a geometry worker evaluation; settle the work
     // reservation synchronously so an immediate follow-up Apply click is never blocked or merged (#1707).
@@ -315,7 +322,7 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
       workOwnership.current = settleWorkReservation(workOwnership.current, docNow.current, evaluatedRef.current);
     }
     return ok;
-  }, [doc, marker, bodies, acceptanceScope, keepLaterOnRollback]);
+  }, [doc, marker, bodies, editNode, acceptanceScope, keepLaterOnRollback, activeStore, commandApply, setActive, setPreviewBodies]);
   commitRef.current = commit; cageEdRef.current = cageEd;
   const commitFitTables = useFitTableCommit({
     model: { doc, evaluated, workerSession, assembly: inPlace?.assembly },
