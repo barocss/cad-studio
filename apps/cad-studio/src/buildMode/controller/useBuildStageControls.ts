@@ -494,12 +494,12 @@ export function useBuildStageControls({
       if (!mod) return;
       const isZ = event.code === 'KeyZ' || event.key.toLowerCase() === 'z';
       const isY = event.code === 'KeyY' || event.key.toLowerCase() === 'y';
-      if (isZ && !event.shiftKey && canUndo) {
+      if (isZ && !event.shiftKey) {
         event.preventDefault();
-        onUndo();
-      } else if (((isZ && event.shiftKey) || isY) && canRedo) {
+        if (canUndo) onUndo();
+      } else if ((isZ && event.shiftKey) || isY) {
         event.preventDefault();
-        onRedo();
+        if (canRedo) onRedo();
       }
     };
     window.addEventListener('keydown', onKeyDown);

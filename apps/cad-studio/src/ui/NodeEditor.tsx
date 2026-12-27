@@ -1,3 +1,4 @@
+import { CadPartLimits } from '@barocss/cad';
 import type { HeldFinishEdgeEditor } from '../state/useHeldFinishEdge';
 import type { HeldDraftFaceEditor } from '../state/heldDraftFaceSession';
 import type { HeldShellFaceEditor } from '../state/useHeldShellFace';
@@ -3736,7 +3737,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                           : f.key === 'endScale'
                             ? Math.min(numberBounds.max ?? 20, Math.max(5, Math.ceil(currentNumeric * 2)))
                             : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz' || f.key === 'sx' || f.key === 'sy' || f.key === 'sz')
-                              ? Math.max(5, Math.ceil(currentNumeric * 2))
+                              ? Math.min(100, Math.max(5, Math.ceil(currentNumeric * 2)))
                               : isKnurlDepth
                                 ? 3
                                 : frameWallSafeMax !== null
@@ -3746,7 +3747,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                     : thickenSafeMax !== null
                                       ? thickenSafeMax
                                       : node?.kind === 'thicken' && (f.key === 't' || f.key === 'thickness')
-                                        ? Math.min(200, Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5)))
+                                        ? ((extrudeFailure || invalidDimension) ? 25 : Math.min(200, Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))))
                                         : node?.kind === 'shell' && (f.key === 't' || f.key === 'thickness')
                                           ? (() => {
                                               const parentNode = draft[node.parent.node];
@@ -3755,7 +3756,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                               if (Number.isFinite(pHeight) && pHeight > 1) {
                                                 return Math.max(0.5, Math.floor((pHeight / 2 - 0.5) * 10) / 10);
                                               }
-                                              return Math.max(4.5, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                                              return (extrudeFailure || invalidDimension) ? 25 : Math.min(CadPartLimits.length, Math.max(4.5, Math.ceil(Math.abs(currentNumeric) * 2.5)));
                                             })()
                                           : node?.kind === 'thin-extrude' && f.key === 'wallThickness'
                                         ? Math.min(25, Math.max(10, Math.ceil(Math.abs(currentNumeric))))
@@ -3769,7 +3770,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                             ? (Math.abs(currentNumeric) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(currentNumeric) * 1.2) / 10) * 10))
                                             : (extrudeFailure || invalidDimension)
                                               ? 25
-                                              : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                                              : Math.min(
+                                                  Number.isFinite(numberBounds.max) ? (numberBounds.max as number) : CadPartLimits.length,
+                                                  Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5)),
+                                                );
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;
