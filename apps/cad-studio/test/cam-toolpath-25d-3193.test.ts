@@ -222,3 +222,32 @@ test('#2054: CAM preview export notifies, hashes/URIs collapse in details, and 2
   assert.match(cam25dSrc, /recordCamParamChange\('stepdownMM'/);
   assert.match(cam25dSrc, /cam25d\.undo\.undone/);
 });
+
+test('#1999: validateCamStockBlockDraft enforces 1..2000 mm bounds and splitGcodeLines ignores trailing newline', async () => {
+  const {
+    CAM_STOCK_DIM_LIMITS,
+    validateCamStockBlockDraft,
+    splitGcodeLines,
+  } = await import('../src/cam/camCutParamValidation');
+
+  assert.equal(CAM_STOCK_DIM_LIMITS.minMm, 1);
+  assert.equal(CAM_STOCK_DIM_LIMITS.maxMm, 2000);
+
+  const ok = validateCamStockBlockDraft(['80', '48', '16']);
+  assert.equal(ok.valid, true);
+  assert.deepEqual(ok.parsed, [80, 48, 16]);
+  assert.deepEqual(ok.invalidAxes, []);
+
+  const badZ = validateCamStockBlockDraft(['80', '48', '999999']);
+  assert.equal(badZ.valid, false);
+  assert.equal(badZ.parsed, null);
+  assert.deepEqual(badZ.invalidAxes, ['Z']);
+
+  const badNeg = validateCamStockBlockDraft(['-1', '0', '']);
+  assert.equal(badNeg.valid, false);
+  assert.deepEqual(badNeg.invalidAxes, ['X', 'Y', 'Z']);
+
+  assert.deepEqual(splitGcodeLines('G0 Z5\nM30\n'), ['G0 Z5', 'M30']);
+  assert.deepEqual(splitGcodeLines('G0 Z5\r\nM30\r\n'), ['G0 Z5', 'M30']);
+  assert.deepEqual(splitGcodeLines(''), []);
+});

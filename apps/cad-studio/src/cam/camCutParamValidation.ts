@@ -240,6 +240,55 @@ export interface CamStockThroughCutViolation {
  * Detects any enabled setup operation whose cut depth exceeds the machining stock Z thickness,
  * which risks penetrating the machine bed or vise (#1422).
  */
+export const CAM_STOCK_DIM_LIMITS = Object.freeze({
+  minMm: 1,
+  maxMm: 2000,
+});
+
+export interface CamStockBlockValidation {
+  readonly valid: boolean;
+  readonly parsed: [number, number, number] | null;
+  readonly invalidAxes: readonly ('X' | 'Y' | 'Z')[];
+}
+
+/**
+ * Strictly validates Machining Stock X/Y/Z string drafts against physical bounds (1..2000 mm)
+ * so negative inputs or 999999 cannot silently concatenate or overflow removed-volume telemetry (#1999).
+ */
+export function validateCamStockBlockDraft(
+  drafts: readonly [string, string, string],
+): CamStockBlockValidation {
+  const axes = ['X', 'Y', 'Z'] as const;
+  const parsed: number[] = [];
+  const invalidAxes: ('X' | 'Y' | 'Z')[] = [];
+  for (let i = 0; i < 3; i++) {
+    const n = parseStrictFiniteNumber(drafts[i]!);
+    if (n === null || n < CAM_STOCK_DIM_LIMITS.minMm || n > CAM_STOCK_DIM_LIMITS.maxMm) {
+      invalidAxes.push(axes[i]!);
+    } else {
+      parsed.push(n);
+    }
+  }
+  if (invalidAxes.length > 0) {
+    return { valid: false, parsed: null, invalidAxes };
+  }
+  return {
+    valid: true,
+    parsed: [parsed[0]!, parsed[1]!, parsed[2]!],
+    invalidAxes: [],
+  };
+}
+
+/**
+ * Splits a G-code program into lines without counting a single trailing empty line after the final newline
+ * (fixing #1999: `M30\n` reported 161 lines instead of 160).
+ */
+export function splitGcodeLines(raw: string): string[] {
+  if (!raw) return [];
+  const trimmed = raw.replace(/\r?\n$/, '');
+  return trimmed ? trimmed.split(/\r?\n/) : [];
+}
+
 export function detectStockThroughCutViolations(
   operations: readonly {
     readonly id: string;

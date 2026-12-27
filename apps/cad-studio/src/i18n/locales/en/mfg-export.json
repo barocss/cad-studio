@@ -348,6 +348,7 @@
   "cam.stock.autoSet": "Auto-Set Stock (+5 mm)",
   "cam.stock.applyBlock": "Apply Stock Block",
   "cam.stock.clear": "Clear",
+  "cam.stock.invalidRange": "Stock dimensions ({{axes}}) must be between {{min}} and {{max}} mm.",
   "drawing.section.dir.behind": "behind",
   "drawing.section.dir.beyond": "beyond",
   "drawing.section.dir.inFront": "in front of",

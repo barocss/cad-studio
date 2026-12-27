@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { splitGcodeLines } from '../cam/camCutParamValidation';
 import {
   downloadStudioGatedGCode,
   StudioGcodeGateRefusalError,
@@ -51,7 +52,7 @@ export function StudioGcodeGateBar({
 
   const notifyExportComplete = (artifact: AnyStudioGatedGcodeArtifact | null) => {
     if (!artifact) return;
-    const lines = artifact.gcode ? artifact.gcode.split('\n').length : 0;
+    const lines = splitGcodeLines(artifact.gcode ?? '').length;
     const bytes = new TextEncoder().encode(artifact.gcode ?? '').byteLength;
     const title = t('cam.gate.exportedTitle', { fileName: filename });
     const bcp47 = ({ ko: 'ko-KR', en: 'en-US' } as const)[locale];
@@ -89,7 +90,7 @@ export function StudioGcodeGateBar({
 
   const gcodeLines = useMemo(() => {
     const raw = effectiveArtifact?.gcode ?? '';
-    return raw ? raw.split('\n') : [];
+    return splitGcodeLines(raw);
   }, [effectiveArtifact?.gcode]);
 
   const filteredGcodeLines = useMemo(() => {
