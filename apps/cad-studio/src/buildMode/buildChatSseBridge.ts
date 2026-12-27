@@ -10,6 +10,7 @@ import {
 } from '../chat/client';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import { BAROCAD_SYSTEM_PROMPT, type BarocadCheckResult } from './barocadCompiler';
+import { selectBarocadDomainReference } from './buildDomainReferenceSelector';
 import type { BuildPin } from './buildModeTypes';
 
 export type BuildChatConnectionState =
@@ -122,6 +123,13 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   BAROCAD_DRY_INSTANCING_RULE,
 ].join('\n');
 
+const BAROCAD_DEFAULT_CRAFT_FLOOR_BRIEF = [
+  '1-Turn Design Brief & Default Craft Floor (apply when creating a brand-new model from a short or open prompt):',
+  '- Before emitting the ```barocad``` block, write a concise 4-5 line Design Plan covering: (1) overall real-world dimensions (mm), (2) functional subassembly/part breakdown, (3) repeated `part`+`place`/`repeat` instances, (4) 3+ contrasting PBR materials + `render:` mood, and (5) 1+ kinematic `mate` if articulated.',
+  '- Then immediately emit ONE complete ```barocad ... ``` block — do NOT stop at the plan or ask clarifying questions on a short prompt.',
+  '- Default Craft Floor: never settle for 1-2 bare boxes/cylinders; infer realistic proportions, build at least 3-5 distinct functional parts, use DRY `part`/`subassembly` + `place`/`repeat` for repeated items, assign 3+ contrasting PBR materials with a `render:` block, and sculpt edges/silhouettes with `fillet`, `chamfer`, `revolve`, or `loft`.',
+].join('\n');
+
 const BAROCAD_MAX_TELEMETRY_BODIES = 24;
 
 function round1(value: number): number {
@@ -221,6 +229,14 @@ export function formatBarocadCodeFirstPrompt(
     parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
     if (trimmedSource.split(/\r?\n/).length >= BAROCAD_PATCH_MIN_LINES) {
       parts.push(BAROCAD_INCREMENTAL_PATCH_INSTRUCTION);
+    }
+  } else {
+    parts.push(BAROCAD_DEFAULT_CRAFT_FLOOR_BRIEF);
+    const domainRef = selectBarocadDomainReference(prompt);
+    if (domainRef) {
+      parts.push(
+        `Verified Domain Reference (${domainRef.label} — "${domainRef.sampleId}"; match its structure, DRY instancing, materials, and mates while adapting freely to the user request):\n\`\`\`barocad\n${domainRef.snippet}\n\`\`\``,
+      );
     }
   }
   if (referenceImageCount > 0) {

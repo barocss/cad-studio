@@ -190,6 +190,8 @@ export function BarocssBuildWorkspace({
           onReconnectChat={() => void ctrl.handleReconnectChat()}
           streaming={ctrl.streaming}
           onStopStreaming={ctrl.handleStopStreaming}
+          autoRefineEnabled={ctrl.autoRefineEnabled}
+          onToggleAutoRefine={ctrl.handleToggleAutoRefine}
           activeToolLabel={ctrl.activeToolLabel}
           streamingSculptLabel={ctrl.streamingSculptLabel}
           samplesOpenRequestNonce={ctrl.samplesOpenRequestNonce}

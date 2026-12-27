@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type Dispatch,
@@ -115,6 +116,29 @@ export interface UseBuildBarocadActionsOptions {
   readonly t: BuildTranslateFn;
 }
 
+export const AUTO_REFINE_DELAY_MS = 450;
+
+export interface ShouldScheduleAutoRefineInput {
+  readonly autoRefineEnabled: boolean;
+  readonly isLive: boolean;
+  readonly isPatch: boolean;
+  readonly isSelfImprove: boolean;
+  readonly hasAborted: boolean;
+  readonly alreadyRefined: boolean;
+}
+
+/** Returns true iff a newly committed full live build should trigger one automatic visual self-improve pass. */
+export function shouldScheduleAutoRefine(input: ShouldScheduleAutoRefineInput): boolean {
+  return (
+    input.autoRefineEnabled
+    && input.isLive
+    && !input.isPatch
+    && !input.isSelfImprove
+    && !input.hasAborted
+    && !input.alreadyRefined
+  );
+}
+
 /** Builds an honest, localized offline AI disconnect guidance card instead of a regex fallback. */
 export function buildOfflineGuidanceMessage(
   t: BuildTranslateFn,
@@ -191,11 +215,42 @@ export function useBuildBarocadActions({
   const activeAbortRef = useRef<ReturnType<typeof createBuildStreamAbortController> | null>(null);
   const activeStreamMsgIdRef = useRef<string | null>(null);
   const activeSculptorFinishRef = useRef<(() => void) | null>(null);
+  const autoRefineTimerRef = useRef<number | null>(null);
+  const autoRefineUsedForTurnRef = useRef(false);
+  const handleSelfImproveRef = useRef<
+    (messageId: string, sourceOverride?: string, isAutoTriggered?: boolean) => void
+  >(() => {});
+  const [autoRefineEnabled, setAutoRefineEnabled] = useState(false);
+  const autoRefineEnabledRef = useRef(false);
   const [streaming, setStreaming] = useState(false);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
   const [streamingSculptLabel, setStreamingSculptLabel] = useState<string | null>(null);
 
+  const clearAutoRefineTimer = useCallback(() => {
+    if (autoRefineTimerRef.current !== null) {
+      window.clearTimeout(autoRefineTimerRef.current);
+      autoRefineTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    autoRefineEnabledRef.current = autoRefineEnabled;
+  }, [autoRefineEnabled]);
+
+  useEffect(() => clearAutoRefineTimer, [clearAutoRefineTimer]);
+
+  const handleToggleAutoRefine = useCallback(() => {
+    setAutoRefineEnabled(prev => {
+      const next = !prev;
+      autoRefineEnabledRef.current = next;
+      if (!next) clearAutoRefineTimer();
+      return next;
+    });
+  }, [clearAutoRefineTimer]);
+
   const handleStopStreaming = useCallback(() => {
+    clearAutoRefineTimer();
+    autoRefineUsedForTurnRef.current = true;
     const activeAbort = activeAbortRef.current;
     if (activeAbort) {
       activeAbort.abortByUser();
@@ -225,7 +280,7 @@ export function useBuildBarocadActions({
         ),
       );
     }
-  }, [onPreviewStreamingDoc, setMessages, t]);
+  }, [clearAutoRefineTimer, onPreviewStreamingDoc, setMessages, t]);
 
   const createProgressiveStreamSculptor = useCallback(() => {
     let latestText = '';
@@ -503,6 +558,8 @@ export function useBuildBarocadActions({
         return;
       }
 
+      clearAutoRefineTimer();
+      autoRefineUsedForTurnRef.current = false;
       const streamMsgId = `stream-${Date.now()}`;
       const priorTurns = [...messages.filter(m => m.role === 'user').map(m => m.text), trimmed];
       setMessages(prev => [
@@ -644,6 +701,24 @@ export function useBuildBarocadActions({
               patchWarnings,
               patchSummary,
             );
+            if (
+              shouldScheduleAutoRefine({
+                autoRefineEnabled: autoRefineEnabledRef.current,
+                isLive: connection.mode === 'gemini-live',
+                isPatch: Boolean(patchBlock),
+                isSelfImprove: false,
+                hasAborted: abortHandle.isAborted(),
+                alreadyRefined: autoRefineUsedForTurnRef.current,
+              })
+            ) {
+              autoRefineUsedForTurnRef.current = true;
+              onNotify(t('buildMode.autoRefine.label'), t('buildMode.autoRefine.scheduledToast'));
+              clearAutoRefineTimer();
+              autoRefineTimerRef.current = window.setTimeout(() => {
+                autoRefineTimerRef.current = null;
+                handleSelfImproveRef.current(streamMsgId, code, true);
+              }, AUTO_REFINE_DELAY_MS);
+            }
             return;
           }
 
@@ -709,6 +784,7 @@ export function useBuildBarocadActions({
     [
       activePin,
       bodies,
+      clearAutoRefineTimer,
       commitBarocadResultToMessage,
       compiledMates,
       compiledStudies,
@@ -722,6 +798,7 @@ export function useBuildBarocadActions({
       messages,
       onCaptureViewportSnapshot,
       onCommitDoc,
+      onNotify,
       onPreviewStreamingDoc,
       pendingAutoFrameRef,
       recordVersionSnapshot,
@@ -736,14 +813,16 @@ export function useBuildBarocadActions({
   );
 
   const handleSelfImproveBarocad = useCallback(
-    (messageId: string) => {
+    (messageId: string, sourceOverride?: string, isAutoTriggered = false) => {
       if (streaming) return;
       if (connection.mode !== 'gemini-live') {
-        onNotify(t('buildMode.barocad.selfImprove'), t('buildMode.barocad.selfImproveNeedLive'));
+        if (!isAutoTriggered) {
+          onNotify(t('buildMode.barocad.selfImprove'), t('buildMode.barocad.selfImproveNeedLive'));
+        }
         return;
       }
       const targetMsg = messages.find(m => m.id === messageId);
-      const baseSource = targetMsg?.barocad?.source ?? currentBarocadSource;
+      const baseSource = sourceOverride ?? targetMsg?.barocad?.source ?? currentBarocadSource;
       if (!baseSource) return;
 
       void captureBefore();
@@ -1410,7 +1489,13 @@ export function useBuildBarocadActions({
     ],
   );
 
+  useEffect(() => {
+    handleSelfImproveRef.current = handleSelfImproveBarocad;
+  }, [handleSelfImproveBarocad]);
+
   const resetBarocadSession = useCallback(() => {
+    clearAutoRefineTimer();
+    autoRefineUsedForTurnRef.current = false;
     if (activeAbortRef.current) {
       activeAbortRef.current.abortByUser();
       activeAbortRef.current = null;
@@ -1426,12 +1511,14 @@ export function useBuildBarocadActions({
     setStreamingSculptLabel(null);
     onPreviewStreamingDoc?.(null);
     chatSessionRef.current = undefined;
-  }, [onPreviewStreamingDoc, setCurrentBarocadSource]);
+  }, [clearAutoRefineTimer, onPreviewStreamingDoc, setCurrentBarocadSource]);
 
   return {
     streaming,
     activeToolLabel,
     streamingSculptLabel,
+    autoRefineEnabled,
+    handleToggleAutoRefine,
     handleSendPrompt,
     handleStopStreaming,
     handleSelfImproveBarocad,

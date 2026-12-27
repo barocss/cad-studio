@@ -259,7 +259,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const {
     streaming,
     activeToolLabel,
-    streamingSculptLabel,
+    streamingSculptLabel, autoRefineEnabled, handleToggleAutoRefine,
     handleSendPrompt,
     handleStopStreaming,
     handleSelfImproveBarocad,
@@ -413,7 +413,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     handleOpenSamplesDrawer,
     streaming,
     activeToolLabel,
-    streamingSculptLabel,
+    streamingSculptLabel, autoRefineEnabled, handleToggleAutoRefine,
     handleStopStreaming,
     canReplay: replay.canReplay,
     replayOpen: replay.replayOpen,
