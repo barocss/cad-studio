@@ -57,6 +57,7 @@ import {
 import {
   evaluateFourGates,
   formatFourGateDiagnosticForAi,
+  shouldAcceptDetailRefinement,
   shouldRunPhysicsSelfHeal,
   type FourGateEvaluation,
 } from '../buildFourGateEvaluator';
@@ -1232,7 +1233,6 @@ export function useBuildBarocadActions({
       const baseSource = sourceOverride ?? targetMsg?.barocad?.source ?? currentBarocadSource;
       if (!baseSource) return;
 
-      void captureBefore();
       const pills = computeBuildVerificationPills(bodies, t);
       const telemetrySummary = pills
         .map(p => `- ${p.label}: ${p.value} (${p.ok ? 'OK' : 'WARN'})`)
@@ -1247,6 +1247,29 @@ export function useBuildBarocadActions({
         telemetrySummary,
         partTelemetry,
       );
+      const baseCompiled = verifyCompiledBarocad(compileBarocad(baseSource, fileName));
+      const beforeGates: FourGateEvaluation | null = baseCompiled.ok
+        ? evaluateFourGates({
+            compiled: baseCompiled.compiled,
+            bodies: baseCompiled.verifiedBodies,
+            doc: baseCompiled.compiled.doc,
+            mates: baseCompiled.compiled.mates,
+            gears: baseCompiled.compiled.gears,
+            flexPipes: baseCompiled.compiled.flexPipes,
+            stressIsStale: false,
+            hasStressResult: false,
+            loadCaseCount: baseCompiled.compiled.studies.length,
+          })
+        : bodies.length > 0
+          ? evaluateFourGates({
+              bodies,
+              doc,
+              mates: compiledMates,
+              stressIsStale: false,
+              hasStressResult: false,
+              loadCaseCount: compiledStudies.length,
+            })
+          : null;
       const userLabel = t('buildMode.barocad.selfImproveUserLabel');
       const userMsg: BuildChatMessage = {
         id: `user-improve-${Date.now()}`,
@@ -1271,6 +1294,13 @@ export function useBuildBarocadActions({
       activeSculptorFinishRef.current = sculptor.finish;
 
       void (async () => {
+        // Wait 1 paint frame so WebGL has rendered the latest model before capturing Before/After + visual-critic snapshot
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+        }
+        await captureBefore();
+        if (abortHandle.isAborted()) return;
+
         const result = await streamBuildChatTurn({
           prompt: improvePrompt,
           doc,
@@ -1313,8 +1343,9 @@ export function useBuildBarocadActions({
           return;
         }
 
-        const fullImproveBlock = extractBarocadBlock(result.text);
-        const patchImproveBlock = !fullImproveBlock ? extractBarocadPatchFence(result.text) : null;
+        // Strongly prefer compact barocad-patch detail enrichment, falling back to full barocad block
+        const patchImproveBlock = extractBarocadPatchFence(result.text);
+        const fullImproveBlock = !patchImproveBlock ? extractBarocadBlock(result.text) : null;
         const patchImproveDiag = patchImproveBlock
           ? applyBarocadPatchWithDiagnostics(baseSource, patchImproveBlock)
           : null;
@@ -1323,7 +1354,9 @@ export function useBuildBarocadActions({
             ? summarizeBarocadPatchOperations(patchImproveBlock, patchImproveDiag)
             : undefined;
         const initialCode =
-          fullImproveBlock ?? (patchImproveDiag ? patchImproveDiag.source : null);
+          patchImproveDiag && patchImproveDiag.appliedCount > 0
+            ? patchImproveDiag.source
+            : fullImproveBlock;
         if (!initialCode) {
           activeAbortRef.current = null;
           activeStreamMsgIdRef.current = null;
@@ -1343,7 +1376,14 @@ export function useBuildBarocadActions({
         }
 
         sculptor.pauseStatus();
-        const { code, text, verified, patchWarnings, aborted } = await healBarocadIfNeeded(
+        const {
+          code,
+          text,
+          verified,
+          patchWarnings,
+          patchSummary: healPatchSummary,
+          aborted,
+        } = await healBarocadIfNeeded(
           initialCode,
           result.text,
           streamMsgId,
@@ -1366,6 +1406,33 @@ export function useBuildBarocadActions({
         setActiveToolLabel(null);
 
         if (verified.ok) {
+          const afterGates = evaluateFourGates({
+            compiled: verified.compiled,
+            bodies: verified.verifiedBodies,
+            doc: verified.compiled.doc,
+            mates: verified.compiled.mates,
+            gears: verified.compiled.gears,
+            flexPipes: verified.compiled.flexPipes,
+            stressIsStale: false,
+            hasStressResult: false,
+            loadCaseCount: verified.compiled.studies.length,
+          });
+          if (!shouldAcceptDetailRefinement(beforeGates, afterGates)) {
+            onPreviewStreamingDoc?.(null);
+            onNotify(t('buildMode.barocad.selfImprove'), t('buildMode.barocad.detailRevertedToast'));
+            setMessages(prev =>
+              prev.map(m =>
+                m.id === streamMsgId
+                  ? {
+                      ...m,
+                      text: `${stripBarocadAndPatchBlocks(text)}\n\n${t('buildMode.barocad.detailRevertedToast')}`.trim(),
+                      ...(beforeGates ? { fourGates: beforeGates } : {}),
+                    }
+                  : m,
+              ),
+            );
+            return;
+          }
           commitBarocadResultToMessage(
             streamMsgId,
             code,
@@ -1374,12 +1441,14 @@ export function useBuildBarocadActions({
             stripBarocadAndPatchBlocks(text),
             undefined,
             patchWarnings,
-            patchImproveSummary,
+            mergeBuildPatchSummaries(patchImproveSummary, healPatchSummary),
+            afterGates,
           );
           return;
         }
 
         onPreviewStreamingDoc?.(null);
+        onNotify(t('buildMode.barocad.selfImprove'), t('buildMode.barocad.detailRevertedToast'));
 
         const compileErrText = t('buildMode.barocad.compileError', {
           error: verified.errors[0] ?? 'Invalid BaroCAD',
@@ -1389,7 +1458,7 @@ export function useBuildBarocadActions({
             m.id === streamMsgId
               ? {
                   ...m,
-                  text: `${stripBarocadAndPatchBlocks(text)}\n\n${compileErrText}`.trim(),
+                  text: `${stripBarocadAndPatchBlocks(text)}\n\n${t('buildMode.barocad.detailRevertedToast')}\n${compileErrText}`.trim(),
                   isError: true,
                 }
               : m,
@@ -1401,14 +1470,13 @@ export function useBuildBarocadActions({
       bodies,
       captureBefore,
       commitBarocadResultToMessage,
+      compiledMates,
+      compiledStudies.length,
       connection.mode,
       createProgressiveStreamSculptor,
       currentBarocadSource,
       doc,
-      healBarocadIfNeeded,
-      messages,
-      onCaptureViewportSnapshot,
-      onNotify,
+      fileName,
       onPreviewStreamingDoc,
       setMessages,
       streaming,

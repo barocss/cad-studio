@@ -230,6 +230,7 @@
   "buildMode.barocad.paramInvalid": "Could not apply {param} = {value}: {error}",
   "buildMode.barocad.selfImproveNeedLive": "Connect Antigravity Live or Gemini Live to run visual AI self-improvement.",
   "buildMode.barocad.selfImproveUserLabel": "Inspect the live 3D render and improve geometry, proportions, and studio lighting.",
+  "buildMode.barocad.detailRevertedToast": "Detail patch skipped — kept previous verified model.",
   "buildMode.barocad.healing": "Auto-fixing BaroCAD B-Rep errors…",
   "buildMode.barocad.compileError": "BaroCAD compile error: {error}",
   "buildMode.barocad.decompileBtn": ".barocad",

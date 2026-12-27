@@ -70,6 +70,7 @@ import {
   evaluateFourGates,
   formatFourGateDiagnosticForAi,
   FOUR_GATE_MIN_STROKE_PCT,
+  shouldAcceptDetailRefinement,
   shouldRunPhysicsSelfHeal,
 } from '../src/buildMode/buildFourGateEvaluator';
 import {
@@ -5109,7 +5110,7 @@ test('per-part geometry telemetry, 5-point self-improve rubric, and High-Craft c
     telemetry,
   );
   assert.equal(selfImprovePrompt.includes('Per-part numeric telemetry:'), true);
-  assert.equal(selfImprovePrompt.includes('5-Point Visual & Geometric Critique Rubric:'), true);
+  assert.equal(selfImprovePrompt.includes('5-Point Visual & Geometric Critique Rubric'), true);
   assert.equal(selfImprovePrompt.includes('Sculpted silhouette'), true);
   assert.equal(selfImprovePrompt.includes('Clearances & alignment'), true);
   assert.equal(selfImprovePrompt.includes('Functional surface detail'), true);
@@ -5118,7 +5119,7 @@ test('per-part geometry telemetry, 5-point self-improve rubric, and High-Craft c
   assert.equal(selfImprovePrompt.includes('FAIL: wheel_r > 25'), true);
 
   const codeFirstPrompt = formatBarocadCodeFirstPrompt('Build a hypercar', null);
-  assert.equal(codeFirstPrompt.includes('High-Craft Multi-Part Design Discipline'), true);
+  assert.equal(codeFirstPrompt.includes('High-Craft Industrial Design Discipline'), true);
   assert.equal(codeFirstPrompt.includes('loft ... smooth=true'), true);
   assert.equal(codeFirstPrompt.includes('subtract'), true);
   assert.equal(codeFirstPrompt.includes('repeat circular'), true);
@@ -5587,7 +5588,7 @@ test('buildDomainReferenceSelector is removed with zero domain regex branching i
   assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('Stage 1 AI CAD Design Architect'), true);
   assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('1) 기능 & 전체 치수 (Envelope & Constraints)'), true);
   assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('2) 파트 & 서브어셈블리 분해 (Component Tree & DRY Instancing)'), true);
-  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('3) 기구학 & 하중 경로 (Kinematics, Mates & Structural Craft)'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('3) 기구학 & 하중 경로 (Kinematics, Mates & 3-Layer Detail Hierarchy)'), true);
   assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('4) 재질 & 스튜디오 룩 (PBR Palette)'), true);
   assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('5) 빌드 전 검증 체크리스트 (Pre-Build Validation Contract)'), true);
   const archPrompt = formatBarocadArchitectPrompt('4륜 탐사 로버 만들어줘', null, 1);
@@ -7696,6 +7697,59 @@ part drape:
   assert.equal(auditHtml.includes('부유 파트: drape.curtain'), true);
   assert.equal(auditHtml.includes('data-build-audit-study-material="true"'), true);
   assert.equal(auditHtml.includes('재질 불일치:'), true);
+});
+
+test('industrial design silhouette rules, visual-critic barocad-patch rubric, and 4-gate detail refinement guard work end-to-end', () => {
+  // 1. Stage 1 Architect enforces No Boxy Bricks + 3-Layer Detail Hierarchy
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('No Boxy Bricks'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('surface_loft'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('subd_box'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('3-Layer Detail Hierarchy'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('recessed bezels'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('parting-line seam'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('knurled grips'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('rubber pads/feet'), true);
+
+  // 2. Code-first & Visual Critic prompts enforce sculpted primary form, 3-layer detail, screenshot inspection & barocad-patch
+  const codeFirst = formatBarocadCodeFirstPrompt('데스크탑 오디오 앰프 만들어줘', null);
+  assert.equal(codeFirst.includes('No Boxy Bricks'), true);
+  assert.equal(codeFirst.includes('3-Layer Detail Hierarchy'), true);
+  assert.equal(codeFirst.includes('flex_pipe'), true);
+
+  const criticPrompt = formatBarocadSelfImprovePrompt('box body size=[120,80,40]', '- Bodies: 1 (OK)');
+  assert.equal(criticPrompt.includes('Industrial Design Visual Critic'), true);
+  assert.equal(criticPrompt.includes('attached rendered 3D viewport screenshot'), true);
+  assert.equal(criticPrompt.includes('```barocad-patch'), true);
+  assert.equal(criticPrompt.includes('recessed bezels'), true);
+  assert.equal(criticPrompt.includes('parting-line seam'), true);
+  assert.equal(criticPrompt.includes('knurled grips'), true);
+  assert.equal(criticPrompt.includes('>= 3` distinct PBR materials'), true);
+
+  // 3. 4-Gate safety guard accepts valid detail enrichment and rejects regressions
+  const makeGates = (
+    g1Passed: boolean,
+    nonManifold: readonly string[],
+    g2Passed: boolean,
+    g3Passed: boolean,
+    minStrokePct: number,
+  ) => ({
+    allPassed: g1Passed && g2Passed && g3Passed,
+    gate1Manifold: { passed: g1Passed, solidCount: 4, nonManifoldBodies: nonManifold },
+    gate2StaticInterference: { passed: g2Passed, overlappingPairs: [] },
+    gate3KinematicStroke: { passed: g3Passed, minStrokePct, mateResults: [], failingMates: [] },
+    gate4StressCoherence: { passed: true, stressIsStale: false, hasStressResult: false, loadCaseCount: 0 },
+  });
+
+  const cleanBefore = makeGates(true, [], true, true, 100);
+  assert.equal(shouldAcceptDetailRefinement(cleanBefore, makeGates(true, [], true, true, 100)), true);
+  assert.equal(shouldAcceptDetailRefinement(makeGates(true, [], true, false, 70), makeGates(true, [], true, true, 95)), true);
+  assert.equal(shouldAcceptDetailRefinement(cleanBefore, makeGates(false, ['bezel'], true, true, 100)), false);
+  assert.equal(shouldAcceptDetailRefinement(cleanBefore, makeGates(true, [], false, true, 100)), false);
+  assert.equal(shouldAcceptDetailRefinement(cleanBefore, makeGates(true, [], true, false, 60)), false);
+  assert.equal(shouldAcceptDetailRefinement(makeGates(true, [], true, false, 75), makeGates(true, [], true, false, 50)), false);
+  assert.equal(shouldAcceptDetailRefinement(makeGates(false, ['a'], true, true, 100), makeGates(false, ['a', 'b'], true, true, 100)), false);
+  assert.equal(shouldAcceptDetailRefinement(null, makeGates(true, [], true, true, 100)), true);
+  assert.equal(shouldAcceptDetailRefinement(null, makeGates(false, ['x'], true, true, 100)), false);
 });
 
 
