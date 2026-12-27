@@ -430,6 +430,55 @@ export function BuildStagePills({
         />
       )}
 
+      {/* Compact Camera View Presets & Reset below the top-right ViewCube (frees bottom toolbar width) */}
+      {activeTab === 'view' && (
+        <div
+          className="pointer-events-auto absolute right-3 top-[148px] z-20 flex items-center gap-0.5 rounded-xl border border-[#2a3142] bg-[#151821]/92 p-1 text-[11px] text-[#e2e8f0] shadow-lg backdrop-blur-md"
+          data-build-camera-pill="true"
+        >
+          {onSetCameraView && (
+            <div
+              className="inline-flex items-center gap-0.5"
+              data-build-camera-presets="true"
+            >
+              {CAMERA_PRESET_OPTIONS.map(preset => {
+                const isActive = activeCameraPreset === preset.id;
+                return (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => onSetCameraView(preset.id)}
+                    aria-pressed={isActive}
+                    data-build-camera-preset={preset.id}
+                    className={
+                      isActive
+                        ? 'h-6 rounded-md border border-primary bg-primary/20 px-1.5 text-[11px] font-semibold text-white hover:bg-primary/25'
+                        : 'h-6 rounded-md border border-transparent px-1.5 text-[11px] font-medium text-[#cbd5e1] hover:bg-[#1b202d] hover:text-white'
+                    }
+                  >
+                    {t(preset.labelKey)}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={onResetView}
+            title={t('buildMode.view.resetView')}
+            aria-label={t('buildMode.view.resetView')}
+            data-build-reset-view-btn="true"
+            className="h-6 rounded-md border border-transparent px-1.5 text-[11px] font-medium text-[#cbd5e1] hover:bg-[#1b202d] hover:text-white"
+          >
+            <Icon name="restart_alt" small />
+          </Button>
+        </div>
+      )}
+
       {/* Floating Bottom Glass Pill per Tab */}
       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex flex-col items-center gap-2">
         {replayOpen && replayTotalSteps >= 2 && (
@@ -677,46 +726,6 @@ export function BuildStagePills({
                 <span>{t('buildMode.replay.viewBtn')}</span>
               </Button>
             )}
-
-            {onSetCameraView && (
-              <div
-                className="inline-flex items-center gap-0.5 rounded-lg border border-[#2a3142] bg-[#111520] p-0.5"
-                data-build-camera-presets="true"
-              >
-                {CAMERA_PRESET_OPTIONS.map(preset => {
-                  const isActive = activeCameraPreset === preset.id;
-                  return (
-                    <Button
-                      key={preset.id}
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => onSetCameraView(preset.id)}
-                      aria-pressed={isActive}
-                      data-build-camera-preset={preset.id}
-                      className={
-                        isActive
-                          ? 'h-6 rounded-md border border-primary bg-primary/20 px-1.5 text-[11px] font-semibold text-white hover:bg-primary/25'
-                          : 'h-6 rounded-md border border-transparent px-1.5 text-[11px] font-medium text-[#cbd5e1] hover:bg-[#1b202d] hover:text-white'
-                      }
-                    >
-                      {t(preset.labelKey)}
-                    </Button>
-                  );
-                })}
-              </div>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={onResetView}
-              data-build-reset-view-btn="true"
-              className="h-7 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
-            >
-              {t('buildMode.view.resetView')}
-            </Button>
           </div>
         )}
 
