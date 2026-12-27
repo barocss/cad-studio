@@ -249,7 +249,7 @@ export function SketchTextSection({
   };
 
   return (
-    <section aria-label="Sketch text">
+    <section aria-label={t('sketch.text.sectionAria')}>
       <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>
         {t('sketch.text.title')}{' '}
         <InfoTip
@@ -263,7 +263,7 @@ export function SketchTextSection({
         <span>{t('sketch.text.text')}</span>
         <Input
           type="text"
-          aria-label="Sketch text"
+          aria-label={t('sketch.text.sectionAria')}
           placeholder={t('sketch.text.placeholder')}
           value={textDraft}
           onKeyDown={handleTextKeyDown}
@@ -291,24 +291,24 @@ export function SketchTextSection({
             id={fontInputId}
             type="file"
             accept=".ttf,font/ttf,application/font-sfnt"
-            aria-label="Sketch text font"
+            aria-label={t('sketch.text.fontInputAria')}
             className="text-xs file:mr-2 file:rounded file:border file:border-border file:bg-muted file:px-2 file:py-0.5 file:text-xs"
             onChange={handleFontFile}
           />
           <span className="muted small truncate">
             {font
               ? (usingBuiltInFont && font.filename === DEFAULT_SKETCH_FONT_NAME
-                ? `${font.filename} (Built-in default)`
+                ? `${font.filename} ${t('sketch.text.builtInSuffix')}`
                 : font.filename)
-              : loadingDefaultFont ? 'Loading default font…' : 'No TrueType font selected'}
+              : loadingDefaultFont ? t('sketch.text.loadingFont') : t('sketch.text.noFont')}
           </span>
         </span>
       </label>
 
-      <div className="pts" role="group" aria-label="Text placement" style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+      <div className="pts" role="group" aria-label={t('sketch.text.placementAria')} style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
         <span>{t('sketch.text.size')}</span>
         <NumberTextField
-          label="Text size"
+          label={t('sketch.text.size')}
           value={size}
           min={0.1}
           unit="mm"
@@ -316,35 +316,35 @@ export function SketchTextSection({
         />
         <span>{t('sketch.text.anchorX')}</span>
         <NumberTextField
-          label="Anchor X"
+          label={t('sketch.text.anchorX')}
           value={at[0]}
           unit="mm"
           onCommit={v => { const next: [number, number] = [v, at[1]]; setAt(next); emitShape({ at: next }); }}
         />
         <span>{t('sketch.text.anchorY')}</span>
         <NumberTextField
-          label="Anchor Y"
+          label={t('sketch.text.anchorY')}
           value={at[1]}
           unit="mm"
           onCommit={v => { const next: [number, number] = [at[0], v]; setAt(next); emitShape({ at: next }); }}
         />
         <span>{t('sketch.text.angle')}</span>
         <NumberTextField
-          label="Text angle"
+          label={t('sketch.text.angle')}
           value={angle}
           unit="°"
           onCommit={v => { setAngle(v); emitShape({ angle: v }); }}
         />
         <span>{t('sketch.text.tracking')}</span>
         <NumberTextField
-          label="Text tracking"
+          label={t('sketch.text.tracking')}
           value={tracking}
           unit="mm"
           onCommit={v => { setTracking(v); emitShape({ tracking: v }); }}
         />
         <span>{t('sketch.text.tol')}</span>
         <NumberTextField
-          label="Curve tolerance"
+          label={t('sketch.text.tol')}
           value={tolerance}
           min={0.001}
           unit="mm"
@@ -366,7 +366,7 @@ export function SketchTextSection({
             type="button"
             variant="ghost"
             size="xs"
-            aria-label="Place text"
+            aria-label={t('sketch.text.place')}
             disabled={!font || !textDraft.trim()}
             onClick={() => emitShape({}, true)}
           >
@@ -378,7 +378,7 @@ export function SketchTextSection({
             type="button"
             variant="ghost"
             size="xs"
-            aria-label="Add another text"
+            aria-label={t('sketch.text.addAnother')}
             onClick={() => onAddAnother(active)}
           >
             {t('sketch.text.addAnother')}
@@ -389,7 +389,7 @@ export function SketchTextSection({
             type="button"
             variant="secondary"
             size="xs"
-            aria-label="Explode text"
+            aria-label={t('sketch.text.explode')}
             data-tip={t('sketch.outline.explodeTextTip')}
             data-tip-desc={t('sketch.outline.explodeTextShortDesc')}
             onClick={onExplodeText}
