@@ -431,6 +431,7 @@ export function useBuildBarocadActions({
       const effectiveGates =
         fourGates
         ?? evaluateFourGates({
+          compiled,
           bodies: verifiedBodies,
           doc: nextDoc,
           mates: compiled.mates,
@@ -899,6 +900,7 @@ export function useBuildBarocadActions({
             let finalBodies = verified.verifiedBodies;
             const loadCaseCount = parseArchitectLoadCases(pipeline.architectSpec).length;
             let finalGates = evaluateFourGates({
+              compiled: finalCompiled,
               bodies: finalBodies,
               doc: finalCompiled.doc,
               mates: finalCompiled.mates,
@@ -959,6 +961,7 @@ export function useBuildBarocadActions({
                       stripBarocadAndPatchBlocks(physRes.text),
                     );
                     finalGates = evaluateFourGates({
+                      compiled: finalCompiled,
                       bodies: finalBodies,
                       doc: finalCompiled.doc,
                       mates: finalCompiled.mates,

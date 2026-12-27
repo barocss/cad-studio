@@ -6091,6 +6091,7 @@ mate y_axis slider rail_base y_carriage axis=x limits=[0, 40]
   if (!blockedCompiled.ok) return;
   const blockedEval = getOrEvaluateCompiledDoc(blockedCompiled);
   const blockedGates = evaluateFourGates({
+    compiled: blockedCompiled,
     bodies: blockedEval.bodies,
     doc: blockedCompiled.doc,
     mates: blockedCompiled.mates,
@@ -6102,6 +6103,8 @@ mate y_axis slider rail_base y_carriage axis=x limits=[0, 40]
   });
   assert.equal(blockedGates.gate1Manifold.passed, true);
   assert.equal(blockedGates.gate2StaticInterference.passed, true);
+  assert.equal(blockedGates.gate2StaticInterference.source, 'exact-kernel');
+  assert.equal(blockedGates.gate2StaticInterference.interferenceVolumeMm3, 0);
   assert.equal(blockedGates.gate3KinematicStroke.passed, false);
   assert.equal(blockedGates.gate4StressCoherence.passed, false);
   assert.equal(blockedGates.allPassed, false);
@@ -6151,6 +6154,7 @@ mate x_axis slider base_plate carriage axis=x limits=[0, 40]
   if (!clearCompiled.ok) return;
   const clearEval = getOrEvaluateCompiledDoc(clearCompiled);
   const clearGates = evaluateFourGates({
+    compiled: clearCompiled,
     bodies: clearEval.bodies,
     doc: clearCompiled.doc,
     mates: clearCompiled.mates,
@@ -6162,6 +6166,14 @@ mate x_axis slider base_plate carriage axis=x limits=[0, 40]
   });
   assert.equal(clearGates.gate1Manifold.passed, true);
   assert.equal(clearGates.gate2StaticInterference.passed, true);
+  assert.equal(clearGates.gate2StaticInterference.source, 'exact-kernel');
+  assert.equal(clearGates.gate2StaticInterference.interferenceVolumeMm3, 0);
+  assert.ok(
+    clearGates.gate2StaticInterference.minClearanceMm !== null
+    && clearGates.gate2StaticInterference.minClearanceMm !== undefined
+    && Math.abs(clearGates.gate2StaticInterference.minClearanceMm - 1) < 0.05,
+    `Expected ~1 mm exact clearance on clearGates, got ${clearGates.gate2StaticInterference.minClearanceMm}`,
+  );
   assert.equal(clearGates.gate3KinematicStroke.passed, true);
   assert.equal(clearGates.gate3KinematicStroke.minStrokePct, 100);
   assert.equal(clearGates.gate4StressCoherence.passed, true);
@@ -6180,14 +6192,63 @@ part mov_block:
   if (!overlapCompiled.ok) return;
   const overlapEval = getOrEvaluateCompiledDoc(overlapCompiled);
   const overlapGates = evaluateFourGates({
+    compiled: overlapCompiled,
     bodies: overlapEval.bodies,
     doc: overlapCompiled.doc,
     mates: overlapCompiled.mates,
   });
   assert.equal(overlapGates.gate2StaticInterference.passed, false);
+  assert.equal(overlapGates.gate2StaticInterference.source, 'exact-kernel');
   assert.ok(overlapGates.gate2StaticInterference.overlappingPairs.length >= 1);
+  assert.equal(overlapGates.gate2StaticInterference.overlappingPairs[0]!.exact, true);
+  assert.ok(
+    Math.abs((overlapGates.gate2StaticInterference.interferenceVolumeMm3 ?? 0) - 24000) < 1,
+    `Expected exact 24000 mm3 overlap, got ${overlapGates.gate2StaticInterference.interferenceVolumeMm3}`,
+  );
+  assert.equal(overlapGates.gate2StaticInterference.minClearanceMm, 0);
+  const overlapDiag = formatFourGateDiagnosticForAi(overlapGates);
+  assert.equal(overlapDiag.includes('exact 24000 mm³'), true, `Unexpected diag: ${overlapDiag}`);
 
-  // 4. Showcase check on welded-steel-gantry
+  // 3b. Legacy mesh-fallback path still works when compiled is omitted
+  const fallbackOverlapGates = evaluateFourGates({
+    bodies: overlapEval.bodies,
+    doc: overlapCompiled.doc,
+    mates: overlapCompiled.mates,
+  });
+  assert.equal(fallbackOverlapGates.gate2StaticInterference.passed, false);
+  assert.equal(fallbackOverlapGates.gate2StaticInterference.source, 'mesh-fallback');
+
+  // 3c. Tight clearance (< 0.5 mm) reported without false interference failure
+  const tightSrc = `
+part left_plate:
+  box a size=[20, 20, 10] at=[-10.1, 0, 5]
+
+part right_plate:
+  box b size=[20, 20, 10] at=[10.1, 0, 5]
+`;
+  const tightCompiled = compileBarocad(tightSrc, 'tight.barocad');
+  assert.equal(tightCompiled.ok, true);
+  if (!tightCompiled.ok) return;
+  const tightEval = getOrEvaluateCompiledDoc(tightCompiled);
+  const tightGates = evaluateFourGates({
+    compiled: tightCompiled,
+    bodies: tightEval.bodies,
+    doc: tightCompiled.doc,
+    mates: tightCompiled.mates,
+  });
+  assert.equal(tightGates.gate2StaticInterference.passed, true);
+  assert.equal(tightGates.gate2StaticInterference.source, 'exact-kernel');
+  assert.equal(tightGates.gate2StaticInterference.interferenceVolumeMm3, 0);
+  assert.ok(
+    tightGates.gate2StaticInterference.minClearanceMm !== null
+    && tightGates.gate2StaticInterference.minClearanceMm !== undefined
+    && Math.abs(tightGates.gate2StaticInterference.minClearanceMm - 0.2) < 0.02,
+    `Expected ~0.2 mm tight clearance, got ${tightGates.gate2StaticInterference.minClearanceMm}`,
+  );
+  assert.equal(tightGates.gate2StaticInterference.tightClearancePairs?.length, 1);
+  assert.equal(formatFourGateDiagnosticForAi(tightGates).includes('TIGHT:'), true);
+
+  // 4. Showcase check on welded-steel-gantry (exact kernel)
   const gantry = findBuildSampleById('welded-steel-gantry');
   assert.ok(gantry, 'Missing welded-steel-gantry sample');
   const gantryCompiled = compileBarocad(gantry.barocadSource, 'welded-steel-gantry.barocad');
@@ -6195,12 +6256,14 @@ part mov_block:
   if (!gantryCompiled.ok) return;
   const gantryEval = getOrEvaluateCompiledDoc(gantryCompiled);
   const gantryGates = evaluateFourGates({
+    compiled: gantryCompiled,
     bodies: gantryEval.bodies,
     doc: gantryCompiled.doc,
     mates: gantryCompiled.mates,
     gears: gantryCompiled.gears,
     flexPipes: gantryCompiled.flexPipes,
   });
+  assert.equal(gantryGates.gate2StaticInterference.source, 'exact-kernel');
   assert.equal(gantryGates.gate1Manifold.passed, true);
   assert.equal(gantryGates.gate4StressCoherence.passed, true);
 

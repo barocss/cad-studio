@@ -1,9 +1,11 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type {
-  BarocadFlexPipeSpec,
-  BarocadGearInstanceSpec,
-  BarocadMateSpec,
+import {
+  analyzeBarocadAssemblyClearance,
+  type BarocadCompileSuccess,
+  type BarocadFlexPipeSpec,
+  type BarocadGearInstanceSpec,
+  type BarocadMateSpec,
 } from './barocadCompiler';
 import {
   clampMateValuesAgainstCollision,
@@ -27,6 +29,14 @@ export interface StaticOverlapPair {
   readonly bodyBName: string;
   readonly overlapMm: readonly [number, number, number];
   readonly overlapVolumeMm3: number;
+  readonly minClearanceMm?: number;
+  readonly exact?: boolean;
+}
+
+export interface TightClearancePair {
+  readonly bodyAName: string;
+  readonly bodyBName: string;
+  readonly minClearanceMm: number;
 }
 
 export interface MateStrokeResult {
@@ -53,6 +63,10 @@ export interface FourGateEvaluation {
   readonly gate2StaticInterference: {
     readonly passed: boolean;
     readonly overlappingPairs: readonly StaticOverlapPair[];
+    readonly interferenceVolumeMm3?: number;
+    readonly minClearanceMm?: number | null;
+    readonly tightClearancePairs?: readonly TightClearancePair[];
+    readonly source?: 'exact-kernel' | 'mesh-fallback';
   };
   readonly gate3KinematicStroke: {
     readonly passed: boolean;
@@ -71,12 +85,25 @@ export interface FourGateEvaluation {
 export interface EvaluateFourGatesInput {
   readonly bodies: readonly BodyResult[];
   readonly doc: StudioDoc;
+  readonly compiled?: BarocadCompileSuccess;
   readonly mates?: readonly BarocadMateSpec[];
   readonly gears?: readonly BarocadGearInstanceSpec[];
   readonly flexPipes?: readonly BarocadFlexPipeSpec[];
   readonly stressIsStale?: boolean;
   readonly hasStressResult?: boolean;
   readonly loadCaseCount?: number;
+}
+
+const DEFAULT_TIGHT_CLEARANCE_MM = 0.5;
+
+function roundVolMm3(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return value < 0.05 ? Number(value.toPrecision(3)) : Math.round(value * 10) / 10;
+}
+
+function roundMm2(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 100) / 100;
 }
 
 function isSolidBody(body: BodyResult): boolean {
@@ -337,6 +364,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
   const {
     bodies,
     doc,
+    compiled,
     mates = [],
     gears = [],
     flexPipes = [],
@@ -367,45 +395,122 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
   }
   const gate1Passed = solidEntries.length > 0 && nonManifoldBodies.length === 0;
 
-  // Gate 2: Static interference (skip flex_pipe, same-part solids, and fastened mate pairs)
+  // Gate 2: Static interference (skip flex_pipe, same-part solids, and fastened mate pairs).
+  // Prefer `@barocss/barocad` v0.5.123 exact Boolean `analyzeBarocadAssemblyClearance` when `compiled` is available;
+  // fall back to ray-cast mesh sampling only for legacy synthetic callers without a `BarocadCompileSuccess`.
   const flexSet = collectFlexPipeBodyIndices(bodies, doc, flexPipes);
   const overlappingPairs: StaticOverlapPair[] = [];
-  for (let i = 0; i < solidEntries.length; i++) {
-    const a = solidEntries[i]!;
-    if (flexSet.has(a.index)) continue;
-    for (let j = i + 1; j < solidEntries.length; j++) {
-      const b = solidEntries[j]!;
-      if (flexSet.has(b.index)) continue;
-      if (shareSamePartPrefix(a.label, b.label)) continue;
-      if (areFastenedTogether(a.body, b.body, mates, doc)) continue;
+  const tightClearancePairs: TightClearancePair[] = [];
+  let interferenceVolumeMm3 = 0;
+  let minClearanceMm: number | null = null;
+  let gate2Source: 'exact-kernel' | 'mesh-fallback' = 'mesh-fallback';
 
-      const ox = Math.min(a.body.mesh.bounds.max[0], b.body.mesh.bounds.max[0])
-        - Math.max(a.body.mesh.bounds.min[0], b.body.mesh.bounds.min[0]);
-      if (ox <= OVERLAP_MARGIN_MM) continue;
-      const oy = Math.min(a.body.mesh.bounds.max[1], b.body.mesh.bounds.max[1])
-        - Math.max(a.body.mesh.bounds.min[1], b.body.mesh.bounds.min[1]);
-      if (oy <= OVERLAP_MARGIN_MM) continue;
-      const oz = Math.min(a.body.mesh.bounds.max[2], b.body.mesh.bounds.max[2])
-        - Math.max(a.body.mesh.bounds.min[2], b.body.mesh.bounds.min[2]);
-      if (oz <= OVERLAP_MARGIN_MM) continue;
+  if (compiled?.ok) {
+    gate2Source = 'exact-kernel';
+    const entryById = new Map<string, (typeof solidEntries)[number]>();
+    for (const entry of solidEntries) {
+      entryById.set(entry.body.key, entry);
+      entryById.set(entry.label, entry);
+    }
+    const ignorePairs: [string, string][] = [];
+    for (let i = 0; i < solidEntries.length; i++) {
+      const a = solidEntries[i]!;
+      for (let j = i + 1; j < solidEntries.length; j++) {
+        const b = solidEntries[j]!;
+        if (
+          flexSet.has(a.index)
+          || flexSet.has(b.index)
+          || shareSamePartPrefix(a.label, b.label)
+          || areFastenedTogether(a.body, b.body, mates, doc)
+        ) {
+          ignorePairs.push([a.body.key, b.body.key]);
+        }
+      }
+    }
+    const report = analyzeBarocadAssemblyClearance(compiled, {
+      ignorePairs,
+      tightClearanceMm: DEFAULT_TIGHT_CLEARANCE_MM,
+    });
+    interferenceVolumeMm3 = roundVolMm3(report.totalInterferenceVolumeMm3);
+    minClearanceMm = report.minClearanceMm === null ? null : roundMm2(report.minClearanceMm);
 
-      if (bodiesPenetrateStatically(a.body, b.body, OVERLAP_MARGIN_MM)) {
-        overlappingPairs.push({
-          bodyAKey: a.body.key,
-          bodyAName: a.label,
-          bodyBKey: b.body.key,
-          bodyBName: b.label,
-          overlapMm: [
-            Math.round(ox * 10) / 10,
-            Math.round(oy * 10) / 10,
-            Math.round(oz * 10) / 10,
-          ],
-          overlapVolumeMm3: Math.round(ox * oy * oz),
-        });
+    for (const hit of report.overlappingPairs) {
+      if (overlappingPairs.length >= 8) break;
+      const a = entryById.get(hit.bodyA);
+      const b = entryById.get(hit.bodyB);
+      const ox = a && b
+        ? Math.max(0, Math.min(a.body.mesh.bounds.max[0], b.body.mesh.bounds.max[0]) - Math.max(a.body.mesh.bounds.min[0], b.body.mesh.bounds.min[0]))
+        : 0;
+      const oy = a && b
+        ? Math.max(0, Math.min(a.body.mesh.bounds.max[1], b.body.mesh.bounds.max[1]) - Math.max(a.body.mesh.bounds.min[1], b.body.mesh.bounds.min[1]))
+        : 0;
+      const oz = a && b
+        ? Math.max(0, Math.min(a.body.mesh.bounds.max[2], b.body.mesh.bounds.max[2]) - Math.max(a.body.mesh.bounds.min[2], b.body.mesh.bounds.min[2]))
+        : 0;
+      overlappingPairs.push({
+        bodyAKey: a?.body.key ?? hit.bodyA,
+        bodyAName: a?.label ?? hit.bodyA,
+        bodyBKey: b?.body.key ?? hit.bodyB,
+        bodyBName: b?.label ?? hit.bodyB,
+        overlapMm: [
+          Math.round(ox * 10) / 10,
+          Math.round(oy * 10) / 10,
+          Math.round(oz * 10) / 10,
+        ],
+        overlapVolumeMm3: roundVolMm3(hit.interferenceVolumeMm3),
+        minClearanceMm: roundMm2(hit.minClearanceMm),
+        exact: true,
+      });
+    }
+    for (const tight of report.tightClearancePairs) {
+      if (tightClearancePairs.length >= 8) break;
+      tightClearancePairs.push({
+        bodyAName: entryById.get(tight.bodyA)?.label ?? tight.bodyA,
+        bodyBName: entryById.get(tight.bodyB)?.label ?? tight.bodyB,
+        minClearanceMm: roundMm2(tight.minClearanceMm),
+      });
+    }
+  } else {
+    for (let i = 0; i < solidEntries.length; i++) {
+      const a = solidEntries[i]!;
+      if (flexSet.has(a.index)) continue;
+      for (let j = i + 1; j < solidEntries.length; j++) {
+        const b = solidEntries[j]!;
+        if (flexSet.has(b.index)) continue;
+        if (shareSamePartPrefix(a.label, b.label)) continue;
+        if (areFastenedTogether(a.body, b.body, mates, doc)) continue;
+
+        const ox = Math.min(a.body.mesh.bounds.max[0], b.body.mesh.bounds.max[0])
+          - Math.max(a.body.mesh.bounds.min[0], b.body.mesh.bounds.min[0]);
+        if (ox <= OVERLAP_MARGIN_MM) continue;
+        const oy = Math.min(a.body.mesh.bounds.max[1], b.body.mesh.bounds.max[1])
+          - Math.max(a.body.mesh.bounds.min[1], b.body.mesh.bounds.min[1]);
+        if (oy <= OVERLAP_MARGIN_MM) continue;
+        const oz = Math.min(a.body.mesh.bounds.max[2], b.body.mesh.bounds.max[2])
+          - Math.max(a.body.mesh.bounds.min[2], b.body.mesh.bounds.min[2]);
+        if (oz <= OVERLAP_MARGIN_MM) continue;
+
+        if (bodiesPenetrateStatically(a.body, b.body, OVERLAP_MARGIN_MM)) {
+          const vol = Math.round(ox * oy * oz);
+          interferenceVolumeMm3 += vol;
+          overlappingPairs.push({
+            bodyAKey: a.body.key,
+            bodyAName: a.label,
+            bodyBKey: b.body.key,
+            bodyBName: b.label,
+            overlapMm: [
+              Math.round(ox * 10) / 10,
+              Math.round(oy * 10) / 10,
+              Math.round(oz * 10) / 10,
+            ],
+            overlapVolumeMm3: vol,
+            exact: false,
+          });
+        }
+        if (overlappingPairs.length >= 8) break;
       }
       if (overlappingPairs.length >= 8) break;
     }
-    if (overlappingPairs.length >= 8) break;
   }
   const gate2Passed = overlappingPairs.length === 0;
 
@@ -479,6 +584,10 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
     gate2StaticInterference: {
       passed: gate2Passed,
       overlappingPairs,
+      interferenceVolumeMm3,
+      minClearanceMm,
+      tightClearancePairs,
+      source: gate2Source,
     },
     gate3KinematicStroke: {
       passed: gate3Passed,
@@ -513,11 +622,25 @@ export function shouldRunPhysicsSelfHeal(input: {
 /** Formats concise, exact Gate 2 & Gate 3 diagnostics for the targeted physics self-heal AI turn. */
 export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): string {
   const lines: string[] = [];
-  if (!evalResult.gate2StaticInterference.passed) {
-    lines.push('Gate 2 Static Interference (overlapping rigid bodies):');
-    for (const pair of evalResult.gate2StaticInterference.overlappingPairs) {
+  const g2 = evalResult.gate2StaticInterference;
+  if (!g2.passed) {
+    const exactSuffix =
+      g2.source === 'exact-kernel' && g2.interferenceVolumeMm3 !== undefined
+        ? ` — exact total ${g2.interferenceVolumeMm3} mm³${g2.minClearanceMm !== null && g2.minClearanceMm !== undefined ? `, min clearance ${g2.minClearanceMm} mm` : ''}`
+        : '';
+    lines.push(`Gate 2 Static Interference (overlapping rigid bodies${exactSuffix}):`);
+    for (const pair of g2.overlappingPairs) {
+      const volPrefix = pair.exact ? 'exact ' : '~';
       lines.push(
-        `- OVERLAP: ${pair.bodyAName} <-> ${pair.bodyBName} (overlap AABB ${pair.overlapMm.join('x')} mm, ~${pair.overlapVolumeMm3} mm3)`,
+        `- OVERLAP: ${pair.bodyAName} <-> ${pair.bodyBName} (${volPrefix}${pair.overlapVolumeMm3} mm³, overlap AABB ${pair.overlapMm.join('x')} mm)`,
+      );
+    }
+  }
+  if (g2.tightClearancePairs && g2.tightClearancePairs.length > 0) {
+    lines.push(`Tight Clearances (< ${DEFAULT_TIGHT_CLEARANCE_MM} mm):`);
+    for (const tight of g2.tightClearancePairs) {
+      lines.push(
+        `- TIGHT: ${tight.bodyAName} <-> ${tight.bodyBName} (min clearance ${tight.minClearanceMm} mm)`,
       );
     }
   }
