@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type {
+  BarocadFlexPipeSpec,
   BarocadGearInstanceSpec,
   BarocadMateSpec,
   BarocadStudySpec,
 } from '../barocadCompiler';
 import {
   clampMateValuesAgainstCollision,
+  computeDynamicFlexPipeGeometry,
   getArticulatedMates,
   getMateInitialValue,
   getMateLimits,
@@ -27,6 +29,7 @@ export interface UseBuildMatesAndPhysicsOptions {
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
   readonly onApplyBodyTransforms?: (transforms: Map<number, Float64Array> | null) => void;
+  readonly onApplyFlexPipeBodies?: (overrides: Map<number, BodyResult> | null) => void;
   readonly onResetView: () => void;
   readonly t: BuildTranslateFn;
 }
@@ -35,11 +38,13 @@ export function useBuildMatesAndPhysics({
   doc,
   bodies,
   onApplyBodyTransforms,
+  onApplyFlexPipeBodies,
   onResetView,
   t,
 }: UseBuildMatesAndPhysicsOptions) {
   const [compiledMates, setCompiledMates] = useState<readonly BarocadMateSpec[]>([]);
   const [compiledGears, setCompiledGears] = useState<readonly BarocadGearInstanceSpec[]>([]);
+  const [compiledFlexPipes, setCompiledFlexPipes] = useState<readonly BarocadFlexPipeSpec[]>([]);
   const [mateValues, setMateValues] = useState<Readonly<Record<string, number>>>({});
   const [matePlaying, setMatePlaying] = useState(false);
   const [compiledStudies, setCompiledStudies] = useState<readonly BarocadStudySpec[]>([]);
@@ -53,6 +58,8 @@ export function useBuildMatesAndPhysics({
   const physicsRunIdRef = useRef(0);
   const onApplyBodyTransformsRef = useRef(onApplyBodyTransforms);
   onApplyBodyTransformsRef.current = onApplyBodyTransforms;
+  const onApplyFlexPipeBodiesRef = useRef(onApplyFlexPipeBodies);
+  onApplyFlexPipeBodiesRef.current = onApplyFlexPipeBodies;
 
   const cancelPhysicsRaf = useCallback(() => {
     physicsRunIdRef.current += 1;
@@ -65,10 +72,46 @@ export function useBuildMatesAndPhysics({
   const articulatedMates = useMemo(() => getArticulatedMates(compiledMates), [compiledMates]);
   const physicsMetrics = useMemo(() => computePhysicsAssemblyMetrics(bodies), [bodies]);
   const collisionClamp = useMemo(
-    () => clampMateValuesAgainstCollision(compiledMates, mateValues, bodies, doc, compiledGears),
-    [bodies, compiledGears, compiledMates, doc, mateValues],
+    () =>
+      clampMateValuesAgainstCollision(
+        compiledMates,
+        mateValues,
+        bodies,
+        doc,
+        compiledGears,
+        compiledFlexPipes,
+      ),
+    [bodies, compiledFlexPipes, compiledGears, compiledMates, doc, mateValues],
   );
   const clampedMates = collisionClamp.clampedMates;
+
+  const liveTransforms = useMemo(
+    () =>
+      composePhysicsAndMateBodyTransforms(
+        physicsTransform,
+        compiledMates,
+        collisionClamp.effectiveValues,
+        bodies,
+        doc,
+        compiledGears,
+      ),
+    [bodies, collisionClamp.effectiveValues, compiledGears, compiledMates, doc, physicsTransform],
+  );
+
+  const flexDynamics = useMemo(
+    () => computeDynamicFlexPipeGeometry(compiledFlexPipes, liveTransforms, bodies, doc),
+    [bodies, compiledFlexPipes, doc, liveTransforms],
+  );
+
+  const flexKinkStatusNote = useMemo(() => {
+    const kinked = flexDynamics.diagnostics.find(d => d.kinked);
+    if (!kinked) return null;
+    return t('buildMode.try.flexPipeKinkWarn', {
+      id: kinked.id,
+      minR: kinked.minBendRadiusMm.toFixed(1),
+      outerR: kinked.outerRadiusMm.toFixed(1),
+    });
+  }, [flexDynamics.diagnostics, t]);
 
   const contactLimitStatusNote = useMemo(() => {
     for (const mate of articulatedMates) {
@@ -87,6 +130,7 @@ export function useBuildMatesAndPhysics({
       mates: readonly BarocadMateSpec[],
       studies: readonly BarocadStudySpec[],
       gears: readonly BarocadGearInstanceSpec[] = [],
+      flexPipes: readonly BarocadFlexPipeSpec[] = [],
     ) => {
       cancelPhysicsRaf();
       setPhysicsMode('idle');
@@ -95,11 +139,13 @@ export function useBuildMatesAndPhysics({
       setCompiledMates(mates);
       setCompiledStudies(studies);
       setCompiledGears(gears);
+      setCompiledFlexPipes(flexPipes);
       const nextArticulated = getArticulatedMates(mates);
       if (nextArticulated.length === 0) {
         setMatePlaying(false);
         setMateValues({});
         onApplyBodyTransformsRef.current?.(null);
+        onApplyFlexPipeBodiesRef.current?.(null);
         return;
       }
       setMateValues(prev => {
@@ -119,21 +165,15 @@ export function useBuildMatesAndPhysics({
   );
 
   useEffect(() => {
-    const transforms = composePhysicsAndMateBodyTransforms(
-      physicsTransform,
-      compiledMates,
-      collisionClamp.effectiveValues,
-      bodies,
-      doc,
-      compiledGears,
-    );
-    onApplyBodyTransformsRef.current?.(transforms);
-  }, [bodies, collisionClamp.effectiveValues, compiledGears, compiledMates, doc, physicsTransform]);
+    onApplyBodyTransformsRef.current?.(liveTransforms);
+    onApplyFlexPipeBodiesRef.current?.(flexDynamics.bodyOverrides);
+  }, [flexDynamics.bodyOverrides, liveTransforms]);
 
   useEffect(
     () => () => {
       cancelPhysicsRaf();
       onApplyBodyTransformsRef.current?.(null);
+      onApplyFlexPipeBodiesRef.current?.(null);
     },
     [cancelPhysicsRaf],
   );
@@ -295,6 +335,7 @@ export function useBuildMatesAndPhysics({
       setMateValues(resetVals);
     }
     onApplyBodyTransformsRef.current?.(null);
+    onApplyFlexPipeBodiesRef.current?.(null);
     setTryStatusNote(null);
     onResetView();
   }, [articulatedMates, cancelPhysicsRaf, onResetView]);
@@ -316,20 +357,23 @@ export function useBuildMatesAndPhysics({
     setTryStatusNote(null);
     setCompiledMates([]);
     setCompiledGears([]);
+    setCompiledFlexPipes([]);
     setMateValues({});
     setMatePlaying(false);
     setCompiledStudies([]);
     onApplyBodyTransformsRef.current?.(null);
+    onApplyFlexPipeBodiesRef.current?.(null);
   }, [cancelPhysicsRaf]);
 
   return {
     compiledMates,
     compiledGears,
+    compiledFlexPipes,
     mateValues,
     clampedMates,
     matePlaying,
     compiledStudies,
-    tryStatusNote: tryStatusNote ?? contactLimitStatusNote,
+    tryStatusNote: tryStatusNote ?? contactLimitStatusNote ?? flexKinkStatusNote,
     pushLoadKg,
     physicsMode,
     physicsTipped,

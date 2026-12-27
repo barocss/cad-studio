@@ -18,3 +18,10 @@ export {
   type ClampMateValuesResult,
   type MateCollisionClampEntry,
 } from './kinematics/rigidMeshCollider';
+export {
+  collectFlexPipeBodyIndices,
+  computeDynamicFlexPipeGeometry,
+  isBodyFlexPipe,
+  type FlexPipeDynamicDiagnostic,
+  type FlexPipeDynamicsResult,
+} from './kinematics/flexPipeDynamics';

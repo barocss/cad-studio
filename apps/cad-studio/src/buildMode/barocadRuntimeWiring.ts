@@ -33,19 +33,25 @@ import {
   bodyMatchesPartName,
   clampMateValuesAgainstCollision,
   collectKinematicDescendantPartNames,
+  computeDynamicFlexPipeGeometry,
   findBridgedElasticSpringBodies,
   findCoupledGearFollowers,
   findCoupledLinearFollowers,
   makeAxialScaleAroundAnchorMat4,
   registerDocGearMetadata,
   type ClampMateValuesResult,
+  type FlexPipeDynamicDiagnostic,
+  type FlexPipeDynamicsResult,
   type MateCollisionClampEntry,
 } from './mateCollisionGuard';
 
 export {
   clampMateValuesAgainstCollision,
+  computeDynamicFlexPipeGeometry,
   registerDocGearMetadata,
   type ClampMateValuesResult,
+  type FlexPipeDynamicDiagnostic,
+  type FlexPipeDynamicsResult,
   type MateCollisionClampEntry,
 };
 

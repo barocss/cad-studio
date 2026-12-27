@@ -1,6 +1,10 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { BarocadGearInstanceSpec, BarocadMateSpec } from '../barocadCompiler';
+import type {
+  BarocadFlexPipeSpec,
+  BarocadGearInstanceSpec,
+  BarocadMateSpec,
+} from '../barocadCompiler';
 import { solveCoupledMateKinematics } from './coupledMateKinematics';
 import {
   axisToIndex,
@@ -9,6 +13,7 @@ import {
   findBridgedElasticSpringBodies,
   unionBoundsForIndices,
 } from './elasticSpringCoupling';
+import { collectFlexPipeBodyIndices } from './flexPipeDynamics';
 
 /** Minimum air-gap clearance (mm) maintained when clamping separated rigid bodies at contact. */
 const COLLISION_GUARD_MM = 0.15;
@@ -530,9 +535,11 @@ export function clampMateValuesAgainstCollision(
   bodies: readonly BodyResult[],
   doc: StudioDoc,
   gearHints?: readonly BarocadGearInstanceSpec[],
+  flexPipes?: readonly BarocadFlexPipeSpec[],
 ): ClampMateValuesResult {
   const effectiveValues: Record<string, number> = { ...mateValues };
   const clampedMates: Record<string, MateCollisionClampEntry> = {};
+  const flexBodySet = collectFlexPipeBodyIndices(bodies, doc, flexPipes);
 
   const articulated = mates.filter(
     m => m.kind === 'revolute' || m.kind === 'slider' || m.kind === 'cylindrical',
@@ -609,7 +616,13 @@ export function clampMateValuesAgainstCollision(
 
     const staticIndices: number[] = [];
     for (let i = 0; i < bodies.length; i++) {
-      if (partBSet.has(i) || descendantSet.has(i) || elasticSet.has(i) || coupledSet.has(i)) continue;
+      if (
+        partBSet.has(i)
+        || descendantSet.has(i)
+        || elasticSet.has(i)
+        || coupledSet.has(i)
+        || flexBodySet.has(i)
+      ) continue;
       if (bodies[i].role === 'infill' || bodies[i].band || bodies[i].mesh.indices.length === 0) continue;
       staticIndices.push(i);
     }

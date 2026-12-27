@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { defaultRender, emptyDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { editFields } from '@barocss/cad-model/app';
 import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
 import { t as studioT, type StudioLocale, type StudioMessageKey } from '../src/i18n/studioI18n';
 import {
@@ -79,6 +80,7 @@ import {
   buildMateBodyTransforms,
   buildSimulationStudyFromBarocad,
   clampMateValuesAgainstCollision,
+  computeDynamicFlexPipeGeometry,
   decompileAndVerifyStudioDoc,
   getArticulatedMates,
   getMateLimits,
@@ -1670,11 +1672,14 @@ check pitch > 6
   }
 });
 
-test('all 16/16 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 19/19 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
     'aircraft-carrier',
     'hypercar-coupe',
     'robot-arm-6dof',
+    'right-angle-cam-gearbox',
+    'snapfit-handheld-enclosure',
+    'louvered-rack-chassis',
     'precision-leadscrew-stage',
     'epicyclic-gearbox',
     'turbo-impeller',
@@ -3367,6 +3372,7 @@ test('mateCollisionGuard barrel is <= 120 lines and kinematics/* submodules are 
   assert.deepEqual(kinFiles, [
     'coupledMateKinematics.ts',
     'elasticSpringCoupling.ts',
+    'flexPipeDynamics.ts',
     'gearAndRackDetectors.ts',
     'rigidMeshCollider.ts',
   ]);
@@ -5066,6 +5072,7 @@ test('robot-arm-6dof all 5 joints and hypercar-coupe wing/wheels actuate freely 
     raBodies,
     raCompiled.doc,
     raCompiled.gears,
+    raCompiled.flexPipes,
   );
   for (const [mateId, expected] of Object.entries(raRequested)) {
     assert.equal(
@@ -5107,5 +5114,121 @@ test('robot-arm-6dof all 5 joints and hypercar-coupe wing/wheels actuate freely 
       `hypercar-coupe mate ${mateId} must actuate freely without contact clamp (got applied=${hcClamp.clampedMates[mateId]?.applied})`,
     );
     assert.equal(hcClamp.effectiveValues[mateId], expected);
+  }
+});
+
+test('Wave 1-3 showcases emit native editable CAD nodes and Wave 4 flex_pipe bends live with exact arc length', () => {
+  const expectations: readonly {
+    readonly id: BuildSampleId;
+    readonly requiredKinds: readonly string[];
+  }[] = [
+    {
+      id: 'right-angle-cam-gearbox',
+      requiredKinds: ['shaft', 'bearing', 'bevel-gear', 'worm-wheel', 'worm', 'cam'],
+    },
+    {
+      id: 'snapfit-handheld-enclosure',
+      requiredKinds: ['lip-groove', 'mounting-boss', 'rib', 'vent', 'snap-fit'],
+    },
+    {
+      id: 'louvered-rack-chassis',
+      requiredKinds: ['sheet-base', 'sheet-flange', 'sheet-hem', 'sheet-louver'],
+    },
+  ];
+
+  for (const exp of expectations) {
+    const sample = findBuildSampleById(exp.id);
+    assert.ok(sample, `Missing sample ${exp.id}`);
+    const compiled = compileBarocad(sample.barocadSource, exp.id);
+    assert.equal(compiled.ok, true, !compiled.ok ? compiled.errors.join('; ') : '');
+    if (!compiled.ok) continue;
+    assert.equal(compiled.warnings.length, 0);
+    assert.equal(compiled.kernelErrors.length, 0);
+
+    const presentKinds = new Set(compiled.doc.nodes.map(n => n.kind));
+    for (const kind of exp.requiredKinds) {
+      assert.equal(
+        presentKinds.has(kind),
+        true,
+        `Expected native node kind "${kind}" in ${exp.id} (got ${[...presentKinds].join(', ')})`,
+      );
+      const idx = compiled.doc.nodes.findIndex(n => n.kind === kind);
+      if (kind === 'rib') {
+        // `rib` uses a dedicated custom editor branch in Classic Studio NodeEditor.tsx
+        const nodeEditorSrc = fs.readFileSync(
+          path.resolve(process.cwd(), 'src/ui/NodeEditor.tsx'),
+          'utf8',
+        );
+        assert.equal(
+          nodeEditorSrc.includes("if (node?.kind === 'rib')"),
+          true,
+          'Classic Studio NodeEditor.tsx must handle native rib editing',
+        );
+        continue;
+      }
+      const fields = editFields(compiled.doc.nodes, idx, compiled.doc.parameters, undefined, {
+        doc: compiled.doc,
+      });
+      assert.ok(
+        fields.length > 0,
+        `Native node "${kind}" in ${exp.id} must expose editable Classic Studio editFields`,
+      );
+    }
+
+    const decompiled = decompileStudioDocToBarocad(compiled.doc, exp.id);
+    assert.ok(decompiled.trim().length > 20, `Expected non-empty decompiled .barocad for ${exp.id}`);
+  }
+
+  // Wave 4 live flex_pipe bending verification on robot-arm-6dof
+  const robotArm = findBuildSampleById('robot-arm-6dof');
+  assert.ok(robotArm);
+  const raCompiled = compileBarocad(robotArm.barocadSource, 'robot-arm-6dof');
+  assert.equal(raCompiled.ok, true);
+  if (!raCompiled.ok) return;
+  assert.equal(raCompiled.flexPipes.length, 1);
+  const fp = raCompiled.flexPipes[0]!;
+  assert.equal(fp.id, 'elbow_cable');
+  assert.equal(fp.partA, 'lower_arm');
+  assert.equal(fp.partB, 'elbow_forearm');
+
+  const raBodies = raCompiled.evalResult?.ok ? raCompiled.evalResult.bodies : [];
+  const elbowMate = raCompiled.mates.find(m => m.id === 'j3_elbow')!;
+  const pivot = elbowMate.at!;
+  const restDyn = computeDynamicFlexPipeGeometry(raCompiled.flexPipes, null, raBodies, raCompiled.doc);
+  assert.equal(restDyn.bodyOverrides, null);
+  assert.equal(restDyn.diagnostics.length, 1);
+  assert.ok(Math.abs(restDyn.diagnostics[0]!.arcLengthMm - fp.length!) < 0.05);
+
+  for (const deg of [20, -20]) {
+    const tr = buildMateBodyTransforms(
+      raCompiled.mates,
+      { j3_elbow: deg },
+      raBodies,
+      raCompiled.doc,
+      raCompiled.gears,
+    );
+    assert.ok(tr);
+    const dyn = computeDynamicFlexPipeGeometry(raCompiled.flexPipes, tr, raBodies, raCompiled.doc);
+    assert.ok(dyn.bodyOverrides && dyn.bodyOverrides.size === 1, `Expected live mesh override at j3_elbow=${deg}°`);
+    const diag = dyn.diagnostics[0]!;
+    assert.ok(
+      Math.abs(diag.arcLengthMm - fp.length!) < 0.05,
+      `Arc length drifted at ${deg}°: ${diag.arcLengthMm} vs ${fp.length}`,
+    );
+    assert.equal(diag.kinked, false, `Flex cable must not kink at j3_elbow=${deg}°`);
+
+    // anchorA stays fixed on lower_arm; anchorB matches Y-axis rotation around j3_elbow pivot
+    assert.ok(Math.hypot(diag.anchorA[0] - fp.anchorA[0], diag.anchorA[1] - fp.anchorA[1], diag.anchorA[2] - fp.anchorA[2]) < 0.05);
+    const rad = (deg * Math.PI) / 180;
+    const dx = fp.anchorB[0] - pivot[0];
+    const dz = fp.anchorB[2] - pivot[2];
+    const expX = pivot[0] + Math.cos(rad) * dx + Math.sin(rad) * dz;
+    const expZ = pivot[2] - Math.sin(rad) * dx + Math.cos(rad) * dz;
+    const errB = Math.hypot(diag.anchorB[0] - expX, diag.anchorB[1] - fp.anchorB[1], diag.anchorB[2] - expZ);
+    assert.ok(errB < 0.05, `anchorB must track transformed elbow_forearm gland at ${deg}° (err=${errB})`);
+
+    const overrideBody = [...dyn.bodyOverrides.values()][0]!;
+    assert.ok(overrideBody.mesh.positions.length > 300);
+    assert.ok(overrideBody.mesh.indices.length > 300);
   }
 });

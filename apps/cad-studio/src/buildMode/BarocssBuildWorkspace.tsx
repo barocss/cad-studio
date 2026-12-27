@@ -46,6 +46,7 @@ export interface BarocssBuildWorkspaceProps {
   readonly onToggleSection: () => void;
   readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
   readonly onApplyBodyTransforms?: (transforms: Map<number, Float64Array> | null) => void;
+  readonly onApplyFlexPipeBodies?: (overrides: Map<number, BodyResult> | null) => void;
   readonly onRunFea: (study?: BarocadStudySpec) => void;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
@@ -93,6 +94,7 @@ export function BarocssBuildWorkspace({
   onToggleSection,
   onApplySectionPlane,
   onApplyBodyTransforms,
+  onApplyFlexPipeBodies,
   onRunFea,
   onExportStep,
   onExportThreeMf,
@@ -130,6 +132,7 @@ export function BarocssBuildWorkspace({
     onExplodeFactor,
     onApplySectionPlane,
     onApplyBodyTransforms,
+    onApplyFlexPipeBodies,
     onRunFea,
     onExportStep,
     onExportThreeMf,
