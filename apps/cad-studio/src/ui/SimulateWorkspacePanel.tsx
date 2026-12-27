@@ -400,6 +400,16 @@ export function SimulateWorkspacePanel({
   const draftPressureText = simulateSession.draftPressureText;
   const setDraftPressureText = (next: string) => patchSimulateSession({ draftPressureText: next });
   const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | 'simulate.error.selectFaceFirst' | null>(null);
+  const [targetSfDraft, setTargetSfDraft] = useState<string>(() => String(study.targetSafetyFactor ?? 2.0));
+  const [targetSfError, setTargetSfError] = useState<boolean>(false);
+  useEffect(() => {
+    setTargetSfDraft(String(study.targetSafetyFactor ?? 2.0));
+    setTargetSfError(false);
+  }, [study.targetSafetyFactor]);
+  // Clear transient BC error banners whenever the simulation study mutates via Undo/Redo/Auto-Setup (#1998).
+  useEffect(() => {
+    setBcValidationError(null);
+  }, [study.fixedFaces, study.loads]);
   const [deformScaleText, setDeformScaleText] = useState(() => String(deformScale ?? 10));
   const [legendMinText, setLegendMinText] = useState('');
   const [legendMaxText, setLegendMaxText] = useState('');
@@ -623,12 +633,16 @@ export function SimulateWorkspacePanel({
 
   const applyPressureAsForce = () => {
     setBcValidationError(null);
+    const pressureVal = Number(draftPressureText);
+    if (!Number.isFinite(pressureVal) || pressureVal <= 0 || pressureVal > 1_000_000) {
+      setBcValidationError('simulate.error.invalidPressure');
+      return;
+    }
     if (!picked) {
       setBcValidationError('simulate.error.selectFaceFirst');
       return;
     }
     try {
-      const pressureVal = Number(draftPressureText);
       const area = picked.areaMM2;
       const forceN = pressureToTotalForceN(pressureVal, area);
       setDraftForceText(String(Number(forceN.toFixed(2))));
@@ -869,6 +883,7 @@ export function SimulateWorkspacePanel({
 
       {mode === 'forming' && (
         <SeesawBendingSection
+          doc={doc}
           bodies={bodies}
           docGeneration={docGeneration}
           onLoadAssemblyDoc={onCommitDoc}
@@ -1128,19 +1143,48 @@ export function SimulateWorkspacePanel({
             <Input
               type="number"
               aria-label={t('simulate.targetSfLabel')}
+              aria-invalid={targetSfError || undefined}
+              data-simulate-target-sf-input="true"
               min={1}
               max={10}
               step={0.1}
-              value={study.targetSafetyFactor ?? 2.0}
+              value={targetSfDraft}
               onChange={e => {
-                const v = Number(e.target.value);
-                if (Number.isFinite(v) && v > 0) updateStudy({ targetSafetyFactor: v }, !!outcome?.ok);
+                const raw = e.target.value;
+                setTargetSfDraft(raw);
+                const trimmed = raw.trim();
+                const v = Number(trimmed);
+                if (!trimmed || !Number.isFinite(v) || v < 1 || v > 10) {
+                  setTargetSfError(true);
+                  return;
+                }
+                setTargetSfError(false);
+                updateStudy({ targetSafetyFactor: v }, !!outcome?.ok);
               }}
-              onKeyDown={e => e.stopPropagation()}
+              onBlur={() => {
+                const trimmed = targetSfDraft.trim();
+                const v = Number(trimmed);
+                if (!trimmed || !Number.isFinite(v) || v < 1 || v > 10) {
+                  setTargetSfDraft(String(study.targetSafetyFactor ?? 2.0));
+                  setTargetSfError(false);
+                }
+              }}
+              onKeyDown={e => {
+                e.stopPropagation();
+                if (e.key === 'Escape') {
+                  setTargetSfDraft(String(study.targetSafetyFactor ?? 2.0));
+                  setTargetSfError(false);
+                }
+              }}
             />
             <em>×</em>
           </span>
         </label>
+        {targetSfError && (
+          <StatusBanner tone="danger" className="mt-1" data-simulate-target-sf-error="true">
+            {t('simulate.error.invalidTargetSf')}
+          </StatusBanner>
+        )}
         <div className={FIELD}>
           <span>{t('simulate.meshGridLabel')}</span>
           <Select

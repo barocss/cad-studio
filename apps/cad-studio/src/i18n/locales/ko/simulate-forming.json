@@ -7,6 +7,7 @@
   "simulate.forming.statusWarn": "반경 주의",
   "simulate.forming.provenanceBadge": "해석적 추정치 (1단계)",
   "simulate.forming.provenanceNote": "기구학 링크 + Gardiner 해석적 스프링백·프레스 하중 근사치(비-FEM).",
+  "simulate.forming.nonSheetWarning": "현재 문서에 판금 피처가 없어 독립 시소 벤딩 금형 기본값 추정치를 표시합니다.",
   "simulate.forming.setupTitle": "시소 벤딩 금형 설정",
   "simulate.forming.loadAssemblyBtn": "시소 금형 어셈블리 불러오기",
   "simulate.forming.materialLabel": "판재 재질",

@@ -7,6 +7,7 @@
   "simulate.forming.statusWarn": "CHECK RADIUS",
   "simulate.forming.provenanceBadge": "Analytical Estimate (Phase 1)",
   "simulate.forming.provenanceNote": "Kinematic linkage + Gardiner analytical springback & tonnage proxy (non-FEM).",
+  "simulate.forming.nonSheetWarning": "No sheet-metal feature was found in this document. Showing standalone seesaw bending die defaults.",
   "simulate.forming.setupTitle": "Seesaw Bending Die Setup",
   "simulate.forming.loadAssemblyBtn": "Load Seesaw Die Assembly",
   "simulate.forming.materialLabel": "Sheet Material",
