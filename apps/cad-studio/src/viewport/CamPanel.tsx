@@ -446,7 +446,7 @@ export function CamPanel({
 
   return <div className="flex flex-col gap-2.5 break-keep" aria-label="CNC preview">
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
-    <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</div>
+    <div role="note" className="flex flex-col items-start gap-1 text-[11.5px] leading-snug"><span className="nfp-chip">{t('cam.notForProduction')}</span><span className="text-muted-foreground">{t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</span></div>
     {stockGeometryStale && (
       <div role="status" data-cam-stale-geometry="true" className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-foreground">
         <span>{t('cam.staleGeometryBanner')}</span>
@@ -515,7 +515,7 @@ export function CamPanel({
           {firstBlock && (
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="xs"
               data-cam-clear-stock="true"
               onClick={() => stock.onClear()}

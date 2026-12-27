@@ -49,7 +49,13 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
   // Hybrid Direct-to-History Bridge state
   const outputKeys = useMemo(() => listDocumentOutputKeys(doc), [doc]);
   const [outputKey, setOutputKey] = useState<string>(() => outputKeys[0] ?? '');
-  const faceOptions = useMemo(() => listOutputFaceOptions(doc, outputKey, t), [doc, outputKey, t]);
+  const faceOptions = useMemo(() => {
+    try {
+      return listOutputFaceOptions(doc, outputKey, t);
+    } catch {
+      return [];
+    }
+  }, [doc, outputKey, t]);
   const [faceName, setFaceName] = useState<string>(() => faceOptions[0]?.nativeName ?? '');
   const [distanceText, setDistanceText] = useState('2');
   const [paramNameText, setParamNameText] = useState('');
@@ -83,7 +89,17 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
   // Existing G1/G2 Auto-Reblend suite state
   const [stageId, setStageId] = useState<DirectModelingStageId>('top-g1-g2-reblend');
   const [report, setReport] = useState<DirectModelingStressReport | null>(null);
-  const stage = useMemo(() => getDirectModelingStageSummary(stageId), [stageId]);
+  const stageState = useMemo(() => {
+    if (tab !== 'auto-reblend') {
+      return { stage: null, error: null as string | null };
+    }
+    try {
+      return { stage: getDirectModelingStageSummary(stageId), error: null as string | null };
+    } catch (err) {
+      return { stage: null, error: formatDirectBridgeError(err, locale) };
+    }
+  }, [tab, stageId, locale]);
+  const stage = stageState.stage;
 
   const handlePushPull = (overrideDistance?: number) => {
     setErrorText(null);
@@ -136,13 +152,23 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
   };
 
   const loadStage = (nextId: DirectModelingStageId) => {
+    setErrorText(null);
     setStageId(nextId);
-    onCommit(buildDirectModelingStudioDoc(nextId), true);
+    try {
+      onCommit(buildDirectModelingStudioDoc(nextId), true);
+    } catch (err) {
+      setErrorText(formatDirectBridgeError(err, locale));
+    }
   };
 
   const runSuite = () => {
-    onCommit(buildDirectModelingStudioDoc(stageId), true);
-    setReport(runDirectModelingStressSuite());
+    setErrorText(null);
+    try {
+      onCommit(buildDirectModelingStudioDoc(stageId), true);
+      setReport(runDirectModelingStressSuite());
+    } catch (err) {
+      setErrorText(formatDirectBridgeError(err, locale));
+    }
   };
 
   return (
@@ -344,23 +370,42 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
       ) : (
         <div className="flex flex-col gap-2">
           <InspectorSection title="Direct Modeling &amp; Auto-Reblend">
-            <MetricGrid>
-              <MetricCard label="Active Stage" value={`${stage.label} (${stage.valid ? 'VALID' : 'INVALID'})`} wide />
-              <MetricCard label="Faces" value={stage.faceCount} />
-              <MetricCard label="Volume" value={`${stage.volumeMM3.toLocaleString()} mm³`} />
-              <MetricCard
-                label="AAG Features"
-                value={`${stage.g1FilletCount} G1 + ${stage.g2FilletCount} G2 · ${stage.recognition.counts.throughHoles} bores`}
-                wide
-              />
-            </MetricGrid>
+            {stage ? (
+              <MetricGrid>
+                <MetricCard label="Active Stage" value={`${stage.label} (${stage.valid ? 'VALID' : 'INVALID'})`} wide />
+                <MetricCard label="Faces" value={stage.faceCount} />
+                <MetricCard label="Volume" value={`${stage.volumeMM3.toLocaleString()} mm³`} />
+                <MetricCard
+                  label="AAG Features"
+                  value={`${stage.g1FilletCount} G1 + ${stage.g2FilletCount} G2 · ${stage.recognition.counts.throughHoles} bores`}
+                  wide
+                />
+              </MetricGrid>
+            ) : stageState.error ? (
+              <div
+                role="alert"
+                data-direct-modeling-stage-error="true"
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
+              >
+                {stageState.error}
+              </div>
+            ) : null}
 
-            {stage.restoredContinuities.length > 0 && (
+            {stage && stage.restoredContinuities.length > 0 && (
               <MetricCard
                 label="Auto-Reblend"
                 value={`${stage.restoredContinuities.join(' + ')} restored`}
                 wide
               />
+            )}
+
+            {errorText && (
+              <div
+                role="alert"
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
+              >
+                {errorText}
+              </div>
             )}
 
             <div className="flex flex-wrap gap-1">

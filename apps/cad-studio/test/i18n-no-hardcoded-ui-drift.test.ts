@@ -1848,6 +1848,9 @@ test('i18n guard [21]: #1302/#1303/#1304/#1305 layout, Display IA, Labs custom S
   // #1304: DirectModelingLabPanel uses design-system Select, never NativeSelect
   assert.equal(directLabSrc.includes('NativeSelect'), false, '#1304: DirectModelingLabPanel must not use NativeSelect');
   assert.match(directLabSrc, /<Select value=\{faceName\}/, '#1304: Target Planar Face must use design-system Select');
+  assert.match(directLabSrc, /if \(tab !== 'auto-reblend'\)/, 'DirectModelingLabPanel must defer stress-suite evaluation until auto-reblend tab is opened');
+  assert.match(directLabSrc, /try \{\s*return \{ stage: getDirectModelingStageSummary\(stageId\)/, 'DirectModelingLabPanel must guard getDirectModelingStageSummary against kernel refusals');
+  assert.match(directLabSrc, /data-direct-modeling-stage-error="true"/, 'DirectModelingLabPanel must render a non-fatal alert on stage evaluation failure');
 
   // #1302/#1303: Nested Esc guard & MatCap dropdown deduplication in ViewDisplayControls
   assert.match(displaySrc, /event\.defaultPrevented/, '#1302: Display popover Esc handler must respect nested dropdowns');
