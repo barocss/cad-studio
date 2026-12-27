@@ -238,6 +238,7 @@ export function BuildArtifactStage({
   const [partsOpen, setPartsOpen] = useState(false);
   const [splitPct, setSplitPct] = useState(50);
   const [draggingSplit, setDraggingSplit] = useState(false);
+  const prevReplayOpenRef = useRef(Boolean(replayOpen));
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -246,11 +247,22 @@ export function BuildArtifactStage({
     return () => window.removeEventListener('click', onDocClick);
   }, [exportMenuOpen]);
 
+  // Only close the Parts popover when leaving View tab or when replay transitions closed -> open.
   useEffect(() => {
-    if ((activeTab !== 'view' || replayOpen) && partsOpen) {
+    const justOpenedReplay = Boolean(replayOpen) && !prevReplayOpenRef.current;
+    prevReplayOpenRef.current = Boolean(replayOpen);
+    if (activeTab !== 'view' || justOpenedReplay) {
       setPartsOpen(false);
     }
-  }, [activeTab, partsOpen, replayOpen]);
+  }, [activeTab, replayOpen]);
+
+  const handleToggleParts = () => {
+    const next = !partsOpen;
+    if (next && replayOpen) {
+      onCloseReplay?.();
+    }
+    setPartsOpen(next);
+  };
 
   const handleStageOverlayClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!pinDropArmed || !stageRef.current) return;
@@ -549,7 +561,7 @@ export function BuildArtifactStage({
         partItems={partItems}
         partsOpen={partsOpen}
         hasActivePartFilter={hasActivePartFilter}
-        onToggleParts={() => setPartsOpen(v => !v)}
+        onToggleParts={handleToggleParts}
         onTogglePartIsolate={onTogglePartIsolate}
         onTogglePartHidden={onTogglePartHidden}
         onChangePartMaterial={onChangePartMaterial}
