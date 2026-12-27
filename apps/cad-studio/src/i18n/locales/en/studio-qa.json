@@ -517,5 +517,15 @@
   "diagnostic.booleanJoinFailed.hint": "Overlap the bodies clearly or keep them apart; avoid edge/point-only contact.",
   "diagnostic.holeCountersinkWider.title": "The countersink must be wider than the hole.",
   "diagnostic.fastenerSizeRow.title": "Fastener size catalog required",
-  "diagnostic.fastenerSizeRow.hint": "Load fastener sizes below (e.g. 'Load sample fastener sizes') before creating a tapped hole."
+  "diagnostic.fastenerSizeRow.hint": "Load fastener sizes below (e.g. 'Load sample fastener sizes') before creating a tapped hole.",
+  "robot.workspace.samplesAria": "Workspace samples",
+  "jointsPanel.editLimitsForAria": "Edit limits for joint {key}",
+  "tree.disableGhostNamed": "Disable ghost on {name}",
+  "tree.ghostPassThroughNamed": "Ghost pass-through {name}",
+  "tree.unlockNamed": "Unlock {name}",
+  "tree.lockNamed": "Lock {name}",
+  "tree.row.showNamed": "Show {name}",
+  "tree.row.hideNamed": "Hide {name}",
+  "tree.row.editNamed": "Edit {name}",
+  "tree.bulkToolbarAria": "Multi-selected body bulk actions"
 }
