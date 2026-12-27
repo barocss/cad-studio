@@ -313,6 +313,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
   const [toolsOpen, setToolsOpen] = useState(false);
   const [displayTab, setDisplayTab] = useState<'viewport' | 'preferences'>('viewport');
   const [displayStateDraft, setDisplayStateDraft] = useState('');
+  const [productPbr, setProductPbr] = useState(false);
   const docDisplayStates = listDocumentDisplayStates(doc);
   useExclusivePopover('display', displayOpen, () => setDisplayOpen(false));
   useExclusivePopover('select', selectOpen, () => setSelectOpen(false));
@@ -982,6 +983,19 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
             aria-pressed={aoActive} disabled={!aoAvailable} className={aoActive ? 'on' : ''}
             title={aoAvailable ? t('viewport.aoTip') : t('viewport.aoRequiresShaded')}
             onKeyDown={keepViewToggleKeys} onClick={() => setAo(v => !v)}>AO</Button>}
+          {viewBackend === 'webgpu' && <Button size="sm" variant={productPbr ? 'default' : 'ghost'}
+            aria-pressed={productPbr} disabled={!aoAvailable} className={productPbr ? 'on' : ''}
+            data-viewport-render-style-toggle="true"
+            aria-label={t('viewport.renderStyle.aria')}
+            title={aoAvailable ? t('viewport.renderStyle.tip') : t('viewport.aoRequiresShaded')}
+            onKeyDown={keepViewToggleKeys}
+            onClick={() => {
+              setProductPbr(prev => {
+                const next = !prev;
+                viewport.current?.setRenderStyle?.(next ? 'product' : 'cad');
+                return next;
+              });
+            }}>{t('viewport.renderStyle.label')}</Button>}
           <Button size="sm" variant="ghost" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} title={t('viewport.toggleThemeTip')} aria-label={t('viewport.toggleThemeAria')}><Icon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} small /></Button>
         </div>
         {(doc.instances?.length ?? 0) > 0 && <ExplodeButton store={explodeStore} />}
