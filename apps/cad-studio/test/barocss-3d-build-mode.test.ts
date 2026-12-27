@@ -8000,6 +8000,19 @@ test('formatBarocadRepairPrompt adds targeted recipes for vent rimWidth, flex_pi
   assert.equal(tessPrompt.includes('>= 0.5 mm'), true);
   assert.equal(tessPrompt.includes('cylinder`/`cone'), true);
 
+  // Wave 6A (v0.5.125): surface_sweep syntax highlighting & barocad-patch support
+  const sweptTokens = tokenizeBarocadLine('surface_sweep wing_skin path=rail1 section=prof1');
+  assert.equal(sweptTokens[0]?.kind, 'geometry');
+  assert.equal(sweptTokens[0]?.text, 'surface_sweep');
+  const patchedSweep = applyBarocadPatch(
+    'surface_sweep wing_skin path=rail1 section=prof1\nbox base size=[10,10,2]',
+    'surface_sweep wing_skin path=rail2 section=prof1 twist=15',
+  );
+  assert.equal(patchedSweep.includes('path=rail2'), true);
+  assert.equal(patchedSweep.includes('path=rail1'), false);
+  const deletedSweep = applyBarocadPatch(patchedSweep, 'delete surface_sweep wing_skin');
+  assert.equal(deletedSweep.includes('surface_sweep'), false);
+
   // Guard: Visual Critic must route failed 0-apply barocad-patch into healBarocadIfNeeded instead of dropping it
   const actionsSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/buildMode/controller/useBuildBarocadActions.ts'),
