@@ -871,6 +871,9 @@ export function FeatureFailureNotice({
     if (bedFits) {
       return t('diagnostic.print.bedSplitFits', { dims: bedFits[1]!, printer: bedFits[2]! });
     }
+    if (/^A connector needs d > 0\b/i.test(hint)) {
+      return t('diagnostic.print.bedSplitConnectorInvalid');
+    }
     return localizeExtraValidationHint(hint, locale);
   };
 

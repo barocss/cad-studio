@@ -704,7 +704,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
   const jointsHighlighted = Boolean(jointsActive && !panels.bomOpen && !hasForegroundTask);
   return (
     <div className="model-command-rail" data-rail-workspace="Assemble">
-      <WorkspaceCommandScrollStrip label="Assemble commands">
+      <WorkspaceCommandScrollStrip label={t('ribbon.groupAria.assembleCommands')}>
         {assembleActions?.openInsertPart && (
           <ToolIconButton
             state={assembleActions.insertPartActive && !activeId ? 'on' : 'idle'}
@@ -876,7 +876,7 @@ function ManufactureCommandRail({ command, manufactureControls, openPalette, var
     .filter((c): c is Command => !!c);
   return (
     <div className="model-command-rail" data-rail-workspace="Manufacture" data-mfg-rail-tab={activeTab}>
-      <WorkspaceCommandScrollStrip label="Manufacture commands">
+      <WorkspaceCommandScrollStrip label={t('ribbon.groupAria.manufactureCommands')}>
         <span
           className="inline-flex h-7 shrink-0 items-center rounded-md border border-primary/35 bg-primary/10 px-2 text-[11.5px] font-semibold text-[var(--studio-accent-text)]"
           data-mfg-rail-active-discipline={activeTab}
@@ -1583,7 +1583,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                   <div className="ribbon-group-footer">{t('ribbon.group.create')}</div>
                 </div>
 
-                <div className="ribbon-group" role="group" aria-label="Modify commands">
+                <div className="ribbon-group" role="group" aria-label={t('ribbon.groupAria.modifyCommands')}>
                   <div className="ribbon-group-items">
                     <SplitToolButton
                       spec={SOLID_FILLET_SPLIT}
@@ -1606,7 +1606,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
 
                 {renderTransformPatternBooleanGroup()}
 
-                <div className="ribbon-group" role="group" aria-label="Advanced solid commands">
+                <div className="ribbon-group" role="group" aria-label={t('ribbon.groupAria.advancedSolidCommands')}>
                   <div className="ribbon-group-items">
                     <SplitToolButton
                       spec={SOLID_LOFT_SPLIT}
