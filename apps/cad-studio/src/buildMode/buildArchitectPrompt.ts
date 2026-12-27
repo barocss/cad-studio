@@ -213,6 +213,11 @@ export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): re
       'B-Rep tessellation seam error: keep every `revolve` profile vertex at radial offset `>= 0.5 mm` from the spin axis (never exactly `x=0` or `r=0`), avoid `engrave`/`fillet`/`subtract` directly across a `revolve` seam line, or replace ALL failing `revolve` solids (bases, shades, yokes) with stacked analytic `cylinder`/`cone` solids.',
     );
   }
+  if (/planar face could not be triangulated|could not be triangulat|earcut/i.test(joined)) {
+    tips.push(
+      'Planar triangulation error: replace concave multi-vertex `polygon` / U-groove profiles (8+ vertices, especially with `corner_r`) with stacked convex `cylinder`/`box`/`extrude` primitives (or keep `corner_r < minEdgeLen * 0.35` with zero self-touching edges), and ensure `loft` cross-sections match vertex count and stay simple/non-self-intersecting.',
+    );
+  }
   return tips;
 }
 
