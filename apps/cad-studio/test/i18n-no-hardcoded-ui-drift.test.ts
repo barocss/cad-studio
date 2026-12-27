@@ -1695,8 +1695,8 @@ test('i18n guard [19]: Step B P1/P2 sweep (#403, #404, #405, #406, #407, #408, #
     );
     assert.ok(hudHtml.includes('필렛'), '#407: Fillet HUD title must be localized in KO');
     assert.ok(hudHtml.includes('미리보기'), '#407: HUD preview status badge must be localized in KO');
-    assert.ok(/4 \/ \d+개 샤프 엣지 선택됨/.test(hudHtml), `#406: Fillet HUD must show 4 / total sharp edges on face selection: ${hudHtml}`);
-    assert.equal(/0 \/ \d+개 샤프 엣지 선택됨/.test(hudHtml), false, '#406: Conflicting 0 / total count must not appear');
+    assert.ok(/4 \/ \d+개 날카로운 모서리 선택됨/.test(hudHtml), `#406: Fillet HUD must show 4 / total sharp edges on face selection: ${hudHtml}`);
+    assert.equal(/0 \/ \d+개 날카로운 모서리 선택됨/.test(hudHtml), false, '#406: Conflicting 0 / total count must not appear');
 
     // 6. #407: FeatureFailureNotice KO labels
     const failHtml = renderToStaticMarkup(

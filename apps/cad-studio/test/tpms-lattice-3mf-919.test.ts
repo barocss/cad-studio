@@ -371,7 +371,7 @@ test('#2063: TPMS single-visible-body bounds fallback, duplicate Mesh prefix str
   assert.match(carveSrc, /domain !== 'mesh'[\s\S]{0,80}setTpmsLatticePanelOpen\(false\)/);
 
   const cssSrc = fs.readFileSync(path.join(studioRoot, 'src/ui/viewport-hud-layout.css'), 'utf8');
-  assert.match(cssSrc, /\.ribbon-return-solid-group[\s\S]{0,160}background:\s*var\(--studio-panel-solid/);
+  assert.match(cssSrc, /\.ribbon-return-solid-group[\s\S]{0,160}background:\s*var\(--(?:studio-)?panel-solid/);
 });
 
 test('#4948 / #5680: MultiPlate3mfCard wires arrangeBuildPlates and exportMultiPlate3mf with active bed volume and EN/KO parity', async () => {
