@@ -198,9 +198,9 @@ export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): re
       '`flex_pipe` error: declare `flex_pipe` inside a `part` (never directly inside a `subassembly`), set `sag=0` (or remove `sag`) on near-vertical spans, omit oversized `min_bend_r`, or switch to a rigid `pipe ... r=... corner_r=...`.',
     );
   }
-  if (/\bpipe\b[\s\S]*?(bend|radius|self[- ]?intersect|sweep|corner_r)/i.test(joined)) {
+  if (/\bpipe\b[\s\S]*?(bend|radius|self[- ]?intersect|sweep|corner_r)|path bends too tightly|reduce profile size or increase the path bend radius/i.test(joined)) {
     tips.push(
-      '`pipe` sweep error: keep `bend_r` / `corner_r >= outer_r * 1.5` and space consecutive waypoints at least `>= 3 * outer_r` apart.',
+      'Path bend-radius error (applies to BOTH `pipe` AND `flex_pipe` AND `sweep`!): inspect every `pipe` AND `flex_pipe` in the draft; for `flex_pipe`, set `sag=0` (or remove `sag`) and reduce `r` (or replace short/steep `flex_pipe` runs like oil feeds with straight `strut` + `sphere` elbow joints); for `pipe`, keep `bend_r` / `corner_r >= outer_r * 1.5` and space consecutive waypoints `>= 3 * outer_r` apart.',
     );
   }
   if (/\bmate\b[\s\S]*?(not found|unknown|subassembly|target|instance|part)/i.test(joined)) {
