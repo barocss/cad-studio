@@ -209,7 +209,7 @@ export function formatBarocadRepairPrompt(
     );
   }
   sections.push(
-    'Please fix the geometry/syntax errors (keep torus r < R*0.45, fillet radii safely small, and planar vent slot counts wide enough for h/rim/rib_w). STRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block containing ONLY the failing `part`/`place`/`mate`/`vent`/`param` declarations (or `delete <kind> <id>`) instead of rewriting untouched parts; emit a full ```barocad ... ``` block only if almost every block must change.',
+    'Please fix the geometry/syntax errors (keep torus r < R*0.45, fillet radii safely small, planar vent slot counts wide enough for h/rim/rib_w, declare `flex_pipe` inside a `part` rather than directly inside a `subassembly`, never set an oversized `min_bend_r` on a short `flex_pipe` span—prefer omitting `min_bend_r` or reducing `sag`, and keep `pipe` bend radius > outer radius). STRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block containing ONLY the failing `part`/`place`/`mate`/`vent`/`param` declarations (or `delete <kind> <id>`) instead of rewriting untouched parts; emit a full ```barocad ... ``` block only if almost every block must change.',
   );
   return sections.join('\n\n');
 }
