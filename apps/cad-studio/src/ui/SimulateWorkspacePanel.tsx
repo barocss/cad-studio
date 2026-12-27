@@ -698,6 +698,7 @@ export function SimulateWorkspacePanel({
   const addFixedFace = () => {
     if (!picked) return;
     if (study.fixedFaces.some(f => f.bodyKey === picked.target.bodyKey && f.face === picked.target.face)) return;
+    setBcValidationError(null);
     const targetWithConstraint: SimulationFaceTargetWithConstraint = {
       ...picked.target,
       constraintKind,
@@ -757,6 +758,7 @@ export function SimulateWorkspacePanel({
     const preferred = parsedDraftForce.valid ? parsedDraftForce.value : undefined;
     const next = buildAutoCantileverStudy(bodies, study, preferred);
     if (!next) return;
+    setBcValidationError(null);
     onCommitStudy(next);
     onOverlayEnabled(true);
     onSolve(next);
@@ -1345,7 +1347,12 @@ export function SimulateWorkspacePanel({
                 step={0.1}
                 className="h-7 min-w-[76px] flex-1 text-xs"
                 value={draftPressureText}
-                onChange={e => setDraftPressureText(e.target.value)}
+                onChange={e => {
+                  setDraftPressureText(e.target.value);
+                  if (bcValidationError === 'simulate.error.invalidPressure' || bcValidationError === 'simulate.error.invalidArea') {
+                    setBcValidationError(null);
+                  }
+                }}
                 onKeyDown={e => e.stopPropagation()}
               />
               <Button
@@ -1516,7 +1523,7 @@ export function SimulateWorkspacePanel({
               disabled={!canSolve}
               title={disabledTooltips.solveKey ? t(disabledTooltips.solveKey) : undefined}
               aria-label={disabledTooltips.solveKey ? `${t('simulate.solveFea')} — ${t(disabledTooltips.solveKey)}` : t('simulate.solveFea')}
-              onClick={() => { if (!canSolve) return; onOverlayEnabled(true); onSolve(); }}
+              onClick={() => { if (!canSolve) return; setBcValidationError(null); onOverlayEnabled(true); onSolve(); }}
             >
               {t('simulate.solveFea')}
             </Button>

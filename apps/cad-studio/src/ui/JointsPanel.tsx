@@ -349,14 +349,14 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
               />
             )}
             {holding && j.type !== 'fixed' && (
-              <div className="kv muted" aria-label={`Joint ${j.key} holding`}>
+              <div className="kv muted" aria-label={t('jointsPanel.aria.holding', { key: j.key })}>
                 {turn
                   ? t('jointsPanel.holdingGravityTorque', { value: fmtTorque((holding[j.key] ?? 0) * 1000), unit: 'N·mm' })
                   : t('jointsPanel.holdingGravityForce', { value: fmtTorque(holding[j.key] ?? 0), unit: 'N' })}
               </div>
             )}
             {j.type !== 'fixed' && !isLockedFollower && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="range" aria-label={`Joint ${j.key} value`} min={r.min} max={r.max} step="any" value={v} style={{ flex: 1 }}
+              <input type="range" aria-label={t('jointsPanel.aria.jointValue', { key: j.key })} min={r.min} max={r.max} step="any" value={v} style={{ flex: 1 }}
                 onPointerDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
                 onKeyDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
                 onChange={e => {
@@ -367,7 +367,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
                 onKeyUp={commitSliderPoseUndo}
                 onBlur={commitSliderPoseUndo} />
               <span className="muted" style={{ minWidth: 64, textAlign: 'right' }}>{shown.toFixed(1)} {turn ? '°' : 'mm'}</span>
-              <Button variant="ghost" aria-label={`Play joint ${j.key}`} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
+              <Button variant="ghost" aria-label={t('jointsPanel.aria.playJoint', { key: j.key })} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
             </div>}
             {j.type !== 'fixed' && !isLockedFollower && <JointPoseInput joint={j} doc={doc} value={v} playing={playing === j.key || Boolean(motion?.playing)} resetKey={homeReset} onValue={onValue} onCommitJointPose={onCommitJointPose} />}
             {isLockedFollower && <div className="kv muted">{t('jointsPanel.mimicAt', { value: (turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1), unit: turn ? '°' : 'mm' })}</div>}
@@ -482,13 +482,13 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
           <option value="">{t('jointsPanel.draftMotion')}</option>
           {motionControls.saved.map(n => <option key={n} value={n}>{localizeSavedMotionName(n, key => t(key as Parameters<typeof t>[0]))}</option>)}
         </NativeSelect>
-        <Button variant="ghost" aria-label={motion.playing ? 'Pause motion' : 'Play motion'} disabled={!ready || !(motion.duration > 0)}
+        <Button variant="ghost" aria-label={t(motion.playing ? 'jointsPanel.aria.pauseMotion' : 'jointsPanel.aria.playMotion')} disabled={!ready || !(motion.duration > 0)}
           title="Play the motion: from home through the waypoints to the pose shown, each move within the joints' velocity limits" onClick={motion.playing ? motionControls.onPause : motionControls.onPlay}>{motion.playing ? '⏸' : '▶'}</Button>
-        <input type="range" aria-label="Motion time" min={0} max={motion.duration || 1} step="any" value={Math.min(motion.t, motion.duration)} disabled={!(motion.duration > 0)}
+        <input type="range" aria-label={t('jointsPanel.aria.motionTime')} min={0} max={motion.duration || 1} step="any" value={Math.min(motion.t, motion.duration)} disabled={!(motion.duration > 0)}
           style={{ flex: 1, minWidth: 80 }} onChange={e => motionControls.onTime(Number(e.target.value))} />
-        <span className="muted" aria-label="Motion time readout" style={{ minWidth: 92, textAlign: 'right' }}>t {motion.t.toFixed(2)} / {motion.duration.toFixed(2)} s</span>
-        <label className="inline-flex items-center gap-1"><input type="checkbox" className={TICK} aria-label="Loop motion" checked={motion.loop} onChange={e => motionControls.onLoop(e.target.checked)} /> {t('jointsPanel.loopMotion')}</label>
-        <NativeSelect className={CONTROL} aria-label="Motion speed" data-playback-timescale-select="motion" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 68 }}>
+        <span className="muted" aria-label={t('jointsPanel.aria.motionTimeReadout')} style={{ minWidth: 92, textAlign: 'right' }}>t {motion.t.toFixed(2)} / {motion.duration.toFixed(2)} s</span>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" className={TICK} aria-label={t('jointsPanel.loopMotion')} checked={motion.loop} onChange={e => motionControls.onLoop(e.target.checked)} /> {t('jointsPanel.loopMotion')}</label>
+        <NativeSelect className={CONTROL} aria-label={t('jointsPanel.aria.motionSpeed')} data-playback-timescale-select="motion" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 68 }}>
           {SPEEDS.map(v => <option key={v} value={String(v)}>{formatTimeScaleMultiplier(v)}</option>)}
         </NativeSelect>
         {shouldShowTimeScaleBadge(motion.speed) && (
@@ -592,7 +592,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             {comOverlayEnabled ? t('jointsPanel.inertia.hideCom3d') : t('jointsPanel.inertia.showCom3d')}
           </Button>
         )}
-        <Button variant="ghost" aria-label={massesOpen ? 'Hide link masses' : 'Show link masses'} aria-expanded={massesOpen} onClick={() => setMassesOpen(!massesOpen)}>{massesOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}</Button></div>}
+        <Button variant="ghost" aria-label={t(massesOpen ? 'jointsPanel.aria.hideLinkMasses' : 'jointsPanel.aria.showLinkMasses')} aria-expanded={massesOpen} onClick={() => setMassesOpen(!massesOpen)}>{massesOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}</Button></div>}
       {massLinks.map(l => {
         const bad = l.issues.filter(i => i.code !== 'MATERIAL_ASSUMED'), assumed = l.issues.some(i => i.code === 'MATERIAL_ASSUMED');
         const isDummy = l.part === null;
@@ -918,7 +918,7 @@ function MotionSave({ saved, disabled, onSave }: { saved: readonly string[]; dis
   const placeholder = t('jointsPanel.motionPlaceholder', { n: saved.length + 1 });
   const n = name.trim() || placeholder;
   return <div className="flex basis-full items-center gap-1">
-    <Input className="kv-input" aria-label="Motion name" placeholder={placeholder} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.stopPropagation()} style={{ flex: 1 }} />
+    <Input className="kv-input" aria-label={t('jointsPanel.aria.motionName')} placeholder={placeholder} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.stopPropagation()} style={{ flex: 1 }} />
     <Button variant="secondary" size="sm" aria-label="Save as motion" disabled={disabled} title={saved.includes(n) ? `Replace the saved motion “${n}”` : 'Keep this motion in the document, to play again'} onClick={() => { onSave(n); setName(''); }}>{t('jointsPanel.saveMotion')}</Button>
   </div>;
 }

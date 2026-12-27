@@ -320,5 +320,16 @@
   "robot.pasteXml.placeholder": "Paste <robot> (URDF) or <mujoco> (MJCF) XML here…",
   "robot.pasteXml.importBtn": "Import XML",
   "robot.pasteXml.errorEmpty": "Paste URDF or MJCF XML content first.",
-  "robot.pasteXml.errorFormat": "Expected a URDF (<robot>) or MuJoCo MJCF (<mujoco>) XML document."
+  "robot.pasteXml.errorFormat": "Expected a URDF (<robot>) or MuJoCo MJCF (<mujoco>) XML document.",
+  "jointsPanel.aria.holding": "Joint {key} holding",
+  "jointsPanel.aria.jointValue": "Joint {key} value",
+  "jointsPanel.aria.playJoint": "Play joint {key}",
+  "jointsPanel.aria.pauseMotion": "Pause motion",
+  "jointsPanel.aria.playMotion": "Play motion",
+  "jointsPanel.aria.motionTime": "Motion time",
+  "jointsPanel.aria.motionTimeReadout": "Motion time readout",
+  "jointsPanel.aria.motionSpeed": "Motion speed",
+  "jointsPanel.aria.hideLinkMasses": "Hide link masses",
+  "jointsPanel.aria.showLinkMasses": "Show link masses",
+  "jointsPanel.aria.motionName": "Motion name"
 }
