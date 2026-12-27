@@ -145,7 +145,26 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             {hasOpen ? t('stlExport.openSurfaceSuffix') : ''}
             {stlFormat === 'ascii-named-faces' ? t('stlExport.namedPatchesSuffix') : ''}
             {stlOrientToBed ? t('stlExport.bedOrientedSuffix') : ''}
-            {stlApproximation ? ` · ${stlApproximation.compactSummary}` : ''}
+            {stlApproximation ? ` · ${[
+              `${t(stlApproximation.format === 'ascii-stl' ? 'stlExport.compact.formatAscii' : 'stlExport.compact.formatBinary')} ${t('stlExport.compact.unitless', { unit: stlApproximation.unit })}`,
+              t('stlExport.compact.sampling', { seg: stlApproximation.segmentsPerQuarter, step: stlApproximation.angularStepDeg }),
+              stlApproximation.maxCircularSagittaInUnit !== null && stlApproximation.maxRadiusMM !== null
+                ? t('stlExport.compact.chordAnalytic', {
+                    sag: stlApproximation.maxCircularSagittaInUnit.toFixed(5).replace(/\.?0+$/, ''),
+                    r: String(Math.round(stlApproximation.maxRadiusMM * stlApproximation.unitScaleFactor * 1000) / 1000),
+                    unit: stlApproximation.unit,
+                  })
+                : stlApproximation.maxCircularSagittaInUnit === 0
+                  ? t('stlExport.compact.chordPlanar', { unit: stlApproximation.unit })
+                  : stlApproximation.hasFreeformCurved
+                    ? t('stlExport.compact.chordFreeform')
+                    : stlApproximation.hasFacetedBody
+                      ? t('stlExport.compact.chordFaceted')
+                      : null,
+              stlApproximation.boundsInUnit
+                ? `${stlApproximation.boundsInUnit.size.map(v => String(Math.round(v * 1000) / 1000)).join(' × ')} ${stlApproximation.unit}`
+                : null,
+            ].filter(Boolean).join(' · ')}` : ''}
           </div>
           <AuditDisclosure
             auditId="stl-export-targets"
