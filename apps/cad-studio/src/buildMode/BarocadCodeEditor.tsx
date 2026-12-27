@@ -16,7 +16,7 @@ export interface BarocadHighlightedCodeProps {
 export function BarocadHighlightedCode({
   source,
   errorLines,
-  className = 'max-h-56 overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed',
+  className = 'max-h-56 w-full max-w-full overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed',
   dataTestId,
 }: BarocadHighlightedCodeProps) {
   const lines = useMemo(() => source.split(/\r?\n/), [source]);

@@ -348,8 +348,8 @@ export function BuildChatPane({
       onDrop={handleDrop}
       className={
         dragActive
-          ? 'relative flex h-full min-h-0 flex-col border-r border-primary/70 bg-[#151821] text-[#e6eaf2] ring-2 ring-inset ring-primary/40'
-          : 'relative flex h-full min-h-0 flex-col border-r border-[#232836] bg-[#151821] text-[#e6eaf2]'
+          ? 'relative flex h-full min-h-0 min-w-0 max-w-full flex-col overflow-hidden border-r border-primary/70 bg-[#151821] text-[#e6eaf2] ring-2 ring-inset ring-primary/40'
+          : 'relative flex h-full min-h-0 min-w-0 max-w-full flex-col overflow-hidden border-r border-[#232836] bg-[#151821] text-[#e6eaf2]'
       }
       data-build-chat-pane="true"
     >

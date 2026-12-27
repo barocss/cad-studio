@@ -162,7 +162,7 @@ function BarocadCodeCard({
 
   return (
     <div
-      className="space-y-2 rounded-xl border border-[#2a3142] bg-[#121622] p-2.5"
+      className="min-w-0 max-w-full space-y-2 overflow-hidden rounded-xl border border-[#2a3142] bg-[#121622] p-2.5"
       data-build-barocad-card="true"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -261,7 +261,7 @@ function BarocadCodeCard({
       )}
 
       {barocad.params.length > 0 && (
-        <div className="grid grid-cols-2 gap-1.5" data-build-barocad-params="true">
+        <div className="grid min-w-0 max-w-full grid-cols-2 gap-1.5" data-build-barocad-params="true">
           {barocad.params.map(p => {
             const meta = resolveBarocadParamDisplayMeta(p);
             const unitText =
@@ -273,7 +273,7 @@ function BarocadCodeCard({
             return (
               <div
                 key={p.name}
-                className="flex flex-col gap-1.5 rounded-lg border border-[#23293a] bg-[#171c29] px-2.5 py-2"
+                className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-[#23293a] bg-[#171c29] px-2.5 py-2"
                 data-build-barocad-param-tile={p.name}
               >
                 {meta.codeNameBadge ? (
@@ -378,9 +378,9 @@ function BarocadCodeCard({
       )}
 
       {codeExpanded && (
-        <div className="space-y-1.5" data-build-barocad-drawer="true">
+        <div className="min-w-0 max-w-full space-y-1.5" data-build-barocad-drawer="true">
           {!editing ? (
-            <div className="relative">
+            <div className="relative min-w-0 max-w-full">
               {onEditSource && (
                 <div className="mb-1.5 flex items-center justify-end">
                   <Button
@@ -398,11 +398,11 @@ function BarocadCodeCard({
               )}
               <BarocadHighlightedCode
                 source={barocad.source}
-                className="max-h-56 overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed"
+                className="max-h-56 w-full max-w-full overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed"
               />
             </div>
           ) : (
-            <div className="space-y-1.5 rounded-lg border border-[#3b82f6]/45 bg-[#0c0f17] p-2">
+            <div className="min-w-0 max-w-full space-y-1.5 rounded-lg border border-[#3b82f6]/45 bg-[#0c0f17] p-2">
               <BarocadCodeEditor
                 value={draftSource}
                 onChange={setDraftSource}
@@ -656,7 +656,7 @@ export function BuildChatCards({
         </div>
       )}
       {message.failedBarocad && (
-        <div className="space-y-2" data-build-failed-barocad-card="true">
+        <div className="min-w-0 max-w-full space-y-2" data-build-failed-barocad-card="true">
           <ChatCollapsibleSection
             open={failedCodeOpen}
             onOpenChange={setFailedCodeOpen}
@@ -672,7 +672,7 @@ export function BuildChatCards({
             <BarocadHighlightedCode
               source={message.failedBarocad.source}
               errorLines={failedErrorLines}
-              className="max-h-56 overflow-auto rounded-lg border border-rose-500/35 bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed"
+              className="max-h-56 w-full max-w-full overflow-auto rounded-lg border border-rose-500/35 bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed"
             />
           </ChatCollapsibleSection>
           {onFixFailedBarocad && (
