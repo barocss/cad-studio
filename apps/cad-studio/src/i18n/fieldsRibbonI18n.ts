@@ -1775,6 +1775,9 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (/^Give the sheet a thickness and a bend radius above 0\.?$/i.test(trimmedText)) {
     return studioT(locale, 'sheet.validation.thicknessAndRadiusPositive');
   }
+  if (/^Give the sheet a bend radius above 0\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'sheet.validation.bendRadiusPositive');
+  }
   if (/^Select one solid body to hollow for printing\.?$/i.test(trimmedText)) {
     return studioT(locale, 'prereq.reason.hollowSolidBody');
   }

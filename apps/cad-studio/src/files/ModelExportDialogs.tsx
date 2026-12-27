@@ -65,7 +65,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     ? t(fileStemValidation.reason === 'empty' ? 'export.fileNameErrorEmpty' : 'export.fileNameErrorReserved')
     : null;
   return <>
-      {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label="STL export" data-stl-export-dialog="true" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
+      {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('stlExport.title')} data-stl-export-dialog="true" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
         <Icon name="download" className="accent" />
         <div><div className="toast-title cad-scope-row">
           <span>{t('stlExport.title')}</span>
@@ -103,21 +103,21 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
               )}
             </div>
           )}
-          <label className="kv"><span>{t('stlExport.target')}</span><NativeSelect aria-label="STL export target" value={stlTarget} disabled={stlBusy} onChange={e => changeStlTarget?.(e.target.value)}>
+          <label className="kv"><span>{t('stlExport.target')}</span><NativeSelect aria-label={t('stlExport.target')} value={stlTarget} disabled={stlBusy} onChange={e => changeStlTarget?.(e.target.value)}>
             {targetOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </NativeSelect></label>
-          <label className="kv"><span>{t('stlExport.format')}</span><NativeSelect aria-label="STL export format" value={stlFormat} disabled={stlBusy} onChange={e => changeStlFormat?.(e.target.value)}>
+          <label className="kv"><span>{t('stlExport.format')}</span><NativeSelect aria-label={t('stlExport.format')} value={stlFormat} disabled={stlBusy} onChange={e => changeStlFormat?.(e.target.value)}>
             <option value="binary">{t('stlExport.formatBinary')}</option>
             <option value="ascii-named-faces">{t('stlExport.formatAsciiNamed')}</option>
           </NativeSelect></label>
-          <label className="kv"><span>{t('stlExport.units')}</span><NativeSelect aria-label="STL export unit" value={stlUnit} disabled={stlBusy} onChange={e => changeStlUnit?.(e.target.value)}>
+          <label className="kv"><span>{t('stlExport.units')}</span><NativeSelect aria-label={t('stlExport.units')} value={stlUnit} disabled={stlBusy} onChange={e => changeStlUnit?.(e.target.value)}>
             {STL_EXPORT_UNITS.map(unit => (
               <option key={unit.value} value={unit.value}>
                 {t(`stlExport.unit.${unit.value}` as StudioMessageKey)}
               </option>
             ))}
           </NativeSelect></label>
-          <label className="kv"><span>{t('stlExport.quality')}</span><NativeSelect autoFocus aria-label="STL export quality" value={stlQuality} disabled={stlBusy} onChange={e => changeStlQuality(e.target.value)}>
+          <label className="kv"><span>{t('stlExport.quality')}</span><NativeSelect autoFocus aria-label={t('stlExport.quality')} value={stlQuality} disabled={stlBusy} onChange={e => changeStlQuality(e.target.value)}>
             <option value="automatic">{t('stlExport.qualityAuto')}</option><option value="8">{t('stlExport.qualityDraft')}</option><option value="16">{t('stlExport.qualityStandard')}</option><option value="32">{t('stlExport.qualityFine')}</option>
           </NativeSelect></label>
           {changeStlOrientToBed && (
@@ -158,9 +158,10 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             {stlApproximation && <div className="cad-audit-item" aria-label="STL approximation report">
               {stlApproximation.approximationLines.map((line, i) => <div key={i}>{line}</div>)}
             </div>}
-            <div className="cad-audit-item" aria-label="STL target boundaries">Selected target bodies: {stlTargets.length}, including {hiddenCount} hidden:
-              <ul className="max-h-32 overflow-y-auto">{stlTargets.map(body => <li key={body.key}>{body.name} ({body.key}){body.hidden ? ' [hidden]' : ''}: {body.type} · {body.boundaries}</li>)}</ul>
-              Native boundary counts are not STL mesh edge counts.{hasOpen && ' Open surfaces may produce open STL mesh boundaries. Check the downloaded mesh before use.'}
+            <div className="cad-audit-item" aria-label={t('stlExport.audit.targetBoundariesAria')}>
+              {t('stlExport.audit.selectedTargets', { count: stlTargets.length, hidden: hiddenCount })}
+              <ul className="max-h-32 overflow-y-auto">{stlTargets.map(body => <li key={body.key}>{body.name}{body.hidden ? ` [${t('stlExport.audit.hiddenTag')}]` : ''}: {body.type} · {body.boundaries}</li>)}</ul>
+              {t('stlExport.audit.nativeBoundaryNote')}{hasOpen ? ` ${t('stlExport.audit.openSurfaceWarn')}` : ''}
             </div>
           </AuditDisclosure>
           <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={stlBusy || stlTargets.length === 0 || fileStemInvalid} onClick={() => void exportStl()}>{stlBusy ? t('stlExport.preparing') : t('stlExport.exportBtn')}</Button><Button ref={stlCancelButton} variant="outline" size="sm" onClick={cancelStlExport}>{t('stlExport.cancelBtn')}</Button></div>
