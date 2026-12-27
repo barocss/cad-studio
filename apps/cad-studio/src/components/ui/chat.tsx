@@ -43,6 +43,19 @@ export function ChatConversation({
     return rootRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null;
   }, []);
 
+  const syncScrollState = useCallback(() => {
+    const vp = getViewport();
+    if (!vp) {
+      nearBottomRef.current = true;
+      setShowScrollButton(false);
+      return;
+    }
+    const distance = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
+    const isNear = distance <= SCROLL_BOTTOM_THRESHOLD_PX;
+    nearBottomRef.current = isNear;
+    setShowScrollButton(!isNear);
+  }, [getViewport]);
+
   const scrollToBottom = useCallback(
     (behavior: ScrollBehavior = 'auto') => {
       const vp = getViewport();
@@ -61,21 +74,28 @@ export function ChatConversation({
   useEffect(() => {
     const vp = getViewport();
     if (!vp) return;
-    const handleScroll = () => {
-      const distance = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
-      const isNear = distance <= SCROLL_BOTTOM_THRESHOLD_PX;
-      nearBottomRef.current = isNear;
-      setShowScrollButton(!isNear);
+    syncScrollState();
+    vp.addEventListener('scroll', syncScrollState, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncScrollState);
+      observer.observe(vp);
+      const stream = vp.querySelector<HTMLElement>('[data-build-chat-stream]');
+      if (stream) observer.observe(stream);
+    }
+    return () => {
+      vp.removeEventListener('scroll', syncScrollState);
+      observer?.disconnect();
     };
-    vp.addEventListener('scroll', handleScroll, { passive: true });
-    return () => vp.removeEventListener('scroll', handleScroll);
-  }, [getViewport]);
+  }, [getViewport, syncScrollState]);
 
   useEffect(() => {
     if (nearBottomRef.current) {
       scrollToBottom('auto');
+    } else {
+      syncScrollState();
     }
-  }, [autoScrollKey, scrollToBottom]);
+  }, [autoScrollKey, scrollToBottom, syncScrollState]);
 
   return (
     <div ref={rootRef} className={cn('relative flex min-h-0 min-w-0 max-w-full flex-1 flex-col', className)}>

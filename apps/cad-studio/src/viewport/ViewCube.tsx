@@ -151,8 +151,10 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
           // Fade out labels on grazing foreshortened faces and clip to the face polygon so text never overflows.
           // #1304, #1864: Reach full opacity by depth >= 0.38 so RIGHT/FRONT/TOP stay crisp & high-contrast.
           const labelOpacity = p.depth <= 0.22 ? 0 : Math.min(1, (p.depth - 0.22) / 0.16);
+          const labelText = p.faceLabel ?? p.face ?? '';
+          const labelFontSize = labelText.length >= 3 ? 8 : undefined;
           return <text key={'l' + p.face} x={m[0]} y={m[1] + 3} textAnchor="middle" className="vc-label"
-            clipPath={`url(#vc-clip-${p.face})`} style={{ opacity: labelOpacity }}>{p.faceLabel ?? p.face}</text>;
+            clipPath={`url(#vc-clip-${p.face})`} style={{ opacity: labelOpacity, ...(labelFontSize ? { fontSize: labelFontSize } : {}) }}>{labelText}</text>;
         })}
       </svg>
       <ViewCubeDirections onLook={onLook} />
