@@ -513,7 +513,7 @@ export function SeesawBendingSection({
       <PanelCard className="flex flex-col gap-1" data-forming-chart-card="true">
         <div className="flex flex-col gap-0.5">
           <span className="break-keep text-[12px] font-semibold leading-tight text-foreground">{t('simulate.forming.chartTitle')}</span>
-          <span className="break-keep text-[10.5px] leading-tight text-muted-foreground">{t('simulate.forming.chartScrubHint')}</span>
+          <span className="break-keep text-[11px] leading-tight text-muted-foreground">{t('simulate.forming.chartScrubHint')}</span>
         </div>
         <svg
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
