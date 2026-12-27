@@ -262,4 +262,14 @@ test('#2009: CamPanel clarifies base B-Rep preview block count vs active setup o
   assert.ok(camPanelSrc.includes('data-cam-readout-pipeline-note="true"'));
   assert.ok(camPanelSrc.includes("t('cam.readout.basePreviewNote'"));
   assert.ok(camPanelSrc.includes('text-[var(--studio-accent-text)]'));
+
+  // Regression guard: studioI18n uses single braces `{var}`, never `{{var}}`.
+  const stockErrKo = studioT('ko', 'cam.stock.invalidRange', { axes: 'Z', min: 1, max: 2000 });
+  assert.equal(stockErrKo, '소재 치수(Z)는 1~2000 mm 사이여야 합니다.');
+  const noteKo = studioT('ko', 'cam.readout.basePreviewNote', { total: 433, ops: 3 });
+  assert.equal(noteKo, '기본 B-Rep 프리뷰 기준(433블록). 활성 셋업 연산 3건은 상단 예상 시간·제거량에 합산됩니다.');
+  const stockErrEn = studioT('en', 'cam.stock.invalidRange', { axes: 'Z', min: 1, max: 2000 });
+  assert.equal(stockErrEn, 'Stock dimensions (Z) must be between 1 and 2000 mm.');
+  const noteEn = studioT('en', 'cam.readout.basePreviewNote', { total: 433, ops: 3 });
+  assert.equal(noteEn, 'Base B-Rep preview (433 blocks). 3 active setup ops are aggregated in time & volume above.');
 });
