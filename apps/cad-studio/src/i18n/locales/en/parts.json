@@ -293,5 +293,8 @@
   "params.aria.insert": "Insert parameter {name}",
   "params.aria.usedBy": "Used by references for {name}",
   "params.aria.delete": "Delete {name}",
-  "params.aria.highlightAll": "Highlight all readers of {name}"
+  "params.aria.highlightAll": "Highlight all readers of {name}",
+  "nodeEditor.targetPlane": "Target plane",
+  "nodeEditor.targetFace": "Target face",
+  "nodeEditor.planeIndex": "Plane #{n}"
 }

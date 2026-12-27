@@ -3156,12 +3156,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         </div>
       )}
       {node?.kind === 'align' && <>
-        <div className="field"><span>{t('nodeEditor.sourceFace')}</span><span>{node.source.face}</span></div>
+        <div className="field"><span>{t('nodeEditor.sourceFace')}</span><span>{humanizeFaceName(node.source.face, doc)}</span></div>
         {readAlignTargets ? <AlignHistoryTarget key={index} value={node.target} disabled={ordinaryLocked || !!node.suppressed} read={readAlignTargets}
           onChange={target => {
             retireEvaluation();
             setDraft(current => current.map((item, k) => k === index && item.kind === 'align' ? { ...item, target } : item));
-          }} /> : <div className="field"><span>{'plane' in node.target ? 'Target plane' : 'Target face'}</span><span>{'plane' in node.target ? `Plane #${node.target.plane + 1}` : node.target.face}</span></div>}
+          }} /> : <div className="field"><span>{t('plane' in node.target ? 'nodeEditor.targetPlane' : 'nodeEditor.targetFace')}</span><span>{'plane' in node.target ? t('nodeEditor.planeIndex', { n: node.target.plane + 1 }) : humanizeFaceName(node.target.face, doc)}</span></div>}
       </>}
       {drillTotalDepth !== null && Number.isFinite(drillTotalDepth) && <div className="field"><span>{t('nodeEditor.totalDepth')}</span><span>{drillTotalDepth.toFixed(3)} mm · 118° point</span></div>}
       {cutSource && (

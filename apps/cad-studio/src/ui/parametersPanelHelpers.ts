@@ -33,7 +33,7 @@ export interface HighlightedParameterReaders {
 export type ParameterChangePatch = Pick<StudioDoc, 'parameters' | 'nodes' | 'configurations'> &
   Partial<Pick<StudioDoc, 'parameterExpressions' | 'designTable' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
 
-import { loadStudioLocale } from '../i18n/studioI18n';
+import { loadStudioLocale, resolveKoreanPostpositions } from '../i18n/studioI18n';
 import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
 
 export function localizeKernelOrEquationError(message: string, locale: 'en' | 'ko' = 'en'): string {
@@ -43,20 +43,20 @@ export function localizeKernelOrEquationError(message: string, locale: 'en' | 'k
   if (dimMatch) {
     const opKo = dimMatch[1]!.toLowerCase() === 'add' ? '더할' : '뺄';
     const dimLabel = (d: string) => d === 'length' ? '길이' : d === 'angle' ? '각도' : d === 'area' ? '면적' : '무차원';
-    return `단위 차원 불일치: ${dimLabel(dimMatch[2]!)} (${dimMatch[3]})와 ${dimLabel(dimMatch[4]!)} (${dimMatch[5]})은(는) ${opKo} 수 없습니다.`;
+    return resolveKoreanPostpositions(`단위 차원 불일치: ${dimLabel(dimMatch[2]!)} (${dimMatch[3]})와 ${dimLabel(dimMatch[4]!)} (${dimMatch[5]})은(는) ${opKo} 수 없습니다.`);
   }
   const prodMatch = /^Unsupported unit product:\s*(\w+)\s*\*\s*(\w+)\.?$/i.exec(cleaned);
   if (prodMatch) return `지원되지 않는 단위 곱셈입니다: ${prodMatch[1]} × ${prodMatch[2]}.`;
   const quotMatch = /^Unsupported unit quotient:\s*(\w+)\s*\/\s*(\w+)\.?$/i.exec(cleaned);
   if (quotMatch) return `지원되지 않는 단위 나눗셈입니다: ${quotMatch[1]} / ${quotMatch[2]}.`;
   const unexpectedChar = /^Unexpected character "(.+)" in equation\.?$/i.exec(cleaned);
-  if (unexpectedChar) return `수식에 허용되지 않는 문자 "${unexpectedChar[1]}"이(가) 있습니다.`;
+  if (unexpectedChar) return resolveKoreanPostpositions(`수식에 허용되지 않는 문자 "${unexpectedChar[1]}"이(가) 있습니다.`);
   const unknownRef = /^parameter\s+(\S+)\s+references unknown parameter\s+(\S+)\.?$/i.exec(cleaned);
-  if (unknownRef) return `매개변수 ${unknownRef[1]}이(가) 알 수 없는 매개변수 ${unknownRef[2]}을(를) 참조합니다.`;
+  if (unknownRef) return resolveKoreanPostpositions(`매개변수 ${unknownRef[1]}이(가) 알 수 없는 매개변수 ${unknownRef[2]}을(를) 참조합니다.`);
   const unknownParam = /^Unknown parameter\s+"?([^".]+)"?\.?$/i.exec(cleaned);
   if (unknownParam) return `알 수 없는 매개변수 "${unknownParam[1]}"입니다.`;
   const invalidParamExpr = /^Parameter\s+(\S+)\s+has invalid expression\s+"(.+)"\.?$/i.exec(cleaned);
-  if (invalidParamExpr) return `매개변수 ${invalidParamExpr[1]}의 수식 "${invalidParamExpr[2]}"이(가) 올바르지 않습니다.`;
+  if (invalidParamExpr) return resolveKoreanPostpositions(`매개변수 ${invalidParamExpr[1]}의 수식 "${invalidParamExpr[2]}"이(가) 올바르지 않습니다.`);
   if (/^Division by zero\.?$/i.test(cleaned)) return '0으로 나눌 수 없습니다.';
   if (/^Invalid token in equation\.?$/i.test(cleaned)) return '수식에 올바르지 않은 토큰이 포함되어 있습니다.';
   if (/^Unexpected end of equation\.?$/i.test(cleaned)) return '수식이 완결되지 않았습니다.';
