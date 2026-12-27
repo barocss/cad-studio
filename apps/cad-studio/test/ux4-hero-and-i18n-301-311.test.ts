@@ -446,3 +446,44 @@ test('EN/KO i18n dictionary maintains 100% key parity', () => {
   const koKeys = Object.keys(koLocale).sort();
   assert.deepEqual(koKeys, enKeys);
 });
+
+test('#1985/#1991/#2047: bound thicken/end-cap thickness and return exact angle range errors in hero editor', async () => {
+  const { commandNumberRule, featureNumberInvalid } = await import('../src/app/featureNumberInput');
+
+  const thickenRule = commandNumberRule('thicken', 't');
+  assert.deepEqual(thickenRule, { rangeMin: 0.1, rangeMax: 500, unit: 'mm' });
+  assert.equal(featureNumberInvalid(999999, thickenRule), true);
+  assert.equal(featureNumberInvalid(2, thickenRule), false);
+
+  const endCapRule = commandNumberRule('end-cap', 't');
+  assert.deepEqual(endCapRule, { rangeMin: 0.5, rangeMax: 100, unit: 'mm' });
+  assert.equal(featureNumberInvalid(9999, endCapRule), true);
+  assert.equal(featureNumberInvalid(4, endCapRule), false);
+
+  const revolveDoc = {
+    version: 1,
+    units: 'mm',
+    nodes: [{ id: 'n1', kind: 'revolve', sketch: 0, angle: 180 }],
+  } as unknown as Parameters<typeof applyFeatureHeroParamEdit>[0];
+  const badRevolve = applyFeatureHeroParamEdit(revolveDoc, 0, 'angle', 400);
+  assert.equal(badRevolve.ok, false);
+  if (!badRevolve.ok) assert.equal(badRevolve.errorKey, 'inspector.hero.revolveAngleRange');
+
+  const draftDoc = {
+    version: 1,
+    units: 'mm',
+    nodes: [{ id: 'n1', kind: 'draft', angle: 5 }],
+  } as unknown as Parameters<typeof applyFeatureHeroParamEdit>[0];
+  const badDraft = applyFeatureHeroParamEdit(draftDoc, 0, 'angle', 90);
+  assert.equal(badDraft.ok, false);
+  if (!badDraft.ok) assert.equal(badDraft.errorKey, 'inspector.hero.draftAngleRange');
+
+  const rotateDoc = {
+    version: 1,
+    units: 'mm',
+    nodes: [{ id: 'n1', kind: 'rotate', angle: 30 }],
+  } as unknown as Parameters<typeof applyFeatureHeroParamEdit>[0];
+  const badRotate = applyFeatureHeroParamEdit(rotateDoc, 0, 'angle', 400);
+  assert.equal(badRotate.ok, false);
+  if (!badRotate.ok) assert.equal(badRotate.errorKey, 'inspector.hero.rotateAngleRange');
+});
