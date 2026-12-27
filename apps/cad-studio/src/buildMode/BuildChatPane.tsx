@@ -362,7 +362,7 @@ export function BuildChatPane({
       )}
 
       {/* Minimal Header */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[#232836] px-2.5">
+      <header className="@container flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[#232836] px-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
           <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#3b82f6]/15 text-[#7db4ff]">
             <Icon name="deployed_code" small />
@@ -448,7 +448,7 @@ export function BuildChatPane({
               title={t('buildMode.barocad.decompileTip')}
             >
               <Icon name="wrap_text" small />
-              <span>{t('buildMode.barocad.decompileBtn')}</span>
+              <span className="@max-[430px]:hidden">{t('buildMode.barocad.decompileBtn')}</span>
             </Button>
           )}
           <Button
@@ -738,7 +738,7 @@ export function BuildChatPane({
       )}
 
       {/* Quick Suggestion Chips */}
-      <ChatSuggestionBar>
+      <ChatSuggestionBar className="gap-1 px-2.5">
         <Button
           type="button"
           variant="outline"
@@ -747,8 +747,8 @@ export function BuildChatPane({
           title={t('buildMode.samples.toggleTip')}
           className={
             samplesDrawerOpen
-              ? 'h-7 gap-1 rounded-full border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white hover:bg-primary/25'
-              : 'h-7 gap-1 rounded-full border-[#2e384e] bg-[#1a2233] px-2.5 text-[12px] font-medium text-[#7db4ff] hover:border-primary/70 hover:bg-primary/15 hover:text-white'
+              ? 'h-7 gap-1 rounded-full border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white hover:bg-primary/25'
+              : 'h-7 gap-1 rounded-full border-[#2e384e] bg-[#1a2233] px-2 text-[12px] font-medium text-[#7db4ff] hover:border-primary/70 hover:bg-primary/15 hover:text-white'
           }
           onClick={() => setSamplesDrawerOpen(prev => !prev)}
           data-build-samples-toggle="true"
@@ -762,7 +762,7 @@ export function BuildChatPane({
             type="button"
             variant="outline"
             size="xs"
-            className="h-7 rounded-full border-[#2a3142] bg-[#1a1f2c] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:bg-[#20283b] hover:text-white"
+            className="h-7 rounded-full border-[#2a3142] bg-[#1a1f2c] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:bg-[#20283b] hover:text-white"
             onClick={() => onSendPrompt(chip.label)}
             data-build-chip={chip.id}
           >

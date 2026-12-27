@@ -188,6 +188,16 @@ button { font: inherit; color: inherit; }
 .curvature-comb { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .vp-overlay.pmi .pmi-text { fill: #2185db; font: 12px var(--mono, ui-monospace, monospace); paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 3px; }
 .vp-overlay.pmi .pmi-text.sel { fill: #ff941f; }
+/* Ensure custom-chevron NativeSelect never displays a duplicate Chromium native arrow or picker icon. */
+select[data-slot="native-select"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+}
+select[data-slot="native-select"]::picker-icon {
+  display: none;
+}
+
 /* The view cube: top right of the viewport, left of the properties column. */
 .view-cube { position: absolute; right: calc(16px + var(--dock-strip-w, 0px)); top: 46px; z-index: var(--z-hud); }
 .view-cube .vc-orbit { display: block; cursor: pointer; overflow: visible; touch-action: none; }

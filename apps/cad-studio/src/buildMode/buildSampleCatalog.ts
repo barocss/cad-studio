@@ -161,12 +161,12 @@ let arch_r = wheel_r + 3.0
 let arch_cut_w = wheel_w + 14
 
 material hero_blue base="#0b3d91" metalness=0.14 roughness=0.22 clearcoat=0.48
-material aero_carbon base="#18202f" metalness=0.12 roughness=0.38 clearcoat=0.24
-material tire_rubber base="#1c2029" metalness=0.05 roughness=0.82
+material aero_carbon base="#2c374b" metalness=0.22 roughness=0.30 clearcoat=0.38
+material tire_rubber base="#242a36" metalness=0.06 roughness=0.76
 material brushed_alloy base="#d1d5db" metalness=0.90 roughness=0.20
 material rotor_steel base="#94a3b8" metalness=0.88 roughness=0.28
 material caliper_red base="#dc2626" metalness=0.12 roughness=0.28 clearcoat=0.40
-material glass_tint base="#bae6fd" metalness=0.08 roughness=0.08 opacity=0.38 clearcoat=0.65
+material glass_tint base="#0f172a" metalness=0.16 roughness=0.06 opacity=0.55 clearcoat=0.85
 material tail_led base="#ef4444" metalness=0.10 roughness=0.20 emissive="#ef4444"
 material head_led base="#e0f2fe" metalness=0.10 roughness=0.14 emissive="#bae6fd"
 

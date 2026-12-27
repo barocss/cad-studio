@@ -516,10 +516,10 @@ export function BuildStagePills({
 
         {activeTab === 'view' && (
           <div
-            className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-2.5 py-1.5 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-view-pill="true"
           >
-            <label className="flex items-center gap-2 pr-1">
+            <label className="flex items-center gap-1.5 pr-0.5">
               <span className="text-[#94a3b8]">{t('buildMode.view.explode')}</span>
               <Slider
                 min={0}
@@ -527,10 +527,10 @@ export function BuildStagePills({
                 value={explodePct}
                 aria-label={t('buildMode.view.explode')}
                 onChange={event => onExplodeChange(Number(event.target.value))}
-                className="w-20"
+                className="w-16"
                 data-build-explode-slider="true"
               />
-              <span className="w-8 font-mono text-[11px] text-[#cbd5e1]">{explodePct}%</span>
+              <span className="w-7 font-mono text-[11px] text-[#cbd5e1]">{explodePct}%</span>
             </label>
 
             <Button
@@ -541,8 +541,8 @@ export function BuildStagePills({
               data-build-section-btn="true"
               className={
                 sectionActive
-                  ? 'h-7 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
-                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                  ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.view.section')}
@@ -558,8 +558,8 @@ export function BuildStagePills({
                 data-build-measure-btn="true"
                 className={
                   measureActive
-                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
-                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
                 }
               >
                 <Icon name="straighten" small />
@@ -577,8 +577,8 @@ export function BuildStagePills({
                 data-build-parts-btn="true"
                 className={
                   partsOpen || hasActivePartFilter
-                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
-                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
                 }
               >
                 <Icon name="widgets" small />
@@ -587,18 +587,20 @@ export function BuildStagePills({
             )}
 
             <label
-              className="flex items-center gap-1.5 rounded-lg border border-[#23293a] bg-[#111520]/80 py-0.5 pl-2 pr-1"
+              className="flex items-center gap-1 rounded-lg border border-[#23293a] bg-[#111520]/80 py-0.5 pl-1.5 pr-0.5"
               data-build-stage-look-control="true"
+              title={t('buildMode.view.stageLabel')}
             >
-              <span className="shrink-0 text-[11px] font-medium text-[#94a3b8]">
-                {t('buildMode.view.stageLabel')}
+              <span className="sr-only">{t('buildMode.view.stageLabel')}</span>
+              <span className="inline-flex shrink-0 text-[#94a3b8]" aria-hidden="true">
+                <Icon name="light_mode" small />
               </span>
               <NativeSelect
                 aria-label={t('buildMode.view.studioLook')}
                 value={lookPreset}
                 onChange={event => onSelectLookPreset(event.target.value as BuildLookPreset)}
                 data-build-look-select="true"
-                className="h-7 w-40 rounded-md border-[#2a3142] bg-[#1b202d] pl-2 pr-7 text-[12px] text-[#e2e8f0]"
+                className="h-6 w-[132px] rounded-md border-[#2a3142] bg-[#1b202d] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
               >
                 {LOOK_PRESET_OPTIONS.map(opt => (
                   <option key={opt.id} value={opt.id}>
@@ -616,8 +618,8 @@ export function BuildStagePills({
               data-build-pin-btn="true"
               className={
                 pinDropArmed
-                  ? 'h-7 border-primary bg-primary/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
-                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                  ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-medium text-[#7db4ff]'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.view.dropPin')}
@@ -631,8 +633,8 @@ export function BuildStagePills({
               data-build-compare-btn="true"
               className={
                 splitCompareOpen
-                  ? 'h-7 border-primary bg-primary/20 px-2.5 text-[12px] font-medium text-[#7db4ff]'
-                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                  ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-medium text-[#7db4ff]'
+                  : 'h-7 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
               }
             >
               {t('buildMode.view.splitCompare')}
@@ -648,8 +650,8 @@ export function BuildStagePills({
                 data-build-turntable-btn="true"
                 className={
                   turntableActive
-                    ? 'h-7 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
-                    : 'h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                    ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                    : 'h-7 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
                 }
               >
                 {t('buildMode.view.turntable')}
@@ -667,8 +669,8 @@ export function BuildStagePills({
                 data-build-view-replay-btn="true"
                 className={
                   replayOpen
-                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2.5 text-[12px] font-semibold text-white'
-                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white disabled:opacity-40'
+                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white disabled:opacity-40'
                 }
               >
                 <Icon name="play_arrow" small />
@@ -694,8 +696,8 @@ export function BuildStagePills({
                       data-build-camera-preset={preset.id}
                       className={
                         isActive
-                          ? 'h-6 rounded-md border border-primary bg-primary/20 px-2 text-[11px] font-semibold text-white hover:bg-primary/25'
-                          : 'h-6 rounded-md border border-transparent px-2 text-[11px] font-medium text-[#cbd5e1] hover:bg-[#1b202d] hover:text-white'
+                          ? 'h-6 rounded-md border border-primary bg-primary/20 px-1.5 text-[11px] font-semibold text-white hover:bg-primary/25'
+                          : 'h-6 rounded-md border border-transparent px-1.5 text-[11px] font-medium text-[#cbd5e1] hover:bg-[#1b202d] hover:text-white'
                       }
                     >
                       {t(preset.labelKey)}
@@ -711,7 +713,7 @@ export function BuildStagePills({
               size="xs"
               onClick={onResetView}
               data-build-reset-view-btn="true"
-              className="h-7 border-[#2a3142] bg-[#1b202d] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
+              className="h-7 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white"
             >
               {t('buildMode.view.resetView')}
             </Button>
