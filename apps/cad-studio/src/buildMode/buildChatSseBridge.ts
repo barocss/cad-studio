@@ -10,8 +10,21 @@ import {
 } from '../chat/client';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import { BAROCAD_SYSTEM_PROMPT, type BarocadCheckResult } from './barocadCompiler';
-import { selectBarocadDomainReference } from './buildDomainReferenceSelector';
+import {
+  BAROCAD_ARCHITECT_REFERENCE_HINT,
+  BAROCAD_ARCHITECT_SYSTEM_PROMPT,
+  formatBarocadArchitectPrompt,
+  formatPromptWithPinMetadata,
+  shouldUseTwoStageArchitectPipeline,
+} from './buildArchitectPrompt';
 import type { BuildPin } from './buildModeTypes';
+
+export {
+  BAROCAD_ARCHITECT_SYSTEM_PROMPT,
+  formatBarocadArchitectPrompt,
+  formatPromptWithPinMetadata,
+  shouldUseTwoStageArchitectPipeline,
+};
 
 export type BuildChatConnectionState =
   | { readonly mode: 'gemini-live'; readonly runtime: 'agy' | 'direct'; readonly model?: string }
@@ -69,20 +82,7 @@ export async function probeBuildChatConnection(
   return { mode: 'local-instant' };
 }
 
-/** Formats active Pin spatial metadata into the prompt text for `/api/chat/turn`. */
-export function formatPromptWithPinMetadata(prompt: string, pin: BuildPin | null | undefined): string {
-  if (!pin) return prompt;
-  const pinMeta = [
-    `pin=#${pin.number}`,
-    `region="${pin.label}"`,
-    `screen=(${Math.round(pin.screenX * 100)}%, ${Math.round(pin.screenY * 100)}%)`,
-    `hint="${pin.worldHint}"`,
-  ].join(', ');
-  return `[Spatial Pin Context: ${pinMeta}]\n${prompt}`;
-}
-
-export const BAROCAD_REFERENCE_IMAGE_HINT =
-  'Reference photo/sketch attached: analyze its proportions, features, and dimensions carefully and synthesize an accurate parametric barocad model.';
+export const BAROCAD_REFERENCE_IMAGE_HINT = BAROCAD_ARCHITECT_REFERENCE_HINT;
 
 const BAROCAD_PATCH_MIN_LINES = 35;
 
@@ -124,10 +124,9 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
 ].join('\n');
 
 const BAROCAD_DEFAULT_CRAFT_FLOOR_BRIEF = [
-  '1-Turn Design Brief & Default Craft Floor (apply when creating a brand-new model from a short or open prompt):',
-  '- Before emitting the ```barocad``` block, write a concise 4-5 line Design Plan covering: (1) overall real-world dimensions (mm), (2) functional subassembly/part breakdown, (3) repeated `part`+`place`/`repeat` instances, (4) 3+ contrasting PBR materials + `render:` mood, and (5) 1+ kinematic `mate` if articulated.',
-  '- Then immediately emit ONE complete ```barocad ... ``` block — do NOT stop at the plan or ask clarifying questions on a short prompt.',
-  '- Default Craft Floor: never settle for 1-2 bare boxes/cylinders; infer realistic proportions, build at least 3-5 distinct functional parts, use DRY `part`/`subassembly` + `place`/`repeat` for repeated items, assign 3+ contrasting PBR materials with a `render:` block, and sculpt edges/silhouettes with `fillet`, `chamfer`, `revolve`, or `loft`.',
+  'Default Craft Floor (for brand-new models):',
+  '- Never settle for 1-2 bare boxes/cylinders; infer realistic proportions, build at least 3-5 distinct functional parts, use DRY `part`/`subassembly` + `place`/`repeat` for repeated items, assign 3+ contrasting PBR materials with a `render:` block, and sculpt edges/silhouettes with `fillet`, `chamfer`, `revolve`, or `loft`.',
+  '- Immediately emit ONE complete ```barocad ... ``` block — do NOT stop at prose or ask clarifying questions.',
 ].join('\n');
 
 const BAROCAD_MAX_TELEMETRY_BODIES = 24;
@@ -215,12 +214,13 @@ export function formatBarocadPartTelemetryForAi(
   return lines.join('\n');
 }
 
-/** Wraps a user modeling request with the BaroCAD DSL prompt, prior source (if any), active Pin, and reference photo/sketch hint. */
+/** Wraps a user modeling request with the BaroCAD DSL prompt, prior source (if any), optional Stage 1 AI Architect spec, active Pin, and reference photo/sketch hint. */
 export function formatBarocadCodeFirstPrompt(
   prompt: string,
   currentSource: string | null | undefined,
   pin?: BuildPin | null,
   referenceImageCount = 0,
+  architectSpec?: string | null,
 ): string {
   const userRequest = formatPromptWithPinMetadata(prompt, pin);
   const parts = [BAROCAD_SYSTEM_PROMPT, BAROCAD_HIGH_CRAFT_DISCIPLINE];
@@ -232,10 +232,10 @@ export function formatBarocadCodeFirstPrompt(
     }
   } else {
     parts.push(BAROCAD_DEFAULT_CRAFT_FLOOR_BRIEF);
-    const domainRef = selectBarocadDomainReference(prompt);
-    if (domainRef) {
+    const trimmedSpec = architectSpec?.trim();
+    if (trimmedSpec) {
       parts.push(
-        `Verified Domain Reference (${domainRef.label} — "${domainRef.sampleId}"; match its structure, DRY instancing, materials, and mates while adapting freely to the user request):\n\`\`\`barocad\n${domainRef.snippet}\n\`\`\``,
+        `Stage 1 Engineering Design Blueprint (authoritative build contract — implement all 5 sections faithfully as ONE complete \`\`\`barocad\`\`\` block):\n${trimmedSpec}`,
       );
     }
   }
@@ -383,5 +383,124 @@ export async function streamBuildChatTurn(
     text: accText,
     nextDoc: done.doc ?? latestDoc,
     session: done.session ?? session,
+  };
+}
+
+export interface RunTwoStageBarocadPipelineOptions {
+  readonly prompt: string;
+  readonly currentSource: string | null | undefined;
+  readonly pin?: BuildPin | null;
+  readonly referenceImageCount?: number;
+  readonly signal?: AbortSignal;
+  readonly runArchitectTurn: (architectPrompt: string) => Promise<StreamBuildChatTurnResult>;
+  readonly runBuilderTurn: (
+    builderPrompt: string,
+    architectSpec: string | null,
+    architectSession?: string,
+  ) => Promise<StreamBuildChatTurnResult>;
+  readonly onStageChange?: (stage: 'architect' | 'builder') => void;
+  readonly onArchitectComplete?: (spec: string) => void;
+  readonly onArchitectFallback?: () => void;
+}
+
+export interface RunTwoStageBarocadPipelineResult {
+  readonly usedArchitect: boolean;
+  readonly architectSpec: string | null;
+  readonly builderResult: StreamBuildChatTurnResult;
+  readonly aborted: boolean;
+}
+
+/**
+ * Executes the true 2-stage AI Architect -> BaroCAD Builder pipeline for brand-new models.
+ * - Follow-up edits (`currentSource` non-empty) skip Stage 1 and stay fast 1-turn.
+ * - Stage 1 abort cancels Stage 2 cleanly; Stage 1 error stops cleanly; Stage 1 empty output
+ *   falls back directly to Stage 2 with the raw user prompt so generation never hangs.
+ */
+export async function runTwoStageBarocadPipeline(
+  options: RunTwoStageBarocadPipelineOptions,
+): Promise<RunTwoStageBarocadPipelineResult> {
+  const {
+    prompt,
+    currentSource,
+    pin,
+    referenceImageCount = 0,
+    signal,
+    runArchitectTurn,
+    runBuilderTurn,
+    onStageChange,
+    onArchitectComplete,
+    onArchitectFallback,
+  } = options;
+
+  if (!shouldUseTwoStageArchitectPipeline(currentSource)) {
+    onStageChange?.('builder');
+    const builderPrompt = formatBarocadCodeFirstPrompt(
+      prompt,
+      currentSource,
+      pin,
+      referenceImageCount,
+    );
+    const builderResult = await runBuilderTurn(builderPrompt, null);
+    return {
+      usedArchitect: false,
+      architectSpec: null,
+      builderResult,
+      aborted: Boolean(signal?.aborted),
+    };
+  }
+
+  onStageChange?.('architect');
+  const architectPrompt = formatBarocadArchitectPrompt(prompt, pin, referenceImageCount);
+  const archRes = await runArchitectTurn(architectPrompt);
+
+  if (signal?.aborted) {
+    return {
+      usedArchitect: true,
+      architectSpec: archRes.text.trim() || null,
+      builderResult: archRes,
+      aborted: true,
+    };
+  }
+
+  if (!archRes.ok) {
+    return {
+      usedArchitect: true,
+      architectSpec: null,
+      builderResult: archRes,
+      aborted: false,
+    };
+  }
+
+  const trimmedSpec = archRes.text.trim();
+  const architectSpec = trimmedSpec.length > 0 ? trimmedSpec : null;
+  if (architectSpec) {
+    onArchitectComplete?.(architectSpec);
+  } else {
+    onArchitectFallback?.();
+  }
+
+  if (signal?.aborted) {
+    return {
+      usedArchitect: true,
+      architectSpec,
+      builderResult: archRes,
+      aborted: true,
+    };
+  }
+
+  onStageChange?.('builder');
+  const builderPrompt = formatBarocadCodeFirstPrompt(
+    prompt,
+    null,
+    pin,
+    referenceImageCount,
+    architectSpec,
+  );
+  const builderResult = await runBuilderTurn(builderPrompt, architectSpec, archRes.session);
+  return {
+    usedArchitect: true,
+    architectSpec,
+    builderResult,
+    aborted: Boolean(signal?.aborted),
   };
 }

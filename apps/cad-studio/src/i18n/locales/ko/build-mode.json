@@ -397,5 +397,12 @@
   "buildMode.autoRefine.label": "자동 다듬기",
   "buildMode.autoRefine.tip": "새 모델 빌드 완료 후 시각적 자체 개선(다듬기)을 1회 자동 실행합니다",
   "buildMode.autoRefine.scheduledToast": "시각적 자체 다듬기 1회를 자동 실행합니다…",
-  "buildMode.autoRefine.ariaLabel": "새 빌드 완료 후 1회 자동 다듬기 전환"
+  "buildMode.autoRefine.ariaLabel": "새 빌드 완료 후 1회 자동 다듬기 전환",
+
+  "buildMode.architect.cardTitle": "AI 설계 기획",
+  "buildMode.architect.planningBadge": "기획 중…",
+  "buildMode.architect.completedBadge": "청사진 완료",
+  "buildMode.architect.stagePlanning": "AI 설계 기획 중…",
+  "buildMode.architect.stageBuilding": "BaroCAD 모델링 중…",
+  "buildMode.architect.toggleAria": "AI 설계 기획 펼치기·접기"
 }

@@ -43,10 +43,11 @@ import {
   verifyCompiledBarocad,
 } from '../barocadRuntimeWiring';
 import { computeBuildVerificationPills } from '../buildChatEngine';
+import { formatBarocadRepairPrompt } from '../buildArchitectPrompt';
 import {
-  formatBarocadCodeFirstPrompt,
   formatBarocadPartTelemetryForAi,
   formatBarocadSelfImprovePrompt,
+  runTwoStageBarocadPipeline,
   streamBuildChatTurn,
   type BuildChatConnectionState,
 } from '../buildChatSseBridge';
@@ -224,6 +225,7 @@ export function useBuildBarocadActions({
   const autoRefineEnabledRef = useRef(false);
   const [streaming, setStreaming] = useState(false);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
+  const [streamingStageLabel, setStreamingStageLabel] = useState<string | null>(null);
   const [streamingSculptLabel, setStreamingSculptLabel] = useState<string | null>(null);
 
   const clearAutoRefineTimer = useCallback(() => {
@@ -265,6 +267,7 @@ export function useBuildBarocadActions({
     onPreviewStreamingDoc?.(null);
     setStreaming(false);
     setActiveToolLabel(null);
+    setStreamingStageLabel(null);
     setStreamingSculptLabel(null);
     if (stoppedMsgId) {
       const stoppedNote = t('buildMode.status.stoppedNote');
@@ -273,6 +276,7 @@ export function useBuildBarocadActions({
           m.id === stoppedMsgId
             ? {
                 ...m,
+                architectStreaming: false,
                 text: m.text ? `${m.text}\n\n${stoppedNote}` : stoppedNote,
                 isInterrupted: true,
               }
@@ -457,6 +461,7 @@ export function useBuildBarocadActions({
       initialPatchWarnings: readonly string[] = [],
       initialPatchFailed = false,
       signal?: AbortSignal,
+      architectSpec?: string | null,
     ): Promise<{
       readonly code: string;
       readonly text: string;
@@ -476,11 +481,7 @@ export function useBuildBarocadActions({
           return { code, text, verified, patchWarnings, aborted: true };
         }
         setActiveToolLabel(t('buildMode.barocad.healing'));
-        const healPrompt = [
-          'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
-          verified.errors.map(e => `- ${e}`).join('\n'),
-          'Please fix the geometry/syntax errors (keep torus r < R*0.45 and fillet radii safely small) and output ONE corrected ```barocad ... ``` block.',
-        ].join('\n\n');
+        const healPrompt = formatBarocadRepairPrompt(verified.errors, architectSpec);
         const healed = await streamBuildChatTurn({
           prompt: healPrompt,
           doc,
@@ -569,6 +570,7 @@ export function useBuildBarocadActions({
       ]);
       setStreaming(true);
       setActiveToolLabel(null);
+      setStreamingStageLabel(null);
       setStreamingSculptLabel(null);
       let committedLiveDoc: StudioDoc | undefined;
       const sculptor = createProgressiveStreamSculptor();
@@ -577,62 +579,114 @@ export function useBuildBarocadActions({
       activeStreamMsgIdRef.current = streamMsgId;
       activeSculptorFinishRef.current = sculptor.finish;
 
-      const codeFirstPrompt = formatBarocadCodeFirstPrompt(
-        trimmed,
-        currentBarocadSource,
-        pinForTurn,
-        attachments.length,
-      );
       const turnImages = hasImages
         ? attachments.map(a => ({ media_type: a.mediaType, data: a.base64Data }))
         : undefined;
 
       void (async () => {
-        const result = await streamBuildChatTurn({
-          prompt: codeFirstPrompt,
-          doc,
-          turns: priorTurns,
-          activePin: pinForTurn,
-          codeFirst: true,
-          images: turnImages,
-          session: chatSessionRef.current,
-          blobs: chatBlobsRef.current,
-          captureViewportSnapshot: onCaptureViewportSnapshot,
+        const pipeline = await runTwoStageBarocadPipeline({
+          prompt: trimmed,
+          currentSource: currentBarocadSource,
+          pin: pinForTurn,
+          referenceImageCount: attachments.length,
           signal: abortHandle.signal,
-          onTextDelta: fullText => {
+          onStageChange: stage => {
             if (abortHandle.isAborted()) return;
-            sculptor.onDelta(fullText);
-            setMessages(prev =>
-              prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)),
+            setStreamingStageLabel(
+              stage === 'architect'
+                ? t('buildMode.architect.stagePlanning')
+                : t('buildMode.architect.stageBuilding'),
             );
           },
-          onToolStep: (toolName, summary, isError) => {
+          onArchitectComplete: spec => {
             if (abortHandle.isAborted()) return;
-            setActiveToolLabel(toolName);
             setMessages(prev =>
               prev.map(m =>
                 m.id === streamMsgId
-                  ? {
-                      ...m,
-                      toolSteps: [
-                        ...(m.toolSteps ?? []),
-                        { name: toolName, summary, ...(isError ? { isError: true } : {}) },
-                      ],
-                    }
+                  ? { ...m, architectSpec: spec, architectStreaming: false }
                   : m,
               ),
             );
           },
-          onDocUpdate: liveDoc => {
+          onArchitectFallback: () => {
             if (abortHandle.isAborted()) return;
-            committedLiveDoc = liveDoc;
-            pendingAutoFrameRef.current = true;
-            onCommitDoc(liveDoc);
-            setHistoryVersion(v => v + 1);
+            setMessages(prev =>
+              prev.map(m =>
+                m.id === streamMsgId ? { ...m, architectStreaming: false } : m,
+              ),
+            );
           },
+          runArchitectTurn: architectPrompt =>
+            streamBuildChatTurn({
+              prompt: architectPrompt,
+              doc,
+              turns: priorTurns,
+              activePin: pinForTurn,
+              codeFirst: true,
+              images: turnImages,
+              session: chatSessionRef.current,
+              blobs: chatBlobsRef.current,
+              signal: abortHandle.signal,
+              onTextDelta: fullText => {
+                if (abortHandle.isAborted()) return;
+                setMessages(prev =>
+                  prev.map(m =>
+                    m.id === streamMsgId
+                      ? { ...m, architectSpec: fullText, architectStreaming: true }
+                      : m,
+                  ),
+                );
+              },
+              onToolStep: () => {},
+            }),
+          runBuilderTurn: (builderPrompt, _architectSpec, architectSession) =>
+            streamBuildChatTurn({
+              prompt: builderPrompt,
+              doc,
+              turns: priorTurns,
+              activePin: pinForTurn,
+              codeFirst: true,
+              images: turnImages,
+              session: architectSession ?? chatSessionRef.current,
+              blobs: chatBlobsRef.current,
+              captureViewportSnapshot: onCaptureViewportSnapshot,
+              signal: abortHandle.signal,
+              onTextDelta: fullText => {
+                if (abortHandle.isAborted()) return;
+                sculptor.onDelta(fullText);
+                setMessages(prev =>
+                  prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)),
+                );
+              },
+              onToolStep: (toolName, summary, isError) => {
+                if (abortHandle.isAborted()) return;
+                setActiveToolLabel(toolName);
+                setMessages(prev =>
+                  prev.map(m =>
+                    m.id === streamMsgId
+                      ? {
+                          ...m,
+                          toolSteps: [
+                            ...(m.toolSteps ?? []),
+                            { name: toolName, summary, ...(isError ? { isError: true } : {}) },
+                          ],
+                        }
+                      : m,
+                  ),
+                );
+              },
+              onDocUpdate: liveDoc => {
+                if (abortHandle.isAborted()) return;
+                committedLiveDoc = liveDoc;
+                pendingAutoFrameRef.current = true;
+                onCommitDoc(liveDoc);
+                setHistoryVersion(v => v + 1);
+              },
+            }),
         });
 
-        if (abortHandle.isAborted()) {
+        const result = pipeline.builderResult;
+        if (pipeline.aborted || abortHandle.isAborted()) {
           return;
         }
         if (result.session) chatSessionRef.current = result.session;
@@ -644,12 +698,18 @@ export function useBuildBarocadActions({
           onPreviewStreamingDoc?.(null);
           setStreaming(false);
           setActiveToolLabel(null);
+          setStreamingStageLabel(null);
           const errorDetail = result.error?.trim() || t('buildMode.reply.serverErrorUnknown');
           const errorText = t('buildMode.reply.serverError', { error: errorDetail });
           setMessages(prev =>
             prev.map(m =>
               m.id === streamMsgId
-                ? { ...m, text: m.text ? `${m.text}\n\n${errorText}` : errorText, isError: true }
+                ? {
+                    ...m,
+                    architectStreaming: false,
+                    text: m.text ? `${m.text}\n\n${errorText}` : errorText,
+                    isError: true,
+                  }
                 : m,
             ),
           );
@@ -679,6 +739,7 @@ export function useBuildBarocadActions({
             patchDiag?.warnings ?? [],
             Boolean(patchDiag && patchDiag.appliedCount === 0 && patchDiag.warnings.length > 0),
             abortHandle.signal,
+            pipeline.architectSpec,
           );
           if (aborted || abortHandle.isAborted()) {
             return;
@@ -689,6 +750,7 @@ export function useBuildBarocadActions({
           sculptor.finish();
           setStreaming(false);
           setActiveToolLabel(null);
+          setStreamingStageLabel(null);
 
           if (verified.ok) {
             commitBarocadResultToMessage(
@@ -746,6 +808,7 @@ export function useBuildBarocadActions({
         sculptor.finish();
         setStreaming(false);
         setActiveToolLabel(null);
+        setStreamingStageLabel(null);
         let verifiedBodies = bodies;
         const finalDoc = result.nextDoc ?? committedLiveDoc;
         if (result.nextDoc && result.nextDoc !== committedLiveDoc) {
@@ -1507,6 +1570,7 @@ export function useBuildBarocadActions({
     activeStreamMsgIdRef.current = null;
     setStreaming(false);
     setActiveToolLabel(null);
+    setStreamingStageLabel(null);
     setCurrentBarocadSource(null);
     setStreamingSculptLabel(null);
     onPreviewStreamingDoc?.(null);
@@ -1516,6 +1580,7 @@ export function useBuildBarocadActions({
   return {
     streaming,
     activeToolLabel,
+    streamingStageLabel,
     streamingSculptLabel,
     autoRefineEnabled,
     handleToggleAutoRefine,
