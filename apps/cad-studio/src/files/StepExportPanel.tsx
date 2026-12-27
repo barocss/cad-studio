@@ -173,7 +173,7 @@ export function StepExportPanel({ controller, explodePct = 0 }: { controller: Mo
     )}
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.rootBodies')}</span>
       <Select value={step.rootScope} onValueChange={val => void exportStepFile(step.meshes, val as typeof step.rootScope)}>
-        <SelectTrigger size="sm" className="h-7 min-w-0 max-w-[160px] flex-1 text-[12px]" aria-label="STEP root body scope">
+        <SelectTrigger size="sm" className="h-7 min-w-0 max-w-[160px] flex-1 text-[12px]" aria-label={t('stepExport.rootBodies')}>
           <SelectValue>{step.rootScope === 'visible' ? t('stepExport.rootVisible') : t('stepExport.rootAll')}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -184,7 +184,7 @@ export function StepExportPanel({ controller, explodePct = 0 }: { controller: Mo
     </div>
     {step.hasMeshes && <div className="kv min-w-0 gap-2"><span className="cad-scope-row shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.meshBodies')} <InfoTip title={t('stepExport.meshTipTitle')} desc={t('stepExport.meshTipDesc')} auditId="step-mesh-auto-help" /></span>
       <Select value={step.meshes} onValueChange={val => void exportStepFile(val as typeof step.meshes, step.rootScope)}>
-        <SelectTrigger size="sm" className="h-7 min-w-0 max-w-[160px] flex-1 text-[12px]" aria-label="STEP mesh representation">
+        <SelectTrigger size="sm" className="h-7 min-w-0 max-w-[160px] flex-1 text-[12px]" aria-label={t('stepExport.meshBodies')}>
           <SelectValue>
             {step.meshes === 'tessellated' ? t('stepExport.meshTessellated') : step.meshes === 'planar' ? t('stepExport.meshPlanar') : t('stepExport.meshAuto')}
           </SelectValue>
