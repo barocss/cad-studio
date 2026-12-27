@@ -7,8 +7,8 @@ import { curvePatternDocumentProblem } from '../app/directCurveCandidate';
 import { changesBeyondVariability } from '../app/documentChanges';
 import type { StudioNotice } from '../app/studioNotice';
 import type { RouteEvaluationHandoff } from './useStudioModelEvaluation';
-import { reserveAcceptedChange, workEditRefusal, type WorkHistory, type WorkOwnership } from './workOwnership';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { reserveAcceptedChange, workEditRefusal, type WorkHistory, type WorkOwnership } from './workOwnership';
 
 export interface StudioDocumentUndo {
   entry: WorkHistory<StudioDoc>;
@@ -77,7 +77,12 @@ export function adoptStudioDocument(owner: ChangeOwner, { edit, history, install
   if (why) return refusedChange(owner, why);
   const pathProblem = curvePatternDocumentProblem(next);
   if (pathProblem) {
-    setToast({ title: 'Change not applied', hint: pathProblem, detail: 'The document is unchanged.' });
+    const locale = loadStudioLocale();
+    setToast({
+      title: studioT(locale, 'toast.changeNotAppliedTitle'),
+      hint: pathProblem,
+      detail: studioT(locale, 'toast.documentUnchanged'),
+    });
     return false;
   }
   const variant = edit.shownVariant.current;

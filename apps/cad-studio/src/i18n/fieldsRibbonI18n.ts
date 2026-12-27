@@ -1746,8 +1746,17 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (/^Select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.rib.selectFaceGuide');
   }
-  if (/^Counterbore diameter must be greater than the hole diameter\.?$/i.test(trimmedText)) {
+  if (/^Counterbore diameter must be (?:greater|larger) than the (?:through-)?hole diameter\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.hole.validation.counterboreWider');
+  }
+  if (/^The K-factor lies from 0 \(the inner face\) to 1 \(the outer face\); 0\.3[–-]0\.5 is usual\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'sheet.validation.kFactorRange');
+  }
+  if (/^Give the sheet a thickness and a bend radius above 0\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'sheet.validation.thicknessAndRadiusPositive');
+  }
+  if (/^Select one solid body to hollow for printing\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'prereq.reason.hollowSolidBody');
   }
   if (/^Text relief:\s*size and depth must resolve to positive native lengths\.?$/i.test(trimmedText)) {
     return studioT(locale, 'plastic.textRelief.refusal.invalidInput');
