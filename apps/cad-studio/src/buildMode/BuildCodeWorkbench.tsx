@@ -122,6 +122,7 @@ export function BuildCodeWorkbench({
   const t = useStudioT();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastCommittedRef = useRef<string>(currentBarocadSource ?? '');
+  const justAppliedRef = useRef(false);
   const [draftSource, setDraftSource] = useState<string>(currentBarocadSource ?? '');
   const [compiling, setCompiling] = useState(false);
   const [stats, setStats] = useState<BuildCodeLiveStats>(() =>
@@ -146,9 +147,14 @@ export function BuildCodeWorkbench({
   useEffect(() => {
     if (!isDirty) {
       setCompiling(false);
+      if (justAppliedRef.current) {
+        justAppliedRef.current = false;
+        return;
+      }
       onPreviewDoc?.(null);
       return;
     }
+    justAppliedRef.current = false;
     setCompiling(true);
     const timerId = window.setTimeout(() => {
       const result = evaluateBuildCodeDraft(draftSource, fileName);
@@ -180,10 +186,10 @@ export function BuildCodeWorkbench({
     if (!draftSource.trim() || streaming) return;
     const result = onApplySource(draftSource);
     if (result.ok) {
+      justAppliedRef.current = true;
       lastCommittedRef.current = draftSource;
       const evaluated = evaluateBuildCodeDraft(draftSource, fileName);
       setStats(evaluated.stats);
-      onPreviewDoc?.(null);
       onNotify?.(t('buildMode.code.title'), t('buildMode.code.appliedToast'));
     } else {
       setStats(prev => ({

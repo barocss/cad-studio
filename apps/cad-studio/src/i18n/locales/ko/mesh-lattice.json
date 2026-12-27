@@ -110,5 +110,13 @@
   "viewport.renderStyle.cadLabel": "CAD",
   "viewport.renderStyle.rowLabel": "렌더 스타일",
   "viewport.renderStyle.tip": "CAD 셰이딩과 제품 사진급 PBR(5-패널 소프트박스 IBL · 16-tap AO · 접지 그림자 · ACES Filmic) 사이를 전환합니다.",
-  "viewport.renderStyle.aria": "제품 PBR 렌더 스타일 전환"
+  "viewport.renderStyle.aria": "제품 PBR 렌더 스타일 전환",
+  "stlExport.compact.formatBinary": "바이너리 STL",
+  "stlExport.compact.formatAscii": "ASCII 명명된 면 STL",
+  "stlExport.compact.unitless": "({unit}, 단위 미포함)",
+  "stlExport.compact.sampling": "90°당 {seg}분할 ({step}°)",
+  "stlExport.compact.chordAnalytic": "현 오차 ≤ {sag} {unit} (R {r} {unit})",
+  "stlExport.compact.chordPlanar": "평면 (오차 0 {unit})",
+  "stlExport.compact.chordFreeform": "자유곡면",
+  "stlExport.compact.chordFaceted": "패싯 메시"
 }

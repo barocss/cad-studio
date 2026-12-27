@@ -10,6 +10,7 @@ import {
   readExportMeshSettings,
 } from './exportMeshSettings';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { bodyTopologyLabel, nativeBoundaryLabel } from '../ui/bodyTopologyLabel';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
@@ -279,7 +280,16 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const stlTargetLabel = stlTargetOptions.find(opt => opt.value === effectiveStlTarget)?.label ?? 'All root bodies';
   const stlOmitsPlacedParts = stlHasPlacedParts && effectiveStlTarget !== 'assembly';
   const stlPlacedHint = stlQuality === 'automatic' ? stlPlacedLoss : 'Draft, Standard and Fine require no visible placed parts.';
-  const stlTargets = stlSelectedBodies.map((body, idx) => ({ key: `${body.key || 'body'}_${idx + 1}`, name: bodyName(doc, body), type: bodyTopologyLabel(body), boundaries: nativeBoundaryLabel(body), open: !!body.topology?.openShells, hidden: effectiveStlTarget === 'assembly' ? false : !!lookOf(doc, body).hidden }));
+  const stlTranslateTopo = (key: string, vars?: Record<string, string | number>) =>
+    studioT(stlLocale, key as Parameters<typeof studioT>[1], vars);
+  const stlTargets = stlSelectedBodies.map((body, idx) => ({
+    key: `${body.key || 'body'}_${idx + 1}`,
+    name: formatStudioBodyName(doc, body, bodies, stlLocale),
+    type: bodyTopologyLabel(body, stlTranslateTopo),
+    boundaries: nativeBoundaryLabel(body, stlTranslateTopo),
+    open: !!body.topology?.openShells,
+    hidden: effectiveStlTarget === 'assembly' ? false : !!lookOf(doc, body).hidden,
+  }));
   const stlLossText = stlMeshLoss(stlUnit, stlFormat);
   const stlLossHint = stlOmitsPlacedParts ? `${stlPlacedHint} ${stlLossText}` : stlLossText;
   const stlApproximation = computeStlApproximation(stlSelectedBodies, stlQuality, stlOmitsPlacedParts, {

@@ -1327,7 +1327,7 @@ function StudioShell() {
     (previewDoc: StudioDoc | null) => {
       const seq = ++buildPreviewSeqRef.current;
       if (!previewDoc) {
-        if (!buildCommitHandoffDocRef.current) {
+        if (!buildCommitHandoffDocRef.current && !pendingBuildCommitDocRef.current) {
           setBuildPreviewOverride(null);
         }
         return;
