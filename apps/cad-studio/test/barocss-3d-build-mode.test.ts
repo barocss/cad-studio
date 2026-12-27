@@ -25,6 +25,11 @@ import {
   buildRenderCritiqueItems,
 } from '../src/buildMode/buildLookPresets';
 import {
+  BAROCAD_SLIDER_PREVIEW_DEBOUNCE_MS,
+  createBarocadSliderCoalescer,
+  runBarocadParamUpdate,
+} from '../src/buildMode/paramSliderCoalescer';
+import {
   BAROCAD_SYSTEM_PROMPT,
   buildBarocadDownloadFilename,
   compileBarocad,
@@ -7041,6 +7046,95 @@ test('3-pass compile self-heal recovers on attempt #2, stops early on repeated e
   assert.match(chatOverflowHtml, /data-slot="chat-message"[^>]*class="[^"]*min-w-0[^"]*max-w-full/);
   assert.match(chatOverflowHtml, /data-slot="chat-bubble"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*overflow-hidden/);
   assert.match(chatOverflowHtml, /<pre[^>]*class="[^"]*max-w-full[^"]*overflow-x-auto/);
+});
+
+test('60fps parameter slider coalescing debounces preview ticks, skips intermediate snapshots/toasts, and commits cleanly once', async () => {
+  // 1. Trailing debounce coalesces rapid drag ticks 220 -> 230 -> 240 -> 253 into one preview at 253
+  const dispatched: { messageId: string; paramName: string; value: number; preview: boolean }[] = [];
+  const coalescer = createBarocadSliderCoalescer((messageId, paramName, value, options) => {
+    dispatched.push({ messageId, paramName, value, preview: options?.preview === true });
+  }, 30);
+  coalescer.schedulePreview('m1', 'wheelbase', 220);
+  coalescer.schedulePreview('m1', 'wheelbase', 230);
+  coalescer.schedulePreview('m1', 'wheelbase', 240);
+  coalescer.schedulePreview('m1', 'wheelbase', 253);
+  assert.equal(dispatched.length, 0, 'rapid ticks must not dispatch synchronously');
+  await new Promise(resolve => setTimeout(resolve, 65));
+  assert.deepEqual(dispatched, [{ messageId: 'm1', paramName: 'wheelbase', value: 253, preview: true }]);
+
+  // 2. Final commit cancels any pending preview timer so preview never fires after commit
+  coalescer.schedulePreview('m1', 'wheelbase', 260);
+  coalescer.commit('m1', 'wheelbase', 265);
+  assert.deepEqual(dispatched.at(-1), { messageId: 'm1', paramName: 'wheelbase', value: 265, preview: false });
+  await new Promise(resolve => setTimeout(resolve, 65));
+  assert.equal(dispatched.length, 2, 'pending preview must be cancelled by commit');
+
+  // 3. cancelAll clears dangling timers on unmount
+  coalescer.schedulePreview('m1', 'wheel_w', 45);
+  coalescer.cancelAll();
+  await new Promise(resolve => setTimeout(resolve, 65));
+  assert.equal(dispatched.length, 2, 'unmount cancelAll must suppress pending preview');
+  assert.equal(BAROCAD_SLIDER_PREVIEW_DEBOUNCE_MS, 90);
+
+  // 4. runBarocadParamUpdate preview vs commit branches on a real .barocad model
+  const src = 'param wheelbase = 220 [150..320]\nbox chassis size=[wheelbase, 80, 20]\ncheck wheelbase >= 180';
+  let previewCommits = 0;
+  let fullCommits = 0;
+  let verifyCalls = 0;
+  let invalidToasts = 0;
+
+  const evalOk = (nextVal: number, preview: boolean) =>
+    runBarocadParamUpdate({
+      baseSource: src,
+      paramName: 'wheelbase',
+      newValue: nextVal,
+      preview,
+      updateParam: updateBarocadParam,
+      compile: s => compileBarocad(s, 'rover.barocad'),
+      evaluatePreview: compiled => {
+        const res = evaluateDoc(compiled.doc, 1);
+        return res;
+      },
+      verify: compiled => {
+        verifyCalls += 1;
+        if (!compiled.ok) return { ok: false as const, errors: compiled.errors };
+        if (compiled.checks.some(c => !c.passed)) return { ok: false as const, errors: ['check failed'] };
+        const res = evaluateDoc(compiled.doc, 1);
+        if (!res.ok) return { ok: false as const, errors: [res.error.title] };
+        return { ok: true as const, compiled, verifiedBodies: res.bodies };
+      },
+      onPreviewCommit: () => {
+        previewCommits += 1;
+      },
+      onFullCommit: () => {
+        fullCommits += 1;
+      },
+      onInvalid: () => {
+        invalidToasts += 1;
+      },
+    });
+
+  // Valid preview: applies preview without verify, snapshots, or toasts
+  assert.equal(evalOk(253, true), 'preview-applied');
+  assert.equal(previewCommits, 1);
+  assert.equal(verifyCalls, 0);
+  assert.equal(fullCommits, 0);
+  assert.equal(invalidToasts, 0);
+
+  // Invalid preview (violates param min bound [150..320]): skips quietly with 0 error toasts
+  assert.equal(evalOk(120, true), 'preview-skipped');
+  assert.equal(previewCommits, 1);
+  assert.equal(invalidToasts, 0);
+
+  // Invalid commit: notifies toast once and never commits
+  assert.equal(evalOk(120, false), 'invalid');
+  assert.equal(invalidToasts, 1);
+  assert.equal(fullCommits, 0);
+
+  // Valid final commit: verifies and commits exactly 1 snapshot/pill update
+  assert.equal(evalOk(253, false), 'committed');
+  assert.equal(fullCommits, 1);
+  assert.equal(verifyCalls, 2);
 });
 
 

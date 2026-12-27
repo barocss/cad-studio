@@ -22,6 +22,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { BarocadParamUpdateHandler } from './paramSliderCoalescer';
 import {
   MAX_BUILD_IMAGE_ATTACHMENTS,
   parseDataUrlToBuildImage,
@@ -93,7 +94,7 @@ export interface BuildChatPaneProps {
   readonly onRefineVariant: (variant: BuildVariantCard) => void;
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
-  readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onUpdateBarocadParam?: BarocadParamUpdateHandler;
   readonly onEditBarocadSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImproveBarocad?: (messageId: string) => void;
   readonly onDecompileCurrentDoc?: () => void;
