@@ -207,7 +207,7 @@ select[data-slot="native-select"]::picker-icon {
 .view-cube .vc-part { fill: color-mix(in srgb, #c9ccd2 calc(var(--shade) * 100%), #1b1c1f); stroke: #1b1c1f; stroke-width: 0.8; stroke-linejoin: round; opacity: 0.92; }
 .view-cube .vc-part:not(.face) { fill: color-mix(in srgb, #a9adb5 calc(var(--shade) * 100%), #1b1c1f); }
 .view-cube .vc-part.hot { fill: var(--accent); }
-.view-cube .vc-label { font: 600 9.5px var(--sans); letter-spacing: 0.01em; fill: #24262a; pointer-events: none; }
+.view-cube .vc-label { font: 600 11px var(--sans); letter-spacing: 0.01em; fill: #24262a; pointer-events: none; }
 :root[data-theme='light'] .view-cube .vc-part { stroke: #8a9099; }
 .vp-error { position: absolute; inset: 40% 30% auto; padding: 16px; border: 1px solid var(--warn); border-radius: 8px; background: var(--warn-soft); }
 .sk-shape { fill: rgba(59, 130, 246, 0.08); stroke: #f1f2f4; stroke-width: 2; }
@@ -1474,7 +1474,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .marquee-hint { pointer-events: none; }
 .marquee-hint-bg { fill: rgba(20, 32, 54, 0.88); stroke: rgba(79, 143, 247, 0.75); stroke-width: 1; }
 .marquee-hint.crossing .marquee-hint-bg { fill: rgba(18, 42, 28, 0.88); stroke: rgba(87, 178, 107, 0.8); }
-.marquee-hint-text { fill: #e6f0ff; font: 600 10.5px var(--sans); }
+.marquee-hint-text { fill: #e6f0ff; font: 600 11px var(--sans); }
 .marquee-hint.crossing .marquee-hint-text { fill: #dff7e6; }
 :root[data-theme='light'] .marquee-hint-bg { fill: rgba(240, 246, 255, 0.94); stroke: #2563eb; }
 :root[data-theme='light'] .marquee-hint.crossing .marquee-hint-bg { fill: rgba(236, 253, 245, 0.94); stroke: #16a34a; }
@@ -1755,7 +1755,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .hud-step b { font-weight: 600; color: var(--text-2); min-width: 60px; flex-shrink: 0; white-space: nowrap; }
 .hud-step > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .hud-step > span[role='status'],
-.hud-step:not(.done) > span { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; word-break: keep-all; line-height: 1.35; }
+.hud-step:not(.done) > span { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; line-height: 1.35; }
 .hud-step.done { color: var(--text-2); }
 .hud-step.done .ui-icon { color: var(--ok); }
 .hud-step:not(.done) .ui-icon { color: var(--accent); }

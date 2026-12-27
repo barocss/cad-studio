@@ -743,6 +743,8 @@
   "tooltip.simulateStaticStress": "Run linear static structural stress and displacement FEA on the active solid.",
   "tooltip.simulateModal": "Compute natural vibration frequencies and mode shapes.",
   "tooltip.simulateBuckling": "Evaluate critical linear buckling load factors under compressive loads.",
+  "tooltip.simulateThermal": "Compute steady-state 3D temperature distribution and thermal resistance under heat loads.",
+  "tooltip.openBomTab": "Open the combined Variables & Bill of Materials (BOM) tab.",
   "tooltip.openRender": "Switch to the studio lighting, PBR material, and path-traced rendering workspace.",
   "tooltip.renderMaterialLighting": "Configure PBR materials, HDRI studio lighting, and camera framing.",
   "tooltip.openAssemble": "Switch to the multi-part assembly, mate solver, interference, and BOM workspace.",
