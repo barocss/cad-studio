@@ -1240,10 +1240,21 @@ export function CamPanel({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-foreground">{t('cam.readout.title')}</span>
-            <span className="font-mono text-[11px] text-primary" data-cam-readout-block-label="true">
+            <span className="font-mono text-[11px] text-[var(--studio-accent-text)]" data-cam-readout-block-label="true">
               {t('cam.readout.blockValue', { current: readout.moveNumber, total: readout.totalMoves })} · {t(`cam.readout.kind.${readout.moveKind}`)}
             </span>
           </div>
+          {opPipeline.enabledCount > 0 && (
+            <div
+              className="rounded border border-border/40 bg-background/40 px-1.5 py-0.5 text-[10.5px] leading-snug text-muted-foreground"
+              data-cam-readout-pipeline-note="true"
+            >
+              {t('cam.readout.basePreviewNote', {
+                total: readout.totalMoves,
+                ops: opPipeline.enabledCount,
+              })}
+            </div>
+          )}
           {readout.blockLabel && (
             <div
               className="truncate rounded border border-border/50 bg-background/80 px-1.5 py-0.5 font-mono text-[10.5px] text-foreground"

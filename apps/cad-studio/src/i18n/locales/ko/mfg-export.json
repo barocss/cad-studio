@@ -415,6 +415,7 @@
   "cam.readout.tool": "공구",
   "cam.readout.offsets": "길이·경 보정번호",
   "cam.readout.undeclared": "미선언",
+  "cam.readout.basePreviewNote": "기본 B-Rep 프리뷰 기준({{total}}블록). 활성 셋업 연산 {{ops}}건은 상단 예상 시간·제거량에 합산됩니다.",
   "cam.readout.none": "없음",
   "simulate.materialSync.overrideWarning": "해석 스터디가 파트 재질을 덮어쓰고 있습니다 ({partMaterial} → {studyMaterial}).",
   "simulate.materialSync.fallbackWarning": "파트 재질 \"{partMaterial}\"에 FEA 물성치가 없어 \"{fallbackMaterial}\"을(를) 대신 사용합니다.",
