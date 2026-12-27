@@ -440,7 +440,7 @@
   left: auto;
   right: auto;
   flex: 0 0 26px;
-  z-index: 2;
+  z-index: var(--z-hud);
   width: 26px;
   align-self: stretch;
   border: 0;
@@ -1000,7 +1000,7 @@
   top: calc(50% + var(--chrome-top, 120px) / 2);
   max-height: calc(100vh - var(--chrome-top, 120px) - 76px);
   overflow-y: auto;
-  z-index: calc(var(--z-modal, 60) + 10);
+  z-index: var(--z-toast);
 }
 
 /* Keep bottom-left status + Nav trigger cleanly separated from Display / theme toggle in .corner-right at 1440x900 and 1024x768 (#429, #453, #573, #1742). */

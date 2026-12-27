@@ -1238,13 +1238,13 @@
   box-shadow: var(--studio-shadow-lg);
   color: var(--studio-ink);
   word-break: keep-all;
-  z-index: 200;
+  z-index: var(--z-toast);
 }
 
 .palette-backdrop {
   position: fixed;
   backdrop-filter: blur(4px);
-  z-index: 199;
+  z-index: var(--z-modal);
 }
 
 .card.palette .palette-input {
@@ -3598,7 +3598,7 @@
 
 .studio.ia-3panel .viewport .sketch-bottom-hint-pill {
   position: relative;
-  z-index: 45;
+  z-index: var(--z-hud);
   margin-top: 6px;
   word-break: keep-all;
 }
@@ -4055,13 +4055,13 @@
 .studio.ia-3panel .topbar:has(.export-menu),
 .studio.ia-3panel .topbar:has(.tools-more),
 .studio.ia-3panel .topbar:has(.templates) {
-  z-index: calc(var(--z-popover) + 10);
+  z-index: var(--z-modal);
   overflow: visible;
 }
 
 .studio.ia-3panel .topbar .export-menu {
   top: calc(100% + 6px);
-  z-index: calc(var(--z-popover) + 10);
+  z-index: var(--z-modal);
   max-height: calc(100vh - 54px);
   overflow-y: auto;
 }
@@ -4751,7 +4751,7 @@
   margin-right: 2px;
   overflow: hidden;
   isolation: isolate;
-  z-index: 6;
+  z-index: var(--z-panel);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-row {
@@ -4777,7 +4777,7 @@
   height: 100%;
   align-self: stretch;
   background: var(--panel-solid);
-  z-index: 4;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar [data-ribbon-clipped='true'] {
@@ -5083,7 +5083,7 @@
 .studio.ia-3panel .viewport-notice-slot {
   left: var(--left-floating-end, 320px);
   right: var(--inspector-open-w, 324px);
-  z-index: var(--z-toast, 60);
+  z-index: var(--z-toast);
 }
 
 .viewport-notice-slot > * {

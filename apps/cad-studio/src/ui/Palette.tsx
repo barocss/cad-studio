@@ -149,7 +149,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
       })()
     : null;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="card palette z-[200] top-[16vh] w-[min(560px,calc(100vw-24px))] max-w-[560px] translate-y-0" overlayClassName="palette-backdrop z-[199] bg-black/25"
+    <DialogContent className="card palette z-[var(--z-toast)] top-[16vh] w-[min(560px,calc(100vw-24px))] max-w-[560px] translate-y-0" overlayClassName="palette-backdrop z-[var(--z-modal)] bg-black/25"
       aria-label={t('palette.title')} aria-describedby={undefined} onEscapeKeyDown={event => event.stopPropagation()}>
       <DialogTitle className="sr">{t('palette.title')}</DialogTitle>
       {/* (Enter is the palette's here: the window's — finish a sketch, apply — must not see it once the command starts.) */}

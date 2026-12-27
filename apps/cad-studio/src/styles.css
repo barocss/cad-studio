@@ -794,7 +794,7 @@ select.param-bind { min-width: 56px; width: auto; margin-left: 4px; font-size: 1
 .topbar { position: absolute; top: 0; left: var(--chat-col-w, 0px); right: 0; height: 38px; overflow-x: clip; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel-solid); border-bottom: 1px solid var(--line-soft); z-index: var(--z-panel); }
 .topbar:has(.export-menu),
 .topbar:has(.tools-more),
-.topbar:has(.templates) { z-index: calc(var(--z-popover) + 10); overflow: visible; }
+.topbar:has(.templates) { z-index: var(--z-modal); overflow: visible; }
 .topbar.is-sketching { gap: 6px; padding: 0 8px; }
 .topbar.is-sketching .doc-tab { min-width: 72px; padding: 0 5px 0 7px; }
 .topbar.is-sketching .doc-tab input { width: 9ch; }
@@ -1632,12 +1632,12 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .ghost.tiny { height: 20px; padding: 0 8px; font-size: 11px; }
 .toast .row-actions { display: flex; gap: 6px; margin-top: 8px; }
 /* A sheet's flat pattern (R12.2): portaled above left/right panels so edges never clip (#1350). */
-.flat-pattern-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.42); z-index: calc(var(--z-modal) - 1); }
-.toast.flat-pattern { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; z-index: var(--z-modal); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
+.flat-pattern-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.42); z-index: var(--z-modal); }
+.toast.flat-pattern { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; z-index: var(--z-toast); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
 .toast.stl-export-dialog { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; align-items: flex-start; z-index: var(--z-modal); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
 /* The cut list (FR4a): portaled above left/right panels (Parameters, Inspector) so headers never clip (#1742). */
-.cut-list-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.42); z-index: calc(var(--z-modal) + 39); }
-.toast.cut-list { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(900px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; z-index: calc(var(--z-modal) + 40); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
+.cut-list-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.42); z-index: var(--z-modal); }
+.toast.cut-list { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(900px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; z-index: var(--z-toast); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
 .cut-list-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .cut-list-table th, .cut-list-table td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line, #3a3d44); white-space: nowrap; }
 .timeline { position: absolute; left: 50%; bottom: calc(max(156px, var(--corner-h, 36px) + 104px) + var(--history-height, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; max-width: min(860px, calc(100% - 140px)); flex-wrap: wrap; font-size: 11px; z-index: var(--z-hud); }
@@ -2134,7 +2134,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .export-anchor { position: relative; display: inline-flex; }
 .export-trigger { gap: 1px; }
 .export-caret { font-size: var(--fs-caption); line-height: 1; opacity: 0.8; margin-left: -2px; }
-.export-menu { position: absolute; top: calc(100% + 6px); right: 0; width: 280px; padding: 8px; z-index: calc(var(--z-popover) + 10); display: flex; flex-direction: column; gap: 2px; }
+.export-menu { position: absolute; top: calc(100% + 6px); right: 0; width: 280px; padding: 8px; z-index: var(--z-modal); display: flex; flex-direction: column; gap: 2px; }
 .export-group { display: flex; flex-direction: column; gap: 2px; }
 .export-sep { height: 1px; background: var(--line-soft); margin: 6px 0; }
 .export-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
