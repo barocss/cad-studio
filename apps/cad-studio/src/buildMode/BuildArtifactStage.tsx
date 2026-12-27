@@ -20,6 +20,7 @@ import type {
   BarocadStudySpec,
 } from './barocadCompiler';
 import type { MateCollisionClampEntry } from './barocadRuntimeWiring';
+import type { BuildRecommendedLoadCase } from './buildArchitectPrompt';
 import { BuildBlueprintShowreelOverlay } from './BuildBlueprintShowreelOverlay';
 import { BuildCodeWorkbench } from './BuildCodeWorkbench';
 import type { BuildPartMaterialPresetId } from './buildLookPresets';
@@ -114,6 +115,10 @@ export interface BuildArtifactStageProps {
   readonly onMateValueChange?: (mateId: string, value: number) => void;
   readonly onToggleMatePlaying?: () => void;
   readonly studies?: readonly BarocadStudySpec[];
+  readonly recommendedLoadCases?: readonly BuildRecommendedLoadCase[];
+  readonly activeLoadCaseId?: string | null;
+  readonly stressIsStale?: boolean;
+  readonly onSelectLoadCase?: (loadCase: BuildRecommendedLoadCase) => void;
   readonly simulationOutcome: StudioSimulationOutcome | null;
   readonly feaRunning: boolean;
   readonly onRunStressTest: () => void;
@@ -216,6 +221,10 @@ export function BuildArtifactStage({
   onMateValueChange,
   onToggleMatePlaying,
   studies,
+  recommendedLoadCases,
+  activeLoadCaseId,
+  stressIsStale,
+  onSelectLoadCase,
   simulationOutcome,
   feaRunning,
   onRunStressTest,
@@ -617,6 +626,10 @@ export function BuildArtifactStage({
         onMateValueChange={onMateValueChange}
         onToggleMatePlaying={onToggleMatePlaying}
         studies={studies}
+        recommendedLoadCases={recommendedLoadCases}
+        activeLoadCaseId={activeLoadCaseId}
+        stressIsStale={stressIsStale}
+        onSelectLoadCase={onSelectLoadCase}
         simulationOutcome={simulationOutcome}
         feaRunning={feaRunning}
         onRunStressTest={onRunStressTest}

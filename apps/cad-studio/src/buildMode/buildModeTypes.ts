@@ -392,6 +392,19 @@ export type BuildTranslateFn = (
 
 export const BUILD_MODE_STORAGE_KEY = 'barocss.studio.buildMode';
 
+/** Returns true when a completed stress result no longer matches the active model source/geometry. */
+export function computeStressIsStale(
+  hasStressResult: boolean,
+  stressEvaluatedSource: string | null | undefined,
+  activeSource: string | null | undefined,
+  manualStale = false,
+): boolean {
+  if (!hasStressResult) return false;
+  if (manualStale) return true;
+  if (!stressEvaluatedSource) return false;
+  return stressEvaluatedSource !== activeSource;
+}
+
 export function resolveInitialBuildMode(
   search: string,
   storedValue: string | null,

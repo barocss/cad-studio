@@ -98,6 +98,12 @@
   "buildMode.stress.faceDir.back": "back",
   "buildMode.stress.faceDir.left": "left",
   "buildMode.stress.faceDir.right": "right",
+  "buildMode.stress.staleBanner": "Geometry changed · Re-run needed",
+  "buildMode.stress.staleRerunBtn": "Re-run on updated geometry",
+  "buildMode.stress.recommendedPresetsLabel": "AI Load Presets",
+  "buildMode.stress.loadKind.working": "Working",
+  "buildMode.stress.loadKind.preload": "Preload",
+  "buildMode.stress.appliedLoadCaseToast": "Applied {kind}: {force} N ({axis})",
 
   "buildMode.build.summaryBadge": "{parts} Parts · ~{massG} g · ~{minutes} min · {overhang}",
   "buildMode.build.summaryWithFitBadge": "{fit} · {parts} Parts · ~{massG} g · ~{minutes} min · {overhang}",

@@ -16,6 +16,7 @@ import {
   getMateLimits,
   type MateCollisionClampEntry,
 } from './barocadRuntimeWiring';
+import type { BuildRecommendedLoadCase } from './buildArchitectPrompt';
 import type { BuildPartMaterialPresetId } from './buildLookPresets';
 import {
   BUILD_PRINTER_BED_PRESETS,
@@ -127,6 +128,10 @@ export interface BuildStagePillsProps {
   readonly onMateValueChange?: (mateId: string, value: number) => void;
   readonly onToggleMatePlaying?: () => void;
   readonly studies?: readonly BarocadStudySpec[];
+  readonly recommendedLoadCases?: readonly BuildRecommendedLoadCase[];
+  readonly activeLoadCaseId?: string | null;
+  readonly stressIsStale?: boolean;
+  readonly onSelectLoadCase?: (loadCase: BuildRecommendedLoadCase) => void;
   readonly simulationOutcome: StudioSimulationOutcome | null;
   readonly feaRunning: boolean;
   readonly onRunStressTest: () => void;
@@ -207,6 +212,10 @@ export function BuildStagePills({
   onMateValueChange,
   onToggleMatePlaying,
   studies = [],
+  recommendedLoadCases = [],
+  activeLoadCaseId = null,
+  stressIsStale = false,
+  onSelectLoadCase,
   simulationOutcome,
   feaRunning,
   onRunStressTest,
@@ -298,7 +307,7 @@ export function BuildStagePills({
       )}
 
       {activeTab === 'stress' && (
-        <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
+        <div className="pointer-events-none absolute left-1/2 top-16 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
           <div
             className={
               feaOk
@@ -318,6 +327,27 @@ export function BuildStagePills({
                   })}`
                 : t('buildMode.stress.ready')}
           </div>
+          {stressIsStale && (
+            <div
+              role="alert"
+              data-build-stress-stale-banner="true"
+              className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-500/60 bg-amber-950/92 px-3 py-1.5 text-[12px] font-medium text-amber-100 shadow-lg backdrop-blur-md"
+            >
+              <Icon name="warning" small />
+              <span>{t('buildMode.stress.staleBanner')}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={feaRunning}
+                onClick={() => onRunStressTest()}
+                data-build-stress-stale-rerun="true"
+                className="h-6 border-amber-400/70 bg-amber-500/25 px-2.5 text-[11px] font-semibold text-white hover:bg-amber-500/40 disabled:opacity-50"
+              >
+                {t('buildMode.stress.staleRerunBtn')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -826,6 +856,53 @@ export function BuildStagePills({
           </div>
         )}
 
+        {activeTab === 'stress' && recommendedLoadCases.length > 0 && (
+          <div
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#2a3142] bg-[#131826]/92 px-3 py-1.5 text-[12px] text-[#e2e8f0] shadow-xl backdrop-blur-md"
+            data-build-stress-load-presets="true"
+          >
+            <span className="mr-0.5 text-[11px] font-medium text-[#94a3b8]">
+              {t('buildMode.stress.recommendedPresetsLabel')}
+            </span>
+            {recommendedLoadCases.map(lc => {
+              const active = activeLoadCaseId === lc.id;
+              const isPreload = lc.kind === 'preload';
+              return (
+                <Button
+                  key={lc.id}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={feaRunning}
+                  aria-pressed={active}
+                  onClick={() => onSelectLoadCase?.(lc)}
+                  data-build-stress-load-chip={lc.id}
+                  data-build-stress-load-kind={lc.kind}
+                  className={
+                    active
+                      ? 'h-7 gap-1.5 border-primary bg-primary/25 px-2.5 text-[11px] font-semibold text-white hover:bg-primary/30'
+                      : 'h-7 gap-1.5 border-[#2a3142] bg-[#1a2030] px-2.5 text-[11px] text-[#cbd5e1] hover:border-primary/60 hover:text-white'
+                  }
+                >
+                  <span
+                    className={
+                      isPreload
+                        ? 'rounded border border-amber-400/50 bg-amber-500/20 px-1 py-0.5 text-[10px] font-semibold text-amber-200'
+                        : 'rounded border border-sky-400/40 bg-sky-500/15 px-1 py-0.5 text-[10px] font-semibold text-sky-200'
+                    }
+                  >
+                    {t(`buildMode.stress.loadKind.${lc.kind}`)}
+                  </span>
+                  <span className="max-w-[180px] truncate">{lc.label}</span>
+                  <span className="font-mono text-[10px] text-[#94a3b8]">
+                    {lc.forceN} N · {lc.axis.toUpperCase()}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+        )}
+
         {activeTab === 'stress' && (
           <div
             className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
@@ -854,7 +931,7 @@ export function BuildStagePills({
               type="button"
               variant="default"
               size="xs"
-              onClick={onRunStressTest}
+              onClick={() => onRunStressTest()}
               disabled={feaRunning}
               className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-50"
               data-build-run-fea="true"

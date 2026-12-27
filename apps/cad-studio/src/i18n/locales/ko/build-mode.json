@@ -98,6 +98,12 @@
   "buildMode.stress.faceDir.back": "후면",
   "buildMode.stress.faceDir.left": "좌측",
   "buildMode.stress.faceDir.right": "우측",
+  "buildMode.stress.staleBanner": "형상 변경됨 · 재해석 필요",
+  "buildMode.stress.staleRerunBtn": "변경된 형상으로 재해석",
+  "buildMode.stress.recommendedPresetsLabel": "AI 추천 하중",
+  "buildMode.stress.loadKind.working": "작업",
+  "buildMode.stress.loadKind.preload": "예압",
+  "buildMode.stress.appliedLoadCaseToast": "{kind} 적용: {force} N ({axis})",
 
   "buildMode.build.summaryBadge": "파트 {parts}개 · 약 {massG} g · 약 {minutes}분 · {overhang}",
   "buildMode.build.summaryWithFitBadge": "{fit} · 파트 {parts}개 · 약 {massG} g · 약 {minutes}분 · {overhang}",

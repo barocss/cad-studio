@@ -95,6 +95,12 @@ const BAROCAD_INCREMENTAL_PATCH_INSTRUCTION = [
   '- For full redesigns or structural re-organization, emit a complete ```barocad ... ``` block instead.',
 ].join('\n');
 
+const BAROCAD_EDIT_TRADEOFF_GUIDANCE = [
+  'Constraint-Preserving Engineering Trade-off Guidance (for follow-up performance or functional edits):',
+  '- When the user asks to improve performance or function (e.g., speed +25%, 2× load capacity, longer stroke, tighter clearance), prefer constraint-preserving solutions that keep existing shaft center distances, mounting footprints, bolt patterns, and enclosure clearances intact (e.g., adjusting tooth pair ratio 24T:96T on the same center distance instead of shifting shafts, or thickening ribs/fillets instead of expanding outer dimensions).',
+  '- Briefly explain the engineering trade-off in your summary (what stayed fixed, what changed, and any mass/stiffness/torque/clearance side-effect).',
+].join('\n');
+
 const BAROCAD_DRY_INSTANCING_RULE = [
   'DRY Instancing Rule (MANDATORY for repeated parts — wheels, tires, hubs, bolts, legs, arms, brackets, jets, panels):',
   '- NEVER copy-paste identical repeated components as separate top-level geometry blocks (`wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`).',
@@ -116,8 +122,8 @@ const BAROCAD_DRY_INSTANCING_RULE = [
 const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   'High-Craft Multi-Part Design Discipline (apply to complex vehicles, robots, mechanisms, watches, drones, and enclosures):',
   '- Avoid boxy single-extrusion slabs: sculpt primary silhouettes with multi-station `loft ... smooth=true`, `revolve`, `pipe`, `dome`, `fillet`, and `chamfer`.',
-  '- Engineer real clearances: carve wheel arches, vents, and pockets with overhanging `subtract` tools and share exact `let`-derived pivot coordinates across `mate` joints.',
-  '- Layer functional detail: add spokes, bolts, cooling ribs, louvers, or blades using `repeat circular`/`linear`, `pattern`, `emboss`/`engrave`, and reusable `subassembly` blocks.',
+  '- Engineer real clearances: carve wheel arches, vents, and pockets with overhanging `subtract` tools and share exact `let`-derived pivot coordinates across `mate` joints. For every `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset outside the rail, and chain compound axes (e.g. X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy so axes never hit contact-limit stops at 0 mm.',
+  '- Layer functional detail: add spokes, bolts, cooling ribs, louvers, or blades using `repeat circular`/`linear`, `pattern`, `emboss`/`engrave`, and reusable `subassembly` blocks. Apply `vent` features only to planar faces (`face=top`/`front`/`back`/`left`/`right`/`floor`), never curved cylindrical side walls.',
   '- Separate PBR materials cleanly: low `metalness` (0.06..0.18) with `clearcoat` (0.30..0.55) for painted/ceramic/glass surfaces vs high `metalness` (0.82..0.96, `clearcoat=0`) for bare alloys and matte rubber/carbon.',
   '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
   BAROCAD_DRY_INSTANCING_RULE,
@@ -227,6 +233,7 @@ export function formatBarocadCodeFirstPrompt(
   const trimmedSource = currentSource?.trim();
   if (trimmedSource) {
     parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
+    parts.push(BAROCAD_EDIT_TRADEOFF_GUIDANCE);
     if (trimmedSource.split(/\r?\n/).length >= BAROCAD_PATCH_MIN_LINES) {
       parts.push(BAROCAD_INCREMENTAL_PATCH_INSTRUCTION);
     }
