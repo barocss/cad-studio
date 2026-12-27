@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
@@ -13,6 +12,8 @@ import {
   getOrEvaluateCompiledDoc,
   verifyCompiledBarocad,
 } from './barocadRuntimeWiring';
+import { BarocadCodeEditor } from './BarocadCodeEditor';
+import { extractBarocadErrorLines } from './barocadSyntaxTokenizer';
 import { buildAtomicBarocadDoc } from './buildLookPresets';
 import type { BuildBarocadEditResult } from './buildModeTypes';
 
@@ -194,22 +195,13 @@ export function BuildCodeWorkbench({
     }
   }, [draftSource, fileName, onApplySource, onNotify, onPreviewDoc, streaming, t]);
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if ((event.metaKey || event.ctrlKey) && (event.code === 'KeyS' || event.key.toLowerCase() === 's')) {
-      event.preventDefault();
-      event.stopPropagation();
-      handleApply();
-    } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-      event.preventDefault();
-      event.stopPropagation();
-      handleApply();
-    }
-  };
-
   const liveLineCount = useMemo(
     () => (draftSource.length === 0 ? 0 : draftSource.split(/\r?\n/).length),
     [draftSource],
+  );
+  const errorLines = useMemo(
+    () => (stats.error ? extractBarocadErrorLines([stats.error]) : new Set<number>()),
+    [stats.error],
   );
   const showEmptyState = !currentBarocadSource && !draftSource.trim();
 
@@ -376,15 +368,14 @@ export function BuildCodeWorkbench({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col p-2.5">
-          <Textarea
+          <BarocadCodeEditor
             value={draftSource}
-            onChange={event => setDraftSource(event.target.value)}
-            onKeyDown={handleKeyDown}
-            spellCheck={false}
+            onChange={setDraftSource}
+            onCommit={handleApply}
+            errorLines={errorLines}
             placeholder={t('buildMode.code.placeholder')}
-            aria-label={t('buildMode.code.title')}
-            data-build-code-editor="true"
-            className="min-h-0 w-full flex-1 resize-none rounded-lg border-[#232836] bg-[#090c13] p-3 font-mono text-[12px] leading-relaxed text-[#e2e8f0] focus-visible:ring-1 focus-visible:ring-primary"
+            ariaLabel={t('buildMode.code.title')}
+            editorRole="workbench"
           />
         </div>
       )}

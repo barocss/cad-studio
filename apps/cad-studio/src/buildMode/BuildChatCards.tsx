@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
-import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { BarocadParam } from './barocadCompiler';
+import { BarocadCodeEditor, BarocadHighlightedCode } from './BarocadCodeEditor';
+import { extractBarocadErrorLines } from './barocadSyntaxTokenizer';
 import {
   resolveBarocadParamDisplayMeta,
   type BarocadParamDisplayMeta,
@@ -153,17 +154,10 @@ function BarocadCodeCard({
     }
   };
 
-  const handleEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-      event.preventDefault();
-      handleApplyEdit();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      handleCancelEdit();
-    }
-  };
+  const cardErrorLines = useMemo(
+    () => (editError ? extractBarocadErrorLines([editError]) : new Set<number>()),
+    [editError],
+  );
 
   return (
     <div
@@ -401,24 +395,23 @@ function BarocadCodeCard({
                   </Button>
                 </div>
               )}
-              <pre
-                className="max-h-56 overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed text-[#cbd5e1]"
-                data-build-barocad-source="true"
-              >
-                <code>{barocad.source}</code>
-              </pre>
+              <BarocadHighlightedCode
+                source={barocad.source}
+                className="max-h-56 overflow-auto rounded-lg border border-[#23293a] bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed"
+              />
             </div>
           ) : (
             <div className="space-y-1.5 rounded-lg border border-[#3b82f6]/45 bg-[#0c0f17] p-2">
-              <Textarea
-                rows={10}
+              <BarocadCodeEditor
                 value={draftSource}
-                onChange={event => setDraftSource(event.target.value)}
-                onKeyDown={handleEditorKeyDown}
+                onChange={setDraftSource}
+                onCommit={handleApplyEdit}
+                onEscape={handleCancelEdit}
+                errorLines={cardErrorLines}
                 placeholder={t('buildMode.barocad.editPlaceholder')}
-                spellCheck={false}
-                className="max-h-72 min-h-[140px] w-full resize-y border-[#23293a] bg-[#090c13] p-2 font-mono text-[11px] leading-relaxed text-[#e2e8f0] focus-visible:ring-1 focus-visible:ring-[#3b82f6]"
-                data-build-barocad-editor="true"
+                ariaLabel={t('buildMode.barocad.title')}
+                editorRole="card"
+                className="h-44 max-h-72 min-h-[140px]"
               />
               {editError && (
                 <div
