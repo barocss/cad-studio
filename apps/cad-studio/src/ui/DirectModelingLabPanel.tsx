@@ -369,15 +369,19 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
         <RectangularReliefSection doc={doc} outputKey={outputKey} onCommit={onCommit} />
       ) : (
         <div className="flex flex-col gap-2">
-          <InspectorSection title="Direct Modeling &amp; Auto-Reblend">
+          <InspectorSection title={t('labs.direct.reblendTitle')}>
             {stage ? (
               <MetricGrid>
-                <MetricCard label="Active Stage" value={`${stage.label} (${stage.valid ? 'VALID' : 'INVALID'})`} wide />
-                <MetricCard label="Faces" value={stage.faceCount} />
-                <MetricCard label="Volume" value={`${stage.volumeMM3.toLocaleString()} mm³`} />
+                <MetricCard label={t('labs.direct.activeStage')} value={`${stage.label} (${t(stage.valid ? 'labs.direct.valid' : 'labs.direct.invalid')})`} wide />
+                <MetricCard label={t('labs.direct.faces')} value={stage.faceCount} />
+                <MetricCard label={t('labs.direct.volume')} value={`${stage.volumeMM3.toLocaleString()} mm³`} />
                 <MetricCard
-                  label="AAG Features"
-                  value={`${stage.g1FilletCount} G1 + ${stage.g2FilletCount} G2 · ${stage.recognition.counts.throughHoles} bores`}
+                  label={t('labs.direct.aagFeatures')}
+                  value={t('labs.direct.aagValue', {
+                    g1: stage.g1FilletCount,
+                    g2: stage.g2FilletCount,
+                    bores: stage.recognition.counts.throughHoles,
+                  })}
                   wide
                 />
               </MetricGrid>
@@ -393,8 +397,8 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
 
             {stage && stage.restoredContinuities.length > 0 && (
               <MetricCard
-                label="Auto-Reblend"
-                value={`${stage.restoredContinuities.join(' + ')} restored`}
+                label={t('labs.direct.autoReblend')}
+                value={t('labs.direct.restoredValue', { list: stage.restoredContinuities.join(' + ') })}
                 wide
               />
             )}
@@ -421,15 +425,15 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
                 </Button>
               ))}
               <Button type="button" size="xs" variant="default" onClick={runSuite}>
-                Run Suite
+                {t('labs.direct.runSuite')}
               </Button>
             </div>
 
             {report && (
               <div data-direct-modeling-lab-report="true">
                 <MetricCard
-                  label="Healing Audit"
-                  value={`${report.qualified ? 'QUALIFIED' : 'FAILED'} · ${report.summary}`}
+                  label={t('labs.direct.healingAudit')}
+                  value={`${t(report.qualified ? 'labs.direct.qualified' : 'labs.direct.failed')} · ${report.summary}`}
                   wide
                 />
               </div>

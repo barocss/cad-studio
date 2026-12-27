@@ -173,18 +173,16 @@ export function MultiPlate3mfCard({
 
   return (
     <PanelCard aria-label={t('multiPlate.title')} data-multi-plate-3mf-card="true">
-      <PanelHeader
-        title={t('multiPlate.title')}
-        actions={
-          <span className="font-mono text-[11px] text-muted-foreground whitespace-nowrap">
-            {bedVolume[0]}×{bedVolume[1]}×{bedVolume[2]} mm
-          </span>
-        }
-      />
-      <div className="text-[11px] leading-snug text-muted-foreground">
-        {printerLabel
-          ? t('multiPlate.bedFromPrinter', { printer: printerLabel })
-          : t('multiPlate.bedDefault')}
+      <PanelHeader title={t('multiPlate.title')} />
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] leading-snug text-muted-foreground">
+        <span>
+          {printerLabel
+            ? t('multiPlate.bedFromPrinter', { printer: printerLabel })
+            : t('multiPlate.bedDefault')}
+        </span>
+        <span className="shrink-0 font-mono whitespace-nowrap text-foreground/80">
+          {bedVolume[0]}×{bedVolume[1]}×{bedVolume[2]} mm
+        </span>
       </div>
       <FieldRow label={t('multiPlate.marginLabel')}>
         <Input

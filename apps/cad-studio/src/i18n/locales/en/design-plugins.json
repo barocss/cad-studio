@@ -179,5 +179,19 @@
   "designPlugins.mold.validation.paddingRange": "Block padding must be between {min} and {max} mm.",
   "designPlugins.mold.validation.partingOffsetRange": "Parting offset must be between {min} and {max} mm.",
   "designPlugins.mold.validation.partingOutsidePart": "Parting plane ({z} mm) is outside the part range ({min}–{max} mm). Adjust Parting Offset.",
-  "designPlugins.mold.meshReadOnlyNotice": "Generated mesh body (core/cavity). Convert to B-Rep to edit procedurally, or select the source solid to re-run Mold Split."
+  "designPlugins.mold.meshReadOnlyNotice": "Generated mesh body (core/cavity). Convert to B-Rep to edit procedurally, or select the source solid to re-run Mold Split.",
+  "labs.direct.reblendTitle": "Direct Modeling & Auto-Reblend",
+  "labs.direct.activeStage": "Active Stage",
+  "labs.direct.valid": "VALID",
+  "labs.direct.invalid": "INVALID",
+  "labs.direct.faces": "Faces",
+  "labs.direct.volume": "Volume",
+  "labs.direct.aagFeatures": "AAG Features",
+  "labs.direct.aagValue": "{g1} G1 + {g2} G2 · {bores} bores",
+  "labs.direct.autoReblend": "Auto-Reblend",
+  "labs.direct.restoredValue": "{list} restored",
+  "labs.direct.runSuite": "Run Suite",
+  "labs.direct.healingAudit": "Healing Audit",
+  "labs.direct.qualified": "QUALIFIED",
+  "labs.direct.failed": "FAILED"
 }
