@@ -106,7 +106,9 @@
   "stlExport.approx.disclaimer": "Approximation estimate for exported triangles; not a watertightness or manufacturing certificate.",
   "render.envImageAria": "Environment image",
   "render.removeEnvAria": "Remove environment image",
-  "viewport.renderStyle.label": "PBR",
-  "viewport.renderStyle.tip": "Toggle studio product PBR shading (5-panel softbox IBL, 16-tap AO, contact shadow, ACES Filmic)",
+  "viewport.renderStyle.label": "Product PBR",
+  "viewport.renderStyle.cadLabel": "CAD",
+  "viewport.renderStyle.rowLabel": "Render Style",
+  "viewport.renderStyle.tip": "Switch between CAD shading and studio product PBR (5-panel softbox IBL, 16-tap AO, contact shadow, ACES Filmic)",
   "viewport.renderStyle.aria": "Toggle product PBR render style"
 }
