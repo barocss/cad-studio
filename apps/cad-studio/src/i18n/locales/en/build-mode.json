@@ -438,6 +438,7 @@
   "buildMode.gates.physicsHealing": "Fixing kinematic/clearance issues…",
   "buildMode.gates.unusedParams": "Unused params: {names}",
   "buildMode.gates.floatingBody": "Floating: {body} ({gap} mm from {nearest})",
+  "buildMode.gates.disconnectedIsland": "Detached: {bodies} ({gap} mm from {nearest})",
   "buildMode.gates.studyMaterialMismatch": "Material check: {detail}",
 
   "buildMode.intent.groupAria": "Chat intent mode",

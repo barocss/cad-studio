@@ -438,6 +438,7 @@
   "buildMode.gates.physicsHealing": "물리·구동 간섭 자동 보정 중…",
   "buildMode.gates.unusedParams": "미사용 변수: {names}",
   "buildMode.gates.floatingBody": "부유 파트: {body} ({nearest}와 {gap} mm)",
+  "buildMode.gates.disconnectedIsland": "분리 파트: {bodies} ({nearest}와 {gap} mm)",
   "buildMode.gates.studyMaterialMismatch": "재질 불일치: {detail}",
 
   "buildMode.intent.groupAria": "채팅 의도 모드",

@@ -995,13 +995,15 @@ export function useBuildBarocadActions({
                   gate2Passed:
                     s.gates.gate2StaticInterference.passed
                     && (s.gates.qualityAudit?.unusedParams.length ?? 0) === 0
-                    && (s.gates.qualityAudit?.floatingBodies.length ?? 0) === 0,
+                    && (s.gates.qualityAudit?.floatingBodies.length ?? 0) === 0
+                    && (s.gates.qualityAudit?.disconnectedIslands?.length ?? 0) === 0,
                   gate3Passed: s.gates.gate3KinematicStroke.passed,
                   failureCount:
                     s.gates.gate2StaticInterference.overlappingPairs.length
                     + s.gates.gate3KinematicStroke.failingMates.length
                     + (s.gates.qualityAudit?.unusedParams.length ?? 0)
-                    + (s.gates.qualityAudit?.floatingBodies.length ?? 0),
+                    + (s.gates.qualityAudit?.floatingBodies.length ?? 0)
+                    + (s.gates.qualityAudit?.disconnectedIslands?.length ?? 0),
                 }),
                 formatDiagnostic: s => formatFourGateDiagnosticForAi(s.gates),
                 onAttemptStart: (attempt, maxAttempts) => {
