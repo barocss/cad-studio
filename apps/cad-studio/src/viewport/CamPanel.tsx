@@ -769,31 +769,40 @@ export function CamPanel({
                 </div>
                 {isSelected && (
                   <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-cam-op-editor={entry.op.id}>
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-10 shrink-0 text-[10.5px] text-muted-foreground">{t('cam.ops.toolLabel')}</span>
-                      <Select
-                        value={entry.op.toolId}
-                        onValueChange={(toolId) =>
-                          commitOperations((prev) => updateCamOperation(prev, entry.op.id, { toolId }, customTools))
-                        }
-                      >
-                        <SelectTrigger
-                          size="sm"
-                          aria-label={t('cam.ops.toolAria', { name: opLabel })}
-                          className="h-6 flex-1 text-[10.5px]"
-                          data-cam-op-tool-select={entry.op.id}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {libraryTools.map((libTool) => (
-                            <SelectItem key={libTool.id} value={libTool.id} className="text-[10.5px]">
-                              T{libTool.number} · {libTool.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {(() => {
+                      const activeLibTool = libraryTools.find((lt) => lt.id === entry.op.toolId);
+                      const activeToolTitle = activeLibTool
+                        ? `T${activeLibTool.number} · ${activeLibTool.name}`
+                        : undefined;
+                      return (
+                        <div className="flex flex-col gap-1">
+                          <span className="text-[11px] text-muted-foreground">{t('cam.ops.toolLabel')}</span>
+                          <Select
+                            value={entry.op.toolId}
+                            onValueChange={(toolId) =>
+                              commitOperations((prev) => updateCamOperation(prev, entry.op.id, { toolId }, customTools))
+                            }
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              aria-label={t('cam.ops.toolAria', { name: opLabel })}
+                              title={activeToolTitle}
+                              className="h-7 w-full min-w-0 text-[11px]"
+                              data-cam-op-tool-select={entry.op.id}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {libraryTools.map((libTool) => (
+                                <SelectItem key={libTool.id} value={libTool.id} className="text-[11px]">
+                                  T{libTool.number} · {libTool.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      );
+                    })()}
                     <div className="flex items-center justify-end">
                       <Button
                         type="button"
