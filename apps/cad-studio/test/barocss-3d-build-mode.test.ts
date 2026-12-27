@@ -7874,4 +7874,86 @@ part mounts:
   assert.equal(critic.includes('do NOT spend the entire pass on minor holes or badge chamfers'), true);
 });
 
+test('detectUnusedBarocadParams ignores keyword-arg LHS, enum args, declarations, and member suffixes, and shouldAcceptDetailRefinement guards against quality/interference regressions', () => {
+  // Keyword-arg names (w=, h=, r=, axis=x, face=top), part/material/alias headers, and .h member access
+  // MUST NOT mask genuinely unused top-level params!
+  const shadowedSrc = [
+    'param w = 80',
+    'param h = 40',
+    'param r = 10',
+    'param x = 5',
+    'param top = 2',
+    'param used_len = 64',
+    'part h:',
+    '  box body size=[used_len, 30, 12] material=steel',
+    '  cylinder pin r=4 h=18 axis=x face=top',
+    'place h as x',
+    'let mirror_top = body.top',
+  ].join('\n');
+  assert.deepEqual(detectUnusedBarocadParams(shadowedSrc), ['w', 'h', 'r', 'x', 'top']);
+
+  // Real RHS references (`h=h`, `w == 80`, chained param) MUST remain marked used
+  const validRhsSrc = [
+    'param w = 80',
+    'param h = 20',
+    'param double_w = w * 2',
+    'box b w=double_w d=30 h=h',
+    'check w == 80',
+  ].join('\n');
+  assert.deepEqual(detectUnusedBarocadParams(validRhsSrc), []);
+
+  // shouldAcceptDetailRefinement guards against floatingBodies, disconnectedIslands, and rising interference volume
+  const baseGates = {
+    allPassed: true,
+    gate1Manifold: { passed: true, solidCount: 4, nonManifoldBodies: [] },
+    gate2StaticInterference: { passed: true, overlappingPairs: [], interferenceVolumeMm3: 0 },
+    gate3KinematicStroke: { passed: true, minStrokePct: 100, mateResults: [], failingMates: [] },
+    gate4StressCoherence: { passed: true, stressIsStale: false, hasStressResult: false, loadCaseCount: 0 },
+    qualityAudit: { unusedParams: [], floatingBodies: [], disconnectedIslands: [], studyMaterialWarning: null },
+  };
+  assert.equal(
+    shouldAcceptDetailRefinement(baseGates, {
+      ...baseGates,
+      qualityAudit: {
+        unusedParams: [],
+        floatingBodies: [{ bodyId: 'bolt_1', nearestBodyId: 'plate', gapMm: 12 }],
+        disconnectedIslands: [],
+        studyMaterialWarning: null,
+      },
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAcceptDetailRefinement(baseGates, {
+      ...baseGates,
+      qualityAudit: {
+        unusedParams: [],
+        floatingBodies: [],
+        disconnectedIslands: [{ bodyIds: ['mount_l'], nearestMainBodyId: 'block', gapMm: 30 }],
+        studyMaterialWarning: null,
+      },
+    }),
+    false,
+  );
+  const failingG2Before = {
+    ...baseGates,
+    allPassed: false,
+    gate2StaticInterference: { passed: false, overlappingPairs: [], interferenceVolumeMm3: 25.0 },
+  };
+  assert.equal(
+    shouldAcceptDetailRefinement(failingG2Before, {
+      ...failingG2Before,
+      gate2StaticInterference: { passed: false, overlappingPairs: [], interferenceVolumeMm3: 240.0 },
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAcceptDetailRefinement(failingG2Before, {
+      ...failingG2Before,
+      gate2StaticInterference: { passed: false, overlappingPairs: [], interferenceVolumeMm3: 10.0 },
+    }),
+    true,
+  );
+});
+
 
