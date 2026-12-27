@@ -18,7 +18,10 @@ import {
   collectFlexPipeBodyIndices,
   collectKinematicDescendantPartNames,
 } from './mateCollisionGuard';
+import { isBeltPulleyContactPair } from './kinematics/rigidMeshCollider';
 import { computeBodyVolumeMm3 } from './buildTelemetry';
+
+export { isBeltPulleyContactPair };
 
 export const FOUR_GATE_MIN_STROKE_PCT = 80;
 const OVERLAP_MARGIN_MM = 0.35;
@@ -68,10 +71,19 @@ export interface DisconnectedIslandDiagnostic {
   readonly gapMm: number;
 }
 
+export interface DisconnectedPipeEndpointDiagnostic {
+  readonly bodyId: string;
+  readonly axis: 'x' | 'y' | 'z';
+  readonly end: 'min' | 'max';
+  readonly gapMm: number;
+  readonly nearestBodyId: string;
+}
+
 export interface BarocadQualityAudit {
   readonly unusedParams: readonly string[];
   readonly floatingBodies: readonly FloatingBodyDiagnostic[];
   readonly disconnectedIslands?: readonly DisconnectedIslandDiagnostic[];
+  readonly openPipeEndpoints?: readonly DisconnectedPipeEndpointDiagnostic[];
   readonly studyMaterialWarning: string | null;
 }
 
@@ -739,19 +751,95 @@ function orderedBodyPairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
 }
 
-const DRIVE_BELT_LABEL_RE = /(?:^|[._\s-])(belt|belt_loop|serpentine|timing_belt|v_belt|drive_belt)(?:$|[._\s-])/i;
-const PULLEY_GROOVE_LABEL_RE = /(?:^|[._\s-])(pulley|sheave|idler|tensioner|groove)(?:$|[._\s-])/i;
+const PIPE_BODY_LABEL_RE = /(?:^|[._\s-])(pipe|runner|exhaust|exh|intake|charge|manifold|duct|tube|header|downpipe)(?:$|[._\s-0-9])/i;
+const PIPE_ENDPOINT_GAP_TOL_MM = 3.0;
+
+function pointToAabbDistMm(
+  pt: readonly [number, number, number],
+  b: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
+): number {
+  const dx = pt[0] < b.min[0] ? b.min[0] - pt[0] : pt[0] > b.max[0] ? pt[0] - b.max[0] : 0;
+  const dy = pt[1] < b.min[1] ? b.min[1] - pt[1] : pt[1] > b.max[1] ? pt[1] - b.max[1] : 0;
+  const dz = pt[2] < b.min[2] ? b.min[2] - pt[2] : pt[2] > b.max[2] ? pt[2] - b.max[2] : 0;
+  return Math.hypot(dx, dy, dz);
+}
 
 /**
- * Returns true when two rigid bodies represent an intentional drive-belt wrapping
- * around a pulley/sheave/idler groove (mirroring meshed gear pair exclusion).
+ * Detects rigid pipe/runner/exhaust/intake/charge bodies whose extreme end-cap
+ * hangs disconnected in mid-air (> 3.0 mm from every other non-self solid).
  */
-export function isBeltPulleyContactPair(labelA: string, labelB: string): boolean {
-  if (!labelA || !labelB || labelA === labelB) return false;
-  return (
-    (DRIVE_BELT_LABEL_RE.test(labelA) && PULLEY_GROOVE_LABEL_RE.test(labelB))
-    || (DRIVE_BELT_LABEL_RE.test(labelB) && PULLEY_GROOVE_LABEL_RE.test(labelA))
-  );
+export function detectDisconnectedPipeEndpoints(
+  bodies: readonly BodyResult[],
+  doc: StudioDoc,
+  flexPipes: readonly BarocadFlexPipeSpec[] = [],
+): DisconnectedPipeEndpointDiagnostic[] {
+  const flexSet = collectFlexPipeBodyIndices(bodies, doc, flexPipes);
+  const solids: Array<{ index: number; body: BodyResult; label: string }> = [];
+  for (let i = 0; i < bodies.length; i++) {
+    const b = bodies[i]!;
+    if (!isSolidBody(b) || flexSet.has(i)) continue;
+    solids.push({ index: i, body: b, label: bodyLabel(b, doc, i) });
+  }
+  if (solids.length < 2) return [];
+
+  const diagnostics: DisconnectedPipeEndpointDiagnostic[] = [];
+  for (const pipe of solids) {
+    if (!PIPE_BODY_LABEL_RE.test(pipe.label)) continue;
+    const pos = pipe.body.mesh.positions;
+    if (!pos || pos.length < 9) continue;
+    const bounds = pipe.body.mesh.bounds;
+    const spans = [
+      bounds.max[0] - bounds.min[0],
+      bounds.max[1] - bounds.min[1],
+      bounds.max[2] - bounds.min[2],
+    ];
+    let axisIdx: 0 | 1 | 2 = 0;
+    if (spans[1]! >= spans[0]! && spans[1]! >= spans[2]!) axisIdx = 1;
+    else if (spans[2]! >= spans[0]! && spans[2]! >= spans[1]!) axisIdx = 2;
+    const span = spans[axisIdx]!;
+    if (span < 12) continue;
+    const endBand = Math.max(2.0, span * 0.08);
+    const minCut = bounds.min[axisIdx]! + endBand;
+    const maxCut = bounds.max[axisIdx]! - endBand;
+
+    let minSx = 0, minSy = 0, minSz = 0, minN = 0;
+    let maxSx = 0, maxSy = 0, maxSz = 0, maxN = 0;
+    for (let k = 0; k < pos.length; k += 3) {
+      const vx = pos[k]!, vy = pos[k + 1]!, vz = pos[k + 2]!;
+      const v = axisIdx === 0 ? vx : axisIdx === 1 ? vy : vz;
+      if (v <= minCut) { minSx += vx; minSy += vy; minSz += vz; minN++; }
+      if (v >= maxCut) { maxSx += vx; maxSy += vy; maxSz += vz; maxN++; }
+    }
+    const axisName: 'x' | 'y' | 'z' = axisIdx === 0 ? 'x' : axisIdx === 1 ? 'y' : 'z';
+    const ends: Array<{ end: 'min' | 'max'; pt: readonly [number, number, number] }> = [];
+    if (minN > 0) ends.push({ end: 'min', pt: [minSx / minN, minSy / minN, minSz / minN] });
+    if (maxN > 0) ends.push({ end: 'max', pt: [maxSx / maxN, maxSy / maxN, maxSz / maxN] });
+
+    for (const { end, pt } of ends) {
+      let bestGap = Infinity;
+      let nearestId = '';
+      for (const other of solids) {
+        if (other.index === pipe.index) continue;
+        if (shareSamePartPrefix(pipe.label, other.label)) continue;
+        const g = pointToAabbDistMm(pt, other.body.mesh.bounds);
+        if (g < bestGap) {
+          bestGap = g;
+          nearestId = other.label;
+        }
+      }
+      if (bestGap > PIPE_ENDPOINT_GAP_TOL_MM && Number.isFinite(bestGap)) {
+        diagnostics.push({
+          bodyId: pipe.label,
+          axis: axisName,
+          end,
+          gapMm: Math.round(bestGap * 10) / 10,
+          nearestBodyId: nearestId,
+        });
+      }
+    }
+    if (diagnostics.length >= 8) break;
+  }
+  return diagnostics;
 }
 
 function collectMeshedGearPairKeys(
@@ -1144,6 +1232,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
   const floatingBodies = detectFloatingBodiesFromGraph(adjacencyGraph);
   const floatingIds = new Set(floatingBodies.map(f => f.bodyId));
   const disconnectedIslands = detectDisconnectedIslandsFromGraph(adjacencyGraph, floatingIds);
+  const openPipeEndpoints = detectDisconnectedPipeEndpoints(bodies, doc, flexPipes);
   const studyMaterialWarning = detectStudyMaterialMismatch(source, studies);
 
   return {
@@ -1177,6 +1266,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
       unusedParams,
       floatingBodies,
       disconnectedIslands,
+      openPipeEndpoints,
       studyMaterialWarning,
     },
   };
@@ -1195,6 +1285,7 @@ export function shouldRunPhysicsSelfHeal(input: {
       audit.unusedParams.length > 0
       || audit.floatingBodies.length > 0
       || (audit.disconnectedIslands?.length ?? 0) > 0
+      || (audit.openPipeEndpoints?.length ?? 0) > 0
     ),
   );
   return (
@@ -1311,6 +1402,14 @@ export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): s
       for (const island of audit.disconnectedIslands) {
         lines.push(
           `- DISCONNECTED ISLAND: [${island.bodyIds.join(', ')}] (gap=${island.gapMm} mm from nearest main body ${island.nearestMainBodyId})`,
+        );
+      }
+    }
+    if (audit.openPipeEndpoints && audit.openPipeEndpoints.length > 0) {
+      lines.push(`Disconnected / Broken Pipe Endpoints (anchor BOTH pipe ends to shared \`let\` flange/port coordinates, gap <= ${PIPE_ENDPOINT_GAP_TOL_MM} mm):`);
+      for (const ep of audit.openPipeEndpoints) {
+        lines.push(
+          `- OPEN PIPE END: ${ep.bodyId} (${ep.axis}-${ep.end} end hanging ${ep.gapMm} mm from nearest solid ${ep.nearestBodyId})`,
         );
       }
     }

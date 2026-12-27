@@ -81,6 +81,7 @@ import {
   detectFloatingBodies,
   detectStudyMaterialMismatch,
   detectUnusedBarocadParams,
+  detectDisconnectedPipeEndpoints,
   evaluateFourGates,
   formatFourGateDiagnosticForAi,
   FOUR_GATE_MIN_STROKE_PCT,
@@ -3464,6 +3465,7 @@ test('mateCollisionGuard barrel is <= 120 lines and kinematics/* submodules are 
   const kinDir = path.resolve(process.cwd(), 'src/buildMode/kinematics');
   const kinFiles = fs.readdirSync(kinDir).filter(f => f.endsWith('.ts')).sort();
   assert.deepEqual(kinFiles, [
+    'contactPairRules.ts',
     'coupledMateKinematics.ts',
     'elasticSpringCoupling.ts',
     'flexPipeDynamics.ts',
@@ -8220,6 +8222,66 @@ test('2-Pass 4-view visual self-verification injects craft prompt, enforces JSON
   );
   assert.equal(compiledFewShot.ok, true, compiledFewShot.ok ? '' : compiledFewShot.errors.join('; '));
   assert.equal(compiledFewShot.warnings.length, 0);
+
+  // 8. Real-world flow graph, shared-port pipe continuity, and broken pipe endpoint detector
+  assert.match(BAROCAD_ARCHITECT_SYSTEM_PROMPT, /Real-World Flow Graph & Shared-Port Continuity/);
+  assert.match(stage2Prompt, /derive BOTH start and end waypoints from shared `let` flange\/port coordinates/);
+
+  const makeSolidBox = (key: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => ({
+    key,
+    role: 'solid' as const,
+    mesh: {
+      positions: new Float32Array([
+        x0, y0, z0, x1, y0, z0, x1, y1, z0,
+        x0, y1, z0, x0, y0, z1, x1, y0, z1,
+        x1, y1, z1, x0, y1, z1,
+      ]),
+      indices: new Uint32Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
+      normals: new Float32Array(24),
+      bounds: { min: [x0, y0, z0] as [number, number, number], max: [x1, y1, z1] as [number, number, number] },
+    },
+  });
+  const pipeDoc: StudioDoc = {
+    ...emptyDoc(),
+    bodies: {
+      b_block: { name: 'engine_block' },
+      b_turbo: { name: 'turbo_l' },
+      b_bad_pipe: { name: 'exhaust_and_charge.exh_l1' },
+      b_good_pipe: { name: 'exhaust_and_charge.charge_l' },
+    },
+  };
+  const pipeBodies = [
+    makeSolidBox('b_block', 0, 40, -10, 10, 0, 20),
+    makeSolidBox('b_turbo', 80, 100, -10, 10, 0, 20),
+    // Bad pipe: min end seated at block (x=40), max end hanging in mid-air at x=65 (15 mm gap to turbo!)
+    makeSolidBox('b_bad_pipe', 40, 65, -3, 3, 5, 11),
+    // Good pipe: spans cleanly block (x=40) to turbo (x=80)
+    makeSolidBox('b_good_pipe', 40, 80, -3, 3, 12, 18),
+  ];
+  const openEnds = detectDisconnectedPipeEndpoints(pipeBodies as unknown as EvalResult['bodies'], pipeDoc);
+  assert.equal(openEnds.length, 1);
+  assert.equal(openEnds[0]?.bodyId, 'exhaust_and_charge.exh_l1');
+  assert.equal(openEnds[0]?.end, 'max');
+  assert.equal(openEnds[0]?.axis, 'x');
+  assert.ok((openEnds[0]?.gapMm ?? 0) >= 14.9);
+
+  // Verify formatFourGateDiagnosticForAi surfaces OPEN PIPE END verbatim
+  const diagText = formatFourGateDiagnosticForAi({
+    allPassed: true,
+    gate1Manifold: { passed: true, solidCount: 4, nonManifoldBodies: [] },
+    gate2StaticInterference: { passed: true, overlappingPairs: [] },
+    gate3KinematicStroke: { passed: true, minStrokePct: 100, mateResults: [], failingMates: [] },
+    gate4StressCoherence: { passed: true, stressIsStale: false, hasStressResult: false, loadCaseCount: 0 },
+    qualityAudit: { unusedParams: [], floatingBodies: [], openPipeEndpoints: openEnds, studyMaterialWarning: null },
+  });
+  assert.match(diagText, /OPEN PIPE END: exhaust_and_charge\.exh_l1 \(x-max end hanging 15 mm from nearest solid turbo_l\)/);
+
+  // Verify Gate 3 rigidMeshCollider shares isBeltPulleyContactPair skip
+  const colliderSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/buildMode/kinematics/rigidMeshCollider.ts'),
+    'utf8',
+  );
+  assert.equal(colliderSrc.includes('if (isBeltPulleyContactPair(mcEntry.label, scEntry.label)) continue;'), true);
 });
 
 

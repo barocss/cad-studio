@@ -530,6 +530,10 @@ function buildPairThresholds(
  * Clamps articulated `.barocad` mate values (`slider`, `revolute`, `cylindrical`) against
  * rigid-body solid interpenetration using a memoized 3D mesh collision guard (`< 2 ms`).
  */
+import { isBeltPulleyContactPair } from './contactPairRules';
+
+export { isBeltPulleyContactPair };
+
 export function clampMateValuesAgainstCollision(
   mates: readonly BarocadMateSpec[],
   mateValues: Readonly<Record<string, number>>,
@@ -660,15 +664,16 @@ export function clampMateValuesAgainstCollision(
         movingIndices.push(idx);
       }
     }
-    const movingColliders = movingIndices.map(i => getOrBuildCollider(bodies[i]));
-    const staticColliders = staticIndices.map(i => getOrBuildCollider(bodies[i]));
+    const movingColliders = movingIndices.map(i => ({ idx: i, label: doc.bodies?.[bodies[i].key]?.name ?? bodies[i].key, collider: getOrBuildCollider(bodies[i]) }));
+    const staticColliders = staticIndices.map(i => ({ idx: i, label: doc.bodies?.[bodies[i].key]?.name ?? bodies[i].key, collider: getOrBuildCollider(bodies[i]) }));
 
     const pairs: SampleThresholdPair[] = [];
-    for (const mc of movingColliders) {
-      for (const sc of staticColliders) {
-        const fwd = buildPairThresholds(mc.samplePoints, sc, true);
+    for (const mcEntry of movingColliders) {
+      for (const scEntry of staticColliders) {
+        if (isBeltPulleyContactPair(mcEntry.label, scEntry.label)) continue;
+        const fwd = buildPairThresholds(mcEntry.collider.samplePoints, scEntry.collider, true);
         if (fwd) pairs.push(fwd);
-        const rev = buildPairThresholds(sc.samplePoints, mc, false);
+        const rev = buildPairThresholds(scEntry.collider.samplePoints, mcEntry.collider, false);
         if (rev) pairs.push(rev);
       }
     }

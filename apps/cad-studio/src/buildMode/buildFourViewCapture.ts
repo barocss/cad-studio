@@ -313,7 +313,7 @@ export function formatBarocadCriticPatchPrompt(
   }
   sections.push(
     `Selected 4-View Visual Critic Defects (fix ONLY these ${defects.length} targeted items):\n${defectLines.join('\n')}`,
-    'Pass 2 Edit-Patch Request:\nApply ONLY the targeted `fixHint` corrections above using ONE compact ```barocad-patch ... ``` block updating only the affected `param`/`let`/`material`/`part`/`subassembly`/`place`/`repeat`/`mate`/`render:` declarations. Keep all unaffected parts intact and preserve all 4 Gates (manifold, 0 mm³ interference, >= 80% stroke, z = 0 grounding, zero floating/orphan mounts). Briefly summarize what you fixed in the same language as the user.',
+    'Pass 2 Edit-Patch Request:\nApply ONLY the targeted `fixHint` corrections above using ONE compact ```barocad-patch ... ``` block updating only the affected `param`/`let`/`material`/`part`/`subassembly`/`place`/`repeat`/`mate`/`render:` declarations. Keep all unaffected parts intact and preserve all 4 Gates (manifold, 0 mm³ interference, >= 80% stroke, z = 0 grounding, zero floating/orphan mounts, and ZERO disconnected/mid-air pipe endpoints — anchor every pipe/runner start and end to real flanges via shared `let` coordinates or delete decorative dead stubs). Briefly summarize what you fixed in the same language as the user.',
   );
   return sections.join('\n\n');
 }
