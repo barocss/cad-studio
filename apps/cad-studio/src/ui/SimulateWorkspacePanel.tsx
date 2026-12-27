@@ -416,7 +416,7 @@ export function SimulateWorkspacePanel({
   const [probeCoords, setProbeCoords] = useState<readonly [number, number, number] | null>(null);
   const prevRunRef = useRef<MeshRunSnapshot | null>(null);
   const [previousSnapshot, setPreviousSnapshot] = useState<MeshRunSnapshot | null>(null);
-  const [draftSensorLabel, setDraftSensorLabel] = useState('Bearing Temp');
+  const [draftSensorLabel, setDraftSensorLabel] = useState(() => t('simulate.twinDefaultBoreLabel'));
   const [draftSensorProtocol, setDraftSensorProtocol] = useState<SimulationTelemetryProtocol>('mqtt');
   const [draftSensorTopic, setDraftSensorTopic] = useState('factory/cell1/sensor/temp_c');
   const [invalidatedReason, setInvalidatedReason] = useState<SimulationInvalidationReason | null>(null);

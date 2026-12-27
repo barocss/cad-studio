@@ -799,8 +799,8 @@ export function SimulateAdvancedSolverSection({
 
         {activeStudy === 'thermal' && (
           <div className="flex flex-col gap-1.5" data-sim-thermal-panel="true">
-            <div className="grid grid-cols-3 gap-1.5">
-              <label className="flex min-w-0 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+            <div className="grid grid-cols-2 gap-1.5">
+              <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground" title={t('simulate.advanced.thermalPowerLabel')}>
                 <span className="truncate">{t('simulate.advanced.thermalPowerLabel')}</span>
                 <Input
                   type="text"
@@ -812,7 +812,7 @@ export function SimulateAdvancedSolverSection({
                   onKeyDown={e => e.stopPropagation()}
                 />
               </label>
-              <label className="flex min-w-0 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+              <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground" title={t('simulate.advanced.thermalAmbientLabel')}>
                 <span className="truncate">{t('simulate.advanced.thermalAmbientLabel')}</span>
                 <Input
                   type="text"
@@ -824,8 +824,8 @@ export function SimulateAdvancedSolverSection({
                   onKeyDown={e => e.stopPropagation()}
                 />
               </label>
-              <label className="flex min-w-0 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span className="truncate">{t('simulate.advanced.thermalConvLabel')}</span>
+              <label className="col-span-2 flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground" title={t('simulate.advanced.thermalConvLabel')}>
+                <span>{t('simulate.advanced.thermalConvLabel')}</span>
                 <Input
                   type="text"
                   inputMode="decimal"
