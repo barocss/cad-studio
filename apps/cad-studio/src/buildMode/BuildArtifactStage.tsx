@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
 import { Icon } from '../ui/atoms';
@@ -16,8 +17,10 @@ import type { ViewportHandle } from '../viewport/view/viewportTypes';
 import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
 import type { MateCollisionClampEntry } from './barocadRuntimeWiring';
 import { BuildBlueprintShowreelOverlay } from './BuildBlueprintShowreelOverlay';
+import { BuildCodeWorkbench } from './BuildCodeWorkbench';
 import type { BuildPartMaterialPresetId } from './buildLookPresets';
 import type {
+  BuildBarocadEditResult,
   BuildCameraPreset,
   BuildLookPreset,
   BuildPin,
@@ -115,6 +118,19 @@ export interface BuildArtifactStageProps {
   readonly onExportDxf?: () => void;
   readonly onExportBarocad?: () => void;
   readonly canExportBarocad?: boolean;
+  readonly currentBarocadSource?: string | null;
+  readonly hasDocNodes?: boolean;
+  readonly renderSettings?: RenderSettings;
+  readonly liveAiConnected?: boolean;
+  readonly streaming?: boolean;
+  readonly onApplyBarocadSource?: (nextSource: string) => BuildBarocadEditResult;
+  readonly onPreviewStreamingDoc?: (previewDoc: StudioDoc | null) => void;
+  readonly onDecompileCurrentDoc?: () => void;
+  readonly onDownloadBarocad?: (source: string) => void;
+  readonly onImportBarocadFile?: (file: File) => void;
+  readonly onOpenSamples?: () => void;
+  readonly onFixCodeWithAi?: (source: string, errorMessage: string) => void;
+  readonly onNotify?: (title: string, hint: string) => void;
   readonly onExitToCad: () => void;
 }
 
@@ -200,6 +216,19 @@ export function BuildArtifactStage({
   onExportDxf,
   onExportBarocad,
   canExportBarocad,
+  currentBarocadSource = null,
+  hasDocNodes = false,
+  renderSettings,
+  liveAiConnected = false,
+  streaming = false,
+  onApplyBarocadSource,
+  onPreviewStreamingDoc,
+  onDecompileCurrentDoc,
+  onDownloadBarocad,
+  onImportBarocadFile,
+  onOpenSamples,
+  onFixCodeWithAi,
+  onNotify,
   onExitToCad,
 }: BuildArtifactStageProps) {
   const t = useStudioT();
@@ -259,6 +288,7 @@ export function BuildArtifactStage({
     { id: 'try', label: t('buildMode.tab.try') },
     { id: 'stress', label: t('buildMode.tab.stress') },
     { id: 'build', label: t('buildMode.tab.build') },
+    { id: 'code', label: t('buildMode.tab.code') },
   ];
 
   const effectiveReplayActiveBodies =
@@ -479,6 +509,25 @@ export function BuildArtifactStage({
           </div>
         </div>
       </div>
+
+      {activeTab === 'code' && onApplyBarocadSource && renderSettings && (
+        <BuildCodeWorkbench
+          fileName={fileName || 'Untitled'}
+          currentBarocadSource={currentBarocadSource}
+          hasDocNodes={hasDocNodes}
+          render={renderSettings}
+          liveAiConnected={liveAiConnected}
+          streaming={streaming}
+          onApplySource={onApplyBarocadSource}
+          onPreviewDoc={onPreviewStreamingDoc}
+          onDecompileCurrentDoc={onDecompileCurrentDoc}
+          onDownloadBarocad={onDownloadBarocad}
+          onImportBarocadFile={onImportBarocadFile}
+          onOpenSamples={onOpenSamples}
+          onFixWithAi={onFixCodeWithAi}
+          onNotify={onNotify}
+        />
+      )}
 
       <BuildStagePills
         activeTab={activeTab}

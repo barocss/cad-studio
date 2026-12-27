@@ -249,6 +249,22 @@ function BarocadCodeCard({
         </div>
       </div>
 
+      {barocad.patchSummary && barocad.patchSummary.appliedCount > 0 && (
+        <div className="flex flex-wrap items-center gap-1" data-build-barocad-patch-summary="true">
+          <span className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#7db4ff]">
+            {barocad.patchSummary.removedCount > 0 || barocad.patchSummary.addedOrUpdatedCount > 0
+              ? t('buildMode.patch.summaryDetail', {
+                  updated: barocad.patchSummary.addedOrUpdatedCount,
+                  removed: barocad.patchSummary.removedCount,
+                })
+              : t('buildMode.patch.summaryBadge', { applied: barocad.patchSummary.appliedCount })}
+            {barocad.patchSummary.warningCount > 0
+              ? t('buildMode.patch.summaryWarnings', { count: barocad.patchSummary.warningCount })
+              : ''}
+          </span>
+        </div>
+      )}
+
       {barocad.params.length > 0 && (
         <div className="grid grid-cols-2 gap-1.5" data-build-barocad-params="true">
           {barocad.params.map(p => {
@@ -454,6 +470,11 @@ export interface BuildChatCardsProps {
   readonly isPillsCollapsed: boolean;
   readonly canUndo: boolean;
   readonly streaming?: boolean;
+  readonly reconnecting?: boolean;
+  readonly onReconnectChat?: () => void;
+  readonly onOpenSamples?: () => void;
+  readonly onOpenCodeTab?: () => void;
+  readonly onCopyServerCmd?: () => void;
   readonly onTogglePills: () => void;
   readonly onUndo: () => void;
   readonly onSelectVariant: (messageId: string, variant: BuildVariantCard) => void;
@@ -473,6 +494,11 @@ export function BuildChatCards({
   isPillsCollapsed,
   canUndo,
   streaming,
+  reconnecting,
+  onReconnectChat,
+  onOpenSamples,
+  onOpenCodeTab,
+  onCopyServerCmd,
   onTogglePills,
   onUndo,
   onSelectVariant,
@@ -487,9 +513,104 @@ export function BuildChatCards({
   onReplayBarocad,
 }: BuildChatCardsProps) {
   const t = useStudioT();
+  const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const handleCopyCmd = () => {
+    setCopiedCmd(true);
+    window.setTimeout(() => setCopiedCmd(false), 1800);
+    if (onCopyServerCmd) {
+      onCopyServerCmd();
+      return;
+    }
+    try {
+      void navigator.clipboard?.writeText('pnpm chat');
+    } catch {
+      // Clipboard may be unavailable in non-secure contexts
+    }
+  };
 
   return (
     <>
+      {message.isOfflineGuidance && (
+        <div
+          className="space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-[#f1f5f9]"
+          data-build-offline-card="true"
+        >
+          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-amber-200">
+            <Icon name="warning" small />
+            <span>{t('buildMode.offline.title')}</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2a3142] bg-[#0c0f17] px-2.5 py-1.5 font-mono text-[11.5px]">
+            <span className="text-[#94a3b8]">
+              {t('buildMode.offline.copyCmdLabel')}{' '}
+              <code className="font-semibold text-[#7db4ff]">pnpm chat</code>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="h-6 border-[#2a3142] bg-[#1a2030] px-2 text-[11px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:text-white"
+              onClick={handleCopyCmd}
+              data-build-offline-copy-cmd="true"
+            >
+              {copiedCmd ? t('buildMode.offline.copied') : t('buildMode.offline.copyBtn')}
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onReconnectChat && (
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                disabled={reconnecting}
+                className="h-7 gap-1 bg-primary px-2.5 text-[12px] font-semibold text-white hover:bg-primary/90 disabled:opacity-50"
+                onClick={onReconnectChat}
+                data-build-offline-reconnect="true"
+              >
+                <Icon name="refresh" small />
+                <span>
+                  {reconnecting ? t('buildMode.offline.reconnecting') : t('buildMode.offline.reconnect')}
+                </span>
+              </Button>
+            )}
+            {onOpenSamples && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 gap-1 border-[#2a3142] bg-[#1a2030] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:text-white"
+                onClick={onOpenSamples}
+                data-build-offline-open-samples="true"
+              >
+                <Icon name="lightbulb" small />
+                <span>{t('buildMode.offline.openSamples')}</span>
+              </Button>
+            )}
+            {onOpenCodeTab && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 gap-1 border-[#2a3142] bg-[#1a2030] px-2.5 text-[12px] font-medium text-[#7db4ff] hover:border-primary/60 hover:text-white"
+                onClick={onOpenCodeTab}
+                data-build-offline-open-code="true"
+              >
+                <Icon name="code" small />
+                <span>{t('buildMode.offline.openCode')}</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {message.isInterrupted && (
+        <div
+          className="inline-flex items-center gap-1.5 rounded-md border border-[#333c52] bg-[#121622] px-2 py-0.5 text-[11px] font-medium text-[#94a3b8]"
+          data-build-interrupted-badge="true"
+        >
+          <span>■</span>
+          <span>{t('buildMode.status.interruptedBadge')}</span>
+        </div>
+      )}
       {message.barocad && (
         <BarocadCodeCard
           messageId={message.id}

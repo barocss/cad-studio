@@ -21,6 +21,7 @@
   "buildMode.tab.try": "동작 테스트",
   "buildMode.tab.stress": "응력 해석",
   "buildMode.tab.build": "제작하기",
+  "buildMode.tab.code": "코드",
 
   "buildMode.look.darkRim": "다크 림 스튜디오",
   "buildMode.look.studioWhite": "스튜디오 화이트",
@@ -321,5 +322,48 @@
 
   "buildMode.sample.modularRover.title": "모듈형 4륜 탐사 로버 어셈블리",
   "buildMode.sample.modularRover.tags": "v6 서브어셈블리 · 4륜 보기 · 회전 메이트",
-  "buildMode.sample.modularRover.prompt": "148×82 mm 에어로스페이스 화이트 메인 데크와 네이비 솔라 패널, 전면에 \"V6\" 양각 마킹이 새겨진 티타늄 카메라 마스트를 갖춘 모듈형 4륜 탐사 로버를 설계해 줘. 티타늄 허브와 Ø36 mm 러버 타이어 2개를 묶은 로커-보기 서브어셈블리를 좌우 대칭 배치하고 ±18° 회전 서스펜션 메이트를 연결해 줘."
+  "buildMode.sample.modularRover.prompt": "148×82 mm 에어로스페이스 화이트 메인 데크와 네이비 솔라 패널, 전면에 \"V6\" 양각 마킹이 새겨진 티타늄 카메라 마스트를 갖춘 모듈형 4륜 탐사 로버를 설계해 줘. 티타늄 허브와 Ø36 mm 러버 타이어 2개를 묶은 로커-보기 서브어셈블리를 좌우 대칭 배치하고 ±18° 회전 서스펜션 메이트를 연결해 줘.",
+
+  "buildMode.offline.title": "AI 서버 연결 끊김",
+  "buildMode.offline.guidanceBody": "현재 실시간 AI(Antigravity / Gemini) 서버에 연결되어 있지 않아 자유 프롬프트로 3D 모델을 생성할 수 없습니다. 로컬 채팅 서버를 실행한 뒤 재연결하거나, 검증된 .barocad 샘플 갤러리와 코드 탭을 바로 이용해 보세요.",
+  "buildMode.offline.reconnect": "재연결",
+  "buildMode.offline.reconnecting": "확인 중…",
+  "buildMode.offline.reconnectedToast": "실시간 AI 서버에 연결되었습니다.",
+  "buildMode.offline.stillOfflineToast": "아직 오프라인입니다 — 터미널에서 `pnpm chat` 실행 후 다시 시도해 주세요.",
+  "buildMode.offline.copyCmdLabel": "서버 실행:",
+  "buildMode.offline.copyBtn": "복사",
+  "buildMode.offline.copied": "복사됨",
+  "buildMode.offline.copiedToast": "`pnpm chat` 명령을 클립보드에 복사했습니다.",
+  "buildMode.offline.openSamples": "샘플 갤러리 (14종)",
+  "buildMode.offline.openCode": ".barocad 코드 열기",
+  "buildMode.offline.clickToReconnect": "클릭해 AI 서버 연결 다시 확인",
+
+  "buildMode.status.stop": "중지",
+  "buildMode.status.stopAria": "응답 생성 중지 (Esc)",
+  "buildMode.status.stoppedNote": "생성이 중지되었습니다.",
+  "buildMode.status.interruptedBadge": "중지됨",
+
+  "buildMode.patch.summaryBadge": "패치 {applied}건 적용",
+  "buildMode.patch.summaryDetail": "패치: +{updated} 수정·추가 · −{removed} 삭제",
+  "buildMode.patch.summaryWarnings": " (경고 {count}건)",
+
+  "buildMode.code.title": ".barocad 라이브 코드",
+  "buildMode.code.apply": "적용",
+  "buildMode.code.applyShortcut": "적용 (⌘S)",
+  "buildMode.code.decompile": "역컴파일",
+  "buildMode.code.import": "가져오기",
+  "buildMode.code.download": "다운로드",
+  "buildMode.code.fixWithAi": "AI로 오류 수정",
+  "buildMode.code.fixWithAiPrompt": "아래 .barocad 코드의 컴파일/커널 오류를 수정하고 정상 동작하는 모델을 출력해 줘.\n\n오류:\n{error}",
+  "buildMode.code.linesCount": "{count}줄",
+  "buildMode.code.bodiesCount": "바디 {count}개",
+  "buildMode.code.manifoldOk": "매니폴드",
+  "buildMode.code.manifoldWarn": "토폴로지 확인",
+  "buildMode.code.compileMs": "{ms} ms",
+  "buildMode.code.compiling": "검사 중…",
+  "buildMode.code.unsavedBadge": "미리보기",
+  "buildMode.code.emptyTitle": "로드된 .barocad 코드가 없습니다",
+  "buildMode.code.emptyBody": "현재 3D 모델을 파라메트릭 .barocad 코드로 역컴파일하거나 검증된 쇼케이스 샘플을 불러와 실시간으로 편집해 보세요.",
+  "buildMode.code.appliedToast": ".barocad 코드를 적용하고 버전 스냅샷을 저장했습니다.",
+  "buildMode.code.placeholder": "파라메트릭 .barocad 코드를 입력하거나 붙여 넣으세요…"
 }

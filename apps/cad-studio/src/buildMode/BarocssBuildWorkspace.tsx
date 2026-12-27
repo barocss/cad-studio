@@ -6,6 +6,7 @@ import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type { ViewportHandle } from '../viewport/view/viewportTypes';
 import type { BarocadRenderSectionSpec, BarocadStudySpec } from './barocadCompiler';
 import type { BuildCameraPreset } from './buildModeTypes';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { BuildChatPane } from './BuildChatPane';
 import { BuildArtifactStage } from './BuildArtifactStage';
 import { useBuildModeController } from './useBuildModeController';
@@ -106,6 +107,7 @@ export function BarocssBuildWorkspace({
   onExitToCad,
   onNotify,
 }: BarocssBuildWorkspaceProps) {
+  const t = useStudioT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [chatPct, setChatPct] = useState(36);
 
@@ -181,9 +183,14 @@ export function BarocssBuildWorkspace({
           featureCount={doc.nodes.length}
           canUndo={canUndo}
           connection={ctrl.connection}
+          reconnecting={ctrl.reconnecting}
+          onReconnectChat={() => void ctrl.handleReconnectChat()}
           streaming={ctrl.streaming}
+          onStopStreaming={ctrl.handleStopStreaming}
           activeToolLabel={ctrl.activeToolLabel}
           streamingSculptLabel={ctrl.streamingSculptLabel}
+          samplesOpenRequestNonce={ctrl.samplesOpenRequestNonce}
+          onOpenCodeTab={() => ctrl.handleChangeTab('code')}
           messages={ctrl.messages}
           activePin={ctrl.activePin}
           draftPrompt={ctrl.draftPrompt}
@@ -313,6 +320,26 @@ export function BarocssBuildWorkspace({
         onExportDxf={onExportDxf}
         onExportBarocad={() => ctrl.handleDownloadBarocad()}
         canExportBarocad={Boolean(ctrl.currentBarocadSource) || doc.nodes.length > 0}
+        currentBarocadSource={ctrl.currentBarocadSource}
+        hasDocNodes={doc.nodes.length > 0}
+        renderSettings={render}
+        liveAiConnected={ctrl.connection.mode === 'gemini-live'}
+        streaming={ctrl.streaming}
+        onApplyBarocadSource={nextSource => {
+          const targetId = [...ctrl.messages].reverse().find(m => m.barocad)?.id ?? '';
+          return ctrl.handleEditBarocadSource(targetId, nextSource);
+        }}
+        onPreviewStreamingDoc={onPreviewStreamingDoc}
+        onDecompileCurrentDoc={ctrl.handleDecompileCurrentDoc}
+        onDownloadBarocad={ctrl.handleDownloadBarocad}
+        onImportBarocadFile={ctrl.handleImportBarocadFile}
+        onOpenSamples={ctrl.handleOpenSamplesDrawer}
+        onFixCodeWithAi={(source, err) => {
+          ctrl.handleSendPrompt(
+            `${t('buildMode.code.fixWithAiPrompt', { error: err })}\n\n\`\`\`barocad\n${source}\n\`\`\``,
+          );
+        }}
+        onNotify={onNotify}
         onExitToCad={onExitToCad}
       />
     </div>
