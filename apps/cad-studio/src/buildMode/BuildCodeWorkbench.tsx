@@ -325,7 +325,7 @@ export function BuildCodeWorkbench({
           <h3 className="text-[14px] font-semibold text-[#f1f5f9]">
             {t('buildMode.code.emptyTitle')}
           </h3>
-          <p className="max-w-xs text-[12px] leading-relaxed text-[#94a3b8]">
+          <p className="max-w-xs break-keep text-[12px] leading-relaxed text-[#94a3b8]">
             {t('buildMode.code.emptyBody')}
           </p>
           <div className="mt-1 flex flex-wrap items-center justify-center gap-2">

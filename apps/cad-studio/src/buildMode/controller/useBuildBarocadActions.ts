@@ -1362,7 +1362,8 @@ export function useBuildBarocadActions({
         const initialCode =
           patchImproveDiag && patchImproveDiag.appliedCount > 0
             ? patchImproveDiag.source
-            : fullImproveBlock;
+            : fullImproveBlock
+              ?? (patchImproveDiag && patchImproveDiag.warnings.length > 0 ? baseSource : null);
         if (!initialCode) {
           activeAbortRef.current = null;
           activeStreamMsgIdRef.current = null;

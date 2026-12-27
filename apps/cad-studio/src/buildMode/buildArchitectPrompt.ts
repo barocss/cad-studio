@@ -184,6 +184,33 @@ export const MAX_COMPILE_HEAL_ATTEMPTS = 3;
 const REPEATED_ERROR_ESCALATION_HINT =
   'Previous repair attempt produced the exact same compiler error — try a DIFFERENT fix that directly addresses the literal error requirement (e.g. add explicit `depth=`, adjust parameters, or move/remove the failing feature).';
 
+/** Builds error-specific surgical repair hints so self-heal fixes exact compiler refusals in 1 pass. */
+export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): readonly string[] {
+  const joined = errors.join('\n');
+  const tips: string[] = [];
+  if (/vent\b[\s\S]*?(rimWidth|opening area|rib_w|slot)/i.test(joined)) {
+    tips.push(
+      '`vent` opening error: ensure `w >= 14`, `h >= 6`, `rim_w <= 0.8`, `rib_w <= 1.2` (with fewer slots `count <= 6`), OR remove the `vent` from thin caps (`h < 8`) / small radii (`r < 25`).',
+    );
+  }
+  if (/flex_pipe|min_bend_r|sag|curvature/i.test(joined)) {
+    tips.push(
+      '`flex_pipe` error: declare `flex_pipe` inside a `part` (never directly inside a `subassembly`), set `sag=0` (or remove `sag`) on near-vertical spans, omit oversized `min_bend_r`, or switch to a rigid `pipe ... r=... corner_r=...`.',
+    );
+  }
+  if (/\bpipe\b[\s\S]*?(bend|radius|self[- ]?intersect|sweep|corner_r)/i.test(joined)) {
+    tips.push(
+      '`pipe` sweep error: keep `bend_r` / `corner_r >= outer_r * 1.5` and space consecutive waypoints at least `>= 3 * outer_r` apart.',
+    );
+  }
+  if (/\bmate\b[\s\S]*?(not found|unknown|subassembly|target|instance|part)/i.test(joined)) {
+    tips.push(
+      '`mate` target error: promote articulated linked instances out of nested `subassembly` blocks into top-level `place <template> as <alias>` declarations so `mate` can resolve both aliases directly.',
+    );
+  }
+  return tips;
+}
+
 /** Builds the Stage 2 auto-repair prompt while preserving the Stage 1 Engineering Design Blueprint contract. */
 export function formatBarocadRepairPrompt(
   errors: readonly string[],
@@ -195,6 +222,10 @@ export function formatBarocadRepairPrompt(
     'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
     errors.map(e => `- ${e}`).join('\n'),
   ];
+  const targetedRecipes = buildTargetedBarocadRepairRecipes(errors);
+  if (targetedRecipes.length > 0) {
+    sections.push(`Targeted Compiler Fix Rules:\n${targetedRecipes.map(r => `- ${r}`).join('\n')}`);
+  }
   if (escalateOnRepeat) {
     sections.push(`ESCALATION: ${REPEATED_ERROR_ESCALATION_HINT}`);
   }
@@ -209,7 +240,7 @@ export function formatBarocadRepairPrompt(
     );
   }
   sections.push(
-    'Please fix the geometry/syntax errors (keep torus r < R*0.45, fillet radii safely small, planar vent slot counts wide enough for h/rim/rib_w, declare `flex_pipe` inside a `part` rather than directly inside a `subassembly`, never set an oversized `min_bend_r` on a short `flex_pipe` span—prefer omitting `min_bend_r` or reducing `sag`, and keep `pipe` bend radius > outer radius). STRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block containing ONLY the failing `part`/`place`/`mate`/`vent`/`param` declarations (or `delete <kind> <id>`) instead of rewriting untouched parts; emit a full ```barocad ... ``` block only if almost every block must change.',
+    'Please fix the geometry/syntax errors (keep torus r < R*0.45, fillet radii safely small, planar `vent` strictly on roomy faces with `h >= 6` / `rim_w <= 0.8`, top-level `place` for articulated `mate` targets, `flex_pipe` inside a `part` with `sag=0` on near-vertical spans, and keep `pipe` bend radius > outer radius). STRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block containing ONLY the failing `part`/`place`/`mate`/`vent`/`param` declarations (or `delete <kind> <id>`) instead of rewriting untouched parts; emit a full ```barocad ... ``` block only if almost every block must change.',
   );
   return sections.join('\n\n');
 }
