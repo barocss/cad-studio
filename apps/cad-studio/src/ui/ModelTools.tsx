@@ -1362,7 +1362,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
     >
       {effectiveDomain !== 'solid' && (
         <div
-          className="ribbon-group ribbon-return-solid-group z-[3] shrink-0 border-r border-border/60 bg-[var(--panel-solid,var(--background))] px-2 py-[5px]"
+          className="ribbon-group ribbon-return-solid-group z-[6] shrink-0 border-r border-border/60 bg-[var(--panel-solid)] px-2 py-[5px]"
           role="group"
           aria-label={t('ribbon.returnSolid')}
         >
