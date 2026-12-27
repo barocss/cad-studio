@@ -339,3 +339,194 @@ export function ChatPromptToolbar({ className, ...props }: ComponentProps<'div'>
     />
   );
 }
+
+const INLINE_MD_TOKEN_RE = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
+const HEADING_RE = /^(#{1,6})\s+(.+)$/;
+const UL_ITEM_RE = /^\s*[-*]\s+(.+)$/;
+const OL_ITEM_RE = /^\s*\d+\.\s+(.+)$/;
+const FENCE_RE = /^```([A-Za-z0-9_-]*)\s*$/;
+
+function renderInlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let lastIdx = 0;
+  let matchIdx = 0;
+  INLINE_MD_TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = INLINE_MD_TOKEN_RE.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      nodes.push(text.slice(lastIdx, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('`') && token.endsWith('`')) {
+      nodes.push(
+        <code
+          key={`${keyPrefix}-c-${matchIdx++}`}
+          className="rounded bg-muted/70 px-1 py-0.5 font-mono text-[12px] text-[#e2e8f0]"
+        >
+          {token.slice(1, -1)}
+        </code>,
+      );
+    } else if (token.startsWith('**') && token.endsWith('**')) {
+      nodes.push(
+        <strong
+          key={`${keyPrefix}-b-${matchIdx++}`}
+          className="font-semibold text-[#f8fafc]"
+        >
+          {token.slice(2, -2)}
+        </strong>,
+      );
+    }
+    lastIdx = match.index + token.length;
+  }
+  if (lastIdx < text.length) {
+    nodes.push(text.slice(lastIdx));
+  }
+  return nodes;
+}
+
+export interface ChatMarkdownTextProps {
+  readonly text: string;
+  readonly className?: string;
+}
+
+/**
+ * Lightweight, zero-dependency, XSS-safe React markdown renderer for assistant chat prose.
+ * Supports headings (`#`–`######`), unordered/ordered lists, fenced code blocks,
+ * inline `**bold**`, and `` `code` `` strictly via React elements (never `dangerouslySetInnerHTML`).
+ */
+export function ChatMarkdownText({ text, className }: ChatMarkdownTextProps) {
+  const lines = text.split(/\r?\n/);
+  const blocks: ReactNode[] = [];
+  let i = 0;
+  let blockIdx = 0;
+
+  while (i < lines.length) {
+    const line = lines[i]!;
+
+    // Blank line separator
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block (```lang ... ```)
+    const fenceMatch = line.trim().match(FENCE_RE);
+    if (fenceMatch) {
+      const codeLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !lines[i]!.trim().startsWith('```')) {
+        codeLines.push(lines[i]!);
+        i += 1;
+      }
+      if (i < lines.length) i += 1; // skip closing fence
+      const k = blockIdx++;
+      blocks.push(
+        <pre
+          key={`pre-${k}`}
+          className="overflow-x-auto rounded-lg border border-[#2a3142] bg-[#0d111a] px-3 py-2 font-mono text-[12px] leading-relaxed text-[#e2e8f0]"
+        >
+          <code>{codeLines.join('\n')}</code>
+        </pre>,
+      );
+      continue;
+    }
+
+    // Headings (# .. ######)
+    const headingMatch = line.match(HEADING_RE);
+    if (headingMatch) {
+      const level = headingMatch[1]!.length;
+      const content = renderInlineMarkdown(headingMatch[2]!.trim(), `h-${blockIdx}`);
+      const k = blockIdx++;
+      const headingClass =
+        level <= 2
+          ? 'pt-1.5 first:pt-0 text-[14px] font-semibold leading-snug text-[#f1f5f9]'
+          : 'pt-1.5 first:pt-0 text-[13.5px] font-semibold leading-snug text-[#f1f5f9]';
+      if (level === 1) blocks.push(<h1 key={`h-${k}`} className={headingClass}>{content}</h1>);
+      else if (level === 2) blocks.push(<h2 key={`h-${k}`} className={headingClass}>{content}</h2>);
+      else if (level === 3) blocks.push(<h3 key={`h-${k}`} className={headingClass}>{content}</h3>);
+      else blocks.push(<h4 key={`h-${k}`} className={headingClass}>{content}</h4>);
+      i += 1;
+      continue;
+    }
+
+    // Unordered list (- / *)
+    if (UL_ITEM_RE.test(line)) {
+      const items: ReactNode[] = [];
+      const k = blockIdx++;
+      let itemIdx = 0;
+      while (i < lines.length) {
+        const ulMatch = lines[i]!.match(UL_ITEM_RE);
+        if (!ulMatch) break;
+        items.push(
+          <li key={`ul-${k}-${itemIdx++}`} className="break-words leading-relaxed">
+            {renderInlineMarkdown(ulMatch[1]!, `ul-${k}-${itemIdx}`)}
+          </li>,
+        );
+        i += 1;
+      }
+      blocks.push(
+        <ul key={`ul-${k}`} className="list-disc space-y-1 pl-5">
+          {items}
+        </ul>,
+      );
+      continue;
+    }
+
+    // Ordered list (1. / 2. / ...)
+    if (OL_ITEM_RE.test(line)) {
+      const items: ReactNode[] = [];
+      const k = blockIdx++;
+      let itemIdx = 0;
+      while (i < lines.length) {
+        const olMatch = lines[i]!.match(OL_ITEM_RE);
+        if (!olMatch) break;
+        items.push(
+          <li key={`ol-${k}-${itemIdx++}`} className="break-words leading-relaxed">
+            {renderInlineMarkdown(olMatch[1]!, `ol-${k}-${itemIdx}`)}
+          </li>,
+        );
+        i += 1;
+      }
+      blocks.push(
+        <ol key={`ol-${k}`} className="list-decimal space-y-1 pl-5">
+          {items}
+        </ol>,
+      );
+      continue;
+    }
+
+    // Paragraph (join consecutive plain lines with <br />)
+    const paraLines: string[] = [];
+    while (i < lines.length) {
+      const cur = lines[i]!;
+      if (
+        !cur.trim()
+        || FENCE_RE.test(cur.trim())
+        || HEADING_RE.test(cur)
+        || UL_ITEM_RE.test(cur)
+        || OL_ITEM_RE.test(cur)
+      ) {
+        break;
+      }
+      paraLines.push(cur);
+      i += 1;
+    }
+    const k = blockIdx++;
+    blocks.push(
+      <p key={`p-${k}`} className="whitespace-pre-wrap break-words leading-relaxed">
+        {paraLines.map((pLine, pIdx) => (
+          <span key={`pl-${k}-${pIdx}`}>
+            {pIdx > 0 && <br />}
+            {renderInlineMarkdown(pLine, `p-${k}-${pIdx}`)}
+          </span>
+        ))}
+      </p>,
+    );
+  }
+
+  return (
+    <div data-slot="chat-markdown" className={cn('space-y-1.5', className)}>
+      {blocks}
+    </div>
+  );
+}
