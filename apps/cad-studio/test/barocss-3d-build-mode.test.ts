@@ -3476,10 +3476,14 @@ test('applyBarocadPatch performs surgical param/let/material/part/render:/mate/c
   const baseSample = findBuildSampleById('modular-rover')!;
   const baseSource = baseSample.barocadSource;
 
-  // 1. Prompt threshold: < 35 lines omits barocad-patch hint; >= 35 lines includes 6-line barocad-patch instruction
+  // 1. edit_model strongly prefers compact barocad-patch even on short models; fresh builds omit it
+  const freshPrompt = formatBarocadCodeFirstPrompt('Build a box', null);
+  assert.equal(freshPrompt.includes('barocad-patch'), false);
+
   const shortSource = 'param w = 40\npart blk:\n  box b size=[w, 20, 10]';
   const shortPrompt = formatBarocadCodeFirstPrompt('Widen by 10mm', shortSource);
-  assert.equal(shortPrompt.includes('barocad-patch'), false);
+  assert.equal(shortPrompt.includes('```barocad-patch'), true);
+  assert.equal(shortPrompt.includes('DEFAULT for `edit_model`'), true);
 
   const carrierSource = findBuildSampleById('aircraft-carrier')!.barocadSource;
   assert.ok(carrierSource.split('\n').length >= 35);
@@ -4698,7 +4702,7 @@ test('BuildChatCards renders full-width stacked parameter labels without Car.../
   const html = renderToStaticMarkup(
     createElement(
       StudioLocaleProvider,
-      { locale: 'ko' },
+      { initialLocale: 'ko' },
       createElement(BuildChatCards, {
         message: msg,
         isPillsCollapsed: false,
@@ -4748,7 +4752,7 @@ test('always-AI offline UX replaces regex fallback with reconnect guidance card'
   const koHtml = renderToStaticMarkup(
     createElement(
       StudioLocaleProvider,
-      { locale: 'ko' },
+      { initialLocale: 'ko' },
       createElement(BuildChatCards, {
         message: offlineKo,
         isPillsCollapsed: false,
@@ -4802,6 +4806,7 @@ test('streaming AbortController stop control and barocad-patch summary render cl
     addedOrUpdatedCount: 1,
     removedCount: 1,
     warningCount: 0,
+    changedNames: ['w', 'tab'],
   });
 
   const compiled = compileBarocad(diag.source, 'patched-summary-test');
@@ -4826,7 +4831,7 @@ test('streaming AbortController stop control and barocad-patch summary render cl
   const cardHtml = renderToStaticMarkup(
     createElement(
       StudioLocaleProvider,
-      { locale: 'ko' },
+      { initialLocale: 'ko' },
       createElement(BuildChatCards, {
         message: interruptedMsg,
         isPillsCollapsed: false,
@@ -4842,6 +4847,7 @@ test('streaming AbortController stop control and barocad-patch summary render cl
   );
   const patchBadgeMatches = cardHtml.match(/data-build-barocad-patch-summary="true"/g) ?? [];
   assert.equal(patchBadgeMatches.length, 1, 'Patch summary badge must render exactly once');
+  assert.equal(cardHtml.includes('부분 수정'), true);
   assert.equal(cardHtml.includes('data-build-interrupted-badge="true"'), true);
 
   const paneBaseProps = {
@@ -6733,6 +6739,127 @@ test('ChatMarkdownText renders headings, bold, inline code, lists, and code bloc
   assert.equal(mdHtml.includes('<img'), false);
   assert.equal(mdHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), true);
   assert.equal(mdHtml.includes('&lt;img src=x onerror=alert(2)&gt;'), true);
+});
+
+test('applyBarocadPatch supports Wave 1-5B declarations, leaves untouched parts byte-identical, and compile/physics self-heal prefer barocad-patch', async () => {
+  const baseSrc = [
+    'param w = 60',
+    'part untouched_housing:',
+    '  box body size=[w, 40, 20] at=[0, 0, 10]',
+    '  rib body from=[-10, 0] to=[10, 0] t=2 h=6 as rib_a',
+    '  vent body pattern=slots w=10 h=6 count=2 rib_w=2 face=top',
+    'bearing brg_1 code="608" at=[0, 0, 20]',
+    'shaft shf_1 steps=[[8, 20]] at=[0, 0, 20]',
+    'bevel_gear bg_1 teeth=16 mate_teeth=16 module=1.5',
+    'worm_wheel ww_1 teeth=20 module=1.5 starts=1',
+    'worm wm_1 module=1.5 starts=1 length=20 wheel=ww_1',
+    'bolt m6_1 size="M6" length=20 at=[10, 0, 20]',
+    'nut n6_1 size="M6" at=[10, 0, 0]',
+    'cam cam_1 base_r=15 lift=6 h=8',
+    'flex_pipe hose_1 from=[0, 0, 0] to=[40, 0, 20] r=3',
+    'subd_box pod_1 size=[40, 24, 16] level=2',
+    'frame gantry_1 path=[[0,0,0],[0,0,60]] profile=rect size=[12, 12] wall=2',
+    'gusset gus_1 on gantry_1 point=0 legs=[10,10] t=3',
+    'end_cap cap_1 on gantry_1 member=0 end=end fit=over t=3',
+    'thicken skin_1 t=2.0 dir=in as shell_1',
+    'cap skin_1 mode=solid as cap_1',
+    'sheet sh_1 from sk_1 t=2 r=2',
+    'sheet_convert sc_1 t=2 r=2',
+    'flange sh_1 edge=front len=12 as fl_1',
+    'hem sh_1 edge=back type=closed len=6 as hm_1',
+    'louver sh_1 w=8 h=4 depth=2 as lv_1',
+    'corner_relief sh_1 type=circular r=2 as cr_1',
+    'boss base_1 od=8 id=4 h=10 at=[0, 0, 0] as bs_1',
+    'vent base_1 pattern=slots w=10 h=6 count=2 rib_w=2 face=top',
+    'snap_fit base_1 at=[0, 0, 0] len=10 w=4 t=1.5 hook=1 as sf_1',
+    'lip_groove base_1 kind=lip h=3 t=1.5 as lg_1',
+    'surface_extrude se_1 from sk_1 depth=10',
+    'surface_revolve sr_1 from sk_1 axis=z angle=180',
+    'surface_loft sl_1 from [s1, s2] smooth=true',
+    'surface_patch sp_1 from sk_1 continuity=G1 bulge=0.2',
+    'mate slide_1 slider untouched_housing pod_1 axis=x limits=[-20, 20]',
+  ].join('\n');
+
+  const patch = [
+    'bevel_gear bg_1 teeth=20 mate_teeth=20 module=1.5',
+    'bolt m6_1 size="M6" length=30 at=[10, 0, 20]',
+    'subd_box pod_1 size=[48, 28, 18] level=2',
+    'frame gantry_1 path=[[0,0,0],[0,0,80]] profile=rect size=[14, 14] wall=2.5',
+    'flex_pipe hose_1 from=[0, 0, 0] to=[50, 0, 25] r=4',
+    'thicken skin_1 t=3.2 dir=out as shell_1',
+    'delete vent base_1',
+    'delete gusset gus_1',
+  ].join('\n');
+
+  const diag = applyBarocadPatchWithDiagnostics(baseSrc, patch);
+  assert.equal(diag.warnings.length, 0, `Unexpected warnings: ${diag.warnings.join('; ')}`);
+  assert.equal(diag.appliedCount, 8);
+  assert.equal(diag.source.includes('bevel_gear bg_1 teeth=20 mate_teeth=20 module=1.5'), true);
+  assert.equal(diag.source.includes('bolt m6_1 size="M6" length=30 at=[10, 0, 20]'), true);
+  assert.equal(diag.source.includes('subd_box pod_1 size=[48, 28, 18] level=2'), true);
+  assert.equal(diag.source.includes('frame gantry_1 path=[[0,0,0],[0,0,80]]'), true);
+  assert.equal(diag.source.includes('flex_pipe hose_1 from=[0, 0, 0] to=[50, 0, 25] r=4'), true);
+  assert.equal(diag.source.includes('thicken skin_1 t=3.2 dir=out as shell_1'), true);
+  assert.equal(diag.source.includes('delete vent'), false);
+  assert.equal(diag.source.includes('vent base_1 pattern=slots'), false);
+  assert.equal(diag.source.includes('gusset gus_1'), false);
+  // Untouched declarations remain byte-identical
+  assert.equal(diag.source.includes('part untouched_housing:\n  box body size=[w, 40, 20] at=[0, 0, 10]\n  rib body from=[-10, 0] to=[10, 0] t=2 h=6 as rib_a\n  vent body pattern=slots w=10 h=6 count=2 rib_w=2 face=top'), true);
+  assert.equal(diag.source.includes('bearing brg_1 code="608" at=[0, 0, 20]'), true);
+  assert.equal(diag.source.includes('end_cap cap_1 on gantry_1 member=0 end=end fit=over t=3'), true);
+  assert.equal(diag.source.includes('mate slide_1 slider untouched_housing pod_1 axis=x limits=[-20, 20]'), true);
+
+  const summary = summarizeBarocadPatchOperations(patch, diag);
+  assert.equal(summary.appliedCount, 8);
+  assert.equal(summary.addedOrUpdatedCount, 6);
+  assert.equal(summary.removedCount, 2);
+  assert.equal(summary.changedNames.includes('bg_1'), true);
+  assert.equal(summary.changedNames.includes('shell_1'), true);
+  assert.equal(summary.changedNames.includes('gus_1'), true);
+
+  // Repair & physics self-heal prompts strongly prefer barocad-patch
+  const repairP = formatBarocadRepairPrompt(['Line 4: bad vent'], null, baseSrc);
+  assert.equal(repairP.includes('```barocad-patch'), true);
+  const physP = formatBarocadPhysicsHealPrompt(baseSrc, 'BLOCKED MATE: slide_1');
+  assert.equal(physP.includes('```barocad-patch'), true);
+
+  // runBoundedCompileHealLoop merges a barocad-patch reply cleanly into the existing draft
+  const draftSrc = [
+    'part frame_base:',
+    '  box bed size=[100, 60, 12] at=[0, 0, 6]',
+    'part bad_part:',
+    '  box bad size=[20, 20, 10] at=[0, 0, 17]',
+    '  vent bad pattern=slots w=10 h=6 count=99 rib_w=2 face=top',
+  ].join('\n');
+  const initialCompiled = verifyCompiledBarocad(compileBarocad(draftSrc, 'patch-heal.barocad'));
+  assert.equal(initialCompiled.ok, false);
+  const healRes = await runBoundedCompileHealLoop({
+    initialCode: draftSrc,
+    initialText: 'Initial draft.',
+    initialVerified: initialCompiled,
+    stripFences: stripBarocadAndPatchBlocks,
+    runRepairTurn: async prompt => {
+      assert.equal(prompt.includes('```barocad-patch'), true);
+      return {
+        ok: true,
+        text: 'Reduced vent slot count.\n```barocad-patch\npart bad_part:\n  box bad size=[20, 20, 10] at=[0, 0, 17]\n  vent bad pattern=slots w=10 h=6 count=2 rib_w=2 face=top\n```',
+      };
+    },
+    applyRepairResponse: (currentCode, responseText) => {
+      const p = extractBarocadPatchFence(responseText);
+      if (!p) return null;
+      const d = applyBarocadPatchWithDiagnostics(currentCode, p);
+      return {
+        code: d.source,
+        patchWarnings: d.warnings,
+        verified: verifyCompiledBarocad(compileBarocad(d.source, 'patch-heal.barocad')),
+      };
+    },
+  });
+  assert.equal(healRes.verified.ok, true);
+  assert.equal(healRes.attemptsUsed, 1);
+  assert.equal(healRes.code.includes('part frame_base:\n  box bed size=[100, 60, 12] at=[0, 0, 6]'), true);
+  assert.equal(healRes.code.includes('vent bad pattern=slots w=10 h=6 count=2 rib_w=2 face=top'), true);
 });
 
 test('3-pass compile self-heal recovers on attempt #2, stops early on repeated error, preserves failed draft in QA/edit, and fixes false ZERO_VOL', async () => {

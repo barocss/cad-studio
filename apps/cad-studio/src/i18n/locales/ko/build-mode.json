@@ -387,8 +387,8 @@
   "buildMode.status.stoppedNote": "생성이 중지되었습니다.",
   "buildMode.status.interruptedBadge": "중지됨",
 
-  "buildMode.patch.summaryBadge": "패치 {applied}건 적용",
-  "buildMode.patch.summaryDetail": "패치: +{updated} 수정·추가 · −{removed} 삭제",
+  "buildMode.patch.summaryBadge": "부분 수정 · {applied}개 항목 변경",
+  "buildMode.patch.summaryDetail": "부분 수정 · +{updated} 변경 · −{removed} 삭제",
   "buildMode.patch.summaryWarnings": " (경고 {count}건)",
 
   "buildMode.code.title": ".barocad 라이브 코드",

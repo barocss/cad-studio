@@ -6,13 +6,13 @@ const ANY_OUTER_FENCE_RE =
   /^```(?:barocad-patch|bcad-patch|barocad|bcad|cad|partdown)?[ \t]*\r?\n([\s\S]*?)\r?\n?```$/i;
 
 const TOP_LEVEL_GEOMETRY_RE =
-  /^(box|cylinder|sphere|cone|torus|gear|rack|strut|pipe|dome|helix|thread|extrude|revolve|loft|sweep|mirror|pattern)\s+([A-Za-z_]\w*)\b/i;
+  /^(box|cylinder|sphere|cone|torus|gear|rack|strut|pipe|dome|helix|thread|extrude|revolve|loft|sweep|mirror|pattern|bearing|shaft|bevel_gear|worm_wheel|worm|cam|bolt|nut|flex_pipe|sheet|surface_extrude|surface_revolve|surface_loft|surface_patch|subd_box|frame|gusset|end_cap)\s+([A-Za-z_]\w*)\b/i;
 const TOP_LEVEL_BOOL_AS_RE =
   /^(union|subtract|intersect)\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s+as\s+([A-Za-z_]\w*)$/i;
 const TOP_LEVEL_BOOL_INPLACE_RE =
   /^(union|subtract|intersect)\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)$/i;
 const TOP_LEVEL_MODIFIER_RE =
-  /^(fillet|chamfer|shell|draft|hole|emboss|engrave|transform|move)\s+([A-Za-z_]\w*)\b(.*)$/i;
+  /^(fillet|chamfer|shell|draft|hole|emboss|engrave|transform|move|rib|boss|snap_fit|lip_groove|vent|sheet_convert|flange|hem|louver|corner_relief|thicken|cap)\s+([A-Za-z_]\w*)\b(.*)$/i;
 
 const DELETE_GEOMETRY_KINDS = new Set([
   'feature',
@@ -35,6 +35,24 @@ const DELETE_GEOMETRY_KINDS = new Set([
   'sweep',
   'mirror',
   'pattern',
+  'bearing',
+  'shaft',
+  'bevel_gear',
+  'worm_wheel',
+  'worm',
+  'cam',
+  'bolt',
+  'nut',
+  'flex_pipe',
+  'sheet',
+  'surface_extrude',
+  'surface_revolve',
+  'surface_loft',
+  'surface_patch',
+  'subd_box',
+  'frame',
+  'gusset',
+  'end_cap',
 ]);
 
 const DELETE_MODIFIER_KINDS = new Set([
@@ -47,6 +65,18 @@ const DELETE_MODIFIER_KINDS = new Set([
   'engrave',
   'transform',
   'move',
+  'rib',
+  'boss',
+  'snap_fit',
+  'lip_groove',
+  'vent',
+  'sheet_convert',
+  'flange',
+  'hem',
+  'louver',
+  'corner_relief',
+  'thicken',
+  'cap',
 ]);
 
 type EntryKind =
@@ -87,6 +117,7 @@ interface TopLevelEntry {
   readonly repeatSignature?: string;
   readonly modifierOp?: string;
   readonly modifierTarget?: string;
+  readonly modifierAlias?: string;
 }
 
 type DeleteOperation =
@@ -332,14 +363,19 @@ function classifySingleLine(line: string, lineNoComment: string): TopLevelEntry 
     const target = modMatch[2]!;
     const rest = modMatch[3] ?? '';
     const edgesMatch = /\bedges\s*=\s*([^\s#]+)/i.exec(rest);
-    const modifierId = edgesMatch
-      ? `${op}:${target}:edges=${edgesMatch[1]!.toLowerCase()}`
-      : `${op}:${target}`;
+    const asMatch = /\bas\s+([A-Za-z_]\w*)\b/i.exec(rest);
+    const modifierAlias = asMatch ? asMatch[1]! : undefined;
+    const modifierId = modifierAlias
+      ? `${op}:${target}:as=${modifierAlias}`
+      : edgesMatch
+        ? `${op}:${target}:edges=${edgesMatch[1]!.toLowerCase()}`
+        : `${op}:${target}`;
     return {
       kind: 'modifier',
       id: modifierId,
       modifierOp: op,
       modifierTarget: target,
+      ...(modifierAlias ? { modifierAlias } : {}),
       raw: line,
       isBlock: false,
     };
@@ -820,7 +856,14 @@ function executeDeleteOperation(
       const prefix = `${targetKind}:${targetId}`;
       for (let i = entries.length - 1; i >= 0; i--) {
         const e = entries[i]!;
-        if (e.kind === 'modifier' && (e.id === prefix || e.id?.startsWith(`${prefix}:`))) {
+        if (
+          e.kind === 'modifier'
+          && (
+            e.id === prefix
+            || e.id?.startsWith(`${prefix}:`)
+            || (e.modifierOp === targetKind && e.modifierAlias === targetId)
+          )
+        ) {
           entries.splice(i, 1);
           removed++;
         }
@@ -1433,15 +1476,29 @@ export function summarizeBarocadPatchOperations(
   readonly addedOrUpdatedCount: number;
   readonly removedCount: number;
   readonly warningCount: number;
+  readonly changedNames: readonly string[];
 } {
   const { ops } = parsePatchOperations(patchBlock);
   let removedCount = 0;
   let addedOrUpdatedCount = 0;
+  const changedNames: string[] = [];
+  const seen = new Set<string>();
+  const pushName = (raw: string | null | undefined) => {
+    const clean = raw?.trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    changedNames.push(clean);
+  };
   for (const op of ops) {
     if (op.type === 'delete') {
       removedCount += 1;
+      if (op.del.kind === 'named') pushName(op.del.targetId);
+      else if (op.del.kind === 'place') pushName(op.del.targetOrAlias);
+      else if (op.del.kind === 'render') pushName('render');
+      else if (op.del.kind === 'repeat') pushName(op.del.query || 'repeat');
     } else {
       addedOrUpdatedCount += 1;
+      pushName(op.entry.modifierAlias ?? op.entry.modifierTarget ?? op.entry.id ?? op.entry.kind);
     }
   }
   return {
@@ -1449,6 +1506,7 @@ export function summarizeBarocadPatchOperations(
     addedOrUpdatedCount,
     removedCount,
     warningCount: result.warnings.length,
+    changedNames,
   };
 }
 
