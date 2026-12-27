@@ -165,11 +165,11 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
   };
   const one = (i: number, q: SectionPlane | null) => set(section.planes.map((p, j) => j === i ? q : p));
   const axisButtons = (i: number) => AXES.map(a => { const pa = planeAxis(section.planes[i]), on = !!pa && 'xyz'[pa.k] === a;
-    return <Button size="sm" variant={on ? 'default' : 'ghost'} key={a} className={`${on ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-label={section.mode === 'plane' ? `Section across ${a.toUpperCase()}` : `Section plane ${i + 1} across ${a.toUpperCase()}`} onClick={() => one(i, middlePlane(a, box))}>{a.toUpperCase()}</Button>; });
-  const faceButton = (i: number, withLabel = false) => <Button size="sm" variant={facePick === i ? 'default' : 'ghost'} className={`${facePick === i ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-pressed={facePick === i} aria-label={section.mode === 'plane' ? 'Section from a face' : `Section plane ${i + 1} from a face`}
+    return <Button size="sm" variant={on ? 'default' : 'ghost'} key={a} className={`${on ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-label={section.mode === 'plane' ? t('sectionBar.axisAria', { axis: a.toUpperCase() }) : t('sectionBar.planeAxisAria', { index: i + 1, axis: a.toUpperCase() })} onClick={() => one(i, middlePlane(a, box))}>{a.toUpperCase()}</Button>; });
+  const faceButton = (i: number, withLabel = false) => <Button size="sm" variant={facePick === i ? 'default' : 'ghost'} className={`${facePick === i ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-pressed={facePick === i} aria-label={section.mode === 'plane' ? t('sectionBar.pickFaceAria') : t('sectionBar.planePickFaceAria', { index: i + 1 })}
     data-section-pick-face={i === 0 ? 'true' : undefined}
     data-tip={t('section.fromFaceTip')} data-tip-desc={t('section.fromFaceDesc')} onClick={() => { onProblem(null); setFacePick(facePick === i ? null : i); }}><Icon name="ads_click" small />{withLabel && <span>{t('sectionBar.pickFace')}</span>}</Button>;
-  const flip = (i: number, withLabel = false) => <Button size="sm" variant="ghost" className="whitespace-nowrap shrink-0" aria-label={section.mode === 'plane' ? 'Flip the section' : `Flip section plane ${i + 1}`} data-section-flip={i === 0 ? 'true' : undefined} data-tip={t('section.flipTip')} onClick={() => one(i, flipPlane(section.planes[i]))}><Icon name="swap_horiz" small />{withLabel && <span>{t('sectionBar.flip')}</span>}</Button>;
+  const flip = (i: number, withLabel = false) => <Button size="sm" variant="ghost" className="whitespace-nowrap shrink-0" aria-label={section.mode === 'plane' ? t('sectionBar.flipAria') : t('sectionBar.planeFlipAria', { index: i + 1 })} data-section-flip={i === 0 ? 'true' : undefined} data-tip={t('section.flipTip')} onClick={() => one(i, flipPlane(section.planes[i]))}><Icon name="swap_horiz" small />{withLabel && <span>{t('sectionBar.flip')}</span>}</Button>;
   // (G12f: its buttons shadcn's — on, the primary fill; the mode a ToggleGroup, a click on the mode shown keeping it.)
   return <div className="card section-bar" role="group" aria-label={t('sectionBar.title')} data-section-simplified={showAdvanced ? 'false' : 'true'}>
     <span className="muted whitespace-nowrap shrink-0">{t('sectionBar.title')}</span>
@@ -231,7 +231,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               max={displayMax}
               step={displayStep}
               value={offsetDraft ?? String(roundedDisplayVal)}
-              className="h-6! w-[76px] min-w-[68px] px-1.5! font-mono text-[11px]! text-foreground"
+              className="h-6! w-[76px] min-w-[68px] px-1.5! text-right font-mono text-[11px]! text-foreground tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               onChange={event => setOffsetDraft(event.currentTarget.value)}
               onFocus={event => event.currentTarget.select()}
               onBlur={event => {
@@ -254,8 +254,8 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         );
       })()}
       {flip(0, true)}
-      {section.planes[0].face && <span className="mono muted" aria-label="Face-derived section position">{label(section.planes[0], units)}</span>}</>}
-    <Button size="sm" variant={hatch ? 'default' : 'ghost'} className={`${hatch ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-pressed={hatch} aria-label="Hatch the cut" data-section-hatch="true" data-tip={t('section.hatchTip')} data-tip-desc={t('section.hatchDesc')} onClick={() => setHatch(!hatch)}><Icon name="texture" small /><span>{t('sectionBar.hatch')}</span></Button>
+      {section.planes[0].face && <span className="mono muted" aria-label={t('sectionBar.facePosAria')}>{label(section.planes[0], units)}</span>}</>}
+    <Button size="sm" variant={hatch ? 'default' : 'ghost'} className={`${hatch ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-pressed={hatch} aria-label={t('sectionBar.hatchAria')} data-section-hatch="true" data-tip={t('section.hatchTip')} data-tip-desc={t('section.hatchDesc')} onClick={() => setHatch(!hatch)}><Icon name="texture" small /><span>{t('sectionBar.hatch')}</span></Button>
     <Button
       type="button"
       size="sm"
