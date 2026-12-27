@@ -277,7 +277,7 @@
   "buildMode.sample.hypercarCoupe.prompt": "220×104 mm 스케일 하이퍼카 쿠페를 BaroCAD 다층 어셈블리로 설계해 줘. 5단 스무스 로프트 공기역학 차체와 4곳의 subtract 휠 아치 컷아웃, 반투명 틴티드 글래스 캐노피 로프트, 전면 말굽형 흡기 아치, 측면 C-라인 브러시드 알로이 트림, 쿼드 배기 파이프, 5-스포크 알로이 림·브레이크 로터·크림슨 캘리퍼를 묶은 4륜 wheel_unit 서브어셈블리 회전 메이트, 상하 가동 슬라이더 메이트 액티브 리어 윙, 260 N 다운포스 카본 응력 해석 스터디를 다크 림 조명으로 구성해 줘.",
 
   "buildMode.sample.robotArm6dof.title": "6축 다관절 로봇 팔",
-  "buildMode.sample.robotArm6dof.tags": "26바디 5관절 · 케이블 파이프 · 평행 그리퍼",
+  "buildMode.sample.robotArm6dof.tags": "28바디 5관절 · 케이블 파이프 · 평행 그리퍼",
   "buildMode.sample.robotArm6dof.prompt": "6축 산업용 다관절 로봇 팔을 BaroCAD 다층 어셈블리로 설계해 줘. 6개 원형 배열 볼트가 체결된 슬레이트 페데스탈 베이스, 회전 웨이스트 터릿(j1_base), 듀얼 중공 스트럿 하부 암(j2_shoulder), 카운터웨이트·중공 케이블 파이프가 달린 테이퍼 포어암(j3_elbow), 손목 플랜지·평행 2조 그리퍼(j4_wrist, gripper_left 슬라이더), 화이트·슬레이트·오렌지·크롬 PBR 팔레트와 120 N 선단 하중 알루미늄 응력 해석 스터디를 다크 림 조명으로 구성해 줘.",
 
   "buildMode.sample.precisionLeadscrewStage.title": "정밀 리드스크류 리니어 액추에이터 스테이지",

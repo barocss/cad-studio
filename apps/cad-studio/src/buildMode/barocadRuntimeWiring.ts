@@ -32,6 +32,7 @@ import {
   axisToIndex,
   bodyMatchesPartName,
   clampMateValuesAgainstCollision,
+  collectKinematicDescendantPartNames,
   findBridgedElasticSpringBodies,
   findCoupledGearFollowers,
   findCoupledLinearFollowers,
@@ -260,18 +261,37 @@ export function buildMateBodyTransforms(
   const articulated = getArticulatedMates(mates);
   if (articulated.length === 0 || bodies.length === 0) return null;
 
+  // Order mates children-first so nested serial chains compose as M_parent * M_child.
+  const orderedMates = [...articulated].sort((a, b) => {
+    const aDesc = collectKinematicDescendantPartNames(a.partB, articulated).size;
+    const bDesc = collectKinematicDescendantPartNames(b.partB, articulated).size;
+    return aDesc - bDesc;
+  });
+
   const result = new Map<number, Float64Array>();
-  for (const mate of articulated) {
+  for (const mate of orderedMates) {
     const val = mateValues[mate.id] ?? 0;
     if (!Number.isFinite(val) || Math.abs(val) < 1e-6) continue;
 
+    const descendantParts = collectKinematicDescendantPartNames(mate.partB, articulated);
     const matchedIndices: number[] = [];
     const partAIndices: number[] = [];
     for (let i = 0; i < bodies.length; i++) {
       if (bodyMatchesPartName(bodies[i], mate.partB, doc)) {
         matchedIndices.push(i);
-      } else if (bodyMatchesPartName(bodies[i], mate.partA, doc)) {
-        partAIndices.push(i);
+      } else {
+        let isDescendant = false;
+        for (const childPart of descendantParts) {
+          if (bodyMatchesPartName(bodies[i], childPart, doc)) {
+            isDescendant = true;
+            break;
+          }
+        }
+        if (isDescendant) {
+          matchedIndices.push(i);
+        } else if (bodyMatchesPartName(bodies[i], mate.partA, doc)) {
+          partAIndices.push(i);
+        }
       }
     }
     if (matchedIndices.length === 0) continue;

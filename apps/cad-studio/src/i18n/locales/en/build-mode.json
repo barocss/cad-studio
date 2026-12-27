@@ -277,7 +277,7 @@
   "buildMode.sample.hypercarCoupe.prompt": "Design a 220×104 mm scale hypercar coupé in BaroCAD with a 5-station smooth-lofted aerodynamic body, 4 overhanging subtract wheel-arch cutouts, a translucent tinted glass greenhouse loft, horseshoe front intake arch, side C-line brushed alloy blades, quad exhaust pipes, 4 wheel_unit subassemblies (5-spoke alloy rims, rotors, crimson calipers) on revolute axles, a slider-articulated active rear wing, and a 260 N carbon downforce FEA study in Dark Rim lighting.",
 
   "buildMode.sample.robotArm6dof.title": "6-DOF Articulated Robot Arm",
-  "buildMode.sample.robotArm6dof.tags": "26-Body 5-Joint · Cable Pipe · Parallel Gripper",
+  "buildMode.sample.robotArm6dof.tags": "28-Body 5-Joint · Cable Pipe · Parallel Gripper",
   "buildMode.sample.robotArm6dof.prompt": "Design a 6-DOF industrial articulated robot arm in BaroCAD featuring a slate pedestal flange with 6 circular-repeated hex bolts, a rotating waist turret (j1_base), dual hollow-strut lower arms (j2_shoulder), a tapered forearm with counterweight and smooth hollow cable conduit pipe (j3_elbow), wrist flange and parallel-jaw gripper fingers (j4_wrist, gripper_left slider), industrial white/slate/orange/chrome PBR materials, and a 120 N payload tip-load aluminum FEA study in Dark Rim lighting.",
 
   "buildMode.sample.precisionLeadscrewStage.title": "Precision Leadscrew Linear Stage",
