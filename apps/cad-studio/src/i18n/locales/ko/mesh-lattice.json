@@ -103,5 +103,7 @@
   "stlExport.approx.chordFreeform": "곡면 현 오차(sagitta): 자유곡면에서 위치에 따라 변동됩니다.",
   "stlExport.approx.chordFaceted": "패싯 메시 바디: 곡면 재샘플링 없이 기존 삼각형을 그대로 기록합니다.",
   "stlExport.approx.bounds": "원본 경계: {size} {unit} (Float32 반 ULP ≤ {ulp} {unit}).",
-  "stlExport.approx.disclaimer": "내보낸 삼각형 기준 근사 추정치이며 수밀성·제조 인증서가 아닙니다."
+  "stlExport.approx.disclaimer": "내보낸 삼각형 기준 근사 추정치이며 수밀성·제조 인증서가 아닙니다.",
+  "render.envImageAria": "환경 이미지 선택",
+  "render.removeEnvAria": "환경 이미지 제거"
 }

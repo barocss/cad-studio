@@ -53,14 +53,14 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
           <span className="texture-row">
             {env.map && <img className="texture-thumb" src={env.map.image} alt="" />}
             <Button variant="ghost" asChild><label className="file-button">{env.map ? t('render.texture.replace') : t('render.texture.image')}
-              <input type="file" accept="image/*" aria-label="Environment image" hidden onChange={e => {
+              <input type="file" accept="image/*" aria-label={t('render.envImageAria')} hidden onChange={e => {
                 const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
                 void importImage(file, environmentRequest, image => {
                   const rest = { ...env }; delete rest.studio;
                   onChange({ ...render, environment: { ...rest, map: { image, intensity: env.map?.intensity ?? env.studio?.intensity ?? 1 } } });
                 }, 2048);
               }} /></label></Button>
-            {env.map && <Button variant="ghost" size="xs" aria-label="Remove environment" onClick={() => setEnv({ map: undefined })}><Icon name="close" small /></Button>}
+            {env.map && <Button variant="ghost" size="xs" aria-label={t('render.removeEnvAria')} onClick={() => setEnv({ map: undefined })}><Icon name="close" small /></Button>}
           </span></div>
         {env.map && slider(t('render.envStrength'), env.map.intensity, v => setEnv({ map: { ...env.map!, intensity: v } }), 0, 4)}
         {!env.map && env.studio && slider(t('render.envStrength'), env.studio.intensity, v => setEnv({ studio: { ...env.studio!, intensity: v } }), 0, 4)}
@@ -71,9 +71,9 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
 
         <div className="card-title mt-2">{t('render.cameraTitle')}</div>
         {slider(t('render.fov'), fov, onFov, 10, 90, 1)}
-        <label className={FIELD}><span>{t('render.focusDistance')}</span><span className={NUM}><Input type="number" aria-label="Focus distance" min={0.001} step="any" value={post.depthOfField?.focus ?? render.camera?.distance ?? 160}
+        <label className={FIELD}><span>{t('render.focusDistance')}</span><span className={NUM}><Input type="number" aria-label={t('render.focusDistance')} className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" min={0.001} step={0.1} value={Math.round((post.depthOfField?.focus ?? render.camera?.distance ?? 160) * 10) / 10}
           onChange={e => { const focus = Number(e.target.value); if (Number.isFinite(focus) && focus > 0) setPost({ depthOfField: { focus, blur: post.depthOfField?.blur ?? 0 } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>
-        <label className={FIELD}><span>{t('render.blurRadius')}</span><span className={NUM}><Input type="number" aria-label="Blur radius" min={0} max={24} step={0.5} value={post.depthOfField?.blur ?? 0}
+        <label className={FIELD}><span>{t('render.blurRadius')}</span><span className={NUM}><Input type="number" aria-label={t('render.blurRadius')} className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" min={0} max={24} step={0.5} value={post.depthOfField?.blur ?? 0}
           onChange={e => { const blur = Number(e.target.value); if (Number.isFinite(blur) && blur >= 0 && blur <= 24) setPost({ depthOfField: { focus: post.depthOfField?.focus ?? render.camera?.distance ?? 160, blur } }); }} onKeyDown={e => e.stopPropagation()} /><em>px</em></span></label>
         <Button variant="ghost" disabled={!available} aria-describedby={!available ? unavailableId : undefined} aria-pressed={pickingFocus} onClick={pickFocus}>{pickingFocus ? t('render.cancelFocus') : t('render.pickFocus')}</Button>
         {pickingFocus && <div role="status" className="muted small">{t('render.camera.pickFocusHint')}</div>}
