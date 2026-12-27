@@ -393,10 +393,15 @@ export async function streamBuildChatTurn(
   let accText = '';
   let latestDoc: StudioDoc | undefined;
 
+  const safeTurns = turns
+    .filter((entry): entry is string => typeof entry === 'string')
+    .slice(-500)
+    .map(entry => (entry.length > 19_500 ? entry.slice(0, 19_500) : entry));
+
   const done = await runTurnFn({
     text: codeFirst ? prompt : formatPromptWithPinMetadata(prompt, activePin),
     doc,
-    turns,
+    turns: safeTurns,
     session,
     ...(codeFirst ? { codeFirst: true } : {}),
     ...(images && images.length > 0

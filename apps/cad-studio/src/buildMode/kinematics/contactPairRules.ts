@@ -1,5 +1,5 @@
 const DRIVE_BELT_LABEL_RE = /(?:^|[._\s-])(belt|belt_loop|serpentine|timing_belt|v_belt|drive_belt)(?:$|[._\s-])/i;
-const PULLEY_GROOVE_LABEL_RE = /(?:^|[._\s-])(pulley|sheave|idler|tensioner|groove)(?:$|[._\s-])/i;
+const PULLEY_GROOVE_LABEL_RE = /(?:^|[._\s-])(pulley|sheave|idler|tensioner|groove|damper|crank_pulley|crank_damper|main_damper|harmonic)(?:$|[._\s-])/i;
 
 /**
  * Returns true when two rigid bodies represent an intentional drive-belt wrapping
