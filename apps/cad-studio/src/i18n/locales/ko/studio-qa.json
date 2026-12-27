@@ -527,5 +527,9 @@
   "tree.row.showNamed": "{name} 표시",
   "tree.row.hideNamed": "{name} 숨기기",
   "tree.row.editNamed": "{name} 편집",
-  "tree.bulkToolbarAria": "다중 선택 바디 일괄 작업"
+  "tree.bulkToolbarAria": "다중 선택 바디 일괄 작업",
+  "palette.exec.variant": "{variant} 표시 중: 편집하려면 마스터로 전환하세요.",
+  "palette.exec.busy": "연산이 완료되거나 중지될 때까지 기다린 후 명령을 실행하세요.",
+  "palette.exec.stale": "먼저 모델 평가 오류를 수정하거나 마지막 변경을 실행 취소하세요.",
+  "diagnostic.validation.patternSpacingPositive": "패턴 간격은 0 mm보다 커야 합니다."
 }

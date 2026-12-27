@@ -527,5 +527,9 @@
   "tree.row.showNamed": "Show {name}",
   "tree.row.hideNamed": "Hide {name}",
   "tree.row.editNamed": "Edit {name}",
-  "tree.bulkToolbarAria": "Multi-selected body bulk actions"
+  "tree.bulkToolbarAria": "Multi-selected body bulk actions",
+  "palette.exec.variant": "Showing {variant}: show the master to edit.",
+  "palette.exec.busy": "Wait for the computation to finish, or stop it, before starting a command.",
+  "palette.exec.stale": "Fix the model evaluation or undo the last change first.",
+  "diagnostic.validation.patternSpacingPositive": "Pattern spacing must be greater than 0 mm."
 }

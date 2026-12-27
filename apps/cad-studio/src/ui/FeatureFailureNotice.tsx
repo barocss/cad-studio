@@ -962,7 +962,10 @@ export function FeatureFailureNotice({
                 ? t(mappedCode.hintKey)
                 : isGenericHint
                   ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
-                  : localizeValidationHint(rawHint) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.hint, locale), doc));
+                  : /Every width, depth, height and radius needs a positive value\.?/i.test(rawHint)
+                    && /linear[\s-]*pattern|선형\s*패턴|pattern\s*spacing|패턴\s*간격/i.test(`${error.failedFeature ?? ''} ${error.title ?? ''}`)
+                    ? t('diagnostic.validation.patternSpacingPositive')
+                    : localizeValidationHint(rawHint) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.hint, locale), doc));
   const isNonPositiveValueRefusal =
     (kd.measured !== undefined && Number.isFinite(kd.measured) && kd.measured <= 0)
     || error.code === 'VALUE'
