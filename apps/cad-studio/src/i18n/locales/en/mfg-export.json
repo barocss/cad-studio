@@ -415,6 +415,7 @@
   "cam.readout.tool": "Tool",
   "cam.readout.offsets": "H / D Offset",
   "cam.readout.undeclared": "Undeclared",
+  "cam.readout.basePreviewNote": "Base B-Rep preview ({{total}} blocks). {{ops}} active setup ops are aggregated in time & volume above.",
   "cam.readout.none": "None",
   "simulate.materialSync.overrideWarning": "FEA study overrides part material ({partMaterial} → {studyMaterial}).",
   "simulate.materialSync.fallbackWarning": "Part material \"{partMaterial}\" lacks FEA properties; using \"{fallbackMaterial}\" instead.",

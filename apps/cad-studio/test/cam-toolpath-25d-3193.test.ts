@@ -251,3 +251,15 @@ test('#1999: validateCamStockBlockDraft enforces 1..2000 mm bounds and splitGcod
   assert.deepEqual(splitGcodeLines('G0 Z5\r\nM30\r\n'), ['G0 Z5', 'M30']);
   assert.deepEqual(splitGcodeLines(''), []);
 });
+
+test('#2009: CamPanel clarifies base B-Rep preview block count vs active setup ops and uses readable accent text', async () => {
+  const { readFileSync } = await import('node:fs');
+  const path = await import('node:path');
+  const camPanelSrc = readFileSync(
+    path.resolve(import.meta.dirname, '../src/viewport/CamPanel.tsx'),
+    'utf8',
+  );
+  assert.ok(camPanelSrc.includes('data-cam-readout-pipeline-note="true"'));
+  assert.ok(camPanelSrc.includes("t('cam.readout.basePreviewNote'"));
+  assert.ok(camPanelSrc.includes('text-[var(--studio-accent-text)]'));
+});
