@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import type { useNamedInspection } from '../state/useNamedInspection';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { InfoTip } from './InfoTip';
@@ -48,9 +49,9 @@ export function NamedInspectionViews({ inspection, selectedKeys }: {
       />
     </div>
     <div className="inspection-views-actions">
-      <button type="button" className="display-action-btn" aria-label="Capture all visible bodies" disabled={!inspection.canCapture || !name.trim()} onClick={() => capture()}>{t('viewport.inspection.captureAll')}</button>
-      <button type="button" className="display-action-btn" aria-label="Capture selected bodies" disabled={!inspection.canCapture || !name.trim() || !selectedKeys.length} onClick={() => capture(selectedKeys)}>{t('viewport.inspection.selected')}</button>
-      <button type="button" className="display-action-btn" aria-label="Restore inspection view" disabled={!inspection.canRestore} onClick={() => { if (!inspection.restore()) setProblem(t('viewport.inspection.errRestore')); else setProblem(null); }}>{t('viewport.inspection.restore')}</button>
+      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label="Capture all visible bodies" disabled={!inspection.canCapture || !name.trim()} onClick={() => capture()}>{t('viewport.inspection.captureAll')}</Button>
+      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label="Capture selected bodies" disabled={!inspection.canCapture || !name.trim() || !selectedKeys.length} onClick={() => capture(selectedKeys)}>{t('viewport.inspection.selected')}</Button>
+      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label="Restore inspection view" disabled={!inspection.canRestore} onClick={() => { if (!inspection.restore()) setProblem(t('viewport.inspection.errRestore')); else setProblem(null); }}>{t('viewport.inspection.restore')}</Button>
     </div>
     {inspection.rows.map(row => <div key={row.id} className="inspection-views-row">
       {edit?.id === row.id ? <>
