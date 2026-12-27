@@ -11,6 +11,7 @@ import type {
   BarocadParamUnit,
   BarocadStudySpec,
 } from './barocadCompiler';
+import type { FourGateEvaluation } from './buildFourGateEvaluator';
 
 export type BuildTab = 'view' | 'try' | 'stress' | 'build' | 'code';
 
@@ -341,6 +342,7 @@ export interface BuildChatMessage {
   readonly barocad?: BuildBarocadCardData;
   readonly pinRef?: BuildPin;
   readonly verificationPills?: readonly BuildVerificationPill[];
+  readonly fourGates?: FourGateEvaluation;
   readonly specDiffs?: readonly BuildSpecDiff[];
   readonly variants?: readonly BuildVariantCard[];
   readonly activeVariantId?: string;

@@ -45,9 +45,17 @@ import {
 } from '../barocadRuntimeWiring';
 import { computeBuildVerificationPills } from '../buildChatEngine';
 import {
+  formatBarocadPhysicsHealPrompt,
   formatBarocadRepairPrompt,
   mergeRepairProseWithSummary,
+  parseArchitectLoadCases,
 } from '../buildArchitectPrompt';
+import {
+  evaluateFourGates,
+  formatFourGateDiagnosticForAi,
+  shouldRunPhysicsSelfHeal,
+  type FourGateEvaluation,
+} from '../buildFourGateEvaluator';
 import {
   formatBarocadPartTelemetryForAi,
   formatBarocadSelfImprovePrompt,
@@ -223,6 +231,7 @@ export function useBuildBarocadActions({
   const activeSculptorFinishRef = useRef<(() => void) | null>(null);
   const autoRefineTimerRef = useRef<number | null>(null);
   const autoRefineUsedForTurnRef = useRef(false);
+  const physicsHealUsedForTurnRef = useRef(false);
   const handleSelfImproveRef = useRef<
     (messageId: string, sourceOverride?: string, isAutoTriggered?: boolean) => void
   >(() => {});
@@ -377,6 +386,7 @@ export function useBuildBarocadActions({
       versionLabel?: string,
       extraWarnings?: readonly string[],
       patchSummary?: BuildBarocadPatchSummary,
+      fourGates?: FourGateEvaluation,
     ) => {
       const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
         compiled.doc,
@@ -415,6 +425,18 @@ export function useBuildBarocadActions({
         instances: compiled.instances,
       });
       const pills = computeBuildVerificationPills(verifiedBodies, t);
+      const effectiveGates =
+        fourGates
+        ?? evaluateFourGates({
+          bodies: verifiedBodies,
+          doc: nextDoc,
+          mates: compiled.mates,
+          gears: compiled.gears,
+          flexPipes: compiled.flexPipes,
+          stressIsStale: false,
+          hasStressResult: false,
+          loadCaseCount: compiled.studies.length,
+        });
       const mergedWarnings = [
         ...compiled.warnings,
         ...(extraWarnings ?? []).filter(w => !compiled.warnings.includes(w)),
@@ -427,6 +449,7 @@ export function useBuildBarocadActions({
                 architectStreaming: false,
                 text: proseText || t('buildMode.reply.createdPart', { name: fileName }),
                 verificationPills: pills,
+                fourGates: effectiveGates,
                 barocad: {
                   source: code,
                   params: compiled.params,
@@ -572,6 +595,7 @@ export function useBuildBarocadActions({
 
       clearAutoRefineTimer();
       autoRefineUsedForTurnRef.current = false;
+      physicsHealUsedForTurnRef.current = false;
       const streamMsgId = `stream-${Date.now()}`;
       const priorTurns = [...messages.filter(m => m.role === 'user').map(m => m.text), trimmed];
       setMessages(prev => [
@@ -764,15 +788,96 @@ export function useBuildBarocadActions({
           setStreamingStageLabel(null);
 
           if (verified.ok) {
+            let finalCode = code;
+            let finalText = text;
+            let finalCompiled = verified.compiled;
+            let finalBodies = verified.verifiedBodies;
+            const loadCaseCount = parseArchitectLoadCases(pipeline.architectSpec).length;
+            let finalGates = evaluateFourGates({
+              bodies: finalBodies,
+              doc: finalCompiled.doc,
+              mates: finalCompiled.mates,
+              gears: finalCompiled.gears,
+              flexPipes: finalCompiled.flexPipes,
+              stressIsStale: false,
+              hasStressResult: false,
+              loadCaseCount,
+            });
+
+            if (
+              shouldRunPhysicsSelfHeal({
+                hasAborted: abortHandle.isAborted(),
+                alreadyPhysicsHealed: physicsHealUsedForTurnRef.current,
+                isPatch: Boolean(patchBlock),
+                evalResult: finalGates,
+              })
+            ) {
+              physicsHealUsedForTurnRef.current = true;
+              setStreaming(true);
+              setStreamingStageLabel(t('buildMode.gates.physicsHealing'));
+              activeAbortRef.current = abortHandle;
+              activeStreamMsgIdRef.current = streamMsgId;
+              const physPrompt = formatBarocadPhysicsHealPrompt(
+                finalCode,
+                formatFourGateDiagnosticForAi(finalGates),
+                pipeline.architectSpec,
+              );
+              const physRes = await streamBuildChatTurn({
+                prompt: physPrompt,
+                doc,
+                turns: [...priorTurns, physPrompt],
+                codeFirst: true,
+                session: result.session ?? chatSessionRef.current,
+                blobs: chatBlobsRef.current,
+                signal: abortHandle.signal,
+                onTextDelta: () => {},
+                onToolStep: () => {},
+              });
+              if (abortHandle.isAborted()) {
+                return;
+              }
+              activeAbortRef.current = null;
+              activeStreamMsgIdRef.current = null;
+              setStreaming(false);
+              setStreamingStageLabel(null);
+              if (physRes.session) chatSessionRef.current = physRes.session;
+              if (physRes.ok) {
+                const physCode = extractBarocadBlock(physRes.text);
+                if (physCode) {
+                  const physVerified = verifyCompiledBarocad(compileBarocad(physCode, fileName));
+                  if (physVerified.ok) {
+                    finalCode = physCode;
+                    finalCompiled = physVerified.compiled;
+                    finalBodies = physVerified.verifiedBodies;
+                    finalText = mergeRepairProseWithSummary(
+                      stripBarocadAndPatchBlocks(finalText),
+                      stripBarocadAndPatchBlocks(physRes.text),
+                    );
+                    finalGates = evaluateFourGates({
+                      bodies: finalBodies,
+                      doc: finalCompiled.doc,
+                      mates: finalCompiled.mates,
+                      gears: finalCompiled.gears,
+                      flexPipes: finalCompiled.flexPipes,
+                      stressIsStale: false,
+                      hasStressResult: false,
+                      loadCaseCount,
+                    });
+                  }
+                }
+              }
+            }
+
             commitBarocadResultToMessage(
               streamMsgId,
-              code,
-              verified.compiled,
-              verified.verifiedBodies,
-              stripBarocadAndPatchBlocks(text),
+              finalCode,
+              finalCompiled,
+              finalBodies,
+              stripBarocadAndPatchBlocks(finalText),
               trimmed,
               patchWarnings,
               patchSummary,
+              finalGates,
             );
             if (
               shouldScheduleAutoRefine({
@@ -789,7 +894,7 @@ export function useBuildBarocadActions({
               clearAutoRefineTimer();
               autoRefineTimerRef.current = window.setTimeout(() => {
                 autoRefineTimerRef.current = null;
-                handleSelfImproveRef.current(streamMsgId, code, true);
+                handleSelfImproveRef.current(streamMsgId, finalCode, true);
               }, AUTO_REFINE_DELAY_MS);
             }
             return;
@@ -1580,6 +1685,7 @@ export function useBuildBarocadActions({
   const resetBarocadSession = useCallback(() => {
     clearAutoRefineTimer();
     autoRefineUsedForTurnRef.current = false;
+    physicsHealUsedForTurnRef.current = false;
     if (activeAbortRef.current) {
       activeAbortRef.current.abortByUser();
       activeAbortRef.current = null;

@@ -418,5 +418,15 @@
   "buildMode.architect.completedBadge": "청사진 완료",
   "buildMode.architect.stagePlanning": "AI 설계 기획 중…",
   "buildMode.architect.stageBuilding": "BaroCAD 모델링 중…",
-  "buildMode.architect.toggleAria": "AI 설계 기획 펼치기·접기"
+  "buildMode.architect.toggleAria": "AI 설계 기획 펼치기·접기",
+
+  "buildMode.gates.header": "4-게이트 검증",
+  "buildMode.benchmark.label": "5종 엔지니어링 벤치마크",
+  "buildMode.gates.manifold": "매니폴드",
+  "buildMode.gates.interference": "정적 간섭 0",
+  "buildMode.gates.stroke": "구동 {pct}%",
+  "buildMode.gates.stress": "응력 연동",
+  "buildMode.gates.mateBlockedDetail": "구동 막힘: {mate} {value} ({pct}%) · {blocker}",
+  "buildMode.gates.overlapDetail": "정적 간섭: {a} ↔ {b}",
+  "buildMode.gates.physicsHealing": "물리·구동 간섭 자동 보정 중…"
 }
