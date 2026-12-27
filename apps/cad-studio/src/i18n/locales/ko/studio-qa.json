@@ -116,6 +116,8 @@
   "cmd.simulateStaticStress": "정적 응력 해석 (FEA)",
   "cmd.simulateModal": "모달 고유진동수 해석",
   "cmd.simulateBuckling": "선형 좌굴 해석",
+  "cmd.simulateThermal": "3D 열전도 해석",
+  "cmd.openBomTab": "변수 및 BOM 탭",
   "cmd.openRender": "렌더 스튜디오 열기",
   "cmd.renderMaterialLighting": "렌더 재질 및 조명",
   "cmd.openAssemble": "어셈블리 작업공간 열기",
