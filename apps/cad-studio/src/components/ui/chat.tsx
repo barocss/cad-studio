@@ -78,10 +78,10 @@ export function ChatConversation({
   }, [autoScrollKey, scrollToBottom]);
 
   return (
-    <div ref={rootRef} className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
-      <ScrollArea className="min-h-0 flex-1">
+    <div ref={rootRef} className={cn('relative flex min-h-0 min-w-0 max-w-full flex-1 flex-col', className)}>
+      <ScrollArea className="min-h-0 min-w-0 max-w-full flex-1 [&_[data-slot=scroll-area-viewport]>div]:block! [&_[data-slot=scroll-area-viewport]>div]:w-full! [&_[data-slot=scroll-area-viewport]>div]:min-w-0! [&_[data-slot=scroll-area-viewport]>div]:max-w-full!">
         <div
-          className={cn('flex flex-col gap-3.5 px-3.5 py-4', contentClassName)}
+          className={cn('flex w-full min-w-0 max-w-full flex-col gap-3.5 px-3.5 py-4', contentClassName)}
           data-build-chat-stream="true"
         >
           {children}
@@ -117,7 +117,7 @@ export function ChatMessage({ role, className, children, ...props }: ChatMessage
       data-slot="chat-message"
       data-build-msg-role={role}
       className={cn(
-        'flex w-full gap-2',
+        'flex w-full min-w-0 max-w-full gap-2',
         isUser ? 'flex-row-reverse items-end' : 'flex-row items-start',
         className,
       )}
@@ -170,7 +170,7 @@ export function ChatMessageBubble({
       data-slot="chat-bubble"
       data-build-msg-error={isError ? 'true' : undefined}
       className={cn(
-        'min-w-0 text-[13.5px] leading-relaxed shadow-sm',
+        'min-w-0 max-w-full overflow-hidden text-[13.5px] leading-relaxed shadow-sm',
         isUser
           ? 'max-w-[86%] rounded-2xl rounded-br-sm border border-primary/35 bg-[#1b2740] px-3.5 py-2.5 text-[#f1f5f9]'
           : isError
@@ -257,7 +257,7 @@ export function ChatCollapsibleSection({
     <Collapsible
       open={open}
       onOpenChange={onOpenChange}
-      className={cn('w-full overflow-hidden rounded-xl border', palette.shell, className)}
+      className={cn('w-full min-w-0 max-w-full overflow-hidden rounded-xl border', palette.shell, className)}
       {...cardDataAttr}
     >
       <CollapsibleTrigger asChild>
@@ -296,9 +296,9 @@ export function ChatCollapsibleSection({
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent
-        className={cn('border-t px-2.5 py-2', palette.divider, contentClassName)}
+        className={cn('min-w-0 max-w-full border-t px-2.5 py-2', palette.divider, contentClassName)}
       >
-        {open && <div {...contentDataAttr}>{children}</div>}
+        {open && <div className="min-w-0 max-w-full" {...contentDataAttr}>{children}</div>}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -361,7 +361,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <code
           key={`${keyPrefix}-c-${matchIdx++}`}
-          className="rounded bg-muted/70 px-1 py-0.5 font-mono text-[12px] text-[#e2e8f0]"
+          className="break-words rounded bg-muted/70 px-1 py-0.5 font-mono text-[12px] text-[#e2e8f0]"
         >
           {token.slice(1, -1)}
         </code>,
@@ -423,7 +423,7 @@ export function ChatMarkdownText({ text, className }: ChatMarkdownTextProps) {
       blocks.push(
         <pre
           key={`pre-${k}`}
-          className="overflow-x-auto rounded-lg border border-[#2a3142] bg-[#0d111a] px-3 py-2 font-mono text-[12px] leading-relaxed text-[#e2e8f0]"
+          className="w-full max-w-full overflow-x-auto rounded-lg border border-[#2a3142] bg-[#0d111a] px-3 py-2 font-mono text-[12px] leading-relaxed text-[#e2e8f0]"
         >
           <code>{codeLines.join('\n')}</code>
         </pre>,
@@ -525,7 +525,7 @@ export function ChatMarkdownText({ text, className }: ChatMarkdownTextProps) {
   }
 
   return (
-    <div data-slot="chat-markdown" className={cn('space-y-1.5', className)}>
+    <div data-slot="chat-markdown" className={cn('min-w-0 max-w-full space-y-1.5 break-words', className)}>
       {blocks}
     </div>
   );

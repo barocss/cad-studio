@@ -174,7 +174,7 @@ export function BarocssBuildWorkspace({
       data-barocss-build-workspace="true"
     >
       <div
-        className="h-full min-w-[300px] max-w-[560px] shrink-0"
+        className="h-full min-w-[300px] max-w-[560px] shrink-0 overflow-hidden"
         style={{ width: `${chatPct}%` }}
       >
         <BuildChatPane

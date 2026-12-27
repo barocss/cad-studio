@@ -142,7 +142,12 @@ import {
   useBuildBarocadActions,
 } from '../src/buildMode/controller/useBuildBarocadActions';
 import { BuildChatPane } from '../src/buildMode/BuildChatPane';
-import { ChatMarkdownText } from '../src/components/ui/chat';
+import {
+  ChatConversation,
+  ChatMarkdownText,
+  ChatMessage,
+  ChatMessageBubble,
+} from '../src/components/ui/chat';
 import { BuildArtifactStage } from '../src/buildMode/BuildArtifactStage';
 import { BuildStagePills } from '../src/buildMode/BuildStagePills';
 import {
@@ -6765,7 +6770,44 @@ test('3-pass compile self-heal recovers on attempt #2, stops early on repeated e
   assert.equal(recovered.text.includes('Initial Apache model summary.'), true);
   assert.equal(recovered.text.includes('Fixed vent count.'), true);
 
-  // 2. Stops early when identical error repeats twice in a row
+  // 2. First repeat escalates to Pass 2 with escalation hint and recovers on Pass 2
+  const escalatedAttempts: number[] = [];
+  const escalatedPrompts: string[] = [];
+  const escalatedRecovery = await runBoundedCompileHealLoop({
+    initialCode: 'vent_bad_v0',
+    initialText: 'Initial CNC mill.',
+    initialVerified: { ok: false, errors: ['[n4] vent could not determine local wall thickness; specify an explicit cut depth'] },
+    stripFences: t => t.replace(/```[\s\S]*?```/g, '').trim(),
+    onAttemptStart: a => escalatedAttempts.push(a),
+    runRepairTurn: async (prompt, attempt) => {
+      escalatedPrompts.push(prompt);
+      if (attempt === 1) {
+        assert.equal(prompt.includes('ESCALATION:'), false);
+        return { ok: true, text: 'Fixed shell.\n```barocad\nvent_bad_v1\n```' };
+      }
+      assert.equal(prompt.includes('ESCALATION:'), true);
+      assert.equal(prompt.includes('Previous repair attempt produced the exact same compiler error'), true);
+      assert.equal(prompt.includes('depth='), true);
+      return { ok: true, text: 'Added explicit depth=2.\n```barocad\nvent_fixed_v2\n```' };
+    },
+    applyRepairResponse: (_curr, text) => {
+      if (text.includes('vent_bad_v1')) {
+        return {
+          code: 'vent_bad_v1',
+          patchWarnings: [],
+          verified: { ok: false, errors: ['[n4] vent could not determine local wall thickness; specify an explicit cut depth'] },
+        };
+      }
+      return { code: 'vent_fixed_v2', patchWarnings: [], verified: { ok: true, errors: [] } };
+    },
+  });
+  assert.equal(escalatedRecovery.verified.ok, true);
+  assert.equal(escalatedRecovery.attemptsUsed, 2);
+  assert.equal(escalatedRecovery.repeatedErrorStopped, false);
+  assert.deepEqual(escalatedAttempts, [1, 2]);
+  assert.equal(escalatedPrompts.length, 2);
+
+  // 2b. Stops early before Pass 3 only when Pass 1 + Pass 2 both repeat the exact same error
   const repeatedAttempts: number[] = [];
   const stuck = await runBoundedCompileHealLoop({
     initialCode: 'bad_draft',
@@ -6777,9 +6819,9 @@ test('3-pass compile self-heal recovers on attempt #2, stops early on repeated e
     applyRepairResponse: () => ({ code: 'bad_draft', patchWarnings: [], verified: { ok: false, errors: ['Line 10: syntax error'] } }),
   });
   assert.equal(stuck.verified.ok, false);
-  assert.equal(stuck.attemptsUsed, 1);
+  assert.equal(stuck.attemptsUsed, 2);
   assert.equal(stuck.repeatedErrorStopped, true);
-  assert.deepEqual(repeatedAttempts, [1]);
+  assert.deepEqual(repeatedAttempts, [1, 2]);
 
   // 3. lastFailedBarocad is injected into both chat_qa and edit_model contexts
   const failedDraft = {
@@ -6848,6 +6890,30 @@ test('3-pass compile self-heal recovers on attempt #2, stops early on repeated e
   assert.equal(telemetry.includes('ZERO_VOL'), false, `Unexpected ZERO_VOL in telemetry: ${telemetry}`);
   assert.equal(telemetry.includes('1000'), true);
   assert.equal(telemetry.includes('MANIFOLD'), true);
+
+  // 6. Chat horizontal overflow containment classes on conversation, message, bubble, and code blocks
+  const chatOverflowHtml = renderToStaticMarkup(
+    createElement(
+      ChatConversation,
+      null,
+      createElement(
+        ChatMessage,
+        { role: 'assistant' },
+        createElement(
+          ChatMessageBubble,
+          { role: 'assistant' },
+          createElement(ChatMarkdownText, {
+            text: `\`\`\`barocad\nbox very_long_identifier size=[100, 200, 300] label="${'x'.repeat(120)}"\n\`\`\``,
+          }),
+        ),
+      ),
+    ),
+  );
+  assert.equal(chatOverflowHtml.includes('[&amp;_[data-slot=scroll-area-viewport]&gt;div]:block!'), true);
+  assert.equal(chatOverflowHtml.includes('[&amp;_[data-slot=scroll-area-viewport]&gt;div]:min-w-0!'), true);
+  assert.match(chatOverflowHtml, /data-slot="chat-message"[^>]*class="[^"]*min-w-0[^"]*max-w-full/);
+  assert.match(chatOverflowHtml, /data-slot="chat-bubble"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*overflow-hidden/);
+  assert.match(chatOverflowHtml, /<pre[^>]*class="[^"]*max-w-full[^"]*overflow-x-auto/);
 });
 
 

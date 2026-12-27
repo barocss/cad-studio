@@ -180,16 +180,23 @@ export function formatBarocadArchitectPrompt(
 
 export const MAX_COMPILE_HEAL_ATTEMPTS = 3;
 
+const REPEATED_ERROR_ESCALATION_HINT =
+  'Previous repair attempt produced the exact same compiler error — try a DIFFERENT fix that directly addresses the literal error requirement (e.g. add explicit `depth=`, adjust parameters, or move/remove the failing feature).';
+
 /** Builds the Stage 2 auto-repair prompt while preserving the Stage 1 Engineering Design Blueprint contract. */
 export function formatBarocadRepairPrompt(
   errors: readonly string[],
   architectSpec?: string | null,
   failedSource?: string | null,
+  escalateOnRepeat = false,
 ): string {
   const sections = [
     'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
     errors.map(e => `- ${e}`).join('\n'),
   ];
+  if (escalateOnRepeat) {
+    sections.push(`ESCALATION: ${REPEATED_ERROR_ESCALATION_HINT}`);
+  }
   const trimmedSource = failedSource?.trim();
   if (trimmedSource) {
     sections.push(`Latest failing BaroCAD draft:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
@@ -251,7 +258,8 @@ export interface BoundedCompileHealLoopResult<
 
 /**
  * Runs up to `MAX_COMPILE_HEAL_ATTEMPTS` (default 3) targeted compile-repair attempts.
- * Respects `AbortSignal` and stops immediately if the exact same error repeats twice in a row.
+ * Respects `AbortSignal`, escalates the next attempt when the first repair repeats the
+ * identical error, and stops early only if the same error repeats twice across repair attempts.
  */
 export async function runBoundedCompileHealLoop<
   TVerified extends BoundedCompileVerifyShape,
@@ -266,6 +274,7 @@ export async function runBoundedCompileHealLoop<
   let attemptsUsed = 0;
   let repeatedErrorStopped = false;
   let lastErrorKey = '';
+  let consecutiveSameRepairError = 0;
 
   while (!verified.ok && attemptsUsed < maxAttempts) {
     if (options.signal?.aborted) {
@@ -281,9 +290,16 @@ export async function runBoundedCompileHealLoop<
     }
 
     const errorKey = verified.errors.map(e => e.trim()).filter(Boolean).join('\n');
+    let escalateOnRepeat = false;
     if (errorKey && errorKey === lastErrorKey) {
-      repeatedErrorStopped = true;
-      break;
+      consecutiveSameRepairError += 1;
+      if (consecutiveSameRepairError >= 2) {
+        repeatedErrorStopped = true;
+        break;
+      }
+      escalateOnRepeat = true;
+    } else {
+      consecutiveSameRepairError = 0;
     }
     lastErrorKey = errorKey;
 
@@ -293,6 +309,7 @@ export async function runBoundedCompileHealLoop<
       verified.errors,
       options.architectSpec,
       code,
+      escalateOnRepeat,
     );
     const healed = await options.runRepairTurn(repairPrompt, attemptsUsed, code);
     if (options.signal?.aborted) {
