@@ -17,6 +17,7 @@ import {
 } from '../app/historyReorderAndFreeze';
 import {
   canPromoteDirectNode,
+  humanizePromotableParamLabel,
   resolveOutputKeyForBody,
   runFreezeHistory,
   runPromoteDirectNode,
@@ -69,12 +70,12 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
           actions={[
             { label: t('history.menu.edit'), icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
             ...(promotableDirect ? [{
-              label: t('directMain.menuPromote', { param: promotableDirect.defaultParamName }),
+              label: t('directMain.menuPromote', { param: humanizePromotableParamLabel(promotableDirect.defaultParamName, locale) }),
               icon: 'tune',
               run: () => {
                 const next = runPromoteDirectNode(doc, i, promotableDirect.defaultParamName);
                 if (commit!(next)) {
-                  onNotify?.({ title: t('directMain.statusPromoted', { param: promotableDirect.defaultParamName }) });
+                  onNotify?.({ title: t('directMain.statusPromoted', { param: humanizePromotableParamLabel(promotableDirect.defaultParamName, locale) }) });
                 }
               },
             }] : []),

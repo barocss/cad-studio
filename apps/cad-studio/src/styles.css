@@ -80,7 +80,7 @@ button { font: inherit; color: inherit; }
 .insp-group { display: flex; flex-direction: column; gap: 8px; }
 .insp-group + .insp-group { padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .insp-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.insp-group-title { font: 600 12px/1.2 var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.insp-group-title { font: 600 12px/1.2 var(--sans); letter-spacing: 0.04em; color: var(--muted); }
 .insp-label { font: 500 13px/1.25 var(--sans); color: var(--text-2); }
 .insp-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line-soft); background: var(--ui-secondary); color: var(--text-2); font: 500 12px/1 var(--sans); white-space: nowrap; }
 .insp-density-tag { font: 500 12px/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }

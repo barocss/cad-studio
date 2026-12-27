@@ -198,7 +198,7 @@
   "ctxMenu.cmd.circular-pattern": "원형 패턴",
   "ctxMenu.cmd.curve-body-pattern": "곡선 패턴",
   "ctxMenu.cmd.union": "합치기",
-  "ctxMenu.cmd.difference": "빼기",
+  "ctxMenu.cmd.difference": "차집합",
   "ctxMenu.cmd.intersect": "교집합",
   "ctxMenu.cmd.align": "정렬",
   "ctxMenu.cmd.interference": "간섭 검사",

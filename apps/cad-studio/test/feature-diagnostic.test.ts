@@ -1251,3 +1251,66 @@ test('#1536 guards negative internal fillet sentinel (-7 mm) and localizes Shell
   // KO Hole prereq no longer claims ±X, ±Y, or ±Z only (v0.5.118 #5284)
   assert.doesNotMatch(studioT('ko', 'prereq.reason.holeNotFlat'), /±X/);
 });
+
+test('#2046/#2043/#2042/#2041 sheet/sketch/boolean/fillet KO localization, param humanization, and live repair parity', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { humanizePromotableParamLabel } = await import('../src/ui/directHistoryBridgePanelModel');
+  const { translateNodeFieldLabel, translateNoticeText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { applyInlineSegmentDimensionToShapes } = await import('../src/sketch/inlineSegmentDimension');
+  const { importSketchToVectorNetwork } = await import('../src/sketch/canvasVectorNetwork');
+  const { saveStudioLocale, loadStudioLocale } = await import('../src/i18n/studioI18n');
+
+  const prevLocalStorage = (globalThis as { localStorage?: unknown }).localStorage;
+  const mem = new Map<string, string>();
+  const mockLs = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v); },
+    removeItem: (k: string) => { mem.delete(k); },
+    clear: () => { mem.clear(); },
+  };
+  (globalThis as { localStorage?: unknown }).localStorage = mockLs;
+  const prevLocale = loadStudioLocale();
+  try {
+    saveStudioLocale('ko');
+    // #2046: Thickness field label translates to KO, K-팩터 standardized, flat pattern shows mm unit
+    assert.equal(translateNodeFieldLabel('ko', 'Thickness'), '두께');
+    assert.doesNotMatch(studioT('ko', 'labsWorkbench.summary.sheet-metal-nesting'), /K-계수/);
+    assert.match(studioT('ko', 'labsWorkbench.summary.sheet-metal-nesting'), /K-팩터/);
+    const singleCardSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SelectionSingleBodyCard.tsx'), 'utf8');
+    assert.match(singleCardSrc, /b\.flat\.box\.max\[1\] \* 100\) \/ 100\)\} mm<\/b>/);
+
+    // #2043: Fixed rectangle driving-dim refusal translates to KO; (REF) badge localized
+    const fixedRect = { kind: 'rectangle' as const, a: [0, 0] as [number, number], b: [50, 30] as [number, number], fixed: true };
+    const net = importSketchToVectorNetwork({ plane: 'xy', offset: 0, tool: 'select', done: [fixedRect], shape: null, snap: true } as never);
+    const res = applyInlineSegmentDimensionToShapes([fixedRect], net, net.segments[0]!.id, 80);
+    assert.equal(res.handled, true);
+    if (res.handled) {
+      assert.equal(res.ok, false);
+      if (!res.ok) assert.match(res.reason, /고정된 사각형/);
+    }
+    assert.equal(studioT('ko', 'sketch.dim.refBadge'), '(참조)');
+
+    // #2042: C_CHF_1 / R_FIL_2 / PULL_1 humanized; Subtract standardized to 차집합
+    assert.equal(humanizePromotableParamLabel('C_CHF_1', 'ko'), '모따기 거리 1');
+    assert.equal(humanizePromotableParamLabel('R_FIL_2', 'ko'), '필렛 반경 2');
+    assert.equal(humanizePromotableParamLabel('PULL_1', 'ko'), '면 이동 1');
+    assert.equal(studioT('ko', 'combine.op.difference'), '차집합');
+    assert.equal(studioT('ko', 'ctxMenu.cmd.difference'), '차집합');
+    assert.equal(studioT('ko', 'hud.choice.subtract'), '차집합');
+    assert.equal(studioT('ko', 'coil.op.cut'), '차집합');
+
+    // #2041: Shell kernel details localized, live NodeEditor preview error wires onApplySafeRepair, .insp-group-title keeps mm lowercase
+    assert.match(translateNoticeText('ko', 'thickness must be positive'), /0 mm보다 커야/);
+    assert.match(translateNoticeText('ko', 'a wall of 15 mm leaves no hollow between the top and the bottom'), /15 mm/);
+    const nodeEditorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+    assert.match(nodeEditorSrc, /liveNodePreviewResult\?\.kind === 'error' && \(\s*<FeatureFailureNotice[\s\S]*?onApplySafeRepair=/);
+    const stylesCss = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+    assert.doesNotMatch(stylesCss, /\.insp-group-title\s*\{[^}]*text-transform:\s*uppercase/);
+    const hudSecSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/HudSecondaryControls.tsx'), 'utf8');
+    assert.match(hudSecSrc, /whitespace-nowrap break-keep text-\[12px\] text-muted-foreground/);
+  } finally {
+    saveStudioLocale(prevLocale);
+    (globalThis as { localStorage?: unknown }).localStorage = prevLocalStorage;
+  }
+});

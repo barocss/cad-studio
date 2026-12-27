@@ -216,16 +216,29 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
   const nodeMatch = /^(n\d+)(?:_p(\d+))?$/.exec(nodeId);
   if (!nodeMatch) return trimmed;
 
+  const locale = loadStudioLocale();
   const baseNodeId = nodeMatch[1];
   const partOrdinal = nodeMatch[2] !== undefined ? Number(nodeMatch[2]) + 1 : null;
   const suffix = firstPart.slice(dot + 1);
   const feat = resolveFeatureName(doc, baseNodeId);
-  const featLabel = feat
+  const rawFeatLabel = feat
     ? (partOrdinal !== null ? `${feat} #${partOrdinal}` : feat)
     : (partOrdinal !== null ? `Body #${partOrdinal}` : null);
-  const faceDesc = trimmed.includes('+') && COMPOSITE_SUFFIX_RE.test(suffix)
+  const featLabel = rawFeatLabel ? formatTreeFeatureLabel(rawFeatLabel, locale) : null;
+  const rawFaceDesc = trimmed.includes('+') && COMPOSITE_SUFFIX_RE.test(suffix)
     ? (options?.isPlanar ? 'Planar face' : 'Curved face')
     : describeFaceSuffix(suffix, options?.isPlanar);
+  let faceDesc = rawFaceDesc;
+  if (locale !== 'en') {
+    const sideNumMatch = /^Side (\d+)$/.exec(rawFaceDesc);
+    faceDesc = sideNumMatch
+      ? studioT(locale, 'mate.face.side', { n: sideNumMatch[1]! })
+      : rawFaceDesc === 'Top face'
+        ? studioT(locale, 'mate.face.top')
+        : rawFaceDesc === 'Bottom face'
+          ? studioT(locale, 'mate.face.bottom')
+          : rawFaceDesc;
+  }
 
   return featLabel ? `${featLabel} · ${faceDesc}` : faceDesc;
 }

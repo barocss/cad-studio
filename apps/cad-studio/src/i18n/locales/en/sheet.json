@@ -356,5 +356,15 @@
   "directMain.statusPromotedParam": "Promoted feature to live parameter {param}",
   "directMain.statusFrozen": "Frozen {count} history features into 1 lossless base-feature B-rep",
   "inspector.body.visibilityTogglesAria": "Body visibility toggles",
-  "inspector.note.disconnectedSolidPiecesGrouped": "{count} disconnected solid pieces are grouped under one body."
+  "inspector.note.disconnectedSolidPiecesGrouped": "{count} disconnected solid pieces are grouped under one body.",
+  "sketch.dim.err.positiveLength": "Target length must be positive.",
+  "sketch.dim.err.fixedRectDriving": "Fixed rectangle cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).",
+  "sketch.dim.refBadge": "(REF)",
+  "inspector.body.bendTableRef": "bend table {name}",
+  "directMain.paramChamfer": "Chamfer {n}",
+  "directMain.paramFillet": "Fillet {n}",
+  "directMain.paramPull": "Offset {n}",
+  "sheet.node.thickness": "Thickness",
+  "diagnostic.shell.positiveThickness": "Wall thickness must be greater than 0 mm.",
+  "diagnostic.shell.leavesNoHollow": "A wall of {wall} mm leaves no hollow cavity inside this body."
 }

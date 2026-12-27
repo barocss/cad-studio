@@ -85,7 +85,7 @@
   "labsWorkbench.summary.assembly-kinematics": "슬라이더-크랭크 기구 스윕, 단차 축 위험속도, 볼스크류·유성기어 솔버.",
   "labsWorkbench.summary.associative-drawing": "실시간 2D 정투상·단면 도면, DXF/SVG 내보내기 및 B-Rep 리비전 비교.",
   "labsWorkbench.summary.direct-modeling": "현재 모델의 면 푸시-풀, 피처 단순화, 사각 릴리프 및 B-Rep 복구.",
-  "labsWorkbench.summary.sheet-metal-nesting": "절곡 여유, K-계수, 프레스 브레이크 스프링백, 딥드로잉 및 전개 네스팅.",
+  "labsWorkbench.summary.sheet-metal-nesting": "절곡 여유, K-팩터, 프레스 브레이크 스프링백, 딥드로잉 및 전개 네스팅.",
   "labsWorkbench.summary.additive-tpms-simp": "실시간 DFM 원가·오버행 검사, TPMS 격자, 복셀 SDF 및 SIMP 위상 최적화.",
   "labsWorkbench.summary.ecad-mcad-harness": "PCB IDX 연동, FDTD EMI/RF 배선 해석, 부스바 발열 및 와이어 하네스 전개.",
   "labsWorkbench.summary.robotics-urdf-ik": "실시간 B-Rep 관성 텐서 추출, URDF 로봇 내보내기 및 매니퓰레이터 역기구학.",

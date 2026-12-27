@@ -46,7 +46,7 @@ export function applyInlineSegmentDimensionToShapes(
   options?: { readonly expression?: string },
 ): ConstrainedInlineSegmentResult {
   if (!Number.isFinite(targetLengthMm) || targetLengthMm <= 0) {
-    return { handled: true, ok: false, reason: 'Target length must be positive.' };
+    return { handled: true, ok: false, reason: studioT(loadStudioLocale(), 'sketch.dim.err.positiveLength') };
   }
   const seg = net.segments.find(s => s.id === segmentId);
   if (!seg || seg.kind !== 'line' || seg.sourceShapeIndex === undefined) {
@@ -66,7 +66,7 @@ export function applyInlineSegmentDimensionToShapes(
       return {
         handled: true,
         ok: false,
-        reason: 'Fixed rectangle cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).',
+        reason: studioT(loadStudioLocale(), 'sketch.dim.err.fixedRectDriving'),
       };
     }
     const x0 = Math.min(target.a[0], target.b[0]);
