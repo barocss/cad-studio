@@ -1,6 +1,7 @@
 export {
   axisToIndex,
   bodyMatchesPartName,
+  collectKinematicDescendantPartNames,
   findBridgedElasticSpringBodies,
   makeAxialScaleAroundAnchorMat4,
   type BridgedElasticSpringSpec,

@@ -5032,3 +5032,80 @@ test('per-part geometry telemetry, 5-point self-improve rubric, and High-Craft c
   assert.equal(codeFirstPrompt.includes('subtract'), true);
   assert.equal(codeFirstPrompt.includes('repeat circular'), true);
 });
+
+test('robot-arm-6dof all 5 joints and hypercar-coupe wing/wheels actuate freely without contact clamping', () => {
+  const robotArm = findBuildSampleById('robot-arm-6dof');
+  const hypercar = findBuildSampleById('hypercar-coupe');
+  assert.ok(robotArm && hypercar);
+
+  const raCompiled = compileBarocad(robotArm.barocadSource, 'robot-arm-6dof');
+  const hcCompiled = compileBarocad(hypercar.barocadSource, 'hypercar-coupe');
+  assert.equal(raCompiled.ok, true);
+  assert.equal(hcCompiled.ok, true);
+  if (!raCompiled.ok || !hcCompiled.ok) return;
+
+  const raBodies = raCompiled.evalResult?.ok ? raCompiled.evalResult.bodies : [];
+  const hcBodies = hcCompiled.evalResult?.ok ? hcCompiled.evalResult.bodies : [];
+  assert.equal(raBodies.length, 28);
+  assert.equal(hcBodies.length, 39);
+  assert.equal(raCompiled.warnings.length, 0);
+  assert.equal(hcCompiled.warnings.length, 0);
+  assert.equal(raCompiled.kernelErrors.length, 0);
+  assert.equal(hcCompiled.kernelErrors.length, 0);
+
+  const raRequested = {
+    j1_base: 30,
+    j2_shoulder: 20,
+    j3_elbow: 20,
+    j4_wrist: 20,
+    gripper_left: 5,
+  };
+  const raClamp = clampMateValuesAgainstCollision(
+    raCompiled.mates,
+    raRequested,
+    raBodies,
+    raCompiled.doc,
+    raCompiled.gears,
+  );
+  for (const [mateId, expected] of Object.entries(raRequested)) {
+    assert.equal(
+      raClamp.clampedMates[mateId]?.collided,
+      false,
+      `robot-arm-6dof mate ${mateId} must actuate freely without contact clamp (got applied=${raClamp.clampedMates[mateId]?.applied})`,
+    );
+    assert.equal(raClamp.effectiveValues[mateId], expected);
+  }
+
+  // Serial chain transform moves downstream arm links together with j1_base
+  const raTransforms = buildMateBodyTransforms(
+    raCompiled.mates,
+    { j1_base: 30 },
+    raBodies,
+    raCompiled.doc,
+    raCompiled.gears,
+  );
+  assert.ok(raTransforms && raTransforms.size >= 10, 'j1_base rotation must propagate down the serial arm chain');
+
+  const hcRequested = {
+    axle_fl: 30,
+    axle_fr: 30,
+    axle_rl: 30,
+    axle_rr: 30,
+    wing_deploy: 12,
+  };
+  const hcClamp = clampMateValuesAgainstCollision(
+    hcCompiled.mates,
+    hcRequested,
+    hcBodies,
+    hcCompiled.doc,
+    hcCompiled.gears,
+  );
+  for (const [mateId, expected] of Object.entries(hcRequested)) {
+    assert.equal(
+      hcClamp.clampedMates[mateId]?.collided,
+      false,
+      `hypercar-coupe mate ${mateId} must actuate freely without contact clamp (got applied=${hcClamp.clampedMates[mateId]?.applied})`,
+    );
+    assert.equal(hcClamp.effectiveValues[mateId], expected);
+  }
+});

@@ -34,6 +34,28 @@ export function extractBodyPartPrefix(body: BodyResult, doc: StudioDoc): string 
   return dotIdx > 0 ? label.slice(0, dotIdx) : label;
 }
 
+/**
+ * Collects all downstream child part names reachable from `rootPart` via directed
+ * `mate.partA -> mate.partB` links (cycle-safe BFS).
+ */
+export function collectKinematicDescendantPartNames(
+  rootPart: string,
+  mates: readonly Pick<BarocadMateSpec, 'partA' | 'partB'>[],
+): ReadonlySet<string> {
+  const descendants = new Set<string>();
+  const queue: string[] = [rootPart];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const mate of mates) {
+      if (mate.partA !== curr) continue;
+      if (mate.partB === rootPart || descendants.has(mate.partB)) continue;
+      descendants.add(mate.partB);
+      queue.push(mate.partB);
+    }
+  }
+  return descendants;
+}
+
 export function axisToIndex(axis: 'x' | 'y' | 'z' | undefined): 0 | 1 | 2 {
   if (axis === 'x') return 0;
   if (axis === 'y') return 1;

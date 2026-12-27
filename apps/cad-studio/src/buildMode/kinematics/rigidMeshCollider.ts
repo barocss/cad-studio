@@ -5,6 +5,7 @@ import { solveCoupledMateKinematics } from './coupledMateKinematics';
 import {
   axisToIndex,
   bodyMatchesPartName,
+  collectKinematicDescendantPartNames,
   findBridgedElasticSpringBodies,
   unionBoundsForIndices,
 } from './elasticSpringCoupling';
@@ -593,10 +594,22 @@ export function clampMateValuesAgainstCollision(
       ...coupledLinearFollowers.map(f => f.bodyIndex),
     ]);
     const partBSet = new Set(partBIndices);
+    const descendantParts = collectKinematicDescendantPartNames(mate.partB, mates);
+    const descendantSet = new Set<number>();
+    if (descendantParts.size > 0) {
+      for (let i = 0; i < bodies.length; i++) {
+        for (const childPart of descendantParts) {
+          if (bodyMatchesPartName(bodies[i], childPart, doc)) {
+            descendantSet.add(i);
+            break;
+          }
+        }
+      }
+    }
 
     const staticIndices: number[] = [];
     for (let i = 0; i < bodies.length; i++) {
-      if (partBSet.has(i) || elasticSet.has(i) || coupledSet.has(i)) continue;
+      if (partBSet.has(i) || descendantSet.has(i) || elasticSet.has(i) || coupledSet.has(i)) continue;
       if (bodies[i].role === 'infill' || bodies[i].band || bodies[i].mesh.indices.length === 0) continue;
       staticIndices.push(i);
     }

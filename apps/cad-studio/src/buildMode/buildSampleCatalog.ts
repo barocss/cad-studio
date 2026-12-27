@@ -192,14 +192,14 @@ part aero_chassis material=hero_blue:
   subtract main_body arch_fr
   subtract main_body arch_rl
   subtract main_body arch_rr
-  box underfloor size=[body_len*0.88, body_w*0.86, 4.5] at=[0, 0, 10.5] material=aero_carbon
+  box underfloor size=[body_len*0.84, body_w*0.64, 4.5] at=[0, 0, 10.5] material=aero_carbon
   box front_splitter size=[20, body_w*0.92, 3.0] at=[half_len - 8, 0, 8.8] material=aero_carbon
   box rear_diffuser size=[22, body_w*0.82, 7.0] at=[-half_len + 12, 0, 12.0] material=aero_carbon
   box horseshoe_outer size=[4.0, 26, 13] at=[half_len - 4, 0, 14] material=brushed_alloy
   box horseshoe_inner size=[4.6, 19, 9.5] at=[half_len - 3.6, 0, 13.5] material=aero_carbon
-  box head_l size=[6, 16, 2.8] at=[half_len - 12, half_w*0.58, 22] rot=[0, 10, -14] material=head_led
+  box head_l size=[8, 13, 2.0] at=[half_len - 14, half_w*0.54, 18.0] rot=[0, 14, -18] material=head_led
   mirror head_r from head_l across xz
-  box side_blade_l size=[58, 3.4, 21] at=[-4, half_w*0.94, 24] material=brushed_alloy
+  box side_blade_l size=[52, 1.4, 9] at=[-2, half_w*0.84, 23] rot=[0, -4, 0] material=brushed_alloy
   mirror side_blade_r from side_blade_l across xz
   box tail_bar size=[4.0, body_w*0.72, 2.4] at=[-half_len + 4, 0, 25] material=tail_led
   cylinder exhaust_l1 r=3.2 h=10 axis=x at=[-half_len + 2, 10, 13.5] material=brushed_alloy
@@ -224,24 +224,28 @@ part active_wing material=aero_carbon:
   mirror wing_pylon_r from wing_pylon_l across xz
 
 part wheel_rim material=brushed_alloy:
-  cylinder barrel r=wheel_r*0.70 h=wheel_w + 0.8 axis=y
-  cylinder hub_cap r=wheel_r*0.24 h=wheel_w + 2.2 axis=y material=hero_blue
-  box spoke_seed size=[wheel_r*1.20, wheel_w + 1.2, 3.0]
+  cylinder rim_outer r=wheel_r*0.72 h=wheel_w + 0.4 axis=y
+  cylinder rim_inner r=wheel_r*0.60 h=wheel_w + 4.0 axis=y
+  subtract rim_outer rim_inner
+  cylinder hub_cap r=wheel_r*0.18 h=2.8 axis=y at=[0, wheel_w*0.32, 0] material=hero_blue
+  box spoke_seed size=[wheel_r*1.26, 2.2, 2.4] at=[0, wheel_w*0.30, 0]
   pattern spokes from spoke_seed circular count=5 axis=y
 
 part wheel_assembly:
-  cylinder tire r=wheel_r h=wheel_w axis=y material=tire_rubber
-  cylinder rotor r=wheel_r*0.54 h=3.0 axis=y material=rotor_steel
-  box caliper size=[9, 5.5, 11] at=[wheel_r*0.40, 0, 3] material=caliper_red
+  cylinder tire_outer r=wheel_r h=wheel_w axis=y material=tire_rubber
+  cylinder tire_bore r=wheel_r*0.72 h=wheel_w + 4.0 axis=y material=tire_rubber
+  subtract tire_outer tire_bore
+  cylinder rotor r=wheel_r*0.52 h=2.2 axis=y at=[0, -1.2, 0] material=rotor_steel
+  box caliper size=[6.5, 4.4, 9.5] at=[wheel_r*0.36, -0.4, 2.5] material=caliper_red
 
 subassembly wheel_unit:
   place wheel_assembly as core
   place wheel_rim as rim
 
 place wheel_unit as wheel_fl at=[half_wb, track_y, wheel_r]
-place wheel_unit as wheel_fr at=[half_wb, -track_y, wheel_r]
+place wheel_unit as wheel_fr at=[half_wb, -track_y, wheel_r] rot=[0, 0, 180]
 place wheel_unit as wheel_rl at=[-half_wb, track_y, wheel_r]
-place wheel_unit as wheel_rr at=[-half_wb, -track_y, wheel_r]
+place wheel_unit as wheel_rr at=[-half_wb, -track_y, wheel_r] rot=[0, 0, 180]
 
 mate axle_fl revolute aero_chassis wheel_fl axis=y at=[half_wb, track_y, wheel_r] limits=[-180, 180]
 mate axle_fr revolute aero_chassis wheel_fr axis=y at=[half_wb, -track_y, wheel_r] limits=[-180, 180]
@@ -290,42 +294,44 @@ render:
 part pedestal_base material=robo_slate:
   cylinder base_flange r=base_r h=12 axis=z at=[0, 0, 6]
   chamfer base_flange d=1.5 edges=top
-  cylinder base_collar r=base_r*0.72 h=6 axis=z at=[0, 0, 15]
+  cylinder base_collar r=base_r*0.72 h=4.5 axis=z at=[0, 0, 14.25]
 
 part flange_bolt material=robo_chrome:
   cylinder cap_bolt r=3.2 h=4.5 axis=z at=[bolt_r, 0, 14]
 
 part waist_turret material=robo_white:
-  cylinder waist_drum r=base_r*0.66 h=24 axis=z at=[0, 0, 30]
+  cylinder waist_drum r=base_r*0.64 h=17 axis=z at=[0, 0, 30]
   cylinder turret_ring r=base_r*0.69 h=4 axis=z at=[0, 0, 20] material=robo_orange
-  box cheek_l size=[30, 8, 30] at=[0, 18, shoulder_z - 6]
+  box cheek_l size=[28, 8, 28] at=[0, 18.5, shoulder_z - 6]
   mirror cheek_r from cheek_l across xz
-  cylinder j2_servo_cap r=13 h=9 axis=y at=[0, 26, shoulder_z] material=robo_orange
+  cylinder j2_servo_cap r=12 h=8 axis=y at=[0, 26.5, shoulder_z] material=robo_orange
 
 part lower_arm material=robo_white:
-  cylinder shoulder_drum r=14 h=30 axis=y at=[0, 0, shoulder_z] material=robo_slate
-  strut boom_l from=[0, 9, shoulder_z] to=[elbow_x, 9, elbow_z] size=[18, 8] wall=2.2
+  cylinder shoulder_drum r=12 h=26 axis=y at=[0, 0, shoulder_z] material=robo_slate
+  strut boom_l from=[0, 9.5, shoulder_z] to=[elbow_x, 9.5, elbow_z] size=[16, 6] wall=2.0
   mirror boom_r from boom_l across xz
-  box arm_rib_mid size=[14, 14, 10] at=[elbow_x*0.5, 0, (shoulder_z + elbow_z)*0.5] material=robo_slate
-  cylinder elbow_drum r=12 h=26 axis=y at=[elbow_x, 0, elbow_z] material=robo_orange
+  box arm_rib_mid size=[14, 13, 10] at=[elbow_x*0.5, 0, (shoulder_z + elbow_z)*0.5] material=robo_slate
+  cylinder elbow_drum r=10.5 h=22 axis=y at=[elbow_x, 0, elbow_z] material=robo_orange
 
 part elbow_forearm material=robo_white:
-  box counterweight size=[24, 22, 20] at=[elbow_x - 16, 0, elbow_z + 2] material=robo_slate
-  strut forearm_boom from=[elbow_x, 0, elbow_z] to=[wrist_x, 0, wrist_z] size=[16, 16] wall=2.4
-  pipe cable_conduit path=[[elbow_x - 4, 13, elbow_z + 4], [elbow_x + 28, 14, elbow_z + 28], [wrist_x - 8, 11, wrist_z + 10]] r=2.4 wall=0.6 smooth=true material=robo_slate
-  cylinder wrist_servo r=10 h=20 axis=y at=[wrist_x, 0, wrist_z] material=robo_orange
+  box counterweight size=[20, 20, 18] at=[elbow_x - 22.5, 0, elbow_z + 2] material=robo_slate
+  strut forearm_boom from=[elbow_x + 12, 0, elbow_z + 5] to=[wrist_x - 11, 0, wrist_z - 4.5] size=[15, 15] wall=2.2
+  cylinder cable_gland_elbow r=3.6 h=5 axis=z at=[elbow_x - 18, 6, elbow_z + 11.5] material=robo_slate
+  cylinder cable_gland_wrist r=3.6 h=5 axis=z at=[wrist_x - 18, 4, wrist_z - 1.0] material=robo_slate
+  pipe cable_conduit path=[[elbow_x - 18, 6, elbow_z + 10.5], [elbow_x + 18, 7, elbow_z + 30], [wrist_x - 18, 4, wrist_z - 2.0]] r=2.4 wall=0.6 smooth=true material=robo_slate
+  cylinder wrist_servo r=9 h=18 axis=y at=[wrist_x, 0, wrist_z] material=robo_orange
 
 part wrist_head material=robo_slate:
-  cylinder tool_flange r=12 h=10 axis=x at=[wrist_x + 12, 0, wrist_z] material=robo_chrome
-  box gripper_body size=[14, 34, 18] at=[wrist_x + 22, 0, wrist_z]
+  cylinder tool_flange r=11 h=10 axis=x at=[wrist_x + 15.5, 0, wrist_z] material=robo_chrome
+  box gripper_body size=[12, 34, 18] at=[wrist_x + 27.5, 0, wrist_z]
 
 part gripper_jaw_left material=robo_chrome:
-  box finger_l size=[28, 5, 11] at=[wrist_x + 41, jaw_gap + 2.5, wrist_z]
-  box pad_l size=[10, 3, 12] at=[wrist_x + 50, jaw_gap - 0.5, wrist_z] material=robo_orange
+  box finger_l size=[28, 5, 11] at=[wrist_x + 49, jaw_gap + 2.5, wrist_z]
+  box pad_l size=[10, 3, 12] at=[wrist_x + 58, jaw_gap - 0.5, wrist_z] material=robo_orange
 
 part gripper_jaw_right material=robo_chrome:
-  box finger_r size=[28, 5, 11] at=[wrist_x + 41, -jaw_gap - 2.5, wrist_z]
-  box pad_r size=[10, 3, 12] at=[wrist_x + 50, -jaw_gap + 0.5, wrist_z] material=robo_orange
+  box finger_r size=[28, 5, 11] at=[wrist_x + 49, -jaw_gap - 2.5, wrist_z]
+  box pad_r size=[10, 3, 12] at=[wrist_x + 58, -jaw_gap + 0.5, wrist_z] material=robo_orange
 
 repeat 6 circular axis=z:
   place flange_bolt as base_bolt
