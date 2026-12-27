@@ -64,6 +64,9 @@ import {
   shouldUseTwoStageArchitectPipeline,
 } from '../src/buildMode/buildArchitectPrompt';
 import {
+  detectFloatingBodies,
+  detectStudyMaterialMismatch,
+  detectUnusedBarocadParams,
   evaluateFourGates,
   formatFourGateDiagnosticForAi,
   FOUR_GATE_MIN_STROKE_PCT,
@@ -7538,6 +7541,161 @@ mate mount_fix fastened mount_blk asm_spindle
   assert.equal(noImpRes.state.id, 'v1_partial');
   assert.equal(noImpRes.attemptsUsed, 2);
   assert.equal(noImpRes.noImprovementStopped, true);
+});
+
+test('quality detectors catch unused params, floating bodies, and study material mismatches, and wire into 4-gate diagnostics & prompts', () => {
+  // 1. Static unused param detector ignores comments & quoted strings while keeping real references
+  const bedSource = [
+    '# canopy bed with bed_h note',
+    'param bed_w = 2000 [1600..2400]',
+    'param bed_h = 2420 [2000..2800] label="bed_h"',
+    'param inner_w = bed_w - 80',
+    'let half_w = inner_w / 2',
+    'material aged_oak base="#6f4e37" metalness=0.05 roughness=0.65',
+    'material velvet_curtain base="#7f1d1d" metalness=0.0 roughness=0.85',
+    'box headboard size=[inner_w, 40, 1200] at=[0, half_w, 600] material=aged_oak',
+    'box post_l size=[80, 80, 2000] at=[-half_w, 0, 1000] material=aged_oak',
+    'box post_r size=[80, 80, 2000] at=[half_w, 0, 1000] material=aged_oak',
+    'box curtain_drape size=[400, 15, 1600] at=[0, 0, 1000] material=velvet_curtain',
+    'study frame_load:',
+    '  material abs',
+    '  fix bottom',
+    '  load 1200 on top dir=[0, 0, -1]',
+  ].join('\n');
+  assert.deepEqual(detectUnusedBarocadParams(bedSource), ['bed_h']);
+  assert.deepEqual(
+    detectUnusedBarocadParams('param w = 40\nparam h = w * 2\nbox b size=[w, 20, h]'),
+    [],
+  );
+
+  // 2. Floating / disconnected body detector via AABB connected-components BFS
+  const floatSrc = `
+part frame:
+  box post size=[20, 20, 100] at=[0, 0, 50]
+  box ring size=[24, 24, 6] at=[0, 0, 103]
+part drape:
+  box curtain size=[20, 4, 40] at=[0, 0, 151]
+`;
+  const floatCompiled = compileBarocad(floatSrc, 'floating-curtain.barocad');
+  assert.equal(floatCompiled.ok, true);
+  if (!floatCompiled.ok) return;
+  const floatEval = evaluateDoc(floatCompiled.doc, 1);
+  assert.equal(floatEval.ok, true);
+  if (!floatEval.ok) return;
+  // post Z=[0..100], ring Z=[100..106] (touching), curtain Z=[131..171] (25 mm gap above ring!)
+  const floating = detectFloatingBodies(floatEval.bodies, floatCompiled.mates, floatCompiled.doc);
+  assert.equal(floating.length, 1);
+  assert.equal(floating[0]!.bodyId, 'drape.curtain');
+  assert.equal(floating[0]!.nearestBodyId, 'frame.ring');
+  assert.ok(Math.abs(floating[0]!.gapMm - 25) <= 0.5, `Expected ~25 mm gap, got ${floating[0]!.gapMm}`);
+
+  // Single-body model returns []
+  const singleBody = floatEval.bodies.slice(0, 1);
+  assert.deepEqual(detectFloatingBodies(singleBody, [], floatCompiled.doc), []);
+
+  // Grounded + stacked touching bodies return []
+  const groundedBodies = floatEval.bodies.slice(0, 2);
+  assert.deepEqual(detectFloatingBodies(groundedBodies, [], floatCompiled.doc), []);
+
+  // Explicit mate links disconnected bodies cleanly
+  assert.deepEqual(
+    detectFloatingBodies(
+      floatEval.bodies,
+      [{ id: 'hang_drape', kind: 'fastened', partA: 'frame.ring', partB: 'drape.curtain' }],
+      floatCompiled.doc,
+    ),
+    [],
+  );
+
+  // 3. Structural study material mismatch detector
+  const woodMismatch = detectStudyMaterialMismatch(bedSource, [
+    { name: 'frame_load', material: 'abs' },
+  ]);
+  assert.ok(woodMismatch && woodMismatch.includes('aged_oak') && woodMismatch.includes('abs'));
+  assert.equal(
+    detectStudyMaterialMismatch(
+      'material brushed_steel base="#cbd5e1" metalness=0.9 roughness=0.2\nbox b size=[40, 20, 10] material=brushed_steel',
+      [{ name: 'load1', material: 'pla' }],
+    )?.includes('brushed_steel'),
+    true,
+  );
+  assert.equal(
+    detectStudyMaterialMismatch(
+      'material brushed_steel base="#cbd5e1" metalness=0.9 roughness=0.2\nbox b size=[40, 20, 10] material=brushed_steel',
+      [{ name: 'load1', material: 'steel' }],
+    ),
+    null,
+  );
+
+  // 4. Four-gate integration + diagnostic string + self-heal trigger + prompt rules
+  const auditGates = evaluateFourGates({
+    compiled: floatCompiled,
+    source: `${bedSource}\n${floatSrc}`,
+    bodies: floatEval.bodies,
+    doc: floatCompiled.doc,
+    mates: floatCompiled.mates,
+    studies: [{ name: 'frame_load', material: 'abs', fixes: ['bottom'], loads: [] }],
+  });
+  assert.deepEqual(auditGates.qualityAudit?.unusedParams, ['bed_h']);
+  assert.equal(auditGates.qualityAudit?.floatingBodies.length, 1);
+  assert.ok(auditGates.qualityAudit?.studyMaterialWarning?.includes('abs'));
+  assert.equal(
+    shouldRunPhysicsSelfHeal({
+      hasAborted: false,
+      alreadyPhysicsHealed: false,
+      isPatch: false,
+      evalResult: auditGates,
+    }),
+    true,
+  );
+  const diag = formatFourGateDiagnosticForAi(auditGates);
+  assert.equal(diag.includes('UNUSED PARAMS: bed_h'), true);
+  assert.equal(diag.includes('FLOATING: drape.curtain'), true);
+  assert.equal(diag.includes('25 mm'), true);
+  assert.equal(diag.includes('Study Material Advisory:'), true);
+
+  // Prompt rules present in both Architect & High-Craft Builder prompts
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('zero unused/dead params'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('zero unintentional floating gaps'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('Interactive/ergonomic features'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('`study` structural material MUST match'), true);
+  const builderPrompt = formatBarocadCodeFirstPrompt('build a canopy bed', null);
+  assert.equal(builderPrompt.includes('zero unused/dead params'), true);
+  assert.equal(builderPrompt.includes('zero unintentional floating gaps'), true);
+  assert.equal(builderPrompt.includes('interactive/ergonomic features'), true);
+  assert.equal(builderPrompt.includes('Match `study` structural material'), true);
+
+  // 5. KO SSR render of quality audit warnings inside BuildChatCards
+  const auditHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatCards, {
+        message: {
+          id: 'audit-msg',
+          role: 'assistant',
+          text: '완료',
+          fourGates: auditGates,
+          timestamp: 1,
+        },
+        isPillsCollapsed: false,
+        canUndo: false,
+        streaming: false,
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  assert.equal(auditHtml.includes('data-build-audit-unused-params="true"'), true);
+  assert.equal(auditHtml.includes('미사용 변수: bed_h'), true);
+  assert.equal(auditHtml.includes('data-build-audit-floating="drape.curtain"'), true);
+  assert.equal(auditHtml.includes('부유 파트: drape.curtain'), true);
+  assert.equal(auditHtml.includes('data-build-audit-study-material="true"'), true);
+  assert.equal(auditHtml.includes('재질 불일치:'), true);
 });
 
 

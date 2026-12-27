@@ -452,9 +452,11 @@ export function useBuildBarocadActions({
         fourGates
         ?? evaluateFourGates({
           compiled,
+          source: code,
           bodies: verifiedBodies,
           doc: nextDoc,
           mates: compiled.mates,
+          studies: compiled.studies,
           gears: compiled.gears,
           flexPipes: compiled.flexPipes,
           stressIsStale: false,
@@ -956,9 +958,11 @@ export function useBuildBarocadActions({
             const loadCaseCount = parseArchitectLoadCases(pipeline.architectSpec).length;
             let finalGates = evaluateFourGates({
               compiled: finalCompiled,
+              source: finalCode,
               bodies: finalBodies,
               doc: finalCompiled.doc,
               mates: finalCompiled.mates,
+              studies: finalCompiled.studies,
               gears: finalCompiled.gears,
               flexPipes: finalCompiled.flexPipes,
               stressIsStale: false,
@@ -987,11 +991,16 @@ export function useBuildBarocadActions({
                   patchSummary: effectivePatchSummary,
                 },
                 getCounts: s => ({
-                  gate2Passed: s.gates.gate2StaticInterference.passed,
+                  gate2Passed:
+                    s.gates.gate2StaticInterference.passed
+                    && (s.gates.qualityAudit?.unusedParams.length ?? 0) === 0
+                    && (s.gates.qualityAudit?.floatingBodies.length ?? 0) === 0,
                   gate3Passed: s.gates.gate3KinematicStroke.passed,
                   failureCount:
                     s.gates.gate2StaticInterference.overlappingPairs.length
-                    + s.gates.gate3KinematicStroke.failingMates.length,
+                    + s.gates.gate3KinematicStroke.failingMates.length
+                    + (s.gates.qualityAudit?.unusedParams.length ?? 0)
+                    + (s.gates.qualityAudit?.floatingBodies.length ?? 0),
                 }),
                 formatDiagnostic: s => formatFourGateDiagnosticForAi(s.gates),
                 onAttemptStart: (attempt, maxAttempts) => {
@@ -1044,9 +1053,11 @@ export function useBuildBarocadActions({
                       : curr.patchSummary;
                   const nextGates = evaluateFourGates({
                     compiled: physVerified.compiled,
+                    source: physCode,
                     bodies: physVerified.verifiedBodies,
                     doc: physVerified.compiled.doc,
                     mates: physVerified.compiled.mates,
+                    studies: physVerified.compiled.studies,
                     gears: physVerified.compiled.gears,
                     flexPipes: physVerified.compiled.flexPipes,
                     stressIsStale: false,
