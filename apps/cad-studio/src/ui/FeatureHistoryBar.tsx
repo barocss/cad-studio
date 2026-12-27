@@ -454,22 +454,22 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
   return (
     <div ref={barRootRef} className="history-shell">
       {groupPanelOpen && !busy && (
-        <div className="card history-group-popover" role="dialog" aria-label="History display groups">
+        <div className="card history-group-popover" role="dialog" aria-label={t('historyBar.groups.dialogAria')}>
           <div className="history-group-popover-head">
-            <span>HISTORY GROUPS (DISPLAY ONLY)</span>
-            <Button type="button" variant="outline" size="xs" aria-label="Close history groups" onClick={() => setGroupPanelOpen(false)}>Close</Button>
+            <span>{t('historyBar.groups.heading')}</span>
+            <Button type="button" variant="outline" size="xs" aria-label={t('historyBar.groups.closeAria')} onClick={() => setGroupPanelOpen(false)}>{t('historyBar.groups.close')}</Button>
           </div>
           <div className="history-group-row">
             <input
               type="text"
               className="history-group-input"
-              aria-label="Filter history or groups"
-              placeholder="Filter group or step name…"
+              aria-label={t('historyBar.groups.filterAria')}
+              placeholder={t('historyBar.groups.filterPlaceholder')}
               value={filterQuery}
               onChange={e => setFilterQuery(e.target.value)}
             />
             {filterQuery && (
-              <Button type="button" variant="outline" size="xs" onClick={() => setFilterQuery('')}>Clear</Button>
+              <Button type="button" variant="outline" size="xs" onClick={() => setFilterQuery('')}>{t('historyBar.groups.clear')}</Button>
             )}
           </div>
           {visibleNodeIndices.length > 0 && (
@@ -477,14 +477,14 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
               <input
                 type="text"
                 className="history-group-input"
-                aria-label="New display group name"
-                placeholder="Group name (e.g. 베이스 / 체결 / 마감)"
+                aria-label={t('historyBar.groups.nameAria')}
+                placeholder={t('historyBar.groups.namePlaceholder')}
                 value={groupNameInput}
                 onChange={e => setGroupNameInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleCreateGroup(); } }}
               />
               <Select value={String(rangeStart)} onValueChange={val => setRangeStart(Number(val))}>
-                <SelectTrigger aria-label="Group start step" className="history-group-select h-7 w-auto min-w-[116px] text-xs">
+                <SelectTrigger aria-label={t('historyBar.groups.startStepAria')} className="history-group-select h-7 w-auto min-w-[116px] text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -497,7 +497,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
               </Select>
               <span className="muted">→</span>
               <Select value={String(rangeEnd)} onValueChange={val => setRangeEnd(Number(val))}>
-                <SelectTrigger aria-label="Group end step" className="history-group-select h-7 w-auto min-w-[116px] text-xs">
+                <SelectTrigger aria-label={t('historyBar.groups.endStepAria')} className="history-group-select h-7 w-auto min-w-[116px] text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -508,7 +508,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
                   ))}
                 </SelectContent>
               </Select>
-              <Button type="button" variant="outline" size="xs" onClick={handleCreateGroup}>Add Group</Button>
+              <Button type="button" variant="outline" size="xs" onClick={handleCreateGroup}>{t('historyBar.groups.addGroup')}</Button>
             </div>
           )}
           {groups.length > 0 && (
@@ -522,24 +522,24 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
                       variant="outline" size="xs"
                       onClick={() => setGroups(prev => toggleHistoryDisplayGroupCollapsed(prev, g.id))}
                     >
-                      {g.collapsed ? 'Expand' : 'Collapse'}
+                      {g.collapsed ? t('historyBar.groups.expand') : t('historyBar.groups.collapse')}
                     </Button>
                     <Button
                       type="button"
                       variant="outline" size="xs"
                       onClick={() => { setRenamingGroupId(g.id); setRenameDraft(g.name); }}
                     >
-                      Rename
+                      {t('historyBar.groups.rename')}
                     </Button>
                     <Button
                       type="button"
                       variant="outline" size="xs"
                       onClick={() => {
                         setGroups(prev => ungroupHistoryDisplayGroup(prev, g.id));
-                        setGroupNotice(`Ungrouped "${g.name}" (features unchanged).`);
+                        setGroupNotice(t('historyBar.groups.ungroupedNotice', { name: g.name }));
                       }}
                     >
-                      Ungroup
+                      {t('historyBar.groups.ungroup')}
                     </Button>
                   </div>
                 </div>
@@ -548,7 +548,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
           )}
           {projected.issueTargets.length > 0 && (
             <div className="history-group-issues">
-              <div className="muted">Jump to held / suppressed step:</div>
+              <div className="muted">{t('historyBar.groups.issuesHeading')}</div>
               <div className="history-group-issue-pills">
                 {projected.issueTargets.map(target => (
                   <Button
@@ -569,11 +569,11 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
       <div
         className={'history' + (historyRows ? ' expanded' : '') + (historyLabels ? ' show-labels' : '') + (busy ? ' busy' : '')}
         role="group"
-        aria-label="History"
+        aria-label={t('historyBar.aria')}
         ref={historyBar}
         data-virtual-chips-total={virtualCollapsed ? visibleNodeIndices.length : undefined}
         aria-disabled={busy || undefined}
-        title={busy ? 'Finish or cancel the command or sketch to use the History' : undefined}
+        title={busy ? t('historyBar.busyTitle') : undefined}
         onKeyDown={handleHistoryKeyDown}
         onClickCapture={busy ? swallow : undefined}
         onDoubleClickCapture={busy ? swallow : undefined}
@@ -589,7 +589,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
           setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: idx, focus: null, opener: chip });
         }}
       >
-        <div className="history-playback-controls" role="group" aria-label="Timeline rollback controls" data-history-playback="true">
+        <div className="history-playback-controls" role="group" aria-label={t('historyBar.rollbackControlsAria')} data-history-playback="true">
           <ToolIconButton
             size="tiny"
             aria-label={t('historyBar.rollToStart')}
