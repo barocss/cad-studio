@@ -10,7 +10,8 @@ import { createViewportRecovery, type ViewportRecoveryNotice } from './viewportR
 // and ground come from the settings instead of the theme's modelling look.
 import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstanceSelection } from './instanceSelection';
 import { ACCENT, BODY_HOVER_MIX, BODY_SELECTION_MIX, EDGE_OPACITY, FADED, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, ISOLATION_WIREFRAME_EDGE_OPACITY, PICKED_EDGE_WIDTH, SELECT_MIX, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
-import { clipBox, createViewer, invert, multiply, studioEnvironment, translation, type Geometry, type ImageTexture, type Light, type Mesh, type ShaderMaterial, type SurfaceAnalysisOptions, type Viewer } from '@barocss/gpu/viewer';
+import { clipBox, createViewer, invert, multiply, translation, type Geometry, type ImageTexture, type Light, type Mesh, type ShaderMaterial, type SurfaceAnalysisOptions, type Viewer } from '@barocss/gpu/viewer';
+import { buildStudioEnvironmentTexture, resolveStudioEnvironmentVariant, type StudioEnvironmentVariant } from './studioEnvironmentMap';
 import { analysisKeyOf, overhang, surfaceAnalysisOptionsOf, type Analysis } from './analysis';
 import { BASE } from '@barocss/cad-model/assembly';
 import { faceRuns, paintFaces, type FaceRuns, type Painted } from './facePaint';
@@ -50,7 +51,7 @@ function requestGpuComputeExtras(onReady?: () => void): GpuComputeExtras | null 
 import { canvasWorldQuad, getBlob } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { meshSignature as signature, sameMesh, type MeshSignature } from './meshSignature';
-import { tiledUVs, validateRenderShadowLights, type Appearance, type RenderSettings, type StudioKind } from '@barocss/cad-model/doc';
+import { tiledUVs, validateRenderShadowLights, type Appearance, type RenderSettings } from '@barocss/cad-model/doc';
 import { resolveBaseBodyRenderAppearance, resolveInstanceBodyRenderAppearance } from './renderAppearanceResolve';
 import { loadCanvasRaster } from './canvasImageLoader';
 import type { DirectDisplay } from '@barocss/cad-model/engine';
@@ -1321,7 +1322,8 @@ export class GpuRenderer implements ViewRenderer {
           : { kind: 'spot', position: l.position, direction: l.direction, color: l.color, intensity: l.intensity * size * size * 0.05, range: l.range, angle: l.angle, penumbra: l.penumbra,
             ...(l.castShadow === undefined ? {} : { castShadow: l.castShadow }), ...(l.shadowRadius === undefined ? {} : { shadowRadius: l.shadowRadius }) });
       const e = r.environment;
-      const envMap = e.map ? this.imageTexture(e.map.image) : e.studio ? this.studioTexture(e.studio.kind) : null;
+      const envVariant = e.studio ? resolveStudioEnvironmentVariant(e.studio.kind, r) : null;
+      const envMap = e.map ? this.imageTexture(e.map.image) : envVariant ? this.studioTexture(envVariant) : null;
       v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: e.ambient, exposure: e.exposure, toneMapping: e.toneMapping, ...postOf(e.post), softShadows: RENDER_SUN_SIZE, contactShadows: { strength: 0.58 }, ambientOcclusion: e.occlusion ? { radius: aoRadius, strength: 0.62 } : false, ...(envMap ? { map: envMap, mapIntensity: e.map?.intensity ?? e.studio?.intensity ?? 1 } : {}) };
     } else {
       v.lights = this.lights(camera);
@@ -1714,11 +1716,11 @@ export class GpuRenderer implements ViewRenderer {
     return t ? this.imageTexture(t.image) : null;
   }
 
-  /** G15b: a studio environment made by the viewer, once (kept with the images, by kind). */
-  private studioTexture(kind: StudioKind): ImageTexture {
-    const key = `studio:${kind}`;
+  /** Studio PBR environment map made once per resolved variant (cached with the images). */
+  private studioTexture(variant: StudioEnvironmentVariant): ImageTexture {
+    const key = `studio:${variant}`;
     let t = this.maps.get(key);
-    if (!t) { t = this.viewer.createTexture(studioEnvironment(kind, 1024)); this.maps.set(key, t); }
+    if (!t) { t = this.viewer.createTexture(buildStudioEnvironmentTexture(variant, 1024)); this.maps.set(key, t); }
     return t;
   }
 
