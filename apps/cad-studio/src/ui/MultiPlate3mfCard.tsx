@@ -12,7 +12,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
 import { FieldRow } from '@/components/ui/fields';
 import { Input } from '@/components/ui/input';
-import { PanelCard, PanelHeader, StatusBanner } from '@/components/ui/panel';
+import { PanelHeader, StatusBanner } from '@/components/ui/panel';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { downloadBytes } from './files';
@@ -172,7 +172,11 @@ export function MultiPlate3mfCard({
   }, [doc, bodies, locale]);
 
   return (
-    <PanelCard aria-label={t('multiPlate.title')} data-multi-plate-3mf-card="true">
+    <section
+      className="flex flex-col gap-2 border-t border-border/60 pt-2.5"
+      aria-label={t('multiPlate.title')}
+      data-multi-plate-3mf-card="true"
+    >
       <PanelHeader title={t('multiPlate.title')} />
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] leading-snug text-muted-foreground">
         <span>
@@ -245,7 +249,7 @@ export function MultiPlate3mfCard({
           {manifest.plates.map(plate => (
             <div
               key={plate.plateIndex}
-              className="flex flex-col gap-0.5 rounded border border-border/50 bg-background/50 px-2 py-1"
+              className="flex flex-col gap-0.5 border-t border-border/40 pt-1.5"
               data-multi-plate-row={plate.plateIndex}
             >
               <div className="flex items-center justify-between gap-2">
@@ -277,6 +281,6 @@ export function MultiPlate3mfCard({
           )}
         </div>
       )}
-    </PanelCard>
+    </section>
   );
 }
