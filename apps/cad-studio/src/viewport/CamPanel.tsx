@@ -1238,9 +1238,9 @@ export function CamPanel({
           data-cam-readout-block={`${readout.moveNumber}/${readout.totalMoves}`}
           data-cam-readout-kind={readout.moveKind}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-foreground">{t('cam.readout.title')}</span>
-            <span className="font-mono text-[11px] text-[var(--studio-accent-text)]" data-cam-readout-block-label="true">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 break-keep">
+            <span className="shrink-0 font-semibold text-foreground">{t('cam.readout.title')}</span>
+            <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[var(--studio-accent-text)]" data-cam-readout-block-label="true">
               {t('cam.readout.blockValue', { current: readout.moveNumber, total: readout.totalMoves })} · {t(`cam.readout.kind.${readout.moveKind}`)}
             </span>
           </div>
