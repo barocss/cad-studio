@@ -588,6 +588,7 @@ export function StageModalPortals({
               hasText: sketch.shape?.kind === 'text' || Boolean(sketch.done?.some(item => item.kind === 'text')),
             } : undefined}
             workspace={workspace}
+            inspecting={Boolean(section) || Boolean(c.measure)}
             keymap={keymapPreferences.preferences}
           />
         </Suspense>

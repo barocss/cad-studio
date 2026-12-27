@@ -8,20 +8,34 @@ import type { SketchState } from './Viewport';
 import { hatchSpacing, sectionPlanes, sectionHatch, type Section } from './sectionView';
 import { sectionHandles } from '../ui/SectionBar';
 import { placedSectionHandleBox } from './sectionSpan';
-export function useSectionDisplay({ bodies, instancesPlaced, placedHandleBounds, section, sketch, gpuSection, shownBodies, sectionBodies, sectionExactShown, sectionLive, active, dragSection, placedDragSection, excludedInstances, units }: {
+export function useSectionDisplay({ bodies, instancesPlaced, placedHandleBounds, section, sketch, gpuSection, shownBodies, sectionBodies, sectionExactShown, sectionLive, active, dragSection, placedDragSection, excludedInstances, units, hiddenBodies, isolatedBodies, isolatedInstances, instanceLooks }: {
   bodies: BodyResult[]; instancesPlaced: ReturnType<typeof useScenePoses>['instancesPlaced']; section: Section | null;
   placedHandleBounds: Parameters<typeof placedSectionHandleBox>[1];
   sketch: SketchState | null; gpuSection: boolean; shownBodies: BodyResult[]; sectionBodies: BodyResult[] | null;
   sectionExactShown: boolean; sectionLive: ReturnType<typeof useSectionState>['sectionLive']; active: Active | null;
   dragSection: ReturnType<typeof useSectionState>['dragSection']; placedDragSection: ReturnType<typeof useSectionState>['dragSection']; excludedInstances?: readonly string[];
   units?: string | null;
+  hiddenBodies?: ReadonlySet<number>;
+  isolatedBodies?: ReadonlySet<number>;
+  isolatedInstances?: readonly string[];
+  instanceLooks?: ReadonlyMap<string, ReadonlyMap<string, { hidden?: boolean }>>;
 }) {
-  // The part's and its placed parts' box: the section's handles and planes in it (G19), its hatch's spacing (G19.3).
+  // The part's and its placed parts' box: visible bodies only (#2045) so hidden bodies never push the initial cut
+  // plane off-model; falls back to all bodies when everything is hidden so section handles stay well-defined.
   const sectionBox = useMemo(() => {
-    const all = [...bodies, ...instancesPlaced.flatMap(i => i.bodies)];
+    const visibleBodies = bodies.filter((_, idx) => {
+      if (hiddenBodies?.has(idx)) return false;
+      if (isolatedBodies && isolatedBodies.size > 0 && !isolatedBodies.has(idx)) return false;
+      return true;
+    });
+    const visiblePlaced = instancesPlaced
+      .filter(inst => !isolatedInstances || isolatedInstances.length === 0 || isolatedInstances.includes(inst.id))
+      .flatMap(inst => inst.bodies.filter(body => !instanceLooks?.get(inst.id)?.get(body.key)?.hidden));
+    const visible = [...visibleBodies, ...visiblePlaced];
+    const all = visible.length ? visible : [...bodies, ...instancesPlaced.flatMap(i => i.bodies)];
     if (!all.length) return { min: [0, 0, 0] as Vec3, max: [0, 0, 0] as Vec3 };
     return { min: [0, 1, 2].map(i => Math.min(...all.map(b => b.mesh.bounds.min[i]))) as Vec3, max: [0, 1, 2].map(i => Math.max(...all.map(b => b.mesh.bounds.max[i]))) as Vec3 };
-  }, [bodies, instancesPlaced]);
+  }, [bodies, instancesPlaced, hiddenBodies, isolatedBodies, isolatedInstances, instanceLooks]);
   // The hatch on the cut (G19.3; on by default): on the GPU in the caps' shader while the planes move; as lines on
   // WebGL2's clipped caps and on the exact section's cut faces (either renderer).
   const [sectionHatchOn, setSectionHatchOn] = useState(true);

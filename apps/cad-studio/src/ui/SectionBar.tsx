@@ -231,7 +231,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               max={displayMax}
               step={displayStep}
               value={offsetDraft ?? String(roundedDisplayVal)}
-              className="h-6! w-14 px-1! font-mono text-[11px]! text-foreground"
+              className="h-6! w-[76px] min-w-[68px] px-1.5! font-mono text-[11px]! text-foreground"
               onChange={event => setOffsetDraft(event.currentTarget.value)}
               onFocus={event => event.currentTarget.select()}
               onBlur={event => {

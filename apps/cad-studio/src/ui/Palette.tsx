@@ -62,13 +62,14 @@ export function resolvePaletteCategoryTag(
   return t('palette.cat.design');
 }
 
-export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPacks, onActivateDomainPack, autoFinishSketch, keymap = DEFAULT_KEYMAP_PREFERENCES, workspace }: {
+export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPacks, onActivateDomainPack, autoFinishSketch, keymap = DEFAULT_KEYMAP_PREFERENCES, workspace, inspecting }: {
   ctx: Ctx; execution: PaletteExecutionContext; onRun(c: StudioCommand): void; onClose(): void; extra?: readonly StudioCommand[];
   activeDomainPacks?: ReadonlySet<DomainPackId>;
   onActivateDomainPack?(id: DomainPackId): void;
   autoFinishSketch?: { hasGeometry: boolean; hasText?: boolean };
   keymap?: KeymapPreferences;
   workspace?: string;
+  inspecting?: boolean;
 }) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -140,7 +141,12 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
     }
   };
   const localizedWorkspaceLabel = workspace
-    ? t(('workspace.' + workspace.toLowerCase()) as Parameters<typeof t>[0])
+    ? (() => {
+        const wsLabel = t(('workspace.' + workspace.toLowerCase()) as Parameters<typeof t>[0]);
+        return inspecting && (workspace === 'Design' || workspace === 'Assemble')
+          ? `${wsLabel} · ${t('rail.inspect')}`
+          : wsLabel;
+      })()
     : null;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="card palette z-[200] top-[16vh] w-[min(560px,calc(100vw-24px))] max-w-[560px] translate-y-0" overlayClassName="palette-backdrop z-[199] bg-black/25"

@@ -69,6 +69,6 @@ test('#180 PreviewSection and App Display tab labels are 100% localized with EN/
     assert.ok(koVal && koVal !== key, `Missing KO translation for ${key}`);
   }
   assert.equal(translate('ko', 'display.tabLabel'), '해석·주석');
-  assert.equal(translate('ko', 'display.sectionViewsTitle'), '단면 보기');
+  assert.equal(translate('ko', 'display.sectionViewsTitle'), '단면 뷰');
   assert.equal(translate('ko', 'display.comTitle'), '질량 중심 (COM)');
 });
