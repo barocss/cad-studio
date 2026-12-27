@@ -863,7 +863,7 @@
   "simulate.advanced.solveBucklingBtn": "선형 좌굴 해석 실행 (λ_cr)",
   "simulate.advanced.bucklingRequireSupport": "선형 좌굴 해석을 실행하려면 고정 지지 면을 1개 이상 지정하세요.",
   "simulate.advanced.bucklingCriticalFactor": "임계 하중 계수 λ₁",
-  "simulate.advanced.bucklingCriticalLoad": "임계 좌굴 하중 P_cr",
+  "simulate.advanced.bucklingCriticalLoad": "임계 좌굴 하중 Pcr",
   "simulate.advanced.bucklingRefStress": "기준 정적 응력",
   "simulate.advanced.thermalPowerLabel": "발열량 (W)",
   "simulate.advanced.thermalAmbientLabel": "주위 온도 (°C)",
