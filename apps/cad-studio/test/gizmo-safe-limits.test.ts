@@ -2983,3 +2983,27 @@ test('Ctrl+Y redo parity, cap-surface inspector edit cleanup, chamfer HandleValu
   const ventW = ventHandles.find(h => h.key === 'width');
   assert.equal(ventW?.scale, 2);
 });
+
+test('#1992/#1993/#2000: bound snap-fit, frame-base-plate, and frame-member dimensions against absurd upper values', async () => {
+  const { commandNumberRule, featureNumberInvalid } = await import('../src/app/featureNumberInput');
+
+  const snapWidth = commandNumberRule('snap-fit', 'width');
+  assert.deepEqual(snapWidth, { rangeMin: 0.5, rangeMax: 100, unit: 'mm' });
+  assert.equal(featureNumberInvalid(99999, snapWidth), true);
+  assert.equal(featureNumberInvalid(8, snapWidth), false);
+
+  const plateWidth = commandNumberRule('frame-base-plate', 'width');
+  assert.deepEqual(plateWidth, { rangeMin: 5, rangeMax: 1000, unit: 'mm' });
+  assert.equal(featureNumberInvalid(9999, plateWidth), true);
+  assert.equal(featureNumberInvalid(120, plateWidth), false);
+
+  const memberWall = commandNumberRule('frame-member', 't');
+  assert.deepEqual(memberWall, { rangeMin: 0.2, rangeMax: 200, unit: 'mm' });
+  assert.equal(featureNumberInvalid(99999, memberWall), true);
+  assert.equal(featureNumberInvalid(3, memberWall), false);
+
+  const memberWidth = commandNumberRule('frame-member', 'w');
+  assert.deepEqual(memberWidth, { rangeMin: 1, rangeMax: 1000, unit: 'mm' });
+  assert.equal(featureNumberInvalid(99999, memberWidth), true);
+  assert.equal(featureNumberInvalid(40, memberWidth), false);
+});

@@ -87,7 +87,11 @@ export function commandNumberRule(
   if (command === 'mounting-boss' && key === 'holeDiameter') return 'nonnegative-mm';
   if (command === 'lip-groove' && (key === 'lipHeight' || key === 'lipThickness')) return 'positive';
   if (command === 'lip-groove' && key === 'clearance') return 'nonnegative-mm';
-  if (command === 'snap-fit' && (key === 'beamLength' || key === 'width' || key === 'baseThickness' || key === 'tipThickness' || key === 'hookUndercut')) return 'positive';
+  if (command === 'snap-fit') {
+    if (key === 'width') return { rangeMin: 0.5, rangeMax: 100, unit: 'mm' };
+    if (key === 'beamLength') return { rangeMin: 1, rangeMax: 200, unit: 'mm' };
+    if (key === 'baseThickness' || key === 'tipThickness' || key === 'hookUndercut') return { rangeMin: 0.1, rangeMax: 50, unit: 'mm' };
+  }
   if (command === 'snap-groove' && (key === 'width' || key === 'height' || key === 'depth' || key === 'wallThickness')) return 'positive';
   if (command === 'snap-groove' && key === 'leadIn') return 'nonnegative-mm';
   if (command === 'keyhole-slot' && (key === 'headDiameter' || key === 'neckWidth' || key === 'slotLength' || key === 'ledgeThickness')) return 'positive';
@@ -107,7 +111,11 @@ export function commandNumberRule(
   if (command === 'plastic-rest' && key === 'draft') return { rangeMin: 0, rangeMax: 25, unit: 'deg' };
   if (command === 'living-hinge' && (key === 'hingeLength' || key === 'hingeWidth' || key === 'slitWidth' || key === 'slitPitch' || key === 'bridgeWidth')) return 'positive';
   if (command === 'living-hinge' && key === 'depth') return 'nonnegative-mm';
-  if (command === 'frame-base-plate' && (key === 'width' || key === 'length' || key === 'thickness' || key === 'boltHoleDiameter' || key === 'boltMargin')) return 'positive';
+  if (command === 'frame-base-plate') {
+    if (key === 'width' || key === 'length') return { rangeMin: 5, rangeMax: 1000, unit: 'mm' };
+    if (key === 'thickness') return { rangeMin: 1, rangeMax: 100, unit: 'mm' };
+    if (key === 'boltHoleDiameter' || key === 'boltMargin') return { rangeMin: 0.5, rangeMax: 200, unit: 'mm' };
+  }
   if (command === 'frame-base-plate' && key === 'cornerRadius') return 'nonnegative-mm';
   if (command === 'frame-lug' && (key === 'width' || key === 'height' || key === 'thickness' || key === 'holeDiameter' || key === 'clevisGap')) return 'positive';
   if (command === 'frame-clamp' && (key === 'tubeDiameter' || key === 'bandWidth' || key === 'thickness' || key === 'earLength')) return 'positive';
@@ -183,7 +191,9 @@ export function commandNumberRule(
   if (command === 'extend-surface' && key === 'distance') return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
   if (command === 'frame-member') {
-    if (key === 'w' || key === 'h' || key === 't' || key === 'd' || key === 'a' || key === 'b' || key === 'th' || key === 'tw' || key === 'tf' || key === 'radius') return 'positive';
+    if (key === 'w' || key === 'h' || key === 'd' || key === 'a' || key === 'b') return { rangeMin: 1, rangeMax: 1000, unit: 'mm' };
+    if (key === 't' || key === 'th' || key === 'tw' || key === 'tf') return { rangeMin: 0.2, rangeMax: 200, unit: 'mm' };
+    if (key === 'radius') return { rangeMin: 0.1, rangeMax: 500, unit: 'mm' };
     if (key === 'ro' || key === 'r1' || key === 'r2' || key === 'toe') return 'nonnegative-mm';
   }
 }
