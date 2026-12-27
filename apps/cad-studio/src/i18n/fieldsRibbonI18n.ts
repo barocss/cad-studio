@@ -2017,6 +2017,9 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (bedFitsMatch) {
     return studioT(locale, 'diagnostic.print.bedSplitFits', { dims: bedFitsMatch[1]!, printer: bedFitsMatch[2]! });
   }
+  if (/^A connector needs d > 0\b/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.print.bedSplitConnectorInvalid');
+  }
   if (/^Select one mesh body\b/i.test(trimmed)) {
     return studioT(locale, 'mesh.error.selectOneMeshBody');
   }
