@@ -42,7 +42,7 @@ export function CamPlaybackTelemetryBar({ telemetry }: CamPlaybackTelemetryBarPr
       className={
         hasWarning
           ? 'flex flex-col gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-[11px] break-keep'
-          : 'flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2 text-[11px] break-keep'
+          : 'flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-[11px] break-keep'
       }
       data-cam-telemetry-bar="true"
       data-cam-telemetry-kind={telemetry.currentMoveKind}

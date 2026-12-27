@@ -444,7 +444,7 @@ export function CamPanel({
     }
   }, [firstBlock?.size[0], firstBlock?.size[1], firstBlock?.size[2], stock?.partSize?.[0], stock?.partSize?.[1], stock?.partSize?.[2]]);
 
-  return <div className="card flex flex-col gap-2 break-keep" aria-label="CNC preview" style={{ padding: '8px 10px', maxWidth: 420 }}>
+  return <div className="flex flex-col gap-2.5 break-keep" aria-label="CNC preview">
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
     <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</div>
     {stockGeometryStale && (
@@ -480,22 +480,23 @@ export function CamPanel({
         })}
       </div>
     )}
-    <div role="status" className="text-[12px] leading-snug" data-cam-status-stage={statusMessage ? 'blocked' : state.stage}>{statusMessage ?? (state.stage !== 'ready' || !d ? t('cam.pending') : t('cam.status.moveProgress', { current: Math.min(count, Math.floor(d.progress) + 1), total: count, kind: move?.kind ?? '', suffix: statusSuffix }))}</div>
+    <div role="status" className="text-[12px] leading-snug" data-cam-status-stage={statusMessage ? 'blocked' : state.stage}>{statusMessage ?? (state.stage !== 'ready' || !d ? t('cam.pending') : t('cam.status.moveProgress', { current: Math.min(count, Math.floor(d.progress) + 1), total: count, kind: move?.kind && ['rapid', 'cut', 'arc', 'plunge', 'retract', 'dwell'].includes(move.kind) ? t(`cam.readout.kind.${move.kind}` as Parameters<typeof t>[0]) : (move?.kind ?? ''), suffix: statusSuffix }))}</div>
     {stock && (
-      <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2" data-cam-stock-card="true">
-        <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold">
-          <span>{t('cam.stock.title')}</span>
+      <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5" data-cam-stock-card="true">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[12px] font-semibold">
+          <span className="shrink-0 whitespace-nowrap">{t('cam.stock.title')}</span>
           {firstBlock && (
-            <span className="font-mono text-[11px] font-normal text-muted-foreground">
+            <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-normal text-muted-foreground">
               {firstBlock.size[0]} × {firstBlock.size[1]} × {firstBlock.size[2]} mm
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <Button
             type="button"
             variant={firstBlock ? 'outline' : 'default'}
             size="xs"
+            className="min-w-0 flex-1"
             data-cam-auto-stock="true"
             disabled={!stock.partSize}
             onClick={() => {
@@ -610,7 +611,7 @@ export function CamPanel({
     </div>}
     {setups.length > 0 && <label>{t('cam.setup')} <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
       {setups.map((s, i) => <option key={s.setup} value={i}>{t('mfg.cam.setupMoves', { setup: s.setup, count: s.moves.length })}</option>)}</NativeSelect></label>}
-    <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2" data-cam-operations-list="true">
+    <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5" data-cam-operations-list="true">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11.5px] font-semibold text-foreground">{t('cam.ops.title')}</span>
         <Badge variant="secondary" className="font-mono text-[10px]" data-cam-ops-summary="true">
@@ -1233,7 +1234,7 @@ export function CamPanel({
       {telemetry && <CamPlaybackTelemetryBar telemetry={telemetry} />}
       {readout && (
         <div
-          className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2 text-[11px]"
+          className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-[11px]"
           data-cam-readout="true"
           data-cam-readout-block={`${readout.moveNumber}/${readout.totalMoves}`}
           data-cam-readout-kind={readout.moveKind}
