@@ -314,6 +314,10 @@ export function BarocssBuildWorkspace({
         onMateValueChange={ctrl.handleSetMateValue}
         onToggleMatePlaying={ctrl.handleToggleMatePlaying}
         studies={ctrl.compiledStudies}
+        recommendedLoadCases={ctrl.recommendedLoadCases}
+        activeLoadCaseId={ctrl.activeLoadCaseId}
+        stressIsStale={ctrl.stressIsStale}
+        onSelectLoadCase={ctrl.handleSelectLoadCase}
         simulationOutcome={simulationOutcome}
         feaRunning={ctrl.feaRunning}
         onRunStressTest={ctrl.handleRunStressTest}

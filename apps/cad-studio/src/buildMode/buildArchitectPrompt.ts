@@ -1,3 +1,4 @@
+import type { BarocadFaceDirection, BarocadStudySpec } from './barocadCompiler';
 import type { BuildPin } from './buildModeTypes';
 
 /** Formats active Pin spatial metadata into the prompt text for `/api/chat/turn`. */
@@ -31,12 +32,136 @@ export const BAROCAD_ARCHITECT_SYSTEM_PROMPT = [
   'Analyze the user request carefully and output ONE concise, structured Engineering Design Blueprint in the same language as the user (about 18-28 lines).',
   'Do NOT write ```barocad``` code, do NOT emit code fences, and do NOT ask clarifying questions — make sound engineering decisions with concrete numbers.',
   'Follow this exact 5-section Engineering Design Blueprint contract:',
-  '1) 기능 & 전체 치수 (Envelope & Constraints): functional purpose, overall L x W x H (mm) envelope, ground contact plane (z = 0), wall thickness, and moving clearance (>= 0.5 mm).',
+  '1) 기능 & 전체 치수 (Envelope & Constraints): functional purpose, overall L x W x H (mm) envelope, ground contact plane (z = 0), wall thickness, and moving clearance (>= 0.5 mm). Explicitly separate **가정값(Assumptions)** (e.g., desk thickness, payload, ambient clearance you assumed so the user can correct them in one sentence) from **계산 근거(Calculations)**.',
   '2) 파트 & 서브어셈블리 분해 (Component Tree & DRY Instancing): named physical parts and `subassembly` groups; explicitly mark repeated components (×2, ×4, ×N) to be defined once as `part` and instantiated via `place`/`repeat`, with exact contact/seating coordinates (no floating or interpenetrating parts).',
-  '3) 기구학 & 하중 경로 (Kinematics, Mates & Structural Craft): joint types (`revolute`, `slider`, `cylindrical`), pivot axes, motion limits (min..max) with collision clearance, plus load-bearing and surface details (fillets, chamfers, ribs, gussets, recesses, vents, text markings, sculpted lofts/SubD/frames where fitting).',
+  '3) 기구학 & 하중 경로 (Kinematics, Mates & Structural Craft): joint types (`revolute`, `slider`, `cylindrical`), pivot axes, motion limits (min..max) with collision clearance, plus load-bearing and surface details (fillets, chamfers, ribs, gussets, recesses, vents, text markings, sculpted lofts/SubD/frames where fitting). Include 1-2 machine-readable load case lines (working load + any installation/clamping preload) formatted exactly as:\n   - load_case: "작업 하중 20N (수직 -Z)" | force_n=20 | axis=-z | kind=working\n   - load_case: "클램프 장착 예압 15N (+0.8mm 벌어짐)" | force_n=15 | axis=x | kind=preload',
   '4) 재질 & 스튜디오 룩 (PBR Palette): at least 3 distinct PBR materials (`base` hex, `metalness`, `roughness`, `clearcoat`/`opacity`) plus `render:` lighting/camera look.',
   '5) 빌드 전 검증 체크리스트 (Pre-Build Validation Contract): 3-5 concrete geometric invariants Stage 2 must uphold (e.g., grounded on z = 0, zero overlapping joints, DRY `part` instancing for repeated parts, manifold watertight geometry).',
 ].join('\n');
+
+export type BuildRecommendedLoadCaseAxis = 'x' | '-x' | 'y' | '-y' | 'z' | '-z';
+export type BuildRecommendedLoadCaseKind = 'working' | 'preload';
+
+export interface BuildRecommendedLoadCase {
+  readonly id: string;
+  readonly label: string;
+  readonly forceN: number;
+  readonly axis: BuildRecommendedLoadCaseAxis;
+  readonly kind: BuildRecommendedLoadCaseKind;
+}
+
+export const MAX_ARCHITECT_LOAD_FORCE_N = 100_000;
+const VALID_LOAD_AXES = new Set<BuildRecommendedLoadCaseAxis>(['x', '-x', 'y', '-y', 'z', '-z']);
+
+/**
+ * Safely extracts machine-readable `load_case:` working and preload recommendations
+ * from a Stage 1 Engineering Design Blueprint. Rejects NaN/non-positive forces and
+ * clamps oversized finite values to `MAX_ARCHITECT_LOAD_FORCE_N`.
+ */
+export function parseArchitectLoadCases(
+  spec: string | null | undefined,
+): BuildRecommendedLoadCase[] {
+  if (!spec) return [];
+  const results: BuildRecommendedLoadCase[] = [];
+  const seen = new Set<string>();
+
+  for (const rawLine of spec.split(/\r?\n/)) {
+    const match = rawLine.match(/load_case\s*:\s*(.+)/i);
+    if (!match) continue;
+    const body = match[1]!.trim();
+    if (!body) continue;
+
+    const segments = body.split('|').map(s => s.trim()).filter(Boolean);
+    if (segments.length === 0) continue;
+
+    let label = segments[0]!;
+    const quoted = label.match(/^["'](.+?)["']$/);
+    if (quoted) label = quoted[1]!.trim();
+    if (!label || /force_n\s*=/i.test(label)) continue;
+
+    const forceMatch = body.match(/force_n\s*=\s*([^\s|]+)/i);
+    if (!forceMatch) continue;
+    const rawForce = Number(forceMatch[1]);
+    if (!Number.isFinite(rawForce) || rawForce <= 0) continue;
+    const forceN = Math.round(Math.min(MAX_ARCHITECT_LOAD_FORCE_N, rawForce) * 10) / 10;
+
+    const axisMatch = body.match(/axis\s*=\s*([+-]?[xyz])/i);
+    const normalizedAxis = axisMatch
+      ? axisMatch[1]!.toLowerCase().replace(/^\+/, '')
+      : '-z';
+    const axis: BuildRecommendedLoadCaseAxis = VALID_LOAD_AXES.has(
+      normalizedAxis as BuildRecommendedLoadCaseAxis,
+    )
+      ? (normalizedAxis as BuildRecommendedLoadCaseAxis)
+      : '-z';
+
+    const kindMatch = body.match(/kind\s*=\s*(working|preload)/i);
+    const kind: BuildRecommendedLoadCaseKind =
+      kindMatch?.[1]?.toLowerCase() === 'preload' ? 'preload' : 'working';
+
+    const dedupeKey = `${label}|${forceN}|${axis}|${kind}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    results.push({
+      id: `lc-${results.length + 1}-${kind}-${axis}`,
+      label,
+      forceN,
+      axis,
+      kind,
+    });
+    if (results.length >= 6) break;
+  }
+
+  return results;
+}
+
+const AXIS_TO_LOAD_VECTOR: Readonly<
+  Record<BuildRecommendedLoadCaseAxis, readonly [number, number, number]>
+> = {
+  x: [1, 0, 0],
+  '-x': [-1, 0, 0],
+  y: [0, 1, 0],
+  '-y': [0, -1, 0],
+  z: [0, 0, 1],
+  '-z': [0, 0, -1],
+};
+
+const AXIS_TO_FACE_ON: Readonly<Record<BuildRecommendedLoadCaseAxis, BarocadFaceDirection>> = {
+  '-z': 'top',
+  z: 'bottom',
+  x: 'left',
+  '-x': 'right',
+  y: 'front',
+  '-y': 'back',
+};
+
+/** Converts an AI-recommended working/preload case into a runnable `BarocadStudySpec`. */
+export function buildStudySpecFromRecommendedLoadCase(
+  loadCase: BuildRecommendedLoadCase,
+  baseStudy?: BarocadStudySpec | null,
+): BarocadStudySpec {
+  const on = AXIS_TO_FACE_ON[loadCase.axis];
+  const baseFixes: readonly BarocadFaceDirection[] =
+    baseStudy?.fixes && baseStudy.fixes.length > 0 ? baseStudy.fixes : ['bottom'];
+  const fixes: readonly BarocadFaceDirection[] = baseFixes.includes(on)
+    ? on === 'bottom'
+      ? ['left']
+      : ['bottom']
+    : baseFixes;
+  return {
+    name: loadCase.id,
+    material: baseStudy?.material ?? 'aluminum',
+    fixes,
+    loads: [
+      {
+        forceN: loadCase.forceN,
+        on,
+        dir: AXIS_TO_LOAD_VECTOR[loadCase.axis],
+      },
+    ],
+  };
+}
 
 /** Formats the domain-agnostic Stage 1 AI Architect blueprint prompt for a brand-new 3D model request. */
 export function formatBarocadArchitectPrompt(

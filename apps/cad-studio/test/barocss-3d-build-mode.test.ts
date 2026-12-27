@@ -39,8 +39,11 @@ import {
 } from '../src/buildMode/barocadCompiler';
 import {
   BAROCAD_ARCHITECT_SYSTEM_PROMPT,
+  buildStudySpecFromRecommendedLoadCase,
   formatBarocadArchitectPrompt,
   formatBarocadRepairPrompt,
+  MAX_ARCHITECT_LOAD_FORCE_N,
+  parseArchitectLoadCases,
   shouldUseTwoStageArchitectPipeline,
 } from '../src/buildMode/buildArchitectPrompt';
 import {
@@ -57,6 +60,7 @@ import {
 } from '../src/buildMode/buildChatSseBridge';
 import {
   BUILD_PRINTER_BED_PRESETS,
+  computeStressIsStale,
   findBuildPrinterBedPreset,
   MAX_BUILD_IMAGE_ATTACHMENTS,
   parseDataUrlToBuildImage,
@@ -114,6 +118,7 @@ import {
 } from '../src/buildMode/controller/useBuildBarocadActions';
 import { BuildChatPane } from '../src/buildMode/BuildChatPane';
 import { BuildArtifactStage } from '../src/buildMode/BuildArtifactStage';
+import { BuildStagePills } from '../src/buildMode/BuildStagePills';
 import {
   BuildCodeWorkbench,
   evaluateBuildCodeDraft,
@@ -5891,6 +5896,132 @@ test('BarocadCodeEditor and BarocadHighlightedCode SSR render tokens, gutter, an
   assert.equal(readOnlyHtml.includes('data-build-barocad-source="true"'), true);
   assert.equal(readOnlyHtml.includes('background-color:#1d4ed8'), true);
   assert.equal(readOnlyHtml.includes('data-barocad-error-line="2"'), true);
+});
+
+test('stale stress invalidation, AI load/preload presets, assumptions, and trade-off edit guidance work end-to-end', () => {
+  // 1. Stale stress analysis auto-invalidation state transitions
+  assert.equal(computeStressIsStale(false, 'src-v1', 'src-v2'), false);
+  assert.equal(computeStressIsStale(true, null, 'src-v2'), false);
+  assert.equal(computeStressIsStale(true, 'src-v1', 'src-v1'), false);
+  assert.equal(computeStressIsStale(true, 'src-v1', 'src-v2'), true);
+  assert.equal(computeStressIsStale(true, 'src-v2', 'src-v2'), false);
+  assert.equal(computeStressIsStale(true, 'src-v1', 'src-v1', true), true);
+
+  // 2. Stage 1 blueprint prompt covers Assumptions/Calculations & load_case preload instructions
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('가정값(Assumptions)'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('계산 근거(Calculations)'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('load_case:'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('kind=working'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('kind=preload'), true);
+
+  // 3. parseArchitectLoadCases parses working + preload, clamps huge forces, rejects malformed/NaN/<=0
+  const parsed = parseArchitectLoadCases([
+    '3) 기구학 & 하중 경로',
+    '- load_case: "작업 하중 20N (수직 -Z)" | force_n=20 | axis=-z | kind=working',
+    '- load_case: "클램프 장착 예압 15N (+0.8mm 벌어짐)" | force_n=15 | axis=x | kind=preload',
+    '- load_case: "극한 하중" | force_n=999999 | axis=+y | kind=working',
+    '- load_case: "잘못된 NaN" | force_n=abc | axis=-z | kind=working',
+    '- load_case: "음수 하중" | force_n=-12 | axis=-z | kind=working',
+    '- load_case: "0 하중" | force_n=0 | axis=-z | kind=working',
+    '- load_case: "중복" | force_n=20 | axis=-z | kind=working',
+    '- load_case: "작업 하중 20N (수직 -Z)" | force_n=20 | axis=-z | kind=working',
+    '- load_case: | force_n=10 | axis=z',
+  ].join('\n'));
+  assert.equal(parsed.length, 4);
+  assert.equal(parsed[0]!.kind, 'working');
+  assert.equal(parsed[0]!.forceN, 20);
+  assert.equal(parsed[0]!.axis, '-z');
+  assert.equal(parsed[1]!.kind, 'preload');
+  assert.equal(parsed[1]!.forceN, 15);
+  assert.equal(parsed[1]!.axis, 'x');
+  assert.equal(parsed[2]!.forceN, MAX_ARCHITECT_LOAD_FORCE_N);
+  assert.equal(parsed[2]!.axis, 'y');
+
+  const preloadStudy = buildStudySpecFromRecommendedLoadCase(parsed[1]!, {
+    name: 'base',
+    material: 'steel',
+    fixes: ['bottom'],
+    loads: [{ forceN: 50, on: 'top', dir: [0, 0, -1] }],
+  });
+  assert.equal(preloadStudy.material, 'steel');
+  assert.deepEqual(preloadStudy.fixes, ['bottom']);
+  assert.deepEqual(preloadStudy.loads[0], { forceN: 15, on: 'left', dir: [1, 0, 0] });
+
+  // 4. Follow-up edit prompt includes constraint-preserving engineering trade-off guidance
+  const editPrompt = formatBarocadCodeFirstPrompt(
+    '기어 속도 25% 올려줘',
+    'param teeth = 24\nbox g size=[40,40,10]',
+  );
+  assert.equal(editPrompt.includes('Constraint-Preserving Engineering Trade-off Guidance'), true);
+  assert.equal(editPrompt.includes('shaft center distances'), true);
+  assert.equal(editPrompt.includes('trade-off'), true);
+
+  // 5. SSR render of stale banner & AI recommended working/preload chips (EN & KO)
+  const makePillProps = () => ({
+    activeTab: 'stress' as const,
+    lookPreset: 'dark-rim' as const,
+    onSelectLookPreset: () => {},
+    explodePct: 0,
+    onExplodeChange: () => {},
+    sectionActive: false,
+    onToggleSection: () => {},
+    pinDropArmed: false,
+    onTogglePinDrop: () => {},
+    splitCompareOpen: false,
+    onToggleSplitCompare: () => {},
+    onResetView: () => {},
+    stability: { hasBodies: true, stable: true, massGrams: 120, comZMm: 10, baseMarginPct: 40 },
+    tryStatusNote: null,
+    onPlayGravity: () => {},
+    onPushTest: () => {},
+    onResetPhysics: () => {},
+    recommendedLoadCases: parsed.slice(0, 2),
+    activeLoadCaseId: parsed[1]!.id,
+    stressIsStale: true,
+    onSelectLoadCase: () => {},
+    simulationOutcome: null,
+    feaRunning: false,
+    onRunStressTest: () => {},
+    onApplyReinforceFillet: () => {},
+    buildPlate: {
+      partCount: 1,
+      estMassGrams: 120,
+      estMinutes: 30,
+      hasOverhangRisk: false,
+      modelSpanMm: [80, 50, 20] as const,
+      bedDims: { widthMm: 256, depthMm: 256, heightMm: 256 },
+      fitsBed: true,
+    },
+    assemblySteps: [],
+    stepsOpen: false,
+    onToggleSteps: () => {},
+    onExportStep: () => {},
+    onExportThreeMf: () => {},
+    onExportStl: () => {},
+  });
+
+  const koHtml = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(BuildStagePills, makePillProps())),
+  );
+  assert.equal(koHtml.includes('data-build-stress-stale-banner="true"'), true);
+  assert.equal(koHtml.includes('형상 변경됨 · 재해석 필요'), true);
+  assert.equal(koHtml.includes('변경된 형상으로 재해석'), true);
+  assert.equal(koHtml.includes('data-build-stress-load-presets="true"'), true);
+  assert.equal(koHtml.includes('data-build-stress-load-kind="working"'), true);
+  assert.equal(koHtml.includes('data-build-stress-load-kind="preload"'), true);
+  assert.equal(koHtml.includes('AI 추천 하중'), true);
+  assert.equal(koHtml.includes('작업'), true);
+  assert.equal(koHtml.includes('예압'), true);
+  assert.equal(koHtml.includes('aria-pressed="true"'), true);
+
+  const enHtml = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'en' }, createElement(BuildStagePills, makePillProps())),
+  );
+  assert.equal(enHtml.includes('Geometry changed · Re-run needed'), true);
+  assert.equal(enHtml.includes('Re-run on updated geometry'), true);
+  assert.equal(enHtml.includes('AI Load Presets'), true);
+  assert.equal(enHtml.includes('Working'), true);
+  assert.equal(enHtml.includes('Preload'), true);
 });
 
 

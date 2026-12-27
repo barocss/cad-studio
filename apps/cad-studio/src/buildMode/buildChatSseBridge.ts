@@ -95,6 +95,12 @@ const BAROCAD_INCREMENTAL_PATCH_INSTRUCTION = [
   '- For full redesigns or structural re-organization, emit a complete ```barocad ... ``` block instead.',
 ].join('\n');
 
+const BAROCAD_EDIT_TRADEOFF_GUIDANCE = [
+  'Constraint-Preserving Engineering Trade-off Guidance (for follow-up performance or functional edits):',
+  '- When the user asks to improve performance or function (e.g., speed +25%, 2× load capacity, longer stroke, tighter clearance), prefer constraint-preserving solutions that keep existing shaft center distances, mounting footprints, bolt patterns, and enclosure clearances intact (e.g., adjusting tooth pair ratio 24T:96T on the same center distance instead of shifting shafts, or thickening ribs/fillets instead of expanding outer dimensions).',
+  '- Briefly explain the engineering trade-off in your summary (what stayed fixed, what changed, and any mass/stiffness/torque/clearance side-effect).',
+].join('\n');
+
 const BAROCAD_DRY_INSTANCING_RULE = [
   'DRY Instancing Rule (MANDATORY for repeated parts — wheels, tires, hubs, bolts, legs, arms, brackets, jets, panels):',
   '- NEVER copy-paste identical repeated components as separate top-level geometry blocks (`wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`).',
@@ -227,6 +233,7 @@ export function formatBarocadCodeFirstPrompt(
   const trimmedSource = currentSource?.trim();
   if (trimmedSource) {
     parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
+    parts.push(BAROCAD_EDIT_TRADEOFF_GUIDANCE);
     if (trimmedSource.split(/\r?\n/).length >= BAROCAD_PATCH_MIN_LINES) {
       parts.push(BAROCAD_INCREMENTAL_PATCH_INSTRUCTION);
     }

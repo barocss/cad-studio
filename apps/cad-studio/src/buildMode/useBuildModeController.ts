@@ -9,6 +9,7 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type { ViewportHandle } from '../viewport/view/viewportTypes';
 import type { BarocadRenderSectionSpec, BarocadStudySpec } from './barocadCompiler';
+import { buildStudySpecFromRecommendedLoadCase, parseArchitectLoadCases, type BuildRecommendedLoadCase } from './buildArchitectPrompt';
 import {
   computeBuildPlateSummary,
   computeBuildVerificationPills,
@@ -130,30 +131,21 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     t,
   });
 
+  const activeStressSource = currentBarocadSource ?? (doc.nodes.length > 0 ? `doc:${doc.nodes.length}` : null);
+  const recommendedLoadCases = useMemo(() => {
+    const spec = [...messages].reverse().find(m => m.architectSpec)?.architectSpec;
+    return parseArchitectLoadCases(spec);
+  }, [messages]);
   const {
-    compiledMates,
-    compiledGears,
-    compiledFlexPipes,
-    compiledInstances,
-    mateValues,
-    clampedMates,
-    matePlaying,
-    compiledStudies,
-    tryStatusNote,
-    pushLoadKg,
-    physicsMode,
-    physicsTipped,
-    syncCompiledMatesAndStudies,
-    handleSetPushLoadKg,
-    handlePlayGravity,
-    handlePushTest,
-    handleResetPhysics,
-    handleSetMateValue,
-    handleToggleMatePlaying,
-    resetMatesAndPhysics,
+    compiledMates, compiledGears, compiledFlexPipes, compiledInstances,
+    mateValues, clampedMates, matePlaying,
+    compiledStudies, stressEvaluatedSource, stressIsStale, activeLoadCaseId, recordStressEvaluated, markStressStale,
+    tryStatusNote, pushLoadKg, physicsMode, physicsTipped,
+    syncCompiledMatesAndStudies, handleSetPushLoadKg, handlePlayGravity,
+    handlePushTest, handleResetPhysics, handleSetMateValue, handleToggleMatePlaying, resetMatesAndPhysics,
   } = useBuildMatesAndPhysics({
     doc,
-    bodies,
+    bodies, activeStressSource, hasStressResult: Boolean(simulationOutcome?.ok),
     onApplyBodyTransforms,
     onApplyFlexPipeBodies,
     onResetView,
@@ -228,15 +220,22 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     };
   }, []);
 
-  const handleRunStressTest = useCallback(() => {
+  const handleRunStressTest = useCallback((studyOverride?: BarocadStudySpec, loadCaseId?: string | null) => {
     if (bodies.length === 0) {
       onNotify(t('buildMode.tab.stress'), t('buildMode.stress.noBody'));
       return;
     }
+    const activeLc = loadCaseId === undefined && activeLoadCaseId ? recommendedLoadCases.find(c => c.id === activeLoadCaseId) : undefined;
+    const study = studyOverride ?? (activeLc ? buildStudySpecFromRecommendedLoadCase(activeLc, compiledStudies[0]) : compiledStudies[0]);
     setFeaRunning(true);
-    onRunFea(compiledStudies[0]);
+    onRunFea(study);
+    recordStressEvaluated(activeStressSource, loadCaseId === undefined ? activeLoadCaseId : loadCaseId);
     window.setTimeout(() => setFeaRunning(false), 320);
-  }, [bodies.length, compiledStudies, onNotify, onRunFea, t]);
+  }, [activeLoadCaseId, activeStressSource, bodies.length, compiledStudies, onNotify, onRunFea, recommendedLoadCases, recordStressEvaluated, t]);
+  const handleSelectLoadCase = useCallback((lc: BuildRecommendedLoadCase) => {
+    handleRunStressTest(buildStudySpecFromRecommendedLoadCase(lc, compiledStudies[0]), lc.id);
+    onNotify(t('buildMode.tab.stress'), t('buildMode.stress.appliedLoadCaseToast', { kind: t(`buildMode.stress.loadKind.${lc.kind}`), force: lc.forceN, axis: lc.axis.toUpperCase() }));
+  }, [compiledStudies, handleRunStressTest, onNotify, t]);
 
   const handleReconnectChat = useCallback(async (): Promise<BuildChatConnectionState> => {
     setReconnecting(true);
@@ -344,6 +343,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
       return;
     }
     onCommitDoc(result.doc);
+    markStressStale();
     const evalNext = getOrEvaluateStudioDoc(result.doc);
     const nextBodies = evalNext.ok ? evalNext.bodies : bodies;
     recordVersionSnapshot({
@@ -465,7 +465,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     mateValues,
     clampedMates,
     matePlaying,
-    compiledStudies,
+    compiledStudies, stressEvaluatedSource, stressIsStale, activeLoadCaseId, recommendedLoadCases, handleSelectLoadCase,
     pushLoadKg,
     physicsMode,
     physicsTipped,

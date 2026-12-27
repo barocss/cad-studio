@@ -15,7 +15,7 @@ import {
   getMateInitialValue,
   getMateLimits,
 } from '../barocadRuntimeWiring';
-import type { BuildTranslateFn } from '../buildModeTypes';
+import { computeStressIsStale, type BuildTranslateFn } from '../buildModeTypes';
 import {
   assessLateralPushTipping,
   clampPushLoadKg,
@@ -29,6 +29,8 @@ import {
 export interface UseBuildMatesAndPhysicsOptions {
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
+  readonly activeStressSource?: string | null;
+  readonly hasStressResult?: boolean;
   readonly onApplyBodyTransforms?: (transforms: Map<number, Float64Array> | null) => void;
   readonly onApplyFlexPipeBodies?: (overrides: Map<number, BodyResult> | null) => void;
   readonly onResetView: () => void;
@@ -38,6 +40,8 @@ export interface UseBuildMatesAndPhysicsOptions {
 export function useBuildMatesAndPhysics({
   doc,
   bodies,
+  activeStressSource = null,
+  hasStressResult = false,
   onApplyBodyTransforms,
   onApplyFlexPipeBodies,
   onResetView,
@@ -50,6 +54,9 @@ export function useBuildMatesAndPhysics({
   const [mateValues, setMateValues] = useState<Readonly<Record<string, number>>>({});
   const [matePlaying, setMatePlaying] = useState(false);
   const [compiledStudies, setCompiledStudies] = useState<readonly BarocadStudySpec[]>([]);
+  const [stressEvaluatedSource, setStressEvaluatedSource] = useState<string | null>(null);
+  const [stressManualStale, setStressManualStale] = useState(false);
+  const [activeLoadCaseId, setActiveLoadCaseId] = useState<string | null>(null);
   const [tryStatusNote, setTryStatusNote] = useState<string | null>(null);
   const [pushLoadKg, setPushLoadKg] = useState<number>(() => clampPushLoadKg(1.5));
   const [physicsMode, setPhysicsMode] = useState<BuildPhysicsMode>('idle');
@@ -353,6 +360,30 @@ export function useBuildMatesAndPhysics({
     setMatePlaying(prev => !prev);
   }, []);
 
+  const stressIsStale = useMemo(
+    () =>
+      computeStressIsStale(
+        hasStressResult,
+        stressEvaluatedSource,
+        activeStressSource,
+        stressManualStale,
+      ),
+    [activeStressSource, hasStressResult, stressEvaluatedSource, stressManualStale],
+  );
+
+  const recordStressEvaluated = useCallback(
+    (source: string | null, loadCaseId?: string | null) => {
+      setStressEvaluatedSource(source);
+      setStressManualStale(false);
+      if (loadCaseId !== undefined) setActiveLoadCaseId(loadCaseId);
+    },
+    [],
+  );
+
+  const markStressStale = useCallback(() => {
+    setStressManualStale(true);
+  }, []);
+
   const resetMatesAndPhysics = useCallback(() => {
     cancelPhysicsRaf();
     setPhysicsMode('idle');
@@ -366,6 +397,9 @@ export function useBuildMatesAndPhysics({
     setMateValues({});
     setMatePlaying(false);
     setCompiledStudies([]);
+    setStressEvaluatedSource(null);
+    setStressManualStale(false);
+    setActiveLoadCaseId(null);
     onApplyBodyTransformsRef.current?.(null);
     onApplyFlexPipeBodiesRef.current?.(null);
   }, [cancelPhysicsRaf]);
@@ -379,6 +413,11 @@ export function useBuildMatesAndPhysics({
     clampedMates,
     matePlaying,
     compiledStudies,
+    stressEvaluatedSource,
+    stressIsStale,
+    activeLoadCaseId,
+    recordStressEvaluated,
+    markStressStale,
     tryStatusNote: tryStatusNote ?? contactLimitStatusNote ?? flexKinkStatusNote,
     pushLoadKg,
     physicsMode,
