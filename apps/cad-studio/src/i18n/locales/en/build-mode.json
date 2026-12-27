@@ -418,5 +418,14 @@
   "buildMode.architect.completedBadge": "Blueprint",
   "buildMode.architect.stagePlanning": "AI planning design spec…",
   "buildMode.architect.stageBuilding": "Building BaroCAD model…",
-  "buildMode.architect.toggleAria": "Toggle AI design plan"
+  "buildMode.architect.toggleAria": "Toggle AI design plan",
+
+  "buildMode.gates.header": "4-Gate Check",
+  "buildMode.gates.manifold": "Manifold",
+  "buildMode.gates.interference": "Interference 0",
+  "buildMode.gates.stroke": "Stroke {pct}%",
+  "buildMode.gates.stress": "Stress",
+  "buildMode.gates.mateBlockedDetail": "Blocked: {mate} at {value} ({pct}%) by {blocker}",
+  "buildMode.gates.overlapDetail": "Overlap: {a} ↔ {b}",
+  "buildMode.gates.physicsHealing": "Fixing kinematic/clearance issues…"
 }

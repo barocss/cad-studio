@@ -681,6 +681,80 @@ export function BuildChatCards({
           onDownload={onDownloadBarocad}
         />
       )}
+      {message.fourGates && (
+        <div
+          className="space-y-1.5 rounded-lg border border-[#2a3142] bg-[#121722] p-2"
+          data-build-four-gates-strip="true"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+            <span className="mr-0.5 text-[#94a3b8]">{t('buildMode.gates.header')}</span>
+            <span
+              data-build-gate="1"
+              className={
+                message.fourGates.gate1Manifold.passed
+                  ? 'rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300'
+                  : 'rounded border border-rose-500/45 bg-rose-500/15 px-1.5 py-0.5 text-rose-200'
+              }
+            >
+              {t('buildMode.gates.manifold')} {message.fourGates.gate1Manifold.passed ? '✓' : '✕'}
+            </span>
+            <span
+              data-build-gate="2"
+              className={
+                message.fourGates.gate2StaticInterference.passed
+                  ? 'rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300'
+                  : 'rounded border border-rose-500/45 bg-rose-500/15 px-1.5 py-0.5 text-rose-200'
+              }
+            >
+              {t('buildMode.gates.interference')} {message.fourGates.gate2StaticInterference.passed ? '✓' : '✕'}
+            </span>
+            <span
+              data-build-gate="3"
+              className={
+                message.fourGates.gate3KinematicStroke.passed
+                  ? 'rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300'
+                  : 'rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-amber-200'
+              }
+            >
+              {t('buildMode.gates.stroke', { pct: message.fourGates.gate3KinematicStroke.minStrokePct })}{' '}
+              {message.fourGates.gate3KinematicStroke.passed ? '✓' : '✕'}
+            </span>
+            <span
+              data-build-gate="4"
+              className={
+                message.fourGates.gate4StressCoherence.passed
+                  ? 'rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300'
+                  : 'rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-amber-200'
+              }
+            >
+              {t('buildMode.gates.stress')} {message.fourGates.gate4StressCoherence.passed ? '✓' : '!'}
+            </span>
+          </div>
+          {message.fourGates.gate3KinematicStroke.failingMates.map(fm => (
+            <p
+              key={fm.mateId}
+              className="font-mono text-[10.5px] leading-snug text-amber-200"
+              data-build-gate-blocker={fm.mateId}
+            >
+              {t('buildMode.gates.mateBlockedDetail', {
+                mate: fm.mateId,
+                value: fm.blockedAtValue ?? fm.minLimit,
+                pct: fm.achievedPct,
+                blocker: fm.blockerBodyId ?? fm.partA,
+              })}
+            </p>
+          ))}
+          {message.fourGates.gate2StaticInterference.overlappingPairs.slice(0, 3).map(op => (
+            <p
+              key={`${op.bodyAKey}-${op.bodyBKey}`}
+              className="font-mono text-[10.5px] leading-snug text-rose-200"
+              data-build-gate-overlap={`${op.bodyAName}-${op.bodyBName}`}
+            >
+              {t('buildMode.gates.overlapDetail', { a: op.bodyAName, b: op.bodyBName })}
+            </p>
+          ))}
+        </div>
+      )}
       {message.verificationPills && message.verificationPills.length > 0 && (
         <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2">
           <Button

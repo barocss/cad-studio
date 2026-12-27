@@ -41,12 +41,23 @@ import {
   BAROCAD_ARCHITECT_SYSTEM_PROMPT,
   buildStudySpecFromRecommendedLoadCase,
   formatBarocadArchitectPrompt,
+  formatBarocadPhysicsHealPrompt,
   formatBarocadRepairPrompt,
   MAX_ARCHITECT_LOAD_FORCE_N,
   mergeRepairProseWithSummary,
   parseArchitectLoadCases,
   shouldUseTwoStageArchitectPipeline,
 } from '../src/buildMode/buildArchitectPrompt';
+import {
+  evaluateFourGates,
+  formatFourGateDiagnosticForAi,
+  FOUR_GATE_MIN_STROKE_PCT,
+  shouldRunPhysicsSelfHeal,
+} from '../src/buildMode/buildFourGateEvaluator';
+import {
+  FIVE_PROMPT_ENGINEERING_BENCHMARK,
+  summarizeBenchmarkFourGates,
+} from '../src/buildMode/buildFivePromptBenchmark';
 import {
   BAROCAD_REFERENCE_IMAGE_HINT,
   formatBarocadCodeFirstPrompt,
@@ -6052,6 +6063,207 @@ test('stale stress invalidation, AI load/preload presets, assumptions, and trade
   assert.equal(collapsedCardHtml.includes('aria-expanded="false"'), true);
   assert.equal(collapsedCardHtml.includes('청사진 완료'), true);
   assert.equal(collapsedCardHtml.includes('data-build-architect-spec="true"'), false);
+});
+
+test('4-gate evaluator catches blocked slider with exact blockerBodyId, passes clear slider, and evaluates welded-steel-gantry', () => {
+  // 1. Blocked CNC-like slider fixture: carriage hits stopper block well below 80% stroke
+  const blockedSrc = `
+part rail_base:
+  box bed size=[120, 40, 10] at=[0, 0, 5]
+  box stopper_post size=[16, 40, 30] at=[16, 0, 25]
+
+part y_carriage:
+  box slide size=[18, 24, 16] at=[-20, 0, 20]
+
+mate y_axis slider rail_base y_carriage axis=x limits=[0, 40]
+`;
+  const blockedCompiled = compileBarocad(blockedSrc, 'cnc-blocked.barocad');
+  assert.equal(blockedCompiled.ok, true);
+  if (!blockedCompiled.ok) return;
+  const blockedEval = getOrEvaluateCompiledDoc(blockedCompiled);
+  const blockedGates = evaluateFourGates({
+    bodies: blockedEval.bodies,
+    doc: blockedCompiled.doc,
+    mates: blockedCompiled.mates,
+    gears: blockedCompiled.gears,
+    flexPipes: blockedCompiled.flexPipes,
+    stressIsStale: true,
+    hasStressResult: true,
+    loadCaseCount: 2,
+  });
+  assert.equal(blockedGates.gate1Manifold.passed, true);
+  assert.equal(blockedGates.gate2StaticInterference.passed, true);
+  assert.equal(blockedGates.gate3KinematicStroke.passed, false);
+  assert.equal(blockedGates.gate4StressCoherence.passed, false);
+  assert.equal(blockedGates.allPassed, false);
+  const failing = blockedGates.gate3KinematicStroke.failingMates;
+  assert.equal(failing.length, 1);
+  assert.equal(failing[0]!.mateId, 'y_axis');
+  assert.ok(failing[0]!.achievedPct < FOUR_GATE_MIN_STROKE_PCT, `Expected < 80%, got ${failing[0]!.achievedPct}%`);
+  assert.ok(failing[0]!.blockerBodyId && failing[0]!.blockerBodyId.includes('stopper_post'), `Expected stopper_post blocker, got ${failing[0]!.blockerBodyId}`);
+
+  // Physics self-heal gate: triggers once on Gate 3 failure, never on repeat/patch/abort
+  assert.equal(
+    shouldRunPhysicsSelfHeal({ hasAborted: false, alreadyPhysicsHealed: false, isPatch: false, evalResult: blockedGates }),
+    true,
+  );
+  assert.equal(
+    shouldRunPhysicsSelfHeal({ hasAborted: false, alreadyPhysicsHealed: true, isPatch: false, evalResult: blockedGates }),
+    false,
+  );
+  assert.equal(
+    shouldRunPhysicsSelfHeal({ hasAborted: true, alreadyPhysicsHealed: false, isPatch: false, evalResult: blockedGates }),
+    false,
+  );
+  assert.equal(
+    shouldRunPhysicsSelfHeal({ hasAborted: false, alreadyPhysicsHealed: false, isPatch: true, evalResult: blockedGates }),
+    false,
+  );
+  const diagText = formatFourGateDiagnosticForAi(blockedGates);
+  assert.equal(diagText.includes('y_axis'), true);
+  assert.equal(diagText.includes('stopper_post'), true);
+  const healPrompt = formatBarocadPhysicsHealPrompt(blockedSrc, diagText, '1) Envelope: 120x40x40 mm');
+  assert.equal(healPrompt.includes('stopper_post'), true);
+  assert.equal(healPrompt.includes('Stage 1 Engineering Design Blueprint'), true);
+  assert.equal(healPrompt.includes('>= 0.5 mm radial gap'), true);
+
+  // 2. Clear slider fixture: achieves 100% stroke
+  const clearSrc = `
+part base_plate:
+  box bed size=[140, 40, 10] at=[0, 0, 5]
+
+part carriage:
+  box block size=[20, 24, 14] at=[-30, 0, 18]
+
+mate x_axis slider base_plate carriage axis=x limits=[0, 40]
+`;
+  const clearCompiled = compileBarocad(clearSrc, 'cnc-clear.barocad');
+  assert.equal(clearCompiled.ok, true);
+  if (!clearCompiled.ok) return;
+  const clearEval = getOrEvaluateCompiledDoc(clearCompiled);
+  const clearGates = evaluateFourGates({
+    bodies: clearEval.bodies,
+    doc: clearCompiled.doc,
+    mates: clearCompiled.mates,
+    gears: clearCompiled.gears,
+    flexPipes: clearCompiled.flexPipes,
+    stressIsStale: false,
+    hasStressResult: false,
+    loadCaseCount: 1,
+  });
+  assert.equal(clearGates.gate1Manifold.passed, true);
+  assert.equal(clearGates.gate2StaticInterference.passed, true);
+  assert.equal(clearGates.gate3KinematicStroke.passed, true);
+  assert.equal(clearGates.gate3KinematicStroke.minStrokePct, 100);
+  assert.equal(clearGates.gate4StressCoherence.passed, true);
+  assert.equal(clearGates.allPassed, true);
+
+  // 3. Static overlap fixture caught by Gate 2
+  const overlapSrc = `
+part stat_block:
+  box a size=[40, 40, 20] at=[0, 0, 10]
+
+part mov_block:
+  box b size=[40, 40, 20] at=[10, 0, 10]
+`;
+  const overlapCompiled = compileBarocad(overlapSrc, 'overlap.barocad');
+  assert.equal(overlapCompiled.ok, true);
+  if (!overlapCompiled.ok) return;
+  const overlapEval = getOrEvaluateCompiledDoc(overlapCompiled);
+  const overlapGates = evaluateFourGates({
+    bodies: overlapEval.bodies,
+    doc: overlapCompiled.doc,
+    mates: overlapCompiled.mates,
+  });
+  assert.equal(overlapGates.gate2StaticInterference.passed, false);
+  assert.ok(overlapGates.gate2StaticInterference.overlappingPairs.length >= 1);
+
+  // 4. Showcase check on welded-steel-gantry
+  const gantry = findBuildSampleById('welded-steel-gantry');
+  assert.ok(gantry, 'Missing welded-steel-gantry sample');
+  const gantryCompiled = compileBarocad(gantry.barocadSource, 'welded-steel-gantry.barocad');
+  assert.equal(gantryCompiled.ok, true);
+  if (!gantryCompiled.ok) return;
+  const gantryEval = getOrEvaluateCompiledDoc(gantryCompiled);
+  const gantryGates = evaluateFourGates({
+    bodies: gantryEval.bodies,
+    doc: gantryCompiled.doc,
+    mates: gantryCompiled.mates,
+    gears: gantryCompiled.gears,
+    flexPipes: gantryCompiled.flexPipes,
+  });
+  assert.equal(gantryGates.gate1Manifold.passed, true);
+  assert.equal(gantryGates.gate4StressCoherence.passed, true);
+
+  // 5. SSR render of 4-Gate status strip inside BuildChatCards (KO)
+  const cardHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatCards, {
+        message: {
+          id: 'm-gates',
+          role: 'assistant',
+          text: 'done',
+          fourGates: blockedGates,
+          timestamp: 1,
+        },
+        isPillsCollapsed: false,
+        canUndo: false,
+        streaming: false,
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  assert.equal(cardHtml.includes('data-build-four-gates-strip="true"'), true);
+  assert.equal(cardHtml.includes('매니폴드 ✓'), true);
+  assert.equal(cardHtml.includes('정적 간섭 0 ✓'), true);
+  assert.equal(cardHtml.includes('data-build-gate-blocker="y_axis"'), true);
+  assert.equal(cardHtml.includes('stopper_post'), true);
+});
+
+test('FIVE_PROMPT_ENGINEERING_BENCHMARK defines 5 canonical prompts and summarizes 4-gate pass rates accurately', () => {
+  assert.equal(FIVE_PROMPT_ENGINEERING_BENCHMARK.length, 5);
+  assert.deepEqual(
+    FIVE_PROMPT_ENGINEERING_BENCHMARK.map(e => e.id),
+    ['cnc-mill', 'mars-rover', 'clamp-hanger', 'right-angle-gearbox', 'vented-enclosure'],
+  );
+
+  const empty = summarizeBenchmarkFourGates([]);
+  assert.equal(empty.total, 0);
+  assert.equal(empty.overallPassRatePct, 0);
+
+  const makeEval = (g1: boolean, g2: boolean, g3: boolean, g4: boolean) => ({
+    allPassed: g1 && g2 && g3 && g4,
+    gate1Manifold: { passed: g1, solidCount: 2, nonManifoldBodies: g1 ? [] : ['bad'] },
+    gate2StaticInterference: { passed: g2, overlappingPairs: [] },
+    gate3KinematicStroke: { passed: g3, minStrokePct: g3 ? 100 : 40, mateResults: [], failingMates: [] },
+    gate4StressCoherence: { passed: g4, stressIsStale: !g4, hasStressResult: true, loadCaseCount: 1 },
+  });
+
+  const summary = summarizeBenchmarkFourGates([
+    { id: 'cnc-mill', prompt: FIVE_PROMPT_ENGINEERING_BENCHMARK[0]!.prompt, evaluation: makeEval(true, true, true, true) },
+    { id: 'mars-rover', prompt: FIVE_PROMPT_ENGINEERING_BENCHMARK[1]!.prompt, evaluation: makeEval(true, true, true, true) },
+    { id: 'clamp-hanger', prompt: FIVE_PROMPT_ENGINEERING_BENCHMARK[2]!.prompt, evaluation: makeEval(true, true, false, true) },
+    { id: 'right-angle-gearbox', prompt: FIVE_PROMPT_ENGINEERING_BENCHMARK[3]!.prompt, evaluation: makeEval(true, false, true, false) },
+    { id: 'vented-enclosure', prompt: FIVE_PROMPT_ENGINEERING_BENCHMARK[4]!.prompt, evaluation: makeEval(true, true, true, true) },
+  ]);
+  assert.equal(summary.total, 5);
+  assert.equal(summary.gate1PassCount, 5);
+  assert.equal(summary.gate1PassRatePct, 100);
+  assert.equal(summary.gate2PassCount, 4);
+  assert.equal(summary.gate2PassRatePct, 80);
+  assert.equal(summary.gate3PassCount, 4);
+  assert.equal(summary.gate3PassRatePct, 80);
+  assert.equal(summary.gate4PassCount, 4);
+  assert.equal(summary.gate4PassRatePct, 80);
+  assert.equal(summary.allPassedCount, 3);
+  assert.equal(summary.overallPassRatePct, 60);
 });
 
 

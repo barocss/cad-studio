@@ -1,0 +1,533 @@
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type {
+  BarocadFlexPipeSpec,
+  BarocadGearInstanceSpec,
+  BarocadMateSpec,
+} from './barocadCompiler';
+import {
+  clampMateValuesAgainstCollision,
+  getArticulatedMates,
+  getMateLimits,
+} from './barocadRuntimeWiring';
+import {
+  bodyMatchesPartName,
+  collectFlexPipeBodyIndices,
+} from './mateCollisionGuard';
+
+export const FOUR_GATE_MIN_STROKE_PCT = 80;
+const OVERLAP_MARGIN_MM = 0.35;
+const RAY_EPS_X = 1.7320508e-4;
+const RAY_EPS_Y = 2.2360679e-4;
+
+export interface StaticOverlapPair {
+  readonly bodyAKey: string;
+  readonly bodyAName: string;
+  readonly bodyBKey: string;
+  readonly bodyBName: string;
+  readonly overlapMm: readonly [number, number, number];
+  readonly overlapVolumeMm3: number;
+}
+
+export interface MateStrokeResult {
+  readonly mateId: string;
+  readonly partA: string;
+  readonly partB: string;
+  readonly minLimit: number;
+  readonly maxLimit: number;
+  readonly achievedMin: number;
+  readonly achievedMax: number;
+  readonly achievedPct: number;
+  readonly passed: boolean;
+  readonly blockedAtValue?: number;
+  readonly blockerBodyId?: string;
+}
+
+export interface FourGateEvaluation {
+  readonly allPassed: boolean;
+  readonly gate1Manifold: {
+    readonly passed: boolean;
+    readonly solidCount: number;
+    readonly nonManifoldBodies: readonly string[];
+  };
+  readonly gate2StaticInterference: {
+    readonly passed: boolean;
+    readonly overlappingPairs: readonly StaticOverlapPair[];
+  };
+  readonly gate3KinematicStroke: {
+    readonly passed: boolean;
+    readonly minStrokePct: number;
+    readonly mateResults: readonly MateStrokeResult[];
+    readonly failingMates: readonly MateStrokeResult[];
+  };
+  readonly gate4StressCoherence: {
+    readonly passed: boolean;
+    readonly stressIsStale: boolean;
+    readonly hasStressResult: boolean;
+    readonly loadCaseCount: number;
+  };
+}
+
+export interface EvaluateFourGatesInput {
+  readonly bodies: readonly BodyResult[];
+  readonly doc: StudioDoc;
+  readonly mates?: readonly BarocadMateSpec[];
+  readonly gears?: readonly BarocadGearInstanceSpec[];
+  readonly flexPipes?: readonly BarocadFlexPipeSpec[];
+  readonly stressIsStale?: boolean;
+  readonly hasStressResult?: boolean;
+  readonly loadCaseCount?: number;
+}
+
+function isSolidBody(body: BodyResult): boolean {
+  return (
+    body.role !== 'infill'
+    && !body.band
+    && (body.mesh?.indices?.length ?? 0) >= 12
+    && (body.mesh?.positions?.length ?? 0) >= 9
+  );
+}
+
+function bodyLabel(body: BodyResult, doc: StudioDoc | undefined, idx: number): string {
+  const docName = doc?.bodies?.[body.key]?.name?.trim();
+  const rawName = (body as { readonly name?: string }).name?.trim();
+  return docName || rawName || body.key || `body_${idx + 1}`;
+}
+
+function shareSamePartPrefix(labelA: string, labelB: string): boolean {
+  const dotA = labelA.indexOf('.');
+  const dotB = labelB.indexOf('.');
+  if (dotA > 0 && dotB > 0) {
+    return labelA.slice(0, dotA) === labelB.slice(0, dotB);
+  }
+  return false;
+}
+
+function areFastenedTogether(
+  bodyA: BodyResult,
+  bodyB: BodyResult,
+  mates: readonly BarocadMateSpec[],
+  doc: StudioDoc,
+): boolean {
+  for (const m of mates) {
+    if (m.kind !== 'fastened') continue;
+    const ab =
+      bodyMatchesPartName(bodyA, m.partA, doc) && bodyMatchesPartName(bodyB, m.partB, doc);
+    const ba =
+      bodyMatchesPartName(bodyA, m.partB, doc) && bodyMatchesPartName(bodyB, m.partA, doc);
+    if (ab || ba) return true;
+  }
+  return false;
+}
+
+function sampleInteriorCandidates(body: BodyResult): Float64Array {
+  const pos = body.mesh.positions;
+  const idx = body.mesh.indices;
+  const triCount = Math.floor(idx.length / 3);
+  const stride = Math.max(1, Math.floor(triCount / 40));
+  const out: number[] = [];
+  for (let ti = 0; ti < triCount; ti += stride) {
+    const i0 = idx[ti * 3]! * 3;
+    const i1 = idx[ti * 3 + 1]! * 3;
+    const i2 = idx[ti * 3 + 2]! * 3;
+    const cx = (pos[i0]! + pos[i1]! + pos[i2]!) / 3;
+    const cy = (pos[i0 + 1]! + pos[i1 + 1]! + pos[i2 + 1]!) / 3;
+    const cz = (pos[i0 + 2]! + pos[i1 + 2]! + pos[i2 + 2]!) / 3;
+    out.push(cx, cy, cz);
+  }
+  return new Float64Array(out);
+}
+
+function pointToTriangleMinDist(
+  px: number,
+  py: number,
+  pz: number,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  cx: number,
+  cy: number,
+  cz: number,
+): number {
+  const abx = bx - ax, aby = by - ay, abz = bz - az;
+  const acx = cx - ax, acy = cy - ay, acz = cz - az;
+  const apx = px - ax, apy = py - ay, apz = pz - az;
+  const d1 = abx * apx + aby * apy + abz * apz;
+  const d2 = acx * apx + acy * apy + acz * apz;
+  if (d1 <= 0 && d2 <= 0) return Math.hypot(apx, apy, apz);
+
+  const bpx = px - bx, bpy = py - by, bpz = pz - bz;
+  const d3 = abx * bpx + aby * bpy + abz * bpz;
+  const d4 = acx * bpx + acy * bpy + acz * bpz;
+  if (d3 >= 0 && d4 <= d3) return Math.hypot(bpx, bpy, bpz);
+
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const v = d1 / (d1 - d3);
+    return Math.hypot(px - (ax + v * abx), py - (ay + v * aby), pz - (az + v * abz));
+  }
+
+  const cpx = px - cx, cpy = py - cy, cpz = pz - cz;
+  const d5 = abx * cpx + aby * cpy + abz * cpz;
+  const d6 = acx * cpx + acy * cpy + acz * cpz;
+  if (d6 >= 0 && d5 <= d6) return Math.hypot(cpx, cpy, cpz);
+
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const w = d2 / (d2 - d6);
+    return Math.hypot(px - (ax + w * acx), py - (ay + w * acy), pz - (az + w * acz));
+  }
+
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    return Math.hypot(
+      px - (bx + w * (cx - bx)),
+      py - (by + w * (cy - by)),
+      pz - (bz + w * (cz - bz)),
+    );
+  }
+
+  const denom = 1 / (va + vb + vc);
+  const v = vb * denom;
+  const w = vc * denom;
+  return Math.hypot(
+    px - (ax + abx * v + acx * w),
+    py - (ay + aby * v + acy * w),
+    pz - (az + abz * v + acz * w),
+  );
+}
+
+/** Strict interior check using perturbed +Z ray-cast parity and minimum surface distance > margin. */
+function isPointStrictlyInsideBody(
+  px: number,
+  py: number,
+  pz: number,
+  body: BodyResult,
+  marginMm: number,
+): boolean {
+  const b = body.mesh.bounds;
+  if (
+    px <= b.min[0] + marginMm || px >= b.max[0] - marginMm
+    || py <= b.min[1] + marginMm || py >= b.max[1] - marginMm
+    || pz <= b.min[2] + marginMm || pz >= b.max[2] - marginMm
+  ) {
+    return false;
+  }
+
+  const pos = body.mesh.positions;
+  const idx = body.mesh.indices;
+  const triCount = Math.floor(idx.length / 3);
+  const qx = px + RAY_EPS_X;
+  const qy = py + RAY_EPS_Y;
+  let crossings = 0;
+
+  for (let ti = 0; ti < triCount; ti++) {
+    const i0 = idx[ti * 3]! * 3;
+    const i1 = idx[ti * 3 + 1]! * 3;
+    const i2 = idx[ti * 3 + 2]! * 3;
+    const ax = pos[i0]!, ay = pos[i0 + 1]!, az = pos[i0 + 2]!;
+    const bx = pos[i1]!, by = pos[i1 + 1]!, bz = pos[i1 + 2]!;
+    const cx = pos[i2]!, cy = pos[i2 + 1]!, cz = pos[i2 + 2]!;
+
+    const dist = pointToTriangleMinDist(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz);
+    if (dist <= marginMm) return false;
+
+    const minX = Math.min(ax, bx, cx);
+    const maxX = Math.max(ax, bx, cx);
+    if (qx < minX || qx > maxX) continue;
+    const minY = Math.min(ay, by, cy);
+    const maxY = Math.max(ay, by, cy);
+    if (qy < minY || qy > maxY) continue;
+    const maxZ = Math.max(az, bz, cz);
+    if (maxZ < pz) continue;
+
+    // 2D barycentric test in XY plane for +Z ray
+    const e1x = bx - ax, e1y = by - ay;
+    const e2x = cx - ax, e2y = cy - ay;
+    const det = e1x * e2y - e1y * e2x;
+    if (Math.abs(det) < 1e-12) continue;
+    const invDet = 1 / det;
+    const tx = qx - ax, ty = qy - ay;
+    const u = (tx * e2y - ty * e2x) * invDet;
+    if (u < 0 || u > 1) continue;
+    const v = (e1x * ty - e1y * tx) * invDet;
+    if (v < 0 || u + v > 1) continue;
+    const zHit = az + u * (bz - az) + v * (cz - az);
+    if (zHit > pz) crossings += 1;
+  }
+
+  return (crossings & 1) === 1;
+}
+
+function bodiesPenetrateStatically(a: BodyResult, b: BodyResult, marginMm: number): boolean {
+  const ptsA = sampleInteriorCandidates(a);
+  for (let i = 0; i < ptsA.length; i += 3) {
+    if (isPointStrictlyInsideBody(ptsA[i]!, ptsA[i + 1]!, ptsA[i + 2]!, b, marginMm)) {
+      return true;
+    }
+  }
+  const ptsB = sampleInteriorCandidates(b);
+  for (let i = 0; i < ptsB.length; i += 3) {
+    if (isPointStrictlyInsideBody(ptsB[i]!, ptsB[i + 1]!, ptsB[i + 2]!, a, marginMm)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findMateBlockerBodyId(
+  mate: BarocadMateSpec,
+  targetValue: number,
+  allBodies: readonly BodyResult[],
+  doc: StudioDoc,
+  gears: readonly BarocadGearInstanceSpec[],
+  flexPipes: readonly BarocadFlexPipeSpec[],
+): string | undefined {
+  const flexSet = collectFlexPipeBodyIndices(allBodies, doc, flexPipes);
+  const partBIndices: number[] = [];
+  const staticCandidates: number[] = [];
+
+  for (let i = 0; i < allBodies.length; i++) {
+    const b = allBodies[i]!;
+    if (!isSolidBody(b) || flexSet.has(i)) continue;
+    if (bodyMatchesPartName(b, mate.partB, doc)) {
+      partBIndices.push(i);
+    } else {
+      staticCandidates.push(i);
+    }
+  }
+  if (partBIndices.length === 0) return undefined;
+
+  let earliestBlocker: string | undefined;
+  let earliestTravel = Infinity;
+  for (const candIdx of staticCandidates) {
+    const subset = [...partBIndices, candIdx].map(i => allBodies[i]!);
+    const res = clampMateValuesAgainstCollision(
+      [mate],
+      { [mate.id]: targetValue },
+      subset,
+      doc,
+      gears,
+      flexPipes,
+    );
+    const entry = res.clampedMates[mate.id];
+    if (entry?.collided) {
+      const travel = Math.abs(entry.applied);
+      if (travel < earliestTravel) {
+        earliestTravel = travel;
+        earliestBlocker = bodyLabel(allBodies[candIdx]!, doc, candIdx);
+      }
+    }
+  }
+  return earliestBlocker;
+}
+
+/**
+ * Evaluates a compiled `.barocad` assembly against all 4 automated engineering gates:
+ * 1) Manifold watertightness
+ * 2) Static pairwise interpenetration (excluding same-part & fastened pairs)
+ * 3) Kinematic stroke >= 80% across every articulated mate (with exact blocker pinpointing)
+ * 4) Stress & preload coherence (tracks staleness and available AI load cases)
+ */
+export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvaluation {
+  const {
+    bodies,
+    doc,
+    mates = [],
+    gears = [],
+    flexPipes = [],
+    stressIsStale = false,
+    hasStressResult = false,
+    loadCaseCount = 0,
+  } = input;
+
+  // Gate 1: Manifold watertightness
+  const solidEntries: { readonly index: number; readonly body: BodyResult; readonly label: string }[] = [];
+  const nonManifoldBodies: string[] = [];
+  for (let i = 0; i < bodies.length; i++) {
+    const body = bodies[i]!;
+    if (body.role === 'infill' || body.band) continue;
+    const label = bodyLabel(body, doc, i);
+    const vol = typeof body.volume === 'number' && Number.isFinite(body.volume) ? body.volume : 0;
+    const openShells = body.topology?.openShells ?? 0;
+    const ok =
+      isSolidBody(body)
+      && vol > 0
+      && openShells === 0
+      && body.topology?.kind !== 'sheet';
+    if (!ok) {
+      nonManifoldBodies.push(label);
+    } else {
+      solidEntries.push({ index: i, body, label });
+    }
+  }
+  const gate1Passed = solidEntries.length > 0 && nonManifoldBodies.length === 0;
+
+  // Gate 2: Static interference (skip flex_pipe, same-part solids, and fastened mate pairs)
+  const flexSet = collectFlexPipeBodyIndices(bodies, doc, flexPipes);
+  const overlappingPairs: StaticOverlapPair[] = [];
+  for (let i = 0; i < solidEntries.length; i++) {
+    const a = solidEntries[i]!;
+    if (flexSet.has(a.index)) continue;
+    for (let j = i + 1; j < solidEntries.length; j++) {
+      const b = solidEntries[j]!;
+      if (flexSet.has(b.index)) continue;
+      if (shareSamePartPrefix(a.label, b.label)) continue;
+      if (areFastenedTogether(a.body, b.body, mates, doc)) continue;
+
+      const ox = Math.min(a.body.mesh.bounds.max[0], b.body.mesh.bounds.max[0])
+        - Math.max(a.body.mesh.bounds.min[0], b.body.mesh.bounds.min[0]);
+      if (ox <= OVERLAP_MARGIN_MM) continue;
+      const oy = Math.min(a.body.mesh.bounds.max[1], b.body.mesh.bounds.max[1])
+        - Math.max(a.body.mesh.bounds.min[1], b.body.mesh.bounds.min[1]);
+      if (oy <= OVERLAP_MARGIN_MM) continue;
+      const oz = Math.min(a.body.mesh.bounds.max[2], b.body.mesh.bounds.max[2])
+        - Math.max(a.body.mesh.bounds.min[2], b.body.mesh.bounds.min[2]);
+      if (oz <= OVERLAP_MARGIN_MM) continue;
+
+      if (bodiesPenetrateStatically(a.body, b.body, OVERLAP_MARGIN_MM)) {
+        overlappingPairs.push({
+          bodyAKey: a.body.key,
+          bodyAName: a.label,
+          bodyBKey: b.body.key,
+          bodyBName: b.label,
+          overlapMm: [
+            Math.round(ox * 10) / 10,
+            Math.round(oy * 10) / 10,
+            Math.round(oz * 10) / 10,
+          ],
+          overlapVolumeMm3: Math.round(ox * oy * oz),
+        });
+      }
+      if (overlappingPairs.length >= 8) break;
+    }
+    if (overlappingPairs.length >= 8) break;
+  }
+  const gate2Passed = overlappingPairs.length === 0;
+
+  // Gate 3: Kinematic stroke sweep >= 80% across every articulated mate
+  const articulated = getArticulatedMates(mates);
+  const mateResults: MateStrokeResult[] = [];
+  for (const mate of articulated) {
+    const [minLimit, maxLimit] = getMateLimits(mate);
+    const maxRes = clampMateValuesAgainstCollision(
+      mates,
+      { [mate.id]: maxLimit },
+      bodies,
+      doc,
+      gears,
+      flexPipes,
+    );
+    const minRes = clampMateValuesAgainstCollision(
+      mates,
+      { [mate.id]: minLimit },
+      bodies,
+      doc,
+      gears,
+      flexPipes,
+    );
+    const maxEntry = maxRes.clampedMates[mate.id];
+    const minEntry = minRes.clampedMates[mate.id];
+    const achievedMax = maxEntry ? maxEntry.applied : maxLimit;
+    const achievedMin = minEntry ? minEntry.applied : minLimit;
+    const declaredSpan = Math.max(1e-6, maxLimit - minLimit);
+    const achievedSpan = Math.max(0, Math.min(maxLimit, achievedMax) - Math.max(minLimit, achievedMin));
+    const achievedPct = Math.round(Math.min(100, (achievedSpan / declaredSpan) * 100));
+    const passed = achievedPct >= FOUR_GATE_MIN_STROKE_PCT;
+
+    let blockedAtValue: number | undefined;
+    let blockerBodyId: string | undefined;
+    if (!passed) {
+      const blockedMax = Boolean(maxEntry?.collided);
+      const targetExtreme = blockedMax ? maxLimit : minLimit;
+      blockedAtValue = blockedMax ? achievedMax : achievedMin;
+      blockerBodyId = findMateBlockerBodyId(mate, targetExtreme, bodies, doc, gears, flexPipes);
+    }
+
+    mateResults.push({
+      mateId: mate.id,
+      partA: mate.partA,
+      partB: mate.partB,
+      minLimit,
+      maxLimit,
+      achievedMin,
+      achievedMax,
+      achievedPct,
+      passed,
+      ...(blockedAtValue !== undefined ? { blockedAtValue } : {}),
+      ...(blockerBodyId ? { blockerBodyId } : {}),
+    });
+  }
+  const failingMates = mateResults.filter(r => !r.passed);
+  const minStrokePct = mateResults.length === 0 ? 100 : Math.min(...mateResults.map(r => r.achievedPct));
+  const gate3Passed = failingMates.length === 0;
+
+  // Gate 4: Stress & preload coherence
+  const gate4Passed = !stressIsStale;
+
+  return {
+    allPassed: gate1Passed && gate2Passed && gate3Passed && gate4Passed,
+    gate1Manifold: {
+      passed: gate1Passed,
+      solidCount: solidEntries.length,
+      nonManifoldBodies,
+    },
+    gate2StaticInterference: {
+      passed: gate2Passed,
+      overlappingPairs,
+    },
+    gate3KinematicStroke: {
+      passed: gate3Passed,
+      minStrokePct,
+      mateResults,
+      failingMates,
+    },
+    gate4StressCoherence: {
+      passed: gate4Passed,
+      stressIsStale,
+      hasStressResult,
+      loadCaseCount,
+    },
+  };
+}
+
+/** Returns true iff Gate 2 or Gate 3 failed and a single automatic physics self-heal pass should execute. */
+export function shouldRunPhysicsSelfHeal(input: {
+  readonly hasAborted: boolean;
+  readonly alreadyPhysicsHealed: boolean;
+  readonly isPatch: boolean;
+  readonly evalResult: FourGateEvaluation;
+}): boolean {
+  return (
+    !input.hasAborted
+    && !input.alreadyPhysicsHealed
+    && !input.isPatch
+    && (!input.evalResult.gate2StaticInterference.passed || !input.evalResult.gate3KinematicStroke.passed)
+  );
+}
+
+/** Formats concise, exact Gate 2 & Gate 3 diagnostics for the targeted physics self-heal AI turn. */
+export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): string {
+  const lines: string[] = [];
+  if (!evalResult.gate2StaticInterference.passed) {
+    lines.push('Gate 2 Static Interference (overlapping rigid bodies):');
+    for (const pair of evalResult.gate2StaticInterference.overlappingPairs) {
+      lines.push(
+        `- OVERLAP: ${pair.bodyAName} <-> ${pair.bodyBName} (overlap AABB ${pair.overlapMm.join('x')} mm, ~${pair.overlapVolumeMm3} mm3)`,
+      );
+    }
+  }
+  if (!evalResult.gate3KinematicStroke.passed) {
+    lines.push(`Gate 3 Kinematic Stroke (< ${FOUR_GATE_MIN_STROKE_PCT}% achieved):`);
+    for (const m of evalResult.gate3KinematicStroke.failingMates) {
+      lines.push(
+        `- BLOCKED MATE: ${m.mateId} (${m.partA} -> ${m.partB}) range=[${m.minLimit}..${m.maxLimit}] achieved=${m.achievedPct}% blockedAt=${m.blockedAtValue ?? 'n/a'} blocker=${m.blockerBodyId ?? 'unknown'}`,
+      );
+    }
+  }
+  return lines.join('\n');
+}

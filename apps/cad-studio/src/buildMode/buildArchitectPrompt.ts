@@ -210,3 +210,26 @@ export function mergeRepairProseWithSummary(
   if (!repair || repair === base) return base;
   return `${base}\n\n${repair}`;
 }
+
+/** Builds a targeted physics/kinematics self-heal prompt using exact Gate 2/3 blocker diagnostics while preserving the Stage 1 blueprint. */
+export function formatBarocadPhysicsHealPrompt(
+  currentSource: string,
+  diagnostic: string,
+  architectSpec?: string | null,
+): string {
+  const sections = [
+    'Automated physics & kinematics checks failed on the compiled BaroCAD model below:',
+    `Current BaroCAD model:\n\`\`\`barocad\n${currentSource.trim()}\n\`\`\``,
+    `Exact failure diagnostics:\n${diagnostic.trim()}`,
+  ];
+  const trimmedSpec = architectSpec?.trim();
+  if (trimmedSpec) {
+    sections.push(
+      `Stage 1 Engineering Design Blueprint (preserve the intended design, materials, DRY instancing, and overall proportions while fixing clearances and mate chains):\n${trimmedSpec}`,
+    );
+  }
+  sections.push(
+    'Fix instructions:\n- For every blocked `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset the carriage cleanly outside the rail.\n- Chain compound axes (e.g. X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy.\n- Eliminate static interpenetration between moving and stationary bodies without deleting functional parts.\n- Output ONE corrected ```barocad ... ``` block and a 1-sentence note summarizing what clearance/mate changed.',
+  );
+  return sections.join('\n\n');
+}
