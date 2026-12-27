@@ -600,8 +600,8 @@ describe('Command SSOT Registry Phase 2 — 40 Commands Parity Gate (Core + Shee
         assert.equal(historyNumberRule(fixture.doc.nodes, fixture.targetNodeIndex, 'size'), 'positive');
       }
       if (spec.commandId === 'end-cap') {
-        assert.equal(commandNumberRule('end-cap', 't'), 'positive');
-        assert.equal(historyNumberRule(fixture.doc.nodes, fixture.targetNodeIndex, 'thickness'), 'positive');
+        assert.deepEqual(commandNumberRule('end-cap', 't'), { rangeMin: 0.5, rangeMax: 100, unit: 'mm' });
+        assert.deepEqual(historyNumberRule(fixture.doc.nodes, fixture.targetNodeIndex, 'thickness'), { rangeMin: 0.5, rangeMax: 100, unit: 'mm' });
       }
       if (spec.commandId === 'gusset') {
         assert.equal(commandNumberRule('gusset', 'l1'), 'positive');
