@@ -348,14 +348,14 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
       {!n && <div className="empty" role="status">{t('steps.empty')}</div>}
       {step && <>
         <div className="flex items-center justify-between gap-1">
-          <Button size="xs" variant="ghost" aria-label="Previous step" title={t('steps.prev')} disabled={index <= 0} onClick={() => (onStepBy ? onStepBy(-1) : onGo(index - 1))}>{t('steps.prev')}</Button>
-          <span role="status" aria-label="Step position" className="text-[11px] font-medium">{t('steps.position', { current: index + 1, total: n })}</span>
-          <Button size="xs" variant="ghost" aria-label="Next step" title={t('steps.next')} disabled={index >= n - 1} onClick={() => (onStepBy ? onStepBy(1) : onGo(index + 1))}>{t('steps.next')}<Icon name="chevron_right" small /></Button>
+          <Button size="xs" variant="ghost" aria-label={t('steps.prev')} title={t('steps.prev')} disabled={index <= 0} onClick={() => (onStepBy ? onStepBy(-1) : onGo(index - 1))}>{t('steps.prev')}</Button>
+          <span role="status" aria-label={t('steps.position', { current: index + 1, total: n })} className="text-[11px] font-medium">{t('steps.position', { current: index + 1, total: n })}</span>
+          <Button size="xs" variant="ghost" aria-label={t('steps.next')} title={t('steps.next')} disabled={index >= n - 1} onClick={() => (onStepBy ? onStepBy(1) : onGo(index + 1))}>{t('steps.next')}<Icon name="chevron_right" small /></Button>
         </div>
         <div
           className="flex flex-col gap-1 rounded border border-border/70 px-1.5 py-1"
           role="group"
-          aria-label="Step playback"
+          aria-label={t('steps.playbackAria')}
           data-playback-state={playing ? 'playing' : 'paused'}
           data-repeat={repeat ? 'true' : 'false'}
           data-reduced-motion={reducedMotion ? 'true' : 'false'}
@@ -366,10 +366,10 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
               type="button"
               size="xs"
               variant={playing ? 'default' : 'ghost'}
-              aria-label={playing ? 'Pause steps' : 'Play steps'}
+              aria-label={playing ? t('steps.pauseAria') : t('steps.playAria')}
               aria-pressed={playing}
               disabled={n <= 1}
-              title={playing ? 'Pause step playback' : 'Play through saved steps (display only)'}
+              title={playing ? t('steps.pauseTitle') : t('steps.playTitle')}
               onClick={() => onPlay?.(!playing)}
             >
               <Icon name={playing ? 'pause' : 'play_arrow'} small />{playing ? t('steps.pause') : t('steps.play')}
@@ -378,16 +378,16 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
               type="button"
               size="xs"
               variant={repeat ? 'default' : 'ghost'}
-              aria-label="Repeat steps"
+              aria-label={t('steps.repeatAria')}
               aria-pressed={repeat}
               disabled={n <= 1}
-              title="Loop playback back to Step 1 after the last step"
+              title={t('steps.repeatTitle')}
               onClick={() => onRepeat?.(!repeat)}
             >
               <Icon name="refresh" small />{t('steps.repeat')}
             </Button>
             <NativeSelect
-              aria-label="Playback speed"
+              aria-label={t('steps.speedAria')}
               className="w-16"
               disabled={n <= 1}
               value={String(speed)}
@@ -400,9 +400,9 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
             <span className="shrink-0">{t('steps.seek')}</span>
             <input
               type="range"
-              aria-label="Seek assembly step"
-              aria-valuetext={`Step ${index + 1} of ${n}: ${step.name}`}
-              className="w-full accent-[var(--accent)] cursor-pointer"
+              aria-label={t('steps.seekAria')}
+              aria-valuetext={`${t('steps.position', { current: index + 1, total: n })}: ${step.name}`}
+              className="w-full accent-primary cursor-pointer"
               min={0}
               max={Math.max(0, n - 1)}
               step={1}
@@ -412,7 +412,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
             />
           </label>
           {(reducedMotion || (cameraOverridden && (!!step.view || playing))) && (
-            <div className="text-[10px] text-muted-foreground" role="status" aria-label="Playback view status">
+            <div className="text-[10px] text-muted-foreground" role="status" aria-label={t('steps.viewStatusAria')}>
               {cameraOverridden && (!!step.view || playing) ? t('steps.manualCameraKept') : ''}
               {cameraOverridden && (!!step.view || playing) && reducedMotion ? ' ' : ''}
               {reducedMotion ? t('steps.reducedMotionNote') : ''}

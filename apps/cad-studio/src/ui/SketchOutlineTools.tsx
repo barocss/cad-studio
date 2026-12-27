@@ -292,23 +292,23 @@ export function SketchOutlineTools({
         <div className="card-title" style={{ marginTop: 10 }}>{t('sketch.outline.faceSection')}</div>
         {sketch.anchor?.face?.linkSourceHint && <p>{localizeLinkHint(sketch.anchor.face.linkSourceHint)}</p>}
         <div className="sk-offset">
-          <Button variant="ghost" aria-label="Use the face outline" data-tip={t('sketch.outline.useTip')} data-tip-desc={t('sketch.outline.useDesc')} onClick={() => onUseOutline(false)}>{t('sketch.outline.useTip')}</Button>
-          <Button variant="ghost" aria-label="Face outline as references" data-tip={t('sketch.outline.refTip')} data-tip-desc={t('sketch.outline.refDesc')} onClick={() => onUseOutline(true)}>{t('sketch.outline.refTip')}</Button>
+          <Button variant="ghost" aria-label={t('sketch.outline.useTip')} data-tip={t('sketch.outline.useTip')} data-tip-desc={t('sketch.outline.useDesc')} onClick={() => onUseOutline(false)}>{t('sketch.outline.useTip')}</Button>
+          <Button variant="ghost" aria-label={t('sketch.outline.refTip')} data-tip={t('sketch.outline.refTip')} data-tip-desc={t('sketch.outline.refDesc')} onClick={() => onUseOutline(true)}>{t('sketch.outline.refTip')}</Button>
         </div>
       </>}
       {canLinkInset && <><Button type="button" variant="ghost" data-sketch-action onClick={linkInset}>{t('sketch.outline.linkFaceInset')}</Button><p>{t('sketch.outline.linkFaceInsetHint')}</p></>}
       {onOffset && (showOffsetFields || sketch.association || activeOffsets.length > 0) && <>
         <div className="card-title" style={{ marginTop: 10 }}>{t('sketch.outline.offsetSection')}</div>
         {sketch.association && <>
-          <p role="status">Linked face outline and inset · {sketch.association.insetMM} mm</p>
+          <p role="status">{t('sketch.outline.linkedInsetStatus', { mm: sketch.association.insetMM })}</p>
           <p>{sketch.editNode === undefined
-            ? 'To change the linked distance, finish the sketch and edit it in History.'
-            : 'To change the linked distance, return to its History editor.'}</p>
-          <p>Geometry or plane edits detach this link.</p>
+            ? t('sketch.outline.linkedFinishHint')
+            : t('sketch.outline.linkedReturnHint')}</p>
+          <p>{t('sketch.outline.linkedDetachHint')}</p>
         </>}
         {showOffsetFields && <>
           <div className="sk-offset">
-            <span className="num"><Input ref={offsetInput} aria-label="Offset distance" type="text" inputMode="decimal" value={offsetBy}
+            <span className="num"><Input ref={offsetInput} aria-label={t('sketch.outline.offsetDistanceAria')} type="text" inputMode="decimal" value={offsetBy}
               data-sketch-action
               className="scroll-my-1"
               onFocus={event => revealOffsetField(event.currentTarget)}
@@ -320,13 +320,13 @@ export function SketchOutlineTools({
                 if (canLinkInset && !event.repeat) linkInset();
               }}
               onChange={e => { setOffsetBy(e.target.value); setInsetRefusal(null); setOffsetRefusal(null); }} /><em>mm</em></span>
-            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset outward" data-tip={t('sketch.outline.offsetOutTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetOutDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('out')}>{t('sketch.outline.out')}</Button>}
-            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset inward" data-tip={t('sketch.outline.offsetInTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetInDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('in')}>{t('sketch.outline.in')}</Button>}
+            {activeTarget && <Button variant="outline" size="xs" aria-label={t('sketch.outline.offsetOutAria')} data-tip={t('sketch.outline.offsetOutTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetOutDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('out')}>{t('sketch.outline.out')}</Button>}
+            {activeTarget && <Button variant="outline" size="xs" aria-label={t('sketch.outline.offsetInAria')} data-tip={t('sketch.outline.offsetInTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetInDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('in')}>{t('sketch.outline.in')}</Button>}
           </div>
           {activeTarget && <div className="sk-offset mt-1 gap-1.5 flex-wrap items-center">
             <span className="num">
               <Input
-                aria-label="Offset instances"
+                aria-label={t('sketch.outline.offsetInstancesAria')}
                 type="text"
                 inputMode="numeric"
                 value={instancesBy}
@@ -337,30 +337,30 @@ export function SketchOutlineTools({
               <em>×</em>
             </span>
             <NativeSelect
-              aria-label="Offset corner style"
+              aria-label={t('sketch.outline.cornerStyleAria')}
               className="text-xs rounded border border-input bg-transparent px-1.5 py-1"
               value={cornerStyle}
               onChange={e => setCornerStyle(e.target.value as SketchOffsetCornerStyle)}
             >
-              <option value="miter">Miter</option>
-              <option value="round">Round</option>
-              <option value="bevel">Bevel</option>
+              <option value="miter">{t('sketch.outline.cornerMiter')}</option>
+              <option value="round">{t('sketch.outline.cornerRound')}</option>
+              <option value="bevel">{t('sketch.outline.cornerBevel')}</option>
             </NativeSelect>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
               <input
                 type="checkbox"
-                aria-label="Symmetric offset"
+                aria-label={t('sketch.outline.symmetricAria')}
                 checked={symmetric}
                 onChange={e => setSymmetric(e.target.checked)}
               />
-              Symmetric
+              {t('sketch.outline.symmetricLabel')}
             </label>
           </div>}
         </>}
         {insetError && <p id={insetErrorId} className="sk-band-err" role="alert">{localizeSketchOffsetError(insetError.message, t)}</p>}
         {offsetError && <p id={offsetErrorId} className="sk-band-err" role="alert">{localizeSketchOffsetError(offsetError, t)}</p>}
         {activeOffsets.length > 0 && onEditOffset && (
-          <div role="list" aria-label="Parametric offsets">
+          <div role="list" aria-label={t('sketch.outline.parametricListAria')}>
             {activeOffsets.map((spec, idx) => (
               <ParametricOffsetRow
                 key={spec.id}
@@ -376,11 +376,11 @@ export function SketchOutlineTools({
       </>}
       {hasSketchText && onExplodeText && <>
         <div className="card-title" style={{ marginTop: 10 }}>{t('sketch.outline.textSection')}</div>
-        <Button variant="secondary" size="sm" className="w-full" aria-label="Explode text to curves" data-tip={t('sketch.outline.explodeTextTip')} data-tip-focus data-tip-desc={t('sketch.outline.explodeTextDesc')} onClick={onExplodeText}>{t('sketch.outline.explodeTextBtn')}</Button>
+        <Button variant="secondary" size="sm" className="w-full" aria-label={t('sketch.outline.explodeTextTip')} data-tip={t('sketch.outline.explodeTextTip')} data-tip-focus data-tip-desc={t('sketch.outline.explodeTextDesc')} onClick={onExplodeText}>{t('sketch.outline.explodeTextBtn')}</Button>
       </>}
       {onToCurves && <>
         <div className="card-title" style={{ marginTop: 12 }}>{t('sketch.outline.curvesSection')}</div>
-        <Button variant="secondary" size="sm" className="w-full" aria-label="Make curves" data-tip={t('sketch.outline.makeCurvesTip')} data-tip-focus data-tip-desc={MAKE_CURVES_HELP} onClick={onToCurves}>{t('sketch.outline.makeCurvesBtn')}</Button>
+        <Button variant="secondary" size="sm" className="w-full" aria-label={t('sketch.outline.makeCurvesTip')} data-tip={t('sketch.outline.makeCurvesTip')} data-tip-focus data-tip-desc={MAKE_CURVES_HELP} onClick={onToCurves}>{t('sketch.outline.makeCurvesBtn')}</Button>
       </>}
     </>;
 }
