@@ -8198,6 +8198,7 @@ test('2-Pass 4-view visual self-verification injects craft prompt, enforces JSON
 
   // 7. Belt <-> pulley intentional contact exclusion & sculpted few-shot idioms
   assert.equal(isBeltPulleyContactPair('v6_block.belt_loop', 'alt_pulley_l.groove'), true);
+  assert.equal(isBeltPulleyContactPair('serpentine_belt.belt_loop', 'main_damper'), true);
   assert.equal(isBeltPulleyContactPair('timing_belt', 'idler_tensioner'), true);
   assert.equal(isBeltPulleyContactPair('intake_plenum_asm.plenum_r', 'head_left.coil_2.cap'), false);
   assert.equal(isBeltPulleyContactPair('v6_block.belt_loop', 'bank_left.cyl_head'), false);
@@ -8248,22 +8249,27 @@ test('2-Pass 4-view visual self-verification injects craft prompt, enforces JSON
       b_turbo: { name: 'turbo_l' },
       b_bad_pipe: { name: 'exhaust_and_charge.exh_l1' },
       b_good_pipe: { name: 'exhaust_and_charge.charge_l' },
+      b_branch_gap: { name: 'intake_system.y_branch_l' },
     },
   };
   const pipeBodies = [
-    makeSolidBox('b_block', 0, 40, -10, 10, 0, 20),
-    makeSolidBox('b_turbo', 80, 100, -10, 10, 0, 20),
+    makeSolidBox('b_block', 0, 40, -32, 32, 0, 20),
+    makeSolidBox('b_turbo', 80, 100, -32, 32, 0, 20),
     // Bad pipe: min end seated at block (x=40), max end hanging in mid-air at x=65 (15 mm gap to turbo!)
     makeSolidBox('b_bad_pipe', 40, 65, -3, 3, 5, 11),
     // Good pipe: spans cleanly block (x=40) to turbo (x=80)
     makeSolidBox('b_good_pipe', 40, 80, -3, 3, 12, 18),
+    // Y-branch with 6 mm axial gap before turbo (x=74 vs x=80), separated >= 20 mm laterally from other pipes
+    makeSolidBox('b_branch_gap', 40, 74, -30, -24, 4, 10),
   ];
   const openEnds = detectDisconnectedPipeEndpoints(pipeBodies as unknown as EvalResult['bodies'], pipeDoc);
-  assert.equal(openEnds.length, 1);
+  assert.equal(openEnds.length, 2);
   assert.equal(openEnds[0]?.bodyId, 'exhaust_and_charge.exh_l1');
   assert.equal(openEnds[0]?.end, 'max');
   assert.equal(openEnds[0]?.axis, 'x');
   assert.ok((openEnds[0]?.gapMm ?? 0) >= 14.9);
+  assert.equal(openEnds[1]?.bodyId, 'intake_system.y_branch_l');
+  assert.ok((openEnds[1]?.gapMm ?? 0) >= 5.9);
 
   // Verify formatFourGateDiagnosticForAi surfaces OPEN PIPE END verbatim
   const diagText = formatFourGateDiagnosticForAi({
@@ -8282,6 +8288,15 @@ test('2-Pass 4-view visual self-verification injects craft prompt, enforces JSON
     'utf8',
   );
   assert.equal(colliderSrc.includes('if (isBeltPulleyContactPair(mcEntry.label, scEntry.label)) continue;'), true);
+
+  // Verify repair/physics self-heal never pushes >20KB generated prompts into body.turns (chatServer HTTP 400 guard)
+  assert.equal(actionsSrc.includes('turns: [...priorTurns, repairPrompt]'), false);
+  assert.equal(actionsSrc.includes('turns: [...priorTurns, physPrompt]'), false);
+  const sseSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/buildMode/buildChatSseBridge.ts'),
+    'utf8',
+  );
+  assert.equal(sseSrc.includes('entry.length > 19_500'), true);
 });
 
 

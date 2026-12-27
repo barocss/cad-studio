@@ -751,7 +751,7 @@ function orderedBodyPairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
 }
 
-const PIPE_BODY_LABEL_RE = /(?:^|[._\s-])(pipe|runner|exhaust|exh|intake|charge|manifold|duct|tube|header|downpipe)(?:$|[._\s-0-9])/i;
+const PIPE_BODY_LABEL_RE = /(?:^|[._\s-])(pipe|runner|exhaust|exh|intake|charge|manifold|duct|tube|header|downpipe|branch|y_branch|crossover|plenum_pipe|intercooler_pipe)(?:$|[._\s-0-9])/i;
 const PIPE_ENDPOINT_GAP_TOL_MM = 3.0;
 
 function pointToAabbDistMm(

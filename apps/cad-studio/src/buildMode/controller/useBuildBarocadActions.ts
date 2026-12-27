@@ -559,7 +559,7 @@ export function useBuildBarocadActions({
           const healed = await streamBuildChatTurn({
             prompt: repairPrompt,
             doc,
-            turns: [...priorTurns, repairPrompt],
+            turns: priorTurns,
             codeFirst: true,
             session: session ?? chatSessionRef.current,
             blobs: chatBlobsRef.current,
@@ -1034,7 +1034,7 @@ export function useBuildBarocadActions({
                   const physRes = await streamBuildChatTurn({
                     prompt: physPrompt,
                     doc,
-                    turns: [...priorTurns, physPrompt],
+                    turns: priorTurns,
                     codeFirst: true,
                     session: result.session ?? chatSessionRef.current,
                     blobs: chatBlobsRef.current,
