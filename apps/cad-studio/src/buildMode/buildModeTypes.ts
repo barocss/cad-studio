@@ -4,6 +4,7 @@ import type {
   BarocadCheck,
   BarocadFlexPipeSpec,
   BarocadGearInstanceSpec,
+  BarocadInstanceSpec,
   BarocadMateSpec,
   BarocadParam,
   BarocadParamDimensionType,
@@ -95,6 +96,7 @@ export interface BuildVersionSnapshot {
   readonly studies?: readonly BarocadStudySpec[];
   readonly gears?: readonly BarocadGearInstanceSpec[];
   readonly flexPipes?: readonly BarocadFlexPipeSpec[];
+  readonly instances?: readonly BarocadInstanceSpec[];
 }
 
 export type BuildPrinterBedPresetId = 'standard-256' | 'mid-250' | 'compact-220';

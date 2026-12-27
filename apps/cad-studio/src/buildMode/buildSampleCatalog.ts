@@ -19,7 +19,9 @@ export type BuildSampleId =
   | 'watch-case'
   | 'coil-damper'
   | 'engraved-enclosure'
-  | 'modular-rover';
+  | 'modular-rover'
+  | 'aerodynamic-subd-fairing'
+  | 'welded-steel-gantry';
 
 export interface BuildSampleItem {
   readonly id: BuildSampleId;
@@ -1179,6 +1181,136 @@ mate rocker_left revolute rover_hull bogie_left axis=y at=[0, chassis_w/2 + 4, w
 
 check bogie_span > wheel_r * 3
 check chassis_len > bogie_span + 30`,
+  },
+  {
+    id: 'aerodynamic-subd-fairing',
+    icon: 'waves',
+    titleKey: 'buildMode.sample.aerodynamicSubdFairing.title',
+    tagsKey: 'buildMode.sample.aerodynamicSubdFairing.tags',
+    promptKey: 'buildMode.sample.aerodynamicSubdFairing.prompt',
+    barocadSource: `param span = 160 [120..220]
+param width = 76 [56..108]
+param shell_t = 2.6 [1.6..4.5]
+param pod_h = 24 [16..34]
+
+material shell_pearl base="#e2e8f0" metalness=0.14 roughness=0.22 clearcoat=0.45
+material canopy_tint base="#0f172a" metalness=0.08 roughness=0.08 opacity=0.48 clearcoat=0.42
+material carbon_trim base="#1e293b" metalness=0.16 roughness=0.40
+material ti_mount base="#94a3b8" metalness=0.88 roughness=0.22
+
+render:
+  look dark-rim
+  exposure 1.15
+  rim 0.90
+  roughness 0.24
+  camera iso
+
+part fairing_body material=shell_pearl:
+  sketch nose_s on yz at=[-span*0.50, 0, 0]:
+    ellipse rx=width*0.18 ry=10 cx=0 cy=11
+  sketch mid_f_s on yz at=[-span*0.14, 0, 0]:
+    ellipse rx=width*0.48 ry=24 cx=0 cy=16
+  sketch mid_a_s on yz at=[span*0.18, 0, 0]:
+    ellipse rx=width*0.42 ry=20 cx=0 cy=15
+  sketch aft_s on yz at=[span*0.50, 0, 0]:
+    ellipse rx=width*0.16 ry=9 cx=0 cy=12
+  surface_loft canopy_skin from [nose_s, mid_f_s, mid_a_s, aft_s] smooth=true
+  thicken canopy_skin t=shell_t dir=in as fairing_shell
+
+part cockpit_dome material=canopy_tint:
+  subd_box pod_core size=[70, 40, pod_h] divs=2 level=2 at=[-12, 0, 32]
+
+part dorsal_hatch material=carbon_trim:
+  sketch hatch_s on xy at=[30, 0, 29]:
+    rect w=38 h=22
+  surface_patch hatch_skin from hatch_s continuity=G1 bulge=0.35
+  thicken hatch_skin t=2.0 dir=out as hatch_cap
+
+part mount_ear material=ti_mount:
+  box ear_plate size=[20, 14, 4] at=[0, 0, 2]
+  hole ear_plate d=5.2 through=true at=[0, 0, 2]
+
+place mount_ear as ear_fl at=[-span*0.20, width*0.44, 6]
+place mount_ear as ear_fr at=[-span*0.20, -width*0.44, 6]
+place mount_ear as ear_rl at=[span*0.20, width*0.38, 6]
+place mount_ear as ear_rr at=[span*0.20, -width*0.38, 6]
+
+check span > width * 1.4
+check shell_t >= 1.6`,
+  },
+  {
+    id: 'welded-steel-gantry',
+    icon: 'architecture',
+    titleKey: 'buildMode.sample.weldedSteelGantry.title',
+    tagsKey: 'buildMode.sample.weldedSteelGantry.tags',
+    promptKey: 'buildMode.sample.weldedSteelGantry.prompt',
+    barocadSource: `param span_x = 180 [140..240]
+param span_y = 104 [80..140]
+param col_h = 116 [90..160]
+param tube_w = 18 [14..24]
+param tube_wall = 2.4 [1.6..4.0]
+param trolley_x = 0 [-52..52]
+
+material frame_steel base="#334155" metalness=0.84 roughness=0.30
+material beam_alloy base="#94a3b8" metalness=0.88 roughness=0.24
+material plate_dark base="#1e293b" metalness=0.82 roughness=0.34
+material trolley_amber base="#d97706" metalness=0.14 roughness=0.28 clearcoat=0.40
+
+render:
+  look dark-rim
+  exposure 1.14
+  rim 0.90
+  roughness 0.28
+  camera iso
+
+frame gantry_frame path=[[-span_x/2, -span_y/2, 0], [-span_x/2, -span_y/2, col_h], [span_x/2, -span_y/2, col_h], [span_x/2, -span_y/2, 0], [-span_x/2, span_y/2, 0], [-span_x/2, span_y/2, col_h], [span_x/2, span_y/2, col_h], [span_x/2, span_y/2, 0]] segments=[[0,1],[1,2],[2,3],[4,5],[5,6],[6,7],[1,5],[2,6]] profile=rect size=[tube_w, tube_w] wall=tube_wall corner=miter material=frame_steel
+gusset gus_fl on gantry_frame point=1 members=[0,1] legs=[26, 26] t=4 material=plate_dark
+gusset gus_fr on gantry_frame point=2 members=[1,2] legs=[26, 26] t=4 material=plate_dark
+gusset gus_rl on gantry_frame point=5 members=[3,4] legs=[26, 26] t=4 material=plate_dark
+gusset gus_rr on gantry_frame point=6 members=[4,5] legs=[26, 26] t=4 material=plate_dark
+end_cap cap_fl on gantry_frame member=0 end=start fit=over t=3.5 material=plate_dark
+end_cap cap_fr on gantry_frame member=2 end=end fit=over t=3.5 material=plate_dark
+end_cap cap_rl on gantry_frame member=3 end=start fit=over t=3.5 material=plate_dark
+end_cap cap_rr on gantry_frame member=5 end=end fit=over t=3.5 material=plate_dark
+
+part bridge_beam material=beam_alloy:
+  frame rail_ibeam path=[[trolley_x, -span_y/2 - 14, col_h + tube_w/2 + 8], [trolley_x, span_y/2 + 14, col_h + tube_w/2 + 8]] profile=ibeam size=[16, 12] wall=2.4 material=beam_alloy
+
+part leg_foot material=plate_dark:
+  box foot_plate size=[38, 38, 5] at=[0, 0, -6]
+  hole foot_plate d=4.8 through=true at=[13, 13, -6]
+  hole foot_plate d=4.8 through=true at=[-13, 13, -6]
+  hole foot_plate d=4.8 through=true at=[13, -13, -6]
+  hole foot_plate d=4.8 through=true at=[-13, -13, -6]
+
+place leg_foot as foot_fl at=[-span_x/2, -span_y/2, 0]
+place leg_foot as foot_fr at=[span_x/2, -span_y/2, 0]
+place leg_foot as foot_rl at=[-span_x/2, span_y/2, 0]
+place leg_foot as foot_rr at=[span_x/2, span_y/2, 0]
+
+part roller_wheel material=beam_alloy:
+  cylinder wheel r=6 h=4 axis=x
+
+part hoist_trolley material=trolley_amber:
+  box carriage size=[28, 36, 12] at=[trolley_x, 0, col_h + tube_w/2 + 27]
+  box cheek_l size=[4, 34, 20] at=[trolley_x - 10, 0, col_h + tube_w/2 + 14] material=plate_dark
+  box cheek_r size=[4, 34, 20] at=[trolley_x + 10, 0, col_h + tube_w/2 + 14] material=plate_dark
+  cylinder hook_stem r=3.5 h=16 axis=z at=[trolley_x, 0, col_h + tube_w/2 + 2] material=plate_dark
+
+subassembly trolley_bogie:
+  place hoist_trolley as body at=[0, 0, 0]
+  place roller_wheel as wheel_fl at=[trolley_x - 11, 12, col_h + tube_w/2 + 19]
+  place roller_wheel as wheel_fr at=[trolley_x + 11, 12, col_h + tube_w/2 + 19]
+  place roller_wheel as wheel_rl at=[trolley_x - 11, -12, col_h + tube_w/2 + 19]
+  place roller_wheel as wheel_rr at=[trolley_x + 11, -12, col_h + tube_w/2 + 19]
+
+place trolley_bogie as bogie_main at=[0, 0, 0]
+
+mate trolley_slide slider gantry_frame bridge_beam axis=x limits=[-52, 52]
+mate hoist_cross slider bridge_beam bogie_main axis=y limits=[-36, 36]
+
+check span_x > span_y
+check col_h > tube_w * 4`,
   },
 ] as const;
 

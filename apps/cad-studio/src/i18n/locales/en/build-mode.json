@@ -351,6 +351,14 @@
   "buildMode.sample.modularRover.tags": "v6 Subassembly · 4 Wheels · Revolute",
   "buildMode.sample.modularRover.prompt": "Design a 148×82 mm modular exploration rover with an aerospace-white chamfered deck, deep-navy solar array, titanium camera mast embossed with \"V6\", and reusable left/right 2-wheel rocker-bogie subassemblies (Ø36 mm rubber tires on titanium hubs) articulated with a ±18° revolute suspension mate.",
 
+  "buildMode.sample.aerodynamicSubdFairing.title": "Aero SubD Drone Fairing",
+  "buildMode.sample.aerodynamicSubdFairing.tags": "Surface Loft · G1 Patch · SubD",
+  "buildMode.sample.aerodynamicSubdFairing.prompt": "Design a 160×76 mm aerodynamic drone fairing using a thickened 4-station lofted pearl shell, a level-2 SubD tinted cockpit dome, a G1 surface-patch carbon hatch, and four bolted titanium mounting ears.",
+
+  "buildMode.sample.weldedSteelGantry.title": "Welded Steel Gantry Crane",
+  "buildMode.sample.weldedSteelGantry.tags": "Frame · Gusset · Slider Mate",
+  "buildMode.sample.weldedSteelGantry.prompt": "Build a 180×104×116 mm welded rectangular-tube steel gantry frame with corner gussets, bottom end caps, four bolted base plates, an I-beam bridge rail, and a rolling 4-wheel amber hoist trolley on dual slider mates.",
+
   "buildMode.offline.title": "AI Server Disconnected",
   "buildMode.offline.guidanceBody": "Live AI (Antigravity / Gemini) is currently disconnected, so free-form 3D prompts cannot be generated yet. Reconnect after starting your local chat server, or explore verified .barocad samples and the Live Code editor right away.",
   "buildMode.offline.reconnect": "Reconnect",

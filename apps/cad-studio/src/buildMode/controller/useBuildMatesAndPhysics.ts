@@ -4,6 +4,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type {
   BarocadFlexPipeSpec,
   BarocadGearInstanceSpec,
+  BarocadInstanceSpec,
   BarocadMateSpec,
   BarocadStudySpec,
 } from '../barocadCompiler';
@@ -45,6 +46,7 @@ export function useBuildMatesAndPhysics({
   const [compiledMates, setCompiledMates] = useState<readonly BarocadMateSpec[]>([]);
   const [compiledGears, setCompiledGears] = useState<readonly BarocadGearInstanceSpec[]>([]);
   const [compiledFlexPipes, setCompiledFlexPipes] = useState<readonly BarocadFlexPipeSpec[]>([]);
+  const [compiledInstances, setCompiledInstances] = useState<readonly BarocadInstanceSpec[]>([]);
   const [mateValues, setMateValues] = useState<Readonly<Record<string, number>>>({});
   const [matePlaying, setMatePlaying] = useState(false);
   const [compiledStudies, setCompiledStudies] = useState<readonly BarocadStudySpec[]>([]);
@@ -131,6 +133,7 @@ export function useBuildMatesAndPhysics({
       studies: readonly BarocadStudySpec[],
       gears: readonly BarocadGearInstanceSpec[] = [],
       flexPipes: readonly BarocadFlexPipeSpec[] = [],
+      instances: readonly BarocadInstanceSpec[] = [],
     ) => {
       cancelPhysicsRaf();
       setPhysicsMode('idle');
@@ -140,6 +143,7 @@ export function useBuildMatesAndPhysics({
       setCompiledStudies(studies);
       setCompiledGears(gears);
       setCompiledFlexPipes(flexPipes);
+      setCompiledInstances(instances);
       const nextArticulated = getArticulatedMates(mates);
       if (nextArticulated.length === 0) {
         setMatePlaying(false);
@@ -358,6 +362,7 @@ export function useBuildMatesAndPhysics({
     setCompiledMates([]);
     setCompiledGears([]);
     setCompiledFlexPipes([]);
+    setCompiledInstances([]);
     setMateValues({});
     setMatePlaying(false);
     setCompiledStudies([]);
@@ -369,6 +374,7 @@ export function useBuildMatesAndPhysics({
     compiledMates,
     compiledGears,
     compiledFlexPipes,
+    compiledInstances,
     mateValues,
     clampedMates,
     matePlaying,

@@ -273,6 +273,7 @@ export function BarocssBuildWorkspace({
           onToggleMeasure?.();
         }}
         partItems={ctrl.partItems}
+        compiledInstances={ctrl.compiledInstances}
         hasActivePartFilter={ctrl.hasActivePartFilter}
         onTogglePartIsolate={ctrl.handleTogglePartIsolate}
         onTogglePartHidden={ctrl.handleTogglePartHidden}

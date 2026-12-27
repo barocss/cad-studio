@@ -6,6 +6,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type {
   BarocadFaceDirection,
+  BarocadInstanceSpec,
   BarocadMateSpec,
   BarocadStudyMaterial,
   BarocadStudySpec,
@@ -77,6 +78,7 @@ export interface BuildStagePillsProps {
   readonly measureReadoutLabel?: string | null;
   readonly onToggleMeasure?: () => void;
   readonly partItems?: readonly BuildPartSummaryItem[];
+  readonly compiledInstances?: readonly BarocadInstanceSpec[];
   readonly partsOpen?: boolean;
   readonly hasActivePartFilter?: boolean;
   readonly onToggleParts?: () => void;
@@ -163,6 +165,7 @@ export function BuildStagePills({
   measureReadoutLabel = null,
   onToggleMeasure,
   partItems = [],
+  compiledInstances = [],
   partsOpen = false,
   hasActivePartFilter = false,
   onToggleParts,
@@ -384,6 +387,7 @@ export function BuildStagePills({
       {activeTab === 'view' && partsOpen && onToggleParts && onTogglePartIsolate && onTogglePartHidden && onShowAllParts && (
         <BuildPartsPopover
           items={partItems}
+          instances={compiledInstances}
           hasActiveFilter={hasActivePartFilter}
           onToggleIsolate={onTogglePartIsolate}
           onToggleHidden={onTogglePartHidden}

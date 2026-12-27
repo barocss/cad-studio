@@ -20,6 +20,7 @@ import {
   type BarocadCompileResult,
   type BarocadFlexPipeSpec,
   type BarocadGearInstanceSpec,
+  type BarocadInstanceSpec,
   type BarocadMateSpec,
   type BarocadRenderSectionSpec,
   type BarocadStudySpec,
@@ -94,6 +95,7 @@ export interface UseBuildBarocadActionsOptions {
     studies: readonly BarocadStudySpec[],
     gears?: readonly BarocadGearInstanceSpec[],
     flexPipes?: readonly BarocadFlexPipeSpec[],
+    instances?: readonly BarocadInstanceSpec[],
   ) => void;
   readonly recordVersionSnapshot: (input: RecordVersionSnapshotInput) => void;
   readonly setHistoryVersion: Dispatch<SetStateAction<number>>;
@@ -393,6 +395,7 @@ export function useBuildBarocadActions({
         compiled.studies,
         compiled.gears,
         compiled.flexPipes,
+        compiled.instances,
       );
       setCurrentBarocadSource(code);
       recordVersionSnapshot({
@@ -406,6 +409,7 @@ export function useBuildBarocadActions({
         studies: compiled.studies,
         gears: compiled.gears,
         flexPipes: compiled.flexPipes,
+        instances: compiled.instances,
       });
       const pills = computeBuildVerificationPills(verifiedBodies, t);
       const mergedWarnings = [
@@ -1112,6 +1116,7 @@ export function useBuildBarocadActions({
         verified.compiled.studies,
         verified.compiled.gears,
         verified.compiled.flexPipes,
+        verified.compiled.instances,
       );
       setCurrentBarocadSource(nextSource);
       recordVersionSnapshot({
@@ -1125,6 +1130,7 @@ export function useBuildBarocadActions({
         studies: verified.compiled.studies,
         gears: verified.compiled.gears,
         flexPipes: verified.compiled.flexPipes,
+        instances: verified.compiled.instances,
       });
       const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
       setMessages(prev =>
@@ -1182,6 +1188,7 @@ export function useBuildBarocadActions({
         res.compiled.studies,
         res.compiled.gears,
         res.compiled.flexPipes,
+        res.compiled.instances,
       );
       setCurrentBarocadSource(nextSource);
       recordVersionSnapshot({
@@ -1195,6 +1202,7 @@ export function useBuildBarocadActions({
         studies: res.compiled.studies,
         gears: res.compiled.gears,
         flexPipes: res.compiled.flexPipes,
+        instances: res.compiled.instances,
       });
       const pills = computeBuildVerificationPills(res.verifiedBodies, t);
       setMessages(prev =>
@@ -1253,6 +1261,7 @@ export function useBuildBarocadActions({
         compiled.studies,
         compiled.gears,
         compiled.flexPipes,
+        compiled.instances,
       );
       const effectiveBodies = verifiedBodies.length > 0 ? verifiedBodies : bodies;
       recordVersionSnapshot({
@@ -1266,6 +1275,7 @@ export function useBuildBarocadActions({
         studies: compiled.studies,
         gears: compiled.gears,
         flexPipes: compiled.flexPipes,
+        instances: compiled.instances,
       });
       const pills = computeBuildVerificationPills(effectiveBodies, t);
       setMessages(prev => [
@@ -1388,6 +1398,7 @@ export function useBuildBarocadActions({
           verified.compiled.studies,
           verified.compiled.gears,
           verified.compiled.flexPipes,
+          verified.compiled.instances,
         );
         setCurrentBarocadSource(text);
         recordVersionSnapshot({
@@ -1401,6 +1412,7 @@ export function useBuildBarocadActions({
           studies: verified.compiled.studies,
           gears: verified.compiled.gears,
           flexPipes: verified.compiled.flexPipes,
+          instances: verified.compiled.instances,
         });
         const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
         setMessages(prev => [
@@ -1487,6 +1499,7 @@ export function useBuildBarocadActions({
         verified.compiled.studies,
         verified.compiled.gears,
         verified.compiled.flexPipes,
+        verified.compiled.instances,
       );
       handleShowAllParts();
       setCurrentBarocadSource(sample.barocadSource);
@@ -1501,6 +1514,7 @@ export function useBuildBarocadActions({
         studies: verified.compiled.studies,
         gears: verified.compiled.gears,
         flexPipes: verified.compiled.flexPipes,
+        instances: verified.compiled.instances,
       });
       const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
       setMessages(prev => [
