@@ -146,7 +146,7 @@ export const STUDIO_LIGHTING_PRESETS: readonly StudioLightingPreset[] = [
       ambient: 0.24,
       exposure: 1.12,
       toneMapping: 'aces',
-      studio: { kind: 'cyclorama', intensity: 1.35 },
+      studio: { kind: 'softbox', intensity: 1.35 },
       post: { grade: 'cool', contrast: 1.18, saturation: 1.04, vignette: 0.16 },
     },
   },
