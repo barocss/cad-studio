@@ -7968,4 +7968,41 @@ test('formatBarocadRepairPrompt guides AI away from subassembly flex_pipe and ov
   assert.equal(prompt.includes('pipe` bend radius > outer radius'), true);
 });
 
+test('formatBarocadRepairPrompt adds targeted recipes for vent rimWidth, flex_pipe sag, pipe sweep, and nested mate errors', () => {
+  const ventPrompt = formatBarocadRepairPrompt(
+    ['[n3] vent rimWidth is too large for the vent boundary and leaves no opening area'],
+    null,
+    'vent shade_cap pattern=radial w=12 h=2.2 count=8 rib_w=2.4 face=top',
+  );
+  assert.equal(ventPrompt.includes('Targeted Compiler Fix Rules'), true);
+  assert.equal(ventPrompt.includes('rim_w <= 0.8'), true);
+  assert.equal(ventPrompt.includes('h < 8'), true);
+
+  const matePrompt = formatBarocadRepairPrompt(
+    ['mate base_swivel target instance not found inside subassembly arm_asm'],
+  );
+  assert.equal(matePrompt.includes('top-level `place'), true);
+
+  const flexPrompt = formatBarocadRepairPrompt(
+    ['flex_pipe cord_arm curvature exceeds minimum radius with sag=3'],
+  );
+  assert.equal(flexPrompt.includes('sag=0'), true);
+  assert.equal(flexPrompt.includes('corner_r='), true);
+
+  const pipePrompt = formatBarocadRepairPrompt(
+    ['pipe cord_arm sweep self-intersection at bend'],
+  );
+  assert.equal(pipePrompt.includes('outer_r * 1.5'), true);
+
+  // Guard: Visual Critic must route failed 0-apply barocad-patch into healBarocadIfNeeded instead of dropping it
+  const actionsSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/buildMode/controller/useBuildBarocadActions.ts'),
+    'utf8',
+  );
+  assert.equal(
+    actionsSrc.includes('patchImproveDiag && patchImproveDiag.warnings.length > 0 ? baseSource : null'),
+    true,
+  );
+});
+
 

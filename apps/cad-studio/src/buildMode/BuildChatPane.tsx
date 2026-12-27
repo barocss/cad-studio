@@ -738,7 +738,7 @@ export function BuildChatPane({
       )}
 
       {/* Quick Suggestion Chips */}
-      <ChatSuggestionBar className="flex-nowrap gap-1 overflow-x-auto px-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ChatSuggestionBar className="flex-nowrap gap-1 overflow-x-auto px-2.5 pr-6 [mask-image:linear-gradient(to_right,black_0%,black_90%,transparent_100%)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Button
           type="button"
           variant="outline"

@@ -516,7 +516,7 @@ export function BuildStagePills({
 
         {activeTab === 'view' && (
           <div
-            className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-2.5 py-1.5 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-2.5 py-1.5 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap"
             data-build-view-pill="true"
           >
             <label className="flex items-center gap-1.5 pr-0.5">
