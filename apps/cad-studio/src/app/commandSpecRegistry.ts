@@ -756,7 +756,7 @@ export const COMMAND_SPEC_REGISTRY: readonly CommandSpec[] = Object.freeze([
     domain: 'frames',
     historyNodeKinds: ['end-cap'],
     fields: [
-      { key: 't', reEditKeys: ['thickness'], unit: 'mm', bounds: { min: 0.1, positiveOnly: true }, requiredInCreateAndReEdit: true },
+      { key: 't', reEditKeys: ['thickness'], unit: 'mm', bounds: { min: 0.5, max: 100, positiveOnly: true }, requiredInCreateAndReEdit: true },
       { key: 'end', unit: 'enum', requiredInCreateAndReEdit: true },
       { key: 'fit', unit: 'enum', requiredInCreateAndReEdit: true },
     ],

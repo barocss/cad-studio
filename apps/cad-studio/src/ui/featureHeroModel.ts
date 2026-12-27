@@ -535,7 +535,7 @@ export function applyFeatureHeroParamEdit(
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, thickness: nextValue };
   } else if ((node.kind === 'revolve' || node.kind === 'surface-revolve') && paramKey === 'angle') {
-    if (nextValue <= 0 || nextValue > 360) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    if (nextValue <= 0 || nextValue > 360) return { ok: false, errorKey: 'inspector.hero.revolveAngleRange' };
     updated = { ...node, angle: nextValue };
   } else if (node.kind === 'fillet' && paramKey === 'radius' && 'radius' in node) {
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
@@ -555,10 +555,10 @@ export function applyFeatureHeroParamEdit(
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, depth: nextValue };
   } else if (node.kind === 'draft' && paramKey === 'angle') {
-    if (nextValue <= 0 || nextValue > 60) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    if (nextValue <= 0 || nextValue > 60) return { ok: false, errorKey: 'inspector.hero.draftAngleRange' };
     updated = { ...node, angle: nextValue };
   } else if (node.kind === 'rotate' && paramKey === 'angle') {
-    if (nextValue < -360 || nextValue > 360) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    if (nextValue < -360 || nextValue > 360) return { ok: false, errorKey: 'inspector.hero.rotateAngleRange' };
     updated = { ...node, angle: nextValue };
   } else if (node.kind === 'scale' && (paramKey === 'factor' || paramKey === 'scaleX' || paramKey === 'scaleY' || paramKey === 'scaleZ')) {
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };

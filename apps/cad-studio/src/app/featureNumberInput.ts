@@ -152,7 +152,7 @@ export function commandNumberRule(
   if (command === 'rod-end' && key === 'wrenchFlat') return 'nonnegative-mm';
   if (command === 'cell-grid' && (key === 'pitch' || key === 'pitchX' || key === 'pitchY' || key === 'cellSize' || key === 'wallWidth' || key === 'ribWidth' || key === 'web' || key === 'depth' || key === 'width' || key === 'height')) return 'positive';
   if (command === 'shell' && (key === 't' || key.startsWith('wall:'))) return 'positive';
-  if (command === 'thicken' && (key === 't' || key === 'thickness')) return 'positive';
+  if (command === 'thicken' && (key === 't' || key === 'thickness')) return { rangeMin: 0.1, rangeMax: 500, unit: 'mm' };
   if (command === 'rib' && (key === 'length' || key === 'width' || key === 'height')) return 'positive';
   if (command === 'face-dome' && key === 'height') return 'positive';
   if (command === 'surface-emboss' && key === 'depth') return 'positive';
@@ -172,7 +172,7 @@ export function commandNumberRule(
   if (command === 'sheet-hem' && (key === 'o0' || key === 'o1')) return 'nonnegative-mm';
   if (command === 'sheet-corner-relief' && key === 'size') return 'positive';
   if (command === 'offset-surface' && (key === 'distance' || key === 'd')) return { rangeMin: -1000, rangeMax: 1000, unit: 'mm' };
-  if (command === 'end-cap' && (key === 't' || key === 'thickness')) return 'positive';
+  if (command === 'end-cap' && (key === 't' || key === 'thickness')) return { rangeMin: 0.5, rangeMax: 100, unit: 'mm' };
   if (command === 'gusset' && (key === 'l1' || key === 'l2' || key === 't')) return 'positive';
   if (command === 'gusset' && key === 'clip') return 'nonnegative-mm';
   if (command === 'weld-bead' && key === 'leg') return 'positive';
