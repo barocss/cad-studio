@@ -177,12 +177,16 @@ export function CutListDialog({
   const plateCount = plates.reduce((s, p) => s + p.quantity, 0);
   const plateMass = Math.round(plates.reduce((s, p) => s + p.massEach * p.quantity, 0) * 1000) / 1000;
   const totalWithPlatesMass = Math.round((list.totals.mass + plateMass) * 1000) / 1000;
+  const trimmedStock = stockLengthInput.trim();
+  const parsedStockVal = trimmedStock === '' ? NaN : Number(trimmedStock);
+  const stockLengthInvalid = trimmedStock !== '' && (!Number.isFinite(parsedStockVal) || parsedStockVal <= 0 || parsedStockVal > 20000);
+  const trimmedKerf = kerfInput.trim();
+  const parsedKerfVal = trimmedKerf === '' ? 0 : Number(trimmedKerf);
+  const kerfInvalid = !Number.isFinite(parsedKerfVal) || parsedKerfVal < 0 || parsedKerfVal > 50;
   const quickNest = useMemo(() => {
-    if (n) return null;
-    const stockVal = Number(stockLengthInput);
-    const kerfVal = Number(kerfInput);
-    return estimateQuickNesting(list, stockVal, kerfVal);
-  }, [list, n, stockLengthInput, kerfInput]);
+    if (n || trimmedStock === '' || stockLengthInvalid || kerfInvalid) return null;
+    return estimateQuickNesting(list, parsedStockVal, parsedKerfVal);
+  }, [list, n, trimmedStock, stockLengthInvalid, kerfInvalid, parsedStockVal, parsedKerfVal]);
   return <div ref={rootRef} className="toast card recovery cut-list" role="dialog" aria-modal="true" aria-label={overlayT(locale, 'cutList.ariaLabel')}>
     <Icon name="list" className="text-primary shrink-0" />
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -246,8 +250,9 @@ export function CutListDialog({
               <Input
                 type="text"
                 inputMode="decimal"
-                className="h-7 w-24 text-right font-mono text-xs"
+                className={`h-7 w-24 text-right font-mono text-xs ${stockLengthInvalid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                 aria-label={overlayT(locale, 'cutList.stockLengthLabel')}
+                aria-invalid={stockLengthInvalid || undefined}
                 placeholder={overlayT(locale, 'cutList.stockLengthPlaceholder')}
                 value={stockLengthInput}
                 onChange={e => setStockLengthInput(e.target.value)}
@@ -258,17 +263,25 @@ export function CutListDialog({
               <Input
                 type="text"
                 inputMode="decimal"
-                className="h-7 w-16 text-right font-mono text-xs"
+                className={`h-7 w-16 text-right font-mono text-xs ${kerfInvalid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                 aria-label={overlayT(locale, 'cutList.stockKerfLabel')}
+                aria-invalid={kerfInvalid || undefined}
                 value={kerfInput}
                 onChange={e => setKerfInput(e.target.value)}
               />
             </label>
           </div>
+          {(stockLengthInvalid || kerfInvalid) && (
+            <div role="alert" data-cut-list-stock-error="true" className="text-[11px] font-medium text-destructive">
+              {stockLengthInvalid ? overlayT(locale, 'cutList.invalidStockLength') : overlayT(locale, 'cutList.invalidKerf')}
+            </div>
+          )}
           <div className="toast-hint">
             {quickNest
-              ? overlayT(locale, 'cutList.nestingSummary', { bars: quickNest.bars, stock: f3(Number(stockLengthInput)), waste: f3(quickNest.waste), kerf: f3(Number(kerfInput) || 0) })
-              : overlayT(locale, 'cutList.noStockLengths')}
+              ? overlayT(locale, 'cutList.nestingSummary', { bars: quickNest.bars, stock: f3(parsedStockVal), waste: f3(quickNest.waste), kerf: f3(parsedKerfVal) })
+              : !(stockLengthInvalid || kerfInvalid)
+                ? overlayT(locale, 'cutList.noStockLengths')
+                : null}
           </div>
         </div>
       )}

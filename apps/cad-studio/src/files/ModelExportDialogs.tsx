@@ -66,7 +66,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     : null;
   return <>
       {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('stlExport.title')} data-stl-export-dialog="true" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
-        <Icon name="download" className="accent" />
+        <Icon name="download" className="text-primary" />
         <div><div className="toast-title cad-scope-row">
           <span>{t('stlExport.title')}</span>
           <InfoTip
@@ -121,9 +121,9 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             <option value="automatic">{t('stlExport.qualityAuto')}</option><option value="8">{t('stlExport.qualityDraft')}</option><option value="16">{t('stlExport.qualityStandard')}</option><option value="32">{t('stlExport.qualityFine')}</option>
           </NativeSelect></label>
           {changeStlOrientToBed && (
-            <label className="kv" title={stlHasBedOrientation ? 'Rotate each body using its Print Face or print direction onto the Z=0 build plate' : 'Set a Print Face (Ctrl+B) or print direction to orient onto Z=0'}>
+            <label className="kv" title={stlHasBedOrientation ? t('stlExport.orientBedTitleReady') : t('stlExport.orientBedTitleDisabled')}>
               <span>{t('stlExport.printBed')}</span>
-              <input type="checkbox" aria-label="Orient to Z=0 print bed" checked={stlOrientToBed} disabled={stlBusy || !stlHasBedOrientation} onChange={e => changeStlOrientToBed(e.target.checked)} />
+              <input type="checkbox" aria-label={t('stlExport.orientBedAria')} checked={stlOrientToBed} disabled={stlBusy || !stlHasBedOrientation} onChange={e => changeStlOrientToBed(e.target.checked)} />
             </label>
           )}
           {changeStlIncludeSourceSidecar && (
@@ -155,7 +155,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             compatIds={compatIds}
           >
             {stlLossHint && <div className="cad-audit-item">{stlLossHint}</div>}
-            {stlApproximation && <div className="cad-audit-item" aria-label="STL approximation report">
+            {stlApproximation && <div className="cad-audit-item" aria-label={t('stlExport.approxReportAria')}>
               {stlApproximation.approximationLines.map((line, i) => <div key={i}>{line}</div>)}
             </div>}
             <div className="cad-audit-item" aria-label={t('stlExport.audit.targetBoundariesAria')}>
@@ -168,7 +168,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
         </div>
       </div>}
       {dxfAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('dxfExport.title')} data-dxf-export-dialog="true" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelDxfExport?.(); } }}>
-        <Icon name="polyline" className="accent" />
+        <Icon name="polyline" className="text-primary" />
         <div>
           <div className="toast-title cad-scope-row">
             <span>{t('dxfExport.title')}</span>
