@@ -103,5 +103,7 @@
   "stlExport.approx.chordFreeform": "Curved chord sagitta: variable across freeform curved surfaces.",
   "stlExport.approx.chordFaceted": "Faceted mesh body: existing triangles written without curved re-sampling.",
   "stlExport.approx.bounds": "Native bounds: {size} {unit} (Float32 half-ULP ≤ {ulp} {unit}).",
-  "stlExport.approx.disclaimer": "Approximation estimate for exported triangles; not a watertightness or manufacturing certificate."
+  "stlExport.approx.disclaimer": "Approximation estimate for exported triangles; not a watertightness or manufacturing certificate.",
+  "render.envImageAria": "Environment image",
+  "render.removeEnvAria": "Remove environment image"
 }
