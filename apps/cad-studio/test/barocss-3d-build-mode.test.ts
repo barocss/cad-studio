@@ -7956,4 +7956,16 @@ test('detectUnusedBarocadParams ignores keyword-arg LHS, enum args, declarations
   );
 });
 
+test('formatBarocadRepairPrompt guides AI away from subassembly flex_pipe and oversized min_bend_r spirals', () => {
+  const prompt = formatBarocadRepairPrompt(
+    ['Line 153: flex_pipe "charge_l" violates min_bend_r (3.96 mm < 40.00 mm)'],
+    null,
+    'flex_pipe charge_l from=[0,0,0] to=[40,0,0] r=11 min_bend_r=40',
+  );
+  assert.equal(prompt.includes('subassembly'), true);
+  assert.equal(prompt.includes('min_bend_r'), true);
+  assert.equal(prompt.includes('flex_pipe'), true);
+  assert.equal(prompt.includes('pipe` bend radius > outer radius'), true);
+});
+
 

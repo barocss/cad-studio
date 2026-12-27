@@ -738,7 +738,7 @@ export function BuildChatPane({
       )}
 
       {/* Quick Suggestion Chips */}
-      <ChatSuggestionBar className="gap-1 px-2.5">
+      <ChatSuggestionBar className="flex-nowrap gap-1 overflow-x-auto px-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Button
           type="button"
           variant="outline"
@@ -747,8 +747,8 @@ export function BuildChatPane({
           title={t('buildMode.samples.toggleTip')}
           className={
             samplesDrawerOpen
-              ? 'h-7 gap-1 rounded-full border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white hover:bg-primary/25'
-              : 'h-7 gap-1 rounded-full border-[#2e384e] bg-[#1a2233] px-2 text-[12px] font-medium text-[#7db4ff] hover:border-primary/70 hover:bg-primary/15 hover:text-white'
+              ? 'h-7 shrink-0 gap-1 whitespace-nowrap rounded-full border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white hover:bg-primary/25'
+              : 'h-7 shrink-0 gap-1 whitespace-nowrap rounded-full border-[#2e384e] bg-[#1a2233] px-2 text-[12px] font-medium text-[#7db4ff] hover:border-primary/70 hover:bg-primary/15 hover:text-white'
           }
           onClick={() => setSamplesDrawerOpen(prev => !prev)}
           data-build-samples-toggle="true"
@@ -762,7 +762,7 @@ export function BuildChatPane({
             type="button"
             variant="outline"
             size="xs"
-            className="h-7 rounded-full border-[#2a3142] bg-[#1a1f2c] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:bg-[#20283b] hover:text-white"
+            className="h-7 shrink-0 whitespace-nowrap rounded-full border-[#2a3142] bg-[#1a1f2c] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:bg-[#20283b] hover:text-white"
             onClick={() => onSendPrompt(chip.label)}
             data-build-chip={chip.id}
           >
