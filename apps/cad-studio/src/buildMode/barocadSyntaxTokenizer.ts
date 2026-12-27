@@ -80,6 +80,7 @@ const GEOMETRY_KEYWORDS = new Set([
   'surface_extrude',
   'surface_revolve',
   'surface_loft',
+  'surface_sweep',
   'surface_patch',
   'thicken',
   'cap',

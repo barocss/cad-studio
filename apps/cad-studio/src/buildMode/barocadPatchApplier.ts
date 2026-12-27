@@ -6,7 +6,7 @@ const ANY_OUTER_FENCE_RE =
   /^```(?:barocad-patch|bcad-patch|barocad|bcad|cad|partdown)?[ \t]*\r?\n([\s\S]*?)\r?\n?```$/i;
 
 const TOP_LEVEL_GEOMETRY_RE =
-  /^(box|cylinder|sphere|cone|torus|gear|rack|strut|pipe|dome|helix|thread|extrude|revolve|loft|sweep|mirror|pattern|bearing|shaft|bevel_gear|worm_wheel|worm|cam|bolt|nut|flex_pipe|sheet|surface_extrude|surface_revolve|surface_loft|surface_patch|subd_box|frame|gusset|end_cap)\s+([A-Za-z_]\w*)\b/i;
+  /^(box|cylinder|sphere|cone|torus|gear|rack|strut|pipe|dome|helix|thread|extrude|revolve|loft|sweep|mirror|pattern|bearing|shaft|bevel_gear|worm_wheel|worm|cam|bolt|nut|flex_pipe|sheet|surface_extrude|surface_revolve|surface_loft|surface_sweep|surface_patch|subd_box|frame|gusset|end_cap)\s+([A-Za-z_]\w*)\b/i;
 const TOP_LEVEL_BOOL_AS_RE =
   /^(union|subtract|intersect)\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s+as\s+([A-Za-z_]\w*)$/i;
 const TOP_LEVEL_BOOL_INPLACE_RE =
@@ -48,6 +48,7 @@ const DELETE_GEOMETRY_KINDS = new Set([
   'surface_extrude',
   'surface_revolve',
   'surface_loft',
+  'surface_sweep',
   'surface_patch',
   'subd_box',
   'frame',
