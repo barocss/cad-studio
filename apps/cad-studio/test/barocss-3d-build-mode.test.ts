@@ -7994,6 +7994,12 @@ test('formatBarocadRepairPrompt adds targeted recipes for vent rimWidth, flex_pi
   );
   assert.equal(pipePrompt.includes('outer_r * 1.5'), true);
 
+  const tightPathPrompt = formatBarocadRepairPrompt(
+    ['[n1] the path bends too tightly for this profile: reduce profile size or increase the path bend radius'],
+  );
+  assert.equal(tightPathPrompt.includes('BOTH `pipe` AND `flex_pipe`'), true);
+  assert.equal(tightPathPrompt.includes('sag=0'), true);
+
   const tessPrompt = formatBarocadRepairPrompt(
     ['B-rep: tessellation: an edge of face n1/n1.shell/n1_f3_0_1 does not lie on its surface'],
   );
