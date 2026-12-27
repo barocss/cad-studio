@@ -293,5 +293,8 @@
   "params.aria.insert": "{name} 파라미터 삽입",
   "params.aria.usedBy": "{name} 참조 관계",
   "params.aria.delete": "{name} 삭제",
-  "params.aria.highlightAll": "{name} 참조 항목 모두 강조"
+  "params.aria.highlightAll": "{name} 참조 항목 모두 강조",
+  "nodeEditor.targetPlane": "대상 평면",
+  "nodeEditor.targetFace": "대상 면",
+  "nodeEditor.planeIndex": "평면 #{n}"
 }

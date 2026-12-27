@@ -5,6 +5,7 @@ import {
   typecheckDimensionalEquation,
   type PhysicalDimension,
 } from '../app/unitDimensionalEquations';
+import { resolveKoreanPostpositions } from '../i18n/studioI18n';
 import { localizeKernelOrEquationError } from './parametersPanelHelpers';
 
 export type NewParameterInput =
@@ -43,7 +44,7 @@ export function newParameterInput(
       ok: false,
       field: 'name',
       message: isKo
-        ? `매개변수 "${name}"이(가) 이미 존재합니다.`
+        ? resolveKoreanPostpositions(`매개변수 "${name}"이(가) 이미 존재합니다.`)
         : `There is a parameter ${name} already.`,
     };
   }
