@@ -154,6 +154,7 @@ import {
   ChatMarkdownText,
   ChatMessage,
   ChatMessageBubble,
+  extractStreamingBarocadPreview,
 } from '../src/components/ui/chat';
 import { BuildArtifactStage } from '../src/buildMode/BuildArtifactStage';
 import { BuildStagePills } from '../src/buildMode/BuildStagePills';
@@ -6867,6 +6868,87 @@ test('applyBarocadPatch supports Wave 1-5B declarations, leaves untouched parts 
   assert.equal(healRes.attemptsUsed, 1);
   assert.equal(healRes.code.includes('part frame_base:\n  box bed size=[100, 60, 12] at=[0, 0, 6]'), true);
   assert.equal(healRes.code.includes('vent bad pattern=slots w=10 h=6 count=2 rib_w=2 face=top'), true);
+});
+
+test('streaming barocad code renders compact rolling 4-line preview and ChatMarkdownText auto-collapses long code blocks', () => {
+  // 1. 50-line unclosed streaming .barocad fence -> compact tail card (last 4 non-empty lines only)
+  const codeLines = Array.from({ length: 50 }, (_, idx) => `box part_${idx + 1} size=[10, 10, 10]`);
+  const streamingMsgText = `로봇 프레임을 설계합니다.\n\`\`\`barocad\n${codeLines.join('\n')}`;
+  const preview = extractStreamingBarocadPreview(streamingMsgText, 4);
+  assert.ok(preview);
+  assert.equal(preview.isPatch, false);
+  assert.equal(preview.isClosed, false);
+  assert.equal(preview.proseBefore, '로봇 프레임을 설계합니다.');
+  assert.equal(preview.lineCount, 50);
+  assert.deepEqual(preview.tailLines, [
+    'box part_47 size=[10, 10, 10]',
+    'box part_48 size=[10, 10, 10]',
+    'box part_49 size=[10, 10, 10]',
+    'box part_50 size=[10, 10, 10]',
+  ]);
+
+  const streamingPaneHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatPane, {
+        fileName: 'robot.barocad',
+        versionNumber: 1,
+        featureCount: 0,
+        canUndo: false,
+        connection: { mode: 'gemini-live', runtime: 'agy' },
+        streaming: true,
+        activeToolLabel: null,
+        messages: [{ id: 's1', role: 'assistant', text: streamingMsgText, timestamp: 1 }],
+        activePin: null,
+        draftPrompt: '',
+        onDraftPromptChange: () => {},
+        onSendPrompt: () => {},
+        onNewBuild: () => {},
+        onUndo: () => {},
+        onClearActivePin: () => {},
+        onImportFile: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  assert.equal(streamingPaneHtml.includes('data-build-streaming-code-card="true"'), true);
+  assert.equal(streamingPaneHtml.includes('data-build-streaming-code-lines="50"'), true);
+  assert.equal(streamingPaneHtml.includes('BaroCAD 코드 작성 중 · 50줄'), true);
+  assert.equal(streamingPaneHtml.includes('로봇 프레임을 설계합니다.'), true);
+  assert.equal(streamingPaneHtml.includes('box part_50 size=[10, 10, 10]'), true);
+  assert.equal(streamingPaneHtml.includes('box part_1 size=[10, 10, 10]'), false, 'Lines 1..46 must not flood chat');
+
+  // 2. Patch fence reports isPatch=true and localized patch header
+  const patchText = '부분 수정 중:\n```barocad-patch\n' + Array.from({ length: 12 }, (_, i) => `param p${i} = ${i}`).join('\n');
+  const patchPreview = extractStreamingBarocadPreview(patchText, 4);
+  assert.ok(patchPreview);
+  assert.equal(patchPreview.isPatch, true);
+  assert.equal(patchPreview.lineCount, 12);
+
+  // 3. ChatMarkdownText keeps short blocks (<= 8 lines) inline, auto-collapses long blocks (> 8 lines)
+  const shortMd = '```txt\nline1\nline2\nline3\n```';
+  const shortHtml = renderToStaticMarkup(createElement(ChatMarkdownText, { text: shortMd }));
+  assert.equal(shortHtml.includes('data-chat-code-collapsible="true"'), false);
+  assert.equal(shortHtml.includes('<pre'), true);
+  assert.equal(shortHtml.includes('line1'), true);
+
+  const longLines = Array.from({ length: 25 }, (_, i) => `step_${i + 1} = ${i + 1}`);
+  const longMd = `설명입니다.\n\`\`\`barocad\n${longLines.join('\n')}\n\`\`\``;
+  const longHtml = renderToStaticMarkup(
+    createElement(ChatMarkdownText, {
+      text: longMd,
+      codeBlockLabel: count => `코드 블록 · ${count}줄`,
+    }),
+  );
+  assert.equal(longHtml.includes('data-chat-code-collapsible="true"'), true);
+  assert.equal(longHtml.includes('data-chat-code-lines="25"'), true);
+  assert.equal(longHtml.includes('aria-expanded="false"'), true);
+  assert.equal(longHtml.includes('코드 블록 · 25줄'), true);
+  assert.equal(longHtml.includes('step_1 = 1'), false, 'Long fenced code body must stay collapsed by default');
 });
 
 test('3-pass compile self-heal recovers on attempt #2, stops early on repeated error, preserves failed draft in QA/edit, and fixes false ZERO_VOL', async () => {

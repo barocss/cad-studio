@@ -410,6 +410,9 @@
   "buildMode.code.emptyBody": "Decompile the active 3D model into parametric .barocad code or load a verified showcase sample to edit live.",
   "buildMode.code.appliedToast": "Applied .barocad code and saved a version snapshot.",
   "buildMode.code.placeholder": "Write or paste parametric .barocad code here…",
+  "buildMode.code.streamingCodeHeader": "Writing BaroCAD · {count} lines",
+  "buildMode.code.streamingPatchHeader": "Writing partial patch · {count} lines",
+  "buildMode.code.collapsedBlockLabel": "Code block · {count} lines",
 
   "buildMode.autoRefine.label": "Auto-Refine",
   "buildMode.autoRefine.tip": "Automatically run 1 visual self-improve pass after a brand-new build finishes",

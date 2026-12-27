@@ -384,17 +384,101 @@ function renderInlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
+export const CHAT_COLLAPSIBLE_CODE_THRESHOLD = 8;
+
+export interface StreamingCodePreview {
+  readonly isPatch: boolean;
+  readonly isClosed: boolean;
+  readonly proseBefore: string;
+  readonly proseAfter: string;
+  readonly lineCount: number;
+  readonly tailLines: readonly string[];
+}
+
+const BAROCAD_OPEN_FENCE_RE = /```(barocad-patch|bcad-patch|barocad|bcad)[ \t]*\r?\n/i;
+
+/**
+ * Splits an in-progress streaming assistant response around a `barocad` / `barocad-patch` fence
+ * so the chat pane renders only prose + a compact rolling tail preview (last 4 non-empty lines)
+ * instead of dumping 100+ raw lines into the chat transcript.
+ */
+export function extractStreamingBarocadPreview(
+  text: string,
+  tailCount = 4,
+): StreamingCodePreview | null {
+  const openMatch = BAROCAD_OPEN_FENCE_RE.exec(text);
+  if (!openMatch) return null;
+  const lang = openMatch[1]!.toLowerCase();
+  const isPatch = lang.includes('patch');
+  const proseBefore = text.slice(0, openMatch.index).trim();
+  const afterOpen = text.slice(openMatch.index + openMatch[0].length);
+  const closeIdx = afterOpen.indexOf('```');
+  const isClosed = closeIdx >= 0;
+  const codeBody = isClosed ? afterOpen.slice(0, closeIdx) : afterOpen;
+  const proseAfter = isClosed ? afterOpen.slice(closeIdx + 3).trim() : '';
+  const nonEmptyLines = codeBody
+    .split(/\r?\n/)
+    .filter(line => line.trim().length > 0);
+  const tailLines = nonEmptyLines.slice(-Math.max(1, tailCount));
+  return {
+    isPatch,
+    isClosed,
+    proseBefore,
+    proseAfter,
+    lineCount: nonEmptyLines.length,
+    tailLines,
+  };
+}
+
+function CollapsibleCodeBlock({
+  code,
+  lineCount,
+  lang,
+  label,
+}: {
+  readonly code: string;
+  readonly lineCount: number;
+  readonly lang: string;
+  readonly label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <ChatCollapsibleSection
+      open={open}
+      onOpenChange={setOpen}
+      title={label}
+      badgeText={lang || undefined}
+      tone="neutral"
+      cardDataAttr={{
+        'data-chat-code-collapsible': 'true',
+        'data-chat-code-lines': String(lineCount),
+      }}
+      contentClassName="p-0"
+    >
+      <pre className="w-full max-w-full overflow-x-auto bg-[#0d111a] px-3 py-2 font-mono text-[12px] leading-relaxed text-[#e2e8f0]">
+        <code>{code}</code>
+      </pre>
+    </ChatCollapsibleSection>
+  );
+}
+
 export interface ChatMarkdownTextProps {
   readonly text: string;
   readonly className?: string;
+  readonly codeBlockLabel?: (lineCount: number, lang: string) => string;
 }
 
 /**
  * Lightweight, zero-dependency, XSS-safe React markdown renderer for assistant chat prose.
- * Supports headings (`#`–`######`), unordered/ordered lists, fenced code blocks,
+ * Supports headings (`#`–`######`), unordered/ordered lists, fenced code blocks
+ * (auto-collapsing blocks longer than `CHAT_COLLAPSIBLE_CODE_THRESHOLD` lines),
  * inline `**bold**`, and `` `code` `` strictly via React elements (never `dangerouslySetInnerHTML`).
  */
-export function ChatMarkdownText({ text, className }: ChatMarkdownTextProps) {
+export function ChatMarkdownText({
+  text,
+  className,
+  codeBlockLabel,
+}: ChatMarkdownTextProps) {
   const lines = text.split(/\r?\n/);
   const blocks: ReactNode[] = [];
   let i = 0;
@@ -409,9 +493,10 @@ export function ChatMarkdownText({ text, className }: ChatMarkdownTextProps) {
       continue;
     }
 
-    // Fenced code block (```lang ... ```)
+    // Fenced code block (```lang ... ```) — auto-collapse long blocks (> 8 lines)
     const fenceMatch = line.trim().match(FENCE_RE);
     if (fenceMatch) {
+      const lang = (fenceMatch[1] ?? '').trim();
       const codeLines: string[] = [];
       i += 1;
       while (i < lines.length && !lines[i]!.trim().startsWith('```')) {
@@ -420,14 +505,32 @@ export function ChatMarkdownText({ text, className }: ChatMarkdownTextProps) {
       }
       if (i < lines.length) i += 1; // skip closing fence
       const k = blockIdx++;
-      blocks.push(
-        <pre
-          key={`pre-${k}`}
-          className="w-full max-w-full overflow-x-auto rounded-lg border border-[#2a3142] bg-[#0d111a] px-3 py-2 font-mono text-[12px] leading-relaxed text-[#e2e8f0]"
-        >
-          <code>{codeLines.join('\n')}</code>
-        </pre>,
-      );
+      const joinedCode = codeLines.join('\n');
+      if (codeLines.length > CHAT_COLLAPSIBLE_CODE_THRESHOLD) {
+        const label = codeBlockLabel
+          ? codeBlockLabel(codeLines.length, lang)
+          : lang
+            ? `${lang} · ${codeLines.length} lines`
+            : `Code block · ${codeLines.length} lines`;
+        blocks.push(
+          <CollapsibleCodeBlock
+            key={`pre-col-${k}`}
+            code={joinedCode}
+            lineCount={codeLines.length}
+            lang={lang}
+            label={label}
+          />,
+        );
+      } else {
+        blocks.push(
+          <pre
+            key={`pre-${k}`}
+            className="w-full max-w-full overflow-x-auto rounded-lg border border-[#2a3142] bg-[#0d111a] px-3 py-2 font-mono text-[12px] leading-relaxed text-[#e2e8f0]"
+          >
+            <code>{joinedCode}</code>
+          </pre>,
+        );
+      }
       continue;
     }
 
