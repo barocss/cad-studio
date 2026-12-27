@@ -345,6 +345,7 @@ mate j2_shoulder revolute waist_turret lower_arm axis=y at=[0, 0, shoulder_z] li
 mate j3_elbow revolute lower_arm elbow_forearm axis=y at=[elbow_x, 0, elbow_z] limits=[-120, 120]
 mate j4_wrist revolute elbow_forearm wrist_head axis=y at=[wrist_x, 0, wrist_z] limits=[-90, 90]
 mate gripper_left slider wrist_head gripper_jaw_left axis=y limits=[-8, 8]
+mate gripper_right fastened wrist_head gripper_jaw_right
 
 study payload_tip_load:
   material aluminum
@@ -382,25 +383,26 @@ render:
   camera iso
 
 part gearbox_base material=housing_slate:
-  box base_plate size=[160, 108, 10] at=[0, 0, 5]
+  box base_plate size=[184, 108, 10] at=[8, 0, 5]
   chamfer base_plate d=1.2 edges=top
   box riser_mid size=[48, 48, 18] at=[-34, 0, 19]
-  bolt base_bolt_fl size="M6" length=14 axis=z at=[-66, 38, 10] material=gear_steel
+  box cam_pedestal size=[38, 38, 22] at=[36, 0, 21]
+  bolt base_bolt_fl size="M6" length=14 axis=z at=[-70, 38, 10] material=gear_steel
   mirror base_bolt_fr from base_bolt_fl across xz
-  nut base_nut_fl size="M6" axis=z at=[-66, 38, 1] material=gear_steel
+  nut base_nut_fl size="M6" axis=z at=[-70, 38, 1] material=gear_steel
   mirror base_nut_fr from base_nut_fl across xz
 
 part input_shaft_train material=gear_steel:
-  shaft main_shaft steps=[[12, 20], [8, 14], [12, 26], [8, 14]] chamfer=0.8 at=[-34, 0, 10]
+  shaft main_shaft steps=[[12, 20], [8, 14], [12, 26], [8, 14]] chamfer=0.8 at=[-34, 0, 47]
   bearing brg_lower code="608" shaft=main_shaft step=2 against=end
   bearing brg_upper code="608" shaft=main_shaft step=4 against=start
-  bevel_gear pinion teeth=bevel_teeth mate_teeth=bevel_teeth module=mod face=8 bore=12 shaft_angle=90 at=[-34, 0, 84] material=bronze_worm
+  bevel_gear pinion teeth=bevel_teeth mate_teeth=bevel_teeth module=mod face=8 bore=12 shaft_angle=90 at=[-34, 0, 71] material=bronze_worm
   bevel_gear crown teeth=bevel_teeth mate_teeth=bevel_teeth module=mod face=8 bore=12 mate=pinion material=gear_steel
 
 part worm_cam_train material=bronze_worm:
   worm_wheel main_wheel teeth=worm_teeth module=mod starts=1 d1=worm_d1 face=10 bore=12 at=[36, 0, 32]
-  worm drive_worm module=mod starts=1 length=36 wheel=main_wheel bore=8 at=[36 + worm_pitch_r + worm_d1/2, 0, 32] material=gear_steel
-  cam lift_cam base_r=18 lift=cam_lift h=10 profile=cycloidal bore=12 follower=roller roller=6 at=[36, 0, 52] material=cam_cobalt
+  worm drive_worm module=mod starts=1 length=36 wheel=main_wheel bore=8 material=gear_steel
+  cam lift_cam base_r=18 lift=cam_lift h=10 profile=cycloidal bore=12 follower=roller roller=6 at=[36, 0, 47] material=cam_cobalt
 
 study drive_torque:
   material steel
