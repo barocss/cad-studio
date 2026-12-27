@@ -16,6 +16,7 @@ import {
   parseDataUrlToBuildImage,
   resolveSupportedBuildImageMime,
   type BuildBarocadEditResult,
+  type BuildChatIntentMode,
   type BuildChatMessage,
   type BuildCritiqueItem,
   type BuildImageAttachment,
@@ -62,6 +63,8 @@ export interface BuildChatPaneProps {
   readonly onToggleAutoRefine?: () => void;
   readonly activeToolLabel: string | null;
   readonly streamingStageLabel?: string | null;
+  readonly intentMode?: BuildChatIntentMode;
+  readonly onIntentModeChange?: (mode: BuildChatIntentMode) => void;
   readonly streamingSculptLabel?: string | null;
   readonly samplesOpenRequestNonce?: number;
   readonly onOpenCodeTab?: () => void;
@@ -106,6 +109,8 @@ export function BuildChatPane({
   onToggleAutoRefine,
   activeToolLabel,
   streamingStageLabel = null,
+  intentMode = 'auto',
+  onIntentModeChange,
   streamingSculptLabel = null,
   samplesOpenRequestNonce = 0,
   onOpenCodeTab,
@@ -576,6 +581,28 @@ export function BuildChatPane({
                       ))}
                     </div>
                   )}
+                  {msg.resolvedIntent && (
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={
+                          msg.resolvedIntent === 'new_model'
+                            ? 'inline-flex items-center rounded-md border border-primary/50 bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-[#7db4ff]'
+                            : msg.resolvedIntent === 'chat_qa'
+                              ? 'inline-flex items-center rounded-md border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300'
+                              : 'inline-flex items-center rounded-md border border-[#334155] bg-[#1f2636] px-1.5 py-0.5 text-[11px] font-medium text-[#cbd5e1]'
+                        }
+                        data-build-intent-badge={msg.resolvedIntent}
+                      >
+                        {t(
+                          msg.resolvedIntent === 'new_model'
+                            ? 'buildMode.intent.badgeNew'
+                            : msg.resolvedIntent === 'chat_qa'
+                              ? 'buildMode.intent.badgeQa'
+                              : 'buildMode.intent.badgeEdit',
+                        )}
+                      </span>
+                    </div>
+                  )}
                   {msg.architectSpec && (
                     <BuildArchitectSpecCard
                       spec={msg.architectSpec}
@@ -743,6 +770,59 @@ export function BuildChatPane({
                   </Button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {onIntentModeChange && (
+            <div
+              role="radiogroup"
+              aria-label={t('buildMode.intent.groupAria')}
+              className="mb-1.5 flex flex-wrap items-center gap-1 border-b border-[#1f2533] pb-1.5"
+              data-build-intent-mode-toggle="true"
+            >
+              {(
+                [
+                  { id: 'auto', labelKey: 'buildMode.intent.modeAuto', tipKey: 'buildMode.intent.tipAuto' },
+                  { id: 'new_model', labelKey: 'buildMode.intent.modeNew', tipKey: 'buildMode.intent.tipNew' },
+                  { id: 'edit_model', labelKey: 'buildMode.intent.modeEdit', tipKey: 'buildMode.intent.tipEdit' },
+                  { id: 'chat_qa', labelKey: 'buildMode.intent.modeQa', tipKey: 'buildMode.intent.tipQa' },
+                ] as const satisfies readonly {
+                  readonly id: BuildChatIntentMode;
+                  readonly labelKey:
+                    | 'buildMode.intent.modeAuto'
+                    | 'buildMode.intent.modeNew'
+                    | 'buildMode.intent.modeEdit'
+                    | 'buildMode.intent.modeQa';
+                  readonly tipKey:
+                    | 'buildMode.intent.tipAuto'
+                    | 'buildMode.intent.tipNew'
+                    | 'buildMode.intent.tipEdit'
+                    | 'buildMode.intent.tipQa';
+                }[]
+              ).map(opt => {
+                const active = intentMode === opt.id;
+                return (
+                  <Button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    variant="outline"
+                    size="xs"
+                    disabled={streaming}
+                    title={t(opt.tipKey)}
+                    onClick={() => onIntentModeChange(opt.id)}
+                    data-build-intent-option={opt.id}
+                    className={
+                      active
+                        ? 'h-6 rounded-md border-primary bg-primary/20 px-2 text-[12px] font-semibold text-[#dbeafe] hover:bg-primary/25 hover:text-white disabled:opacity-60'
+                        : 'h-6 rounded-md border-transparent bg-transparent px-2 text-[12px] font-medium text-[#94a3b8] hover:border-[#2a3142] hover:bg-[#181d29] hover:text-[#e2e8f0] disabled:opacity-45'
+                    }
+                  >
+                    {t(opt.labelKey)}
+                  </Button>
+                );
+              })}
             </div>
           )}
 

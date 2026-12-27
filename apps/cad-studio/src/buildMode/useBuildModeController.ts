@@ -259,7 +259,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
   const {
     streaming,
-    activeToolLabel, streamingStageLabel,
+    activeToolLabel, streamingStageLabel, intentMode, setIntentMode,
     streamingSculptLabel, autoRefineEnabled, handleToggleAutoRefine,
     handleSendPrompt,
     handleStopStreaming,
@@ -414,7 +414,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     handleReconnectChat,
     handleOpenSamplesDrawer,
     streaming,
-    activeToolLabel, streamingStageLabel,
+    activeToolLabel, streamingStageLabel, intentMode, setIntentMode,
     streamingSculptLabel, autoRefineEnabled, handleToggleAutoRefine,
     handleStopStreaming,
     canReplay: replay.canReplay,

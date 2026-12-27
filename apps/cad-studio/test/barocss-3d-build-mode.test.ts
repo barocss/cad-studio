@@ -71,6 +71,14 @@ import {
   streamBuildChatTurn,
 } from '../src/buildMode/buildChatSseBridge';
 import {
+  formatChatQaAdvisorPrompt,
+  formatIntentRouterPrompt,
+  parseIntentRouterResponse,
+  resolveBuildChatIntent,
+  runThreeWayBuildPipeline,
+  summarizeCurrentModelForRouter,
+} from '../src/buildMode/buildIntentRouter';
+import {
   BUILD_PRINTER_BED_PRESETS,
   computeStressIsStale,
   findBuildPrinterBedPreset,
@@ -6264,6 +6272,290 @@ test('FIVE_PROMPT_ENGINEERING_BENCHMARK defines 5 canonical prompts and summariz
   assert.equal(summary.gate4PassRatePct, 80);
   assert.equal(summary.allPassedCount, 3);
   assert.equal(summary.overallPassRatePct, 60);
+});
+
+test('3-way AI intent router parses JSON safely, routes auto/explicit modes with zero regex classification, handles abort, and renders EN/KO toggle', async () => {
+  // 1. parseIntentRouterResponse: clean JSON, fenced JSON, prose-wrapped JSON, invalid/empty fallback
+  assert.deepEqual(
+    parseIntentRouterResponse('{"intent":"new_model","reason":"different product"}', true),
+    { intent: 'new_model', reason: 'different product', fallback: false },
+  );
+  assert.deepEqual(
+    parseIntentRouterResponse('```json\n{"intent":"chat_qa","reason":"general question"}\n```', true),
+    { intent: 'chat_qa', reason: 'general question', fallback: false },
+  );
+  assert.deepEqual(
+    parseIntentRouterResponse('Result: {"intent":"edit_model","reason":"resize width"} done', true),
+    { intent: 'edit_model', reason: 'resize width', fallback: false },
+  );
+  // Empty editor normalizes edit_model -> new_model
+  assert.equal(parseIntentRouterResponse('{"intent":"edit_model","reason":"tweak"}', false).intent, 'new_model');
+  // Invalid/malformed responses fall back cleanly
+  assert.deepEqual(
+    parseIntentRouterResponse('not json at all', true),
+    { intent: 'edit_model', reason: 'fallback-no-json', fallback: true },
+  );
+  assert.deepEqual(
+    parseIntentRouterResponse('{"intent":"bogus"}', false),
+    { intent: 'new_model', reason: 'fallback-invalid-intent', fallback: true },
+  );
+  assert.deepEqual(
+    parseIntentRouterResponse('', true),
+    { intent: 'edit_model', reason: 'fallback-no-json', fallback: true },
+  );
+
+  // 2. Model summary & prompt formatting (no old source leaked into classifier prompt)
+  const oldCncSource = 'part cnc_frame:\n  box base size=[200,160,20]\npart spindle:\n  cylinder col r=12 h=60';
+  const summary = summarizeCurrentModelForRouter(oldCncSource, 'cnc.barocad');
+  assert.equal(summary, 'Active model: file="cnc.barocad", parts=[cnc_frame, spindle], 4 lines');
+  const clsPrompt = formatIntentRouterPrompt('부가티 하이퍼카 만들어줘', oldCncSource, 'cnc.barocad');
+  assert.equal(clsPrompt.includes('parts=[cnc_frame, spindle]'), true);
+  assert.equal(clsPrompt.includes('box base size=[200,160,20]'), false);
+  const emptyClsPrompt = formatIntentRouterPrompt('이 앱에서 뭘 할 수 있어?', null);
+  assert.equal(emptyClsPrompt.includes('No active 3D model is loaded yet'), true);
+  const qaPrompt = formatChatQaAdvisorPrompt('알루미늄으로 바꾸면?', oldCncSource, { fileName: 'cnc.barocad' });
+  assert.equal(qaPrompt.includes('read-only Q&A'), true);
+  assert.equal(qaPrompt.includes('Active .barocad source (read-only reference):'), true);
+
+  // 3. auto mode on non-empty editor -> classifier picks new_model -> drops old source, runs Stage 1 -> Stage 2
+  const newCalls: string[] = [];
+  let newBuilderPrompt = '';
+  const newRouted = await runThreeWayBuildPipeline({
+    intentMode: 'auto',
+    prompt: '부가티 하이퍼카 만들어줘',
+    currentSource: oldCncSource,
+    fileName: 'cnc.barocad',
+    runClassifierTurn: async () => {
+      newCalls.push('classify');
+      return { ok: true, text: '{"intent":"new_model","reason":"switch to hypercar"}' };
+    },
+    runQaTurn: async () => {
+      newCalls.push('qa');
+      return { ok: true, text: 'unused' };
+    },
+    runArchitectTurn: async () => {
+      newCalls.push('architect');
+      return { ok: true, text: '1) Hypercar 220x96x52 mm', session: 'arch-s1' };
+    },
+    runBuilderTurn: async (builderPrompt) => {
+      newCalls.push('builder');
+      newBuilderPrompt = builderPrompt;
+      return { ok: true, text: '```barocad\nbox car size=[220,96,52]\n```' };
+    },
+  });
+  assert.equal(newRouted.aborted, false);
+  assert.equal(newRouted.resolvedIntent, 'new_model');
+  assert.equal(newRouted.usedClassifier, true);
+  assert.deepEqual(newCalls, ['classify', 'architect', 'builder']);
+  assert.equal(newBuilderPrompt.includes('cnc_frame'), false, 'new_model must drop old model source');
+  assert.equal(newBuilderPrompt.includes('Hypercar 220x96x52 mm'), true);
+  if (!newRouted.aborted && newRouted.resolvedIntent !== 'chat_qa') {
+    assert.equal(newRouted.effectiveSource, null);
+    assert.equal(newRouted.pipeline.usedArchitect, true);
+  }
+
+  // 4. auto mode on non-empty editor -> classifier picks edit_model -> keeps source, skips Stage 1
+  const editCalls: string[] = [];
+  let editBuilderPrompt = '';
+  const editRouted = await runThreeWayBuildPipeline({
+    intentMode: 'auto',
+    prompt: '베이스 두께를 30으로 키워줘',
+    currentSource: oldCncSource,
+    runClassifierTurn: async () => {
+      editCalls.push('classify');
+      return { ok: true, text: '{"intent":"edit_model","reason":"thicken base"}' };
+    },
+    runQaTurn: async () => ({ ok: true, text: 'unused' }),
+    runArchitectTurn: async () => {
+      editCalls.push('architect');
+      return { ok: true, text: 'unused' };
+    },
+    runBuilderTurn: async (builderPrompt) => {
+      editCalls.push('builder');
+      editBuilderPrompt = builderPrompt;
+      return { ok: true, text: '```barocad\nbox base size=[200,160,30]\n```' };
+    },
+  });
+  assert.equal(editRouted.resolvedIntent, 'edit_model');
+  assert.deepEqual(editCalls, ['classify', 'builder']);
+  assert.equal(editBuilderPrompt.includes('cnc_frame'), true);
+
+  // 5. auto mode -> classifier picks chat_qa (empty AND non-empty editor) -> prose only, zero architect/builder
+  const qaCalls: string[] = [];
+  const qaRouted = await runThreeWayBuildPipeline({
+    intentMode: 'auto',
+    prompt: '지금 모델의 문제점이 뭐야?',
+    currentSource: oldCncSource,
+    runClassifierTurn: async () => {
+      qaCalls.push('classify');
+      return { ok: true, text: '{"intent":"chat_qa","reason":"asking for critique"}' };
+    },
+    runQaTurn: async p => {
+      qaCalls.push('qa');
+      assert.equal(p.includes('cnc_frame'), true);
+      return { ok: true, text: '스핀들 직경이 다소 얇습니다.' };
+    },
+    runArchitectTurn: async () => {
+      qaCalls.push('architect');
+      return { ok: true, text: 'unused' };
+    },
+    runBuilderTurn: async () => {
+      qaCalls.push('builder');
+      return { ok: true, text: 'unused' };
+    },
+  });
+  assert.equal(qaRouted.resolvedIntent, 'chat_qa');
+  assert.deepEqual(qaCalls, ['classify', 'qa']);
+  if (!qaRouted.aborted && qaRouted.resolvedIntent === 'chat_qa') {
+    assert.equal(qaRouted.qaResult.text, '스핀들 직경이 다소 얇습니다.');
+  }
+
+  const emptyQaCalls: string[] = [];
+  const emptyQaRouted = await runThreeWayBuildPipeline({
+    intentMode: 'auto',
+    prompt: 'M6 볼트 토크 기준이 뭐야?',
+    currentSource: null,
+    runClassifierTurn: async () => {
+      emptyQaCalls.push('classify');
+      return { ok: true, text: '{"intent":"chat_qa","reason":"bolt torque question"}' };
+    },
+    runQaTurn: async () => {
+      emptyQaCalls.push('qa');
+      return { ok: true, text: '8.8등급 M6 기준 약 10 N·m입니다.' };
+    },
+    runArchitectTurn: async () => {
+      emptyQaCalls.push('architect');
+      return { ok: true, text: 'unused' };
+    },
+    runBuilderTurn: async () => {
+      emptyQaCalls.push('builder');
+      return { ok: true, text: 'unused' };
+    },
+  });
+  assert.equal(emptyQaRouted.resolvedIntent, 'chat_qa');
+  assert.deepEqual(emptyQaCalls, ['classify', 'qa']);
+
+  // 6. Explicit toggle bypasses classifier completely (+ edit_model on empty editor -> new_model)
+  const explicitNew = await resolveBuildChatIntent({
+    intentMode: 'new_model',
+    prompt: 'anything',
+    currentSource: oldCncSource,
+    runClassifierTurn: async () => {
+      throw new Error('Classifier must not be called for explicit mode');
+    },
+  });
+  assert.equal(explicitNew.intent, 'new_model');
+  assert.equal(explicitNew.usedClassifier, false);
+
+  const explicitEditEmpty = await resolveBuildChatIntent({
+    intentMode: 'edit_model',
+    prompt: 'anything',
+    currentSource: null,
+    runClassifierTurn: async () => {
+      throw new Error('Classifier must not be called for explicit mode');
+    },
+  });
+  assert.equal(explicitEditEmpty.intent, 'new_model');
+  assert.equal(explicitEditEmpty.usedClassifier, false);
+
+  const explicitQa = await resolveBuildChatIntent({
+    intentMode: 'chat_qa',
+    prompt: 'anything',
+    currentSource: oldCncSource,
+    runClassifierTurn: async () => {
+      throw new Error('Classifier must not be called for explicit mode');
+    },
+  });
+  assert.equal(explicitQa.intent, 'chat_qa');
+  assert.equal(explicitQa.usedClassifier, false);
+
+  // 7. Abort during intent classification stops before Architect/Builder/Q&A
+  const abortController = new AbortController();
+  const abortCalls: string[] = [];
+  const abortedRouted = await runThreeWayBuildPipeline({
+    intentMode: 'auto',
+    prompt: '헬기 만들어줘',
+    currentSource: oldCncSource,
+    signal: abortController.signal,
+    runClassifierTurn: async () => {
+      abortCalls.push('classify');
+      abortController.abort();
+      return { ok: false, text: '', error: 'aborted' };
+    },
+    runQaTurn: async () => {
+      abortCalls.push('qa');
+      return { ok: true, text: 'unused' };
+    },
+    runArchitectTurn: async () => {
+      abortCalls.push('architect');
+      return { ok: true, text: 'unused' };
+    },
+    runBuilderTurn: async () => {
+      abortCalls.push('builder');
+      return { ok: true, text: 'unused' };
+    },
+  });
+  assert.equal(abortedRouted.aborted, true);
+  assert.deepEqual(abortCalls, ['classify']);
+
+  // 8. Zero keyword/regex intent matching inside buildIntentRouter.ts
+  const routerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/buildMode/buildIntentRouter.ts'),
+    'utf8',
+  );
+  assert.equal(/만들어|수정해|바꿔|질문|모델링/.test(routerSrc), false);
+
+  // 9. EN & KO SSR render of [자동 / 새 모델 / 수정 / 질문] segmented toggle + assistant intent badges
+  const renderPane = (locale: StudioLocale) =>
+    renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        { initialLocale: locale },
+        createElement(BuildChatPane, {
+          fileName: 'part.barocad',
+          versionNumber: 1,
+          featureCount: 1,
+          canUndo: false,
+          connection: { mode: 'gemini-live', runtime: 'agy' },
+          streaming: false,
+          activeToolLabel: null,
+          intentMode: 'new_model',
+          onIntentModeChange: () => {},
+          messages: [
+            { id: 'a1', role: 'assistant', text: 'new', resolvedIntent: 'new_model', timestamp: 1 },
+            { id: 'a2', role: 'assistant', text: 'edit', resolvedIntent: 'edit_model', timestamp: 2 },
+            { id: 'a3', role: 'assistant', text: 'qa', resolvedIntent: 'chat_qa', timestamp: 3 },
+          ],
+          activePin: null,
+          draftPrompt: '',
+          onDraftPromptChange: () => {},
+          onSendPrompt: () => {},
+          onNewBuild: () => {},
+          onUndo: () => {},
+          onClearActivePin: () => {},
+          onImportFile: () => {},
+          onSelectVariant: () => {},
+          onRefineVariant: () => {},
+          onToggleCritiqueItem: () => {},
+          onApplyCritique: () => {},
+        }),
+      ),
+    );
+  const koHtml = renderPane('ko');
+  const enHtml = renderPane('en');
+  for (const label of ['자동', '새 모델', '수정', '질문']) {
+    assert.equal(koHtml.includes(label), true, `Missing KO label ${label}`);
+  }
+  for (const label of ['Auto', 'New', 'Edit', 'Q&amp;A']) {
+    assert.equal(enHtml.includes(label), true, `Missing EN label ${label}`);
+  }
+  assert.equal(koHtml.includes('data-build-intent-mode-toggle="true"'), true);
+  assert.equal(koHtml.includes('data-build-intent-option="new_model"'), true);
+  assert.equal(koHtml.includes('aria-checked="true"'), true);
+  assert.equal(koHtml.includes('border-primary'), true);
+  assert.equal(koHtml.includes('data-build-intent-badge="new_model"'), true);
+  assert.equal(koHtml.includes('data-build-intent-badge="edit_model"'), true);
+  assert.equal(koHtml.includes('data-build-intent-badge="chat_qa"'), true);
 });
 
 

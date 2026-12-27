@@ -15,6 +15,9 @@ import type { FourGateEvaluation } from './buildFourGateEvaluator';
 
 export type BuildTab = 'view' | 'try' | 'stress' | 'build' | 'code';
 
+export type BuildChatIntentMode = 'auto' | 'new_model' | 'edit_model' | 'chat_qa';
+export type BuildResolvedIntent = Exclude<BuildChatIntentMode, 'auto'>;
+
 export type BuildLookPreset = 'dark-rim' | 'studio-white' | 'matte-black' | 'cad-clay';
 
 export type BuildCameraPreset = 'iso' | 'front' | 'right' | 'top';
@@ -337,6 +340,7 @@ export interface BuildChatMessage {
   readonly isInterrupted?: boolean;
   readonly architectSpec?: string;
   readonly architectStreaming?: boolean;
+  readonly resolvedIntent?: BuildResolvedIntent;
   readonly imageAttachments?: readonly BuildChatImagePreview[];
   readonly toolSteps?: readonly BuildToolStep[];
   readonly barocad?: BuildBarocadCardData;
