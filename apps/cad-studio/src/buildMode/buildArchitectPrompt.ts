@@ -208,6 +208,11 @@ export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): re
       '`mate` target error: promote articulated linked instances out of nested `subassembly` blocks into top-level `place <template> as <alias>` declarations so `mate` can resolve both aliases directly.',
     );
   }
+  if (/tessellation:.*does not lie on its surface|revolve\b[\s\S]*?(degenerate|seam|axis)/i.test(joined)) {
+    tips.push(
+      'B-Rep tessellation seam error: keep every `revolve` profile vertex at radial offset `>= 0.5 mm` from the spin axis (never exactly `x=0` or `r=0`), avoid `engrave`/`fillet`/`subtract` directly across a `revolve` seam line, or replace ALL failing `revolve` solids (bases, shades, yokes) with stacked analytic `cylinder`/`cone` solids.',
+    );
+  }
   return tips;
 }
 

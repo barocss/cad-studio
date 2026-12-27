@@ -7994,6 +7994,12 @@ test('formatBarocadRepairPrompt adds targeted recipes for vent rimWidth, flex_pi
   );
   assert.equal(pipePrompt.includes('outer_r * 1.5'), true);
 
+  const tessPrompt = formatBarocadRepairPrompt(
+    ['B-rep: tessellation: an edge of face n1/n1.shell/n1_f3_0_1 does not lie on its surface'],
+  );
+  assert.equal(tessPrompt.includes('>= 0.5 mm'), true);
+  assert.equal(tessPrompt.includes('cylinder`/`cone'), true);
+
   // Guard: Visual Critic must route failed 0-apply barocad-patch into healBarocadIfNeeded instead of dropping it
   const actionsSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/buildMode/controller/useBuildBarocadActions.ts'),
