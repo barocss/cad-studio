@@ -253,7 +253,7 @@ export function FeatureHeroCard({
                   type="button"
                   variant="outline"
                   size="xs"
-                  className="insp-chip-btn h-6 rounded-md px-2 text-[11px] font-medium"
+                  className="insp-chip-btn h-6 shrink-0 whitespace-nowrap rounded-md px-2 text-[11px] font-medium"
                   disabled={disabled}
                   data-feature-hero-edit-sketch="true"
                   onClick={() => onEditSketch(hero.sketchIndex!)}
@@ -266,7 +266,7 @@ export function FeatureHeroCard({
                   type="button"
                   variant="outline"
                   size="xs"
-                  className="insp-chip-btn h-6 rounded-md px-2 text-[11px] font-medium"
+                  className="insp-chip-btn h-6 shrink-0 whitespace-nowrap rounded-md px-2 text-[11px] font-medium"
                   disabled={disabled}
                   data-feature-hero-edit="true"
                   onClick={() => onOpenFeature(hero.nodeIndex)}

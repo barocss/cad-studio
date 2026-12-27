@@ -51,7 +51,7 @@
   "labsWorkbench.searchPlaceholder": "전체 {count}개 랩 검색…",
   "labsWorkbench.searchAria": "검증 랩 검색",
   "labsWorkbench.clearSearchAria": "랩 검색어 지우기",
-  "labsWorkbench.noMatches": "\"{query}\"와 일치하는 랩이 없습니다",
+  "labsWorkbench.noMatches": "\"{query}\"{particle} 일치하는 랩이 없습니다",
   "labsWorkbench.noMatchesFiltered": "현재 범위 및 카테고리 필터에 맞는 랩이 없습니다.",
   "labsWorkbench.resetFilters": "필터 초기화",
   "labsWorkbench.loadingLab": "랩 불러오는 중…",

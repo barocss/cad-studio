@@ -3504,16 +3504,16 @@ export function resolveIdleEditCommand({
     return isEditingThisNode ? withSheetFlangeEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'rack') {
-    return withRackEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withRackEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'worm') {
-    return withWormEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withWormEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'spring') {
-    return withSpringEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withSpringEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'keyway') {
-    return withKeywayEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withKeywayEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'sheet-hem') {
     return isEditingThisNode ? withSheetHemEditHandles(baseEdit, index, nodesForEdit) : null;

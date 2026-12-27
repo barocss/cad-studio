@@ -139,3 +139,36 @@ test('#602 Hollow drain-hole nodes label as Hollow / 속 비우기 in history ch
   assert.equal(buildHistoryChipSummary(after, 3, after.nodes.length, 'ko').label, '속 비우기 2 mm');
   assert.equal(buildHistoryChipSummary(after, 3, after.nodes.length, 'en').label, 'Hollow 2 mm');
 });
+
+test('#2058: fastener cosmetic<->modelled undo/redo labels edit fastener, idle gizmos stay hidden after apply, and new doc clears previous toast', async () => {
+  const { readFileSync } = await import('node:fs');
+  const path = await import('node:path');
+  const cosmetic = emptyDoc();
+  cosmetic.nodes = [
+    { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+    { kind: 'extrude', sketch: 0, height: 10 },
+    { kind: 'sketch', profile: 'circle', center: [10, 10], radius: 3, made: { command: 'fastener', nodes: 2 } },
+    { kind: 'extrude', sketch: 2, height: 20, made: { command: 'fastener', nodes: 2 } },
+  ] as unknown as StudioDoc['nodes'];
+  const modelled = emptyDoc();
+  modelled.nodes = [
+    { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+    { kind: 'extrude', sketch: 0, height: 10 },
+    { kind: 'cylinder', center: [10, 10, 0], radius: 3, height: 20, made: { command: 'fastener', nodes: 1 } },
+  ] as unknown as StudioDoc['nodes'];
+  assert.equal(describeHistoryAction(cosmetic, modelled, 'ko'), '볼트·너트 편집');
+  assert.equal(describeHistoryAction(modelled, cosmetic, 'ko'), '볼트·너트 편집');
+
+  const studioRoot = path.resolve(import.meta.dirname, '..');
+  const gizmoSrc = readFileSync(path.join(studioRoot, 'src/viewport/gizmos/historyEditGizmo.ts'), 'utf8');
+  assert.match(gizmoSrc, /isEditingThisNode \? withRackEditHandles/);
+  assert.match(gizmoSrc, /isEditingThisNode \? withWormEditHandles/);
+  assert.match(gizmoSrc, /isEditingThisNode \? withSpringEditHandles/);
+  assert.match(gizmoSrc, /isEditingThisNode \? withKeywayEditHandles/);
+
+  const versionHudSrc = readFileSync(path.join(studioRoot, 'src/app/controllers/session/useStudioVersionAndHud.ts'), 'utf8');
+  assert.match(versionHudSrc, /const preserveNotice = null;/);
+
+  const heroSrc = readFileSync(path.join(studioRoot, 'src/ui/FeatureHeroCard.tsx'), 'utf8');
+  assert.match(heroSrc, /whitespace-nowrap[\s\S]{0,120}data-feature-hero-edit="true"/);
+});

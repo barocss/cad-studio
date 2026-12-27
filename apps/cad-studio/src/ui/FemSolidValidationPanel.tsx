@@ -14,6 +14,8 @@ import type {
 } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { FemPatchTheorySection } from './FemPatchTheorySection';
 
 export interface FemSolidValidationPanelProps {
@@ -21,13 +23,14 @@ export interface FemSolidValidationPanelProps {
   onCommit(next: StudioDoc, reset?: boolean): boolean;
 }
 
-const FORMULATION_LABELS: Readonly<Record<FemCantileverElementFormulation, string>> = {
-  'hex8-qm6': 'H8-QM6 (Locking-Free)',
-  'hex8-q1': 'H8-Q1 (Standard)',
-  tet4: 'Tet4 (CST)',
+const FORMULATION_LABEL_KEYS: Readonly<Record<FemCantileverElementFormulation, StudioI18nKey>> = {
+  'hex8-qm6': 'femLab.formulation.hex8-qm6',
+  'hex8-q1': 'femLab.formulation.hex8-q1',
+  tet4: 'femLab.formulation.tet4',
 };
 
 export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPanelProps) {
+  const t = useStudioT();
   const [subMode, setSubMode] = useState<'bench' | 'patch'>('bench');
   const [formulation, setFormulation] = useState<FemCantileverElementFormulation>('hex8-qm6');
   const [grid, setGrid] = useState<FemGridKey>('32x4x8');
@@ -76,7 +79,7 @@ export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPan
           onClick={() => setSubMode('bench')}
           data-cad-tab="fem-sub-bench"
         >
-          Benchmark
+          {t('femLab.tab.bench')}
         </Button>
         <Button
           type="button"
@@ -85,30 +88,33 @@ export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPan
           onClick={() => setSubMode('patch')}
           data-cad-tab="fem-sub-patch"
         >
-          Patch &amp; Theory
+          {t('femLab.tab.patch')}
         </Button>
       </div>
       {subMode === 'patch' ? (
         <FemPatchTheorySection />
       ) : (
       <>
-      <div className="block-title">FINITE-ELEMENT SOLID VALIDATION</div>
+      <div className="block-title">{t('femLab.title')}</div>
       <div className="kv">
-        <span>B-Rep vs FEA Vol</span>
+        <span>{t('femLab.brepVsFeaVol')}</span>
         <span className="mono">
           {live.hasCantileverBeam
-            ? `${live.nativeBeamVolumeMM3.toFixed(0)} mm³ (drift ${(live.volumeParityRelError * 100).toFixed(4)}%)`
-            : 'Load cantilever fixture'}
+            ? t('femLab.volValue', {
+                vol: live.nativeBeamVolumeMM3.toFixed(0),
+                drift: (live.volumeParityRelError * 100).toFixed(4),
+              })
+            : t('femLab.loadFixture')}
         </span>
       </div>
       <div className="kv">
-        <span>Display Scale</span>
+        <span>{t('femLab.displayScale')}</span>
         <span className="mono">{live.displayScaleLabel}</span>
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
         <Button type="button" size="xs" variant="outline" onClick={() => loadCantilever(displayScale, activeRun?.tipDisplacementY_MM)}>
-          Load Cantilever (200×20×10)
+          {t('femLab.loadCantileverBtn')}
         </Button>
         <Button
           type="button"
@@ -116,7 +122,7 @@ export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPan
           variant={displayScale === 'true-1x' ? 'secondary' : 'outline'}
           onClick={() => loadCantilever('true-1x', activeRun?.tipDisplacementY_MM)}
         >
-          1× True Scale
+          {t('femLab.scale1x')}
         </Button>
         <Button
           type="button"
@@ -124,7 +130,7 @@ export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPan
           variant={displayScale === 'exaggerated-10x' ? 'secondary' : 'outline'}
           onClick={() => loadCantilever('exaggerated-10x', activeRun?.tipDisplacementY_MM)}
         >
-          10× Visual Only
+          {t('femLab.scale10x')}
         </Button>
       </div>
 
@@ -137,7 +143,7 @@ export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPan
             variant={formulation === f ? 'secondary' : 'outline'}
             onClick={() => runSingleSolve(f, grid)}
           >
-            {FORMULATION_LABELS[f]}
+            {t(FORMULATION_LABEL_KEYS[f])}
           </Button>
         ))}
       </div>
@@ -155,26 +161,26 @@ export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPan
           </Button>
         ))}
         <Button type="button" size="xs" variant="default" onClick={runFullSuite}>
-          Run Full FEM Validation
+          {t('femLab.runFullSuite')}
         </Button>
       </div>
 
       {activeRun && (
         <div style={{ marginTop: 8 }} data-fem-active-run="true">
           <div className="kv">
-            <span>Tip Deflection</span>
+            <span>{t('femLab.tipDeflection')}</span>
             <span className="mono">
               {activeRun.tipDisplacementY_MM.toFixed(4)} mm (EB -1.6000 · err {(activeRun.tipErrorVsEBRatio * 100).toFixed(2)}%)
             </span>
           </div>
           <div className="kv">
-            <span>Equilibrium</span>
+            <span>{t('femLab.equilibrium')}</span>
             <span className="mono">
               res {activeRun.equilibriumResidual.toExponential(1)} · Ry +{activeRun.clampReactionForceN[1].toFixed(4)} N
             </span>
           </div>
           <div className="kv">
-            <span>Midspan Stress</span>
+            <span>{t('femLab.midspanStress')}</span>
             <span className="mono">
               {activeRun.midspanTopFibreStressPa.toFixed(1)} Pa (ref 300 Pa) · {activeRun.solveTimeMs} ms
             </span>
@@ -184,9 +190,9 @@ export function FemSolidValidationPanel({ doc, onCommit }: FemSolidValidationPan
 
       {report && (
         <div className="kv" style={{ marginTop: 6 }} data-fem-validation-report="true">
-          <span>Validation</span>
+          <span>{t('femLab.validation')}</span>
           <span className="mono">
-            {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+            {report.qualified ? t('femLab.qualified') : t('femLab.failed')} · {report.summary}
           </span>
         </div>
       )}

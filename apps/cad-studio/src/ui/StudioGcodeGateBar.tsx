@@ -338,14 +338,19 @@ export function StudioGcodeGateBar({
       )}
 
       {effectiveArtifact && (
-        <div className="flex flex-col gap-0.5 font-mono text-[10px] text-muted-foreground" data-gcode-gate-hashes="true">
-          <span className="truncate" title={effectiveArtifact.evidenceSha256}>
-            {t('cam.gate.evidenceHashLabel')}: {effectiveArtifact.evidenceSha256.slice(0, 16)}…
-          </span>
-          <span className="truncate" title={effectiveArtifact.gcodeSha256}>
-            {t('cam.gate.gcodeHashLabel')}: {effectiveArtifact.gcodeSha256.slice(0, 16)}…
-          </span>
-        </div>
+        <details className="text-[10.5px] text-muted-foreground" data-gcode-gate-hashes="true">
+          <summary className="cursor-pointer select-none hover:text-foreground">
+            {t('cam.gate.hashDetails')}
+          </summary>
+          <div className="mt-1 flex flex-col gap-0.5 font-mono text-[10px]">
+            <span className="break-all" title={effectiveArtifact.evidenceSha256}>
+              {t('cam.gate.evidenceHashLabel')}: {effectiveArtifact.evidenceSha256.slice(0, 16)}…
+            </span>
+            <span className="break-all" title={effectiveArtifact.gcodeSha256}>
+              {t('cam.gate.gcodeHashLabel')}: {effectiveArtifact.gcodeSha256.slice(0, 16)}…
+            </span>
+          </div>
+        </details>
       )}
 
       <div className="grid grid-cols-1 gap-1">

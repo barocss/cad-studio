@@ -54,6 +54,7 @@ import {
   getVerificationLabIndexInCategory,
   getVerificationLabsForPacks,
   loadLabsWorkbenchMode,
+  pickKoreanWaGwa,
   resolveCategorySelection,
   saveLabsWorkbenchMode,
   stepVerificationLabInCategory,
@@ -317,6 +318,11 @@ export function VerificationLabsDrawer({
   }, []);
 
   const resolveSummary = useCallback((summaryKey: VerificationLabSummaryKey) => t(summaryKey), [t]);
+  const resolveLabLabelById = useCallback((id: VerificationLabId) => {
+    const key = `labsWorkbench.label.${id}`;
+    const translated = (t as unknown as (k: string) => string)(key);
+    return translated && translated !== key ? translated : '';
+  }, [t]);
 
   const enabledLabEntries = useMemo(
     () => getVerificationLabsForPacks(enabledPacks),
@@ -329,18 +335,18 @@ export function VerificationLabsDrawer({
   );
 
   const drawerFiltered = useMemo(
-    () => filterVerificationLabs(searchQuery, category, scopeFilter, resolveSummary, enabledPacks),
-    [searchQuery, category, scopeFilter, resolveSummary, enabledPacks],
+    () => filterVerificationLabs(searchQuery, category, scopeFilter, resolveSummary, enabledPacks, resolveLabLabelById),
+    [searchQuery, category, scopeFilter, resolveSummary, enabledPacks, resolveLabLabelById],
   );
 
   const workbenchFiltered = useMemo(
-    () => filterVerificationLabs(searchQuery, workbenchCategory, scopeFilter, resolveSummary, enabledPacks),
-    [searchQuery, workbenchCategory, scopeFilter, resolveSummary, enabledPacks],
+    () => filterVerificationLabs(searchQuery, workbenchCategory, scopeFilter, resolveSummary, enabledPacks, resolveLabLabelById),
+    [searchQuery, workbenchCategory, scopeFilter, resolveSummary, enabledPacks, resolveLabLabelById],
   );
 
   const disabledPackSearchHits = useMemo(
-    () => findMatchingDisabledLabPacks(searchQuery, enabledPacks, resolveSummary),
-    [searchQuery, enabledPacks, resolveSummary],
+    () => findMatchingDisabledLabPacks(searchQuery, enabledPacks, resolveSummary, resolveLabLabelById),
+    [searchQuery, enabledPacks, resolveSummary, resolveLabLabelById],
   );
 
   const scopeCountsAll = useMemo(
@@ -875,7 +881,10 @@ export function VerificationLabsDrawer({
                     <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-[13px] text-muted-foreground">
                       <span>
                         {searchQuery.trim()
-                          ? t('labsWorkbench.noMatches', { query: searchQuery.trim() })
+                          ? t('labsWorkbench.noMatches', {
+                              query: searchQuery.trim(),
+                              particle: pickKoreanWaGwa(searchQuery.trim()),
+                            })
                           : t('labsWorkbench.noMatchesFiltered')}
                       </span>
                       <Button
@@ -908,7 +917,10 @@ export function VerificationLabsDrawer({
                           className={`labs-directory-card ${selected ? 'is-selected' : ''}`}
                         >
                           <div className="flex w-full items-center justify-between gap-2">
-                            <span className="truncate text-[13px] font-semibold text-foreground">
+                            <span
+                              className="truncate text-[13px] font-semibold text-foreground"
+                              title={localizedLabLabel(entry)}
+                            >
                               {localizedLabLabel(entry)}
                             </span>
                             {renderScopeBadge(entry.scope, true)}
@@ -1294,7 +1306,10 @@ export function VerificationLabsDrawer({
                     {drawerFiltered.entries.length === 0 ? (
                       <div className="px-2.5 py-4 text-center text-[13px] text-muted-foreground">
                         {searchQuery.trim()
-                          ? t('labsWorkbench.noMatches', { query: searchQuery.trim() })
+                          ? t('labsWorkbench.noMatches', {
+                              query: searchQuery.trim(),
+                              particle: pickKoreanWaGwa(searchQuery.trim()),
+                            })
                           : t('labsWorkbench.noMatchesFiltered')}
                       </div>
                     ) : (

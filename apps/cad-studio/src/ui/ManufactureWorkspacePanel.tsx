@@ -412,7 +412,7 @@ export function ManufactureWorkspacePanel({
               {exports.onThreeMfObjectsMode && (
                 <FieldRow label={t('mfg.print.threeMfObjects')}>
                   <NativeSelect
-                    className="w-full max-w-[168px] min-w-0"
+                    className="w-full min-w-0"
                     aria-label={t('mfg.print.threeMfObjects')}
                     value={exports.threeMfObjectsMode ?? 'body'}
                     onChange={e => exports.onThreeMfObjectsMode!(e.target.value as ThreeMfObjectsMode)}
@@ -444,7 +444,7 @@ export function ManufactureWorkspacePanel({
                     disabled={slicerBusy}
                     onValueChange={value => onConfig({ slicer: value as SlicerId })}
                   >
-                    <SelectTrigger className="w-full max-w-[168px]" aria-label={t('mfg.print.slicerApp')}>
+                    <SelectTrigger className="w-full min-w-0" aria-label={t('mfg.print.slicerApp')}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -481,9 +481,14 @@ export function ManufactureWorkspacePanel({
                   disabled={slicerBusy}
                   onChange={e => onConfig({ autoLaunchUri: e.target.checked })}
                 />
-                <div className="muted text-[11px] break-all" aria-label="Slicer URI preview">
-                  {uriPreview}
-                </div>
+                <details className="text-[11px] text-muted-foreground">
+                  <summary className="cursor-pointer select-none hover:text-foreground">
+                    {t('mfg.print.uriDetails')}
+                  </summary>
+                  <div className="mt-1 break-all font-mono text-[10.5px]" aria-label="Slicer URI preview" title={uriPreview}>
+                    {uriPreview}
+                  </div>
+                </details>
                 <div className="flex items-center gap-1.5">
                   <Button size="sm" variant="default" disabled={slicerBusy} onClick={onSend}>
                     <Icon name="print" small /> {slicerBusy ? t('mfg.print.preparing') : t('mfg.print.sendToSlicer')}

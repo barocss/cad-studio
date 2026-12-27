@@ -539,5 +539,9 @@
   "mfg.lca.alt.recycled-al-nordic": "Recycled Al 6061 · Nordic Hydro",
   "mfg.lca.alt.bio-pa11-sls": "Bio-PA11 · SLS Additive",
   "mfg.lca.alt.steel-1018-cnc": "Mild Steel 1018 · CNC",
-  "mfg.lca.creditBadge": "credit"
+  "mfg.lca.creditBadge": "credit",
+  "cam.gate.hashDetails": "Verification hashes (SHA-256)",
+  "mfg.print.uriDetails": "Protocol URI details",
+  "cam25d.undo.undone": "Undone: 2.5D CAM parameter",
+  "cam25d.undo.redone": "Redone: 2.5D CAM parameter"
 }

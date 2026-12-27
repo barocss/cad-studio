@@ -44,7 +44,7 @@ export interface StudioVersionAndHudParams {
  */
 export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAndCommands, sketchAndGestures, pickingAndDocuments, printAndKeyboard, viewportAndBrowser, sweepAndEdgeActions }: StudioVersionAndHudParams) {
   const {
-    sketch, doc, docNow, busy, workOwnership, acceptanceScope, workCompletion, docState, pendingSketchLaunch, setPendingSketchLaunch, setToast, pendingBlankSketchDoc, setPendingBlankSketchDoc, bodies, openIntent, marker, cutDraft, setChat, setDirty, viewport, activeStore, canChangeDocument, hudValues, commandApply, setActive, drawing, rendering, setSelection, setChatOutbox, instanceBodies, active, editNode, inPlace, viewBackend, selection, instanceSel, directSel, workerFailure, chatSelection, setInstanceSel, setDirectSel, fileName, setFileName, workspaceModeExit, commandDraft, nodeEditorDraft, versionsOpen, setVersionsOpen, store, fileNameNow,
+    sketch, doc, docNow, busy, workOwnership, acceptanceScope, workCompletion, docState, pendingSketchLaunch, setPendingSketchLaunch, setToast, pendingBlankSketchDoc, setPendingBlankSketchDoc, bodies, openIntent, marker, cutDraft, setChat, setDirty, viewport, activeStore, canChangeDocument, hudValues, commandApply, setActive, drawing, rendering, setSelection, setChatOutbox, instanceBodies, active, editNode, inPlace, viewBackend, selection, instanceSel, directSel, workerFailure, chatSelection, setInstanceSel, setDirectSel, fileName, setFileName, workspaceModeExit, commandDraft, nodeEditorDraft, versionsOpen, setVersionsOpen, fileNameNow,
   } = core;
   const {
     stagedVersionRestoreMapRef, liveChatMirrorRef, pendingRestoredAttachmentsRef, setVersionChatSyncState, versionChatSyncState, project, approvalAttachmentsEnabled, approvalAttachments, refProblems, dismissRecovery, activeSlotTitleOverride, tabSessionBridgeRef,
@@ -409,17 +409,8 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
     template: { setFileName, fit: () => viewport.current?.fit() },
     versions: { open: versionsOpen, toggle: () => setVersionsOpen(v => !v), cancelCandidateReview: cancelLocalCandidateReview },
     beforeNewPart: () => {
-      const currentNotice = store.command.store.get().notice;
-      // Never carry over transient/feature/inputPick toasts (e.g. "3D Sweep created") from the previous document (#1847).
-      const preserveNotice =
-        currentNotice
-        && !currentNotice.bodyCopy
-        && !currentNotice.documentOpen
-        && !currentNotice.inputPick
-        && !currentNotice.autoDismissMs
-        && Boolean(currentNotice.detail || currentNotice.action)
-          ? currentNotice
-          : null;
+      // Never carry any previous document's command/prereq/keyway toast onto a brand-new document (#1847, #2058).
+      const preserveNotice = null;
       return {
         hadContent: studioDocHasAuthoredContent(docNow.current),
         fileName: activeSlotTitleOverride?.title || fileNameNow.current || 'Untitled',

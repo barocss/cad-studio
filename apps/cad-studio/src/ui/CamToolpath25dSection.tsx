@@ -77,9 +77,102 @@ export function CamToolpath25dSection({
   );
   const [limitNotice, setLimitNotice] = useState<string | null>(null);
 
+  type Cam25dSnapshot = {
+    presetId: CamOpPresetId;
+    toolDiaMM: number;
+    spindleRpm: number;
+    feedMMPerMin: number;
+    stepdownMM: number;
+    stepoverPct: number;
+    dialect: 'grbl' | 'fanuc';
+  };
+  const camUndoRef = useRef<Cam25dSnapshot[]>([]);
+  const camRedoRef = useRef<Cam25dSnapshot[]>([]);
+  const snapshotRef = useRef<Cam25dSnapshot>({
+    presetId,
+    toolDiaMM,
+    spindleRpm,
+    feedMMPerMin,
+    stepdownMM,
+    stepoverPct,
+    dialect,
+  });
+  snapshotRef.current = {
+    presetId,
+    toolDiaMM,
+    spindleRpm,
+    feedMMPerMin,
+    stepdownMM,
+    stepoverPct,
+    dialect,
+  };
+  const applyCamSnapshot = (snap: Cam25dSnapshot) => {
+    setPresetId(snap.presetId);
+    setToolDiaMM(snap.toolDiaMM);
+    setSpindleRpm(snap.spindleRpm);
+    setFeedMMPerMin(snap.feedMMPerMin);
+    setStepdownMM(snap.stepdownMM);
+    setStepoverPct(snap.stepoverPct);
+    setDialect(snap.dialect);
+    setLimitNotice(null);
+  };
+  const recordCamParamChange = <K extends keyof Cam25dSnapshot>(key: K, nextValue: Cam25dSnapshot[K]) => {
+    const cur = snapshotRef.current;
+    if (Object.is(cur[key], nextValue)) return;
+    camUndoRef.current = [...camUndoRef.current.slice(-39), cur];
+    camRedoRef.current = [];
+    const next = { ...cur, [key]: nextValue };
+    snapshotRef.current = next;
+    applyCamSnapshot(next);
+  };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const code = e.code;
+      const key = e.key.toLowerCase();
+      const isUndo = !e.shiftKey && (code === 'KeyZ' || key === 'z');
+      const isRedo = (e.shiftKey && (code === 'KeyZ' || key === 'z')) || (!e.shiftKey && (code === 'KeyY' || key === 'y'));
+      if (!isUndo && !isRedo) return;
+      const target = e.target as HTMLElement | null;
+      const isTextInput = target && (
+        target.tagName === 'TEXTAREA'
+        || target.isContentEditable
+        || (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'number')
+      );
+      if (isTextInput) return;
+      if (isUndo && camUndoRef.current.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        const prev = camUndoRef.current.pop()!;
+        camRedoRef.current.push(snapshotRef.current);
+        applyCamSnapshot(prev);
+        window.dispatchEvent(new CustomEvent('barocss:studio-notice', {
+          detail: { title: t('cam25d.undo.undone'), hint: '', detail: '', autoDismissMs: 2600 },
+        }));
+      } else if (isRedo && camRedoRef.current.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = camRedoRef.current.pop()!;
+        camUndoRef.current.push(snapshotRef.current);
+        applyCamSnapshot(next);
+        window.dispatchEvent(new CustomEvent('barocss:studio-notice', {
+          detail: { title: t('cam25d.undo.redone'), hint: '', detail: '', autoDismissMs: 2600 },
+        }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [t]);
+
   const selectPreset = (nextId: CamOpPresetId) => {
     presetTouchedRef.current = true;
     const p = getCamOpPreset(nextId);
+    const cur = snapshotRef.current;
+    if (cur.presetId !== nextId || cur.toolDiaMM !== p.defaultToolDiaMM) {
+      camUndoRef.current = [...camUndoRef.current.slice(-39), cur];
+      camRedoRef.current = [];
+    }
     setPresetId(nextId);
     setToolDiaMM(p.defaultToolDiaMM);
     setLimitNotice(null);
@@ -235,7 +328,7 @@ export function CamToolpath25dSection({
                 step={1}
                 fallback={6}
                 ariaLabel={t('cam25d.field.toolDia')}
-                onValueChange={setToolDiaMM}
+                onValueChange={(v) => recordCamParamChange('toolDiaMM', v)}
                 onClamped={(edge) =>
                   handleLimitClamp(
                     t('cam25d.field.toolDia'),
@@ -255,7 +348,7 @@ export function CamToolpath25dSection({
                 step={1000}
                 fallback={12000}
                 ariaLabel="RPM"
-                onValueChange={setSpindleRpm}
+                onValueChange={(v) => recordCamParamChange('spindleRpm', v)}
                 onClamped={(edge) =>
                   handleLimitClamp(
                     'RPM',
@@ -275,7 +368,7 @@ export function CamToolpath25dSection({
                 step={100}
                 fallback={1800}
                 ariaLabel={t('cam25d.field.feed')}
-                onValueChange={setFeedMMPerMin}
+                onValueChange={(v) => recordCamParamChange('feedMMPerMin', v)}
                 onClamped={(edge) =>
                   handleLimitClamp(
                     t('cam25d.field.feed'),
@@ -298,7 +391,7 @@ export function CamToolpath25dSection({
                 step={0.5}
                 fallback={2.5}
                 ariaLabel={t('cam25d.field.stepZ')}
-                onValueChange={setStepdownMM}
+                onValueChange={(v) => recordCamParamChange('stepdownMM', v)}
                 onClamped={(edge) =>
                   handleLimitClamp(
                     t('cam25d.field.stepZ'),
@@ -318,7 +411,7 @@ export function CamToolpath25dSection({
                 step={5}
                 fallback={45}
                 ariaLabel={t('cam25d.field.stepover')}
-                onValueChange={setStepoverPct}
+                onValueChange={(v) => recordCamParamChange('stepoverPct', v)}
                 onClamped={(edge) =>
                   handleLimitClamp(
                     t('cam25d.field.stepover'),
@@ -338,7 +431,7 @@ export function CamToolpath25dSection({
               aria-label={t('cam25d.aria.postDialect')}
               value={dialect}
               onChange={(e) =>
-                setDialect(e.target.value as 'grbl' | 'fanuc')
+                recordCamParamChange('dialect', e.target.value as 'grbl' | 'fanuc')
               }
               className="h-7 w-full min-w-[140px] text-[11px]"
               data-cad-field="cam-25d-dialect"
