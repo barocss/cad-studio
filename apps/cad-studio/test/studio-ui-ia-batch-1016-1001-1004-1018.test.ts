@@ -287,7 +287,7 @@ test('#1235: Modal & Buckling FEA results persist across Simulate <-> Design unm
 
   const bucklingFreshHtml = renderSection('buckling');
   assert.ok(bucklingFreshHtml.includes('60.60×'), 'Buckling λ1=60.60× must survive Design round-trip');
-  assert.ok(bucklingFreshHtml.includes('60602 N'), 'Buckling Pcr=60602 N must survive Design round-trip');
+  assert.ok(bucklingFreshHtml.includes('60,602 N'), 'Buckling Pcr=60,602 N must survive Design round-trip');
   assert.ok(bucklingFreshHtml.includes('data-sim-buckling-freshness="fresh"'));
   assert.ok(!bucklingFreshHtml.includes('data-sim-buckling-stale="true"'), 'Unchanged part must not show buckling stale banner');
 
