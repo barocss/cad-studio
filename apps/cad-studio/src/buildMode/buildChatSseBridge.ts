@@ -1,4 +1,5 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import {
   chatStatus,
   newChatBlobs,
@@ -8,7 +9,7 @@ import {
   type TurnEvent,
 } from '../chat/client';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
-import { BAROCAD_SYSTEM_PROMPT } from './barocadCompiler';
+import { BAROCAD_SYSTEM_PROMPT, type BarocadCheckResult } from './barocadCompiler';
 import type { BuildPin } from './buildModeTypes';
 
 export type BuildChatConnectionState =
@@ -93,6 +94,100 @@ const BAROCAD_INCREMENTAL_PATCH_INSTRUCTION = [
   '- For full redesigns or structural re-organization, emit a complete ```barocad ... ``` block instead.',
 ].join('\n');
 
+const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
+  'High-Craft Multi-Part Design Discipline (apply to complex vehicles, robots, mechanisms, watches, drones, and enclosures):',
+  '- Avoid boxy single-extrusion slabs: sculpt primary silhouettes with multi-station `loft ... smooth=true`, `revolve`, `pipe`, `dome`, `fillet`, and `chamfer`.',
+  '- Engineer real clearances: carve wheel arches, vents, and pockets with overhanging `subtract` tools and share exact `let`-derived pivot coordinates across `mate` joints.',
+  '- Layer functional detail: add spokes, bolts, cooling ribs, louvers, or blades using `repeat circular`/`linear`, `pattern`, `emboss`/`engrave`, and reusable `subassembly` blocks.',
+  '- Separate PBR materials cleanly: low `metalness` (0.06..0.18) with `clearcoat` (0.30..0.55) for painted/ceramic/glass surfaces vs high `metalness` (0.82..0.96, `clearcoat=0`) for bare alloys and matte rubber/carbon.',
+  '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
+].join('\n');
+
+const BAROCAD_MAX_TELEMETRY_BODIES = 24;
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * Computes a compact per-body numeric AABB, size, centroid, volume, manifold status,
+ * and failed `check` assertion summary for visual + geometric AI self-improvement.
+ */
+export function formatBarocadPartTelemetryForAi(
+  bodies: readonly BodyResult[],
+  checks: readonly Pick<BarocadCheckResult, 'expr' | 'passed' | 'lhs' | 'rhs'>[] = [],
+  doc?: StudioDoc,
+): string {
+  const solids = bodies.filter(b => b.role !== 'infill' && !b.band);
+  const lines: string[] = [];
+
+  if (solids.length === 0) {
+    lines.push('No solid bodies evaluated.');
+  } else {
+    const ranked = [...solids].sort((a, b) => {
+      const va = typeof a.volume === 'number' && Number.isFinite(a.volume) ? a.volume : 0;
+      const vb = typeof b.volume === 'number' && Number.isFinite(b.volume) ? b.volume : 0;
+      return vb - va;
+    });
+    const shown = ranked.slice(0, BAROCAD_MAX_TELEMETRY_BODIES);
+    lines.push(
+      `Per-part geometry table (showing ${shown.length}/${solids.length} solid bodies, sorted by volume):`,
+      'name | X[min..max] | Y[min..max] | Z[min..max] | WxDxH mm | centroid | vol mm3 | status',
+    );
+    for (let i = 0; i < shown.length; i++) {
+      const body = shown[i]!;
+      const docName = doc?.bodies?.[body.key]?.name?.trim();
+      const rawName = (body as { readonly name?: string }).name?.trim();
+      const label = docName || rawName || body.key || `body_${i + 1}`;
+      const bounds = body.mesh?.bounds;
+      const hasBounds =
+        bounds
+        && Number.isFinite(bounds.min[0]) && Number.isFinite(bounds.max[0])
+        && Number.isFinite(bounds.min[1]) && Number.isFinite(bounds.max[1])
+        && Number.isFinite(bounds.min[2]) && Number.isFinite(bounds.max[2]);
+      const vol = typeof body.volume === 'number' && Number.isFinite(body.volume)
+        ? Math.round(body.volume)
+        : 0;
+      const openShells = body.topology?.openShells ?? 0;
+      const manifoldOk =
+        vol > 0
+        && (body.mesh?.indices?.length ?? 0) >= 12
+        && openShells === 0
+        && body.topology?.kind !== 'sheet';
+      const status = manifoldOk ? 'MANIFOLD' : vol <= 0 ? 'ZERO_VOL' : 'CHECK_TOPO';
+      if (hasBounds) {
+        const { min, max } = bounds;
+        const w = round1(Math.max(0, max[0] - min[0]));
+        const d = round1(Math.max(0, max[1] - min[1]));
+        const h = round1(Math.max(0, max[2] - min[2]));
+        const cx = round1((min[0] + max[0]) * 0.5);
+        const cy = round1((min[1] + max[1]) * 0.5);
+        const cz = round1((min[2] + max[2]) * 0.5);
+        lines.push(
+          `${label} | X[${round1(min[0])}..${round1(max[0])}] | Y[${round1(min[1])}..${round1(max[1])}] | Z[${round1(min[2])}..${round1(max[2])}] | ${w}x${d}x${h} | [${cx},${cy},${cz}] | ${vol} | ${status}`,
+        );
+      } else {
+        lines.push(`${label} | n/a | n/a | n/a | n/a | n/a | ${vol} | ${status}`);
+      }
+    }
+    if (solids.length > shown.length) {
+      lines.push(`... (+${solids.length - shown.length} smaller bodies omitted)`);
+    }
+  }
+
+  const failedChecks = checks.filter(c => !c.passed);
+  if (failedChecks.length > 0) {
+    lines.push('Failed check assertions:');
+    for (const c of failedChecks) {
+      lines.push(`- FAIL: ${c.expr} (lhs=${round1(c.lhs)}, rhs=${round1(c.rhs)})`);
+    }
+  } else if (checks.length > 0) {
+    lines.push(`Check assertions: ${checks.length}/${checks.length} passed.`);
+  }
+
+  return lines.join('\n');
+}
+
 /** Wraps a user modeling request with the BaroCAD DSL prompt, prior source (if any), active Pin, and reference photo/sketch hint. */
 export function formatBarocadCodeFirstPrompt(
   prompt: string,
@@ -101,7 +196,7 @@ export function formatBarocadCodeFirstPrompt(
   referenceImageCount = 0,
 ): string {
   const userRequest = formatPromptWithPinMetadata(prompt, pin);
-  const parts = [BAROCAD_SYSTEM_PROMPT];
+  const parts = [BAROCAD_SYSTEM_PROMPT, BAROCAD_HIGH_CRAFT_DISCIPLINE];
   const trimmedSource = currentSource?.trim();
   if (trimmedSource) {
     parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
@@ -116,17 +211,35 @@ export function formatBarocadCodeFirstPrompt(
   return parts.join('\n\n');
 }
 
-/** Builds a visual self-critique prompt with the current BaroCAD source and B-Rep telemetry. */
+const BAROCAD_SELF_IMPROVE_RUBRIC = [
+  '5-Point Visual & Geometric Critique Rubric:',
+  '1. Sculpted silhouette: replace boxy slabs with multi-station `loft ... smooth=true`, `revolve`, `fillet`, and `chamfer`.',
+  '2. Clearances & alignment: use the numeric table above to catch floating wheels, buried parts, misaligned axles, or zero-volume booleans; carve clean `subtract` arches/cavities and share exact `let`-derived pivot coordinates.',
+  '3. Functional surface detail: enrich plain panels with grilles, spokes via `repeat circular`, vents, seams, pipes, or fasteners.',
+  '4. Multi-material PBR contrast: pair low-metalness clearcoat paint/glass with high-metalness bare alloy (`clearcoat=0`) and matte rubber/carbon.',
+  '5. Studio lighting: tune `render:` exposure, rim separation, roughness, and camera framing for crisp depth.',
+].join('\n');
+
+/** Builds a visual self-critique prompt with the current BaroCAD source, B-Rep telemetry, and optional per-part table. */
 export function formatBarocadSelfImprovePrompt(
   currentSource: string,
   telemetrySummary: string,
+  partTelemetry?: string,
 ): string {
-  return [
+  const sections = [
     BAROCAD_SYSTEM_PROMPT,
     `Current BaroCAD model:\n\`\`\`barocad\n${currentSource.trim()}\n\`\`\``,
     `Live B-Rep diagnostics:\n${telemetrySummary}`,
-    'Visual Self-Improve Request:\nInspect the attached live 3D render screenshot of your BaroCAD model. Identify visual or geometric defects (e.g. missing/tiny wheels, blocky silhouette, intersecting parts, flat lighting, harsh exposure) and output ONE improved ```barocad``` block with better proportions, smoother curves (`loft`/`fillet`/`mirror`), and tuned `material` and `render:` settings.',
-  ].join('\n\n');
+  ];
+  const trimmedPartTable = partTelemetry?.trim();
+  if (trimmedPartTable) {
+    sections.push(`Per-part numeric telemetry:\n${trimmedPartTable}`);
+  }
+  sections.push(
+    BAROCAD_SELF_IMPROVE_RUBRIC,
+    'Visual Self-Improve Request:\nInspect the attached live 3D render screenshot alongside the per-part geometry table above. Fix concrete defects against all 5 rubric points and output ONE improved ```barocad``` block.',
+  );
+  return sections.join('\n\n');
 }
 
 export interface StreamBuildChatTurnOptions {

@@ -2,6 +2,8 @@ import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export type BuildSampleId =
   | 'aircraft-carrier'
+  | 'hypercar-coupe'
+  | 'robot-arm-6dof'
   | 'precision-leadscrew-stage'
   | 'epicyclic-gearbox'
   | 'turbo-impeller'
@@ -132,6 +134,215 @@ study flight_deck_load:
 
 check hull_len >= deck_beam * 2.7
 check deck_beam >= 88`,
+  },
+  {
+    id: 'hypercar-coupe',
+    icon: 'fast_forward',
+    titleKey: 'buildMode.sample.hypercarCoupe.title',
+    tagsKey: 'buildMode.sample.hypercarCoupe.tags',
+    promptKey: 'buildMode.sample.hypercarCoupe.prompt',
+    barocadSource: `param body_len = 220 [180..260]
+param body_w = 104 [86..124]
+param wheelbase = 128 [108..154]
+param wheel_r = 18 [14..22]
+param wheel_w = 13 [10..17]
+param wing_h = 46 [36..58]
+
+let half_len = body_len / 2
+let half_w = body_w / 2
+let half_wb = wheelbase / 2
+let track_y = half_w - wheel_w / 2 - 1.5
+let arch_r = wheel_r + 3.0
+let arch_cut_w = wheel_w + 14
+
+material hero_blue base="#0b3d91" metalness=0.14 roughness=0.22 clearcoat=0.48
+material aero_carbon base="#18202f" metalness=0.12 roughness=0.38 clearcoat=0.24
+material tire_rubber base="#1c2029" metalness=0.05 roughness=0.82
+material brushed_alloy base="#d1d5db" metalness=0.90 roughness=0.20
+material rotor_steel base="#94a3b8" metalness=0.88 roughness=0.28
+material caliper_red base="#dc2626" metalness=0.12 roughness=0.28 clearcoat=0.40
+material glass_tint base="#bae6fd" metalness=0.08 roughness=0.08 opacity=0.38 clearcoat=0.65
+material tail_led base="#ef4444" metalness=0.10 roughness=0.20 emissive="#ef4444"
+material head_led base="#e0f2fe" metalness=0.10 roughness=0.14 emissive="#bae6fd"
+
+render:
+  look dark-rim
+  exposure 1.15
+  rim 0.94
+  roughness 0.22
+  camera iso
+
+part aero_chassis material=hero_blue:
+  sketch s_tail on yz at=[-half_len + 4, 0, 21]:
+    ellipse rx=half_w*0.72 ry=13
+  sketch s_rear on yz at=[-half_wb, 0, 26]:
+    ellipse rx=half_w*1.02 ry=19
+  sketch s_mid on yz at=[0, 0, 23]:
+    ellipse rx=half_w*0.92 ry=17
+  sketch s_front on yz at=[half_wb, 0, 21]:
+    ellipse rx=half_w*0.98 ry=16
+  sketch s_nose on yz at=[half_len - 4, 0, 12]:
+    ellipse rx=half_w*0.58 ry=9
+  loft main_body from [s_tail, s_rear, s_mid, s_front, s_nose] smooth=true
+  cylinder arch_fl r=arch_r h=arch_cut_w axis=y at=[half_wb, track_y + 3, wheel_r]
+  cylinder arch_fr r=arch_r h=arch_cut_w axis=y at=[half_wb, -track_y - 3, wheel_r]
+  cylinder arch_rl r=arch_r h=arch_cut_w axis=y at=[-half_wb, track_y + 3, wheel_r]
+  cylinder arch_rr r=arch_r h=arch_cut_w axis=y at=[-half_wb, -track_y - 3, wheel_r]
+  subtract main_body arch_fl
+  subtract main_body arch_fr
+  subtract main_body arch_rl
+  subtract main_body arch_rr
+  box underfloor size=[body_len*0.88, body_w*0.86, 4.5] at=[0, 0, 10.5] material=aero_carbon
+  box front_splitter size=[20, body_w*0.92, 3.0] at=[half_len - 8, 0, 8.8] material=aero_carbon
+  box rear_diffuser size=[22, body_w*0.82, 7.0] at=[-half_len + 12, 0, 12.0] material=aero_carbon
+  box horseshoe_outer size=[4.0, 26, 13] at=[half_len - 4, 0, 14] material=brushed_alloy
+  box horseshoe_inner size=[4.6, 19, 9.5] at=[half_len - 3.6, 0, 13.5] material=aero_carbon
+  box head_l size=[6, 16, 2.8] at=[half_len - 12, half_w*0.58, 22] rot=[0, 10, -14] material=head_led
+  mirror head_r from head_l across xz
+  box side_blade_l size=[58, 3.4, 21] at=[-4, half_w*0.94, 24] material=brushed_alloy
+  mirror side_blade_r from side_blade_l across xz
+  box tail_bar size=[4.0, body_w*0.72, 2.4] at=[-half_len + 4, 0, 25] material=tail_led
+  cylinder exhaust_l1 r=3.2 h=10 axis=x at=[-half_len + 2, 10, 13.5] material=brushed_alloy
+  cylinder exhaust_l2 r=3.2 h=10 axis=x at=[-half_len + 2, 18, 13.5] material=brushed_alloy
+  mirror exhaust_r1 from exhaust_l1 across xz
+  mirror exhaust_r2 from exhaust_l2 across xz
+
+part greenhouse material=glass_tint:
+  sketch g_rear on yz at=[-52, 0, 37]:
+    ellipse rx=half_w*0.48 ry=6
+  sketch g_peak on yz at=[2, 0, 42]:
+    ellipse rx=half_w*0.56 ry=12
+  sketch g_front on yz at=[38, 0, 32]:
+    ellipse rx=half_w*0.64 ry=7
+  loft canopy from [g_rear, g_peak, g_front] smooth=true
+
+part active_wing material=aero_carbon:
+  box wing_blade size=[22, body_w*0.90, 2.8] at=[-half_len + 16, 0, wing_h] rot=[0, -8, 0]
+  box wing_end_l size=[24, 2.0, 9.5] at=[-half_len + 16, body_w*0.45, wing_h - 1.5]
+  mirror wing_end_r from wing_end_l across xz
+  strut wing_pylon_l from=[-half_len + 18, 16, 30] to=[-half_len + 16, 16, wing_h - 1.0] size=[5, 2.6] wall=0.8 material=brushed_alloy
+  mirror wing_pylon_r from wing_pylon_l across xz
+
+part wheel_rim material=brushed_alloy:
+  cylinder barrel r=wheel_r*0.70 h=wheel_w + 0.8 axis=y
+  cylinder hub_cap r=wheel_r*0.24 h=wheel_w + 2.2 axis=y material=hero_blue
+  box spoke_seed size=[wheel_r*1.20, wheel_w + 1.2, 3.0]
+  pattern spokes from spoke_seed circular count=5 axis=y
+
+part wheel_assembly:
+  cylinder tire r=wheel_r h=wheel_w axis=y material=tire_rubber
+  cylinder rotor r=wheel_r*0.54 h=3.0 axis=y material=rotor_steel
+  box caliper size=[9, 5.5, 11] at=[wheel_r*0.40, 0, 3] material=caliper_red
+
+subassembly wheel_unit:
+  place wheel_assembly as core
+  place wheel_rim as rim
+
+place wheel_unit as wheel_fl at=[half_wb, track_y, wheel_r]
+place wheel_unit as wheel_fr at=[half_wb, -track_y, wheel_r]
+place wheel_unit as wheel_rl at=[-half_wb, track_y, wheel_r]
+place wheel_unit as wheel_rr at=[-half_wb, -track_y, wheel_r]
+
+mate axle_fl revolute aero_chassis wheel_fl axis=y at=[half_wb, track_y, wheel_r] limits=[-180, 180]
+mate axle_fr revolute aero_chassis wheel_fr axis=y at=[half_wb, -track_y, wheel_r] limits=[-180, 180]
+mate axle_rl revolute aero_chassis wheel_rl axis=y at=[-half_wb, track_y, wheel_r] limits=[-180, 180]
+mate axle_rr revolute aero_chassis wheel_rr axis=y at=[-half_wb, -track_y, wheel_r] limits=[-180, 180]
+mate wing_deploy slider aero_chassis active_wing axis=z limits=[0, 12]
+
+study aero_downforce:
+  material carbon
+  fix bottom
+  load 260 on top dir=[0, 0, -1]
+
+check body_len > wheelbase * 1.4
+check wheel_r * 2 < body_w * 0.45`,
+  },
+  {
+    id: 'robot-arm-6dof',
+    icon: 'precision_manufacturing',
+    titleKey: 'buildMode.sample.robotArm6dof.title',
+    tagsKey: 'buildMode.sample.robotArm6dof.tags',
+    promptKey: 'buildMode.sample.robotArm6dof.prompt',
+    barocadSource: `param base_r = 46 [36..58]
+param shoulder_z = 54 [44..68]
+param lower_len = 108 [84..140]
+param upper_len = 94 [70..124]
+param jaw_gap = 10 [2..20]
+
+let elbow_x = -24
+let elbow_z = shoulder_z + lower_len - 4
+let wrist_x = elbow_x + upper_len * 0.86
+let wrist_z = elbow_z + upper_len * 0.36
+let bolt_r = base_r - 8
+
+material robo_white base="#eef2f6" metalness=0.10 roughness=0.28 clearcoat=0.40
+material robo_slate base="#1e293b" metalness=0.78 roughness=0.30
+material robo_orange base="#ea580c" metalness=0.12 roughness=0.30 clearcoat=0.38
+material robo_chrome base="#e2e8f0" metalness=0.92 roughness=0.18
+
+render:
+  look dark-rim
+  exposure 1.14
+  rim 0.92
+  roughness 0.24
+  camera iso
+
+part pedestal_base material=robo_slate:
+  cylinder base_flange r=base_r h=12 axis=z at=[0, 0, 6]
+  chamfer base_flange d=1.5 edges=top
+  cylinder base_collar r=base_r*0.72 h=6 axis=z at=[0, 0, 15]
+
+part flange_bolt material=robo_chrome:
+  cylinder cap_bolt r=3.2 h=4.5 axis=z at=[bolt_r, 0, 14]
+
+part waist_turret material=robo_white:
+  cylinder waist_drum r=base_r*0.66 h=24 axis=z at=[0, 0, 30]
+  cylinder turret_ring r=base_r*0.69 h=4 axis=z at=[0, 0, 20] material=robo_orange
+  box cheek_l size=[30, 8, 30] at=[0, 18, shoulder_z - 6]
+  mirror cheek_r from cheek_l across xz
+  cylinder j2_servo_cap r=13 h=9 axis=y at=[0, 26, shoulder_z] material=robo_orange
+
+part lower_arm material=robo_white:
+  cylinder shoulder_drum r=14 h=30 axis=y at=[0, 0, shoulder_z] material=robo_slate
+  strut boom_l from=[0, 9, shoulder_z] to=[elbow_x, 9, elbow_z] size=[18, 8] wall=2.2
+  mirror boom_r from boom_l across xz
+  box arm_rib_mid size=[14, 14, 10] at=[elbow_x*0.5, 0, (shoulder_z + elbow_z)*0.5] material=robo_slate
+  cylinder elbow_drum r=12 h=26 axis=y at=[elbow_x, 0, elbow_z] material=robo_orange
+
+part elbow_forearm material=robo_white:
+  box counterweight size=[24, 22, 20] at=[elbow_x - 16, 0, elbow_z + 2] material=robo_slate
+  strut forearm_boom from=[elbow_x, 0, elbow_z] to=[wrist_x, 0, wrist_z] size=[16, 16] wall=2.4
+  pipe cable_conduit path=[[elbow_x - 4, 13, elbow_z + 4], [elbow_x + 28, 14, elbow_z + 28], [wrist_x - 8, 11, wrist_z + 10]] r=2.4 wall=0.6 smooth=true material=robo_slate
+  cylinder wrist_servo r=10 h=20 axis=y at=[wrist_x, 0, wrist_z] material=robo_orange
+
+part wrist_head material=robo_slate:
+  cylinder tool_flange r=12 h=10 axis=x at=[wrist_x + 12, 0, wrist_z] material=robo_chrome
+  box gripper_body size=[14, 34, 18] at=[wrist_x + 22, 0, wrist_z]
+
+part gripper_jaw_left material=robo_chrome:
+  box finger_l size=[28, 5, 11] at=[wrist_x + 41, jaw_gap + 2.5, wrist_z]
+  box pad_l size=[10, 3, 12] at=[wrist_x + 50, jaw_gap - 0.5, wrist_z] material=robo_orange
+
+part gripper_jaw_right material=robo_chrome:
+  box finger_r size=[28, 5, 11] at=[wrist_x + 41, -jaw_gap - 2.5, wrist_z]
+  box pad_r size=[10, 3, 12] at=[wrist_x + 50, -jaw_gap + 0.5, wrist_z] material=robo_orange
+
+repeat 6 circular axis=z:
+  place flange_bolt as base_bolt
+
+mate j1_base revolute pedestal_base waist_turret axis=z at=[0, 0, 18] limits=[-180, 180]
+mate j2_shoulder revolute waist_turret lower_arm axis=y at=[0, 0, shoulder_z] limits=[-90, 90]
+mate j3_elbow revolute lower_arm elbow_forearm axis=y at=[elbow_x, 0, elbow_z] limits=[-120, 120]
+mate j4_wrist revolute elbow_forearm wrist_head axis=y at=[wrist_x, 0, wrist_z] limits=[-90, 90]
+mate gripper_left slider wrist_head gripper_jaw_left axis=y limits=[-8, 8]
+
+study payload_tip_load:
+  material aluminum
+  fix bottom
+  load 120 on top dir=[0, 0, -1]
+
+check lower_len + upper_len >= 150
+check jaw_gap >= 2`,
   },
   {
     id: 'precision-leadscrew-stage',

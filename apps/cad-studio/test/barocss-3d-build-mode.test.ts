@@ -39,6 +39,7 @@ import {
 import {
   BAROCAD_REFERENCE_IMAGE_HINT,
   formatBarocadCodeFirstPrompt,
+  formatBarocadPartTelemetryForAi,
   formatBarocadSelfImprovePrompt,
   formatPromptWithPinMetadata,
   hasModelingOrCreationIntent,
@@ -1669,9 +1670,11 @@ check pitch > 6
   }
 });
 
-test('all 14/14 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 16/16 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
     'aircraft-carrier',
+    'hypercar-coupe',
+    'robot-arm-6dof',
     'precision-leadscrew-stage',
     'epicyclic-gearbox',
     'turbo-impeller',
@@ -4968,4 +4971,64 @@ test('code workbench tab evaluates diagnostics, empty state, and live-AI Fix but
   );
   assert.equal(onlineErrorHtml.includes('data-build-code-error="true"'), true);
   assert.equal(onlineErrorHtml.includes('data-build-code-fix-ai="true"'), true);
+});
+
+test('per-part geometry telemetry, 5-point self-improve rubric, and High-Craft code-first discipline format accurately', () => {
+  const hypercar = findBuildSampleById('hypercar-coupe');
+  const robotArm = findBuildSampleById('robot-arm-6dof');
+  assert.ok(hypercar, 'Expected hypercar-coupe in BUILD_SAMPLE_CATALOG');
+  assert.ok(robotArm, 'Expected robot-arm-6dof in BUILD_SAMPLE_CATALOG');
+
+  const hcCompiled = compileBarocad(hypercar.barocadSource, 'hypercar-coupe');
+  const raCompiled = compileBarocad(robotArm.barocadSource, 'robot-arm-6dof');
+  assert.equal(hcCompiled.ok, true, !hcCompiled.ok ? hcCompiled.errors.join('; ') : '');
+  assert.equal(raCompiled.ok, true, !raCompiled.ok ? raCompiled.errors.join('; ') : '');
+  if (!hcCompiled.ok || !raCompiled.ok) return;
+
+  assert.equal(hcCompiled.warnings.length, 0);
+  assert.equal(hcCompiled.kernelErrors.length, 0);
+  assert.equal(hcCompiled.mates.length, 5);
+  assert.equal(hcCompiled.studies.length, 1);
+
+  assert.equal(raCompiled.warnings.length, 0);
+  assert.equal(raCompiled.kernelErrors.length, 0);
+  assert.equal(raCompiled.mates.length, 5);
+  assert.equal(raCompiled.studies.length, 1);
+
+  const hcBodies = hcCompiled.evalResult?.ok ? hcCompiled.evalResult.bodies : [];
+  assert.equal(hcBodies.length, 39);
+  const telemetry = formatBarocadPartTelemetryForAi(
+    hcBodies,
+    [
+      { expr: 'body_len > wheelbase * 1.4', passed: true, lhs: 220, rhs: 179.2 },
+      { expr: 'wheel_r > 25', passed: false, lhs: 18, rhs: 25 },
+    ],
+    hcCompiled.doc,
+  );
+  assert.equal(telemetry.includes('showing 24/39 solid bodies'), true);
+  assert.equal(telemetry.includes('(+15 smaller bodies omitted)'), true);
+  assert.equal(telemetry.includes('MANIFOLD'), true);
+  assert.equal(telemetry.includes('FAIL: wheel_r > 25'), true);
+  assert.equal(telemetry.includes('X['), true);
+  assert.equal(telemetry.includes('centroid'), true);
+
+  const selfImprovePrompt = formatBarocadSelfImprovePrompt(
+    hypercar.barocadSource,
+    '- Bodies: 39 (OK)',
+    telemetry,
+  );
+  assert.equal(selfImprovePrompt.includes('Per-part numeric telemetry:'), true);
+  assert.equal(selfImprovePrompt.includes('5-Point Visual & Geometric Critique Rubric:'), true);
+  assert.equal(selfImprovePrompt.includes('Sculpted silhouette'), true);
+  assert.equal(selfImprovePrompt.includes('Clearances & alignment'), true);
+  assert.equal(selfImprovePrompt.includes('Functional surface detail'), true);
+  assert.equal(selfImprovePrompt.includes('Multi-material PBR contrast'), true);
+  assert.equal(selfImprovePrompt.includes('Studio lighting'), true);
+  assert.equal(selfImprovePrompt.includes('FAIL: wheel_r > 25'), true);
+
+  const codeFirstPrompt = formatBarocadCodeFirstPrompt('Build a hypercar', null);
+  assert.equal(codeFirstPrompt.includes('High-Craft Multi-Part Design Discipline'), true);
+  assert.equal(codeFirstPrompt.includes('loft ... smooth=true'), true);
+  assert.equal(codeFirstPrompt.includes('subtract'), true);
+  assert.equal(codeFirstPrompt.includes('repeat circular'), true);
 });
