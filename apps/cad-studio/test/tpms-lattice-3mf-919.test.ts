@@ -373,3 +373,57 @@ test('#2063: TPMS single-visible-body bounds fallback, duplicate Mesh prefix str
   const cssSrc = fs.readFileSync(path.join(studioRoot, 'src/ui/viewport-hud-layout.css'), 'utf8');
   assert.match(cssSrc, /\.ribbon-return-solid-group[\s\S]{0,160}background:\s*var\(--studio-panel-solid/);
 });
+
+test('#4948 / #5680: MultiPlate3mfCard wires arrangeBuildPlates and exportMultiPlate3mf with active bed volume and EN/KO parity', async () => {
+  const { arrangeBuildPlates, exportMultiPlate3mf } = await import('@barocss/cad-model/mfg');
+  const { resolveActiveBedVolume, buildMultiPlateInputs } = await import('../src/ui/MultiPlate3mfCard');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+
+  // 1. Active printer bed volume resolves properly & falls back to 220x220x250 mm
+  assert.deepEqual(resolveActiveBedVolume(undefined, []).bedVolume, [220, 220, 250]);
+  assert.deepEqual(
+    resolveActiveBedVolume('mini', [{ id: 'mini', label: 'Mini 180', process: 'fdm', buildVolume: [180, 180, 180], layerHeight: 0.2, source: 'test' }]),
+    { bedVolume: [180, 180, 180], printerLabel: 'Mini 180' },
+  );
+
+  // 2. Multi-part doc arranges across >1 plate when oversized relative to compact bed, flagging oversized parts explicitly
+  const { commands } = await import('@barocss/cad-model/app');
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  let doc = emptyDoc();
+  const emptySel = { faces: [], edges: [], vertices: [], bodies: [] };
+  doc = boxCmd.build({ doc, bodies: [], selection: emptySel }, { ...boxCmd.defaults!({ doc, bodies: [], selection: emptySel }), w: 90, d: 90, h: 20 });
+  const ev1 = evaluateDoc(doc, 1, 4, false);
+  assert.ok(ev1.ok);
+  doc = boxCmd.build({ doc, bodies: ev1.bodies, selection: emptySel }, { ...boxCmd.defaults!({ doc, bodies: ev1.bodies, selection: emptySel }), w: 90, d: 90, h: 20 });
+  const ev2 = evaluateDoc(doc, 2, 4, false);
+  assert.ok(ev2.ok);
+  doc = boxCmd.build({ doc, bodies: ev2.bodies, selection: emptySel }, { ...boxCmd.defaults!({ doc, bodies: ev2.bodies, selection: emptySel }), w: 250, d: 50, h: 20 });
+  const ev = evaluateDoc(doc, 3, 4, false);
+  assert.ok(ev.ok && ev.bodies.length === 3, `expected 3 box bodies, got ${ev.ok ? ev.bodies.length : ev.error.detail}`);
+
+  const inputs = buildMultiPlateInputs(doc, ev.bodies, 'ko');
+  const manifest = arrangeBuildPlates(inputs, { bedVolume: [150, 150, 100], marginMm: 5, edgeMarginMm: 5 });
+  assert.equal(manifest.plateCount, 2, 'two 90x90 parts must spill onto 2 plates on a 150x150 bed');
+  assert.equal(manifest.unplaceable.length, 1, '250 mm wide box must be flagged unplaceable instead of dropped');
+  assert.equal(manifest.unplaceable[0]!.splitSuggested, true);
+
+  const exported = await exportMultiPlate3mf(doc, [{ doc, bodies: ev.bodies, name: 'qa-plates' }], 'qa-plates', {
+    plateMode: 'auto-layout',
+    bedVolume: [150, 150, 100],
+    plateMarginMm: 5,
+  });
+  assert.ok(!('error' in exported), 'exportMultiPlate3mf must succeed for valid multi-plate doc');
+  if (!('error' in exported)) {
+    assert.equal(exported.plates.length, 2);
+    assert.ok(exported.plates[0]!.bytes.length > 0 && exported.plates[1]!.bytes.length > 0);
+    assert.ok(exported.manifestJson.includes('unplaceable'));
+  }
+
+  // 3. ManufactureWorkspacePanel mounts MultiPlate3mfCard and mesh-lattice.json maintains EN/KO parity < 40 KB
+  const mfgSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/ManufactureWorkspacePanel.tsx'), 'utf8');
+  assert.match(mfgSrc, /<MultiPlate3mfCard\b/);
+  const enRaw = fs.readFileSync(path.join(LOCALES_ROOT, 'en/mesh-lattice.json'), 'utf8');
+  const koRaw = fs.readFileSync(path.join(LOCALES_ROOT, 'ko/mesh-lattice.json'), 'utf8');
+  assert.deepEqual(Object.keys(JSON.parse(koRaw)).sort(), Object.keys(JSON.parse(enRaw)).sort());
+  assert.ok(Buffer.byteLength(enRaw, 'utf8') < 40 * 1024 && Buffer.byteLength(koRaw, 'utf8') < 40 * 1024);
+});
