@@ -1084,7 +1084,7 @@
   right: auto;
   transform: translateX(-50%);
   width: max-content;
-  max-width: max(210px, min(720px, calc(100vw - var(--inspector-open-w, 16px) - 304px)));
+  max-width: max(210px, min(820px, calc(100vw - var(--inspector-open-w, 16px) - 304px)));
   min-height: 44px;
   height: 44px;
   padding: 0 12px;

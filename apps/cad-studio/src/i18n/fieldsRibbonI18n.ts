@@ -1758,6 +1758,9 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (/^Select one solid body to hollow for printing\.?$/i.test(trimmedText)) {
     return studioT(locale, 'prereq.reason.hollowSolidBody');
   }
+  if (/^Weld gap must be between 0 and 50 mm\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.frameMiter.weldGapRange');
+  }
   if (/^Text relief:\s*size and depth must resolve to positive native lengths\.?$/i.test(trimmedText)) {
     return studioT(locale, 'plastic.textRelief.refusal.invalidInput');
   }

@@ -612,6 +612,8 @@
   "hud.spring.wireDiaPositive": "선경 Ø는 0 mm보다 커야 합니다.",
   "hud.spring.meanCoilDiaPositive": "평균 코일 지름 Ø는 0 mm보다 커야 합니다.",
   "hud.spring.wireExceedsCoil": "선경 Ø({wire} mm)는 평균 코일 지름 Ø({coil} mm)보다 작아야 합니다.",
+  "hud.spring.activeCoilsRange": "유효 권수는 0.5 이상 100 이하여야 합니다.",
+  "hud.frameMiter.weldGapRange": "용접 끝단 간격은 0 mm 이상 50 mm 이하여야 합니다.",
   "hud.gear.teethRangeHint": "기어 잇수는 {min}~{max} 사이의 정수여야 합니다.",
   "hud.threadClearance.exact": "정밀 0",
   "hud.threadClearance.tight": "밀착 0.10",

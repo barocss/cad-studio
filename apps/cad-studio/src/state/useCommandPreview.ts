@@ -686,7 +686,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         }
         if (
           active.cmd.id === 'spring'
-          && (field.key === 'd' || field.key === 'D')
+          && (field.key === 'd' || field.key === 'D' || field.key === 'n')
         ) {
           const springViolation = validateSpringValues(active.values);
           if (springViolation) {
@@ -700,10 +700,12 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ? studioT(locale, 'hud.spring.wireDiaPositive')
               : springViolation.diagnosticCode === 'SPRING_COIL_POSITIVE'
                 ? studioT(locale, 'hud.spring.meanCoilDiaPositive')
-                : studioT(locale, 'hud.spring.wireExceedsCoil', {
-                    wire: String(springViolation.measured),
-                    coil: String(active.values.D),
-                  });
+                : springViolation.diagnosticCode === 'SPRING_COILS_RANGE'
+                  ? studioT(locale, 'hud.spring.activeCoilsRange')
+                  : studioT(locale, 'hud.spring.wireExceedsCoil', {
+                      wire: String(springViolation.measured),
+                      coil: String(active.values.D),
+                    });
             setActive(a => a === active ? {
               ...a,
               preview: 'error',

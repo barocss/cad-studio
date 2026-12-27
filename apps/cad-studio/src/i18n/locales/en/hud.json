@@ -612,6 +612,8 @@
   "hud.spring.wireDiaPositive": "Wire diameter must be greater than 0 mm.",
   "hud.spring.meanCoilDiaPositive": "Mean coil diameter must be greater than 0 mm.",
   "hud.spring.wireExceedsCoil": "Wire Ø ({wire} mm) must be smaller than mean coil Ø ({coil} mm).",
+  "hud.spring.activeCoilsRange": "Active coils must be between 0.5 and 100.",
+  "hud.frameMiter.weldGapRange": "Weld gap must be between 0 and 50 mm.",
   "hud.gear.teethRangeHint": "Gear teeth must be a whole number from {min} to {max}.",
   "hud.threadClearance.exact": "Exact 0",
   "hud.threadClearance.tight": "Tight 0.10",

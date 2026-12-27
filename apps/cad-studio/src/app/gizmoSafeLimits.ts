@@ -1301,21 +1301,25 @@ export function resolveSplitBedMaxSafePinLengthMm(
  * Returns `null` when no geometric upper bound applies.
  */
 export interface SpringValidationViolation {
-  readonly diagnosticCode: 'SPRING_WIRE_POSITIVE' | 'SPRING_COIL_POSITIVE' | 'SPRING_WIRE_EXCEEDS_COIL';
-  readonly fieldKey: 'd' | 'D';
+  readonly diagnosticCode: 'SPRING_WIRE_POSITIVE' | 'SPRING_COIL_POSITIVE' | 'SPRING_WIRE_EXCEEDS_COIL' | 'SPRING_COILS_RANGE';
+  readonly fieldKey: 'd' | 'D' | 'n';
   readonly measured: number;
   readonly limit: number;
 }
 
+export const SPRING_ACTIVE_COILS_MIN = 0.5;
+export const SPRING_ACTIVE_COILS_MAX = 100;
+
 /**
- * Validates physical coil spring geometry bounds (`0 < wire Ø < mean coil Ø`) so oversized
- * wire diameters (e.g. `100 mm` on a `20 mm` coil) fail immediately instead of expanding the slider (#2010).
+ * Validates physical coil spring geometry bounds (`0 < wire Ø < mean coil Ø`, `0.5 <= active coils <= 100`)
+ * so oversized wire diameters or `999` coils fail immediately instead of expanding the slider or stalling (#2010, #1996).
  */
 export function validateSpringValues(
   values: Readonly<Record<string, unknown>>,
 ): SpringValidationViolation | null {
   const wire = Number(values.d);
   const coil = Number(values.D);
+  const activeCoils = Number(values.n);
   if (values.d !== undefined && values.d !== '' && (!Number.isFinite(wire) || wire <= 0)) {
     return { diagnosticCode: 'SPRING_WIRE_POSITIVE', fieldKey: 'd', measured: Number.isFinite(wire) ? wire : 0, limit: 0.1 };
   }
@@ -1325,6 +1329,18 @@ export function validateSpringValues(
   if (Number.isFinite(wire) && Number.isFinite(coil) && wire > 0 && coil > 0 && wire >= coil) {
     const safeWire = Math.max(0.1, Math.floor((coil - 0.1) * 10) / 10);
     return { diagnosticCode: 'SPRING_WIRE_EXCEEDS_COIL', fieldKey: 'd', measured: wire, limit: safeWire };
+  }
+  if (
+    values.n !== undefined
+    && values.n !== ''
+    && (!Number.isFinite(activeCoils) || activeCoils < SPRING_ACTIVE_COILS_MIN || activeCoils > SPRING_ACTIVE_COILS_MAX)
+  ) {
+    return {
+      diagnosticCode: 'SPRING_COILS_RANGE',
+      fieldKey: 'n',
+      measured: Number.isFinite(activeCoils) ? activeCoils : 0,
+      limit: Number.isFinite(activeCoils) && activeCoils > SPRING_ACTIVE_COILS_MAX ? SPRING_ACTIVE_COILS_MAX : SPRING_ACTIVE_COILS_MIN,
+    };
   }
   return null;
 }
