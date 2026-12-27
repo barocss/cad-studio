@@ -360,6 +360,8 @@
   "a11y.timeline.expand": "Expand animation timeline",
   "a11y.quickParams.toggle": "Toggle live parameters ({count})",
   "command.validation.invalidField": "Enter a valid {field}",
+  "sheet.validation.kFactorRange": "K-factor must be between 0 (inner face) and 1 (outer face); 0.3–0.5 is typical.",
+  "sheet.validation.thicknessAndRadiusPositive": "Sheet thickness and bend radius must be greater than 0 mm.",
   "sphere.validation.positiveRadiusTitle": "Sphere radius must be greater than 0 mm",
   "sphere.validation.positiveRadiusHint": "Enter a positive radius greater than 0 mm.",
   "emboss.validation.positiveDepth": "Enter a depth greater than 0 mm.",

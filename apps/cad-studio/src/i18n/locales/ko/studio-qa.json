@@ -360,6 +360,8 @@
   "a11y.timeline.expand": "애니메이션 타임라인 펼치기",
   "a11y.quickParams.toggle": "라이브 파라미터 패널 열기/닫기 ({count})",
   "command.validation.invalidField": "유효한 {field} 값을 입력하세요",
+  "sheet.validation.kFactorRange": "K-팩터는 0(내면)에서 1(외면) 사이의 값이어야 합니다(일반적으로 0.3–0.5).",
+  "sheet.validation.thicknessAndRadiusPositive": "판 두께와 굽힘 반지름은 0 mm보다 커야 합니다.",
   "sphere.validation.positiveRadiusTitle": "구 반지름은 0 mm보다 커야 합니다",
   "sphere.validation.positiveRadiusHint": "0 mm보다 큰 양수 반지름을 입력하세요.",
   "emboss.validation.positiveDepth": "0보다 큰 깊이를 입력하세요.",

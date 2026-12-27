@@ -127,6 +127,11 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'text' || c.id === 'text-relief' || c.id === 'emboss') {
+        for (const kw of ['각인', '음각', '양각', 'engrave', 'emboss', 'deboss', '텍스트 각인']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       const compactTip = tipLabel.replace(/\s+/g, '');
       if (compactTip && compactTip !== tipLabel && !extraLabels.includes(compactTip)) {
         extraLabels.push(compactTip);
