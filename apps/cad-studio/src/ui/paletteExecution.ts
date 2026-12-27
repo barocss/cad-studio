@@ -1,11 +1,13 @@
 import type { Command } from '@barocss/cad-model/app';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export interface PaletteExecutionContext { showingVariant: string | null; fresh: boolean; busy: boolean }
 /** Global execution restrictions take precedence over selection advice. No document or selection is changed. */
 export function paletteExecutionReason(state: PaletteExecutionContext): string | undefined {
-  if (state.showingVariant) return `Showing ${state.showingVariant}: show the master to edit.`;
-  if (state.busy) return 'Wait for the computation to finish, or stop it, before starting a command.';
-  if (!state.fresh) return 'Fix the model evaluation or undo the last change first.';
+  const locale = loadStudioLocale();
+  if (state.showingVariant) return studioT(locale, 'palette.exec.variant', { variant: state.showingVariant });
+  if (state.busy) return studioT(locale, 'palette.exec.busy');
+  if (!state.fresh) return studioT(locale, 'palette.exec.stale');
   return undefined;
 }
 export function paletteCommandBlocked(command: Command, state: PaletteExecutionContext): boolean {
