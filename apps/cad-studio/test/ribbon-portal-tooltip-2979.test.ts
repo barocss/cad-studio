@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { computeTooltipPlacement } from '../src/ui/Tooltip.tsx';
+import { computeTooltipPlacement, isTooltipBlockedByOpenMenu } from '../src/ui/Tooltip.tsx';
 
 test('#2979 ribbon portal menu z-index stays below tooltips and modals', () => {
   const cssPath = resolve(import.meta.dirname, '../src/ui/workspace-ia.css');
@@ -73,4 +73,26 @@ test('#2979 computeTooltipPlacement preserves top ribbon and left rail anchoring
   });
   assert.equal(railPlacement.side, 'right');
   assert.deepEqual(railPlacement.box, { left: 16, top: 200, width: 32, height: 32 });
+});
+
+test('isTooltipBlockedByOpenMenu prevents tooltips from appearing behind open ribbon dropdowns', () => {
+  const mkEl = (expanded: boolean, inRibbon: boolean, inPortal: boolean, splitOpen: boolean) => ({
+    getAttribute: (name: string) => (name === 'aria-expanded' && expanded ? 'true' : null),
+    closest: (selector: string) => {
+      if (selector === '.ribbon-split-group') return splitOpen ? { querySelector: () => ({}) } : null;
+      if (selector === '.command-ribbon') return inRibbon ? { querySelector: () => null } : null;
+      if (selector === '[data-ribbon-portal="true"]') return inPortal ? { querySelector: () => null } : null;
+      return null;
+    },
+  });
+
+  assert.equal(isTooltipBlockedByOpenMenu(mkEl(true, true, false, false), true), true);
+  assert.equal(isTooltipBlockedByOpenMenu(mkEl(false, true, false, true), false), true);
+  assert.equal(isTooltipBlockedByOpenMenu(mkEl(false, true, false, false), true), true);
+  assert.equal(isTooltipBlockedByOpenMenu(mkEl(false, false, true, false), true), false);
+  assert.equal(isTooltipBlockedByOpenMenu(mkEl(false, true, false, false), false), false);
+
+  const tooltipSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/Tooltip.tsx'), 'utf8');
+  const blockedCalls = tooltipSrc.match(/isBlockedNow\(/g) ?? [];
+  assert.ok(blockedCalls.length >= 3, 'focusIn, over, and delayed timer must all check isBlockedNow');
 });

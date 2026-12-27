@@ -101,6 +101,26 @@ export function computeTooltipPlacement(args: {
   };
 }
 
+export interface TooltipMenuBlockTarget {
+  getAttribute(name: string): string | null;
+  closest(selector: string): { querySelector(selector: string): unknown } | null;
+}
+
+/**
+ * Prevents hover/focus tooltips from popping up over/behind an open ribbon dropdown menu
+ * (`aria-expanded="true"` or a mounted `[data-ribbon-portal="true"]` menu).
+ */
+export function isTooltipBlockedByOpenMenu(
+  el: TooltipMenuBlockTarget,
+  hasOpenPortal: boolean,
+): boolean {
+  return (
+    el.getAttribute('aria-expanded') === 'true'
+    || Boolean(el.closest('.ribbon-split-group')?.querySelector('[aria-expanded="true"]'))
+    || (hasOpenPortal && Boolean(el.closest('.command-ribbon')) && !el.closest('[data-ribbon-portal="true"]'))
+  );
+}
+
 export function TooltipLayer() {
   const t = useStudioT();
   const descriptionId = useId();
@@ -139,10 +159,13 @@ export function TooltipLayer() {
         side: placement.side,
       });
     };
+    const isBlockedNow = (el: HTMLElement) =>
+      isTooltipBlockedByOpenMenu(el, Boolean(document.querySelector('[data-ribbon-portal="true"]')));
     const focusIn = (event: FocusEvent) => {
       if (described) hide();
       const el = event.target;
       if (!(el instanceof HTMLElement) || !el.matches('[data-tip-focus]') || !el.matches(':focus-visible')) return;
+      if (isBlockedNow(el)) return;
       hide();
       current = el;
       described = el;
@@ -174,19 +197,11 @@ export function TooltipLayer() {
         return;
       }
       const raw = (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null;
-      const openPortal = document.querySelector('[data-ribbon-portal="true"]');
-      const blockedByOpenMenu =
-        Boolean(raw)
-        && (
-          raw!.getAttribute('aria-expanded') === 'true'
-          || Boolean(raw!.closest('.ribbon-split-group')?.querySelector('[aria-expanded="true"]'))
-          || (Boolean(openPortal) && Boolean(raw!.closest('.command-ribbon')) && !raw!.closest('[data-ribbon-portal="true"]'))
-        );
-      const el = blockedByOpenMenu ? null : raw;
+      const el = raw && isBlockedNow(raw) ? null : raw;
       if (el === current) return;
       current = el; window.clearTimeout(timer); setTip(null);
       if (el) timer = window.setTimeout(() => {
-        if (el.isConnected && el.getAttribute('aria-expanded') !== 'true') show(el);
+        if (el.isConnected && !isBlockedNow(el)) show(el);
       }, 280);
     };
     const onKeyDown = (event: KeyboardEvent) => {
