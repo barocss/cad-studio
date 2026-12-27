@@ -53,9 +53,14 @@ export interface BuildChatPaneProps {
   readonly featureCount: number;
   readonly canUndo: boolean;
   readonly connection: BuildChatConnectionState;
+  readonly reconnecting?: boolean;
+  readonly onReconnectChat?: () => void;
   readonly streaming: boolean;
+  readonly onStopStreaming?: () => void;
   readonly activeToolLabel: string | null;
   readonly streamingSculptLabel?: string | null;
+  readonly samplesOpenRequestNonce?: number;
+  readonly onOpenCodeTab?: () => void;
   readonly messages: readonly BuildChatMessage[];
   readonly activePin: BuildPin | null;
   readonly draftPrompt: string;
@@ -89,9 +94,14 @@ export function BuildChatPane({
   featureCount,
   canUndo,
   connection,
+  reconnecting,
+  onReconnectChat,
   streaming,
+  onStopStreaming,
   activeToolLabel,
   streamingSculptLabel = null,
+  samplesOpenRequestNonce = 0,
+  onOpenCodeTab,
   messages,
   activePin,
   draftPrompt,
@@ -161,6 +171,12 @@ export function BuildChatPane({
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, streaming]);
+
+  useEffect(() => {
+    if (samplesOpenRequestNonce > 0) {
+      setSamplesDrawerOpen(true);
+    }
+  }, [samplesOpenRequestNonce]);
 
   useEffect(() => {
     if (messages.length === 0) {
@@ -273,6 +289,12 @@ export function BuildChatPane({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape' && streaming && onStopStreaming) {
+      event.preventDefault();
+      event.stopPropagation();
+      onStopStreaming();
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       handleSubmit();
@@ -365,24 +387,33 @@ export function BuildChatPane({
             )}
           </div>
 
-          <span
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={reconnecting}
+            onClick={() => onReconnectChat?.()}
             className={
               connection.mode === 'gemini-live'
-                ? 'inline-flex min-w-0 max-w-[118px] shrink items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300'
-                : 'inline-flex min-w-0 max-w-[118px] shrink items-center gap-1 rounded-full border border-[#2a3142] bg-[#1b202d] px-1.5 py-0.5 text-[11px] font-medium text-[#94a3b8]'
+                ? 'h-6 min-w-0 max-w-[126px] shrink gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-200'
+                : 'h-6 min-w-0 max-w-[126px] shrink gap-1 rounded-full border border-[#2a3142] bg-[#1b202d] px-1.5 py-0 text-[11px] font-medium text-[#94a3b8] hover:border-primary/60 hover:bg-[#232a3b] hover:text-white'
             }
             data-build-connection-pill={connection.mode}
-            title={connectionTooltip}
+            title={`${connectionTooltip} — ${t('buildMode.offline.clickToReconnect')}`}
           >
             <span
               className={
                 connection.mode === 'gemini-live'
                   ? 'size-1.5 shrink-0 rounded-full bg-emerald-400'
-                  : 'size-1.5 shrink-0 rounded-full bg-slate-500'
+                  : reconnecting
+                    ? 'size-1.5 shrink-0 animate-pulse rounded-full bg-amber-400'
+                    : 'size-1.5 shrink-0 rounded-full bg-slate-500'
               }
             />
-            <span className="truncate">{connectionStatusLabel}</span>
-          </span>
+            <span className="truncate">
+              {reconnecting ? t('buildMode.offline.reconnecting') : connectionStatusLabel}
+            </span>
+          </Button>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -522,6 +553,18 @@ export function BuildChatPane({
                     isPillsCollapsed={Boolean(collapsedPills[msg.id])}
                     canUndo={canUndo}
                     streaming={streaming}
+                    reconnecting={reconnecting}
+                    onReconnectChat={onReconnectChat}
+                    onOpenSamples={() => setSamplesDrawerOpen(true)}
+                    onOpenCodeTab={onOpenCodeTab}
+                    onCopyServerCmd={() => {
+                      try {
+                        void navigator.clipboard?.writeText('pnpm chat');
+                        onNotify?.(t('buildMode.offline.title'), t('buildMode.offline.copiedToast'));
+                      } catch {
+                        // Ignore clipboard failures
+                      }
+                    }}
                     onTogglePills={() =>
                       setCollapsedPills(prev => ({ ...prev, [msg.id]: !prev[msg.id] }))
                     }
@@ -690,17 +733,33 @@ export function BuildChatPane({
               <span>{t('buildMode.chat.attachLabel')}</span>
             </Button>
 
-            <Button
-              type="button"
-              variant="default"
-              size="xs"
-              className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-40"
-              disabled={!canSend}
-              onClick={handleSubmit}
-              data-build-send-btn="true"
-            >
-              <span>{t('buildMode.chat.send')}</span>
-            </Button>
+            {streaming && onStopStreaming ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 gap-1 border-rose-500/60 bg-rose-500/20 px-3 text-[12px] font-semibold text-rose-100 hover:bg-rose-500/30 hover:text-white"
+                onClick={onStopStreaming}
+                aria-label={t('buildMode.status.stopAria')}
+                title={t('buildMode.status.stopAria')}
+                data-build-stop-btn="true"
+              >
+                <span aria-hidden="true" className="inline-block size-2 rounded-[2px] bg-rose-300" />
+                <span>{t('buildMode.status.stop')}</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-40"
+                disabled={!canSend}
+                onClick={handleSubmit}
+                data-build-send-btn="true"
+              >
+                <span>{t('buildMode.chat.send')}</span>
+              </Button>
+            )}
           </div>
         </div>
 

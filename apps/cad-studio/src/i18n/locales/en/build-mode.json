@@ -21,6 +21,7 @@
   "buildMode.tab.try": "Try It",
   "buildMode.tab.stress": "Stress Test",
   "buildMode.tab.build": "Build It",
+  "buildMode.tab.code": "Code",
 
   "buildMode.look.darkRim": "Dark Rim Studio",
   "buildMode.look.studioWhite": "Studio White",
@@ -321,5 +322,48 @@
 
   "buildMode.sample.modularRover.title": "4WD Modular Rover Bogie",
   "buildMode.sample.modularRover.tags": "v6 Subassembly · 4 Wheels · Revolute",
-  "buildMode.sample.modularRover.prompt": "Design a 148×82 mm modular exploration rover with an aerospace-white chamfered deck, deep-navy solar array, titanium camera mast embossed with \"V6\", and reusable left/right 2-wheel rocker-bogie subassemblies (Ø36 mm rubber tires on titanium hubs) articulated with a ±18° revolute suspension mate."
+  "buildMode.sample.modularRover.prompt": "Design a 148×82 mm modular exploration rover with an aerospace-white chamfered deck, deep-navy solar array, titanium camera mast embossed with \"V6\", and reusable left/right 2-wheel rocker-bogie subassemblies (Ø36 mm rubber tires on titanium hubs) articulated with a ±18° revolute suspension mate.",
+
+  "buildMode.offline.title": "AI Server Disconnected",
+  "buildMode.offline.guidanceBody": "Live AI (Antigravity / Gemini) is currently disconnected, so free-form 3D prompts cannot be generated yet. Reconnect after starting your local chat server, or explore verified .barocad samples and the Live Code editor right away.",
+  "buildMode.offline.reconnect": "Reconnect",
+  "buildMode.offline.reconnecting": "Checking…",
+  "buildMode.offline.reconnectedToast": "Connected to live AI server.",
+  "buildMode.offline.stillOfflineToast": "Still offline — start the local server with `pnpm chat` and retry.",
+  "buildMode.offline.copyCmdLabel": "Start server:",
+  "buildMode.offline.copyBtn": "Copy",
+  "buildMode.offline.copied": "Copied",
+  "buildMode.offline.copiedToast": "Copied `pnpm chat` to clipboard.",
+  "buildMode.offline.openSamples": "Sample Gallery (14)",
+  "buildMode.offline.openCode": "Open .barocad Code",
+  "buildMode.offline.clickToReconnect": "Click to re-check AI server connection",
+
+  "buildMode.status.stop": "Stop",
+  "buildMode.status.stopAria": "Stop streaming response (Esc)",
+  "buildMode.status.stoppedNote": "Generation stopped.",
+  "buildMode.status.interruptedBadge": "Stopped",
+
+  "buildMode.patch.summaryBadge": "Patch: {applied} applied",
+  "buildMode.patch.summaryDetail": "Patch: +{updated} updated/added · −{removed} removed",
+  "buildMode.patch.summaryWarnings": " ({count} warnings)",
+
+  "buildMode.code.title": ".barocad Live Code",
+  "buildMode.code.apply": "Apply",
+  "buildMode.code.applyShortcut": "Apply (⌘S)",
+  "buildMode.code.decompile": "Decompile",
+  "buildMode.code.import": "Import",
+  "buildMode.code.download": "Download",
+  "buildMode.code.fixWithAi": "Fix with AI",
+  "buildMode.code.fixWithAiPrompt": "Fix the compile/kernel error in my .barocad code and output a working model.\n\nError:\n{error}",
+  "buildMode.code.linesCount": "{count} lines",
+  "buildMode.code.bodiesCount": "{count} bodies",
+  "buildMode.code.manifoldOk": "Manifold",
+  "buildMode.code.manifoldWarn": "Check topology",
+  "buildMode.code.compileMs": "{ms} ms",
+  "buildMode.code.compiling": "Checking…",
+  "buildMode.code.unsavedBadge": "Preview",
+  "buildMode.code.emptyTitle": "No .barocad source loaded yet",
+  "buildMode.code.emptyBody": "Decompile the active 3D model into parametric .barocad code or load a verified showcase sample to edit live.",
+  "buildMode.code.appliedToast": "Applied .barocad code and saved a version snapshot.",
+  "buildMode.code.placeholder": "Write or paste parametric .barocad code here…"
 }

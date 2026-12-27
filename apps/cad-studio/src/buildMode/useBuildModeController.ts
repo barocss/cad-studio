@@ -75,46 +75,21 @@ export interface UseBuildModeControllerOptions {
 
 export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const {
-    fileName,
-    doc,
-    bodies,
-    fullBodies,
-    viewportRef,
-    render,
-    canUndo,
-    canRedo,
-    simulationOutcome,
-    onCommitDoc,
-    onCommitRender,
-    onPreviewStreamingDoc,
-    onNewBuild,
-    onUndo,
-    onRedo,
-    onExplodeFactor,
-    onApplySectionPlane,
-    onApplyBodyTransforms,
-    onRunFea,
-    onExportStep,
-    onExportThreeMf,
-    onExportStl,
-    onExportDxf,
-    hiddenBodyKeys,
-    isolatedBodyKeys,
-    onChangePartFilters,
-    onClearMeasure,
-    onClearBedPreview,
-    onResetView,
-    onSetCameraView,
-    onTurntableChange,
-    onCaptureViewportPng,
-    onCaptureViewportSnapshot,
-    onNotify,
+    fileName, doc, bodies, fullBodies, viewportRef, render, canUndo, canRedo,
+    simulationOutcome, onCommitDoc, onCommitRender, onPreviewStreamingDoc,
+    onNewBuild, onUndo, onRedo, onExplodeFactor, onApplySectionPlane,
+    onApplyBodyTransforms, onRunFea, onExportStep, onExportThreeMf, onExportStl,
+    onExportDxf, hiddenBodyKeys, isolatedBodyKeys, onChangePartFilters,
+    onClearMeasure, onClearBedPreview, onResetView, onSetCameraView,
+    onTurntableChange, onCaptureViewportPng, onCaptureViewportSnapshot, onNotify,
   } = opts;
 
   const t = useStudioT();
   const locale = useStudioLocale();
   const [connection, setConnection] = useState<BuildChatConnectionState>({ mode: 'local-instant' });
+  const [reconnecting, setReconnecting] = useState(false);
   const [activeTab, setActiveTab] = useState<BuildTab>('view');
+  const [samplesOpenRequestNonce, setSamplesOpenRequestNonce] = useState(0);
   const [draftPrompt, setDraftPrompt] = useState('');
   const [messages, setMessages] = useState<readonly BuildChatMessage[]>([]);
   const [feaRunning, setFeaRunning] = useState(false);
@@ -255,11 +230,32 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     window.setTimeout(() => setFeaRunning(false), 320);
   }, [bodies.length, compiledStudies, onNotify, onRunFea, t]);
 
+  const handleReconnectChat = useCallback(async (): Promise<BuildChatConnectionState> => {
+    setReconnecting(true);
+    try {
+      const nextState = await probeBuildChatConnection();
+      setConnection(nextState);
+      if (nextState.mode === 'gemini-live') {
+        onNotify(t('buildMode.offline.reconnect'), t('buildMode.offline.reconnectedToast'));
+      } else {
+        onNotify(t('buildMode.offline.title'), t('buildMode.offline.stillOfflineToast'));
+      }
+      return nextState;
+    } finally {
+      setReconnecting(false);
+    }
+  }, [onNotify, t]);
+
+  const handleOpenSamplesDrawer = useCallback(() => {
+    setSamplesOpenRequestNonce(n => n + 1);
+  }, []);
+
   const {
     streaming,
     activeToolLabel,
     streamingSculptLabel,
     handleSendPrompt,
+    handleStopStreaming,
     handleSelfImproveBarocad,
     handleUpdateBarocadParam,
     handleEditBarocadSource,
@@ -405,9 +401,14 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
 
   return {
     connection,
+    reconnecting,
+    samplesOpenRequestNonce,
+    handleReconnectChat,
+    handleOpenSamplesDrawer,
     streaming,
     activeToolLabel,
     streamingSculptLabel,
+    handleStopStreaming,
     canReplay: replay.canReplay,
     replayOpen: replay.replayOpen,
     replayPlaying: replay.replayPlaying,

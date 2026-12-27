@@ -10,7 +10,7 @@ import type {
   BarocadStudySpec,
 } from './barocadCompiler';
 
-export type BuildTab = 'view' | 'try' | 'stress' | 'build';
+export type BuildTab = 'view' | 'try' | 'stress' | 'build' | 'code';
 
 export type BuildLookPreset = 'dark-rim' | 'studio-white' | 'matte-black' | 'cad-clay';
 
@@ -193,6 +193,13 @@ export interface BuildToolStep {
   readonly isError?: boolean;
 }
 
+export interface BuildBarocadPatchSummary {
+  readonly appliedCount: number;
+  readonly addedOrUpdatedCount: number;
+  readonly removedCount: number;
+  readonly warningCount: number;
+}
+
 export interface BuildBarocadCardData {
   readonly source: string;
   readonly params: readonly BarocadParam[];
@@ -200,6 +207,7 @@ export interface BuildBarocadCardData {
   readonly checks: readonly BarocadCheck[];
   readonly nodeCount: number;
   readonly warnings?: readonly string[];
+  readonly patchSummary?: BuildBarocadPatchSummary;
 }
 
 export type BarocadParamDimensionKind = BarocadParamDimensionType;
@@ -320,6 +328,8 @@ export interface BuildChatMessage {
   readonly role: 'user' | 'assistant';
   readonly text: string;
   readonly isError?: boolean;
+  readonly isOfflineGuidance?: boolean;
+  readonly isInterrupted?: boolean;
   readonly imageAttachments?: readonly BuildChatImagePreview[];
   readonly toolSteps?: readonly BuildToolStep[];
   readonly barocad?: BuildBarocadCardData;

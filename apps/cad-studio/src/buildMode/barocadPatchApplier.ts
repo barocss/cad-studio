@@ -1422,6 +1422,37 @@ export function applyBarocadPatchWithDiagnostics(
 }
 
 /**
+ * Summarizes applied incremental patch operations (updated/added vs delete declarations)
+ * for compact display on assistant BaroCAD cards.
+ */
+export function summarizeBarocadPatchOperations(
+  patchBlock: string,
+  result: Pick<BarocadPatchResult, 'appliedCount' | 'warnings'>,
+): {
+  readonly appliedCount: number;
+  readonly addedOrUpdatedCount: number;
+  readonly removedCount: number;
+  readonly warningCount: number;
+} {
+  const { ops } = parsePatchOperations(patchBlock);
+  let removedCount = 0;
+  let addedOrUpdatedCount = 0;
+  for (const op of ops) {
+    if (op.type === 'delete') {
+      removedCount += 1;
+    } else {
+      addedOrUpdatedCount += 1;
+    }
+  }
+  return {
+    appliedCount: result.appliedCount,
+    addedOrUpdatedCount,
+    removedCount,
+    warningCount: result.warnings.length,
+  };
+}
+
+/**
  * Surgically applies a ```` ```barocad-patch ```` delta block onto `baseSource` and returns
  * the updated `.barocad` source string (preserving `baseSource` when `appliedCount === 0`).
  * Use {@link applyBarocadPatchWithDiagnostics} when caller needs `warnings` and `skippedLines`.

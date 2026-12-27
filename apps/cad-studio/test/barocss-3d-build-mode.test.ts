@@ -89,7 +89,17 @@ import {
   verifyCompiledBarocad,
 } from '../src/buildMode/barocadRuntimeWiring';
 import { solveStudioSimulation } from '../src/viewport/simulationFea';
-import { useBuildBarocadActions } from '../src/buildMode/controller/useBuildBarocadActions';
+import {
+  buildOfflineGuidanceMessage,
+  createBuildStreamAbortController,
+  useBuildBarocadActions,
+} from '../src/buildMode/controller/useBuildBarocadActions';
+import { BuildChatPane } from '../src/buildMode/BuildChatPane';
+import { BuildArtifactStage } from '../src/buildMode/BuildArtifactStage';
+import {
+  BuildCodeWorkbench,
+  evaluateBuildCodeDraft,
+} from '../src/buildMode/BuildCodeWorkbench';
 import {
   findCoupledGearFollowers,
   findCoupledLinearFollowers,
@@ -120,6 +130,7 @@ import {
   applyBarocadPatchWithDiagnostics,
   extractBarocadPatchFence,
   stripBarocadAndPatchBlocks,
+  summarizeBarocadPatchOperations,
 } from '../src/buildMode/barocadPatchApplier';
 import { extractBlueprintFloorPlan } from '../src/buildMode/blueprintShowreelModel';
 
@@ -4651,4 +4662,310 @@ test('BuildChatCards renders full-width stacked parameter labels without Car.../
       `Labeled parameter header "${paramName}" must span full tile width without single-row truncate class (got "${match![1]}")`,
     );
   }
+});
+
+test('always-AI offline UX replaces regex fallback with reconnect guidance card', () => {
+  const koT = makeT('ko');
+  const enT = makeT('en');
+  const offlineKo = buildOfflineGuidanceMessage(koT, 123456);
+  const offlineEn = buildOfflineGuidanceMessage(enT, 123456);
+
+  assert.equal(offlineKo.isOfflineGuidance, true);
+  assert.equal(offlineKo.role, 'assistant');
+  assert.equal(offlineKo.text.includes('스마트폰 거치대'), false);
+  assert.equal(offlineEn.text.toLowerCase().includes('phone stand'), false);
+
+  const koHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildChatCards, {
+        message: offlineKo,
+        isPillsCollapsed: false,
+        canUndo: false,
+        reconnecting: false,
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+        onReconnectChat: () => {},
+        onOpenSamples: () => {},
+        onOpenCodeTab: () => {},
+      }),
+    ),
+  );
+  assert.equal(koHtml.includes('data-build-offline-card="true"'), true);
+  assert.equal(koHtml.includes('data-build-offline-copy-cmd="true"'), true);
+  assert.equal(koHtml.includes('data-build-offline-reconnect="true"'), true);
+  assert.equal(koHtml.includes('data-build-offline-open-samples="true"'), true);
+  assert.equal(koHtml.includes('data-build-offline-open-code="true"'), true);
+  assert.equal(koHtml.includes('pnpm chat'), true);
+  assert.equal(koHtml.includes('스마트폰 거치대'), false);
+
+  const actionsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/buildMode/controller/useBuildBarocadActions.ts'),
+    'utf8',
+  );
+  assert.equal(actionsSrc.includes('buildOfflineGuidanceMessage(t)'), true);
+  assert.equal(actionsSrc.includes('applyDeterministicResult'), false);
+  assert.equal(actionsSrc.includes('runBuildChatPrompt'), false);
+});
+
+test('streaming AbortController stop control and barocad-patch summary render cleanly', () => {
+  const abortCtrl = createBuildStreamAbortController();
+  assert.equal(abortCtrl.isAborted(), false);
+  assert.equal(abortCtrl.signal.aborted, false);
+  abortCtrl.abortByUser();
+  assert.equal(abortCtrl.isAborted(), true);
+  assert.equal(abortCtrl.signal.aborted, true);
+
+  const baseSrc =
+    'param w = 40 [10..120]\nparam h = 20 [5..80]\nbox base size=[w, 30, h]\nbox tab size=[10, 10, 5] at=[0, 0, 12.5]\n';
+  const patchFence = '```barocad-patch\nparam w = 60\ndelete box tab\n```';
+  const diag = applyBarocadPatchWithDiagnostics(baseSrc, patchFence);
+  assert.equal(diag.appliedCount, 2);
+  const summary = summarizeBarocadPatchOperations(patchFence, diag);
+  assert.deepEqual(summary, {
+    appliedCount: 2,
+    addedOrUpdatedCount: 1,
+    removedCount: 1,
+    warningCount: 0,
+  });
+
+  const compiled = compileBarocad(diag.source, 'patched-summary-test');
+  assert.equal(compiled.ok, true);
+  if (!compiled.ok) return;
+
+  const interruptedMsg: BuildChatMessage = {
+    id: 'msg-stopped-summary',
+    role: 'assistant',
+    text: 'Partial response',
+    isInterrupted: true,
+    timestamp: 2,
+    barocad: {
+      source: diag.source,
+      params: compiled.params,
+      parts: compiled.parts,
+      checks: compiled.checks,
+      nodeCount: compiled.nodeCount,
+      patchSummary: summary,
+    },
+  };
+  const cardHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildChatCards, {
+        message: interruptedMsg,
+        isPillsCollapsed: false,
+        canUndo: false,
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  const patchBadgeMatches = cardHtml.match(/data-build-barocad-patch-summary="true"/g) ?? [];
+  assert.equal(patchBadgeMatches.length, 1, 'Patch summary badge must render exactly once');
+  assert.equal(cardHtml.includes('data-build-interrupted-badge="true"'), true);
+
+  const paneBaseProps = {
+    fileName: 'Test.barocad',
+    versionNumber: 1,
+    versionSnapshots: [],
+    activeVersionId: null,
+    onRestoreVersion: () => {},
+    featureCount: 1,
+    canUndo: true,
+    connection: { mode: 'gemini-live' as const, label: 'Live' },
+    activeToolLabel: null,
+    streamingSculptLabel: null,
+    messages: [],
+    activePin: null,
+    draftPrompt: 'bigger base',
+    onDraftPromptChange: () => {},
+    onSendPrompt: () => {},
+    onStopStreaming: () => {},
+    onNewBuild: () => {},
+    onUndo: () => {},
+    onClearActivePin: () => {},
+    onImportFile: () => {},
+    onNotify: () => {},
+    onSelectVariant: () => {},
+    onRefineVariant: () => {},
+    onToggleCritiqueItem: () => {},
+    onApplyCritique: () => {},
+  };
+
+  const streamingHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildChatPane, { ...paneBaseProps, streaming: true }),
+    ),
+  );
+  assert.equal(streamingHtml.includes('data-build-stop-btn="true"'), true);
+  assert.equal(streamingHtml.includes('data-build-send-btn="true"'), false);
+
+  const idleHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildChatPane, { ...paneBaseProps, streaming: false }),
+    ),
+  );
+  assert.equal(idleHtml.includes('data-build-send-btn="true"'), true);
+  assert.equal(idleHtml.includes('data-build-stop-btn="true"'), false);
+});
+
+test('code workbench tab evaluates diagnostics, empty state, and live-AI Fix button', () => {
+  const emptyEval = evaluateBuildCodeDraft('', 'empty.barocad');
+  assert.equal(emptyEval.stats.ok, true);
+  assert.equal(emptyEval.stats.lineCount, 0);
+  assert.equal(emptyEval.stats.bodyCount, null);
+  assert.equal(emptyEval.stats.manifoldOk, null);
+  assert.equal(emptyEval.compiled, null);
+
+  const validSource = 'param size = 40 [10..120]\nbox main size=[size, size, size]\n';
+  const validEval = evaluateBuildCodeDraft(validSource, 'cube.barocad');
+  assert.equal(validEval.stats.ok, true);
+  assert.equal(validEval.stats.lineCount, 3);
+  assert.equal(validEval.stats.bodyCount, 1);
+  assert.equal(validEval.stats.manifoldOk, true);
+  assert.equal(typeof validEval.stats.compileMs, 'number');
+  assert.equal(validEval.stats.error, null);
+  assert.ok(validEval.compiled);
+
+  const invalidSource = 'box broken size=[invalid_var, 20, 10]\n';
+  const invalidEval = evaluateBuildCodeDraft(invalidSource, 'broken.barocad');
+  assert.equal(invalidEval.stats.ok, false);
+  assert.equal(invalidEval.stats.manifoldOk, false);
+  assert.ok(invalidEval.stats.error && invalidEval.stats.error.length > 0);
+  assert.equal(invalidEval.compiled, null);
+
+  const render = defaultRender();
+  const stageHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildArtifactStage, {
+        activeTab: 'code',
+        onChangeTab: () => {},
+        viewport: createElement('div', { 'data-mock-viewport': 'true' }),
+        fileName: 'cube.barocad',
+        lookPreset: 'dark-rim',
+        onSelectLookPreset: () => {},
+        explodePct: 0,
+        onExplodeChange: () => {},
+        sectionActive: false,
+        onToggleSection: () => {},
+        pinDropArmed: false,
+        onTogglePinDrop: () => {},
+        pins: [],
+        activePinId: null,
+        onPlacePin: () => {},
+        onSelectPin: () => {},
+        beforeSnapshotUrl: null,
+        splitCompareOpen: false,
+        onToggleSplitCompare: () => {},
+        onResetView: () => {},
+        stability: computeStabilitySummary([]),
+        tryStatusNote: null,
+        onPlayGravity: () => {},
+        onPushTest: () => {},
+        onResetPhysics: () => {},
+        simulationOutcome: null,
+        feaRunning: false,
+        onRunStressTest: () => {},
+        onApplyReinforceFillet: () => {},
+        buildPlate: computeBuildPlateSummary([]),
+        assemblySteps: [],
+        onExportStep: () => {},
+        onExportThreeMf: () => {},
+        onExportStl: () => {},
+        onExitToCad: () => {},
+        currentBarocadSource: validSource,
+        hasDocNodes: true,
+        renderSettings: render,
+        liveAiConnected: false,
+        streaming: false,
+        onApplyBarocadSource: () => ({ ok: true }),
+        onDecompileCurrentDoc: () => {},
+        onDownloadBarocad: () => {},
+        onImportBarocadFile: () => {},
+        onOpenSamples: () => {},
+      }),
+    ),
+  );
+  assert.equal(stageHtml.includes('data-build-tab="code"'), true);
+  assert.equal(stageHtml.includes('data-build-code-workbench="true"'), true);
+  assert.equal(stageHtml.includes('data-build-code-editor="true"'), true);
+  assert.equal(stageHtml.includes('data-build-code-decompile="true"'), true);
+  assert.equal(stageHtml.includes('data-build-code-import="true"'), true);
+  assert.equal(stageHtml.includes('data-build-code-download="true"'), true);
+  assert.equal(stageHtml.includes('data-build-code-apply="true"'), true);
+
+  const emptyWorkbenchHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'en' },
+      createElement(BuildCodeWorkbench, {
+        fileName: 'empty.barocad',
+        currentBarocadSource: null,
+        hasDocNodes: true,
+        render,
+        liveAiConnected: false,
+        streaming: false,
+        onApplySource: () => ({ ok: true }),
+        onDecompileCurrentDoc: () => {},
+        onOpenSamples: () => {},
+      }),
+    ),
+  );
+  assert.equal(emptyWorkbenchHtml.includes('data-build-code-empty="true"'), true);
+  assert.equal(emptyWorkbenchHtml.includes('data-build-code-empty-decompile="true"'), true);
+  assert.equal(emptyWorkbenchHtml.includes('data-build-code-empty-samples="true"'), true);
+
+  const offlineErrorHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'en' },
+      createElement(BuildCodeWorkbench, {
+        fileName: 'broken.barocad',
+        currentBarocadSource: invalidSource,
+        hasDocNodes: false,
+        render,
+        liveAiConnected: false,
+        streaming: false,
+        onApplySource: () => ({ ok: false, error: 'bad syntax' }),
+        onFixWithAi: () => {},
+      }),
+    ),
+  );
+  assert.equal(offlineErrorHtml.includes('data-build-code-error="true"'), true);
+  assert.equal(offlineErrorHtml.includes('data-build-code-fix-ai="true"'), false);
+
+  const onlineErrorHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'en' },
+      createElement(BuildCodeWorkbench, {
+        fileName: 'broken.barocad',
+        currentBarocadSource: invalidSource,
+        hasDocNodes: false,
+        render,
+        liveAiConnected: true,
+        streaming: false,
+        onApplySource: () => ({ ok: false, error: 'bad syntax' }),
+        onFixWithAi: () => {},
+      }),
+    ),
+  );
+  assert.equal(onlineErrorHtml.includes('data-build-code-error="true"'), true);
+  assert.equal(onlineErrorHtml.includes('data-build-code-fix-ai="true"'), true);
 });
