@@ -267,10 +267,10 @@ export function buildMateBodyTransforms(
   const articulated = getArticulatedMates(mates);
   if (articulated.length === 0 || bodies.length === 0) return null;
 
-  // Order mates children-first so nested serial chains compose as M_parent * M_child.
+  // Order mates children-first so nested serial chains (including fastened children) compose as M_parent * M_child.
   const orderedMates = [...articulated].sort((a, b) => {
-    const aDesc = collectKinematicDescendantPartNames(a.partB, articulated).size;
-    const bDesc = collectKinematicDescendantPartNames(b.partB, articulated).size;
+    const aDesc = collectKinematicDescendantPartNames(a.partB, mates).size;
+    const bDesc = collectKinematicDescendantPartNames(b.partB, mates).size;
     return aDesc - bDesc;
   });
 
@@ -279,7 +279,7 @@ export function buildMateBodyTransforms(
     const val = mateValues[mate.id] ?? 0;
     if (!Number.isFinite(val) || Math.abs(val) < 1e-6) continue;
 
-    const descendantParts = collectKinematicDescendantPartNames(mate.partB, articulated);
+    const descendantParts = collectKinematicDescendantPartNames(mate.partB, mates);
     const matchedIndices: number[] = [];
     const partAIndices: number[] = [];
     for (let i = 0; i < bodies.length; i++) {

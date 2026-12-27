@@ -4998,7 +4998,7 @@ test('per-part geometry telemetry, 5-point self-improve rubric, and High-Craft c
 
   assert.equal(raCompiled.warnings.length, 0);
   assert.equal(raCompiled.kernelErrors.length, 0);
-  assert.equal(raCompiled.mates.length, 5);
+  assert.equal(raCompiled.mates.length, 6);
   assert.equal(raCompiled.studies.length, 1);
 
   const hcBodies = hcCompiled.evalResult?.ok ? hcCompiled.evalResult.bodies : [];
@@ -5231,4 +5231,43 @@ test('Wave 1-3 showcases emit native editable CAD nodes and Wave 4 flex_pipe ben
     assert.ok(overrideBody.mesh.positions.length > 300);
     assert.ok(overrideBody.mesh.indices.length > 300);
   }
+
+  // Both gripper jaws must ride rigidly with wrist_head across j3_elbow = ±25°
+  const wristIdx = raBodies.findIndex(b => (raCompiled.doc.bodies?.[b.key]?.name ?? '').startsWith('wrist_head.'));
+  const jawRightIdx = raBodies.findIndex(b => (raCompiled.doc.bodies?.[b.key]?.name ?? '').startsWith('gripper_jaw_right.'));
+  assert.ok(wristIdx >= 0 && jawRightIdx >= 0);
+  for (const deg of [25, -25]) {
+    const tr = buildMateBodyTransforms(
+      raCompiled.mates,
+      { j3_elbow: deg },
+      raBodies,
+      raCompiled.doc,
+      raCompiled.gears,
+    );
+    const wristMat = tr?.get(wristIdx);
+    const jawRightMat = tr?.get(jawRightIdx);
+    assert.ok(wristMat && jawRightMat, `gripper_jaw_right must receive wrist_head transform at j3_elbow=${deg}°`);
+    assert.ok(Math.abs(jawRightMat[12]) > 1e-3 || Math.abs(jawRightMat[14]) > 1e-3, 'Transform must be non-identity');
+    for (let k = 0; k < 16; k++) {
+      assert.ok(Math.abs(jawRightMat[k]! - wristMat[k]!) < 1e-9, `Matrix element ${k} mismatch at ${deg}°`);
+    }
+  }
+
+  // right-angle-cam-gearbox cohesive seating: bevel pinion on shaft top & worm inside base plate
+  const gbSample = findBuildSampleById('right-angle-cam-gearbox')!;
+  const gbCompiled = compileBarocad(gbSample.barocadSource, 'right-angle-cam-gearbox');
+  assert.equal(gbCompiled.ok, true);
+  if (!gbCompiled.ok || !gbCompiled.evalResult?.ok) return;
+  const gbByName = (suffix: string) =>
+    gbCompiled.evalResult!.bodies.find(b => (gbCompiled.doc.bodies?.[b.key]?.name ?? '').endsWith(suffix));
+  const basePlate = gbByName('.base_plate')!;
+  const mainShaft = gbByName('.main_shaft')!;
+  const pinion = gbByName('.pinion')!;
+  const driveWorm = gbByName('.drive_worm')!;
+  const mainWheel = gbByName('.main_wheel')!;
+  const liftCam = gbByName('.lift_cam')!;
+  assert.ok(driveWorm.mesh.bounds.min[0] >= basePlate.mesh.bounds.min[0]);
+  assert.ok(driveWorm.mesh.bounds.max[0] <= basePlate.mesh.bounds.max[0]);
+  assert.ok(pinion.mesh.bounds.min[2] <= mainShaft.mesh.bounds.max[2] && pinion.mesh.bounds.min[2] >= mainShaft.mesh.bounds.max[2] - 6);
+  assert.ok(Math.abs(liftCam.mesh.bounds.min[2] - mainWheel.mesh.bounds.max[2]) < 0.1);
 });
