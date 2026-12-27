@@ -1455,7 +1455,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   min={sMin}
                   max={sMax}
                   step={sStep}
-                  value={Math.min(sMax, Math.max(sMin, curNum))}
+                  value={curNum}
                   unit={resolvedUnit === 'deg' ? '°' : resolvedUnit === 'mm' ? 'mm' : ''}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;

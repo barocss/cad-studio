@@ -42,7 +42,7 @@ export function commandNumberRule(
   if (command === 'keyway' && (key === 'b' || key === 't2')) return 'positive';
   if (command === 'scale' && key === 'factor') return 'scale-factor';
   if ((command === 'draft' || command === DRAFT_EDIT || command === PIVOT_FACE) && (key === 'deg' || key === 'deg2')) return 'draft-angle';
-  if (command === 'revolve' && (key === 'deg' || key === 'deg2')) {
+  if (command === 'revolve' && (key === 'deg' || key === 'deg2' || key === 'angle' || key === 'angle2')) {
     const specBounds = getCommandFieldBounds(command, key);
     const rangeMin = typeof boundsObj?.min === 'number' && Number.isFinite(boundsObj.min)
       ? boundsObj.min
@@ -251,7 +251,7 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'revolve' && node.made?.command === 'cone' && (key === 'r' || key === 'rt' || key === 'h')) {
     return commandNumberRule('cone', key);
   }
-  if (node?.kind === 'revolve' && (key === 'deg' || key === 'deg2')) {
+  if (node?.kind === 'revolve' && (key === 'deg' || key === 'deg2' || key === 'angle' || key === 'angle2')) {
     const specBounds = getCommandFieldBounds('revolve', key);
     return { rangeMin: specBounds?.min ?? 1, rangeMax: specBounds?.max ?? 360, unit: 'deg' };
   }

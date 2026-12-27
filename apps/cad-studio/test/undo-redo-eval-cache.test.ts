@@ -308,3 +308,35 @@ test('Wave 24B (#1564): Modelled helix bolt preserves fastenerHistoryEdit, Undo-
   assert.ok(snap, 'resolveCoaxialHoleSnap must snap to circular hole edge');
   assert.ok(Math.abs(snap.x - 10.9) < 0.1 && Math.abs(snap.y - 12.7) < 0.1 && Math.abs(snap.z - 16) < 0.1);
 });
+
+test('#2031: drawing undo labels distinguish datum target, GD&T frame, and annotation from dimension', async () => {
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const baseDoc = emptyDoc();
+  const targetDoc = {
+    ...baseDoc,
+    drawing: {
+      datumTargets: [{ id: 'dt1', datum: 'A', number: 1, view: 'front', place: [10, 10], point: { edge: 'e1', end: 'start' } }],
+    },
+  } as unknown as StudioDoc;
+  assert.equal(describeHistoryAction(baseDoc, targetDoc, 'ko'), '데이텀 타깃');
+  assert.equal(describeHistoryAction(baseDoc, targetDoc, 'en'), 'datum target');
+
+  const frameDoc = {
+    ...baseDoc,
+    drawing: {
+      frames: [{ id: 'f1', view: 'front', kind: 'perpendicularity', tolerance: 0.1, datums: ['A'], place: [20, 20] }],
+    },
+  } as unknown as StudioDoc;
+  assert.equal(describeHistoryAction(baseDoc, frameDoc, 'ko'), '기하공차 프레임');
+  assert.equal(describeHistoryAction(baseDoc, frameDoc, 'en'), 'GD&T frame');
+
+  const noteDoc = {
+    ...baseDoc,
+    drawing: {
+      annotations: [{ id: 'a1', view: 'front', text: 'Ra 1.6', place: [30, 30] }],
+    },
+  } as unknown as StudioDoc;
+  assert.equal(describeHistoryAction(baseDoc, noteDoc, 'ko'), '도면 주석');
+  assert.equal(describeHistoryAction(baseDoc, noteDoc, 'en'), 'drawing annotation');
+});

@@ -230,9 +230,9 @@ function describeDrawingEntryChange(
   const dimsChanged = stableJsonChanged(prev?.dimensions ?? [], next?.dimensions ?? []);
   const bomChanged = hasBomTableEntry(prev?.tables) !== hasBomTableEntry(next?.tables)
     || Boolean(prev?.balloons) !== Boolean(next?.balloons);
-  const otherAnnotChanged = stableJsonChanged(prev?.annotations ?? [], next?.annotations ?? [])
-    || stableJsonChanged(prev?.frames ?? [], next?.frames ?? [])
-    || stableJsonChanged(prev?.datumTargets ?? [], next?.datumTargets ?? []);
+  const annotationsChanged = stableJsonChanged(prev?.annotations ?? [], next?.annotations ?? []);
+  const framesChanged = stableJsonChanged(prev?.frames ?? [], next?.frames ?? []);
+  const datumTargetsChanged = stableJsonChanged(prev?.datumTargets ?? [], next?.datumTargets ?? []);
   const scaleChanged = stableJsonChanged(prev?.scale, next?.scale);
   const sheetMetaChanged = stableJsonChanged(prev?.sheet, next?.sheet)
     || stableJsonChanged(prev?.titleBlock, next?.titleBlock);
@@ -260,8 +260,17 @@ function describeDrawingEntryChange(
   if (viewsChanged) {
     return studioT(locale, 'history.action.drawingViewMove');
   }
-  if (dimsChanged || otherAnnotChanged) {
+  if (dimsChanged) {
     return studioT(locale, 'history.action.drawingDimension');
+  }
+  if (datumTargetsChanged) {
+    return studioT(locale, 'history.action.drawingDatumTarget');
+  }
+  if (framesChanged) {
+    return studioT(locale, 'history.action.drawingGdtFrame');
+  }
+  if (annotationsChanged) {
+    return studioT(locale, 'history.action.drawingAnnotation');
   }
   if (sheetMetaChanged) {
     return studioT(locale, 'history.action.drawingSheet');

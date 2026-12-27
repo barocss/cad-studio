@@ -31,6 +31,7 @@ import { endpointSnap, pointIn } from './workspaceSnap';
 import { sameJsonValue, type DimensionGroup, type DimensionGroupDrag, type Hover, type Pending, type Tool } from './workspaceTypes';
 import { dimensionPairPaperDelta, type DrawingDimensionPair } from '../../app/drawingDimensionGroup';
 import { hitSheetDimension } from './sheetDimensionHitTest';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 export interface CreateDrawingPointerAndTableActionsContext {
   sourceDoc: StudioDoc;
   sourceCurrent: boolean;
@@ -131,8 +132,8 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       const placement = layout?.views[h.view];
       if (!placement || placement.hidden || placement.breaks) { setMessage('Show an unbroken view on this sheet before connecting the note.'); return; }
       const picked = endpointSnap(views[h.view], h.at, 9 * mmPerPx() / placement.scale, bodies);
-      if (picked.error || !picked.points.length) { setMessage(picked.error ?? 'Select a visible straight edge endpoint.'); return; }
-      if (picked.points.length > 1) { setNoteAttach({ ...noteAttach, choices: { view: h.view, points: picked.points } }); setMessage('Endpoints overlap. Choose the exact edge and endpoint below Notes.'); return; }
+      if (picked.error || !picked.points.length) { setMessage(picked.error ?? studioT(loadStudioLocale(), 'drawWs.target.errStraightEndpoint')); return; }
+      if (picked.points.length > 1) { setNoteAttach({ ...noteAttach, choices: { view: h.view, points: picked.points } }); setMessage(studioT(loadStudioLocale(), 'drawWs.note.errOverlapEndpoints')); return; }
       chooseNoteEndpoint(h.view, picked.points[0]); return;
     }
 

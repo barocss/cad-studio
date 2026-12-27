@@ -373,5 +373,14 @@
   "sketch.dof.selectedNote": "선택: {count}개",
   "history.action.pcbAutoEnclosureCreate": "PCB 인클로저 생성",
   "history.action.pcbAutoEnclosureEdit": "PCB 인클로저 편집",
-  "history.action.pcbAutoEnclosureDelete": "PCB 인클로저 삭제"
+  "history.action.pcbAutoEnclosureDelete": "PCB 인클로저 삭제",
+  "history.action.drawingDatumTarget": "데이텀 타깃",
+  "history.action.drawingGdtFrame": "기하공차 프레임",
+  "history.action.drawingAnnotation": "도면 주석",
+  "drawWs.target.errSelectInView": "타깃이 속한 {view} 뷰에서 현재 끝점을 선택하세요.",
+  "drawWs.target.errWaitBodies": "타깃 끝점을 선택하기 전에 현재 도면 바디가 로드될 때까지 기다려 주세요.",
+  "drawWs.target.errLimit": "도면에는 데이텀 타깃을 최대 200개까지 추가할 수 있으며 A1–A99 미사용 번호가 필요합니다.",
+  "drawWs.target.errStraightEndpoint": "표시된 직선 모서리의 끝점을 선택하세요. 원 중심과 곡선 모서리는 지원하지 않습니다.",
+  "drawWs.target.errOverlapEndpoints": "이 위치에 끝점이 겹쳐 있습니다. 점 데이텀 타깃에서 정확한 모서리와 끝점을 선택하세요.",
+  "drawWs.note.errOverlapEndpoints": "끝점이 겹쳐 있습니다. 주석 노트 아래에서 정확한 모서리와 끝점을 선택하세요."
 }

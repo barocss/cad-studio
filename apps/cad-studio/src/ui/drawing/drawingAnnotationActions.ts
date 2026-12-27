@@ -428,16 +428,16 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
       }
       if (!isViewId(h.view)) { setMessage('Datum targets use a base view. Select a point on the front, top or right view.'); return; }
       if (!reselectTarget && targetDraft.kind !== 'point') { pickFreeTarget(h, h.view); return; }
-      if (reselectTarget && h.view !== reselectTarget.view) { setMessage(`Select a current endpoint in the target's ${reselectTarget.view} view.`); return; }
-      if (!bodies) { setMessage('Wait for the current drawing bodies before selecting a target endpoint.'); return; }
+      if (reselectTarget && h.view !== reselectTarget.view) { setMessage(studioT(loadStudioLocale(), 'drawWs.target.errSelectInView', { view: viewLabel(reselectTarget.view) })); return; }
+      if (!bodies) { setMessage(msg('drawWs.target.errWaitBodies')); return; }
       const identity = nextDatumTargetIdentity(wholeSettings.datumTargets);
-      if (!reselectTarget && !identity) { setMessage('A drawing can contain up to 200 datum targets and needs an unused A1–A99 number for a new target.'); return; }
+      if (!reselectTarget && !identity) { setMessage(msg('drawWs.target.errLimit')); return; }
       const pr = views[h.view], placement = layout!.views[h.view];
       const picked = endpointSnap(pr, h.at, 9 * mmPerPx() / placement.scale, bodies);
       if (picked.error) { setMessage(picked.error); return; }
       const candidates = picked.points.map((point): DrawingDatumTarget => reselectTarget ? { ...reselectTarget, point } as DrawingDatumTarget : { ...identity!, view: h.view as ViewId, place: [...h.at] as XY, point, ...(targetDraft.moveable ? { moveable: true as const } : {}) });
-      if (!candidates.length) { setMessage('Select a visible straight edge endpoint. Circle centres and curved edges are not supported.'); return; }
-      if (candidates.length > 1) { setTargetChoices(candidates); getLate().setInspectorTabState(prev => prev.tab === 'checks' ? prev : { ...prev, tab: 'checks' }); setMessage('Endpoints overlap here. Choose the exact edge and endpoint in Point datum targets.'); return; }
+      if (!candidates.length) { setMessage(msg('drawWs.target.errStraightEndpoint')); return; }
+      if (candidates.length > 1) { setTargetChoices(candidates); getLate().setInspectorTabState(prev => prev.tab === 'checks' ? prev : { ...prev, tab: 'checks' }); setMessage(msg('drawWs.target.errOverlapEndpoints')); return; }
       const resolved = resolveDatumTarget(pr, candidates[0]);
       if (!resolved.ok) { setMessage(`${resolved.code}: ${resolved.reason}`); return; }
       chooseTarget(candidates[0]); return;
