@@ -198,7 +198,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     }
   };
 
-  return <div className="card" aria-label="Print layers" style={{ padding: '6px 10px', maxWidth: 420 }}>
+  return <div className="flex flex-col gap-2" aria-label="Print layers">
     <div role="status">
       {(() => {
         const rawStatus = reason ?? state.error;
@@ -519,7 +519,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       const isWatertight = warnings.length === 0;
       return (
         <div
-          className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/70 bg-muted/25 p-2 text-[11.5px]"
+          className="mt-1 flex flex-col gap-2 border-t border-border/60 pt-2.5 text-[11.5px]"
           data-print-slicing-summary="true"
         >
           <div className="flex items-center justify-between gap-2">
@@ -561,14 +561,14 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className="rounded border border-border/60 bg-background/60 px-2 py-1">
-              <div className="text-[10px] text-muted-foreground">{t('mfg.print.slicing.estTimeLabel')}</div>
-              <div className="font-mono text-[11.5px] font-semibold text-foreground" data-print-est-time="true">{timeLabel}</div>
+          <div className="grid grid-cols-2 gap-2 border-t border-border/40 pt-1.5">
+            <div className="min-w-0">
+              <div className="text-[11px] text-muted-foreground">{t('mfg.print.slicing.estTimeLabel')}</div>
+              <div className="font-mono text-[12px] font-semibold text-foreground" data-print-est-time="true">{timeLabel}</div>
             </div>
-            <div className="rounded border border-border/60 bg-background/60 px-2 py-1">
-              <div className="text-[10px] text-muted-foreground">{t('mfg.print.slicing.filamentMassLabel')}</div>
-              <div className="font-mono text-[11.5px] font-semibold text-foreground" data-print-filament-mass="true">{filamentMassG.toFixed(1)} g</div>
+            <div className="min-w-0">
+              <div className="text-[11px] text-muted-foreground">{t('mfg.print.slicing.filamentMassLabel')}</div>
+              <div className="font-mono text-[12px] font-semibold text-foreground" data-print-filament-mass="true">{filamentMassG.toFixed(1)} g</div>
             </div>
           </div>
         </div>
