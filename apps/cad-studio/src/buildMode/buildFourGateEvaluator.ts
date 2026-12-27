@@ -6,6 +6,7 @@ import {
   type BarocadFlexPipeSpec,
   type BarocadGearInstanceSpec,
   type BarocadMateSpec,
+  type BarocadStudySpec,
 } from './barocadCompiler';
 import {
   clampMateValuesAgainstCollision,
@@ -55,6 +56,18 @@ export interface MateStrokeResult {
   readonly blockerBodyId?: string;
 }
 
+export interface FloatingBodyDiagnostic {
+  readonly bodyId: string;
+  readonly nearestBodyId: string;
+  readonly gapMm: number;
+}
+
+export interface BarocadQualityAudit {
+  readonly unusedParams: readonly string[];
+  readonly floatingBodies: readonly FloatingBodyDiagnostic[];
+  readonly studyMaterialWarning: string | null;
+}
+
 export interface FourGateEvaluation {
   readonly allPassed: boolean;
   readonly gate1Manifold: {
@@ -82,13 +95,16 @@ export interface FourGateEvaluation {
     readonly hasStressResult: boolean;
     readonly loadCaseCount: number;
   };
+  readonly qualityAudit?: BarocadQualityAudit;
 }
 
 export interface EvaluateFourGatesInput {
   readonly bodies: readonly BodyResult[];
   readonly doc: StudioDoc;
   readonly compiled?: BarocadCompileSuccess;
+  readonly source?: string;
   readonly mates?: readonly BarocadMateSpec[];
+  readonly studies?: readonly BarocadStudySpec[];
   readonly gears?: readonly BarocadGearInstanceSpec[];
   readonly flexPipes?: readonly BarocadFlexPipeSpec[];
   readonly stressIsStale?: boolean;
@@ -97,6 +113,265 @@ export interface EvaluateFourGatesInput {
 }
 
 const DEFAULT_TIGHT_CLEARANCE_MM = 0.5;
+const FLOATING_GAP_TOL_MM = 2.5;
+
+const POLYMER_MAT_RE = /(?:^|[^a-zA-Z])(abs|pla|petg|nylon|polycarbonate|resin|acrylic|pvc|plastic|polymer)(?:$|[^a-zA-Z])/i;
+const WOOD_MAT_RE = /(?:^|[^a-zA-Z])(oak|walnut|wood|plywood|timber|mahogany|maple|pine|cedar|birch|ash|beech|teak|mdf)(?:$|[^a-zA-Z])/i;
+const METAL_MAT_RE = /(?:^|[^a-zA-Z])(steel|aluminum|aluminium|titanium|brass|iron|bronze|copper|alloy|chrome|inox|stainless)(?:$|[^a-zA-Z])/i;
+const NON_STRUCTURAL_MAT_RE = /(?:^|[^a-zA-Z])(glass|led|emissive|fabric|velvet|curtain|rubber|tire|cushion|cloth|silk|linen)(?:$|[^a-zA-Z])/i;
+
+type MaterialFamily = 'polymer' | 'wood' | 'metal';
+
+function stripBarocadCommentsAndQuotes(line: string, stripQuotes: boolean): string {
+  let out = '';
+  let inQuote: '"' | "'" | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (inQuote) {
+      if (ch === '\\' && i + 1 < line.length) {
+        if (!stripQuotes) out += line.slice(i, i + 2);
+        i += 1;
+        continue;
+      }
+      if (ch === inQuote) {
+        inQuote = null;
+        if (stripQuotes) out += '""';
+        else out += ch;
+        continue;
+      }
+      if (!stripQuotes) out += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inQuote = ch;
+      if (!stripQuotes) out += ch;
+      continue;
+    }
+    if (ch === '#') break;
+    out += ch;
+  }
+  return out;
+}
+
+/** Detects top-level `param <name> = ...` declarations never referenced anywhere else in the `.barocad` script. */
+export function detectUnusedBarocadParams(source: string | null | undefined): readonly string[] {
+  if (!source || !source.trim()) return [];
+  const rawLines = source.split(/\r?\n/);
+  const codeLines = rawLines.map(line => stripBarocadCommentsAndQuotes(line, true));
+
+  const declarations: { readonly name: string; readonly lineIndex: number }[] = [];
+  const seen = new Set<string>();
+  const scanFragments: { readonly lineIndex: number; readonly text: string }[] = [];
+
+  for (let i = 0; i < codeLines.length; i++) {
+    const line = codeLines[i]!;
+    const paramMatch = line.match(/^\s*param\s+([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
+    if (paramMatch) {
+      const name = paramMatch[1]!;
+      if (!seen.has(name)) {
+        seen.add(name);
+        declarations.push({ name, lineIndex: i });
+      }
+      scanFragments.push({ lineIndex: i, text: paramMatch[2] ?? '' });
+    } else if (line.trim()) {
+      scanFragments.push({ lineIndex: i, text: line });
+    }
+  }
+
+  const unused: string[] = [];
+  for (const decl of declarations) {
+    const wordRe = new RegExp(`\\b${decl.name}\\b`);
+    let used = false;
+    for (const frag of scanFragments) {
+      if (frag.lineIndex === decl.lineIndex) continue;
+      if (wordRe.test(frag.text)) {
+        used = true;
+        break;
+      }
+    }
+    if (!used) unused.push(decl.name);
+  }
+  return unused;
+}
+
+function bodyBoundsGapMm(
+  a: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
+  b: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
+): number {
+  const dx = Math.max(b.min[0] - a.max[0], a.min[0] - b.max[0], 0);
+  const dy = Math.max(b.min[1] - a.max[1], a.min[1] - b.max[1], 0);
+  const dz = Math.max(b.min[2] - a.max[2], a.min[2] - b.max[2], 0);
+  return Math.hypot(dx, dy, dz);
+}
+
+/**
+ * Detects disconnected/floating solid bodies using an AABB connected-components BFS (`<= 2.5 mm`
+ * proximity or explicit `mate` link) seeded from all grounded bodies (`min.z <= globalMinZ + 2.5 mm`).
+ */
+export function detectFloatingBodies(
+  bodies: readonly BodyResult[],
+  mates: readonly BarocadMateSpec[] = [],
+  doc?: StudioDoc,
+  flexPipes: readonly BarocadFlexPipeSpec[] = [],
+): readonly FloatingBodyDiagnostic[] {
+  const flexSet = doc
+    ? collectFlexPipeBodyIndices(bodies, doc, flexPipes)
+    : new Set<number>();
+
+  const valid: {
+    readonly body: BodyResult;
+    readonly label: string;
+    readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
+  }[] = [];
+
+  for (let i = 0; i < bodies.length; i++) {
+    if (flexSet.has(i)) continue;
+    const body = bodies[i]!;
+    if (!isSolidBody(body) || computeBodyVolumeMm3(body) <= 0) continue;
+    const bounds = body.mesh?.bounds;
+    if (
+      !bounds
+      || !Number.isFinite(bounds.min[0]) || !Number.isFinite(bounds.max[0])
+      || !Number.isFinite(bounds.min[1]) || !Number.isFinite(bounds.max[1])
+      || !Number.isFinite(bounds.min[2]) || !Number.isFinite(bounds.max[2])
+    ) {
+      continue;
+    }
+    valid.push({ body, label: bodyLabel(body, doc, i), bounds });
+  }
+
+  if (valid.length <= 1) return [];
+
+  const matchesRef = (entry: (typeof valid)[number], ref: string): boolean =>
+    doc
+      ? bodyMatchesPartName(entry.body, ref, doc)
+      : entry.label === ref || entry.label.startsWith(`${ref}.`) || entry.label.startsWith(`${ref}_`) || entry.body.key === ref;
+
+  const adj: number[][] = Array.from({ length: valid.length }, () => []);
+  for (let i = 0; i < valid.length; i++) {
+    for (let j = i + 1; j < valid.length; j++) {
+      let linked = bodyBoundsGapMm(valid[i]!.bounds, valid[j]!.bounds) <= FLOATING_GAP_TOL_MM;
+      if (!linked && mates.length > 0) {
+        for (const m of mates) {
+          if (
+            (matchesRef(valid[i]!, m.partA) && matchesRef(valid[j]!, m.partB))
+            || (matchesRef(valid[i]!, m.partB) && matchesRef(valid[j]!, m.partA))
+          ) {
+            linked = true;
+            break;
+          }
+        }
+      }
+      if (linked) {
+        adj[i]!.push(j);
+        adj[j]!.push(i);
+      }
+    }
+  }
+
+  let globalMinZ = Infinity;
+  for (const entry of valid) {
+    if (entry.bounds.min[2] < globalMinZ) globalMinZ = entry.bounds.min[2];
+  }
+
+  const visited = new Set<number>();
+  const queue: number[] = [];
+  for (let i = 0; i < valid.length; i++) {
+    if (valid[i]!.bounds.min[2] <= globalMinZ + FLOATING_GAP_TOL_MM) {
+      visited.add(i);
+      queue.push(i);
+    }
+  }
+
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const next of adj[curr]!) {
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+
+  const floating: FloatingBodyDiagnostic[] = [];
+  for (let i = 0; i < valid.length; i++) {
+    if (visited.has(i)) continue;
+    let bestGap = Infinity;
+    let nearestBodyId = valid[0]!.label;
+    for (const connIdx of visited) {
+      const gap = bodyBoundsGapMm(valid[i]!.bounds, valid[connIdx]!.bounds);
+      if (gap < bestGap) {
+        bestGap = gap;
+        nearestBodyId = valid[connIdx]!.label;
+      }
+    }
+    floating.push({
+      bodyId: valid[i]!.label,
+      nearestBodyId,
+      gapMm: Math.round(Math.max(0, bestGap) * 10) / 10,
+    });
+  }
+  return floating;
+}
+
+function classifyMaterialFamily(name: string): MaterialFamily | null {
+  if (NON_STRUCTURAL_MAT_RE.test(name)) return null;
+  if (WOOD_MAT_RE.test(name)) return 'wood';
+  if (METAL_MAT_RE.test(name)) return 'metal';
+  if (POLYMER_MAT_RE.test(name)) return 'polymer';
+  return null;
+}
+
+/**
+ * Flags mismatches between a `study` structural material (`abs`/`pla`/`petg`/`nylon`, wood, or metal)
+ * and the dominant structural `material` declarations in the `.barocad` script.
+ */
+export function detectStudyMaterialMismatch(
+  source: string | null | undefined,
+  studies: readonly Pick<BarocadStudySpec, 'name' | 'material'>[] = [],
+): string | null {
+  if (!source || !source.trim() || studies.length === 0) return null;
+  const codeLines = source.split(/\r?\n/).map(line => stripBarocadCommentsAndQuotes(line, false));
+  const declared = new Map<string, MaterialFamily>();
+  for (const line of codeLines) {
+    const matMatch = line.match(/^\s*material\s+([A-Za-z_][A-Za-z0-9_]*)\b/);
+    if (!matMatch) continue;
+    const matName = matMatch[1]!;
+    const family = classifyMaterialFamily(matName);
+    if (family) declared.set(matName, family);
+  }
+  if (declared.size === 0) return null;
+
+  const usageByFamily: Record<MaterialFamily, number> = { polymer: 0, wood: 0, metal: 0 };
+  const sampleNameByFamily: Partial<Record<MaterialFamily, string>> = {};
+  const joinedCode = codeLines.join('\n');
+  for (const [matName, family] of declared) {
+    const refRe = new RegExp(`\\bmaterial\\s*=\\s*${matName}\\b`, 'g');
+    const hits = joinedCode.match(refRe)?.length ?? 0;
+    const weight = hits > 0 ? hits : 1;
+    usageByFamily[family] += weight;
+    if (!sampleNameByFamily[family]) sampleNameByFamily[family] = matName;
+  }
+
+  const ranked = (['polymer', 'wood', 'metal'] as const)
+    .map(family => ({ family, count: usageByFamily[family] }))
+    .filter(e => e.count > 0)
+    .sort((a, b) => b.count - a.count);
+  if (ranked.length === 0) return null;
+  if (ranked.length >= 2 && ranked[0]!.count === ranked[1]!.count) return null;
+
+  const dominantFamily = ranked[0]!.family;
+  const dominantName = sampleNameByFamily[dominantFamily] ?? dominantFamily;
+
+  for (const study of studies) {
+    const studyMat = study.material?.trim();
+    if (!studyMat) continue;
+    const studyFamily = classifyMaterialFamily(studyMat);
+    if (!studyFamily || studyFamily === dominantFamily) continue;
+    return `Study "${study.name}" uses ${studyMat} (${studyFamily}), but dominant frame material is ${dominantName} (${dominantFamily}).`;
+  }
+  return null;
+}
 
 function roundVolMm3(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -489,7 +764,9 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
     bodies,
     doc,
     compiled,
+    source,
     mates = [],
+    studies = compiled?.studies ?? [],
     gears = [],
     flexPipes = [],
     stressIsStale = false,
@@ -702,6 +979,11 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
   // Gate 4: Stress & preload coherence
   const gate4Passed = !stressIsStale;
 
+  // Supplementary static & geometric quality audit (unused params, floating parts, study material mismatch)
+  const unusedParams = detectUnusedBarocadParams(source);
+  const floatingBodies = detectFloatingBodies(bodies, mates, doc, flexPipes);
+  const studyMaterialWarning = detectStudyMaterialMismatch(source, studies);
+
   return {
     allPassed: gate1Passed && gate2Passed && gate3Passed && gate4Passed,
     gate1Manifold: {
@@ -729,25 +1011,38 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
       hasStressResult,
       loadCaseCount,
     },
+    qualityAudit: {
+      unusedParams,
+      floatingBodies,
+      studyMaterialWarning,
+    },
   };
 }
 
-/** Returns true iff Gate 2 or Gate 3 failed and a single automatic physics self-heal pass should execute. */
+/** Returns true iff Gate 2, Gate 3, or actionable quality audit checks failed and bounded self-heal should run. */
 export function shouldRunPhysicsSelfHeal(input: {
   readonly hasAborted: boolean;
   readonly alreadyPhysicsHealed: boolean;
   readonly isPatch: boolean;
   readonly evalResult: FourGateEvaluation;
 }): boolean {
+  const audit = input.evalResult.qualityAudit;
+  const hasActionableAuditIssue = Boolean(
+    audit && (audit.unusedParams.length > 0 || audit.floatingBodies.length > 0),
+  );
   return (
     !input.hasAborted
     && !input.alreadyPhysicsHealed
     && !input.isPatch
-    && (!input.evalResult.gate2StaticInterference.passed || !input.evalResult.gate3KinematicStroke.passed)
+    && (
+      !input.evalResult.gate2StaticInterference.passed
+      || !input.evalResult.gate3KinematicStroke.passed
+      || hasActionableAuditIssue
+    )
   );
 }
 
-/** Formats concise, exact Gate 2 & Gate 3 diagnostics for the targeted physics self-heal AI turn. */
+/** Formats concise, exact Gate 2, Gate 3, and quality audit diagnostics for the targeted physics/patch self-heal AI turn. */
 export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): string {
   const lines: string[] = [];
   const g2 = evalResult.gate2StaticInterference;
@@ -778,6 +1073,22 @@ export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): s
       lines.push(
         `- BLOCKED MATE: ${m.mateId} (${m.partA} -> ${m.partB}) range=[${m.minLimit}..${m.maxLimit}] achieved=${m.achievedPct}% blockedAt=${m.blockedAtValue ?? 'n/a'} blocker=${m.blockerBodyId ?? 'unknown'}`,
       );
+    }
+  }
+  const audit = evalResult.qualityAudit;
+  if (audit) {
+    if (audit.unusedParams.length > 0) {
+      lines.push(`Unused Parameters (wire into geometry/let expressions or remove):`);
+      lines.push(`- UNUSED PARAMS: ${audit.unusedParams.join(', ')}`);
+    }
+    if (audit.floatingBodies.length > 0) {
+      lines.push(`Floating / Disconnected Bodies (seat flush via let-derived coordinates, gap <= ${FLOATING_GAP_TOL_MM} mm):`);
+      for (const fb of audit.floatingBodies) {
+        lines.push(`- FLOATING: ${fb.bodyId} (gap=${fb.gapMm} mm from nearest grounded/connected body ${fb.nearestBodyId})`);
+      }
+    }
+    if (audit.studyMaterialWarning) {
+      lines.push(`Study Material Advisory:\n- ${audit.studyMaterialWarning}`);
     }
   }
   return lines.join('\n');

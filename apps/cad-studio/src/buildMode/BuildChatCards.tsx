@@ -850,6 +850,39 @@ export function BuildChatCards({
               {t('buildMode.gates.overlapDetail', { a: op.bodyAName, b: op.bodyBName })}
             </p>
           ))}
+          {message.fourGates.qualityAudit && message.fourGates.qualityAudit.unusedParams.length > 0 && (
+            <p
+              className="font-mono text-[10.5px] leading-snug text-amber-200"
+              data-build-audit-unused-params="true"
+            >
+              {t('buildMode.gates.unusedParams', {
+                names: message.fourGates.qualityAudit.unusedParams.slice(0, 6).join(', '),
+              })}
+            </p>
+          )}
+          {message.fourGates.qualityAudit && message.fourGates.qualityAudit.floatingBodies.slice(0, 3).map(fb => (
+            <p
+              key={fb.bodyId}
+              className="font-mono text-[10.5px] leading-snug text-amber-200"
+              data-build-audit-floating={fb.bodyId}
+            >
+              {t('buildMode.gates.floatingBody', {
+                body: fb.bodyId,
+                nearest: fb.nearestBodyId,
+                gap: fb.gapMm,
+              })}
+            </p>
+          ))}
+          {message.fourGates.qualityAudit?.studyMaterialWarning && (
+            <p
+              className="font-mono text-[10.5px] leading-snug text-amber-200"
+              data-build-audit-study-material="true"
+            >
+              {t('buildMode.gates.studyMaterialMismatch', {
+                detail: message.fourGates.qualityAudit.studyMaterialWarning,
+              })}
+            </p>
+          )}
         </div>
       )}
       {message.verificationPills && message.verificationPills.length > 0 && (

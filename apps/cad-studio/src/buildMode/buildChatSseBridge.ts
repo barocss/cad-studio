@@ -127,6 +127,10 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   '- Layer functional detail: add spokes, bolts, cooling ribs, louvers, or blades using `repeat circular`/`linear`, `pattern`, `emboss`/`engrave`, and reusable `subassembly` blocks. Apply `vent` features only to planar faces (`face=top`/`front`/`back`/`left`/`right`/`floor`), never curved cylindrical side walls.',
   '- Separate PBR materials cleanly: low `metalness` (0.06..0.18) with `clearcoat` (0.30..0.55) for painted/ceramic/glass surfaces vs high `metalness` (0.82..0.96, `clearcoat=0`) for bare alloys and matte rubber/carbon.',
   '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
+  '- Wire every declared `param` into geometry/placement expressions (`let`-derived Z-stack & footprints) — zero unused/dead params.',
+  '- Seat stacked/mating parts (curtains-to-rings, posts-to-cornices, legs-to-frame) via `let`-derived contact Z/XY coordinates with zero unintentional floating gaps (> 1 mm).',
+  '- Place interactive/ergonomic features (drawer fronts, handles, buttons, switches, ports) flush with or proud of the outer frame for real-world reachability.',
+  '- Match `study` structural material to the model\'s primary load-bearing frame material (e.g., never use `abs`/`pla` on a wood or steel structural frame).',
   BAROCAD_DRY_INSTANCING_RULE,
 ].join('\n');
 
