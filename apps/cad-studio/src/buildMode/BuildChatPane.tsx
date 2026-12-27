@@ -8,6 +8,16 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { Button } from '@/components/ui/button';
+import {
+  ChatConversation,
+  ChatMessage,
+  ChatMessageAvatar,
+  ChatMessageBubble,
+  ChatMessageMeta,
+  ChatPromptInput,
+  ChatPromptToolbar,
+  ChatSuggestionBar,
+} from '@/components/ui/chat';
 import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -138,7 +148,6 @@ export function BuildChatPane({
   onReplayBarocad,
 }: BuildChatPaneProps) {
   const t = useStudioT();
-  const scrollRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [collapsedPills, setCollapsedPills] = useState<Readonly<Record<string, boolean>>>({});
@@ -178,11 +187,6 @@ export function BuildChatPane({
     },
     [onSendPrompt],
   );
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming]);
 
   useEffect(() => {
     if (samplesOpenRequestNonce > 0) {
@@ -474,23 +478,22 @@ export function BuildChatPane({
         </div>
       </header>
 
-      {/* Scrollable Chat Stream */}
-      <div
-        ref={scrollRef}
-        className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3.5 py-4"
-        data-build-chat-stream="true"
+      {/* Scrollable Chat Stream (shadcn ScrollArea + Chat primitives) */}
+      <ChatConversation
+        autoScrollKey={`${messages.length}:${streaming ? 1 : 0}:${messages[messages.length - 1]?.text.length ?? 0}`}
+        scrollToBottomLabel={t('buildMode.chat.scrollToBottom')}
       >
         {messages.length === 0 && (
           <>
-            <div className="rounded-xl border border-[#232836] bg-[#1a1f2c]/70 p-4">
+            <div className="rounded-2xl border border-[#242b3c] bg-[#161b26]/90 p-4 shadow-sm">
               <h2 className="text-[14px] font-semibold text-[#f1f5f9]">
                 {t('buildMode.chat.welcomeTitle')}
               </h2>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#94a3b8]">
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#94a3b8]">
                 {t('buildMode.chat.welcomeBody')}
               </p>
               <div className="mt-3 space-y-1.5" data-build-five-prompt-benchmark="true">
-                <span className="block text-[11px] font-medium text-[#7db4ff]">
+                <span className="block text-[12px] font-medium text-[#7db4ff]">
                   {t('buildMode.benchmark.label')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -504,7 +507,7 @@ export function BuildChatPane({
                       onClick={() => handleSelectSamplePrompt(entry.prompt)}
                       title={entry.domainHint}
                       data-build-benchmark-chip={entry.id}
-                      className="h-6 border-[#2a3142] bg-[#121622] px-2 text-[11px] text-[#cbd5e1] hover:border-primary/60 hover:text-white disabled:opacity-40"
+                      className="h-7 border-[#2a3142] bg-[#10141f] px-2.5 text-[12px] text-[#cbd5e1] hover:border-primary/60 hover:text-white disabled:opacity-40"
                     >
                       {entry.prompt}
                     </Button>
@@ -525,15 +528,12 @@ export function BuildChatPane({
         {messages.map(msg => {
           const isUser = msg.role === 'user';
           return (
-            <div
-              key={msg.id}
-              className={isUser ? 'flex flex-col items-end gap-1.5' : 'flex flex-col items-start gap-2'}
-              data-build-msg-role={msg.role}
-            >
+            <ChatMessage key={msg.id} role={msg.role}>
+              <ChatMessageAvatar role={msg.role} />
               {isUser ? (
-                <div className="max-w-[90%] rounded-2xl rounded-br-sm border border-[#3b82f6]/35 bg-[#1e2a42] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#f1f5f9]">
+                <ChatMessageBubble role="user">
                   {msg.pinRef && (
-                    <div className="mb-1.5 inline-flex items-center gap-1 rounded-md border border-[#3b82f6]/45 bg-[#3b82f6]/15 px-2 py-0.5 text-[11px] font-medium text-[#7db4ff]">
+                    <div className="mb-1.5 inline-flex items-center gap-1 rounded-md border border-primary/45 bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-[#7db4ff]">
                       <span>{t('buildMode.chat.pinTag', { number: msg.pinRef.number, label: msg.pinRef.label })}</span>
                     </div>
                   )}
@@ -551,25 +551,18 @@ export function BuildChatPane({
                     </div>
                   )}
                   <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-                </div>
+                </ChatMessageBubble>
               ) : (
-                <div
-                  className={
-                    msg.isError
-                      ? 'w-full space-y-2.5 rounded-2xl rounded-bl-sm border border-rose-500/40 bg-rose-500/10 px-3.5 py-3 text-[13px] leading-relaxed text-rose-200'
-                      : 'w-full space-y-2.5 rounded-2xl rounded-bl-sm border border-[#232836] bg-[#191d28] px-3.5 py-3 text-[13px] leading-relaxed text-[#e2e8f0]'
-                  }
-                  data-build-msg-error={msg.isError ? 'true' : undefined}
-                >
+                <ChatMessageBubble role="assistant" isError={msg.isError}>
                   {msg.toolSteps && msg.toolSteps.length > 0 && (
-                    <div className="flex flex-col gap-1" data-build-tool-steps="true">
+                    <ChatMessageMeta className="flex-col items-start gap-1" data-build-tool-steps="true">
                       {msg.toolSteps.map((step, idx) => (
                         <div
                           key={`${step.name}-${idx}`}
                           className={
                             step.isError
-                              ? 'inline-flex items-center gap-1.5 text-[11px] font-mono text-rose-300'
-                              : 'inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-300/90'
+                              ? 'inline-flex items-center gap-1.5 font-mono text-[11px] text-rose-300'
+                              : 'inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300/90'
                           }
                         >
                           <span>{step.isError ? '✕' : '✓'}</span>
@@ -579,7 +572,7 @@ export function BuildChatPane({
                           )}
                         </div>
                       ))}
-                    </div>
+                    </ChatMessageMeta>
                   )}
                   {msg.resolvedIntent && (
                     <div className="flex items-center gap-1.5">
@@ -643,18 +636,18 @@ export function BuildChatPane({
                     canReplay={canReplay}
                     onReplayBarocad={onReplayBarocad}
                   />
-                </div>
+                </ChatMessageBubble>
               )}
-            </div>
+            </ChatMessage>
           );
         })}
 
         {streaming && (
           <div
-            className="inline-flex items-center gap-2 self-start rounded-xl border border-[#2a3142] bg-[#191d28] px-3 py-2 text-[12px] text-[#94a3b8]"
+            className="inline-flex items-center gap-2 self-start rounded-full border border-[#2a3142] bg-[#161b26] px-3 py-1.5 text-[12px] text-[#cbd5e1] shadow-sm"
             data-build-streaming-status="true"
           >
-            <span className="size-2 animate-pulse rounded-full bg-[#3b82f6]" />
+            <span className="size-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
             <span>
               {streamingSculptLabel
                 ? streamingSculptLabel
@@ -668,7 +661,7 @@ export function BuildChatPane({
             </span>
           </div>
         )}
-      </div>
+      </ChatConversation>
 
       {samplesDrawerOpen && (
         <BuildSampleGallery
@@ -682,7 +675,7 @@ export function BuildChatPane({
       )}
 
       {/* Quick Suggestion Chips */}
-      <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[#232836] px-3.5 pt-2.5 pb-1.5">
+      <ChatSuggestionBar>
         <Button
           type="button"
           variant="outline"
@@ -706,18 +699,18 @@ export function BuildChatPane({
             type="button"
             variant="outline"
             size="xs"
-            className="h-7 rounded-full border-[#2a3142] bg-[#1a1f2c] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/60 hover:bg-[#20283b] hover:text-white"
+            className="h-7 rounded-full border-[#2a3142] bg-[#1a1f2c] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:bg-[#20283b] hover:text-white"
             onClick={() => onSendPrompt(chip.label)}
             data-build-chip={chip.id}
           >
             {chip.label}
           </Button>
         ))}
-      </div>
+      </ChatSuggestionBar>
 
-      {/* Bottom Composer */}
+      {/* Bottom Composer (shadcn ChatPromptInput) */}
       <div className="shrink-0 p-3 pt-1.5">
-        <div className="rounded-xl border border-[#2a3142] bg-[#10131b] p-2 focus-within:border-[#3b82f6]/70">
+        <ChatPromptInput>
           {activePin && (
             <div
               className="mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-[#3b82f6]/45 bg-[#3b82f6]/15 px-2.5 py-1 text-[12px] text-[#7db4ff]"
@@ -837,18 +830,18 @@ export function BuildChatPane({
             data-build-chat-input="true"
           />
 
-          <div className="mt-1.5 flex items-center justify-between gap-2">
+          <ChatPromptToolbar>
             <div className="flex items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
-                className="h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
+                className="h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] hover:border-primary/60 hover:text-white"
                 onClick={() => fileInputRef.current?.click()}
                 title={t('buildMode.chat.attachFile')}
                 data-build-attach-btn="true"
               >
-                <Icon name="add_photo_alternate" small />
+                <Icon name="image" small />
                 <span>{t('buildMode.chat.attachLabel')}</span>
               </Button>
               {onToggleAutoRefine && (
@@ -864,7 +857,7 @@ export function BuildChatPane({
                   className={
                     autoRefineEnabled
                       ? 'h-7 gap-1 border-primary/70 bg-primary/20 px-2 text-[12px] font-medium text-[#dbeafe] hover:bg-primary/30 hover:text-white'
-                      : 'h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#94a3b8] hover:border-[#3b82f6]/50 hover:text-white'
+                      : 'h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#94a3b8] hover:border-primary/60 hover:text-white'
                   }
                 >
                   <Icon name="lightbulb" small />
@@ -892,7 +885,7 @@ export function BuildChatPane({
                 type="button"
                 variant="default"
                 size="xs"
-                className="h-7 bg-[#3b82f6] px-3 text-[12px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-40"
+                className="h-7 bg-primary px-3 text-[12px] font-semibold text-white hover:bg-primary/90 disabled:opacity-40"
                 disabled={!canSend}
                 onClick={handleSubmit}
                 data-build-send-btn="true"
@@ -900,8 +893,8 @@ export function BuildChatPane({
                 <span>{t('buildMode.chat.send')}</span>
               </Button>
             )}
-          </div>
-        </div>
+          </ChatPromptToolbar>
+        </ChatPromptInput>
 
         <input
           ref={fileInputRef}

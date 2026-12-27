@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ChatCollapsibleSection } from '@/components/ui/chat';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
@@ -475,50 +476,29 @@ export function BuildArchitectSpecCard({
   const expanded = expandedOverride ?? (streaming || defaultExpanded);
 
   return (
-    <div
-      className="w-full overflow-hidden rounded-xl border border-indigo-400/30 bg-indigo-500/5"
-      data-build-architect-card="true"
+    <ChatCollapsibleSection
+      open={expanded}
+      onOpenChange={nextOpen => setExpandedOverride(nextOpen)}
+      icon={<Icon name="lightbulb" small />}
+      title={t('buildMode.architect.cardTitle')}
+      badgeText={
+        streaming
+          ? t('buildMode.architect.planningBadge')
+          : t('buildMode.architect.completedBadge')
+      }
+      badgePulse={streaming}
+      badgeTestId={streaming ? 'data-build-architect-streaming' : undefined}
+      tone="info"
+      toggleAriaLabel={t('buildMode.architect.toggleAria')}
+      cardDataAttr={{ 'data-build-architect-card': 'true' }}
+      triggerDataAttr={{ 'data-build-architect-toggle': 'true' }}
+      contentDataAttr={{ 'data-build-architect-spec': 'true' }}
+      contentClassName="max-h-56 overflow-y-auto bg-[#0f1320]/80"
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        aria-expanded={expanded}
-        aria-label={t('buildMode.architect.toggleAria')}
-        onClick={() => setExpandedOverride(prev => !(prev ?? (streaming || defaultExpanded)))}
-        data-build-architect-toggle="true"
-        className="flex h-8 w-full items-center justify-between gap-2 rounded-none px-2.5 text-[12px] font-medium text-indigo-200 hover:bg-indigo-500/10 hover:text-white"
-      >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <Icon name="lightbulb" small />
-          <span className="truncate">{t('buildMode.architect.cardTitle')}</span>
-          {streaming ? (
-            <span
-              className="inline-flex items-center gap-1 rounded border border-indigo-400/40 bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-100"
-              data-build-architect-streaming="true"
-            >
-              <span className="size-1.5 animate-pulse rounded-full bg-indigo-300" />
-              <span>{t('buildMode.architect.planningBadge')}</span>
-            </span>
-          ) : (
-            <span className="rounded border border-indigo-400/25 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-200/80">
-              {t('buildMode.architect.completedBadge')}
-            </span>
-          )}
-        </span>
-        <Icon name={expanded ? 'expand_less' : 'expand_more'} small />
-      </Button>
-      {expanded && (
-        <div
-          className="max-h-56 overflow-y-auto border-t border-indigo-400/20 bg-[#0f1320]/80 px-2.5 py-2"
-          data-build-architect-spec="true"
-        >
-          <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#cbd5e1]">
-            {spec}
-          </p>
-        </div>
-      )}
-    </div>
+      <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#cbd5e1]">
+        {spec}
+      </p>
+    </ChatCollapsibleSection>
   );
 }
 
@@ -756,40 +736,30 @@ export function BuildChatCards({
         </div>
       )}
       {message.verificationPills && message.verificationPills.length > 0 && (
-        <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="flex h-auto w-full items-center justify-between p-0 text-left text-[12px] font-medium text-emerald-300 hover:bg-transparent hover:text-emerald-200"
-            onClick={onTogglePills}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Icon name="check" small />
-              {t('buildMode.chat.verifiedHeader', { count: message.verificationPills.length })}
-            </span>
-            <span className="text-[11px] text-emerald-400/80">
-              {isPillsCollapsed ? '+' : '−'}
-            </span>
-          </Button>
-          {!isPillsCollapsed && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {message.verificationPills.map(pill => (
-                <span
-                  key={pill.id}
-                  className={
-                    pill.ok
-                      ? 'inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-[#121a19] px-2 py-0.5 font-mono text-[11px] text-emerald-300'
-                      : 'inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300'
-                  }
-                >
-                  <span className="text-[#94a3b8]">{pill.label}:</span>
-                  <span>{pill.value}</span>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+        <ChatCollapsibleSection
+          open={!isPillsCollapsed}
+          onOpenChange={() => onTogglePills()}
+          icon={<Icon name="check" small />}
+          title={t('buildMode.chat.verifiedHeader', { count: message.verificationPills.length })}
+          tone="success"
+          cardDataAttr={{ 'data-build-verification-card': 'true' }}
+        >
+          <div className="flex flex-wrap gap-1.5">
+            {message.verificationPills.map(pill => (
+              <span
+                key={pill.id}
+                className={
+                  pill.ok
+                    ? 'inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-[#121a19] px-2 py-0.5 font-mono text-[11px] text-emerald-300'
+                    : 'inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300'
+                }
+              >
+                <span className="text-[#94a3b8]">{pill.label}:</span>
+                <span>{pill.value}</span>
+              </span>
+            ))}
+          </div>
+        </ChatCollapsibleSection>
       )}
 
       {message.specDiffs && message.specDiffs.length > 0 && (
