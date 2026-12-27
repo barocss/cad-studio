@@ -444,7 +444,7 @@
   "topbar.projectsMenuAria": "Project documents and file menu",
   "topbar.newDocument": "New document",
   "topbar.newDocumentDesc": "Start a blank part document (Undo restores previous work)",
-  "topbar.importFile": "Import (STEP / STL / DXF / KiCad PCB / IDF…)",
+  "topbar.importFile": "Import file…",
   "topbar.importFileDesc": "Import STEP, STL, DXF, KiCad PCB (.kicad_pcb), IDF (.emn/.idf), or .bcad",
   "topbar.documentsAndVersions": "Documents & versions",
   "cmd.fileImport": "Import (STEP / STL / DXF / KiCad PCB / IDF)",
