@@ -167,6 +167,9 @@ export function BarocssBuildWorkspace({
     window.addEventListener('pointerup', onUp);
   };
 
+  const latestFailedBarocadSource =
+    [...ctrl.messages].reverse().find(m => m.failedBarocad)?.failedBarocad?.source ?? null;
+
   return (
     <div
       ref={containerRef}
@@ -336,7 +339,7 @@ export function BarocssBuildWorkspace({
         onExportDxf={onExportDxf}
         onExportBarocad={() => ctrl.handleDownloadBarocad()}
         canExportBarocad={Boolean(ctrl.currentBarocadSource) || doc.nodes.length > 0}
-        currentBarocadSource={ctrl.currentBarocadSource}
+        currentBarocadSource={ctrl.currentBarocadSource ?? latestFailedBarocadSource}
         hasDocNodes={doc.nodes.length > 0}
         renderSettings={render}
         liveAiConnected={ctrl.connection.mode === 'gemini-live'}

@@ -8000,6 +8000,18 @@ test('formatBarocadRepairPrompt adds targeted recipes for vent rimWidth, flex_pi
   assert.equal(tightPathPrompt.includes('BOTH `pipe` AND `flex_pipe`'), true);
   assert.equal(tightPathPrompt.includes('sag=0'), true);
 
+  // Guard: failed .barocad draft syncs to Code tab when no active compiled source exists
+  const workspaceSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/buildMode/BarocssBuildWorkspace.tsx'),
+    'utf8',
+  );
+  assert.equal(workspaceSrc.includes('ctrl.currentBarocadSource ?? latestFailedBarocadSource'), true);
+  const cardsSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/buildMode/BuildChatCards.tsx'),
+    'utf8',
+  );
+  assert.equal(cardsSrc.includes('data-build-failed-barocad-open-code="true"'), true);
+
   const tessPrompt = formatBarocadRepairPrompt(
     ['B-rep: tessellation: an edge of face n1/n1.shell/n1_f3_0_1 does not lie on its surface'],
   );

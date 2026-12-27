@@ -747,20 +747,35 @@ export function BuildChatCards({
               className="max-h-56 w-full max-w-full overflow-auto rounded-lg border border-rose-500/35 bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed"
             />
           </ChatCollapsibleSection>
-          {onFixFailedBarocad && (
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={streaming}
-                onClick={() => onFixFailedBarocad(message.failedBarocad!.source, message.failedBarocad!.error)}
-                data-build-failed-barocad-fix="true"
-                className="h-7 gap-1 border-rose-400/50 bg-rose-500/20 px-2.5 text-[12px] font-medium text-white hover:bg-rose-500/30 disabled:opacity-40"
-              >
-                <Icon name="build" small />
-                <span>{t('buildMode.code.fixWithAi')}</span>
-              </Button>
+          {(onFixFailedBarocad || onOpenCodeTab) && (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {onOpenCodeTab && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={onOpenCodeTab}
+                  data-build-failed-barocad-open-code="true"
+                  className="h-7 gap-1 px-2.5 text-[12px] font-medium"
+                >
+                  <Icon name="code" small />
+                  <span>{t('buildMode.tab.code')}</span>
+                </Button>
+              )}
+              {onFixFailedBarocad && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={streaming}
+                  onClick={() => onFixFailedBarocad(message.failedBarocad!.source, message.failedBarocad!.error)}
+                  data-build-failed-barocad-fix="true"
+                  className="h-7 gap-1 border-rose-400/50 bg-rose-500/20 px-2.5 text-[12px] font-medium text-white hover:bg-rose-500/30 disabled:opacity-40"
+                >
+                  <Icon name="build" small />
+                  <span>{t('buildMode.code.fixWithAi')}</span>
+                </Button>
+              )}
             </div>
           )}
         </div>

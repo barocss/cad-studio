@@ -133,6 +133,7 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
   '- Wire every declared `param` into geometry/placement expressions (`let`-derived Z-stack & footprints) — zero unused/dead params.',
   '- Seat stacked/mating parts (curtains-to-rings, posts-to-cornices, legs-to-frame) via `let`-derived contact Z/XY coordinates with zero unintentional floating gaps (> 1 mm).',
+  '- Start exhaust/intake/charge `pipe` waypoints at outer port flanges (`>= 2 mm` clear of `cyl_head`, `valve_cover`, and adjacent housings) so pipes never trigger static interference overlaps.',
   '- Place interactive/ergonomic features (drawer fronts, handles, buttons, switches, ports) flush with or proud of the outer frame for real-world reachability.',
   '- Match `study` structural material to the model\'s primary load-bearing frame material (e.g., never use `abs`/`pla` on a wood or steel structural frame).',
   BAROCAD_DRY_INSTANCING_RULE,
