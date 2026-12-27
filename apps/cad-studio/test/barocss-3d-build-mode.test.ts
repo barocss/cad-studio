@@ -64,6 +64,7 @@ import {
   shouldUseTwoStageArchitectPipeline,
 } from '../src/buildMode/buildArchitectPrompt';
 import {
+  detectDisconnectedIslands,
   detectFloatingBodies,
   detectStudyMaterialMismatch,
   detectUnusedBarocadParams,
@@ -7750,6 +7751,127 @@ test('industrial design silhouette rules, visual-critic barocad-patch rubric, an
   assert.equal(shouldAcceptDetailRefinement(makeGates(false, ['a'], true, true, 100), makeGates(false, ['a', 'b'], true, true, 100)), false);
   assert.equal(shouldAcceptDetailRefinement(null, makeGates(true, [], true, true, 100)), true);
   assert.equal(shouldAcceptDetailRefinement(null, makeGates(false, ['x'], true, true, 100)), false);
+});
+
+test('detectDisconnectedIslands catches grounded orphan islands while excluding floating duplicates, and Visual Critic prioritizes macro defects before micro craft', () => {
+  // 1. Grounded mount_left detached 40 mm from grounded engine_block:
+  // detectFloatingBodies returns [] because both touch z=0, while detectDisconnectedIslands flags mount_left!
+  const orphanSrc = `
+part engine:
+  box engine_block size=[120, 80, 90] at=[0, 0, 45]
+part mounts:
+  box mount_left size=[24, 30, 40] at=[-112, 0, 20]
+`;
+  const orphanCompiled = compileBarocad(orphanSrc, 'v6-orphan.barocad');
+  assert.equal(orphanCompiled.ok, true);
+  if (!orphanCompiled.ok) return;
+  const orphanEval = evaluateDoc(orphanCompiled.doc, 1);
+  assert.equal(orphanEval.ok, true);
+  if (!orphanEval.ok) return;
+
+  // engine_block X=[-60..60], mount_left X=[-124..-100] -> exact 40 mm X gap; both sit at z=0
+  assert.deepEqual(detectFloatingBodies(orphanEval.bodies, orphanCompiled.mates, orphanCompiled.doc), []);
+  const islands = detectDisconnectedIslands(orphanEval.bodies, orphanCompiled.mates, orphanCompiled.doc);
+  assert.equal(islands.length, 1);
+  assert.deepEqual(islands[0]!.bodyIds, ['mounts.mount_left']);
+  assert.equal(islands[0]!.nearestMainBodyId, 'engine.engine_block');
+  assert.ok(Math.abs(islands[0]!.gapMm - 40) <= 0.5, `Expected ~40 mm gap, got ${islands[0]!.gapMm}`);
+
+  // 2. Adding a connecting bracket joins the components so detectDisconnectedIslands returns []
+  const bridgedSrc = `
+part engine:
+  box engine_block size=[120, 80, 90] at=[0, 0, 45]
+part mounts:
+  box bracket size=[42, 20, 14] at=[-80, 0, 20]
+  box mount_left size=[24, 30, 40] at=[-112, 0, 20]
+`;
+  const bridgedCompiled = compileBarocad(bridgedSrc, 'v6-bridged.barocad');
+  assert.equal(bridgedCompiled.ok, true);
+  if (!bridgedCompiled.ok) return;
+  const bridgedEval = evaluateDoc(bridgedCompiled.doc, 1);
+  assert.equal(bridgedEval.ok, true);
+  if (!bridgedEval.ok) return;
+  assert.deepEqual(detectDisconnectedIslands(bridgedEval.bodies, bridgedCompiled.mates, bridgedCompiled.doc), []);
+
+  // 3. 4-gate integration + diagnostic + self-heal trigger + deduplication against floatingBodies
+  const orphanGates = evaluateFourGates({
+    compiled: orphanCompiled,
+    source: orphanSrc,
+    bodies: orphanEval.bodies,
+    doc: orphanCompiled.doc,
+    mates: orphanCompiled.mates,
+  });
+  assert.equal(orphanGates.qualityAudit?.floatingBodies.length, 0);
+  assert.equal(orphanGates.qualityAudit?.disconnectedIslands?.length, 1);
+  assert.equal(
+    shouldRunPhysicsSelfHeal({
+      hasAborted: false,
+      alreadyPhysicsHealed: false,
+      isPatch: false,
+      evalResult: orphanGates,
+    }),
+    true,
+  );
+  const diag = formatFourGateDiagnosticForAi(orphanGates);
+  assert.equal(diag.includes('DISCONNECTED ISLAND:'), true);
+  assert.equal(diag.includes('mounts.mount_left'), true);
+  assert.equal(diag.includes('40 mm'), true);
+
+  // If a body is already floating (above z=0), evaluateFourGates does NOT duplicate it in disconnectedIslands
+  const floatCompiled = compileBarocad(
+    'part a:\n  box base size=[40,40,20] at=[0,0,10]\npart b:\n  box floater size=[16,16,16] at=[0,0,60]',
+    'float-dedup.barocad',
+  );
+  assert.equal(floatCompiled.ok, true);
+  if (!floatCompiled.ok) return;
+  const floatEval = evaluateDoc(floatCompiled.doc, 1);
+  assert.equal(floatEval.ok, true);
+  if (!floatEval.ok) return;
+  const floatGates = evaluateFourGates({
+    compiled: floatCompiled,
+    bodies: floatEval.bodies,
+    doc: floatCompiled.doc,
+  });
+  assert.equal(floatGates.qualityAudit?.floatingBodies.length, 1);
+  assert.equal(floatGates.qualityAudit?.disconnectedIslands?.length, 0);
+
+  // 4. KO SSR render of disconnected island advisory inside BuildChatCards
+  const islandHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatCards, {
+        message: {
+          id: 'island-msg',
+          role: 'assistant',
+          text: '완료',
+          fourGates: orphanGates,
+          timestamp: 1,
+        },
+        isPillsCollapsed: false,
+        canUndo: false,
+        streaming: false,
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  assert.equal(islandHtml.includes('data-build-audit-island="mounts.mount_left"'), true);
+  assert.equal(islandHtml.includes('분리 파트: mounts.mount_left'), true);
+
+  // 5. Macro-first 2-tier Visual Critic rubric orders Priority 1 macro defects before Priority 2 micro craft
+  const critic = formatBarocadSelfImprovePrompt('box engine_block size=[120,80,90]', '- Bodies: 2 (OK)');
+  const p1Idx = critic.indexOf('Priority 1 — Macro Form & Assembly Defects FIRST');
+  const p2Idx = critic.indexOf('Priority 2 — Micro Craft & Contrast');
+  assert.ok(p1Idx >= 0 && p2Idx > p1Idx, 'Priority 1 macro rubric must precede Priority 2 micro craft');
+  assert.equal(critic.includes('detached island, orphan bracket, or floating part'), true);
+  assert.equal(critic.includes('cylinder banks, cooling fins, mounting flanges, timing covers'), true);
+  assert.equal(critic.includes('outer port flanges'), true);
+  assert.equal(critic.includes('do NOT spend the entire pass on minor holes or badge chamfers'), true);
 });
 
 

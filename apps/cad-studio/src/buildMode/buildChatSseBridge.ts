@@ -265,16 +265,18 @@ export function formatBarocadCodeFirstPrompt(
 }
 
 const BAROCAD_SELF_IMPROVE_RUBRIC = [
-  '5-Point Visual & Geometric Critique Rubric (Industrial Design Visual Critic -> `barocad-patch` Detail Enrichment):',
-  '1. Sculpted silhouette (No Boxy Bricks): look critically at the attached rendered 3D viewport image for boxy/flat exterior surfaces and upgrade them with `loft ... smooth=true`, `surface_loft`+`thicken`, `revolve`, tapered/chamfered `extrude` (`polygon ... corner_r`), `subd_box`, `fillet`, and `chamfer`.',
-  '2. Clearances & alignment: use the numeric table above to catch floating wheels, buried parts, misaligned axles, or zero-volume booleans; keep all `mate` clearances (>= 0.5 mm), `check` assertions, and `0 mm³` static interference intact.',
-  '3. Functional surface detail (Secondary Layer): enrich plain panels with recessed bezels (`subtract`), parting-line seam grooves, planar cooling `vent` slots, real `bolt`/`nut`/`bearing`/`gear` fasteners, knurled grips (`pattern`+`subtract`), lens glass, rubber pads/feet, spokes via `repeat circular`, `flex_pipe` cables, or crisp `emboss`/`engrave` markings.',
-  '4. Multi-material PBR contrast (Tertiary Layer): ensure `>= 3` distinct PBR materials pairing matte body + anodized alloy (`clearcoat=0`) + brass/titanium accent + tinted lens/glass + rubber pads/feet.',
+  '2-Tier Priority Visual Critique — 5-Point Visual & Geometric Critique Rubric (Industrial Design Visual Critic -> `barocad-patch`):',
+  'Priority 1 — Macro Form & Assembly Defects FIRST (MUST fix before micro tweaks):',
+  '1. Sculpted silhouette (No Boxy Bricks): break up flat boxy slabs with stepped/finned/sculpted secondary geometry (`loft ... smooth=true`, `surface_loft`+`thicken`, `revolve`, cylinder banks, cooling fins, mounting flanges, timing covers, ribbed housings, tapered `polygon ... corner_r`, `subd_box`, `fillet`, `chamfer`).',
+  '2. Clearances & alignment (Detached/Orphan & Hose Seating): inspect the numeric table and rendered image to bolt/seat every detached island, orphan bracket, or floating part flush to the main chassis/block via `let`-derived coordinates (zero > 2.5 mm orphan gaps). Seat `pipe`/`flex_pipe`/hose ends cleanly at outer port flanges (zero housing penetration) while keeping all `mate` clearances (>= 0.5 mm), `check` assertions, and `0 mm³` static interference intact.',
+  'Priority 2 — Micro Craft & Contrast (apply AFTER Priority 1 defects are resolved):',
+  '3. Functional surface detail: add `bolt`/`nut`/`bearing`/`gear` fasteners, lightening holes, recessed bezels (`subtract`), parting-line seam grooves, planar `vent` slots, knurled grips, chamfers, spokes via `repeat circular`, and crisp `emboss`/`engrave` badges.',
+  '4. Multi-material PBR contrast: ensure `>= 3` distinct PBR materials across cast/brushed/anodized metal (`clearcoat=0`), matte painted body, rubber/gasket, and tinted glass.',
   '5. Studio lighting: tune `render:` exposure, rim separation, roughness, and camera framing for crisp depth.',
   BAROCAD_DRY_INSTANCING_RULE,
 ].join('\n');
 
-/** Builds a multimodal Industrial Design visual-critic prompt preferring a compact `barocad-patch` detail enrichment pass. */
+/** Builds a multimodal macro-first Industrial Design visual-critic prompt emitting a compact `barocad-patch` block. */
 export function formatBarocadSelfImprovePrompt(
   currentSource: string,
   telemetrySummary: string,
@@ -291,7 +293,7 @@ export function formatBarocadSelfImprovePrompt(
   }
   sections.push(
     BAROCAD_SELF_IMPROVE_RUBRIC,
-    'Visual Self-Improve Request (Detail Enrichment Pass):\nInspect the attached rendered 3D viewport screenshot critically alongside the per-part geometry table above.\nSTRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block enriching ONLY the targeted `material`/`part`/`place`/`render:` blocks while preserving all `mate` clearances (>= 0.5 mm), `check` assertions, and 0 mm³ static interference. Emit a full ```barocad``` block only if the primary exterior silhouette requires a complete rebuild.',
+    'Visual Self-Improve Request (Macro-First Critique -> Patch):\nInspect the attached rendered 3D viewport screenshot critically alongside the per-part geometry table above.\nAddress Priority 1 (Macro Form & Assembly Defects) FIRST — do NOT spend the entire pass on minor holes or badge chamfers while a detached mount or boxy main block remains unfixed — then apply Priority 2 (Micro Craft & Contrast).\nSTRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block updating ONLY the targeted `let`/`material`/`part`/`place`/`render:` blocks while preserving all 4 Gates (`manifold`, `0 mm³` interference, `>= 80%` stroke, and zero orphan/floating parts). Emit a full ```barocad``` block only if the primary exterior silhouette requires a complete rebuild.',
   );
   return sections.join('\n\n');
 }

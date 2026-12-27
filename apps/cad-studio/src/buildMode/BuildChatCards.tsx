@@ -873,6 +873,19 @@ export function BuildChatCards({
               })}
             </p>
           ))}
+          {message.fourGates.qualityAudit?.disconnectedIslands?.slice(0, 3).map(island => (
+            <p
+              key={island.bodyIds.join(',')}
+              className="font-mono text-[10.5px] leading-snug text-amber-200"
+              data-build-audit-island={island.bodyIds[0]}
+            >
+              {t('buildMode.gates.disconnectedIsland', {
+                bodies: island.bodyIds.slice(0, 3).join(', '),
+                nearest: island.nearestMainBodyId,
+                gap: island.gapMm,
+              })}
+            </p>
+          ))}
           {message.fourGates.qualityAudit?.studyMaterialWarning && (
             <p
               className="font-mono text-[10.5px] leading-snug text-amber-200"

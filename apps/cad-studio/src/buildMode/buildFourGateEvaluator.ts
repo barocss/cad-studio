@@ -62,9 +62,16 @@ export interface FloatingBodyDiagnostic {
   readonly gapMm: number;
 }
 
+export interface DisconnectedIslandDiagnostic {
+  readonly bodyIds: readonly string[];
+  readonly nearestMainBodyId: string;
+  readonly gapMm: number;
+}
+
 export interface BarocadQualityAudit {
   readonly unusedParams: readonly string[];
   readonly floatingBodies: readonly FloatingBodyDiagnostic[];
+  readonly disconnectedIslands?: readonly DisconnectedIslandDiagnostic[];
   readonly studyMaterialWarning: string | null;
 }
 
@@ -204,16 +211,22 @@ function bodyBoundsGapMm(
   return Math.hypot(dx, dy, dz);
 }
 
-/**
- * Detects disconnected/floating solid bodies using an AABB connected-components BFS (`<= 2.5 mm`
- * proximity or explicit `mate` link) seeded from all grounded bodies (`min.z <= globalMinZ + 2.5 mm`).
- */
-export function detectFloatingBodies(
+interface SolidAdjacencyGraph {
+  readonly valid: readonly {
+    readonly body: BodyResult;
+    readonly label: string;
+    readonly volume: number;
+    readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
+  }[];
+  readonly adj: readonly (readonly number[])[];
+}
+
+function buildSolidAdjacencyGraph(
   bodies: readonly BodyResult[],
   mates: readonly BarocadMateSpec[] = [],
   doc?: StudioDoc,
   flexPipes: readonly BarocadFlexPipeSpec[] = [],
-): readonly FloatingBodyDiagnostic[] {
+): SolidAdjacencyGraph {
   const flexSet = doc
     ? collectFlexPipeBodyIndices(bodies, doc, flexPipes)
     : new Set<number>();
@@ -221,13 +234,15 @@ export function detectFloatingBodies(
   const valid: {
     readonly body: BodyResult;
     readonly label: string;
+    readonly volume: number;
     readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
   }[] = [];
 
   for (let i = 0; i < bodies.length; i++) {
     if (flexSet.has(i)) continue;
     const body = bodies[i]!;
-    if (!isSolidBody(body) || computeBodyVolumeMm3(body) <= 0) continue;
+    const volume = computeBodyVolumeMm3(body);
+    if (!isSolidBody(body) || volume <= 0) continue;
     const bounds = body.mesh?.bounds;
     if (
       !bounds
@@ -237,10 +252,8 @@ export function detectFloatingBodies(
     ) {
       continue;
     }
-    valid.push({ body, label: bodyLabel(body, doc, i), bounds });
+    valid.push({ body, label: bodyLabel(body, doc, i), volume, bounds });
   }
-
-  if (valid.length <= 1) return [];
 
   const matchesRef = (entry: (typeof valid)[number], ref: string): boolean =>
     doc
@@ -268,6 +281,22 @@ export function detectFloatingBodies(
       }
     }
   }
+
+  return { valid, adj };
+}
+
+/**
+ * Detects disconnected/floating solid bodies using an AABB connected-components BFS (`<= 2.5 mm`
+ * proximity or explicit `mate` link) seeded from all grounded bodies (`min.z <= globalMinZ + 2.5 mm`).
+ */
+export function detectFloatingBodies(
+  bodies: readonly BodyResult[],
+  mates: readonly BarocadMateSpec[] = [],
+  doc?: StudioDoc,
+  flexPipes: readonly BarocadFlexPipeSpec[] = [],
+): readonly FloatingBodyDiagnostic[] {
+  const { valid, adj } = buildSolidAdjacencyGraph(bodies, mates, doc, flexPipes);
+  if (valid.length <= 1) return [];
 
   let globalMinZ = Infinity;
   for (const entry of valid) {
@@ -312,6 +341,88 @@ export function detectFloatingBodies(
     });
   }
   return floating;
+}
+
+/**
+ * Detects disconnected orphan assembly islands (including grounded components resting on `z = 0`
+ * that are detached from the main assembly by `> 2.5 mm` with no connecting `mate`).
+ */
+export function detectDisconnectedIslands(
+  bodies: readonly BodyResult[],
+  mates: readonly BarocadMateSpec[] = [],
+  doc?: StudioDoc,
+  flexPipes: readonly BarocadFlexPipeSpec[] = [],
+  excludeBodyIds?: ReadonlySet<string>,
+): readonly DisconnectedIslandDiagnostic[] {
+  const { valid, adj } = buildSolidAdjacencyGraph(bodies, mates, doc, flexPipes);
+  if (valid.length <= 1) return [];
+
+  const seen = new Set<number>();
+  const components: { readonly indices: number[]; readonly totalVolume: number }[] = [];
+
+  for (let i = 0; i < valid.length; i++) {
+    if (seen.has(i)) continue;
+    const indices: number[] = [];
+    let totalVolume = 0;
+    const queue: number[] = [i];
+    seen.add(i);
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      indices.push(curr);
+      totalVolume += valid[curr]!.volume;
+      for (const next of adj[curr]!) {
+        if (!seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    components.push({ indices, totalVolume });
+  }
+
+  if (components.length <= 1) return [];
+
+  let mainIdx = 0;
+  for (let ci = 1; ci < components.length; ci++) {
+    const cand = components[ci]!;
+    const best = components[mainIdx]!;
+    if (
+      cand.totalVolume > best.totalVolume
+      || (Math.abs(cand.totalVolume - best.totalVolume) <= 1e-6 && cand.indices.length > best.indices.length)
+    ) {
+      mainIdx = ci;
+    }
+  }
+
+  const mainComp = components[mainIdx]!;
+  const islands: DisconnectedIslandDiagnostic[] = [];
+  for (let ci = 0; ci < components.length; ci++) {
+    if (ci === mainIdx) continue;
+    const comp = components[ci]!;
+    const bodyIds = comp.indices
+      .map(idx => valid[idx]!.label)
+      .filter(id => !excludeBodyIds?.has(id));
+    if (bodyIds.length === 0) continue;
+
+    let bestGap = Infinity;
+    let nearestMainBodyId = valid[mainComp.indices[0]!]!.label;
+    for (const aIdx of comp.indices) {
+      for (const bIdx of mainComp.indices) {
+        const gap = bodyBoundsGapMm(valid[aIdx]!.bounds, valid[bIdx]!.bounds);
+        if (gap < bestGap) {
+          bestGap = gap;
+          nearestMainBodyId = valid[bIdx]!.label;
+        }
+      }
+    }
+    islands.push({
+      bodyIds,
+      nearestMainBodyId,
+      gapMm: Math.round(Math.max(0, bestGap) * 10) / 10,
+    });
+  }
+
+  return islands;
 }
 
 function classifyMaterialFamily(name: string): MaterialFamily | null {
@@ -979,9 +1090,11 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
   // Gate 4: Stress & preload coherence
   const gate4Passed = !stressIsStale;
 
-  // Supplementary static & geometric quality audit (unused params, floating parts, study material mismatch)
+  // Supplementary static & geometric quality audit (unused params, floating parts, detached islands, study material mismatch)
   const unusedParams = detectUnusedBarocadParams(source);
   const floatingBodies = detectFloatingBodies(bodies, mates, doc, flexPipes);
+  const floatingIds = new Set(floatingBodies.map(f => f.bodyId));
+  const disconnectedIslands = detectDisconnectedIslands(bodies, mates, doc, flexPipes, floatingIds);
   const studyMaterialWarning = detectStudyMaterialMismatch(source, studies);
 
   return {
@@ -1014,6 +1127,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
     qualityAudit: {
       unusedParams,
       floatingBodies,
+      disconnectedIslands,
       studyMaterialWarning,
     },
   };
@@ -1028,7 +1142,11 @@ export function shouldRunPhysicsSelfHeal(input: {
 }): boolean {
   const audit = input.evalResult.qualityAudit;
   const hasActionableAuditIssue = Boolean(
-    audit && (audit.unusedParams.length > 0 || audit.floatingBodies.length > 0),
+    audit && (
+      audit.unusedParams.length > 0
+      || audit.floatingBodies.length > 0
+      || (audit.disconnectedIslands?.length ?? 0) > 0
+    ),
   );
   return (
     !input.hasAborted
@@ -1116,6 +1234,14 @@ export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): s
       lines.push(`Floating / Disconnected Bodies (seat flush via let-derived coordinates, gap <= ${FLOATING_GAP_TOL_MM} mm):`);
       for (const fb of audit.floatingBodies) {
         lines.push(`- FLOATING: ${fb.bodyId} (gap=${fb.gapMm} mm from nearest grounded/connected body ${fb.nearestBodyId})`);
+      }
+    }
+    if (audit.disconnectedIslands && audit.disconnectedIslands.length > 0) {
+      lines.push(`Disconnected Assembly Islands (bolt/connect flush to the main assembly, gap <= ${FLOATING_GAP_TOL_MM} mm):`);
+      for (const island of audit.disconnectedIslands) {
+        lines.push(
+          `- DISCONNECTED ISLAND: [${island.bodyIds.join(', ')}] (gap=${island.gapMm} mm from nearest main body ${island.nearestMainBodyId})`,
+        );
       }
     }
     if (audit.studyMaterialWarning) {
