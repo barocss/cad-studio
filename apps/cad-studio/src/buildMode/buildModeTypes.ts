@@ -12,6 +12,24 @@ import type {
   BarocadStudySpec,
 } from './barocadCompiler';
 import type { FourGateEvaluation } from './buildFourGateEvaluator';
+import type { BarocadVisualCriticDefect } from './buildDesignCraftContract';
+
+export type BuildVisualPassPhase =
+  | 'pass1-done'
+  | 'reviewing'
+  | 'patching'
+  | 'passed'
+  | 'patched'
+  | 'reverted';
+
+export interface BuildVisualPassReport {
+  readonly phase: BuildVisualPassPhase;
+  readonly viewMode: 'four-view' | 'single-view';
+  readonly score?: number;
+  readonly defects: readonly BarocadVisualCriticDefect[];
+  readonly contactSheetUrl?: string;
+  readonly patchAppliedCount?: number;
+}
 
 export type BuildTab = 'view' | 'try' | 'stress' | 'build' | 'code';
 
@@ -353,6 +371,7 @@ export interface BuildChatMessage {
   readonly pinRef?: BuildPin;
   readonly verificationPills?: readonly BuildVerificationPill[];
   readonly fourGates?: FourGateEvaluation;
+  readonly visualPass?: BuildVisualPassReport;
   readonly specDiffs?: readonly BuildSpecDiff[];
   readonly variants?: readonly BuildVariantCard[];
   readonly activeVariantId?: string;

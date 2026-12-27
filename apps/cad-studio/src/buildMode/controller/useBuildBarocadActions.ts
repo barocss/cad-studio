@@ -67,6 +67,15 @@ import {
   streamBuildChatTurn,
   type BuildChatConnectionState,
 } from '../buildChatSseBridge';
+import { buildBarocadVisualCriticPrompt } from '../buildDesignCraftContract';
+import {
+  captureFourViewContactSheet,
+  formatBarocadCriticPatchPrompt,
+  parseVisualCriticResult,
+  selectTopCriticDefects,
+  shouldRunCriticPatchPass,
+  type FourViewViewportSource,
+} from '../buildFourViewCapture';
 import { runThreeWayBuildPipeline } from '../buildIntentRouter';
 import { buildAtomicBarocadDoc } from '../buildLookPresets';
 import type {
@@ -127,6 +136,7 @@ export interface UseBuildBarocadActionsOptions {
   readonly onCommitRender: (nextRender: RenderSettings) => void;
   readonly onPreviewStreamingDoc?: (previewDoc: StudioDoc | null) => void;
   readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
+  readonly viewportRef?: MutableRefObject<FourViewViewportSource | null>;
   readonly onCaptureViewportSnapshot?: () => Promise<ViewportSnapshot | null>;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
@@ -236,6 +246,7 @@ export function useBuildBarocadActions({
   onCommitRender: _onCommitRender,
   onPreviewStreamingDoc,
   onApplySectionPlane,
+  viewportRef,
   onCaptureViewportSnapshot,
   onExportStep: _onExportStep,
   onExportThreeMf: _onExportThreeMf,
@@ -255,10 +266,10 @@ export function useBuildBarocadActions({
   const physicsHealUsedForTurnRef = useRef(false);
   const lastFailedBarocadRef = useRef<BuildFailedBarocadDraft | null>(null);
   const handleSelfImproveRef = useRef<
-    (messageId: string, sourceOverride?: string, isAutoTriggered?: boolean) => void
+    (messageId: string, sourceOverride?: string, isAutoTriggered?: boolean, originalUserPrompt?: string) => void
   >(() => {});
-  const [autoRefineEnabled, setAutoRefineEnabled] = useState(false);
-  const autoRefineEnabledRef = useRef(false);
+  const [autoRefineEnabled, setAutoRefineEnabled] = useState(true);
+  const autoRefineEnabledRef = useRef(true);
   const [streaming, setStreaming] = useState(false);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
   const [streamingStageLabel, setStreamingStageLabel] = useState<string | null>(null);
@@ -1121,7 +1132,7 @@ export function useBuildBarocadActions({
               clearAutoRefineTimer();
               autoRefineTimerRef.current = window.setTimeout(() => {
                 autoRefineTimerRef.current = null;
-                handleSelfImproveRef.current(streamMsgId, finalCode, true);
+                handleSelfImproveRef.current(streamMsgId, finalCode, true, trimmed);
               }, AUTO_REFINE_DELAY_MS);
             }
             return;
@@ -1223,7 +1234,12 @@ export function useBuildBarocadActions({
   );
 
   const handleSelfImproveBarocad = useCallback(
-    (messageId: string, sourceOverride?: string, isAutoTriggered = false) => {
+    (
+      messageId: string,
+      sourceOverride?: string,
+      isAutoTriggered = false,
+      originalUserPrompt?: string,
+    ) => {
       if (streaming) return;
       if (connection.mode !== 'gemini-live') {
         if (!isAutoTriggered) {
@@ -1243,11 +1259,6 @@ export function useBuildBarocadActions({
         bodies,
         targetMsg?.barocad?.checks,
         doc,
-      );
-      const improvePrompt = formatBarocadSelfImprovePrompt(
-        baseSource,
-        telemetrySummary,
-        partTelemetry,
       );
       const baseCompiled = verifyCompiledBarocad(compileBarocad(baseSource, fileName));
       const beforeGates: FourGateEvaluation | null = baseCompiled.ok
@@ -1276,6 +1287,10 @@ export function useBuildBarocadActions({
               loadCaseCount: compiledStudies.length,
             })
           : null;
+      const effectiveUserRequest =
+        originalUserPrompt?.trim()
+        || [...messages].reverse().find(m => m.role === 'user')?.text?.trim()
+        || fileName;
       const userLabel = t('buildMode.barocad.selfImproveUserLabel');
       const userMsg: BuildChatMessage = {
         id: `user-improve-${Date.now()}`,
@@ -1288,10 +1303,21 @@ export function useBuildBarocadActions({
       setMessages(prev => [
         ...prev,
         userMsg,
-        { id: streamMsgId, role: 'assistant', text: '', toolSteps: [], timestamp: Date.now() },
+        {
+          id: streamMsgId,
+          role: 'assistant',
+          text: '',
+          toolSteps: [],
+          visualPass: isAutoTriggered
+            ? { phase: 'reviewing', viewMode: 'four-view', defects: [] }
+            : undefined,
+          timestamp: Date.now(),
+        },
       ]);
       setStreaming(true);
-      setActiveToolLabel(t('buildMode.barocad.improving'));
+      setActiveToolLabel(
+        isAutoTriggered ? t('buildMode.visualPass.step2Active') : t('buildMode.barocad.improving'),
+      );
       setStreamingSculptLabel(null);
       const sculptor = createProgressiveStreamSculptor();
       const abortHandle = createBuildStreamAbortController();
@@ -1300,22 +1326,135 @@ export function useBuildBarocadActions({
       activeSculptorFinishRef.current = sculptor.finish;
 
       void (async () => {
-        // Wait 1 paint frame so WebGL has rendered the latest model before capturing Before/After + visual-critic snapshot
+        // Wait 1 paint frame so WebGPU/WebGL has rendered Pass 1 before capturing Before/After + 4-view sheet
         if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
           await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
         }
         await captureBefore();
         if (abortHandle.isAborted()) return;
 
+        let improvePrompt = formatBarocadSelfImprovePrompt(
+          baseSource,
+          telemetrySummary,
+          partTelemetry,
+        );
+        let capturedSheetSnapshot: ViewportSnapshot | null = null;
+        let visualViewMode: 'four-view' | 'single-view' = 'four-view';
+        let visualScore: number | undefined;
+        let visualDefects: ReturnType<typeof selectTopCriticDefects> = [];
+        let visualContactSheetUrl: string | undefined;
+
+        if (isAutoTriggered) {
+          capturedSheetSnapshot = await captureFourViewContactSheet(viewportRef?.current, {
+            width: 1024,
+            height: 768,
+            settleFrames: 2,
+          });
+          if (!capturedSheetSnapshot && onCaptureViewportSnapshot) {
+            visualViewMode = 'single-view';
+            capturedSheetSnapshot = await onCaptureViewportSnapshot();
+          }
+          if (abortHandle.isAborted()) return;
+
+          if (capturedSheetSnapshot) {
+            visualContactSheetUrl = `data:${capturedSheetSnapshot.media_type};base64,${capturedSheetSnapshot.data}`;
+            const metricsSummary = [
+              telemetrySummary,
+              beforeGates
+                ? `gates: manifold=${beforeGates.gate1Manifold.passed}, interference=${beforeGates.gate2StaticInterference.passed}, strokePct=${beforeGates.gate3KinematicStroke.minStrokePct}%, stressOk=${beforeGates.gate4StressCoherence.passed}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n');
+            const criticPrompt = buildBarocadVisualCriticPrompt(effectiveUserRequest, metricsSummary);
+            const criticTurn = await streamBuildChatTurn({
+              prompt: criticPrompt,
+              doc,
+              turns: priorTurns,
+              codeFirst: true,
+              includeViewportSnapshot: false,
+              images: [{ media_type: capturedSheetSnapshot.media_type, data: capturedSheetSnapshot.data }],
+              session: chatSessionRef.current,
+              blobs: chatBlobsRef.current,
+              signal: abortHandle.signal,
+              onTextDelta: () => {},
+              onToolStep: () => {},
+            });
+            if (abortHandle.isAborted()) return;
+            if (criticTurn.session) chatSessionRef.current = criticTurn.session;
+
+            const criticParsed = criticTurn.ok ? parseVisualCriticResult(criticTurn.text) : null;
+            if (criticParsed) {
+              visualScore = criticParsed.score;
+              if (!shouldRunCriticPatchPass(criticParsed)) {
+                activeAbortRef.current = null;
+                activeStreamMsgIdRef.current = null;
+                activeSculptorFinishRef.current = null;
+                sculptor.finish();
+                onPreviewStreamingDoc?.(null);
+                setStreaming(false);
+                setActiveToolLabel(null);
+                setMessages(prev =>
+                  prev.map(m =>
+                    m.id === streamMsgId
+                      ? {
+                          ...m,
+                          text: t('buildMode.visualPass.step3Passed'),
+                          visualPass: {
+                            phase: 'passed',
+                            viewMode: visualViewMode,
+                            score: criticParsed.score,
+                            defects: selectTopCriticDefects(criticParsed, 3),
+                            contactSheetUrl: visualContactSheetUrl,
+                          },
+                          ...(beforeGates ? { fourGates: beforeGates } : {}),
+                        }
+                      : m,
+                  ),
+                );
+                return;
+              }
+              visualDefects = selectTopCriticDefects(criticParsed, 3);
+              improvePrompt = formatBarocadCriticPatchPrompt(
+                baseSource,
+                effectiveUserRequest,
+                visualDefects,
+                metricsSummary,
+                partTelemetry,
+              );
+              setActiveToolLabel(t('buildMode.visualPass.step3Active'));
+              setMessages(prev =>
+                prev.map(m =>
+                  m.id === streamMsgId
+                    ? {
+                        ...m,
+                        visualPass: {
+                          phase: 'patching',
+                          viewMode: visualViewMode,
+                          score: visualScore,
+                          defects: visualDefects,
+                          contactSheetUrl: visualContactSheetUrl,
+                        },
+                      }
+                    : m,
+                ),
+              );
+            }
+          }
+        }
+
         const result = await streamBuildChatTurn({
           prompt: improvePrompt,
           doc,
           turns: priorTurns,
           codeFirst: true,
-          includeViewportSnapshot: true,
+          includeViewportSnapshot: !capturedSheetSnapshot,
+          images: capturedSheetSnapshot
+            ? [{ media_type: capturedSheetSnapshot.media_type, data: capturedSheetSnapshot.data }]
+            : undefined,
           session: chatSessionRef.current,
           blobs: chatBlobsRef.current,
-          captureViewportSnapshot: onCaptureViewportSnapshot,
+          captureViewportSnapshot: capturedSheetSnapshot ? undefined : onCaptureViewportSnapshot,
           signal: abortHandle.signal,
           onTextDelta: fullText => {
             if (abortHandle.isAborted()) return;
@@ -1435,6 +1574,17 @@ export function useBuildBarocadActions({
                   ? {
                       ...m,
                       text: `${stripBarocadAndPatchBlocks(text)}\n\n${t('buildMode.barocad.detailRevertedToast')}`.trim(),
+                      ...(isAutoTriggered
+                        ? {
+                            visualPass: {
+                              phase: 'reverted' as const,
+                              viewMode: visualViewMode,
+                              score: visualScore,
+                              defects: visualDefects,
+                              contactSheetUrl: visualContactSheetUrl,
+                            },
+                          }
+                        : {}),
                       ...(beforeGates ? { fourGates: beforeGates } : {}),
                     }
                   : m,
@@ -1442,6 +1592,7 @@ export function useBuildBarocadActions({
             );
             return;
           }
+          const mergedPatchSummary = mergeBuildPatchSummaries(patchImproveSummary, healPatchSummary);
           commitBarocadResultToMessage(
             streamMsgId,
             code,
@@ -1450,9 +1601,28 @@ export function useBuildBarocadActions({
             stripBarocadAndPatchBlocks(text),
             undefined,
             patchWarnings,
-            mergeBuildPatchSummaries(patchImproveSummary, healPatchSummary),
+            mergedPatchSummary,
             afterGates,
           );
+          if (isAutoTriggered) {
+            setMessages(prev =>
+              prev.map(m =>
+                m.id === streamMsgId
+                  ? {
+                      ...m,
+                      visualPass: {
+                        phase: 'patched' as const,
+                        viewMode: visualViewMode,
+                        score: visualScore,
+                        defects: visualDefects,
+                        contactSheetUrl: visualContactSheetUrl,
+                        patchAppliedCount: mergedPatchSummary?.appliedCount,
+                      },
+                    }
+                  : m,
+              ),
+            );
+          }
           return;
         }
 
@@ -1468,6 +1638,17 @@ export function useBuildBarocadActions({
               ? {
                   ...m,
                   text: `${stripBarocadAndPatchBlocks(text)}\n\n${t('buildMode.barocad.detailRevertedToast')}\n${compileErrText}`.trim(),
+                  ...(isAutoTriggered
+                    ? {
+                        visualPass: {
+                          phase: 'reverted' as const,
+                          viewMode: visualViewMode,
+                          score: visualScore,
+                          defects: visualDefects,
+                          contactSheetUrl: visualContactSheetUrl,
+                        },
+                      }
+                    : {}),
                   isError: true,
                 }
               : m,
@@ -1486,10 +1667,13 @@ export function useBuildBarocadActions({
       currentBarocadSource,
       doc,
       fileName,
+      onCaptureViewportSnapshot,
+      onNotify,
       onPreviewStreamingDoc,
       setMessages,
       streaming,
       t,
+      viewportRef,
     ],
   );
 

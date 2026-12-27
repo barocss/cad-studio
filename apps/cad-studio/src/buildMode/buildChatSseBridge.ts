@@ -10,6 +10,7 @@ import {
 } from '../chat/client';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
 import { BAROCAD_SYSTEM_PROMPT, type BarocadCheckResult } from './barocadCompiler';
+import { BAROCAD_DESIGN_CRAFT_PROMPT } from './buildDesignCraftContract';
 import {
   BAROCAD_ARCHITECT_REFERENCE_HINT,
   BAROCAD_ARCHITECT_SYSTEM_PROMPT,
@@ -234,7 +235,7 @@ export function formatBarocadCodeFirstPrompt(
   failedBarocad?: BuildFailedBarocadDraft | null,
 ): string {
   const userRequest = formatPromptWithPinMetadata(prompt, pin);
-  const parts = [BAROCAD_SYSTEM_PROMPT, BAROCAD_HIGH_CRAFT_DISCIPLINE];
+  const parts = [BAROCAD_SYSTEM_PROMPT, BAROCAD_DESIGN_CRAFT_PROMPT, BAROCAD_HIGH_CRAFT_DISCIPLINE];
   const trimmedSource = currentSource?.trim();
   const trimmedFailed = failedBarocad?.source?.trim();
   if (trimmedSource) {

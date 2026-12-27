@@ -9,6 +9,19 @@ import { editFields } from '@barocss/cad-model/app';
 import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
 import { t as studioT, type StudioLocale, type StudioMessageKey } from '../src/i18n/studioI18n';
 import {
+  BAROCAD_DESIGN_CRAFT_PROMPT,
+  BAROCAD_VISUAL_CRITIC_RUBRIC,
+  buildBarocadVisualCriticPrompt,
+} from '../src/buildMode/buildDesignCraftContract';
+import {
+  captureFourViewContactSheet,
+  FOUR_VIEW_ORDER,
+  formatBarocadCriticPatchPrompt,
+  parseVisualCriticResult,
+  selectTopCriticDefects,
+  shouldRunCriticPatchPass,
+} from '../src/buildMode/buildFourViewCapture';
+import {
   computeBuildPlateSummary,
   computeBuildVerificationPills,
   computeStabilitySummary,
@@ -5821,7 +5834,7 @@ test('shouldScheduleAutoRefine enforces single-pass guard and BuildChatPane rend
   );
   assert.equal(offHtml.includes('data-build-auto-refine-btn="true"'), true);
   assert.equal(offHtml.includes('aria-pressed="false"'), true);
-  assert.equal(offHtml.includes('자동 다듬기'), true);
+  assert.equal(offHtml.includes('2-Pass 시각 보정'), true);
 
   const onHtml = renderToStaticMarkup(
     createElement(
@@ -5832,7 +5845,7 @@ test('shouldScheduleAutoRefine enforces single-pass guard and BuildChatPane rend
   );
   assert.equal(onHtml.includes('data-build-auto-refine-btn="true"'), true);
   assert.equal(onHtml.includes('aria-pressed="true"'), true);
-  assert.equal(onHtml.includes('Auto-Refine'), true);
+  assert.equal(onHtml.includes('2-Pass Visual'), true);
 });
 
 test('barocadSyntaxTokenizer preserves exact line text and classifies all token kinds', () => {
@@ -8046,6 +8059,138 @@ test('formatBarocadRepairPrompt adds targeted recipes for vent rimWidth, flex_pi
     actionsSrc.includes('patchImproveDiag && patchImproveDiag.warnings.length > 0 ? baseSource : null'),
     true,
   );
+});
+
+test('2-Pass 4-view visual self-verification injects craft prompt, enforces JSON rubric, captures safely, and renders stage stepper', async () => {
+  // 1. Design Craft contract injected into Stage 1 Architect & Stage 2 Builder prompts
+  assert.ok(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes(BAROCAD_DESIGN_CRAFT_PROMPT));
+  assert.match(BAROCAD_ARCHITECT_SYSTEM_PROMPT, /7\.5-8\.0 heads/);
+  assert.match(BAROCAD_ARCHITECT_SYSTEM_PROMPT, /2,048/);
+  assert.match(BAROCAD_ARCHITECT_SYSTEM_PROMPT, /시그니처 앵커 5개/);
+  assert.match(BAROCAD_ARCHITECT_SYSTEM_PROMPT, /구동 `mate` 관절 목록/);
+
+  const stage2Prompt = formatBarocadCodeFirstPrompt('날개 달린 건담 액션 포즈', null);
+  assert.ok(stage2Prompt.includes(BAROCAD_DESIGN_CRAFT_PROMPT));
+
+  // 2. Vision critic prompt includes user request, metrics, and rubric
+  const criticPrompt = buildBarocadVisualCriticPrompt('아파치 공격헬기', 'bodies=42, manifold=true');
+  assert.ok(criticPrompt.includes('아파치 공격헬기'));
+  assert.ok(criticPrompt.includes('Deterministic Engineering Metrics:\nbodies=42, manifold=true'));
+  assert.ok(criticPrompt.includes(BAROCAD_VISUAL_CRITIC_RUBRIC));
+
+  // 3. parseVisualCriticResult enforces score >= 80 and zero critical/major defects
+  const fencedPass = parseVisualCriticResult(
+    '```json\n{"pass":true,"score":91,"defects":[{"view":"top","severity":"minor","issue":"Small vent offset","fixHint":"Shift vent x+1.5 mm"}]}\n```',
+  );
+  assert.ok(fencedPass);
+  assert.equal(fencedPass.pass, true);
+  assert.equal(fencedPass.score, 91);
+  assert.equal(shouldRunCriticPatchPass(fencedPass), false);
+
+  const deceptivePass = parseVisualCriticResult(JSON.stringify({
+    pass: true,
+    score: 92,
+    defects: [
+      { view: 'front', severity: 'critical', issue: 'Feet hover above z=0', fixHint: 'Lower foot base by 6 mm' },
+      { view: 'right', severity: 'minor', issue: 'Minor bevel soft', fixHint: 'Chamfer chest edge 0.8 mm' },
+      { view: 'iso', severity: 'major', issue: 'Torso too boxy', fixHint: 'Use tapered loft for V-chest' },
+      { view: 'top', severity: 'major', issue: 'Wing root gap', fixHint: 'Extend wing pylon y-4 mm' },
+    ],
+  }));
+  assert.ok(deceptivePass);
+  assert.equal(deceptivePass.pass, false, 'critical/major defects must override deceptive pass=true');
+  assert.equal(shouldRunCriticPatchPass(deceptivePass), true);
+
+  const top3 = selectTopCriticDefects(deceptivePass, 3);
+  assert.deepEqual(top3.map(d => d.severity), ['critical', 'major', 'major']);
+  const patchPrompt = formatBarocadCriticPatchPrompt('box torso size=[40,30,50]', '건담', top3, 'manifold=true');
+  assert.ok(patchPrompt.includes('Lower foot base by 6 mm'));
+  assert.ok(patchPrompt.includes('Use tapered loft for V-chest'));
+  assert.ok(patchPrompt.includes('Extend wing pylon y-4 mm'));
+  assert.equal(patchPrompt.includes('Chamfer chest edge 0.8 mm'), false);
+  assert.ok(patchPrompt.includes('```barocad-patch'));
+
+  // Malformed JSON safely rejected
+  assert.equal(parseVisualCriticResult('not json at all'), null);
+  assert.equal(parseVisualCriticResult('{"pass":"yes","score":80}'), null);
+
+  // 4. captureFourViewContactSheet restores camera pose even when capture fails
+  const savedCam = { yaw: 0.7, pitch: 0.4, dist: 120, target: [0, 0, 20] as [number, number, number], ortho: false, fov: 40 };
+  const calls: string[] = [];
+  let restoredCam: unknown = null;
+  const mockResult = await captureFourViewContactSheet({
+    getCamera: () => savedCam,
+    setCamera: cam => { restoredCam = cam; },
+    setView: view => { calls.push(`view:${view}`); },
+    fit: () => { calls.push('fit'); },
+    capture: async () => { throw new Error('headless capture unavailable'); },
+  });
+  assert.equal(mockResult, null);
+  if (typeof createImageBitmap === 'function') {
+    assert.equal(calls[0], `view:${FOUR_VIEW_ORDER[0]}`);
+    assert.deepEqual(restoredCam, savedCam);
+  }
+
+  // 5. BuildChatPane renders default-ON toggle + 2-Pass stepper card with score, defects & 4-view sheet button
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatPane, {
+        fileName: 'gundam',
+        connection: { mode: 'gemini-live', runtime: 'agy' },
+        reconnecting: false,
+        messages: [
+          {
+            id: 'msg-2pass',
+            role: 'assistant',
+            text: '2차 보정 완료',
+            visualPass: {
+              phase: 'patched',
+              viewMode: 'four-view',
+              score: 84,
+              defects: top3.slice(0, 2),
+              contactSheetUrl: 'data:image/png;base64,iVBORw0KGgo=',
+              patchAppliedCount: 2,
+            },
+            timestamp: 1000,
+          },
+        ],
+        draftPrompt: '',
+        activePin: null,
+        canUndo: true,
+        onReconnect: () => {},
+        onDraftPromptChange: () => {},
+        onSendPrompt: () => {},
+        onUndo: () => {},
+        onClearActivePin: () => {},
+        onImportFile: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+        onToggleAutoRefine: () => {},
+      }),
+    ),
+  );
+  assert.equal(html.includes('data-build-auto-refine-btn="true"'), true);
+  assert.equal(html.includes('aria-pressed="true"'), true);
+  assert.equal(html.includes('2-Pass 시각 보정'), true);
+  assert.equal(html.includes('data-build-visual-pass="true"'), true);
+  assert.equal(html.includes('data-build-visual-pass-phase="patched"'), true);
+  assert.equal(html.includes('84/100'), true);
+  assert.equal(html.includes('data-build-visual-pass-sheet-toggle="true"'), true);
+  assert.equal(html.includes('1차 생성 완료'), true);
+  assert.equal(html.includes('2차 비율·디테일 보정 완료'), true);
+  assert.equal(html.includes('Lower foot base by 6 mm'), true);
+
+  // 6. Default autoRefineEnabled in useBuildBarocadActions must be true (DEFAULT ON)
+  const actionsSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/buildMode/controller/useBuildBarocadActions.ts'),
+    'utf8',
+  );
+  assert.equal(actionsSrc.includes('useState(true);\n  const autoRefineEnabledRef = useRef(true);'), true);
+  assert.equal(actionsSrc.includes('captureFourViewContactSheet(viewportRef?.current'), true);
 });
 
 
