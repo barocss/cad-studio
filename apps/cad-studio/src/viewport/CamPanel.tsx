@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CamLibraryToolKind, CamToolLibraryEntry } from '@barocss/cad-cae/cam';
 import type { ToolShape } from '@barocss/cad-model/mfg';
 import type { StockRow } from '@barocss/cad-model/doc';
-import { CAM_OP_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import {
+  CAM_OP_PARAM_LIMITS,
+  CAM_STOCK_DIM_LIMITS,
+  validateCamStockBlockDraft,
+} from '../cam/camCutParamValidation';
 import {
   CAM_PLAYBACK_SPEEDS,
   createCamPlaybackSnapshot,
@@ -208,7 +212,16 @@ export function CamPanel({
     : stock?.partSize
       ? [Math.ceil(stock.partSize[0] + 10), Math.ceil(stock.partSize[1] + 10), Math.ceil(stock.partSize[2] + 6)]
       : [80, 48, 16];
-  const [blockDims, setBlockDims] = useState<[number, number, number]>(defaultBlock);
+  const [blockDimDrafts, setBlockDimDrafts] = useState<[string, string, string]>(() => [
+    String(defaultBlock[0]),
+    String(defaultBlock[1]),
+    String(defaultBlock[2]),
+  ]);
+  const stockValidation = useMemo(
+    () => validateCamStockBlockDraft(blockDimDrafts),
+    [blockDimDrafts],
+  );
+  const blockDims: [number, number, number] = stockValidation.parsed ?? defaultBlock;
   const [localOperations, setLocalOperations] = useState<CamOperationConfig[]>(() => createDefaultCamOperations());
   const [localCustomTools, setLocalCustomTools] = useState<CamToolLibraryEntry[]>([]);
   const operations = controlledOperations ?? localOperations;
@@ -421,9 +434,13 @@ export function CamPanel({
   const toolCode = readout ? formatCamCode('T', readout.machine.toolNumber) : null;
 
   useEffect(() => {
-    if (firstBlock) setBlockDims([...firstBlock.size]);
+    if (firstBlock) setBlockDimDrafts([String(firstBlock.size[0]), String(firstBlock.size[1]), String(firstBlock.size[2])]);
     else if (stock?.partSize) {
-      setBlockDims([Math.ceil(stock.partSize[0] + 10), Math.ceil(stock.partSize[1] + 10), Math.ceil(stock.partSize[2] + 6)]);
+      setBlockDimDrafts([
+        String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[0] + 10))),
+        String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[1] + 10))),
+        String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[2] + 6))),
+      ]);
     }
   }, [firstBlock?.size[0], firstBlock?.size[1], firstBlock?.size[2], stock?.partSize?.[0], stock?.partSize?.[1], stock?.partSize?.[2]]);
 
@@ -441,10 +458,10 @@ export function CamPanel({
             data-cam-refresh-stale-stock="true"
             onClick={() => {
               if (!stock.partSize) return;
-              setBlockDims([
-                Math.ceil(stock.partSize[0] + 10),
-                Math.ceil(stock.partSize[1] + 10),
-                Math.ceil(stock.partSize[2] + 6),
+              setBlockDimDrafts([
+                String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[0] + 10))),
+                String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[1] + 10))),
+                String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[2] + 6))),
               ]);
               stock.onAutoSet(5);
             }}
@@ -483,10 +500,10 @@ export function CamPanel({
             disabled={!stock.partSize}
             onClick={() => {
               if (stock.partSize) {
-                setBlockDims([
-                  Math.ceil(stock.partSize[0] + 10),
-                  Math.ceil(stock.partSize[1] + 10),
-                  Math.ceil(stock.partSize[2] + 6),
+                setBlockDimDrafts([
+                  String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[0] + 10))),
+                  String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[1] + 10))),
+                  String(Math.min(CAM_STOCK_DIM_LIMITS.maxMm, Math.ceil(stock.partSize[2] + 6))),
                 ]);
               }
               stock.onAutoSet(5);
@@ -507,36 +524,56 @@ export function CamPanel({
           )}
         </div>
         <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-          {(['X', 'Y', 'Z'] as const).map((axis, idx) => (
-            <label key={axis} className="flex flex-col gap-0.5 text-muted-foreground">
-              <span>{axis} (mm)</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                aria-label={`Stock ${axis} (mm)`}
-                className="h-7 w-full rounded border border-border bg-background px-1.5 font-mono text-[12px] text-foreground"
-                value={blockDims[idx]}
-                onChange={e => {
-                  const n = e.target.valueAsNumber;
-                  if (!Number.isFinite(n) || n <= 0) return;
-                  setBlockDims(prev => {
-                    const next: [number, number, number] = [...prev];
-                    next[idx] = n;
-                    return next;
-                  });
-                }}
-              />
-            </label>
-          ))}
+          {(['X', 'Y', 'Z'] as const).map((axis, idx) => {
+            const invalid = stockValidation.invalidAxes.includes(axis);
+            return (
+              <label key={axis} className="flex flex-col gap-0.5 text-muted-foreground">
+                <span>{axis} (mm)</span>
+                <input
+                  type="number"
+                  min={CAM_STOCK_DIM_LIMITS.minMm}
+                  max={CAM_STOCK_DIM_LIMITS.maxMm}
+                  step={1}
+                  aria-label={`Stock ${axis} (mm)`}
+                  aria-invalid={invalid || undefined}
+                  className={`h-7 w-full rounded border bg-background px-1.5 font-mono text-[12px] text-foreground ${invalid ? 'border-destructive' : 'border-border'}`}
+                  value={blockDimDrafts[idx]}
+                  onChange={e => {
+                    const nextRaw = e.target.value;
+                    setBlockDimDrafts(prev => {
+                      const next: [string, string, string] = [...prev];
+                      next[idx] = nextRaw;
+                      return next;
+                    });
+                  }}
+                />
+              </label>
+            );
+          })}
         </div>
+        {!stockValidation.valid && (
+          <p
+            role="alert"
+            data-cam-stock-error="true"
+            className="m-0 rounded border border-destructive/50 bg-destructive/10 px-2 py-1 text-[11px] leading-snug text-destructive"
+          >
+            {t('cam.stock.invalidRange', {
+              axes: stockValidation.invalidAxes.join(', '),
+              min: CAM_STOCK_DIM_LIMITS.minMm,
+              max: CAM_STOCK_DIM_LIMITS.maxMm,
+            })}
+          </p>
+        )}
         <Button
           type="button"
           variant="outline"
           size="xs"
           data-cam-apply-stock="true"
-          disabled={!stock.partSize}
-          onClick={() => stock.onSetBlock(blockDims, stock.allowance ?? 2)}
+          disabled={!stock.partSize || !stockValidation.valid || !stockValidation.parsed}
+          onClick={() => {
+            if (!stockValidation.parsed) return;
+            stock.onSetBlock(stockValidation.parsed, stock.allowance ?? 2);
+          }}
         >
           {t('cam.stock.applyBlock')}
         </Button>

@@ -9,7 +9,7 @@ import {
 } from '@barocss/cad-cae/cam';
 import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { CAM_25D_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import { CAM_25D_PARAM_LIMITS, splitGcodeLines } from '../cam/camCutParamValidation';
 import { extractCamDocFeatures, type CamDocHoleFeature } from '../cam/camDocFeatures';
 import {
   emitStudioGatedGCode,
@@ -382,7 +382,7 @@ export function evaluateCamToolpathPanel(
       toolpath,
       toolpaths,
       gcode,
-      gcodeLines: gcode.split('\n').length,
+      gcodeLines: splitGcodeLines(gcode).length,
       previewArtifact,
       buildReleaseArtifact,
       buildBypassArtifact,
