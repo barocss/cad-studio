@@ -70,6 +70,8 @@
   "drawing.bom.boughtSet": "구매품 (지정)",
   "drawing.bom.made": "제작품",
   "drawing.bom.calculating": "BOM 계산 중…",
+  "drawing.table.fitsWaiting": "끼워맞춤 치수 목록이 현재 도면 투영을 기다리고 있습니다.",
+  "drawing.table.sourceNotRun": "이 시트의 원본 뷰/표를 켜면 자동으로 채워집니다.",
   "drawing.prod.panelAria": "제작 도면 시트 제어",
   "drawing.prod.heading": "제작 시트 (ISO 128)",
   "drawing.prod.detailView": "상세 뷰 (DETAIL {id})",
