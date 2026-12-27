@@ -103,7 +103,7 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
     <button
       type="button"
       className="ol-eye"
-      aria-label={item.hidden ? `Show ${displayName}` : `Hide ${displayName}`}
+      aria-label={item.hidden ? t('tree.row.showNamed', { name: displayName }) : t('tree.row.hideNamed', { name: displayName })}
       aria-pressed={!!item.hidden}
       data-tip={item.hidden ? t('tree.row.show') : t('tree.row.hide')}
       onClick={() => onToggleHidden(item.key)}
@@ -127,7 +127,7 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
         className="ol-edit"
         data-tree-edit="skeleton"
         data-skeleton-edit={item.index}
-        aria-label={`Edit ${item.name}`}
+        aria-label={t('tree.row.editNamed', { name: item.name })}
         data-tip={t('tree.row.editSketch3d')}
         title={t('tree.row.editSketch3d')}
         onClick={event => {

@@ -274,7 +274,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
           className="mx-1.5 mb-1 flex items-center justify-between gap-1.5 rounded-[5px] border border-[var(--line-soft)] bg-[var(--bg-soft)]/70 px-2 py-0.5 text-[11px]"
           data-tree-multiselect-bar
           role="toolbar"
-          aria-label="Multi-selected body bulk actions"
+          aria-label={t('tree.bulkToolbarAria')}
         >
           <span className="font-semibold text-[var(--fg)] truncate">
             {t('tree.selectedCount', { count: multiBodySummary.count })}
@@ -283,7 +283,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
             <ToolIconButton
               size="tiny"
               data-tree-bulk="visibility"
-              aria-label={multiBodySummary.allHidden ? `Show ${multiBodySummary.count} selected bodies` : `Hide ${multiBodySummary.count} selected bodies`}
+              aria-label={multiBodySummary.allHidden ? t('tree.bulkShowSelected') : t('tree.bulkHideSelected')}
               title={multiBodySummary.allHidden ? t('tree.bulkShowSelected') : t('tree.bulkHideSelected')}
               onClick={() => {
                 const nextHidden = !multiBodySummary.allHidden;
@@ -296,7 +296,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
             <ToolIconButton
               size="tiny"
               data-tree-bulk="lock"
-              aria-label={multiBodySummary.allLocked ? `Unlock ${multiBodySummary.count} selected bodies` : `Lock ${multiBodySummary.count} selected bodies`}
+              aria-label={multiBodySummary.allLocked ? t('tree.bulkUnlockSelected') : t('tree.bulkLockSelected')}
               title={multiBodySummary.allLocked ? t('tree.bulkUnlockSelected') : t('tree.bulkLockSelected')}
               onClick={() => {
                 geometry.bodies.changes.commit(applyBulkBodyLock(doc, bodies, multiBodySummary.indices, !multiBodySummary.allLocked));

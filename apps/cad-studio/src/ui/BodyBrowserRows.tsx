@@ -271,12 +271,12 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       <button className="ol-caret" aria-label={open ? t('tree.hideFeatures') : t('tree.showFeatures')} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
       <button className="ol-eye ol-eye-vis" aria-label={look.hidden ? t('tree.showBody') : t('tree.hideBody')} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
         onClick={toggleVisibility}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
-      <button className={'ol-eye ol-eye-ghost' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? `Disable ghost on ${name}` : `Ghost pass-through ${name}`} aria-pressed={!!look.ghost} data-tip={look.ghost ? t('tree.disableGhost') : t('tree.ghostPassThrough')}
+      <button className={'ol-eye ol-eye-ghost' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? t('tree.disableGhostNamed', { name }) : t('tree.ghostPassThroughNamed', { name })} aria-pressed={!!look.ghost} data-tip={look.ghost ? t('tree.disableGhost') : t('tree.ghostPassThrough')}
         onClick={() => commitVisibility(withLook(doc, b, { ghost: !look.ghost }))}><Icon name="ghost" small /></button>
       <ToolIconButton
         size="tiny"
         className={'ol-eye ol-eye-lock' + (locked ? ' on' : '')}
-        aria-label={locked ? `Unlock ${name}` : `Lock ${name}`}
+        aria-label={locked ? t('tree.unlockNamed', { name }) : t('tree.lockNamed', { name })}
         aria-pressed={locked}
         data-tip={locked ? t('tree.unlockBody') : t('tree.lockBody')}
         onClick={toggleLock}
@@ -285,7 +285,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       </ToolIconButton>
       <span className="ol-swatch" style={look.color ? { background: look.color } : undefined} />
       {renaming === b.key
-        ? <input className="ol-name-edit" autoFocus defaultValue={name} aria-label="Body name"
+        ? <input className="ol-name-edit" autoFocus defaultValue={name} aria-label={t('inspector.body.nameAria')}
           onKeyDown={e => {
             if (e.key === 'Enter') {
               const trimmed = e.currentTarget.value.trim();

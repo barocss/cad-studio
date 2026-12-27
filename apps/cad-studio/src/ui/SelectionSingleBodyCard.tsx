@@ -206,7 +206,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
         <label className={'insp-toggle-pill' + (!look.hidden ? ' on' : '')}>
           <Checkbox
             checked={!look.hidden}
-            aria-label="Visible"
+            aria-label={t('inspector.body.visible')}
             onChange={e => {
               if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return;
               if (!e.target.checked) setSelection(emptySel);
@@ -216,7 +216,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
         </label>
         <label className={'insp-toggle-pill' + (look.ghost ? ' on' : '')} title={t('inspector.body.ghostTip')}>
           <Checkbox
-            aria-label="Ghost pass-through"
+            aria-label={t('tree.ghostPassThrough')}
             checked={!!look.ghost}
             onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))}
           />
@@ -227,7 +227,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           size="xs"
           variant={locked ? 'secondary' : 'outline'}
           className="h-6 px-2 text-[11px]"
-          aria-label={locked ? 'Unlock body' : 'Lock body'}
+          aria-label={locked ? t('tree.unlockBody') : t('tree.lockBody')}
           aria-pressed={locked}
           data-body-lock-toggle
           onClick={() => commit(withBodyLocked(doc, b, !locked))}

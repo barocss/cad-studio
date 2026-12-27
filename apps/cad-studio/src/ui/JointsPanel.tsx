@@ -299,7 +299,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
                   variant={limitOpen ? 'secondary' : 'ghost'}
                   size="xs"
                   className="h-5 shrink-0 px-1.5 text-[10.5px]"
-                  aria-label={`Edit limits for joint ${j.key}`}
+                  aria-label={t('jointsPanel.editLimitsForAria', { key: j.key })}
                   aria-expanded={limitOpen}
                   data-joint-limit-toggle={j.key}
                   onClick={() => setEditingLimitKey(prev => (prev === j.key ? null : j.key))}

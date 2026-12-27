@@ -517,5 +517,15 @@
   "diagnostic.booleanJoinFailed.hint": "바디가 확실히 겹치거나 완전히 떨어지도록 배치하세요. 모서리나 점만 닿는 접촉은 피하세요.",
   "diagnostic.holeCountersinkWider.title": "카운터싱크 지름은 구멍 지름보다 커야 합니다.",
   "diagnostic.fastenerSizeRow.title": "체결부품 규격표가 필요합니다",
-  "diagnostic.fastenerSizeRow.hint": "탭 나사 구멍을 생성하려면 아래 '샘플 체결부품 규격 불러오기' 버튼으로 체결부품 규격표를 먼저 불러오세요."
+  "diagnostic.fastenerSizeRow.hint": "탭 나사 구멍을 생성하려면 아래 '샘플 체결부품 규격 불러오기' 버튼으로 체결부품 규격표를 먼저 불러오세요.",
+  "robot.workspace.samplesAria": "작업공간 샘플 수",
+  "jointsPanel.editLimitsForAria": "{key} 조인트 한계 편집",
+  "tree.disableGhostNamed": "{name} 고스트 해제",
+  "tree.ghostPassThroughNamed": "{name} 고스트 투과",
+  "tree.unlockNamed": "{name} 잠금 해제",
+  "tree.lockNamed": "{name} 잠금",
+  "tree.row.showNamed": "{name} 표시",
+  "tree.row.hideNamed": "{name} 숨기기",
+  "tree.row.editNamed": "{name} 편집",
+  "tree.bulkToolbarAria": "다중 선택 바디 일괄 작업"
 }
