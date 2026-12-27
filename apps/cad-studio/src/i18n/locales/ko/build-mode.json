@@ -410,6 +410,9 @@
   "buildMode.code.emptyBody": "현재 3D 모델을 파라메트릭 .barocad 코드로 역컴파일하거나 검증된 쇼케이스 샘플을 불러와 실시간으로 편집해 보세요.",
   "buildMode.code.appliedToast": ".barocad 코드를 적용하고 버전 스냅샷을 저장했습니다.",
   "buildMode.code.placeholder": "파라메트릭 .barocad 코드를 입력하거나 붙여 넣으세요…",
+  "buildMode.code.streamingCodeHeader": "BaroCAD 코드 작성 중 · {count}줄",
+  "buildMode.code.streamingPatchHeader": "부분 패치 작성 중 · {count}줄",
+  "buildMode.code.collapsedBlockLabel": "코드 블록 · {count}줄",
 
   "buildMode.autoRefine.label": "자동 다듬기",
   "buildMode.autoRefine.tip": "새 모델 빌드 완료 후 시각적 자체 개선(다듬기)을 1회 자동 실행합니다",

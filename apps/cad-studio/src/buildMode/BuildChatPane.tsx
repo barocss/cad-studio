@@ -18,6 +18,7 @@ import {
   ChatPromptInput,
   ChatPromptToolbar,
   ChatSuggestionBar,
+  extractStreamingBarocadPreview,
 } from '@/components/ui/chat';
 import { Textarea } from '@/components/ui/textarea';
 import { Icon } from '../ui/atoms';
@@ -527,8 +528,16 @@ export function BuildChatPane({
           </>
         )}
 
-        {messages.map(msg => {
+        {messages.map((msg, msgIdx) => {
           const isUser = msg.role === 'user';
+          const isStreamingAssistant =
+            streaming && !isUser && msgIdx === messages.length - 1 && !msg.barocad;
+          const streamingPreview =
+            isStreamingAssistant && msg.text
+              ? extractStreamingBarocadPreview(msg.text, 4)
+              : null;
+          const formatCodeBlockLabel = (count: number) =>
+            t('buildMode.code.collapsedBlockLabel', { count });
           return (
             <ChatMessage key={msg.id} role={msg.role}>
               <ChatMessageAvatar role={msg.role} />
@@ -605,7 +614,54 @@ export function BuildChatPane({
                       defaultExpanded={false}
                     />
                   )}
-                  {msg.text && <ChatMarkdownText text={msg.text} />}
+                  {streamingPreview ? (
+                    <div className="space-y-2">
+                      {streamingPreview.proseBefore && (
+                        <ChatMarkdownText
+                          text={streamingPreview.proseBefore}
+                          codeBlockLabel={formatCodeBlockLabel}
+                        />
+                      )}
+                      <div
+                        className="w-full overflow-hidden rounded-xl border border-[#2a3142] bg-[#121622]"
+                        data-build-streaming-code-card="true"
+                        data-build-streaming-code-lines={String(streamingPreview.lineCount)}
+                      >
+                        <div className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] font-medium text-[#cbd5e1]">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary"
+                          />
+                          <span>
+                            {t(
+                              streamingPreview.isPatch
+                                ? 'buildMode.code.streamingPatchHeader'
+                                : 'buildMode.code.streamingCodeHeader',
+                              { count: streamingPreview.lineCount },
+                            )}
+                          </span>
+                        </div>
+                        {streamingPreview.tailLines.length > 0 && (
+                          <pre className="max-h-[76px] w-full max-w-full overflow-hidden whitespace-pre-wrap break-all border-t border-[#23293a] bg-[#0b0f18] px-2.5 py-1.5 font-mono text-[11.5px] leading-snug text-[#cbd5e1]/80">
+                            <code>{streamingPreview.tailLines.join('\n')}</code>
+                          </pre>
+                        )}
+                      </div>
+                      {streamingPreview.proseAfter && (
+                        <ChatMarkdownText
+                          text={streamingPreview.proseAfter}
+                          codeBlockLabel={formatCodeBlockLabel}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    msg.text && (
+                      <ChatMarkdownText
+                        text={msg.text}
+                        codeBlockLabel={formatCodeBlockLabel}
+                      />
+                    )
+                  )}
                   <BuildChatCards
                     message={msg}
                     isPillsCollapsed={Boolean(collapsedPills[msg.id])}
