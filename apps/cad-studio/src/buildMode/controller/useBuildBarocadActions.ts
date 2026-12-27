@@ -47,9 +47,9 @@ import {
 import { computeBuildVerificationPills } from '../buildChatEngine';
 import {
   formatBarocadPhysicsHealPrompt,
-  formatBarocadRepairPrompt,
   mergeRepairProseWithSummary,
   parseArchitectLoadCases,
+  runBoundedCompileHealLoop,
 } from '../buildArchitectPrompt';
 import {
   evaluateFourGates,
@@ -70,6 +70,7 @@ import type {
   BuildBarocadPatchSummary,
   BuildChatIntentMode,
   BuildChatMessage,
+  BuildFailedBarocadDraft,
   BuildImageAttachment,
   BuildLookPreset,
   BuildPin,
@@ -234,6 +235,7 @@ export function useBuildBarocadActions({
   const autoRefineTimerRef = useRef<number | null>(null);
   const autoRefineUsedForTurnRef = useRef(false);
   const physicsHealUsedForTurnRef = useRef(false);
+  const lastFailedBarocadRef = useRef<BuildFailedBarocadDraft | null>(null);
   const handleSelfImproveRef = useRef<
     (messageId: string, sourceOverride?: string, isAutoTriggered?: boolean) => void
   >(() => {});
@@ -414,6 +416,7 @@ export function useBuildBarocadActions({
         compiled.instances,
       );
       setCurrentBarocadSource(code);
+      lastFailedBarocadRef.current = null;
       recordVersionSnapshot({
         label: versionLabel || proseText.split('\n')[0] || fileName,
         doc: nextDoc,
@@ -503,62 +506,78 @@ export function useBuildBarocadActions({
       readonly patchWarnings: readonly string[];
       readonly aborted?: boolean;
     }> => {
-      let code = initialCode;
-      let text = initialText;
-      let patchWarnings = initialPatchWarnings;
-      let verified: ReturnType<typeof verifyCompiledBarocad> =
+      const initialVerified: ReturnType<typeof verifyCompiledBarocad> =
         initialPatchFailed && initialPatchWarnings.length > 0
           ? { ok: false, errors: initialPatchWarnings }
-          : verifyCompiledBarocad(compileBarocad(code, fileName));
-      if (!verified.ok) {
-        if (signal?.aborted) {
-          return { code, text, verified, patchWarnings, aborted: true };
-        }
-        setActiveToolLabel(t('buildMode.barocad.healing'));
-        const healPrompt = formatBarocadRepairPrompt(verified.errors, architectSpec);
-        const healed = await streamBuildChatTurn({
-          prompt: healPrompt,
-          doc,
-          turns: [...priorTurns, healPrompt],
-          codeFirst: true,
-          session: session ?? chatSessionRef.current,
-          blobs: chatBlobsRef.current,
-          signal,
-          onTextDelta: fullText => {
-            setMessages(prev =>
-              prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)),
-            );
-          },
-          onToolStep: () => {},
-        });
-        if (signal?.aborted) {
-          return { code, text, verified, patchWarnings, aborted: true };
-        }
-        if (healed.session) chatSessionRef.current = healed.session;
-        if (healed.ok) {
-          text = mergeRepairProseWithSummary(
-            stripBarocadAndPatchBlocks(initialText),
-            stripBarocadAndPatchBlocks(healed.text),
-          );
-          const fullHealed = extractBarocadBlock(healed.text);
-          const patchHealed = !fullHealed ? extractBarocadPatchFence(healed.text) : null;
+          : verifyCompiledBarocad(compileBarocad(initialCode, fileName));
+
+      const loopRes = await runBoundedCompileHealLoop({
+        initialCode,
+        initialText,
+        initialVerified,
+        initialPatchWarnings,
+        architectSpec,
+        signal,
+        onAttemptStart: (attempt, maxAttempts) => {
+          setActiveToolLabel(`${t('buildMode.barocad.healing')} (${attempt}/${maxAttempts})`);
+        },
+        runRepairTurn: async repairPrompt => {
+          const healed = await streamBuildChatTurn({
+            prompt: repairPrompt,
+            doc,
+            turns: [...priorTurns, repairPrompt],
+            codeFirst: true,
+            session: session ?? chatSessionRef.current,
+            blobs: chatBlobsRef.current,
+            signal,
+            onTextDelta: fullText => {
+              setMessages(prev =>
+                prev.map(m => (m.id === streamMsgId ? { ...m, text: fullText } : m)),
+              );
+            },
+            onToolStep: () => {},
+          });
+          if (healed.session) chatSessionRef.current = healed.session;
+          return healed;
+        },
+        applyRepairResponse: (currentCode, responseText) => {
+          const fullHealed = extractBarocadBlock(responseText);
+          const patchHealed = !fullHealed ? extractBarocadPatchFence(responseText) : null;
           if (fullHealed) {
-            code = fullHealed;
-            patchWarnings = [];
-            verified = verifyCompiledBarocad(compileBarocad(fullHealed, fileName));
-          } else if (patchHealed) {
-            const healedDiag = applyBarocadPatchWithDiagnostics(code, patchHealed);
-            patchWarnings = healedDiag.warnings;
-            if (healedDiag.appliedCount === 0 && healedDiag.warnings.length > 0) {
-              verified = { ok: false, errors: healedDiag.warnings };
-            } else {
-              code = applyBarocadPatch(code, patchHealed);
-              verified = verifyCompiledBarocad(compileBarocad(code, fileName));
-            }
+            return {
+              code: fullHealed,
+              patchWarnings: [],
+              verified: verifyCompiledBarocad(compileBarocad(fullHealed, fileName)),
+            };
           }
-        }
-      }
-      return { code, text, verified, patchWarnings };
+          if (patchHealed) {
+            const healedDiag = applyBarocadPatchWithDiagnostics(currentCode, patchHealed);
+            if (healedDiag.appliedCount === 0 && healedDiag.warnings.length > 0) {
+              return {
+                code: currentCode,
+                patchWarnings: healedDiag.warnings,
+                verified: { ok: false, errors: healedDiag.warnings },
+              };
+            }
+            const nextCode = applyBarocadPatch(currentCode, patchHealed);
+            return {
+              code: nextCode,
+              patchWarnings: healedDiag.warnings,
+              verified: verifyCompiledBarocad(compileBarocad(nextCode, fileName)),
+            };
+          }
+          return null;
+        },
+        stripFences: stripBarocadAndPatchBlocks,
+      });
+
+      return {
+        code: loopRes.code,
+        text: loopRes.text,
+        verified: loopRes.verified,
+        patchWarnings: loopRes.patchWarnings,
+        ...(loopRes.aborted ? { aborted: true } : {}),
+      };
     },
     [doc, fileName, setMessages, t],
   );
@@ -636,6 +655,7 @@ export function useBuildBarocadActions({
           bodies,
           checks: lastBarocadChecks,
           doc,
+          failedBarocad: lastFailedBarocadRef.current,
           signal: abortHandle.signal,
           onClassifying: () => {
             if (abortHandle.isAborted()) return;
@@ -1006,15 +1026,18 @@ export function useBuildBarocadActions({
           }
 
           onPreviewStreamingDoc?.(null);
-          const compileErrText = t('buildMode.barocad.compileError', {
-            error: verified.errors[0] ?? 'Invalid BaroCAD',
-          });
+          const rawErr = verified.errors[0] ?? 'Invalid BaroCAD';
+          const failedDraft: BuildFailedBarocadDraft = { source: code, error: rawErr };
+          lastFailedBarocadRef.current = failedDraft;
+          const compileErrText = t('buildMode.barocad.compileError', { error: rawErr });
           setMessages(prev =>
             prev.map(m =>
               m.id === streamMsgId
                 ? {
                     ...m,
+                    architectStreaming: false,
                     text: `${stripBarocadAndPatchBlocks(text)}\n\n${compileErrText}`.trim(),
+                    failedBarocad: failedDraft,
                     isError: true,
                   }
                 : m,
@@ -1409,6 +1432,7 @@ export function useBuildBarocadActions({
         res.compiled.instances,
       );
       setCurrentBarocadSource(nextSource);
+      lastFailedBarocadRef.current = null;
       recordVersionSnapshot({
         label: t('buildMode.version.codeEdit'),
         doc: res.nextDoc,
@@ -1721,6 +1745,7 @@ export function useBuildBarocadActions({
       );
       handleShowAllParts();
       setCurrentBarocadSource(sample.barocadSource);
+      lastFailedBarocadRef.current = null;
       recordVersionSnapshot({
         label: sampleTitle,
         doc: nextDoc,
@@ -1806,6 +1831,7 @@ export function useBuildBarocadActions({
     setStreamingStageLabel(null);
     setIntentMode('auto');
     setCurrentBarocadSource(null);
+    lastFailedBarocadRef.current = null;
     setStreamingSculptLabel(null);
     onPreviewStreamingDoc?.(null);
     chatSessionRef.current = undefined;

@@ -614,6 +614,11 @@ export function BuildChatPane({
                     onReconnectChat={onReconnectChat}
                     onOpenSamples={() => setSamplesDrawerOpen(true)}
                     onOpenCodeTab={onOpenCodeTab}
+                    onFixFailedBarocad={(src, err) =>
+                      onSendPrompt(
+                        `${t('buildMode.code.fixWithAiPrompt', { error: err })}\n\n\`\`\`barocad\n${src}\n\`\`\``,
+                      )
+                    }
                     onCopyServerCmd={() => {
                       try {
                         void navigator.clipboard?.writeText('pnpm chat');

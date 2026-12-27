@@ -1,6 +1,11 @@
 import { formatBarocadPartTelemetryForAi, runTwoStageBarocadPipeline, type RunTwoStageBarocadPipelineResult, type StreamBuildChatTurnResult } from './buildChatSseBridge';
 import { formatPromptWithPinMetadata } from './buildArchitectPrompt';
-import type { BuildChatIntentMode, BuildPin, BuildResolvedIntent } from './buildModeTypes';
+import type {
+  BuildChatIntentMode,
+  BuildFailedBarocadDraft,
+  BuildPin,
+  BuildResolvedIntent,
+} from './buildModeTypes';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BarocadCheckResult } from './barocadCompiler';
@@ -101,6 +106,7 @@ export interface FormatChatQaAdvisorPromptOptions {
   readonly checks?: readonly Pick<BarocadCheckResult, 'expr' | 'passed' | 'lhs' | 'rhs'>[];
   readonly doc?: StudioDoc;
   readonly fileName?: string;
+  readonly failedBarocad?: BuildFailedBarocadDraft | null;
 }
 
 /** Builds a read-only CAD engineering advisor prompt for `chat_qa` turns. */
@@ -110,6 +116,17 @@ export function formatChatQaAdvisorPrompt(
   options: FormatChatQaAdvisorPromptOptions = {},
 ): string {
   const sections = [BUILD_CHAT_QA_SYSTEM_PROMPT];
+  const failedDraft = options.failedBarocad;
+  if (failedDraft?.source?.trim()) {
+    sections.push(
+      [
+        'Most recent generation attempt FAILED to compile (NOT active in viewport).',
+        'IMPORTANT: If the user asks to see, inspect, explain, or debug the failed/error code, reference THIS failed draft and error — NOT the older active model below.',
+        `Compile error: ${failedDraft.error}`,
+        `Failed .barocad draft (read-only):\n${failedDraft.source.trim()}`,
+      ].join('\n'),
+    );
+  }
   const trimmedSource = currentSource?.trim();
   const summary = summarizeCurrentModelForRouter(trimmedSource, options.fileName);
   if (summary) {
@@ -250,6 +267,7 @@ export interface RunThreeWayBuildPipelineOptions {
   readonly bodies?: readonly BodyResult[];
   readonly checks?: readonly Pick<BarocadCheckResult, 'expr' | 'passed' | 'lhs' | 'rhs'>[];
   readonly doc?: StudioDoc;
+  readonly failedBarocad?: BuildFailedBarocadDraft | null;
   readonly signal?: AbortSignal;
   readonly runClassifierTurn: (classifierPrompt: string) => Promise<StreamBuildChatTurnResult>;
   readonly runQaTurn: (qaPrompt: string) => Promise<StreamBuildChatTurnResult>;
@@ -305,6 +323,7 @@ export async function runThreeWayBuildPipeline(
     bodies,
     checks,
     doc,
+    failedBarocad,
     signal,
     runClassifierTurn,
     runQaTurn,
@@ -348,6 +367,7 @@ export async function runThreeWayBuildPipeline(
       checks,
       doc,
       fileName,
+      failedBarocad,
     });
     const qaResult = await runQaTurn(qaPrompt);
     if (signal?.aborted) {
@@ -375,6 +395,7 @@ export async function runThreeWayBuildPipeline(
     currentSource: effectiveSource,
     pin,
     referenceImageCount,
+    failedBarocad: resolved.intent === 'edit_model' ? failedBarocad : null,
     signal,
     runArchitectTurn,
     runBuilderTurn,

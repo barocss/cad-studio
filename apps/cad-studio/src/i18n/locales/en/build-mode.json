@@ -214,6 +214,8 @@
   "buildMode.barocad.unitCount": "count",
   "buildMode.barocad.unitRatio": "ratio",
   "buildMode.barocad.showCode": "Code",
+  "buildMode.barocad.showFailedCode": "View failed .barocad draft",
+  "buildMode.barocad.failedBadge": "Compile error",
   "buildMode.barocad.hideCode": "Hide Code",
   "buildMode.barocad.editCode": "Edit",
   "buildMode.barocad.applyCode": "Apply",

@@ -331,6 +331,11 @@ export function resolveBarocadParamDisplayMeta(param: BarocadParam): BarocadPara
   };
 }
 
+export interface BuildFailedBarocadDraft {
+  readonly source: string;
+  readonly error: string;
+}
+
 export interface BuildChatMessage {
   readonly id: string;
   readonly role: 'user' | 'assistant';
@@ -338,6 +343,7 @@ export interface BuildChatMessage {
   readonly isError?: boolean;
   readonly isOfflineGuidance?: boolean;
   readonly isInterrupted?: boolean;
+  readonly failedBarocad?: BuildFailedBarocadDraft;
   readonly architectSpec?: string;
   readonly architectStreaming?: boolean;
   readonly resolvedIntent?: BuildResolvedIntent;

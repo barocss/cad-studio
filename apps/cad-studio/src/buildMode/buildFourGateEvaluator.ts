@@ -14,6 +14,7 @@ import {
   bodyMatchesPartName,
   collectFlexPipeBodyIndices,
 } from './mateCollisionGuard';
+import { computeBodyVolumeMm3 } from './buildTelemetry';
 
 export const FOUR_GATE_MIN_STROKE_PCT = 80;
 const OVERLAP_MARGIN_MM = 0.35;
@@ -352,7 +353,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
     const body = bodies[i]!;
     if (body.role === 'infill' || body.band) continue;
     const label = bodyLabel(body, doc, i);
-    const vol = typeof body.volume === 'number' && Number.isFinite(body.volume) ? body.volume : 0;
+    const vol = computeBodyVolumeMm3(body);
     const openShells = body.topology?.openShells ?? 0;
     const ok =
       isSolidBody(body)

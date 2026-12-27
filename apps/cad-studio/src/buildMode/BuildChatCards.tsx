@@ -511,6 +511,7 @@ export interface BuildChatCardsProps {
   readonly onReconnectChat?: () => void;
   readonly onOpenSamples?: () => void;
   readonly onOpenCodeTab?: () => void;
+  readonly onFixFailedBarocad?: (source: string, error: string) => void;
   readonly onCopyServerCmd?: () => void;
   readonly onTogglePills: () => void;
   readonly onUndo: () => void;
@@ -535,6 +536,7 @@ export function BuildChatCards({
   onReconnectChat,
   onOpenSamples,
   onOpenCodeTab,
+  onFixFailedBarocad,
   onCopyServerCmd,
   onTogglePills,
   onUndo,
@@ -551,6 +553,11 @@ export function BuildChatCards({
 }: BuildChatCardsProps) {
   const t = useStudioT();
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [failedCodeOpen, setFailedCodeOpen] = useState(false);
+  const failedErrorLines = useMemo(
+    () => (message.failedBarocad ? extractBarocadErrorLines([message.failedBarocad.error]) : new Set<number>()),
+    [message.failedBarocad],
+  );
 
   const handleCopyCmd = () => {
     setCopiedCmd(true);
@@ -646,6 +653,44 @@ export function BuildChatCards({
         >
           <span>■</span>
           <span>{t('buildMode.status.interruptedBadge')}</span>
+        </div>
+      )}
+      {message.failedBarocad && (
+        <div className="space-y-2" data-build-failed-barocad-card="true">
+          <ChatCollapsibleSection
+            open={failedCodeOpen}
+            onOpenChange={setFailedCodeOpen}
+            icon={<Icon name="code" small />}
+            title={t('buildMode.barocad.showFailedCode')}
+            badgeText={t('buildMode.barocad.failedBadge')}
+            tone="neutral"
+            cardDataAttr={{ 'data-build-failed-barocad-drawer': 'true' }}
+            triggerDataAttr={{ 'data-build-failed-barocad-toggle': 'true' }}
+            contentDataAttr={{ 'data-build-failed-barocad-code': 'true' }}
+            contentClassName="p-2"
+          >
+            <BarocadHighlightedCode
+              source={message.failedBarocad.source}
+              errorLines={failedErrorLines}
+              className="max-h-56 overflow-auto rounded-lg border border-rose-500/35 bg-[#0c0f17] p-2 font-mono text-[11px] leading-relaxed"
+            />
+          </ChatCollapsibleSection>
+          {onFixFailedBarocad && (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={streaming}
+                onClick={() => onFixFailedBarocad(message.failedBarocad!.source, message.failedBarocad!.error)}
+                data-build-failed-barocad-fix="true"
+                className="h-7 gap-1 border-rose-400/50 bg-rose-500/20 px-2.5 text-[12px] font-medium text-white hover:bg-rose-500/30 disabled:opacity-40"
+              >
+                <Icon name="build" small />
+                <span>{t('buildMode.code.fixWithAi')}</span>
+              </Button>
+            </div>
+          )}
         </div>
       )}
       {message.barocad && (
