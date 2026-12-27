@@ -9,6 +9,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { BarocadParam } from './barocadCompiler';
 import { BarocadCodeEditor, BarocadHighlightedCode } from './BarocadCodeEditor';
 import { extractBarocadErrorLines } from './barocadSyntaxTokenizer';
+import { createBarocadSliderCoalescer, type BarocadParamUpdateHandler } from './paramSliderCoalescer';
 import {
   resolveBarocadParamDisplayMeta,
   type BarocadParamDisplayMeta,
@@ -113,7 +114,7 @@ function BarocadCodeCard({
   readonly streaming?: boolean;
   readonly canReplay?: boolean;
   readonly onReplay?: () => void;
-  readonly onUpdateParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onUpdateParam?: BarocadParamUpdateHandler;
   readonly onEditSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImprove?: (messageId: string) => void;
   readonly onDownload?: (source: string) => void;
@@ -123,13 +124,76 @@ function BarocadCodeCard({
   const [editing, setEditing] = useState(false);
   const [draftSource, setDraftSource] = useState(barocad.source);
   const [editError, setEditError] = useState<string | null>(null);
+  const [sliderDrafts, setSliderDrafts] = useState<Record<string, number>>({});
+  const sliderDraftsRef = useRef<Record<string, number>>({});
+  const dirtySlidersRef = useRef<Set<string>>(new Set());
+  const onUpdateParamRef = useRef(onUpdateParam);
+  onUpdateParamRef.current = onUpdateParam;
+  const sliderCoalescerRef = useRef<ReturnType<typeof createBarocadSliderCoalescer> | null>(null);
+  if (!sliderCoalescerRef.current) {
+    sliderCoalescerRef.current = createBarocadSliderCoalescer((msgId, paramName, value, options) => {
+      onUpdateParamRef.current?.(msgId, paramName, value, options);
+    });
+  }
   const passedCount = barocad.checks.filter(c => c.passed).length;
+
+  useEffect(() => {
+    return () => {
+      sliderCoalescerRef.current?.cancelAll();
+    };
+  }, []);
 
   useEffect(() => {
     if (!editing) {
       setDraftSource(barocad.source);
     }
   }, [barocad.source, editing]);
+
+  useEffect(() => {
+    // Clear optimistic slider values once committed params arrive for idle sliders.
+    setSliderDrafts(prev => {
+      let changed = false;
+      const next: Record<string, number> = {};
+      for (const [name, val] of Object.entries(prev)) {
+        if (dirtySlidersRef.current.has(name)) {
+          next[name] = val;
+        } else {
+          changed = true;
+        }
+      }
+      if (!changed) return prev;
+      sliderDraftsRef.current = next;
+      return next;
+    });
+  }, [barocad.params]);
+
+  const handleSliderPreview = (paramName: string, nextVal: number) => {
+    dirtySlidersRef.current.add(paramName);
+    sliderDraftsRef.current = { ...sliderDraftsRef.current, [paramName]: nextVal };
+    setSliderDrafts(sliderDraftsRef.current);
+    sliderCoalescerRef.current?.schedulePreview(messageId, paramName, nextVal);
+  };
+
+  const handleSliderCommit = (paramName: string) => {
+    if (!dirtySlidersRef.current.has(paramName)) return;
+    dirtySlidersRef.current.delete(paramName);
+    const nextVal = sliderDraftsRef.current[paramName];
+    if (nextVal === undefined) return;
+    const nextDrafts = { ...sliderDraftsRef.current };
+    delete nextDrafts[paramName];
+    sliderDraftsRef.current = nextDrafts;
+    setSliderDrafts(nextDrafts);
+    sliderCoalescerRef.current?.commit(messageId, paramName, nextVal);
+  };
+
+  const handleInputCommit = (paramName: string, nextVal: number) => {
+    dirtySlidersRef.current.delete(paramName);
+    const nextDrafts = { ...sliderDraftsRef.current };
+    delete nextDrafts[paramName];
+    sliderDraftsRef.current = nextDrafts;
+    setSliderDrafts(nextDrafts);
+    sliderCoalescerRef.current?.commit(messageId, paramName, nextVal);
+  };
 
   const handleStartEdit = () => {
     setDraftSource(barocad.source);
@@ -264,6 +328,10 @@ function BarocadCodeCard({
         <div className="grid min-w-0 max-w-full grid-cols-2 gap-1.5" data-build-barocad-params="true">
           {barocad.params.map(p => {
             const meta = resolveBarocadParamDisplayMeta(p);
+            const liveValue = Object.prototype.hasOwnProperty.call(sliderDrafts, p.name)
+              ? sliderDrafts[p.name]
+              : p.value;
+            const liveParam = liveValue === p.value ? p : { ...p, value: liveValue };
             const unitText =
               meta.unitBadge === 'count'
                 ? t('buildMode.barocad.unitCount')
@@ -296,9 +364,9 @@ function BarocadCodeCard({
                       </span>
                       <div className="flex shrink-0 items-center gap-1">
                         <BarocadParamInput
-                          param={p}
+                          param={liveParam}
                           meta={meta}
-                          onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
+                          onCommit={nextVal => handleInputCommit(p.name, nextVal)}
                         />
                         {unitText && (
                           <span
@@ -324,9 +392,9 @@ function BarocadCodeCard({
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <BarocadParamInput
-                        param={p}
+                        param={liveParam}
                         meta={meta}
-                        onCommit={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
+                        onCommit={nextVal => handleInputCommit(p.name, nextVal)}
                       />
                       {unitText && (
                         <span
@@ -345,10 +413,14 @@ function BarocadCodeCard({
                     min={meta.min!}
                     max={meta.max!}
                     step={meta.sliderStep}
-                    value={Math.max(meta.min!, Math.min(meta.max!, p.value))}
+                    value={Math.max(meta.min!, Math.min(meta.max!, liveValue))}
                     disabled={streaming}
                     aria-label={meta.primaryLabel}
-                    onValueChange={nextVal => onUpdateParam?.(messageId, p.name, nextVal)}
+                    onValueChange={nextVal => handleSliderPreview(p.name, nextVal)}
+                    onPointerUp={() => handleSliderCommit(p.name)}
+                    onPointerCancel={() => handleSliderCommit(p.name)}
+                    onKeyUp={() => handleSliderCommit(p.name)}
+                    onBlur={() => handleSliderCommit(p.name)}
                     className="w-full"
                     data-build-barocad-param-slider={p.name}
                   />
@@ -519,7 +591,7 @@ export interface BuildChatCardsProps {
   readonly onRefineVariant: (variant: BuildVariantCard) => void;
   readonly onToggleCritiqueItem: (messageId: string, itemId: string) => void;
   readonly onApplyCritique: (messageId: string, items: readonly BuildCritiqueItem[]) => void;
-  readonly onUpdateBarocadParam?: (messageId: string, paramName: string, value: number) => void;
+  readonly onUpdateBarocadParam?: BarocadParamUpdateHandler;
   readonly onEditBarocadSource?: (messageId: string, nextSource: string) => BuildBarocadEditResult;
   readonly onSelfImproveBarocad?: (messageId: string) => void;
   readonly onDownloadBarocad?: (source: string) => void;

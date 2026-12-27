@@ -1,4 +1,5 @@
 import {
+  startTransition,
   useCallback,
   useEffect,
   useRef,
@@ -26,6 +27,7 @@ import {
   type BarocadRenderSectionSpec,
   type BarocadStudySpec,
 } from '../barocadCompiler';
+import { runBarocadParamUpdate, type BarocadParamUpdateOptions } from '../paramSliderCoalescer';
 import {
   applyBarocadPatch,
   applyBarocadPatchWithDiagnostics,
@@ -1321,82 +1323,118 @@ export function useBuildBarocadActions({
   );
 
   const handleUpdateBarocadParam = useCallback(
-    (messageId: string, paramName: string, newValue: number) => {
+    (messageId: string, paramName: string, newValue: number, options?: BarocadParamUpdateOptions) => {
       const targetMsg = messages.find(m => m.id === messageId);
       const baseSource = targetMsg?.barocad?.source ?? currentBarocadSource;
       if (!baseSource || !Number.isFinite(newValue)) return;
-      const nextSource = updateBarocadParam(baseSource, paramName, newValue);
-      const compiled = compileBarocad(nextSource, fileName);
-      const verified = verifyCompiledBarocad(compiled);
-      if (!verified.ok) {
-        onNotify(
-          paramName,
-          t('buildMode.barocad.paramInvalid', {
-            param: paramName,
-            value: newValue,
-            error: verified.errors[0] ?? 'Invalid value',
-          }),
-        );
-        return;
-      }
-      const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
-        verified.compiled.doc,
-        render,
-        verified.compiled.render,
-      );
-      const nextDoc = attachResolvedBarocadSimulation(
-        atomicDoc,
-        verified.verifiedBodies,
-        verified.compiled.studies,
-      );
-      cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(verified.compiled));
-      registerDocGearMetadata(nextDoc, verified.compiled.gears);
-      onCommitDoc(nextDoc);
-      if (nextLookPreset) setLookPreset(nextLookPreset);
-      if (verified.compiled.render?.section) onApplySectionPlane?.(verified.compiled.render.section);
-      setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(verified.compiled.render, prev));
-      syncCompiledMatesAndStudies(
-        verified.compiled.mates,
-        verified.compiled.studies,
-        verified.compiled.gears,
-        verified.compiled.flexPipes,
-        verified.compiled.instances,
-      );
-      setCurrentBarocadSource(nextSource);
-      recordVersionSnapshot({
-        label: t('buildMode.version.paramUpdate', { param: paramName, value: newValue }),
-        doc: nextDoc,
-        render: nextDoc.render ?? render,
-        bodyCount: verified.verifiedBodies.length,
-        barocadSource: nextSource,
-        lookPreset: nextLookPreset ?? lookPreset,
-        mates: verified.compiled.mates,
-        studies: verified.compiled.studies,
-        gears: verified.compiled.gears,
-        flexPipes: verified.compiled.flexPipes,
-        instances: verified.compiled.instances,
+      runBarocadParamUpdate({
+        baseSource,
+        paramName,
+        newValue,
+        preview: options?.preview === true,
+        updateParam: updateBarocadParam,
+        compile: nextSource => compileBarocad(nextSource, fileName),
+        evaluatePreview: compiled => getOrEvaluateCompiledDoc(compiled),
+        verify: compiled => verifyCompiledBarocad(compiled),
+        onPreviewCommit: (nextSource, compiled, evalRes) => {
+          const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
+            compiled.doc,
+            render,
+            compiled.render,
+          );
+          const nextDoc = attachResolvedBarocadSimulation(
+            atomicDoc,
+            evalRes.bodies,
+            compiled.studies,
+          );
+          cacheStudioDocEvaluation(nextDoc, evalRes);
+          registerDocGearMetadata(nextDoc, compiled.gears);
+          startTransition(() => {
+            onCommitDoc(nextDoc);
+            if (nextLookPreset) setLookPreset(nextLookPreset);
+            if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
+            setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(compiled.render, prev));
+            syncCompiledMatesAndStudies(
+              compiled.mates,
+              compiled.studies,
+              compiled.gears,
+              compiled.flexPipes,
+              compiled.instances,
+            );
+            setCurrentBarocadSource(nextSource);
+          });
+        },
+        onFullCommit: (nextSource, compiled, verifiedBodies) => {
+          const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
+            compiled.doc,
+            render,
+            compiled.render,
+          );
+          const nextDoc = attachResolvedBarocadSimulation(
+            atomicDoc,
+            verifiedBodies,
+            compiled.studies,
+          );
+          cacheStudioDocEvaluation(nextDoc, getOrEvaluateCompiledDoc(compiled));
+          registerDocGearMetadata(nextDoc, compiled.gears);
+          onCommitDoc(nextDoc);
+          if (nextLookPreset) setLookPreset(nextLookPreset);
+          if (compiled.render?.section) onApplySectionPlane?.(compiled.render.section);
+          setTurntableActive(prev => resolveTurntableActiveFromRenderSpec(compiled.render, prev));
+          syncCompiledMatesAndStudies(
+            compiled.mates,
+            compiled.studies,
+            compiled.gears,
+            compiled.flexPipes,
+            compiled.instances,
+          );
+          setCurrentBarocadSource(nextSource);
+          recordVersionSnapshot({
+            label: t('buildMode.version.paramUpdate', { param: paramName, value: newValue }),
+            doc: nextDoc,
+            render: nextDoc.render ?? render,
+            bodyCount: verifiedBodies.length,
+            barocadSource: nextSource,
+            lookPreset: nextLookPreset ?? lookPreset,
+            mates: compiled.mates,
+            studies: compiled.studies,
+            gears: compiled.gears,
+            flexPipes: compiled.flexPipes,
+            instances: compiled.instances,
+          });
+          const pills = computeBuildVerificationPills(verifiedBodies, t);
+          setMessages(prev =>
+            prev.map(m =>
+              m.id === messageId && m.barocad
+                ? {
+                    ...m,
+                    verificationPills: pills,
+                    barocad: {
+                      source: nextSource,
+                      params: compiled.params,
+                      parts: compiled.parts,
+                      checks: compiled.checks,
+                      nodeCount: compiled.nodeCount,
+                      ...(compiled.warnings.length > 0
+                        ? { warnings: compiled.warnings }
+                        : {}),
+                    },
+                  }
+                : m,
+            ),
+          );
+        },
+        onInvalid: errors => {
+          onNotify(
+            paramName,
+            t('buildMode.barocad.paramInvalid', {
+              param: paramName,
+              value: newValue,
+              error: errors[0] ?? 'Invalid value',
+            }),
+          );
+        },
       });
-      const pills = computeBuildVerificationPills(verified.verifiedBodies, t);
-      setMessages(prev =>
-        prev.map(m =>
-          m.id === messageId && m.barocad
-            ? {
-                ...m,
-                verificationPills: pills,
-                barocad: {
-                  source: nextSource,
-                  params: verified.compiled.params,
-                  parts: verified.compiled.parts,
-                  checks: verified.compiled.checks,
-                  nodeCount: verified.compiled.nodeCount,
-                  ...(verified.compiled.warnings.length > 0
-                    ? { warnings: verified.compiled.warnings }
-                    : {}),
-                },
-              }
-            : m,
-        ),
-      );
     },
     [
       currentBarocadSource,
