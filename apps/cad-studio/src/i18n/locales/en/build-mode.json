@@ -428,5 +428,21 @@
   "buildMode.gates.stress": "Stress",
   "buildMode.gates.mateBlockedDetail": "Blocked: {mate} at {value} ({pct}%) by {blocker}",
   "buildMode.gates.overlapDetail": "Overlap: {a} ↔ {b}",
-  "buildMode.gates.physicsHealing": "Fixing kinematic/clearance issues…"
+  "buildMode.gates.physicsHealing": "Fixing kinematic/clearance issues…",
+
+  "buildMode.intent.groupAria": "Chat intent mode",
+  "buildMode.intent.modeAuto": "Auto",
+  "buildMode.intent.modeNew": "New",
+  "buildMode.intent.modeEdit": "Edit",
+  "buildMode.intent.modeQa": "Q&A",
+  "buildMode.intent.tipAuto": "AI detects new model, edit, or Q&A automatically",
+  "buildMode.intent.tipNew": "Always design a fresh model with Stage 1 blueprint",
+  "buildMode.intent.tipEdit": "Patch the current model incrementally",
+  "buildMode.intent.tipQa": "Ask CAD questions without changing the 3D model",
+  "buildMode.intent.badgeNew": "New",
+  "buildMode.intent.badgeEdit": "Edit",
+  "buildMode.intent.badgeQa": "Q&A",
+  "buildMode.intent.classifying": "Analyzing intent…",
+  "buildMode.intent.stageAnswering": "Answering question…",
+  "buildMode.intent.qaEmptyFallback": "No response received."
 }

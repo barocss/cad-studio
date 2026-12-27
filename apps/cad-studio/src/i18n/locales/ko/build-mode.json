@@ -428,5 +428,21 @@
   "buildMode.gates.stress": "응력 연동",
   "buildMode.gates.mateBlockedDetail": "구동 막힘: {mate} {value} ({pct}%) · {blocker}",
   "buildMode.gates.overlapDetail": "정적 간섭: {a} ↔ {b}",
-  "buildMode.gates.physicsHealing": "물리·구동 간섭 자동 보정 중…"
+  "buildMode.gates.physicsHealing": "물리·구동 간섭 자동 보정 중…",
+
+  "buildMode.intent.groupAria": "채팅 의도 모드",
+  "buildMode.intent.modeAuto": "자동",
+  "buildMode.intent.modeNew": "새 모델",
+  "buildMode.intent.modeEdit": "수정",
+  "buildMode.intent.modeQa": "질문",
+  "buildMode.intent.tipAuto": "AI가 새 모델·수정·질문을 자동 판별",
+  "buildMode.intent.tipNew": "기존 모델 무시하고 1단계 기획부터 새로 설계",
+  "buildMode.intent.tipEdit": "현재 모델을 부분 패치로 수정",
+  "buildMode.intent.tipQa": "3D 모델 변경 없이 설계·공학 상담",
+  "buildMode.intent.badgeNew": "새 모델",
+  "buildMode.intent.badgeEdit": "수정",
+  "buildMode.intent.badgeQa": "질문",
+  "buildMode.intent.classifying": "의도 분석 중…",
+  "buildMode.intent.stageAnswering": "답변 작성 중…",
+  "buildMode.intent.qaEmptyFallback": "응답이 비어 있습니다."
 }
