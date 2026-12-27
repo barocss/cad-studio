@@ -25,6 +25,7 @@ import { readDocCamOperations, readDocStockHeightMm } from '../cam/camDocSetup';
 import { CamPanel } from '../viewport/CamPanel';
 import { PrintPanel } from '../viewport/PrintPanel';
 import { TpmsLatticePanel } from './TpmsLatticePanel';
+import { MultiPlate3mfCard } from './MultiPlate3mfCard';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import type { MapKind } from '../viewport/scalarMaps';
 import { Icon } from './atoms';
@@ -506,6 +507,14 @@ export function ManufactureWorkspacePanel({
             );
           })()}
           <PrintPanel {...print} />
+          <MultiPlate3mfCard
+            doc={doc}
+            bodies={bodies}
+            fileName={exports.slicer?.fileName ?? 'model'}
+            printerId={print.printerControls?.printerId}
+            printers={print.printerControls?.printers}
+            objectsMode={exports.threeMfObjectsMode ?? print.printerControls?.objectsMode ?? 'body'}
+          />
           <div className="mt-2 flex flex-col gap-2">
             <Button
               type="button"
