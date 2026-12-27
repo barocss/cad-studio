@@ -208,7 +208,7 @@ export function formatBarocadRepairPrompt(
     );
   }
   sections.push(
-    'Please fix the geometry/syntax errors (keep torus r < R*0.45, fillet radii safely small, and planar vent slot counts wide enough for h/rim/rib_w) and output ONE corrected ```barocad ... ``` block.',
+    'Please fix the geometry/syntax errors (keep torus r < R*0.45, fillet radii safely small, and planar vent slot counts wide enough for h/rim/rib_w). STRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block containing ONLY the failing `part`/`place`/`mate`/`vent`/`param` declarations (or `delete <kind> <id>`) instead of rewriting untouched parts; emit a full ```barocad ... ``` block only if almost every block must change.',
   );
   return sections.join('\n\n');
 }
@@ -377,7 +377,7 @@ export function formatBarocadPhysicsHealPrompt(
     );
   }
   sections.push(
-    'Fix instructions:\n- For every blocked `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset the carriage cleanly outside the rail.\n- Chain compound axes (e.g. X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy.\n- Eliminate static interpenetration between moving and stationary bodies without deleting functional parts.\n- Output ONE corrected ```barocad ... ``` block and a 1-sentence note summarizing what clearance/mate changed.',
+    'Fix instructions:\n- For every blocked `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset the carriage cleanly outside the rail.\n- Chain compound axes (e.g. X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy.\n- Eliminate static interpenetration between moving and stationary bodies without deleting functional parts.\n- STRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block modifying ONLY the blocked/overlapping `part`/`place`/`mate`/`param` declarations (leaving untouched parts intact); emit a full ```barocad ... ``` block only if structural reorganization is required.\n- Include a 1-sentence note summarizing what clearance/mate changed.',
   );
   return sections.join('\n\n');
 }

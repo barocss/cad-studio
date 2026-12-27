@@ -387,8 +387,8 @@
   "buildMode.status.stoppedNote": "Generation stopped.",
   "buildMode.status.interruptedBadge": "Stopped",
 
-  "buildMode.patch.summaryBadge": "Patch: {applied} applied",
-  "buildMode.patch.summaryDetail": "Patch: +{updated} updated/added · −{removed} removed",
+  "buildMode.patch.summaryBadge": "Partial patch · {applied} updated",
+  "buildMode.patch.summaryDetail": "Partial patch · +{updated} updated · −{removed} removed",
   "buildMode.patch.summaryWarnings": " ({count} warnings)",
 
   "buildMode.code.title": ".barocad Live Code",

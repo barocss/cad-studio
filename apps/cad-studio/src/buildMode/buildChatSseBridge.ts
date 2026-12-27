@@ -85,15 +85,15 @@ export async function probeBuildChatConnection(
 
 export const BAROCAD_REFERENCE_IMAGE_HINT = BAROCAD_ARCHITECT_REFERENCE_HINT;
 
-const BAROCAD_PATCH_MIN_LINES = 35;
+const BAROCAD_PATCH_MIN_LINES = 1;
 
 const BAROCAD_INCREMENTAL_PATCH_INSTRUCTION = [
-  'Fast Incremental Patch Mode (optional for small follow-up edits on this >= 35-line model):',
-  '- You MAY emit ONE compact ```barocad-patch ... ``` block containing ONLY changed or added declarations instead of rewriting the full script.',
-  '- Single-line updates/additions: `param <name> = ...`, `let <name> = ...`, `material <name> ...`, `mate <id> ...`, `check ...`.',
-  '- Block updates/additions (emit the complete indented block for any modified block): `part <name> ...:`, `subassembly <name> ...:`, `render:`, `study <name>:`.',
-  '- Removals: `delete part <name>`, `delete mate <id>`, `delete repeat <target>`, or `delete check <expr>`. All untouched parts, subassemblies, repeats, mates, and studies are preserved automatically.',
-  '- For full redesigns or structural re-organization, emit a complete ```barocad ... ``` block instead.',
+  'Incremental Partial Edit Mode (DEFAULT for `edit_model` — do NOT rewrite untouched declarations):',
+  '- ALWAYS prefer emitting ONE compact ```barocad-patch ... ``` block containing ONLY changed, added, or deleted declarations so untouched parts stay byte-identical and edits run fast.',
+  '- Single-line updates/additions: `param`, `let`, `fn`, `material`, `mate`, `place`, `check`, plus all Wave 1–5B geometry/modifiers (`bearing`, `shaft`, `bevel_gear`, `worm_wheel`, `worm`, `cam`, `bolt`, `nut`, `flex_pipe`, `rib`, `boss`, `snap_fit`, `lip_groove`, `vent`, `sheet`, `sheet_convert`, `flange`, `hem`, `louver`, `corner_relief`, `surface_*`, `thicken`, `cap`, `subd_box`, `frame`, `gusset`, `end_cap`).',
+  '- Block updates/additions (emit the complete indented block for ONLY modified blocks): `part <name> ...:`, `subassembly <name> ...:`, `sketch <id> ...:`, `repeat ...:`, `render:`, `study <name>:`.',
+  '- Removals: `delete part <name>`, `delete mate <id>`, `delete repeat <target>`, `delete place <alias>`, `delete <kind> <id>`, or `delete check <expr>`. All untouched declarations are preserved automatically.',
+  '- Emit a full ```barocad ... ``` block ONLY if the user explicitly asks to redesign the whole model from scratch or reorganize almost every block.',
 ].join('\n');
 
 const BAROCAD_EDIT_TRADEOFF_GUIDANCE = [

@@ -27,7 +27,6 @@ import {
   type BarocadStudySpec,
 } from '../barocadCompiler';
 import {
-  applyBarocadPatch,
   applyBarocadPatchWithDiagnostics,
   extractBarocadPatchFence,
   stripBarocadAndPatchBlocks,
@@ -131,6 +130,20 @@ export interface UseBuildBarocadActionsOptions {
   readonly onNotify: (title: string, hint: string) => void;
   readonly locale: StudioLocale;
   readonly t: BuildTranslateFn;
+}
+
+function mergeBuildPatchSummaries(
+  a?: BuildBarocadPatchSummary,
+  b?: BuildBarocadPatchSummary,
+): BuildBarocadPatchSummary | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return {
+    appliedCount: a.appliedCount + b.appliedCount,
+    addedOrUpdatedCount: a.addedOrUpdatedCount + b.addedOrUpdatedCount,
+    removedCount: a.removedCount + b.removedCount,
+    warningCount: a.warningCount + b.warningCount,
+  };
 }
 
 export const AUTO_REFINE_DELAY_MS = 450;
@@ -505,6 +518,7 @@ export function useBuildBarocadActions({
       readonly text: string;
       readonly verified: ReturnType<typeof verifyCompiledBarocad>;
       readonly patchWarnings: readonly string[];
+      readonly patchSummary?: BuildBarocadPatchSummary;
       readonly aborted?: boolean;
     }> => {
       const initialVerified: ReturnType<typeof verifyCompiledBarocad> =
@@ -512,6 +526,7 @@ export function useBuildBarocadActions({
           ? { ok: false, errors: initialPatchWarnings }
           : verifyCompiledBarocad(compileBarocad(initialCode, fileName));
 
+      let healPatchSummary: BuildBarocadPatchSummary | undefined;
       const loopRes = await runBoundedCompileHealLoop({
         initialCode,
         initialText,
@@ -542,17 +557,13 @@ export function useBuildBarocadActions({
           return healed;
         },
         applyRepairResponse: (currentCode, responseText) => {
-          const fullHealed = extractBarocadBlock(responseText);
-          const patchHealed = !fullHealed ? extractBarocadPatchFence(responseText) : null;
-          if (fullHealed) {
-            return {
-              code: fullHealed,
-              patchWarnings: [],
-              verified: verifyCompiledBarocad(compileBarocad(fullHealed, fileName)),
-            };
-          }
+          const patchHealed = extractBarocadPatchFence(responseText);
           if (patchHealed) {
             const healedDiag = applyBarocadPatchWithDiagnostics(currentCode, patchHealed);
+            healPatchSummary = mergeBuildPatchSummaries(
+              healPatchSummary,
+              summarizeBarocadPatchOperations(patchHealed, healedDiag),
+            );
             if (healedDiag.appliedCount === 0 && healedDiag.warnings.length > 0) {
               return {
                 code: currentCode,
@@ -560,11 +571,19 @@ export function useBuildBarocadActions({
                 verified: { ok: false, errors: healedDiag.warnings },
               };
             }
-            const nextCode = applyBarocadPatch(currentCode, patchHealed);
+            const nextCode = healedDiag.source;
             return {
               code: nextCode,
               patchWarnings: healedDiag.warnings,
               verified: verifyCompiledBarocad(compileBarocad(nextCode, fileName)),
+            };
+          }
+          const fullHealed = extractBarocadBlock(responseText);
+          if (fullHealed) {
+            return {
+              code: fullHealed,
+              patchWarnings: [],
+              verified: verifyCompiledBarocad(compileBarocad(fullHealed, fileName)),
             };
           }
           return null;
@@ -577,6 +596,7 @@ export function useBuildBarocadActions({
         text: loopRes.text,
         verified: loopRes.verified,
         patchWarnings: loopRes.patchWarnings,
+        ...(healPatchSummary ? { patchSummary: healPatchSummary } : {}),
         ...(loopRes.aborted ? { aborted: true } : {}),
       };
     },
@@ -891,7 +911,14 @@ export function useBuildBarocadActions({
         const initialCode = fullBlock ?? (patchDiag ? patchDiag.source : null);
         if (initialCode) {
           sculptor.pauseStatus();
-          const { code, text, verified, patchWarnings, aborted } = await healBarocadIfNeeded(
+          const {
+            code,
+            text,
+            verified,
+            patchWarnings,
+            patchSummary: compileHealPatchSummary,
+            aborted,
+          } = await healBarocadIfNeeded(
             initialCode,
             result.text,
             streamMsgId,
@@ -918,6 +945,10 @@ export function useBuildBarocadActions({
             let finalText = text;
             let finalCompiled = verified.compiled;
             let finalBodies = verified.verifiedBodies;
+            let effectivePatchSummary = mergeBuildPatchSummaries(
+              patchSummary,
+              compileHealPatchSummary,
+            );
             const loadCaseCount = parseArchitectLoadCases(pipeline.architectSpec).length;
             let finalGates = evaluateFourGates({
               compiled: finalCompiled,
@@ -969,13 +1000,26 @@ export function useBuildBarocadActions({
               setStreamingStageLabel(null);
               if (physRes.session) chatSessionRef.current = physRes.session;
               if (physRes.ok) {
-                const physCode = extractBarocadBlock(physRes.text);
+                const physPatch = extractBarocadPatchFence(physRes.text);
+                const physDiag = physPatch
+                  ? applyBarocadPatchWithDiagnostics(finalCode, physPatch)
+                  : null;
+                const physCode =
+                  physDiag && physDiag.appliedCount > 0
+                    ? physDiag.source
+                    : extractBarocadBlock(physRes.text);
                 if (physCode) {
                   const physVerified = verifyCompiledBarocad(compileBarocad(physCode, fileName));
                   if (physVerified.ok) {
                     finalCode = physCode;
                     finalCompiled = physVerified.compiled;
                     finalBodies = physVerified.verifiedBodies;
+                    if (physPatch && physDiag && physDiag.appliedCount > 0) {
+                      effectivePatchSummary = mergeBuildPatchSummaries(
+                        effectivePatchSummary,
+                        summarizeBarocadPatchOperations(physPatch, physDiag),
+                      );
+                    }
                     finalText = mergeRepairProseWithSummary(
                       stripBarocadAndPatchBlocks(finalText),
                       stripBarocadAndPatchBlocks(physRes.text),
@@ -1004,7 +1048,7 @@ export function useBuildBarocadActions({
               stripBarocadAndPatchBlocks(finalText),
               trimmed,
               patchWarnings,
-              patchSummary,
+              effectivePatchSummary,
               finalGates,
             );
             if (
