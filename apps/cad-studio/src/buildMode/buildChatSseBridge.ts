@@ -121,6 +121,29 @@ const BAROCAD_DRY_INSTANCING_RULE = [
   '```',
 ].join('\n');
 
+const BAROCAD_SCULPTED_FEW_SHOT_SNIPPETS = [
+  'Verified Sculpted Idioms (prefer these curved idioms over bare boxes and sharp 90-deg elbows):',
+  '```barocad',
+  '# 1) Tapered smooth loft housing/plenum/fuselage (split at inflection points)',
+  'sketch nose_s0 on yz at=[0, 0, 0]:',
+  '  ellipse rx=28 ry=16',
+  'sketch nose_s1 on yz at=[65, 0, 0]:',
+  '  ellipse rx=20 ry=11',
+  'loft cowl from [nose_s0, nose_s1] smooth=true material=painted_shell',
+  '# 2) Mandrel-bent curved pipe (auto corner filleting via bend_r, zero sharp elbows)',
+  'pipe charge_l path=[[0,40,18],[45,40,18],[68,26,48]] r=7 bend_r=16 material=brushed_alloy',
+  '# 3) Revolve nozzle/turbine/bellmouth (keep vertices at r >= 0.5 mm from spin axis)',
+  'sketch nozzle_prof on xz:',
+  '  polygon [[8,0],[12,16],[15,34],[13.5,34],[10.5,16],[6.5,0]]',
+  'revolve nozzle from nozzle_prof axis=z material=titanium',
+  '# 4) Repeat circular fasteners/spokes anchored on the actual hub origin',
+  'part bolt_m4:',
+  '  cylinder head r=3.5 h=3 axis=z material=steel',
+  'repeat 6 circular axis=z center=[0, 0, 24]:',
+  '  place bolt_m4 as bolt at=[18, 0, 0]',
+  '```',
+].join('\n');
+
 const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   'High-Craft Industrial Design Discipline (apply to all exterior bodies, vehicles, robots, mechanisms, watches, drones, and enclosures):',
   '- Primary Silhouette (No Boxy Bricks): primary exterior bodies/housings/chassis MUST use sculpted silhouettes (`loft ... smooth=true` with optional `guide=`/`guides=`, `sweep` with `twist`/`scale`, `surface_loft`/`surface_sweep`+`thicken`, `revolve`, tapered/chamfered `extrude` from `polygon ... corner_r`, or `subd_box`) with crisp chamfers/fillets. Reserve plain `box` strictly for internal brackets, ribs, and flat plates.',
@@ -138,6 +161,7 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   '- Place interactive/ergonomic features (drawer fronts, handles, buttons, switches, ports) flush with or proud of the outer frame for real-world reachability.',
   '- Match `study` structural material to the model\'s primary load-bearing frame material (e.g., never use `abs`/`pla` on a wood or steel structural frame).',
   BAROCAD_DRY_INSTANCING_RULE,
+  BAROCAD_SCULPTED_FEW_SHOT_SNIPPETS,
 ].join('\n');
 
 const BAROCAD_DEFAULT_CRAFT_FLOOR_BRIEF = [
@@ -279,6 +303,7 @@ const BAROCAD_SELF_IMPROVE_RUBRIC = [
   '4. Multi-material PBR contrast: ensure `>= 3` distinct PBR materials across cast/brushed/anodized metal (`clearcoat=0`), matte painted body, rubber/gasket, and tinted glass.',
   '5. Studio lighting: tune `render:` exposure, rim separation, roughness, and camera framing for crisp depth.',
   BAROCAD_DRY_INSTANCING_RULE,
+  BAROCAD_SCULPTED_FEW_SHOT_SNIPPETS,
 ].join('\n');
 
 /** Builds a multimodal macro-first Industrial Design visual-critic prompt emitting a compact `barocad-patch` block. */

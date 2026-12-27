@@ -84,6 +84,7 @@ import {
   evaluateFourGates,
   formatFourGateDiagnosticForAi,
   FOUR_GATE_MIN_STROKE_PCT,
+  isBeltPulleyContactPair,
   shouldAcceptDetailRefinement,
   shouldRunPhysicsSelfHeal,
 } from '../src/buildMode/buildFourGateEvaluator';
@@ -8191,6 +8192,34 @@ test('2-Pass 4-view visual self-verification injects craft prompt, enforces JSON
   );
   assert.equal(actionsSrc.includes('useState(true);\n  const autoRefineEnabledRef = useRef(true);'), true);
   assert.equal(actionsSrc.includes('captureFourViewContactSheet(viewportRef?.current'), true);
+  assert.equal(actionsSrc.includes('formatFourGateDiagnosticForAi(beforeGates)'), true);
+
+  // 7. Belt <-> pulley intentional contact exclusion & sculpted few-shot idioms
+  assert.equal(isBeltPulleyContactPair('v6_block.belt_loop', 'alt_pulley_l.groove'), true);
+  assert.equal(isBeltPulleyContactPair('timing_belt', 'idler_tensioner'), true);
+  assert.equal(isBeltPulleyContactPair('intake_plenum_asm.plenum_r', 'head_left.coil_2.cap'), false);
+  assert.equal(isBeltPulleyContactPair('v6_block.belt_loop', 'bank_left.cyl_head'), false);
+  assert.equal(isBeltPulleyContactPair('boxA', 'boxB'), false);
+
+  assert.match(stage2Prompt, /loft cowl from \[nose_s0, nose_s1\] smooth=true/);
+  assert.match(stage2Prompt, /pipe charge_l path=/);
+  assert.match(stage2Prompt, /bend_r=16/);
+  assert.match(stage2Prompt, /revolve nozzle from nozzle_prof axis=z/);
+  assert.match(stage2Prompt, /repeat 6 circular axis=z center=\[0, 0, 24\]:/);
+  const fewShotMatch = stage2Prompt.match(/Verified Sculpted Idioms[\s\S]*?```barocad\n([\s\S]*?)```/);
+  assert.ok(fewShotMatch, 'Expected Verified Sculpted Idioms code fence in Stage 2 prompt');
+  const compiledFewShot = compileBarocad(
+    [
+      'material painted_shell base="#cbd5e1" metalness=0.12 roughness=0.35',
+      'material brushed_alloy base="#94a3b8" metalness=0.88 roughness=0.28',
+      'material titanium base="#64748b" metalness=0.9 roughness=0.24',
+      'material steel base="#cbd5e1" metalness=0.86 roughness=0.3',
+      fewShotMatch[1]!,
+    ].join('\n'),
+    'few-shot-verify',
+  );
+  assert.equal(compiledFewShot.ok, true, compiledFewShot.ok ? '' : compiledFewShot.errors.join('; '));
+  assert.equal(compiledFewShot.warnings.length, 0);
 });
 
 
