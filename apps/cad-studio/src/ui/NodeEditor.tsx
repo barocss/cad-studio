@@ -3476,7 +3476,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const specUnit = node ? getCommandFieldUnit(node.kind, f.key) : undefined;
             const specBounds = node ? getCommandFieldBounds(node.kind, f.key) : undefined;
             const isCountField = specUnit === 'count' || Boolean(f.integerRange) || f.key === 'count' || f.key === 'count2';
-            const displayUnit = isCountField
+            const isDimensionlessKFactor = f.key === 'k' || f.key === 'kFactor' || (node?.kind === 'sheet-lofted-flange' && f.key === 'kFactor');
+            const displayUnit = isCountField || isDimensionlessKFactor
               ? undefined
               : specUnit === 'deg'
                 ? '°'

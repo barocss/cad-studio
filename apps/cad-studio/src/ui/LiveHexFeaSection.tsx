@@ -12,6 +12,7 @@ import {
 import { NativeSelect } from '@/components/ui/native-select';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatDisplacementReadoutMm } from './MapLegend';
 import {
   LIVE_FEA_MATERIALS,
   LIVE_FEA_SOURCES,
@@ -192,7 +193,7 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
             />
             <MetricCard
               label={t('liveHexFea.metric.maxDeflect')}
-              value={sol ? `${sol.maxDisplacementMM.toFixed(3)} mm` : '—'}
+              value={sol ? formatDisplacementReadoutMm(sol.maxDisplacementMM).mm : '—'}
             />
             <MetricCard
               label={t('liveHexFea.metric.hex8Mesh')}

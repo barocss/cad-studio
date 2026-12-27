@@ -622,6 +622,8 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
   const isDuplicateDofStatus = /^(?:Under-(?:defined|constrained)|Fully (?:defined|constrained)|Over-(?:defined|constrained)|미구속|완전 구속|과구속)/i.test(status.text);
 
   const dofCount = dofReport?.dof ?? 0;
+  const nonConstOutlineCount = (sketch.shape && !sketch.shape.construction && sketch.shape.kind !== 'text' ? 1 : 0)
+    + (sketch.done ?? []).filter(sh => !sh.construction && sh.kind !== 'text').length;
   const hasSketchEntities = Boolean(sketch.shape || (sketch.done?.length ?? 0) > 0);
   const dofToneColor = dofReport?.status === 'over-constrained'
     ? '#EF4444'
@@ -640,7 +642,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
     <aside className="card props sk-panel" aria-label="Sketch" data-sketch-inspector-context={inspectorContext.kind}>
       {/* Mockup #05 Top Solver Status + Quick Sketch Toggles (@barocss/studio-ui) */}
       <InspectorSection className="mb-2.5 pb-2.5 border-b border-border/70">
-        <div className="flex items-center justify-between gap-2" data-sketch-inspector-dof-summary="true">
+        <div className="flex flex-wrap items-center justify-between gap-1.5" data-sketch-inspector-dof-summary="true">
           <div className="flex min-w-0 items-center gap-2">
             <span
               aria-hidden="true"
@@ -649,6 +651,14 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
             />
             <span className="truncate text-[12.5px] font-semibold text-foreground">{dofHeadline}</span>
           </div>
+          {hasSketchEntities && nonConstOutlineCount > 1 && (
+            <span className="shrink-0 rounded border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground" data-sketch-dof-scope="total">
+              {t('sketch.dof.scopeTotal')}
+              {selectedShapeIndices.length > 0 && selectedShapeIndices.length < nonConstOutlineCount
+                ? ` · ${t('sketch.dof.selectedNote', { count: selectedShapeIndices.length })}`
+                : ''}
+            </span>
+          )}
         </div>
         <div className="mt-1.5 flex flex-col gap-1.5 border-t border-border/60 pt-2">
           <InspectorToggleRow

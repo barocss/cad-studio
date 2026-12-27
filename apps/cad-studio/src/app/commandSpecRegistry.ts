@@ -338,7 +338,7 @@ export const COMMAND_SPEC_REGISTRY: readonly CommandSpec[] = Object.freeze([
     fields: [
       { key: 't', unit: 'mm', bounds: { min: 0.1, positiveOnly: true }, requiredInCreateAndReEdit: true },
       { key: 'r', unit: 'mm', bounds: { min: 0.1, positiveOnly: true }, requiredInCreateAndReEdit: true },
-      { key: 'k', unit: 'ratio', bounds: { min: 0, max: 1 }, requiredInCreateAndReEdit: true },
+      { key: 'k', unit: 'ratio', bounds: { min: 0, max: 1, openUnit: true }, requiredInCreateAndReEdit: true },
       { key: 'side', unit: 'enum', requiredInCreateAndReEdit: false },
     ],
     reeditGizmo: true,
@@ -502,7 +502,7 @@ export const COMMAND_SPEC_REGISTRY: readonly CommandSpec[] = Object.freeze([
       { key: 'r', reEditKeys: ['bendRadius'], unit: 'mm', bounds: { min: 0, max: 50, zeroNeutral: true }, requiredInCreateAndReEdit: true },
       { key: 'facets', reEditKeys: ['facetsPerQuarter'], unit: 'count', bounds: { min: 1, max: 12, integer: true }, requiredInCreateAndReEdit: true },
       { key: 'seamGap', unit: 'mm', bounds: { min: 0, max: 10, zeroNeutral: true }, requiredInCreateAndReEdit: true },
-      { key: 'k', reEditKeys: ['kFactor'], unit: 'ratio', bounds: { min: 0, max: 1 }, requiredInCreateAndReEdit: true },
+      { key: 'k', reEditKeys: ['kFactor'], unit: 'ratio', bounds: { min: 0, max: 1, openUnit: true }, requiredInCreateAndReEdit: true },
       { key: 'forming', unit: 'enum', requiredInCreateAndReEdit: true },
       { key: 'side', unit: 'enum', requiredInCreateAndReEdit: true },
     ],

@@ -346,10 +346,16 @@ export function StudioLeftPanel({
       : 0;
   const badges = useMemo(
     () => ({
-      tree: sketch ? sketchElementCount : (browserReadout.count > 0 ? browserReadout.count : committedSketchCount),
+      tree: sketch
+        ? sketchElementCount
+        : browserReadout.count > 0
+          ? browserReadout.count
+          : browserReadout.busy
+            ? '…'
+            : committedSketchCount,
       specs: paramCount || null,
     }),
-    [browserReadout.count, committedSketchCount, paramCount, sketch, sketchElementCount],
+    [browserReadout.busy, browserReadout.count, committedSketchCount, paramCount, sketch, sketchElementCount],
   );
   const showSketchElements = Boolean(sketch && sketchLayers && sketchLeftMode === 'elements');
   const sketchRefImages = useMemo(

@@ -80,3 +80,26 @@ test('#1812 MapLegend formats displacement (3 decimals) & Von Mises (1 decimal >
   assert.equal(formatMapLegendValue(23.84, 'MPa'), '23.8');
   assert.equal(formatMapLegendValue(42.5, 'MPa'), '42.5');
 });
+
+test('#2055 micro-displacement precision, ViewDisplayControls static MapLegend import, and loading tree/status guards', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { formatDisplacementReadoutMm } = await import('../src/ui/MapLegend');
+
+  assert.equal(formatMapLegendValue(0.00018, 'mm'), '0.00018');
+  assert.equal(formatMapLegendValue(0.00342, 'mm'), '0.0034');
+  assert.equal(formatMapLegendValue(0.0000042, 'mm'), '4.20e-6');
+  assert.deepEqual(formatDisplacementReadoutMm(0.00018), { mm: '0.00018 mm', um: '0.18 µm' });
+  assert.deepEqual(formatDisplacementReadoutMm(0.0025), { mm: '0.0025 mm', um: null });
+  assert.deepEqual(formatDisplacementReadoutMm(0.1412), { mm: '0.141 mm', um: null });
+
+  const viewDisplaySrc = readFileSync(resolve(process.cwd(), 'src/ui/ViewDisplayControls.tsx'), 'utf8');
+  assert.match(viewDisplaySrc, /import\s*\{[^}]*MapLegend[^}]*\}\s*from\s*'\.\/MapLegend'/);
+  assert.doesNotMatch(viewDisplaySrc, /lazyNamed\(\(\)\s*=>\s*import\('\.\/MapLegend'\)/);
+
+  const leftPanelSrc = readFileSync(resolve(process.cwd(), 'src/app/controllers/StudioLeftPanel.tsx'), 'utf8');
+  assert.match(leftPanelSrc, /browserReadout\.busy\s*\?\s*'…'/);
+
+  const statusBarSrc = readFileSync(resolve(process.cwd(), 'src/ui/ViewportStatusBar.tsx'), 'utf8');
+  assert.match(statusBarSrc, /isStandaloneBusyOrError/);
+});

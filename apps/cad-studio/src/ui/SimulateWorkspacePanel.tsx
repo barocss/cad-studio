@@ -61,7 +61,7 @@ import { PanelCard, StatusBanner } from '@/components/ui/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusPill } from '@/components/ui/status-pill';
 import { FIELD, NUM, TICK } from './panelStyles';
-import { formatMapLegendValue } from './MapLegend';
+import { formatDisplacementReadoutMm, formatMapLegendValue } from './MapLegend';
 import {
   formatWorkspaceReportCsv,
   WorkspaceKpiGrid,
@@ -1616,8 +1616,13 @@ export function SimulateWorkspacePanel({
                 {
                   id: 'displacement',
                   label: t('simulate.kpi.disp'),
-                  value: `${outcome.fea.maxDisplacementMM >= 1000 ? outcome.fea.maxDisplacementMM.toExponential(1) : outcome.fea.maxDisplacementMM.toFixed(3)} mm`,
-                  sub: `${outcome.solveTimeMs} ms`,
+                  ...(() => {
+                    const disp = formatDisplacementReadoutMm(outcome.fea.maxDisplacementMM);
+                    return {
+                      value: disp.mm,
+                      sub: disp.um ? `${disp.um} · ${outcome.solveTimeMs} ms` : `${outcome.solveTimeMs} ms`,
+                    };
+                  })(),
                   tone: 'neutral',
                 },
               ]}
@@ -1693,12 +1698,17 @@ export function SimulateWorkspacePanel({
                   label={t('simulate.probe.minStress')}
                   value={`${stressExtrema.min.vonMisesMpa.toFixed(2)} MPa`}
                 />
-                {probedNode && (
-                  <PropertyRow
-                    label={t('simulate.probe.nodeLabel', { id: probedNode.nodeId })}
-                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · ${Math.hypot(probedNode.displacement[0], probedNode.displacement[1], probedNode.displacement[2]).toFixed(3)} mm · ${t('simulate.probe.sfUnit')} ${formatFeaSafetyFactor(probedNode.safetyFactor)}`}
-                  />
-                )}
+                {probedNode && (() => {
+                  const pDisp = formatDisplacementReadoutMm(
+                    Math.hypot(probedNode.displacement[0], probedNode.displacement[1], probedNode.displacement[2]),
+                  );
+                  return (
+                    <PropertyRow
+                      label={t('simulate.probe.nodeLabel', { id: probedNode.nodeId })}
+                      value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · ${pDisp.mm}${pDisp.um ? ` (${pDisp.um})` : ''} · ${t('simulate.probe.sfUnit')} ${formatFeaSafetyFactor(probedNode.safetyFactor)}`}
+                    />
+                  );
+                })()}
                 <span className="text-[10px] text-muted-foreground" data-simulate-probe-click-hint="true">
                   {t('simulate.probe.clickViewportHint')}
                 </span>

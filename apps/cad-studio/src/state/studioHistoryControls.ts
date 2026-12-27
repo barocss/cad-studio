@@ -498,6 +498,33 @@ export function describeHistoryAction(
   if (before.assemblySteps !== after.assemblySteps && stableJsonChanged(before.assemblySteps, after.assemblySteps)) {
     return studioT(locale, 'history.action.editAssemblySteps');
   }
+  const isPcbAutoEnclosureNode = (n: StudioDoc['nodes'][number] | undefined): boolean =>
+    Boolean(
+      n && (
+        n.id === 'pcb_auto_enclosure_base'
+        || (typeof n.id === 'string' && n.id.startsWith('pcb_enc_'))
+        || ('made' in n && n.made?.command === 'pcb-auto-enclosure')
+      ),
+    );
+  const beforeHasEnc = before.nodes.some(isPcbAutoEnclosureNode);
+  const afterHasEnc = after.nodes.some(isPcbAutoEnclosureNode);
+  if (beforeHasEnc || afterHasEnc) {
+    if (!beforeHasEnc && afterHasEnc) {
+      return studioT(locale, 'history.feature.pcbAutoEnclosure');
+    }
+    if (beforeHasEnc && !afterHasEnc) {
+      return studioT(locale, 'history.action.pcbAutoEnclosureDelete');
+    }
+    const beforeEnc = before.nodes.filter(isPcbAutoEnclosureNode);
+    const afterEnc = after.nodes.filter(isPcbAutoEnclosureNode);
+    if (stableJsonChanged(beforeEnc, afterEnc)) {
+      const beforeRest = before.nodes.filter(n => !isPcbAutoEnclosureNode(n));
+      const afterRest = after.nodes.filter(n => !isPcbAutoEnclosureNode(n));
+      if (!stableJsonChanged(beforeRest, afterRest)) {
+        return studioT(locale, 'history.action.pcbAutoEnclosureEdit');
+      }
+    }
+  }
   if (after.nodes.length > before.nodes.length) {
     const diffCount = after.nodes.length - before.nodes.length;
     const insertIdx = findFirstDivergentNodeIndex(before.nodes, after.nodes);

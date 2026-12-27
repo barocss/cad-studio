@@ -634,3 +634,38 @@ test('#1742 Real 3-step Undo/Redo round-trip: Blank -> Load 3D PCB -> Auto-Enclo
   assert.equal(redoStack.length, 0);
   assert.equal(undoStack.length, 2);
 });
+
+test('#2056 PCB auto-enclosure wall edit history label, KicadPcbPanel Undo sync, and KicadPcbSection overwrite guard', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+  const { buildAutoEnclosureDocForPcb } = await import('../src/app/pcbEnclosureActions');
+  const { buildKicadBoardStudioDoc, evaluateKicadPcbSource } = await import(
+    '../../../packages/studio-plugin-labs-cae-showcase/src/ui/kicadPcbPanelModel'
+  );
+
+  const sampleKicad = `(kicad_pcb (version 20240108) (generator "pcbnew")
+    (general (thickness 1.6))
+    (title_block (title "Sensor Carrier 4L") (rev "2.1"))
+    (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+    (gr_rect (start 0 0) (end 60 40) (layer "Edge.Cuts") (width 0.12))
+  )`;
+  const built = buildKicadBoardStudioDoc(evaluateKicadPcbSource(sampleKicad));
+  const enc24 = buildAutoEnclosureDocForPcb(built.doc, { wallThicknessMM: 2.4 }).doc;
+  const enc40 = buildAutoEnclosureDocForPcb(enc24, { wallThicknessMM: 4.0 }).doc;
+
+  assert.equal(describeHistoryAction(enc24, enc40, 'ko'), 'PCB 인클로저 편집');
+  assert.equal(describeHistoryAction(enc40, enc24, 'ko'), 'PCB 인클로저 편집');
+  assert.equal(describeHistoryAction(enc24, enc40, 'en'), 'Edit PCB enclosure');
+
+  const panelSrc = readFileSync(resolve(process.cwd(), 'src/ui/KicadPcbPanel.tsx'), 'utf8');
+  assert.match(panelSrc, /useEffect\(\(\)\s*=>\s*\{\s*setWallMM\(savedWall\)/);
+
+  const sectionSrc = readFileSync(
+    resolve(process.cwd(), '../../packages/studio-plugin-labs-cae-showcase/src/ui/KicadPcbSection.tsx'),
+    'utf8',
+  );
+  assert.match(sectionSrc, /data-kicad-overwrite-confirm="true"/);
+  assert.match(sectionSrc, /commitBuiltPcb\(true\)/);
+  assert.match(sectionSrc, /commitBuiltPcb\(false\)/);
+});

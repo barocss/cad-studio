@@ -100,3 +100,42 @@ test('Unexploded sketch text exposes extrudable glyph regions (#1425) & Center A
   const constrained = constrainCentreArcByPrecision([0, 0], [10, 0], 1, [10, 0], commit.state);
   assert.ok(Math.abs((constrained.sweepRad * 180) / Math.PI - 270) < 1e-4, 'Center arc should commit exact 270° major arc');
 });
+
+test('#2059 parametric linked sketch offset propagates rectangle resize, KO Sketch · outline label, and tool exclusivity guards', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { addSketchOffset, syncSketchOffsets } = await import('@barocss/cad-model/sketch');
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+
+  // 1. Linked rectangle offset expands automatically when source width resizes 40 -> 50 mm
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [40, 30] };
+  const added = addSketchOffset([rect], undefined, undefined, 0, { distance: 2, side: 'out' }, {});
+  assert.equal(added.ok, true);
+  if (!added.ok) throw new Error('expected ok');
+  assert.equal(added.shapes.length, 2);
+  const resized = { ...added.shapes[0]!, b: [50, 30] as [number, number] };
+  const synced = syncSketchOffsets([resized, added.shapes[1]!], added.offsets, {}, { pruneMissingSources: true, skipProfileCheck: true });
+  assert.equal(synced.ok, true);
+  if (!synced.ok) throw new Error('expected ok');
+  assert.deepEqual(synced.shapes[1], {
+    kind: 'rectangle',
+    a: [-2, -2],
+    b: [52, 32],
+    ids: ['e5', 'e6', 'e7', 'e8'],
+    offsetOf: 'off1',
+  });
+
+  // 2. KO header/edit label translates middle-dot `Sketch · outline` and uppercase `SKETCH · OUTLINE`
+  assert.equal(formatTreeFeatureLabel('Sketch · outline', 'ko'), '스케치 · 외곽선');
+  assert.equal(formatTreeFeatureLabel('SKETCH · OUTLINE', 'ko'), '스케치 · 외곽선');
+
+  // 3. Tool exclusivity & DOF total-scope badge guards
+  const dockSrc = readFileSync(resolve(process.cwd(), 'src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /prevSketchToolRef/);
+  const cornerSrc = readFileSync(resolve(process.cwd(), 'src/ui/sketchDock/SketchDockCornerAndTransformPills.tsx'), 'utf8');
+  assert.match(cornerSrc, /data-sketch-fillet-pill-close="true"[\s\S]*?onChangeCanvasMode\(null\)/);
+  const overlaySrc = readFileSync(resolve(process.cwd(), 'src/ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
+  assert.match(overlaySrc, /applyLinkedOrDirectOffset/);
+  const panelSrc = readFileSync(resolve(process.cwd(), 'src/ui/SketchPanel.tsx'), 'utf8');
+  assert.match(panelSrc, /data-sketch-dof-scope="total"/);
+});

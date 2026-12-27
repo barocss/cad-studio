@@ -58,7 +58,7 @@ import { SilentLazyBoundary, lazyNamed } from '../../resilientLazy';
 import { Button } from '@/components/ui/button';
 import { ShortcutHelp } from '../../../ui/ShortcutHelp';
 
-const CutListModal = lazyNamed(() => import('../../../ui/CutListDialog'), 'CutListModal');
+import { CutListModal } from '../../../ui/CutListDialog';
 const loadFlatPatternDialog = () => import('../../../ui/FlatPatternDialog');
 const FlatPatternDialog = lazyNamed(loadFlatPatternDialog, 'FlatPatternDialog');
 export const loadMeshFileDialogs = () => import('../../../files/MeshFileDialogs');

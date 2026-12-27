@@ -539,3 +539,54 @@ test('#2005 & #1988: Cut List includes standalone base plate, formatStudioBodyNa
   assert.ok(translateNoticeText('ko', "The bead's seam is not flat").includes('평면'));
   assert.ok(translateNoticeText('ko', 'A coped or envelope-trimmed end meets its member along a curve: a fillet bead there is not modelled.').includes('코핑'));
 });
+
+test('#2057 symmetric box frame cut-list parity, dimensionless kFactor, static CutListModal import, and KO body breakdown labels', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { getCommandFieldBounds } = await import('../src/app/commandSpecRegistry');
+
+  // 1. Symmetric 8-member RHS 40x40x3 multi:'order' frame produces 2 symmetric pairs (no 0.541 mm mismatch)
+  const symDoc: StudioDoc = {
+    version: 1,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      {
+        id: 'n1',
+        kind: 'frame',
+        section: { kind: 'rect-tube', width: 40, height: 40, wall: 3, outerRadius: 6, innerRadius: 3 },
+        corners: { default: 'mitre', multi: 'order' },
+        points: [
+          [0, 0, 0], [600, 0, 0], [600, 400, 0], [0, 400, 0],
+          [0, 0, 500], [600, 0, 500], [600, 400, 500], [0, 400, 500],
+        ],
+        segments: [
+          [0, 4], [1, 5], [2, 6], [3, 7],
+          [4, 5], [5, 6], [6, 7], [7, 4],
+        ],
+      },
+    ],
+    outputs: { n1: { node: 0 } },
+  } as unknown as StudioDoc;
+  const symBodies = bodiesOf(symDoc);
+  const symCutList = partCutList(symDoc, symBodies, 'steel')!;
+  assert.equal(symCutList.rows.length, 3, 'Expected 3 grouped rows (4 legs, 2 long rails, 2 short rails)');
+  assert.deepEqual(symCutList.rows.map(r => r.quantity), [4, 2, 2]);
+
+  // 2. Sheet-metal K-factor spec is dimensionless openUnit (never rendered with `×` multiplier suffix)
+  const baseKBounds = getCommandFieldBounds('sheet-base', 'k');
+  assert.equal((baseKBounds as { openUnit?: boolean } | undefined)?.openUnit, true);
+  const loftedKBounds = getCommandFieldBounds('sheet-lofted-flange', 'k');
+  assert.equal((loftedKBounds as { openUnit?: boolean } | undefined)?.openUnit, true);
+  const nodeEditorSrc = readFileSync(resolve(process.cwd(), 'src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEditorSrc, /isDimensionlessKFactor/);
+
+  // 3. CutListModal is statically imported so first open never hits lazy chunk reload
+  const portalsSrc = readFileSync(resolve(process.cwd(), 'src/app/controllers/stageOverlays/StageModalPortals.tsx'), 'utf8');
+  assert.match(portalsSrc, /import\s*\{\s*CutListModal\s*\}\s*from\s*'\.\.\/\.\.\/\.\.\/ui\/CutListDialog'/);
+
+  // 4. KO body breakdown labels translate Sheet plate and Frame RHS even after Body N prefix
+  assert.equal(formatTreeFeatureLabel('Body 1 · Sheet plate T1.5', 'ko'), '바디 1 · 판금 플레이트 T1.5');
+  assert.equal(formatTreeFeatureLabel('Frame RHS 50×40×3 #1', 'ko'), '프레임 사각강관 50×40×3 #1');
+});

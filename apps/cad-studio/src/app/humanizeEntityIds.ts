@@ -339,6 +339,9 @@ export function formatStudioBodyName(
       raw = formatTreeFeatureLabel(featureLabel(top, ref.node, doc.nodes), locale);
     } else {
       raw = bodyName(doc, b);
+      if (/^b\d+$/.test(raw.trim())) {
+        raw = resolveBodyNodeLabel(doc, ref.node);
+      }
       if (top && top.kind === 'pulley' && typeof top.grooves === 'number' && top.grooves > 1 && !/\bgrooves?\b|홈/.test(raw)) {
         raw = `${raw} · ${studioT(locale, 'parts.body.pulleyGrooves', { count: top.grooves })}`;
       }

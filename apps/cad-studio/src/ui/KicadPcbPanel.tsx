@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { KicadDrillSelectionOptions } from '@barocss/cad-interop/kicad-pcb';
 import {
   reloadKicadPcbDocumentAsync,
@@ -59,6 +59,19 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
   const [standoffMM, setStandoffMM] = useState(savedEncParams?.standoffHeightMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.standoffHeightMM);
   const [lidClearanceMM, setLidClearanceMM] = useState(savedEncParams?.lidClearanceMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.lidClearanceMM);
   const [fitReport, setFitReport] = useState<PcbEnclosureFitReport | null>(null);
+
+  const savedWall = savedEncParams?.wallThicknessMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.wallThicknessMM;
+  const savedBoardClr = savedEncParams?.boardClearanceMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.boardClearanceMM;
+  const savedStandoff = savedEncParams?.standoffHeightMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.standoffHeightMM;
+  const savedLidClr = savedEncParams?.lidClearanceMM ?? DEFAULT_AUTO_ENCLOSURE_PARAMS.lidClearanceMM;
+  const pcbBoardKey = pcb ? `${pcb.titleBlock.title || pcb.fileName}` : '';
+  // Re-sync enclosure parameter inputs whenever Undo/Redo or doc switch changes saved node values (#2056).
+  useEffect(() => {
+    setWallMM(savedWall);
+    setBoardClearanceMM(savedBoardClr);
+    setStandoffMM(savedStandoff);
+    setLidClearanceMM(savedLidClr);
+  }, [savedWall, savedBoardClr, savedStandoff, savedLidClr, pcbBoardKey]);
 
   if (!pcb) return null;
 
