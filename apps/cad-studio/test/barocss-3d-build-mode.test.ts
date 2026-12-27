@@ -30,6 +30,12 @@ import {
   runBarocadParamUpdate,
 } from '../src/buildMode/paramSliderCoalescer';
 import {
+  MATE_PLAYBACK_UI_SYNC_INTERVAL_MS,
+  applyMateSafeEnvelopes,
+  precomputeMateSafeEnvelopes,
+  shouldSyncPlaybackUi,
+} from '../src/buildMode/kinematics/matePlaybackEnvelope';
+import {
   BAROCAD_SYSTEM_PROMPT,
   buildBarocadDownloadFilename,
   compileBarocad,
@@ -3443,6 +3449,7 @@ test('mateCollisionGuard barrel is <= 120 lines and kinematics/* submodules are 
     'elasticSpringCoupling.ts',
     'flexPipeDynamics.ts',
     'gearAndRackDetectors.ts',
+    'matePlaybackEnvelope.ts',
     'rigidMeshCollider.ts',
   ]);
 
@@ -7219,6 +7226,131 @@ test('60fps parameter slider coalescing debounces preview ticks, skips intermedi
   assert.equal(evalOk(253, false), 'committed');
   assert.equal(fullCommits, 1);
   assert.equal(verifyCalls, 2);
+});
+
+test('60fps mate playback precomputes collision envelopes once, clamps in O(1), and throttles React UI sync', () => {
+  const mates = [
+    { id: 'blocked_slide', kind: 'slider' as const, partA: 'base', partB: 'carriage', axis: 'x' as const, min: -40, max: 60 },
+    { id: 'free_hinge', kind: 'revolute' as const, partA: 'base', partB: 'arm', axis: 'z' as const, min: -90, max: 90 },
+    { id: 'neg_only', kind: 'slider' as const, partA: 'base', partB: 'piston', axis: 'y' as const, min: -80, max: -20 },
+  ];
+  const dummyDoc = emptyDoc();
+  const boxA = evaluateDoc(createParametricBoxDoc(10, 10, 10), 1);
+  assert.equal(boxA.ok, true);
+  const dummyBodies = [boxA.bodies[0]!, { ...boxA.bodies[0]!, key: 'b1' }];
+  const getLimits = (m: (typeof mates)[number]): readonly [number, number] => [m.min, m.max];
+
+  // 1. Precomputation invokes the expensive collider at most twice total (batched max + min probes)
+  let clampCalls = 0;
+  const envelopes = precomputeMateSafeEnvelopes(
+    mates,
+    dummyBodies,
+    dummyDoc,
+    getLimits,
+    undefined,
+    undefined,
+    (_mates, probeValues) => {
+      clampCalls += 1;
+      const effectiveValues: Record<string, number> = { ...probeValues };
+      const clampedMates: Record<string, { requested: number; applied: number; collided: boolean }> = {};
+      for (const m of _mates) {
+        const req = probeValues[m.id] ?? 0;
+        if (m.id === 'blocked_slide' && req > 24.5) {
+          effectiveValues[m.id] = 24.5;
+          clampedMates[m.id] = { requested: req, applied: 24.5, collided: true };
+        } else if (m.id === 'neg_only' && req < -55) {
+          effectiveValues[m.id] = -55;
+          clampedMates[m.id] = { requested: req, applied: -55, collided: true };
+        } else {
+          clampedMates[m.id] = { requested: req, applied: req, collided: false };
+        }
+      }
+      return { effectiveValues, clampedMates };
+    },
+  );
+  assert.equal(clampCalls, 2, 'must probe only batched max and min extremes once per model');
+  assert.deepEqual(envelopes.blocked_slide, {
+    min: -40,
+    max: 60,
+    safeMin: -40,
+    safeMax: 24.5,
+    clampedMin: false,
+    clampedMax: true,
+  });
+  assert.deepEqual(envelopes.free_hinge, {
+    min: -90,
+    max: 90,
+    safeMin: -90,
+    safeMax: 90,
+    clampedMin: false,
+    clampedMax: false,
+  });
+  assert.deepEqual(envelopes.neg_only, {
+    min: -80,
+    max: -20,
+    safeMin: -55,
+    safeMax: -20,
+    clampedMin: true,
+    clampedMax: false,
+  });
+
+  // 2. Playback clamps 120 simulated RAF frames purely in O(1) without touching the collider again
+  for (let frame = 0; frame < 120; frame++) {
+    const phase = 0.5 - 0.5 * Math.cos((frame / 60) * 1.6);
+    const req = {
+      blocked_slide: -40 + phase * 100,
+      free_hinge: -90 + phase * 180,
+      neg_only: -80 + phase * 60,
+    };
+    const res = applyMateSafeEnvelopes(mates, req, envelopes);
+    assert.ok(res.effectiveValues.blocked_slide <= 24.5 + 1e-9);
+    assert.equal(res.clampedMates.blocked_slide.collided, req.blocked_slide >= 24.5 - 1e-6);
+    assert.equal(res.clampedMates.free_hinge.collided, false);
+    assert.ok(res.effectiveValues.neg_only >= -55 - 1e-9);
+  }
+  assert.equal(clampCalls, 2, 'RAF frames must perform 0 mesh collision sweeps');
+
+  // 3. Real rigid collision oracle parity: blocked slider envelope matches clampMateValuesAgainstCollision
+  const realSrc = [
+    'part base:',
+    '  box floor size=[120, 40, 10] at=[0, 0, 5]',
+    '  box wall size=[16, 40, 30] at=[16, 0, 25]',
+    '',
+    'part carriage:',
+    '  box sled size=[18, 24, 16] at=[-20, 0, 20]',
+    '',
+    'mate slide_x slider base carriage axis=x limits=[0, 40]',
+  ].join('\n');
+  const realCompiled = compileBarocad(realSrc, 'slide-check.barocad');
+  assert.equal(realCompiled.ok, true);
+  const realEval = evaluateDoc(realCompiled.doc, 1);
+  assert.equal(realEval.ok, true);
+  const realEnvs = precomputeMateSafeEnvelopes(
+    realCompiled.mates,
+    realEval.bodies,
+    realCompiled.doc,
+    m => [m.min ?? 0, m.max ?? 40],
+  );
+  const directMax = clampMateValuesAgainstCollision(realCompiled.mates, { slide_x: 40 }, realEval.bodies, realCompiled.doc);
+  assert.ok(realEnvs.slide_x.clampedMax, 'wall must block slider before 40 mm');
+  assert.ok(Math.abs(realEnvs.slide_x.safeMax - directMax.effectiveValues.slide_x) < 1e-6);
+  const directMid = clampMateValuesAgainstCollision(realCompiled.mates, { slide_x: 10 }, realEval.bodies, realCompiled.doc);
+  const envMid = applyMateSafeEnvelopes(realCompiled.mates, { slide_x: 10 }, realEnvs);
+  assert.equal(envMid.effectiveValues.slide_x, directMid.effectiveValues.slide_x);
+  assert.equal(envMid.clampedMates.slide_x.collided, false);
+
+  // 4. React UI sync throttling (~15 FPS / 66 ms interval)
+  assert.equal(MATE_PLAYBACK_UI_SYNC_INTERVAL_MS, 66);
+  let lastSync = 0;
+  let uiSyncs = 0;
+  for (let i = 0; i <= 60; i++) {
+    const now = i * (1000 / 60);
+    if (shouldSyncPlaybackUi(now, lastSync)) {
+      lastSync = now;
+      uiSyncs += 1;
+    }
+  }
+  assert.ok(uiSyncs >= 14 && uiSyncs <= 17, `Expected ~15 UI syncs/sec, got ${uiSyncs}`);
 });
 
 test('Gate 2 excludes meshed bevel gear pairs while catching gear-housing collisions, Gate 3 moves compound X->Z->spindle descendants together, and physics self-heal runs up to 2 bounded passes', async () => {
