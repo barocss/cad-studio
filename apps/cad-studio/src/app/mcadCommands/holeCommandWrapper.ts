@@ -23,6 +23,7 @@ import {
   type Vec3,
 } from '@barocss/cad-model/engine';
 import { brepsForDoc } from '../../viewport/constructionPlaneGeometry';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { applyPlanarHoleTilt } from '../holePlaneAngleEdit';
 import {
   EPS,
@@ -536,10 +537,10 @@ export function wrapHoleCommand(base: Command): Command {
         const cbDia = Number(values.cd);
         const cbDepth = Number(values.ch);
         if (!Number.isFinite(cbDia) || (Number.isFinite(dCheck) && cbDia <= dCheck + 1e-6)) {
-          throw refusal('VALUE', 'Counterbore diameter must be greater than the hole diameter.');
+          throw refusal('VALUE', studioT(loadStudioLocale(), 'hud.hole.validation.counterboreWider'));
         }
         if (!Number.isFinite(cbDepth) || cbDepth <= 0) {
-          throw refusal('VALUE', 'Counterbore depth must be positive.');
+          throw refusal('VALUE', studioT(loadStudioLocale(), 'hud.hole.validation.counterboreDepthPositive'));
         }
         if (values.tend === 'blind') {
           const blindDepth = Number(values.depth);
@@ -637,10 +638,10 @@ export function wrapHoleCommand(base: Command): Command {
         const cbDia = Number(values.cd);
         const cbDepth = Number(values.ch);
         if (!Number.isFinite(cbDia) || cbDia <= radius * 2 + 1e-6) {
-          throw refusal('VALUE', 'Counterbore diameter must be greater than the hole diameter.');
+          throw refusal('VALUE', studioT(loadStudioLocale(), 'hud.hole.validation.counterboreWider'));
         }
         if (!Number.isFinite(cbDepth) || cbDepth <= 0) {
-          throw refusal('VALUE', 'Counterbore depth must be positive.');
+          throw refusal('VALUE', studioT(loadStudioLocale(), 'hud.hole.validation.counterboreDepthPositive'));
         }
         if (depth !== undefined && cbDepth >= depth - 1e-6) {
           const safeMax = Math.max(0.5, Math.floor((depth - 0.5) * 10) / 10);
