@@ -8,6 +8,7 @@ import {
 } from '@barocss/gpu';
 import type { SimulationTelemetryBindingDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, DisplayFace, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { ScalarMap } from './scalarMaps';
 import type { AnalysisTriangleMesh } from './thicknessAnalysis';
 import { resolveSimulationFace } from './simulationFea';
@@ -126,10 +127,11 @@ export function buildAutoTelemetryBindings(bodies: readonly BodyResult[]): Simul
       farFace = f;
     }
   }
+  const locale = loadStudioLocale();
   return [
     {
       id: 'twin-bore-temp',
-      label: boreFace.kind === 'curved' ? 'Bearing Bore Hotspot' : 'Primary Thermal Node',
+      label: boreFace.kind === 'curved' ? studioT(locale, 'simulate.twinDefaultBoreLabel') : studioT(locale, 'simulate.twinDefaultPrimaryLabel'),
       protocol: 'mqtt',
       topic: 'factory/cell1/bearing/temp_c',
       unit: '°C',
@@ -146,7 +148,7 @@ export function buildAutoTelemetryBindings(bodies: readonly BodyResult[]): Simul
     },
     {
       id: 'twin-flange-temp',
-      label: 'Mounting Flange Sink',
+      label: studioT(locale, 'simulate.twinDefaultFlangeLabel'),
       protocol: 'opcua',
       topic: 'factory/cell1/flange/temp_c',
       unit: '°C',
@@ -347,7 +349,7 @@ export function buildDigitalTwinThermalScalarMap(
       { value: 84, label: 'critical (84 °C)' },
     ],
     legend: {
-      title: `Digital Twin Thermal · t=${frame.elapsedSec.toFixed(2)}s`,
+      title: studioT(loadStudioLocale(), 'simulate.twinThermalLegendTitle', { t: frame.elapsedSec.toFixed(2) }),
       stops: [
         [25, '#1d4ed8'],
         [42, '#06b6d4'],
