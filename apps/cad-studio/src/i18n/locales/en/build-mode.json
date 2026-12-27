@@ -131,6 +131,7 @@
   "buildMode.chat.defaultImagePrompt": "Design a 3D model based on the attached reference photo/sketch.",
   "buildMode.chat.imageLimitToast": "Up to {max} reference images can be attached per turn.",
   "buildMode.chat.send": "Send",
+  "buildMode.chat.scrollToBottom": "Scroll to latest message",
   "buildMode.chat.pinTag": "Pin {number} · {label}",
   "buildMode.chat.removePin": "Remove pin",
   "buildMode.chat.verifiedHeader": "B-Rep Build Verified ({count} checks)",

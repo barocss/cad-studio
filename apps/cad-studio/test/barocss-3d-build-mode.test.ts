@@ -6558,4 +6558,60 @@ test('3-way AI intent router parses JSON safely, routes auto/explicit modes with
   assert.equal(koHtml.includes('data-build-intent-badge="chat_qa"'), true);
 });
 
+test('shadcn Chat UI primitives render ScrollArea, avatars, bubbles, PromptInput, and Collapsible cards cleanly', () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatPane, {
+        fileName: 'rover.barocad',
+        versionNumber: 1,
+        featureCount: 3,
+        canUndo: true,
+        connection: { mode: 'gemini-live', runtime: 'agy' },
+        streaming: false,
+        activeToolLabel: null,
+        messages: [
+          { id: 'u1', role: 'user', text: '4륜 탐사 로버 만들어줘', timestamp: 1 },
+          {
+            id: 'a1',
+            role: 'assistant',
+            text: '완료했습니다.',
+            architectSpec: '1) 160x90x60 mm',
+            architectStreaming: false,
+            verificationPills: [{ id: 'manifold', label: '매니폴드', value: 'OK', ok: true }],
+            timestamp: 2,
+          },
+        ],
+        activePin: null,
+        draftPrompt: '',
+        onDraftPromptChange: () => {},
+        onSendPrompt: () => {},
+        onNewBuild: () => {},
+        onUndo: () => {},
+        onClearActivePin: () => {},
+        onImportFile: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+        onToggleAutoRefine: () => {},
+      }),
+    ),
+  );
+  assert.equal(html.includes('data-slot="scroll-area"'), true);
+  assert.equal(html.includes('data-slot="scroll-area-viewport"'), true);
+  assert.equal(html.includes('data-slot="chat-message"'), true);
+  assert.equal(html.includes('data-slot="chat-avatar"'), true);
+  assert.equal(html.includes('data-slot="chat-bubble"'), true);
+  assert.equal(html.includes('data-slot="chat-suggestion-bar"'), true);
+  assert.equal(html.includes('data-slot="chat-prompt-input"'), true);
+  assert.equal(html.includes('data-slot="chat-prompt-toolbar"'), true);
+  assert.equal(html.includes('data-build-architect-card="true"'), true);
+  assert.equal(html.includes('data-build-verification-card="true"'), true);
+  assert.equal(html.includes('aria-expanded="false"'), true);
+  assert.equal(html.includes('data-build-auto-refine-btn="true"'), true);
+  assert.equal(html.includes('data-build-send-btn="true"'), true);
+});
+
 
