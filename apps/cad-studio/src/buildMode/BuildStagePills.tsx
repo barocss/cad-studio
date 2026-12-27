@@ -82,9 +82,16 @@ export interface BuildStagePillsProps {
   readonly onToggleParts?: () => void;
   readonly onTogglePartIsolate?: (bodyKey: string) => void;
   readonly onTogglePartHidden?: (bodyKey: string) => void;
+  readonly onTogglePartGroupIsolate?: (bodyKeys: readonly string[]) => void;
+  readonly onTogglePartGroupHidden?: (bodyKeys: readonly string[]) => void;
   readonly onChangePartMaterial?: (
     bodyKey: string,
     presetId: BuildPartMaterialPresetId,
+  ) => void;
+  readonly onChangePartGroupMaterial?: (
+    bodyKeys: readonly string[],
+    presetId: BuildPartMaterialPresetId,
+    groupLabel: string,
   ) => void;
   readonly onShowAllParts?: () => void;
   readonly activeCameraPreset?: BuildCameraPreset | null;
@@ -161,7 +168,10 @@ export function BuildStagePills({
   onToggleParts,
   onTogglePartIsolate,
   onTogglePartHidden,
+  onTogglePartGroupIsolate,
+  onTogglePartGroupHidden,
   onChangePartMaterial,
+  onChangePartGroupMaterial,
   onShowAllParts,
   activeCameraPreset = null,
   onSetCameraView,
@@ -377,7 +387,10 @@ export function BuildStagePills({
           hasActiveFilter={hasActivePartFilter}
           onToggleIsolate={onTogglePartIsolate}
           onToggleHidden={onTogglePartHidden}
+          onToggleGroupIsolate={onTogglePartGroupIsolate}
+          onToggleGroupHidden={onTogglePartGroupHidden}
           onChangePartMaterial={onChangePartMaterial}
+          onChangePartGroupMaterial={onChangePartGroupMaterial}
           onShowAll={onShowAllParts}
           onClose={onToggleParts}
         />

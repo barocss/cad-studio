@@ -65,9 +65,16 @@ export interface BuildArtifactStageProps {
   readonly hasActivePartFilter?: boolean;
   readonly onTogglePartIsolate?: (bodyKey: string) => void;
   readonly onTogglePartHidden?: (bodyKey: string) => void;
+  readonly onTogglePartGroupIsolate?: (bodyKeys: readonly string[]) => void;
+  readonly onTogglePartGroupHidden?: (bodyKeys: readonly string[]) => void;
   readonly onChangePartMaterial?: (
     bodyKey: string,
     presetId: BuildPartMaterialPresetId,
+  ) => void;
+  readonly onChangePartGroupMaterial?: (
+    bodyKeys: readonly string[],
+    presetId: BuildPartMaterialPresetId,
+    groupLabel: string,
   ) => void;
   readonly onShowAllParts?: () => void;
   readonly activeCameraPreset?: BuildCameraPreset | null;
@@ -166,7 +173,10 @@ export function BuildArtifactStage({
   hasActivePartFilter,
   onTogglePartIsolate,
   onTogglePartHidden,
+  onTogglePartGroupIsolate,
+  onTogglePartGroupHidden,
   onChangePartMaterial,
+  onChangePartGroupMaterial,
   onShowAllParts,
   activeCameraPreset,
   onSetCameraView,
@@ -564,7 +574,10 @@ export function BuildArtifactStage({
         onToggleParts={handleToggleParts}
         onTogglePartIsolate={onTogglePartIsolate}
         onTogglePartHidden={onTogglePartHidden}
+        onTogglePartGroupIsolate={onTogglePartGroupIsolate}
+        onTogglePartGroupHidden={onTogglePartGroupHidden}
         onChangePartMaterial={onChangePartMaterial}
+        onChangePartGroupMaterial={onChangePartGroupMaterial}
         onShowAllParts={onShowAllParts}
         activeCameraPreset={activeCameraPreset}
         onSetCameraView={onSetCameraView}

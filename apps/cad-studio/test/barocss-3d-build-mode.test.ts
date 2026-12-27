@@ -65,13 +65,16 @@ import { BuildChatCards } from '../src/buildMode/BuildChatCards';
 import {
   appendVersionSnapshot,
   buildPartSummaryItems,
+  BuildPartsPopover,
   computePartDimensionsMm,
   createInitialVersionSnapshot,
   findVersionSnapshotById,
+  groupBuildPartSummaryItems,
   MAX_BUILD_VERSION_SNAPSHOTS,
   resolveViewportBodyFilterIndices,
   togglePartHiddenKey,
   togglePartIsolatedKey,
+  type BuildPartSummaryItem,
 } from '../src/buildMode/BuildPartsAndVersionsPopover';
 import { createParametricBoxDoc } from '../src/buildMode/buildTelemetry';
 import { agyArgs } from '../server/agyRunner';
@@ -5285,4 +5288,96 @@ test('BuildArtifactStage Parts popover does not auto-close when replay is open a
   assert.equal(stageSrc.includes('const justOpenedReplay = Boolean(replayOpen) && !prevReplayOpenRef.current;'), true);
   assert.equal(stageSrc.includes('if (next && replayOpen) {\n      onCloseReplay?.();\n    }'), true);
   assert.equal(stageSrc.includes('onToggleParts={handleToggleParts}'), true);
+});
+
+test('DRY instancing prompt rule enforces 2-level part -> subassembly -> place nesting', () => {
+  const codeFirst = formatBarocadCodeFirstPrompt('Build a 4WD rover', null);
+  const selfImprove = formatBarocadSelfImprovePrompt('box chassis size=[80,40,20]', '- Bodies: 1 (OK)');
+
+  for (const [label, prompt] of [['codeFirst', codeFirst], ['selfImprove', selfImprove]] as const) {
+    assert.equal(prompt.includes('DRY Instancing Rule'), true, `${label} must include DRY Instancing Rule`);
+    assert.equal(prompt.includes('NEVER copy-paste identical repeated components'), true, `${label} must forbid copy-paste duplicates`);
+    assert.equal(prompt.includes('subassembly rocker_bogie:'), true, `${label} must show 2-level subassembly example`);
+    assert.equal(prompt.includes('place wheel as wheel_front'), true, `${label} must show part placement inside subassembly`);
+    assert.equal(prompt.includes('place rocker_bogie as bogie_left'), true, `${label} must show subassembly placement`);
+    assert.equal(prompt.includes('place rocker_bogie as bogie_right'), true, `${label} must show mirrored placement`);
+  }
+});
+
+test('groupBuildPartSummaryItems groups repeated wheel/jet instances with ×N badges while keeping singletons flat', () => {
+  const makeItem = (
+    key: string,
+    name: string,
+    dimsLabel: string,
+    overrides: Partial<BuildPartSummaryItem> = {},
+  ): BuildPartSummaryItem => ({
+    index: 0,
+    key,
+    name,
+    dimsMm: [10, 10, 10],
+    dimsLabel,
+    colorHex: '#cbd5e1',
+    materialPresetId: 'original',
+    hidden: false,
+    isolated: false,
+    ...overrides,
+  });
+
+  const items: readonly BuildPartSummaryItem[] = [
+    makeItem('b1', 'chassis.main_body', '220×104×42 mm'),
+    makeItem('b2', 'wheel_fl.core.tire', '36×13×36 mm'),
+    makeItem('b3', 'wheel_fr.core.tire', '36×13×36 mm', { hidden: true }),
+    makeItem('b4', 'wheel_rl.core.tire', '36×13×36 mm'),
+    makeItem('b5', 'wheel_rr.core.tire', '36×13×36 mm'),
+    makeItem('b6', 'airwing_jet_1.airframe.delta_wing', '20×15×2 mm'),
+    makeItem('b7', 'airwing_jet_2.airframe.delta_wing', '20×15×2 mm'),
+    makeItem('b8', 'airwing_jet_3.airframe.delta_wing', '20×15×2 mm'),
+    makeItem('b9', 'airwing_jet_4.airframe.delta_wing', '20×15×2 mm'),
+    makeItem('b10', 'greenhouse.canopy', '90×60×18 mm'),
+  ];
+
+  const groups = groupBuildPartSummaryItems(items);
+  assert.equal(groups.length, 4);
+
+  assert.equal(groups[0]!.count, 1);
+  assert.equal(groups[0]!.label, 'chassis.main_body');
+
+  assert.equal(groups[1]!.count, 4);
+  assert.equal(groups[1]!.label, 'wheel · core.tire');
+  assert.equal(groups[1]!.allHidden, false);
+  assert.deepEqual(groups[1]!.items.map(i => i.key), ['b2', 'b3', 'b4', 'b5']);
+
+  assert.equal(groups[2]!.count, 4);
+  assert.equal(groups[2]!.label, 'airwing_jet · airframe.delta_wing');
+  assert.deepEqual(groups[2]!.items.map(i => i.key), ['b6', 'b7', 'b8', 'b9']);
+
+  assert.equal(groups[3]!.count, 1);
+  assert.equal(groups[3]!.label, 'greenhouse.canopy');
+
+  // SSR render verifies ×4 pills, group controls, and flat singletons without raw HTML controls
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildPartsPopover, {
+        items,
+        hasActiveFilter: false,
+        onToggleIsolate: () => {},
+        onToggleHidden: () => {},
+        onToggleGroupIsolate: () => {},
+        onToggleGroupHidden: () => {},
+        onChangePartMaterial: () => {},
+        onChangePartGroupMaterial: () => {},
+        onShowAll: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.equal((html.match(/data-build-part-group-count="4"/g) ?? []).length, 2);
+  assert.equal(html.includes('×4'), true);
+  assert.equal(html.includes('data-build-part-group-visibility='), true);
+  assert.equal(html.includes('data-build-part-group-isolate='), true);
+  assert.equal(html.includes('data-build-part-group-material='), true);
+  assert.equal(html.includes('data-build-part-row="b1"'), true);
+  assert.equal(html.includes('data-build-part-row="b10"'), true);
 });

@@ -94,6 +94,24 @@ const BAROCAD_INCREMENTAL_PATCH_INSTRUCTION = [
   '- For full redesigns or structural re-organization, emit a complete ```barocad ... ``` block instead.',
 ].join('\n');
 
+const BAROCAD_DRY_INSTANCING_RULE = [
+  'DRY Instancing Rule (MANDATORY for repeated parts — wheels, tires, hubs, bolts, legs, arms, brackets, jets, panels):',
+  '- NEVER copy-paste identical repeated components as separate top-level geometry blocks (`wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`).',
+  '- Define each reusable `part <name>:` ONCE, compose multi-component modules inside `subassembly <name>:`, and instantiate with `place` or `repeat` so CAD trees stay compact and edits propagate everywhere.',
+  '- 2-level nested `part -> subassembly -> place` pattern:',
+  '```barocad',
+  'part wheel:',
+  '  cylinder tire r=18 h=12 axis=y material=rubber',
+  '  cylinder hub r=11 h=13 axis=y material=alloy',
+  'subassembly rocker_bogie:',
+  '  place wheel as wheel_front at=[38, 0, 0]',
+  '  place wheel as wheel_rear at=[-38, 0, 0]',
+  'place rocker_bogie as bogie_left at=[0, 48, 18]',
+  'place rocker_bogie as bogie_right at=[0, -48, 18]',
+  'mate rocker_l revolute chassis bogie_left axis=y at=[0, 44, 18] limits=[-18, 18]',
+  '```',
+].join('\n');
+
 const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   'High-Craft Multi-Part Design Discipline (apply to complex vehicles, robots, mechanisms, watches, drones, and enclosures):',
   '- Avoid boxy single-extrusion slabs: sculpt primary silhouettes with multi-station `loft ... smooth=true`, `revolve`, `pipe`, `dome`, `fillet`, and `chamfer`.',
@@ -101,6 +119,7 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   '- Layer functional detail: add spokes, bolts, cooling ribs, louvers, or blades using `repeat circular`/`linear`, `pattern`, `emboss`/`engrave`, and reusable `subassembly` blocks.',
   '- Separate PBR materials cleanly: low `metalness` (0.06..0.18) with `clearcoat` (0.30..0.55) for painted/ceramic/glass surfaces vs high `metalness` (0.82..0.96, `clearcoat=0`) for bare alloys and matte rubber/carbon.',
   '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
+  BAROCAD_DRY_INSTANCING_RULE,
 ].join('\n');
 
 const BAROCAD_MAX_TELEMETRY_BODIES = 24;
@@ -218,6 +237,7 @@ const BAROCAD_SELF_IMPROVE_RUBRIC = [
   '3. Functional surface detail: enrich plain panels with grilles, spokes via `repeat circular`, vents, seams, pipes, or fasteners.',
   '4. Multi-material PBR contrast: pair low-metalness clearcoat paint/glass with high-metalness bare alloy (`clearcoat=0`) and matte rubber/carbon.',
   '5. Studio lighting: tune `render:` exposure, rim separation, roughness, and camera framing for crisp depth.',
+  BAROCAD_DRY_INSTANCING_RULE,
 ].join('\n');
 
 /** Builds a visual self-critique prompt with the current BaroCAD source, B-Rep telemetry, and optional per-part table. */

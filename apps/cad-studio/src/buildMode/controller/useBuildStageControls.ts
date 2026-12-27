@@ -416,6 +416,49 @@ export function useBuildStageControls({
     });
   }, [beforeSnapshotUrl, onCaptureViewportPng, splitCompareOpen]);
 
+  const handleChangePartGroupMaterial = useCallback(
+    (bodyKeys: readonly string[], presetId: BuildPartMaterialPresetId, groupLabel: string) => {
+      if (bodyKeys.length === 0) return;
+      void captureBefore();
+      let nextRender = render;
+      for (const key of bodyKeys) {
+        nextRender = applyPartMaterialPreset(nextRender, key, presetId);
+      }
+      if (Object.keys(nextRender.appearances).length > 0) {
+        savedBodyAppearancesRef.current = nextRender.appearances;
+      }
+      onCommitRender(nextRender);
+      const opt = BUILD_PART_MATERIAL_PRESET_OPTIONS.find(o => o.id === presetId);
+      const matLabel = opt ? t(opt.labelKey) : presetId;
+      recordVersionSnapshot({
+        label: t('buildMode.version.partMaterialUpdate', {
+          part: `${groupLabel} (×${bodyKeys.length})`,
+          material: matLabel,
+        }),
+        doc,
+        render: nextRender,
+        bodyCount: bodies.length,
+        barocadSource: currentBarocadSource,
+        lookPreset,
+        mates: compiledMates,
+        studies: compiledStudies,
+      });
+    },
+    [
+      bodies.length,
+      captureBefore,
+      compiledMates,
+      compiledStudies,
+      currentBarocadSource,
+      doc,
+      lookPreset,
+      onCommitRender,
+      recordVersionSnapshot,
+      render,
+      t,
+    ],
+  );
+
   const resetStageControls = useCallback(() => {
     pendingAutoFrameRef.current = false;
     savedBodyAppearancesRef.current = null;
@@ -486,6 +529,7 @@ export function useBuildStageControls({
     handleSetCameraView,
     handleSelectLookPreset,
     handleChangePartMaterial,
+    handleChangePartGroupMaterial,
     handleSelectVariant,
     handleToggleCritiqueItem,
     handleApplyCritique,

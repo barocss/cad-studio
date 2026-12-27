@@ -86,6 +86,46 @@ export function useBuildPartFilters({
     [effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, updatePartFilters],
   );
 
+  const handleTogglePartGroupHidden = useCallback(
+    (bodyKeys: readonly string[]) => {
+      if (bodyKeys.length === 0) return;
+      const allHidden = bodyKeys.every(k => effectiveHiddenBodyKeys.has(k));
+      const nextHidden = new Set(effectiveHiddenBodyKeys);
+      const nextIsolated = new Set(effectiveIsolatedBodyKeys);
+      for (const k of bodyKeys) {
+        if (allHidden) {
+          nextHidden.delete(k);
+        } else {
+          nextHidden.add(k);
+          nextIsolated.delete(k);
+        }
+      }
+      updatePartFilters({ hiddenKeys: nextHidden, isolatedKeys: nextIsolated });
+    },
+    [effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, updatePartFilters],
+  );
+
+  const handleTogglePartGroupIsolate = useCallback(
+    (bodyKeys: readonly string[]) => {
+      if (bodyKeys.length === 0) return;
+      const allIsolated =
+        effectiveIsolatedBodyKeys.size === bodyKeys.length
+        && bodyKeys.every(k => effectiveIsolatedBodyKeys.has(k));
+      if (allIsolated) {
+        updatePartFilters({ hiddenKeys: new Set(effectiveHiddenBodyKeys), isolatedKeys: new Set() });
+        return;
+      }
+      const nextHidden = new Set(effectiveHiddenBodyKeys);
+      const nextIsolated = new Set<string>();
+      for (const k of bodyKeys) {
+        nextIsolated.add(k);
+        nextHidden.delete(k);
+      }
+      updatePartFilters({ hiddenKeys: nextHidden, isolatedKeys: nextIsolated });
+    },
+    [effectiveHiddenBodyKeys, effectiveIsolatedBodyKeys, updatePartFilters],
+  );
+
   const handleShowAllParts = useCallback(() => {
     updatePartFilters({ hiddenKeys: new Set(), isolatedKeys: new Set() });
   }, [updatePartFilters]);
@@ -95,6 +135,8 @@ export function useBuildPartFilters({
     hasActivePartFilter,
     handleTogglePartHidden,
     handleTogglePartIsolate,
+    handleTogglePartGroupHidden,
+    handleTogglePartGroupIsolate,
     handleShowAllParts,
   };
 }
