@@ -9,12 +9,17 @@ import type {
   BarocadStudySpec,
 } from '../barocadCompiler';
 import {
-  clampMateValuesAgainstCollision,
   computeDynamicFlexPipeGeometry,
   getArticulatedMates,
   getMateInitialValue,
   getMateLimits,
 } from '../barocadRuntimeWiring';
+import {
+  MATE_PLAYBACK_UI_SYNC_INTERVAL_MS,
+  applyMateSafeEnvelopes,
+  precomputeMateSafeEnvelopes,
+  shouldSyncPlaybackUi,
+} from '../kinematics/matePlaybackEnvelope';
 import { computeStressIsStale, type BuildTranslateFn } from '../buildModeTypes';
 import {
   assessLateralPushTipping,
@@ -65,10 +70,24 @@ export function useBuildMatesAndPhysics({
 
   const physicsRafRef = useRef<number | null>(null);
   const physicsRunIdRef = useRef(0);
+  const latestPlaybackValuesRef = useRef<Record<string, number> | null>(null);
   const onApplyBodyTransformsRef = useRef(onApplyBodyTransforms);
   onApplyBodyTransformsRef.current = onApplyBodyTransforms;
   const onApplyFlexPipeBodiesRef = useRef(onApplyFlexPipeBodies);
   onApplyFlexPipeBodiesRef.current = onApplyFlexPipeBodies;
+
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const bodiesRef = useRef(bodies);
+  bodiesRef.current = bodies;
+  const compiledMatesRef = useRef(compiledMates);
+  compiledMatesRef.current = compiledMates;
+  const compiledGearsRef = useRef(compiledGears);
+  compiledGearsRef.current = compiledGears;
+  const compiledFlexPipesRef = useRef(compiledFlexPipes);
+  compiledFlexPipesRef.current = compiledFlexPipes;
+  const physicsTransformRef = useRef(physicsTransform);
+  physicsTransformRef.current = physicsTransform;
 
   const cancelPhysicsRaf = useCallback(() => {
     physicsRunIdRef.current += 1;
@@ -80,17 +99,26 @@ export function useBuildMatesAndPhysics({
 
   const articulatedMates = useMemo(() => getArticulatedMates(compiledMates), [compiledMates]);
   const physicsMetrics = useMemo(() => computePhysicsAssemblyMetrics(bodies), [bodies]);
-  const collisionClamp = useMemo(
+  // Precompute each mate's safe collision envelope once per model (batched min/max probes),
+  // avoiding per-frame 3D triangle-mesh collision sweeps during both playback and manual dragging.
+  const mateSafeEnvelopes = useMemo(
     () =>
-      clampMateValuesAgainstCollision(
+      precomputeMateSafeEnvelopes(
         compiledMates,
-        mateValues,
         bodies,
         doc,
+        getMateLimits,
         compiledGears,
         compiledFlexPipes,
       ),
-    [bodies, compiledFlexPipes, compiledGears, compiledMates, doc, mateValues],
+    [bodies, compiledFlexPipes, compiledGears, compiledMates, doc],
+  );
+  const mateSafeEnvelopesRef = useRef(mateSafeEnvelopes);
+  mateSafeEnvelopesRef.current = mateSafeEnvelopes;
+
+  const collisionClamp = useMemo(
+    () => applyMateSafeEnvelopes(articulatedMates, mateValues, mateSafeEnvelopes),
+    [articulatedMates, mateSafeEnvelopes, mateValues],
   );
   const clampedMates = collisionClamp.clampedMates;
 
@@ -176,9 +204,11 @@ export function useBuildMatesAndPhysics({
   );
 
   useEffect(() => {
+    // While matePlaying is active, the 60fps RAF loop pushes transforms directly to Three.js.
+    if (matePlaying) return;
     onApplyBodyTransformsRef.current?.(liveTransforms);
     onApplyFlexPipeBodiesRef.current?.(flexDynamics.bodyOverrides);
-  }, [flexDynamics.bodyOverrides, liveTransforms]);
+  }, [flexDynamics.bodyOverrides, liveTransforms, matePlaying]);
 
   useEffect(
     () => () => {
@@ -193,6 +223,10 @@ export function useBuildMatesAndPhysics({
     if (!matePlaying || articulatedMates.length === 0) return;
     let rafId = 0;
     const startMs = performance.now();
+    let lastUiSyncMs = startMs - MATE_PLAYBACK_UI_SYNC_INTERVAL_MS;
+    let pendingFlush = false;
+    latestPlaybackValuesRef.current = null;
+
     const tick = (nowMs: number) => {
       const elapsedSec = (nowMs - startMs) / 1000;
       const phase = 0.5 - 0.5 * Math.cos(elapsedSec * 1.6);
@@ -201,12 +235,45 @@ export function useBuildMatesAndPhysics({
         const [min, max] = getMateLimits(mate);
         next[mate.id] = min + phase * (max - min);
       }
-      setMateValues(next);
+      latestPlaybackValuesRef.current = next;
+      pendingFlush = true;
+
+      // O(1) envelope clamp + direct 60fps Three.js transform push without React re-renders.
+      const clamped = applyMateSafeEnvelopes(articulatedMates, next, mateSafeEnvelopesRef.current);
+      const frameTransforms = composePhysicsAndMateBodyTransforms(
+        physicsTransformRef.current,
+        compiledMatesRef.current,
+        clamped.effectiveValues,
+        bodiesRef.current,
+        docRef.current,
+        compiledGearsRef.current,
+      );
+      onApplyBodyTransformsRef.current?.(frameTransforms);
+      if (compiledFlexPipesRef.current.length > 0) {
+        const frameFlex = computeDynamicFlexPipeGeometry(
+          compiledFlexPipesRef.current,
+          frameTransforms,
+          bodiesRef.current,
+          docRef.current,
+        );
+        onApplyFlexPipeBodiesRef.current?.(frameFlex.bodyOverrides);
+      }
+
+      if (shouldSyncPlaybackUi(nowMs, lastUiSyncMs, MATE_PLAYBACK_UI_SYNC_INTERVAL_MS)) {
+        lastUiSyncMs = nowMs;
+        pendingFlush = false;
+        setMateValues(next);
+      }
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
+      const finalValues = latestPlaybackValuesRef.current;
+      latestPlaybackValuesRef.current = null;
+      if (pendingFlush && finalValues) {
+        setMateValues(finalValues);
+      }
     };
   }, [articulatedMates, matePlaying]);
 
@@ -337,6 +404,7 @@ export function useBuildMatesAndPhysics({
     setPhysicsMode('idle');
     setPhysicsTipped(false);
     setPhysicsTransform(null);
+    latestPlaybackValuesRef.current = null;
     setMatePlaying(false);
     if (articulatedMates.length > 0) {
       const resetVals: Record<string, number> = {};
