@@ -110,6 +110,14 @@ import {
   evaluateBuildCodeDraft,
 } from '../src/buildMode/BuildCodeWorkbench';
 import {
+  BarocadCodeEditor,
+  BarocadHighlightedCode,
+} from '../src/buildMode/BarocadCodeEditor';
+import {
+  extractBarocadErrorLines,
+  tokenizeBarocadLine,
+} from '../src/buildMode/barocadSyntaxTokenizer';
+import {
   findCoupledGearFollowers,
   findCoupledLinearFollowers,
 } from '../src/buildMode/mateCollisionGuard';
@@ -5491,4 +5499,125 @@ test('shouldScheduleAutoRefine enforces single-pass guard and BuildChatPane rend
   assert.equal(onHtml.includes('aria-pressed="true"'), true);
   assert.equal(onHtml.includes('Auto-Refine'), true);
 });
+
+test('barocadSyntaxTokenizer preserves exact line text and classifies all token kinds', () => {
+  for (const sampleId of ['modular-rover', 'precision-leadscrew-stage'] as const) {
+    const sample = findBuildSampleById(sampleId);
+    assert.ok(sample, `Missing sample ${sampleId}`);
+    for (const line of sample.barocadSource.split(/\r?\n/)) {
+      const tokens = tokenizeBarocadLine(line);
+      assert.equal(
+        tokens.map(t => t.text).join(''),
+        line,
+        `Tokenizer must reconstruct line byte-for-byte in ${sampleId}: ${JSON.stringify(line)}`,
+      );
+    }
+  }
+
+  const pick = (line: string) => tokenizeBarocadLine(line).filter(t => t.kind !== 'plain' || t.text.trim().length > 0);
+  assert.deepEqual(
+    pick('# rover comment').map(t => [t.kind, t.text]),
+    [['comment', '# rover comment']],
+  );
+  assert.deepEqual(
+    pick('param stroke = 20mm [0mm..44mm]').map(t => [t.kind, t.text]),
+    [
+      ['declaration', 'param'],
+      ['plain', 'stroke'],
+      ['punctuation', '='],
+      ['number', '20mm'],
+      ['punctuation', '['],
+      ['number', '0mm'],
+      ['punctuation', '..'],
+      ['number', '44mm'],
+      ['punctuation', ']'],
+    ],
+  );
+  assert.deepEqual(
+    pick('material rover_white base="#e2e8f0" metalness=0.12').map(t => [t.kind, t.text, t.hexColor]),
+    [
+      ['declaration', 'material', undefined],
+      ['plain', 'rover_white', undefined],
+      ['attr', 'base', undefined],
+      ['punctuation', '=', undefined],
+      ['string', '"#e2e8f0"', '#e2e8f0'],
+      ['attr', 'metalness', undefined],
+      ['punctuation', '=', undefined],
+      ['number', '0.12', undefined],
+    ],
+  );
+  assert.deepEqual(
+    pick('subassembly bogie: loft bevel_gear flex_pipe frame 18deg').map(t => [t.kind, t.text]),
+    [
+      ['declaration', 'subassembly'],
+      ['plain', 'bogie'],
+      ['punctuation', ':'],
+      ['geometry', 'loft'],
+      ['geometry', 'bevel_gear'],
+      ['geometry', 'flex_pipe'],
+      ['geometry', 'frame'],
+      ['number', '18deg'],
+    ],
+  );
+  assert.deepEqual(
+    pick('part p material=rover_white:').map(t => [t.kind, t.text]),
+    [
+      ['declaration', 'part'],
+      ['plain', 'p'],
+      ['attr', 'material'],
+      ['punctuation', '='],
+      ['plain', 'rover_white'],
+      ['punctuation', ':'],
+    ],
+  );
+
+  // Error line parsing
+  const errLines = extractBarocadErrorLines([
+    'Line 4: Unknown identifier "foo"',
+    'line 12: unexpected token',
+    '줄 7: 잘못된 구문',
+    'Generic kernel failure',
+  ]);
+  assert.deepEqual([...errLines].sort((a, b) => a - b), [4, 7, 12]);
+});
+
+test('BarocadCodeEditor and BarocadHighlightedCode SSR render tokens, gutter, and error lines', () => {
+  const sampleSrc = [
+    'param w = 40 [10..120]',
+    'material coat base="#1d4ed8"',
+    'box main size=[w, 20, 10] # demo',
+    'broken_token',
+  ].join('\n');
+
+  const editorHtml = renderToStaticMarkup(
+    createElement(BarocadCodeEditor, {
+      value: sampleSrc,
+      onChange: () => {},
+      errorLines: new Set([4]),
+      editorRole: 'workbench',
+    }),
+  );
+  assert.equal(editorHtml.includes('data-build-code-editor="true"'), true);
+  assert.equal(editorHtml.includes('data-barocad-highlight-layer="true"'), true);
+  assert.equal(editorHtml.includes('data-barocad-line-gutter="true"'), true);
+  assert.equal(editorHtml.includes('data-barocad-error-line="4"'), true);
+  assert.equal(editorHtml.includes('text-purple-300'), true);
+  assert.equal(editorHtml.includes('text-emerald-300'), true);
+  assert.equal(editorHtml.includes('text-sky-300'), true);
+  assert.equal(editorHtml.includes('text-amber-300'), true);
+  assert.equal(editorHtml.includes('text-orange-300'), true);
+  assert.equal(editorHtml.includes('text-slate-500 italic'), true);
+  assert.equal(editorHtml.includes('<textarea'), true);
+
+  const readOnlyHtml = renderToStaticMarkup(
+    createElement(BarocadHighlightedCode, {
+      source: sampleSrc,
+      errorLines: new Set([2]),
+    }),
+  );
+  assert.equal(readOnlyHtml.includes('data-build-barocad-source="true"'), true);
+  assert.equal(readOnlyHtml.includes('background-color:#1d4ed8'), true);
+  assert.equal(readOnlyHtml.includes('data-barocad-error-line="2"'), true);
+});
+
 
