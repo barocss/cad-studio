@@ -791,7 +791,11 @@ export const FRAME_MITER_COMMAND: Command = {
   },
   build(ctx: Ctx, v: Values) {
     const style = (['mitre', 'butt', 'none'].includes(String(v.jointStyle)) ? String(v.jointStyle) : 'mitre') as 'mitre' | 'butt' | 'none';
-    const gap = Math.max(0, Number(v.gap ?? 0) || 0);
+    const rawGap = v.gap === undefined || v.gap === '' ? 0 : Number(v.gap);
+    if (!Number.isFinite(rawGap) || rawGap < 0 || rawGap > 50) {
+      throw refusal('VALUE', 'Weld gap must be between 0 and 50 mm.');
+    }
+    const gap = rawGap;
     const same = resolveSameFramePair(ctx);
     if (same) {
       const prevCorners = { ...(same.node.corners ?? { default: style, multi: 'order' as const, tee: 'butt' as const }) };
