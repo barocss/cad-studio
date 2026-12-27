@@ -320,5 +320,16 @@
   "robot.pasteXml.placeholder": "<robot> (URDF) 또는 <mujoco> (MJCF) XML을 붙여넣으세요…",
   "robot.pasteXml.importBtn": "불러오기",
   "robot.pasteXml.errorEmpty": "먼저 URDF 또는 MJCF XML 내용을 붙여넣으세요.",
-  "robot.pasteXml.errorFormat": "URDF(<robot>) 또는 MuJoCo MJCF(<mujoco>) XML 형식이 아닙니다."
+  "robot.pasteXml.errorFormat": "URDF(<robot>) 또는 MuJoCo MJCF(<mujoco>) XML 형식이 아닙니다.",
+  "jointsPanel.aria.holding": "조인트 {key} 유지력",
+  "jointsPanel.aria.jointValue": "조인트 {key} 값",
+  "jointsPanel.aria.playJoint": "조인트 {key} 재생",
+  "jointsPanel.aria.pauseMotion": "모션 일시정지",
+  "jointsPanel.aria.playMotion": "모션 재생",
+  "jointsPanel.aria.motionTime": "모션 시간",
+  "jointsPanel.aria.motionTimeReadout": "모션 시간 표시",
+  "jointsPanel.aria.motionSpeed": "모션 배속",
+  "jointsPanel.aria.hideLinkMasses": "링크 질량 숨기기",
+  "jointsPanel.aria.showLinkMasses": "링크 질량 표시",
+  "jointsPanel.aria.motionName": "모션 이름"
 }
