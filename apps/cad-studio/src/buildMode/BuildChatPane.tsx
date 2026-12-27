@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import {
   ChatConversation,
+  ChatMarkdownText,
   ChatMessage,
   ChatMessageAvatar,
   ChatMessageBubble,
@@ -603,7 +604,7 @@ export function BuildChatPane({
                       defaultExpanded={false}
                     />
                   )}
-                  {msg.text && <p className="whitespace-pre-wrap break-words">{msg.text}</p>}
+                  {msg.text && <ChatMarkdownText text={msg.text} />}
                   <BuildChatCards
                     message={msg}
                     isPillsCollapsed={Boolean(collapsedPills[msg.id])}

@@ -137,6 +137,7 @@ import {
   useBuildBarocadActions,
 } from '../src/buildMode/controller/useBuildBarocadActions';
 import { BuildChatPane } from '../src/buildMode/BuildChatPane';
+import { ChatMarkdownText } from '../src/components/ui/chat';
 import { BuildArtifactStage } from '../src/buildMode/BuildArtifactStage';
 import { BuildStagePills } from '../src/buildMode/BuildStagePills';
 import {
@@ -6612,6 +6613,53 @@ test('shadcn Chat UI primitives render ScrollArea, avatars, bubbles, PromptInput
   assert.equal(html.includes('aria-expanded="false"'), true);
   assert.equal(html.includes('data-build-auto-refine-btn="true"'), true);
   assert.equal(html.includes('data-build-send-btn="true"'), true);
+  assert.equal(html.includes('data-slot="chat-markdown"'), true);
+});
+
+test('ChatMarkdownText renders headings, bold, inline code, lists, and code blocks safely without XSS', () => {
+  const sampleMd = [
+    '# 설계 요약',
+    '## 재질 비교',
+    '### 볼트 규격',
+    '**알루미늄 6061-T6** 사용 시 `M6×20` 토크는 **10 N·m**입니다.',
+    '',
+    '- 항복 강도: `276 MPa`',
+    '* 질량 절감: **약 65%**',
+    '',
+    '1. 먼저 하중 경로를 확인합니다.',
+    '2. `fillet` 반경을 `2.0 mm`로 설정합니다.',
+    '',
+    '```txt',
+    '**literal** `code` inside fence',
+    '```',
+    '',
+    '<script>alert(1)</script> <img src=x onerror=alert(2)>',
+  ].join('\n');
+
+  const mdHtml = renderToStaticMarkup(createElement(ChatMarkdownText, { text: sampleMd }));
+  assert.equal(mdHtml.includes('data-slot="chat-markdown"'), true);
+  assert.equal(mdHtml.includes('<h1'), true);
+  assert.equal(mdHtml.includes('<h2'), true);
+  assert.equal(mdHtml.includes('<h3'), true);
+  assert.equal(mdHtml.includes('### 볼트 규격'), false);
+  assert.equal(mdHtml.includes('<strong'), true);
+  assert.equal(mdHtml.includes('알루미늄 6061-T6</strong>'), true);
+  assert.equal(mdHtml.includes('**알루미늄 6061-T6**'), false);
+  assert.equal(mdHtml.includes('<code'), true);
+  assert.equal(mdHtml.includes('bg-muted/70'), true);
+  assert.equal(mdHtml.includes('M6×20</code>'), true);
+  assert.equal(mdHtml.includes('`M6×20`'), false);
+  assert.equal(mdHtml.includes('<ul'), true);
+  assert.equal(mdHtml.includes('<ol'), true);
+  assert.equal(mdHtml.includes('<li>') || mdHtml.includes('<li '), true);
+  // Fenced code preserves literal markdown syntax
+  assert.equal(mdHtml.includes('<pre'), true);
+  assert.equal(mdHtml.includes('**literal** `code` inside fence'), true);
+  // XSS safety: no raw script/img tags injected
+  assert.equal(mdHtml.includes('<script>'), false);
+  assert.equal(mdHtml.includes('<img'), false);
+  assert.equal(mdHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), true);
+  assert.equal(mdHtml.includes('&lt;img src=x onerror=alert(2)&gt;'), true);
 });
 
 
