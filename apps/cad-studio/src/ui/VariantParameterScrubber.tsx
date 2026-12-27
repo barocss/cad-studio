@@ -4,6 +4,7 @@
 import { isWithinSafeBounds, type VariantParameterBounds } from '@barocss/cad-worker/variantPool';
 import type { VariantExplorerController } from '../state/useVariantExplorer';
 import { formatDeltaPct, formatMassGrams, dfmBadgeInfo, specBadgeInfo } from './VariantExplorerOverlay';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import './variantExplorer.css';
 
@@ -37,6 +38,7 @@ export function safeBandPercent(bounds: VariantParameterBounds): { leftPct: numb
 }
 
 export function VariantParameterScrubber({ controller }: VariantParameterScrubberProps) {
+  const t = useStudioT();
   const {
     open,
     scrubberOpen,
@@ -78,8 +80,8 @@ export function VariantParameterScrubber({ controller }: VariantParameterScrubbe
           <ToolIconButton
             type="button"
             size="tiny"
-            aria-label="Close parameter scrubber"
-            title="Hide sliders"
+            aria-label={t('variants.scrubber.closeAria')}
+            title={t('variants.scrubber.hideTitle')}
             onClick={closeCustomize}
           >
             <Icon name="close" small />
@@ -92,7 +94,7 @@ export function VariantParameterScrubber({ controller }: VariantParameterScrubbe
         <span className="variant-explorer-chip tone-muted">{formatDeltaPct(effectiveCandidate.massDeltaPct)}</span>
         <span className={`variant-explorer-chip tone-${specBadge.tone}`}>{specBadge.label}</span>
         <span className={`variant-explorer-chip tone-${dfmBadge.tone}`}>{dfmBadge.label}</span>
-        {scrubbing && <span className="variant-explorer-chip tone-accent">Live…</span>}
+        {scrubbing && <span className="variant-explorer-chip tone-accent">{t('variants.scrubber.live')}</span>}
       </div>
 
       <div className="variant-scrubber-list">

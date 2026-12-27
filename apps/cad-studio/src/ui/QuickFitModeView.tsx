@@ -154,7 +154,7 @@ export function QuickFitModeView({
       {showTopbar && (
         <header className="quickfit-topbar">
           <span className="brand">
-            <Icon name="deployed_code" className="accent" />
+            <Icon name="deployed_code" className="text-primary" />
             barocss
             <span className="quickfit-pill">Quick-Fit</span>
           </span>

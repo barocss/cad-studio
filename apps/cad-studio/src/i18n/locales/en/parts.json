@@ -323,5 +323,15 @@
   "sketch.text.placementAria": "Text placement",
   "sketch.text.builtInSuffix": "(Built-in default)",
   "sketch.text.loadingFont": "Loading default font…",
-  "sketch.text.noFont": "No TrueType font selected"
+  "sketch.text.noFont": "No TrueType font selected",
+  "bom.totalsAria": "BOM totals",
+  "bom.withMadeAria": "Include made parts in purchase list",
+  "variants.scrubber.closeAria": "Close parameter scrubber",
+  "variants.scrubber.hideTitle": "Hide sliders",
+  "variants.scrubber.live": "Live…",
+  "variants.explorer.updating": "Updating…",
+  "variants.explorer.actionsAria": "Active variant actions",
+  "variants.explorer.customizeAria": "Customize active variant parameters",
+  "variants.explorer.customize": "Customize",
+  "variants.explorer.lanePending": "Lane {n}…"
 }

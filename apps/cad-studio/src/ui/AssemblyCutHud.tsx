@@ -56,7 +56,7 @@ export function AssemblyCutHud({
   return (
     <aside className="card props inspector-command-drawer" aria-label={title} data-inspector-command-card="assembly-cut">
       <div className="inspector-drawer-header" data-inspector-drawer-header="true">
-        <Icon name="cad-subtract" small className="accent" />
+        <Icon name="cad-subtract" small className="text-primary" />
         <span className="inspector-drawer-title">{title}</span>
         <span className="grow" />
         {onHelp && (

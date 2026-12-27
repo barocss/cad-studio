@@ -121,7 +121,7 @@ export function StudioNoticeStack({
   return <>
     <div ref={stackRef} className="toast-stack">
       {recovery && !isRecoveryDeferred && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')} data-recovery-kind={recovery.kind ?? 'unsaved'}>
-        <Icon name="history" className="accent" />
+        <Icon name="history" className="text-primary" />
         <div>
           <div className="toast-title">
             {t(recovery.kind === 'saved' ? 'recovery.savedTitle' : 'recovery.title', { time: new Date(recovery.savedAt).toLocaleString(({ ko: 'ko-KR', en: 'en-US' } as const)[locale]) })}
@@ -163,7 +163,7 @@ export function StudioNoticeStack({
       onMouseDown={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}
     >
-      <Icon name="info" className="accent" />
+      <Icon name="info" className="text-primary" />
       <div
         className={notice.action ? 'cursor-pointer' : undefined}
         onClick={notice.action ? event => {

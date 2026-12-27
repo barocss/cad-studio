@@ -289,7 +289,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       data-topbar-brand-btn="true"
       onClick={() => setProjectsMenuOpen(open => !open)}
     >
-      <Icon name="deployed_code" className="accent" />barocss
+      <Icon name="deployed_code" className="text-primary" />barocss
     </button>
     <span className="topbar-crumb-prefix">
       <span className="topbar-brand-sep" aria-hidden="true" />
