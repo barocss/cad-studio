@@ -156,7 +156,30 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
           >
             {stlLossHint && <div className="cad-audit-item">{stlLossHint}</div>}
             {stlApproximation && <div className="cad-audit-item" aria-label={t('stlExport.approxReportAria')}>
-              {stlApproximation.approximationLines.map((line, i) => <div key={i}>{line}</div>)}
+              <div>{t(stlApproximation.format === 'ascii-stl' ? 'stlExport.approx.formatAscii' : 'stlExport.approx.formatBinary', { unit: stlApproximation.unit })}</div>
+              <div>{t(stlApproximation.mayFallbackToDisplayMesh ? 'stlExport.approx.samplingAuto' : 'stlExport.approx.samplingFixed', {
+                seg: stlApproximation.segmentsPerQuarter,
+                circle: 4 * stlApproximation.segmentsPerQuarter,
+                step: stlApproximation.angularStepDeg,
+              })}</div>
+              <div>{stlApproximation.maxCircularSagittaInUnit !== null && stlApproximation.maxRadiusMM !== null
+                ? t('stlExport.approx.chordAnalytic', {
+                    sag: stlApproximation.maxCircularSagittaInUnit.toFixed(5).replace(/\.?0+$/, ''),
+                    r: String(Math.round(stlApproximation.maxRadiusMM * stlApproximation.unitScaleFactor * 1000) / 1000),
+                    unit: stlApproximation.unit,
+                    faces: stlApproximation.analyticRadiusCount,
+                  })
+                : stlApproximation.maxCircularSagittaInUnit === 0
+                  ? t('stlExport.approx.chordPlanar', { unit: stlApproximation.unit })
+                  : stlApproximation.hasFreeformCurved
+                    ? t('stlExport.approx.chordFreeform')
+                    : t('stlExport.approx.chordFaceted')}</div>
+              {stlApproximation.boundsInUnit && <div>{t('stlExport.approx.bounds', {
+                size: stlApproximation.boundsInUnit.size.map(v => String(Math.round(v * 1000) / 1000)).join(' × '),
+                unit: stlApproximation.unit,
+                ulp: stlApproximation.float32HalfUlpInUnit >= 1e-4 ? stlApproximation.float32HalfUlpInUnit.toFixed(5).replace(/\.?0+$/, '') : stlApproximation.float32HalfUlpInUnit.toExponential(2),
+              })}</div>}
+              <div>{t('stlExport.approx.disclaimer')}</div>
             </div>}
             <div className="cad-audit-item" aria-label={t('stlExport.audit.targetBoundariesAria')}>
               {t('stlExport.audit.selectedTargets', { count: stlTargets.length, hidden: hiddenCount })}
