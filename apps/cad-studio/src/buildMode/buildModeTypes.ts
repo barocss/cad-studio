@@ -332,6 +332,8 @@ export interface BuildChatMessage {
   readonly isError?: boolean;
   readonly isOfflineGuidance?: boolean;
   readonly isInterrupted?: boolean;
+  readonly architectSpec?: string;
+  readonly architectStreaming?: boolean;
   readonly imageAttachments?: readonly BuildChatImagePreview[];
   readonly toolSteps?: readonly BuildToolStep[];
   readonly barocad?: BuildBarocadCardData;

@@ -397,5 +397,12 @@
   "buildMode.autoRefine.label": "Auto-Refine",
   "buildMode.autoRefine.tip": "Automatically run 1 visual self-improve pass after a brand-new build finishes",
   "buildMode.autoRefine.scheduledToast": "Running 1 automatic visual refinement pass…",
-  "buildMode.autoRefine.ariaLabel": "Toggle 1-pass automatic visual refinement after new builds"
+  "buildMode.autoRefine.ariaLabel": "Toggle 1-pass automatic visual refinement after new builds",
+
+  "buildMode.architect.cardTitle": "AI Design Plan",
+  "buildMode.architect.planningBadge": "Thinking…",
+  "buildMode.architect.completedBadge": "Blueprint",
+  "buildMode.architect.stagePlanning": "AI planning design spec…",
+  "buildMode.architect.stageBuilding": "Building BaroCAD model…",
+  "buildMode.architect.toggleAria": "Toggle AI design plan"
 }

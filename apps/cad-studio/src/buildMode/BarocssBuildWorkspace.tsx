@@ -193,6 +193,7 @@ export function BarocssBuildWorkspace({
           autoRefineEnabled={ctrl.autoRefineEnabled}
           onToggleAutoRefine={ctrl.handleToggleAutoRefine}
           activeToolLabel={ctrl.activeToolLabel}
+          streamingStageLabel={ctrl.streamingStageLabel}
           streamingSculptLabel={ctrl.streamingSculptLabel}
           samplesOpenRequestNonce={ctrl.samplesOpenRequestNonce}
           onOpenCodeTab={() => ctrl.handleChangeTab('code')}

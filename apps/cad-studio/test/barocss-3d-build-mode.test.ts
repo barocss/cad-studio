@@ -38,6 +38,12 @@ import {
   verifyBarocadScript,
 } from '../src/buildMode/barocadCompiler';
 import {
+  BAROCAD_ARCHITECT_SYSTEM_PROMPT,
+  formatBarocadArchitectPrompt,
+  formatBarocadRepairPrompt,
+  shouldUseTwoStageArchitectPipeline,
+} from '../src/buildMode/buildArchitectPrompt';
+import {
   BAROCAD_REFERENCE_IMAGE_HINT,
   formatBarocadCodeFirstPrompt,
   formatBarocadPartTelemetryForAi,
@@ -46,9 +52,9 @@ import {
   hasModelingOrCreationIntent,
   isLocalInstantShortcutPrompt,
   probeBuildChatConnection,
+  runTwoStageBarocadPipeline,
   streamBuildChatTurn,
 } from '../src/buildMode/buildChatSseBridge';
-import { selectBarocadDomainReference } from '../src/buildMode/buildDomainReferenceSelector';
 import {
   BUILD_PRINTER_BED_PRESETS,
   findBuildPrinterBedPreset,
@@ -62,7 +68,10 @@ import {
   type BuildTranslateFn,
 } from '../src/buildMode/buildModeTypes';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
-import { BuildChatCards } from '../src/buildMode/BuildChatCards';
+import {
+  BuildArchitectSpecCard,
+  BuildChatCards,
+} from '../src/buildMode/BuildChatCards';
 import {
   appendVersionSnapshot,
   buildPartSummaryItems,
@@ -5393,46 +5402,201 @@ test('groupBuildPartSummaryItems groups repeated wheel/jet instances with ×N ba
   assert.equal(html.includes('data-build-part-row="b10"'), true);
 });
 
-test('selectBarocadDomainReference classifies bilingual prompts across all 6 craft domains', () => {
-  const cases = [
-    { prompt: '4륜 탐사 로버 만들어줘', domain: 'vehicle-rover', sampleId: 'modular-rover' },
-    { prompt: '하이퍼카 쿠페 설계해줘', domain: 'vehicle-rover', sampleId: 'hypercar-coupe' },
-    { prompt: '6축 로봇 팔', domain: 'robot-arm', sampleId: 'robot-arm-6dof' },
-    { prompt: '전자 인클로저', domain: 'enclosure-electronics', sampleId: 'snapfit-handheld-enclosure' },
-    { prompt: '판금 브래킷', domain: 'sheet-metal', sampleId: 'louvered-rack-chassis' },
-    { prompt: 'gearbox', domain: 'mechanical-gearbox', sampleId: 'right-angle-cam-gearbox' },
-    { prompt: '유성기어 감속기', domain: 'mechanical-gearbox', sampleId: 'epicyclic-gearbox' },
-    { prompt: 'ceramic carafe', domain: 'organic-architecture', sampleId: 'ceramic-carafe' },
-    { prompt: '온실 파빌리온 만들어줘', domain: 'organic-architecture', sampleId: 'winter-garden' },
-  ] as const;
-
-  for (const c of cases) {
-    const ref = selectBarocadDomainReference(c.prompt);
-    assert.ok(ref, `Expected domain reference for "${c.prompt}"`);
-    assert.equal(ref.domain, c.domain, `Domain mismatch for "${c.prompt}"`);
-    assert.equal(ref.sampleId, c.sampleId, `Sample mismatch for "${c.prompt}"`);
-    const lines = ref.snippet.split('\n');
-    assert.ok(lines.length > 0 && lines.length <= 45, `Snippet for ${c.sampleId} must be 1..45 lines, got ${lines.length}`);
-    assert.equal(/:\s*$/.test(lines[lines.length - 1]!), false, `Snippet for ${c.sampleId} must not end with dangling block header`);
-  }
-
-  assert.equal(selectBarocadDomainReference('   '), null);
+test('buildDomainReferenceSelector is removed with zero domain regex branching in buildMode', () => {
+  const removedPath = path.resolve(process.cwd(), 'src/buildMode/buildDomainReferenceSelector.ts');
+  assert.equal(fs.existsSync(removedPath), false, 'buildDomainReferenceSelector.ts must be deleted');
+  const bridgeSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/buildMode/buildChatSseBridge.ts'),
+    'utf8',
+  );
+  assert.equal(bridgeSrc.includes('buildDomainReferenceSelector'), false);
+  assert.equal(bridgeSrc.includes('selectBarocadDomainReference'), false);
+  assert.equal(bridgeSrc.includes('Verified Domain Reference'), false);
+  assert.equal(shouldUseTwoStageArchitectPipeline(null), true);
+  assert.equal(shouldUseTwoStageArchitectPipeline('   '), true);
+  assert.equal(shouldUseTwoStageArchitectPipeline('box b size=[10,10,10]'), false);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('Stage 1 AI CAD Design Architect'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('1) 기능 & 전체 치수 (Envelope & Constraints)'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('2) 파트 & 서브어셈블리 분해 (Component Tree & DRY Instancing)'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('3) 기구학 & 하중 경로 (Kinematics, Mates & Structural Craft)'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('4) 재질 & 스튜디오 룩 (PBR Palette)'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('5) 빌드 전 검증 체크리스트 (Pre-Build Validation Contract)'), true);
+  const archPrompt = formatBarocadArchitectPrompt('4륜 탐사 로버 만들어줘', null, 1);
+  assert.equal(archPrompt.includes('4륜 탐사 로버 만들어줘'), true);
+  assert.equal(archPrompt.includes(BAROCAD_REFERENCE_IMAGE_HINT), true);
+  assert.equal(archPrompt.includes('```barocad\n'), false);
+  const repairPrompt = formatBarocadRepairPrompt(['Line 4: bad radius'], '1) Envelope: 160x90x60 mm');
+  assert.equal(repairPrompt.includes('Line 4: bad radius'), true);
+  assert.equal(repairPrompt.includes('Stage 1 Engineering Design Blueprint'), true);
+  assert.equal(repairPrompt.includes('1) Envelope: 160x90x60 mm'), true);
 });
 
-test('formatBarocadCodeFirstPrompt injects domain reference and craft brief only on fresh builds', () => {
-  const freshPrompt = formatBarocadCodeFirstPrompt('4륜 탐사 로버 만들어줘', null);
-  assert.equal(freshPrompt.includes('1-Turn Design Brief & Default Craft Floor'), true);
-  assert.equal(freshPrompt.includes('Design Plan'), true);
-  assert.equal(freshPrompt.includes('Verified Domain Reference (Vehicle / Rover — "modular-rover"'), true);
-  assert.equal(freshPrompt.includes('subassembly bogie_unit:'), true);
+test('runTwoStageBarocadPipeline sequences Architect -> Builder on new models and handles abort, empty fallback, and follow-up skip', async () => {
+  // 1. Fresh model: Stage 1 Architect -> Stage 2 Builder
+  const calls: string[] = [];
+  const stages: string[] = [];
+  let completedSpec = '';
+  let receivedBuilderPrompt = '';
+  let receivedSession: string | undefined;
 
-  const followUpPrompt = formatBarocadCodeFirstPrompt(
-    'Widen chassis to 100mm',
-    findBuildSampleById('louvered-rack-chassis')!.barocadSource,
+  const fresh = await runTwoStageBarocadPipeline({
+    prompt: '4륜 탐사 로버 만들어줘',
+    currentSource: null,
+    onStageChange: s => stages.push(s),
+    onArchitectComplete: spec => {
+      completedSpec = spec;
+    },
+    runArchitectTurn: async p => {
+      calls.push('architect');
+      assert.equal(p.includes('Stage 1 AI CAD Design Architect'), true);
+      return { ok: true, text: '1. Dimensions: 160x90x60 mm\n2. DRY wheel part', session: 'sess-arch-1' };
+    },
+    runBuilderTurn: async (builderPrompt, spec, archSession) => {
+      calls.push('builder');
+      receivedBuilderPrompt = builderPrompt;
+      receivedSession = archSession;
+      assert.equal(spec, '1. Dimensions: 160x90x60 mm\n2. DRY wheel part');
+      return { ok: true, text: '```barocad\nbox chassis size=[160,90,40]\n```', session: 'sess-arch-1' };
+    },
+  });
+  assert.equal(fresh.usedArchitect, true);
+  assert.equal(fresh.aborted, false);
+  assert.deepEqual(calls, ['architect', 'builder']);
+  assert.deepEqual(stages, ['architect', 'builder']);
+  assert.equal(completedSpec, '1. Dimensions: 160x90x60 mm\n2. DRY wheel part');
+  assert.equal(receivedSession, 'sess-arch-1');
+  assert.equal(receivedBuilderPrompt.includes('Stage 1 Engineering Design Blueprint'), true);
+  assert.equal(receivedBuilderPrompt.includes('1. Dimensions: 160x90x60 mm'), true);
+  assert.equal(receivedBuilderPrompt.includes('Default Craft Floor'), true);
+
+  // 2. Abort during Stage 1 cancels Stage 2 completely
+  const abortCtrl = new AbortController();
+  let stage2CalledOnAbort = false;
+  const abortedRun = await runTwoStageBarocadPipeline({
+    prompt: '데스크 램프 만들어줘',
+    currentSource: null,
+    signal: abortCtrl.signal,
+    runArchitectTurn: async () => {
+      abortCtrl.abort();
+      return { ok: false, text: '1. partial spec', error: 'aborted' };
+    },
+    runBuilderTurn: async () => {
+      stage2CalledOnAbort = true;
+      return { ok: true, text: '' };
+    },
+  });
+  assert.equal(abortedRun.aborted, true);
+  assert.equal(stage2CalledOnAbort, false);
+
+  // 3. Stage 1 failure stops cleanly without hanging into Stage 2
+  let stage2CalledOnErr = false;
+  const failedArch = await runTwoStageBarocadPipeline({
+    prompt: '드론 프레임 만들어줘',
+    currentSource: null,
+    runArchitectTurn: async () => ({ ok: false, text: '', error: 'upstream timeout' }),
+    runBuilderTurn: async () => {
+      stage2CalledOnErr = true;
+      return { ok: true, text: '' };
+    },
+  });
+  assert.equal(failedArch.usedArchitect, true);
+  assert.equal(failedArch.builderResult.ok, false);
+  assert.equal(failedArch.builderResult.error, 'upstream timeout');
+  assert.equal(stage2CalledOnErr, false);
+
+  // 4. Stage 1 empty text falls back cleanly to Stage 2 with raw prompt
+  let fallbackTriggered = false;
+  let fallbackBuilderPrompt = '';
+  const emptyArch = await runTwoStageBarocadPipeline({
+    prompt: '스피커 인클로저 만들어줘',
+    currentSource: null,
+    onArchitectFallback: () => {
+      fallbackTriggered = true;
+    },
+    runArchitectTurn: async () => ({ ok: true, text: '   ', session: 'sess-empty' }),
+    runBuilderTurn: async (builderPrompt, spec) => {
+      fallbackBuilderPrompt = builderPrompt;
+      assert.equal(spec, null);
+      return { ok: true, text: '```barocad\nbox spk size=[80,80,120]\n```' };
+    },
+  });
+  assert.equal(emptyArch.usedArchitect, true);
+  assert.equal(emptyArch.architectSpec, null);
+  assert.equal(fallbackTriggered, true);
+  assert.equal(fallbackBuilderPrompt.includes('Stage 1 Engineering Design Blueprint'), false);
+  assert.equal(fallbackBuilderPrompt.includes('스피커 인클로저 만들어줘'), true);
+
+  // 5. Follow-up edit skips Stage 1 and stays 1-turn
+  let archCalledOnEdit = false;
+  let editPrompt = '';
+  const followUp = await runTwoStageBarocadPipeline({
+    prompt: 'Widen chassis to 100mm',
+    currentSource: findBuildSampleById('louvered-rack-chassis')!.barocadSource,
+    runArchitectTurn: async () => {
+      archCalledOnEdit = true;
+      return { ok: true, text: 'should not run' };
+    },
+    runBuilderTurn: async (builderPrompt, spec) => {
+      editPrompt = builderPrompt;
+      assert.equal(spec, null);
+      return { ok: true, text: '```barocad-patch\nparam plate_w = 200\n```' };
+    },
+  });
+  assert.equal(followUp.usedArchitect, false);
+  assert.equal(archCalledOnEdit, false);
+  assert.equal(editPrompt.includes('Current BaroCAD model:'), true);
+  assert.equal(editPrompt.includes('Stage 1 Engineering Design Blueprint'), false);
+  assert.equal(editPrompt.includes('Default Craft Floor'), false);
+
+  // 6. SSR verification of BuildArchitectSpecCard & stage label in BuildChatPane
+  const streamingCardHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildArchitectSpecCard, {
+        spec: '1. 150x80x50 mm',
+        streaming: true,
+      }),
+    ),
   );
-  assert.equal(followUpPrompt.includes('Current BaroCAD model:'), true);
-  assert.equal(followUpPrompt.includes('1-Turn Design Brief & Default Craft Floor'), false);
-  assert.equal(followUpPrompt.includes('Verified Domain Reference ('), false);
+  assert.equal(streamingCardHtml.includes('data-build-architect-card="true"'), true);
+  assert.equal(streamingCardHtml.includes('data-build-architect-streaming="true"'), true);
+  assert.equal(streamingCardHtml.includes('AI 설계 기획'), true);
+  assert.equal(streamingCardHtml.includes('기획 중…'), true);
+  assert.equal(streamingCardHtml.includes('1. 150x80x50 mm'), true);
+  assert.equal(streamingCardHtml.includes('aria-expanded="true"'), true);
+
+  const stageHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatPane, {
+        fileName: 'rover.barocad',
+        versionNumber: 1,
+        featureCount: 0,
+        canUndo: false,
+        connection: { mode: 'gemini-live', runtime: 'agy' },
+        streaming: true,
+        activeToolLabel: null,
+        streamingStageLabel: 'AI 설계 기획 중…',
+        messages: [],
+        activePin: null,
+        draftPrompt: '',
+        onDraftPromptChange: () => {},
+        onSendPrompt: () => {},
+        onNewBuild: () => {},
+        onUndo: () => {},
+        onClearActivePin: () => {},
+        onImportFile: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  assert.equal(stageHtml.includes('AI 설계 기획 중…'), true);
+  assert.equal(stageHtml.includes('도구: AI 설계 기획 중…'), false);
 });
 
 test('shouldScheduleAutoRefine enforces single-pass guard and BuildChatPane renders Auto-Refine toggle', () => {

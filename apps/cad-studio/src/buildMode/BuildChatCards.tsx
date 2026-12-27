@@ -458,6 +458,70 @@ function BarocadCodeCard({
   );
 }
 
+export interface BuildArchitectSpecCardProps {
+  readonly spec: string;
+  readonly streaming?: boolean;
+  readonly defaultExpanded?: boolean;
+}
+
+/** Expandable/collapsible card displaying Stage 1 AI Architect engineering planning output. */
+export function BuildArchitectSpecCard({
+  spec,
+  streaming = false,
+  defaultExpanded = false,
+}: BuildArchitectSpecCardProps) {
+  const t = useStudioT();
+  const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
+  const expanded = expandedOverride ?? (streaming || defaultExpanded);
+
+  return (
+    <div
+      className="w-full overflow-hidden rounded-xl border border-indigo-400/30 bg-indigo-500/5"
+      data-build-architect-card="true"
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        aria-expanded={expanded}
+        aria-label={t('buildMode.architect.toggleAria')}
+        onClick={() => setExpandedOverride(prev => !(prev ?? (streaming || defaultExpanded)))}
+        data-build-architect-toggle="true"
+        className="flex h-8 w-full items-center justify-between gap-2 rounded-none px-2.5 text-[12px] font-medium text-indigo-200 hover:bg-indigo-500/10 hover:text-white"
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Icon name="lightbulb" small />
+          <span className="truncate">{t('buildMode.architect.cardTitle')}</span>
+          {streaming ? (
+            <span
+              className="inline-flex items-center gap-1 rounded border border-indigo-400/40 bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-100"
+              data-build-architect-streaming="true"
+            >
+              <span className="size-1.5 animate-pulse rounded-full bg-indigo-300" />
+              <span>{t('buildMode.architect.planningBadge')}</span>
+            </span>
+          ) : (
+            <span className="rounded border border-indigo-400/25 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-200/80">
+              {t('buildMode.architect.completedBadge')}
+            </span>
+          )}
+        </span>
+        <Icon name={expanded ? 'expand_less' : 'expand_more'} small />
+      </Button>
+      {expanded && (
+        <div
+          className="max-h-56 overflow-y-auto border-t border-indigo-400/20 bg-[#0f1320]/80 px-2.5 py-2"
+          data-build-architect-spec="true"
+        >
+          <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#cbd5e1]">
+            {spec}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export interface BuildChatCardsProps {
   readonly message: BuildChatMessage;
   readonly isPillsCollapsed: boolean;

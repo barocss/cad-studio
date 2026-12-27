@@ -24,7 +24,7 @@ import {
   type BuildVersionSnapshot,
 } from './buildModeTypes';
 import type { BuildChatConnectionState } from './buildChatSseBridge';
-import { BuildChatCards } from './BuildChatCards';
+import { BuildArchitectSpecCard, BuildChatCards } from './BuildChatCards';
 import { BuildVersionHistoryMenu } from './BuildPartsAndVersionsPopover';
 import { BuildSampleGallery } from './BuildSampleGallery';
 import type { BuildSampleId } from './buildSampleCatalog';
@@ -60,6 +60,7 @@ export interface BuildChatPaneProps {
   readonly autoRefineEnabled?: boolean;
   readonly onToggleAutoRefine?: () => void;
   readonly activeToolLabel: string | null;
+  readonly streamingStageLabel?: string | null;
   readonly streamingSculptLabel?: string | null;
   readonly samplesOpenRequestNonce?: number;
   readonly onOpenCodeTab?: () => void;
@@ -103,6 +104,7 @@ export function BuildChatPane({
   autoRefineEnabled = false,
   onToggleAutoRefine,
   activeToolLabel,
+  streamingStageLabel = null,
   streamingSculptLabel = null,
   samplesOpenRequestNonce = 0,
   onOpenCodeTab,
@@ -551,6 +553,13 @@ export function BuildChatPane({
                       ))}
                     </div>
                   )}
+                  {msg.architectSpec && (
+                    <BuildArchitectSpecCard
+                      spec={msg.architectSpec}
+                      streaming={Boolean(msg.architectStreaming)}
+                      defaultExpanded={false}
+                    />
+                  )}
                   {msg.text && <p className="whitespace-pre-wrap break-words">{msg.text}</p>}
                   <BuildChatCards
                     message={msg}
@@ -601,9 +610,11 @@ export function BuildChatPane({
                 ? streamingSculptLabel
                 : activeToolLabel
                   ? t('buildMode.status.toolStep', { name: activeToolLabel })
-                  : connection.mode === 'gemini-live' && connection.runtime === 'agy'
-                    ? t('buildMode.status.streamingAgy')
-                    : t('buildMode.status.streaming')}
+                  : streamingStageLabel
+                    ? streamingStageLabel
+                    : connection.mode === 'gemini-live' && connection.runtime === 'agy'
+                      ? t('buildMode.status.streamingAgy')
+                      : t('buildMode.status.streaming')}
             </span>
           </div>
         )}
