@@ -240,4 +240,34 @@ test('#1901 FEA panel prevents false reset banner before first solve, surfaces t
   assert.ok(!errHtmlKo.includes('data-simulate-invalidated-notice='), 'No false previous-results-cleared banner before any valid solve');
   assert.equal(studioT('ko', 'simulate.probe.sfUnit'), '안전율');
   assert.equal(studioT('ko', 'freshness.badge.stale', { inputs: '형상' }), '만료됨 · 형상 변경됨');
+
+  // #1998: Target safety factor uses bounded draft input with explicit inline error (no silent 2->20 / 999999)
+  assert.ok(errHtmlKo.includes('data-simulate-target-sf-input="true"'));
+  assert.equal(studioT('ko', 'simulate.error.invalidTargetSf'), '목표 안전계수는 1 이상 10 이하의 숫자여야 합니다.');
+  assert.equal(studioT('en', 'simulate.error.invalidTargetSf'), 'Target safety factor must be between 1 and 10.');
+});
+
+test('#1998 / #2032: pressure validation order, BC error reset, static-only FEA overlay, and non-sheet forming warning', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const simSrc = fs.readFileSync(path.join(process.cwd(), 'src/ui/SimulateWorkspacePanel.tsx'), 'utf8');
+  const pressureFnIdx = simSrc.indexOf('const applyPressureAsForce = () => {');
+  assert.ok(pressureFnIdx > 0);
+  const pressureFnBody = simSrc.slice(pressureFnIdx, pressureFnIdx + 450);
+  assert.ok(
+    pressureFnBody.indexOf("setBcValidationError('simulate.error.invalidPressure')") < pressureFnBody.indexOf("setBcValidationError('simulate.error.selectFaceFirst')"),
+    'Negative/invalid pressure must be rejected BEFORE checking whether a face is selected',
+  );
+  assert.ok(simSrc.includes('[study.fixedFaces, study.loads]'), 'BC error must clear when Undo/Redo or Auto-Setup changes study BCs');
+
+  const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok(
+    appSrc.includes("c.simulationMode === 'fea' && c.advancedStudy === 'static'"),
+    'Static FEA 3D load/support arrows must hide when viewing Modal/Buckling/Thermal tabs',
+  );
+
+  const formingSrc = fs.readFileSync(path.join(process.cwd(), 'src/ui/SeesawBendingSection.tsx'), 'utf8');
+  assert.ok(formingSrc.includes('data-forming-non-sheet-warning="true"'), 'SeesawBendingSection must warn on non-sheet documents');
+  assert.ok(formingSrc.includes("tone=\"warn\""), 'Non-sheet warning must use StatusBanner warn tone');
+  assert.ok(formingSrc.includes("break-keep text-[12px] font-semibold leading-tight"), 'Forming chart header must prevent Korean orphan syllable wrapping');
 });

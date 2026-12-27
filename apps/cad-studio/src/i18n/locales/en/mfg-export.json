@@ -275,6 +275,7 @@
   "simulate.field.safetyFactor": "Safety Factor",
   "simulate.field.displacement": "Displacement",
   "simulate.error.invalidForce": "Load must be greater than 0.",
+  "simulate.error.invalidTargetSf": "Target safety factor must be between 1 and 10.",
   "simulate.warn.extremeForce": "Extreme load ({force} N) exceeds 1 MN and may violate linear small-strain FEA assumptions.",
   "simulate.toast.solveCompleteTitle": "FEA solve complete",
   "simulate.toast.solveCompleteHint": "Max Von Mises {stress} MPa · Min SF {sf}× · Max displacement {disp} mm",

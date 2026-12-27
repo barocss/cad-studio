@@ -32,6 +32,7 @@ import {
 import { FIELD, NUM } from './panelStyles';
 
 export interface SeesawBendingSectionProps {
+  readonly doc?: StudioDoc;
   readonly bodies: readonly BodyResult[];
   readonly docGeneration?: number;
   readonly onLoadAssemblyDoc?: (doc: StudioDoc) => void;
@@ -49,6 +50,7 @@ const PLOT_W = CHART_W - PAD_L - PAD_R;
 const PLOT_H = CHART_H - PAD_T - PAD_B;
 
 export function SeesawBendingSection({
+  doc,
   bodies,
   docGeneration,
   onLoadAssemblyDoc,
@@ -57,6 +59,10 @@ export function SeesawBendingSection({
 }: SeesawBendingSectionProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
+  const hasSheetBody = useMemo(
+    () => Boolean(doc?.nodes?.some(n => typeof n.kind === 'string' && n.kind.startsWith('sheet-'))),
+    [doc?.nodes],
+  );
 
   const [materialId, setMaterialId] = useState<SeesawMaterialId>(DEFAULT_SEESAW_BENDING_PARAMS.materialId);
   const [thicknessText, setThicknessText] = useState(String(DEFAULT_SEESAW_BENDING_PARAMS.thicknessMm));
@@ -230,6 +236,11 @@ export function SeesawBendingSection({
         <div className="text-[11px] leading-snug text-muted-foreground">
           {t('simulate.forming.provenanceNote')}
         </div>
+        {doc && !hasSheetBody && (
+          <StatusBanner tone="warn" data-forming-non-sheet-warning="true">
+            {t('simulate.forming.nonSheetWarning')}
+          </StatusBanner>
+        )}
         {onLoadAssemblyDoc && (
           <Button
             type="button"
@@ -501,8 +512,8 @@ export function SeesawBendingSection({
       {/* Synchronized SVG Stroke vs. Curl Angle & Force Chart */}
       <PanelCard className="flex flex-col gap-1" data-forming-chart-card="true">
         <div className="flex flex-col gap-0.5">
-          <span className="text-[12px] font-semibold leading-tight text-foreground">{t('simulate.forming.chartTitle')}</span>
-          <span className="text-[10.5px] leading-tight text-muted-foreground">{t('simulate.forming.chartScrubHint')}</span>
+          <span className="break-keep text-[12px] font-semibold leading-tight text-foreground">{t('simulate.forming.chartTitle')}</span>
+          <span className="break-keep text-[10.5px] leading-tight text-muted-foreground">{t('simulate.forming.chartScrubHint')}</span>
         </div>
         <svg
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
