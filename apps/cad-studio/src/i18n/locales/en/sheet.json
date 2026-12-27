@@ -70,6 +70,8 @@
   "drawing.bom.boughtSet": "bought (set)",
   "drawing.bom.made": "made",
   "drawing.bom.calculating": "Calculating BOM…",
+  "drawing.table.fitsWaiting": "Fit dimension list is waiting for the current drawing projection.",
+  "drawing.table.sourceNotRun": "Enable the source view/table for this sheet to populate it.",
   "drawing.prod.panelAria": "Production Drawing Sheet Controls",
   "drawing.prod.heading": "Production Sheet (ISO 128)",
   "drawing.prod.detailView": "Detail View (DETAIL {id})",

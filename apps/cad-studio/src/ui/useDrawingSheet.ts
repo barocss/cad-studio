@@ -264,11 +264,11 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
   ])), [settings.tables, doc, bodies, bom, bomPending, locale]);
   const tableContentOf = useCallback((x: DrawingTable, context?: { resolved: readonly Resolved[]; settings: DrawingSettings }) => {
     if (x.from === 'fits') {
-      if (!projectionCurrent || !context) return { error: 'Fit dimension list is waiting for the current drawing projection.' };
+      if (!projectionCurrent || !context) return { error: studioT(locale, 'drawing.table.fitsWaiting') };
       return tableContent(x, { doc: sourceDoc, locale, drawing: { ...context, wholeSettings: readDrawing(sourceDoc.drawing) } });
     }
     return sourced.get(x.id) ?? (x.from === 'bom' && bom
-      ? localizeDrawingTableContent(tableContent(x, { doc, locale, bom }), locale) : { error: 'its source was not run for this sheet' });
+      ? localizeDrawingTableContent(tableContent(x, { doc, locale, bom }), locale) : { error: studioT(locale, 'drawing.table.sourceNotRun') });
   }, [sourced, doc, bom, sourceDoc, projectionCurrent, locale]);
   const { hasSheet, hasFrame, kinds, hasBought } = useMemo(() => {
     const list = bodies ?? [];
