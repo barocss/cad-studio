@@ -431,6 +431,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
     const report = analyzeBarocadAssemblyClearance(compiled, {
       ignorePairs,
       tightClearanceMm: DEFAULT_TIGHT_CLEARANCE_MM,
+      maxDistanceMm: 2.0,
     });
     interferenceVolumeMm3 = roundVolMm3(report.totalInterferenceVolumeMm3);
     minClearanceMm = report.minClearanceMm === null ? null : roundMm2(report.minClearanceMm);
