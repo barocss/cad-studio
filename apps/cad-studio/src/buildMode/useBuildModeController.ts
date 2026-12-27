@@ -303,6 +303,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     onCommitRender,
     onPreviewStreamingDoc,
     onApplySectionPlane,
+    viewportRef,
     onCaptureViewportSnapshot,
     onExportStep,
     onExportThreeMf,

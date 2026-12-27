@@ -18,6 +18,7 @@ import {
   type BuildChatMessage,
   type BuildCritiqueItem,
   type BuildVariantCard,
+  type BuildVisualPassReport,
 } from './buildModeTypes';
 
 function formatParamValue(value: number): string {
@@ -95,6 +96,137 @@ function BarocadParamInput({
         }
       }}
     />
+  );
+}
+
+function BuildVisualPassCard({ report }: { readonly report: BuildVisualPassReport }) {
+  const t = useStudioT();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { phase, score, defects, contactSheetUrl } = report;
+  const isReviewing = phase === 'reviewing';
+  const isPatching = phase === 'patching';
+  const isPassed = phase === 'passed';
+  const isPatched = phase === 'patched';
+  const isReverted = phase === 'reverted';
+
+  const step2Label = isReviewing
+    ? t('buildMode.visualPass.step2Active')
+    : t('buildMode.visualPass.step2Done');
+  const step3Label = isPatching
+    ? t('buildMode.visualPass.step3Active')
+    : isPatched
+      ? t('buildMode.visualPass.step3Done')
+      : isPassed
+        ? t('buildMode.visualPass.step3Passed')
+        : isReverted
+          ? t('buildMode.visualPass.step3Reverted')
+          : null;
+
+  return (
+    <div
+      className="flex flex-col gap-1.5 rounded-lg border border-primary/35 bg-[#111827] px-2.5 py-2"
+      data-build-visual-pass="true"
+      data-build-visual-pass-phase={phase}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium">
+          <span className="rounded border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-0.5 text-emerald-200">
+            {t('buildMode.visualPass.step1')} ✓
+          </span>
+          <span className="text-[#64748b]" aria-hidden="true">→</span>
+          <span
+            className={
+              isReviewing
+                ? 'animate-pulse rounded border border-primary/60 bg-primary/20 px-1.5 py-0.5 text-[var(--studio-accent-text)]'
+                : 'rounded border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-0.5 text-emerald-200'
+            }
+          >
+            {step2Label}{!isReviewing && phase !== 'pass1-done' ? ' ✓' : ''}
+          </span>
+          {step3Label && (
+            <>
+              <span className="text-[#64748b]" aria-hidden="true">→</span>
+              <span
+                className={
+                  isPatching
+                    ? 'animate-pulse rounded border border-primary/60 bg-primary/20 px-1.5 py-0.5 text-[var(--studio-accent-text)]'
+                    : isReverted
+                      ? 'rounded border border-amber-500/45 bg-amber-500/12 px-1.5 py-0.5 text-amber-200'
+                      : 'rounded border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-0.5 text-emerald-200'
+                }
+              >
+                {step3Label}{isPatched || isPassed ? ' ✓' : ''}
+              </span>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {typeof score === 'number' && (
+            <span
+              className={
+                score >= 80
+                  ? 'rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-200'
+                  : 'rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-200'
+              }
+              data-build-visual-pass-score={score}
+            >
+              {t('buildMode.visualPass.score', { score })}
+            </span>
+          )}
+          {contactSheetUrl && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="h-5 border-[#2c364d] bg-[#161c29] px-1.5 text-[11px] text-[#cbd5e1] hover:border-primary/60 hover:text-white"
+              onClick={() => setSheetOpen(prev => !prev)}
+              data-build-visual-pass-sheet-toggle="true"
+            >
+              {t('buildMode.visualPass.sheetToggle')}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {sheetOpen && contactSheetUrl && (
+        <div className="overflow-hidden rounded border border-[#2a344a] bg-[#090d16]">
+          <img
+            src={contactSheetUrl}
+            alt="ISO / FRONT / RIGHT / TOP"
+            className="block h-auto w-full"
+            data-build-visual-pass-sheet-img="true"
+          />
+        </div>
+      )}
+
+      {defects.length > 0 && (
+        <div className="flex flex-col gap-1 border-t border-[#232c40] pt-1.5" data-build-visual-pass-defects="true">
+          <span className="text-[11px] font-medium text-[#94a3b8]">
+            {t('buildMode.visualPass.defectsHeader', { count: defects.length })}
+          </span>
+          {defects.map((defect, idx) => (
+            <div
+              key={`${defect.view}-${defect.severity}-${idx}`}
+              className="rounded border border-[#263046] bg-[#0f1420] px-2 py-1 text-[11px] leading-snug"
+            >
+              <span
+                className={
+                  defect.severity === 'critical'
+                    ? 'mr-1.5 font-mono font-semibold text-rose-300'
+                    : defect.severity === 'major'
+                      ? 'mr-1.5 font-mono font-semibold text-amber-300'
+                      : 'mr-1.5 font-mono font-medium text-[#94a3b8]'
+                }
+              >
+                [{defect.view.toUpperCase()} · {defect.severity}]
+              </span>
+              <span className="text-[#e2e8f0]">{defect.issue}</span>
+              <span className="mt-0.5 block text-[var(--studio-accent-text)]">→ {defect.fixHint}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -912,6 +1044,9 @@ export function BuildChatCards({
             </p>
           )}
         </div>
+      )}
+      {message.visualPass && (
+        <BuildVisualPassCard report={message.visualPass} />
       )}
       {message.verificationPills && message.verificationPills.length > 0 && (
         <ChatCollapsibleSection

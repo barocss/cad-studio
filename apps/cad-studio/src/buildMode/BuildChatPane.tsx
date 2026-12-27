@@ -118,7 +118,7 @@ export function BuildChatPane({
   onReconnectChat,
   streaming,
   onStopStreaming,
-  autoRefineEnabled = false,
+  autoRefineEnabled = true,
   onToggleAutoRefine,
   activeToolLabel,
   streamingStageLabel = null,
