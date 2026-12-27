@@ -989,7 +989,7 @@ export function SimulateWorkspacePanel({
                   variant="outline"
                   onClick={() => onOverlayEnabled(!overlayEnabled)}
                 >
-                  {overlayEnabled ? 'Hide 3D Thermal' : 'Show 3D Thermal'}
+                  {overlayEnabled ? t('simulate.twinHideThermal') : t('simulate.twinShowThermal')}
                 </Button>
               )}
             </div>
@@ -1004,13 +1004,13 @@ export function SimulateWorkspacePanel({
               const ch = activeTwinFrame?.channels.find(c => c.channelId === b.id);
               const anc = digitalTwinSession?.anchorResolutions.find(a => a.id === b.id);
               return (
-                <div key={b.id} className="kv" style={{ alignItems: 'center', marginTop: 4, gap: 4 }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 99, background: ch?.colorHex ?? '#38bdf8', display: 'inline-block' }} />
-                    <span>{b.label}</span>
-                    <span className="muted">({humanizeBrepFaceLabel(b.target.face)})</span>
+                <div key={b.id} className="kv flex-wrap" style={{ alignItems: 'center', marginTop: 4, gap: 4 }}>
+                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px]">
+                    <span className="inline-block size-2 shrink-0 rounded-full" style={{ background: ch?.colorHex ?? '#38bdf8' }} />
+                    <span className="truncate">{b.label}</span>
+                    <span className="muted shrink-0 whitespace-nowrap">({humanizeBrepFaceLabel(b.target.face)})</span>
                   </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span className="ml-auto inline-flex shrink-0 items-center gap-1">
                     {ch && (
                       <span className="mono" style={{ fontSize: 11, color: ch.severity === 'critical' ? 'var(--studio-danger)' : ch.severity === 'warning' ? 'var(--warn)' : 'var(--ok)' }}>
                         {ch.value}{ch.unit}
@@ -1030,7 +1030,7 @@ export function SimulateWorkspacePanel({
             <div className="block" style={{ marginTop: 8 }} data-simulate-twin-replay="true">
               <div className="block-title">{t('simulate.twinReplayTitle')}</div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                <span className="muted small">Time</span>
+                <span className="muted small shrink-0 whitespace-nowrap">{t('simulate.twinTime')}</span>
                 <input
                   type="range"
                   aria-label="Digital twin 3D replay scrubber"
@@ -1044,14 +1044,14 @@ export function SimulateWorkspacePanel({
                 <span className="mono" style={{ fontSize: 11 }}>{activeTwinFrame.elapsedSec.toFixed(2)} s</span>
               </label>
               <div className="kv" style={{ marginTop: 4 }}>
-                <span>Peak Surface Temp</span>
+                <span>{t('simulate.twinPeakSurfaceTemp')}</span>
                 <span className="mono" style={{ color: activeTwinFrame.hasAnomaly ? 'var(--studio-danger)' : 'var(--ok)' }}>
-                  {activeTwinFrame.maxTempC.toFixed(1)} °C · {digitalTwinSession.anomalyCount} alerts
+                  {activeTwinFrame.maxTempC.toFixed(1)} °C · {t('simulate.twinAlerts', { count: digitalTwinSession.anomalyCount })}
                 </span>
               </div>
               <div className="kv">
-                <span>Ring Buffer</span>
-                <span className="mono">{digitalTwinSession.packetsIngested} pkts · TNP v3 anchored</span>
+                <span>{t('simulate.twinRingBuffer')}</span>
+                <span className="mono">{t('simulate.twinBufferMeta', { packets: digitalTwinSession.packetsIngested })}</span>
               </div>
               <div style={{ marginTop: 6, background: 'var(--studio-field)', borderRadius: 6, padding: 6, border: '1px solid var(--line-soft)' }}>
                 <svg viewBox="0 0 300 58" width="100%" height="58" aria-label="Digital twin thermal replay sparkline">
