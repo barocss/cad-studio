@@ -124,8 +124,8 @@ test('History NodeEditor augments two-sided Draft deg2, Circular Pattern 2..64, 
   const nonUniformNodes = modeField.set(nodes, 'non-uniform');
   const scaleFieldsNonUniform = augmentNodeEditorFields(editFields(nonUniformNodes, 5, {}), nonUniformNodes, 5, null);
   assert.deepEqual(
-    scaleFieldsNonUniform.filter(f => f.key === 'kx' || f.key === 'ky' || f.key === 'kz').map(f => f.key),
-    ['kx', 'ky', 'kz'],
+    scaleFieldsNonUniform.filter(f => f.key === 'sx' || f.key === 'sy' || f.key === 'sz').map(f => f.key),
+    ['sx', 'sy', 'sz'],
   );
 
   // 5. Extrude draft edit immediately updates timeline chip summary label in KO
