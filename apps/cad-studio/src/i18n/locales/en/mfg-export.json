@@ -863,7 +863,7 @@
   "simulate.advanced.solveBucklingBtn": "Solve Linear Buckling (λ_cr)",
   "simulate.advanced.bucklingRequireSupport": "Assign at least one Fixed Support face before running Linear Buckling.",
   "simulate.advanced.bucklingCriticalFactor": "Critical Multiplier λ₁",
-  "simulate.advanced.bucklingCriticalLoad": "Critical Load P_cr",
+  "simulate.advanced.bucklingCriticalLoad": "Critical Load Pcr",
   "simulate.advanced.bucklingRefStress": "Ref Static Stress",
   "simulate.advanced.thermalPowerLabel": "Heat Source (W)",
   "simulate.advanced.thermalAmbientLabel": "Ambient (°C)",

@@ -668,7 +668,13 @@ export function SimulateAdvancedSolverSection({
                 />
                 <PropertyRow
                   label={t('simulate.modal.massCheckLabel')}
-                  tone={modalMassReport.matchesActualMass ? 'ok' : 'danger'}
+                  tone={
+                    modalMassReport.matchesActualMass
+                      ? 'ok'
+                      : modalMassReport.relativeErrorRatio <= 0.05
+                        ? 'warn'
+                        : 'danger'
+                  }
                   value={`${modalMassReport.meshMassG.toFixed(1)} g / ${actualMassDisplayG.toFixed(1)} g (${(modalMassReport.relativeErrorRatio * 100).toFixed(1)}%)`}
                 />
                 <PropertyRow
@@ -762,13 +768,31 @@ export function SimulateAdvancedSolverSection({
                 />
                 <PropertyRow
                   label={t('simulate.advanced.bucklingCriticalLoad')}
-                  value={`${(bucklingResult.criticalLoadFactor * refLoadN).toFixed(0)} N`}
+                  value={`${Math.round(bucklingResult.criticalLoadFactor * refLoadN).toLocaleString('en-US')} N`}
                 />
                 <PropertyRow
                   label={t('simulate.advanced.bucklingRefStress')}
                   value={`${bucklingResult.staticMaxVonMisesMPa.toFixed(1)} MPa`}
                 />
               </div>
+            )}
+            {bucklingResult && modalMassReport.warningCode === 'BOUNDING_BOX_APPROX' && (
+              <StatusBanner tone="warn" data-sim-buckling-bbox-warning="true">
+                {t('simulate.modal.bboxWarning', {
+                  meshG: modalMassReport.meshMassG.toFixed(1),
+                  actualG: modalMassReport.actualMassG.toFixed(1),
+                  errPct: (modalMassReport.relativeErrorRatio * 100).toFixed(1),
+                })}
+              </StatusBanner>
+            )}
+            {bucklingResult && modalMassReport.warningCode === 'MASS_MISMATCH' && (
+              <StatusBanner tone="warn" data-sim-buckling-mass-warning="true">
+                {t('simulate.modal.massMismatchWarning', {
+                  meshG: modalMassReport.meshMassG.toFixed(1),
+                  actualG: modalMassReport.actualMassG.toFixed(1),
+                  errPct: (modalMassReport.relativeErrorRatio * 100).toFixed(1),
+                })}
+              </StatusBanner>
             )}
           </div>
         )}
