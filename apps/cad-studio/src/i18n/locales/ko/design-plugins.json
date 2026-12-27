@@ -179,5 +179,19 @@
   "designPlugins.mold.validation.paddingRange": "금형 블록 여백은 {min}~{max} mm 범위여야 합니다.",
   "designPlugins.mold.validation.partingOffsetRange": "파팅 오프셋은 {min}~{max} mm 범위여야 합니다.",
   "designPlugins.mold.validation.partingOutsidePart": "파팅 평면({z} mm)이 파트 범위({min}~{max} mm)를 벗어났습니다. 파팅 오프셋을 조정하세요.",
-  "designPlugins.mold.meshReadOnlyNotice": "생성된 메시 바디(코어·캐비티)입니다. 파라메트릭 편집을 하려면 B-Rep으로 변환하거나 원본 솔리드를 선택해 금형 분할을 다시 실행하세요."
+  "designPlugins.mold.meshReadOnlyNotice": "생성된 메시 바디(코어·캐비티)입니다. 파라메트릭 편집을 하려면 B-Rep으로 변환하거나 원본 솔리드를 선택해 금형 분할을 다시 실행하세요.",
+  "labs.direct.reblendTitle": "직접 모델링 및 자동 재블렌드",
+  "labs.direct.activeStage": "활성 단계",
+  "labs.direct.valid": "유효",
+  "labs.direct.invalid": "오류",
+  "labs.direct.faces": "면 수",
+  "labs.direct.volume": "체적",
+  "labs.direct.aagFeatures": "AAG 특징 형상",
+  "labs.direct.aagValue": "{g1} G1 + {g2} G2 · 관통 구멍 {bores}개",
+  "labs.direct.autoReblend": "자동 재블렌드",
+  "labs.direct.restoredValue": "{list} 복원됨",
+  "labs.direct.runSuite": "검증 스위트 실행",
+  "labs.direct.healingAudit": "힐링 감사",
+  "labs.direct.qualified": "통과",
+  "labs.direct.failed": "실패"
 }
