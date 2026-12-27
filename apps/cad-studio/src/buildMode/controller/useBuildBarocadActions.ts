@@ -1253,9 +1253,11 @@ export function useBuildBarocadActions({
       const beforeGates: FourGateEvaluation | null = baseCompiled.ok
         ? evaluateFourGates({
             compiled: baseCompiled.compiled,
+            source: baseSource,
             bodies: baseCompiled.verifiedBodies,
             doc: baseCompiled.compiled.doc,
             mates: baseCompiled.compiled.mates,
+            studies: baseCompiled.compiled.studies,
             gears: baseCompiled.compiled.gears,
             flexPipes: baseCompiled.compiled.flexPipes,
             stressIsStale: false,
@@ -1264,9 +1266,11 @@ export function useBuildBarocadActions({
           })
         : bodies.length > 0
           ? evaluateFourGates({
+              source: baseSource,
               bodies,
               doc,
               mates: compiledMates,
+              studies: compiledStudies,
               stressIsStale: false,
               hasStressResult: false,
               loadCaseCount: compiledStudies.length,
@@ -1410,9 +1414,11 @@ export function useBuildBarocadActions({
         if (verified.ok) {
           const afterGates = evaluateFourGates({
             compiled: verified.compiled,
+            source: code,
             bodies: verified.verifiedBodies,
             doc: verified.compiled.doc,
             mates: verified.compiled.mates,
+            studies: verified.compiled.studies,
             gears: verified.compiled.gears,
             flexPipes: verified.compiled.flexPipes,
             stressIsStale: false,

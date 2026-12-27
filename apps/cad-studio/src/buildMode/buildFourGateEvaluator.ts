@@ -160,7 +160,23 @@ function stripBarocadCommentsAndQuotes(line: string, stripQuotes: boolean): stri
   return out;
 }
 
-/** Detects top-level `param <name> = ...` declarations never referenced anywhere else in the `.barocad` script. */
+const DECLARATION_HEADER_RE = /^\s*(?:part|subassembly|material|sketch|study|place)\s+[A-Za-z_][A-Za-z0-9_]*/;
+const NON_EXPR_ENUM_ARG_RE =
+  /(?<![A-Za-z0-9_])(?:axis|face|align|style|material|color|type|kind|mode|profile)\s*=\s*(?:"[^"]*"|'[^']*'|[A-Za-z_][A-Za-z0-9_]*)(?=$|[\s,)\]])/g;
+const KEYWORD_ARG_LHS_RE = /(?<![A-Za-z0-9_!=<>])([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)/g;
+const PLACE_ALIAS_RE = /\bas\s+[A-Za-z_][A-Za-z0-9_]*/g;
+const MEMBER_ACCESS_RE = /\.[A-Za-z_][A-Za-z0-9_]*/g;
+
+function stripNonExpressionIdentifiers(line: string, isDeclarationLine: boolean): string {
+  let out = isDeclarationLine ? line.replace(DECLARATION_HEADER_RE, '') : line;
+  out = out.replace(PLACE_ALIAS_RE, '');
+  out = out.replace(NON_EXPR_ENUM_ARG_RE, '');
+  out = out.replace(KEYWORD_ARG_LHS_RE, ' =');
+  out = out.replace(MEMBER_ACCESS_RE, '');
+  return out;
+}
+
+/** Detects top-level `param <name> = ...` declarations never referenced as expression values in the `.barocad` script. */
 export function detectUnusedBarocadParams(source: string | null | undefined): readonly string[] {
   if (!source || !source.trim()) return [];
   const rawLines = source.split(/\r?\n/);
@@ -179,9 +195,10 @@ export function detectUnusedBarocadParams(source: string | null | undefined): re
         seen.add(name);
         declarations.push({ name, lineIndex: i });
       }
-      scanFragments.push({ lineIndex: i, text: paramMatch[2] ?? '' });
+      const rhsText = stripNonExpressionIdentifiers(paramMatch[2] ?? '', false);
+      scanFragments.push({ lineIndex: i, text: rhsText });
     } else if (line.trim()) {
-      scanFragments.push({ lineIndex: i, text: line });
+      scanFragments.push({ lineIndex: i, text: stripNonExpressionIdentifiers(line, true) });
     }
   }
 
@@ -285,17 +302,8 @@ function buildSolidAdjacencyGraph(
   return { valid, adj };
 }
 
-/**
- * Detects disconnected/floating solid bodies using an AABB connected-components BFS (`<= 2.5 mm`
- * proximity or explicit `mate` link) seeded from all grounded bodies (`min.z <= globalMinZ + 2.5 mm`).
- */
-export function detectFloatingBodies(
-  bodies: readonly BodyResult[],
-  mates: readonly BarocadMateSpec[] = [],
-  doc?: StudioDoc,
-  flexPipes: readonly BarocadFlexPipeSpec[] = [],
-): readonly FloatingBodyDiagnostic[] {
-  const { valid, adj } = buildSolidAdjacencyGraph(bodies, mates, doc, flexPipes);
+function detectFloatingBodiesFromGraph(graph: SolidAdjacencyGraph): readonly FloatingBodyDiagnostic[] {
+  const { valid, adj } = graph;
   if (valid.length <= 1) return [];
 
   let globalMinZ = Infinity;
@@ -344,17 +352,23 @@ export function detectFloatingBodies(
 }
 
 /**
- * Detects disconnected orphan assembly islands (including grounded components resting on `z = 0`
- * that are detached from the main assembly by `> 2.5 mm` with no connecting `mate`).
+ * Detects disconnected/floating solid bodies using an AABB connected-components BFS (`<= 2.5 mm`
+ * proximity or explicit `mate` link) seeded from all grounded bodies (`min.z <= globalMinZ + 2.5 mm`).
  */
-export function detectDisconnectedIslands(
+export function detectFloatingBodies(
   bodies: readonly BodyResult[],
   mates: readonly BarocadMateSpec[] = [],
   doc?: StudioDoc,
   flexPipes: readonly BarocadFlexPipeSpec[] = [],
+): readonly FloatingBodyDiagnostic[] {
+  return detectFloatingBodiesFromGraph(buildSolidAdjacencyGraph(bodies, mates, doc, flexPipes));
+}
+
+function detectDisconnectedIslandsFromGraph(
+  graph: SolidAdjacencyGraph,
   excludeBodyIds?: ReadonlySet<string>,
 ): readonly DisconnectedIslandDiagnostic[] {
-  const { valid, adj } = buildSolidAdjacencyGraph(bodies, mates, doc, flexPipes);
+  const { valid, adj } = graph;
   if (valid.length <= 1) return [];
 
   const seen = new Set<number>();
@@ -423,6 +437,23 @@ export function detectDisconnectedIslands(
   }
 
   return islands;
+}
+
+/**
+ * Detects disconnected orphan assembly islands (including grounded components resting on `z = 0`
+ * that are detached from the main assembly by `> 2.5 mm` with no connecting `mate`).
+ */
+export function detectDisconnectedIslands(
+  bodies: readonly BodyResult[],
+  mates: readonly BarocadMateSpec[] = [],
+  doc?: StudioDoc,
+  flexPipes: readonly BarocadFlexPipeSpec[] = [],
+  excludeBodyIds?: ReadonlySet<string>,
+): readonly DisconnectedIslandDiagnostic[] {
+  return detectDisconnectedIslandsFromGraph(
+    buildSolidAdjacencyGraph(bodies, mates, doc, flexPipes),
+    excludeBodyIds,
+  );
 }
 
 function classifyMaterialFamily(name: string): MaterialFamily | null {
@@ -1092,9 +1123,10 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
 
   // Supplementary static & geometric quality audit (unused params, floating parts, detached islands, study material mismatch)
   const unusedParams = detectUnusedBarocadParams(source);
-  const floatingBodies = detectFloatingBodies(bodies, mates, doc, flexPipes);
+  const adjacencyGraph = buildSolidAdjacencyGraph(bodies, mates, doc, flexPipes);
+  const floatingBodies = detectFloatingBodiesFromGraph(adjacencyGraph);
   const floatingIds = new Set(floatingBodies.map(f => f.bodyId));
-  const disconnectedIslands = detectDisconnectedIslands(bodies, mates, doc, flexPipes, floatingIds);
+  const disconnectedIslands = detectDisconnectedIslandsFromGraph(adjacencyGraph, floatingIds);
   const studyMaterialWarning = detectStudyMaterialMismatch(source, studies);
 
   return {
@@ -1182,10 +1214,31 @@ export function shouldAcceptDetailRefinement(
   if (beforeGates.gate2StaticInterference.passed && !afterGates.gate2StaticInterference.passed) {
     return false;
   }
+  const beforeInterfVol = beforeGates.gate2StaticInterference.interferenceVolumeMm3;
+  const afterInterfVol = afterGates.gate2StaticInterference.interferenceVolumeMm3;
+  if (
+    !beforeGates.gate2StaticInterference.passed
+    && !afterGates.gate2StaticInterference.passed
+    && beforeInterfVol !== undefined
+    && afterInterfVol !== undefined
+    && afterInterfVol > beforeInterfVol + 1e-2
+  ) {
+    return false;
+  }
   if (beforeGates.gate3KinematicStroke.passed && !afterGates.gate3KinematicStroke.passed) {
     return false;
   }
   if (afterGates.gate3KinematicStroke.minStrokePct < beforeGates.gate3KinematicStroke.minStrokePct) {
+    return false;
+  }
+  const beforeFloating = beforeGates.qualityAudit?.floatingBodies.length ?? 0;
+  const afterFloating = afterGates.qualityAudit?.floatingBodies.length ?? 0;
+  if (afterFloating > beforeFloating) {
+    return false;
+  }
+  const beforeIslands = beforeGates.qualityAudit?.disconnectedIslands?.length ?? 0;
+  const afterIslands = afterGates.qualityAudit?.disconnectedIslands?.length ?? 0;
+  if (afterIslands > beforeIslands) {
     return false;
   }
   return true;
