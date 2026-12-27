@@ -83,4 +83,24 @@ test('keyway precondition, fastener undo label, gear root symmetry, spring label
   const kwHandles = kwEdit.handles!({ doc: kwDoc, bodies: hubEval.ok ? hubEval.bodies : [], selection: { bodies: [], faces: [], edges: [] } }, { depth: 3.0, angle: 30 });
   assert.equal(kwHandles.some(h => h.key === 'depth'), true);
   assert.equal(kwHandles.some(h => h.key === 'angle' && Boolean(h.arc)), true);
+
+  // 6. Real Pressure angle α (pa: 12°..35°) wired symmetrically across creation and re-edit via v0.5.119.
+  assert.equal(translateHudFieldLabel('ko', 'Pressure angle α'), '압력각 α');
+  assert.ok(gFields.includes('pa'), 'gear creation must expose pa');
+  const spurVols = [14.5, 20, 25].map(pa => {
+    const doc = wrappedGear.build!(emptyCtx, { ...gDefs, teeth: 24, pa });
+    const ev = evaluateDoc(doc, 1);
+    assert.equal(ev.ok, true, `gear pa=${pa}° evaluate failed`);
+    return ev.ok ? ev.bodies[0]!.volume! : NaN;
+  });
+  assert.equal(new Set(spurVols.map(v => v.toFixed(3))).size, 3, `gear volumes must differ across 14.5°/20°/25°: ${spurVols}`);
+  const { editFields } = await import('@barocss/cad-model/app');
+  const g20Doc = wrappedGear.build!(emptyCtx, { ...gDefs, teeth: 24, pa: 20 });
+  const paEdit = editFields(g20Doc.nodes, 0).find(f => f.key === 'pa');
+  assert.ok(paEdit && paEdit.kind === 'number', 'gear re-edit must expose pa');
+  assert.equal(paEdit.get(g20Doc.nodes), 20);
+  const g25Nodes = paEdit.set(g20Doc.nodes, 25);
+  const g25Eval = evaluateDoc({ ...g20Doc, nodes: g25Nodes }, 1);
+  assert.equal(g25Eval.ok, true);
+  assert.ok(Math.abs((g25Eval.ok ? g25Eval.bodies[0]!.volume! : NaN) - spurVols[2]!) < 1e-6, 're-edit pa=25° matches creation pa=25°');
 });

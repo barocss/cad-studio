@@ -417,6 +417,7 @@
   "hud.field.teeth": "잇수",
   "hud.field.module": "모듈",
   "hud.field.pressureAngle": "압력각",
+  "hud.field.pressureAngleAlpha": "압력각 α",
   "hud.field.faceWidth": "치폭",
   "hud.field.boreDia": "내경 Ø",
   "hud.field.profileShift": "전위 계수",

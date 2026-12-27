@@ -417,6 +417,7 @@
   "hud.field.teeth": "Teeth",
   "hud.field.module": "Module",
   "hud.field.pressureAngle": "Pressure angle",
+  "hud.field.pressureAngleAlpha": "Pressure angle α",
   "hud.field.faceWidth": "Face width",
   "hud.field.boreDia": "Bore Ø",
   "hud.field.profileShift": "Profile shift",

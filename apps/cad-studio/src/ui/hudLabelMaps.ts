@@ -147,6 +147,7 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   Teeth: 'hud.field.teeth',
   Module: 'hud.field.module',
   'Pressure angle': 'hud.field.pressureAngle',
+  'Pressure angle α': 'hud.field.pressureAngleAlpha',
   'Face width': 'hud.field.faceWidth',
   'Bore Ø': 'hud.field.boreDia',
   'Profile shift': 'hud.field.profileShift',
