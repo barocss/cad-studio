@@ -8000,6 +8000,12 @@ test('formatBarocadRepairPrompt adds targeted recipes for vent rimWidth, flex_pi
   assert.equal(tessPrompt.includes('>= 0.5 mm'), true);
   assert.equal(tessPrompt.includes('cylinder`/`cone'), true);
 
+  const planarPrompt = formatBarocadRepairPrompt(
+    ['[n3] B-rep: Planar face could not be triangulated'],
+  );
+  assert.equal(planarPrompt.includes('minEdgeLen * 0.35'), true);
+  assert.equal(planarPrompt.includes('U-groove'), true);
+
   // Wave 6A (v0.5.125): surface_sweep syntax highlighting & barocad-patch support
   const sweptTokens = tokenizeBarocadLine('surface_sweep wing_skin path=rail1 section=prof1');
   assert.equal(sweptTokens[0]?.kind, 'geometry');

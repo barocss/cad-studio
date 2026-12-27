@@ -128,6 +128,7 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   '- Apply `vent` features only to roomy planar faces (`face=top`/`front`/`back`/`left`/`right`/`floor`, with `w >= 14`, `h >= 6`, `rim_w <= 0.8`, `rib_w <= 1.2`; skip `vent` on thin caps `h < 8` or small radii `r < 25`), never curved cylindrical side walls.',
   '- Place articulated parts referenced by top-level `mate` declarations using top-level `place <template> as <alias>` (do not bury mated links inside a nested `subassembly`), and set `sag=0` (or use rigid `pipe ... corner_r=...`) for near-vertical `flex_pipe` cables.',
   '- Keep `revolve` profile vertices at radial offset `>= 0.5 mm` from the spin axis (never exactly `r=0`) and avoid `engrave`/`fillet`/`subtract` across a `revolve` seam line to prevent tessellation edge-surface mismatches.',
+  '- Keep `polygon ... corner_r` profiles simple and convex (or `corner_r < minEdgeLen * 0.35`); build grooved pulleys/U-channels by stacking convex `cylinder`/`box` primitives or subtracting rings instead of concave 8+ vertex polygons that fail planar triangulation.',
   '- Separate PBR materials cleanly: low `metalness` (0.06..0.18) with `clearcoat` (0.30..0.55) for painted/ceramic/glass surfaces vs high `metalness` (0.82..0.96, `clearcoat=0`) for bare alloys and matte rubber/carbon.',
   '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
   '- Wire every declared `param` into geometry/placement expressions (`let`-derived Z-stack & footprints) — zero unused/dead params.',
