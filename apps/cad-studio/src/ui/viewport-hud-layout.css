@@ -4745,7 +4745,7 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-return-solid-group {
   position: relative;
   flex: 0 0 auto;
-  background: var(--studio-panel-solid, var(--background, var(--card)));
+  background: var(--panel-solid);
   border-right: 1px solid var(--studio-border-subtle);
   padding: 0 6px 0 2px;
   margin-right: 2px;
@@ -4776,7 +4776,7 @@
   min-width: 24px;
   height: 100%;
   align-self: stretch;
-  background: var(--studio-panel);
+  background: var(--panel-solid);
   z-index: 4;
 }
 
