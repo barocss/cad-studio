@@ -5271,3 +5271,18 @@ test('Wave 1-3 showcases emit native editable CAD nodes and Wave 4 flex_pipe ben
   assert.ok(pinion.mesh.bounds.min[2] <= mainShaft.mesh.bounds.max[2] && pinion.mesh.bounds.min[2] >= mainShaft.mesh.bounds.max[2] - 6);
   assert.ok(Math.abs(liftCam.mesh.bounds.min[2] - mainWheel.mesh.bounds.max[2]) < 0.1);
 });
+
+test('BuildArtifactStage Parts popover does not auto-close when replay is open and dismisses replay on open', () => {
+  const stageSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/buildMode/BuildArtifactStage.tsx'),
+    'utf8',
+  );
+  assert.equal(
+    stageSrc.includes('[activeTab, partsOpen, replayOpen]'),
+    false,
+    'partsOpen must not appear in the replay auto-close effect dependency array',
+  );
+  assert.equal(stageSrc.includes('const justOpenedReplay = Boolean(replayOpen) && !prevReplayOpenRef.current;'), true);
+  assert.equal(stageSrc.includes('if (next && replayOpen) {\n      onCloseReplay?.();\n    }'), true);
+  assert.equal(stageSrc.includes('onToggleParts={handleToggleParts}'), true);
+});
