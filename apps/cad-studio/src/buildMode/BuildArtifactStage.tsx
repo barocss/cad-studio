@@ -14,7 +14,11 @@ import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioSimulationOutcome } from '../viewport/simulationFea';
 import type { ViewportHandle } from '../viewport/view/viewportTypes';
-import type { BarocadMateSpec, BarocadStudySpec } from './barocadCompiler';
+import type {
+  BarocadInstanceSpec,
+  BarocadMateSpec,
+  BarocadStudySpec,
+} from './barocadCompiler';
 import type { MateCollisionClampEntry } from './barocadRuntimeWiring';
 import { BuildBlueprintShowreelOverlay } from './BuildBlueprintShowreelOverlay';
 import { BuildCodeWorkbench } from './BuildCodeWorkbench';
@@ -62,6 +66,7 @@ export interface BuildArtifactStageProps {
   readonly measureReadoutLabel?: string | null;
   readonly onToggleMeasure?: () => void;
   readonly partItems?: readonly BuildPartSummaryItem[];
+  readonly compiledInstances?: readonly BarocadInstanceSpec[];
   readonly hasActivePartFilter?: boolean;
   readonly onTogglePartIsolate?: (bodyKey: string) => void;
   readonly onTogglePartHidden?: (bodyKey: string) => void;
@@ -170,6 +175,7 @@ export function BuildArtifactStage({
   measureReadoutLabel,
   onToggleMeasure,
   partItems,
+  compiledInstances,
   hasActivePartFilter,
   onTogglePartIsolate,
   onTogglePartHidden,
@@ -569,6 +575,7 @@ export function BuildArtifactStage({
         measureReadoutLabel={measureReadoutLabel}
         onToggleMeasure={onToggleMeasure}
         partItems={partItems}
+        compiledInstances={compiledInstances}
         partsOpen={partsOpen}
         hasActivePartFilter={hasActivePartFilter}
         onToggleParts={handleToggleParts}

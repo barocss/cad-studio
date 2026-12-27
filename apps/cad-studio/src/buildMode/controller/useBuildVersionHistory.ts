@@ -3,6 +3,7 @@ import { emptyDoc, type RenderSettings, type StudioDoc } from '@barocss/cad-mode
 import type {
   BarocadFlexPipeSpec,
   BarocadGearInstanceSpec,
+  BarocadInstanceSpec,
   BarocadMateSpec,
   BarocadStudySpec,
 } from '../barocadCompiler';
@@ -29,6 +30,7 @@ export interface RecordVersionSnapshotInput {
   readonly studies?: readonly BarocadStudySpec[];
   readonly gears?: readonly BarocadGearInstanceSpec[];
   readonly flexPipes?: readonly BarocadFlexPipeSpec[];
+  readonly instances?: readonly BarocadInstanceSpec[];
 }
 
 export interface UseBuildVersionHistoryOptions {
@@ -37,6 +39,7 @@ export interface UseBuildVersionHistoryOptions {
   readonly bodyCount: number;
   readonly compiledGears?: readonly BarocadGearInstanceSpec[];
   readonly compiledFlexPipes?: readonly BarocadFlexPipeSpec[];
+  readonly compiledInstances?: readonly BarocadInstanceSpec[];
   readonly pendingAutoFrameRef: MutableRefObject<boolean>;
   readonly onResetViewRef: MutableRefObject<() => void>;
   readonly onCommitDoc: (nextDoc: StudioDoc) => void;
@@ -48,6 +51,7 @@ export interface UseBuildVersionHistoryOptions {
     studies: readonly BarocadStudySpec[],
     gears?: readonly BarocadGearInstanceSpec[],
     flexPipes?: readonly BarocadFlexPipeSpec[],
+    instances?: readonly BarocadInstanceSpec[],
   ) => void;
   readonly onShowAllParts: () => void;
   readonly onNotify: (title: string, hint: string) => void;
@@ -60,6 +64,7 @@ export function useBuildVersionHistory({
   bodyCount,
   compiledGears,
   compiledFlexPipes,
+  compiledInstances,
   pendingAutoFrameRef,
   onResetViewRef,
   onCommitDoc,
@@ -114,10 +119,14 @@ export function useBuildVersionHistory({
         input.gears !== undefined || !compiledGears || compiledGears.length === 0
           ? input
           : { ...input, gears: compiledGears };
-      const mergedInput =
+      const withFlex =
         withGears.flexPipes !== undefined || !compiledFlexPipes || compiledFlexPipes.length === 0
           ? withGears
           : { ...withGears, flexPipes: compiledFlexPipes };
+      const mergedInput =
+        withFlex.instances !== undefined || !compiledInstances || compiledInstances.length === 0
+          ? withFlex
+          : { ...withFlex, instances: compiledInstances };
       setVersionSnapshots(prev => {
         const next = appendVersionSnapshot(prev, mergedInput);
         const newest = next[next.length - 1];
@@ -126,7 +135,7 @@ export function useBuildVersionHistory({
       });
       setHistoryVersion(v => v + 1);
     },
-    [compiledFlexPipes, compiledGears],
+    [compiledFlexPipes, compiledGears, compiledInstances],
   );
 
   const handleRestoreVersion = useCallback(
@@ -146,6 +155,7 @@ export function useBuildVersionHistory({
         snap.studies ?? [],
         snap.gears ?? [],
         snap.flexPipes ?? [],
+        snap.instances ?? [],
       );
       onShowAllParts();
       window.requestAnimationFrame(() => {

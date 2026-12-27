@@ -8,6 +8,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type {
   BarocadFlexPipeSpec,
   BarocadGearInstanceSpec,
+  BarocadInstanceSpec,
   BarocadMateSpec,
   BarocadStudySpec,
 } from './barocadCompiler';
@@ -31,6 +32,7 @@ export interface BuildVersionSnapshotSeedInput {
   readonly studies?: readonly BarocadStudySpec[];
   readonly gears?: readonly BarocadGearInstanceSpec[];
   readonly flexPipes?: readonly BarocadFlexPipeSpec[];
+  readonly instances?: readonly BarocadInstanceSpec[];
   readonly timestamp?: number;
 }
 
@@ -52,6 +54,7 @@ export function createInitialVersionSnapshot(
     ...(input.studies ? { studies: input.studies } : {}),
     ...(input.gears ? { gears: input.gears } : {}),
     ...(input.flexPipes ? { flexPipes: input.flexPipes } : {}),
+    ...(input.instances ? { instances: input.instances } : {}),
   };
 }
 
@@ -82,6 +85,7 @@ export function appendVersionSnapshot(
     ...(input.studies ? { studies: input.studies } : {}),
     ...(input.gears ? { gears: input.gears } : {}),
     ...(input.flexPipes ? { flexPipes: input.flexPipes } : {}),
+    ...(input.instances ? { instances: input.instances } : {}),
   };
   const combined = [...snapshots, nextSnap];
   return combined.length > MAX_BUILD_VERSION_SNAPSHOTS
@@ -345,30 +349,77 @@ function normalizeInstanceRoot(rawRoot: string): string {
   return stripped.length >= 2 ? stripped : trimmed;
 }
 
+interface LeafInstanceMatch {
+  readonly templateName: string;
+  readonly subPart: string;
+  readonly depth: number;
+  readonly size: number;
+}
+
+function buildLeafInstanceMap(
+  instances?: readonly BarocadInstanceSpec[],
+): ReadonlyMap<string, LeafInstanceMatch> {
+  const map = new Map<string, LeafInstanceMatch>();
+  if (!instances || instances.length === 0) return map;
+  for (const inst of instances) {
+    const templateName = inst.templateName.trim();
+    const instanceName = inst.instanceName.trim();
+    if (!templateName || !instanceName) continue;
+    const depth = instanceName.split('.').length;
+    const size = inst.bodyIds.length;
+    for (const rawBodyId of inst.bodyIds) {
+      const bodyId = rawBodyId.trim();
+      if (!bodyId) continue;
+      let subPart = '';
+      if (bodyId.startsWith(`${instanceName}.`)) {
+        subPart = bodyId.slice(instanceName.length + 1);
+      } else if (bodyId.startsWith(`${instanceName}_`)) {
+        subPart = bodyId.slice(instanceName.length + 1);
+      } else if (size > 1) {
+        subPart = bodyId;
+      }
+      const prev = map.get(bodyId);
+      if (!prev || size < prev.size || (size === prev.size && depth > prev.depth)) {
+        map.set(bodyId, { templateName, subPart, depth, size });
+      }
+    }
+  }
+  return map;
+}
+
 /**
- * Groups repeated placed instances (`wheel_fl/fr/rl/rr.*`, `airwing_jet_1..4.*`, `bogie_l/r.*`,
- * `base_bolt_1..6`, etc.) into collapsible `×N` groups while leaving singleton parts flat.
+ * Groups repeated placed instances using compiler-authoritative `res.instances` metadata first
+ * (preferring the innermost leaf template for nested subassemblies), and falls back to the prefix
+ * heuristic (`wheel_fl/fr/rl/rr.*`, `airwing_jet_1..4.*`, `base_bolt_1..6`) when no instance entry matches.
  */
 export function groupBuildPartSummaryItems(
   items: readonly BuildPartSummaryItem[],
+  instances?: readonly BarocadInstanceSpec[],
 ): readonly BuildPartSummaryGroup[] {
+  const leafByBodyId = buildLeafInstanceMap(instances);
   const bucketMap = new Map<string, { readonly label: string; readonly items: BuildPartSummaryItem[] }>();
   const order: string[] = [];
 
   for (const item of items) {
-    const dotIdx = item.name.indexOf('.');
+    const matched = leafByBodyId.get(item.name);
     let groupKey: string;
     let label: string;
-    if (dotIdx > 0) {
-      const rawRoot = item.name.slice(0, dotIdx);
-      const rest = item.name.slice(dotIdx + 1);
-      const canonicalRoot = normalizeInstanceRoot(rawRoot);
-      groupKey = `${canonicalRoot}::${rest}`;
-      label = `${canonicalRoot} · ${rest}`;
+    if (matched) {
+      groupKey = `inst::${matched.templateName}::${matched.subPart}`;
+      label = matched.subPart ? `${matched.templateName} · ${matched.subPart}` : matched.templateName;
     } else {
-      const canonicalRoot = normalizeInstanceRoot(item.name);
-      groupKey = `flat::${canonicalRoot}::${item.dimsLabel}`;
-      label = canonicalRoot;
+      const dotIdx = item.name.indexOf('.');
+      if (dotIdx > 0) {
+        const rawRoot = item.name.slice(0, dotIdx);
+        const rest = item.name.slice(dotIdx + 1);
+        const canonicalRoot = normalizeInstanceRoot(rawRoot);
+        groupKey = `${canonicalRoot}::${rest}`;
+        label = `${canonicalRoot} · ${rest}`;
+      } else {
+        const canonicalRoot = normalizeInstanceRoot(item.name);
+        groupKey = `flat::${canonicalRoot}::${item.dimsLabel}`;
+        label = canonicalRoot;
+      }
     }
 
     const existing = bucketMap.get(groupKey);
@@ -403,6 +454,7 @@ export function groupBuildPartSummaryItems(
 
 export interface BuildPartsPopoverProps {
   readonly items: readonly BuildPartSummaryItem[];
+  readonly instances?: readonly BarocadInstanceSpec[];
   readonly hasActiveFilter: boolean;
   readonly onToggleIsolate: (bodyKey: string) => void;
   readonly onToggleHidden: (bodyKey: string) => void;
@@ -423,6 +475,7 @@ export interface BuildPartsPopoverProps {
 
 export function BuildPartsPopover({
   items,
+  instances,
   hasActiveFilter,
   onToggleIsolate,
   onToggleHidden,
@@ -435,7 +488,7 @@ export function BuildPartsPopover({
 }: BuildPartsPopoverProps) {
   const t = useStudioT();
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const groups = useMemo(() => groupBuildPartSummaryItems(items), [items]);
+  const groups = useMemo(() => groupBuildPartSummaryItems(items, instances), [instances, items]);
 
   const toggleExpanded = (groupKey: string) => {
     setExpandedGroups(prev => {

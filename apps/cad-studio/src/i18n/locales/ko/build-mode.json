@@ -351,6 +351,14 @@
   "buildMode.sample.modularRover.tags": "v6 서브어셈블리 · 4륜 보기 · 회전 메이트",
   "buildMode.sample.modularRover.prompt": "148×82 mm 에어로스페이스 화이트 메인 데크와 네이비 솔라 패널, 전면에 \"V6\" 양각 마킹이 새겨진 티타늄 카메라 마스트를 갖춘 모듈형 4륜 탐사 로버를 설계해 줘. 티타늄 허브와 Ø36 mm 러버 타이어 2개를 묶은 로커-보기 서브어셈블리를 좌우 대칭 배치하고 ±18° 회전 서스펜션 메이트를 연결해 줘.",
 
+  "buildMode.sample.aerodynamicSubdFairing.title": "에어로 SubD 드론 페어링",
+  "buildMode.sample.aerodynamicSubdFairing.tags": "곡면 로프트 · G1 패치 · SubD",
+  "buildMode.sample.aerodynamicSubdFairing.prompt": "160×76 mm 드론 페어링을 설계해 줘. 4단면 로프트 쉘을 두께화하고 2단계 SubD 틴티드 캐노피, G1 곡면 패치 카본 해치, 볼트 홀 티타늄 마운팅 이어 4개를 결합해 줘.",
+
+  "buildMode.sample.weldedSteelGantry.title": "용접 스틸 갠트리 크레인",
+  "buildMode.sample.weldedSteelGantry.tags": "프레임 · 거셋 · 슬라이더 메이트",
+  "buildMode.sample.weldedSteelGantry.prompt": "180×104×116 mm 각관 용접 스틸 갠트리 프레임에 코너 거셋과 엔드 캡, 4개 볼트 베이스 플레이트를 달고, I빔 브리지 레일과 2축 슬라이더 4륜 호이스트 트롤리를 조립해 줘.",
+
   "buildMode.offline.title": "AI 서버 연결 끊김",
   "buildMode.offline.guidanceBody": "현재 실시간 AI(Antigravity / Gemini) 서버에 연결되어 있지 않아 자유 프롬프트로 3D 모델을 생성할 수 없습니다. 로컬 채팅 서버를 실행한 뒤 재연결하거나, 검증된 .barocad 샘플 갤러리와 코드 탭을 바로 이용해 보세요.",
   "buildMode.offline.reconnect": "재연결",

@@ -1695,7 +1695,7 @@ check pitch > 6
   }
 });
 
-test('all 19/19 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
+test('all 21/21 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBarocadScript, watertight manifold checks, and EN/KO rich prompt validation', () => {
   const expectedIds: readonly BuildSampleId[] = [
     'aircraft-carrier',
     'hypercar-coupe',
@@ -1716,6 +1716,8 @@ test('all 19/19 BUILD_SAMPLE_CATALOG showcase .barocad scripts pass verifyBaroca
     'coil-damper',
     'engraved-enclosure',
     'modular-rover',
+    'aerodynamic-subd-fairing',
+    'welded-steel-gantry',
   ];
   assert.deepEqual(
     BUILD_SAMPLE_CATALOG.map(s => s.id),
@@ -5400,6 +5402,113 @@ test('groupBuildPartSummaryItems groups repeated wheel/jet instances with ×N ba
   assert.equal(html.includes('data-build-part-group-material='), true);
   assert.equal(html.includes('data-build-part-row="b1"'), true);
   assert.equal(html.includes('data-build-part-row="b10"'), true);
+});
+
+test('groupBuildPartSummaryItems prioritizes compiler-authoritative res.instances over heuristics and groups welded-steel-gantry parts cleanly', () => {
+  const makeItem = (
+    index: number,
+    key: string,
+    name: string,
+    dimsLabel = '38×38×5 mm',
+  ): BuildPartSummaryItem => ({
+    index,
+    key,
+    name,
+    dimsMm: [38, 38, 5],
+    dimsLabel,
+    colorHex: '#cbd5e1',
+    materialPresetId: 'original',
+    hidden: false,
+    isolated: false,
+  });
+
+  // 1. Non-heuristic names (no _fl/_1 suffix) must still group via compiled.instances
+  const customItems: readonly BuildPartSummaryItem[] = [
+    makeItem(0, 'k0', 'anchor_alpha'),
+    makeItem(1, 'k1', 'anchor_beta'),
+    makeItem(2, 'k2', 'anchor_gamma'),
+    makeItem(3, 'k3', 'sub_a.unit_x.roller', '12×4×12 mm'),
+    makeItem(4, 'k4', 'sub_a.unit_y.roller', '12×4×12 mm'),
+    makeItem(5, 'k5', 'singleton_frame', '180×104×116 mm'),
+  ];
+  const customGroups = groupBuildPartSummaryItems(customItems, [
+    { templateName: 'anchor_tpl', instanceName: 'alpha_inst', at: [0, 0, 0], rot: [0, 0, 0], bodyIds: ['anchor_alpha'] },
+    { templateName: 'anchor_tpl', instanceName: 'beta_inst', at: [10, 0, 0], rot: [0, 0, 0], bodyIds: ['anchor_beta'] },
+    { templateName: 'anchor_tpl', instanceName: 'gamma_inst', at: [20, 0, 0], rot: [0, 0, 0], bodyIds: ['anchor_gamma'] },
+    // Outer subassembly (2 bodies) vs inner leaf template (1 body each) — leaf must win
+    { templateName: 'outer_bogie', instanceName: 'sub_a', at: [0, 0, 0], rot: [0, 0, 0], bodyIds: ['sub_a.unit_x.roller', 'sub_a.unit_y.roller'] },
+    { templateName: 'leaf_wheel', instanceName: 'sub_a.unit_x', at: [0, 0, 0], rot: [0, 0, 0], bodyIds: ['sub_a.unit_x.roller'] },
+    { templateName: 'leaf_wheel', instanceName: 'sub_a.unit_y', at: [0, 0, 0], rot: [0, 0, 0], bodyIds: ['sub_a.unit_y.roller'] },
+  ]);
+  assert.equal(customGroups.length, 3);
+  assert.equal(customGroups[0]!.groupKey, 'inst::anchor_tpl::');
+  assert.equal(customGroups[0]!.label, 'anchor_tpl');
+  assert.equal(customGroups[0]!.count, 3);
+  assert.deepEqual(customGroups[0]!.items.map(i => i.key), ['k0', 'k1', 'k2']);
+  assert.equal(customGroups[1]!.groupKey, 'inst::leaf_wheel::roller');
+  assert.equal(customGroups[1]!.label, 'leaf_wheel · roller');
+  assert.equal(customGroups[1]!.count, 2);
+  assert.equal(customGroups[2]!.label, 'singleton_frame');
+  assert.equal(customGroups[2]!.count, 1);
+
+  // 2. End-to-end with welded-steel-gantry showcase compiled via @barocss/barocad v0.5.122
+  const gantry = findBuildSampleById('welded-steel-gantry');
+  assert.ok(gantry);
+  const compiledGantry = compileBarocad(gantry!.barocadSource, gantry!.id);
+  assert.equal(compiledGantry.ok, true);
+  if (!compiledGantry.ok) return;
+  assert.ok(compiledGantry.instances.length >= 6, `Expected >= 6 instances on welded-steel-gantry, got ${compiledGantry.instances.length}`);
+  assert.ok(
+    compiledGantry.mates.some(m => m.kind === 'slider'),
+    'Expected welded-steel-gantry to include at least one slider mate',
+  );
+  const gantryBodyNames = Object.values(compiledGantry.doc.bodies ?? {}).map((b, idx) =>
+    makeItem(idx, `g${idx}`, b.name ?? `body_${idx}`, `${10 + idx}×10×5 mm`),
+  );
+  const gantryGroups = groupBuildPartSummaryItems(gantryBodyNames, compiledGantry.instances);
+  const footGroup = gantryGroups.find(g => g.groupKey === 'inst::leg_foot::foot_plate');
+  const wheelGroup = gantryGroups.find(g => g.groupKey === 'inst::roller_wheel::wheel');
+  assert.equal(footGroup?.count, 4);
+  assert.equal(wheelGroup?.count, 4);
+
+  const gantryHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(BuildPartsPopover, {
+        items: gantryBodyNames,
+        instances: compiledGantry.instances,
+        hasActiveFilter: false,
+        onToggleIsolate: () => {},
+        onToggleHidden: () => {},
+        onToggleGroupIsolate: () => {},
+        onToggleGroupHidden: () => {},
+        onChangePartMaterial: () => {},
+        onChangePartGroupMaterial: () => {},
+        onShowAll: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.match(gantryHtml, /leg_foot · foot_plate/);
+  assert.match(gantryHtml, /roller_wheel · wheel/);
+  assert.equal((gantryHtml.match(/data-build-part-group-count="4"/g) ?? []).length, 2);
+  assert.equal(gantryHtml.includes('data-build-part-group-visibility='), true);
+  assert.equal(gantryHtml.includes('data-build-part-group-isolate='), true);
+  assert.equal(gantryHtml.includes('data-build-part-group-material='), true);
+
+  // 3. Wave 5A aerodynamic-subd-fairing passes strict compile + fixed-point round-trip with 0 warnings
+  const fairing = findBuildSampleById('aerodynamic-subd-fairing');
+  assert.ok(fairing);
+  const compiledFairing = compileBarocad(fairing!.barocadSource, fairing!.id);
+  assert.equal(compiledFairing.ok, true);
+  if (compiledFairing.ok) {
+    assert.equal(compiledFairing.warnings.length, 0);
+    assert.equal(compiledFairing.instances.length, 4);
+  }
+  const rtFairing = verifyBarocadRoundTripFixedPoint(fairing!.barocadSource);
+  assert.equal(rtFairing.ok, true, `aerodynamic-subd-fairing round-trip failed: ${rtFairing.errors.join('; ')}`);
+  assert.equal(rtFairing.fixedPointSatisfied, true);
 });
 
 test('buildDomainReferenceSelector is removed with zero domain regex branching in buildMode', () => {
