@@ -43,6 +43,7 @@ import {
   formatBarocadArchitectPrompt,
   formatBarocadRepairPrompt,
   MAX_ARCHITECT_LOAD_FORCE_N,
+  mergeRepairProseWithSummary,
   parseArchitectLoadCases,
   shouldUseTwoStageArchitectPipeline,
 } from '../src/buildMode/buildArchitectPrompt';
@@ -6022,6 +6023,35 @@ test('stale stress invalidation, AI load/preload presets, assumptions, and trade
   assert.equal(enHtml.includes('AI Load Presets'), true);
   assert.equal(enHtml.includes('Working'), true);
   assert.equal(enHtml.includes('Preload'), true);
+
+  // 6. Slider clearance / planar vent rules and auto-repair summary preservation
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('>= 0.5 mm radial gap'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('parent→child `mate` hierarchy'), true);
+  assert.equal(BAROCAD_ARCHITECT_SYSTEM_PROMPT.includes('never curved cylindrical side walls'), true);
+  assert.equal(editPrompt.includes('>= 0.5 mm radial gap'), true);
+  assert.equal(editPrompt.includes('never curved cylindrical side walls'), true);
+  assert.equal(
+    mergeRepairProseWithSummary('3축 CNC 밀링 머신 모델링 완료.', '측면 vent를 평면으로 이동해 수정했습니다.'),
+    '3축 CNC 밀링 머신 모델링 완료.\n\n측면 vent를 평면으로 이동해 수정했습니다.',
+  );
+  assert.equal(mergeRepairProseWithSummary('Model summary', 'Model summary'), 'Model summary');
+  assert.equal(mergeRepairProseWithSummary('', 'Repair note'), 'Repair note');
+
+  // Completed BuildArchitectSpecCard auto-collapses once streaming ends
+  const collapsedCardHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildArchitectSpecCard, {
+        spec: '1) 200x160x180 mm',
+        streaming: false,
+        defaultExpanded: false,
+      }),
+    ),
+  );
+  assert.equal(collapsedCardHtml.includes('aria-expanded="false"'), true);
+  assert.equal(collapsedCardHtml.includes('청사진 완료'), true);
+  assert.equal(collapsedCardHtml.includes('data-build-architect-spec="true"'), false);
 });
 
 

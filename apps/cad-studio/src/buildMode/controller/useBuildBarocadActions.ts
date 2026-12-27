@@ -44,7 +44,10 @@ import {
   verifyCompiledBarocad,
 } from '../barocadRuntimeWiring';
 import { computeBuildVerificationPills } from '../buildChatEngine';
-import { formatBarocadRepairPrompt } from '../buildArchitectPrompt';
+import {
+  formatBarocadRepairPrompt,
+  mergeRepairProseWithSummary,
+} from '../buildArchitectPrompt';
 import {
   formatBarocadPartTelemetryForAi,
   formatBarocadSelfImprovePrompt,
@@ -421,6 +424,7 @@ export function useBuildBarocadActions({
           m.id === streamMsgId
             ? {
                 ...m,
+                architectStreaming: false,
                 text: proseText || t('buildMode.reply.createdPart', { name: fileName }),
                 verificationPills: pills,
                 barocad: {
@@ -506,7 +510,10 @@ export function useBuildBarocadActions({
         }
         if (healed.session) chatSessionRef.current = healed.session;
         if (healed.ok) {
-          text = healed.text;
+          text = mergeRepairProseWithSummary(
+            stripBarocadAndPatchBlocks(initialText),
+            stripBarocadAndPatchBlocks(healed.text),
+          );
           const fullHealed = extractBarocadBlock(healed.text);
           const patchHealed = !fullHealed ? extractBarocadPatchFence(healed.text) : null;
           if (fullHealed) {

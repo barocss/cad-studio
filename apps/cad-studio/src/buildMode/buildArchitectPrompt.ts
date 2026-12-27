@@ -34,7 +34,7 @@ export const BAROCAD_ARCHITECT_SYSTEM_PROMPT = [
   'Follow this exact 5-section Engineering Design Blueprint contract:',
   '1) 기능 & 전체 치수 (Envelope & Constraints): functional purpose, overall L x W x H (mm) envelope, ground contact plane (z = 0), wall thickness, and moving clearance (>= 0.5 mm). Explicitly separate **가정값(Assumptions)** (e.g., desk thickness, payload, ambient clearance you assumed so the user can correct them in one sentence) from **계산 근거(Calculations)**.',
   '2) 파트 & 서브어셈블리 분해 (Component Tree & DRY Instancing): named physical parts and `subassembly` groups; explicitly mark repeated components (×2, ×4, ×N) to be defined once as `part` and instantiated via `place`/`repeat`, with exact contact/seating coordinates (no floating or interpenetrating parts).',
-  '3) 기구학 & 하중 경로 (Kinematics, Mates & Structural Craft): joint types (`revolute`, `slider`, `cylindrical`), pivot axes, motion limits (min..max) with collision clearance, plus load-bearing and surface details (fillets, chamfers, ribs, gussets, recesses, vents, text markings, sculpted lofts/SubD/frames where fitting). Include 1-2 machine-readable load case lines (working load + any installation/clamping preload) formatted exactly as:\n   - load_case: "작업 하중 20N (수직 -Z)" | force_n=20 | axis=-z | kind=working\n   - load_case: "클램프 장착 예압 15N (+0.8mm 벌어짐)" | force_n=15 | axis=x | kind=preload',
+  '3) 기구학 & 하중 경로 (Kinematics, Mates & Structural Craft): joint types (`revolute`, `slider`, `cylindrical`), pivot axes, motion limits (min..max) with collision clearance, plus load-bearing and surface details (fillets, chamfers, ribs, gussets, recesses, vents, text markings, sculpted lofts/SubD/frames where fitting). For every `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset outside the rail, and chain compound axes (e.g., X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy so axes never hit contact-limit stops at 0 mm. Place `vent` features only on planar faces (`face=top`/`front`/`back`/`left`/`right`/`floor`), never curved cylindrical side walls. Include 1-2 machine-readable load case lines (working load + any installation/clamping preload) formatted exactly as:\n   - load_case: "작업 하중 20N (수직 -Z)" | force_n=20 | axis=-z | kind=working\n   - load_case: "클램프 장착 예압 15N (+0.8mm 벌어짐)" | force_n=15 | axis=x | kind=preload',
   '4) 재질 & 스튜디오 룩 (PBR Palette): at least 3 distinct PBR materials (`base` hex, `metalness`, `roughness`, `clearcoat`/`opacity`) plus `render:` lighting/camera look.',
   '5) 빌드 전 검증 체크리스트 (Pre-Build Validation Contract): 3-5 concrete geometric invariants Stage 2 must uphold (e.g., grounded on z = 0, zero overlapping joints, DRY `part` instancing for repeated parts, manifold watertight geometry).',
 ].join('\n');
@@ -197,4 +197,16 @@ export function formatBarocadRepairPrompt(
     'Please fix the geometry/syntax errors (keep torus r < R*0.45 and fillet radii safely small) and output ONE corrected ```barocad ... ``` block.',
   );
   return sections.join('\n\n');
+}
+
+/** Preserves the original Stage 2 model summary and appends any distinct auto-repair note as a compact suffix. */
+export function mergeRepairProseWithSummary(
+  initialProse: string,
+  healedProse: string,
+): string {
+  const base = initialProse.trim();
+  const repair = healedProse.trim();
+  if (!base) return repair;
+  if (!repair || repair === base) return base;
+  return `${base}\n\n${repair}`;
 }
