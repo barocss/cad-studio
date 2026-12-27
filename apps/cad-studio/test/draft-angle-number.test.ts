@@ -37,6 +37,15 @@ test('#1315 Revolve Two-sided dynamic angle bounds reject out-of-range inputs an
   assert.equal(featureNumberInvalid(-5, 'positive'), true);
   assert.equal(featureNumberInvalid(0, 'positive'), true);
   assert.equal(featureNumberInvalid(2.1, 'positive'), false);
+
+  // #2047: revolve angle/angle2 aliases enforce 1..360° bounds instead of falling back to generic positive error
+  for (const key of ['angle', 'angle2'] as const) {
+    const aliasRule = commandNumberRule('revolve', key);
+    assert.deepEqual(aliasRule, { rangeMin: 1, rangeMax: 360, unit: 'deg' });
+    assert.equal(featureNumberInvalid(400, aliasRule!), true);
+    assert.equal(featureNumberInvalid(180, aliasRule!), false);
+    assert.deepEqual(historyNumberRule([{ kind: 'revolve', id: 'n0', sketch: 0, angle: 360, axis: 'z' } as unknown as ModelNode], 0, key), { rangeMin: 1, rangeMax: 360, unit: 'deg' });
+  }
 });
 
 test('History NodeEditor augments two-sided Draft deg2, Circular Pattern 2..64, Linear Pattern 2..24, Scale mode & Extrude chip label (#1314, #1330)', () => {

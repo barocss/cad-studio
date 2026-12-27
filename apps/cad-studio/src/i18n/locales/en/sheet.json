@@ -373,5 +373,14 @@
   "sketch.dof.selectedNote": "Selected: {count}",
   "history.action.pcbAutoEnclosureCreate": "Create PCB enclosure",
   "history.action.pcbAutoEnclosureEdit": "Edit PCB enclosure",
-  "history.action.pcbAutoEnclosureDelete": "Delete PCB enclosure"
+  "history.action.pcbAutoEnclosureDelete": "Delete PCB enclosure",
+  "history.action.drawingDatumTarget": "datum target",
+  "history.action.drawingGdtFrame": "GD&T frame",
+  "history.action.drawingAnnotation": "drawing annotation",
+  "drawWs.target.errSelectInView": "Select a current endpoint in the target's {view} view.",
+  "drawWs.target.errWaitBodies": "Wait for the current drawing bodies before selecting a target endpoint.",
+  "drawWs.target.errLimit": "A drawing can contain up to 200 datum targets and needs an unused A1–A99 number for a new target.",
+  "drawWs.target.errStraightEndpoint": "Select a visible straight edge endpoint. Circle centres and curved edges are not supported.",
+  "drawWs.target.errOverlapEndpoints": "Endpoints overlap here. Choose the exact edge and endpoint in Point datum targets.",
+  "drawWs.note.errOverlapEndpoints": "Endpoints overlap. Choose the exact edge and endpoint below Notes."
 }
