@@ -70,6 +70,8 @@ export interface ViewportHandle {
   frameActiveSketch(min: [number, number], max: [number, number], plane: SketchPlane): boolean;
   faceActiveSketch(): void;
   setTheme(name: ThemeName): void; setAo(on: boolean): void;
+  setRenderStyle?(style: 'cad' | 'product'): void;
+  getRenderStyle?(): 'cad' | 'product';
   /** The frame as a PNG (WebGPU only). */
   capture(): Promise<Blob | null>;
   /** Start a progressive 640-pixel-wide WebGPU path-tracing session (with optional temporal reprojection). */

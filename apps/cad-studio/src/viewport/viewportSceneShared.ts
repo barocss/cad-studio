@@ -264,6 +264,8 @@ export interface ViewRenderer {
   /** Host-driven frames (GPU viewer): its own frame requests go here instead of to its own animation frame (PERF3 A2). */
   setRequestHost?(request: () => void): void;
   aoEnabled: boolean;
+  /** Optional studio PBR render style (`'cad' | 'product'`, `@barocss/gpu` v0.5.129). */
+  renderStyle?: 'cad' | 'product';
   /** While the camera moves: ambient occlusion is left out (it comes back, unchanged, when the camera stops). */
   interacting: boolean;
   setTheme(name: ThemeName): void;

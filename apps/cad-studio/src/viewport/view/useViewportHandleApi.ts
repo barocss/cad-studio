@@ -156,6 +156,8 @@ export function useViewportHandleApi({
     },
     setTheme(name) { theme.current = name; setThemeName(name); renderer.current?.setTheme(name); request(); },
     setAo(on) { ao.current = on; if (renderer.current) renderer.current.aoEnabled = on; request(); },
+    setRenderStyle(style) { if (renderer.current) { renderer.current.renderStyle = style; request(); } },
+    getRenderStyle() { return renderer.current?.renderStyle ?? 'cad'; },
     capture() {
       const r = renderer.current;
       if (!r?.capture) return Promise.resolve(null);

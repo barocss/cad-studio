@@ -293,6 +293,7 @@ export class GpuRenderer implements ViewRenderer {
   private displayMode: DisplayModeStatus = { requested: 'shaded-with-edges', effective: 'shaded-with-edges', supported: true };
   getDisplayModeStatus(): DisplayModeStatus { return { ...this.displayMode }; }
   aoEnabled = true;
+  renderStyle: 'cad' | 'product' = 'cad';
   interacting = false;
   private theme: GpuViewportTheme = GPU_THEMES.dark;
   private bodies: Body[] = [];
@@ -1324,10 +1325,11 @@ export class GpuRenderer implements ViewRenderer {
       const e = r.environment;
       const envVariant = e.studio ? resolveStudioEnvironmentVariant(e.studio.kind, r) : null;
       const envMap = e.map ? this.imageTexture(e.map.image) : envVariant ? this.studioTexture(envVariant) : null;
-      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: e.ambient, exposure: e.exposure, toneMapping: e.toneMapping, ...postOf(e.post), softShadows: RENDER_SUN_SIZE, contactShadows: { strength: 0.58 }, ambientOcclusion: e.occlusion ? { radius: aoRadius, strength: 0.62 } : false, ...(envMap ? { map: envMap, mapIntensity: e.map?.intensity ?? e.studio?.intensity ?? 1 } : {}) };
+      const renderStyle: 'cad' | 'product' = e.studio ? 'product' : this.renderStyle;
+      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: e.ambient, exposure: e.exposure, toneMapping: e.toneMapping, ...postOf(e.post), softShadows: RENDER_SUN_SIZE, contactShadows: { strength: 0.58 }, ambientOcclusion: e.occlusion ? { radius: aoRadius, strength: 0.62 } : false, renderStyle, ...(envMap ? { map: envMap, mapIntensity: e.map?.intensity ?? e.studio?.intensity ?? 1 } : {}) };
     } else {
       v.lights = this.lights(camera);
-      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: 0.4, ambientOcclusion: this.aoEnabled && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false };
+      v.environment = { sky: [0.95, 0.96, 1], ground: [0.55, 0.53, 0.5], ambient: 0.4, ambientOcclusion: this.aoEnabled && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false, renderStyle: this.renderStyle };
     }
     if (lineOnly) v.environment = { ...v.environment, ambientOcclusion: false };
     const groundVisible = !lineOnly && (r ? r.environment.ground : true);
@@ -1386,6 +1388,7 @@ export class GpuRenderer implements ViewRenderer {
       ground: [0.55, 0.53, 0.5],
       ambient: 0.4,
       ambientOcclusion: this.aoEnabled && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false,
+      renderStyle: this.renderStyle,
     };
     const groundVisible = !lineOnly;
     if (this.ground && this.ground.visible !== groundVisible) this.ground.visible = groundVisible;

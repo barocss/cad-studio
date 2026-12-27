@@ -4691,10 +4691,10 @@
 .studio.ia-3panel .corner-right .section-bar {
   position: fixed;
   bottom: 80px;
-  left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 16px))) / 2);
+  left: 50%;
   right: auto;
   transform: translateX(-50%);
-  max-width: max(280px, calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 24px));
+  max-width: max(280px, calc(100vw - 140px));
   z-index: var(--z-popover);
 }
 
