@@ -81,5 +81,9 @@
   "multiPlate.plateRowTitle": "플레이트 {n} ({count}개 부품)",
   "multiPlate.utilization": "사용률 {pct}%",
   "multiPlate.unplaceableTitle": "배치 불가/초대형 부품 {count}개",
-  "multiPlate.splitSuggested": "베드 크기 초과 — 출력 전 분할을 권장합니다"
+  "multiPlate.splitSuggested": "베드 크기 초과 — 출력 전 분할을 권장합니다",
+  "stlExport.orientBedAria": "Z=0 출력 베드 방향으로 정렬",
+  "stlExport.orientBedTitleReady": "각 바디의 출력 바닥면 또는 출력 방향을 기준으로 Z=0 빌드 플레이트 위에 회전 배치합니다.",
+  "stlExport.orientBedTitleDisabled": "Z=0 정렬을 사용하려면 먼저 출력 바닥면(Ctrl+B) 또는 출력 방향을 지정하세요.",
+  "stlExport.approxReportAria": "STL 근사 리포트"
 }

@@ -81,5 +81,9 @@
   "multiPlate.plateRowTitle": "Plate {n} ({count} parts)",
   "multiPlate.utilization": "{pct}% used",
   "multiPlate.unplaceableTitle": "{count} oversized/unplaceable part(s)",
-  "multiPlate.splitSuggested": "Exceeds bed — consider splitting before print"
+  "multiPlate.splitSuggested": "Exceeds bed — consider splitting before print",
+  "stlExport.orientBedAria": "Orient to Z=0 print bed",
+  "stlExport.orientBedTitleReady": "Rotate each body using its Print Face or print direction onto the Z=0 build plate",
+  "stlExport.orientBedTitleDisabled": "Set a Print Face (Ctrl+B) or print direction to orient onto Z=0",
+  "stlExport.approxReportAria": "STL approximation report"
 }
