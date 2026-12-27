@@ -4,6 +4,7 @@
 @import "@barocss/studio-ui/tokens.css" layer(theme);
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 @source "../../../packages/barocss-studio-ui/src";
 @source "../../../packages/studio-plugin-labs-cae-showcase/src";
 @source "../../../packages/studio-plugin-labs-kernel-qa/src";
