@@ -1,3 +1,4 @@
+import { CadPartLimits } from '@barocss/cad';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { avoidPlanarCutCylinderTangencyOnDrag } from '../viewport/holeDragTangentGuard';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
@@ -1406,7 +1407,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                       : active.cmd.id === 'end-cap' && field.key === 't'
                         ? 50
                         : active.cmd.id === 'frame'
-                          ? (preview === 'error' ? 200 : Math.max(200, Math.ceil(Math.abs(curNum) * 2.5)))
+                          ? (preview === 'error' ? 200 : Math.min(CadPartLimits.length, Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))))
                           : resolveHudQuickSliderFallbackMax({
                               cmdId: active.cmd.id,
                               fieldKey: field.key,

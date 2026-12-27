@@ -674,11 +674,16 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
   const current = useRef(bindings);
   current.current = bindings;
   useEffect(() => {
-    const listen = (event: KeyboardEvent) => dispatchKey(event, current.current);
+    const isBuildWorkspaceActive = () =>
+      typeof document !== 'undefined' && Boolean(document.querySelector('[data-barocss-build-workspace="true"]'));
+    const listen = (event: KeyboardEvent) => {
+      if (isBuildWorkspaceActive()) return;
+      dispatchKey(event, current.current);
+    };
     let dismissed = false;
     let sketchAction = false;
     const capture = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || isBuildWorkspaceActive()) return;
       const isPlainEnterCode =
         !event.metaKey
         && !event.ctrlKey

@@ -85,23 +85,23 @@ export function BuildSampleGallery({
                 title={t('buildMode.samples.selectPrompt')}
                 data-build-sample-fill={sample.id}
               >
-                <div className="flex w-full items-start justify-between gap-1.5">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-[#7db4ff]">
-                      <Icon name={sample.icon} small />
-                    </span>
-                    <span className="line-clamp-1 text-[13px] font-semibold leading-tight text-[#f1f5f9]">
-                      {title}
-                    </span>
-                  </div>
-                  <span className="shrink-0 rounded-md border border-[#2c3448] bg-[#131722] px-1.5 py-0.5 text-[11px] font-medium text-[#7db4ff]">
-                    {t('buildMode.samples.selectPrompt')}
+                <div className="flex w-full min-w-0 items-start gap-2">
+                  <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-[#7db4ff]">
+                    <Icon name={sample.icon} small />
+                  </span>
+                  <span className="line-clamp-2 min-w-0 flex-1 text-[13px] font-semibold leading-snug text-[#f1f5f9]">
+                    {title}
                   </span>
                 </div>
 
-                <span className="line-clamp-1 w-full text-[11px] font-medium text-[#94a3b8]">
-                  {tags}
-                </span>
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <span className="line-clamp-1 min-w-0 flex-1 text-[11px] font-medium text-[#94a3b8]">
+                    {tags}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap rounded-md border border-[#2c3448] bg-[#131722] px-1.5 py-0.5 text-[11px] font-medium text-[#7db4ff]">
+                    {t('buildMode.samples.selectPrompt')}
+                  </span>
+                </div>
 
                 <p className="line-clamp-2 w-full text-[12px] leading-snug text-[#cbd5e1]">
                   {promptText}
