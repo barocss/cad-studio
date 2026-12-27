@@ -44,8 +44,10 @@ import {
   formatBarocadPhysicsHealPrompt,
   formatBarocadRepairPrompt,
   MAX_ARCHITECT_LOAD_FORCE_N,
+  MAX_COMPILE_HEAL_ATTEMPTS,
   mergeRepairProseWithSummary,
   parseArchitectLoadCases,
+  runBoundedCompileHealLoop,
   shouldUseTwoStageArchitectPipeline,
 } from '../src/buildMode/buildArchitectPrompt';
 import {
@@ -110,7 +112,10 @@ import {
   togglePartIsolatedKey,
   type BuildPartSummaryItem,
 } from '../src/buildMode/BuildPartsAndVersionsPopover';
-import { createParametricBoxDoc } from '../src/buildMode/buildTelemetry';
+import {
+  computeBodyVolumeMm3,
+  createParametricBoxDoc,
+} from '../src/buildMode/buildTelemetry';
 import { agyArgs } from '../server/agyRunner';
 import {
   attachResolvedBarocadSimulation,
@@ -6660,6 +6665,126 @@ test('ChatMarkdownText renders headings, bold, inline code, lists, and code bloc
   assert.equal(mdHtml.includes('<img'), false);
   assert.equal(mdHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), true);
   assert.equal(mdHtml.includes('&lt;img src=x onerror=alert(2)&gt;'), true);
+});
+
+test('3-pass compile self-heal recovers on attempt #2, stops early on repeated error, preserves failed draft in QA/edit, and fixes false ZERO_VOL', async () => {
+  // 1. Bounded compile heal recovers on attempt #2 (err1 -> err2 -> ok)
+  assert.equal(MAX_COMPILE_HEAL_ATTEMPTS, 3);
+  const attempts: number[] = [];
+  const recovered = await runBoundedCompileHealLoop({
+    initialCode: 'draft_v0',
+    initialText: 'Initial Apache model summary.',
+    initialVerified: { ok: false, errors: ['Line 40: hellfire_rack undefined'] },
+    architectSpec: '1) Envelope: 220x120x80 mm',
+    stripFences: t => t.replace(/```[\s\S]*?```/g, '').trim(),
+    onAttemptStart: a => attempts.push(a),
+    runRepairTurn: async (prompt, attempt) => {
+      if (attempt === 1) {
+        assert.equal(prompt.includes('hellfire_rack undefined'), true);
+        assert.equal(prompt.includes('draft_v0'), true);
+        return { ok: true, text: 'Fixed rack.\n```barocad\ndraft_v1\n```' };
+      }
+      assert.equal(prompt.includes('Line 87: vent count=5'), true);
+      assert.equal(prompt.includes('draft_v1'), true);
+      return { ok: true, text: 'Fixed vent count.\n```barocad\ndraft_v2_ok\n```' };
+    },
+    applyRepairResponse: (_curr, text) => {
+      if (text.includes('draft_v1')) {
+        return { code: 'draft_v1', patchWarnings: [], verified: { ok: false, errors: ['Line 87: vent count=5 leaves insufficient slot width (-0.52 mm < 0.3 mm)'] } };
+      }
+      return { code: 'draft_v2_ok', patchWarnings: [], verified: { ok: true, errors: [] } };
+    },
+  });
+  assert.equal(recovered.verified.ok, true);
+  assert.equal(recovered.attemptsUsed, 2);
+  assert.equal(recovered.repeatedErrorStopped, false);
+  assert.deepEqual(attempts, [1, 2]);
+  assert.equal(recovered.text.includes('Initial Apache model summary.'), true);
+  assert.equal(recovered.text.includes('Fixed vent count.'), true);
+
+  // 2. Stops early when identical error repeats twice in a row
+  const repeatedAttempts: number[] = [];
+  const stuck = await runBoundedCompileHealLoop({
+    initialCode: 'bad_draft',
+    initialText: 'Draft',
+    initialVerified: { ok: false, errors: ['Line 10: syntax error'] },
+    stripFences: t => t,
+    onAttemptStart: a => repeatedAttempts.push(a),
+    runRepairTurn: async () => ({ ok: true, text: 'unchanged' }),
+    applyRepairResponse: () => ({ code: 'bad_draft', patchWarnings: [], verified: { ok: false, errors: ['Line 10: syntax error'] } }),
+  });
+  assert.equal(stuck.verified.ok, false);
+  assert.equal(stuck.attemptsUsed, 1);
+  assert.equal(stuck.repeatedErrorStopped, true);
+  assert.deepEqual(repeatedAttempts, [1]);
+
+  // 3. lastFailedBarocad is injected into both chat_qa and edit_model contexts
+  const failedDraft = {
+    source: 'part helicopter:\n  box fuse size=[120, 30, 30]\n  vent fuse count=5 h=6 rim=1.5 rib_w=1.4',
+    error: 'Line 3: vent count=5 leaves insufficient slot width',
+  };
+  const qaPrompt = formatChatQaAdvisorPrompt('컴파일 오류 나서 안됐거든? 코드를 보여줘', 'part clamp_hanger:\n  box b size=[40, 20, 10]', {
+    failedBarocad: failedDraft,
+  });
+  assert.equal(qaPrompt.includes('Most recent generation attempt FAILED to compile'), true);
+  assert.equal(qaPrompt.includes('part helicopter:'), true);
+  assert.equal(qaPrompt.includes('Line 3: vent count=5'), true);
+  assert.equal(qaPrompt.includes('NOT the older active model below'), true);
+
+  const editPrompt = formatBarocadCodeFirstPrompt('Line 3 고쳐줘', 'part clamp_hanger:\n  box b size=[40, 20, 10]', null, 0, null, failedDraft);
+  assert.equal(editPrompt.includes('Most recent FAILED .barocad draft'), true);
+  assert.equal(editPrompt.includes('part helicopter:'), true);
+  assert.equal(editPrompt.includes('Line 3: vent count=5'), true);
+
+  // 4. SSR render of collapsible failed .barocad card + Fix with AI button
+  const failedCardHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatCards, {
+        message: {
+          id: 'err-hellfire',
+          role: 'assistant',
+          text: '컴파일 오류',
+          isError: true,
+          failedBarocad: failedDraft,
+          timestamp: 1,
+        },
+        isPillsCollapsed: false,
+        canUndo: false,
+        streaming: false,
+        onFixFailedBarocad: () => {},
+        onTogglePills: () => {},
+        onUndo: () => {},
+        onSelectVariant: () => {},
+        onRefineVariant: () => {},
+        onToggleCritiqueItem: () => {},
+        onApplyCritique: () => {},
+      }),
+    ),
+  );
+  assert.equal(failedCardHtml.includes('data-build-failed-barocad-card="true"'), true);
+  assert.equal(failedCardHtml.includes('실패한 .barocad 코드 보기'), true);
+  assert.equal(failedCardHtml.includes('컴파일 오류'), true);
+  assert.equal(failedCardHtml.includes('data-build-failed-barocad-fix="true"'), true);
+  assert.equal(failedCardHtml.includes('AI로 오류 수정'), true);
+
+  // 5. computeBodyVolumeMm3 computes exact signed-tetrahedron mesh volume instead of false ZERO_VOL
+  const boxDoc = createParametricBoxDoc(20, 10, 5);
+  const evalBox = evaluateDoc(boxDoc, 1);
+  assert.equal(evalBox.ok, true);
+  const solid = evalBox.bodies[0]!;
+  const zeroVolPlacedBody = {
+    ...solid,
+    key: 'frame.clamp_body.c_frame',
+    volume: 0,
+  };
+  const fallbackVol = computeBodyVolumeMm3(zeroVolPlacedBody);
+  assert.ok(Math.abs(fallbackVol - 1000) < 1e-3, `Expected 1000 mm^3 mesh volume, got ${fallbackVol}`);
+  const telemetry = formatBarocadPartTelemetryForAi([zeroVolPlacedBody], [], boxDoc);
+  assert.equal(telemetry.includes('ZERO_VOL'), false, `Unexpected ZERO_VOL in telemetry: ${telemetry}`);
+  assert.equal(telemetry.includes('1000'), true);
+  assert.equal(telemetry.includes('MANIFOLD'), true);
 });
 
 

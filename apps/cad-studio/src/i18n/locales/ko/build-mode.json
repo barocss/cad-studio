@@ -214,6 +214,8 @@
   "buildMode.barocad.unitCount": "개",
   "buildMode.barocad.unitRatio": "비율",
   "buildMode.barocad.showCode": "코드 보기",
+  "buildMode.barocad.showFailedCode": "실패한 .barocad 코드 보기",
+  "buildMode.barocad.failedBadge": "컴파일 오류",
   "buildMode.barocad.hideCode": "코드 숨기기",
   "buildMode.barocad.editCode": "편집",
   "buildMode.barocad.applyCode": "적용",

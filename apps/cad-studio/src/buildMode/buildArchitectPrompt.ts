@@ -178,15 +178,22 @@ export function formatBarocadArchitectPrompt(
   return parts.join('\n\n');
 }
 
+export const MAX_COMPILE_HEAL_ATTEMPTS = 3;
+
 /** Builds the Stage 2 auto-repair prompt while preserving the Stage 1 Engineering Design Blueprint contract. */
 export function formatBarocadRepairPrompt(
   errors: readonly string[],
   architectSpec?: string | null,
+  failedSource?: string | null,
 ): string {
   const sections = [
     'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
     errors.map(e => `- ${e}`).join('\n'),
   ];
+  const trimmedSource = failedSource?.trim();
+  if (trimmedSource) {
+    sections.push(`Latest failing BaroCAD draft:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
+  }
   const trimmedSpec = architectSpec?.trim();
   if (trimmedSpec) {
     sections.push(
@@ -194,9 +201,133 @@ export function formatBarocadRepairPrompt(
     );
   }
   sections.push(
-    'Please fix the geometry/syntax errors (keep torus r < R*0.45 and fillet radii safely small) and output ONE corrected ```barocad ... ``` block.',
+    'Please fix the geometry/syntax errors (keep torus r < R*0.45, fillet radii safely small, and planar vent slot counts wide enough for h/rim/rib_w) and output ONE corrected ```barocad ... ``` block.',
   );
   return sections.join('\n\n');
+}
+
+export type BoundedCompileVerifyShape =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly errors: readonly string[] };
+
+export interface BoundedCompileHealLoopOptions<
+  TVerified extends BoundedCompileVerifyShape,
+> {
+  readonly initialCode: string;
+  readonly initialText: string;
+  readonly initialVerified: TVerified;
+  readonly initialPatchWarnings?: readonly string[];
+  readonly architectSpec?: string | null;
+  readonly maxAttempts?: number;
+  readonly signal?: AbortSignal;
+  readonly onAttemptStart?: (attempt: number, maxAttempts: number, errors: readonly string[]) => void;
+  readonly runRepairTurn: (
+    repairPrompt: string,
+    attempt: number,
+    currentCode: string,
+  ) => Promise<{ readonly ok: boolean; readonly text: string }>;
+  readonly applyRepairResponse: (
+    currentCode: string,
+    responseText: string,
+  ) => {
+    readonly code: string;
+    readonly verified: TVerified;
+    readonly patchWarnings: readonly string[];
+  } | null;
+  readonly stripFences: (text: string) => string;
+}
+
+export interface BoundedCompileHealLoopResult<
+  TVerified extends BoundedCompileVerifyShape,
+> {
+  readonly code: string;
+  readonly text: string;
+  readonly verified: TVerified;
+  readonly patchWarnings: readonly string[];
+  readonly attemptsUsed: number;
+  readonly repeatedErrorStopped: boolean;
+  readonly aborted: boolean;
+}
+
+/**
+ * Runs up to `MAX_COMPILE_HEAL_ATTEMPTS` (default 3) targeted compile-repair attempts.
+ * Respects `AbortSignal` and stops immediately if the exact same error repeats twice in a row.
+ */
+export async function runBoundedCompileHealLoop<
+  TVerified extends BoundedCompileVerifyShape,
+>(
+  options: BoundedCompileHealLoopOptions<TVerified>,
+): Promise<BoundedCompileHealLoopResult<TVerified>> {
+  const maxAttempts = options.maxAttempts ?? MAX_COMPILE_HEAL_ATTEMPTS;
+  let code = options.initialCode;
+  let text = options.initialText;
+  let verified = options.initialVerified;
+  let patchWarnings = options.initialPatchWarnings ?? [];
+  let attemptsUsed = 0;
+  let repeatedErrorStopped = false;
+  let lastErrorKey = '';
+
+  while (!verified.ok && attemptsUsed < maxAttempts) {
+    if (options.signal?.aborted) {
+      return {
+        code,
+        text,
+        verified,
+        patchWarnings,
+        attemptsUsed,
+        repeatedErrorStopped,
+        aborted: true,
+      };
+    }
+
+    const errorKey = verified.errors.map(e => e.trim()).filter(Boolean).join('\n');
+    if (errorKey && errorKey === lastErrorKey) {
+      repeatedErrorStopped = true;
+      break;
+    }
+    lastErrorKey = errorKey;
+
+    attemptsUsed += 1;
+    options.onAttemptStart?.(attemptsUsed, maxAttempts, verified.errors);
+    const repairPrompt = formatBarocadRepairPrompt(
+      verified.errors,
+      options.architectSpec,
+      code,
+    );
+    const healed = await options.runRepairTurn(repairPrompt, attemptsUsed, code);
+    if (options.signal?.aborted) {
+      return {
+        code,
+        text,
+        verified,
+        patchWarnings,
+        attemptsUsed,
+        repeatedErrorStopped,
+        aborted: true,
+      };
+    }
+    if (!healed.ok) break;
+
+    text = mergeRepairProseWithSummary(
+      options.stripFences(text),
+      options.stripFences(healed.text),
+    );
+    const applied = options.applyRepairResponse(code, healed.text);
+    if (!applied) break;
+    code = applied.code;
+    verified = applied.verified;
+    patchWarnings = applied.patchWarnings;
+  }
+
+  return {
+    code,
+    text,
+    verified,
+    patchWarnings,
+    attemptsUsed,
+    repeatedErrorStopped,
+    aborted: Boolean(options.signal?.aborted),
+  };
 }
 
 /** Preserves the original Stage 2 model summary and appends any distinct auto-repair note as a compact suffix. */

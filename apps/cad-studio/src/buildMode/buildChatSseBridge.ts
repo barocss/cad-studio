@@ -17,7 +17,8 @@ import {
   formatPromptWithPinMetadata,
   shouldUseTwoStageArchitectPipeline,
 } from './buildArchitectPrompt';
-import type { BuildPin } from './buildModeTypes';
+import type { BuildFailedBarocadDraft, BuildPin } from './buildModeTypes';
+import { computeBodyVolumeMm3 } from './buildTelemetry';
 
 export {
   BAROCAD_ARCHITECT_SYSTEM_PROMPT,
@@ -156,11 +157,7 @@ export function formatBarocadPartTelemetryForAi(
   if (solids.length === 0) {
     lines.push('No solid bodies evaluated.');
   } else {
-    const ranked = [...solids].sort((a, b) => {
-      const va = typeof a.volume === 'number' && Number.isFinite(a.volume) ? a.volume : 0;
-      const vb = typeof b.volume === 'number' && Number.isFinite(b.volume) ? b.volume : 0;
-      return vb - va;
-    });
+    const ranked = [...solids].sort((a, b) => computeBodyVolumeMm3(b) - computeBodyVolumeMm3(a));
     const shown = ranked.slice(0, BAROCAD_MAX_TELEMETRY_BODIES);
     lines.push(
       `Per-part geometry table (showing ${shown.length}/${solids.length} solid bodies, sorted by volume):`,
@@ -177,9 +174,7 @@ export function formatBarocadPartTelemetryForAi(
         && Number.isFinite(bounds.min[0]) && Number.isFinite(bounds.max[0])
         && Number.isFinite(bounds.min[1]) && Number.isFinite(bounds.max[1])
         && Number.isFinite(bounds.min[2]) && Number.isFinite(bounds.max[2]);
-      const vol = typeof body.volume === 'number' && Number.isFinite(body.volume)
-        ? Math.round(body.volume)
-        : 0;
+      const vol = Math.round(computeBodyVolumeMm3(body));
       const openShells = body.topology?.openShells ?? 0;
       const manifoldOk =
         vol > 0
@@ -227,17 +222,19 @@ export function formatBarocadCodeFirstPrompt(
   pin?: BuildPin | null,
   referenceImageCount = 0,
   architectSpec?: string | null,
+  failedBarocad?: BuildFailedBarocadDraft | null,
 ): string {
   const userRequest = formatPromptWithPinMetadata(prompt, pin);
   const parts = [BAROCAD_SYSTEM_PROMPT, BAROCAD_HIGH_CRAFT_DISCIPLINE];
   const trimmedSource = currentSource?.trim();
+  const trimmedFailed = failedBarocad?.source?.trim();
   if (trimmedSource) {
     parts.push(`Current BaroCAD model:\n\`\`\`barocad\n${trimmedSource}\n\`\`\``);
     parts.push(BAROCAD_EDIT_TRADEOFF_GUIDANCE);
-    if (trimmedSource.split(/\r?\n/).length >= BAROCAD_PATCH_MIN_LINES) {
+    if (!trimmedFailed && trimmedSource.split(/\r?\n/).length >= BAROCAD_PATCH_MIN_LINES) {
       parts.push(BAROCAD_INCREMENTAL_PATCH_INSTRUCTION);
     }
-  } else {
+  } else if (!trimmedFailed) {
     parts.push(BAROCAD_DEFAULT_CRAFT_FLOOR_BRIEF);
     const trimmedSpec = architectSpec?.trim();
     if (trimmedSpec) {
@@ -245,6 +242,15 @@ export function formatBarocadCodeFirstPrompt(
         `Stage 1 Engineering Design Blueprint (authoritative build contract — implement all 5 sections faithfully as ONE complete \`\`\`barocad\`\`\` block):\n${trimmedSpec}`,
       );
     }
+  }
+  if (trimmedFailed) {
+    parts.push(
+      [
+        'Most recent FAILED .barocad draft (did NOT compile yet; if the user asks to fix that error or line, repair THIS draft and emit ONE complete ```barocad``` block instead of patching the older active model):',
+        `Error: ${failedBarocad!.error}`,
+        `\`\`\`barocad\n${trimmedFailed}\n\`\`\``,
+      ].join('\n'),
+    );
   }
   if (referenceImageCount > 0) {
     parts.push(BAROCAD_REFERENCE_IMAGE_HINT);
@@ -398,6 +404,7 @@ export interface RunTwoStageBarocadPipelineOptions {
   readonly currentSource: string | null | undefined;
   readonly pin?: BuildPin | null;
   readonly referenceImageCount?: number;
+  readonly failedBarocad?: BuildFailedBarocadDraft | null;
   readonly signal?: AbortSignal;
   readonly runArchitectTurn: (architectPrompt: string) => Promise<StreamBuildChatTurnResult>;
   readonly runBuilderTurn: (
@@ -431,6 +438,7 @@ export async function runTwoStageBarocadPipeline(
     currentSource,
     pin,
     referenceImageCount = 0,
+    failedBarocad,
     signal,
     runArchitectTurn,
     runBuilderTurn,
@@ -446,6 +454,8 @@ export async function runTwoStageBarocadPipeline(
       currentSource,
       pin,
       referenceImageCount,
+      null,
+      failedBarocad,
     );
     const builderResult = await runBuilderTurn(builderPrompt, null);
     return {

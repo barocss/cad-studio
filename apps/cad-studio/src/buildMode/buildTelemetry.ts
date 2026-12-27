@@ -9,6 +9,40 @@ import {
   type BuildVerificationPill,
 } from './buildModeTypes';
 
+/**
+ * Returns a positive finite body volume in mm³.
+ * Falls back to exact shifted signed-tetrahedron mesh volume when an evaluated solid
+ * (e.g. a prefixed `subassembly`/`place` body) reports `volume === 0` or missing metadata.
+ */
+export function computeBodyVolumeMm3(body: BodyResult): number {
+  if (typeof body.volume === 'number' && Number.isFinite(body.volume) && body.volume > 0) {
+    return body.volume;
+  }
+  const pos = body.mesh?.positions;
+  const idx = body.mesh?.indices;
+  if (!pos || !idx || pos.length < 9 || idx.length < 12) {
+    return 0;
+  }
+  const ox = pos[0]!;
+  const oy = pos[1]!;
+  const oz = pos[2]!;
+  let signedSum = 0;
+  for (let i = 0; i + 2 < idx.length; i += 3) {
+    const i0 = idx[i]! * 3;
+    const i1 = idx[i + 1]! * 3;
+    const i2 = idx[i + 2]! * 3;
+    const ax = pos[i0]! - ox, ay = pos[i0 + 1]! - oy, az = pos[i0 + 2]! - oz;
+    const bx = pos[i1]! - ox, by = pos[i1 + 1]! - oy, bz = pos[i1 + 2]! - oz;
+    const cx = pos[i2]! - ox, cy = pos[i2 + 1]! - oy, cz = pos[i2 + 2]! - oz;
+    signedSum +=
+      ax * (by * cz - bz * cy)
+      + ay * (bz * cx - bx * cz)
+      + az * (bx * cy - by * cx);
+  }
+  const vol = Math.abs(signedSum) / 6;
+  return Number.isFinite(vol) && vol > 0 ? vol : 0;
+}
+
 /** Computes B-Rep build verification pills from live evaluated bodies. */
 export function computeBuildVerificationPills(
   bodies: readonly BodyResult[],
@@ -35,7 +69,7 @@ export function computeBuildVerificationPills(
     maxX = Math.max(maxX, max[0]);
     maxY = Math.max(maxY, max[1]);
     maxZ = Math.max(maxZ, max[2]);
-    const validVolume = typeof b.volume === 'number' && Number.isFinite(b.volume) && b.volume > 0;
+    const validVolume = computeBodyVolumeMm3(b) > 0;
     const hasTris = b.mesh.indices.length >= 12;
     if (!validVolume || !hasTris) allWatertight = false;
   }
@@ -79,8 +113,9 @@ export function computeStabilitySummary(bodies: readonly BodyResult[]): BuildSta
     maxX = Math.max(maxX, max[0]);
     maxY = Math.max(maxY, max[1]);
     maxZ = Math.max(maxZ, max[2]);
-    const vol = typeof b.volume === 'number' && Number.isFinite(b.volume) && b.volume > 0
-      ? b.volume
+    const meshVol = computeBodyVolumeMm3(b);
+    const vol = meshVol > 0
+      ? meshVol
       : Math.max(1, (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]) * 0.5);
     totalVolMm3 += vol;
   }
@@ -136,9 +171,8 @@ export function computeBuildPlateSummary(
     const dy = Math.max(1, max[1] - min[1]);
     const dz = Math.max(1, max[2] - min[2]);
     maxZSpan = Math.max(maxZSpan, dz);
-    const vol = typeof b.volume === 'number' && Number.isFinite(b.volume) && b.volume > 0
-      ? b.volume
-      : dx * dy * dz * 0.5;
+    const meshVol = computeBodyVolumeMm3(b);
+    const vol = meshVol > 0 ? meshVol : dx * dy * dz * 0.5;
     totalVolMm3 += vol;
     if (dz > Math.max(dx, dy) * 1.8) hasOverhangRisk = true;
   }
