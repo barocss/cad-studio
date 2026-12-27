@@ -1042,6 +1042,37 @@ export function shouldRunPhysicsSelfHeal(input: {
   );
 }
 
+/**
+ * 4-Gate Safety Guard for AI visual-critic detail enrichment (`AI 개선` / `Auto-Refine`).
+ * Accepts a detail patch only if it maintains or improves manifold watertightness (Gate 1),
+ * does not introduce static interference (Gate 2), and does not regress kinematic stroke (Gate 3).
+ */
+export function shouldAcceptDetailRefinement(
+  beforeGates: FourGateEvaluation | null | undefined,
+  afterGates: FourGateEvaluation,
+): boolean {
+  if (!beforeGates) return afterGates.gate1Manifold.passed;
+  if (beforeGates.gate1Manifold.passed && !afterGates.gate1Manifold.passed) {
+    return false;
+  }
+  if (
+    afterGates.gate1Manifold.nonManifoldBodies.length
+    > beforeGates.gate1Manifold.nonManifoldBodies.length
+  ) {
+    return false;
+  }
+  if (beforeGates.gate2StaticInterference.passed && !afterGates.gate2StaticInterference.passed) {
+    return false;
+  }
+  if (beforeGates.gate3KinematicStroke.passed && !afterGates.gate3KinematicStroke.passed) {
+    return false;
+  }
+  if (afterGates.gate3KinematicStroke.minStrokePct < beforeGates.gate3KinematicStroke.minStrokePct) {
+    return false;
+  }
+  return true;
+}
+
 /** Formats concise, exact Gate 2, Gate 3, and quality audit diagnostics for the targeted physics/patch self-heal AI turn. */
 export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): string {
   const lines: string[] = [];

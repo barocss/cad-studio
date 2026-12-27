@@ -230,6 +230,7 @@
   "buildMode.barocad.paramInvalid": "{param} = {value} 값을 적용할 수 없습니다: {error}",
   "buildMode.barocad.selfImproveNeedLive": "시각적 AI 개선을 실행하려면 Antigravity 실시간 또는 Gemini 실시간 서버가 연결되어야 합니다.",
   "buildMode.barocad.selfImproveUserLabel": "실시간 3D 렌더를 분석해 형상 비율, 곡면 디테일, 스튜디오 조명을 개선해 줘.",
+  "buildMode.barocad.detailRevertedToast": "디테일 패치가 검증을 통과하지 못해 기존 모델을 유지했습니다.",
   "buildMode.barocad.healing": "BaroCAD B-Rep 오류 자동 수정 중…",
   "buildMode.barocad.compileError": "BaroCAD 컴파일 오류: {error}",
   "buildMode.barocad.decompileBtn": ".barocad",

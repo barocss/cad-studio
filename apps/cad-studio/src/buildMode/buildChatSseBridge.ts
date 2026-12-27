@@ -121,10 +121,11 @@ const BAROCAD_DRY_INSTANCING_RULE = [
 ].join('\n');
 
 const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
-  'High-Craft Multi-Part Design Discipline (apply to complex vehicles, robots, mechanisms, watches, drones, and enclosures):',
-  '- Avoid boxy single-extrusion slabs: sculpt primary silhouettes with multi-station `loft ... smooth=true`, `revolve`, `pipe`, `dome`, `fillet`, and `chamfer`.',
+  'High-Craft Industrial Design Discipline (apply to all exterior bodies, vehicles, robots, mechanisms, watches, drones, and enclosures):',
+  '- Primary Silhouette (No Boxy Bricks): primary exterior bodies/housings/chassis MUST use sculpted silhouettes (`loft ... smooth=true`, `surface_loft`+`thicken`, `revolve`, tapered/chamfered `extrude` from `polygon ... corner_r`, or `subd_box`) with crisp chamfers/fillets. Reserve plain `box` strictly for internal brackets, ribs, and flat plates.',
+  '- 3-Layer Detail Hierarchy: (1) Primary — sculpted tapered proportions & stance; (2) Secondary — recessed bezels (`subtract`), parting-line seam grooves, cooling vents (`vent`), real `bolt`/`nut`/`bearing`/`gear` hardware, knurled grips (`pattern`+`subtract`), crisp `emboss`/`engrave` markings; (3) Tertiary — `>= 3` contrasting PBR materials (matte body + anodized metal + brass/titanium accent + tinted lens/glass + rubber pads/feet) and `flex_pipe` cables where fitting.',
   '- Engineer real clearances: carve wheel arches, vents, and pockets with overhanging `subtract` tools and share exact `let`-derived pivot coordinates across `mate` joints. For every `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset outside the rail, and chain compound axes (e.g. X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy so axes never hit contact-limit stops at 0 mm.',
-  '- Layer functional detail: add spokes, bolts, cooling ribs, louvers, or blades using `repeat circular`/`linear`, `pattern`, `emboss`/`engrave`, and reusable `subassembly` blocks. Apply `vent` features only to planar faces (`face=top`/`front`/`back`/`left`/`right`/`floor`), never curved cylindrical side walls.',
+  '- Apply `vent` features only to planar faces (`face=top`/`front`/`back`/`left`/`right`/`floor`), never curved cylindrical side walls.',
   '- Separate PBR materials cleanly: low `metalness` (0.06..0.18) with `clearcoat` (0.30..0.55) for painted/ceramic/glass surfaces vs high `metalness` (0.82..0.96, `clearcoat=0`) for bare alloys and matte rubber/carbon.',
   '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
   '- Wire every declared `param` into geometry/placement expressions (`let`-derived Z-stack & footprints) — zero unused/dead params.',
@@ -136,7 +137,7 @@ const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
 
 const BAROCAD_DEFAULT_CRAFT_FLOOR_BRIEF = [
   'Default Craft Floor (for brand-new models):',
-  '- Never settle for 1-2 bare boxes/cylinders; infer realistic proportions, build at least 3-5 distinct functional parts, use DRY `part`/`subassembly` + `place`/`repeat` for repeated items, assign 3+ contrasting PBR materials with a `render:` block, and sculpt edges/silhouettes with `fillet`, `chamfer`, `revolve`, or `loft`.',
+  '- Never settle for 1-2 bare boxes/cylinders; sculpt primary exterior silhouettes (no boxy bricks — use `loft`, `surface_loft`+`thicken`, `revolve`, `polygon ... corner_r`, or `subd_box`), layer secondary product details (recessed bezels, seams, `vent`, `bolt`, `emboss`), assign `>= 3` contrasting PBR materials with a `render:` block, and use DRY `part`/`subassembly` + `place`/`repeat` for repeated items.',
   '- Immediately emit ONE complete ```barocad ... ``` block — do NOT stop at prose or ask clarifying questions.',
 ].join('\n');
 
@@ -264,16 +265,16 @@ export function formatBarocadCodeFirstPrompt(
 }
 
 const BAROCAD_SELF_IMPROVE_RUBRIC = [
-  '5-Point Visual & Geometric Critique Rubric:',
-  '1. Sculpted silhouette: replace boxy slabs with multi-station `loft ... smooth=true`, `revolve`, `fillet`, and `chamfer`.',
-  '2. Clearances & alignment: use the numeric table above to catch floating wheels, buried parts, misaligned axles, or zero-volume booleans; carve clean `subtract` arches/cavities and share exact `let`-derived pivot coordinates.',
-  '3. Functional surface detail: enrich plain panels with grilles, spokes via `repeat circular`, vents, seams, pipes, or fasteners.',
-  '4. Multi-material PBR contrast: pair low-metalness clearcoat paint/glass with high-metalness bare alloy (`clearcoat=0`) and matte rubber/carbon.',
+  '5-Point Visual & Geometric Critique Rubric (Industrial Design Visual Critic -> `barocad-patch` Detail Enrichment):',
+  '1. Sculpted silhouette (No Boxy Bricks): look critically at the attached rendered 3D viewport image for boxy/flat exterior surfaces and upgrade them with `loft ... smooth=true`, `surface_loft`+`thicken`, `revolve`, tapered/chamfered `extrude` (`polygon ... corner_r`), `subd_box`, `fillet`, and `chamfer`.',
+  '2. Clearances & alignment: use the numeric table above to catch floating wheels, buried parts, misaligned axles, or zero-volume booleans; keep all `mate` clearances (>= 0.5 mm), `check` assertions, and `0 mm³` static interference intact.',
+  '3. Functional surface detail (Secondary Layer): enrich plain panels with recessed bezels (`subtract`), parting-line seam grooves, planar cooling `vent` slots, real `bolt`/`nut`/`bearing`/`gear` fasteners, knurled grips (`pattern`+`subtract`), lens glass, rubber pads/feet, spokes via `repeat circular`, `flex_pipe` cables, or crisp `emboss`/`engrave` markings.',
+  '4. Multi-material PBR contrast (Tertiary Layer): ensure `>= 3` distinct PBR materials pairing matte body + anodized alloy (`clearcoat=0`) + brass/titanium accent + tinted lens/glass + rubber pads/feet.',
   '5. Studio lighting: tune `render:` exposure, rim separation, roughness, and camera framing for crisp depth.',
   BAROCAD_DRY_INSTANCING_RULE,
 ].join('\n');
 
-/** Builds a visual self-critique prompt with the current BaroCAD source, B-Rep telemetry, and optional per-part table. */
+/** Builds a multimodal Industrial Design visual-critic prompt preferring a compact `barocad-patch` detail enrichment pass. */
 export function formatBarocadSelfImprovePrompt(
   currentSource: string,
   telemetrySummary: string,
@@ -290,7 +291,7 @@ export function formatBarocadSelfImprovePrompt(
   }
   sections.push(
     BAROCAD_SELF_IMPROVE_RUBRIC,
-    'Visual Self-Improve Request:\nInspect the attached live 3D render screenshot alongside the per-part geometry table above. Fix concrete defects against all 5 rubric points and output ONE improved ```barocad``` block.',
+    'Visual Self-Improve Request (Detail Enrichment Pass):\nInspect the attached rendered 3D viewport screenshot critically alongside the per-part geometry table above.\nSTRONGLY prefer emitting ONE compact ```barocad-patch ... ``` block enriching ONLY the targeted `material`/`part`/`place`/`render:` blocks while preserving all `mate` clearances (>= 0.5 mm), `check` assertions, and 0 mm³ static interference. Emit a full ```barocad``` block only if the primary exterior silhouette requires a complete rebuild.',
   );
   return sections.join('\n\n');
 }
