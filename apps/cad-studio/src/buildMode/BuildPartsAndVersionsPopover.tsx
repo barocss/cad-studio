@@ -5,6 +5,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type {
+  BarocadFlexPipeSpec,
   BarocadGearInstanceSpec,
   BarocadMateSpec,
   BarocadStudySpec,
@@ -28,6 +29,7 @@ export interface BuildVersionSnapshotSeedInput {
   readonly mates?: readonly BarocadMateSpec[];
   readonly studies?: readonly BarocadStudySpec[];
   readonly gears?: readonly BarocadGearInstanceSpec[];
+  readonly flexPipes?: readonly BarocadFlexPipeSpec[];
   readonly timestamp?: number;
 }
 
@@ -48,6 +50,7 @@ export function createInitialVersionSnapshot(
     ...(input.mates ? { mates: input.mates } : {}),
     ...(input.studies ? { studies: input.studies } : {}),
     ...(input.gears ? { gears: input.gears } : {}),
+    ...(input.flexPipes ? { flexPipes: input.flexPipes } : {}),
   };
 }
 
@@ -76,6 +79,8 @@ export function appendVersionSnapshot(
     ...(input.lookPreset ? { lookPreset: input.lookPreset } : {}),
     ...(input.mates ? { mates: input.mates } : {}),
     ...(input.studies ? { studies: input.studies } : {}),
+    ...(input.gears ? { gears: input.gears } : {}),
+    ...(input.flexPipes ? { flexPipes: input.flexPipes } : {}),
   };
   const combined = [...snapshots, nextSnap];
   return combined.length > MAX_BUILD_VERSION_SNAPSHOTS

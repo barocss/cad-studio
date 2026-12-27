@@ -52,6 +52,7 @@ export interface UseBuildModeControllerOptions {
   readonly onExplodeFactor: (factor: number) => void;
   readonly onApplySectionPlane?: (section: BarocadRenderSectionSpec | null) => void;
   readonly onApplyBodyTransforms?: (transforms: Map<number, Float64Array> | null) => void;
+  readonly onApplyFlexPipeBodies?: (overrides: Map<number, BodyResult> | null) => void;
   readonly onRunFea: (study?: BarocadStudySpec) => void;
   readonly onExportStep: () => void;
   readonly onExportThreeMf: () => void;
@@ -78,7 +79,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     fileName, doc, bodies, fullBodies, viewportRef, render, canUndo, canRedo,
     simulationOutcome, onCommitDoc, onCommitRender, onPreviewStreamingDoc,
     onNewBuild, onUndo, onRedo, onExplodeFactor, onApplySectionPlane,
-    onApplyBodyTransforms, onRunFea, onExportStep, onExportThreeMf, onExportStl,
+    onApplyBodyTransforms, onApplyFlexPipeBodies, onRunFea, onExportStep, onExportThreeMf, onExportStl,
     onExportDxf, hiddenBodyKeys, isolatedBodyKeys, onChangePartFilters,
     onClearMeasure, onClearBedPreview, onResetView, onSetCameraView,
     onTurntableChange, onCaptureViewportPng, onCaptureViewportSnapshot, onNotify,
@@ -130,6 +131,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
   const {
     compiledMates,
     compiledGears,
+    compiledFlexPipes,
     mateValues,
     clampedMates,
     matePlaying,
@@ -150,6 +152,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     doc,
     bodies,
     onApplyBodyTransforms,
+    onApplyFlexPipeBodies,
     onResetView,
     t,
   });
@@ -168,6 +171,7 @@ export function useBuildModeController(opts: UseBuildModeControllerOptions) {
     render,
     bodyCount: bodies.length,
     compiledGears,
+    compiledFlexPipes,
     pendingAutoFrameRef: pendingAutoFrameBridgeRef,
     onResetViewRef: onResetViewBridgeRef,
     onCommitDoc,

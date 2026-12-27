@@ -207,6 +207,7 @@ function StudioShell() {
     return resolveInitialBuildMode(window.location.search, stored);
   });
   const [buildMateTransforms, setBuildMateTransforms] = useState<Map<number, Float64Array> | null>(null);
+  const [buildFlexPipeBodies, setBuildFlexPipeBodies] = useState<Map<number, BodyResult> | null>(null);
   const [buildTurntableActive, setBuildTurntableActive] = useState(false);
   const [buildHiddenBodyKeys, setBuildHiddenBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [buildIsolatedBodyKeys, setBuildIsolatedBodyKeys] = useState<ReadonlySet<string>>(() => new Set());
@@ -1363,7 +1364,11 @@ function StudioShell() {
     commit(queued);
   }, [buildMode, buildPreviewOverride, busy, commit]);
 
-  const effectiveViewportBodies = activeBuildPreview ? activeBuildPreview.bodies : viewportBodies;
+  const effectiveViewportBodies = useMemo(() => {
+    const base = activeBuildPreview ? activeBuildPreview.bodies : viewportBodies;
+    if (!buildMode || !buildFlexPipeBodies || buildFlexPipeBodies.size === 0) return base;
+    return base.map((b, i) => buildFlexPipeBodies.get(i) ?? b);
+  }, [activeBuildPreview, buildFlexPipeBodies, buildMode, viewportBodies]);
   const buildPreviewAppearance = useMemo(() => {
     if (!activeBuildPreview) return null;
     const pDoc = activeBuildPreview.doc;
@@ -2224,6 +2229,7 @@ function StudioShell() {
               pendingBuildCommitDocRef.current = null;
               buildCommitHandoffDocRef.current = null;
               setBuildPreviewOverride(null);
+              setBuildFlexPipeBodies(null);
               historyControls.replay(false);
             }}
             onRedo={() => {
@@ -2231,6 +2237,7 @@ function StudioShell() {
               pendingBuildCommitDocRef.current = null;
               buildCommitHandoffDocRef.current = null;
               setBuildPreviewOverride(null);
+              setBuildFlexPipeBodies(null);
               historyControls.replay(true);
             }}
             onExplodeFactor={factor => { robotMotion.explodeStore.set(factor); }}
@@ -2256,6 +2263,7 @@ function StudioShell() {
               c.setSection({ mode: 'plane', planes: [axisPlane(sec.axis, sec.offset, 'positive')] });
             }}
             onApplyBodyTransforms={setBuildMateTransforms}
+            onApplyFlexPipeBodies={setBuildFlexPipeBodies}
             onRunFea={barocadStudy => {
               void Promise.all([
                 import('./viewport/simulationFea'),
@@ -2292,6 +2300,7 @@ function StudioShell() {
               ++buildPreviewSeqRef.current;
               buildCommitHandoffDocRef.current = null;
               setBuildPreviewOverride(null);
+              setBuildFlexPipeBodies(null);
               setBuildTurntableActive(false);
               setBuildMateTransforms(null);
               setBuildHiddenBodyKeys(new Set());

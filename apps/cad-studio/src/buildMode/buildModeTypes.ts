@@ -2,6 +2,7 @@ import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import type {
   BarocadCheck,
+  BarocadFlexPipeSpec,
   BarocadGearInstanceSpec,
   BarocadMateSpec,
   BarocadParam,
@@ -93,6 +94,7 @@ export interface BuildVersionSnapshot {
   readonly mates?: readonly BarocadMateSpec[];
   readonly studies?: readonly BarocadStudySpec[];
   readonly gears?: readonly BarocadGearInstanceSpec[];
+  readonly flexPipes?: readonly BarocadFlexPipeSpec[];
 }
 
 export type BuildPrinterBedPresetId = 'standard-256' | 'mid-250' | 'compact-220';

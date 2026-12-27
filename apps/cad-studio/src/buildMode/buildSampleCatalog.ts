@@ -4,6 +4,9 @@ export type BuildSampleId =
   | 'aircraft-carrier'
   | 'hypercar-coupe'
   | 'robot-arm-6dof'
+  | 'right-angle-cam-gearbox'
+  | 'snapfit-handheld-enclosure'
+  | 'louvered-rack-chassis'
   | 'precision-leadscrew-stage'
   | 'epicyclic-gearbox'
   | 'turbo-impeller'
@@ -311,14 +314,13 @@ part lower_arm material=robo_white:
   strut boom_l from=[0, 9.5, shoulder_z] to=[elbow_x, 9.5, elbow_z] size=[16, 6] wall=2.0
   mirror boom_r from boom_l across xz
   box arm_rib_mid size=[14, 13, 10] at=[elbow_x*0.5, 0, (shoulder_z + elbow_z)*0.5] material=robo_slate
+  cylinder cable_gland_lower r=3.6 h=5 axis=z at=[elbow_x*0.5, 6.5, (shoulder_z + elbow_z)*0.5 + 5.5] material=robo_slate
   cylinder elbow_drum r=10.5 h=22 axis=y at=[elbow_x, 0, elbow_z] material=robo_orange
 
 part elbow_forearm material=robo_white:
   box counterweight size=[20, 20, 18] at=[elbow_x - 22.5, 0, elbow_z + 2] material=robo_slate
   strut forearm_boom from=[elbow_x + 12, 0, elbow_z + 5] to=[wrist_x - 11, 0, wrist_z - 4.5] size=[15, 15] wall=2.2
   cylinder cable_gland_elbow r=3.6 h=5 axis=z at=[elbow_x - 18, 6, elbow_z + 11.5] material=robo_slate
-  cylinder cable_gland_wrist r=3.6 h=5 axis=z at=[wrist_x - 18, 4, wrist_z - 1.0] material=robo_slate
-  pipe cable_conduit path=[[elbow_x - 18, 6, elbow_z + 10.5], [elbow_x + 18, 7, elbow_z + 30], [wrist_x - 18, 4, wrist_z - 2.0]] r=2.4 wall=0.6 smooth=true material=robo_slate
   cylinder wrist_servo r=9 h=18 axis=y at=[wrist_x, 0, wrist_z] material=robo_orange
 
 part wrist_head material=robo_slate:
@@ -332,6 +334,8 @@ part gripper_jaw_left material=robo_chrome:
 part gripper_jaw_right material=robo_chrome:
   box finger_r size=[28, 5, 11] at=[wrist_x + 49, -jaw_gap - 2.5, wrist_z]
   box pad_r size=[10, 3, 12] at=[wrist_x + 58, -jaw_gap + 0.5, wrist_z] material=robo_orange
+
+flex_pipe elbow_cable from=lower_arm[elbow_x*0.5, 6.5, (shoulder_z + elbow_z)*0.5 + 5.5] to=elbow_forearm[elbow_x - 18, 6, elbow_z + 11.5] r=2.2 sag=2 length=80 dir_from=[0.57, 0, 0.82] dir_to=[-1, 0, 0] material=robo_slate
 
 repeat 6 circular axis=z:
   place flange_bolt as base_bolt
@@ -349,6 +353,148 @@ study payload_tip_load:
 
 check lower_len + upper_len >= 150
 check jaw_gap >= 2`,
+  },
+  {
+    id: 'right-angle-cam-gearbox',
+    icon: 'settings',
+    titleKey: 'buildMode.sample.rightAngleCamGearbox.title',
+    tagsKey: 'buildMode.sample.rightAngleCamGearbox.tags',
+    promptKey: 'buildMode.sample.rightAngleCamGearbox.prompt',
+    barocadSource: `param bevel_teeth = 16 [12..24]
+param worm_teeth = 24 [20..34]
+param mod = 2.0 [1.5..3.0]
+param cam_lift = 8 [4..14]
+
+let bevel_pitch_r = bevel_teeth * mod / 2
+let worm_pitch_r = worm_teeth * mod / 2
+let worm_d1 = 18
+
+material housing_slate base="#334155" metalness=0.72 roughness=0.32
+material gear_steel base="#cbd5e1" metalness=0.90 roughness=0.20
+material bronze_worm base="#d97706" metalness=0.88 roughness=0.24
+material cam_cobalt base="#1d4ed8" metalness=0.14 roughness=0.26 clearcoat=0.38
+
+render:
+  look dark-rim
+  exposure 1.14
+  rim 0.92
+  roughness 0.24
+  camera iso
+
+part gearbox_base material=housing_slate:
+  box base_plate size=[160, 108, 10] at=[0, 0, 5]
+  chamfer base_plate d=1.2 edges=top
+  box riser_mid size=[48, 48, 18] at=[-34, 0, 19]
+  bolt base_bolt_fl size="M6" length=14 axis=z at=[-66, 38, 10] material=gear_steel
+  mirror base_bolt_fr from base_bolt_fl across xz
+  nut base_nut_fl size="M6" axis=z at=[-66, 38, 1] material=gear_steel
+  mirror base_nut_fr from base_nut_fl across xz
+
+part input_shaft_train material=gear_steel:
+  shaft main_shaft steps=[[12, 20], [8, 14], [12, 26], [8, 14]] chamfer=0.8 at=[-34, 0, 10]
+  bearing brg_lower code="608" shaft=main_shaft step=2 against=end
+  bearing brg_upper code="608" shaft=main_shaft step=4 against=start
+  bevel_gear pinion teeth=bevel_teeth mate_teeth=bevel_teeth module=mod face=8 bore=12 shaft_angle=90 at=[-34, 0, 84] material=bronze_worm
+  bevel_gear crown teeth=bevel_teeth mate_teeth=bevel_teeth module=mod face=8 bore=12 mate=pinion material=gear_steel
+
+part worm_cam_train material=bronze_worm:
+  worm_wheel main_wheel teeth=worm_teeth module=mod starts=1 d1=worm_d1 face=10 bore=12 at=[36, 0, 32]
+  worm drive_worm module=mod starts=1 length=36 wheel=main_wheel bore=8 at=[36 + worm_pitch_r + worm_d1/2, 0, 32] material=gear_steel
+  cam lift_cam base_r=18 lift=cam_lift h=10 profile=cycloidal bore=12 follower=roller roller=6 at=[36, 0, 52] material=cam_cobalt
+
+study drive_torque:
+  material steel
+  fix bottom
+  load 180 on right dir=[0, 1, 0]
+
+check bevel_teeth >= 12
+check worm_teeth >= 20`,
+  },
+  {
+    id: 'snapfit-handheld-enclosure',
+    icon: 'inventory_2',
+    titleKey: 'buildMode.sample.snapfitHandheldEnclosure.title',
+    tagsKey: 'buildMode.sample.snapfitHandheldEnclosure.tags',
+    promptKey: 'buildMode.sample.snapfitHandheldEnclosure.prompt',
+    barocadSource: `param width = 108 [84..140]
+param depth = 68 [52..96]
+param height = 34 [24..52]
+param wall = 3.0 [2.2..4.5]
+
+material abs_slate base="#1e293b" metalness=0.10 roughness=0.42 clearcoat=0.22
+material accent_blue base="#1d4ed8" metalness=0.12 roughness=0.30 clearcoat=0.36
+
+render:
+  look studio-white
+  exposure 1.08
+  rim 0.80
+  roughness 0.28
+  camera iso
+
+part lower_housing material=abs_slate:
+  box body size=[width, depth, height] at=[0, 0, height/2]
+  fillet body r=4 edges=vertical
+  shell body t=wall open=top
+  lip_groove body kind=lip h=3.2 t=1.4 clearance=0.2 side=inner face=top as lip_rim
+  boss body od=10 id=3.8 h=14 at=[-width*0.34, -depth*0.28] face=floor draft=1.5 ribs=3 as boss_fl
+  boss body od=10 id=3.8 h=14 at=[width*0.34, -depth*0.28] face=floor draft=1.5 ribs=3 as boss_fr
+  boss body od=10 id=3.8 h=14 at=[-width*0.34, depth*0.28] face=floor draft=1.5 ribs=3 as boss_rl
+  boss body od=10 id=3.8 h=14 at=[width*0.34, depth*0.28] face=floor draft=1.5 ribs=3 as boss_rr
+  rib body from=[-width*0.22, -depth*0.18] to=[width*0.22, -depth*0.18] t=2.0 h=10 face=floor as rib_front
+  rib body from=[-width*0.22, depth*0.18] to=[width*0.22, depth*0.18] t=2.0 h=10 face=floor as rib_back
+  vent body pattern=slots w=28 h=14 count=5 rib_w=2.0 at=[0, 0] face=floor as base_vent
+  snap_fit body at=[-width*0.12, depth*0.42] len=14 w=7 t=2.0 hook=2.0 dir=270 face=floor as latch_l
+  snap_fit body at=[width*0.12, depth*0.42] len=14 w=7 t=2.0 hook=2.0 dir=270 face=floor as latch_r
+
+study drop_load:
+  material abs
+  fix bottom
+  load 80 on top dir=[0, 0, -1]
+
+check width > wall * 16
+check depth > wall * 12`,
+  },
+  {
+    id: 'louvered-rack-chassis',
+    icon: 'layers',
+    titleKey: 'buildMode.sample.louveredRackChassis.title',
+    tagsKey: 'buildMode.sample.louveredRackChassis.tags',
+    promptKey: 'buildMode.sample.louveredRackChassis.prompt',
+    barocadSource: `param plate_w = 180 [140..240]
+param plate_d = 110 [84..150]
+param sheet_t = 2.0 [1.5..3.0]
+param bend_r = 2.0 [1.5..4.0]
+param flange_h = 38 [28..56]
+
+material steel_panel base="#475569" metalness=0.84 roughness=0.30
+
+render:
+  look dark-rim
+  exposure 1.12
+  rim 0.88
+  roughness 0.26
+  camera iso
+
+part rack_tray material=steel_panel:
+  sketch base_sk on xy:
+    rect w=plate_w h=plate_d
+  sheet tray from base_sk t=sheet_t r=bend_r k=0.5
+  hole tray d=8 through=true at=[-plate_w*0.42, -plate_d*0.36, sheet_t/2] axis=z
+  hole tray d=8 through=true at=[plate_w*0.42, -plate_d*0.36, sheet_t/2] axis=z
+  flange tray edge=back len=flange_h angle=90 r=bend_r dir=up position=outside corner=butt gap=0.5 as back_wall
+  flange tray edge=front len=22 angle=45 r=bend_r dir=up position=outside corner=butt gap=0.5 as front_bezel
+  hem tray edge=front type=open len=8 gap=1.2 r=bend_r dir=up as front_hem
+  louver tray w=36 h=8 depth=4.5 count=3 at=[-48, 0] face=top dir=up as louver_left
+  louver tray w=36 h=8 depth=4.5 count=3 at=[0, 0] face=top dir=up as louver_mid
+  louver tray w=36 h=8 depth=4.5 count=3 at=[48, 0] face=top dir=up as louver_right
+
+study rack_load:
+  material steel
+  fix bottom
+  load 150 on top dir=[0, 0, -1]
+
+check plate_w > flange_h * 2
+check sheet_t >= 1.5`,
   },
   {
     id: 'precision-leadscrew-stage',
