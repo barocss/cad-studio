@@ -216,7 +216,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
     <>
       <div className="flat-pattern-backdrop" aria-hidden="true" onClick={onClose} />
       <div className="toast card recovery flat-pattern" role="dialog" aria-modal="true" aria-label={t('flatPattern.dialogAria')}>
-    <Icon name="straighten" className="accent" />
+    <Icon name="straighten" className="text-primary" />
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="toast-title">{t('flatPattern.title', { name })}</div>
       <div className="toast-hint" data-flat-pattern-summary="true">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flatBends.length, t: f2(Number.isFinite(flat.thickness) ? flat.thickness : 0), k: flat.kFactor ?? '—' })} · {t('flatPattern.areaSummary', { area: f2(flatAreaMm2) })} · {formatFlatPatternPartLabel(String(flat.fixedFace ?? ''), 0, locale)}</div>

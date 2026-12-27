@@ -323,5 +323,15 @@
   "sketch.text.placementAria": "텍스트 배치",
   "sketch.text.builtInSuffix": "(기본 내장 글꼴)",
   "sketch.text.loadingFont": "기본 글꼴 불러오는 중…",
-  "sketch.text.noFont": "선택된 TrueType 글꼴 없음"
+  "sketch.text.noFont": "선택된 TrueType 글꼴 없음",
+  "bom.totalsAria": "BOM 합계",
+  "bom.withMadeAria": "구매 목록에 자체 제작 부품 포함",
+  "variants.scrubber.closeAria": "매개변수 조절기 닫기",
+  "variants.scrubber.hideTitle": "슬라이더 숨기기",
+  "variants.scrubber.live": "실시간…",
+  "variants.explorer.updating": "업데이트 중…",
+  "variants.explorer.actionsAria": "활성 변형 작업",
+  "variants.explorer.customizeAria": "활성 변형 매개변수 사용자 지정",
+  "variants.explorer.customize": "세부 조정",
+  "variants.explorer.lanePending": "후보 {n}…"
 }

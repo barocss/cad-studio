@@ -1570,7 +1570,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   return (
     <div className="card hud" role="dialog" aria-label={hudTitle} data-cmd-id={active.cmd.id} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
       <div className="hud-title" data-inspector-drawer-header="true">
-        <Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent shrink-0" />
+        <Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="text-primary shrink-0" />
         <span className="inspector-drawer-title-stack">
           <span className="inspector-drawer-title">{t('hud.activeEditPrefix', { title: hudTitle })}</span>
           <span className="inspector-drawer-subtitle">{t('hud.categoryGeometry')}</span>

@@ -7,6 +7,7 @@ import type { VariantCandidateResult, VariantDfmSummary, VariantSpecSummary, Var
 import type { VariantExplorerController } from '../state/useVariantExplorer';
 import { formatKeyChordLabel } from '../app/commands/keymap';
 import { useExclusivePopover } from '../app/popoverBus';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import './variantExplorer.css';
 
@@ -197,6 +198,7 @@ function VariantCard({
 }
 
 export function VariantExplorerOverlay({ controller, showLauncher = true }: VariantExplorerOverlayProps) {
+  const t = useStudioT();
   const {
     open,
     evaluating,
@@ -300,29 +302,29 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
           ))}
           {Array.from({ length: pendingSlots }, (_, idx) => (
             <div key={`pending-${idx}`} className="variant-card variant-card-skeleton" aria-busy="true">
-              <span>Lane {candidates.length + idx + 1}…</span>
+              <span>{t('variants.explorer.lanePending', { n: candidates.length + idx + 1 })}</span>
             </div>
           ))}
         </div>
 
         {effectiveCandidate && effectiveCandidate.ok && (
-          <div className="variant-action-bar" aria-label="Active variant actions">
+          <div className="variant-action-bar" aria-label={t('variants.explorer.actionsAria')}>
             <div className="variant-action-summary">
               <span className="variant-card-label">{effectiveCandidate.label}</span>
               <span className="variant-explorer-chip tone-accent">{formatMassGrams(effectiveCandidate.massG)}</span>
               <span className="variant-explorer-chip tone-muted">{formatDeltaPct(effectiveCandidate.massDeltaPct)}</span>
-              {scrubbing && <span className="variant-explorer-chip tone-accent">Updating…</span>}
+              {scrubbing && <span className="variant-explorer-chip tone-accent">{t('variants.explorer.updating')}</span>}
             </div>
             <div className="variant-action-buttons">
               <button
                 type="button"
                 className={`variant-btn-ghost${scrubberOpen ? ' on' : ''}`}
-                aria-label="Customize active variant parameters"
+                aria-label={t('variants.explorer.customizeAria')}
                 aria-pressed={scrubberOpen}
                 onClick={() => openCustomize()}
               >
                 <Icon name="tune" small />
-                <span>Customize</span>
+                <span>{t('variants.explorer.customize')}</span>
               </button>
               <button
                 type="button"
