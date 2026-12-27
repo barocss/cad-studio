@@ -125,13 +125,37 @@ test('Wave 36 Pillar 2: SectionBar displays labeled controls (Pick Face, Flip, H
   // Offset unit suffix must not repeat the numeric value right next to the numeric input
   assert.match(enHtml, /data-section-offset-value="true"[^>]*>mm<\/span>/);
   assert.doesNotMatch(enHtml, /data-section-offset-value="true"[^>]*>4 mm<\/span>/);
+  // #2045: numeric offset input widened so decimal values (e.g. 22.9, 102.5) never clip
+  assert.ok(enHtml.includes('w-[76px]'), 'Section offset input must be wide enough for decimal values');
 
   const koHtml = renderBar('ko');
+  assert.ok(koHtml.includes('>단면 뷰<'));
   assert.ok(koHtml.includes('>면 선택<'));
   assert.ok(koHtml.includes('>반전<'));
-  assert.ok(koHtml.includes('>해치<'));
+  assert.ok(koHtml.includes('>해칭<'));
   assert.ok(koHtml.includes('>고급<'));
   assert.ok(koHtml.includes('>닫기<'));
+
+  // #2040: terminology unified to '단면 뷰' across ribbon, command palette, display panel, and SectionBar
+  assert.equal(translate('ko', 'cmd.section'), '단면 뷰');
+  assert.equal(translate('ko', 'viewport.sectionView'), '단면 뷰');
+  assert.equal(translate('ko', 'sectionBar.title'), '단면 뷰');
+  assert.equal(translate('ko', 'display.sectionViewsTitle'), '단면 뷰');
+  assert.equal(translate('ko', 'inspect.sectionView'), '단면 뷰');
+
+  // #2040: Measure panel handles Escape internally & uses canonical keymap shortcut instead of hardcoded Alt+M
+  const measureSrc = readFileSync(path.join(STUDIO_SRC, 'ui/MeasurementInspector.tsx'), 'utf8');
+  assert.ok(!measureSrc.includes('aria-keyshortcuts="Alt+M"'), 'MeasurementInspector must not hardcode Alt+M');
+  assert.ok(measureSrc.includes("e.key === 'Escape'"), 'MeasurementInspector must exit Measure mode on Escape inside panel');
+
+  // #2045: useSectionDisplay filters hidden/isolated bodies when computing initial sectionBox
+  const sectionDisplaySrc = readFileSync(path.join(STUDIO_SRC, 'viewport/useSectionDisplay.ts'), 'utf8');
+  assert.ok(sectionDisplaySrc.includes('hiddenBodies?.has(idx)'), 'useSectionDisplay must exclude hidden bodies from default sectionBox');
+  assert.ok(sectionDisplaySrc.includes('isolatedBodies.has(idx)'), 'useSectionDisplay must respect isolatedBodies for default sectionBox');
+
+  // #2040: Advanced SectionBar must hide the overlapping bottom-right recovery pill
+  const hudCss = readFileSync(path.join(STUDIO_SRC, 'ui/viewport-hud-layout.css'), 'utf8');
+  assert.ok(hudCss.includes("[data-section-advanced-panel='true']"), 'HUD CSS must guard recovery pill against expanded SectionBar');
 });
 
 test('Wave 36 Pillar 3: ClearancePanel formats volumes/gaps cleanly, has 100% EN/KO i18n parity, and PMI toggle is relocated below active analysis panel', () => {

@@ -4239,7 +4239,8 @@
 }
 
 .studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'],
-.studio.ia-3panel:has(.display-popover, .viewport-tools-popover, [data-select-menu-popover='true']) [data-recovery-reopen='true'] {
+.studio.ia-3panel:has(.display-popover, .viewport-tools-popover, [data-select-menu-popover='true']) [data-recovery-reopen='true'],
+.studio.ia-3panel:has(.section-bar [data-section-advanced-panel='true']) [data-recovery-reopen='true'] {
   display: none;
 }
 

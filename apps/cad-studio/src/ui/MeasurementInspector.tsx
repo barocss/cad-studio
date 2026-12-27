@@ -21,6 +21,7 @@ import { buildDisambiguatedInstanceNameMap, humanizeRawAssemblyEntityId, isRawIn
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioLocale } from '../i18n/studioI18n';
 import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import { DEFAULT_KEYMAP_PREFERENCES, getModelCommandShortcutLabel } from '../app/commands/keymap';
 
 function localizeMeasureEntityLabel(raw: string, t: StudioTranslateFn): string {
   const trimmed = raw.trim();
@@ -310,6 +311,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     setDim3dApplyError(null);
   };
   const t = useStudioT();
+  const shortcutAria = getModelCommandShortcutLabel('measure', 'Shift+M', DEFAULT_KEYMAP_PREFERENCES);
   const secondary = useMeasureSecondaryUnit();
   const { copiedKey, copy } = useCopyFeedback();
   const extra = (value: number, dimension: 'length' | 'area' = 'length') => {
@@ -423,7 +425,13 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     setDrivenError(null);
     setDrivenName('');
   };
-  return <aside className="card props" aria-label={t('measure.aria')} tabIndex={-1} aria-keyshortcuts="Alt+M">
+  return <aside className="card props" aria-label={t('measure.aria')} tabIndex={-1} aria-keyshortcuts={shortcutAria} onKeyDown={e => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    }
+  }}>
         <div className="card-title">
           <span>{t('inspector.measure')}</span>
           <div className="flex items-center gap-1">
@@ -755,8 +763,15 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
 
 export function PinnedMeasurement({ distance, onClear, onSendToAi }: { distance: number | null; onClear(): void; onSendToAi?(): void }) {
   const t = useStudioT();
+  const shortcutAria = getModelCommandShortcutLabel('measure', 'Shift+M', DEFAULT_KEYMAP_PREFERENCES);
   const { copiedKey, copy } = useCopyFeedback();
-  return <aside className="card props" aria-label={t('measure.pinnedAria')} tabIndex={-1} aria-keyshortcuts="Alt+M">
+  return <aside className="card props" aria-label={t('measure.pinnedAria')} tabIndex={-1} aria-keyshortcuts={shortcutAria} onKeyDown={e => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      onClear();
+    }
+  }}>
     <div className="card-title">{t('measure.pinnedTitle')} <ToolIconButton size="tiny" data-measure-focus aria-label={t('measure.clearPinnedAria')} onClick={onClear}><Icon name="close" small /></ToolIconButton></div>
     <div className="muted small">{t('measure.focusHint')}</div>
     {distance === null ? <div className="empty" role="status">{t('measure.unavailable')}</div>
