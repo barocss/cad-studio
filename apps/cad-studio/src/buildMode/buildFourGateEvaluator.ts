@@ -739,6 +739,21 @@ function orderedBodyPairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
 }
 
+const DRIVE_BELT_LABEL_RE = /(?:^|[._\s-])(belt|belt_loop|serpentine|timing_belt|v_belt|drive_belt)(?:$|[._\s-])/i;
+const PULLEY_GROOVE_LABEL_RE = /(?:^|[._\s-])(pulley|sheave|idler|tensioner|groove)(?:$|[._\s-])/i;
+
+/**
+ * Returns true when two rigid bodies represent an intentional drive-belt wrapping
+ * around a pulley/sheave/idler groove (mirroring meshed gear pair exclusion).
+ */
+export function isBeltPulleyContactPair(labelA: string, labelB: string): boolean {
+  if (!labelA || !labelB || labelA === labelB) return false;
+  return (
+    (DRIVE_BELT_LABEL_RE.test(labelA) && PULLEY_GROOVE_LABEL_RE.test(labelB))
+    || (DRIVE_BELT_LABEL_RE.test(labelB) && PULLEY_GROOVE_LABEL_RE.test(labelA))
+  );
+}
+
 function collectMeshedGearPairKeys(
   solidEntries: readonly { readonly body: BodyResult; readonly label: string }[],
   doc: StudioDoc,
@@ -967,6 +982,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
           || shareSamePartPrefix(a.label, b.label)
           || areFastenedTogether(a.body, b.body, mates, doc)
           || meshedGearPairKeys.has(orderedBodyPairKey(a.body.key, b.body.key))
+          || isBeltPulleyContactPair(a.label, b.label)
         ) {
           ignorePairs.push([a.body.key, b.body.key]);
         }
@@ -1026,6 +1042,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
         if (shareSamePartPrefix(a.label, b.label)) continue;
         if (areFastenedTogether(a.body, b.body, mates, doc)) continue;
         if (meshedGearPairKeys.has(orderedBodyPairKey(a.body.key, b.body.key))) continue;
+        if (isBeltPulleyContactPair(a.label, b.label)) continue;
 
         const ox = Math.min(a.body.mesh.bounds.max[0], b.body.mesh.bounds.max[0])
           - Math.max(a.body.mesh.bounds.min[0], b.body.mesh.bounds.min[0]);

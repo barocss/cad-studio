@@ -1358,11 +1358,13 @@ export function useBuildBarocadActions({
 
           if (capturedSheetSnapshot) {
             visualContactSheetUrl = `data:${capturedSheetSnapshot.media_type};base64,${capturedSheetSnapshot.data}`;
+            const gateDiagText = beforeGates ? formatFourGateDiagnosticForAi(beforeGates).trim() : '';
             const metricsSummary = [
               telemetrySummary,
               beforeGates
                 ? `gates: manifold=${beforeGates.gate1Manifold.passed}, interference=${beforeGates.gate2StaticInterference.passed}, strokePct=${beforeGates.gate3KinematicStroke.minStrokePct}%, stressOk=${beforeGates.gate4StressCoherence.passed}`
                 : '',
+              gateDiagText,
             ]
               .filter(Boolean)
               .join('\n');
