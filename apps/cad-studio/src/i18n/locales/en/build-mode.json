@@ -260,7 +260,7 @@
   "buildMode.samples.sectionTitle": "Showcase Samples & Rich Prompts",
   "buildMode.samples.sectionSub": "Select a prompt to customize dimensions, load a verified .barocad model instantly, or generate live with AI.",
   "buildMode.samples.toggleBtn": "Samples",
-  "buildMode.samples.toggleTip": "Browse 14 verified BaroCAD showcase samples and rich prompts",
+  "buildMode.samples.toggleTip": "Browse 16 verified BaroCAD showcase samples and rich prompts",
   "buildMode.samples.drawerTitle": "Showcase Samples ({count})",
   "buildMode.samples.closeDrawer": "Close sample picker",
   "buildMode.samples.selectPrompt": "Select Prompt",
@@ -271,6 +271,14 @@
   "buildMode.sample.aircraftCarrier.title": "1:700 Multi-Subassembly Aircraft Carrier",
   "buildMode.sample.aircraftCarrier.tags": "41-Body Naval Flagship · 3-Spline Loft · Elevator Mate",
   "buildMode.sample.aircraftCarrier.prompt": "Design a 1:700 scale 336 m supercarrier (480×112 mm) in BaroCAD v10 with a 3-section smooth-lofted naval spline hull and twin mirrored bronze propulsion pods, an R6 asymmetric overhanging angled flight deck embossed with hull number \"77\", a starboard stealth island tower topped by a 4-leg tapered hollow strut lattice mast and phased-array radome dome, a vertical slider-articulated starboard deck-edge aircraft elevator (-12..0 mm), and 5 delta-wing carrier_jet subassemblies (4 linear-repeated along the flight line plus 1 on the elevator).",
+
+  "buildMode.sample.hypercarCoupe.title": "Hypercar Coupé",
+  "buildMode.sample.hypercarCoupe.tags": "39-Body Multi-Loft · Arch Cutouts · Active Wing",
+  "buildMode.sample.hypercarCoupe.prompt": "Design a 220×104 mm scale hypercar coupé in BaroCAD with a 5-station smooth-lofted aerodynamic body, 4 overhanging subtract wheel-arch cutouts, a translucent tinted glass greenhouse loft, horseshoe front intake arch, side C-line brushed alloy blades, quad exhaust pipes, 4 wheel_unit subassemblies (5-spoke alloy rims, rotors, crimson calipers) on revolute axles, a slider-articulated active rear wing, and a 260 N carbon downforce FEA study in Dark Rim lighting.",
+
+  "buildMode.sample.robotArm6dof.title": "6-DOF Articulated Robot Arm",
+  "buildMode.sample.robotArm6dof.tags": "26-Body 5-Joint · Cable Pipe · Parallel Gripper",
+  "buildMode.sample.robotArm6dof.prompt": "Design a 6-DOF industrial articulated robot arm in BaroCAD featuring a slate pedestal flange with 6 circular-repeated hex bolts, a rotating waist turret (j1_base), dual hollow-strut lower arms (j2_shoulder), a tapered forearm with counterweight and smooth hollow cable conduit pipe (j3_elbow), wrist flange and parallel-jaw gripper fingers (j4_wrist, gripper_left slider), industrial white/slate/orange/chrome PBR materials, and a 120 N payload tip-load aluminum FEA study in Dark Rim lighting.",
 
   "buildMode.sample.precisionLeadscrewStage.title": "Precision Leadscrew Linear Stage",
   "buildMode.sample.precisionLeadscrewStage.tags": "v11 Hangul Emboss · ISO Thread · Typed Params & fn",
@@ -334,7 +342,7 @@
   "buildMode.offline.copyBtn": "Copy",
   "buildMode.offline.copied": "Copied",
   "buildMode.offline.copiedToast": "Copied `pnpm chat` to clipboard.",
-  "buildMode.offline.openSamples": "Sample Gallery (14)",
+  "buildMode.offline.openSamples": "Sample Gallery (16)",
   "buildMode.offline.openCode": "Open .barocad Code",
   "buildMode.offline.clickToReconnect": "Click to re-check AI server connection",
 

@@ -43,6 +43,7 @@ import {
 import { computeBuildVerificationPills } from '../buildChatEngine';
 import {
   formatBarocadCodeFirstPrompt,
+  formatBarocadPartTelemetryForAi,
   formatBarocadSelfImprovePrompt,
   streamBuildChatTurn,
   type BuildChatConnectionState,
@@ -742,7 +743,16 @@ export function useBuildBarocadActions({
       const telemetrySummary = pills
         .map(p => `- ${p.label}: ${p.value} (${p.ok ? 'OK' : 'WARN'})`)
         .join('\n');
-      const improvePrompt = formatBarocadSelfImprovePrompt(baseSource, telemetrySummary);
+      const partTelemetry = formatBarocadPartTelemetryForAi(
+        bodies,
+        targetMsg?.barocad?.checks,
+        doc,
+      );
+      const improvePrompt = formatBarocadSelfImprovePrompt(
+        baseSource,
+        telemetrySummary,
+        partTelemetry,
+      );
       const userLabel = t('buildMode.barocad.selfImproveUserLabel');
       const userMsg: BuildChatMessage = {
         id: `user-improve-${Date.now()}`,
