@@ -48,6 +48,7 @@ import {
   probeBuildChatConnection,
   streamBuildChatTurn,
 } from '../src/buildMode/buildChatSseBridge';
+import { selectBarocadDomainReference } from '../src/buildMode/buildDomainReferenceSelector';
 import {
   BUILD_PRINTER_BED_PRESETS,
   findBuildPrinterBedPreset,
@@ -96,8 +97,10 @@ import {
 } from '../src/buildMode/barocadRuntimeWiring';
 import { solveStudioSimulation } from '../src/viewport/simulationFea';
 import {
+  AUTO_REFINE_DELAY_MS,
   buildOfflineGuidanceMessage,
   createBuildStreamAbortController,
+  shouldScheduleAutoRefine,
   useBuildBarocadActions,
 } from '../src/buildMode/controller/useBuildBarocadActions';
 import { BuildChatPane } from '../src/buildMode/BuildChatPane';
@@ -5381,3 +5384,111 @@ test('groupBuildPartSummaryItems groups repeated wheel/jet instances with ×N ba
   assert.equal(html.includes('data-build-part-row="b1"'), true);
   assert.equal(html.includes('data-build-part-row="b10"'), true);
 });
+
+test('selectBarocadDomainReference classifies bilingual prompts across all 6 craft domains', () => {
+  const cases = [
+    { prompt: '4륜 탐사 로버 만들어줘', domain: 'vehicle-rover', sampleId: 'modular-rover' },
+    { prompt: '하이퍼카 쿠페 설계해줘', domain: 'vehicle-rover', sampleId: 'hypercar-coupe' },
+    { prompt: '6축 로봇 팔', domain: 'robot-arm', sampleId: 'robot-arm-6dof' },
+    { prompt: '전자 인클로저', domain: 'enclosure-electronics', sampleId: 'snapfit-handheld-enclosure' },
+    { prompt: '판금 브래킷', domain: 'sheet-metal', sampleId: 'louvered-rack-chassis' },
+    { prompt: 'gearbox', domain: 'mechanical-gearbox', sampleId: 'right-angle-cam-gearbox' },
+    { prompt: '유성기어 감속기', domain: 'mechanical-gearbox', sampleId: 'epicyclic-gearbox' },
+    { prompt: 'ceramic carafe', domain: 'organic-architecture', sampleId: 'ceramic-carafe' },
+    { prompt: '온실 파빌리온 만들어줘', domain: 'organic-architecture', sampleId: 'winter-garden' },
+  ] as const;
+
+  for (const c of cases) {
+    const ref = selectBarocadDomainReference(c.prompt);
+    assert.ok(ref, `Expected domain reference for "${c.prompt}"`);
+    assert.equal(ref.domain, c.domain, `Domain mismatch for "${c.prompt}"`);
+    assert.equal(ref.sampleId, c.sampleId, `Sample mismatch for "${c.prompt}"`);
+    const lines = ref.snippet.split('\n');
+    assert.ok(lines.length > 0 && lines.length <= 45, `Snippet for ${c.sampleId} must be 1..45 lines, got ${lines.length}`);
+    assert.equal(/:\s*$/.test(lines[lines.length - 1]!), false, `Snippet for ${c.sampleId} must not end with dangling block header`);
+  }
+
+  assert.equal(selectBarocadDomainReference('   '), null);
+});
+
+test('formatBarocadCodeFirstPrompt injects domain reference and craft brief only on fresh builds', () => {
+  const freshPrompt = formatBarocadCodeFirstPrompt('4륜 탐사 로버 만들어줘', null);
+  assert.equal(freshPrompt.includes('1-Turn Design Brief & Default Craft Floor'), true);
+  assert.equal(freshPrompt.includes('Design Plan'), true);
+  assert.equal(freshPrompt.includes('Verified Domain Reference (Vehicle / Rover — "modular-rover"'), true);
+  assert.equal(freshPrompt.includes('subassembly bogie_unit:'), true);
+
+  const followUpPrompt = formatBarocadCodeFirstPrompt(
+    'Widen chassis to 100mm',
+    findBuildSampleById('louvered-rack-chassis')!.barocadSource,
+  );
+  assert.equal(followUpPrompt.includes('Current BaroCAD model:'), true);
+  assert.equal(followUpPrompt.includes('1-Turn Design Brief & Default Craft Floor'), false);
+  assert.equal(followUpPrompt.includes('Verified Domain Reference ('), false);
+});
+
+test('shouldScheduleAutoRefine enforces single-pass guard and BuildChatPane renders Auto-Refine toggle', () => {
+  assert.ok(AUTO_REFINE_DELAY_MS >= 250 && AUTO_REFINE_DELAY_MS <= 1000);
+  const base = {
+    autoRefineEnabled: true,
+    isLive: true,
+    isPatch: false,
+    isSelfImprove: false,
+    hasAborted: false,
+    alreadyRefined: false,
+  };
+  assert.equal(shouldScheduleAutoRefine(base), true);
+  assert.equal(shouldScheduleAutoRefine({ ...base, autoRefineEnabled: false }), false);
+  assert.equal(shouldScheduleAutoRefine({ ...base, isLive: false }), false);
+  assert.equal(shouldScheduleAutoRefine({ ...base, isPatch: true }), false);
+  assert.equal(shouldScheduleAutoRefine({ ...base, isSelfImprove: true }), false);
+  assert.equal(shouldScheduleAutoRefine({ ...base, hasAborted: true }), false);
+  assert.equal(shouldScheduleAutoRefine({ ...base, alreadyRefined: true }), false);
+
+  const paneProps = {
+    fileName: 'rover.barocad',
+    versionNumber: 1,
+    featureCount: 0,
+    canUndo: false,
+    connection: { mode: 'gemini-live' as const, runtime: 'agy' as const },
+    streaming: false,
+    activeToolLabel: null,
+    messages: [],
+    activePin: null,
+    draftPrompt: '',
+    onDraftPromptChange: () => {},
+    onSendPrompt: () => {},
+    onNewBuild: () => {},
+    onUndo: () => {},
+    onClearActivePin: () => {},
+    onImportFile: () => {},
+    onSelectVariant: () => {},
+    onRefineVariant: () => {},
+    onToggleCritiqueItem: () => {},
+    onApplyCritique: () => {},
+    onToggleAutoRefine: () => {},
+  };
+
+  const offHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildChatPane, { ...paneProps, autoRefineEnabled: false }),
+    ),
+  );
+  assert.equal(offHtml.includes('data-build-auto-refine-btn="true"'), true);
+  assert.equal(offHtml.includes('aria-pressed="false"'), true);
+  assert.equal(offHtml.includes('자동 다듬기'), true);
+
+  const onHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'en' },
+      createElement(BuildChatPane, { ...paneProps, autoRefineEnabled: true }),
+    ),
+  );
+  assert.equal(onHtml.includes('data-build-auto-refine-btn="true"'), true);
+  assert.equal(onHtml.includes('aria-pressed="true"'), true);
+  assert.equal(onHtml.includes('Auto-Refine'), true);
+});
+

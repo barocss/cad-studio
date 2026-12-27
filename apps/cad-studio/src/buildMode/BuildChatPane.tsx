@@ -57,6 +57,8 @@ export interface BuildChatPaneProps {
   readonly onReconnectChat?: () => void;
   readonly streaming: boolean;
   readonly onStopStreaming?: () => void;
+  readonly autoRefineEnabled?: boolean;
+  readonly onToggleAutoRefine?: () => void;
   readonly activeToolLabel: string | null;
   readonly streamingSculptLabel?: string | null;
   readonly samplesOpenRequestNonce?: number;
@@ -98,6 +100,8 @@ export function BuildChatPane({
   onReconnectChat,
   streaming,
   onStopStreaming,
+  autoRefineEnabled = false,
+  onToggleAutoRefine,
   activeToolLabel,
   streamingSculptLabel = null,
   samplesOpenRequestNonce = 0,
@@ -720,18 +724,40 @@ export function BuildChatPane({
           />
 
           <div className="mt-1.5 flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              className="h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
-              onClick={() => fileInputRef.current?.click()}
-              title={t('buildMode.chat.attachFile')}
-              data-build-attach-btn="true"
-            >
-              <Icon name="add_photo_alternate" small />
-              <span>{t('buildMode.chat.attachLabel')}</span>
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
+                onClick={() => fileInputRef.current?.click()}
+                title={t('buildMode.chat.attachFile')}
+                data-build-attach-btn="true"
+              >
+                <Icon name="add_photo_alternate" small />
+                <span>{t('buildMode.chat.attachLabel')}</span>
+              </Button>
+              {onToggleAutoRefine && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  aria-pressed={autoRefineEnabled}
+                  aria-label={t('buildMode.autoRefine.ariaLabel')}
+                  title={t('buildMode.autoRefine.tip')}
+                  onClick={onToggleAutoRefine}
+                  data-build-auto-refine-btn="true"
+                  className={
+                    autoRefineEnabled
+                      ? 'h-7 gap-1 border-primary/70 bg-primary/20 px-2 text-[12px] font-medium text-[#dbeafe] hover:bg-primary/30 hover:text-white'
+                      : 'h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#94a3b8] hover:border-[#3b82f6]/50 hover:text-white'
+                  }
+                >
+                  <Icon name="lightbulb" small />
+                  <span>{t('buildMode.autoRefine.label')}</span>
+                </Button>
+              )}
+            </div>
 
             {streaming && onStopStreaming ? (
               <Button
