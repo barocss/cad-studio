@@ -554,6 +554,44 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                   </div>
                   {/* (Why a mode cannot apply, said where the mode is chosen: never over the panels.) */}
                   {displayModeNotice && !canAutoClearOverlay && <span id="cad-display-mode-status" className="cad-display-status" role="status">{t('viewport.display.fallbackActive', { reason: displayModeNotice })}</span>}
+                  {viewBackend === 'webgpu' && (
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                      <span className="text-[11.5px] font-medium text-muted-foreground">{t('viewport.renderStyle.rowLabel')}</span>
+                      <div className="flex items-center gap-1" role="group" aria-label={t('viewport.renderStyle.aria')}>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={!productPbr ? 'default' : 'outline'}
+                          className={!productPbr ? 'border-primary bg-primary/15 text-foreground hover:bg-primary/25' : ''}
+                          aria-pressed={!productPbr}
+                          disabled={!aoAvailable}
+                          data-viewport-render-style-cad="true"
+                          onClick={() => {
+                            setProductPbr(false);
+                            viewport.current?.setRenderStyle?.('cad');
+                          }}
+                        >
+                          {t('viewport.renderStyle.cadLabel')}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={productPbr ? 'default' : 'outline'}
+                          className={productPbr ? 'border-primary bg-primary/15 text-foreground hover:bg-primary/25' : ''}
+                          aria-pressed={productPbr}
+                          disabled={!aoAvailable}
+                          data-viewport-render-style-toggle="true"
+                          title={aoAvailable ? t('viewport.renderStyle.tip') : t('viewport.aoRequiresShaded')}
+                          onClick={() => {
+                            setProductPbr(true);
+                            viewport.current?.setRenderStyle?.('product');
+                          }}
+                        >
+                          {t('viewport.renderStyle.label')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="display-section display-section-divider">
                   <div className="display-section-head">
@@ -983,19 +1021,6 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
             aria-pressed={aoActive} disabled={!aoAvailable} className={aoActive ? 'on' : ''}
             title={aoAvailable ? t('viewport.aoTip') : t('viewport.aoRequiresShaded')}
             onKeyDown={keepViewToggleKeys} onClick={() => setAo(v => !v)}>AO</Button>}
-          {viewBackend === 'webgpu' && <Button size="sm" variant={productPbr ? 'default' : 'ghost'}
-            aria-pressed={productPbr} disabled={!aoAvailable} className={productPbr ? 'on' : ''}
-            data-viewport-render-style-toggle="true"
-            aria-label={t('viewport.renderStyle.aria')}
-            title={aoAvailable ? t('viewport.renderStyle.tip') : t('viewport.aoRequiresShaded')}
-            onKeyDown={keepViewToggleKeys}
-            onClick={() => {
-              setProductPbr(prev => {
-                const next = !prev;
-                viewport.current?.setRenderStyle?.(next ? 'product' : 'cad');
-                return next;
-              });
-            }}>{t('viewport.renderStyle.label')}</Button>}
           <Button size="sm" variant="ghost" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} title={t('viewport.toggleThemeTip')} aria-label={t('viewport.toggleThemeAria')}><Icon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} small /></Button>
         </div>
         {(doc.instances?.length ?? 0) > 0 && <ExplodeButton store={explodeStore} />}

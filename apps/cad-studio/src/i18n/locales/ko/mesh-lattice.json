@@ -106,7 +106,9 @@
   "stlExport.approx.disclaimer": "내보낸 삼각형 기준 근사 추정치이며 수밀성·제조 인증서가 아닙니다.",
   "render.envImageAria": "환경 이미지 선택",
   "render.removeEnvAria": "환경 이미지 제거",
-  "viewport.renderStyle.label": "PBR",
-  "viewport.renderStyle.tip": "제품 사진급 PBR 셰이딩 전환 (5-패널 소프트박스 IBL · 16-tap AO · 접지 그림자 · ACES Filmic)",
+  "viewport.renderStyle.label": "제품 PBR",
+  "viewport.renderStyle.cadLabel": "CAD",
+  "viewport.renderStyle.rowLabel": "렌더 스타일",
+  "viewport.renderStyle.tip": "CAD 셰이딩과 제품 사진급 PBR(5-패널 소프트박스 IBL · 16-tap AO · 접지 그림자 · ACES Filmic) 사이를 전환합니다.",
   "viewport.renderStyle.aria": "제품 PBR 렌더 스타일 전환"
 }
