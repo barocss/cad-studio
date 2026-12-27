@@ -25,6 +25,7 @@ import {
 } from './buildModeTypes';
 import type { BuildChatConnectionState } from './buildChatSseBridge';
 import { BuildArchitectSpecCard, BuildChatCards } from './BuildChatCards';
+import { FIVE_PROMPT_ENGINEERING_BENCHMARK } from './buildFivePromptBenchmark';
 import { BuildVersionHistoryMenu } from './BuildPartsAndVersionsPopover';
 import { BuildSampleGallery } from './BuildSampleGallery';
 import type { BuildSampleId } from './buildSampleCatalog';
@@ -483,6 +484,28 @@ export function BuildChatPane({
               <p className="mt-1.5 text-[12px] leading-relaxed text-[#94a3b8]">
                 {t('buildMode.chat.welcomeBody')}
               </p>
+              <div className="mt-3 space-y-1.5" data-build-five-prompt-benchmark="true">
+                <span className="block text-[11px] font-medium text-[#7db4ff]">
+                  {t('buildMode.benchmark.label')}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {FIVE_PROMPT_ENGINEERING_BENCHMARK.map(entry => (
+                    <Button
+                      key={entry.id}
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={streaming}
+                      onClick={() => handleSelectSamplePrompt(entry.prompt)}
+                      title={entry.domainHint}
+                      data-build-benchmark-chip={entry.id}
+                      className="h-6 border-[#2a3142] bg-[#121622] px-2 text-[11px] text-[#cbd5e1] hover:border-primary/60 hover:text-white disabled:opacity-40"
+                    >
+                      {entry.prompt}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             </div>
             <BuildSampleGallery
               variant="welcome"

@@ -421,6 +421,7 @@
   "buildMode.architect.toggleAria": "AI 설계 기획 펼치기·접기",
 
   "buildMode.gates.header": "4-게이트 검증",
+  "buildMode.benchmark.label": "5종 엔지니어링 벤치마크",
   "buildMode.gates.manifold": "매니폴드",
   "buildMode.gates.interference": "정적 간섭 0",
   "buildMode.gates.stroke": "구동 {pct}%",

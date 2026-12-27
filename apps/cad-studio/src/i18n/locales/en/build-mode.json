@@ -421,6 +421,7 @@
   "buildMode.architect.toggleAria": "Toggle AI design plan",
 
   "buildMode.gates.header": "4-Gate Check",
+  "buildMode.benchmark.label": "5-Prompt Benchmark",
   "buildMode.gates.manifold": "Manifold",
   "buildMode.gates.interference": "Interference 0",
   "buildMode.gates.stroke": "Stroke {pct}%",
