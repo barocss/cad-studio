@@ -527,8 +527,8 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             <span
               className={`rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${
                 isWatertight
-                  ? 'border border-emerald-600/50 bg-emerald-600/15 text-emerald-950 dark:text-emerald-200'
-                  : 'border border-amber-600/50 bg-amber-500/20 text-amber-950 dark:text-amber-200'
+                  ? 'border border-[color-mix(in_srgb,var(--studio-ok)_40%,transparent)] bg-[color-mix(in_srgb,var(--studio-ok)_14%,transparent)] text-[var(--studio-ok)]'
+                  : 'border border-[color-mix(in_srgb,var(--studio-warn)_45%,transparent)] bg-[color-mix(in_srgb,var(--studio-warn)_14%,transparent)] text-[var(--studio-warn)]'
               }`}
               data-print-manifold-status={isWatertight ? 'watertight' : 'warning'}
             >
