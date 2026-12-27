@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
@@ -322,14 +323,99 @@ export function BuildVersionHistoryMenu({
   );
 }
 
+export interface BuildPartSummaryGroup {
+  readonly groupKey: string;
+  readonly label: string;
+  readonly count: number;
+  readonly items: readonly BuildPartSummaryItem[];
+  readonly allHidden: boolean;
+  readonly allIsolated: boolean;
+  readonly anyIsolated: boolean;
+  readonly colorHex: string;
+  readonly commonMaterialPresetId: BuildPartMaterialPresetId;
+  readonly dimsLabel: string;
+}
+
+const INSTANCE_TOKEN_RE =
+  /(?:_(?:fl|fr|rl|rr)|_(?:left|right|front|rear|port|stbd|top|bottom|upper|lower|east|west)|_(?:l|r)\d*|_\d+)$/i;
+
+function normalizeInstanceRoot(rawRoot: string): string {
+  const trimmed = rawRoot.trim();
+  const stripped = trimmed.replace(INSTANCE_TOKEN_RE, '');
+  return stripped.length >= 2 ? stripped : trimmed;
+}
+
+/**
+ * Groups repeated placed instances (`wheel_fl/fr/rl/rr.*`, `airwing_jet_1..4.*`, `bogie_l/r.*`,
+ * `base_bolt_1..6`, etc.) into collapsible `×N` groups while leaving singleton parts flat.
+ */
+export function groupBuildPartSummaryItems(
+  items: readonly BuildPartSummaryItem[],
+): readonly BuildPartSummaryGroup[] {
+  const bucketMap = new Map<string, { readonly label: string; readonly items: BuildPartSummaryItem[] }>();
+  const order: string[] = [];
+
+  for (const item of items) {
+    const dotIdx = item.name.indexOf('.');
+    let groupKey: string;
+    let label: string;
+    if (dotIdx > 0) {
+      const rawRoot = item.name.slice(0, dotIdx);
+      const rest = item.name.slice(dotIdx + 1);
+      const canonicalRoot = normalizeInstanceRoot(rawRoot);
+      groupKey = `${canonicalRoot}::${rest}`;
+      label = `${canonicalRoot} · ${rest}`;
+    } else {
+      const canonicalRoot = normalizeInstanceRoot(item.name);
+      groupKey = `flat::${canonicalRoot}::${item.dimsLabel}`;
+      label = canonicalRoot;
+    }
+
+    const existing = bucketMap.get(groupKey);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      bucketMap.set(groupKey, { label, items: [item] });
+      order.push(groupKey);
+    }
+  }
+
+  return order.map(groupKey => {
+    const bucket = bucketMap.get(groupKey)!;
+    const members = bucket.items;
+    const first = members[0]!;
+    const allSameMat = members.every(m => m.materialPresetId === first.materialPresetId);
+    const allSameDims = members.every(m => m.dimsLabel === first.dimsLabel);
+    return {
+      groupKey,
+      label: members.length > 1 ? bucket.label : first.name,
+      count: members.length,
+      items: members,
+      allHidden: members.every(m => m.hidden),
+      allIsolated: members.every(m => m.isolated),
+      anyIsolated: members.some(m => m.isolated),
+      colorHex: first.colorHex,
+      commonMaterialPresetId: allSameMat ? first.materialPresetId : 'original',
+      dimsLabel: allSameDims ? first.dimsLabel : first.dimsLabel,
+    };
+  });
+}
+
 export interface BuildPartsPopoverProps {
   readonly items: readonly BuildPartSummaryItem[];
   readonly hasActiveFilter: boolean;
   readonly onToggleIsolate: (bodyKey: string) => void;
   readonly onToggleHidden: (bodyKey: string) => void;
+  readonly onToggleGroupIsolate?: (bodyKeys: readonly string[]) => void;
+  readonly onToggleGroupHidden?: (bodyKeys: readonly string[]) => void;
   readonly onChangePartMaterial?: (
     bodyKey: string,
     presetId: BuildPartMaterialPresetId,
+  ) => void;
+  readonly onChangePartGroupMaterial?: (
+    bodyKeys: readonly string[],
+    presetId: BuildPartMaterialPresetId,
+    groupLabel: string,
   ) => void;
   readonly onShowAll: () => void;
   readonly onClose: () => void;
@@ -340,15 +426,125 @@ export function BuildPartsPopover({
   hasActiveFilter,
   onToggleIsolate,
   onToggleHidden,
+  onToggleGroupIsolate,
+  onToggleGroupHidden,
   onChangePartMaterial,
+  onChangePartGroupMaterial,
   onShowAll,
   onClose,
 }: BuildPartsPopoverProps) {
   const t = useStudioT();
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const groups = useMemo(() => groupBuildPartSummaryItems(items), [items]);
+
+  const toggleExpanded = (groupKey: string) => {
+    setExpandedGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
+
+  const renderSinglePartRow = (part: BuildPartSummaryItem, indented: boolean) => (
+    <div
+      key={part.key}
+      className={
+        part.isolated
+          ? `flex items-center justify-between gap-2 rounded-xl border border-primary/60 bg-primary/15 px-2.5 py-2${indented ? ' ml-5' : ''}`
+          : part.hidden
+            ? `flex items-center justify-between gap-2 rounded-xl border border-[#232836] bg-[#141822]/75 px-2.5 py-2 opacity-70${indented ? ' ml-5' : ''}`
+            : `flex items-center justify-between gap-2 rounded-xl border border-[#232836] bg-[#1b202d] px-2.5 py-2${indented ? ' ml-5' : ''}`
+      }
+      data-build-part-row={part.key}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          className="shrink-0"
+          aria-hidden="true"
+          data-build-part-swatch={part.key}
+        >
+          <circle
+            cx="6"
+            cy="6"
+            r="5"
+            fill={part.colorHex}
+            stroke="#64748b"
+            strokeWidth="1"
+          />
+        </svg>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12px] font-medium text-[#f1f5f9]" title={part.name}>
+            {part.name}
+          </div>
+          <div className="font-mono text-[11px] text-[#94a3b8]">{part.dimsLabel}</div>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1">
+        {onChangePartMaterial && (
+          <NativeSelect
+            aria-label={t('buildMode.parts.materialAria', { part: part.name })}
+            value={part.materialPresetId}
+            onChange={event =>
+              onChangePartMaterial(
+                part.key,
+                event.target.value as BuildPartMaterialPresetId,
+              )
+            }
+            data-build-part-material={part.key}
+            className="h-7 w-[116px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
+          >
+            {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
+              <option key={opt.id} value={opt.id}>
+                {t(opt.labelKey)}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-pressed={part.isolated}
+          onClick={() => onToggleIsolate(part.key)}
+          data-build-part-isolate={part.key}
+          className={
+            part.isolated
+              ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+              : 'h-7 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+          }
+        >
+          {part.isolated ? t('buildMode.parts.isolated') : t('buildMode.parts.isolate')}
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-pressed={!part.hidden}
+          onClick={() => onToggleHidden(part.key)}
+          data-build-part-visibility={part.key}
+          className={
+            part.hidden
+              ? 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#94a3b8] hover:text-white'
+              : 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+          }
+        >
+          <Icon name={part.hidden ? 'visibility_off' : 'visibility'} small />
+          <span>{part.hidden ? t('buildMode.parts.show') : t('buildMode.parts.hide')}</span>
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-16 left-1/2 z-30 w-[460px] max-w-[94vw] -translate-x-1/2 rounded-2xl border border-[#2a3142] bg-[#151821]/95 p-3 shadow-2xl backdrop-blur-md"
+      className="pointer-events-auto absolute bottom-16 left-1/2 z-30 w-[500px] max-w-[94vw] -translate-x-1/2 rounded-2xl border border-[#2a3142] bg-[#151821]/95 p-3 shadow-2xl backdrop-blur-md"
       data-build-parts-popover="true"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -383,102 +579,132 @@ export function BuildPartsPopover({
       {items.length === 0 ? (
         <p className="py-2 text-[12px] text-[#94a3b8]">{t('buildMode.parts.empty')}</p>
       ) : (
-        <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
-          {items.map(part => (
-            <div
-              key={part.key}
-              className={
-                part.isolated
-                  ? 'flex items-center justify-between gap-2 rounded-xl border border-primary/60 bg-primary/15 px-2.5 py-2'
-                  : part.hidden
-                    ? 'flex items-center justify-between gap-2 rounded-xl border border-[#232836] bg-[#141822]/75 px-2.5 py-2 opacity-70'
-                    : 'flex items-center justify-between gap-2 rounded-xl border border-[#232836] bg-[#1b202d] px-2.5 py-2'
-              }
-              data-build-part-row={part.key}
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  className="shrink-0"
-                  aria-hidden="true"
-                  data-build-part-swatch={part.key}
+        <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
+          {groups.map(group => {
+            if (group.count === 1) {
+              return renderSinglePartRow(group.items[0]!, false);
+            }
+            const expanded = expandedGroups.has(group.groupKey);
+            const memberKeys = group.items.map(m => m.key);
+            return (
+              <div key={group.groupKey} className="space-y-1" data-build-part-group={group.groupKey}>
+                <div
+                  className={
+                    group.allIsolated
+                      ? 'flex items-center justify-between gap-1.5 rounded-xl border border-primary/60 bg-primary/15 px-2 py-2'
+                      : group.allHidden
+                        ? 'flex items-center justify-between gap-1.5 rounded-xl border border-[#232836] bg-[#141822]/75 px-2 py-2 opacity-70'
+                        : 'flex items-center justify-between gap-1.5 rounded-xl border border-[#2a3142] bg-[#1b202d] px-2 py-2'
+                  }
                 >
-                  <circle
-                    cx="6"
-                    cy="6"
-                    r="5"
-                    fill={part.colorHex}
-                    stroke="#64748b"
-                    strokeWidth="1"
-                  />
-                </svg>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-medium text-[#f1f5f9]" title={part.name}>
-                    {part.name}
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      aria-expanded={expanded}
+                      aria-label={
+                        expanded
+                          ? t('buildMode.parts.collapseGroupAria', { part: group.label, count: group.count })
+                          : t('buildMode.parts.expandGroupAria', { part: group.label, count: group.count })
+                      }
+                      onClick={() => toggleExpanded(group.groupKey)}
+                      data-build-part-group-toggle={group.groupKey}
+                      className="size-6 shrink-0 p-0 text-[#94a3b8] hover:text-white"
+                    >
+                      <Icon name={expanded ? 'expand_more' : 'chevron_right'} small />
+                    </Button>
+                    <svg width="12" height="12" viewBox="0 0 12 12" className="shrink-0" aria-hidden="true">
+                      <circle cx="6" cy="6" r="5" fill={group.colorHex} stroke="#64748b" strokeWidth="1" />
+                    </svg>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[12px] font-semibold text-[#f1f5f9]" title={group.label}>
+                          {group.label}
+                        </span>
+                        <span
+                          className="shrink-0 rounded-md border border-primary/40 bg-primary/15 px-1.5 py-0 font-mono text-[11px] font-semibold text-[#7db4ff]"
+                          data-build-part-group-count={group.count}
+                        >
+                          {t('buildMode.parts.groupCountBadge', { count: group.count })}
+                        </span>
+                      </div>
+                      <div className="font-mono text-[11px] text-[#94a3b8]">{group.dimsLabel}</div>
+                    </div>
                   </div>
-                  <div className="font-mono text-[11px] text-[#94a3b8]">{part.dimsLabel}</div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    {(onChangePartGroupMaterial || onChangePartMaterial) && (
+                      <NativeSelect
+                        aria-label={t('buildMode.parts.groupMaterialAria', { part: group.label, count: group.count })}
+                        value={group.commonMaterialPresetId}
+                        onChange={event => {
+                          const nextMat = event.target.value as BuildPartMaterialPresetId;
+                          if (onChangePartGroupMaterial) {
+                            onChangePartGroupMaterial(memberKeys, nextMat, group.label);
+                          } else {
+                            onChangePartMaterial?.(memberKeys[0]!, nextMat);
+                          }
+                        }}
+                        data-build-part-group-material={group.groupKey}
+                        className="h-7 w-[112px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
+                      >
+                        {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
+                          <option key={opt.id} value={opt.id}>
+                            {t(opt.labelKey)}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    )}
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      aria-pressed={group.allIsolated}
+                      onClick={() => {
+                        if (onToggleGroupIsolate) onToggleGroupIsolate(memberKeys);
+                        else onToggleIsolate(memberKeys[0]!);
+                      }}
+                      data-build-part-group-isolate={group.groupKey}
+                      className={
+                        group.allIsolated
+                          ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                          : 'h-7 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                      }
+                    >
+                      {group.allIsolated ? t('buildMode.parts.isolated') : t('buildMode.parts.isolate')}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      aria-pressed={!group.allHidden}
+                      onClick={() => {
+                        if (onToggleGroupHidden) onToggleGroupHidden(memberKeys);
+                        else onToggleHidden(memberKeys[0]!);
+                      }}
+                      data-build-part-group-visibility={group.groupKey}
+                      className={
+                        group.allHidden
+                          ? 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#94a3b8] hover:text-white'
+                          : 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                      }
+                    >
+                      <Icon name={group.allHidden ? 'visibility_off' : 'visibility'} small />
+                      <span>{group.allHidden ? t('buildMode.parts.groupShowAll') : t('buildMode.parts.groupHideAll')}</span>
+                    </Button>
+                  </div>
                 </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {onChangePartMaterial && (
-                  <NativeSelect
-                    aria-label={t('buildMode.parts.materialAria', { part: part.name })}
-                    value={part.materialPresetId}
-                    onChange={event =>
-                      onChangePartMaterial(
-                        part.key,
-                        event.target.value as BuildPartMaterialPresetId,
-                      )
-                    }
-                    data-build-part-material={part.key}
-                    className="h-7 w-[116px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
-                  >
-                    {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
-                      <option key={opt.id} value={opt.id}>
-                        {t(opt.labelKey)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                {expanded && (
+                  <div className="space-y-1">
+                    {group.items.map(member => renderSinglePartRow(member, true))}
+                  </div>
                 )}
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  aria-pressed={part.isolated}
-                  onClick={() => onToggleIsolate(part.key)}
-                  data-build-part-isolate={part.key}
-                  className={
-                    part.isolated
-                      ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
-                      : 'h-7 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
-                  }
-                >
-                  {part.isolated ? t('buildMode.parts.isolated') : t('buildMode.parts.isolate')}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  aria-pressed={!part.hidden}
-                  onClick={() => onToggleHidden(part.key)}
-                  data-build-part-visibility={part.key}
-                  className={
-                    part.hidden
-                      ? 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#94a3b8] hover:text-white'
-                      : 'h-7 gap-1 border-[#2a3142] bg-[#151821] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
-                  }
-                >
-                  <Icon name={part.hidden ? 'visibility_off' : 'visibility'} small />
-                  <span>{part.hidden ? t('buildMode.parts.show') : t('buildMode.parts.hide')}</span>
-                </Button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
