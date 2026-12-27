@@ -5142,3 +5142,23 @@
   }
 }
 
+/* Flatten nested Russian-doll Inspector cards inside the narrow right dock (~260px):
+   the floating dock is already a card, so child [data-slot='panel-card'] containers switch
+   to flush hairline-separated sections, recovering horizontal width across Manufacture,
+   Simulate, Labs, and Plugins panels without affecting modals or expanded workbenches. */
+.studio.ia-3panel .dock [data-slot='panel-card'][data-variant='default'] {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid color-mix(in srgb, var(--studio-border) 65%, transparent);
+  background: transparent;
+}
+
+.studio.ia-3panel .dock [data-slot='panel-card'] [data-slot='panel-card'] {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid color-mix(in srgb, var(--studio-border) 55%, transparent);
+  background: transparent;
+}
+
