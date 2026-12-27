@@ -11,6 +11,7 @@ import {
   bodyMatchesPartName,
   collectKinematicDescendantPartNames,
   findBridgedElasticSpringBodies,
+  partRefsMatch,
   unionBoundsForIndices,
 } from './elasticSpringCoupling';
 import { collectFlexPipeBodyIndices } from './flexPipeDynamics';
@@ -614,11 +615,24 @@ export function clampMateValuesAgainstCollision(
       }
     }
 
+    const movingPartRefs = [mate.partB, ...descendantParts];
+    const fastenedParentSet = new Set<number>();
+    for (const other of mates) {
+      if (other.kind !== 'fastened') continue;
+      if (partRefsMatch(other.partA, mate.partA)) continue;
+      if (movingPartRefs.some(ref => partRefsMatch(other.partB, ref))) {
+        for (let i = 0; i < bodies.length; i++) {
+          if (bodyMatchesPartName(bodies[i], other.partA, doc)) fastenedParentSet.add(i);
+        }
+      }
+    }
+
     const staticIndices: number[] = [];
     for (let i = 0; i < bodies.length; i++) {
       if (
         partBSet.has(i)
         || descendantSet.has(i)
+        || fastenedParentSet.has(i)
         || elasticSet.has(i)
         || coupledSet.has(i)
         || flexBodySet.has(i)
@@ -640,7 +654,13 @@ export function clampMateValuesAgainstCollision(
       0.5 * (boundsB.min[2] + boundsB.max[2]),
     ];
 
-    const movingColliders = partBIndices.map(i => getOrBuildCollider(bodies[i]));
+    const movingIndices = [...partBIndices];
+    for (const idx of descendantSet) {
+      if (!partBSet.has(idx) && !elasticSet.has(idx) && !flexBodySet.has(idx) && bodies[idx].mesh.indices.length > 0) {
+        movingIndices.push(idx);
+      }
+    }
+    const movingColliders = movingIndices.map(i => getOrBuildCollider(bodies[i]));
     const staticColliders = staticIndices.map(i => getOrBuildCollider(bodies[i]));
 
     const pairs: SampleThresholdPair[] = [];

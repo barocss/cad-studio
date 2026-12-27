@@ -34,9 +34,14 @@ export function extractBodyPartPrefix(body: BodyResult, doc: StudioDoc): string 
   return dotIdx > 0 ? label.slice(0, dotIdx) : label;
 }
 
+export function partRefsMatch(refA: string, refB: string): boolean {
+  return refA === refB || refA.startsWith(`${refB}.`) || refB.startsWith(`${refA}.`);
+}
+
 /**
  * Collects all downstream child part names reachable from `rootPart` via directed
  * structural/joint `mate.partA -> mate.partB` links (excluding `gear` couplings, cycle-safe BFS).
+ * Matches exact part names as well as dot-qualified subassembly children (e.g. `asm_x_carriage.saddle`).
  */
 export function collectKinematicDescendantPartNames(
   rootPart: string,
@@ -48,8 +53,8 @@ export function collectKinematicDescendantPartNames(
     const curr = queue.shift()!;
     for (const mate of mates) {
       if (mate.kind === 'gear') continue;
-      if (mate.partA !== curr) continue;
-      if (mate.partB === rootPart || descendants.has(mate.partB)) continue;
+      if (!partRefsMatch(mate.partA, curr)) continue;
+      if (partRefsMatch(mate.partB, rootPart) || descendants.has(mate.partB)) continue;
       descendants.add(mate.partB);
       queue.push(mate.partB);
     }

@@ -347,6 +347,90 @@ export async function runBoundedCompileHealLoop<
   };
 }
 
+export const MAX_PHYSICS_HEAL_ATTEMPTS = 2;
+
+export interface PhysicsHealGateCounts {
+  readonly gate2Passed: boolean;
+  readonly gate3Passed: boolean;
+  readonly failureCount: number;
+}
+
+export interface BoundedPhysicsHealLoopOptions<TState> {
+  readonly initialState: TState;
+  readonly getCounts: (state: TState) => PhysicsHealGateCounts;
+  readonly formatDiagnostic: (state: TState) => string;
+  readonly maxAttempts?: number;
+  readonly signal?: AbortSignal;
+  readonly onAttemptStart?: (attempt: number, maxAttempts: number) => void;
+  readonly runRepairAttempt: (
+    currentState: TState,
+    diagnostic: string,
+    attempt: number,
+  ) => Promise<TState | null>;
+}
+
+export interface BoundedPhysicsHealLoopResult<TState> {
+  readonly state: TState;
+  readonly attemptsUsed: number;
+  readonly noImprovementStopped: boolean;
+  readonly aborted: boolean;
+}
+
+/**
+ * Runs up to `MAX_PHYSICS_HEAL_ATTEMPTS` (default 2) bounded physics/kinematics self-heal passes.
+ * Stops early as soon as Gate 2 + Gate 3 both pass, on `AbortSignal`, or if a subsequent pass
+ * fails to reduce the failure count relative to the previous pass (retaining the better state).
+ */
+export async function runBoundedPhysicsHealLoop<TState>(
+  options: BoundedPhysicsHealLoopOptions<TState>,
+): Promise<BoundedPhysicsHealLoopResult<TState>> {
+  const maxAttempts = options.maxAttempts ?? MAX_PHYSICS_HEAL_ATTEMPTS;
+  let state = options.initialState;
+  let counts = options.getCounts(state);
+  let attemptsUsed = 0;
+  let noImprovementStopped = false;
+
+  while ((!counts.gate2Passed || !counts.gate3Passed) && attemptsUsed < maxAttempts) {
+    if (options.signal?.aborted) {
+      return { state, attemptsUsed, noImprovementStopped, aborted: true };
+    }
+    const prevFailureCount = counts.failureCount;
+    attemptsUsed += 1;
+    options.onAttemptStart?.(attemptsUsed, maxAttempts);
+    const nextState = await options.runRepairAttempt(
+      state,
+      options.formatDiagnostic(state),
+      attemptsUsed,
+    );
+    if (options.signal?.aborted) {
+      return { state, attemptsUsed, noImprovementStopped, aborted: true };
+    }
+    if (!nextState) break;
+
+    const nextCounts = options.getCounts(nextState);
+    const improved =
+      (nextCounts.gate2Passed && nextCounts.gate3Passed)
+      || nextCounts.failureCount < prevFailureCount;
+    if (improved) {
+      state = nextState;
+      counts = nextCounts;
+    } else if (attemptsUsed >= 2) {
+      noImprovementStopped = true;
+      break;
+    } else {
+      state = nextState;
+      counts = nextCounts;
+    }
+  }
+
+  return {
+    state,
+    attemptsUsed,
+    noImprovementStopped,
+    aborted: Boolean(options.signal?.aborted),
+  };
+}
+
 /** Preserves the original Stage 2 model summary and appends any distinct auto-repair note as a compact suffix. */
 export function mergeRepairProseWithSummary(
   initialProse: string,

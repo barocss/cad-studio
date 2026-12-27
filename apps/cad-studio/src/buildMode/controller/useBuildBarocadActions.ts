@@ -48,9 +48,11 @@ import {
 import { computeBuildVerificationPills } from '../buildChatEngine';
 import {
   formatBarocadPhysicsHealPrompt,
+  MAX_PHYSICS_HEAL_ATTEMPTS,
   mergeRepairProseWithSummary,
   parseArchitectLoadCases,
   runBoundedCompileHealLoop,
+  runBoundedPhysicsHealLoop,
 } from '../buildArchitectPrompt';
 import {
   evaluateFourGates,
@@ -973,73 +975,110 @@ export function useBuildBarocadActions({
               })
             ) {
               physicsHealUsedForTurnRef.current = true;
-              setStreaming(true);
-              setStreamingStageLabel(t('buildMode.gates.physicsHealing'));
-              activeAbortRef.current = abortHandle;
-              activeStreamMsgIdRef.current = streamMsgId;
-              const physPrompt = formatBarocadPhysicsHealPrompt(
-                finalCode,
-                formatFourGateDiagnosticForAi(finalGates),
-                pipeline.architectSpec,
-              );
-              const physRes = await streamBuildChatTurn({
-                prompt: physPrompt,
-                doc,
-                turns: [...priorTurns, physPrompt],
-                codeFirst: true,
-                session: result.session ?? chatSessionRef.current,
-                blobs: chatBlobsRef.current,
+              const physLoopRes = await runBoundedPhysicsHealLoop({
+                maxAttempts: MAX_PHYSICS_HEAL_ATTEMPTS,
                 signal: abortHandle.signal,
-                onTextDelta: () => {},
-                onToolStep: () => {},
+                initialState: {
+                  code: finalCode,
+                  text: finalText,
+                  compiled: finalCompiled,
+                  bodies: finalBodies,
+                  gates: finalGates,
+                  patchSummary: effectivePatchSummary,
+                },
+                getCounts: s => ({
+                  gate2Passed: s.gates.gate2StaticInterference.passed,
+                  gate3Passed: s.gates.gate3KinematicStroke.passed,
+                  failureCount:
+                    s.gates.gate2StaticInterference.overlappingPairs.length
+                    + s.gates.gate3KinematicStroke.failingMates.length,
+                }),
+                formatDiagnostic: s => formatFourGateDiagnosticForAi(s.gates),
+                onAttemptStart: (attempt, maxAttempts) => {
+                  setStreaming(true);
+                  setStreamingStageLabel(
+                    `${t('buildMode.gates.physicsHealing')} (${attempt}/${maxAttempts})`,
+                  );
+                  activeAbortRef.current = abortHandle;
+                  activeStreamMsgIdRef.current = streamMsgId;
+                },
+                runRepairAttempt: async (curr, diagnostic) => {
+                  const physPrompt = formatBarocadPhysicsHealPrompt(
+                    curr.code,
+                    diagnostic,
+                    pipeline.architectSpec,
+                  );
+                  const physRes = await streamBuildChatTurn({
+                    prompt: physPrompt,
+                    doc,
+                    turns: [...priorTurns, physPrompt],
+                    codeFirst: true,
+                    session: result.session ?? chatSessionRef.current,
+                    blobs: chatBlobsRef.current,
+                    signal: abortHandle.signal,
+                    onTextDelta: () => {},
+                    onToolStep: () => {},
+                  });
+                  if (abortHandle.isAborted()) {
+                    return null;
+                  }
+                  if (physRes.session) chatSessionRef.current = physRes.session;
+                  if (!physRes.ok) return null;
+                  const physPatch = extractBarocadPatchFence(physRes.text);
+                  const physDiag = physPatch
+                    ? applyBarocadPatchWithDiagnostics(curr.code, physPatch)
+                    : null;
+                  const physCode =
+                    physDiag && physDiag.appliedCount > 0
+                      ? physDiag.source
+                      : extractBarocadBlock(physRes.text);
+                  if (!physCode) return null;
+                  const physVerified = verifyCompiledBarocad(compileBarocad(physCode, fileName));
+                  if (!physVerified.ok) return null;
+                  const nextPatchSummary =
+                    physPatch && physDiag && physDiag.appliedCount > 0
+                      ? mergeBuildPatchSummaries(
+                          curr.patchSummary,
+                          summarizeBarocadPatchOperations(physPatch, physDiag),
+                        )
+                      : curr.patchSummary;
+                  const nextGates = evaluateFourGates({
+                    compiled: physVerified.compiled,
+                    bodies: physVerified.verifiedBodies,
+                    doc: physVerified.compiled.doc,
+                    mates: physVerified.compiled.mates,
+                    gears: physVerified.compiled.gears,
+                    flexPipes: physVerified.compiled.flexPipes,
+                    stressIsStale: false,
+                    hasStressResult: false,
+                    loadCaseCount,
+                  });
+                  return {
+                    code: physCode,
+                    text: mergeRepairProseWithSummary(
+                      stripBarocadAndPatchBlocks(curr.text),
+                      stripBarocadAndPatchBlocks(physRes.text),
+                    ),
+                    compiled: physVerified.compiled,
+                    bodies: physVerified.verifiedBodies,
+                    gates: nextGates,
+                    patchSummary: nextPatchSummary,
+                  };
+                },
               });
-              if (abortHandle.isAborted()) {
+              if (physLoopRes.aborted || abortHandle.isAborted()) {
                 return;
               }
               activeAbortRef.current = null;
               activeStreamMsgIdRef.current = null;
               setStreaming(false);
               setStreamingStageLabel(null);
-              if (physRes.session) chatSessionRef.current = physRes.session;
-              if (physRes.ok) {
-                const physPatch = extractBarocadPatchFence(physRes.text);
-                const physDiag = physPatch
-                  ? applyBarocadPatchWithDiagnostics(finalCode, physPatch)
-                  : null;
-                const physCode =
-                  physDiag && physDiag.appliedCount > 0
-                    ? physDiag.source
-                    : extractBarocadBlock(physRes.text);
-                if (physCode) {
-                  const physVerified = verifyCompiledBarocad(compileBarocad(physCode, fileName));
-                  if (physVerified.ok) {
-                    finalCode = physCode;
-                    finalCompiled = physVerified.compiled;
-                    finalBodies = physVerified.verifiedBodies;
-                    if (physPatch && physDiag && physDiag.appliedCount > 0) {
-                      effectivePatchSummary = mergeBuildPatchSummaries(
-                        effectivePatchSummary,
-                        summarizeBarocadPatchOperations(physPatch, physDiag),
-                      );
-                    }
-                    finalText = mergeRepairProseWithSummary(
-                      stripBarocadAndPatchBlocks(finalText),
-                      stripBarocadAndPatchBlocks(physRes.text),
-                    );
-                    finalGates = evaluateFourGates({
-                      compiled: finalCompiled,
-                      bodies: finalBodies,
-                      doc: finalCompiled.doc,
-                      mates: finalCompiled.mates,
-                      gears: finalCompiled.gears,
-                      flexPipes: finalCompiled.flexPipes,
-                      stressIsStale: false,
-                      hasStressResult: false,
-                      loadCaseCount,
-                    });
-                  }
-                }
-              }
+              finalCode = physLoopRes.state.code;
+              finalText = physLoopRes.state.text;
+              finalCompiled = physLoopRes.state.compiled;
+              finalBodies = physLoopRes.state.bodies;
+              finalGates = physLoopRes.state.gates;
+              effectivePatchSummary = physLoopRes.state.patchSummary;
             }
 
             commitBarocadResultToMessage(

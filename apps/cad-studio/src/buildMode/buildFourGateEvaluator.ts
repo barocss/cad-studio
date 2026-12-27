@@ -1,4 +1,4 @@
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { unwrapTransformNodeIndex, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import {
   analyzeBarocadAssemblyClearance,
@@ -15,6 +15,7 @@ import {
 import {
   bodyMatchesPartName,
   collectFlexPipeBodyIndices,
+  collectKinematicDescendantPartNames,
 } from './mateCollisionGuard';
 import { computeBodyVolumeMm3 } from './buildTelemetry';
 
@@ -307,8 +308,120 @@ function bodiesPenetrateStatically(a: BodyResult, b: BodyResult, marginMm: numbe
   return false;
 }
 
+const GEAR_NODE_KINDS = new Set([
+  'bevel-gear',
+  'gear',
+  'internal-gear',
+  'spur-gear',
+  'rack',
+  'worm',
+  'worm-wheel',
+]);
+
+function orderedBodyPairKey(a: string, b: string): string {
+  return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
+}
+
+function collectMeshedGearPairKeys(
+  solidEntries: readonly { readonly body: BodyResult; readonly label: string }[],
+  doc: StudioDoc,
+  mates: readonly BarocadMateSpec[],
+  gears: readonly BarocadGearInstanceSpec[],
+): Set<string> {
+  const pairKeys = new Set<string>();
+  const addKeyPair = (a: string, b: string) => {
+    if (!a || !b || a === b) return;
+    pairKeys.add(orderedBodyPairKey(a, b));
+  };
+
+  // 1. Explicit `mate ... gear` declarations
+  for (const m of mates) {
+    if (m.kind !== 'gear') continue;
+    for (let i = 0; i < solidEntries.length; i++) {
+      const a = solidEntries[i]!;
+      for (let j = i + 1; j < solidEntries.length; j++) {
+        const b = solidEntries[j]!;
+        const ab =
+          bodyMatchesPartName(a.body, m.partA, doc) && bodyMatchesPartName(b.body, m.partB, doc);
+        const ba =
+          bodyMatchesPartName(a.body, m.partB, doc) && bodyMatchesPartName(b.body, m.partA, doc);
+        if (ab || ba) addKeyPair(a.body.key, b.body.key);
+      }
+    }
+  }
+
+  // 2. Compiled analytic gear meshing metadata (`compiled.gears[].meshingWith`)
+  const keySet = new Set(solidEntries.map(e => e.body.key));
+  for (const g of gears) {
+    if (!keySet.has(g.bodyKey)) continue;
+    for (const peer of g.meshingWith ?? []) {
+      if (keySet.has(peer.bodyKey)) {
+        addKeyPair(g.bodyKey, peer.bodyKey);
+      }
+    }
+  }
+
+  // 3. `doc.nodes` mesh links (`bevel-gear`, `gear`, `rack`, `worm`, `worm-wheel`)
+  const nodes = doc.nodes ?? [];
+  const bodyKeysByNodeIdx = new Map<number, string[]>();
+  const registerNodeBody = (nodeIdx: number, bodyKey: string) => {
+    let list = bodyKeysByNodeIdx.get(nodeIdx);
+    if (!list) {
+      list = [];
+      bodyKeysByNodeIdx.set(nodeIdx, list);
+    }
+    if (!list.includes(bodyKey)) list.push(bodyKey);
+  };
+  for (const entry of solidEntries) {
+    const match = /^b(\d+)$/.exec(entry.body.key);
+    if (!match) continue;
+    const rawIdx = Number(match[1]);
+    if (!Number.isInteger(rawIdx) || rawIdx < 0 || rawIdx >= nodes.length) continue;
+    registerNodeBody(rawIdx, entry.body.key);
+    const unwrappedIdx = unwrapTransformNodeIndex(nodes, rawIdx);
+    if (unwrappedIdx >= 0 && unwrappedIdx < nodes.length) {
+      registerNodeBody(unwrappedIdx, entry.body.key);
+    }
+  }
+  const addNodeTargetPairs = (srcKeys: readonly string[], rawTarget: unknown) => {
+    if (typeof rawTarget === 'number' && Number.isInteger(rawTarget) && rawTarget >= 0 && rawTarget < nodes.length) {
+      const targetIdx = unwrapTransformNodeIndex(nodes, rawTarget);
+      const tgtKeys = bodyKeysByNodeIdx.get(targetIdx) ?? bodyKeysByNodeIdx.get(rawTarget) ?? [];
+      for (const sk of srcKeys) {
+        for (const tk of tgtKeys) addKeyPair(sk, tk);
+      }
+    } else if (typeof rawTarget === 'string' && rawTarget.trim()) {
+      const refName = rawTarget.trim();
+      for (const entry of solidEntries) {
+        if (bodyMatchesPartName(entry.body, refName, doc)) {
+          for (const sk of srcKeys) addKeyPair(sk, entry.body.key);
+        }
+      }
+    }
+  };
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i] as unknown as Record<string, unknown> | undefined;
+    if (!node || typeof node !== 'object') continue;
+    const kind = typeof node.kind === 'string' ? node.kind : '';
+    if (!GEAR_NODE_KINDS.has(kind)) continue;
+    const srcKeys = bodyKeysByNodeIdx.get(i);
+    if (!srcKeys || srcKeys.length === 0) continue;
+    const mesh = node.mesh as Record<string, unknown> | undefined;
+    if (mesh && typeof mesh === 'object') {
+      addNodeTargetPairs(srcKeys, mesh.gear);
+      addNodeTargetPairs(srcKeys, mesh.target);
+    }
+    addNodeTargetPairs(srcKeys, node.wheel);
+    addNodeTargetPairs(srcKeys, node.mate);
+    addNodeTargetPairs(srcKeys, node.target);
+  }
+
+  return pairKeys;
+}
+
 function findMateBlockerBodyId(
   mate: BarocadMateSpec,
+  allMates: readonly BarocadMateSpec[],
   targetValue: number,
   allBodies: readonly BodyResult[],
   doc: StudioDoc,
@@ -316,26 +429,36 @@ function findMateBlockerBodyId(
   flexPipes: readonly BarocadFlexPipeSpec[],
 ): string | undefined {
   const flexSet = collectFlexPipeBodyIndices(allBodies, doc, flexPipes);
-  const partBIndices: number[] = [];
+  const descendantParts = collectKinematicDescendantPartNames(mate.partB, allMates);
+  const movingIndices: number[] = [];
   const staticCandidates: number[] = [];
 
   for (let i = 0; i < allBodies.length; i++) {
     const b = allBodies[i]!;
     if (!isSolidBody(b) || flexSet.has(i)) continue;
-    if (bodyMatchesPartName(b, mate.partB, doc)) {
-      partBIndices.push(i);
+    let isMoving = bodyMatchesPartName(b, mate.partB, doc);
+    if (!isMoving && descendantParts.size > 0) {
+      for (const childPart of descendantParts) {
+        if (bodyMatchesPartName(b, childPart, doc)) {
+          isMoving = true;
+          break;
+        }
+      }
+    }
+    if (isMoving) {
+      movingIndices.push(i);
     } else {
       staticCandidates.push(i);
     }
   }
-  if (partBIndices.length === 0) return undefined;
+  if (movingIndices.length === 0) return undefined;
 
   let earliestBlocker: string | undefined;
   let earliestTravel = Infinity;
   for (const candIdx of staticCandidates) {
-    const subset = [...partBIndices, candIdx].map(i => allBodies[i]!);
+    const subset = [...movingIndices, candIdx].map(i => allBodies[i]!);
     const res = clampMateValuesAgainstCollision(
-      [mate],
+      allMates,
       { [mate.id]: targetValue },
       subset,
       doc,
@@ -400,6 +523,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
   // Prefer `@barocss/barocad` v0.5.123 exact Boolean `analyzeBarocadAssemblyClearance` when `compiled` is available;
   // fall back to ray-cast mesh sampling only for legacy synthetic callers without a `BarocadCompileSuccess`.
   const flexSet = collectFlexPipeBodyIndices(bodies, doc, flexPipes);
+  const meshedGearPairKeys = collectMeshedGearPairKeys(solidEntries, doc, mates, gears);
   const overlappingPairs: StaticOverlapPair[] = [];
   const tightClearancePairs: TightClearancePair[] = [];
   let interferenceVolumeMm3 = 0;
@@ -423,6 +547,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
           || flexSet.has(b.index)
           || shareSamePartPrefix(a.label, b.label)
           || areFastenedTogether(a.body, b.body, mates, doc)
+          || meshedGearPairKeys.has(orderedBodyPairKey(a.body.key, b.body.key))
         ) {
           ignorePairs.push([a.body.key, b.body.key]);
         }
@@ -481,6 +606,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
         if (flexSet.has(b.index)) continue;
         if (shareSamePartPrefix(a.label, b.label)) continue;
         if (areFastenedTogether(a.body, b.body, mates, doc)) continue;
+        if (meshedGearPairKeys.has(orderedBodyPairKey(a.body.key, b.body.key))) continue;
 
         const ox = Math.min(a.body.mesh.bounds.max[0], b.body.mesh.bounds.max[0])
           - Math.max(a.body.mesh.bounds.min[0], b.body.mesh.bounds.min[0]);
@@ -552,7 +678,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
       const blockedMax = Boolean(maxEntry?.collided);
       const targetExtreme = blockedMax ? maxLimit : minLimit;
       blockedAtValue = blockedMax ? achievedMax : achievedMin;
-      blockerBodyId = findMateBlockerBodyId(mate, targetExtreme, bodies, doc, gears, flexPipes);
+      blockerBodyId = findMateBlockerBodyId(mate, mates, targetExtreme, bodies, doc, gears, flexPipes);
     }
 
     mateResults.push({

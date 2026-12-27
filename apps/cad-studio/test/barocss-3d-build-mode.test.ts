@@ -50,9 +50,11 @@ import {
   formatBarocadRepairPrompt,
   MAX_ARCHITECT_LOAD_FORCE_N,
   MAX_COMPILE_HEAL_ATTEMPTS,
+  MAX_PHYSICS_HEAL_ATTEMPTS,
   mergeRepairProseWithSummary,
   parseArchitectLoadCases,
   runBoundedCompileHealLoop,
+  runBoundedPhysicsHealLoop,
   shouldUseTwoStageArchitectPipeline,
 } from '../src/buildMode/buildArchitectPrompt';
 import {
@@ -7135,6 +7137,193 @@ test('60fps parameter slider coalescing debounces preview ticks, skips intermedi
   assert.equal(evalOk(253, false), 'committed');
   assert.equal(fullCommits, 1);
   assert.equal(verifyCalls, 2);
+});
+
+test('Gate 2 excludes meshed bevel gear pairs while catching gear-housing collisions, Gate 3 moves compound X->Z->spindle descendants together, and physics self-heal runs up to 2 bounded passes', async () => {
+  // 1. Meshed bevel gear pair (`mate=`) excluded from Gate 2, while colliding housing box IS caught
+  const bevelSrc = `
+part input_drive:
+  bevel_gear bg1 teeth=16 mate_teeth=16 module=2 face=8 bore=12 shaft_angle=90 at=[0, 0, 20]
+  bevel_gear bg2 teeth=16 mate_teeth=16 module=2 face=8 bore=12 mate=bg1
+part housing:
+  box wall size=[14, 14, 14] at=[0, 12, 35]
+`;
+  const bevelCompiled = compileBarocad(bevelSrc, 'bevel-mesh.barocad');
+  assert.equal(bevelCompiled.ok, true);
+  if (!bevelCompiled.ok) return;
+  const bevelEval = evaluateDoc(bevelCompiled.doc, 1);
+  assert.equal(bevelEval.ok, true);
+  if (!bevelEval.ok) return;
+
+  // Rename bg2 to a distinct part prefix so shareSamePartPrefix() doesn't mask it;
+  // exclusion must come purely from doc.nodes `mesh.gear` link!
+  const renamedBodies = { ...bevelCompiled.doc.bodies };
+  if (renamedBodies.b1) {
+    renamedBodies.b1 = { ...renamedBodies.b1, name: 'output_drive.bg2' };
+  }
+  const bevelDocCrossPart = { ...bevelCompiled.doc, bodies: renamedBodies };
+  const bevelGatesWithHousing = evaluateFourGates({
+    compiled: { ...bevelCompiled, doc: bevelDocCrossPart },
+    bodies: bevelEval.bodies,
+    doc: bevelDocCrossPart,
+    mates: bevelCompiled.mates,
+    gears: bevelCompiled.gears,
+    flexPipes: bevelCompiled.flexPipes,
+  });
+  assert.equal(bevelGatesWithHousing.gate2StaticInterference.passed, false);
+  const overlapNames = bevelGatesWithHousing.gate2StaticInterference.overlappingPairs.map(
+    p => `${p.bodyAName}<->${p.bodyBName}`,
+  );
+  assert.equal(
+    overlapNames.some(s => s.includes('bg1') && s.includes('bg2')),
+    false,
+    `Meshed bevel gears must be excluded from Gate 2 overlaps, got: ${overlapNames.join(', ')}`,
+  );
+  assert.equal(
+    overlapNames.some(s => s.includes('housing') && (s.includes('bg1') || s.includes('bg2'))),
+    true,
+    `Housing colliding with bevel gear must still be caught, got: ${overlapNames.join(', ')}`,
+  );
+
+  // Without colliding housing, the cross-part meshed bevel pair reports ZERO overlaps and ZERO false tight clearances
+  const bevelNoHousing = compileBarocad(
+    `
+part input_drive:
+  bevel_gear bg1 teeth=16 mate_teeth=16 module=2 face=8 bore=12 shaft_angle=90 at=[0, 0, 20]
+  bevel_gear bg2 teeth=16 mate_teeth=16 module=2 face=8 bore=12 mate=bg1
+`,
+    'bevel-clean.barocad',
+  );
+  assert.equal(bevelNoHousing.ok, true);
+  if (!bevelNoHousing.ok) return;
+  const bevelCleanEval = evaluateDoc(bevelNoHousing.doc, 1);
+  assert.equal(bevelCleanEval.ok, true);
+  if (!bevelCleanEval.ok) return;
+  const bevelCleanDoc = {
+    ...bevelNoHousing.doc,
+    bodies: {
+      ...bevelNoHousing.doc.bodies,
+      b1: { ...bevelNoHousing.doc.bodies!.b1!, name: 'output_drive.bg2' },
+    },
+  };
+  const bevelCleanGates = evaluateFourGates({
+    compiled: { ...bevelNoHousing, doc: bevelCleanDoc },
+    bodies: bevelCleanEval.bodies,
+    doc: bevelCleanDoc,
+    mates: bevelNoHousing.mates,
+    gears: bevelNoHousing.gears,
+    flexPipes: bevelNoHousing.flexPipes,
+  });
+  assert.equal(bevelCleanGates.gate2StaticInterference.passed, true);
+  assert.equal(bevelCleanGates.gate2StaticInterference.tightClearancePairs?.length ?? 0, 0);
+
+  // 2. Compound X -> Z -> spindle hierarchy moves descendants together with 100% X stroke
+  const cncSrc = `
+part gantry:
+  box beam size=[140, 20, 20] at=[0, 0, 60]
+part asm_x_carriage:
+  box saddle size=[24, 24, 18] at=[-20, 23, 60]
+part asm_z_slide:
+  box slide_blk size=[18, 16, 28] at=[-1, 23, 52]
+part asm_spindle:
+  cylinder spindle r=5 h=26 axis=z at=[-1, 23, 32]
+part mount_blk:
+  box collar size=[14, 14, 6] at=[-1, 23, 38]
+
+mate x_axis slider gantry asm_x_carriage axis=x limits=[0, 50]
+mate z_axis slider asm_x_carriage.saddle asm_z_slide axis=z limits=[-10, 10]
+mate spindle_spin revolute asm_z_slide asm_spindle axis=z limits=[-180, 180]
+mate mount_fix fastened mount_blk asm_spindle
+`;
+  const cncCompiled = compileBarocad(cncSrc, 'compound-cnc.barocad');
+  assert.equal(cncCompiled.ok, true);
+  if (!cncCompiled.ok) return;
+  const cncEval = evaluateDoc(cncCompiled.doc, 1);
+  assert.equal(cncEval.ok, true);
+  if (!cncEval.ok) return;
+
+  // Dot-qualified `asm_x_carriage.saddle` must still resolve as descendant of `asm_x_carriage`
+  const xTransforms = buildMateBodyTransforms(
+    cncCompiled.mates,
+    { x_axis: 30 },
+    cncEval.bodies,
+    cncCompiled.doc,
+  );
+  assert.ok(xTransforms, 'Expected transforms for x_axis=30');
+  const idxOf = (prefix: string) =>
+    cncEval.bodies.findIndex(b => (cncCompiled.doc.bodies?.[b.key]?.name ?? b.key).startsWith(prefix));
+  const xCarIdx = idxOf('asm_x_carriage');
+  const zSlideIdx = idxOf('asm_z_slide');
+  const spindleIdx = idxOf('asm_spindle');
+  assert.ok(xCarIdx >= 0 && zSlideIdx >= 0 && spindleIdx >= 0);
+  assert.equal(xTransforms.get(xCarIdx)?.[12], 30);
+  assert.equal(xTransforms.get(zSlideIdx)?.[12], 30);
+  assert.equal(xTransforms.get(spindleIdx)?.[12], 30);
+
+  const cncGates = evaluateFourGates({
+    compiled: cncCompiled,
+    bodies: cncEval.bodies,
+    doc: cncCompiled.doc,
+    mates: cncCompiled.mates,
+    gears: cncCompiled.gears,
+    flexPipes: cncCompiled.flexPipes,
+  });
+  const xGate = cncGates.gate3KinematicStroke.mateResults.find(m => m.mateId === 'x_axis');
+  assert.ok(xGate, 'Expected x_axis Gate 3 result');
+  assert.equal(xGate.achievedPct, 100, `x_axis should not be blocked by asm_z_slide, got ${JSON.stringify(xGate)}`);
+  assert.equal(xGate.passed, true);
+  const spinGate = cncGates.gate3KinematicStroke.mateResults.find(m => m.mateId === 'spindle_spin');
+  assert.ok(spinGate, 'Expected spindle_spin Gate 3 result');
+  assert.equal(spinGate.achievedPct, 100, `spindle_spin should not be blocked by fastened mount, got ${JSON.stringify(spinGate)}`);
+  assert.equal(spinGate.passed, true);
+
+  // 3. 2-pass bounded physics self-heal loop behavior
+  assert.equal(MAX_PHYSICS_HEAL_ATTEMPTS, 2);
+
+  // 3a. Stops early after Pass 1 when Gate 2 + Gate 3 both pass
+  const earlyCalls: number[] = [];
+  const earlyRes = await runBoundedPhysicsHealLoop({
+    initialState: { id: 'v0', g2: false, g3: false, fails: 2 },
+    getCounts: s => ({ gate2Passed: s.g2, gate3Passed: s.g3, failureCount: s.fails }),
+    formatDiagnostic: s => `fails=${s.fails}`,
+    onAttemptStart: a => earlyCalls.push(a),
+    runRepairAttempt: async () => ({ id: 'v1_ok', g2: true, g3: true, fails: 0 }),
+  });
+  assert.equal(earlyRes.state.id, 'v1_ok');
+  assert.equal(earlyRes.attemptsUsed, 1);
+  assert.equal(earlyRes.noImprovementStopped, false);
+  assert.deepEqual(earlyCalls, [1]);
+
+  // 3b. Runs Pass 2 when Pass 1 still has remaining failures and succeeds on Pass 2
+  const twoPassCalls: number[] = [];
+  const twoPassRes = await runBoundedPhysicsHealLoop({
+    initialState: { id: 'v0', g2: false, g3: false, fails: 2 },
+    getCounts: s => ({ gate2Passed: s.g2, gate3Passed: s.g3, failureCount: s.fails }),
+    formatDiagnostic: s => `fails=${s.fails}`,
+    onAttemptStart: a => twoPassCalls.push(a),
+    runRepairAttempt: async (_s, _d, attempt) =>
+      attempt === 1
+        ? { id: 'v1_partial', g2: true, g3: false, fails: 1 }
+        : { id: 'v2_ok', g2: true, g3: true, fails: 0 },
+  });
+  assert.equal(twoPassRes.state.id, 'v2_ok');
+  assert.equal(twoPassRes.attemptsUsed, 2);
+  assert.equal(twoPassRes.noImprovementStopped, false);
+  assert.deepEqual(twoPassCalls, [1, 2]);
+
+  // 3c. Retains Pass 1 state and flags noImprovementStopped when Pass 2 does not reduce failure count
+  const noImpRes = await runBoundedPhysicsHealLoop({
+    initialState: { id: 'v0', g2: false, g3: false, fails: 2 },
+    getCounts: s => ({ gate2Passed: s.g2, gate3Passed: s.g3, failureCount: s.fails }),
+    formatDiagnostic: s => `fails=${s.fails}`,
+    runRepairAttempt: async (_s, _d, attempt) =>
+      attempt === 1
+        ? { id: 'v1_partial', g2: true, g3: false, fails: 1 }
+        : { id: 'v2_stalled', g2: true, g3: false, fails: 1 },
+  });
+  assert.equal(noImpRes.state.id, 'v1_partial');
+  assert.equal(noImpRes.attemptsUsed, 2);
+  assert.equal(noImpRes.noImprovementStopped, true);
 });
 
 
