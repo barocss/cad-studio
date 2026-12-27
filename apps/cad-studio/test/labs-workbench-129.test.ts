@@ -10,6 +10,7 @@ import {
   getVerificationLabIndexInCategory,
   LABS_WORKBENCH_MODE_STORAGE_KEY,
   loadLabsWorkbenchMode,
+  pickKoreanWaGwa,
   saveLabsWorkbenchMode,
   stepVerificationLabInCategory,
   VERIFICATION_LAB_CATEGORIES,
@@ -173,5 +174,37 @@ describe('#129 Labs Workbench Redesign: Scope Classification, EN/KO Summaries & 
     assert.match(drawerSrc, /labs-persistent-host/, 'Active lab must mount in a single persistent portal host to preserve results across Drawer<->Workbench');
     assert.match(drawerSrc, /cleanupStaleSandboxOnLabSwitch/, 'Switching labs must clean up leftover assembly/kinematics sandbox instances');
     assert.match(drawerSrc, /localizedCategoryLabel/, 'Category headers and dropdown summaries must use localized category labels');
+  });
+
+  it('supports Korean search for 연관/CFRP/FEM/접촉, batchim-safe 와/과 particle, FEM E warnings, and Contact/CFRP KO (#2051)', async () => {
+    const assocHits = filterVerificationLabs('연관', 'all', 'all');
+    assert.ok(assocHits.entries.some(e => e.id === 'associative-drawing'), 'searching 연관 must find associative-drawing');
+    assert.equal(pickKoreanWaGwa('연관'), '과');
+    assert.equal(pickKoreanWaGwa('도면'), '과');
+    assert.equal(pickKoreanWaGwa('로보'), '와');
+    assert.equal(
+      translate('ko', 'labsWorkbench.noMatches', { query: '연관', particle: pickKoreanWaGwa('연관') }),
+      '"연관"과 일치하는 랩이 없습니다',
+    );
+    assert.equal(
+      translate('ko', 'labsWorkbench.noMatches', { query: '로보', particle: pickKoreanWaGwa('로보') }),
+      '"로보"와 일치하는 랩이 없습니다',
+    );
+
+    const femPatchSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/FemPatchTheorySection.tsx'), 'utf8');
+    assert.match(femPatchSrc, /data-fem-modulus-warning="true"/);
+    assert.match(femPatchSrc, /femLab\.patch\.eClampedLow/);
+    assert.match(femPatchSrc, /ebMm < 0\.01 \? `\$\{ebMm\.toFixed\(4\)\} mm`/);
+
+    const pluginUiRoot = path.resolve(STUDIO_ROOT, '../../packages/studio-plugin-labs-cae-showcase/src/ui');
+    const contactSrc = readFileSync(path.join(pluginUiRoot, 'ContactSpringsLabPanel.tsx'), 'utf8');
+    assert.match(contactSrc, /displayedHertzPresetId/);
+    assert.match(contactSrc, /lt\('Custom'\)/);
+
+    const labI18nSrc = readFileSync(path.join(pluginUiRoot, 'labI18n.ts'), 'utf8');
+    assert.match(labI18nSrc, /'Sphere on Plane': '구-평면 접촉'/);
+    assert.match(labI18nSrc, /'Fairing Suite': '페어링 해석'/);
+    assert.match(labI18nSrc, /'Kinematic DXF': '기구학 DXF'/);
+    assert.match(labI18nSrc, /'Laminate Status': '적층 상태'/);
   });
 });

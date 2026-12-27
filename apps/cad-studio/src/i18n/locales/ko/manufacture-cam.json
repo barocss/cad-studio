@@ -539,5 +539,9 @@
   "mfg.lca.alt.recycled-al-nordic": "재활용 Al 6061 · 수력 제련",
   "mfg.lca.alt.bio-pa11-sls": "바이오 PA11 · SLS 적층",
   "mfg.lca.alt.steel-1018-cnc": "연강 1018 · CNC",
-  "mfg.lca.creditBadge": "상쇄"
+  "mfg.lca.creditBadge": "상쇄",
+  "cam.gate.hashDetails": "검증 해시 상세 (SHA-256)",
+  "mfg.print.uriDetails": "실행 프로토콜 URI 상세",
+  "cam25d.undo.undone": "실행 취소됨: 2.5D CAM 파라미터",
+  "cam25d.undo.redone": "다시 실행됨: 2.5D CAM 파라미터"
 }

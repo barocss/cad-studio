@@ -144,8 +144,18 @@ export function useAppCarveWorkflow({
         if (!dockDocked) setDockSheet(true);
       }
     };
+    const onDomainChanged = (event: Event) => {
+      const domain = (event as CustomEvent<{ domain?: string }>).detail?.domain;
+      if (domain && domain !== 'mesh') {
+        setTpmsLatticePanelOpen(false);
+      }
+    };
     window.addEventListener('barocss:open-design-plugin', onOpenPlugin);
-    return () => window.removeEventListener('barocss:open-design-plugin', onOpenPlugin);
+    window.addEventListener('barocss:design-domain-changed', onDomainChanged);
+    return () => {
+      window.removeEventListener('barocss:open-design-plugin', onOpenPlugin);
+      window.removeEventListener('barocss:design-domain-changed', onDomainChanged);
+    };
   }, [dockDocked, setDockCollapsed, setDockSheet]);
 
   const handleStartCarveSketchOnPlane = useCallback(

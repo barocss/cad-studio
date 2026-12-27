@@ -708,7 +708,14 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
                 }
               : undefined;
             void editRepairRef.current?.(nodeIdx, evaluatedMesh);
+            return;
           }
+          const locale = loadStudioLocale();
+          setToast({
+            title: studioT(locale, 'mesh.repair.noMeshTargetTitle'),
+            hint: studioT(locale, 'mesh.repair.noMeshTargetHint'),
+            detail: '',
+          });
         },
         openConvergentMesh: () => {
           cancel();

@@ -194,7 +194,12 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
             <div className="kv mt-1" data-assoc-drawing-lab-report="true">
               <span>{t('assocDraw.sheet.audit')}</span>
               <span className="mono">
-                {report.qualified ? t('tolLab.stack.qualified') : t('tolLab.stack.failed')} · {report.summary}
+                {report.qualified ? t('tolLab.stack.qualified') : t('tolLab.stack.failed')} ·{' '}
+                {t('assocDraw.sheet.auditSummary', {
+                  pct: '100',
+                  hatches: liveSheet.sectionHatchLineCount,
+                  area: liveSheet.sectionAreaMM2,
+                })}
               </span>
             </div>
           )}

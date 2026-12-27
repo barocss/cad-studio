@@ -529,6 +529,16 @@ export function describeHistoryAction(
     const diffCount = after.nodes.length - before.nodes.length;
     const insertIdx = findFirstDivergentNodeIndex(before.nodes, after.nodes);
     const insertedSlice = after.nodes.slice(insertIdx, insertIdx + diffCount);
+    // Switching a Fastener from Modelled (helix) back to Cosmetic grows `nodes.length` (e.g. 1 -> 5);
+    // report "Edit Fastener" instead of "Delete Cylinder 20" / "Add Sketch" on Undo/Redo (#1531, #2058).
+    const winStart = Math.max(0, insertIdx - 2);
+    const beforeFastenerNear = before.nodes.slice(winStart, Math.min(before.nodes.length, insertIdx + 4))
+      .some(n => n && 'made' in n && n.made?.command === 'fastener');
+    const afterFastenerNear = after.nodes.slice(winStart, Math.min(after.nodes.length, insertIdx + diffCount + 4))
+      .some(n => n && 'made' in n && n.made?.command === 'fastener');
+    if (beforeFastenerNear && afterFastenerNear) {
+      return studioT(locale, 'history.action.editFeature', { feature: studioT(locale, 'cmd.fastener') });
+    }
     const batch = classifyNodeBatch(insertedSlice, locale, after.nodes);
     if (batch) return batch;
     // When inserting in the middle during Rollback (`insertIdx < before.nodes.length`),
@@ -543,12 +553,12 @@ export function describeHistoryAction(
     const removeIdx = findFirstDivergentNodeIndex(after.nodes, before.nodes);
     const removedSlice = before.nodes.slice(removeIdx, removeIdx + diffCount);
     // Editing a Fastener between Cosmetic (multi-node sketch/extrude chain) and Modelled (1 helix node)
-    // shrinks `nodes.length` (e.g. 5 -> 1); report "Edit Fastener" instead of "Delete Sketch · Polygon" (#1531).
-    const beforeHasFastener = removedSlice.some(n => n && 'made' in n && n.made?.command === 'fastener')
-      || before.nodes.slice(removeIdx, Math.min(before.nodes.length, removeIdx + diffCount + 2))
-        .some(n => n && 'made' in n && n.made?.command === 'fastener');
-    const afterAtEdit = after.nodes[removeIdx];
-    const afterHasFastener = Boolean(afterAtEdit && 'made' in afterAtEdit && afterAtEdit.made?.command === 'fastener');
+    // shrinks `nodes.length` (e.g. 5 -> 1); report "Edit Fastener" instead of "Delete Sketch · Polygon" (#1531, #2058).
+    const winStart = Math.max(0, removeIdx - 2);
+    const beforeHasFastener = before.nodes.slice(winStart, Math.min(before.nodes.length, removeIdx + diffCount + 4))
+      .some(n => n && 'made' in n && n.made?.command === 'fastener');
+    const afterHasFastener = after.nodes.slice(winStart, Math.min(after.nodes.length, removeIdx + 4))
+      .some(n => n && 'made' in n && n.made?.command === 'fastener');
     if (beforeHasFastener && afterHasFastener) {
       return studioT(locale, 'history.action.editFeature', { feature: studioT(locale, 'cmd.fastener') });
     }

@@ -8,6 +8,7 @@ import {
   type CompositePlyDrapingSuiteResult,
 } from '@barocss/cad-model/app';
 import { Badge } from './labInspectorUi';
+import { translateLabText, useLabLocale } from './labI18n';
 import { Button } from '@barocss/studio-ui/button';
 import { Input } from './LabNumericDraftInput';
 import {
@@ -51,6 +52,8 @@ const PRESET_LIST: readonly CompositeDrapingPreset[] = [
 ];
 
 export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<CompositeLabTab>('draping');
   const [drapeSubMode, setDrapeSubMode] = useState<'suite' | 'kinematic-dxf'>('suite');
   const [preset, setPreset] = useState<CompositeDrapingPreset>('fairing-dart-relieved');
@@ -213,7 +216,7 @@ export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLab
               onClick={() => setDrapeSubMode('suite')}
               data-cad-tab="cfrp-sub-suite"
             >
-              Fairing Suite
+              {lt('Fairing Suite')}
             </Button>
             <Button
               type="button"
@@ -222,14 +225,14 @@ export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLab
               onClick={() => setDrapeSubMode('kinematic-dxf')}
               data-cad-tab="cfrp-sub-kinematic-dxf"
             >
-              Kinematic DXF
+              {lt('Kinematic DXF')}
             </Button>
           </div>
           {drapeSubMode === 'kinematic-dxf' ? (
             <CfrpKinematicDxfSection />
           ) : (
           <>
-          <div className="block-title">COMPOSITE CFRP · PLY LAYUP &amp; KINEMATIC DRAPING</div>
+          <div className="block-title">{lt('COMPOSITE CFRP · PLY LAYUP & KINEMATIC DRAPING')}</div>
 
           <div className="flex flex-wrap gap-1">
             {PRESET_LIST.map(id => (
@@ -247,32 +250,32 @@ export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLab
 
           <div>
             <Button type="button" size="xs" variant="default" onClick={() => runSuite(preset)}>
-              Run CFRP Fairing Draping &amp; Flat Pattern Suite
+              {lt('Run CFRP Fairing Draping & Flat Pattern Suite')}
             </Button>
           </div>
 
           {result && (
             <>
               <div className="inspector-grid gap-y-1 text-[11px]">
-                <div className="muted">CLT Laminate</div>
+                <div className="muted">{lt('CLT Laminate')}</div>
                 <div>
                   {result.abdRoot.plyCount}-ply ({result.abdRoot.totalThicknessMM.toFixed(1)} mm) · Ex/Ey{' '}
                   {(result.abdRoot.effectiveExMPa / 1000).toFixed(1)} GPa · [B]={result.abdRoot.BMaxAbs}
                 </div>
 
-                <div className="muted">Ply Drop-Off</div>
+                <div className="muted">{lt('Ply Drop-Off')}</div>
                 <div>
                   {result.zones.map(z => `${z.plyCount}p`).join(' → ')} · All ≥ 1:20 ramp valid
                 </div>
 
-                <div className="muted">Pin-Joint Drape</div>
+                <div className="muted">{lt('Pin-Joint Drape')}</div>
                 <div>
                   Raw {result.rawDrape.maxShearAngleDeg.toFixed(1)}° ({result.rawDrape.wrinkledCellCount} wrinkled) → Active{' '}
                   {result.activeDrape.maxShearAngleDeg.toFixed(1)}° ({result.activeDrape.wrinkledCellCount} wrinkled) ·{' '}
                   {result.activeDrape.elapsedMs.toFixed(1)} ms
                 </div>
 
-                <div className="muted">2D Unfold &amp; CNC</div>
+                <div className="muted">{lt('2D Unfold & CNC')}</div>
                 <div>
                   Area err {result.activeDrape.areaConservationErrorPct.toFixed(2)}% (&lt;1%) · {result.dxfPlyCount} DXF plies ·{' '}
                   {result.laserContourCount} laser guides
@@ -290,8 +293,8 @@ export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLab
               )}
 
               <div className={`text-[11px] ${result.qualified ? 'text-emerald-400' : 'text-red-400'}`}>
-                {result.qualified ? 'QUALIFIED' : 'CHECK FAILED'} · {result.activeDrape.elapsedMs.toFixed(1)} ms (&lt;500 ms) ·
-                Area Err {result.activeDrape.areaConservationErrorPct.toFixed(2)}% (&lt;1%) · {result.validWatertightSolids}/
+                {lt(result.qualified ? 'QUALIFIED' : 'CHECK FAILED')} · {result.activeDrape.elapsedMs.toFixed(1)} ms (&lt;500 ms) ·
+                {lt('Area Err')} {result.activeDrape.areaConservationErrorPct.toFixed(2)}% (&lt;1%) · {result.validWatertightSolids}/
                 {result.solidCount} NURBS Solids · {result.negativeControlsPassed}/2 Controls
               </div>
             </>
@@ -301,9 +304,9 @@ export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLab
         </div>
       ) : tab === 'clt' ? (
         <div className="flex flex-col gap-2.5" data-composite-clt-panel="true">
-          <InspectorSection title="Orthotropic Lamina &amp; Stacking Schedule">
+          <InspectorSection title="Orthotropic Lamina & Stacking Schedule">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Prepreg Composite System</span>
+              <span>{lt('Prepreg Composite System')}</span>
               <NativeSelect
                 value={materialId}
                 onChange={e => setMaterialId(e.target.value as CompositeLaminaMaterialId)}
@@ -318,7 +321,7 @@ export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLab
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Ply Stacking Sequence</span>
+              <span>{lt('Ply Stacking Sequence')}</span>
               <NativeSelect
                 value={layupId}
                 onChange={e => setLayupId(e.target.value as CompositeLayupPresetId)}
@@ -431,7 +434,7 @@ export function CompositePlyDrapingLabPanel({ onCommit }: CompositePlyDrapingLab
                   />
                   <MetricCard
                     label="Laminate Status"
-                    value={`${cltResult.isSymmetric ? 'Sym' : 'Asym'} · ${cltResult.isBalanced ? 'Bal' : 'Unbal'} · ${cltResult.totalThicknessMM.toFixed(2)}mm`}
+                    value={`${lt(cltResult.isSymmetric ? 'Sym' : 'Asym')} · ${lt(cltResult.isBalanced ? 'Bal' : 'Unbal')} · ${cltResult.totalThicknessMM.toFixed(2)}mm`}
                     wide
                   />
                 </MetricGrid>

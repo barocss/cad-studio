@@ -1987,6 +1987,10 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
     window.addEventListener('barocss:switch-design-domain', onSwitchDomain);
     return () => window.removeEventListener('barocss:switch-design-domain', onSwitchDomain);
   }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('barocss:design-domain-changed', { detail: { domain: designDomain } }));
+  }, [designDomain]);
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
   const translate = useStudioT();
   const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);

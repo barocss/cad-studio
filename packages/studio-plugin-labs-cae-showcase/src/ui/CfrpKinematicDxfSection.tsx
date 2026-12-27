@@ -8,6 +8,7 @@ import {
   MetricGrid,
 } from './labInspectorUi';
 import { NativeSelect } from './labInspectorUi';
+import { translateLabText, useLabLocale } from './labI18n';
 import {
   CFRP_KINEMATIC_DEFAULTS,
   CFRP_LAYUP_PRESETS,
@@ -29,6 +30,8 @@ function downloadDxf(filename: string, text: string): void {
 }
 
 export function CfrpKinematicDxfSection() {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [layupId, setLayupId] = useState<CfrpLayupPresetId>(
     CFRP_KINEMATIC_DEFAULTS.layupId,
   );
@@ -82,9 +85,9 @@ export function CfrpKinematicDxfSection() {
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-            CFRP Layup Schedule
+            {lt('CFRP Layup Schedule')}
             <NativeSelect
-              aria-label="CFRP Layup Schedule"
+              aria-label={lt('CFRP Layup Schedule')}
               value={layupId}
               onChange={(e) => setLayupId(e.target.value as CfrpLayupPresetId)}
               className="h-6 w-full text-[11px]"
@@ -99,7 +102,7 @@ export function CfrpKinematicDxfSection() {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-              Dome (mm)
+              {lt('Dome (mm)')}
               <Input
                 type="number"
                 min="40"
@@ -111,7 +114,7 @@ export function CfrpKinematicDxfSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-              Rosette (°)
+              {lt('Rosette (°)')}
               <Input
                 type="number"
                 min="-90"
@@ -123,7 +126,7 @@ export function CfrpKinematicDxfSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-              Lock (°)
+              {lt('Lock (°)')}
               <Input
                 type="number"
                 min="15"
@@ -154,7 +157,7 @@ export function CfrpKinematicDxfSection() {
                 res.dxf && downloadDxf(`cfrp-${layupId}-plies.dxf`, res.dxf.dxfText)
               }
             >
-              Export Ply DXF
+              {lt('Export Ply DXF')}
             </Button>
           </div>
 

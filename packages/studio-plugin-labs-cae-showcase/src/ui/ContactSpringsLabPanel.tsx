@@ -26,6 +26,7 @@ import {
   type HertzPresetId,
   type TorsionPresetId,
 } from './contactSpringsPanelModel';
+import { translateLabText, useLabLocale } from './labI18n';
 import { HelicalSpring3dSection } from './HelicalSpring3dSection';
 
 export interface ContactSpringsLabPanelProps {
@@ -36,6 +37,8 @@ export interface ContactSpringsLabPanelProps {
 type ContactSpringsTab = 'hertz' | 'belleville' | 'torsion' | 'helical';
 
 export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<ContactSpringsTab>('hertz');
 
   // Hertz contact state
@@ -160,6 +163,15 @@ export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps
     geometry === 'crossed-cylinders';
   const needsLen = geometry === 'cylinder-on-plane' || geometry === 'parallel-cylinders';
 
+  const activeHertzPresetSpec = getHertzPreset(hertzPresetId).spec;
+  const hertzMatchesPreset =
+    geometry === activeHertzPresetSpec.geometry
+    && Math.abs(normalLoadN - activeHertzPresetSpec.normalLoadN) < 1e-6
+    && Math.abs(radius1MM - activeHertzPresetSpec.radius1MM) < 1e-6
+    && (!needsR2 || Math.abs(radius2MM - (activeHertzPresetSpec.radius2MM ?? 30)) < 1e-6)
+    && (!needsLen || Math.abs(contactLengthMM - (activeHertzPresetSpec.contactLengthMM ?? 14)) < 1e-6);
+  const displayedHertzPresetId = hertzMatchesPreset ? hertzPresetId : 'custom';
+
   return (
     <div className="flex flex-col gap-2.5" data-contact-springs-lab-panel="true">
       <DockTabs>
@@ -203,10 +215,14 @@ export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps
             }
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Contact Preset</span>
+              <span>{lt('Contact Preset')}</span>
               <NativeSelect
-                value={hertzPresetId}
-                onChange={e => selectHertzPreset(e.target.value as HertzPresetId)}
+                value={displayedHertzPresetId}
+                onChange={e => {
+                  const next = e.target.value;
+                  if (next === 'custom') return;
+                  selectHertzPreset(next as HertzPresetId);
+                }}
                 className="h-7 text-[11px]"
               >
                 {HERTZ_PRESETS.map(p => (
@@ -214,11 +230,14 @@ export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps
                     {p.label}
                   </option>
                 ))}
+                {!hertzMatchesPreset && (
+                  <option value="custom">{lt('Custom')}</option>
+                )}
               </NativeSelect>
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Contact Geometry</span>
+              <span>{lt('Contact Geometry')}</span>
               <NativeSelect
                 value={geometry}
                 onChange={e => setGeometry(e.target.value as HertzianContactGeometryKind)}
@@ -234,7 +253,7 @@ export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Normal Load F (N)</span>
+                <span>{lt('Normal Load F (N)')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -245,7 +264,7 @@ export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Radius R₁ (mm)</span>
+                <span>{lt('Radius R₁ (mm)')}</span>
                 <Input
                   type="number"
                   min="0.5"
@@ -257,7 +276,7 @@ export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps
               </label>
               {needsR2 && (
                 <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                  <span>Radius R₂ (mm)</span>
+                  <span>{lt('Radius R₂ (mm)')}</span>
                   <Input
                     type="number"
                     min="0.5"
@@ -270,7 +289,7 @@ export function ContactSpringsLabPanel({ onCommit }: ContactSpringsLabPanelProps
               )}
               {needsLen && (
                 <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                  <span>Line Length (mm)</span>
+                  <span>{lt('Line Length (mm)')}</span>
                   <Input
                     type="number"
                     min="1"

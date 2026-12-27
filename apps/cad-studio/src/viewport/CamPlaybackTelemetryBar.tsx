@@ -143,7 +143,7 @@ export function CamPlaybackTelemetryBar({ telemetry }: CamPlaybackTelemetryBarPr
       )}
 
       <div
-        className="truncate rounded border border-border/40 bg-background/40 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+        className="break-words rounded border border-border/40 bg-background/40 px-1.5 py-0.5 text-[10px] leading-snug text-muted-foreground"
         title={telemetry.assumptionSummary}
         data-cam-telemetry-assumptions="true"
       >

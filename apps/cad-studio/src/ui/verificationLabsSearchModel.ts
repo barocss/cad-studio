@@ -163,7 +163,7 @@ function labEntry(
 export const VERIFICATION_LAB_ENTRIES: readonly VerificationLabEntry[] = Object.freeze([
   // Domain & Plant (14)
   labEntry('assembly-kinematics', '3D Kinematics & Sweep', 'domain', 'solver', ['shaft', 'screw', 'gear', 'crank', 'piston', 'collision']),
-  labEntry('associative-drawing', 'Associative 2D Drawing', 'domain', 'live-model', ['dxf', 'svg', 'projection', 'section', 'title block', 'bom']),
+  labEntry('associative-drawing', 'Associative 2D Drawing', 'domain', 'live-model', ['dxf', 'svg', 'projection', 'section', 'title block', 'bom', '연관', '도면', '연관 2D 도면', '단면', '표제란', '투상']),
   labEntry('direct-modeling', 'Direct Modeling & Heal', 'domain', 'live-model', ['defeature', 'push pull', 'offset', 'brep', 'repair', '직접 모델링', '복구', '오프셋']),
   labEntry('sheet-metal-nesting', 'Sheet Relief & Nesting', 'domain', 'solver', ['bend', 'k-factor', 'press brake', 'springback', 'deep draw', 'flat pattern', '판금', '네스팅', '절곡']),
   labEntry('additive-tpms-simp', 'TPMS, SIMP & 3MF', 'domain', 'live-model', ['3d print', 'lpbf', 'overhang', 'support', 'voxel', 'sdf', 'should cost', 'dfm']),
@@ -174,12 +174,12 @@ export const VERIFICATION_LAB_ENTRIES: readonly VerificationLabEntry[] = Object.
   labEntry('tolerance-stackup', 'Tolerance & Cpk', 'domain', 'live-model', ['gdt', 'mmc', 'true position', 'pin', 'rss', 'monte carlo', 'iso fit', '공차', '스택업', '끼워맞춤']),
   labEntry('piping-hvac', 'Piping & HVAC ISO', 'domain', 'solver', ['flange', 'elbow', 'isometric', 'duct', 'pressure drop']),
   labEntry('open-cad-scripting', 'Node Scripting & SDK', 'domain', 'live-model', ['typescript', 'api', 'cli', 'automation', 'parametric']),
-  labEntry('composite-ply-draping', 'CFRP Ply & Draping', 'domain', 'solver', ['carbon', 'clt', 'laminate', 'dxf', 'sandwich', 'copv', 'shear', 'dart']),
+  labEntry('composite-ply-draping', 'CFRP Ply & Draping', 'domain', 'solver', ['carbon', 'clt', 'laminate', 'dxf', 'sandwich', 'copv', 'shear', 'dart', 'CFRP', '복합재', '적층', '드레이핑', '카본', '라미네이트']),
   labEntry('bim-ergo-twin', 'BIM, Ergo & Twin', 'domain', 'solver', ['ifc', 'clash', 'manikin', 'rula', 'reba', 'arm ik', 'tool swing', 'vision', 'webxr', 'iot']),
 
   // Simulation & CAE (23)
   labEntry('structural-fea', 'Structural FEA', 'simulation', 'live-model', ['stress', 'von mises', 'buckling', 'fatigue', 'rainflow', 'miner', 'modal', '구조 해석', '응력', '피로']),
-  labEntry('fem-solid-validation', 'FEM Solid Validation', 'simulation', 'fixture', ['cantilever', 'hex8', 'qm6', 'tet4', 'patch test', 'locking']),
+  labEntry('fem-solid-validation', 'FEM Solid Validation', 'simulation', 'fixture', ['cantilever', 'hex8', 'qm6', 'tet4', 'patch test', 'locking', 'FEM', '솔리드', '검증', '외팔보', '패치', '잠김']),
   labEntry('assembly-preview-scaling', 'Preview & LOD Scaling', 'simulation', 'live-model', ['lod', 'instancing', 'mesh', 'performance', 'benchmark']),
   labEntry('gpu-physics-xr', 'WebGPU Physics & XR', 'simulation', 'live-model', ['wgsl', 'bvh', 'frustum', 'material dsl', 'cloth', 'uv', 'stage', 'colormap', 'pbr', 'lbm']),
   labEntry('behavioral-modeling', 'Goal-Seek & BMX', 'simulation', 'live-model', ['optimizer', 'sensitivity', 'design study', 'pareto']),
@@ -189,7 +189,7 @@ export const VERIFICATION_LAB_ENTRIES: readonly VerificationLabEntry[] = Object.
   labEntry('battery-hx-thermal', 'Battery & HX Thermal', 'simulation', 'solver', ['heat exchanger', 'peltier', 'tec', 'radiation', 'pipe', 'cell', '배터리', '열교환기', '열해석']),
   labEntry('rotor-vibration', 'Rotor & Vibration', 'simulation', 'solver', ['critical speed', 'balancing', 'isolator', 'mount', 'campbell']),
   labEntry('aero-acoustics', 'Aero & Acoustics', 'simulation', 'solver', ['naca', 'airfoil', 'wing', 'muffler', 'helmholtz', 'shock', 'lbm', 'streamlines', 'shell']),
-  labEntry('contact-springs', 'Contact & Springs', 'simulation', 'solver', ['hertz', 'helical', 'belleville', 'leaf', 'torsion']),
+  labEntry('contact-springs', 'Contact & Springs', 'simulation', 'solver', ['hertz', 'helical', 'belleville', 'leaf', 'torsion', '접촉', '응력', '헤르츠', '스프링', '접시 스프링', '비틀림']),
   labEntry('optics-photonics', 'Optics & Photonics', 'simulation', 'solver', ['lens', 'abcd', 'thin film', 'dispersion', 'sellmeier', 'snell', 'ray']),
   labEntry('precision-drives', 'Precision Drives', 'simulation', 'solver', ['cycloid', 'harmonic', 'rack', 'pinion', 'cam', 'worm', 'bolt group', 'spline', 'belt', 'chain']),
   labEntry('power-vacuum', 'Power & Vacuum', 'simulation', 'solver', ['conductance', 'pump', 'molecular', 'hydraulic', 'pneumatic']),
@@ -300,15 +300,26 @@ export interface DisabledPackSearchHit {
   readonly firstLab: VerificationLabEntry;
 }
 
+export function pickKoreanWaGwa(word: string): '와' | '과' {
+  const trimmed = word.trim().replace(/["'”’)\]]+$/g, '');
+  if (!trimmed) return '와';
+  const lastCode = trimmed.charCodeAt(trimmed.length - 1);
+  if (lastCode >= 0xac00 && lastCode <= 0xd7a3) {
+    return (lastCode - 0xac00) % 28 !== 0 ? '과' : '와';
+  }
+  return '와';
+}
+
 export function findMatchingDisabledLabPacks(
   query: string,
   enabledPackIds: readonly LabsPluginPackId[],
   resolveSummary?: (summaryKey: VerificationLabSummaryKey) => string,
+  resolveLabel?: (id: VerificationLabId) => string,
 ): readonly DisabledPackSearchHit[] {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return [];
   const enabledSet = new Set<LabsPluginPackId>(enabledPackIds);
-  const allMatches = filterVerificationLabs(query, 'all', 'all', resolveSummary).entries;
+  const allMatches = filterVerificationLabs(query, 'all', 'all', resolveSummary, undefined, resolveLabel).entries;
   const grouped = new Map<LabsPluginPackId, { count: number; firstLab: VerificationLabEntry }>();
   for (const entry of allMatches) {
     const packId = getLabPackId(entry.id);
@@ -330,6 +341,7 @@ export function filterVerificationLabs(
   scope: VerificationLabScopeFilter = 'all',
   resolveSummary?: (summaryKey: VerificationLabSummaryKey) => string,
   enabledPackIds?: readonly LabsPluginPackId[],
+  resolveLabel?: (id: VerificationLabId) => string,
 ): FilteredVerificationLabs {
   const baseEntries = entriesForEnabledPacks(enabledPackIds);
   const scopePool = scope === 'all'
@@ -351,10 +363,12 @@ export function filterVerificationLabs(
 
   for (const entry of scopePool) {
     const labelLower = entry.label.toLowerCase();
+    const localizedLabelLower = resolveLabel ? resolveLabel(entry.id).toLowerCase() : '';
     const catLower = VERIFICATION_LAB_CATEGORY_LABELS[entry.category].toLowerCase();
     const summaryLower = resolveSummary ? resolveSummary(entry.summaryKey).toLowerCase() : '';
     const haystack = [
       labelLower,
+      localizedLabelLower,
       entry.id.toLowerCase(),
       entry.scope,
       catLower,
@@ -365,9 +379,9 @@ export function filterVerificationLabs(
     if (!tokens.every((t) => haystack.includes(t))) continue;
 
     let score = 0;
-    if (labelLower.startsWith(trimmed)) score += 100;
-    else if (labelLower.includes(trimmed)) score += 60;
-    if (tokens.every((t) => labelLower.includes(t))) score += 30;
+    if (labelLower.startsWith(trimmed) || (localizedLabelLower && localizedLabelLower.startsWith(trimmed))) score += 100;
+    else if (labelLower.includes(trimmed) || (localizedLabelLower && localizedLabelLower.includes(trimmed))) score += 60;
+    if (tokens.every((t) => labelLower.includes(t) || (localizedLabelLower && localizedLabelLower.includes(t)))) score += 30;
     if (summaryLower && summaryLower.includes(trimmed)) score += 15;
     if (category !== 'all' && entry.category === category) score += 5;
 

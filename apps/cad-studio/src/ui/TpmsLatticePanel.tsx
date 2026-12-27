@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { stripDuplicateMeshPrefix } from './designPluginsModel';
 import { Icon } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
@@ -109,13 +110,15 @@ export function TpmsLatticePanel({
   const [exporting, setExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const cleanSelectedBodyName = selectedBodyName ? stripDuplicateMeshPrefix(selectedBodyName) : null;
+
   const result = useMemo(
     () =>
       runTpmsLatticeWorkflow(committedParams, {
         bodyBounds: selectedBodyBounds,
-        partTitle: selectedBodyName ? `${selectedBodyName}-tpms-${committedParams.kind}` : undefined,
+        partTitle: cleanSelectedBodyName ? `${cleanSelectedBodyName}-tpms-${committedParams.kind}` : undefined,
       }),
-    [committedParams, selectedBodyBounds, selectedBodyName],
+    [committedParams, selectedBodyBounds, cleanSelectedBodyName],
   );
 
   const boundsSize = [
@@ -152,8 +155,8 @@ export function TpmsLatticePanel({
 
   const handleAddToScene = () => {
     if (hasValidationError || !onCommitDoc || !result.valid || !result.lattice) return;
-    const meshName = selectedBodyName
-      ? `${selectedBodyName} TPMS (${t(FAMILY_I18N[result.lattice.kind])})`
+    const meshName = cleanSelectedBodyName
+      ? `${cleanSelectedBodyName} TPMS (${t(FAMILY_I18N[result.lattice.kind])})`
       : `TPMS ${t(FAMILY_I18N[result.lattice.kind])}`;
     const resolved = resolveSingleBodyTpmsLattice(
       result.params,
@@ -257,8 +260,8 @@ export function TpmsLatticePanel({
 
       <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 py-1.5">
         <span className="text-[12px] font-medium text-foreground">
-          {result.usedSelectedBody && selectedBodyName
-            ? t('tpmsLattice.boundsFromBody', { name: selectedBodyName })
+          {result.usedSelectedBody && cleanSelectedBodyName
+            ? t('tpmsLattice.boundsFromBody', { name: cleanSelectedBodyName })
             : t('tpmsLattice.boundsFallback')}
         </span>
         <Badge variant="outline" className="font-mono text-[11px]">

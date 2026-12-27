@@ -350,3 +350,26 @@ test('#2004: default TPMS gyroid sheet and isoThreshold=0.35 resolve to 1 single
   assert.ok(koMeshLattice['tpmsLattice.addedToSceneHint']?.includes('개)가'), 'KO particle after 개 must be 가, not 이');
   assert.ok(!koMeshLattice['tpmsLattice.addedToSceneHint']?.includes('개)이'));
 });
+
+test('#2063: TPMS single-visible-body bounds fallback, duplicate Mesh prefix strip, ribbon repair toast, domain auto-close & opaque return-solid group', () => {
+  const studioRoot = path.resolve(import.meta.dirname, '..');
+  const appSrc = fs.readFileSync(path.join(studioRoot, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /visibleTpmsBodies\s*=\s*bodies\.filter/);
+  assert.match(appSrc, /tpmsBody\?\.mesh\?\.bounds\s*\?\?\s*null/);
+
+  const panelSrc = fs.readFileSync(path.join(studioRoot, 'src/ui/TpmsLatticePanel.tsx'), 'utf8');
+  assert.match(panelSrc, /stripDuplicateMeshPrefix/);
+
+  const cmdsSrc = fs.readFileSync(path.join(studioRoot, 'src/app/controllers/session/useStudioTnpAndCommands.ts'), 'utf8');
+  assert.match(cmdsSrc, /repairMesh:\s*\(\)\s*=>[\s\S]{0,3200}mesh\.repair\.noMeshTargetTitle/);
+
+  const modelToolsSrc = fs.readFileSync(path.join(studioRoot, 'src/ui/ModelTools.tsx'), 'utf8');
+  assert.match(modelToolsSrc, /barocss:design-domain-changed/);
+
+  const carveSrc = fs.readFileSync(path.join(studioRoot, 'src/app/useAppCarveWorkflow.ts'), 'utf8');
+  assert.match(carveSrc, /barocss:design-domain-changed/);
+  assert.match(carveSrc, /domain !== 'mesh'[\s\S]{0,80}setTpmsLatticePanelOpen\(false\)/);
+
+  const cssSrc = fs.readFileSync(path.join(studioRoot, 'src/ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(cssSrc, /\.ribbon-return-solid-group[\s\S]{0,160}background:\s*var\(--studio-panel-solid/);
+});

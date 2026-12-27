@@ -2905,18 +2905,24 @@ function StudioShell() {
           </Suspense>
         ) : tpmsLatticePanelOpen && workspace === 'Design' && !sketch && !active && !hasDedicatedInspectorSurface ? (
           <Suspense fallback={null}>
-            <TpmsLatticePanel
-              doc={doc}
-              selectedBodyBounds={selBodies[0]?.mesh?.bounds ?? null}
-              selectedBodyName={(() => {
-                const b = selBodies[0];
-                if (!b) return null;
-                return formatStudioBodyName(doc, b, bodies, studioLocale);
-              })()}
-              onCommitDoc={nextDoc => commit(nextDoc)}
-              onNotify={notifyCanvasVectorNetwork}
-              onClose={() => setTpmsLatticePanelOpen(false)}
-            />
+            {(() => {
+              const visibleTpmsBodies = bodies.filter(b => !lookOf(doc, b).hidden);
+              const tpmsBody = selBodies[0]
+                ?? (visibleTpmsBodies.length === 1 ? visibleTpmsBodies[0] : (bodies.length === 1 ? bodies[0] : null));
+              const tpmsBodyName = tpmsBody
+                ? formatStudioBodyName(doc, tpmsBody, bodies, studioLocale).replace(/^(?:mesh\s+)+/i, '').trim()
+                : null;
+              return (
+                <TpmsLatticePanel
+                  doc={doc}
+                  selectedBodyBounds={tpmsBody?.mesh?.bounds ?? null}
+                  selectedBodyName={tpmsBodyName || null}
+                  onCommitDoc={nextDoc => commit(nextDoc)}
+                  onNotify={notifyCanvasVectorNetwork}
+                  onClose={() => setTpmsLatticePanelOpen(false)}
+                />
+              );
+            })()}
           </Suspense>
         ) : designPluginTab !== null && workspace === 'Design' && !sketch && !active && editNode === null && !hasDedicatedInspectorSurface ? (
           <Suspense fallback={null}>

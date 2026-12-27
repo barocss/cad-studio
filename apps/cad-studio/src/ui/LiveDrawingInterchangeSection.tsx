@@ -270,11 +270,16 @@ export function LiveDrawingInterchangeSection({
                     ? t('liveDraw.audit.fidelity.projected2d')
                     : t('liveDraw.audit.fidelity.meshFacets');
               const formatLabel = row.format === 'AutoCAD DXF' ? '2D DXF' : row.format;
+              const localizedDetail = row.format === 'STEP AP214'
+                ? t('assocDraw.interchange.analyticFaces', { count: evalRes.faceCount })
+                : row.format === 'AutoCAD DXF'
+                  ? t('assocDraw.interchange.entities', { count: evalRes.dxfEntityCount, scale: evalRes.sheet.scaleLabel })
+                  : t('assocDraw.interchange.tris', { count: evalRes.triangleCount });
               return (
                 <MetricCard
                   key={row.format}
                   label={`${formatLabel} (${fidelityLabel})`}
-                  value={`${(row.bytes / 1024).toFixed(1)} KB · ${row.detail}`}
+                  value={`${(row.bytes / 1024).toFixed(1)} KB · ${localizedDetail}`}
                   wide
                 />
               );

@@ -205,3 +205,20 @@ test('#1808 CAM Beta defaults to active-doc-contour for solid docs and localizes
   );
   assert.ok(localized && localized.includes('루트 파트'), `Expected Korean CAM status, got: ${localized}`);
 });
+
+test('#2054: CAM preview export notifies, hashes/URIs collapse in details, and 2.5D params wire local undo/redo', async () => {
+  const { readFileSync } = await import('node:fs');
+  const path = await import('node:path');
+  const studioRoot = path.resolve(import.meta.dirname, '..');
+  const gateSrc = readFileSync(path.join(studioRoot, 'src/ui/StudioGcodeGateBar.tsx'), 'utf8');
+  assert.match(gateSrc, /handleDownloadPreview[\s\S]{0,400}notifyExportComplete\(previewArtifact\)/);
+  assert.match(gateSrc, /<details[^>]*data-gcode-gate-hashes="true"/);
+
+  const mfgSrc = readFileSync(path.join(studioRoot, 'src/ui/ManufactureWorkspacePanel.tsx'), 'utf8');
+  assert.match(mfgSrc, /<details[^>]*>[\s\S]{0,300}mfg\.print\.uriDetails[\s\S]{0,300}uriPreview/);
+
+  const cam25dSrc = readFileSync(path.join(studioRoot, 'src/ui/CamToolpath25dSection.tsx'), 'utf8');
+  assert.match(cam25dSrc, /camUndoRef/);
+  assert.match(cam25dSrc, /recordCamParamChange\('stepdownMM'/);
+  assert.match(cam25dSrc, /cam25d\.undo\.undone/);
+});

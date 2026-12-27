@@ -8,13 +8,18 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateFemPatchTheoryPanel,
   FEM_PATCH_GRID_OPTIONS,
   FEM_PATCH_THEORY_DEFAULTS,
 } from './femPatchTheoryPanelModel';
 
+const FEM_E_MIN_MPA = 0.1;
+const FEM_E_MAX_MPA = 300000;
+
 export function FemPatchTheorySection() {
+  const t = useStudioT();
   const [gridKey, setGridKey] = useState<FemGridKey>(
     FEM_PATCH_THEORY_DEFAULTS.gridKey,
   );
@@ -24,6 +29,12 @@ export function FemPatchTheorySection() {
   const [poissonsRatio, setPoissonsRatio] = useState<number>(
     FEM_PATCH_THEORY_DEFAULTS.poissonsRatio,
   );
+
+  const eOutOfRangeLow = !Number.isFinite(youngsModulusMPa) || youngsModulusMPa < FEM_E_MIN_MPA;
+  const eOutOfRangeHigh = Number.isFinite(youngsModulusMPa) && youngsModulusMPa > FEM_E_MAX_MPA;
+  const appliedEMPa = Number.isFinite(youngsModulusMPa)
+    ? Math.max(FEM_E_MIN_MPA, Math.min(FEM_E_MAX_MPA, youngsModulusMPa))
+    : FEM_E_MIN_MPA;
 
   const res = useMemo(
     () =>
@@ -43,17 +54,20 @@ export function FemPatchTheorySection() {
     [res.chartSvg],
   );
 
+  const ebMm = res.analytic ? Math.abs(res.analytic.tipDisplacementEB_M) * 1000 : 0;
+  const ebFormatted = ebMm < 0.01 ? `${ebMm.toFixed(4)} mm` : `${ebMm.toFixed(2)} mm`;
+
   return (
     <div className="flex flex-col gap-2" data-fem-patch-theory-section="true">
       <InspectorSection
-        title="3D FEM Patch Test &amp; Locking Study"
+        title={t('femLab.patch.title')}
         meta={
           res.patchTests ? (
             <Badge
               variant={res.patchTests.allPassed ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              {res.patchTests.allPassed ? '3/3 PATCH OK' : 'PATCH FAIL'}
+              {res.patchTests.allPassed ? t('femLab.patch.ok') : t('femLab.patch.fail')}
             </Badge>
           ) : null
         }
@@ -61,33 +75,35 @@ export function FemPatchTheorySection() {
         <div className="flex flex-col gap-1.5">
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-              Mesh Grid
+              {t('femLab.patch.meshGrid')}
               <NativeSelect
-                aria-label="FEM Patch Mesh Grid"
+                aria-label={t('femLab.patch.meshGrid')}
                 value={gridKey}
                 onChange={(e) => setGridKey(e.target.value as FemGridKey)}
                 className="h-6 w-full text-[11px]"
               >
                 {FEM_PATCH_GRID_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {opt.value === '8x1x2' ? t('femLab.patch.gridCoarse') : t('femLab.patch.gridMedium')}
                   </option>
                 ))}
               </NativeSelect>
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-              E (MPa)
+              {t('femLab.patch.youngsModulus')}
               <Input
                 type="number"
-                min="0.1"
+                min={FEM_E_MIN_MPA}
+                max={FEM_E_MAX_MPA}
                 step="0.5"
                 value={youngsModulusMPa}
-                onChange={(e) => setYoungsModulusMPa(Number(e.target.value) || 1)}
+                aria-invalid={eOutOfRangeLow || eOutOfRangeHigh}
+                onChange={(e) => setYoungsModulusMPa(e.target.value === '' ? Number.NaN : Number(e.target.value))}
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-              Poisson ν
+              {t('femLab.patch.poisson')}
               <Input
                 type="number"
                 min="0.05"
@@ -100,38 +116,50 @@ export function FemPatchTheorySection() {
             </label>
           </div>
 
+          {(eOutOfRangeLow || eOutOfRangeHigh) && (
+            <div
+              role="alert"
+              data-fem-modulus-warning="true"
+              className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[10.5px] leading-snug text-foreground"
+            >
+              {eOutOfRangeLow
+                ? t('femLab.patch.eClampedLow', { min: FEM_E_MIN_MPA, applied: appliedEMPa })
+                : t('femLab.patch.eClampedHigh', { max: FEM_E_MAX_MPA, applied: appliedEMPa })}
+            </div>
+          )}
+
           {res.valid && res.hex8Qm6 && res.hex8Q1 && res.tet4 && res.analytic && svgUri ? (
             <>
               <div className="overflow-hidden rounded border border-border/60 bg-slate-950">
                 <img
                   src={svgUri}
-                  alt="3D FEM locking comparison and patch test chart"
+                  alt={t('femLab.patch.chartAlt')}
                   className="block h-auto w-full"
                 />
               </div>
               <MetricGrid>
                 <MetricCard
-                  label="H8-QM6 Err"
+                  label={t('femLab.patch.h8Qm6Err')}
                   value={`${(res.hex8Qm6.tipErrorVsEBRatio * 100).toFixed(2)}%`}
                 />
                 <MetricCard
-                  label="H8-Q1 Err"
+                  label={t('femLab.patch.h8Q1Err')}
                   value={`${(res.hex8Q1.tipErrorVsEBRatio * 100).toFixed(1)}%`}
                 />
                 <MetricCard
-                  label="Tet4 Err"
+                  label={t('femLab.patch.tet4Err')}
                   value={`${(res.tet4.tipErrorVsEBRatio * 100).toFixed(1)}%`}
                 />
                 <MetricCard
-                  label="EB Exact"
-                  value={`${(Math.abs(res.analytic.tipDisplacementEB_M) * 1000).toFixed(2)} mm`}
+                  label={t('femLab.patch.ebExact')}
+                  value={ebFormatted}
                 />
                 <MetricCard
-                  label="QM6 DOFs"
+                  label={t('femLab.patch.qm6Dofs')}
                   value={`${res.hex8Qm6.dofCount}`}
                 />
                 <MetricCard
-                  label="Solve Time"
+                  label={t('femLab.patch.solveTime')}
                   value={`${res.hex8Qm6.solveTimeMs.toFixed(1)} ms`}
                 />
               </MetricGrid>
