@@ -764,7 +764,7 @@ const FRAME_MITER_FIELDS: readonly Field[] = [
       { value: 'none', label: 'None (overlap)' },
     ],
   },
-  { key: 'gap', label: 'Weld end gap', kind: 'mm', min: 0, step: 0.5 },
+  { key: 'gap', label: 'Weld end gap', kind: 'mm', min: 0, max: 50, step: 0.5 },
 ];
 
 /** Studio Corner Trim / Miter command for meeting structural frame members (#1438). */

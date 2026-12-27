@@ -117,6 +117,7 @@ export function commandNumberRule(
     if (key === 'boltHoleDiameter' || key === 'boltMargin') return { rangeMin: 0.5, rangeMax: 200, unit: 'mm' };
   }
   if (command === 'frame-base-plate' && key === 'cornerRadius') return 'nonnegative-mm';
+  if (command === 'frame-miter' && key === 'gap') return { rangeMin: 0, rangeMax: 50, unit: 'mm' };
   if (command === 'frame-lug' && (key === 'width' || key === 'height' || key === 'thickness' || key === 'holeDiameter' || key === 'clevisGap')) return 'positive';
   if (command === 'frame-clamp' && (key === 'tubeDiameter' || key === 'bandWidth' || key === 'thickness' || key === 'earLength')) return 'positive';
   if (command === 'frame-clamp' && (key === 'boltHoleDiameter' || key === 'standoff')) return 'nonnegative-mm';

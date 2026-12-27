@@ -46,6 +46,14 @@ test('#1315 Revolve Two-sided dynamic angle bounds reject out-of-range inputs an
     assert.equal(featureNumberInvalid(180, aliasRule!), false);
     assert.deepEqual(historyNumberRule([{ kind: 'revolve', id: 'n0', sketch: 0, angle: 360, axis: 'z' } as unknown as ModelNode], 0, key), { rangeMin: 1, rangeMax: 360, unit: 'deg' });
   }
+
+  // #2000: frame-miter weld end gap enforces 0..50 mm in HUD validation before Apply
+  const miterGapRule = commandNumberRule('frame-miter', 'gap');
+  assert.deepEqual(miterGapRule, { rangeMin: 0, rangeMax: 50, unit: 'mm' });
+  assert.equal(featureNumberInvalid(-1, miterGapRule!), true);
+  assert.equal(featureNumberInvalid(51, miterGapRule!), true);
+  assert.equal(featureNumberInvalid(0, miterGapRule!), false);
+  assert.equal(featureNumberInvalid(50, miterGapRule!), false);
 });
 
 test('History NodeEditor augments two-sided Draft deg2, Circular Pattern 2..64, Linear Pattern 2..24, Scale mode & Extrude chip label (#1314, #1330)', () => {
