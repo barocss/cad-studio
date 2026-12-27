@@ -1129,9 +1129,9 @@ export function bevelMateTeethForPitchConeAngle(
 }
 
 /**
- * Wrap `bevel-gear` so the creation HUD exposes standard Pressure angle α (20° ISO) and
- * Pitch cone angle δ (°) inputs (#1814). Editing `coneAngle` analytically updates `mate` teeth
- * to match the requested pitch cone geometry.
+ * Wrap `bevel-gear` so the creation HUD exposes Pitch cone angle δ (°) (#1814) alongside
+ * `@barocss/cad-model` v0.5.119's real `pa` (`Pressure angle α`, 12°..35°). Editing `coneAngle`
+ * analytically updates `mate` teeth to match the requested pitch cone geometry.
  */
 export function wrapBevelGearCommand(base: Command): Command {
   return {
@@ -1139,14 +1139,9 @@ export function wrapBevelGearCommand(base: Command): Command {
     fields(ctx: Ctx, values: Values): readonly Field[] {
       const baseFields = base.fields ? [...base.fields(ctx, values)] : [];
       const extraFields: Field[] = [
-        {
-          key: 'pressureAngle',
-          label: 'Pressure angle α',
-          kind: 'choice',
-          options: [
-            { value: '20', label: '20° (ISO standard)' },
-          ],
-        },
+        ...(baseFields.some(f => f.key === 'pa')
+          ? []
+          : [{ key: 'pa', label: 'Pressure angle α', kind: 'deg' as const, min: 12, max: 35, step: 0.5 }]),
         {
           key: 'coneAngle',
           label: 'Pitch cone angle δ',
@@ -1170,7 +1165,7 @@ export function wrapBevelGearCommand(base: Command): Command {
       const sigma = Number(baseDefaults.sigma ?? 90);
       return {
         ...baseDefaults,
-        pressureAngle: '20',
+        pa: baseDefaults.pa ?? 20,
         coneAngle: bevelPitchConeAngleDeg(teeth, mate, sigma),
       };
     },
@@ -1224,8 +1219,7 @@ const SPUR_GEAR_ROOT_CREATE_OPTIONS: readonly { readonly value: string; readonly
 /**
  * Wraps `gear` creation command to expose `Root` (`spur-gear@1` vs `spur-gear@0`),
  * `Tool tip radius` (`rho`), and `Rotation` (`rot`) symmetrically with timeline re-edit (#1531).
- * Note: `pressureAngle` is intentionally NOT exposed here against `@barocss/cad-model` v0.5.118
- * because `partFeatureMechanical.ts` drops `node.pressureAngle` when lowering `kind: 'gear'`.
+ * Real `pa` (`Pressure angle α`, 12°..35°) is provided by `@barocss/cad-model` >= v0.5.119.
  */
 export function wrapGearCommand(base: Command): Command {
   return {

@@ -276,7 +276,7 @@ test('#1810 & #1814 Bearing defaults to steel (7.85 g/cm³), Bevel gear exposes 
   const emptyCtx: Ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
   const bevelDef = bevelCmd.defaults!(emptyCtx);
   const bevelFields = bevelCmd.fields!(emptyCtx, bevelDef);
-  assert.ok(bevelFields.some(f => f.key === 'pressureAngle'), 'bevel-gear must expose pressureAngle field');
+  assert.ok(bevelFields.some(f => f.key === 'pa'), 'bevel-gear must expose real pa (Pressure angle α) field');
   assert.ok(bevelFields.some(f => f.key === 'coneAngle'), 'bevel-gear must expose coneAngle field');
   assert.equal(bevelPitchConeAngleDeg(20, 20, 90), 45);
   assert.equal(bevelMateTeethForPitchConeAngle(20, 45, 90), 20);

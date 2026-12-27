@@ -1290,16 +1290,6 @@ export function augmentNodeEditorFields(
     );
   }
   if (node?.kind === 'bevel-gear') {
-    if (!editable.some(f => f.key === 'pressureAngle')) {
-      out.push({
-        kind: 'choice',
-        key: 'pressureAngle',
-        label: 'Pressure angle α',
-        options: [{ value: '20', label: '20° (ISO standard)' }],
-        get: () => '20',
-        set: ns => [...ns],
-      });
-    }
     if (!editable.some(f => f.key === 'coneAngle')) {
       out.push({
         kind: 'number',
