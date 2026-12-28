@@ -118,5 +118,12 @@
   "stlExport.compact.chordAnalytic": "chord ≤ {sag} {unit} (R {r} {unit})",
   "stlExport.compact.chordPlanar": "planar (0 {unit})",
   "stlExport.compact.chordFreeform": "freeform curved",
-  "stlExport.compact.chordFaceted": "faceted mesh"
+  "stlExport.compact.chordFaceted": "faceted mesh",
+  "printFace.applyTipShortcut": "Orient selected planar face onto the Z=0 build plate ({shortcut})",
+  "printFace.pickTipShortcut": "Pick a planar face on a body first ({shortcut})",
+  "printFace.setZ0Shortcut": "Set Z=0 ({shortcut})",
+  "printFace.tipTitleShortcut": "Print Face ({shortcut})",
+  "printFace.setAria": "Set face as Print Face",
+  "printFace.resetAria": "Reset body Print Face",
+  "stlExport.orientBedTitleDisabledShortcut": "Set a Print Face ({shortcut}) or print direction to orient onto Z=0"
 }

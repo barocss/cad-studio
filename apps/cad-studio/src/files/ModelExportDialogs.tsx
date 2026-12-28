@@ -7,6 +7,8 @@ import { STL_EXPORT_UNITS } from './stlApproximation';
 import { validateExportFileStem } from './exportFilename';
 import type { ModelExportController } from './useModelExports';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { getShortcutLabel } from '../app/commands/keymap';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
@@ -15,6 +17,8 @@ import type { StudioMessageKey } from '../i18n/studioI18n';
 /** Export options presented by the model export controller. */
 export function ModelExportDialogs({ controller }: { controller: ModelExportController }) {
   const t = useStudioT();
+  const activeKeymap = useActiveKeymap();
+  const printFaceShortcut = getShortcutLabel('model.printFace', activeKeymap) ?? '⌘B';
   const {
     exportFileStem = '',
     changeExportFileStem,
@@ -121,7 +125,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             <option value="automatic">{t('stlExport.qualityAuto')}</option><option value="8">{t('stlExport.qualityDraft')}</option><option value="16">{t('stlExport.qualityStandard')}</option><option value="32">{t('stlExport.qualityFine')}</option>
           </NativeSelect></label>
           {changeStlOrientToBed && (
-            <label className="kv" title={stlHasBedOrientation ? t('stlExport.orientBedTitleReady') : t('stlExport.orientBedTitleDisabled')}>
+            <label className="kv" title={stlHasBedOrientation ? t('stlExport.orientBedTitleReady') : t('stlExport.orientBedTitleDisabledShortcut', { shortcut: printFaceShortcut })}>
               <span>{t('stlExport.printBed')}</span>
               <input type="checkbox" aria-label={t('stlExport.orientBedAria')} checked={stlOrientToBed} disabled={stlBusy || !stlHasBedOrientation} onChange={e => changeStlOrientToBed(e.target.checked)} />
             </label>

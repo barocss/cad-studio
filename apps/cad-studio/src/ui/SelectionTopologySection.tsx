@@ -12,6 +12,8 @@ import { CadPrefixUnitInput, InspectorDisclosure, InspectorFieldRow, InspectorSe
 import { PointCloudInspector } from './PointCloudInspector';
 import { InfoTip } from './InfoTip';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { getShortcutLabel } from '../app/commands/keymap';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { translateHudStepText } from '../i18n/fieldsRibbonI18n';
 import { quantityText } from './quantityText';
 import { describePrintFaceStatus } from './selectionInspectorHelpers';
@@ -84,6 +86,8 @@ export interface SelectionTopologySectionProps {
 
 export function SelectionTopologySection(props: SelectionTopologySectionProps) {
   const locale = useStudioLocale();
+  const activeKeymap = useActiveKeymap();
+  const printFaceShortcut = getShortcutLabel('model.printFace', activeKeymap) ?? '⌘B';
   const [pushPullDist, setPushPullDist] = useState('2');
   const [directStatus, setDirectStatus] = useState<string | null>(null);
   const [directError, setDirectError] = useState<string | null>(null);
@@ -495,20 +499,20 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
                       type="button"
                       variant="outline"
                       size="xs"
-                      aria-label="Set face as Print Face"
+                      aria-label={t('printFace.setAria')}
                       disabled={!planar || !fresh || busy}
-                      data-tip={t('inspector.printFace.tipTitle')}
+                      data-tip={t('printFace.tipTitleShortcut', { shortcut: printFaceShortcut })}
                       data-tip-desc={planar ? t('inspector.printFace.tipPlanar') : t('inspector.printFace.tipNonPlanar')}
                       onClick={() => changes.printFace!.apply(sel1.body!, selection.faces[0].face)}
                     >
-                      {pfStatus ? pfStatus.buttonText : t('inspector.printFace.setZ0')}
+                      {pfStatus ? pfStatus.buttonText : t('printFace.setZ0Shortcut', { shortcut: printFaceShortcut })}
                     </Button>
                     {activePf && (
                       <Button
                         type="button"
                         variant="outline"
                         size="xs"
-                        aria-label="Reset body Print Face"
+                        aria-label={t('printFace.resetAria')}
                         disabled={!fresh || busy}
                         onClick={() => changes.printFace!.reset(sel1.body!)}
                       >

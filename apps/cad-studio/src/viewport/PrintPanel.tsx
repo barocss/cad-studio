@@ -446,7 +446,9 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               variant="outline"
               aria-label={t('mfg.print.aria.setPrintFace')}
               disabled={!printFace.canApplySelection}
-              title={printFace.canApplySelection ? t('mfg.print.printFaceApplyTip') : t('mfg.print.printFacePickTip')}
+              title={printFace.canApplySelection
+                ? t('printFace.applyTipShortcut', { shortcut: printFaceShortcut })
+                : t('printFace.pickTipShortcut', { shortcut: printFaceShortcut })}
               onClick={printFace.onApplySelection}
             >
               {printFace.selectedFaceLabel
