@@ -610,17 +610,17 @@ part carrier_frame material=carrier_slate:
   hole base_plate d=10 through=true at=[0, 0, 3.5] axis=z
 
 part sun_drive material=sun_steel:
-  gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 7]
+  gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 7.3 + gear_h/2]
 
 part ring_housing material=ring_cobalt:
-  gear ring_gear teeth=ring_teeth module=mod h=gear_h internal=true rim=7 at=[0, 0, 7]
+  gear ring_gear teeth=ring_teeth module=mod h=gear_h internal=true rim=7 at=[0, 0, 7.3 + gear_h/2]
 
 part planet_stage material=planet_bronze:
-  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 7]
+  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 7.3 + gear_h/2]
 
 part carrier_spider material=spider_ti:
-  cylinder pin r=2.8 h=gear_h + 7 axis=z at=[orbit_r, 0, 7 + (gear_h + 7)/2]
-  strut brace from=[11, 0, 7 + gear_h + 4] to=[orbit_r, 0, 7 + gear_h + 4] size=[6.5, 4.5] wall=1.1
+  cylinder pin r=2.8 h=gear_h + 7 axis=z at=[orbit_r, 0, 7.3 + (gear_h + 7)/2]
+  strut brace from=[11, 0, 7.3 + gear_h + 4] to=[orbit_r - 3.6, 0, 7.3 + gear_h + 4] size=[6.5, 4.5] wall=1.1
 
 repeat 3 circular axis=z:
   place planet_stage as planet_unit at=[orbit_r, 0, 0]
@@ -802,17 +802,17 @@ part carrier_base material=slate_carrier:
   hole base_plate d=10 through=true at=[0, 0, 4] axis=z
 
 part sun_drive material=alloy_steel:
-  gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 8]
+  gear sun_gear teeth=sun_teeth module=mod h=gear_h bore=10 at=[0, 0, 8.3 + gear_h/2]
 
 part planet_pinion material=bronze_planet:
-  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 8]
+  gear planet teeth=planet_teeth module=mod h=gear_h bore=6 at=[0, 0, 8.3 + gear_h/2]
 
 part lube_manifold material=copper_pipe:
-  pipe oil_line path=[[pipe_x, 0, 8], [pipe_x, 0, pipe_top_z], [0, 0, pipe_top_z]] r=3.2 wall=0.8 corner_r=12
-  cylinder apex_fitting r=6.5 h=5 axis=z at=[0, 0, 8 + dome_r + 2.5]
+  pipe oil_line path=[[pipe_x, 0, 8.3], [pipe_x, 0, pipe_top_z], [-7.0, 0, pipe_top_z]] r=3.2 wall=0.8 corner_r=12
+  cylinder apex_fitting r=6.5 h=5 axis=z at=[0, 0, 8.3 + dome_r + 2.5]
 
 part inspection_bell material=sight_glass:
-  dome sight_dome r=dome_r wall=2.0 at=[0, 0, 8]
+  dome sight_dome r=dome_r wall=2.0 at=[0, 0, 8.3]
 
 repeat 3 circular axis=z:
   place planet_pinion as planet_unit at=[orbit_r, 0, 0]
@@ -973,16 +973,17 @@ render:
 part core_bay material=weave_carbon:
   box lower_deck size=[88, 52, deck_t] at=[0, 0, deck_t/2]
   box upper_deck size=[76, 44, deck_t] at=[0, 0, 22]
-  cylinder standoff_fl r=2.6 h=18 axis=z at=[28, 16, 11] material=cobalt_alloy
-  cylinder standoff_fr r=2.6 h=18 axis=z at=[28, -16, 11] material=cobalt_alloy
-  cylinder standoff_rl r=2.6 h=18 axis=z at=[-28, 16, 11] material=cobalt_alloy
-  cylinder standoff_rr r=2.6 h=18 axis=z at=[-28, -16, 11] material=cobalt_alloy
+  cylinder standoff_fl r=2.6 h=15.4 axis=z at=[22, 13, 12.0] material=cobalt_alloy
+  cylinder standoff_fr r=2.6 h=15.4 axis=z at=[22, -13, 12.0] material=cobalt_alloy
+  cylinder standoff_rl r=2.6 h=15.4 axis=z at=[-22, 13, 12.0] material=cobalt_alloy
+  cylinder standoff_rr r=2.6 h=15.4 axis=z at=[-22, -13, 12.0] material=cobalt_alloy
 
 part motor_arm material=weave_carbon:
-  box boom size=[arm_len, arm_w, deck_t + 1] at=[arm_len/2, 0, (deck_t + 1)/2]
-  cylinder mount_pad r=motor_r + 2 h=deck_t + 1 axis=z at=[arm_len, 0, (deck_t + 1)/2]
-  cylinder stator_bell r=motor_r h=11 axis=z at=[arm_len, 0, deck_t + 6.5] material=stator_copper
-  torus prop_guard R=motor_r + 8 r=2.2 axis=z at=[arm_len, 0, deck_t + 10] material=cobalt_alloy
+  box boom size=[arm_len - 32, arm_w, deck_t + 1] at=[32 + (arm_len - 32)/2, 0, (deck_t + 1)/2 + deck_t + 0.3]
+  cylinder mount_pad r=motor_r + 2 h=deck_t + 1 axis=z at=[arm_len, 0, (deck_t + 1)/2 + deck_t + 0.3]
+  union boom mount_pad
+  cylinder stator_bell r=motor_r h=11 axis=z at=[arm_len, 0, deck_t*2 + 7.2] material=stator_copper
+  torus prop_guard R=motor_r + 8 r=2.2 axis=z at=[arm_len, 0, deck_t*2 + 12.5] material=cobalt_alloy
 
 place motor_arm as arm_fl rot=[0, 0, 42]
 place motor_arm as arm_fr rot=[0, 0, -42]

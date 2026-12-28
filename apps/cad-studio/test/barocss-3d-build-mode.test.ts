@@ -8595,6 +8595,17 @@ test('PBR optical glass derives realtime opacity when omitted, and snapfit/louve
     assert.equal(clr.coplanarOverlaps?.length ?? 0, 0, `${id} should have zero coplanar overlaps`);
   }
 
+  for (const id of ['epicyclic-gearbox', 'planetary-manifold', 'drone-frame'] as const) {
+    const sample = findBuildSampleById(id);
+    assert.ok(sample, `missing sample ${id}`);
+    const res = compileBarocad(sample.barocadSource, id);
+    assert.equal(res.ok, true, !res.ok ? res.errors.join('; ') : '');
+    if (!res.ok) continue;
+    const clr = analyzeBarocadAssemblyClearance(res);
+    assert.equal(clr.totalInterferenceVolumeMm3, 0, `${id} should have zero interference`);
+    assert.equal(clr.coplanarOverlaps?.length ?? 0, 0, `${id} should have zero coplanar overlaps`);
+  }
+
   const withFinish = BUILD_SAMPLE_CATALOG.filter(s => s.barocadSource.includes('finish='));
   const withTransmission = BUILD_SAMPLE_CATALOG.filter(s => s.barocadSource.includes('transmission='));
   assert.ok(withFinish.length >= 10, `expected >= 10 showcases with procedural finish=, got ${withFinish.length}`);
