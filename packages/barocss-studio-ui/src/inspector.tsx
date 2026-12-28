@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { Slider } from './slider';
 import { cn } from './utils';
 
 /**
@@ -641,21 +642,16 @@ function SliderWithReadout({
   return (
     <div data-slot="slider-with-readout" data-out-of-range={outOfRange ? 'true' : undefined} className={cn('flex items-center gap-2.5 pt-0.5', className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <input
-          type="range"
+        <Slider
           aria-label={ariaLabel}
           min={min}
           max={max}
           step={step}
           value={clamped}
-          onChange={e => {
-            const parsed = Number(e.currentTarget.value);
-            if (Number.isFinite(parsed)) onValueChange(parsed);
-          }}
+          onValueChange={onValueChange}
           onPointerUp={onDragEnd}
           onPointerCancel={onDragEnd}
           onBlur={onDragEnd}
-          className="studio-range-slider h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-[var(--studio-accent,#2563EB)] focus-visible:outline-none dark:bg-slate-700"
         />
         <div className="flex items-center justify-between text-[10px] text-muted-foreground tabular-nums">
           <span>{min}</span>

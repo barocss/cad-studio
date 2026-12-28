@@ -9,7 +9,9 @@ import {
 } from '@barocss/cad-model/mfg';
 import { PrintLayerHeight } from './PrintLayerHeight';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import { getShortcutLabel } from '../app/commands/keymap';
@@ -416,7 +418,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       </label>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-      <label><input type="checkbox" aria-label={t('mfg.print.aria.setLayerHeight')} checked={options.layerHeight !== undefined} onChange={e => onOptions({ layerHeight: e.target.checked ? estimatedHeight : undefined })} /> {t('mfg.print.setHeightLabel')}</label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Checkbox aria-label={t('mfg.print.aria.setLayerHeight')} checked={options.layerHeight !== undefined} onCheckedChange={checked => onOptions({ layerHeight: checked ? estimatedHeight : undefined })} /> {t('mfg.print.setHeightLabel')}</label>
       {options.layerHeight !== undefined
         ? (() => {
             const includedHeights = (placement?.scopeBodies ?? [])
@@ -431,7 +433,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     <div className="print-layer-row">
       <label className="print-slider-field">
         <span>{t('mfg.print.layerLabel')}</span>
-        <input aria-label={t('mfg.print.aria.printLayer')} type="range" min={0} max={max} step={1} value={shown} disabled={!state.count || !!reason} onChange={e => onOptions({ layer: e.target.valueAsNumber })} />
+        <Slider className="min-w-0 flex-1" aria-label={t('mfg.print.aria.printLayer')} min={0} max={max} step={1} value={shown} disabled={!state.count || !!reason} onValueChange={layer => onOptions({ layer })} />
       </label>
       {d && <span className="print-layer-count mono" aria-label={t('printPanel.aria.selectedLayer')}>{t('mfg.print.layerOfCount', { current: d.layer.k + 1, total: d.summary.count })}</span>}
     </div>
@@ -507,8 +509,8 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       </div>
     )}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--line-soft)' }}>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label={t('mfg.print.aria.printedUpToLayer')} checked={options.printed} onChange={e => onOptions({ printed: e.target.checked })} /> {t('mfg.print.printedUpToLayer')}</label>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label={t('mfg.print.aria.printSupports')} checked={options.supports} onChange={e => onOptions({ supports: e.target.checked })} /> {t('mfg.print.supportsLabel')}</label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Checkbox aria-label={t('mfg.print.aria.printedUpToLayer')} checked={options.printed} onCheckedChange={printed => onOptions({ printed })} /> {t('mfg.print.printedUpToLayer')}</label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Checkbox aria-label={t('mfg.print.aria.printSupports')} checked={options.supports} onCheckedChange={supports => onOptions({ supports })} /> {t('mfg.print.supportsLabel')}</label>
     </div>
     {d && (() => {
       const layerH = Math.max(0.05, d.summary.layerHeight.value || 0.2);
