@@ -4,7 +4,13 @@ import { Icon } from './atoms';
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 export interface RenderCameraEnvironmentTabProps {
   render: RenderSettings;
   onChange: (next: RenderSettings) => void;
@@ -40,15 +46,25 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
         {color(t('render.env.bottom'), env.bottom, v => setEnv({ bottom: v }))}
         {slider(t('render.env.ambient'), env.ambient, v => setEnv({ ambient: v }), 0, 2)}
         <label className={FIELD}><span>{t('render.studioEnv')}</span>
-          <NativeSelect className={CONTROL} aria-label={t('render.studioEnv')} value={env.map ? 'image' : env.studio?.kind ?? ''} onChange={e => {
-            const kind = e.target.value as StudioKind | '' | 'image';
-            if (kind === 'image') return;
-            const rest = { ...env }; delete rest.map; delete rest.studio;
-            onChange({ ...render, environment: kind ? { ...rest, studio: { kind, intensity: env.studio?.intensity ?? 1 } } : rest });
-          }}>
-            <option value="">{t('render.env.skyGround')}</option><option value="softbox">{t('render.env.softbox')}</option><option value="cyclorama">{t('render.env.cyclorama')}</option>
-            {env.map && <option value="image">{t('render.env.image')}</option>}
-          </NativeSelect></label>
+          <Select
+            value={env.map ? 'image' : env.studio?.kind ?? '__sky__'}
+            onValueChange={raw => {
+              const kind = (raw === '__sky__' ? '' : raw) as StudioKind | '' | 'image';
+              if (kind === 'image') return;
+              const rest = { ...env }; delete rest.map; delete rest.studio;
+              onChange({ ...render, environment: kind ? { ...rest, studio: { kind, intensity: env.studio?.intensity ?? 1 } } : rest });
+            }}
+          >
+            <SelectTrigger className={CONTROL} aria-label={t('render.studioEnv')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__sky__">{t('render.env.skyGround')}</SelectItem>
+              <SelectItem value="softbox">{t('render.env.softbox')}</SelectItem>
+              <SelectItem value="cyclorama">{t('render.env.cyclorama')}</SelectItem>
+              {env.map && <SelectItem value="image">{t('render.env.image')}</SelectItem>}
+            </SelectContent>
+          </Select></label>
         <div className={FIELD}><span>{t('render.env.environment')}</span>
           <span className="texture-row">
             {env.map && <img className="texture-thumb" src={env.map.image} alt="" />}
@@ -100,11 +116,33 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
             <div className="mt-2 flex flex-col gap-1.5">
               {slider(t('render.post.exposure'), env.exposure, v => setEnv({ exposure: v }), 0.1, 4)}
               <label className={FIELD}><span>{t('render.post.toneMap')}</span>
-                <NativeSelect className={CONTROL} aria-label={t('render.post.toneMap')} value={env.toneMapping} onChange={e => setEnv({ toneMapping: e.target.value as RenderSettings['environment']['toneMapping'] })}>
-                  <option value="aces">{t('render.post.toneAces')}</option><option value="agx">{t('render.post.toneAgx')}</option><option value="none">{t('render.post.toneNone')}</option></NativeSelect></label>
+                <Select
+                  value={env.toneMapping}
+                  onValueChange={v => setEnv({ toneMapping: v as RenderSettings['environment']['toneMapping'] })}
+                >
+                  <SelectTrigger className={CONTROL} aria-label={t('render.post.toneMap')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="aces">{t('render.post.toneAces')}</SelectItem>
+                    <SelectItem value="agx">{t('render.post.toneAgx')}</SelectItem>
+                    <SelectItem value="none">{t('render.post.toneNone')}</SelectItem>
+                  </SelectContent>
+                </Select></label>
               <label className={FIELD}><span>{t('render.post.grade')}</span>
-                <NativeSelect className={CONTROL} aria-label={t('render.post.grade')} value={post.grade} onChange={e => setPost({ grade: e.target.value as RenderPost['grade'] })}>
-                  <option value="neutral">{t('render.post.gradeNeutral')}</option><option value="warm">{t('render.post.gradeWarm')}</option><option value="cool">{t('render.post.gradeCool')}</option></NativeSelect></label>
+                <Select
+                  value={post.grade}
+                  onValueChange={v => setPost({ grade: v as RenderPost['grade'] })}
+                >
+                  <SelectTrigger className={CONTROL} aria-label={t('render.post.grade')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="neutral">{t('render.post.gradeNeutral')}</SelectItem>
+                    <SelectItem value="warm">{t('render.post.gradeWarm')}</SelectItem>
+                    <SelectItem value="cool">{t('render.post.gradeCool')}</SelectItem>
+                  </SelectContent>
+                </Select></label>
               {slider(t('render.post.contrast'), post.contrast, v => setPost({ contrast: v }), 0.5, 1.5)}
               {slider(t('render.post.saturation'), post.saturation, v => setPost({ saturation: v }), 0, 2)}
               {slider(t('render.post.vignette'), post.vignette, v => setPost({ vignette: v }))}

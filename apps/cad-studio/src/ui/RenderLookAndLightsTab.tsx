@@ -7,7 +7,15 @@ import { CONTROL, FIELD, NUM, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ENGINEERING_MATERIAL_SWATCHES, FINISH_LABEL, FINISH_START, AXES, axisName } from './renderPanelPresets';
 export interface RenderLookAndLightsTabProps {
   render: RenderSettings;
@@ -94,12 +102,10 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
             </div>
           </div>
           <label className={FIELD}><span>{t('render.preset')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('render.preset')}
-              value={preset}
-              onChange={e => {
-                const val = e.target.value;
+            <Select
+              value={preset || '__custom__'}
+              onValueChange={val => {
+                if (val === '__custom__') return;
                 if (val.startsWith('swatch:')) {
                   const sw = ENGINEERING_MATERIAL_SWATCHES.find(x => `swatch:${x.id}` === val);
                   if (sw) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...sw.appearance });
@@ -109,20 +115,26 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                 if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance });
               }}
             >
-              <option value="">{t('render.custom')}</option>
-              <optgroup label={t('render.quickMaterials')}>
-                {ENGINEERING_MATERIAL_SWATCHES.map(sw => (
-                  <option key={`swatch:${sw.id}`} value={`swatch:${sw.id}`}>
-                    {t(`render.swatch.${sw.id}` as 'render.swatch.brushed-aluminum') || sw.label}
-                  </option>
+              <SelectTrigger className={CONTROL} aria-label={t('render.preset')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__custom__">{t('render.custom')}</SelectItem>
+                <SelectGroup>
+                  <SelectLabel>{t('render.quickMaterials')}</SelectLabel>
+                  {ENGINEERING_MATERIAL_SWATCHES.map(sw => (
+                    <SelectItem key={`swatch:${sw.id}`} value={`swatch:${sw.id}`}>
+                      {t(`render.swatch.${sw.id}` as 'render.swatch.brushed-aluminum') || sw.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+                {APPEARANCES.map(p => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {t(`render.preset.${p.id}` as 'render.preset.look-aluminium') || p.label}
+                  </SelectItem>
                 ))}
-              </optgroup>
-              {APPEARANCES.map(p => (
-                <option key={p.id} value={p.id}>
-                  {t(`render.preset.${p.id}` as 'render.preset.look-aluminium') || p.label}
-                </option>
-              ))}
-            </NativeSelect></label>
+              </SelectContent>
+            </Select></label>
           {color(t('render.colour'), current.color, v => setLook({ color: v }))}
           {slider(t('render.metallic'), current.metallic, v => setLook({ metallic: v }))}
           {slider(t('render.roughness'), current.roughness, v => setLook({ roughness: v }))}
@@ -142,19 +154,39 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
           {current.texture && <label className={FIELD}><span>{t('render.texture.repeat')}</span><span className={NUM}><Input type="number" aria-label={t('render.texture.repeat')} min={0.1} step="any" value={current.texture.scale}
             onChange={e => { const v = Number(e.target.value); if (v > 0) setLook({ texture: { ...current.texture!, scale: v } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>}
           <label className={FIELD}><span>{t('render.finish')}</span>
-            <NativeSelect className={CONTROL} aria-label={t('render.finish')} value={current.finish?.kind ?? ''} onChange={e => {
-              const kind = e.target.value as FinishKind | '';
-              setLook({ finish: kind ? { ...(current.finish ?? FINISH_START), kind } : undefined });
-            }}>
-              <option value="">{t('render.finish.none')}</option>
-              {FINISH_KINDS.map(k => <option key={k} value={k}>{t(`render.finish.${k}` as 'render.finish.cast') || FINISH_LABEL[k]}</option>)}
-            </NativeSelect></label>
+            <Select
+              value={current.finish?.kind ?? '__none__'}
+              onValueChange={raw => {
+                const kind = (raw === '__none__' ? '' : raw) as FinishKind | '';
+                setLook({ finish: kind ? { ...(current.finish ?? FINISH_START), kind } : undefined });
+              }}
+            >
+              <SelectTrigger className={CONTROL} aria-label={t('render.finish')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{t('render.finish.none')}</SelectItem>
+                {FINISH_KINDS.map(k => (
+                  <SelectItem key={k} value={k}>
+                    {t(`render.finish.${k}` as 'render.finish.cast') || FINISH_LABEL[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select></label>
           {current.finish && <>
             {slider(t('render.finish.marks'), current.finish.scale, v => setLook({ finish: { ...current.finish!, scale: v } }), 0.05, 3, 0.05)}
             {slider(t('render.finish.depth'), current.finish.strength, v => setLook({ finish: { ...current.finish!, strength: v } }))}
             {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && <label className={FIELD}><span>{t('render.finish.along')}</span>
-              <NativeSelect className={CONTROL} aria-label="Finish direction" value={axisName(current.finish.axis)} onChange={e => setLook({ finish: { ...current.finish!, axis: AXES[e.target.value as keyof typeof AXES] } })}>
-                <option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>}
+              <Select value={axisName(current.finish.axis)} onValueChange={v => setLook({ finish: { ...current.finish!, axis: AXES[v as keyof typeof AXES] } })}>
+                <SelectTrigger className={CONTROL} aria-label="Finish direction">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="x">X</SelectItem>
+                  <SelectItem value="y">Y</SelectItem>
+                  <SelectItem value="z">Z</SelectItem>
+                </SelectContent>
+              </Select></label>}
           </>}
           {slider(t('render.clearCoat'), current.clearcoat ?? 0, v => setLook({ clearcoat: v > 0 ? v : undefined }))}
           {slider(t('render.oilFilm'), current.film ?? 0, v => setLook({ film: v > 0 ? v : undefined }))}

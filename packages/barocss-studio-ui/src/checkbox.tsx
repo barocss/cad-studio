@@ -54,7 +54,7 @@ function Checkbox({
         }
       }}
       className={cn(
-        'peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-input bg-[var(--studio-field)] text-primary-foreground shadow-2xs transition-[border-color,background-color,box-shadow] duration-120 hover:border-[var(--studio-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary',
+        'peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-[var(--studio-border-strong)] bg-[var(--studio-field)] text-primary-foreground shadow-2xs transition-[border-color,background-color,box-shadow] duration-120 hover:border-foreground/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary',
         className,
       )}
       {...(props as ComponentProps<typeof CheckboxPrimitive.Root>)}
