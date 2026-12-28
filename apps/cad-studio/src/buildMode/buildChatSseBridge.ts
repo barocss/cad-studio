@@ -149,19 +149,18 @@ const BAROCAD_SCULPTED_FEW_SHOT_SNIPPETS = [
   'sheet mount_bracket from bracket_sk t=4 r=3 material=steel',
   'flange mount_bracket edge=right len=70 angle=90 r=3 dir=up position=outside',
   'hole mount_bracket d=24 through=true at=[0, -40, 38] axis=y',
-  '# 6) Hollow optical-glass tank + zero-interference inner fluid (shell open=top + inner fillet)',
+  '# 6) Hollow optical-glass tank + zero-interference inner fluid (shell open=top + hollow_fill)',
   'material res_glass base="#e2f1ff" metalness=0.05 roughness=0.08 transmission=0.82 ior=1.49',
   'box res_tank size=[58, 98, 56] at=[0, 91, 194] material=res_glass',
   'fillet res_tank r=8',
   'shell res_tank t=3.5 open=top',
-  'box res_fluid size=[48, 86, 24] at=[0, 91, 182] color="#d8cfa8"',
-  'fillet res_fluid r=4',
+  'hollow_fill res_fluid tank=res_tank wall=3.5 fill_ratio=0.65 clearance=0.4 color="#d8cfa8"',
   '```',
 ].join('\n');
 
 const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   'High-Craft Industrial Design Discipline (apply to all exterior bodies, vehicles, robots, mechanisms, watches, drones, and enclosures):',
-  '- Native Shape Selection Rules: (1) L/U sheet-metal brackets & bent plates -> `sheet` + `flange` (world-axis edge mapping: `front=+X`, `back=-X`, `left=+Y`, `right=-Y`) + `hole` instead of stacked `box` + `subtract`; (2) domes, stepped drums, bellows, nozzles & axisymmetric housings -> `revolve` (`r >= 0`, never cross spin axis `r < 0`; `r = 0` is valid for closed solid domes/drums, `r > 0` for hollow sleeves/bellows); (3) hollow/transparent tanks or enclosures holding internal parts/fluid -> `shell ... open=top` with matching inner `fillet` clearance instead of overlapping solid boxes; (4) bent tubes/hoses -> `pipe ... bend_r=` / `flex_pipe`.',
+  '- Native Shape Selection Rules: (1) L/U sheet-metal brackets & bent plates -> `sheet` + `flange` (world-axis edge mapping: `front=+X`, `back=-X`, `left=+Y`, `right=-Y`) + `hole` instead of stacked `box` + `subtract`; (2) domes, stepped drums, nozzles & axisymmetric housings -> `revolve` (`r >= 0`, never cross spin axis `r < 0`; `r = 0` is valid for closed solid domes/drums, `r > 0` for hollow sleeves), and ribbed/tapered bellows -> `bellows`; (3) hollow/transparent tanks or enclosures holding internal fluid -> `shell ... open=top` + `hollow_fill` instead of overlapping solid boxes; (4) bent tubes/hoses -> `pipe ... bend_r=` / `flex_pipe`.',
   '- Primary Silhouette (No Boxy Bricks): primary exterior bodies/housings/chassis MUST use sculpted silhouettes (`loft ... smooth=true` with optional `guide=`/`guides=`, `sweep` with `twist`/`scale`, `surface_loft`/`surface_sweep`+`thicken`, `revolve`, tapered/chamfered `extrude` from `polygon ... corner_r`, or `subd_box`) with crisp chamfers/fillets. Reserve plain `box` strictly for internal brackets, ribs, and flat plates.',
   '- 3-Layer Detail Hierarchy: (1) Primary — sculpted tapered proportions & stance; (2) Secondary — recessed bezels (`subtract`), parting-line seam grooves, cooling vents (`vent`), real `bolt`/`nut`/`bearing`/`gear` hardware, knurled grips (`pattern`+`subtract`), crisp `emboss`/`engrave` markings; (3) Tertiary — `>= 3` contrasting PBR materials (matte body + anodized metal + brass/titanium accent + tinted lens/glass + rubber pads/feet) and `flex_pipe` cables where fitting.',
   '- Engineer real clearances: carve wheel arches, vents, and pockets with overhanging `subtract` tools and share exact `let`-derived pivot coordinates across `mate` joints. For every `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset outside the rail, and chain compound axes (e.g. X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy so axes never hit contact-limit stops at 0 mm.',
