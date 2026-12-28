@@ -8497,6 +8497,24 @@ test('v0.5.141: bellows + hollow_fill compile cleanly with 0 mm³ interference, 
   assert.equal(opaqueClr.containedPairs.length, 0);
 });
 
+test('applyBarocadRenderSpec preserves optical glass transmission/ior/film/finish and boosts dielectric glass clearcoat', async () => {
+  const { applyBarocadRenderSpec } = await import('../src/buildMode/buildLookPresets');
+  const { nextRender } = applyBarocadRenderSpec(defaultRender(), {
+    bodyAppearances: {
+      glass: { color: '#cfe8ff', metallic: 0.05, roughness: 0.05, opacity: 0.28, transmission: 0.92, ior: 1.47, film: 0.35 },
+      metal: { color: '#94a3b8', metallic: 0.95, roughness: 0.22, opacity: 1, finish: 'brushed_metal', finishScale: 1.5, finishStrength: 0.6 },
+    },
+  });
+  assert.equal(nextRender.appearances.glass?.transmission, 0.92);
+  assert.equal(nextRender.appearances.glass?.ior, 1.47);
+  assert.equal(nextRender.appearances.glass?.film, 0.35);
+  assert.equal(nextRender.appearances.glass?.clearcoat, 0.95);
+  assert.equal(nextRender.appearances.metal?.finish?.kind, 'brushed_metal');
+  assert.equal(nextRender.appearances.metal?.finish?.scale, 1.5);
+  assert.equal(nextRender.appearances.metal?.finish?.strength, 0.6);
+  assert.equal(nextRender.appearances.metal?.clearcoat, undefined);
+});
+
 
 
 

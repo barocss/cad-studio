@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
@@ -111,7 +111,18 @@ export function BarocssBuildWorkspace({
 }: BarocssBuildWorkspaceProps) {
   const t = useStudioT();
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [chatPct, setChatPct] = useState(36);
+  const [chatPct, setChatPct] = useState(24);
+
+  // Activate studio Product PBR (5-panel softbox IBL, 16-tap AO, contact shadow, ACES Filmic) in 3D Build Mode
+  useEffect(() => {
+    const vp = viewportRef?.current;
+    if (!vp?.setRenderStyle) return;
+    const prev = vp.getRenderStyle?.() ?? 'cad';
+    vp.setRenderStyle('product');
+    return () => {
+      viewportRef?.current?.setRenderStyle?.(prev);
+    };
+  }, [viewportRef]);
 
   const ctrl = useBuildModeController({
     fileName,
@@ -156,7 +167,7 @@ export function BarocssBuildWorkspace({
     const onMove = (e: globalThis.PointerEvent) => {
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect || rect.width <= 0) return;
-      const pct = Math.max(26, Math.min(48, ((e.clientX - rect.left) / rect.width) * 100));
+      const pct = Math.max(20, Math.min(44, ((e.clientX - rect.left) / rect.width) * 100));
       setChatPct(pct);
     };
     const onUp = () => {
@@ -177,7 +188,7 @@ export function BarocssBuildWorkspace({
       data-barocss-build-workspace="true"
     >
       <div
-        className="h-full min-w-[300px] max-w-[560px] shrink-0 overflow-hidden"
+        className="h-full min-w-[280px] max-w-[520px] shrink-0 overflow-hidden"
         style={{ width: `${chatPct}%` }}
       >
         <BuildChatPane
