@@ -399,6 +399,8 @@
   "render.finish.brushed": "Brushed",
   "render.finish.knurled": "Knurled",
   "render.finish.leather_grain": "Leather grain",
+  "render.finish.bead_blasted": "Bead-blasted satin",
+  "render.finish.straight_knurl": "Straight knurl",
   "render.finish.blasted": "Bead-blasted",
   "render.finish.marks": "Marks",
   "render.finish.depth": "Depth",
