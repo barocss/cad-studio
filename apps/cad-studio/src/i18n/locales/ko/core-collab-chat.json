@@ -126,5 +126,8 @@
   "chat.openAria": "AI 코파일럿 열기",
   "chat.openTitle": "AI 코파일럿 열기 (⌘L)",
   "chat.openModelOnly": "AI 코파일럿은 모델 보기에서 열 수 있습니다",
-  "chat.resizeAria": "AI 코파일럿 패널 너비 조절"
+  "chat.resizeAria": "AI 코파일럿 패널 너비 조절",
+  "chat.showDecidedAria": "결정된 제안 보기",
+  "chat.showDecidedTitle": "수락 및 거절된 제안 보기",
+  "designHistory.showAria": "설계 이력 보기"
 }

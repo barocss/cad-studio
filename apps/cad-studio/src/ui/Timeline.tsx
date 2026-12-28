@@ -140,7 +140,7 @@ export function Timeline({
   return (
     <FloatingBar density="compact" className={'card timeline' + (!bodyKey ? ' timeline-compact' : '')} aria-label={t('tl.aria')}>
       <ToolIconButton aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause animation' : animated === 0 && !animation.turntable ? 'Play 360° turntable' : 'Play animation'} onClick={handlePlayToggle}><Icon name={playing ? 'pause' : 'play_arrow'} /></ToolIconButton>
-      <Slider className="scrub flex-1 min-w-[80px]" aria-label={t('tl.timeAria')} min={0} max={animation.duration} step={0.01} value={time} onValueChange={onTime} />
+      <Slider className="scrub flex-1 min-w-12" aria-label={t('tl.timeAria')} min={0} max={animation.duration} step={0.01} value={time} onValueChange={onTime} />
       <span className="mono">{time.toFixed(2)} / </span>
       <Input className={'dur ' + NUM} type="number" aria-label={t('tl.durationAria')} min={0.1} step={0.5} value={animation.duration}
         onChange={e => { const v = Number(e.target.value); if (v >= 0.1) onChange({ ...animation, duration: v }); }} /><span className="mono">s</span>
