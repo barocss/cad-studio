@@ -149,6 +149,24 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             {hasOpen ? t('stlExport.openSurfaceSuffix') : ''}
             {stlFormat === 'ascii-named-faces' ? t('stlExport.namedPatchesSuffix') : ''}
             {stlOrientToBed ? t('stlExport.bedOrientedSuffix') : ''}
+            {(() => {
+              const estTriangles = stlTargets.reduce((sum, body) => {
+                const count = (body as { triangleCount?: number }).triangleCount;
+                return sum + (typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0);
+              }, 0);
+              if (estTriangles <= 0) return null;
+              const estBytes = stlFormat === 'ascii-named-faces' ? estTriangles * 260 : 84 + estTriangles * 50;
+              const estSize = estBytes >= 1024 * 1024
+                ? `${(estBytes / (1024 * 1024)).toFixed(2)} MB`
+                : estBytes >= 1024
+                  ? `${(estBytes / 1024).toFixed(1)} KB`
+                  : `${estBytes} B`;
+              return (
+                <span className="font-mono" data-stl-export-estimate="true">
+                  {' · '}{t('stlExport.estMeshSize', { triangles: estTriangles.toLocaleString(), size: estSize })}
+                </span>
+              );
+            })()}
             {stlApproximation ? ` · ${[
               `${t(stlApproximation.format === 'ascii-stl' ? 'stlExport.compact.formatAscii' : 'stlExport.compact.formatBinary')} ${t('stlExport.compact.unitless', { unit: stlApproximation.unit })}`,
               t('stlExport.compact.sampling', { seg: stlApproximation.segmentsPerQuarter, step: stlApproximation.angularStepDeg }),

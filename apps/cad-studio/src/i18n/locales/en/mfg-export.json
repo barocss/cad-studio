@@ -210,6 +210,7 @@
   "stlExport.exportBtn": "Export",
   "stlExport.preparing": "Preparing…",
   "stlExport.cancelBtn": "Cancel",
+  "stlExport.estMeshSize": "~{triangles} tris · ~{size}",
   "cam.notForProduction": "NOT FOR PRODUCTION",
   "cam.displayEstimate": "display estimate, no G-code",
   "cam.error.noStock": "No machining stock is set on this part yet. Configure a stock block before previewing CNC toolpaths.",

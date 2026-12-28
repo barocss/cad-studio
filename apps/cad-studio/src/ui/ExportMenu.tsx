@@ -30,7 +30,7 @@ const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.f
   dxf: 'export.item.dxf',
   'pack-and-go': 'export.item.packAndGo',
   'release-evidence-bundle': 'export.item.releasePack',
-  'editable-copy': 'export.item.editableCopy',
+  'editable-step-copy': 'export.item.editableCopy',
   iges: 'export.item.iges',
   urdf: 'export.item.urdf',
   mjcf: 'export.item.mjcf',
@@ -386,7 +386,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
         type="button"
         role="menuitem"
         className="export-item"
-        aria-label={item.label}
+        aria-label={displayLabel}
         disabled={isDisabled}
         title={fileStemInvalid ? (fileStemErrorMessage ?? undefined) : item.title}
         onClick={() => choose(item)}
@@ -403,7 +403,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
   return (
     <span ref={anchor} className="export-anchor">
       {inOverflow
-        ? <DropdownMenuItem asChild className="p-0" textValue="Export" onSelect={event => event.preventDefault()}>{triggerButton}</DropdownMenuItem>
+        ? <DropdownMenuItem asChild className="p-0" textValue={t('topbar.exportBtn')} onSelect={event => event.preventDefault()}>{triggerButton}</DropdownMenuItem>
         : triggerButton}
       {open && (
         <div

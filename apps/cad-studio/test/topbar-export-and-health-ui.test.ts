@@ -175,14 +175,14 @@ test('ExportMenu renders accessible trigger and dropdown items with disabled att
     'Export STL',
     'Export 3MF',
     'Export STEP',
-    'Review editable STEP copy',
+    'Editable STEP Copy',
     'Export IGES',
     'Export URDF',
     'Export MJCF',
   ]) {
     assert.match(openHtml, new RegExp(`role="menuitem"[^>]*aria-label="${label}"`), label);
   }
-  assert.match(openHtml, /aria-label="Review editable STEP copy"[^>]*disabled=""/);
+  assert.match(openHtml, /aria-label="Editable STEP Copy"[^>]*disabled=""/);
   assert.match(openHtml, /aria-label="Export MJCF"[^>]*disabled=""/);
   assert.match(openHtml, /ROBOTICS/);
   // #1829: ExportMenu exposes STL/OBJ/3MF mesh unit (mm/cm/in) and resolution (draft/standard/fine) controls
@@ -221,7 +221,7 @@ test('ExportMenu interactive toggle, callbacks, disabled guards, and overflow cl
   tree = InteractiveExportMenu(props);
 
   // Clicking disabled item does not run callback or close menu.
-  byLabel(tree, 'Review editable STEP copy').props.onClick();
+  byLabel(tree, 'Editable STEP Copy').props.onClick();
   byLabel(tree, 'Export MJCF').props.onClick();
   assert.deepEqual(calls, []);
   assert.equal(shared.__ux931Hooks.state, true);
@@ -449,7 +449,7 @@ test('validateExportFileStem and ExportMenu block empty and OS reserved-characte
     );
     assert.match(reservedHtml, /data-export-filename-error="reserved-chars"/);
     assert.ok(reservedHtml.includes('문자를 사용할 수 없습니다'), `Expected KO reserved char error, got: ${reservedHtml}`);
-    assert.match(reservedHtml, /aria-label="Export STEP"[^>]*disabled=""/);
+    assert.match(reservedHtml, /aria-label="STEP 내보내기"[^>]*disabled=""/);
   } finally {
     (globalThis as Loose).localStorage = prevStorage;
     (globalThis as Loose).window = prevWindow;

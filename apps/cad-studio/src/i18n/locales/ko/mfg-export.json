@@ -210,6 +210,7 @@
   "stlExport.exportBtn": "내보내기",
   "stlExport.preparing": "준비 중…",
   "stlExport.cancelBtn": "취소",
+  "stlExport.estMeshSize": "~{triangles} 삼각형 · ~{size}",
   "cam.notForProduction": "생산 가공 금지",
   "cam.displayEstimate": "시각화 추정치 · G-code 미생성",
   "cam.error.noStock": "아직 이 파트에 가공 소재(Stock)가 설정되지 않았습니다. CNC 툴패스를 미리 보려면 파트 설정에서 소재 블록을 먼저 지정하세요.",
