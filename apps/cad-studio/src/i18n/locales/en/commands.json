@@ -616,7 +616,7 @@
   "ribbon.domains.coreSection": "Core Modeling",
   "ribbon.domains.labsSection": "Labs Extensions",
   "ribbon.domains.labsBadge": "Labs",
-  "tooltip.text": "Extrude or engrave 3D vector lettering onto a planar face or origin plane.",
+  "tooltip.text": "Create standalone 3D vector lettering at the origin. To emboss or engrave onto a solid face, select a planar face and use Text Emboss/Engrave.",
   "tooltip.addAssemblyMate": "Constrain two assembly occurrences with Concentric, Coincident, Planar, or Distance mates.",
   "tooltip.openVerificationLabs": "Open engineering verification and physics simulation Labs.",
   "tooltip.openDrawing": "Switch to the associative 2D orthographic & section drawing workspace.",

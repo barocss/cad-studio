@@ -616,7 +616,7 @@
   "ribbon.domains.coreSection": "핵심 모델링",
   "ribbon.domains.labsSection": "Labs 확장 도메인",
   "ribbon.domains.labsBadge": "Labs",
-  "tooltip.text": "평면 또는 원점 기준면 위에 3D 벡터 텍스트를 양각 돌출하거나 음각 각인합니다.",
+  "tooltip.text": "원점에 독립 3D 벡터 텍스트 솔리드를 생성합니다. 솔리드 면에 양각/음각 각인하려면 평면을 선택한 뒤 '텍스트 양각/음각'을 사용하세요.",
   "tooltip.addAssemblyMate": "동심·일치·평면·거리 메이트로 어셈블리 부품 간 구속조건을 추가합니다.",
   "tooltip.openVerificationLabs": "엔지니어링 검증 및 물리 해석 Labs 패널을 엽니다.",
   "tooltip.openDrawing": "연관 2D 정투상·단면 도면 작업공간으로 전환합니다.",
