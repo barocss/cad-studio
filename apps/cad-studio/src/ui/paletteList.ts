@@ -132,6 +132,11 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'spur-gear' || c.id === 'helical-gear' || c.id === 'open-verification-labs') {
+        for (const kw of ['유성', '유성기어', 'planetary', 'planetary gear', '선 기어', '링 기어', 'sun gear', 'ring gear']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       const compactTip = tipLabel.replace(/\s+/g, '');
       if (compactTip && compactTip !== tipLabel && !extraLabels.includes(compactTip)) {
         extraLabels.push(compactTip);

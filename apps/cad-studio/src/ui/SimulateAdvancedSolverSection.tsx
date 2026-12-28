@@ -25,6 +25,7 @@ import type { FeaMaterialId } from '@barocss/cad-cae/fea';
 import type { ExternalSolverKind } from '@barocss/cad-cae/solver-bridge';
 import {
   solveThermalConduction3D,
+  THERMAL_MATERIALS,
   type ThermalConductionResult,
   type ThermalMaterialId,
 } from '@barocss/cad-cae/thermal';
@@ -843,6 +844,10 @@ export function SimulateAdvancedSolverSection({
             {thermalResult && (
               <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2" data-sim-thermal-result="true">
                 <PropertyRow
+                  label={t('simulate.advanced.thermalConductivity')}
+                  value={`${THERMAL_MATERIALS[mapFeaToThermalMaterial(material)].conductivityWPerMK} W/m·K`}
+                />
+                <PropertyRow
                   label={t('simulate.advanced.thermalMaxTemp')}
                   value={`${thermalResult.maxTempC.toFixed(1)} °C`}
                 />
@@ -858,6 +863,9 @@ export function SimulateAdvancedSolverSection({
                   label={t('simulate.advanced.thermalResistance')}
                   value={`${(Math.max(0, thermalResult.maxTempC - (Number(thermalAmbientText) || 25)) / Math.max(1e-6, Number(thermalPowerText) || 1)).toFixed(2)} K/W`}
                 />
+                <div className="mt-1 border-t border-border/40 pt-1 text-[10.5px] leading-snug text-muted-foreground" data-sim-thermal-boundary-note="true">
+                  {t('simulate.advanced.thermalBoundaryNote')}
+                </div>
               </div>
             )}
           </div>
