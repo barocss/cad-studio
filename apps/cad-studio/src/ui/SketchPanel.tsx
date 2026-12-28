@@ -79,7 +79,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { VectorNetworkSketchBar } from './VectorNetworkSketchBar';
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
@@ -971,17 +977,24 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
             };
             return <div className="sk-plane">
               <label className={FIELD}><span>{t('sketch.panel.plane')}</span>
-                <NativeSelect className={CONTROL} aria-label={t('skp.plane')} value={selectValue} onChange={e => handleSelect(e.target.value)}>
-                  {anchor.face && <option value="face">{t('sketch.panel.planeFace')}</option>}
-                  {anchor.vertexPlane && <option value="vertices">{t('sketch.panel.planeVertices')}</option>}
-                  {anchor.midpointPlane && <option value="midpoint">{t('sketch.panel.planeMidpoint')}</option>}
-                  {planes.map(idx => (
-                    <option key={`plane:${idx}`} value={`plane:${idx}`}>
-                      {formatTreeFeatureLabel(featureLabel(constraintDocument.nodes[idx], idx, constraintDocument.nodes), studioLocale)}
-                    </option>
-                  ))}
-                  <option value="xy">{t('sketch.panel.planeXy')}</option><option value="xz">{t('sketch.panel.planeXz')}</option><option value="yz">{t('sketch.panel.planeYz')}</option>
-                </NativeSelect></label>
+                <Select value={selectValue} onValueChange={v => handleSelect(v)}>
+                  <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('skp.plane')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {anchor.face && <SelectItem value="face">{t('sketch.panel.planeFace')}</SelectItem>}
+                    {anchor.vertexPlane && <SelectItem value="vertices">{t('sketch.panel.planeVertices')}</SelectItem>}
+                    {anchor.midpointPlane && <SelectItem value="midpoint">{t('sketch.panel.planeMidpoint')}</SelectItem>}
+                    {planes.map(idx => (
+                      <SelectItem key={`plane:${idx}`} value={`plane:${idx}`}>
+                        {formatTreeFeatureLabel(featureLabel(constraintDocument.nodes[idx], idx, constraintDocument.nodes), studioLocale)}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="xy">{t('sketch.panel.planeXy')}</SelectItem>
+                    <SelectItem value="xz">{t('sketch.panel.planeXz')}</SelectItem>
+                    <SelectItem value="yz">{t('sketch.panel.planeYz')}</SelectItem>
+                  </SelectContent>
+                </Select></label>
               <label className={FIELD}><span>{t('sketch.panel.offset')}</span>
                 <span className={NUM}><Input aria-label={t('skp.planeOffset')} type="number" step="any"
                   {...liveNumber('plane-offset', anchor.offset, value => {
@@ -1006,12 +1019,20 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
 
       {outlines.length > 1 &&
         <label className={FIELD}><span>{t('sketch.activeOutline')}</span>
-          <NativeSelect className={CONTROL} aria-label={t('sketch.activeOutline')} value={activeOutline}
-            onChange={event => onActivateOutline?.(Number(event.target.value))}
-            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-            {activeOutline === '' && <option disabled value="">{t('sketch.chooseOutline')}</option>}
-            {outlines.map(({ index }) => <option key={index} value={index}>{t('sketch.outlineIndex', { index: index + 1 })}</option>)}
-          </NativeSelect>
+          <Select
+            value={activeOutline === '' ? '__choose__' : String(activeOutline)}
+            onValueChange={v => {
+              if (v !== '__choose__') onActivateOutline?.(Number(v));
+            }}
+          >
+            <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('sketch.activeOutline')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {activeOutline === '' && <SelectItem disabled value="__choose__">{t('sketch.chooseOutline')}</SelectItem>}
+              {outlines.map(({ index }) => <SelectItem key={index} value={String(index)}>{t('sketch.outlineIndex', { index: index + 1 })}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>}
       {s && !finishError && !isDuplicateDofStatus && (
         <div className={'sk-status' + (status.warn ? ' open' : '')} role="status"><i />{status.text}</div>

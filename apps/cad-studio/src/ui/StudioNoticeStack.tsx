@@ -213,7 +213,7 @@ export function StudioNoticeStack({
       </div>
       {dismissNotice && (
         <ToolIconButton
-          aria-label="Dismiss"
+          aria-label={t('common.close')}
           onPointerDown={e => { e.stopPropagation(); e.preventDefault(); }}
           onPointerUp={e => e.stopPropagation()}
           onMouseDown={e => e.stopPropagation()}

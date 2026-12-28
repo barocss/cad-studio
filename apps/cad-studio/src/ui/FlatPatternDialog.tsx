@@ -15,7 +15,13 @@ import { Icon } from './atoms';
 import { CONTROL } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
   formatBendDetailSummary,
@@ -317,17 +323,24 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2" style={{ marginBottom: 6 }}>
-        <NativeSelect
-          className={CONTROL}
-          aria-label={t('flatPattern.dxfProfileAria')}
+        <Select
           value={profile}
-          onChange={e => onProfileChange(e.target.value as FlatPatternDxfProfile)}
-          title={t('flatPattern.dxfProfileTip')}
+          onValueChange={v => onProfileChange(v as FlatPatternDxfProfile)}
         >
-          <option value="default">{t('flatPattern.profile.default')}</option>
-          <option value="shop">{t('flatPattern.profile.shop')}</option>
-          <option value="cut-only">{t('flatPattern.profile.cutOnly')}</option>
-        </NativeSelect>
+          <SelectTrigger
+            size="sm"
+            className={`${CONTROL} w-auto min-w-[116px]`}
+            aria-label={t('flatPattern.dxfProfileAria')}
+            title={t('flatPattern.dxfProfileTip')}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">{t('flatPattern.profile.default')}</SelectItem>
+            <SelectItem value="shop">{t('flatPattern.profile.shop')}</SelectItem>
+            <SelectItem value="cut-only">{t('flatPattern.profile.cutOnly')}</SelectItem>
+          </SelectContent>
+        </Select>
         <label className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap cursor-pointer">
           <Checkbox aria-label={t('flatPattern.bendLines')} checked={showBendLines} disabled={isCutOnly} onCheckedChange={checked => setIncludeBendLines(checked)} />
           <span>{t('flatPattern.bendLines')}</span>
@@ -346,9 +359,20 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
       </div>
       <div className="flex flex-wrap gap-1" style={{ position: footerLayout.position, bottom: footerLayout.bottom, flexShrink: footerLayout.flexShrink, background: 'var(--surface-1, inherit)', paddingTop: 6 }}>
         <Button variant="default" aria-label={t('flatPattern.exportDxfAria')} onClick={() => void exportDxf()} title={t('flatPattern.exportDxfTip')}>DXF</Button>
-        <NativeSelect className={CONTROL} aria-label={t('flatPattern.dxfVersionAria')} value={version} onChange={e => setVersion(e.target.value as DxfVersion)} title={t('flatPattern.dxfVersionTip')}>
-          <option value="AC1015">2000</option><option value="AC1009">R12</option>
-        </NativeSelect>
+        <Select value={version} onValueChange={v => setVersion(v as DxfVersion)}>
+          <SelectTrigger
+            size="sm"
+            className={`${CONTROL} w-auto min-w-[78px]`}
+            aria-label={t('flatPattern.dxfVersionAria')}
+            title={t('flatPattern.dxfVersionTip')}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="AC1015">2000</SelectItem>
+            <SelectItem value="AC1009">R12</SelectItem>
+          </SelectContent>
+        </Select>
         <Button variant="ghost" aria-label={t('common.close')} onClick={onClose}>{t('common.close')}</Button>
       </div>
     </div>

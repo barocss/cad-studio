@@ -12,7 +12,13 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Textarea } from '@/components/ui/textarea';
 import { DockSection } from '../layout/DockSection';
@@ -604,15 +610,18 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
             >
               <Icon name="refresh" small />{t('steps.repeat')}
             </Button>
-            <NativeSelect
-              aria-label={t('steps.speedAria')}
-              className="w-16"
+            <Select
               disabled={n <= 1}
               value={String(speed)}
-              onChange={e => onSpeed?.(Number(e.target.value) as StepPlaybackSpeed)}
+              onValueChange={v => onSpeed?.(Number(v) as StepPlaybackSpeed)}
             >
-              {STEP_PLAYBACK_SPEEDS.map(s => <option key={s} value={s}>{s}×</option>)}
-            </NativeSelect>
+              <SelectTrigger size="sm" className="w-16" aria-label={t('steps.speedAria')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STEP_PLAYBACK_SPEEDS.map(s => <SelectItem key={s} value={String(s)}>{s}×</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
           <label className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
             <span className="shrink-0">{t('steps.seek')}</span>
@@ -706,8 +715,14 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
           </ul> : <span className="text-[11px] text-muted-foreground">{t('steps.noMates')}</span>}
         </div>
         <label className={FIELD}><span>{t('steps.explodeLabel')}</span>
-          <NativeSelect aria-label={t('steps.aria.stepExplode')} className="w-24" value={String(step.explode ?? 0)} onChange={e => onExplode(step.id, Number(e.target.value))}>
-            {stepExplodeOptions(step.explode ?? 0).map(k => <option key={k} value={k}>{k ? `×${k}` : t('steps.explodeOff')}</option>)}</NativeSelect></label>
+          <Select value={String(step.explode ?? 0)} onValueChange={v => onExplode(step.id, Number(v))}>
+            <SelectTrigger size="sm" className="w-24" aria-label={t('steps.aria.stepExplode')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {stepExplodeOptions(step.explode ?? 0).map(k => <SelectItem key={k} value={String(k)}>{k ? `×${k}` : t('steps.explodeOff')}</SelectItem>)}
+            </SelectContent>
+          </Select></label>
         <StepExplodeInput key={step.id} value={step.explode ?? 0} onCommit={v => onExplode(step.id, v)} />
         <div className="flex flex-wrap gap-1">
           <Button size="xs" aria-label={t('steps.aria.captureView')} title={step.view ? t('steps.aria.captureViewReplaceTip') : t('steps.aria.captureViewTip')} onClick={() => onCaptureView(step.id)}>{t('steps.captureView')}{step.view ? ' ·' : ''}</Button>
@@ -765,15 +780,17 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
             </div>
             <label className={FIELD}>
               <span>{t('assemble.explode.manualPart')}</span>
-              <NativeSelect
-                aria-label={t('assemble.explode.manualPart')}
-                data-manual-explode-part="true"
-                className="min-w-0 flex-1"
+              <Select
                 value={targetId}
-                onChange={e => onSelectConnectionPartner?.(e.target.value)}
+                onValueChange={v => onSelectConnectionPartner?.(v)}
               >
-                {instances.map(inst => <option key={inst.id} value={inst.id}>{disambiguatedManualNames.get(inst.id) ?? inst.name}</option>)}
-              </NativeSelect>
+                <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('assemble.explode.manualPart')} data-manual-explode-part="true">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {instances.map(inst => <SelectItem key={inst.id} value={inst.id}>{disambiguatedManualNames.get(inst.id) ?? inst.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </label>
             <div className="grid grid-cols-3 gap-1">
               {(['X', 'Y', 'Z'] as const).map((axis, idx) => (
