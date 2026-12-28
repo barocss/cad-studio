@@ -268,7 +268,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
   return (
     <section
       className="mt-2 space-y-1.5 rounded-md border border-[var(--line)] bg-[var(--panel-2)]/40 p-2 text-[11px]"
-      aria-label="BaroCSS Cloud Workspace"
+      aria-label={t('cloudWs.sectionAria')}
       data-cloud-workspace="ready"
       data-cloud-project-id={activeProject?.id ?? ''}
       data-cloud-share-url={shareUrl ?? ''}
@@ -287,7 +287,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             type="button"
             variant="ghost"
             size="xs"
-            aria-label="Cloud Sync settings"
+            aria-label={t('cloudWs.settingsAria')}
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen(open => !open)}
           >
@@ -297,7 +297,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             type="button"
             variant="ghost"
             size="xs"
-            aria-label="Refresh cloud projects"
+            aria-label={t('cloudWs.refreshAria')}
             disabled={isBusy}
             onClick={() => void refreshProjects()}
           >
@@ -309,30 +309,30 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
       {settingsOpen && (
         <form
           className="space-y-1.5 rounded border border-[var(--line)] bg-[var(--panel)] p-1.5"
-          aria-label="Cloud Sync settings form"
+          aria-label={t('cloudWs.settingsFormAria')}
           onSubmit={event => {
             event.preventDefault();
             void handleSaveSettings();
           }}
         >
           <TextInput
-            aria-label="Cloud API URL"
+            aria-label={t('cloudWs.apiUrlAria')}
             placeholder={DEFAULT_CLOUD_API_BASE_URL}
             value={draftBaseUrl}
             onChange={event => setDraftBaseUrl(event.target.value)}
             onKeyDown={stop}
           />
           <TextInput
-            aria-label="Cloud API Key"
+            aria-label={t('cloudWs.apiKeyAria')}
             type="password"
-            placeholder="API key (bcs_live_…)"
+            placeholder={t('cloudWs.apiKeyPlaceholder')}
             value={draftApiKey}
             onChange={event => setDraftApiKey(event.target.value)}
             onKeyDown={stop}
           />
           <div className="flex flex-wrap items-center gap-1">
-            <Button type="submit" variant="default" size="xs" disabled={isBusy} aria-label="Save Cloud settings">
-              Save &amp; Connect
+            <Button type="submit" variant="default" size="xs" disabled={isBusy} aria-label={t('cloudWs.saveSettingsAria')}>
+              {t('cloudWs.saveConnectBtn')}
             </Button>
             <Button
               type="button"
@@ -344,7 +344,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
                 setSettingsOpen(false);
               }}
             >
-              Cancel
+              {t('cloudWs.cancelBtn')}
             </Button>
           </div>
         </form>
@@ -353,7 +353,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
       {!activeProject ? (
         <form
           className="space-y-1"
-          aria-label="Save current part to BaroCSS Cloud"
+          aria-label={t('cloudWs.saveFormAria')}
           onSubmit={event => {
             event.preventDefault();
             void handleSaveNewProject();
@@ -370,7 +370,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             onKeyDown={stop}
           />
           <TextInput
-            aria-label="Cloud revision message"
+            aria-label={t('cloudWs.revisionMsgAria')}
             placeholder={t('versions.cloud.revisionMsgPlaceholder')}
             value={revisionMessage}
             onChange={event => setRevisionMessage(event.target.value)}
@@ -382,13 +382,13 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             size="xs"
             className="w-full"
             disabled={isBusy}
-            aria-label="Save to Cloud"
+            aria-label={t('cloudWs.saveBtnAria')}
           >
             {busyAction === 'create' ? t('versions.cloud.savingBtn') : t('versions.cloud.saveBtn')}
           </Button>
         </form>
       ) : (
-        <div className="space-y-1.5 rounded border border-[var(--line)] bg-[var(--panel)] p-1.5" aria-label="Active cloud project">
+        <div className="space-y-1.5 rounded border border-[var(--line)] bg-[var(--panel)] p-1.5" aria-label={t('cloudWs.activeProjectAria')}>
           <div className="flex items-center justify-between gap-1">
             <div className="min-w-0">
               <div className="truncate font-medium" title={activeProject.name}>{activeProject.name}</div>
@@ -400,7 +400,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
               type="button"
               variant="ghost"
               size="xs"
-              aria-label="Detach active cloud project"
+              aria-label={t('cloudWs.detachAria')}
               onClick={() => {
                 setActiveProject(null);
                 setRevisions([]);
@@ -408,7 +408,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
                 setShareCopied(false);
               }}
             >
-              New
+              {t('cloudWs.newBtn')}
             </Button>
           </div>
 
@@ -420,8 +420,8 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             }}
           >
             <TextInput
-              aria-label="Cloud revision message"
-              placeholder="Commit note (optional)"
+              aria-label={t('cloudWs.revisionMsgAria')}
+              placeholder={t('cloudWs.commitNotePlaceholder')}
               value={revisionMessage}
               onChange={event => setRevisionMessage(event.target.value)}
               onKeyDown={stop}
@@ -433,9 +433,9 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
                 size="xs"
                 className="flex-1"
                 disabled={isBusy}
-                aria-label="Commit Cloud Revision"
+                aria-label={t('cloudWs.commitAria')}
               >
-                {busyAction === 'commit' ? 'Committing…' : 'Commit Revision'}
+                {busyAction === 'commit' ? t('cloudWs.committingBtn') : t('cloudWs.commitBtn')}
               </Button>
               <Button
                 type="button"
@@ -443,41 +443,41 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
                 size="xs"
                 className="flex-1"
                 disabled={isBusy}
-                aria-label="Copy Share Link"
+                aria-label={t('cloudWs.copyShareAria')}
                 onClick={() => void handleCreateShareLink()}
               >
-                {busyAction === 'share' ? 'Minting…' : 'Copy Share Link'}
+                {busyAction === 'share' ? t('cloudWs.mintingBtn') : t('cloudWs.copyShareBtn')}
               </Button>
             </div>
           </form>
 
           {shareUrl && (
             <div
-              className="space-y-1 rounded border border-[var(--accent)]/40 bg-[var(--accent)]/10 p-1.5 text-[10px]"
-              aria-label="Public review share link"
+              className="space-y-1 rounded border border-primary/40 bg-primary/10 p-1.5 text-[10px]"
+              aria-label={t('cloudWs.shareLinkAria')}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="font-medium text-[var(--accent-text,var(--accent))]">
-                  {shareCopied ? 'Copied review link' : 'Review share link'}
+                <span className="font-medium text-[var(--studio-accent-text)]">
+                  {shareCopied ? t('cloudWs.copiedReviewLink') : t('cloudWs.reviewShareLink')}
                 </span>
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     variant="ghost"
                     size="xs"
-                    aria-label="Copy generated review link"
+                    aria-label={t('cloudWs.copyGeneratedAria')}
                     onClick={() => void handleCopyExistingShare()}
                   >
-                    Copy
+                    {t('cloudWs.copyBtn')}
                   </Button>
                   <a
                     href={shareUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text,var(--accent))] underline"
-                    aria-label="Open shared review in new tab"
+                    className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--studio-accent-text)] underline"
+                    aria-label={t('cloudWs.openSharedAria')}
                   >
-                    Open
+                    {t('cloudWs.openBtn')}
                   </a>
                 </div>
               </div>
@@ -486,9 +486,9 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
           )}
 
           {revisions.length > 0 && (
-            <div className="space-y-0.5 pt-0.5" aria-label="Cloud revisions">
+            <div className="space-y-0.5 pt-0.5" aria-label={t('cloudWs.revisionsAria')}>
               <div className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Revisions ({revisions.length})
+                {t('cloudWs.revisionsHeading', { count: revisions.length })}
               </div>
               <ul className="m-0 list-none space-y-0.5 pl-0">
                 {revisions.slice(0, 5).map(rev => (
@@ -509,13 +509,13 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
       )}
 
       {projectsLoaded && (
-        <div className="space-y-1 pt-0.5" aria-label="Cloud projects">
+        <div className="space-y-1 pt-0.5" aria-label={t('cloudWs.projectsAria')}>
           <div className="flex items-center justify-between text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-            <span>Cloud projects</span>
+            <span>{t('cloudWs.projectsHeading')}</span>
             <span>{projects.length}</span>
           </div>
           {projects.length === 0 ? (
-            <div className="text-[10px] text-muted-foreground">No cloud projects saved yet.</div>
+            <div className="text-[10px] text-muted-foreground">{t('cloudWs.noProjects')}</div>
           ) : (
             <ul className="m-0 list-none space-y-1 pl-0">
               {projects.map(project => {
@@ -538,10 +538,10 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
                       variant={isActive ? 'secondary' : 'ghost'}
                       size="xs"
                       disabled={isBusy}
-                      aria-label={`Load cloud project ${project.name}`}
+                      aria-label={t('cloudWs.loadProjectAria', { name: project.name })}
                       onClick={() => void handleLoadProject(project.id)}
                     >
-                      {busyAction === `load:${project.id}` ? '…' : 'Load'}
+                      {busyAction === `load:${project.id}` ? '…' : t('cloudWs.loadBtn')}
                     </Button>
                   </li>
                 );
@@ -552,7 +552,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
       )}
 
       {statusMessage && (
-        <div className="text-[10px] text-muted-foreground" role="status" aria-label="Cloud workspace status">
+        <div className="text-[10px] text-muted-foreground" role="status" aria-label={t('cloudWs.statusAria')}>
           {statusMessage}
         </div>
       )}

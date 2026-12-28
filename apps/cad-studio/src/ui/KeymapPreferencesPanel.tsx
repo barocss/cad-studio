@@ -519,7 +519,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                       {t(CATEGORY_BADGE_KEY[cmd.category])}
                     </span>
                     {isCustom && (
-                      <span className="shrink-0 text-[11px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">
+                      <span className="shrink-0 text-[11px] font-semibold uppercase text-[var(--studio-accent-text)]">
                         {t('keymap.customBadge')}
                       </span>
                     )}
@@ -528,7 +528,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                 <div className="flex shrink-0 items-center gap-2">
                   <div className="flex items-center gap-1">
                     {isCapturing ? (
-                      <span className="text-[12px] font-medium text-[var(--accent-text,var(--accent))]">
+                      <span className="text-[12px] font-medium text-[var(--studio-accent-text)]">
                         {t('keymap.pressKeyPrompt')}
                       </span>
                     ) : chords.length > 0 ? (
