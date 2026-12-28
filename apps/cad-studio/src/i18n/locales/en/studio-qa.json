@@ -563,5 +563,7 @@
   "assemblyVideo.exporting": "Encoding video… {percent}%",
   "assemblyVideo.exported": "Saved {name}.",
   "assemblyVideo.cancelled": "Export cancelled.",
-  "assemblyVideo.cancel": "Cancel"
+  "assemblyVideo.cancel": "Cancel",
+  "render.finish.bead_blasted": "Bead blasted",
+  "render.finish.straight_knurl": "Straight knurl"
 }
