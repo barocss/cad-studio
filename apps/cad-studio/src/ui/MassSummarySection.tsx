@@ -124,7 +124,7 @@ export function MassSummarySection({
         })}
       >
         <div className="kv">
-          {primaryLabel} <b aria-label="Mass pending">…</b>
+          {primaryLabel} <b aria-label={t('massSum.pendingAria')}>…</b>
         </div>
         <MassBodyList
           title={t('massSummary.pending', { pending: summary.pending.length, total: summary.totalBodies })}
@@ -179,13 +179,13 @@ export function MassSummarySection({
           count: summary.excluded.length,
         })}
       >
-        <div className="kv" aria-label="Partial mass total">
+        <div className="kv" aria-label={t('massSum.partialTotalAria')}>
           <span>
             {translateMassSew(locale, 'mass.partialMass')} <span className="muted">({ratio})</span>
           </span>
           <b>{formatMassG(summary.properties.mass)}</b>
         </div>
-        <div className="kv" aria-label="Partial centre of mass">
+        <div className="kv" aria-label={t('massSum.partialComAria')}>
           <span>
             {translateMassSew(locale, 'mass.centreOfMass')} <span className="muted">({ratio})</span>
           </span>
@@ -215,10 +215,10 @@ export function MassSummarySection({
           count: summary.unavailable.length + summary.excluded.length,
         })}
       >
-        <div className="kv warn" aria-label="Mass status">
+        <div className="kv warn" aria-label={t('massSum.statusAria')}>
           {primaryLabel} <b>{translateMassSew(locale, summary.hasUnresolvedMaterial ? 'mass.status.unknown' : 'mass.status.incomplete')}</b>
         </div>
-        <div className="kv muted" aria-label="Partial mass subtotal">
+        <div className="kv muted" aria-label={t('massSum.partialSubAria')}>
           <span>{translateMassSew(locale, 'mass.partialSubtotal', { ratio })}</span>
           <b>{formatMassG(summary.properties.mass)}</b>
         </div>
@@ -253,7 +253,7 @@ export function MassSummarySection({
           count: summary.unavailable.length + summary.excluded.length,
         })}
       >
-        <div className="kv warn" aria-label="Mass status">
+        <div className="kv warn" aria-label={t('massSum.statusAria')}>
           {primaryLabel} <b>{translateMassSew(locale, summary.hasUnresolvedMaterial ? 'mass.status.unknown' : 'mass.status.unavailable')}</b>
         </div>
         <MassBodyList
@@ -285,7 +285,7 @@ export function MassSummarySection({
         count: summary.excluded.length,
       })}
     >
-      <div className="kv muted" aria-label="Mass status">
+      <div className="kv muted" aria-label={t('massSum.statusAria')}>
         {primaryLabel} <b>{translateMassSew(locale, 'mass.status.noSolidMass')}</b>
       </div>
       <MassBodyList
