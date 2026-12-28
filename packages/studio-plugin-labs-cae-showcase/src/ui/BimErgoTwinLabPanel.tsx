@@ -133,10 +133,12 @@ export function BimErgoTwinLabPanel(_props: BimErgoTwinLabPanelProps) {
             title="BIM IFC 4.3 Storey Clip &amp; MEP Clash"
             meta={
               <Badge
-                variant={bimRes.clashReport.clashCount === 0 ? 'secondary' : 'destructive'}
+                variant={bimZMinMm >= bimZMaxMm || bimRes.clashReport.clashCount > 0 ? 'destructive' : 'secondary'}
                 className="font-mono text-[10px]"
               >
-                {bimRes.clashReport.clashCount} CLASH{bimRes.clashReport.clashCount === 1 ? '' : 'ES'}
+                {bimZMinMm >= bimZMaxMm
+                  ? 'INVALID RANGE'
+                  : `${bimRes.clashReport.clashCount} CLASH${bimRes.clashReport.clashCount === 1 ? '' : 'ES'}`}
               </Badge>
             }
           >
@@ -196,7 +198,7 @@ export function BimErgoTwinLabPanel(_props: BimErgoTwinLabPanelProps) {
             <div
               role="alert"
               data-bim-inverted-z-warning="true"
-              className="rounded border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
+              className="rounded border border-red-500/50 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-300"
             >
               Invalid storey slice range: Z Min ({bimZMinMm} mm) must be less than Z Max ({bimZMaxMm} mm).
             </div>
