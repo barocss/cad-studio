@@ -169,7 +169,7 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
       </div>
 
       {/* Tool modes */}
-      <div className="grid grid-cols-2 gap-1 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label="Tool">
+      <div className="grid grid-cols-2 gap-1 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label={t('skel.aria.tool')}>
         {modes.map(m => (
           <Button
             key={m.id}
@@ -188,7 +188,7 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
 
       {/* Work plane + Axis lock */}
       <div className="grid grid-cols-1 gap-1.5">
-        <div className="grid grid-cols-4 gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label="Work plane">
+        <div className="grid grid-cols-4 gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label={t('skel.aria.workPlane')}>
           <Button
             type="button"
             variant="ghost"
@@ -215,7 +215,7 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
             </Button>
           ))}
         </div>
-        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label="Axis lock">
+        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label={t('skel.aria.axisLock')}>
           {(['x', 'y', 'z'] as const).map(a => (
             <Button
               key={a}
@@ -314,7 +314,7 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
           <Input
             type="text"
             inputMode="decimal"
-            aria-label="Delta X mm"
+            aria-label={t('skel.aria.deltaX')}
             data-sketch3d-dx="true"
             value={dx}
             onChange={e => setDx(e.target.value)}
@@ -324,7 +324,7 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
           <Input
             type="text"
             inputMode="decimal"
-            aria-label="Delta Y mm"
+            aria-label={t('skel.aria.deltaY')}
             data-sketch3d-dy="true"
             value={dy}
             onChange={e => setDy(e.target.value)}
@@ -334,7 +334,7 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
           <Input
             type="text"
             inputMode="decimal"
-            aria-label="Delta Z mm"
+            aria-label={t('skel.aria.deltaZ')}
             data-sketch3d-dz="true"
             value={dz}
             onChange={e => setDz(e.target.value)}
@@ -457,21 +457,21 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
         </div>
       </div>
 
-      <div className={'skeleton-status ' + (solve?.status ?? 'error')} aria-label="Sketch status" data-status={solve?.status ?? 'error'}>
+      <div className={'skeleton-status ' + (solve?.status ?? 'error')} aria-label={t('skel.aria.status')} data-status={solve?.status ?? 'error'}>
         {d && 'error' in d ? d.error : solve ? statusText(solve, locale) : '—'}
         {solve && solve.status === 'under' && <span className="muted small"> · {t('sketch3d.status.freePointsBlue')}</span>}
       </div>
 
       <div className={FIELD}>
-        <span>{t('sketch3d.pickedLabel')}</span> <b aria-label="Picked">{picked}</b>
+        <span>{t('sketch3d.pickedLabel')}</span> <b aria-label={t('skel.aria.picked')}>{picked}</b>
       </div>
 
-      <div className="cage-ops" aria-label="Constraints offered">
+      <div className="cage-ops" aria-label={t('skel.aria.constraintsOffered')}>
         {offers(s.draft, sel, editor.plane, locale).map(o => (
           <Button
             key={o.label}
             variant="ghost"
-            aria-label={'Add ' + o.label}
+            aria-label={t('skel.aria.addConstraint', { label: o.label })}
             onMouseDown={preventDockPointerFocus}
             onClick={() => editor.addConstraint(o.constraint)}
           >
@@ -481,14 +481,14 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
       </div>
 
       {!!s.draft.constraints.length && (
-        <ul className="skeleton-constraints" aria-label="Constraints">
+        <ul className="skeleton-constraints" aria-label={t('skel.aria.constraints')}>
           {s.draft.constraints.map((c, k) => {
             const v = c.kind === 'angle' ? c.degrees : c.kind === 'length' || c.kind === 'distance' ? c.value : null;
             return (
               <li
                 key={k}
                 className={(unmet.has(k) ? 'bad ' : redundant.has(k) ? 'over ' : '') + (sel.constraints.includes(k) ? 'sel' : '')}
-                aria-label={`Constraint ${k + 1}`}
+                aria-label={t('skel.aria.constraintItem', { num: k + 1 })}
               >
                 <Button
                   variant="ghost"
@@ -524,13 +524,13 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
       </div>
 
       <div className="flex items-center gap-1 pt-1">
-        <Button variant="ghost" size="xs" aria-label="Undo 3D sketch step" disabled={!editor.historyAvailable.undo} onMouseDown={preventDockPointerFocus} onClick={editor.undo}>
+        <Button variant="ghost" size="xs" aria-label={t('skel.aria.undo')} disabled={!editor.historyAvailable.undo} onMouseDown={preventDockPointerFocus} onClick={editor.undo}>
           {t('sketch3d.undo')}
         </Button>
         <Button
           variant="ghost"
           size="xs"
-          aria-label="Delete picked"
+          aria-label={t('skel.aria.delete')}
           disabled={!sel.points.length && !sel.segments.length && !sel.constraints.length}
           onMouseDown={preventDockPointerFocus}
           onClick={editor.removeSelected}
@@ -538,10 +538,10 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
           {t('sketch3d.delete')}
         </Button>
         <span className="flex-1" />
-        <Button variant="ghost" size="xs" aria-label="Cancel 3D sketch" onMouseDown={preventDockPointerFocus} onClick={editor.cancel}>
+        <Button variant="ghost" size="xs" aria-label={t('skel.aria.cancel')} onMouseDown={preventDockPointerFocus} onClick={editor.cancel}>
           {t('sketch3d.cancel')}
         </Button>
-        <Button variant="default" size="xs" aria-label="Apply 3D sketch" disabled={!canApply} onMouseDown={preventDockPointerFocus} onClick={editor.apply}>
+        <Button variant="default" size="xs" aria-label={t('skel.aria.apply')} disabled={!canApply} onMouseDown={preventDockPointerFocus} onClick={editor.apply}>
           {t('sketch3d.finish')}
         </Button>
       </div>
