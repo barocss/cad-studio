@@ -256,8 +256,8 @@ export const FINISH_LABEL: Record<FinishKind, string> = {
   brushed: 'Brushed',
   brushed_metal: 'Brushed metal',
   carbon_weave: 'Carbon weave',
-  knurled: 'Knurled',
   leather_grain: 'Leather grain',
+  knurled: 'Knurled',
   blasted: 'Bead-blasted',
 };
 export const FINISH_START: AppearanceFinish = { kind: 'cast', scale: 0.5, strength: 0.6 };
@@ -301,4 +301,3 @@ export async function textureImage(file: File, most: number): Promise<string> {
     return c.toDataURL(file.type === 'image/png' || file.type === 'image/gif' ? 'image/png' : 'image/jpeg', 0.9);
   } finally { bitmap.close(); }
 }
-

@@ -1,6 +1,6 @@
-import { useState, type RefObject } from 'react';
-import { getRuntimeDofAperture, setRuntimeDofAperture } from '../viewport/post';
+import type { RefObject } from 'react';
 import type { Hex, RenderPost, RenderSettings, StudioKind } from '@barocss/cad-model/doc';
+import { APERTURE_DOF_BOUNDS, sanitizeApertureDof, type ApertureBokehDofSettings } from '../viewport/post';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { Button } from '@/components/ui/button';
@@ -36,10 +36,13 @@ export interface RenderCameraEnvironmentTabProps {
   slider: (label: string, value: number, set: (v: number) => void, min?: number, max?: number, step?: number, help?: { unit: string; text: string; }) => import("react").JSX.Element;
   color: (label: string, value: Hex, set: (v: Hex) => void) => import("react").JSX.Element;
   check: (label: string, value: boolean, set: (v: boolean) => void, name?: string) => import("react").JSX.Element;
+  apertureDof?: ApertureBokehDofSettings;
+  onApertureDofChange?: (next: ApertureBokehDofSettings) => void;
+  onOpenAssemblyVideo?: () => void;
+  assemblyVideoDisabledReason?: string;
 }
 export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProps) {
-  const { render, onChange, onSaveCamera, onUseCamera, available, fov, onFov, t, unavailableId, tab, showPostControls, setShowPostControls, env, setEnv, environmentRequest, importImage, post, setPost, pickingFocus, pickFocus, slider, color, check } = props;
-  const [dofAperture, setDofAperture] = useState<number>(() => getRuntimeDofAperture());
+  const { render, onChange, onSaveCamera, onUseCamera, available, fov, onFov, t, unavailableId, tab, showPostControls, setShowPostControls, env, setEnv, environmentRequest, importImage, post, setPost, pickingFocus, pickFocus, slider, color, check, apertureDof, onApertureDofChange, onOpenAssemblyVideo, assemblyVideoDisabledReason } = props;
   return (
     <>
       {tab === 'camera' && <div className="render-section [&>[data-slot=button]]:self-start">
@@ -93,15 +96,75 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
           onChange={e => { const focus = Number(e.target.value); if (Number.isFinite(focus) && focus > 0) setPost({ depthOfField: { focus, blur: post.depthOfField?.blur ?? 0 } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>
         <label className={FIELD}><span>{t('render.blurRadius')}</span><span className={NUM}><Input type="number" aria-label={t('render.blurRadius')} className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" min={0} max={24} step={0.5} value={post.depthOfField?.blur ?? 0}
           onChange={e => { const blur = Number(e.target.value); if (Number.isFinite(blur) && blur >= 0 && blur <= 24) setPost({ depthOfField: { focus: post.depthOfField?.focus ?? render.camera?.distance ?? 160, blur } }); }} onKeyDown={e => e.stopPropagation()} /><em>px</em></span></label>
-        <label className={FIELD}><span>{t('render.dofAperture')}</span><span className={NUM}><Input type="number" aria-label={t('render.dofAperture')} data-render-dof-aperture="true" className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" min={0} max={8} step={0.5} value={dofAperture}
-          onChange={e => { const next = Number(e.target.value); if (Number.isFinite(next) && next >= 0 && next <= 8) { setDofAperture(next); setRuntimeDofAperture(next); setPost({ depthOfField: { focus: post.depthOfField?.focus ?? render.camera?.distance ?? 160, blur: next > 0 ? Math.max(4, post.depthOfField?.blur ?? 8) : (post.depthOfField?.blur ?? 0) } }); } }} onKeyDown={e => e.stopPropagation()} /><em>B</em></span></label>
         <Button variant="ghost" disabled={!available} aria-describedby={!available ? unavailableId : undefined} aria-pressed={pickingFocus} onClick={pickFocus}>{pickingFocus ? t('render.cancelFocus') : t('render.pickFocus')}</Button>
         {pickingFocus && <div role="status" className="muted small">{t('render.camera.pickFocusHint')}</div>}
         {!available && <div role="status" className="muted small">{t('render.camera.unavailableHint')}</div>}
+        {apertureDof && onApertureDofChange && (
+          <div className="mt-1 flex flex-col gap-1.5 border-t border-border/50 pt-2" data-render-aperture-dof="true">
+            {check(
+              t('render.bokeh.enable'),
+              apertureDof.enabled,
+              enabled => onApertureDofChange(sanitizeApertureDof({ ...apertureDof, enabled })),
+              t('render.bokeh.enable'),
+            )}
+            {apertureDof.enabled ? (
+              <>
+                {slider(
+                  t('render.bokeh.focusDistance'),
+                  apertureDof.focusDistance,
+                  focusDistance => onApertureDofChange(sanitizeApertureDof({ ...apertureDof, focusDistance })),
+                  APERTURE_DOF_BOUNDS.focusDistance.min,
+                  2000,
+                  1,
+                  { unit: 'mm', text: t('render.bokeh.focusDistanceHint') },
+                )}
+                {slider(
+                  t('render.bokeh.aperture'),
+                  apertureDof.aperture,
+                  aperture => onApertureDofChange(sanitizeApertureDof({ ...apertureDof, aperture })),
+                  APERTURE_DOF_BOUNDS.aperture.min,
+                  APERTURE_DOF_BOUNDS.aperture.max,
+                  0.01,
+                  { unit: 'f', text: t('render.bokeh.apertureHint') },
+                )}
+                {slider(
+                  t('render.bokeh.maxBlurPx'),
+                  apertureDof.maxBlurPx,
+                  maxBlurPx => onApertureDofChange(sanitizeApertureDof({ ...apertureDof, maxBlurPx })),
+                  APERTURE_DOF_BOUNDS.maxBlurPx.min,
+                  APERTURE_DOF_BOUNDS.maxBlurPx.max,
+                  0.5,
+                  { unit: 'px', text: t('render.bokeh.maxBlurPxHint') },
+                )}
+              </>
+            ) : (
+              <div className="muted small">{t('render.bokeh.offHint')}</div>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap gap-1">
           <Button variant="ghost" onClick={onSaveCamera}>{t('render.saveCamera')}</Button>
           <Button variant="ghost" disabled={!render.camera} onClick={onUseCamera}>{t('render.useCamera')}</Button>
         </div>
+        {onOpenAssemblyVideo && (
+          <div className="mt-1 flex flex-col gap-1 border-t border-border/50 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="w-full justify-center"
+              disabled={Boolean(assemblyVideoDisabledReason)}
+              title={assemblyVideoDisabledReason ?? t('assemblyVideo.title')}
+              data-assembly-video-trigger="true"
+              onClick={onOpenAssemblyVideo}
+            >
+              {t('assemblyVideo.trigger')}
+            </Button>
+            {assemblyVideoDisabledReason && (
+              <div role="status" className="muted small">{assemblyVideoDisabledReason}</div>
+            )}
+          </div>
+        )}
 
         <div className="mt-2 w-full border-t border-border/60 pt-2" data-render-post-advanced="true">
           <Button
