@@ -16,6 +16,7 @@ import './quickstart.css';
 
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 export { parameterUnit };
 
 export interface QuickParameterSlidersProps {
@@ -51,6 +52,7 @@ export function QuickParameterSliders({
   onOpenQuickFit,
   onDismiss,
 }: QuickParameterSlidersProps) {
+  const t = useStudioT();
   const [collapsed, setCollapsed] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, number>>({});
   const [lockedBounds, setLockedBounds] = useState<Record<string, ParameterSliderBounds>>({});
@@ -252,7 +254,7 @@ export function QuickParameterSliders({
   if (!visible.length) return null;
 
   return (
-    <aside className={'card quick-params' + (collapsed ? ' collapsed' : '')} aria-label="Live parameters">
+    <aside className={'card quick-params' + (collapsed ? ' collapsed' : '')} aria-label={t('qps.asideAria')}>
       <div className="quick-params-head">
         <button
           type="button"
@@ -270,7 +272,7 @@ export function QuickParameterSliders({
             <Button
               type="button"
               variant="outline" size="xs"
-              aria-label="Reset all parameters"
+              aria-label={t('qps.resetAllAria')}
               title="Reset all surfaced parameters to their initial values"
               onClick={resetAll}
             >
@@ -280,7 +282,7 @@ export function QuickParameterSliders({
           <button
             type="button"
             className={'ghost tiny quick-params-live-btn' + (livePreview ? ' active' : '')}
-            aria-label="Toggle live preview while dragging"
+            aria-label={t('qps.toggleLiveAria')}
             aria-pressed={livePreview}
             title={liveFastReady
               ? `Live drag preview (last rebuild ${Math.round(lastMs ?? 0)} ms)`
@@ -293,7 +295,7 @@ export function QuickParameterSliders({
             <Button
               type="button"
               variant="outline" size="xs"
-              aria-label="Open Quick-Fit Configure view"
+              aria-label={t('qps.openQuickFitAria')}
               title="Open Quick-Fit Configure view"
               onClick={onOpenQuickFit}
             >
@@ -303,7 +305,7 @@ export function QuickParameterSliders({
           <Button
             type="button"
             variant="outline" size="xs"
-            aria-label="Open full parameters panel"
+            aria-label={t('qps.openAllAria')}
             title="Open Parameters panel"
             onClick={onOpenAllParameters}
           >
@@ -312,7 +314,7 @@ export function QuickParameterSliders({
           <ToolIconButton
             type="button"
             size="tiny"
-            aria-label="Hide floating parameter sliders"
+            aria-label={t('qps.hideAria')}
             title="Hide sliders"
             onClick={onDismiss}
           >

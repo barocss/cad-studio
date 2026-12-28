@@ -108,8 +108,8 @@ export function Timeline({
   };
   if (collapsed) {
     return (
-      <FloatingBar density="compact" className="card timeline timeline-collapsed" aria-label="Timeline">
-        <ToolIconButton aria-label="Expand timeline" title="Show animation & turntable timeline" onClick={() => setCollapsed(false)}>
+      <FloatingBar density="compact" className="card timeline timeline-collapsed" aria-label={t('tl.aria')}>
+        <ToolIconButton aria-label={t('tl.expandAria')} title={t('tl.expandTip')} onClick={() => setCollapsed(false)}>
           <Icon name="expand_less" />
         </ToolIconButton>
         <button type="button" className="link" aria-label={t('a11y.timeline.expand')} onClick={() => setCollapsed(false)}>
@@ -131,11 +131,11 @@ export function Timeline({
     );
   }
   return (
-    <FloatingBar density="compact" className={'card timeline' + (!bodyKey ? ' timeline-compact' : '')} aria-label="Timeline">
+    <FloatingBar density="compact" className={'card timeline' + (!bodyKey ? ' timeline-compact' : '')} aria-label={t('tl.aria')}>
       <ToolIconButton aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause animation' : animated === 0 && !animation.turntable ? 'Play 360° turntable' : 'Play animation'} onClick={handlePlayToggle}><Icon name={playing ? 'pause' : 'play_arrow'} /></ToolIconButton>
-      <input className="scrub" type="range" aria-label="Time" min={0} max={animation.duration} step={0.01} value={time} onChange={e => onTime(Number(e.target.value))} />
+      <input className="scrub" type="range" aria-label={t('tl.timeAria')} min={0} max={animation.duration} step={0.01} value={time} onChange={e => onTime(Number(e.target.value))} />
       <span className="mono">{time.toFixed(2)} / </span>
-      <Input className={'dur ' + NUM} type="number" aria-label="Duration" min={0.1} step={0.5} value={animation.duration}
+      <Input className={'dur ' + NUM} type="number" aria-label={t('tl.durationAria')} min={0.1} step={0.5} value={animation.duration}
         onChange={e => { const v = Number(e.target.value); if (v >= 0.1) onChange({ ...animation, duration: v }); }} /><span className="mono">s</span>
       {onTimeScale && (
         <NativeSelect
@@ -160,7 +160,7 @@ export function Timeline({
           {speedBadgeText}
         </StatusPill>
       )}
-      <label className="check-inline"><input type="checkbox" aria-label="Turntable" checked={animation.turntable} onChange={e => onChange({ ...animation, turntable: e.target.checked })} />{t('render.timeline.turntable')}</label>
+      <label className="check-inline"><input type="checkbox" aria-label={t('tl.turntableAria')} checked={animation.turntable} onChange={e => onChange({ ...animation, turntable: e.target.checked })} />{t('render.timeline.turntable')}</label>
       {onExportVideo && onIncludeTimeScaleOverlay && (
         <label className="check-inline text-[11px]" title={t('playback.timeScale.exportOverlayTitle')}>
           <Checkbox

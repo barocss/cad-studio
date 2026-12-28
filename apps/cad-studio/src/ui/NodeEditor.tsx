@@ -2920,7 +2920,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               <input
                 type="number"
                 step={1}
-                aria-label="Axis X (mm)"
+                aria-label={t('ne.axisXAria')}
                 disabled={ordinaryLocked || !!node.suppressed}
                 value={Number.isFinite(cx) ? cx : 0}
                 onChange={e => updateShaftPlacement(Number(e.target.value), cy, cz)}
@@ -2931,7 +2931,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               <input
                 type="number"
                 step={1}
-                aria-label="Axis Y (mm)"
+                aria-label={t('ne.axisYAria')}
                 disabled={ordinaryLocked || !!node.suppressed}
                 value={Number.isFinite(cy) ? cy : 0}
                 onChange={e => updateShaftPlacement(cx, Number(e.target.value), cz)}
@@ -2942,7 +2942,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               <input
                 type="number"
                 step={1}
-                aria-label="Position Z (mm)"
+                aria-label={t('ne.posZAria')}
                 disabled={ordinaryLocked || !!node.suppressed}
                 value={Number.isFinite(cz) ? cz : 0}
                 onChange={e => updateShaftPlacement(cx, cy, Number(e.target.value))}
@@ -3110,10 +3110,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               : 'Select the verified planar candidate opening face on this feature’s body.')}
         </div>
         <div className="row-actions">
-          <Button type="button" variant="default" size="sm" className="primary" aria-label="Apply face replacement"
+          <Button type="button" variant="default" size="sm" className="primary" aria-label={t('ne.applyFaceReplaceAria')}
             disabled={changed || shellFaceReplacement.draft.pending || !shellFaceReplacement.draft.name}
             onClick={shellFaceReplacement.apply}>{t('nodeEditor.applyFace')}</Button>
-          <Button type="button" variant="outline" size="sm" aria-label="Cancel face replacement"
+          <Button type="button" variant="outline" size="sm" aria-label={t('ne.cancelFaceReplaceAria')}
             onClick={shellFaceReplacement.cancel}>{t('nodeEditor.cancel')}</Button>
         </div>
       </> : <Button type="button" variant="outline" size="sm" disabled={ordinaryLocked || changed || hasInvalidNumber || !sameDraftScope}
@@ -3139,7 +3139,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             disabled={changed || edgeReplacement.draft.pending || (edgeReplacement.group
               ? !edgeReplacement.group.picks.every(Boolean) : !edgeReplacement.draft.name)}
             onClick={edgeReplacement.apply}>{edgeReplacement.grouped ? 'Apply edges' : 'Apply edge'}</Button>
-          <Button variant="outline" size="sm" type="button" aria-label="Cancel edge replacement" onClick={edgeReplacement.cancel}>Cancel</Button>
+          <Button variant="outline" size="sm" type="button" aria-label={t('ne.cancelEdgeReplaceAria')} onClick={edgeReplacement.cancel}>{t('common.cancel')}</Button>
         </div>
       </> : <Button variant="outline" size="sm" type="button" disabled={pending || changed || hasInvalidNumber || !sameDraftScope} onClick={() => { retireEvaluation(); edgeReplacement.start(); }}>{edgeReplacement.grouped ? 'Replace edges' : 'Replace edge'}</Button>)}
       {readingEnd && <div className="empty" role="status">Reading exact distance…</div>}

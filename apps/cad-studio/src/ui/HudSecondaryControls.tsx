@@ -157,12 +157,12 @@ export function HudPlaceOnFaceControls({
 }) {
   const t = useStudioT();
   return (
-    <div className="hud-steps" role="group" aria-label="Place on face quick controls">
+    <div className="hud-steps" role="group" aria-label={t('hudSec.placeOnFaceAria')}>
       <div className="flex flex-wrap items-center gap-1">
-        <Button variant="ghost" size="xs" type="button" aria-label="Spin -90 degrees"
+        <Button variant="ghost" size="xs" type="button" aria-label={t('hudSec.spinMinus90Aria')}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
           onClick={() => actions.spinBy(-90)}>-90°</Button>
-        <Button variant="ghost" size="xs" type="button" aria-label="Spin +90 degrees"
+        <Button variant="ghost" size="xs" type="button" aria-label={t('hudSec.spinPlus90Aria')}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
           onClick={() => actions.spinBy(90)}>+90°</Button>
         <Button variant="ghost" size="xs" type="button" aria-pressed={active.values.flip === 'yes'}
@@ -187,21 +187,21 @@ export function HudAlignSpinControls({
   const t = useStudioT();
   return (
     <>
-      <Button variant="ghost" aria-label="Spin -90 degrees"
+      <Button variant="ghost" aria-label={t('hudSec.spinMinus90Aria')}
         onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         onClick={() => {
           const cur = Number(active.values.spinDeg ?? 0);
           const next = (((cur - 90) % 360) + 360) % 360;
           onChange('spinDeg', next, active);
         }}>−90°</Button>
-      <Button variant="ghost" aria-label="Spin +90 degrees"
+      <Button variant="ghost" aria-label={t('hudSec.spinPlus90Aria')}
         onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         onClick={() => {
           const cur = Number(active.values.spinDeg ?? 0);
           const next = (((cur + 90) % 360) + 360) % 360;
           onChange('spinDeg', next, active);
         }}>+90°</Button>
-      <Button variant="ghost" aria-label="Flip orientation"
+      <Button variant="ghost" aria-label={t('hudSec.flipOrientAria')}
         onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         onClick={() => {
           const next = active.values.orientation === 'coplanar' ? 'flush' : 'coplanar';
