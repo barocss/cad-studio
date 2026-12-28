@@ -205,7 +205,9 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
     return () => lanes.cancel('drawing');
   }, [active, engine, projectionModel, scoped.error, settings.tangent, cutKey, settings.orientation, madeOnly, projectionKey, locale]);
 
-  const title = settings.title ?? fileName;
+  const rawTitle = settings.title ?? fileName;
+  const dwgTitleMatch = /^Drawing\s+(\d+)$/.exec(rawTitle.trim());
+  const title = dwgTitleMatch ? studioT(locale, 'tabs.default.drawing', { n: dwgTitleMatch[1]! }) : rawTitle;
   // (The sections the settings list, as cut for them: one whose letter, view or place changed is cut again first.)
   const cuts = useMemo(() => sheetSections((cutsMade ?? []).filter(c => cutList.some(x => sameSection(x, c)))), [cutsMade, cutKey]);
   const sectionA = sectionList.find(x => x.id === 'A' && x.view === 'front');
