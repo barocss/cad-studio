@@ -517,6 +517,19 @@ export const LAB_KO_EXACT: Readonly<Record<string, string>> = Object.freeze({
   'Indirect Draws': '간접 드로우',
   'Visibility / Cull': '가시성 / 컬링',
   'Temporal PathTrace': '시간축 패스트레이싱',
+  // --- Shrink-Fit & Brakes/Clutches labels ---
+  'Shaft Material': '축 재질',
+  'Hub Material': '허브 재질',
+  'Nom Ø (mm)': '공칭 Ø (mm)',
+  'Hub OD (mm)': '허브 외경 (mm)',
+  'Bore di (mm)': '내경 di (mm)',
+  'Fit δ (mm)': '간섭량 δ (mm)',
+  'Clutch Architecture Preset': '클러치 구조 프리셋',
+  'Contact Pressure Model': '접촉압 모델',
+  'Clamp Force F_a (N)': '압착력 F_a (N)',
+  'Friction μ': '마찰계수 μ',
+  'Active Faces N_f': '유효 마찰면 수 N_f',
+  'Cone α (°; 90=Flat)': '원추각 α (°; 90=평면)',
 });
 
 const PHRASE_REPLACEMENTS: readonly (readonly [RegExp, string])[] = [

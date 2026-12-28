@@ -3,6 +3,7 @@ import type { PressureVesselGeometryKind } from '@barocss/cad-cae/mechanical';
 import type { PipeAlloyId } from '@barocss/cad-cae/multiphysics';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from './labInspectorUi';
+import { translateLabText, useLabLocale } from './labI18n';
 import { Button } from '@barocss/studio-ui/button';
 import { Input } from './LabNumericDraftInput';
 import {
@@ -48,6 +49,8 @@ type VesselLabTab = 'shrink-fit' | 'asme-vessel' | 'pipe-prv';
 type PrvFluidMode = 'gas' | 'liquid';
 
 export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<VesselLabTab>('shrink-fit');
 
   // Shrink-Fit inputs
@@ -253,7 +256,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
         <div className="flex flex-col gap-2.5" data-shrink-fit-panel="true">
           <InspectorSection title="Lamé Interference Shrink-Fit">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Shaft Material</span>
+              <span>{lt('Shaft Material')}</span>
               <NativeSelect
                 value={shaftMat}
                 onChange={e => setShaftMat(e.target.value as PressFitMaterialPresetId)}
@@ -268,7 +271,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Hub Material</span>
+              <span>{lt('Hub Material')}</span>
               <NativeSelect
                 value={hubMat}
                 onChange={e => setHubMat(e.target.value as PressFitMaterialPresetId)}
@@ -284,7 +287,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Nom Ø (mm)</span>
+                <span>{lt('Nom Ø (mm)')}</span>
                 <Input
                   type="number"
                   min="8"
@@ -296,7 +299,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Hub OD (mm)</span>
+                <span>{lt('Hub OD (mm)')}</span>
                 <Input
                   type="number"
                   min={Math.max(12, nomDiaMM + 1)}
@@ -307,7 +310,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Bore di (mm)</span>
+                <span>{lt('Bore di (mm)')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -322,7 +325,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Fit δ (mm)</span>
+                <span>{lt('Fit δ (mm)')}</span>
                 <Input
                   type="number"
                   min="0.005"

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { ClutchPressureModel, WormWheelBronzeKind } from '@barocss/cad-cae/mechanical';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from './labInspectorUi';
+import { translateLabText, useLabLocale } from './labI18n';
 import { Button } from '@barocss/studio-ui/button';
 import { Input } from './LabNumericDraftInput';
 import {
@@ -41,6 +42,8 @@ export interface BrakesClutchesLabPanelProps {
 type BrakesClutchesTab = 'clutch' | 'brake' | 'worm-gear' | 'bevel-ring';
 
 export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<BrakesClutchesTab>('clutch');
   const [clutchSubMode, setClutchSubMode] = useState<'plate-cone' | 'centrifugal'>('plate-cone');
 
@@ -259,7 +262,7 @@ export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps
             }
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Clutch Architecture Preset</span>
+              <span>{lt('Clutch Architecture Preset')}</span>
               <NativeSelect
                 aria-label="Clutch Preset"
                 value={clutchPresetId}
@@ -275,7 +278,7 @@ export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Contact Pressure Model</span>
+              <span>{lt('Contact Pressure Model')}</span>
               <NativeSelect
                 aria-label="Clutch Contact Model"
                 value={clutchModel}
@@ -292,7 +295,7 @@ export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Clamp Force F_a (N)</span>
+                <span>{lt('Clamp Force F_a (N)')}</span>
                 <Input
                   type="number"
                   min="100"
@@ -305,7 +308,7 @@ export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps
               </label>
 
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Friction μ</span>
+                <span>{lt('Friction μ')}</span>
                 <Input
                   type="number"
                   min="0.05"
@@ -318,7 +321,7 @@ export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps
               </label>
 
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Active Faces N_f</span>
+                <span>{lt('Active Faces N_f')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -331,7 +334,7 @@ export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps
               </label>
 
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Cone α (°; 90=Flat)</span>
+                <span>{lt('Cone α (°; 90=Flat)')}</span>
                 <Input
                   type="number"
                   min="8"
@@ -444,7 +447,7 @@ export function BrakesClutchesLabPanel({ onCommit }: BrakesClutchesLabPanelProps
                 </label>
 
                 <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                  <span>Friction μ</span>
+                  <span>{lt('Friction μ')}</span>
                   <Input
                     type="number"
                     min="0.05"
