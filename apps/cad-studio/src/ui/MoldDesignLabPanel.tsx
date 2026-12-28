@@ -24,7 +24,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { resolveMoldPlasticsRegistry, type MoldSplitBackend } from '../plugins/moldPlasticsRegistry';
 import {
@@ -408,15 +414,15 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
                     : t('labs.moldRegistry.singleOwner')}
                 </Badge>
               </div>
-              <NativeSelect
-                id="mold-split-backend-select"
-                aria-label={t('labs.moldRegistry.splitBackend')}
-                value={splitBackend}
-                onChange={(e) => setSplitBackend(e.target.value as MoldSplitBackend)}
-              >
-                <option value="cad-cae">{t('labs.moldRegistry.backendCadCae')}</option>
-                <option value="plugin-mold-plastics">{t('labs.moldRegistry.backendPlugin')}</option>
-              </NativeSelect>
+              <Select value={splitBackend} onValueChange={(v) => setSplitBackend(v as MoldSplitBackend)}>
+                <SelectTrigger id="mold-split-backend-select" aria-label={t('labs.moldRegistry.splitBackend')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cad-cae">{t('labs.moldRegistry.backendCadCae')}</SelectItem>
+                  <SelectItem value="plugin-mold-plastics">{t('labs.moldRegistry.backendPlugin')}</SelectItem>
+                </SelectContent>
+              </Select>
               <div className="flex flex-col gap-1">
                 {moldRegistry.entries.map((entry) => (
                   <div
@@ -441,17 +447,18 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
           <InspectorSection title={t('labs.mold.snap.title')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('labs.mold.snap.resin')}</span>
-              <NativeSelect
-                value={material}
-                onChange={e => setMaterial(e.target.value as PolymerSnapMaterialId)}
-                className="h-7 text-[11px]"
-              >
-                {POLYMER_SNAP_MATERIAL_OPTIONS.map(opt => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={material} onValueChange={v => setMaterial(v as PolymerSnapMaterialId)}>
+                <SelectTrigger className="h-7 text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {POLYMER_SNAP_MATERIAL_OPTIONS.map(opt => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-3 gap-1.5">
@@ -612,48 +619,48 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('labs.mold.cast.preset')}
-                <NativeSelect
-                  aria-label={t('labs.mold.cast.preset')}
-                  value={castPresetId}
-                  onChange={(e) => applyCastingPreset(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {CASTING_SCENARIO_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={castPresetId} onValueChange={applyCastingPreset}>
+                  <SelectTrigger size="sm" aria-label={t('labs.mold.cast.preset')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CASTING_SCENARIO_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('labs.mold.cast.alloy')}
-                <NativeSelect
-                  aria-label={t('labs.mold.cast.alloy')}
-                  value={castAlloy}
-                  onChange={(e) => setCastAlloy(e.target.value as CastingAlloyPreset)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {CASTING_ALLOY_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={castAlloy} onValueChange={(v) => setCastAlloy(v as CastingAlloyPreset)}>
+                  <SelectTrigger size="sm" aria-label={t('labs.mold.cast.alloy')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CASTING_ALLOY_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('labs.mold.cast.riserConfig')}
-                <NativeSelect
-                  aria-label={t('labs.mold.cast.riserConfig')}
-                  value={riserConfig}
-                  onChange={(e) => setRiserConfig(e.target.value as RiserConfiguration)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {RISER_CONFIG_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={riserConfig} onValueChange={(v) => setRiserConfig(v as RiserConfiguration)}>
+                  <SelectTrigger size="sm" aria-label={t('labs.mold.cast.riserConfig')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RISER_CONFIG_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -724,18 +731,18 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('labs.mold.cast.gatingMode')}
-                <NativeSelect
-                  aria-label="Casting Gating Mode"
-                  value={gatingMode}
-                  onChange={(e) => setGatingMode(e.target.value as GatingMode)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {GATING_MODE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={gatingMode} onValueChange={(v) => setGatingMode(v as GatingMode)}>
+                  <SelectTrigger size="sm" aria-label="Casting Gating Mode" className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {GATING_MODE_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -805,18 +812,18 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('labs.mold.rheo.preset')}
-                <NativeSelect
-                  aria-label="Polymer Extrusion Die Preset"
-                  value={rheoPresetId}
-                  onChange={(e) => applyRheoPreset(e.target.value as ExtrusionDiePresetId)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {EXTRUSION_DIE_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={rheoPresetId} onValueChange={(v) => applyRheoPreset(v as ExtrusionDiePresetId)}>
+                  <SelectTrigger size="sm" aria-label="Polymer Extrusion Die Preset" className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXTRUSION_DIE_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
