@@ -15,6 +15,7 @@ import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 /**
  * The tools for selected direct curves and surfaces: one curve (split, knot, trim, reverse, poles), two
@@ -34,6 +35,7 @@ export function DirectPanel({ direct, selected, onChange, onSelect, onError, onH
   /** Surfaces sewn along their edges into one closed body of the part (`tolerance` mm; 0: the kernel's own). */
   onSew?(ids: string[], tolerance: number): void;
 }) {
+  const t = useStudioT();
   const [gap, setGap] = useState('0'), [keep, setKeep] = useState<'outside' | 'inside'>('outside');
   const [matchContinuity, setMatchContinuity] = useState<'G0' | 'G1' | 'G2' | 'G3'>('G2');
   const [matchRefEdge, setMatchRefEdge] = useState<'u0' | 'u1' | 'v0' | 'v1'>('u1');
@@ -52,11 +54,11 @@ export function DirectPanel({ direct, selected, onChange, onSelect, onError, onH
   const one = objs.length === 1 ? objs[0] : null, g = one ? geoms[0] : null;
   const curves = geoms.every(x => x?.kind === 'curve');
   return (
-    <aside className="card props direct-panel" aria-label="Direct geometry">
-      <div className="card-title">{one ? (g?.kind === 'surface' ? 'SURFACE' : 'CURVE') : `${objs.length} OBJECTS`}
-        <Button variant="outline" size="xs" onClick={() => onHide(selected)}>Hide</Button></div>
+    <aside className="card props direct-panel" aria-label={t('direct.aria.panel')}>
+      <div className="card-title">{one ? (g?.kind === 'surface' ? t('direct.title.surface') : t('direct.title.curve')) : t('direct.title.objects', { count: objs.length })}
+        <Button variant="outline" size="xs" onClick={() => onHide(selected)}>{t('direct.hide')}</Button></div>
       {one ? <Rename key={one.id} direct={direct} id={one.id} name={one.name} onRename={n => run(() => directOps.rename(direct, one.id, n))} />
-        : objs.map(o => <div key={o.id} className="kv">Name <b>{o.name}</b></div>)}
+        : objs.map(o => <div key={o.id} className="kv">{t('direct.name')} <b>{o.name}</b></div>)}
       {one && g?.kind === 'curve' && children}
       <Transform direct={direct} selected={selected} moveControls={<DirectMoveControls direct={direct} selected={selected} onMove={by => run(() => directOps.move(direct, selected, by))} />} onRotate={(axis, deg) => run(() => directOps.rotate(direct, selected, axis, deg))}
         onScale={k => run(() => directOps.scale(direct, selected, k))} onDuplicate={() => run(() => directOps.duplicate(direct, selected), added)}
@@ -66,23 +68,23 @@ export function DirectPanel({ direct, selected, onChange, onSelect, onError, onH
       {one && g?.kind === 'surface' && <SurfaceTools id={one.id} direct={direct} run={run} added={added} onThicken={onThicken} />}
       {one && g && poleControls && <DirectPoleEditor direct={direct} id={one.id} controls={poleControls} rows={g.kind === 'curve' ? g.controlPoints.map((point, i) => ({ key: String(i), label: `P${i}`, point, weight: g.weights[i] })) : g.controlPoints.flatMap((row, i) => row.map((point, j) => ({ key: `${i},${j}`, label: `P${i},${j}`, point, weight: g.weights[i][j] })))} />}
       {objs.length >= 3 && curves && <div className="render-section [&>[data-slot=button]]:self-start">
-        <div className="card-title" style={{ marginTop: 8 }}>{objs.length} CURVES</div>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.curves', { count: objs.length })}</div>
         <div className="flex flex-wrap gap-1">
-          <Button variant="ghost" title="Loft surface through curves in pick order" onClick={() => run(() => directOps.loft(direct, selected), added)}>Loft</Button>
-          {objs.length === 4 && <Button variant="ghost" aria-label="Fill the loop" title="Fill 4-curve loop (Coons patch)" onClick={() => run(() => directOps.fill(direct, selected), added)}>Fill</Button>}
+          <Button variant="ghost" title="Loft surface through curves in pick order" onClick={() => run(() => directOps.loft(direct, selected), added)}>{t('direct.loft')}</Button>
+          {objs.length === 4 && <Button variant="ghost" aria-label={t('direct.fillAria')} title="Fill 4-curve loop (Coons patch)" onClick={() => run(() => directOps.fill(direct, selected), added)}>{t('direct.fill')}</Button>}
         </div>
       </div>}
       {objs.length === 2 && geoms.some(x => x?.kind === 'surface') && geoms.some(x => x?.kind === 'curve') && (() => {
         const s = selected[geoms.findIndex(x => x?.kind === 'surface')], c = selected[geoms.findIndex(x => x?.kind === 'curve')];
         return <div className="render-section [&>[data-slot=button]]:self-start">
-          <div className="card-title" style={{ marginTop: 8 }}>TRIM</div>
-          <label className={FIELD}><span>Keep</span><NativeSelect className={CONTROL} aria-label="Trim keeps" value={keep} onChange={e => setKeep(e.target.value as typeof keep)}>
-            <option value="outside">Outside the loop (a hole)</option><option value="inside">Inside the loop</option></NativeSelect></label>
-          <Button variant="ghost" aria-label="Trim by the curve" title="Project closed curve onto surface and trim" onClick={() => run(() => directOps.trimByCurve(direct, s, c, keep), () => [s])}>Trim by the curve</Button>
+          <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.trim')}</div>
+          <label className={FIELD}><span>{t('direct.keep')}</span><NativeSelect className={CONTROL} aria-label={t('direct.trimKeepsAria')} value={keep} onChange={e => setKeep(e.target.value as typeof keep)}>
+            <option value="outside">{t('direct.keepOutside')}</option><option value="inside">{t('direct.keepInside')}</option></NativeSelect></label>
+          <Button variant="ghost" aria-label={t('direct.trimBtn')} title="Project closed curve onto surface and trim" onClick={() => run(() => directOps.trimByCurve(direct, s, c, keep), () => [s])}>{t('direct.trimBtn')}</Button>
         </div>;
       })()}
       {objs.length >= 2 && onSew && geoms.every(x => x?.kind === 'surface') && <div className="render-section [&>[data-slot=button]]:self-start">
-        <div className="card-title" style={{ marginTop: 8 }}>SEW</div>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.sew')}</div>
         <label className={FIELD}><span>{SEW_TOLERANCE_LABEL}</span>
           <Input type="number" step="any" min={0} aria-label={SEW_TOLERANCE_LABEL} value={gap}
             aria-invalid={sewGap === null} aria-describedby={sewGap === null ? 'direct-sew-tolerance-error' : undefined}
@@ -93,33 +95,33 @@ export function DirectPanel({ direct, selected, onChange, onSelect, onError, onH
           <ul>{trimBlockers.map(object => <li key={object.id} className="break-all">{object.position}. {object.name}</li>)}</ul>
           <p>Untrim removes all trim boundaries, including openings, and restores whole support surfaces.</p>
         </div>}
-        <Button variant="ghost" aria-describedby={trimBlockers.length ? 'direct-sew-trims' : undefined} aria-label="Sew into a body" title="Join surfaces along matching edges (0 = auto)" disabled={sewGap === null || trimBlockers.length > 0} onClick={() => { if (sewGap !== null && trimBlockers.length === 0) onSew(selected, sewGap); }}>Sew into a body</Button>
+        <Button variant="ghost" aria-describedby={trimBlockers.length ? 'direct-sew-trims' : undefined} aria-label={t('direct.sewBtn')} title="Join surfaces along matching edges (0 = auto)" disabled={sewGap === null || trimBlockers.length > 0} onClick={() => { if (sewGap !== null && trimBlockers.length === 0) onSew(selected, sewGap); }}>{t('direct.sewBtn')}</Button>
       </div>}
       {objs.length === 2 && geoms.every(x => x?.kind === 'surface') && <div className="render-section [&>[data-slot=button]]:self-start">
-        <div className="card-title" style={{ marginTop: 8 }}>TWO SURFACES</div>
-        <Button variant="ghost" aria-label="Intersect the surfaces" title="The curves where the two surfaces meet" onClick={() => run(() => surfaceIntersection(direct, selected[0], selected[1]).direct, added)}>Intersection curves</Button>
-        <div className="card-title" style={{ marginTop: 8 }}>MATCH SURFACE</div>
-        <label className={FIELD}><span>Ref edge</span><NativeSelect className={CONTROL} aria-label="Reference surface edge" value={matchRefEdge} onChange={e => setMatchRefEdge(e.target.value as typeof matchRefEdge)}>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.twoSurfaces')}</div>
+        <Button variant="ghost" aria-label={t('direct.intersectAria')} title="The curves where the two surfaces meet" onClick={() => run(() => surfaceIntersection(direct, selected[0], selected[1]).direct, added)}>{t('direct.intersectBtn')}</Button>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.matchSurface')}</div>
+        <label className={FIELD}><span>{t('direct.refEdge')}</span><NativeSelect className={CONTROL} aria-label={t('direct.refEdgeAria')} value={matchRefEdge} onChange={e => setMatchRefEdge(e.target.value as typeof matchRefEdge)}>
           <option value="u1">u end (u1)</option><option value="u0">u start (u0)</option><option value="v1">v end (v1)</option><option value="v0">v start (v0)</option></NativeSelect></label>
-        <label className={FIELD}><span>Target edge</span><NativeSelect className={CONTROL} aria-label="Target surface edge" value={matchTargetEdge} onChange={e => setMatchTargetEdge(e.target.value as typeof matchTargetEdge)}>
+        <label className={FIELD}><span>{t('direct.targetEdge')}</span><NativeSelect className={CONTROL} aria-label={t('direct.targetEdgeAria')} value={matchTargetEdge} onChange={e => setMatchTargetEdge(e.target.value as typeof matchTargetEdge)}>
           <option value="u0">u start (u0)</option><option value="u1">u end (u1)</option><option value="v0">v start (v0)</option><option value="v1">v end (v1)</option></NativeSelect></label>
-        <label className={FIELD}><span>Continuity</span><NativeSelect className={CONTROL} aria-label="Surface match continuity" value={matchContinuity} onChange={e => setMatchContinuity(e.target.value as typeof matchContinuity)}>
+        <label className={FIELD}><span>{t('direct.continuity')}</span><NativeSelect className={CONTROL} aria-label={t('direct.surfContinuityAria')} value={matchContinuity} onChange={e => setMatchContinuity(e.target.value as typeof matchContinuity)}>
           <option value="G0">G0 (Position)</option><option value="G1">G1 (Tangent)</option><option value="G2">G2 (Curvature)</option><option value="G3">G3 (Torsion)</option></NativeSelect></label>
-        <Button variant="ghost" aria-label="Match surface continuity" title="Match target surface edge to reference edge (G0–G3)" onClick={() => run(() => directOps.matchSurface(direct, selected[0], selected[1], { refEdge: matchRefEdge, targetEdge: matchTargetEdge, continuity: matchContinuity }), added)}>Match surface</Button>
+        <Button variant="ghost" aria-label={t('direct.matchSurfaceAria')} title="Match target surface edge to reference edge (G0–G3)" onClick={() => run(() => directOps.matchSurface(direct, selected[0], selected[1], { refEdge: matchRefEdge, targetEdge: matchTargetEdge, continuity: matchContinuity }), added)}>{t('direct.matchSurfaceBtn')}</Button>
       </div>}
       {objs.length === 2 && curves && <div className="render-section [&>[data-slot=button]]:self-start">
-        <div className="card-title" style={{ marginTop: 8 }}>TWO CURVES</div>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.twoCurves')}</div>
         <TwoCurveRoles direct={direct} ids={[selected[0], selected[1]]} onSelect={onSelect} />
         <div className="flex flex-wrap gap-1">
-          <Button variant="ghost" aria-describedby="direct-join-endpoints" onClick={() => run(() => directOps.joinCurves(direct, selected[0], selected[1]), added)}>Join</Button>
-          <Button variant="ghost" onClick={() => run(() => directOps.ruledSurface(direct, selected[0], selected[1]), added)}>Ruled surface</Button>
-          <Button variant="ghost" title="The first curve swept along the second" onClick={() => run(() => directOps.sweep(direct, selected[0], selected[1]), added)}>Sweep</Button>
-          <Button variant="ghost" title="A surface through both curves" onClick={() => run(() => directOps.loft(direct, selected), added)}>Loft</Button>
+          <Button variant="ghost" aria-describedby="direct-join-endpoints" onClick={() => run(() => directOps.joinCurves(direct, selected[0], selected[1]), added)}>{t('direct.join')}</Button>
+          <Button variant="ghost" onClick={() => run(() => directOps.ruledSurface(direct, selected[0], selected[1]), added)}>{t('direct.ruledSurface')}</Button>
+          <Button variant="ghost" title="The first curve swept along the second" onClick={() => run(() => directOps.sweep(direct, selected[0], selected[1]), added)}>{t('direct.sweep')}</Button>
+          <Button variant="ghost" title="A surface through both curves" onClick={() => run(() => directOps.loft(direct, selected), added)}>{t('direct.loft')}</Button>
         </div>
-        <div className="card-title" style={{ marginTop: 8 }}>MATCH CURVE</div>
-        <label className={FIELD}><span>Continuity</span><NativeSelect className={CONTROL} aria-label="Curve match continuity" value={matchContinuity} onChange={e => setMatchContinuity(e.target.value as typeof matchContinuity)}>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.matchCurve')}</div>
+        <label className={FIELD}><span>{t('direct.continuity')}</span><NativeSelect className={CONTROL} aria-label={t('direct.curveContinuityAria')} value={matchContinuity} onChange={e => setMatchContinuity(e.target.value as typeof matchContinuity)}>
           <option value="G0">G0 (Position)</option><option value="G1">G1 (Tangent)</option><option value="G2">G2 (Curvature)</option><option value="G3">G3 (Torsion)</option></NativeSelect></label>
-        <Button variant="ghost" aria-label="Match curve continuity" title="Match start of second curve to end of first curve" onClick={() => run(() => directOps.matchCurve(direct, selected[0], selected[1], { refEnd: 'end', targetEnd: 'start', continuity: matchContinuity }), added)}>Match curve</Button>
+        <Button variant="ghost" aria-label={t('direct.matchCurveAria')} title="Match start of second curve to end of first curve" onClick={() => run(() => directOps.matchCurve(direct, selected[0], selected[1], { refEnd: 'end', targetEnd: 'start', continuity: matchContinuity }), added)}>{t('direct.matchCurveBtn')}</Button>
       </div>}
     </aside>
   );
@@ -135,6 +137,7 @@ function curveDraftInput({ label, value, onChange, invalid, errorId, min, max }:
 }
 
 function CurveTools({ id, direct, run, added }: { id: string; direct: DirectGeometry; run: Run; added: (n: DirectGeometry) => string[] }) {
+  const tr = useStudioT();
   const dom = domainsOf(direct, id), t = dom.kind === 'curve' ? dom.t : [0, 1] as [number, number];
   const mid = (t[0] + t[1]) / 2, domainKey = t.join(','), encodedId = encodeURIComponent(id);
   const [atText, setAtText] = useDirectDraft(direct, id, `at-${domainKey}`, String(mid));
@@ -188,23 +191,24 @@ function CurveTools({ id, direct, run, added }: { id: string; direct: DirectGeom
     {!intervalFinite && <span id={intervalErrorId} role="status" className="warn small">Enter finite values for From t and To t.</span>}
     <Button variant="ghost" disabled={!intervalFinite} aria-describedby={!intervalFinite ? intervalErrorId : undefined}
       onClick={() => { if (from !== null && to !== null) run(() => directOps.curveInterval(direct, id, from, to)); }}>Trim to interval</Button>
-    <div className="card-title" style={{ marginTop: 8 }}>SIMPLIFY</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{tr('direct.title.simplify')}</div>
     {curveDraftInput({ label: 'Within mm', value: tolText, onChange: setTolText, invalid: tol === null, errorId: tolErrorId, min: 0 })}
     {tol === null && <span id={tolErrorId} role="status" className="warn small">Enter a finite non-negative tolerance.</span>}
-    <Button variant="ghost" aria-label="Remove the knot" title="Remove knot nearest t within tolerance" disabled={knotRemoveBlocked}
-      aria-describedby={knotRemoveDescribedBy} onClick={() => { if (at !== null && tol !== null) run(() => directOps.removeCurveKnot(direct, id, at, tol)); }}>Remove knot near t</Button>
-    <Button variant="ghost" aria-label="Lower degree" title="Reduce curve degree by 1 within tolerance" disabled={tol === null}
-      aria-describedby={tol === null ? tolErrorId : undefined} onClick={() => { if (tol !== null) run(() => directOps.reduceCurveDegree(direct, id, tol)); }}>Lower degree</Button>
+    <Button variant="ghost" aria-label={tr('direct.removeKnotAria')} title="Remove knot nearest t within tolerance" disabled={knotRemoveBlocked}
+      aria-describedby={knotRemoveDescribedBy} onClick={() => { if (at !== null && tol !== null) run(() => directOps.removeCurveKnot(direct, id, at, tol)); }}>{tr('direct.removeKnot')}</Button>
+    <Button variant="ghost" aria-label={tr('direct.lowerDegree')} title="Reduce curve degree by 1 within tolerance" disabled={tol === null}
+      aria-describedby={tol === null ? tolErrorId : undefined} onClick={() => { if (tol !== null) run(() => directOps.reduceCurveDegree(direct, id, tol)); }}>{tr('direct.lowerDegree')}</Button>
     {curveDraftInput({ label: 'Poles', value: polesText, onChange: setPolesText, invalid: poles === null, errorId: polesErrorId })}
     {poles === null && <span id={polesErrorId} role="status" className="warn small">Enter a finite pole count.</span>}
-    <Button variant="ghost" aria-label="Refit the curve" title="Least-squares cubic refit with given poles" disabled={poles === null}
-      aria-describedby={poles === null ? polesErrorId : undefined} onClick={() => { if (poles !== null) run(() => directOps.refitCurve(direct, id, poles), added); }}>Refit</Button>
+    <Button variant="ghost" aria-label={tr('direct.refitAria')} title="Least-squares cubic refit with given poles" disabled={poles === null}
+      aria-describedby={poles === null ? polesErrorId : undefined} onClick={() => { if (poles !== null) run(() => directOps.refitCurve(direct, id, poles), added); }}>{tr('direct.refit')}</Button>
     <Crossings id={id} direct={direct} />
   </div>;
 }
 
 /** Where the curve crosses a plane square to X, Y or Z, at a value. */
 function Crossings({ id, direct }: { id: string; direct: DirectGeometry }) {
+  const t = useStudioT();
   const [axis, setAxis] = useState<'x' | 'y' | 'z'>('z'), [atText, setAtText] = useState('0');
   const at = finiteParameter(atText);
   const [read, setRead] = useState<{
@@ -217,22 +221,23 @@ function Crossings({ id, direct }: { id: string; direct: DirectGeometry }) {
   if (read && !current) setRead(null);
   const found = current?.found, note = current?.note;
   return <>
-    <div className="card-title" style={{ marginTop: 8 }}>CROSSINGS</div>
-    <label className={FIELD}><span>Plane</span><NativeSelect className={CONTROL} aria-label="Crossing plane" value={axis} onChange={e => setAxis(e.target.value as 'x' | 'y' | 'z')}><option value="x">X =</option><option value="y">Y =</option><option value="z">Z =</option></NativeSelect></label>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.crossings')}</div>
+    <label className={FIELD}><span>{t('direct.plane')}</span><NativeSelect className={CONTROL} aria-label={t('direct.crossingPlaneAria')} value={axis} onChange={e => setAxis(e.target.value as 'x' | 'y' | 'z')}><option value="x">X =</option><option value="y">Y =</option><option value="z">Z =</option></NativeSelect></label>
     <label className={FIELD}><span>At</span><Input type="number" step="any" className="w-24" aria-label="At" value={atText} aria-invalid={at === null}
       onChange={e => setAtText(e.target.value)} /></label>
-    <Button variant="ghost" aria-label="Find crossings" disabled={at === null} onClick={() => {
+    <Button variant="ghost" aria-label={t('direct.findCrossings')} disabled={at === null} onClick={() => {
       if (at === null) return;
       const owner = { direct, id, axis, at };
       try { setRead({ ...owner, found: curvePlaneCrossings(direct, id, axis, at), note: null }); }
       catch (e) { setRead({ ...owner, found: null, note: e instanceof Error ? e.message : String(e) }); }
-    }}>Find crossings</Button>
+    }}>{t('direct.findCrossings')}</Button>
     {note && !found && <div className="muted small">{note}</div>}
     {found && (found.length ? found.map((c, k) => <div key={k} className="kv" aria-label="Crossing">t {fmtNum(c.t, 5)} <b>{c.point.map(v => fmtNum(v, 3)).join(', ')}</b></div>) : <div className="muted small">The curve does not cross {axis.toUpperCase()} = {at}.</div>)}
   </>;
 }
 
 function SurfaceTools({ id, direct, run, added, onThicken }: { id: string; direct: DirectGeometry; run: Run; added: (n: DirectGeometry) => string[]; onThicken?(id: string, thickness: number, side: 'normal' | 'reverse' | 'both'): void }) {
+  const t = useStudioT();
   const [wallText, setWallText] = useDirectDraft(direct, id, 'thickness', '2');
   const wall = finiteParameter(wallText), wallErrorId = `direct-thickness-${encodeURIComponent(id)}`;
   const thickenScope = directThickenGuidance(direct.objects.find(o => o.id === id)!), thickenScopeId = `direct-thicken-scope-${encodeURIComponent(id)}`;
@@ -271,19 +276,19 @@ function SurfaceTools({ id, direct, run, added, onThicken }: { id: string; direc
   const g = geometryOf(direct, direct.objects.find(o => o.id === id)!), trims = direct.objects.find(o => o.id === id)?.trims?.length ?? 0;
   return <div className="render-section [&>[data-slot=button]]:self-start">
     {g.kind === 'surface' && <div className="kv">Degree <b>{g.degreeU} × {g.degreeV}</b></div>}
-    {!!trims && <div className="kv">Trimmed <b>{trims} loop{trims > 1 ? 's' : ''}</b> <Button variant="ghost" size="xs" aria-label="Untrim" title="Take the trims off: the whole surface again" onClick={() => run(() => directOps.untrim(direct, id))}>Untrim</Button></div>}
+    {!!trims && <div className="kv">Trimmed <b>{trims} loop{trims > 1 ? 's' : ''}</b> <Button variant="ghost" size="xs" aria-label={t('direct.untrim')} title="Take the trims off: the whole surface again" onClick={() => run(() => directOps.untrim(direct, id))}>{t('direct.untrim')}</Button></div>}
     <div className="kv">Domain <b>u {u.map(x => Math.round(x * 1e4) / 1e4).join('…')} · v {v.map(x => Math.round(x * 1e4) / 1e4).join('…')}</b></div>
-    <label className={FIELD}><span>Direction</span><NativeSelect className={CONTROL} aria-label="Surface direction" value={axis} onChange={e => setAxis(e.target.value as 'u' | 'v')}><option value="u">U</option><option value="v">V</option></NativeSelect></label>
+    <label className={FIELD}><span>{t('direct.direction')}</span><NativeSelect className={CONTROL} aria-label={t('direct.surfDirAria')} value={axis} onChange={e => setAxis(e.target.value as 'u' | 'v')}><option value="u">U</option><option value="v">V</option></NativeSelect></label>
     <SurfaceParameter label={`At ${axis}`} axis={axis} range={range} value={atText} onChange={setAtText} split descriptionId={`direct-split-${encodeURIComponent(id)}-${axis}`} />
     <div className="flex flex-wrap gap-1">
-      <Button variant="ghost" disabled={!splitAllowed} onClick={() => { if (splitAllowed && at !== null) run(() => directOps.splitSurface(direct, id, axis, at), added); }}>Split</Button>
-      <Button variant="ghost" aria-describedby={`direct-iso-scope-${encodeURIComponent(id)}`} disabled={at === null} onClick={() => { if (at !== null) run(() => directOps.isoCurve(direct, id, axis, at), added); }}>Iso-curve</Button>
-      <Button variant="ghost" disabled={at === null} onClick={() => { if (at !== null) run(() => directOps.insertSurfaceKnot(direct, id, axis, at)); }}>Insert knot</Button>
-      <Button variant="ghost" onClick={() => run(() => directOps.elevateDegree(direct, id, axis))}>Raise degree</Button>
-      <Button variant="ghost" onClick={() => run(() => directOps.reverseSurface(direct, id, axis), added)}>Reverse</Button>
+      <Button variant="ghost" disabled={!splitAllowed} onClick={() => { if (splitAllowed && at !== null) run(() => directOps.splitSurface(direct, id, axis, at), added); }}>{t('direct.split')}</Button>
+      <Button variant="ghost" aria-describedby={`direct-iso-scope-${encodeURIComponent(id)}`} disabled={at === null} onClick={() => { if (at !== null) run(() => directOps.isoCurve(direct, id, axis, at), added); }}>{t('direct.isoCurve')}</Button>
+      <Button variant="ghost" disabled={at === null} onClick={() => { if (at !== null) run(() => directOps.insertSurfaceKnot(direct, id, axis, at)); }}>{t('direct.insertKnot')}</Button>
+      <Button variant="ghost" onClick={() => run(() => directOps.elevateDegree(direct, id, axis))}>{t('direct.raiseDegree')}</Button>
+      <Button variant="ghost" onClick={() => run(() => directOps.reverseSurface(direct, id, axis), added)}>{t('direct.reverse')}</Button>
     </div>
     <SurfacePoint id={id} direct={direct} u={u} v={v} />
-    <div className="card-title" style={{ marginTop: 8 }}>SIMPLIFY</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.simplify')}</div>
     {curveDraftInput({ label: 'Within mm', value: tolText, onChange: setTolText, invalid: tol === null, errorId: tolErrorId, min: 0 })}
     {tol === null && <span id={tolErrorId} role="status" className="warn small">Enter a finite non-negative tolerance.</span>}
     <div className="flex flex-wrap gap-1">
@@ -294,50 +299,50 @@ function SurfaceTools({ id, direct, run, added, onThicken }: { id: string; direc
         disabled={tol === null} aria-describedby={tol === null ? tolErrorId : undefined}
         onClick={() => { if (tol !== null) run(() => directOps.reduceDegree(direct, id, axis, tol)); }}>Lower degree</Button>
     </div>
-    <div className="card-title" style={{ marginTop: 8 }}>EXTEND</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.extend')}</div>
     <label className={FIELD}><span>Edge</span><NativeSelect className={CONTROL} aria-label="Extend edge" value={edge} onChange={e => setEdge(e.target.value as typeof edge)}>
       <option value="u-max">u end</option><option value="u-min">u start</option><option value="v-max">v end</option><option value="v-min">v start</option></NativeSelect></label>
     <label className={FIELD}><span>Extend by</span><Input type="number" step="any" className="w-24" aria-label="Extend by" value={reachText}
       aria-invalid={reach === null || undefined} aria-describedby={reach === null ? reachErrorId : undefined} onChange={event => setReachText(event.target.value)} /></label>
     {reach === null && <span id={reachErrorId} role="status" className="warn small">Enter a finite positive extension distance.</span>}
     {extendScope.blocked && <p role="note" aria-label="Extend source scope" id={extendScopeId} className="muted small">{extendScope.text}</p>}
-    <Button variant="ghost" aria-label="Extend the surface" title="Extend surface tangentially past edge" disabled={reach === null || extendScope.blocked} aria-describedby={extendDescription} onClick={() => { if (reach !== null && !extendScope.blocked) run(() => directOps.extendSurface(direct, id, edge, reach), added); }}>Extend</Button>
-    <div className="card-title" style={{ marginTop: 8 }}>OFFSET</div>
+    <Button variant="ghost" aria-label={t('direct.extendAria')} title="Extend surface tangentially past edge" disabled={reach === null || extendScope.blocked} aria-describedby={extendDescription} onClick={() => { if (reach !== null && !extendScope.blocked) run(() => directOps.extendSurface(direct, id, edge, reach), added); }}>{t('direct.extendBtn')}</Button>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.offset')}</div>
     <label className={FIELD}><span>Distance</span><Input type="number" step="any" className="w-24" aria-label="Offset distance" value={offsetText}
       aria-invalid={offsetDist === null || undefined} aria-describedby={offsetDist === null ? offsetErrorId : undefined} onChange={event => setOffsetText(event.target.value)} /></label>
     {offsetDist === null && <span id={offsetErrorId} role="status" className="warn small">Enter a finite non-zero offset distance.</span>}
-    <Button variant="ghost" aria-label="Offset the surface" title="Create an offset NURBS surface along its normal" disabled={offsetDist === null} aria-describedby={offsetDist === null ? offsetErrorId : undefined}
-      onClick={() => { if (offsetDist !== null) run(() => directOps.offsetSurface(direct, id, offsetDist), added); }}>Offset surface</Button>
-    <div className="card-title" style={{ marginTop: 8 }}>FAIR</div>
+    <Button variant="ghost" aria-label={t('direct.offsetAria')} title="Create an offset NURBS surface along its normal" disabled={offsetDist === null} aria-describedby={offsetDist === null ? offsetErrorId : undefined}
+      onClick={() => { if (offsetDist !== null) run(() => directOps.offsetSurface(direct, id, offsetDist), added); }}>{t('direct.offsetBtn')}</Button>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.fair')}</div>
     <label className={FIELD}><span>Strength</span><Input type="number" step="0.05" min={0.05} max={1} className="w-24" aria-label="Fairing strength" value={fairStrengthText}
       aria-invalid={fairStrength === null || undefined} aria-describedby={fairStrength === null ? fairErrorId : undefined} onChange={event => setFairStrengthText(event.target.value)} /></label>
     <label className={FIELD}><span>Passes</span><Input type="number" step="1" min={1} max={20} className="w-24" aria-label="Fairing passes" value={fairIterText}
       aria-invalid={fairIter === null || undefined} aria-describedby={fairIter === null ? fairErrorId : undefined} onChange={event => setFairIterText(event.target.value)} /></label>
     {(fairStrength === null || fairIter === null) && <span id={fairErrorId} role="status" className="warn small">Enter strength in (0, 1] and passes ≥ 1.</span>}
-    <Button variant="ghost" aria-label="Fair the surface" title="Smooth interior poles while pinning outer boundaries" disabled={fairStrength === null || fairIter === null} aria-describedby={(fairStrength === null || fairIter === null) ? fairErrorId : undefined}
-      onClick={() => { if (fairStrength !== null && fairIter !== null) run(() => directOps.fairSurface(direct, id, fairStrength, fairIter), added); }}>Fair surface</Button>
+    <Button variant="ghost" aria-label={t('direct.fairAria')} title="Smooth interior poles while pinning outer boundaries" disabled={fairStrength === null || fairIter === null} aria-describedby={(fairStrength === null || fairIter === null) ? fairErrorId : undefined}
+      onClick={() => { if (fairStrength !== null && fairIter !== null) run(() => directOps.fairSurface(direct, id, fairStrength, fairIter), added); }}>{t('direct.fairBtn')}</Button>
     {onThicken && <>
-      <div className="card-title" style={{ marginTop: 8 }}>THICKEN</div>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.thicken')}</div>
       {thickenScope.blocked && <p role="note" aria-label="Thicken source scope" id={thickenScopeId} className="muted small">{thickenScope.text}</p>}
       <label className={FIELD}><span>Thickness</span><Input type="number" step="any" className="w-24" aria-label="Thickness" value={wallText}
         aria-invalid={wall === null || undefined} aria-describedby={wall === null ? wallErrorId : undefined} onChange={event => setWallText(event.target.value)} /></label>
       {wall === null && <span id={wallErrorId} role="status" className="warn small">Enter a finite thickness.</span>}
       <label className={FIELD}><span>Side</span><NativeSelect className={CONTROL} aria-label="Thicken side" value={wallSide} onChange={e => setWallSide(e.target.value as typeof wallSide)}>
         <option value="normal">Along the normal</option><option value="reverse">Against it</option><option value="both">Half each way</option></NativeSelect></label>
-      <Button variant="ghost" aria-label="Thicken into a body" disabled={wall === null || thickenScope.blocked} aria-describedby={[thickenScopeId, ...(wall === null ? [wallErrorId] : [])].join(' ')} onClick={() => { if (wall !== null && !thickenScope.blocked) onThicken(id, wall, wallSide); }}>Thicken into a body</Button>
+      <Button variant="ghost" aria-label={t('direct.thickenBtn')} disabled={wall === null || thickenScope.blocked} aria-describedby={[thickenScopeId, ...(wall === null ? [wallErrorId] : [])].join(' ')} onClick={() => { if (wall !== null && !thickenScope.blocked) onThicken(id, wall, wallSide); }}>{t('direct.thickenBtn')}</Button>
     </>}
     <AuditDisclosure auditId="direct-surface-notes" kind="scope" summary="Surface operation notes">
       <p role="note" aria-label="Iso-curve scope" id={`direct-iso-scope-${encodeURIComponent(id)}`} className="cad-audit-item">{surfaceIsoScope(trims > 0)}</p>
       {onThicken && !thickenScope.blocked && <p role="note" aria-label="Thicken source scope" id={thickenScopeId} className="cad-audit-item">{thickenScope.text}</p>}
     </AuditDisclosure>
-    <div className="card-title" style={{ marginTop: 8 }}>REGION</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.region')}</div>
     {(['u from', 'u to', 'v from', 'v to'] as const).map((label, k) => <label key={label} className={FIELD}><span>{label}</span><Input type="number" step="any" className="w-24" aria-label={label} value={regionDrafts[k][0]}
       aria-invalid={box[k] === null || undefined} aria-describedby={box[k] === null ? regionErrorId : undefined} onChange={event => regionDrafts[k][1](event.target.value)} /></label>)}
     {!regionFinite && <span id={regionErrorId} role="status" className="warn small">Enter finite values for all four region bounds.</span>}
     <Button variant="ghost" disabled={!regionFinite} aria-describedby={!regionFinite ? regionErrorId : undefined} onClick={() => {
       const [a, b, c, d] = box;
       if (a !== null && b !== null && c !== null && d !== null) run(() => directOps.surfaceRegion(direct, id, [a, b], [c, d]), added);
-    }}>Extract region</Button>
+    }}>{t('direct.extractRegion')}</Button>
   </div>;
 }
 
@@ -421,6 +426,7 @@ function DirectMoveControls({ direct, selected, onMove }: { direct: DirectGeomet
 /** Move by a vector, turn about an axis through the centre, scale about the centre, or duplicate. */
 type Ax = 'x' | 'y' | 'z';
 function Transform({ direct, selected, moveControls, onRotate, onScale, onDuplicate, onStretch, onShear }: { direct: DirectGeometry; selected: readonly string[]; moveControls: ReactNode; onRotate(axis: Ax, deg: number): void; onScale(k: number): void; onDuplicate(): void; onStretch(k: [number, number, number]): void; onShear(along: Ax, by: Ax, k: number): void }) {
+  const t = useStudioT();
   const [along, setAlong] = useState<Ax>('x'), [byAx, setByAx] = useState<Ax>('z');
   const owner = JSON.stringify([...selected].sort());
   const angle = useDirectDraft(direct, owner, 'rotate-angle', '90');
@@ -435,13 +441,13 @@ function Transform({ direct, selected, moveControls, onRotate, onScale, onDuplic
   const axisPick = (label: string, v: Ax, set: (a: Ax) => void) => <label className={FIELD}><span>{label}</span><NativeSelect className={CONTROL} aria-label={label} value={v} onChange={e => set(e.target.value as Ax)}><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>;
   const [axis, setAxis] = useState<'x' | 'y' | 'z'>('z');
   return <div className="render-section [&>[data-slot=button]]:self-start">
-    <div className="card-title" style={{ marginTop: 8 }}>TRANSFORM</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.transform')}</div>
     {moveControls}
     <label className={FIELD}><span>Axis</span><NativeSelect className={CONTROL} aria-label="Rotation axis" value={axis} onChange={e => setAxis(e.target.value as 'x' | 'y' | 'z')}><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>
     <TransformDraft label="Angle °" draft={angle} errorId="direct-rotate-error" />
-    <Button variant="ghost" disabled={deg === null} aria-describedby={deg === null ? "direct-rotate-error" : undefined} onClick={() => { if (deg !== null) onRotate(axis, deg); }}>Rotate</Button>
+    <Button variant="ghost" disabled={deg === null} aria-describedby={deg === null ? "direct-rotate-error" : undefined} onClick={() => { if (deg !== null) onRotate(axis, deg); }}>{t('direct.rotate')}</Button>
     <TransformDraft label="Factor" draft={factor} errorId="direct-scale-error" />
-    <div className="flex flex-wrap gap-1"><Button variant="ghost" disabled={k === null} aria-describedby={k === null ? "direct-scale-error" : undefined} onClick={() => { if (k !== null) onScale(k); }}>Scale</Button><Button variant="ghost" aria-describedby="direct-duplicate-relationship" onClick={onDuplicate}>Duplicate</Button></div>
+    <div className="flex flex-wrap gap-1"><Button variant="ghost" disabled={k === null} aria-describedby={k === null ? "direct-scale-error" : undefined} onClick={() => { if (k !== null) onScale(k); }}>{t('direct.scale')}</Button><Button variant="ghost" aria-describedby="direct-duplicate-relationship" onClick={onDuplicate}>{t('direct.duplicate')}</Button></div>
     <AuditDisclosure auditId="direct-duplicate-note" kind="scope" summary="Copy behavior">
       <p id="direct-duplicate-relationship" role="note" aria-label="Duplicate relationship" className="cad-audit-item">Creates independent copies in the same position and selects them. Moving a copy or editing its control points does not update the original.</p>
     </AuditDisclosure>
@@ -449,10 +455,10 @@ function Transform({ direct, selected, moveControls, onRotate, onScale, onDuplic
     <Button variant="ghost" disabled={!stretchFinite} aria-describedby={!stretchFinite ? st.flatMap((value, i) => value === null ? [`direct-stretch-${i}-error`] : []).join(' ') : undefined} onClick={() => {
       const [a, b, c] = st;
       if (a !== null && b !== null && c !== null) onStretch([a, b, c]);
-    }}>Stretch</Button>
+    }}>{t('direct.stretch')}</Button>
     {axisPick('Shear moves', along, setAlong)}{axisPick('by', byAx, setByAx)}
     <TransformDraft label="Shear factor" draft={shear} errorId="direct-shear-error" />
-    <Button variant="ghost" disabled={sk === null} aria-describedby={sk === null ? "direct-shear-error" : undefined} onClick={() => { if (sk !== null) onShear(along, byAx, sk); }}>Shear</Button>
+    <Button variant="ghost" disabled={sk === null} aria-describedby={sk === null ? "direct-shear-error" : undefined} onClick={() => { if (sk !== null) onShear(along, byAx, sk); }}>{t('direct.shear')}</Button>
   </div>;
 }
 
