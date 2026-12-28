@@ -451,7 +451,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         <span
           className="dot"
           role="status"
-          aria-label="Unsaved changes"
+          aria-label={t('tb.aria.unsaved')}
           title={t('topbar.unsavedChanges')}
           data-dirty-indicator="true"
         />
@@ -925,32 +925,32 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool3" className="tool-group-start" aria-label={t('topbar.newDocument')} data-tip={t('topbar.newDocument')} data-tip-desc={t('topbar.newDocumentDesc')} onPointerDown={focus.remember}
         onClick={file.newPart}><Icon name="add_box" /></ToolIconButton>,
       <TemplatePicker key="tool4" {...template} state={{ templatesOpen, setTemplatesOpen, templateName, setTemplateName }} open={file.open} />,
-      quickFit && <ToolIconButton key="tool-quickfit" state={quickFit.active ? 'on' : 'idle'} aria-label="Quick-Fit Configure" data-tip={t('topbar.quickFitTip')}
+      quickFit && <ToolIconButton key="tool-quickfit" state={quickFit.active ? 'on' : 'idle'} aria-label={t('tb.aria.quickFit')} data-tip={t('topbar.quickFitTip')}
         data-tip-desc={t('topbar.quickFitDesc')} onClick={quickFit.enter} hidden={hideModelTools}><Icon name="tune" /></ToolIconButton>,
-      <ToolIconButton key="tool5" state={library.open ? 'on' : 'idle'} aria-label="Library" data-tip={t('topbar.library')}
+      <ToolIconButton key="tool5" state={library.open ? 'on' : 'idle'} aria-label={t('tb.aria.library')} data-tip={t('topbar.library')}
         data-tip-desc={t('topbar.libraryDesc')}
         onClick={library.toggle} hidden={hideModelTools}><Icon name="menu_book" /></ToolIconButton>,
-      plugins && <ToolIconButton key="tool-plugins" state={plugins.open ? 'on' : 'idle'} aria-label="Plugins" data-tip={t('topbar.plugins')}
+      plugins && <ToolIconButton key="tool-plugins" state={plugins.open ? 'on' : 'idle'} aria-label={t('tb.aria.plugins')} data-tip={t('topbar.plugins')}
         data-tip-desc={t('topbar.pluginsDesc')}
         data-open-plugins="true"
         onClick={plugins.toggle} hidden={hideModelTools}><Icon name="extension" /></ToolIconButton>,
-      <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label="Parameters" data-tip={t('topbar.parameters')}
+      <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label={t('tb.aria.parameters')} data-tip={t('topbar.parameters')}
         data-tip-desc={t('topbar.parametersDesc')}
         onClick={parameters.toggle} hidden={hideModelTools}><Icon name="function" /></ToolIconButton>,
       <ToolIconButton key="tool7" className="tool-group-start" aria-label={t('topbar.importFile')} data-studio-action="open-file" data-tip={t('topbar.importFile')} data-tip-key="⌘O" data-tip-desc={t('topbar.importFileDesc')}
         onPointerDown={focus.remember} onClick={event => { fileOpenFocus.current = focus.take(event); fileInput.current?.click(); }}>
         <Icon name="folder_open" />
       </ToolIconButton>,
-      <ToolIconButton key="tool8" aria-label="Save" data-tip={t('file.save')} data-tip-key="⌘S" data-tip-desc={file.saveHint}
+      <ToolIconButton key="tool8" aria-label={t('tb.aria.save')} data-tip={t('file.save')} data-tip-key="⌘S" data-tip-desc={file.saveHint}
         onClick={file.save}><Icon name="save" /></ToolIconButton>,
-      <ToolIconButton key="tool8b" state={versions.open ? 'on' : 'idle'} aria-label="Project and versions" data-tip={t('topbar.versions')}
+      <ToolIconButton key="tool8b" state={versions.open ? 'on' : 'idle'} aria-label={t('tb.aria.versions')} data-tip={t('topbar.versions')}
         data-tip-desc={t('topbar.versionsDesc')}
         onClick={versions.toggle} hidden={hideModelTools}><Icon name="history" /></ToolIconButton>,
-      route && <ToolIconButton key="route-bundle" state={route.open ? 'on' : 'idle'} aria-label="Route bundle" data-tip={t('topbar.routeBundle')}
+      route && <ToolIconButton key="route-bundle" state={route.open ? 'on' : 'idle'} aria-label={t('tb.aria.routeBundle')} data-tip={t('topbar.routeBundle')}
         data-tip-desc={t('topbar.routeBundleDesc')} disabled={route.disabled} onClick={route.show}>
         <Icon name="conversion_path" />
       </ToolIconButton>,
-      <ToolIconButton key="tool13" aria-label="Insert part" data-tip={t('topbar.insertPart')} data-tip-desc={t('topbar.insertPartDesc')}
+      <ToolIconButton key="tool13" aria-label={t('tb.aria.insertPart')} data-tip={t('topbar.insertPart')} data-tip-desc={t('topbar.insertPartDesc')}
         onClick={() => partInput.current?.click()}><Icon name="add_to_photos" /></ToolIconButton>,
     ]} />
     {inspector && (
