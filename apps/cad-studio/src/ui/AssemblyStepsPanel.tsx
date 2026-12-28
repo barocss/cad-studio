@@ -4,7 +4,7 @@ import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import {
   buildAssemblyVideoPlan,
   evaluateAssemblyVideoCamera,
-  evaluateAssemblyVideoTransforms,
+  evaluateAssemblyVideoFrame,
   type AssemblyVideoPlan,
 } from '../assembly/assemblyVideo';
 import { BASE, MAX_STEP_EXPLODE, resolveOccurrence, stepsOf } from '@barocss/cad-model/assembly';
@@ -257,7 +257,9 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
   /** Structural assembly video preview & WebM exporter (`@barocss/cad-model/assembly` v0.5.135+). */
   assemblyVideo?: {
     readonly bodies: readonly BodyResult[];
+    readonly instanceBodies?: ReadonlyMap<string, { readonly bodies: readonly BodyResult[] }>;
     readonly onTransformsChange: (transforms: Map<number, Float64Array> | null) => void;
+    readonly onInstanceOffsetsChange?: (offsets: ReadonlyMap<string, Vec3> | null) => void;
     readonly getCamera: () => RenderCamera | null;
     readonly setCamera: (camera: RenderCamera) => void;
     readonly recordVideo: (seconds: number, draw: (t: number) => void, name: string) => Promise<void> | void;
@@ -291,7 +293,9 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
     const clamped = Math.min(1, Math.max(0, nextT));
     videoTRef.current = clamped;
     setVideoT(clamped);
-    assemblyVideo?.onTransformsChange(evaluateAssemblyVideoTransforms(plan, clamped));
+    const frame = evaluateAssemblyVideoFrame(plan, clamped);
+    assemblyVideo?.onTransformsChange(frame.bodyTransforms);
+    assemblyVideo?.onInstanceOffsetsChange?.(frame.instanceOffsets);
     const camState = evaluateAssemblyVideoCamera(plan, clamped);
     setVideoPhase(camState.phase);
     assemblyVideo?.setCamera(camState.camera);
@@ -302,6 +306,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
     setVideoPlan(null);
     setVideoT(0);
     assemblyVideo?.onTransformsChange(null);
+    assemblyVideo?.onInstanceOffsetsChange?.(null);
     if (savedCamRef.current) {
       assemblyVideo?.setCamera(savedCamRef.current);
       savedCamRef.current = null;
@@ -311,6 +316,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
   useEffect(() => () => {
     if (videoRafRef.current) cancelAnimationFrame(videoRafRef.current);
     assemblyVideo?.onTransformsChange(null);
+    assemblyVideo?.onInstanceOffsetsChange?.(null);
     if (savedCamRef.current) {
       assemblyVideo?.setCamera(savedCamRef.current);
       savedCamRef.current = null;
@@ -461,7 +467,9 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
                 closeAssemblyVideo();
                 return;
               }
-              const plan = buildAssemblyVideoPlan(assemblyVideo.bodies, doc);
+              const plan = buildAssemblyVideoPlan(assemblyVideo.bodies, doc, {
+                instanceBodies: assemblyVideo.instanceBodies,
+              });
               if (!plan) {
                 setVideoStatus({ tone: 'error', message: t('assemblyVideo.empty') });
                 return;
