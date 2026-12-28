@@ -6,7 +6,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   ISO_FIT_PRESETS,
   ISO_HOLE_CLASS_OPTIONS,
@@ -68,18 +74,18 @@ export function IsoFitsSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
             Preferred Fit Preset
-            <NativeSelect
-              aria-label="ISO 286 Preferred Fit Preset"
-              value={presetId}
-              onChange={e => selectPreset(e.target.value)}
-              className="h-6 w-full text-[11px]"
-            >
-              {ISO_FIT_PRESETS.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select value={presetId} onValueChange={selectPreset}>
+              <SelectTrigger size="sm" aria-label="ISO 286 Preferred Fit Preset" className="h-6 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ISO_FIT_PRESETS.map(p => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -96,33 +102,33 @@ export function IsoFitsSection() {
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               Hole Class
-              <NativeSelect
-                aria-label="ISO 286 Hole Class"
-                value={holeClass}
-                onChange={e => setHoleClass(e.target.value as IsoHoleClass)}
-                className="h-6 w-full text-[11px]"
-              >
-                {ISO_HOLE_CLASS_OPTIONS.map(o => (
-                  <option key={o.value} value={o.value}>
-                    {o.value}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={holeClass} onValueChange={v => setHoleClass(v as IsoHoleClass)}>
+                <SelectTrigger size="sm" aria-label="ISO 286 Hole Class" className="h-6 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ISO_HOLE_CLASS_OPTIONS.map(o => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.value}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               Shaft Class
-              <NativeSelect
-                aria-label="ISO 286 Shaft Class"
-                value={shaftClass}
-                onChange={e => setShaftClass(e.target.value as IsoShaftClass)}
-                className="h-6 w-full text-[11px]"
-              >
-                {ISO_SHAFT_CLASS_OPTIONS.map(o => (
-                  <option key={o.value} value={o.value}>
-                    {o.value}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={shaftClass} onValueChange={v => setShaftClass(v as IsoShaftClass)}>
+                <SelectTrigger size="sm" aria-label="ISO 286 Shaft Class" className="h-6 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ISO_SHAFT_CLASS_OPTIONS.map(o => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.value}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           </div>
         </div>

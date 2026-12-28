@@ -5,7 +5,13 @@ import { Icon } from './atoms';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 function traceChannelLabel(channel: 'alpha' | 'luminance'): string {
@@ -78,15 +84,16 @@ export function ReferenceCanvasPanel({
       {canvases.length > 1 && (
         <label className="text-xs">
           {t('refCanvas.canvas')}
-          <NativeSelect
-            aria-label={t('refCanvas.aria.active')}
-            value={activeCanvas.id}
-            onChange={e => setSelectedId(e.target.value)}
-          >
-            {canvases.map(c => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </NativeSelect>
+          <Select value={activeCanvas.id} onValueChange={setSelectedId}>
+            <SelectTrigger aria-label={t('refCanvas.aria.active')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {canvases.map(c => (
+                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
       )}
 
@@ -98,21 +105,22 @@ export function ReferenceCanvasPanel({
       {!inSketch && (
         <label className="flex flex-col gap-1 text-xs">
           <span>{t('refCanvas.plane')}</span>
-          <NativeSelect
-            aria-label={t('refCanvas.aria.plane')}
-            value={currentPlaneKey}
-            onChange={e => setPlaneChoice(activeCanvas.id, e.target.value)}
-          >
-            {planeChoices.map(choice => (
-              <option key={choice.key} value={choice.key}>{choice.label}</option>
-            ))}
-            {currentPlaneKey === 'detached-construction' && (
-              <option value="detached-construction">{t('refCanvas.planeDetached')}</option>
-            )}
-            {currentPlaneKey === 'custom-face' && (
-              <option value="custom-face">{t('refCanvas.planeSavedFace')}</option>
-            )}
-          </NativeSelect>
+          <Select value={currentPlaneKey} onValueChange={v => setPlaneChoice(activeCanvas.id, v)}>
+            <SelectTrigger aria-label={t('refCanvas.aria.plane')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {planeChoices.map(choice => (
+                <SelectItem key={choice.key} value={choice.key}>{choice.label}</SelectItem>
+              ))}
+              {currentPlaneKey === 'detached-construction' && (
+                <SelectItem value="detached-construction">{t('refCanvas.planeDetached')}</SelectItem>
+              )}
+              {currentPlaneKey === 'custom-face' && (
+                <SelectItem value="custom-face">{t('refCanvas.planeSavedFace')}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
           {activeCanvas.planeRef !== undefined && (
             <Button
               type="button"
@@ -372,30 +380,37 @@ export function ReferenceCanvasPanel({
           <div className="grid grid-cols-2 gap-1.5">
             <label className="col-span-2 flex flex-col gap-0.5">
               <span>{t('refCanvas.channel')}</span>
-              <NativeSelect
-                aria-label={t('refCanvas.aria.channel')}
+              <Select
                 value={traceSession.options.channel}
-                onChange={e => {
-                  const val = e.target.value;
+                onValueChange={val => {
                   const channel = val === 'alpha' || val === 'luminance' ? val : 'auto';
                   updateTraceOptions({ channel });
                 }}
               >
-                <option value="auto">{t('refCanvas.channelAuto')}</option>
-                <option value="alpha">{t('refCanvas.channelAlpha')}</option>
-                <option value="luminance">{t('refCanvas.channelLum')}</option>
-              </NativeSelect>
+                <SelectTrigger aria-label={t('refCanvas.aria.channel')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">{t('refCanvas.channelAuto')}</SelectItem>
+                  <SelectItem value="alpha">{t('refCanvas.channelAlpha')}</SelectItem>
+                  <SelectItem value="luminance">{t('refCanvas.channelLum')}</SelectItem>
+                </SelectContent>
+              </Select>
             </label>
             <label>
               {t('refCanvas.curveMode')}
-              <NativeSelect
-                aria-label={t('refCanvas.aria.curveMode')}
+              <Select
                 value={traceSession.options.curveMode}
-                onChange={e => updateTraceOptions({ curveMode: e.target.value === 'spline' ? 'spline' : 'polyline' })}
+                onValueChange={val => updateTraceOptions({ curveMode: val === 'spline' ? 'spline' : 'polyline' })}
               >
-                <option value="polyline">{t('refCanvas.curvePoly')}</option>
-                <option value="spline">{t('refCanvas.curveSpline')}</option>
-              </NativeSelect>
+                <SelectTrigger aria-label={t('refCanvas.aria.curveMode')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="polyline">{t('refCanvas.curvePoly')}</SelectItem>
+                  <SelectItem value="spline">{t('refCanvas.curveSpline')}</SelectItem>
+                </SelectContent>
+              </Select>
             </label>
             <label>
               {t('refCanvas.simplifyPx')}
