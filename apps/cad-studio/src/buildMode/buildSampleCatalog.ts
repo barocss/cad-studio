@@ -161,7 +161,7 @@ let arch_r = wheel_r + 3.0
 let arch_cut_w = wheel_w + 14
 
 material hero_blue base="#0b3d91" metalness=0.14 roughness=0.22 clearcoat=0.48
-material aero_carbon base="#2c374b" metalness=0.18 roughness=0.30 clearcoat=0.38 finish=carbon_weave finish_scale=2.4 finish_strength=0.80
+material aero_carbon base="#2c374b" metalness=0.18 roughness=0.32 clearcoat=0.34 finish=carbon_weave finish_scale=2.4 finish_strength=0.60
 material tire_rubber base="#242a36" metalness=0.06 roughness=0.76
 material brushed_alloy base="#d1d5db" metalness=0.90 roughness=0.20 finish=brushed_metal finish_scale=0.55 finish_strength=0.85 finish_axis=x
 material rotor_steel base="#94a3b8" metalness=0.88 roughness=0.28 finish=brushed_metal finish_scale=0.45 finish_strength=0.78 finish_axis=y
@@ -554,8 +554,8 @@ part carriage_table material=stage_anodized:
   hole sleeve_left d=9.6 through=true at=[nut_x(stroke), rail_y[1], screw_z] axis=x
   cylinder sleeve_right r=8.5 h=28 axis=x at=[nut_x(stroke), rail_y[0], screw_z]
   hole sleeve_right d=9.6 through=true at=[nut_x(stroke), rail_y[0], screw_z] axis=x
-  box saddle_bridge size=[24, 54, 7] at=[nut_x(stroke), 0, 33.5]
-  box top_table size=[36, 64, 6] at=[nut_x(stroke), 0, 41] rot=[mount_angle, 0, 0] material=chrome_steel
+  box saddle_bridge size=[24, 54, 7] at=[nut_x(stroke), 0, 38.8]
+  box top_table size=[36, 64, 6] at=[nut_x(stroke), 0, 45.6] rot=[mount_angle, 0, 0] material=chrome_steel
 
 part flange_bolt material=chrome_steel:
   cylinder cap_screw r=2.4 h=3.2 axis=x at=[-83.6, 0, bolt_ring_z(screw_z, 13.5mm)]
@@ -653,7 +653,7 @@ let foot_r = shroud_r + 8
 
 material ti_rotor base="#cbd5e1" metalness=0.90 roughness=0.20 finish=brushed_metal finish_scale=0.55 finish_strength=0.84 finish_axis=z
 material cobalt_shroud base="#1d4ed8" metalness=0.14 roughness=0.26 clearcoat=0.38
-material carbon_stand base="#1e293b" metalness=0.16 roughness=0.34 clearcoat=0.32 finish=carbon_weave finish_scale=2.4 finish_strength=0.80
+material carbon_stand base="#1e293b" metalness=0.16 roughness=0.36 clearcoat=0.28 finish=carbon_weave finish_scale=2.4 finish_strength=0.60
 material copper_strut base="#ea580c" metalness=0.88 roughness=0.26 finish=bead_blasted finish_scale=0.30 finish_strength=0.58
 
 render:
@@ -837,8 +837,8 @@ param base_d = 180 [140..240]
 param plate_t = 6 [4..10]
 param deck_h = 68 [45..110]
 
-material brushed_al base="#cbd5e1" metalness=0.88 roughness=0.26
-material grip_pad base="#1e293b" metalness=0.06 roughness=0.78
+material brushed_al base="#cbd5e1" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.55 finish_strength=0.82 finish_axis=x
+material grip_pad base="#1e293b" metalness=0.04 roughness=0.72 finish=leather_grain finish_scale=0.95 finish_strength=0.70
 
 render:
   look studio-white
@@ -852,11 +852,11 @@ part base material=brushed_al:
   hole foot_plate d=28 through=true at=[-52, 0, plate_t/2] axis=z
   hole foot_plate d=28 through=true at=[52, 0, plate_t/2] axis=z
   chamfer foot_plate d=1.2 edges=top
-  box rear_riser size=[base_w*0.72, 14, deck_h*0.68] at=[0, -base_d/2 + 16, deck_h*0.34]
+  box rear_riser size=[base_w*0.72, 14, deck_h*0.54] at=[0, -base_d/2 + 16, plate_t + 0.3 + deck_h*0.27]
 
 part deck material=brushed_al:
   box tray size=[base_w, base_d*0.86, plate_t] at=[0, 6, deck_h + plate_t/2] rot=[14, 0, 0]
-  box front_lip size=[base_w*0.64, 10, 14] at=[0, -base_d*0.32, deck_h - 6] rot=[14, 0, 0] material=grip_pad
+  box front_lip size=[base_w*0.64, 10, 14] at=[0, -base_d*0.43, deck_h - 10.5] rot=[14, 0, 0] material=grip_pad
 
 mate tilt_hinge revolute base deck axis=x at=[0, -base_d/2 + 20, deck_h*0.72 + 1] limits=[-15, 35]
 
@@ -881,7 +881,7 @@ param height = 124 [88..180]
 param wall = 3.6 [2.4..6]
 
 material porcelain base="#f1f5f9" metalness=0.06 roughness=0.32 clearcoat=0.65
-material walnut_collar base="#7c4a2d" metalness=0.10 roughness=0.58
+material walnut_collar base="#7c4a2d" metalness=0.06 roughness=0.64 finish=leather_grain finish_scale=0.95 finish_strength=0.72
 
 render:
   look warm-hero
@@ -900,7 +900,7 @@ part vessel material=porcelain:
   shell body t=wall open=top
 
 part grip_ring material=walnut_collar:
-  torus collar R=spout_rx + 5.5 r=3.6 axis=z at=[0, 0, height*0.72]
+  torus collar R=spout_rx + 10.5 r=3.6 axis=z at=[0, 0, height*0.72]
 
 check spout_ry > wall * 3
 check height > base_r * 2`,
@@ -917,8 +917,8 @@ param hub_r = 18 [12..28]
 param bore_d = 14 [8..22]
 param teeth_n = 16 [10..28]
 
-material gear_steel base="#94a3b8" metalness=0.90 roughness=0.22
-material bronze_bush base="#d97706" metalness=0.86 roughness=0.26
+material gear_steel base="#94a3b8" metalness=0.90 roughness=0.22 finish=brushed_metal finish_scale=0.52 finish_strength=0.84 finish_axis=z
+material bronze_bush base="#d97706" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.48 finish_strength=0.82 finish_axis=z
 
 render:
   look dark-rim
@@ -931,8 +931,10 @@ part spur_gear material=gear_steel:
   cylinder rim_disc r=pitch_r - 2.5 h=face_w axis=z at=[0, 0, face_w/2]
   box tooth_seed size=[6.5, 4.8, face_w] at=[pitch_r, 0, face_w/2]
   pattern gear_teeth from tooth_seed circular count=teeth_n axis=z
+  union rim_disc gear_teeth
   cylinder center_hub r=hub_r h=face_w + 8 axis=z at=[0, 0, (face_w + 8)/2]
-  hole center_hub d=bore_d through=true at=[0, 0, (face_w + 8)/2] axis=z
+  union rim_disc center_hub
+  hole rim_disc d=bore_d through=true at=[0, 0, (face_w + 8)/2] axis=z
   hole rim_disc d=8 through=true at=[pitch_r*0.58, 0, face_w/2] axis=z
   hole rim_disc d=8 through=true at=[-pitch_r*0.58, 0, face_w/2] axis=z
 
@@ -959,7 +961,7 @@ param arm_w = 14 [10..22]
 param deck_t = 4 [3..7]
 param motor_r = 14 [10..20]
 
-material weave_carbon base="#1e293b" metalness=0.16 roughness=0.30 clearcoat=0.38 finish=carbon_weave finish_scale=2.2 finish_strength=0.84
+material weave_carbon base="#1e293b" metalness=0.16 roughness=0.32 clearcoat=0.32 finish=carbon_weave finish_scale=2.2 finish_strength=0.60
 material cobalt_alloy base="#2563eb" metalness=0.86 roughness=0.28 finish=bead_blasted finish_scale=0.30 finish_strength=0.60
 material stator_copper base="#ea580c" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.45 finish_strength=0.82 finish_axis=z
 
@@ -1023,16 +1025,16 @@ render:
 part case_body material=brushed_ti:
   cylinder mid_case r=case_r h=case_h axis=z at=[0, 0, case_h/2]
   chamfer mid_case d=1.1 edges=top
-  cylinder crown_tube r=crown_d*0.58 h=4.2 axis=x at=[case_r + 1.2, 0, case_h/2]
-  thread crown_tube d=crown_d*0.82 pitch=1.2 length=4.6 internal=true axis=x at=[case_r + 1.2, 0, case_h/2]
-  cylinder dial_plate r=dial_r h=1.6 axis=z at=[0, 0, case_h - 0.6] material=dial_navy
-  torus bezel_ring R=dial_r + 1.4 r=1.3 axis=z at=[0, 0, case_h + 0.4]
+  cylinder crown_tube r=crown_d*0.58 h=4.2 axis=x at=[case_r + 2.4, 0, case_h/2]
+  thread crown_tube d=crown_d*0.82 pitch=1.2 length=4.6 internal=true axis=x at=[case_r + 2.4, 0, case_h/2]
+  cylinder dial_plate r=dial_r h=1.6 axis=z at=[0, 0, case_h + 1.0] material=dial_navy
+  torus bezel_ring R=dial_r + 1.8 r=1.3 axis=z at=[0, 0, case_h + 1.8]
   box lug_pair_l size=[10, 4.2, 5.5] at=[0, case_r + 2.5, 4.5]
   mirror lugs_top from lug_pair_l across xz
 
 part crown_assembly material=rose_crown:
-  cylinder stem r=crown_d*0.23 h=5.0 axis=x at=[case_r + 2.9, 0, case_h/2]
-  cylinder head r=crown_d*0.62 h=3.4 axis=x at=[case_r + 5.6, 0, case_h/2]
+  cylinder stem r=crown_d*0.23 h=4.6 axis=x at=[case_r + 3.8, 0, case_h/2]
+  cylinder head r=crown_d*0.62 h=3.4 axis=x at=[case_r + 8.0, 0, case_h/2]
 
 mate crown_pull slider case_body crown_assembly axis=x limits=[0, 3.5]
 
@@ -1052,8 +1054,8 @@ param turns = 4 [3..6]
 param rod_r = 6.5 [4.5..10]
 
 material spring_cobalt base="#1d4ed8" metalness=0.12 roughness=0.24 clearcoat=0.36
-material anodized_dark base="#1e293b" metalness=0.78 roughness=0.28
-material chrome_rod base="#e2e8f0" metalness=0.96 roughness=0.12
+material anodized_dark base="#1e293b" metalness=0.78 roughness=0.32 finish=bead_blasted finish_scale=0.32 finish_strength=0.62
+material chrome_rod base="#e2e8f0" metalness=0.96 roughness=0.14 finish=brushed_metal finish_scale=0.48 finish_strength=0.82 finish_axis=z
 
 render:
   look studio-white
@@ -1066,7 +1068,8 @@ part damper_body material=anodized_dark:
   cylinder reservoir r=coil_r - wire_r - 2.4 h=turns * pitch * 0.72 axis=z at=[0, 0, turns * pitch * 0.36]
   shell reservoir t=2.2 open=top
   cylinder lower_perch r=coil_r + wire_r + 2 h=6 axis=z at=[0, 0, 9]
-  thread lower_perch d=(coil_r - wire_r - 2.0)*2 pitch=2.5 length=5.0 internal=true axis=z at=[0, 0, 9]
+  cylinder perch_bore r=coil_r - wire_r - 2.2 h=8 axis=z at=[0, 0, 9]
+  subtract lower_perch perch_bore
 
 part coil_spring material=spring_cobalt:
   helix main_coil r=coil_r pitch=pitch turns=turns wire=wire_r at=[0, 0, 12 + wire_r + (turns * pitch)/2]
@@ -1112,10 +1115,10 @@ part enclosure_base material=slate_housing:
   box tub size=[width, depth, height] at=[0, 0, height/2]
   shell tub t=wall open=top
   engrave tub text="IP67" depth=0.9 size=6.5 face=front
-  box mount_ear_l size=[12, 26, 4.5] at=[-width/2 - 5, 0, 2.25]
-  hole mount_ear_l d=5.2 through=true at=[-width/2 - 5, 0, 2.25] axis=z
-  box mount_ear_r size=[12, 26, 4.5] at=[width/2 + 5, 0, 2.25]
-  hole mount_ear_r d=5.2 through=true at=[width/2 + 5, 0, 2.25] axis=z
+  box mount_ear_l size=[12, 26, 4.5] at=[-width/2 - 6.3, 0, 2.25]
+  hole mount_ear_l d=5.2 through=true at=[-width/2 - 6.3, 0, 2.25] axis=z
+  box mount_ear_r size=[12, 26, 4.5] at=[width/2 + 6.3, 0, 2.25]
+  hole mount_ear_r d=5.2 through=true at=[width/2 + 6.3, 0, 2.25] axis=z
 
 part top_cover material=cobalt_lid:
   box lid size=[width, depth, lid_t] at=[0, 0, height + lid_t/2 + 1]
