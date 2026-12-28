@@ -21,7 +21,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   VSA_DISTRIBUTION_OPTIONS,
   VSA_METRIC_OPTIONS,
@@ -329,33 +335,33 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                     <span>{t('tolLab.vsa.responseMetric')}</span>
-                    <NativeSelect
-                      value={metricKind}
-                      onChange={(e) => setMetricKind(e.target.value as VsaStandardMetricKind)}
-                      className="h-7 text-[11px]"
-                      data-cad-field="vsa-metric"
-                    >
-                      {VSA_METRIC_OPTIONS.map((opt) => (
-                        <option key={opt.kind} value={opt.kind}>
-                          {t(`tolLab.vsa.metric.${opt.kind}` as StudioMessageKey)} ({opt.unit})
-                        </option>
-                      ))}
-                    </NativeSelect>
+                    <Select value={metricKind} onValueChange={(v) => setMetricKind(v as VsaStandardMetricKind)}>
+                      <SelectTrigger className="h-7 text-[11px]" data-cad-field="vsa-metric">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {VSA_METRIC_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.kind} value={opt.kind}>
+                            {t(`tolLab.vsa.metric.${opt.kind}` as StudioMessageKey)} ({opt.unit})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                     <span>{t('tolLab.vsa.qmcSamples')}</span>
-                    <NativeSelect
-                      value={String(qmcSamples)}
-                      onChange={(e) => setQmcSamples(Number(e.target.value))}
-                      className="h-7 text-[11px]"
-                      data-cad-field="vsa-qmc-samples"
-                    >
-                      {VSA_QMC_SAMPLE_OPTIONS.map((n) => (
-                        <option key={n} value={n}>
-                          {n === 0 ? t('tolLab.vsa.qmcOff') : t('tolLab.vsa.qmcEvals', { count: n })}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                    <Select value={String(qmcSamples)} onValueChange={(v) => setQmcSamples(Number(v))}>
+                      <SelectTrigger className="h-7 text-[11px]" data-cad-field="vsa-qmc-samples">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {VSA_QMC_SAMPLE_OPTIONS.map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n === 0 ? t('tolLab.vsa.qmcOff') : t('tolLab.vsa.qmcEvals', { count: n })}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                 </div>
 
@@ -429,20 +435,23 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                         aria-label={t('tolLab.vsa.tolAria', { param: row.parameter })}
                         title={t('tolLab.vsa.tolTitle')}
                       />
-                      <NativeSelect
+                      <Select
                         value={row.distribution}
-                        onChange={(e) =>
-                          updateRow(idx, { distribution: e.target.value as ToleranceDistributionKind })
+                        onValueChange={(v) =>
+                          updateRow(idx, { distribution: v as ToleranceDistributionKind })
                         }
-                        className="h-6 text-[10.5px]"
-                        aria-label={t('tolLab.vsa.distAria', { param: row.parameter })}
                       >
-                        {VSA_DISTRIBUTION_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {t(`tolLab.vsa.dist.${opt.value}` as StudioMessageKey)}
-                          </option>
-                        ))}
-                      </NativeSelect>
+                        <SelectTrigger size="sm" className="h-6 text-[10.5px]" aria-label={t('tolLab.vsa.distAria', { param: row.parameter })}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {VSA_DISTRIBUTION_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {t(`tolLab.vsa.dist.${opt.value}` as StudioMessageKey)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   ))}
                 </div>
@@ -682,33 +691,33 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('tolLab.adh.preset')}
-                <NativeSelect
-                  aria-label={t('tolLab.adh.presetAria')}
-                  value={adhPresetId}
-                  onChange={(e) => applyAdhPreset(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {ADHESIVE_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {t(`tolLab.adh.preset.${p.id}` as StudioMessageKey)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={adhPresetId} onValueChange={applyAdhPreset}>
+                  <SelectTrigger size="sm" aria-label={t('tolLab.adh.presetAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ADHESIVE_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {t(`tolLab.adh.preset.${p.id}` as StudioMessageKey)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('tolLab.adh.lapConfig')}
-                <NativeSelect
-                  aria-label={t('tolLab.adh.lapConfigAria')}
-                  value={adhKind}
-                  onChange={(e) => setAdhKind(e.target.value as AdhesiveLapJointKind)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {ADHESIVE_JOINT_KIND_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {t(`tolLab.adh.kind.${o.value}` as StudioMessageKey)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={adhKind} onValueChange={(v) => setAdhKind(v as AdhesiveLapJointKind)}>
+                  <SelectTrigger size="sm" aria-label={t('tolLab.adh.lapConfigAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ADHESIVE_JOINT_KIND_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {t(`tolLab.adh.kind.${o.value}` as StudioMessageKey)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -793,33 +802,33 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('tolLab.key.preset')}
-                <NativeSelect
-                  aria-label={t('tolLab.key.presetAria')}
-                  value={keyPresetId}
-                  onChange={(e) => applyKeyPreset(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {PARALLEL_KEY_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {t(`tolLab.key.preset.${p.id}` as StudioMessageKey)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={keyPresetId} onValueChange={applyKeyPreset}>
+                  <SelectTrigger size="sm" aria-label={t('tolLab.key.presetAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PARALLEL_KEY_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {t(`tolLab.key.preset.${p.id}` as StudioMessageKey)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('tolLab.key.endForm')}
-                <NativeSelect
-                  aria-label={t('tolLab.key.endFormAria')}
-                  value={keyEnds}
-                  onChange={(e) => setKeyEnds(e.target.value as 'round' | 'square')}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {KEY_ENDS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {t(`tolLab.key.ends.${o.value}` as StudioMessageKey)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={keyEnds} onValueChange={(v) => setKeyEnds(v as 'round' | 'square')}>
+                  <SelectTrigger size="sm" aria-label={t('tolLab.key.endFormAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {KEY_ENDS_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {t(`tolLab.key.ends.${o.value}` as StudioMessageKey)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
