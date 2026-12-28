@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { CONTROL, FIELD } from './panelStyles';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 type XYZDraft = [string, string, string];
 type MemberDraft = { curveObjectId: string; handleKey: string; sweepFeatureId: string };
@@ -39,17 +41,18 @@ const AXES = ['X', 'Y', 'Z'] as const;
 const finite = (value: string) => value.trim() !== '' && Number.isFinite(Number(value));
 const withCoordinate = (values: XYZDraft, index: number, value: string): XYZDraft =>
   [index === 0 ? value : values[0], index === 1 ? value : values[1], index === 2 ? value : values[2]];
-const PHASE_LABEL: Record<RouteBundlePanelProps['phase'], string> = {
-  idle: 'Choose two curves and their copied sweeps.',
-  draft: 'Draft changed. Preview before applying.',
-  preview: 'Preparing the draft preview…',
-  validating: 'Checking both sweeps…',
-  ready: 'Preview ready. Apply to keep this edit.',
-  error: 'Review the error and try again.',
+const PHASE_LABEL_KEY: Record<RouteBundlePanelProps['phase'], StudioI18nKey> = {
+  idle: 'route.phase.idle',
+  draft: 'route.phase.draft',
+  preview: 'route.phase.preview',
+  validating: 'route.phase.validating',
+  ready: 'route.phase.ready',
+  error: 'route.phase.error',
 };
 
 /** A controlled editor. The App owns candidate identity, evaluation, cancellation and atomic commit. */
 export function RouteBundlePanel(props: RouteBundlePanelProps) {
+  const t = useStudioT();
   const { doc, directSelection, busy, phase, createDraft, moveDraft, selectedBundleId, error,
     onCreateDraftChange, onMoveDraftChange, onBundleChange, onCreate, onPreview, onApply, onCancel, onDetach, onClose } = props;
   const curves = useMemo(() => {
@@ -103,22 +106,22 @@ export function RouteBundlePanel(props: RouteBundlePanelProps) {
         <span>{axis}</span><Input className="w-full max-w-full" type="text" inputMode="decimal" aria-label={`${label} ${axis} mm`} aria-invalid={!finite(values[index])}
           value={values[index]} onChange={event => onChange(withCoordinate(values, index, event.target.value))} />
       </label>)}</div>
-      {!values.every(finite) && <div className="hud-error" role="status">Enter a finite signed number for each axis.</div>}
+      {!values.every(finite) && <div className="hud-error" role="status">{t('route.finiteError')}</div>}
     </fieldset>;
 
-  return <aside className="card props" aria-label="Route bundle panel" onKeyDown={event => {
+  return <aside className="card props" aria-label={t('route.panelAria')} onKeyDown={event => {
     event.stopPropagation();
     if (event.key === 'Escape') { event.preventDefault(); onCancel(); }
   }}>
-    <div className="card-title">ROUTE BUNDLE
-      <Button type="button" size="xs" variant="ghost" aria-label="Close Route bundle" onClick={onClose}><Icon name="close" small /></Button>
+    <div className="card-title">{t('route.title')}
+      <Button type="button" size="xs" variant="ghost" aria-label={t('route.closeAria')} onClick={onClose}><Icon name="close" small /></Button>
     </div>
-    <p className="my-1 text-[11px] text-muted-foreground">Tie one interior control point on each of two curves. Each curve keeps its own circular sweep.</p>
-    <div className="mb-2 text-[11px]" role="status" aria-label="Route bundle status" aria-live="polite">{busy ? 'Checking both sweeps…' :
-      phase === 'idle' && !creating ? active ? 'Bundle linked. Enter a total translation to preview.' : 'Choose the active bundle.' : PHASE_LABEL[phase]}</div>
+    <p className="my-1 text-[11px] text-muted-foreground">{t('route.intro')}</p>
+    <div className="mb-2 text-[11px]" role="status" aria-label={t('route.statusAria')} aria-live="polite">{busy ? t('route.checking') :
+      phase === 'idle' && !creating ? active ? 'Bundle linked. Enter a total translation to preview.' : t('route.chooseBundle') : t(PHASE_LABEL_KEY[phase])}</div>
 
     {creating ? <>
-      <label className={FIELD}><span>Bundle name</span><Input aria-label="Route bundle name" value={createDraft.id} disabled={busy}
+      <label className={FIELD}><span>{t('route.bundleName')}</span><Input aria-label={t('route.bundleNameAria')} value={createDraft.id} disabled={busy}
         onChange={event => onCreateDraftChange({ ...createDraft, id: event.target.value })} /></label>
       <p className="my-1 text-[11px] text-muted-foreground">Use two existing open clamped cubic curves in millimetres and two matching copied sweeps. Profiles must be independent positive circles in the default XY plane.</p>
       {curves.length < 2 && <div className="empty" role="status">This document needs two direct curves. Create or open the curves, then make a copied Sweep for each.</div>}
@@ -144,29 +147,29 @@ export function RouteBundlePanel(props: RouteBundlePanelProps) {
         </fieldset>;
       })}
       {coordinates('Tie anchor', createDraft.anchorMM, anchorMM => onCreateDraftChange({ ...createDraft, anchorMM }))}
-      <div className="mt-2 flex flex-wrap gap-1"><Button type="button" aria-label="Create route bundle" disabled={busy || !createValid} onClick={onCreate}>Create</Button></div>
+      <div className="mt-2 flex flex-wrap gap-1"><Button type="button" aria-label={t('route.createAria')} disabled={busy || !createValid} onClick={onCreate}>{t('route.createBtn')}</Button></div>
     </> : <>
-      <label className={FIELD}><span>Active bundle</span><NativeSelect className={CONTROL} aria-label="Active route bundle" value={selectedBundleId ?? ''} disabled={busy}
+      <label className={FIELD}><span>{t('route.activeBundle')}</span><NativeSelect className={CONTROL} aria-label={t('route.activeBundleAria')} value={selectedBundleId ?? ''} disabled={busy}
         onChange={event => onBundleChange(event.target.value)}>
-        <option value="">Choose bundle…</option>{bundles.map(bundle => <option key={bundle.id} value={bundle.id}>{bundle.id}</option>)}
+        <option value="">{t('route.chooseBundle')}</option>{bundles.map(bundle => <option key={bundle.id} value={bundle.id}>{bundle.id}</option>)}
       </NativeSelect></label>
       {active && <>
-        <div className="my-2 text-[11px]" aria-label="Route bundle members">{active.members.map((member, index) => <div key={member.id} className="py-1">
+        <div className="my-2 text-[11px]" aria-label={t('route.membersAria')}>{active.members.map((member, index) => <div key={member.id} className="py-1">
           <b>Member {index === 0 ? 'A' : 'B'}</b> · {doc.direct?.objects.find(object => object.id === member.curveObjectId)?.name || member.curveObjectId}
           <div className="text-[10px] text-muted-foreground">Point {member.handleKey} · Sweep {member.sweepFeatureId} · Profile {member.profileFeatureId}</div>
           {error?.members?.[index] && <div className="hud-error" role="status" aria-label={`Member ${index === 0 ? 'A' : 'B'} error`}>{error.members[index]}</div>}
         </div>)}</div>
         <p className="my-1 text-[11px] text-muted-foreground">Total translation from the start of this edit. Values are not added to the previous preview.</p>
         {coordinates('Total translation', moveDraft, onMoveDraftChange)}
-        <div className="mt-2 flex flex-wrap gap-1"><Button type="button" aria-label="Preview route bundle translation" disabled={busy || !deltaValid} onClick={onPreview}>Preview</Button>
-          <Button type="button" variant="ghost" aria-label="Detach route bundle" disabled={busy} onClick={onDetach}>Detach</Button></div>
-        <p className="my-1 text-[10px] text-muted-foreground">Detach removes the link and keeps the current curves and copied sweeps.</p>
+        <div className="mt-2 flex flex-wrap gap-1"><Button type="button" aria-label={t('route.previewAria')} disabled={busy || !deltaValid} onClick={onPreview}>{t('route.previewBtn')}</Button>
+          <Button type="button" variant="ghost" aria-label={t('route.detachAria')} disabled={busy} onClick={onDetach}>{t('route.detachBtn')}</Button></div>
+        <p className="my-1 text-[10px] text-muted-foreground">{t('route.detachHint')}</p>
       </>}
     </>}
-    {error?.message && <div className="hud-error" role="alert" aria-label="Route bundle error">{error.message}</div>}
+    {error?.message && <div className="hud-error" role="alert" aria-label={t('route.errorAria')}>{error.message}</div>}
     <div className="mt-2 flex justify-end gap-1">
-      <Button type="button" variant="ghost" aria-label="Cancel route bundle edit" onClick={onCancel}>Cancel</Button>
-      <Button type="button" variant="default" aria-label="Apply route bundle edit" disabled={busy || phase !== 'ready'} onClick={onApply}>Apply</Button>
+      <Button type="button" variant="ghost" aria-label={t('route.cancelAria')} onClick={onCancel}>{t('route.cancelBtn')}</Button>
+      <Button type="button" variant="default" aria-label={t('route.applyAria')} disabled={busy || phase !== 'ready'} onClick={onApply}>{t('route.applyBtn')}</Button>
     </div>
   </aside>;
 }

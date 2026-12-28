@@ -15,6 +15,7 @@ import { FIELD } from './panelStyles';
 import { NativeSelect } from '@/components/ui/native-select';
 
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 interface PointCloudInspectorProps {
   doc: StudioDoc;
   body: BodyResult;
@@ -24,6 +25,7 @@ interface PointCloudInspectorProps {
 
 /** Inspector controls for point cloud coloring mode, scalar property ramp/filter, point size, and LOD subsampling. */
 export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInspectorProps) {
+  const t = useStudioT();
   const pc: PointCloudBodyData | undefined = body.pointCloud;
   const nodeIndex = body.ref?.node;
   const node = nodeIndex !== undefined ? doc.nodes[nodeIndex] : undefined;
@@ -73,20 +75,20 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
     .join(' × ');
 
   return (
-    <div className="point-cloud-inspector" aria-label="Point cloud inspector">
+    <div className="point-cloud-inspector" aria-label={t('pc.panelAria')}>
       <div className="card-title" style={{ marginTop: 10 }}>
-        <span>POINT CLOUD · {bodyName(doc, body)}</span>
+        <span>{t('pc.titlePrefix')} · {bodyName(doc, body)}</span>
         <span className="mass-badge">{pc.format.toUpperCase()}</span>
       </div>
-      <div className="kv">Total points <b>{pc.pointCount.toLocaleString()}</b></div>
-      <div className="kv">Displayed <b>{pc.displayedCount.toLocaleString()}{pc.activeCount < pc.pointCount ? ` (${pc.activeCount.toLocaleString()} filtered)` : ''}</b></div>
-      <div className="kv">Bounds <b>{boundsSize} mm</b></div>
+      <div className="kv">{t('pc.totalPoints')} <b>{pc.pointCount.toLocaleString()}</b></div>
+      <div className="kv">{t('pc.displayed')} <b>{pc.displayedCount.toLocaleString()}{pc.activeCount < pc.pointCount ? t('pc.filteredSuffix', { count: pc.activeCount.toLocaleString() }) : ''}</b></div>
+      <div className="kv">{t('pc.bounds')} <b>{boundsSize} mm</b></div>
 
       <label className="kv">
-        <span>Color by</span>
+        <span>{t('pc.colorBy')}</span>
         <NativeSelect
           className={FIELD}
-          aria-label="Color by"
+          aria-label={t('pc.colorBy')}
           value={currentColorValue}
           onChange={e => {
             const val = e.currentTarget.value;
@@ -97,26 +99,26 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
             }
           }}
         >
-          {pc.hasRgb && <option value="rgb">Source RGB</option>}
-          <option value="elevation">Elevation ramp</option>
-          {pc.hasIntensity && <option value="intensity">Intensity</option>}
+          {pc.hasRgb && <option value="rgb">{t('pc.color.rgb')}</option>}
+          <option value="elevation">{t('pc.color.elevation')}</option>
+          {pc.hasIntensity && <option value="intensity">{t('pc.color.intensity')}</option>}
           {scalarKeys.filter(k => k !== 'intensity').map(k => (
-            <option key={k} value={`scalar:${k}`}>Scalar: {k}</option>
+            <option key={k} value={`scalar:${k}`}>{t('pc.color.scalarPrefix', { name: k })}</option>
           ))}
-          <option value="uniform">Uniform color</option>
+          <option value="uniform">{t('pc.color.uniform')}</option>
         </NativeSelect>
       </label>
 
       {d.colorMode === 'elevation' && (
         <label className="kv">
-          <span>Axis</span>
+          <span>{t('pc.axis')}</span>
           <NativeSelect
             className={FIELD}
-            aria-label="Elevation axis"
+            aria-label={t('pc.axisAria')}
             value={d.elevationAxis}
             onChange={e => patchDisplay({ elevationAxis: e.currentTarget.value as PointCloudDisplayAxis })}
           >
-            <option value="z">Z (Height)</option>
+            <option value="z">{t('pc.axisZ')}</option>
             <option value="y">Y</option>
             <option value="x">X</option>
           </NativeSelect>
@@ -126,22 +128,22 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
       {usesRamp && (
         <>
           <label className="kv">
-            <span>Colormap</span>
+            <span>{t('pc.colormap')}</span>
             <NativeSelect
               className={FIELD}
-              aria-label="Colormap"
+              aria-label={t('pc.colormap')}
               value={d.colormap}
               onChange={e => patchDisplay({ colormap: e.currentTarget.value as PointCloudDisplayColormap })}
             >
-              <option value="turbo">Turbo</option>
-              <option value="viridis">Viridis</option>
-              <option value="coolwarm">Cool-Warm</option>
-              <option value="grayscale">Grayscale</option>
+              <option value="turbo">{t('pc.cmap.turbo')}</option>
+              <option value="viridis">{t('pc.cmap.viridis')}</option>
+              <option value="coolwarm">{t('pc.cmap.coolwarm')}</option>
+              <option value="grayscale">{t('pc.cmap.grayscale')}</option>
             </NativeSelect>
           </label>
           {pc.valueRange && (
             <div className="kv">
-              <span>Range</span>
+              <span>{t('pc.range')}</span>
               <b>{fmt(Math.round(pc.valueRange[0] * 1000) / 1000)} .. {fmt(Math.round(pc.valueRange[1] * 1000) / 1000)}</b>
             </div>
           )}
@@ -150,10 +152,10 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
 
       {d.colorMode === 'uniform' && (
         <label className="kv">
-          <span>Point color</span>
+          <span>{t('pc.pointColor')}</span>
           <input
             type="color"
-            aria-label="Uniform color"
+            aria-label={t('pc.uniformColorAria')}
             value={d.uniformColor}
             onChange={e => patchDisplay({ uniformColor: e.currentTarget.value })}
           />
@@ -161,10 +163,10 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
       )}
 
       <label className="kv">
-        <span>Point size <b>{d.pointSize.toFixed(1)} px</b></span>
+        <span>{t('pc.pointSize')} <b>{d.pointSize.toFixed(1)} px</b></span>
         <input
           type="range"
-          aria-label="Point size"
+          aria-label={t('pc.pointSize')}
           min={1}
           max={12}
           step={0.5}
@@ -174,10 +176,10 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
       </label>
 
       <label className="kv">
-        <span>LOD subsample <b>{Math.round(d.subsample * 100)}%</b></span>
+        <span>{t('pc.lodSubsample')} <b>{Math.round(d.subsample * 100)}%</b></span>
         <input
           type="range"
-          aria-label="LOD subsample"
+          aria-label={t('pc.lodSubsample')}
           min={5}
           max={100}
           step={5}
@@ -187,10 +189,10 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
       </label>
 
       <div className="kv">
-        <span>Filter property</span>
+        <span>{t('pc.filterProperty')}</span>
         <NativeSelect
           className={FIELD}
-          aria-label="Filter property"
+          aria-label={t('pc.filterProperty')}
           value={d.filterProperty ?? ''}
           onChange={e => {
             const val = e.currentTarget.value;
@@ -198,7 +200,7 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
             else patchDisplay({ filterProperty: val });
           }}
         >
-          <option value="">None (show all)</option>
+          <option value="">{t('pc.filterNone')}</option>
           {filterOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
         </NativeSelect>
       </div>
@@ -209,8 +211,8 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
             type="number"
             step="any"
             className={FIELD}
-            aria-label="Filter min"
-            placeholder="Min"
+            aria-label={t('pc.filterMin')}
+            placeholder={t('pc.minPlaceholder')}
             value={filterMinText}
             onKeyDown={e => { if (e.key === 'Enter') applyFilter(); e.stopPropagation(); }}
             onChange={e => setFilterMinText(e.currentTarget.value)}
@@ -219,21 +221,21 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
             type="number"
             step="any"
             className={FIELD}
-            aria-label="Filter max"
-            placeholder="Max"
+            aria-label={t('pc.filterMax')}
+            placeholder={t('pc.maxPlaceholder')}
             value={filterMaxText}
             onKeyDown={e => { if (e.key === 'Enter') applyFilter(); e.stopPropagation(); }}
             onChange={e => setFilterMaxText(e.currentTarget.value)}
           />
-          <Button type="button" variant="outline" size="xs" onClick={applyFilter}>Apply</Button>
-          <Button type="button" variant="outline" size="xs" onClick={clearFilter}>Clear</Button>
+          <Button type="button" variant="outline" size="xs" onClick={applyFilter}>{t('pc.apply')}</Button>
+          <Button type="button" variant="outline" size="xs" onClick={clearFilter}>{t('pc.clear')}</Button>
         </div>
       )}
 
       <div className="kv">
-        <span>Actions</span>
+        <span>{t('pc.actions')}</span>
         <span style={{ display: 'inline-flex', gap: 6 }}>
-          {onFit && <Button type="button" variant="outline" size="xs" onClick={() => onFit(body.mesh.bounds)}>Fit</Button>}
+          {onFit && <Button type="button" variant="outline" size="xs" onClick={() => onFit(body.mesh.bounds)}>{t('pc.fit')}</Button>}
           <Button
             type="button"
             variant="outline" size="xs"
