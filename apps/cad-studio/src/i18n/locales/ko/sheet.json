@@ -501,5 +501,9 @@
   "sheet.relief.contourSegsValue": "{count}개",
   "sheet.relief.cutLength": "절단 길이",
   "sheet.relief.previewAlt": "판금 코너 릴리프 전개도와 다중 굽힘 윤곽 플랜지 단면",
-  "sheet.relief.evalFailed": "판금 릴리프/윤곽 계산에 실패했습니다."
+  "sheet.relief.evalFailed": "판금 릴리프/윤곽 계산에 실패했습니다.",
+  "sheet.relief.svgTitle": "코너 릴리프 ({style}) & 윤곽 플랜지",
+  "sheet.relief.svgBlank": "4× 릴리프 전개도 (r≥{size}mm)",
+  "sheet.relief.svgContour": "윤곽 단면 (굽힘 {count})",
+  "sheet.relief.svgLegend": "파란색: 릴리프 전개 루프 · 주황색: 다중 굽힘 윤곽 단면"
 }

@@ -49,14 +49,29 @@ export function SheetCornerReliefSection() {
   );
 
   const res = useMemo(
-    () =>
-      evaluateSheetReliefAndFlange({
+    () => {
+      const base = evaluateSheetReliefAndFlange({
         reliefStyle,
         profileId,
         thicknessMM,
         bendRadiusMM,
-      }),
-    [reliefStyle, profileId, thicknessMM, bendRadiusMM],
+      });
+      if (!base.valid || !base.contourSection) return base;
+      const localizedStyle = t(`sheet.relief.style.${reliefStyle}` as StudioI18nKey);
+      return evaluateSheetReliefAndFlange({
+        reliefStyle,
+        profileId,
+        thicknessMM,
+        bendRadiusMM,
+        svgLabels: {
+          title: t('sheet.relief.svgTitle', { style: localizedStyle }),
+          blank: t('sheet.relief.svgBlank', { size: base.recommendedSizeMM.toFixed(1) }),
+          contour: t('sheet.relief.svgContour', { count: base.contourSection.bends.length }),
+          legend: t('sheet.relief.svgLegend'),
+        },
+      });
+    },
+    [reliefStyle, profileId, thicknessMM, bendRadiusMM, t],
   );
 
   const svgUri = useMemo(

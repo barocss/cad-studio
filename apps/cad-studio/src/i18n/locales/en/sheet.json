@@ -501,5 +501,9 @@
   "sheet.relief.contourSegsValue": "{count} segs",
   "sheet.relief.cutLength": "Cut Length",
   "sheet.relief.previewAlt": "Sheet metal corner relief blank and multi-bend contour flange section",
-  "sheet.relief.evalFailed": "Sheet metal relief/contour evaluation failed."
+  "sheet.relief.evalFailed": "Sheet metal relief/contour evaluation failed.",
+  "sheet.relief.svgTitle": "CORNER RELIEF ({style}) & CONTOUR FLANGE",
+  "sheet.relief.svgBlank": "4× Relief Blank (r≥{size}mm)",
+  "sheet.relief.svgContour": "Contour ({count} bends)",
+  "sheet.relief.svgLegend": "Blue: Relieved Flat Loop · Amber: Multi-Bend Contour Section"
 }
