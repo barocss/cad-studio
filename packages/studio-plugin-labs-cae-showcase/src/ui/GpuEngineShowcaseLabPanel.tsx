@@ -4,6 +4,7 @@ import { Button } from '@barocss/studio-ui/button';
 import { LiveGpuDfmSection } from './LiveGpuDfmSection';
 import { GpuProbeLbmSection } from './GpuProbeLbmSection';
 import { GpuBvhInstancingSection } from './GpuBvhInstancingSection';
+import { translateLabText, useLabLocale } from './labI18n';
 
 export interface GpuEngineShowcaseLabPanelProps {
   doc: StudioDoc;
@@ -543,6 +544,8 @@ const TABS: readonly { readonly id: GpuShowcaseTab; readonly label: string }[] =
 ];
 
 export function GpuEngineShowcaseLabPanel({ doc }: GpuEngineShowcaseLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<GpuShowcaseTab>('live-doc-dfm');
   const [physicsKind, setPhysicsKind] = useState<MultiphysicsKind>('fdtd');
   const [busy, setBusy] = useState(false);
@@ -593,7 +596,7 @@ export function GpuEngineShowcaseLabPanel({ doc }: GpuEngineShowcaseLabPanelProp
 
   return (
     <div className="block" data-gpu-engine-showcase-panel="true">
-      <div className="block-title">WEBGPU ENGINE &amp; MULTIPHYSICS</div>
+      <div className="block-title">{lt('WEBGPU ENGINE & MULTIPHYSICS')}</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6, marginBottom: 8 }}>
         {TABS.map(item => (
           <Button
@@ -609,7 +612,7 @@ export function GpuEngineShowcaseLabPanel({ doc }: GpuEngineShowcaseLabPanelProp
         ))}
       </div>
 
-      {busy && <div className="muted small">Running live WebGPU engine module…</div>}
+      {busy && <div className="muted small">{lt('Running live WebGPU engine module…')}</div>}
       {error && <div role="alert" className="diag">{error}</div>}
 
       {tab === 'live-doc-dfm' && <LiveGpuDfmSection doc={doc} />}
@@ -621,19 +624,19 @@ export function GpuEngineShowcaseLabPanel({ doc }: GpuEngineShowcaseLabPanelProp
       {tab === 'gpu-driven' && gpuDriven && (
         <div data-gpu-showcase-view="gpu-driven">
           <div className="kv">
-            <span>Assembly Scale</span>
+            <span>{lt('Assembly Scale')}</span>
             <span className="mono">{gpuDriven.totalParts.toLocaleString()} parts · {gpuDriven.cullTimeMs} ms cull</span>
           </div>
           <div className="kv">
-            <span>Indirect Draws</span>
+            <span>{lt('Indirect Draws')}</span>
             <span className="mono">{gpuDriven.naiveDrawCalls.toLocaleString()} → {gpuDriven.indirectDrawCalls} (-{gpuDriven.drawCallReductionPct}%)</span>
           </div>
           <div className="kv">
-            <span>Visibility / Cull</span>
+            <span>{lt('Visibility / Cull')}</span>
             <span className="mono">Vis {gpuDriven.visibleParts} · Frust {gpuDriven.frustumCulled} · Hi-Z {gpuDriven.hiZOccluded}</span>
           </div>
           <div className="kv">
-            <span>Temporal PathTrace</span>
+            <span>{lt('Temporal PathTrace')}</span>
             <span className="mono">HDRI CDF Hit {gpuDriven.envCacheHitRatePct}% · α {gpuDriven.temporalTemporalAlpha}</span>
           </div>
           <div style={{ marginTop: 8, background: '#0f172a', borderRadius: 4, padding: 6, border: '1px solid rgba(255,255,255,0.14)' }}>

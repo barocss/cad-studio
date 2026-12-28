@@ -1,5 +1,5 @@
 import * as SliderPrimitive from '@radix-ui/react-slider';
-import type { ChangeEvent, ComponentProps, FocusEventHandler, PointerEventHandler } from 'react';
+import { useMemo, type ChangeEvent, type ComponentProps, type FocusEventHandler, type PointerEventHandler } from 'react';
 import { cn } from './utils';
 
 type BaseSliderProps = Omit<
@@ -92,8 +92,17 @@ function Slider({
   const normalizedValue = normalizeValueArray(value);
   const normalizedDefault = normalizeValueArray(defaultValue);
 
-  const clampedValue = normalizedValue?.map(v => Math.min(safeMax, Math.max(minNum, v)));
-  const clampedDefault = normalizedDefault?.map(v => Math.min(safeMax, Math.max(minNum, v)));
+  const normalizedValueKey = normalizedValue ? normalizedValue.join(',') : '';
+  const normalizedDefaultKey = normalizedDefault ? normalizedDefault.join(',') : '';
+
+  const clampedValue = useMemo(
+    () => (normalizedValueKey === '' ? undefined : normalizedValueKey.split(',').map(v => Math.min(safeMax, Math.max(minNum, Number(v))))),
+    [normalizedValueKey, minNum, safeMax],
+  );
+  const clampedDefault = useMemo(
+    () => (normalizedDefaultKey === '' ? undefined : normalizedDefaultKey.split(',').map(v => Math.min(safeMax, Math.max(minNum, Number(v))))),
+    [normalizedDefaultKey, minNum, safeMax],
+  );
 
   const emitChange = (next: number) => {
     onValueChange?.(next);

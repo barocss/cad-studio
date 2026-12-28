@@ -307,21 +307,21 @@ export function EcadMcadHarnessLabPanel({ doc, onCommit }: EcadMcadHarnessLabPan
             <EcadClearanceNailboardSection />
           ) : (
             <>
-              <div className="block-title">ECAD–MCAD &amp; WIRE HARNESS</div>
+              <div className="block-title">{lt('ECAD–MCAD & WIRE HARNESS')}</div>
           <div className="kv">
-            <span>Clearance</span>
+            <span>{lt('Clearance')}</span>
             <span className="mono">
               {live.violatingRefDes.length === 0 ? 'PASS (0 clashes)' : `CLASH: ${live.violatingRefDes.join(', ')}`} · IDX {live.idxSync.changes.length} diffs
             </span>
           </div>
           <div className="kv">
-            <span>Thermal Path</span>
+            <span>{lt('Thermal Path')}</span>
             <span className="mono">
               Q1_FET {live.thermalMosfet.estimatedTempC}°C (Rth {live.thermalMosfet.rThermalCPerW} C/W · +{live.thermalMosfet.marginC}°C)
             </span>
           </div>
           <div className="kv">
-            <span>3-Branch Loom</span>
+            <span>{lt('3-Branch Loom')}</span>
             <span className="mono">
               {live.harness.totalExactLengthMM} mm (cut {live.harness.totalCutLengthMM} mm) · err {live.harness.maxLengthErrorMM} mm · {live.harness.bendRadiusViolations} viol
             </span>
@@ -340,7 +340,7 @@ export function EcadMcadHarnessLabPanel({ doc, onCommit }: EcadMcadHarnessLabPan
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run ECAD &amp; Harness Suite
+              {lt('Run ECAD & Harness Suite')}
             </Button>
           </div>
 
@@ -354,9 +354,9 @@ export function EcadMcadHarnessLabPanel({ doc, onCommit }: EcadMcadHarnessLabPan
 
           {report && (
             <div className="kv mt-1" data-ecad-harness-lab-report="true">
-              <span>ECAD Audit</span>
+              <span>{lt('ECAD Audit')}</span>
               <span className="mono">
-                {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+                {lt(report.qualified ? 'QUALIFIED' : 'CHECK FAILED')} · {report.summary}
               </span>
             </div>
           )}

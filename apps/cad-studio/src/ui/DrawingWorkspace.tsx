@@ -874,7 +874,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           }
           const closedTrigger = section.querySelector('[data-state="closed"][aria-expanded="false"], button[aria-expanded="false"]') as HTMLButtonElement | null;
           if (closedTrigger) closedTrigger.click();
-          section.scrollIntoView?.({ block: 'nearest' });
+          section.scrollIntoView?.({ block: 'start' });
         };
         requestAnimationFrame(() => openRoughness(8));
       }
