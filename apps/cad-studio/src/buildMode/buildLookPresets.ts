@@ -798,12 +798,25 @@ export function applyBarocadRenderSpec(
           ? round2(Math.max(0, Math.min(1, mat.clearcoat)))
           : undefined;
       // Boost Fresnel specular rim highlights for optical dielectric glass in realtime WebGPU rasterizer
+      // while avoiding solid-white overhead softbox blowouts on flat horizontal windows.
       const clearcoat =
         explicitClearcoat !== undefined
           ? explicitClearcoat
           : transmission !== undefined && transmission >= 0.3 && metallic < 0.2
-            ? 0.95
+            ? 0.55
             : undefined;
+      // Realtime WebGPU rasterizer uses `opacity` for alpha blending; path tracer uses `transmission`/`ior`.
+      // Derive translucent realtime opacity when a dielectric material specifies `transmission` without `opacity`.
+      const explicitOpacity =
+        typeof mat.opacity === 'number' && Number.isFinite(mat.opacity)
+          ? round2(Math.max(0.05, Math.min(1, mat.opacity)))
+          : undefined;
+      const opacity =
+        explicitOpacity !== undefined
+          ? explicitOpacity
+          : transmission !== undefined && transmission > 0.05 && metallic < 0.2
+            ? round2(Math.max(0.18, Math.min(0.88, 1 - transmission * 0.72)))
+            : 1;
       const finish = mat.finish
         ? {
             kind: mat.finish,
@@ -822,7 +835,7 @@ export function applyBarocadRenderSpec(
         color: mat.color as Hex,
         metallic,
         roughness: mat.roughness ?? next.defaultAppearance.roughness,
-        opacity: mat.opacity ?? 1,
+        opacity,
         ...(clearcoat !== undefined ? { clearcoat } : {}),
         ...(transmission !== undefined ? { transmission } : {}),
         ...(ior !== undefined ? { ior } : {}),

@@ -8508,7 +8508,8 @@ test('applyBarocadRenderSpec preserves optical glass transmission/ior/film/finis
   assert.equal(nextRender.appearances.glass?.transmission, 0.92);
   assert.equal(nextRender.appearances.glass?.ior, 1.47);
   assert.equal(nextRender.appearances.glass?.film, 0.35);
-  assert.equal(nextRender.appearances.glass?.clearcoat, 0.95);
+  assert.equal(nextRender.appearances.glass?.clearcoat, 0.55);
+  assert.equal(nextRender.appearances.glass?.opacity, 0.28);
   assert.equal(nextRender.appearances.metal?.finish?.kind, 'brushed_metal');
   assert.equal(nextRender.appearances.metal?.finish?.scale, 1.5);
   assert.equal(nextRender.appearances.metal?.finish?.strength, 0.6);
@@ -8563,6 +8564,41 @@ test('v0.5.142: scale_ticks compiles & is tracked as native keyword, and coplana
     qualityAudit: { unusedParams: [], floatingBodies: [], studyMaterialWarning: null },
   });
   assert.match(gatePrompt, /COPLANAR: a <-> b \(z=10, 800 mm²\)/);
+});
+
+test('PBR optical glass derives realtime opacity when omitted, and snapfit/louvered showcases compile without duplicate bodies', async () => {
+  const { compileBarocad, analyzeBarocadAssemblyClearance } = await import('@barocss/barocad');
+  const { applyBarocadRenderSpec } = await import('../src/buildMode/buildLookPresets');
+  const { defaultRender } = await import('@barocss/cad-model/doc');
+  const { findBuildSampleById, BUILD_SAMPLE_CATALOG } = await import('../src/buildMode/buildSampleCatalog');
+
+  const { nextRender } = applyBarocadRenderSpec(defaultRender(), {
+    bodyAppearances: {
+      implicitGlass: { color: '#dbeafe', metallic: 0.02, roughness: 0.04, transmission: 0.94, ior: 1.52, film: 0.48 },
+      explicitGlass: { color: '#0f172a', metallic: 0.04, roughness: 0.06, opacity: 0.46, transmission: 0.72, ior: 1.52 },
+    },
+  });
+  assert.equal(nextRender.appearances.implicitGlass?.opacity, 0.32);
+  assert.equal(nextRender.appearances.implicitGlass?.clearcoat, 0.55);
+  assert.equal(nextRender.appearances.implicitGlass?.transmission, 0.94);
+  assert.equal(nextRender.appearances.explicitGlass?.opacity, 0.46);
+
+  for (const id of ['snapfit-handheld-enclosure', 'louvered-rack-chassis'] as const) {
+    const sample = findBuildSampleById(id);
+    assert.ok(sample, `missing sample ${id}`);
+    const res = compileBarocad(sample.barocadSource, id);
+    assert.equal(res.ok, true, !res.ok ? res.errors.join('; ') : '');
+    if (!res.ok) continue;
+    const clr = analyzeBarocadAssemblyClearance(res);
+    assert.equal(res.evalResult?.bodies.length, 1, `${id} should mutate in place to 1 solid body`);
+    assert.equal(clr.totalInterferenceVolumeMm3, 0, `${id} should have zero self-interference`);
+    assert.equal(clr.coplanarOverlaps?.length ?? 0, 0, `${id} should have zero coplanar overlaps`);
+  }
+
+  const withFinish = BUILD_SAMPLE_CATALOG.filter(s => s.barocadSource.includes('finish='));
+  const withTransmission = BUILD_SAMPLE_CATALOG.filter(s => s.barocadSource.includes('transmission='));
+  assert.ok(withFinish.length >= 10, `expected >= 10 showcases with procedural finish=, got ${withFinish.length}`);
+  assert.ok(withTransmission.length >= 3, `expected >= 3 showcases with optical transmission=, got ${withTransmission.length}`);
 });
 
 
