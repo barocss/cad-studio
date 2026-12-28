@@ -242,8 +242,11 @@ export function formatBarocadStructuredDiagnostics(
         + `${diag.brokenRef.targetBody ? ` on \`${diag.brokenRef.targetBody}\`` : ''}`
         + `${diag.brokenRef.candidates.length > 0 ? ` refCandidates=[${diag.brokenRef.candidates.join(', ')}]` : ''}`
       : '';
+    const coplanarPart = diag.coplanarOverlap
+      ? ` coplanar=${diag.coplanarOverlap.bodies[0]}<->${diag.coplanarOverlap.bodies[1]} (${diag.coplanarOverlap.plane.axis}=${diag.coplanarOverlap.plane.offset}, ${diag.coplanarOverlap.areaMm2} mm²)`
+      : '';
     const rem = diag.remediation;
-    if (!rem) return `${severityPart}[${diag.kind}]${linePart}${refPart}: ${diag.message}`;
+    if (!rem) return `${severityPart}[${diag.kind}]${linePart}${refPart}${coplanarPart}: ${diag.message}`;
     const details: string[] = [rem.action];
     if (rem.parameter && rem.suggestedParameter) {
       details.push(`replace \`${rem.parameter}\` -> \`${rem.suggestedParameter}\``);
@@ -261,7 +264,7 @@ export function formatBarocadStructuredDiagnostics(
     if (rem.candidates && rem.candidates.length > 0) {
       details.push(`candidates=[${rem.candidates.join(', ')}]`);
     }
-    return `${severityPart}[${diag.kind}]${linePart}${refPart} (${details.join(', ')}): ${rem.hint}`;
+    return `${severityPart}[${diag.kind}]${linePart}${refPart}${coplanarPart} (${details.join(', ')}): ${rem.hint}`;
   });
 }
 

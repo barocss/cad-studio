@@ -87,6 +87,14 @@ export interface BarocadQualityAudit {
   readonly studyMaterialWarning: string | null;
 }
 
+export interface CoplanarOverlapWarning {
+  readonly bodyAName: string;
+  readonly bodyBName: string;
+  readonly axis: 'x' | 'y' | 'z' | 'custom';
+  readonly offset: number;
+  readonly areaMm2: number;
+}
+
 export interface FourGateEvaluation {
   readonly allPassed: boolean;
   readonly gate1Manifold: {
@@ -100,6 +108,7 @@ export interface FourGateEvaluation {
     readonly interferenceVolumeMm3?: number;
     readonly minClearanceMm?: number | null;
     readonly tightClearancePairs?: readonly TightClearancePair[];
+    readonly coplanarOverlaps?: readonly CoplanarOverlapWarning[];
     readonly source?: 'exact-kernel' | 'mesh-fallback';
   };
   readonly gate3KinematicStroke: {
@@ -1048,6 +1057,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
   const meshedGearPairKeys = collectMeshedGearPairKeys(solidEntries, doc, mates, gears);
   const overlappingPairs: StaticOverlapPair[] = [];
   const tightClearancePairs: TightClearancePair[] = [];
+  const coplanarOverlaps: CoplanarOverlapWarning[] = [];
   let interferenceVolumeMm3 = 0;
   let minClearanceMm: number | null = null;
   let gate2Source: 'exact-kernel' | 'mesh-fallback' = 'mesh-fallback';
@@ -1118,6 +1128,16 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
         bodyAName: entryById.get(tight.bodyA)?.label ?? tight.bodyA,
         bodyBName: entryById.get(tight.bodyB)?.label ?? tight.bodyB,
         minClearanceMm: roundMm2(tight.minClearanceMm),
+      });
+    }
+    for (const cp of report.coplanarOverlaps ?? []) {
+      if (coplanarOverlaps.length >= 8) break;
+      coplanarOverlaps.push({
+        bodyAName: entryById.get(cp.bodyA)?.label ?? cp.bodyA,
+        bodyBName: entryById.get(cp.bodyB)?.label ?? cp.bodyB,
+        axis: cp.plane.axis,
+        offset: roundMm2(cp.plane.offset),
+        areaMm2: Math.round(cp.areaMm2 * 10) / 10,
       });
     }
   } else {
@@ -1248,6 +1268,7 @@ export function evaluateFourGates(input: EvaluateFourGatesInput): FourGateEvalua
       interferenceVolumeMm3,
       minClearanceMm,
       tightClearancePairs,
+      ...(coplanarOverlaps.length > 0 ? { coplanarOverlaps } : {}),
       source: gate2Source,
     },
     gate3KinematicStroke: {
@@ -1374,6 +1395,14 @@ export function formatFourGateDiagnosticForAi(evalResult: FourGateEvaluation): s
     for (const tight of g2.tightClearancePairs) {
       lines.push(
         `- TIGHT: ${tight.bodyAName} <-> ${tight.bodyBName} (min clearance ${tight.minClearanceMm} mm)`,
+      );
+    }
+  }
+  if (g2.coplanarOverlaps && g2.coplanarOverlaps.length > 0) {
+    lines.push(`Coplanar Overlaps (z-fighting — union coplanar bodies or offset one face by >= 0.1 mm):`);
+    for (const cp of g2.coplanarOverlaps) {
+      lines.push(
+        `- COPLANAR: ${cp.bodyAName} <-> ${cp.bodyBName} (${cp.axis}=${cp.offset}, ${cp.areaMm2} mm²)`,
       );
     }
   }

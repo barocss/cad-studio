@@ -109,6 +109,7 @@ const GEOMETRY_KEYWORDS = new Set([
   'thread',
   'emboss',
   'engrave',
+  'scale_ticks',
   'mirror',
   'pattern',
   'union',
