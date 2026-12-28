@@ -1,6 +1,12 @@
 import { useLayoutEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { mirrorOutline } from '../sketch/mirrorOutline';
@@ -34,10 +40,16 @@ export function SketchOutlineMirror({ sketch, doc, onApply }: {
     }}>
     <legend>Mirror outline in place</legend>
     <p className="muted small">Replaces one independent straight outline, preserving horizontal/vertical and edge-length constraints. Other constraints are not supported. No copy is kept. The mirror line is in sketch X/Y, not world space. Geometry changes only on Apply.</p>
-    <label>Mirror line <NativeSelect aria-label="Outline mirror line" value={draft.axis}
-      onChange={event => update({ axis: event.target.value as Draft['axis'] })}>
-      <option value="x">X = coordinate (vertical)</option><option value="y">Y = coordinate (horizontal)</option>
-    </NativeSelect></label>
+    <label>Mirror line <Select value={draft.axis}
+      onValueChange={v => update({ axis: v as Draft['axis'] })}>
+      <SelectTrigger aria-label="Outline mirror line" className="h-7 w-full text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="x">X = coordinate (vertical)</SelectItem>
+        <SelectItem value="y">Y = coordinate (horizontal)</SelectItem>
+      </SelectContent>
+    </Select></label>
     <label>{draft.axis.toUpperCase()} = <Input type="number" step="any" aria-label="Outline mirror coordinate" value={draft.offset}
       onChange={event => update({ offset: event.target.value })} /> mm</label>
     {'error' in result && <p role="alert">{result.error}</p>}

@@ -27,7 +27,13 @@ import {
   type OrbitAroundMode,
 } from '../viewport/navigationPreferences';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export interface StatusBarNavigationControls {
   navigation: NavigationPreferencesState;
@@ -262,19 +268,25 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
 
   const navControlsContent = nav && navPrefs ? (
     <>
-      <NativeSelect
-        className="nav-status-select"
-        aria-label={t('navPrefs.presetAria')}
-        title={t('navPrefs.presetTitle')}
+      <Select
         value={navPrefs.preset}
-        onChange={e => nav.setPreset(e.target.value as NavigationPresetId)}
+        onValueChange={v => nav.setPreset(v as NavigationPresetId)}
       >
-        {NAVIGATION_PRESETS.map(p => (
-          <option key={p.id} value={p.id}>
-            {navPresetLabel(p.id)}{p.id === navPrefs.preset && navPrefs.overrides.length > 0 ? ' *' : ''}
-          </option>
-        ))}
-      </NativeSelect>
+        <SelectTrigger
+          className="nav-status-select h-6 text-[11px]"
+          aria-label={t('navPrefs.presetAria')}
+          title={t('navPrefs.presetTitle')}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {NAVIGATION_PRESETS.map(p => (
+            <SelectItem key={p.id} value={p.id}>
+              {navPresetLabel(p.id)}{p.id === navPrefs.preset && navPrefs.overrides.length > 0 ? ' *' : ''}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <button
         type="button"
         className={navPrefs.freeOrbit ? 'nav-status-btn on' : 'nav-status-btn'}

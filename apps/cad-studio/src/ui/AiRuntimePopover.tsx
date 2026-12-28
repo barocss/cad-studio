@@ -18,7 +18,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import './quickstart.css';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 export interface AiRuntimePopoverProps {
@@ -158,17 +164,23 @@ export function AiRuntimePopover({
             </div>
             <div className="ai-runtime-row">
               <label className="sr" htmlFor="byok-provider">{overlayT(locale, 'aiRuntime.providerLabel')}</label>
-              <NativeSelect
-                id="byok-provider"
-                className="ai-runtime-select"
-                aria-label={overlayT(locale, 'aiRuntime.providerAria')}
+              <Select
                 value={settings.byok.provider}
-                onChange={e => handleProviderChange(e.currentTarget.value as ByokProvider)}
+                onValueChange={v => handleProviderChange(v as ByokProvider)}
               >
-                {BYOK_PROVIDERS.map(p => (
-                  <option key={p.id} value={p.id}>{p.label}</option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger
+                  id="byok-provider"
+                  className="ai-runtime-select h-7 w-full text-xs"
+                  aria-label={overlayT(locale, 'aiRuntime.providerAria')}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BYOK_PROVIDERS.map(p => (
+                    <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="ai-runtime-row">
               <Input

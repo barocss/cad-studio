@@ -4,7 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FloatingBar } from '@/components/ui/floating-bar';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { StatusPill } from '@/components/ui/status-pill';
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -139,18 +145,24 @@ export function Timeline({
       <Input className={'dur ' + NUM} type="number" aria-label={t('tl.durationAria')} min={0.1} step={0.5} value={animation.duration}
         onChange={e => { const v = Number(e.target.value); if (v >= 0.1) onChange({ ...animation, duration: v }); }} /><span className="mono">s</span>
       {onTimeScale && (
-        <NativeSelect
-          className="h-6! w-[70px] font-mono text-[11px]"
-          aria-label={t('playback.timeScale.aria')}
-          title={t('playback.timeScale.title')}
-          data-playback-timescale-select="render"
+        <Select
           value={String(resolvedScale)}
-          onChange={e => onTimeScale(resolvePlaybackTimeScalePreset(Number(e.target.value)))}
+          onValueChange={v => onTimeScale(resolvePlaybackTimeScalePreset(Number(v)))}
         >
-          {PLAYBACK_TIME_SCALES.map(scale => (
-            <option key={scale} value={String(scale)}>{formatTimeScaleMultiplier(scale)}</option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger
+            className="h-6! w-[70px] font-mono text-[11px]"
+            aria-label={t('playback.timeScale.aria')}
+            title={t('playback.timeScale.title')}
+            data-playback-timescale-select="render"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PLAYBACK_TIME_SCALES.map(scale => (
+              <SelectItem key={scale} value={String(scale)}>{formatTimeScaleMultiplier(scale)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
       {showSpeedBadge && (
         <StatusPill

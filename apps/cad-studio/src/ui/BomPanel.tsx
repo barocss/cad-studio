@@ -20,7 +20,13 @@ import { Icon } from './atoms';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -368,8 +374,16 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
   };
   const copies = (n: number) => n > 1 ? ` — applies to all ${n} copies` : '';
   const toggle = (parts: readonly string[], current: Choice, label: string) => (
-    <NativeSelect aria-label={`Bought or made: ${label}`} value={current} title={`Bought or made${copies(parts.length)}; Default: by its kind`} onChange={e => choose(parts, e.currentTarget.value as Choice)}>
-      <option value="bought">{t('bom.choice.bought')}</option><option value="made">{t('bom.choice.made')}</option><option value="default">{t('bom.choice.default')}</option></NativeSelect>);
+    <Select value={current} onValueChange={v => choose(parts, v as Choice)}>
+      <SelectTrigger aria-label={`Bought or made: ${label}`} title={`Bought or made${copies(parts.length)}; Default: by its kind`} className="h-7 w-auto min-w-[84px] text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="bought">{t('bom.choice.bought')}</SelectItem>
+        <SelectItem value="made">{t('bom.choice.made')}</SelectItem>
+        <SelectItem value="default">{t('bom.choice.default')}</SelectItem>
+      </SelectContent>
+    </Select>);
   const csv = () => {
     if (data && current.current === key) {
       const effectiveData = { ...data, bom: { ...data.bom, lines: displayLines } };

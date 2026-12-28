@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { AlignNode } from '@barocss/cad-model/doc';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 type Target = AlignNode['target'];
 export type AlignTargetOption = { target: Target; bodyName: string; hidden?: true };
@@ -28,14 +34,19 @@ export function AlignHistoryTarget({ value, disabled, read, onChange }: {
   const choices = current && !current.hidden ? available : [current ?? { target: value, bodyName: '' }, ...available];
   return <div className="field">
     <span>Target face</span>
-    <NativeSelect aria-label="Target face" disabled={disabled || !available.length} value={key} onChange={event => {
-      const next = available.find(({ target }) => keyOf(target) === event.target.value);
+    <Select disabled={disabled || !available.length} value={key} onValueChange={v => {
+      const next = available.find(({ target }) => keyOf(target) === v);
       if (next) onChange(next.target);
     }}>
-      {choices.map(({ target, bodyName, hidden }) => <option key={keyOf(target)} value={keyOf(target)} disabled={hidden}>
-        {labelOf(target, bodyName)}
-      </option>)}
-    </NativeSelect>
+      <SelectTrigger aria-label="Target face" className="h-7 w-full text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {choices.map(({ target, bodyName, hidden }) => <SelectItem key={keyOf(target)} value={keyOf(target)} disabled={hidden}>
+          {labelOf(target, bodyName)}
+        </SelectItem>)}
+      </SelectContent>
+    </Select>
     {current && (
       <div className="col-start-2 min-w-0 [overflow-wrap:anywhere]" role="group" aria-label="Current Align target">
         <div>{current.bodyName}</div>
