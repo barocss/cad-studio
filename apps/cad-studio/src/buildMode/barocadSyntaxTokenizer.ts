@@ -66,6 +66,8 @@ const GEOMETRY_KEYWORDS = new Set([
   'strut',
   'pipe',
   'flex_pipe',
+  'bellows',
+  'hollow_fill',
   'helix',
   'gear',
   'bevel_gear',
