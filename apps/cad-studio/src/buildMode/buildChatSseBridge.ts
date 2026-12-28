@@ -9,12 +9,13 @@ import {
   type TurnEvent,
 } from '../chat/client';
 import type { ViewportSnapshot } from '../chat/viewportSnapshot';
-import { BAROCAD_SYSTEM_PROMPT, type BarocadCheckResult } from './barocadCompiler';
+import { BAROCAD_SYSTEM_PROMPT, classifyBarocadError, type BarocadCheckResult } from './barocadCompiler';
 import { BAROCAD_DESIGN_CRAFT_PROMPT } from './buildDesignCraftContract';
 import {
   BAROCAD_ARCHITECT_REFERENCE_HINT,
   BAROCAD_ARCHITECT_SYSTEM_PROMPT,
   formatBarocadArchitectPrompt,
+  formatBarocadStructuredDiagnostics,
   formatPromptWithPinMetadata,
   shouldUseTwoStageArchitectPipeline,
 } from './buildArchitectPrompt';
@@ -24,6 +25,7 @@ import { computeBodyVolumeMm3 } from './buildTelemetry';
 export {
   BAROCAD_ARCHITECT_SYSTEM_PROMPT,
   formatBarocadArchitectPrompt,
+  formatBarocadStructuredDiagnostics,
   formatPromptWithPinMetadata,
   shouldUseTwoStageArchitectPipeline,
 };
@@ -278,10 +280,13 @@ export function formatBarocadCodeFirstPrompt(
     }
   }
   if (trimmedFailed) {
+    const failedDiag = classifyBarocadError(failedBarocad!.error, { source: trimmedFailed });
+    const structuredHints = formatBarocadStructuredDiagnostics([failedDiag]);
     parts.push(
       [
         'Most recent FAILED .barocad draft (did NOT compile yet; if the user asks to fix that error or line, repair THIS draft and emit ONE complete ```barocad``` block instead of patching the older active model):',
         `Error: ${failedBarocad!.error}`,
+        ...(structuredHints.length > 0 ? [`Remediation Hint:\n${structuredHints.map(h => `- ${h}`).join('\n')}`] : []),
         `\`\`\`barocad\n${trimmedFailed}\n\`\`\``,
       ].join('\n'),
     );

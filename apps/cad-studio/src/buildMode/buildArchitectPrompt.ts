@@ -1,4 +1,9 @@
-import type { BarocadFaceDirection, BarocadStudySpec } from './barocadCompiler';
+import {
+  classifyBarocadError,
+  type BarocadDiagnostic,
+  type BarocadFaceDirection,
+  type BarocadStudySpec,
+} from './barocadCompiler';
 import { BAROCAD_DESIGN_CRAFT_PROMPT } from './buildDesignCraftContract';
 import type { BuildPin } from './buildModeTypes';
 
@@ -223,17 +228,56 @@ export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): re
   return tips;
 }
 
+/** Formats `@barocss/barocad` v0.5.136 structured diagnostics and remediation hints for 1-turn AI self-repair. */
+export function formatBarocadStructuredDiagnostics(
+  diagnostics: readonly BarocadDiagnostic[] | undefined,
+): readonly string[] {
+  if (!diagnostics || diagnostics.length === 0) return [];
+  return diagnostics.map(diag => {
+    const linePart = typeof diag.line === 'number' && Number.isFinite(diag.line) ? ` line ${diag.line}` : '';
+    const rem = diag.remediation;
+    if (!rem) return `[${diag.kind}]${linePart}: ${diag.message}`;
+    const details: string[] = [rem.action];
+    if (rem.parameter && rem.suggestedParameter) {
+      details.push(`replace \`${rem.parameter}\` -> \`${rem.suggestedParameter}\``);
+    } else if (rem.suggestedParameter) {
+      details.push(`suggestedParameter=\`${rem.suggestedParameter}\``);
+    } else if (rem.parameter) {
+      details.push(`parameter=\`${rem.parameter}\``);
+    }
+    if (rem.suggestedReference) {
+      details.push(`suggestedReference=\`${rem.suggestedReference}\``);
+    }
+    if (typeof rem.suggestedValue === 'number' && Number.isFinite(rem.suggestedValue)) {
+      details.push(`suggestedValue=${rem.suggestedValue}`);
+    }
+    if (rem.candidates && rem.candidates.length > 0) {
+      details.push(`candidates=[${rem.candidates.join(', ')}]`);
+    }
+    return `[${diag.kind}]${linePart} (${details.join(', ')}): ${rem.hint}`;
+  });
+}
+
 /** Builds the Stage 2 auto-repair prompt while preserving the Stage 1 Engineering Design Blueprint contract. */
 export function formatBarocadRepairPrompt(
   errors: readonly string[],
   architectSpec?: string | null,
   failedSource?: string | null,
   escalateOnRepeat = false,
+  diagnostics?: readonly BarocadDiagnostic[],
 ): string {
   const sections = [
     'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
     errors.map(e => `- ${e}`).join('\n'),
   ];
+  const resolvedDiagnostics =
+    diagnostics && diagnostics.length > 0
+      ? diagnostics
+      : errors.map(err => classifyBarocadError(err, failedSource ? { source: failedSource } : undefined));
+  const structuredHints = formatBarocadStructuredDiagnostics(resolvedDiagnostics);
+  if (structuredHints.length > 0) {
+    sections.push(`Structured Compiler Diagnostics & Remediation Hints:\n${structuredHints.map(h => `- ${h}`).join('\n')}`);
+  }
   const targetedRecipes = buildTargetedBarocadRepairRecipes(errors);
   if (targetedRecipes.length > 0) {
     sections.push(`Targeted Compiler Fix Rules:\n${targetedRecipes.map(r => `- ${r}`).join('\n')}`);
@@ -259,7 +303,11 @@ export function formatBarocadRepairPrompt(
 
 export type BoundedCompileVerifyShape =
   | { readonly ok: true }
-  | { readonly ok: false; readonly errors: readonly string[] };
+  | {
+      readonly ok: false;
+      readonly errors: readonly string[];
+      readonly diagnostics?: readonly BarocadDiagnostic[];
+    };
 
 export interface BoundedCompileHealLoopOptions<
   TVerified extends BoundedCompileVerifyShape,
@@ -354,6 +402,7 @@ export async function runBoundedCompileHealLoop<
       options.architectSpec,
       code,
       escalateOnRepeat,
+      verified.diagnostics,
     );
     const healed = await options.runRepairTurn(repairPrompt, attemptsUsed, code);
     if (options.signal?.aborted) {
