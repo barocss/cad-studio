@@ -5,6 +5,7 @@ import { CHARACTERISTICS, checkDrawingFrames, frameProblem, frameRules, readFram
 import { type DrawingFrame } from '@barocss/cad-model/drawing';
 import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { CONTROL, FIELD } from './sheetShared';
+import { localizeCharacteristic } from './StandaloneFramesEditor';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -54,7 +55,7 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
         if ((frame.composite || frame.stacked) && !SECOND_ROW.includes(characteristic)) { onRefused(t('drawWs.frame.removeSecondFirst')); return; }
         set({ ...frame, characteristic });
       }}>
-        {CHARACTERISTICS.map(k => <option key={k} value={k}>{k.replaceAll('-', ' ')}</option>)}
+        {CHARACTERISTICS.map(k => <option key={k} value={k}>{localizeCharacteristic(k, t)}</option>)}
       </NativeSelect></label>
       <label className={FIELD}><span>{t('drawWs.frame.tolerance')}</span><Input className={CONTROL} type="number" step="any" aria-label={frame.composite ? t('drawWs.frame.ariaFirstTol') : t('drawWs.frame.ariaTol')} value={draft.value ?? formatToleranceValue(frame.value)} onChange={e => setDraft({ ...draft, value: e.target.value })}
         onBlur={() => { if (draft.value !== undefined) set({ ...frame, value: draft.value.trim() ? Number(draft.value) : NaN }, ['value']); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>

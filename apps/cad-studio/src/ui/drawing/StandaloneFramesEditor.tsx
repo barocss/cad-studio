@@ -39,7 +39,7 @@ const STANDALONE_CHAR_KEY: Readonly<Record<string, Parameters<StudioTranslateFn>
   'total-runout': 'drawWs.gdt.char.total-runout',
 });
 
-function localizeCharacteristic(characteristic: string, t: StudioTranslateFn): string {
+export function localizeCharacteristic(characteristic: string, t: StudioTranslateFn): string {
   const key = STANDALONE_CHAR_KEY[characteristic];
   return key ? t(key) : characteristic.replaceAll('-', ' ');
 }
