@@ -829,19 +829,19 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
           <div className="grid grid-cols-2 gap-1.5">
             <NumCell
               label="X"
-              ariaLabel="Selection center X mm"
+              ariaLabel={t('skt.centerX')}
               value={box.cx}
               onCommit={cx => { setBoxDimValidationError(null); applyTransform({ cx }); }}
             />
             <NumCell
               label="Y"
-              ariaLabel="Selection center Y mm"
+              ariaLabel={t('skt.centerY')}
               value={box.cy}
               onCommit={cy => { setBoxDimValidationError(null); applyTransform({ cy }); }}
             />
             <NumCell
               label={isSingleCircle ? 'Ø' : 'W'}
-              ariaLabel={isSingleCircle ? 'Circle diameter mm' : 'Selection width mm'}
+              ariaLabel={isSingleCircle ? t('skt.circleDia') : t('skt.width')}
               value={box.width}
               onCommit={width => {
                 if (!Number.isFinite(width) || width <= 0) {
@@ -856,7 +856,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             />
             <NumCell
               label="H"
-              ariaLabel="Selection height mm"
+              ariaLabel={t('skt.height')}
               value={box.height}
               onCommit={height => {
                 if (!Number.isFinite(height) || height <= 0) {
@@ -889,7 +889,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             <Input
               type="number"
               step={15}
-              aria-label="Rotate selection degrees"
+              aria-label={t('skt.rotateDeg')}
               value={angleDraft}
               className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[13px] shadow-none focus-visible:ring-0"
               onChange={e => setAngleDraft(e.target.value)}
@@ -1118,8 +1118,8 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             size="xs"
             variant="outline"
             className="h-[30px] px-1 text-[12px]"
-            aria-label="Flip Horizontal (Shift+H)"
-            title="Flip Horizontal (⇧H)"
+            aria-label={t('skt.flipHAria')}
+            title={t('skt.flipHTip')}
             data-sketch-flip="horizontal"
             onClick={() => handleFlip('horizontal')}
           >
@@ -1130,8 +1130,8 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             size="xs"
             variant="outline"
             className="h-[30px] px-1 text-[12px]"
-            aria-label="Flip Vertical (Shift+V)"
-            title="Flip Vertical (⇧V)"
+            aria-label={t('skt.flipVAria')}
+            title={t('skt.flipVTip')}
             data-sketch-flip="vertical"
             onClick={() => handleFlip('vertical')}
           >
@@ -1142,8 +1142,8 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             size="xs"
             variant="secondary"
             className="h-[30px] px-1 text-[12px]"
-            aria-label="Duplicate selection (Cmd+D)"
-            title="Duplicate (⌘D)"
+            aria-label={t('skt.dupAria')}
+            title={t('skt.dupTip')}
             data-sketch-duplicate="true"
             onClick={handleDuplicate}
           >

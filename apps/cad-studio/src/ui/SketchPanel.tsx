@@ -639,7 +639,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
         : t('sketch.dof.underDefined', { count: dofCount });
 
   return (
-    <aside className="card props sk-panel" aria-label="Sketch" data-sketch-inspector-context={inspectorContext.kind}>
+    <aside className="card props sk-panel" aria-label={t('skp.aside')} data-sketch-inspector-context={inspectorContext.kind}>
       {/* Mockup #05 Top Solver Status + Quick Sketch Toggles (@barocss/studio-ui) */}
       <InspectorSection className="mb-2.5 pb-2.5 border-b border-border/70">
         <div className="flex flex-wrap items-center justify-between gap-1.5" data-sketch-inspector-dof-summary="true">
@@ -709,7 +709,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
         <div
           className="sk-status-badges"
           data-sketch-status-badges
-          aria-label="Sketch profile status"
+          aria-label={t('skp.profileStatus')}
           style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}
         >
           <span
@@ -813,7 +813,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
                 step="0.5"
                 min="0.5"
                 value={vertexCornerRadiusText}
-                aria-label="Vertex corner radius"
+                aria-label={t('skp.vertexRadius')}
                 className="h-6 w-16 px-1.5 text-xs"
                 onChange={e => setVertexCornerRadiusText(e.target.value)}
               />
@@ -971,7 +971,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
             };
             return <div className="sk-plane">
               <label className={FIELD}><span>{t('sketch.panel.plane')}</span>
-                <NativeSelect className={CONTROL} aria-label="Sketch plane" value={selectValue} onChange={e => handleSelect(e.target.value)}>
+                <NativeSelect className={CONTROL} aria-label={t('skp.plane')} value={selectValue} onChange={e => handleSelect(e.target.value)}>
                   {anchor.face && <option value="face">{t('sketch.panel.planeFace')}</option>}
                   {anchor.vertexPlane && <option value="vertices">{t('sketch.panel.planeVertices')}</option>}
                   {anchor.midpointPlane && <option value="midpoint">{t('sketch.panel.planeMidpoint')}</option>}
@@ -983,12 +983,12 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
                   <option value="xy">{t('sketch.panel.planeXy')}</option><option value="xz">{t('sketch.panel.planeXz')}</option><option value="yz">{t('sketch.panel.planeYz')}</option>
                 </NativeSelect></label>
               <label className={FIELD}><span>{t('sketch.panel.offset')}</span>
-                <span className={NUM}><Input aria-label="Plane offset" type="number" step="any"
+                <span className={NUM}><Input aria-label={t('skp.planeOffset')} type="number" step="any"
                   {...liveNumber('plane-offset', anchor.offset, value => {
                     if (Math.abs(value) <= 10000) onPlace(anchor.kind, value, anchor.angle, anchor.planeRef);
                   }, sketch)} /><em>mm</em></span></label>
               <label className={FIELD}><span>{t('sketch.panel.angle')}</span>
-                <span className={NUM}><Input aria-label="Plane angle" type="number" step={5} min={-89} max={89}
+                <span className={NUM}><Input aria-label={t('skp.planeAngle')} type="number" step={5} min={-89} max={89}
                   {...liveNumber('plane-angle', anchor.angle ?? 0, value => {
                     if (Math.abs(value) < 90) onPlace(anchor.kind, anchor.offset, value, anchor.planeRef);
                   }, sketch)} /><em>°</em></span></label>
@@ -1028,7 +1028,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
                 : SKETCH_MODIFY_TOOL_HINTS[sketch.tool]}
         </div>
       )}
-      {!finishError && !error && !splineError && coordinateFeedback && <div className="sk-status open" role="status" aria-label="Coordinate input result">{coordinateFeedback}</div>}
+      {!finishError && !error && !splineError && coordinateFeedback && <div className="sk-status open" role="status" aria-label={t('skp.coordResult')}>{coordinateFeedback}</div>}
       {(finishError ?? error ?? splineError) && (() => {
         const rawAlert = (finishError ?? error ?? splineError)!;
         const formatted = formatSketchRefusalMessage(rawAlert);
@@ -1047,7 +1047,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
               onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
               onClick={event => {
                 if (!onEditEllipseAxes()) return;
-                const input = event.currentTarget.closest('aside')?.querySelector<HTMLInputElement>('[aria-label="Ellipse"] input[aria-label="Rx"]');
+                const input = event.currentTarget.closest('aside')?.querySelector<HTMLInputElement>('[data-sketch-ellipse-group="true"] input[aria-label="Rx"]');
                 input?.focus(); input?.select();
               }}>{t('sketch.panel.editEllipseAxes')}</Button>}
           </div>
@@ -1178,7 +1178,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
                 ).sort((a, b) => a - b);
           const hiddenCount = total - visibleIndices.length;
           const pointsTable = (
-            <div className="pts pts-4" role="group" aria-label="Outline points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.1fr)' }}>
+            <div className="pts pts-4" role="group" aria-label={t('skp.outlinePoints')} style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.1fr)' }}>
               <span /><span>X</span><span>Y</span><span>{t('sketch.panel.edge')}</span>
               {visibleIndices.flatMap(i => {
                 const p = s.points[i];
@@ -1320,7 +1320,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
               {hasTangency && (
                 <>
                   <div className="card-title mt-2.5">{t('sketch.panel.tangencyTitle')}</div>
-                  <div className="tangents" role="group" aria-label="Tangent joints">
+                  <div className="tangents" role="group" aria-label={t('skp.tangentJoints')}>
                     {s.points.map((_, j) => canBeTangent(s.points as P2[], s.bulges, j) && (
                       <button key={j} type="button" className={'chip' + (s.tangents?.includes(j) ? ' on' : '')} aria-pressed={!!s.tangents?.includes(j)}
                         aria-label={`Tangent at point ${j + 1}`} onClick={() => toggleTangent(s, j)}>T · {j + 1}</button>))}
@@ -1330,7 +1330,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
               {pairs.length > 0 && (
                 <>
                   <div className="card-title mt-2.5">{t('sketch.panel.arcPairsTitle')}</div>
-                  <div className="arc-pairs" role="group" aria-label="Arc pairs">
+                  <div className="arc-pairs" role="group" aria-label={t('skp.arcPairs')}>
                     {pairs.map(pair => {
                       const on = (key: 'equalRadii' | 'concentric') => !!s[key]?.some(p => samePair(p, pair));
                       const name = `arcs ${pair[0] + 1} and ${pair[1] + 1}`;
