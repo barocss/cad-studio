@@ -240,10 +240,10 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
         </span>
       </div>
       {creaseOutOfRange && <div className="warn small" role="status">{t('cage.creaseWeightRangeHint')}</div>}
-      <input type="range" min={0} max={100} step={5} aria-label="Crease weight percentage" value={avgCreaseWeight} disabled={dragging}
-        onChange={e => editor.setCreaseWeight(Number(e.target.value))} className="w-full accent-[var(--accent)]" />
+      <input type="range" min={0} max={100} step={5} aria-label={t('cage.creaseWeightRangeAria')} value={avgCreaseWeight} disabled={dragging}
+        onChange={e => editor.setCreaseWeight(Number(e.target.value))} className="w-full accent-primary" />
       <div className="flex flex-wrap gap-1">{([0, 25, 50, 75, 100] as const).map(pct =>
-        <Button key={pct} variant="ghost" aria-label={`Set crease weight ${pct}%`} disabled={dragging}
+        <Button key={pct} variant="ghost" aria-label={t('cage.setCreaseWeightPctAria', { pct })} disabled={dragging}
           style={avgCreaseWeight === pct ? activeStyle : undefined}
           onClick={() => editor.setCreaseWeight(pct)}>{pct === 0 ? '0%' : pct === 100 ? '100%' : `${pct}%`}</Button>)}</div>
     </div>}
