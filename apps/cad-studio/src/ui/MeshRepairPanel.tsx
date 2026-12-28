@@ -6,8 +6,8 @@
 import { useState } from 'react';
 import type { MeshDiagnosis, MeshRepairReport, MeshRepairSteps } from '@barocss/cad';
 import { Icon } from './atoms';
-import { TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { checkMeshDiagnosisEligibility } from '../mesh/convergentMeshFlow';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { getMeshRepairStrings } from '../features/mesh/meshAndFramesOverlayI18n';
@@ -248,42 +248,34 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
 
         <div className="repair-steps" role="group" aria-label={t('mesh.repair.stepsAria')}>
           <label>
-            <input
-              type="checkbox"
-              className={TICK}
+            <Checkbox
               aria-label={t('mesh.repair.step.degenerate')}
               checked={s.degenerate !== false}
-              onChange={e => set({ degenerate: e.currentTarget.checked })}
+              onCheckedChange={checked => set({ degenerate: checked })}
             />
             <span>{t('mesh.repair.step.degenerate')}</span>
           </label>
           <label>
-            <input
-              type="checkbox"
-              className={TICK}
+            <Checkbox
               aria-label={t('mesh.repair.step.fins')}
               checked={s.fins !== false}
-              onChange={e => set({ fins: e.currentTarget.checked })}
+              onCheckedChange={checked => set({ fins: checked })}
             />
             <span>{t('mesh.repair.step.fins')}</span>
           </label>
           <label>
-            <input
-              type="checkbox"
-              className={TICK}
+            <Checkbox
               aria-label={t('mesh.repair.step.orient')}
               checked={s.orient !== false}
-              onChange={e => set({ orient: e.currentTarget.checked })}
+              onCheckedChange={checked => set({ orient: checked })}
             />
             <span>{t('mesh.repair.step.orient')}</span>
           </label>
           <label>
-            <input
-              type="checkbox"
-              className={TICK}
+            <Checkbox
               aria-label={t('mesh.repair.step.fill')}
               checked={!!fill}
-              onChange={e => set({ fill: e.currentTarget.checked ? {} : false })}
+              onCheckedChange={checked => set({ fill: checked ? {} : false })}
             />
             <span>
               {d.holes.length > 0
@@ -298,16 +290,14 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
                 return (
                   <div key={h.index} className="flex items-center justify-between gap-2">
                     <label className="min-w-0 flex-1">
-                      <input
-                        type="checkbox"
-                        className={TICK}
+                      <Checkbox
                         aria-label={t('mesh.repair.step.holeRow', {
                           index: h.index + 1,
                           edges: h.edges,
                           perimeter: fmt(h.perimeter),
                         })}
                         checked={!skip.has(h.index)}
-                        onChange={e => toggleHole(h.index, e.currentTarget.checked)}
+                        onCheckedChange={checked => toggleHole(h.index, checked)}
                       />
                       <span className="truncate">
                         {t('mesh.repair.step.holeRow', {
@@ -341,24 +331,20 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
                 </span>
               )}
               <label>
-                <input
-                  type="checkbox"
-                  className={TICK}
+                <Checkbox
                   aria-label={t('mesh.repair.step.coarserFill')}
                   checked={(fill.coarseness ?? 1) > 1}
-                  onChange={e => set({ fill: { ...fill, coarseness: e.currentTarget.checked ? 2 : 1 } })}
+                  onCheckedChange={checked => set({ fill: { ...fill, coarseness: checked ? 2 : 1 } })}
                 />
                 <span>{t('mesh.repair.step.coarserFill')}</span>
               </label>
             </div>
           )}
           <label>
-            <input
-              type="checkbox"
-              className={TICK}
+            <Checkbox
               aria-label={t('mesh.repair.step.floaters')}
               checked={s.floaters !== false}
-              onChange={e => set({ floaters: e.currentTarget.checked ? { minFraction: 0.01 } : false })}
+              onCheckedChange={checked => set({ floaters: checked ? { minFraction: 0.01 } : false })}
             />
             <span>
               {d.floaters > 0

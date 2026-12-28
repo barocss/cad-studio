@@ -12,8 +12,9 @@ import { flatLoopPath, flatOpenPath } from './flatPatternPath';
 import { layoutFlatPatternLabels, type FlatPatternLabelInput, type FlatPatternObstacleBox } from './flatPatternLabels';
 import { downloadBytes } from './files';
 import { Icon } from './atoms';
-import { CONTROL, TICK } from './panelStyles';
+import { CONTROL } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
@@ -328,15 +329,15 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
           <option value="cut-only">{t('flatPattern.profile.cutOnly')}</option>
         </NativeSelect>
         <label className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap cursor-pointer">
-          <input type="checkbox" className={TICK} aria-label={t('flatPattern.bendLines')} checked={showBendLines} disabled={isCutOnly} onChange={e => setIncludeBendLines(e.target.checked)} />
+          <Checkbox aria-label={t('flatPattern.bendLines')} checked={showBendLines} disabled={isCutOnly} onCheckedChange={checked => setIncludeBendLines(checked)} />
           <span>{t('flatPattern.bendLines')}</span>
         </label>
         <label className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap cursor-pointer">
-          <input type="checkbox" className={TICK} aria-label={t('flatPattern.bendNotes')} checked={showBendNotes} disabled={isCutOnly} onChange={e => setIncludeBendNotes(e.target.checked)} />
+          <Checkbox aria-label={t('flatPattern.bendNotes')} checked={showBendNotes} disabled={isCutOnly} onCheckedChange={checked => setIncludeBendNotes(checked)} />
           <span>{t('flatPattern.bendNotes')}</span>
         </label>
         <label className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap cursor-pointer">
-          <input type="checkbox" className={TICK} aria-label={t('flatPattern.includedAngle')} checked={includeIncludedAngle} disabled={isCutOnly || !includeBendNotes} onChange={e => setIncludeIncludedAngle(e.target.checked)} />
+          <Checkbox aria-label={t('flatPattern.includedAngle')} checked={includeIncludedAngle} disabled={isCutOnly || !includeBendNotes} onCheckedChange={checked => setIncludeIncludedAngle(checked)} />
           <span>{t('flatPattern.includedAngle')}</span>
         </label>
       </div>

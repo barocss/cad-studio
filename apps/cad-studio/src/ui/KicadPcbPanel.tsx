@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
 import type { KicadDrillSelectionOptions } from '@barocss/cad-interop/kicad-pcb';
 import {
   reloadKicadPcbDocumentAsync,
@@ -292,11 +293,10 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12, cursor: 'pointer' }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
+              <Checkbox
                 data-testid={`pcb-layer-${layer.name}`}
                 checked={layer.visible}
-                onChange={e => handleToggleLayer(layer.name, e.target.checked)}
+                onCheckedChange={checked => handleToggleLayer(layer.name, checked)}
               />
               <span
                 style={{
@@ -323,11 +323,10 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12, cursor: 'pointer' }}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     data-testid={`pcb-layer-${layer.name}`}
                     checked={layer.visible}
-                    onChange={e => handleToggleLayer(layer.name, e.target.checked)}
+                    onCheckedChange={checked => handleToggleLayer(layer.name, checked)}
                   />
                   <span
                     style={{
@@ -351,38 +350,34 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
       <div style={{ display: 'grid', gap: 4 }}>
         <div className="muted" style={{ fontSize: 11, fontWeight: 600 }}>Selectable 3D Drills</div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
+          <Checkbox
             data-testid="pcb-drill-thru"
             checked={pcb.drills.includeThruHoles !== false}
-            onChange={e => handleToggleDrill({ includeThruHoles: e.target.checked })}
+            onCheckedChange={checked => handleToggleDrill({ includeThruHoles: checked })}
           />
           <span>Plated Thru-Hole Pads</span>
         </label>
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
+          <Checkbox
             data-testid="pcb-drill-npth"
             checked={pcb.drills.includeNpThruHoles !== false}
-            onChange={e => handleToggleDrill({ includeNpThruHoles: e.target.checked })}
+            onCheckedChange={checked => handleToggleDrill({ includeNpThruHoles: checked })}
           />
           <span>Mounting Holes (NPTH)</span>
         </label>
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
+          <Checkbox
             data-testid="pcb-drill-cast"
             checked={pcb.drills.includeCastellations !== false}
-            onChange={e => handleToggleDrill({ includeCastellations: e.target.checked })}
+            onCheckedChange={checked => handleToggleDrill({ includeCastellations: checked })}
           />
           <span>Castellated Edge Half-Holes</span>
         </label>
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
+          <Checkbox
             data-testid="pcb-drill-vias"
             checked={pcb.drills.includeVias === true}
-            onChange={e => handleToggleDrill({ includeVias: e.target.checked })}
+            onCheckedChange={checked => handleToggleDrill({ includeVias: checked })}
           />
           <span>Stitching Vias</span>
         </label>
