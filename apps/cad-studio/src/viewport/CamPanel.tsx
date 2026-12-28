@@ -33,7 +33,6 @@ import {
 import { CAM_TOOL_NOSE_RINGS, CAM_TOOL_SECTORS } from './camToolGeometry';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
-import { NativeSelect } from '@/components/ui/native-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -610,8 +609,12 @@ export function CamPanel({
         )}
       </>}
     </div>}
-    {setups.length > 0 && <label>{t('cam.setup')} <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
-      {setups.map((s, i) => <option key={s.setup} value={i}>{t('mfg.cam.setupMoves', { setup: s.setup, count: s.moves.length })}</option>)}</NativeSelect></label>}
+    {setups.length > 0 && <label className="flex items-center gap-2">{t('cam.setup')} <Select value={String(Math.min(options.setup, setups.length - 1))} onValueChange={v => onOptions({ setup: Number(v), progress: 0 })}>
+      <SelectTrigger className="min-w-0 flex-1" aria-label="CNC setup"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {setups.map((s, i) => <SelectItem key={s.setup} value={String(i)}>{t('mfg.cam.setupMoves', { setup: s.setup, count: s.moves.length })}</SelectItem>)}
+      </SelectContent>
+    </Select></label>}
     <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5" data-cam-operations-list="true">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11.5px] font-semibold text-foreground">{t('cam.ops.title')}</span>
@@ -866,19 +869,26 @@ export function CamPanel({
                         <div className="grid grid-cols-3 gap-1">
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.kind')}</span>
-                            <NativeSelect
-                              aria-label={t('cam.tools.kind')}
+                            <Select
                               value={toolDraftKind}
-                              onChange={(e) => setToolDraftKind(e.target.value as CamLibraryToolKind)}
-                              className="h-6 text-[10px]"
-                              data-cam-tool-draft-kind="true"
+                              onValueChange={(v) => setToolDraftKind(v as CamLibraryToolKind)}
                             >
-                              {CUSTOM_TOOL_KINDS.map((k) => (
-                                <option key={k} value={k}>
-                                  {t(`cam.tools.kind.${k}`)}
-                                </option>
-                              ))}
-                            </NativeSelect>
+                              <SelectTrigger
+                                aria-label={t('cam.tools.kind')}
+                                size="sm"
+                                className="h-6 text-[10px]"
+                                data-cam-tool-draft-kind="true"
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {CUSTOM_TOOL_KINDS.map((k) => (
+                                  <SelectItem key={k} value={k}>
+                                    {t(`cam.tools.kind.${k}`)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                           </label>
                           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                             <span>{t('cam.tools.diameter')}</span>
@@ -1200,10 +1210,12 @@ export function CamPanel({
           onClick={() => { stopPlayback(); const next = stepCamPlayback(playbackState, 1); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>+1</Button>
         <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground ml-1">
           <span className="shrink-0 whitespace-nowrap">{t('cam.playback.speed')}</span>
-          <NativeSelect aria-label={t('cam.playback.speed')} value={speed} disabled={playbackBlocked}
-            onChange={e => setSpeed(Number(e.target.value) as CamPlaybackSpeed)}>
-            {CAM_PLAYBACK_SPEEDS.map(s => <option key={s} value={s}>{s}×</option>)}
-          </NativeSelect>
+          <Select value={String(speed)} disabled={playbackBlocked} onValueChange={v => setSpeed(Number(v) as CamPlaybackSpeed)}>
+            <SelectTrigger size="sm" className="w-[62px]" aria-label={t('cam.playback.speed')}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {CAM_PLAYBACK_SPEEDS.map(s => <SelectItem key={s} value={String(s)}>{s}×</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground ml-1 cursor-pointer select-none">
           <Checkbox checked={loop} disabled={playbackBlocked}
@@ -1373,7 +1385,12 @@ export function CamPanel({
         <span>{t('cam.setTool')}</span>
       </label>
       {tool && <div className="flex flex-wrap items-center gap-1.5 pl-5 text-[12px]" data-cam-tool-controls="true">
-        <NativeSelect aria-label={t('cam.aria.toolShape')} value={tool.kind ?? 'flat'} onChange={e => setTool({ kind: e.target.value as ToolShape['kind'], cornerRadius: undefined })}>{KINDS.map(k => <option key={k} value={k}>{k}</option>)}</NativeSelect>
+        <Select value={tool.kind ?? 'flat'} onValueChange={v => setTool({ kind: v as ToolShape['kind'], cornerRadius: undefined })}>
+          <SelectTrigger className="w-28" aria-label={t('cam.aria.toolShape')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {KINDS.map(k => <SelectItem key={k} value={k}>{k}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <input aria-label={t('cam.aria.toolDiameter')} type="number" min="0.1" step="0.5" value={tool.diameter ?? pkg?.tool.diameter ?? 6} style={{ width: 56 }}
           onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) setTool({ diameter: n }); }} /> Ø mm
         {tool.kind === 'bull' && <><input aria-label={t('cam.aria.toolCornerRadius')} type="number" min="0.05" step="0.25" value={tool.cornerRadius ?? (tool.diameter ?? 6) / 4} style={{ width: 56 }}

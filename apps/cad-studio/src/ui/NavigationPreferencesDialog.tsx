@@ -3,6 +3,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Icon } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
@@ -35,7 +42,6 @@ import {
   useSixDofRuntimeStatus,
 } from '../viewport/sixDofStatusStore';
 
-import { NativeSelect } from '@/components/ui/native-select';
 
 export type PreferencesDialogTab = 'navigation' | 'gestures' | 'keymap';
 
@@ -475,19 +481,22 @@ export function NavigationPreferencesPanel({
                   {comboLabel}
                   {overridden && <em className="nav-override-tag">{t('navPrefs.customBadge')}</em>}
                 </span>
-                <NativeSelect
-                  className="nav-action-select"
-                  aria-label={`Action for ${comboLabel}`}
+                <Select
                   value={rule.action}
-                  onChange={e => navigation.setButtonOverride({
+                  onValueChange={v => navigation.setButtonOverride({
                     ...rule,
-                    action: e.target.value as NavigationAction,
+                    action: v as NavigationAction,
                   })}
                 >
-                  {ACTION_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger className="nav-action-select" aria-label={`Action for ${comboLabel}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACTION_OPTIONS.map(opt => (
+                      <SelectItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button
                   type="button"
                   variant="outline" size="xs"
@@ -503,15 +512,19 @@ export function NavigationPreferencesPanel({
         </div>
 
         <div className="nav-override-builder" aria-label={t('navPrefs.applyOverride')}>
-          <NativeSelect
-            aria-label={t('navPrefs.overrideButtonAria')}
+          <Select
             value={draftButton}
-            onChange={e => setDraftButton(e.target.value as MouseButtonName)}
+            onValueChange={v => setDraftButton(v as MouseButtonName)}
           >
-            <option value="left">{t('navPrefs.button.left')}</option>
-            <option value="middle">{t('navPrefs.button.middle')}</option>
-            <option value="right">{t('navPrefs.button.right')}</option>
-          </NativeSelect>
+            <SelectTrigger aria-label={t('navPrefs.overrideButtonAria')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="left">{t('navPrefs.button.left')}</SelectItem>
+              <SelectItem value="middle">{t('navPrefs.button.middle')}</SelectItem>
+              <SelectItem value="right">{t('navPrefs.button.right')}</SelectItem>
+            </SelectContent>
+          </Select>
           <label className="nav-mod-check">
             <Checkbox checked={draftShift} onCheckedChange={checked => setDraftShift(checked)} />
             <span>Shift</span>
@@ -524,15 +537,19 @@ export function NavigationPreferencesPanel({
             <Checkbox checked={draftAlt} onCheckedChange={checked => setDraftAlt(checked)} />
             <span>Alt</span>
           </label>
-          <NativeSelect
-            aria-label={t('navPrefs.overrideActionAria')}
+          <Select
             value={draftAction}
-            onChange={e => setDraftAction(e.target.value as NavigationAction)}
+            onValueChange={v => setDraftAction(v as NavigationAction)}
           >
-            {ACTION_OPTIONS.map(opt => (
-              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label={t('navPrefs.overrideActionAria')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ACTION_OPTIONS.map(opt => (
+                <SelectItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button
             variant="outline"
             size="xs"
