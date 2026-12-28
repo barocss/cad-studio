@@ -9,7 +9,13 @@ import { Icon } from '../atoms';
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { StudioMessageKey } from '../../i18n/studioI18n';
 
@@ -82,9 +88,10 @@ export function SheetsMenu({ whole, current, onChange }: { whole: DrawingSetting
       value={draft ?? sheetName(whole, current)} onChange={e => setDraft(e.target.value)} onBlur={rename} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>
     <div className="dw-actions"><Button variant="ghost" size="xs" disabled={current === 0} aria-label={t('drawWs.sheets.deleteSheet')} title={current === 0 ? t('drawWs.sheets.firstSheetStays') : t('drawWs.sheets.deleteSheetTitle', { name: sheetName(whole, current) })} onClick={remove}><Icon name="delete" small /> {t('drawWs.sheets.deleteSheet')}</Button></div>
     {rows.map(r => <label key={r.ref} className={FIELD}><span>{r.name}</span>
-      <NativeSelect className={CONTROL} aria-label={t('drawWs.sheets.ariaMoveToSheet', { name: r.name })} title={t('drawWs.sheets.moveToSheetTitle')} value={String((at.get(r.ref) ?? 0) + 1)} onChange={e => move(r.ref, Number(e.target.value) - 1)}>
-        {Array.from({ length: n }, (_, k) => <option key={k} value={k + 1}>{localizeSheetTabName(sheetName(whole, k), t)}</option>)}
-      </NativeSelect></label>)}
+      <Select value={String((at.get(r.ref) ?? 0) + 1)} onValueChange={v => move(r.ref, Number(v) - 1)}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheets.ariaMoveToSheet', { name: r.name })} title={t('drawWs.sheets.moveToSheetTitle')}><SelectValue /></SelectTrigger>
+        <SelectContent>{Array.from({ length: n }, (_, k) => <SelectItem key={k} value={String(k + 1)}>{localizeSheetTabName(sheetName(whole, k), t)}</SelectItem>)}</SelectContent>
+      </Select></label>)}
     {note && <div className="empty" role="status" aria-label={t('drawWs.sheets.ariaMoveNote')} style={{ color: 'var(--warn)' }}>{note}</div>}
     <div className="empty">{t('drawWs.sheets.footerNote')}</div>
     </CollapsibleContent>

@@ -7,7 +7,13 @@ import { AuditDisclosure } from '../AuditDisclosure';
 import { InfoTip } from '../InfoTip';
 import { cadContractAttrs } from '../cadContract';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawing } from '../../i18n/drawingPanelsI18n';
 
@@ -37,10 +43,13 @@ export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange,
       try { if (onChange(changeDrawingScope(now.settings, { kind: 'part' }))) { setChoice(null); onChanged(); } }
       catch (cause) { onRefused(cause instanceof Error ? cause.message : String(cause)); }
     }}>{translateDrawing(locale, 'bodyScope.useWhole')}</Button>}
-    <label>{translateDrawing(locale, 'bodyScope.nativeBody')}<NativeSelect aria-label={translateDrawing(locale, 'bodyScope.nativeBody')} disabled={!ready} value={current?.key ?? ''} onChange={e => setChoice({ owner: state.owner, doc: sourceDoc, settings, key: e.target.value })}>
-      <option value="">{translateDrawing(locale, 'bodyScope.chooseOutput')}</option>
-      {state.choices.map(body => <option key={body.key} value={body.key}>{body.key} — {body.feature} ({body.kind})</option>)}
-    </NativeSelect></label>
+    <label>{translateDrawing(locale, 'bodyScope.nativeBody')}<Select disabled={!ready} value={current?.key || '__none__'} onValueChange={v => setChoice({ owner: state.owner, doc: sourceDoc, settings, key: v === '__none__' ? '' : v })}>
+      <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={translateDrawing(locale, 'bodyScope.nativeBody')}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="__none__">{translateDrawing(locale, 'bodyScope.chooseOutput')}</SelectItem>
+        {state.choices.map(body => <SelectItem key={body.key} value={body.key}>{body.key} — {body.feature} ({body.kind})</SelectItem>)}
+      </SelectContent>
+    </Select></label>
     <Button variant="ghost" disabled={!ready || !current?.key} onClick={() => {
       const now = live.current;
       if (!current || !now.state.ready || now.state.owner !== current.owner || now.sourceDoc !== current.doc || now.settings !== current.settings || now.state.doc !== now.sourceDoc) { onRefused('The drawing source changed. Choose a body from the current outputs.'); return; }

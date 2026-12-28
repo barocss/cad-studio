@@ -67,7 +67,13 @@ import { LocalParametricCopilotPane } from './LocalParametricCopilotPane';
 import { cadContractAttrs } from './cadContract';
 import './chat.css';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 export interface ChatOutboxMessage {
@@ -504,23 +510,30 @@ export function ChatPanel(props: ChatPanelProps) {
           />
         )}
         {developerMode && (
-          <NativeSelect
-            className="chat-autonomy w-auto min-w-[136px] max-w-[168px]"
-            aria-label={t('chat.autonomy.aria')}
-            title={`${t(autonomyModeOf(autonomy).labelKey)} (${autonomyModeOf(autonomy).code}) · ${t(autonomyModeOf(autonomy).descriptionKey)}`}
-            value={autonomy}
+          <Select
+            value={String(autonomy)}
             disabled={running}
-            onChange={e => {
+            onValueChange={v => {
               browserProposal?.revoke();
-              chat.setAutonomy(Number(e.currentTarget.value));
+              chat.setAutonomy(Number(v));
             }}
           >
-            {AUTONOMY_MODES.map(mode => (
-              <option key={mode.level} value={mode.level} title={`${t(mode.labelKey)} (${mode.code}) · ${t(mode.descriptionKey)}`}>
-                {t(mode.labelKey)}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger
+              size="sm"
+              className="chat-autonomy w-auto min-w-[136px] max-w-[168px]"
+              aria-label={t('chat.autonomy.aria')}
+              title={`${t(autonomyModeOf(autonomy).labelKey)} (${autonomyModeOf(autonomy).code}) · ${t(autonomyModeOf(autonomy).descriptionKey)}`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {AUTONOMY_MODES.map(mode => (
+                <SelectItem key={mode.level} value={String(mode.level)} title={`${t(mode.labelKey)} (${mode.code}) · ${t(mode.descriptionKey)}`}>
+                  {t(mode.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
         {props.onExploreVariants && (
           <button

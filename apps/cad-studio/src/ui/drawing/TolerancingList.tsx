@@ -5,7 +5,13 @@ import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
 import { FIELD, CONTROL } from './sheetShared';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 
@@ -41,8 +47,10 @@ export function TolerancingList({ suggestions, settings, views, onChange, accept
   return <>
         <div className="card-title" style={{ marginTop: 8 }}>{t('drawWs.tolList.heading')} <span className="muted" aria-label={t('drawWs.tolList.ariaCount')}>{suggestions.length}</span>
           {suggestions.length > 0 && <Button variant="ghost" onClick={acceptEvery} aria-label={t('drawWs.tolList.ariaAcceptAll')} data-tip={t('drawWs.tolList.acceptAll')} data-tip-desc={t('drawWs.tolList.acceptAllDesc')}>{t('drawWs.tolList.acceptAll')}</Button>}</div>
-        <label className={FIELD}><span>{t('drawWs.tolList.mode')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.tolList.ariaMode')} value={settings.tolerancing ?? 'plus-minus'} onChange={e => { const next = { ...settings }; delete next.tolerancing; onChange(e.target.value === 'geometric' ? { ...next, tolerancing: 'geometric' } : next); }}>
-          <option value="plus-minus">{t('drawWs.tolList.plusMinus')}</option><option value="geometric">{t('drawWs.tolList.geometric')}</option></NativeSelect></label>
+        <label className={FIELD}><span>{t('drawWs.tolList.mode')}</span><Select value={settings.tolerancing ?? 'plus-minus'} onValueChange={v => { const next = { ...settings }; delete next.tolerancing; onChange(v === 'geometric' ? { ...next, tolerancing: 'geometric' } : next); }}>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.tolList.ariaMode')}><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="plus-minus">{t('drawWs.tolList.plusMinus')}</SelectItem><SelectItem value="geometric">{t('drawWs.tolList.geometric')}</SelectItem></SelectContent>
+        </Select></label>
         <div className="dw-issues" aria-label={t('drawWs.tolList.ariaSuggestions')}>
           {suggestions.map(x => {
             const localizedMsg = localizeToleranceSuggestionMessage(x.message, t);

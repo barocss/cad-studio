@@ -11,7 +11,13 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CheckboxField, ColorField, SliderField } from '@/components/ui/fields';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { StatusBanner } from '@/components/ui/panel';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -369,9 +375,9 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       </div>
       {exportNotice && <StatusBanner tone="ok" data-render-export-status>{exportNotice}</StatusBanner>}
       {!available && <div id={unavailableId} tabIndex={0} role="status" className="empty">{t('render.unavailable')}</div>}
-      <label className={FIELD}><span>{t('render.method.label')}</span><NativeSelect className={CONTROL} aria-label={t('render.method.label')} value={method} onChange={event => {
-        disposeTrace(); setTraceRunning(false); setTraceBusy(false); setTraceSamples(0); setTracePreviewSamples(0); setTraceError(null); setMethod(event.target.value as typeof method);
-      }}><option value="raster">{t('render.method.raster')}</option><option value="path-tracing">{t('render.method.pathTracing')}</option></NativeSelect></label>
+      <label className={FIELD}><span>{t('render.method.label')}</span><Select value={method} onValueChange={v => {
+        disposeTrace(); setTraceRunning(false); setTraceBusy(false); setTraceSamples(0); setTracePreviewSamples(0); setTraceError(null); setMethod(v as typeof method);
+      }}><SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('render.method.label')}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="raster">{t('render.method.raster')}</SelectItem><SelectItem value="path-tracing">{t('render.method.pathTracing')}</SelectItem></SelectContent></Select></label>
       {method === 'path-tracing' && <div className="render-section" aria-label={t('render.method.pathTracing')} data-trace-running={traceRunning}>
         {available && <div className="muted small">{temporalReprojection
           ? t('render.trace.temporalHint')

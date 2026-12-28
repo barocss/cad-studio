@@ -21,7 +21,13 @@ import { SketchCornerTools } from './SketchCornerTools';
 import { selectedSavedCorners, sketchCornerTargets } from '../sketch/cornerDraft';
 import './constraints.css';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
@@ -279,19 +285,20 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
       <div className="card-title" style={{ marginTop: 10 }}>{t('ct.pat.title')} · {s.patterns?.length ?? 0}</div>
       {canAddPatternForCircle && (
         <div className="cons-tools" role="group" aria-label={t('ct2.addLinearCirclePat')} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
-          <NativeSelect
-            aria-label={t('ct2.patDir')}
+          <Select
             value={`${patternDraft.sign > 0 ? '+' : '-'}${patternDraft.axis}`}
-            onChange={e => {
-              const v = e.target.value;
+            onValueChange={v => {
               setPatternDraft(d => ({ ...d, sign: v.startsWith('-') ? -1 : 1, axis: v.endsWith('y') ? 'y' : 'x' }));
             }}
           >
-            <option value="+x">+X</option>
-            <option value="-x">−X</option>
-            <option value="+y">+Y</option>
-            <option value="-y">−Y</option>
-          </NativeSelect>
+            <SelectTrigger size="sm" className="w-[68px]" aria-label={t('ct2.patDir')}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="+x">+X</SelectItem>
+              <SelectItem value="-x">−X</SelectItem>
+              <SelectItem value="+y">+Y</SelectItem>
+              <SelectItem value="-y">−Y</SelectItem>
+            </SelectContent>
+          </Select>
           <input
             aria-label={t('ct2.patSpacing')}
             type="number"

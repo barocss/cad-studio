@@ -3,7 +3,13 @@ import { useState, type CSSProperties } from 'react';
 import type { DrawingFrame } from '@barocss/cad-model/drawing';
 import type { DimView, DrawingSettings } from '@barocss/cad-model/drawing';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 
@@ -61,9 +67,10 @@ export function StandaloneFramesEditor({ settings, availableViews, selected, rea
       <CollapsibleContent><p>{t('drawWs.standalone.helpBody')}</p></CollapsibleContent>
     </Collapsible>
     <label style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>{t('drawWs.standalone.viewLabel')}
-      <NativeSelect aria-label={t('drawWs.standalone.ariaView')} value={view} style={{ minWidth: 0, maxWidth: '100%' }} onChange={e => setView(e.target.value as DimView)}>
-        {Array.from(new Set([view, ...availableViews])).map(id => <option key={id} value={id}>{localizeDimViewName(id, t)}{availableViews.includes(id) ? '' : t('drawWs.standalone.notShown')}</option>)}
-      </NativeSelect>
+      <Select value={view} onValueChange={v => setView(v as DimView)}>
+        <SelectTrigger size="sm" className="min-w-0 flex-1 max-w-full" aria-label={t('drawWs.standalone.ariaView')}><SelectValue /></SelectTrigger>
+        <SelectContent>{Array.from(new Set([view, ...availableViews])).map(id => <SelectItem key={id} value={id}>{localizeDimViewName(id, t)}{availableViews.includes(id) ? '' : t('drawWs.standalone.notShown')}</SelectItem>)}</SelectContent>
+      </Select>
     </label>
     <Button variant="outline" size="sm" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(view) || (settings.frames?.length ?? 0) >= 200} onClick={() => onAdd(view)}>{t('drawWs.standalone.add')}</Button>
     {frames.map((frame, index) => <div key={frame.id} className={selected === frame.id ? 'dw-dim sel' : 'dw-dim'} style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', width: '100%', alignItems: 'stretch' }}>
