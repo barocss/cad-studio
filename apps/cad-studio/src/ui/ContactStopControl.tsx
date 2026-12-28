@@ -2,7 +2,13 @@ import { useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Icon } from './atoms';
 import { formatContactStopBadge } from '../viewport/gizmoContactStop';
 import type { ContactStopController } from '../viewport/useContactStopController';
@@ -165,28 +171,42 @@ export function ContactStopToolbarChip({
                 <div className="flex flex-wrap items-center gap-1 pt-0.5" data-contact-sets-pair-editor="true">
                   {instances.length >= 2 && (
                     <>
-                      <NativeSelect
-                        aria-label={t('v0524.contactSets.firstComponent')}
-                        data-contact-pair-a="true"
-                        className="h-6 max-w-[110px] px-1 text-[11px]"
+                      <Select
                         value={resolvedPairA}
-                        onChange={e => setPairA(e.target.value)}
+                        onValueChange={v => setPairA(v)}
                       >
-                        {instances.map(inst => (
-                          <option key={inst.id} value={inst.id}>{instanceLabelOf(inst.id)}</option>
-                        ))}
-                      </NativeSelect>
-                      <NativeSelect
-                        aria-label={t('v0524.contactSets.secondComponent')}
-                        data-contact-pair-b="true"
-                        className="h-6 max-w-[110px] px-1 text-[11px]"
+                        <SelectTrigger
+                          aria-label={t('v0524.contactSets.firstComponent')}
+                          data-contact-pair-a="true"
+                          className="h-6 max-w-[110px] px-1.5 text-[11px]"
+                          size="sm"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {instances.map(inst => (
+                            <SelectItem key={inst.id} value={inst.id} className="text-[11px]">{instanceLabelOf(inst.id)}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Select
                         value={resolvedPairB}
-                        onChange={e => setPairB(e.target.value)}
+                        onValueChange={v => setPairB(v)}
                       >
-                        {instances.filter(inst => inst.id !== resolvedPairA).map(inst => (
-                          <option key={inst.id} value={inst.id}>{instanceLabelOf(inst.id)}</option>
-                        ))}
-                      </NativeSelect>
+                        <SelectTrigger
+                          aria-label={t('v0524.contactSets.secondComponent')}
+                          data-contact-pair-b="true"
+                          className="h-6 max-w-[110px] px-1.5 text-[11px]"
+                          size="sm"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {instances.filter(inst => inst.id !== resolvedPairA).map(inst => (
+                            <SelectItem key={inst.id} value={inst.id} className="text-[11px]">{instanceLabelOf(inst.id)}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Button
                         type="button"
                         size="xs"

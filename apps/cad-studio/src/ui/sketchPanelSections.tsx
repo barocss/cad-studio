@@ -12,7 +12,13 @@ import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { localizeEquationCurveError } from '../app/sketchControls';
@@ -369,28 +375,36 @@ export function EquationCurveSection({
       </label>
     </div>
     <label className={FIELD}><span>{t('sketch.equation.unit')}</span>
-      <NativeSelect className={CONTROL} aria-label={t('sks.domainUnit')} value={rangeUnit}
-        onChange={e => {
-          const u = e.target.value as NonNullable<EquationCurveShape['rangeUnit']>;
+      <Select
+        value={rangeUnit}
+        onValueChange={v => {
+          const u = v as NonNullable<EquationCurveShape['rangeUnit']>;
           setRangeUnit(u);
           if (s) applyCandidate({ rangeUnit: u });
         }}>
-        {mode === 'parametric' && <><option value="rad">rad</option><option value="deg">deg</option></>}
-        <option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option><option value="in">in</option><option value="ft">ft</option>
-      </NativeSelect>
+        <SelectTrigger className={CONTROL} aria-label={t('sks.domainUnit')} size="sm"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {mode === 'parametric' && <><SelectItem value="rad">rad</SelectItem><SelectItem value="deg">deg</SelectItem></>}
+          <SelectItem value="mm">mm</SelectItem><SelectItem value="cm">cm</SelectItem><SelectItem value="m">m</SelectItem><SelectItem value="in">in</SelectItem><SelectItem value="ft">ft</SelectItem>
+        </SelectContent>
+      </Select>
     </label>
     <label className={FIELD}><span>{t('sketch.equation.close')}</span>
-      <NativeSelect className={CONTROL} aria-label={t('sks.closureMode')} value={close}
-        onChange={e => {
-          const c = e.target.value as NonNullable<EquationCurveShape['close']>;
+      <Select
+        value={close}
+        onValueChange={v => {
+          const c = v as NonNullable<EquationCurveShape['close']>;
           setClose(c);
           if (s) applyCandidate({ close: c });
         }}>
-        <option value="none">{t('sketch.equation.closeNone')}</option>
-        <option value="chord">{t('sketch.equation.closeChord')}</option>
-        <option value="x-axis">{t('sketch.equation.closeX')}</option>
-        <option value="y-axis">{t('sketch.equation.closeY')}</option>
-      </NativeSelect>
+        <SelectTrigger className={CONTROL} aria-label={t('sks.closureMode')} size="sm"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">{t('sketch.equation.closeNone')}</SelectItem>
+          <SelectItem value="chord">{t('sketch.equation.closeChord')}</SelectItem>
+          <SelectItem value="x-axis">{t('sketch.equation.closeX')}</SelectItem>
+          <SelectItem value="y-axis">{t('sketch.equation.closeY')}</SelectItem>
+        </SelectContent>
+      </Select>
     </label>
     <label className={FIELD}><span>{t('sketch.equation.samples')}</span>
       <Input aria-label={t('sks.curveSamples')} type="number" min={8} max={512} step={1} value={samplesText}

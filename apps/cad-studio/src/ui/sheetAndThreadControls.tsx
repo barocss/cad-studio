@@ -13,7 +13,15 @@ import {
   type SheetUnfoldMethod,
 } from '@barocss/cad-sheet';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { NumericDraftInput } from './NumericDraftInput';
 import {
@@ -228,31 +236,38 @@ export const FaceThreadControls = memo(function FaceThreadControls({
 
       <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
         <span className="shrink-0 whitespace-nowrap">{t('v0523.thread.preset')}</span>
-        <NativeSelect
-          aria-label={t('v0523.thread.preset')}
-          data-thread-preset="face-thread"
+        <Select
           disabled={disabled}
-          value={matched?.designation ?? ''}
-          className="h-7 w-44 font-mono text-[12px]"
-          onChange={e => {
-            if (e.target.value) onPatch(applyFaceThreadPreset(node, e.target.value));
+          value={matched?.designation || '__custom__'}
+          onValueChange={v => {
+            if (v !== '__custom__') onPatch(applyFaceThreadPreset(node, v));
           }}
         >
-          <option value="">{t('v0523.thread.custom')}</option>
-          {THREAD_SERIES_GROUPS.map(([series, labelKey]) => {
-            const items = catalog.filter(entry => entry.series === series);
-            if (!items.length) return null;
-            return (
-              <optgroup key={series} label={t(labelKey)}>
-                {items.map(entry => (
-                  <option key={entry.designation} value={entry.designation}>
-                    {entry.designation}
-                  </option>
-                ))}
-              </optgroup>
-            );
-          })}
-        </NativeSelect>
+          <SelectTrigger
+            aria-label={t('v0523.thread.preset')}
+            data-thread-preset="face-thread"
+            className="h-7 w-44 font-mono text-[12px]"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__custom__">{t('v0523.thread.custom')}</SelectItem>
+            {THREAD_SERIES_GROUPS.map(([series, labelKey]) => {
+              const items = catalog.filter(entry => entry.series === series);
+              if (!items.length) return null;
+              return (
+                <SelectGroup key={series}>
+                  <SelectLabel>{t(labelKey)}</SelectLabel>
+                  {items.map(entry => (
+                    <SelectItem key={entry.designation} value={entry.designation} className="font-mono text-[12px]">
+                      {entry.designation}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              );
+            })}
+          </SelectContent>
+        </Select>
       </label>
 
       {callout && (
@@ -479,28 +494,35 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
 
       <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
         <span className="shrink-0 whitespace-nowrap">{t('v0523.thread.preset')}</span>
-        <NativeSelect
-          aria-label={t('v0523.thread.preset')}
-          data-thread-preset="face-thread"
-          value={matched?.designation ?? ''}
-          className="h-7 w-44 font-mono text-[12px]"
-          onChange={e => applyPreset(e.target.value)}
+        <Select
+          value={matched?.designation || '__custom__'}
+          onValueChange={v => applyPreset(v === '__custom__' ? '' : v)}
         >
-          <option value="">{t('v0523.thread.custom')}</option>
-          {THREAD_SERIES_GROUPS.map(([series, labelKey]) => {
-            const items = catalog.filter(entry => entry.series === series);
-            if (!items.length) return null;
-            return (
-              <optgroup key={series} label={t(labelKey)}>
-                {items.map(entry => (
-                  <option key={entry.designation} value={entry.designation}>
-                    {entry.designation}
-                  </option>
-                ))}
-              </optgroup>
-            );
-          })}
-        </NativeSelect>
+          <SelectTrigger
+            aria-label={t('v0523.thread.preset')}
+            data-thread-preset="face-thread"
+            className="h-7 w-44 font-mono text-[12px]"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__custom__">{t('v0523.thread.custom')}</SelectItem>
+            {THREAD_SERIES_GROUPS.map(([series, labelKey]) => {
+              const items = catalog.filter(entry => entry.series === series);
+              if (!items.length) return null;
+              return (
+                <SelectGroup key={series}>
+                  <SelectLabel>{t(labelKey)}</SelectLabel>
+                  {items.map(entry => (
+                    <SelectItem key={entry.designation} value={entry.designation} className="font-mono text-[12px]">
+                      {entry.designation}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              );
+            })}
+          </SelectContent>
+        </Select>
       </label>
 
       {externalPresetMismatch && !currentDesignation && pickedFace && recommended && (

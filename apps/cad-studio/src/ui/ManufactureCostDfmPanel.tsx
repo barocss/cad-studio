@@ -11,7 +11,13 @@ import {
 } from '../viewport/manufactureLiveEngine';
 import { Button } from '@/components/ui/button';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { DfmUnifiedSection } from './DfmUnifiedSection';
 import { buildCanonicalCostSnapshot, type ProcessQuoteItem } from '../manufacturing/costQuoteSingleSource';
 import {
@@ -261,31 +267,37 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
         </div>
         <label className={FIELD} style={{ marginTop: 4 }}>
           <span>{t('mfg.cost.material')}</span>
-          <NativeSelect
-            className={CONTROL}
-            aria-label="DFM cost material"
+          <Select
             value={material}
-            onChange={e => updateQuote({ material: e.target.value as DfmMaterialId })}
+            onValueChange={v => updateQuote({ material: v as DfmMaterialId })}
           >
-            {MATERIALS.map(m => (
-              <option key={m.id} value={m.id}>
-                {t(`mfg.cost.mat.${m.id}` as 'mfg.cost.mat.aluminum-6061')}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger className={CONTROL} aria-label="DFM cost material" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MATERIALS.map(m => (
+                <SelectItem key={m.id} value={m.id}>
+                  {t(`mfg.cost.mat.${m.id}` as 'mfg.cost.mat.aluminum-6061')}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
         <label className={FIELD}>
           <span>{t('mfg.cost.tolerance')}</span>
-          <NativeSelect
-            className={CONTROL}
-            aria-label={t('mfg.cost.tolerance')}
+          <Select
             value={toleranceTier}
-            onChange={e => updateQuote({ toleranceTier: e.target.value as StudioToleranceTier })}
+            onValueChange={v => updateQuote({ toleranceTier: v as StudioToleranceTier })}
           >
-            <option value="standard">{t('mfg.cost.toleranceStandard')}</option>
-            <option value="precision">{t('mfg.cost.tolerancePrecision')}</option>
-            <option value="tight">{t('mfg.cost.toleranceTight')}</option>
-          </NativeSelect>
+            <SelectTrigger className={CONTROL} aria-label={t('mfg.cost.tolerance')} size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="standard">{t('mfg.cost.toleranceStandard')}</SelectItem>
+              <SelectItem value="precision">{t('mfg.cost.tolerancePrecision')}</SelectItem>
+              <SelectItem value="tight">{t('mfg.cost.toleranceTight')}</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
           {QUANTITIES.map(q => (
