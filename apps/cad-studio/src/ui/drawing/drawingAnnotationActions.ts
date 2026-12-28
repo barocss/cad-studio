@@ -156,7 +156,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
     if (dimensionPairLabelsMoved(sheet, preview, pair, paperDelta)) return { dimensions, preview };
   };
   const commitFrames = (frames: DrawingFrame[]) => {
-    if (!scopeRead.scope) { setMessage(scopeRead.error ?? 'Invalid drawing scope.'); return false; }
+    if (!scopeRead.scope) { setMessage(scopeRead.error ?? msg('drawAnn.invalidScope')); return false; }
     const cleaned = readFrames(frames) ?? [];
     const { frames: _prevFrames, ...baseSettings } = settings;
     void _prevFrames;
@@ -175,15 +175,15 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
     });
   };
   const commitTargets = (datumTargets: DrawingDatumTarget[]) => {
-    if (!scopeRead.scope) { setMessage(scopeRead.error ?? 'Invalid drawing scope.'); return false; }
-    if (datumTargets.length > 200 || datumTargetConflicts(datumTargets).size) { setMessage('Datum targets need at most 200 rows with unique IDs and letter-number pairs.'); return false; }
+    if (!scopeRead.scope) { setMessage(scopeRead.error ?? msg('drawAnn.invalidScope')); return false; }
+    if (datumTargets.length > 200 || datumTargetConflicts(datumTargets).size) { setMessage(msg('drawAnn.datumLimitSheet')); return false; }
     // Saved legacy rows may remain untouched while one row is explicitly repaired. New objects stay strict.
     const existing = new Set(settings.datumTargets ?? []), changed = datumTargets.filter(row => !existing.has(row));
     const mergedTargets = mergeSheet(wholeSettings, current, { ...settings, datumTargets }).datumTargets ?? [];
     const conflicts = datumTargetConflicts(mergedTargets);
     // Other sheets (including unresolved targets) reserve their labels too. Untouched legacy peers stay repairable.
     if (mergedTargets.length > 200 || changed.some(row => conflicts.has(row))) {
-      setMessage('Datum targets need at most 200 rows with unique IDs and letter-number pairs across all sheets.'); return false;
+      setMessage(msg('drawAnn.datumLimitAll')); return false;
     }
     const why = checkDatumTargetOptions({ datumTargets: changed })[0];
     if (why) { setMessage(why.message); return false; }
@@ -192,20 +192,20 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
   const cancel = () => { setRadiusMove(null); clearDimensionGroup(); setNoteAttach(null); setReattach(null); setRimChoice(null); setPending(null); setTargetChoices([]); setReselectTarget(null); setMessage(null); };
   const startNoteAttach = (note: DrawingNote) => {
     cancel();
-    if (noteDraft !== null && noteDraft.trimEnd() !== note.text) { setMessage('Finish the note text edit, then select Attach to endpoint again.'); return; }
-    if (!noteAttachReady || settings.notes?.filter(n => n.id === note.id).length !== 1 || !settings.notes.includes(note)) { setMessage('The note or drawing changed. Select the note again when its drawing is ready.'); return; }
+    if (noteDraft !== null && noteDraft.trimEnd() !== note.text) { setMessage(msg('drawAnn.noteFinishEdit')); return; }
+    if (!noteAttachReady || settings.notes?.filter(n => n.id === note.id).length !== 1 || !settings.notes.includes(note)) { setMessage(msg('drawAnn.noteChanged')); return; }
     setTool('select'); setDrag(null); setNoteAttach({ note, owner: projectionActionOwner });
-    setMessage('Select a visible straight edge endpoint in a front, top or right view on this sheet. Esc cancels.');
+    setMessage(msg('drawAnn.notePickEndpoint'));
     svg.current?.focus();
   };
   const chooseNoteEndpoint = (view: ViewId, point: DatumTargetPoint) => {
     const session = noteAttach, placement = layout?.views[view];
     if (!session || tool !== 'select' || selected?.kind !== 'note' || selected.id !== session.note.id || session.owner !== liveProjectionAction.current || !noteAttachReady || !views || !placement || placement.hidden || placement.breaks || !['front', 'top', 'right'].includes(view)
       || settings.notes?.filter(n => n.id === session.note.id).length !== 1 || !settings.notes.includes(session.note)) {
-      setNoteAttach(null); setMessage('The note or drawing changed. Select Attach to endpoint again.'); return;
+      setNoteAttach(null); setMessage(msg('drawAnn.noteChangedAttach')); return;
     }
     const target = captureNoteTarget(views[view], point.edge, point.near);
-    if (!target) { setMessage('The current endpoint could not be verified. Select a current straight edge endpoint.'); return; }
+    if (!target) { setMessage(msg('drawAnn.noteEndpointUnverified')); return; }
     const { sheet: _sheet, ...kept } = session.note; void _sheet;
     const next: DrawingNote = { ...kept, leader: { view, at: inView(views[view], point.near), target } };
     const resolved = resolveNoteLeader(views, next, settings);
@@ -218,7 +218,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
     setSelectedFrame(null);
     if (reselectTarget && !moving) {
       const current = (settings.datumTargets ?? []).filter(row => row.id === reselectTarget.id);
-      if (!views || busy || current.length !== 1 || current[0] !== reselectTarget) { setMessage('The target changed or its current drawing is not ready. Select Reselect endpoint again.'); return; }
+      if (!views || busy || current.length !== 1 || current[0] !== reselectTarget) { setMessage(msg('drawAnn.targetChangedReselect')); return; }
       const next = { ...reselectTarget, point: target.point } as DrawingDatumTarget, resolved = resolveDatumTarget(views[next.view], next);
       if (!resolved.ok) { setMessage(`${resolved.code}: ${resolved.reason}`); return; }
       if (commitTargets(settings.datumTargets!.map(row => row === reselectTarget ? next : row))) {
@@ -229,14 +229,14 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
     }
     setReselectTarget(null);
     setTargetChoices([]); setPending({ kind: 'datum-target', view: target.view, target, moving });
-    setMessage('Click where the target symbol goes. Esc cancels.');
+    setMessage(msg('drawAnn.targetClickPlace'));
   };
   const placeFrame = (view: DimView, frame?: DrawingFrame) => {
     const placement = placementAt(view);
-    if (busy || !views || !placement || placement.hidden) { setMessage('Show the frame view and wait for the current drawing before placing a frame.'); return; }
+    if (busy || !views || !placement || placement.hidden) { setMessage(msg('drawAnn.frameShowView')); return; }
     if (frame && frame.dim !== undefined) return;
     const id = frame?.id ?? nextStandaloneFrameId(wholeSettings.frames);
-    if (id === null) { setMessage('A drawing can contain up to 200 geometric control frames.'); return; }
+    if (id === null) { setMessage(msg('drawAnn.frameLimit')); return; }
     cancel(); setSelected(null); setSelectedTarget(null); setSelectedFrame(frame?.id ?? null); setTool('select'); setDrag(null);
     setPending({ kind: 'standalone-frame', view, frame: frame ?? { id, view, place: [0, 0], characteristic: 'position', value: 0.1, datums: [] }, moving: !!frame, settings, sourceDoc, model });
     setMessage(studioT(loadStudioLocale(), 'drawWs.ws.hintStandaloneFrame', { view: viewLabel(view) }));
@@ -245,13 +245,13 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
   /** A line or area target: its points are clicked in a view (a snapped edge end or centre, else the exact point). */
   const pickFreeTarget = (h: Hover, view: ViewId) => {
     const identity = nextDatumTargetIdentity(wholeSettings.datumTargets), round = (p: readonly number[]): XY => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100];
-    if (!identity) { setMessage('A drawing can contain up to 200 datum targets and needs an unused A1–A99 number for a new target.'); return; }
+    if (!identity) { setMessage(msg('drawAnn.targetUnusedLimit')); return; }
     const picked = round(h.snap ? h.snap.at : h.at);
     const head = { ...identity, view, place: round(h.at) };
     if (targetDraft.kind === 'line') {
-      if (pending?.kind !== 'datum-line') { setPending({ kind: 'datum-line', view, from: picked }); setMessage('Click the other end of the target line. Esc cancels.'); return; }
-      if (pending.view !== view) { setMessage(`Pick the other end in the ${pending.view} view.`); return; }
-      if (pending.from[0] === picked[0] && pending.from[1] === picked[1]) { setMessage('A target line needs two distinct points.'); return; }
+      if (pending?.kind !== 'datum-line') { setPending({ kind: 'datum-line', view, from: picked }); setMessage(msg('drawAnn.targetLineEnd')); return; }
+      if (pending.view !== view) { setMessage(studioT(loadStudioLocale(), 'drawAnn.targetLineView', { view: viewLabel(pending.view) })); return; }
+      if (pending.from[0] === picked[0] && pending.from[1] === picked[1]) { setMessage(msg('drawAnn.targetLineDistinct')); return; }
       chooseTarget({ ...head, kind: 'line', line: { from: pending.from, to: picked } }); return;
     }
     const number = (v: string) => v.trim() ? Number(v) : NaN;
@@ -409,7 +409,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
     if (pending?.kind === 'standalone-frame') return; // Placed directly from its explicit view in onPointerDown.
     setMessage(null);
     if (tool === 'datum-target') {
-      if (busy) { setMessage('Wait for the current drawing.'); return; }
+      if (busy) { setMessage(msg('drawAnn.targetWaitDrawing')); return; }
       if (pending?.kind === 'datum-target') {
         const currentTarget = pending.moving ? pending.target : withDatumTargetAreaDraft(pending.target, targetDraft);
         const target = { ...currentTarget, place: fromSheet(layout!.views[pending.view], h.q) };
@@ -419,14 +419,14 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
         if (!resolved.ok) { setMessage(`${resolved.code}: ${resolved.reason}`); return; }
         const rows = settings.datumTargets ?? [];
         const current = rows.filter(t => t.id === target.id);
-        if (pending.moving && (current.length !== 1 || current[0] !== pending.target)) { setMessage('The target changed. Select it again before moving its symbol.'); return; }
+        if (pending.moving && (current.length !== 1 || current[0] !== pending.target)) { setMessage(msg('drawAnn.targetChangedMove')); return; }
         if (commitTargets(pending.moving ? rows.map(t => t === pending.target ? target : t) : [...rows, target])) {
           setPending(null); setTool('select'); setSelected(null); setSelectedTarget(target.id);
           getLate().focusChecksTargetTab(target.id);
         }
         return;
       }
-      if (!isViewId(h.view)) { setMessage('Datum targets use a base view. Select a point on the front, top or right view.'); return; }
+      if (!isViewId(h.view)) { setMessage(msg('drawAnn.targetBaseView')); return; }
       if (!reselectTarget && targetDraft.kind !== 'point') { pickFreeTarget(h, h.view); return; }
       if (reselectTarget && h.view !== reselectTarget.view) { setMessage(studioT(loadStudioLocale(), 'drawWs.target.errSelectInView', { view: viewLabel(reselectTarget.view) })); return; }
       if (!bodies) { setMessage(msg('drawWs.target.errWaitBodies')); return; }
@@ -447,7 +447,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
     if (tool === 'detail') { pickDetail(h); return; }
     const placing = pending && pending.kind !== 'arc-centerline' && pending.kind !== 'center-mark-group' && pending.kind !== 'bisector-centerline' && pending.kind !== 'virtual-sharp' && pending.kind !== 'ordinate-members' && pending.kind !== 'baseline-members' && ((pending.kind !== 'linear' && pending.kind !== 'angle' && pending.kind !== 'chamfer' && pending.kind !== 'radial-thickness' && pending.kind !== 'cylinder-diameter' && pending.kind !== 'circle-separation') || (pending.kind === 'chamfer' ? !!pending.adjacent : pending.kind === 'radial-thickness' || pending.kind === 'circle-separation' ? !!pending.second : pending.kind === 'cylinder-diameter' ? !!pending.cylinder : !!pending.b));
     const into = placing ? placementAt(pending.view) : null, place = placing && into ? fromSheet(into, h.q) : h.at;
-    if (isPictorialView(h.view) && !placing) { setMessage('Dimensions go on the front, top and right views.'); return; }
+    if (isPictorialView(h.view) && !placing) { setMessage(msg('drawAnn.dimsBaseView')); return; }
     const pr = projectionAt(placing ? pending.view : h.view); if (!pr) return;
     if (tool === 'linear') {
       if (pending?.kind === 'linear' && pending.b) {
