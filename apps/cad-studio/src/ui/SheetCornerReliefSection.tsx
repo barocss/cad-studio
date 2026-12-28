@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import {
   computeErrorBoxMaxHeightPx,
   ERROR_BOX_FOOTER_GAP_PX,
@@ -32,6 +34,7 @@ import {
 } from './sheetCornerReliefPanelModel';
 
 export function SheetCornerReliefSection() {
+  const t = useStudioT();
   const [reliefStyle, setReliefStyle] = useState<CornerReliefStyle>(
     SHEET_RELIEF_FLANGE_DEFAULTS.reliefStyle,
   );
@@ -90,12 +93,15 @@ export function SheetCornerReliefSection() {
       data-sheet-error-max-h={sheetLayerMeta.errorMaxH}
       data-sheet-safe-left={sheetLayerMeta.safePreviewRect.left}>
       <InspectorSection
-        title="Corner Relief &amp; Contour Flange Section"
+        title={t('sheet.relief.title')}
         meta={
           res.valid &&
           res.contourSection && (
             <Badge variant="secondary" className="font-mono text-[10px]">
-              {res.contourSection.bends.length} BENDS · {res.reliefLoopPointCount} PTS
+              {t('sheet.relief.badge', {
+                bends: res.contourSection.bends.length,
+                pts: res.reliefLoopPointCount,
+              })}
             </Badge>
           )
         }
@@ -103,36 +109,36 @@ export function SheetCornerReliefSection() {
         <div className="flex flex-col gap-1.5">
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Relief Style</span>
+              <span>{t('sheet.relief.styleLabel')}</span>
               <Select
                 value={reliefStyle}
                 onValueChange={(v) => setReliefStyle(v as CornerReliefStyle)}
               >
-                <SelectTrigger aria-label="Corner Relief Style" className="h-7 w-full text-[11px]">
+                <SelectTrigger aria-label={t('sheet.relief.styleAria')} className="h-7 w-full text-[11px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {CORNER_RELIEF_STYLE_OPTIONS.map((opt) => (
                     <SelectItem key={opt.id} value={opt.id}>
-                      {opt.label}
+                      {t(`sheet.relief.style.${opt.id}` as StudioI18nKey)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Contour Profile</span>
+              <span>{t('sheet.relief.profileLabel')}</span>
               <Select
                 value={profileId}
                 onValueChange={(v) => setProfileId(v as ContourProfilePresetId)}
               >
-                <SelectTrigger aria-label="Contour Flange Profile" className="h-7 w-full text-[11px]">
+                <SelectTrigger aria-label={t('sheet.relief.profileAria')} className="h-7 w-full text-[11px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {CONTOUR_PROFILE_PRESETS.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.label}
+                      {t(`sheet.relief.profile.${p.id}` as StudioI18nKey)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -142,10 +148,10 @@ export function SheetCornerReliefSection() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Thickness t (mm)</span>
+              <span>{t('sheet.relief.thicknessLabel')}</span>
               <NumericDraftInput
                 commitOnChange
-                ariaLabel="Thickness t (mm)"
+                ariaLabel={t('sheet.relief.thicknessLabel')}
                 rule={{ min: 0.5, max: 6, step: 0.5 }}
                 value={thicknessMM}
                 onCommit={setThicknessMM}
@@ -153,10 +159,10 @@ export function SheetCornerReliefSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Bend R (mm)</span>
+              <span>{t('sheet.relief.bendRadiusLabel')}</span>
               <NumericDraftInput
                 commitOnChange
-                ariaLabel="Bend R (mm)"
+                ariaLabel={t('sheet.relief.bendRadiusLabel')}
                 rule={{ min: 0.5, max: 10, step: 0.5 }}
                 value={bendRadiusMM}
                 onCommit={setBendRadiusMM}
@@ -169,19 +175,19 @@ export function SheetCornerReliefSection() {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Min Relief Size"
+                  label={t('sheet.relief.minSize')}
                   value={`${res.recommendedSizeMM.toFixed(2)} mm`}
                 />
                 <MetricCard
-                  label="4× Cutout Area"
+                  label={t('sheet.relief.cutoutArea')}
                   value={`${res.totalCutoutAreaMM2.toFixed(1)} mm²`}
                 />
                 <MetricCard
-                  label="Contour Segs"
-                  value={`${res.contourSection.segments.length} segs`}
+                  label={t('sheet.relief.contourSegs')}
+                  value={t('sheet.relief.contourSegsValue', { count: res.contourSection.segments.length })}
                 />
                 <MetricCard
-                  label="Cut Length"
+                  label={t('sheet.relief.cutLength')}
                   value={`${res.singleRelief.cutLengthMM.toFixed(1)} mm`}
                 />
               </MetricGrid>
@@ -189,14 +195,14 @@ export function SheetCornerReliefSection() {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="Sheet metal corner relief blank and multi-bend contour flange section"
+                  alt={t('sheet.relief.previewAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'Sheet metal relief/contour evaluation failed.'}
+              {res.error ?? t('sheet.relief.evalFailed')}
             </p>
           )}
         </div>
