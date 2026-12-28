@@ -275,16 +275,26 @@ export function formatBarocadRepairPrompt(
     'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
     errors.map(e => `- ${e}`).join('\n'),
   ];
-  const structuredDiagnostics = options?.diagnostics?.filter(Boolean) ?? [];
+  const allDiagnostics = options?.diagnostics?.filter(Boolean) ?? [];
+  const structuredDiagnostics = allDiagnostics.filter(d => d.kind !== 'info');
+  const infoDiagnostics = allDiagnostics.filter(d => d.kind === 'info');
   if (structuredDiagnostics.length > 0) {
     sections.push(
       `Structured Diagnostics & Remediation Hints:\n${structuredDiagnostics.map(formatBarocadDiagnosticLine).join('\n')}`,
     );
   }
-  const warningDiagnostics = options?.warningDiagnostics?.filter(Boolean) ?? [];
+  const allWarningDiagnostics = options?.warningDiagnostics?.filter(Boolean) ?? [];
+  const warningDiagnostics = allWarningDiagnostics.filter(d => d.kind !== 'info');
+  const infoWarnings = allWarningDiagnostics.filter(d => d.kind === 'info');
   if (warningDiagnostics.length > 0) {
     sections.push(
       `Structured Warning Diagnostics:\n${warningDiagnostics.map(formatBarocadDiagnosticLine).join('\n')}`,
+    );
+  }
+  const allInfoNotes = [...infoDiagnostics, ...infoWarnings];
+  if (allInfoNotes.length > 0) {
+    sections.push(
+      `Informational Notes (non-blocking — do not rewrite working geometry for these):\n${allInfoNotes.map(formatBarocadDiagnosticLine).join('\n')}`,
     );
   }
   const targetedRecipes = buildTargetedBarocadRepairRecipes(errors);
