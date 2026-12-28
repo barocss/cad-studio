@@ -25,7 +25,7 @@ import {
   type SketchShape,
   type SketchState,
 } from '@barocss/cad-model/sketch';
-import { getSketchShapes } from './sketch2dTransform';
+import { getSketchShapes, isDegenerateSketchShape } from './sketch2dTransform';
 import { srT } from './sketchReasonI18n';
 
 /**
@@ -1021,14 +1021,16 @@ export function snapshotEmbeddedPathFromNode(doc: StudioDoc, node: SketchNode): 
  * `profileOf`'s closed-profile refusal (#1471).
  */
 export function finalizeOpenSweepShapes(shapes: readonly SketchShape[]): SketchShape[] {
-  return shapes.map(sh => {
-    if (!sh.construction && sh.kind === 'polygon' && !sh.closed && sh.pending && sh.points.length >= 2) {
-      const copy = { ...sh };
-      delete copy.pending;
-      return copy;
-    }
-    return sh;
-  });
+  return shapes
+    .filter(sh => sh.construction || !isDegenerateSketchShape(sh))
+    .map(sh => {
+      if (!sh.construction && sh.kind === 'polygon' && !sh.closed && sh.pending && sh.points.length >= 2) {
+        const copy = { ...sh };
+        delete copy.pending;
+        return copy;
+      }
+      return sh;
+    });
 }
 
 function sketchShapesToVirtualNode(
