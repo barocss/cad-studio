@@ -11,7 +11,11 @@ import {
 import { manualSketchRegion } from '../src/sketch/manualSketchRegion';
 import { computeExactShapeMetrics } from '../src/sketch/sketchRegionShade';
 import { computeSketchLocalCenter } from '../src/app/sketchSpatialTransform';
-import { collectSketchRegions } from '../src/sketch/vectorNetworkSketch';
+import { collectSketchRegions, polygonCentroid } from '../src/sketch/vectorNetworkSketch';
+import { scaleShapeProportionally } from '../src/sketch/sketchVectorWaveB';
+import { roundAlignmentCoord } from '../src/sketch/sketchAlignmentGuides';
+import { guardSketchOffsetCommit } from '../src/sketch/sketchOffsetSafetyGuard';
+import { analyzeSketchDiagnostics } from '../src/sketch/sketchDiagnostics';
 
 function makeCrescent2Vertex(): Extract<SketchShape, { kind: 'polygon' }> {
   // 2-vertex closed cubic Bézier crescent spanning X=[0, 40], Y=0 at both vertices,
@@ -171,4 +175,107 @@ test('outward offset of 3-vertex sharp-cusp Bézier loop avoids self-intersectio
   assert.ok(!('error' in prof), `offset shape must not self-intersect: ${'error' in prof ? prof.error : ''}`);
   const regions = detectSketchRegions([cusp, offsetShape]);
   assert.equal(regions.length, 2, `expected 2 clean regions (inner + outer ring), got ${regions.length}`);
+});
+
+test('non-finite input guards in scaleShapeProportionally, computeExactShapeMetrics, polygonCentroid, and roundAlignmentCoord (#1636)', () => {
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [20, 10] };
+  assert.deepEqual(scaleShapeProportionally(rect, Number.NaN, [0, 0]), rect);
+  assert.deepEqual(scaleShapeProportionally(rect, 2, [Number.NaN, 0]), rect);
+
+  assert.equal(
+    computeExactShapeMetrics({ kind: 'polygon', points: [[Number.NaN, 0], [10, 0], [10, 10]], closed: true, pending: false }),
+    null,
+  );
+  assert.equal(
+    computeExactShapeMetrics({ kind: 'circle', c: [0, 0], r: Number.NaN }),
+    null,
+  );
+  assert.deepEqual(polygonCentroid([[Number.NaN, 0], [10, 0], [10, 10]]), [0, 0]);
+  assert.equal(roundAlignmentCoord(Number.NaN), 0);
+  assert.equal(roundAlignmentCoord(Number.POSITIVE_INFINITY), 0);
+});
+
+test('non-finite input guards in offsetSelectedShapes and guardSketchOffsetCommit (#1672)', () => {
+  const badRect: SketchShape = { kind: 'rectangle', a: [Number.NaN, 0], b: [20, 10] };
+  const badCircle: SketchShape = { kind: 'circle', c: [0, 0], r: Number.NaN };
+  const badSlot: SketchShape = { kind: 'slot', a: [0, 0], b: [20, 0], r: Number.NaN };
+  const badPoly: SketchShape = {
+    kind: 'polygon',
+    points: [[Number.NaN, 0], [20, 0], [20, 10]],
+    closed: true,
+    pending: false,
+  };
+  assert.equal(offsetSelectedShapes([badRect], [0], 2).ok, false);
+  assert.equal(offsetSelectedShapes([badCircle], [0], 2).ok, false);
+  assert.equal(offsetSelectedShapes([badSlot], [0], 2).ok, false);
+  assert.equal(offsetSelectedShapes([badPoly], [0], 2).ok, false);
+
+  const guardNaN = guardSketchOffsetCommit({
+    sourceLoopCount: 1,
+    offsetDistanceMm: 2,
+    resultVertexCount: Number.NaN,
+    hasNonFiniteCoordinate: false,
+    snapshotId: 'snap-1',
+  });
+  assert.equal(guardNaN.ok, false);
+  if (!guardNaN.ok) {
+    assert.equal(guardNaN.code, 'INVALID_OFFSET_GEOMETRY');
+  }
+});
+
+test('sketchDiagnostics handles Polygon.beziers crossings/duplicates and skips non-finite vertices (#1704)', () => {
+  const makeSketchState = (shapes: readonly SketchShape[]) =>
+    ({
+      plane: xyPlane(),
+      done: shapes.slice(0, -1),
+      shape: shapes[shapes.length - 1] ?? null,
+    }) as Parameters<typeof analyzeSketchDiagnostics>[0];
+
+  // 1. Polygon with bottom cubic Bézier bowing up to y ≈ 75 crossed by a horizontal line at y = 50
+  const bowedPoly: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [100, 0], [100, 100], [0, 100]],
+    closed: true,
+    pending: false,
+    beziers: [{ cp1: [25, 100], cp2: [75, 100] }, null, null, null],
+  };
+  const crossLine: SketchShape = {
+    kind: 'polygon',
+    points: [[-10, 50], [110, 50]],
+    closed: false,
+    pending: false,
+  };
+  const diagCross = analyzeSketchDiagnostics(makeSketchState([bowedPoly, crossLine]));
+  assert.ok(
+    diagCross.selfIntersections.length >= 4,
+    `expected >= 4 crossings (2 vertical + 2 Bézier), got ${diagCross.selfIntersections.length}`,
+  );
+
+  // 2. Curved Bézier edge paired with straight chord sharing endpoints must NOT be flagged as duplicate
+  const bezEdge: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [100, 0]],
+    closed: false,
+    pending: false,
+    beziers: [{ cp1: [30, 50], cp2: [70, 50] }],
+  };
+  const chordEdge: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [100, 0]],
+    closed: false,
+    pending: false,
+  };
+  const diagDup = analyzeSketchDiagnostics(makeSketchState([bezEdge, chordEdge]));
+  assert.equal(diagDup.duplicateSegments.length, 0, 'Bézier curve must not be flagged as duplicate of its chord');
+
+  // 3. Non-finite polygon vertices must not emit NaN bounds/detailText
+  const badOpen: SketchShape = {
+    kind: 'polygon',
+    points: [[Number.NaN, 0], [10, 0]],
+    closed: false,
+    pending: false,
+  };
+  const diagNaN = analyzeSketchDiagnostics(makeSketchState([badOpen]));
+  assert.equal(diagNaN.openEndpoints.length, 0);
+  assert.equal(diagNaN.selfIntersections.length, 0);
 });

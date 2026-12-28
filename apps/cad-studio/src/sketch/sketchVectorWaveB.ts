@@ -556,6 +556,9 @@ export function scaleShapeProportionally(
   factor: number,
   anchor: P2,
 ): SketchShape {
+  if (!Number.isFinite(factor) || !Number.isFinite(anchor[0]) || !Number.isFinite(anchor[1])) {
+    return shape;
+  }
   const f = Math.max(0.05, Math.min(100, factor));
   if (Math.abs(f - 1) < EPS) return shape;
   const mapPt = (p: readonly [number, number]): [number, number] => [

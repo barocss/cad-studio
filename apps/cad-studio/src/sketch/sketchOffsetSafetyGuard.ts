@@ -20,10 +20,12 @@ export function guardSketchOffsetCommit(
   candidate: SketchOffsetCandidate,
 ): SketchOffsetGuardDecision {
   if (
+    !Number.isFinite(candidate.sourceLoopCount) ||
     candidate.sourceLoopCount <= 0 ||
     !Number.isFinite(candidate.offsetDistanceMm) ||
     candidate.offsetDistanceMm === 0 ||
     candidate.hasNonFiniteCoordinate ||
+    !Number.isFinite(candidate.resultVertexCount) ||
     candidate.resultVertexCount <= 0
   ) {
     return {
