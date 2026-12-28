@@ -20,6 +20,7 @@ import {
   decompileStudioDocToBarocad,
   formatKernelEvalError,
   type BarocadCompileResult,
+  type BarocadDiagnostic,
   type BarocadFaceDirection,
   type BarocadGearInstanceSpec,
   type BarocadMateSpec,
@@ -91,10 +92,13 @@ export type VerifiedBarocadCompileResult =
       readonly ok: true;
       readonly compiled: Extract<BarocadCompileResult, { readonly ok: true }>;
       readonly verifiedBodies: readonly BodyResult[];
+      readonly warningDiagnostics?: readonly BarocadDiagnostic[];
     }
   | {
       readonly ok: false;
       readonly errors: readonly string[];
+      readonly diagnostics?: readonly BarocadDiagnostic[];
+      readonly warningDiagnostics?: readonly BarocadDiagnostic[];
     };
 
 export function verifyCompiledBarocad(
@@ -106,20 +110,41 @@ export function verifyCompiledBarocad(
       ...compiled.errors,
       ...compiled.kernelErrors.filter(e => !compiled.errors.includes(e)),
     ];
-    return { ok: false, errors: merged };
+    return {
+      ok: false,
+      errors: merged,
+      ...(compiled.diagnostic ? { diagnostics: [compiled.diagnostic] } : {}),
+    };
   }
   registerDocGearMetadata(compiled.doc, compiled.gears);
   const evalRes = getOrEvaluateCompiledDoc(compiled, evaluateFn);
+  const warningDiagnostics =
+    compiled.warningDiagnostics && compiled.warningDiagnostics.length > 0
+      ? compiled.warningDiagnostics
+      : undefined;
   if (!evalRes.ok || evalRes.bodies.length === 0) {
     const kernelErr = !evalRes.ok
       ? formatKernelEvalError(evalRes.error)
       : 'Script evaluated to 0 solid bodies';
-    return { ok: false, errors: [...compiled.kernelErrors, kernelErr] };
+    return {
+      ok: false,
+      errors: [...compiled.kernelErrors, kernelErr],
+      ...(warningDiagnostics ? { warningDiagnostics } : {}),
+    };
   }
   if (compiled.kernelErrors.length > 0) {
-    return { ok: false, errors: compiled.kernelErrors };
+    return {
+      ok: false,
+      errors: compiled.kernelErrors,
+      ...(warningDiagnostics ? { warningDiagnostics } : {}),
+    };
   }
-  return { ok: true, compiled, verifiedBodies: evalRes.bodies };
+  return {
+    ok: true,
+    compiled,
+    verifiedBodies: evalRes.bodies,
+    ...(warningDiagnostics ? { warningDiagnostics } : {}),
+  };
 }
 
 export type DecompileStudioDocResult =
