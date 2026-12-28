@@ -37,5 +37,16 @@
   "simulate.dynamics.eventContact": "Contact impact ({value} N)",
   "simulate.dynamics.eventTorque": "Torque exceedance ({value} / {limit} N·m)",
   "simulate.dynamics.eventJumpAria": "Jump to event at {time} s",
-  "simulate.dynamics.needAssemblyJoints": "Add at least one assembly instance and joint/mate before running forward dynamics."
+  "simulate.dynamics.needAssemblyJoints": "Add at least one assembly instance and joint/mate before running forward dynamics.",
+  "vpOv.comAria": "Pinned centre of mass marker",
+  "vpOv.placeOnFaceAria": "Place on face target normal",
+  "vpOv.filletEndpointsAria": "Fillet endpoints",
+  "vpOv.hoveredEdgeAria": "Hovered 3D edge",
+  "vpOv.selectedEdgeAria": "Selected 3D edge",
+  "vpOv.pickedFilletEdgeAria": "Picked fillet edge location",
+  "vpOv.bottleneckFilletEdgeAria": "Bottleneck fillet edge",
+  "vpOv.explodeTrailsAria": "Assembly explode guide lines",
+  "vpOv.workspaceMapAria": "Workspace map",
+  "vpOv.snappedScanPtAria": "Snapped scan point",
+  "vpOv.stepConnLinksAria": "Assembly step connection links"
 }

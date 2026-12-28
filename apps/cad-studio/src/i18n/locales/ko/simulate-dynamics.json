@@ -37,5 +37,16 @@
   "simulate.dynamics.eventContact": "접촉 충격 ({value} N)",
   "simulate.dynamics.eventTorque": "토크 한계 초과 ({value} / {limit} N·m)",
   "simulate.dynamics.eventJumpAria": "{time}초 이벤트로 이동",
-  "simulate.dynamics.needAssemblyJoints": "정방향 동역학을 실행하려면 어셈블리 부품과 조인트(메이트)를 하나 이상 추가하세요."
+  "simulate.dynamics.needAssemblyJoints": "정방향 동역학을 실행하려면 어셈블리 부품과 조인트(메이트)를 하나 이상 추가하세요.",
+  "vpOv.comAria": "고정된 질량 중심 표시",
+  "vpOv.placeOnFaceAria": "면 배치 대상 법선",
+  "vpOv.filletEndpointsAria": "필렛 끝점",
+  "vpOv.hoveredEdgeAria": "가리킨 3D 모서리",
+  "vpOv.selectedEdgeAria": "선택한 3D 모서리",
+  "vpOv.pickedFilletEdgeAria": "선택된 필렛 모서리 위치",
+  "vpOv.bottleneckFilletEdgeAria": "병목 필렛 모서리",
+  "vpOv.explodeTrailsAria": "조립 분해 가이드선",
+  "vpOv.workspaceMapAria": "작업영역 맵",
+  "vpOv.snappedScanPtAria": "스냅된 스캔 점",
+  "vpOv.stepConnLinksAria": "조립 단계 연결선"
 }

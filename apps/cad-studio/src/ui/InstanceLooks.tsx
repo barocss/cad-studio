@@ -22,7 +22,7 @@ export const sourceText = (source: LookSource | undefined): string => source ===
 function Overridden({ source, label, onReset }: { source: LookSource | undefined; label: string; onReset?(): void }) {
   if (source !== 'occurrence') return null;
   return <span className="inline-flex items-center gap-0.5">
-    <i className="inline-block size-1.5 rounded-full bg-[var(--accent)]" data-overridden="true" role="img" aria-label={`${label}: this occurrence; Reset`} title="This occurrence's own: Reset puts back the definition's" />
+    <i className="inline-block size-1.5 rounded-full bg-primary" data-overridden="true" role="img" aria-label={`${label}: this occurrence; Reset`} title="This occurrence's own: Reset puts back the definition's" />
     {onReset && <ToolIconButton size="tiny" aria-label={`Reset ${label} to the definition`} title="Reset to the definition" onClick={onReset}><Icon name="restart_alt" small /></ToolIconButton>}
   </span>;
 }

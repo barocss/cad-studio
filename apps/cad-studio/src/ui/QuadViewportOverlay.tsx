@@ -295,7 +295,7 @@ export const QuadViewportOverlay = memo(function QuadViewportOverlay({
                 data-quad-projection={pane.projection}
                 className={
                   'pointer-events-auto relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-[var(--bg)] ' +
-                  (isActive ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/40' : 'border-[var(--line-soft)]')
+                  (isActive ? 'border-primary ring-1 ring-primary/40' : 'border-[var(--line-soft)]')
                 }
                 aria-label={`${pane.label} viewport pane`}
               >
