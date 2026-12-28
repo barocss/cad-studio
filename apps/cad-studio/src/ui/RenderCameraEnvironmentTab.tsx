@@ -1,4 +1,5 @@
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
+import { getRuntimeDofAperture, setRuntimeDofAperture } from '../viewport/post';
 import type { Hex, RenderPost, RenderSettings, StudioKind } from '@barocss/cad-model/doc';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, NUM } from './panelStyles';
@@ -38,6 +39,7 @@ export interface RenderCameraEnvironmentTabProps {
 }
 export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProps) {
   const { render, onChange, onSaveCamera, onUseCamera, available, fov, onFov, t, unavailableId, tab, showPostControls, setShowPostControls, env, setEnv, environmentRequest, importImage, post, setPost, pickingFocus, pickFocus, slider, color, check } = props;
+  const [dofAperture, setDofAperture] = useState<number>(() => getRuntimeDofAperture());
   return (
     <>
       {tab === 'camera' && <div className="render-section [&>[data-slot=button]]:self-start">
@@ -91,6 +93,8 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
           onChange={e => { const focus = Number(e.target.value); if (Number.isFinite(focus) && focus > 0) setPost({ depthOfField: { focus, blur: post.depthOfField?.blur ?? 0 } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>
         <label className={FIELD}><span>{t('render.blurRadius')}</span><span className={NUM}><Input type="number" aria-label={t('render.blurRadius')} className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" min={0} max={24} step={0.5} value={post.depthOfField?.blur ?? 0}
           onChange={e => { const blur = Number(e.target.value); if (Number.isFinite(blur) && blur >= 0 && blur <= 24) setPost({ depthOfField: { focus: post.depthOfField?.focus ?? render.camera?.distance ?? 160, blur } }); }} onKeyDown={e => e.stopPropagation()} /><em>px</em></span></label>
+        <label className={FIELD}><span>{t('render.dofAperture')}</span><span className={NUM}><Input type="number" aria-label={t('render.dofAperture')} data-render-dof-aperture="true" className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" min={0} max={8} step={0.5} value={dofAperture}
+          onChange={e => { const next = Number(e.target.value); if (Number.isFinite(next) && next >= 0 && next <= 8) { setDofAperture(next); setRuntimeDofAperture(next); setPost({ depthOfField: { focus: post.depthOfField?.focus ?? render.camera?.distance ?? 160, blur: next > 0 ? Math.max(4, post.depthOfField?.blur ?? 8) : (post.depthOfField?.blur ?? 0) } }); } }} onKeyDown={e => e.stopPropagation()} /><em>B</em></span></label>
         <Button variant="ghost" disabled={!available} aria-describedby={!available ? unavailableId : undefined} aria-pressed={pickingFocus} onClick={pickFocus}>{pickingFocus ? t('render.cancelFocus') : t('render.pickFocus')}</Button>
         {pickingFocus && <div role="status" className="muted small">{t('render.camera.pickFocusHint')}</div>}
         {!available && <div role="status" className="muted small">{t('render.camera.unavailableHint')}</div>}

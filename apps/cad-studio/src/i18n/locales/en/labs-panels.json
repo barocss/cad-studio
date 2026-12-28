@@ -82,5 +82,18 @@
   "labPanel.bmx.minResponse": "Min Response",
   "labPanel.bmx.maxResponse": "Max Response",
   "labPanel.bmx.meanDerivative": "Mean dM/d{param}",
-  "labPanel.bmx.svgAlt": "Sensitivity curve of {metric} vs {param}"
+  "labPanel.bmx.svgAlt": "Sensitivity curve of {metric} vs {param}",
+  "render.dofAperture": "Bokeh aperture",
+  "assemblyVideo.createBtn": "Create Assembly Video",
+  "assemblyVideo.play": "Play",
+  "assemblyVideo.pause": "Pause",
+  "assemblyVideo.exportWebm": "Export WebM",
+  "assemblyVideo.recording": "Recording…",
+  "assemblyVideo.close": "Close",
+  "assemblyVideo.phase.knoll": "Flat-lay",
+  "assemblyVideo.phase.assemble": "Inserting",
+  "assemblyVideo.phase.orbit": "360° orbit",
+  "assemblyVideo.empty": "Add at least one solid body to build an assembly video.",
+  "assemblyVideo.exported": "Saved {filename} ({parts} parts)",
+  "assemblyVideo.exportFailed": "Could not export video in this browser."
 }

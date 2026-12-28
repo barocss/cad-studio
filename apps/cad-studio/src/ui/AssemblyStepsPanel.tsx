@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/doc';
-import type { Vec3 } from '@barocss/cad-model/engine';
+import type { RenderCamera, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
+import {
+  buildAssemblyVideoPlan,
+  evaluateAssemblyVideoCamera,
+  evaluateAssemblyVideoTransforms,
+  type AssemblyVideoPlan,
+} from '../assembly/assemblyVideo';
 import { BASE, MAX_STEP_EXPLODE, resolveOccurrence, stepsOf } from '@barocss/cad-model/assembly';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -212,7 +218,7 @@ function localizeStepProblem(
   return raw;
 }
 
-export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer, textDraftScope, onTextDraftChange, faded, problems, connections = [], playing = false, repeat = false, speed = 1, reducedMotion = false, cameraOverridden = false, onSelectPart, onSelectConnectionPartner, selectedParts = [], selectionDisabled = false, onGo, onStepBy, onSeek, onPlay, onRepeat, onSpeed, onFaded, onNew, onRename, onNote, onExplode, onAddSelected, onTransfer, onTransferSelected, onTakeOut, onTakeOutSelected, onCaptureView, onResetView, onClearView, onMove, onDelete, onClose, manualExplode }: {
+export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer, textDraftScope, onTextDraftChange, faded, problems, connections = [], playing = false, repeat = false, speed = 1, reducedMotion = false, cameraOverridden = false, onSelectPart, onSelectConnectionPartner, selectedParts = [], selectionDisabled = false, onGo, onStepBy, onSeek, onPlay, onRepeat, onSpeed, onFaded, onNew, onRename, onNote, onExplode, onAddSelected, onTransfer, onTransferSelected, onTakeOut, onTakeOutSelected, onCaptureView, onResetView, onClearView, onMove, onDelete, onClose, manualExplode, assemblyVideo }: {
   doc: StudioDoc; index: number;
   /** The one selected part's step (to go to) or that it is in none. */
   offer: StepOffer;
@@ -248,11 +254,107 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
     readonly gizmoActive: boolean;
     readonly onToggleGizmo: () => void;
   };
+  /** Structural assembly video preview & WebM exporter (`@barocss/cad-model/assembly` v0.5.135+). */
+  assemblyVideo?: {
+    readonly bodies: readonly BodyResult[];
+    readonly onTransformsChange: (transforms: Map<number, Float64Array> | null) => void;
+    readonly getCamera: () => RenderCamera | null;
+    readonly setCamera: (camera: RenderCamera) => void;
+    readonly recordVideo: (seconds: number, draw: (t: number) => void, name: string) => Promise<void> | void;
+    readonly busy: boolean;
+  };
 }) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const [exportStatus, setExportStatus] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [videoPlan, setVideoPlan] = useState<AssemblyVideoPlan | null>(null);
+  const [videoT, setVideoT] = useState(0);
+  const [videoPlaying, setVideoPlaying] = useState(false);
+  const [videoPhase, setVideoPhase] = useState<'knoll' | 'assemble' | 'orbit'>('knoll');
+  const [videoStatus, setVideoStatus] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
+  const savedCamRef = useRef<RenderCamera | null>(null);
+  const videoRafRef = useRef(0);
+  const videoTRef = useRef(0);
+  const videoLastMsRef = useRef<number | null>(null);
+
+  const stopAssemblyVideo = () => {
+    setVideoPlaying(false);
+    if (videoRafRef.current) {
+      cancelAnimationFrame(videoRafRef.current);
+      videoRafRef.current = 0;
+    }
+    videoLastMsRef.current = null;
+  };
+
+  const applyAssemblyVideoFrame = (plan: AssemblyVideoPlan, nextT: number) => {
+    const clamped = Math.min(1, Math.max(0, nextT));
+    videoTRef.current = clamped;
+    setVideoT(clamped);
+    assemblyVideo?.onTransformsChange(evaluateAssemblyVideoTransforms(plan, clamped));
+    const camState = evaluateAssemblyVideoCamera(plan, clamped);
+    setVideoPhase(camState.phase);
+    assemblyVideo?.setCamera(camState.camera);
+  };
+
+  const closeAssemblyVideo = () => {
+    stopAssemblyVideo();
+    setVideoPlan(null);
+    setVideoT(0);
+    assemblyVideo?.onTransformsChange(null);
+    if (savedCamRef.current) {
+      assemblyVideo?.setCamera(savedCamRef.current);
+      savedCamRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    if (videoRafRef.current) cancelAnimationFrame(videoRafRef.current);
+    assemblyVideo?.onTransformsChange(null);
+    if (savedCamRef.current) {
+      assemblyVideo?.setCamera(savedCamRef.current);
+      savedCamRef.current = null;
+    }
+  // Restore viewport cleanly only on panel unmount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!videoPlaying || !videoPlan) {
+      if (videoRafRef.current) {
+        cancelAnimationFrame(videoRafRef.current);
+        videoRafRef.current = 0;
+      }
+      videoLastMsRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    const durationSec = 8;
+    const tick = (nowMs: number) => {
+      if (cancelled) return;
+      const prev = videoLastMsRef.current ?? nowMs;
+      videoLastMsRef.current = nowMs;
+      const dt = Math.min(0.1, Math.max(0, (nowMs - prev) / 1000));
+      const next = videoTRef.current + dt / durationSec;
+      if (next >= 1) {
+        applyAssemblyVideoFrame(videoPlan, 1);
+        setVideoPlaying(false);
+        return;
+      }
+      applyAssemblyVideoFrame(videoPlan, next);
+      videoRafRef.current = requestAnimationFrame(tick);
+    };
+    videoRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      if (videoRafRef.current) {
+        cancelAnimationFrame(videoRafRef.current);
+        videoRafRef.current = 0;
+      }
+      videoLastMsRef.current = null;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoPlaying, videoPlan]);
   const steps = stepsOf(doc), n = steps.length, step = steps[index];
   const fallbackPartWord = t('assemble.instance.unnamedPart');
   const resolveOcc = (id: string) =>
@@ -344,6 +446,113 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
           className={exportStatus.tone === 'error' ? 'hud-error text-[10px]' : 'text-[10px] text-muted-foreground'}
         >
           {exportStatus.message}
+        </div>
+      )}
+      {assemblyVideo && (
+        <div className="flex flex-col gap-1.5" data-assembly-video-section="true">
+          <Button
+            type="button"
+            size="xs"
+            variant={videoPlan ? 'outline' : 'secondary'}
+            data-assembly-video-create="true"
+            disabled={assemblyVideo.busy}
+            onClick={() => {
+              if (videoPlan) {
+                closeAssemblyVideo();
+                return;
+              }
+              const plan = buildAssemblyVideoPlan(assemblyVideo.bodies, doc);
+              if (!plan) {
+                setVideoStatus({ tone: 'error', message: t('assemblyVideo.empty') });
+                return;
+              }
+              setVideoStatus(null);
+              savedCamRef.current = assemblyVideo.getCamera();
+              setVideoPlan(plan);
+              applyAssemblyVideoFrame(plan, 0);
+            }}
+          >
+            <Icon name="play" small />{videoPlan ? t('assemblyVideo.close') : t('assemblyVideo.createBtn')}
+          </Button>
+          {videoPlan && (
+            <div className="flex flex-col gap-1.5 border-t border-border/60 pt-1.5" data-assembly-video-controls="true">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span data-assembly-video-phase={videoPhase}>
+                  {t(`assemblyVideo.phase.${videoPhase}`)}
+                </span>
+                <span className="font-mono tabular-nums">{Math.round(videoT * 100)}%</span>
+              </div>
+              <Slider
+                min={0}
+                max={1}
+                step={0.005}
+                value={videoT}
+                aria-label={t('assemblyVideo.createBtn')}
+                data-assembly-video-scrub="true"
+                onValueChange={next => {
+                  stopAssemblyVideo();
+                  applyAssemblyVideoFrame(videoPlan, next);
+                }}
+              />
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={videoPlaying ? 'outline' : 'default'}
+                  className="flex-1"
+                  data-assembly-video-play="true"
+                  onClick={() => {
+                    if (videoPlaying) {
+                      stopAssemblyVideo();
+                      return;
+                    }
+                    if (videoTRef.current >= 0.995) applyAssemblyVideoFrame(videoPlan, 0);
+                    setVideoPlaying(true);
+                  }}
+                >
+                  {videoPlaying ? t('assemblyVideo.pause') : t('assemblyVideo.play')}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  disabled={assemblyVideo.busy}
+                  data-assembly-video-export="true"
+                  onClick={async () => {
+                    stopAssemblyVideo();
+                    const fileStem = 'assembly-video';
+                    try {
+                      await assemblyVideo.recordVideo(
+                        6,
+                        tSec => {
+                          const norm = Math.min(1, Math.max(0, tSec / 6));
+                          applyAssemblyVideoFrame(videoPlan, norm);
+                        },
+                        `${fileStem}.webm`,
+                      );
+                      setVideoStatus({
+                        tone: 'ok',
+                        message: t('assemblyVideo.exported', { filename: `${fileStem}.webm`, parts: videoPlan.bodyCount }),
+                      });
+                    } catch {
+                      setVideoStatus({ tone: 'error', message: t('assemblyVideo.exportFailed') });
+                    }
+                  }}
+                >
+                  {assemblyVideo.busy ? t('assemblyVideo.recording') : t('assemblyVideo.exportWebm')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {videoStatus && (
+            <div
+              role="status"
+              data-assembly-video-status={videoStatus.tone}
+              className={videoStatus.tone === 'error' ? 'hud-error text-[10px]' : 'text-[10px] text-muted-foreground'}
+            >
+              {videoStatus.message}
+            </div>
+          )}
         </div>
       )}
       {!n && <div className="empty" role="status">{t('steps.empty')}</div>}

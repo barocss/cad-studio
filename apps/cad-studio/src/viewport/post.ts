@@ -16,16 +16,34 @@ const VIGNETTE = { size: 0.45, softness: 0.65 };
 /** Bloom at its slider's end: the share of the light above white added back as its glow. */
 const BLOOM_MAX = 0.2;
 
+/** Optional runtime aperture f-stop override for `@barocss/gpu` v0.5.135+ Aperture Bokeh DoF. */
+let runtimeDofAperture = 0;
+
+export function getRuntimeDofAperture(): number {
+  return runtimeDofAperture;
+}
+
+export function setRuntimeDofAperture(aperture: number): void {
+  runtimeDofAperture = Number.isFinite(aperture) && aperture > 0 ? Math.min(8, aperture) : 0;
+}
+
 /** The viewer's grading, vignette and bloom for the settings' post (none: none of them). */
 export function postOf(post: RenderPost | undefined): Pick<Environment, 'grading' | 'vignette' | 'bloom' | 'depthOfField'> {
   if (!post) return {};
   const graded = post.grade !== 'neutral' || post.contrast !== 1 || post.saturation !== 1;
+  const dof = post.depthOfField;
+  const dofConfig =
+    dof && dof.blur > 0
+      ? runtimeDofAperture > 0
+        ? { focusDistance: dof.focus, aperture: runtimeDofAperture, maxBlurPx: dof.blur }
+        : { focus: dof.focus, blur: dof.blur }
+      : undefined;
   return {
     ...(graded ? { grading: { ...GRADES[post.grade], contrast: post.contrast, saturation: post.saturation } } : {}),
     ...(post.vignette > 0 ? { vignette: { amount: post.vignette, ...VIGNETTE } } : {}),
     // (G15d.2: the slider's 0 – 1 as up to a fifth of the bright light added back as glow.)
     ...(post.bloom ? { bloom: { strength: post.bloom * BLOOM_MAX } } : {}),
     // Focus stays in scene units; blur stays in CSS pixels, independent of device pixel ratio.
-    ...(post.depthOfField && post.depthOfField.blur > 0 ? { depthOfField: { ...post.depthOfField } } : {}),
+    ...(dofConfig ? { depthOfField: dofConfig } : {}),
   };
 }
