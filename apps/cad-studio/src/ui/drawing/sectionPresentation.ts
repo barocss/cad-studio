@@ -71,10 +71,14 @@ function markBox(mark: Mark): Box | null {
 
 /** Generate a closed jagged freehand break-line loop around `(cx, cy)` with nominal radius `r` (sheet mm). */
 export function buildBrokenOutLoop(cx: number, cy: number, r: number, samples = 24): XY[] {
+  if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(r) || !Number.isFinite(samples) || samples < 3) {
+    return [];
+  }
   const pts: XY[] = [];
   const safeR = Math.max(2, r);
-  for (let i = 0; i <= samples; i++) {
-    const t = (i / samples) * Math.PI * 2;
+  const safeSamples = Math.floor(samples);
+  for (let i = 0; i <= safeSamples; i++) {
+    const t = (i / safeSamples) * Math.PI * 2;
     const ripple = 1 + 0.08 * Math.sin(t * 5) + 0.05 * Math.cos(t * 7);
     const rr = safeR * ripple;
     pts.push([cx + rr * Math.cos(t), cy + rr * Math.sin(t)]);

@@ -56,13 +56,20 @@ export function clampTableAt(
 ): XY {
   const w = Math.max(1, box[2] - box[0]);
   const h = Math.max(1, box[3] - box[1]);
-  const x = Math.max(frame[0] + 2, Math.min(frame[2] - w - 2, at[0]));
-  const y = Math.max(frame[1] + 2, Math.min(frame[3] - h - 2, at[1]));
+  const minX = frame[0] + 2;
+  const maxX = Math.max(minX, frame[2] - w - 2);
+  const minY = frame[1] + 2;
+  const maxY = Math.max(minY, frame[3] - h - 2);
+  const rawX = Number.isFinite(at[0]) ? at[0] : minX;
+  const rawY = Number.isFinite(at[1]) ? at[1] : minY;
+  const x = Math.max(minX, Math.min(maxX, rawX));
+  const y = Math.max(minY, Math.min(maxY, rawY));
   return [Math.round(x * 10) / 10 || 0, Math.round(y * 10) / 10 || 0];
 }
 
 /** Return updated DrawingSettings with a dragged table anchored at `at` (top-left). */
 export function commitTableDrag(settings: DrawingSettings, tableId: string, at: XY): DrawingSettings {
+  if (!Number.isFinite(at[0]) || !Number.isFinite(at[1])) return settings;
   const tables = settings.tables;
   if (!tables?.length) return settings;
   const target = tables.find(t => t.id === tableId);
@@ -96,6 +103,7 @@ export function resolveOrthographicDragDeltas(
   freeMove = false,
 ): Partial<Record<SheetViewId, XY>> {
   const [dx, dy] = delta;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return {};
   if (dx === 0 && dy === 0) return {};
   if (freeMove || viewId === 'iso' || viewId === 'dimetric' || viewId === 'trimetric') {
     return { [viewId]: [dx, dy] };

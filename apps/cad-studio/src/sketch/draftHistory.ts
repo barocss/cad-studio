@@ -285,6 +285,7 @@ function matches(expected: SketchStep, current: SketchStep): boolean {
     || !samePatterns(expected.patterns, current.patterns)
     || !sameSelectedRegionIds(expected.selectedRegionIds, current.selectedRegionIds)
     || !sameProjectedRefs(expected.projectedRefs, current.projectedRefs)
+    || !sameDerivedOps(expected.derivedOps, current.derivedOps)
     || !sameGeometricConstraints(expected.geometricConstraints, current.geometricConstraints)
     || expected.association !== current.association || expected.associationDetached !== current.associationDetached) return false;
   if (sameSelectionPartition(expected, current)) return true;

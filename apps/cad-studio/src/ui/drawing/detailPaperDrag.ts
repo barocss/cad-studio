@@ -3,6 +3,13 @@ import type { DrawingSettings, XY } from '@barocss/cad-model/drawing';
 
 /** Preserve the exact starting placement on a stationary/retraced pointer, before grid rounding. */
 export function detailPaperDragAt(initialAt: XY, initialPointer: XY, pointer: XY): XY {
+  if (
+    !Number.isFinite(initialAt[0]) || !Number.isFinite(initialAt[1]) ||
+    !Number.isFinite(initialPointer[0]) || !Number.isFinite(initialPointer[1]) ||
+    !Number.isFinite(pointer[0]) || !Number.isFinite(pointer[1])
+  ) {
+    return initialAt;
+  }
   if (pointer[0] === initialPointer[0] && pointer[1] === initialPointer[1]) return initialAt;
   return [Math.round((initialAt[0] + pointer[0] - initialPointer[0]) * 10) / 10,
     Math.round((initialAt[1] + pointer[1] - initialPointer[1]) * 10) / 10];

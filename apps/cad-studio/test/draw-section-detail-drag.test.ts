@@ -20,7 +20,12 @@ import {
   sectionCutAtFromSheetPoint,
   sectionCutLineGeometry,
 } from '../src/ui/drawing/sectionCutDrag';
-import { applyDrawingSheetPresentation } from '../src/ui/drawing/sectionPresentation';
+import { applyDrawingSheetPresentation, buildBrokenOutLoop } from '../src/ui/drawing/sectionPresentation';
+import { clampTableAt, commitStandardViewDrag, commitTableDrag, previewLayoutWithViewDelta, resolveOrthographicDragDeltas } from '../src/ui/drawing/sheetViewDrag';
+import { detailPaperDragAt } from '../src/ui/drawing/detailPaperDrag';
+import { formatSurfaceRoughnessLabel } from '../src/drawing/surfaceRoughnessCallout';
+import { computeHvBadgeScreenPosition, isSegmentVertical } from '../src/sketch/hvBadgeGeometry';
+import { appendLassoPoint } from '../src/viewport/lassoSelection';
 
 function setupBracketDrawing() {
   const doc = starterDoc();
@@ -140,4 +145,52 @@ test('#1607: Detail crop circumference hit resizes radius, interior hit moves, s
   for (const [, y] of breakPoly.points) {
     assert.ok(y >= syntheticBox[1] && y <= syntheticBox[3], `Broken-out wave point y=${y} escaped box [${syntheticBox[1]}, ${syntheticBox[3]}]`);
   }
+});
+
+test('non-finite guards in hvBadgeGeometry, lassoSelection, detailPaperDrag, sectionCutDrag, sheetViewDrag, sectionPresentation, and surfaceRoughnessCallout (#1665, #1679)', () => {
+  // #1665
+  assert.equal(isSegmentVertical([0, 0], [0, Number.POSITIVE_INFINITY]), false);
+  const badgePos = computeHvBadgeScreenPosition([Number.NaN, 0], [10, 0], 'H');
+  assert.equal(Number.isFinite(badgePos[0]) && Number.isFinite(badgePos[1]), true);
+
+  const lasso: [number, number][] = [[0, 0]];
+  assert.equal(appendLassoPoint(lasso, Number.POSITIVE_INFINITY, 5), false);
+  assert.equal(lasso.length, 1);
+
+  assert.deepEqual(detailPaperDragAt([10, 10], [0, 0], [Number.NaN, 5]), [10, 10]);
+
+  // #1679
+  const { views, settings, layout } = setupBracketDrawing();
+  const section: DrawingSection = { id: 'A', view: 'front', at: 16 };
+  const top = layout.views.top;
+  const hit = hitSectionCutLine(toSheet(top, [32, 16]), layout, views, [section], settings.orientation)!;
+  assert.equal(sectionCutAtFromSheetPoint([100, Number.NaN], layout, views, hit), 16);
+
+  const secSettings: DrawingSettings = { ...settings, sections: [section] };
+  assert.equal(commitSectionCutDrag(secSettings, 'A', Number.NaN), secSettings);
+  assert.equal(commitSectionCutDrag(secSettings, 'A', Number.POSITIVE_INFINITY), secSettings);
+
+  const detail: DrawingDetail = { id: 'B', view: 'top', center: [32, 16], radius: 8 };
+  const sheet = buildSheet(views, layout, { ...settings, details: [detail] }, { title: 'Test', date: '2026-12-09' });
+  const detHit = hitDetailCrop(toSheet(top, [40, 16]), layout, sheet, [detail])!;
+  assert.equal(detailCropRadiusFromDrag(detail, [Number.NaN, 100], detHit.placement), 8);
+  assert.equal(detailCropRadiusFromDrag(detail, [Number.POSITIVE_INFINITY, 100], detHit.placement), 8);
+  assert.deepEqual(detailCropCenterFromDrag([32, 16], [100, 100], [Number.NaN, 110], detHit.placement), [32, 16]);
+  assert.deepEqual(detailCropCenterFromDrag([32, 16], [100, 100], [Number.POSITIVE_INFINITY, 110], detHit.placement), [32, 16]);
+
+  const clamped = clampTableAt([Number.NaN, 50], [0, 0, 40, 20], [10, 10, 280, 200]);
+  assert.ok(clamped[0] >= 12 && clamped[0] <= 238, `expected clamped X inside frame, got ${clamped[0]}`);
+  const tableSettings: DrawingSettings = { ...settings, tables: [{ id: 't1', kind: 'bom', at: [20, 20], corner: 'top-left' }] };
+  assert.equal(commitTableDrag(tableSettings, 't1', [Number.NaN, 50]), tableSettings);
+  assert.equal(commitTableDrag(tableSettings, 't1', [Number.POSITIVE_INFINITY, 50]), tableSettings);
+
+  assert.deepEqual(resolveOrthographicDragDeltas('front', [Number.NaN, 10]), {});
+  assert.equal(previewLayoutWithViewDelta(layout, 'front', [Number.POSITIVE_INFINITY, 0]), layout);
+  assert.equal(commitStandardViewDrag(settings, 'front', [Number.POSITIVE_INFINITY, 0]), settings);
+
+  assert.deepEqual(buildBrokenOutLoop(10, 20, Number.NaN, 8), []);
+  assert.deepEqual(buildBrokenOutLoop(10, 20, Number.POSITIVE_INFINITY, 8), []);
+
+  const roughLabel = formatSurfaceRoughnessLabel({ metric: 'Ra', valueUm: Number.NaN, process: 'machined' });
+  assert.equal(roughLabel.includes('NaN'), false);
 });

@@ -7,6 +7,9 @@ import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../s
 import { activateDraftOutline, sketchCutInputs, switchTool } from '../src/app/sketchControls';
 import { mergeExportedNetworkIntoCanonicalOrder, penPlaceVertexWithSymmetry, unifySketchVectorNetwork } from '../src/sketch/canvasVectorNetwork';
 import { applyShapesToSketch, getSketchShapes } from '../src/sketch/sketch2dTransform';
+import { withSketchDerivedOps } from '../src/sketch/vectorNetworkSketch';
+import { shouldConfirmSketchExit } from '../src/sketch/sketchInputGuards';
+import { canAutoSnapSketchFacePlane } from '../src/sketch/sketchLaunch';
 const doc = rectanglePart(30, 20, 3), plane = xyPlane();
 const main: SketchShape = { kind: 'polygon', closed: true, points: [[0, 0], [30, 0], [30, 20], [0, 20]], ids: ['e0', 'e1', 'e2', 'e3'], hv: { h: [0, 2], v: [1, 3] } };
 const second = (closed: boolean): SketchShape => ({ kind: 'polygon', closed, points: closed ? [[45, 10], [60, 10], [60, 30], [45, 30]] : [[45, 10], [60, 10], [60, 30], [45, 30], [45, 15]], ids: closed ? ['e4', 'e5', 'e6', 'e7'] : ['e4', 'e5', 'e6', 'e7', 'e8'] });
@@ -115,4 +118,49 @@ test('#1337: sequential Line -> Rect -> Circle -> Arc -> Slot -> Pen Bezier pres
   assert.equal(getSketchShapes(afterRedo1).length, 5);
   const afterRedo2 = replay(history, afterRedo1, true);
   assert.equal(getSketchShapes(afterRedo2).length, 6);
+});
+
+test('#1671: draftHistory compares derivedOps, shouldConfirmSketchExit checks done[], and canAutoSnapSketchFacePlane rejects NaN', () => {
+  const before = draft(second(true));
+  const after = withSketchDerivedOps(before, [
+    { kind: 'offset', id: 'op-1', sourceShapeIndex: 0, distanceMm: 2, resultShapeIndices: [1] } as unknown as Parameters<typeof withSketchDerivedOps>[1][number],
+  ]);
+  const history = createDraftHistory();
+  history.push(draftHistoryState(doc, before), draftHistoryState(doc, after));
+  assert.equal(history.available(draftHistoryState(doc, after)).undo, true);
+
+  assert.equal(
+    shouldConfirmSketchExit({
+      plane: xyPlane(),
+      anchor: { kind: 'xy', offset: 0 },
+      tool: 'select',
+      shape: null,
+      done: [{ kind: 'rectangle', a: [0, 0], b: [10, 10] }],
+      base: null,
+    }),
+    true,
+  );
+
+  assert.equal(
+    canAutoSnapSketchFacePlane({
+      plane: xyPlane(),
+      anchor: { kind: 'xy', offset: Number.NaN },
+      tool: 'select',
+      shape: null,
+      done: [],
+      base: null,
+    }),
+    false,
+  );
+  assert.equal(
+    canAutoSnapSketchFacePlane({
+      plane: { ...xyPlane(), normal: [Number.NaN, 0, 1] },
+      anchor: { kind: 'xy', offset: 0 },
+      tool: 'select',
+      shape: null,
+      done: [],
+      base: null,
+    }),
+    false,
+  );
 });

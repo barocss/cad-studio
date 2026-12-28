@@ -38,6 +38,7 @@ export function pointInPolygon(px: number, py: number, polygon: readonly (readon
 
 /** Append a pointer vertex to a freehand lasso loop when spaced at least `minStep` px from the previous vertex. */
 export function appendLassoPoint(points: [number, number][], x: number, y: number, minStep = 4): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(minStep)) return false;
   const last = points[points.length - 1];
   if (!last || Math.hypot(x - last[0], y - last[1]) >= minStep) {
     points.push([x, y]);
