@@ -24,6 +24,17 @@ import { computeArcRadialLeader, computeLinearSpanGeometry, normalizePolygonDimK
 import { detectAnalyticSlotFromPolygon } from '../src/sketch/restoreNativeSlots';
 import { buildDxfImportDoc } from '../src/files/dxfImportModel';
 import { emptyDoc } from '@barocss/cad-model/doc';
+import { applyInlineSegmentDimensionToShapes } from '../src/sketch/inlineSegmentDimension';
+import {
+  computeDeadzonedVertexDragTarget,
+  createEmptyCanvasVectorNetwork,
+  dragBezierTangentHandle,
+  getPenRubberBandPreview,
+  penPlaceVertex,
+  snapVectorAngle15Deg,
+} from '../src/sketch/canvasVectorNetwork';
+import { evaluateAdaptiveConstraintsForSelection } from '../src/sketch/constraintContextBar';
+import { sketchNodeToSweepPath3D } from '../src/sketch/openPathSweepBridge';
 
 function makeCrescent2Vertex(): Extract<SketchShape, { kind: 'polygon' }> {
   // 2-vertex closed cubic Bézier crescent spanning X=[0, 40], Y=0 at both vertices,
@@ -405,4 +416,95 @@ test('non-finite guards in detectAnalyticSlotFromPolygon and buildDxfImportDoc (
       }),
     /non-finite/i,
   );
+});
+
+test('inlineSegmentDimension rejects NaN trailing vertex & 1e308 overflow (#1693)', () => {
+  const mkNet = (x0: number, y0: number, x1: number, y1: number) => ({
+    ...createEmptyCanvasVectorNetwork('select'),
+    vertices: [
+      { id: 'v0', x: x0, y: y0, tangentSymmetry: 'independent' as const },
+      { id: 'v1', x: x1, y: y1, tangentSymmetry: 'independent' as const },
+    ],
+    segments: [
+      { id: 's0', startVertexId: 'v0', endVertexId: 'v1', kind: 'line' as const, sourceShapeIndex: 0 },
+    ],
+  });
+  const nanPoly: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [10, 0], [Number.NaN, 0]],
+    closed: false,
+    pending: false,
+  };
+  const nanRes = applyInlineSegmentDimensionToShapes([nanPoly], mkNet(0, 0, 10, 0), 's0', 25);
+  assert.equal(nanRes.handled, true);
+  if (nanRes.handled) assert.equal(nanRes.ok, false);
+
+  const hugePoly: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [1e308, 0], [1e308, 10]],
+    closed: false,
+    pending: false,
+  };
+  const hugeRes = applyInlineSegmentDimensionToShapes([hugePoly], mkNet(0, 0, 1e308, 0), 's0', 25);
+  assert.equal(hugeRes.handled, true);
+  if (hugeRes.handled) assert.equal(hugeRes.ok, false);
+});
+
+test('canvasVectorNetwork non-finite guards, Bézier H/V exclusion, and curve sweep NaN guard (#1700)', () => {
+  assert.deepEqual(snapVectorAngle15Deg(Number.NaN, 10), [0, 0]);
+  assert.deepEqual(snapVectorAngle15Deg(Number.POSITIVE_INFINITY, 10), [0, 0]);
+
+  const net0 = createEmptyCanvasVectorNetwork('pen');
+  const placedBad = penPlaceVertex(net0, [Number.NaN, Number.POSITIVE_INFINITY]);
+  assert.equal(placedBad.next.vertices.length, 0);
+
+  const p1 = penPlaceVertex(net0, [0, 0]);
+  const p2 = penPlaceVertex(p1.next, [20, 0], [5, 10]);
+  const bezId = p2.createdSegmentId!;
+  const afterBadDrag = dragBezierTangentHandle(p2.next, bezId, 'start', [Number.NaN, Number.POSITIVE_INFINITY]);
+  assert.equal(afterBadDrag, p2.next);
+
+  const badDrag = computeDeadzonedVertexDragTarget([0, 0], [10, 0], [0, 0], [Number.NaN, 5], [10, 10], false, 4);
+  assert.equal(badDrag.moved, false);
+  assert.deepEqual(badDrag.target, [10, 10]);
+
+  assert.equal(getPenRubberBandPreview(p1.next, [Number.NaN, Number.POSITIVE_INFINITY]), null);
+
+  const bezPoly: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [100, 0], [100, 50], [0, 50]],
+    closed: true,
+    pending: false,
+    beziers: [{ cp1: [30, 50], cp2: [70, 50] }, null, null, null],
+  };
+  const evalBez = evaluateAdaptiveConstraintsForSelection({
+    plane: xyPlane(),
+    done: [],
+    shape: bezPoly,
+    tool: 'select',
+    picked: [{ kind: 'edge', i: 0 }],
+  } as Parameters<typeof evaluateAdaptiveConstraintsForSelection>[0]);
+  const horiz = evalBez.items.find(it => it.id === 'horizontal');
+  const vert = evalBez.items.find(it => it.id === 'vertical');
+  assert.equal(horiz?.enabled, false);
+  assert.equal(vert?.enabled, false);
+
+  const badCurveDoc = {
+    ...emptyDoc(),
+    nodes: [
+      {
+        kind: 'sketch',
+        profile: 'curve',
+        curves: [
+          {
+            degree: 1,
+            knots: [0, 0, 1, 1],
+            controlPoints: [[0, 0, 0], [Number.NaN, 10, 0]],
+            weights: [1, 1],
+          },
+        ],
+      },
+    ],
+  } as unknown as Parameters<typeof sketchNodeToSweepPath3D>[0];
+  assert.equal(sketchNodeToSweepPath3D(badCurveDoc, 0).ok, false);
 });

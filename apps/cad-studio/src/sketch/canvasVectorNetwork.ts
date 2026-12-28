@@ -204,8 +204,9 @@ export function isNativeParametricSketchShape(shape: SketchShape | null | undefi
 
 /** Snap a 2D vector's angle to 15-degree increments while preserving its length. */
 export function snapVectorAngle15Deg(dx: number, dy: number): P2 {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return [0, 0];
   const len = Math.hypot(dx, dy);
-  if (len < EPS) return [0, 0];
+  if (!Number.isFinite(len) || len < EPS) return [0, 0];
   const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
   const snappedRad = (Math.round(deg / SNAP_DEG_STEP) * SNAP_DEG_STEP * Math.PI) / 180;
   return [round2(Math.cos(snappedRad) * len), round2(Math.sin(snappedRad) * len)];
@@ -317,6 +318,16 @@ export function penPlaceVertex(
   readonly splitSegmentId: string | null;
   readonly closedLoop: boolean;
 } {
+  if (!Number.isFinite(point[0]) || !Number.isFinite(point[1])) {
+    return {
+      next: net,
+      placedVertexId: net.activeVertexId ?? '',
+      createdSegmentId: null,
+      branchedFromExisting: false,
+      splitSegmentId: null,
+      closedLoop: false,
+    };
+  }
   let counter = net.nextIdCounter;
   const vertices = [...net.vertices];
   const segments = [...net.segments];
@@ -570,7 +581,7 @@ export function getPenRubberBandPreview(
   hoverWorld: P2 | null,
   snapTol = 2.0,
 ): PenRubberBandPreview | null {
-  if (!hoverWorld || !net.activeVertexId) return null;
+  if (!hoverWorld || !net.activeVertexId || !Number.isFinite(hoverWorld[0]) || !Number.isFinite(hoverWorld[1])) return null;
   const activeVert = findVertex(net, net.activeVertexId);
   if (!activeVert) return null;
   const snap = findPenSnapTarget(net, hoverWorld, snapTol);
@@ -672,6 +683,7 @@ export function dragBezierTangentHandle(
   targetWorldPt: P2,
   modifiers: ModifierFlags = {},
 ): CanvasVectorNetwork {
+  if (!Number.isFinite(targetWorldPt[0]) || !Number.isFinite(targetWorldPt[1])) return net;
   const seg = net.segments.find(s => s.id === segmentId);
   if (!seg || seg.kind !== 'cubic-bezier') return net;
   const vertexId = end === 'start' ? seg.startVertexId : seg.endVertexId;
@@ -790,6 +802,15 @@ export function computeDeadzonedVertexDragTarget(
   alreadyMoved: boolean,
   deadzonePx = 4,
 ): { readonly moved: boolean; readonly target: P2 } {
+  if (
+    !Number.isFinite(startClient[0]) || !Number.isFinite(startClient[1]) ||
+    !Number.isFinite(curClient[0]) || !Number.isFinite(curClient[1]) ||
+    !Number.isFinite(startWorld[0]) || !Number.isFinite(startWorld[1]) ||
+    !Number.isFinite(curWorld[0]) || !Number.isFinite(curWorld[1]) ||
+    !Number.isFinite(startPos[0]) || !Number.isFinite(startPos[1])
+  ) {
+    return { moved: false, target: startPos };
+  }
   const distPx = Math.hypot(curClient[0] - startClient[0], curClient[1] - startClient[1]);
   const moved = alreadyMoved || distPx >= deadzonePx;
   if (!moved) {

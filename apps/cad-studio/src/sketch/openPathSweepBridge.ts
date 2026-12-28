@@ -828,6 +828,9 @@ export function sketchNodeToSweepPath3D(
       dimNumber(p[1], params),
       dimNumber(p[2], params),
     ]);
+    if (controlPoints.some(p => !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2]))) {
+      return { ok: false, reason: srT('sketch.reason.sweepCurveEmpty') };
+    }
     const startPoint = controlPoints[0];
     const startTangent = startTangentFromControlPoints(controlPoints);
     const path: SweepNurbsPath3D = {
