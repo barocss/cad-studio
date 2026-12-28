@@ -247,7 +247,18 @@ export function applyStudioLightingPreset(render: RenderSettings, presetId: Stud
 }
 
 /** G15a: the finishes' names, a new finish's start, and its direction by axis. */
-export const FINISH_LABEL: Record<FinishKind, string> = { cast: 'Cast', 'sand-cast': 'Sand-cast', machined: 'Machined', turned: 'Turned', brushed: 'Brushed', knurled: 'Knurled', blasted: 'Bead-blasted' };
+export const FINISH_LABEL: Record<FinishKind, string> = {
+  cast: 'Cast',
+  'sand-cast': 'Sand-cast',
+  cast_grain: 'Cast grain',
+  machined: 'Machined',
+  turned: 'Turned',
+  brushed: 'Brushed',
+  brushed_metal: 'Brushed metal',
+  carbon_weave: 'Carbon weave',
+  knurled: 'Knurled',
+  blasted: 'Bead-blasted',
+};
 export const FINISH_START: AppearanceFinish = { kind: 'cast', scale: 0.5, strength: 0.6 };
 export const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const satisfies Record<string, [number, number, number]>;
 export const axisName = (a: AppearanceFinish['axis']): keyof typeof AXES => {
