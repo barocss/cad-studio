@@ -387,19 +387,68 @@ export function BuildChatPane({
         </div>
       )}
 
-      {/* Minimal Header */}
-      <header className="@container flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[#232836] px-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-          <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#3b82f6]/15 text-[#7db4ff]">
-            <Icon name="deployed_code" small />
-          </span>
-          <span
-            className="min-w-[36px] shrink truncate text-[13px] font-semibold tracking-tight text-[#f3f6fb]"
-            title={displayName}
-          >
-            {displayName}
-          </span>
+      {/* Minimal 2-Row Header (prevents filename & connection pill truncation in narrow sidebar) */}
+      <header className="@container flex shrink-0 flex-col gap-1 border-b border-[#232836] px-2.5 py-1.5">
+        <div className="flex min-w-0 items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#3b82f6]/15 text-[#7db4ff]">
+              <Icon name="deployed_code" small />
+            </span>
+            <span
+              className="min-w-0 truncate text-[13px] font-semibold tracking-tight text-[#f3f6fb]"
+              title={displayName}
+            >
+              {displayName}
+            </span>
+          </div>
 
+          <div className="flex shrink-0 items-center gap-1">
+            {onDecompileCurrentDoc && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-1.5 text-[12px] font-medium text-[#7db4ff] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
+                disabled={streaming || featureCount === 0}
+                onClick={onDecompileCurrentDoc}
+                data-build-decompile-btn="true"
+                title={t('buildMode.barocad.decompileTip')}
+              >
+                <Icon name="wrap_text" small />
+                <span className="@max-[430px]:hidden">{t('buildMode.barocad.decompileBtn')}</span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="size-7 border-[#2a3142] bg-[#1b202d] p-0 text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
+              disabled={!canUndo}
+              onClick={onUndo}
+              data-build-undo-btn="true"
+              title={t('buildMode.undo')}
+              aria-label={t('buildMode.undo')}
+            >
+              <Icon name="undo" small />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-1.5 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
+              onClick={() => {
+                setPendingImages([]);
+                onNewBuild();
+              }}
+              data-build-new-btn="true"
+            >
+              <Icon name="add_box" small />
+              <span>{t('buildMode.newBuild')}</span>
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex min-w-0 items-center gap-1.5 pl-[30px]">
           <div className="relative shrink-0">
             <Button
               type="button"
@@ -412,8 +461,8 @@ export function BuildChatPane({
               }}
               className={
                 versionMenuOpen
-                  ? 'h-6 gap-0.5 rounded-full border-primary bg-primary/20 px-1.5 font-mono text-[11px] font-semibold text-white'
-                  : 'h-6 gap-0.5 rounded-full border-[#2a3142] bg-[#1c2130] px-1.5 font-mono text-[11px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:text-white'
+                  ? 'h-5 gap-0.5 rounded-full border-primary bg-primary/20 px-1.5 font-mono text-[11px] font-semibold text-white'
+                  : 'h-5 gap-0.5 rounded-full border-[#2a3142] bg-[#1c2130] px-1.5 font-mono text-[11px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:text-white'
               }
               title={t('buildMode.versionTip', { count: featureCount })}
               data-build-version-pill="true"
@@ -440,8 +489,8 @@ export function BuildChatPane({
             onClick={() => onReconnectChat?.()}
             className={
               connection.mode === 'gemini-live'
-                ? 'h-6 min-w-0 max-w-[126px] shrink gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-200'
-                : 'h-6 min-w-0 max-w-[126px] shrink gap-1 rounded-full border border-[#2a3142] bg-[#1b202d] px-1.5 py-0 text-[11px] font-medium text-[#94a3b8] hover:border-primary/60 hover:bg-[#232a3b] hover:text-white'
+                ? 'h-5 min-w-0 shrink gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-200'
+                : 'h-5 min-w-0 shrink gap-1 rounded-full border border-[#2a3142] bg-[#1b202d] px-2 py-0 text-[11px] font-medium text-[#94a3b8] hover:border-primary/60 hover:bg-[#232a3b] hover:text-white'
             }
             data-build-connection-pill={connection.mode}
             title={`${connectionTooltip} — ${t('buildMode.offline.clickToReconnect')}`}
@@ -458,51 +507,6 @@ export function BuildChatPane({
             <span className="truncate">
               {reconnecting ? t('buildMode.offline.reconnecting') : connectionStatusLabel}
             </span>
-          </Button>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          {onDecompileCurrentDoc && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-1.5 text-[12px] font-medium text-[#7db4ff] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
-              disabled={streaming || featureCount === 0}
-              onClick={onDecompileCurrentDoc}
-              data-build-decompile-btn="true"
-              title={t('buildMode.barocad.decompileTip')}
-            >
-              <Icon name="wrap_text" small />
-              <span className="@max-[430px]:hidden">{t('buildMode.barocad.decompileBtn')}</span>
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="size-7 border-[#2a3142] bg-[#1b202d] p-0 text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white disabled:opacity-40"
-            disabled={!canUndo}
-            onClick={onUndo}
-            data-build-undo-btn="true"
-            title={t('buildMode.undo')}
-            aria-label={t('buildMode.undo')}
-          >
-            <Icon name="undo" small />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-1.5 text-[12px] font-medium text-[#cbd5e1] hover:border-[#3b82f6]/50 hover:text-white"
-            onClick={() => {
-              setPendingImages([]);
-              onNewBuild();
-            }}
-            data-build-new-btn="true"
-          >
-            <Icon name="add_box" small />
-            <span>{t('buildMode.newBuild')}</span>
           </Button>
         </div>
       </header>
