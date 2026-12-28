@@ -7,6 +7,7 @@ import {
   type OpenCadScriptingSuiteResult,
 } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   InspectorSection,
   MetricCard,
@@ -21,6 +22,7 @@ export interface OpenCadScriptingLabPanelProps {
 const PRESET_LIST: readonly OpenCadScriptingPreset[] = ['qrd-skyline', 'radial-wave', 'high-relief'];
 
 export function OpenCadScriptingLabPanel({ onCommit }: OpenCadScriptingLabPanelProps) {
+  const t = useStudioT();
   const [preset, setPreset] = useState<OpenCadScriptingPreset>('qrd-skyline');
   const [result, setResult] = useState<OpenCadScriptingSuiteResult | null>(null);
 
@@ -38,7 +40,7 @@ export function OpenCadScriptingLabPanel({ onCommit }: OpenCadScriptingLabPanelP
   return (
     <div className="flex flex-col gap-2.5" data-cad-panel="node-graph-scripting">
       <div className="flex flex-col gap-2">
-        <InspectorSection title="Node Graph &amp; Sandbox SDK">
+        <InspectorSection title={t('labPanel.scripting.title')}>
           <div className="flex flex-wrap gap-1">
             {PRESET_LIST.map((id) => (
               <Button
@@ -52,22 +54,25 @@ export function OpenCadScriptingLabPanel({ onCommit }: OpenCadScriptingLabPanelP
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={() => runSuite(preset)}>
-              Run 61-Node Suite
+              {t('labPanel.scripting.runSuite')}
             </Button>
           </div>
 
           {result && (
             <>
               <MetricGrid>
-                <MetricCard label="Visual Graph" value={`${result.totalNodes} nodes · ${result.solidCount} solids`} />
-                <MetricCard label="Dirty Cache" value={`${result.frameDragMs.toFixed(2)} ms`} />
                 <MetricCard
-                  label="TS ↔ Graph Sync"
-                  value={result.tsRoundTripMatch ? `100% (${result.tsLineCount} lines)` : 'MISMATCH'}
+                  label={t('labPanel.scripting.visualGraph')}
+                  value={t('labPanel.scripting.visualGraphValue', { nodes: result.totalNodes, solids: result.solidCount })}
+                />
+                <MetricCard label={t('labPanel.scripting.dirtyCache')} value={`${result.frameDragMs.toFixed(2)} ms`} />
+                <MetricCard
+                  label={t('labPanel.scripting.tsSync')}
+                  value={result.tsRoundTripMatch ? t('labPanel.scripting.tsSyncOk', { lines: result.tsLineCount }) : t('labPanel.scripting.tsSyncMismatch')}
                 />
                 <MetricCard
-                  label="Sandbox Guard"
-                  value={`${result.sandboxBlockedCount}/5 blocked`}
+                  label={t('labPanel.scripting.sandboxGuard')}
+                  value={t('labPanel.scripting.sandboxBlocked', { count: result.sandboxBlockedCount })}
                 />
               </MetricGrid>
 
@@ -75,7 +80,7 @@ export function OpenCadScriptingLabPanel({ onCommit }: OpenCadScriptingLabPanelP
                 <div className="overflow-hidden rounded-md border border-border/60 bg-[var(--studio-field)]">
                   <img
                     src={svgDataUri}
-                    alt="Visual Node Graph SVG"
+                    alt={t('labPanel.scripting.svgAlt')}
                     className="block w-full h-auto"
                   />
                 </div>
