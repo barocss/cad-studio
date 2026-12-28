@@ -9,7 +9,13 @@ import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { StatusPill } from '@/components/ui/status-pill';
 import {
@@ -277,10 +283,13 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         </div>
       )}
       <label className={FIELD}><span>{t('jointsPanel.baseLink')}</span>
-        <NativeSelect className={CONTROL} aria-label={t('jp.aria.baseLink')} value={tree.base} onChange={e => onBase(e.target.value)}>
-          <option value={BASE}>{t('jointsPanel.basePart')}</option>
-          {instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-        </NativeSelect></label>
+        <Select value={tree.base} onValueChange={v => onBase(v)}>
+          <SelectTrigger className={CONTROL} aria-label={t('jp.aria.baseLink')} size="sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={BASE}>{t('jointsPanel.basePart')}</SelectItem>
+            {instances.map(i => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
+          </SelectContent>
+        </Select></label>
       {tree.joints.map(j => {
         const r = sliderRange(j), turn = j.type !== 'prismatic', v = values[j.key] ?? 0, shown = turn ? v * DEG : v;
         const limitOpen = editingLimitKey === j.key;
@@ -478,19 +487,25 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       ))}
       {/* (RS2: the motion from home through the waypoints to the pose shown, played over time; a preview, nothing saved.) */}
       {motion && motionControls && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px]" aria-label={t('jp.aria.motion')}>
-        <NativeSelect className="w-full max-w-full truncate" aria-label={t('jp.aria.motionChoice')} value={motionControls.choice ?? ''} onChange={e => motionControls.onChoose(e.target.value || null)} style={{ flexBasis: '100%' }}>
-          <option value="">{t('jointsPanel.draftMotion')}</option>
-          {motionControls.saved.map(n => <option key={n} value={n}>{localizeSavedMotionName(n, key => t(key as Parameters<typeof t>[0]))}</option>)}
-        </NativeSelect>
+        <Select value={motionControls.choice || '__draft__'} onValueChange={v => motionControls.onChoose(v === '__draft__' ? null : v)}>
+          <SelectTrigger className="w-full max-w-full truncate" style={{ flexBasis: '100%' }} aria-label={t('jp.aria.motionChoice')} size="sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__draft__">{t('jointsPanel.draftMotion')}</SelectItem>
+            {motionControls.saved.map(n => <SelectItem key={n} value={n}>{localizeSavedMotionName(n, key => t(key as Parameters<typeof t>[0]))}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button variant="ghost" aria-label={t(motion.playing ? 'jointsPanel.aria.pauseMotion' : 'jointsPanel.aria.playMotion')} disabled={!ready || !(motion.duration > 0)}
           title="Play the motion: from home through the waypoints to the pose shown, each move within the joints' velocity limits" onClick={motion.playing ? motionControls.onPause : motionControls.onPlay}>{motion.playing ? '⏸' : '▶'}</Button>
         <Slider aria-label={t('jointsPanel.aria.motionTime')} min={0} max={motion.duration || 1} step="any" value={Math.min(motion.t, motion.duration)} disabled={!(motion.duration > 0)}
           className="min-w-[80px] flex-1" onValueChange={next => motionControls.onTime(next)} />
         <span className="muted" aria-label={t('jointsPanel.aria.motionTimeReadout')} style={{ minWidth: 92, textAlign: 'right' }}>t {motion.t.toFixed(2)} / {motion.duration.toFixed(2)} s</span>
         <label className="inline-flex items-center gap-1.5"><Checkbox aria-label={t('jointsPanel.loopMotion')} checked={motion.loop} onCheckedChange={checked => motionControls.onLoop(checked)} /> {t('jointsPanel.loopMotion')}</label>
-        <NativeSelect className={CONTROL} aria-label={t('jointsPanel.aria.motionSpeed')} data-playback-timescale-select="motion" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 68 }}>
-          {SPEEDS.map(v => <option key={v} value={String(v)}>{formatTimeScaleMultiplier(v)}</option>)}
-        </NativeSelect>
+        <Select value={String(motion.speed)} onValueChange={v => motionControls.onSpeed(Number(v))}>
+          <SelectTrigger className={CONTROL} style={{ width: 68 }} aria-label={t('jointsPanel.aria.motionSpeed')} data-playback-timescale-select="motion" size="sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {SPEEDS.map(v => <SelectItem key={v} value={String(v)}>{formatTimeScaleMultiplier(v)}</SelectItem>)}
+          </SelectContent>
+        </Select>
         {shouldShowTimeScaleBadge(motion.speed) && (
           <StatusPill
             tone={motion.speed < 1 ? 'accent' : 'warn'}
@@ -1070,18 +1085,24 @@ function JointLimitEditor({
         </label>
         <label className="col-span-2 flex flex-col gap-0.5">
           <span className="muted">{t('jointsPanel.actuator.controlMode')}</span>
-          <NativeSelect
-            className="h-7 px-1.5 text-[11px]"
-            data-joint-actuator-input="controlMode"
-            aria-label={`Joint ${joint.key} control mode`}
-            value={draft.controlMode ?? ''}
-            onChange={event => updateField('controlMode', event.target.value as '' | JointControlMode)}
+          <Select
+            value={draft.controlMode || '__unset__'}
+            onValueChange={v => updateField('controlMode', (v === '__unset__' ? '' : v) as '' | JointControlMode)}
           >
-            <option value="">{t('jointsPanel.actuator.modeUnset')}</option>
-            <option value="motor">{t('jointsPanel.actuator.modeMotor')}</option>
-            <option value="position">{t('jointsPanel.actuator.modePosition')}</option>
-            <option value="velocity">{t('jointsPanel.actuator.modeVelocity')}</option>
-          </NativeSelect>
+            <SelectTrigger
+              className="h-7 w-full px-1.5 text-[11px]"
+              data-joint-actuator-input="controlMode"
+              aria-label={`Joint ${joint.key} control mode`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__unset__" className="text-[11px]">{t('jointsPanel.actuator.modeUnset')}</SelectItem>
+              <SelectItem value="motor" className="text-[11px]">{t('jointsPanel.actuator.modeMotor')}</SelectItem>
+              <SelectItem value="position" className="text-[11px]">{t('jointsPanel.actuator.modePosition')}</SelectItem>
+              <SelectItem value="velocity" className="text-[11px]">{t('jointsPanel.actuator.modeVelocity')}</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="muted">{t('jointsPanel.actuator.damping')}</span>
@@ -1302,18 +1323,24 @@ function RobotFrameEditor({
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="muted">{t('jointsPanel.frames.kind')}</span>
-          <NativeSelect className="h-6 px-1 text-[11px]" data-robot-frame-input="kind" value={draft.kind} onChange={e => update('kind', e.target.value)}>
-            <option value="tool">{t('jointsPanel.frames.kindTool')}</option>
-            <option value="sensor">{t('jointsPanel.frames.kindSensor')}</option>
-          </NativeSelect>
+          <Select value={draft.kind} onValueChange={v => update('kind', v)}>
+            <SelectTrigger className="h-6 w-full px-1.5 text-[11px]" data-robot-frame-input="kind" size="sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="tool" className="text-[11px]">{t('jointsPanel.frames.kindTool')}</SelectItem>
+              <SelectItem value="sensor" className="text-[11px]">{t('jointsPanel.frames.kindSensor')}</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
         <label className="col-span-2 flex flex-col gap-0.5">
           <span className="muted">{t('jointsPanel.frames.link')}</span>
-          <NativeSelect className="h-6 px-1 text-[11px]" data-robot-frame-input="link" value={draft.link} onChange={e => update('link', e.target.value)}>
-            {tree.links.filter(l => l.part !== null).map(l => (
-              <option key={l.id} value={l.id}>{nameOf(l.id)}</option>
-            ))}
-          </NativeSelect>
+          <Select value={draft.link} onValueChange={v => update('link', v)}>
+            <SelectTrigger className="h-6 w-full px-1.5 text-[11px]" data-robot-frame-input="link" size="sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {tree.links.filter(l => l.part !== null).map(l => (
+                <SelectItem key={l.id} value={l.id} className="text-[11px]">{nameOf(l.id)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
       </div>
       <div className="muted text-[10px]">{t('jointsPanel.frames.positionMm')}</div>
@@ -1530,14 +1557,17 @@ function RobotTcpIkEditor({
     <div className="mt-1 space-y-1.5 rounded border border-border/70 bg-secondary/20 p-2" onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}>
       <label className="flex flex-col gap-0.5">
         <span className="muted">{t('jointsPanel.ik.targetRef')}</span>
-        <NativeSelect className="h-6 px-1 text-[11px]" data-robot-ik-target="true" value={targetKey} onChange={e => setTargetKey(e.target.value)}>
-          {(tree.frames ?? []).map(f => (
-            <option key={`frame:${f.name}`} value={`frame:${f.name}`}>{f.name} ({f.kind ?? 'frame'})</option>
-          ))}
-          {tree.links.filter(l => l.part !== null).map(l => (
-            <option key={`link:${l.id}`} value={`link:${l.id}`}>{nameOf(l.id)}</option>
-          ))}
-        </NativeSelect>
+        <Select value={targetKey || undefined} onValueChange={v => setTargetKey(v)}>
+          <SelectTrigger className="h-6 w-full px-1.5 text-[11px]" data-robot-ik-target="true" size="sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {(tree.frames ?? []).map(f => (
+              <SelectItem key={`frame:${f.name}`} value={`frame:${f.name}`} className="text-[11px]">{f.name} ({f.kind ?? 'frame'})</SelectItem>
+            ))}
+            {tree.links.filter(l => l.part !== null).map(l => (
+              <SelectItem key={`link:${l.id}`} value={`link:${l.id}`} className="text-[11px]">{nameOf(l.id)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
       <div className="grid grid-cols-3 gap-1">
         <label className="flex flex-col gap-0.5"><span className="muted">X (mm)</span><Input type="number" step="any" className="h-6 px-1 font-mono text-[11px]" data-robot-ik-input="x" value={x} onChange={e => setX(e.target.value)} /></label>
