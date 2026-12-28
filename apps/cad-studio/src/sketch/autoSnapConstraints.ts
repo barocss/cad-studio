@@ -40,6 +40,16 @@ export function applyLinePointAutoConstraints(
   const prevPts = open ? open.points : [];
   const prevBulges = open?.bulges ?? prevPts.map(() => 0);
 
+  // Refuse zero-length duplicate vertex pushes (e.g. double-click at same coordinate, #1538).
+  if (
+    !closing &&
+    open &&
+    prevPts.length > 0 &&
+    Math.hypot(prevPts[prevPts.length - 1][0] - newPoint[0], prevPts[prevPts.length - 1][1] - newPoint[1]) < 1e-4
+  ) {
+    return open;
+  }
+
   const nextPoints: P2[] = closing ? [...prevPts] : [...prevPts, [newPoint[0], newPoint[1]]];
   const nextBulges: number[] = closing ? [...prevBulges] : [...prevBulges, 0];
 

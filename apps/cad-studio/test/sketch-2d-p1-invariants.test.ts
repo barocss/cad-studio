@@ -32,6 +32,8 @@ import { analyzeSketchDiagnostics } from '../src/sketch/sketchDiagnostics';
 import { localizeInlineDimensionError } from '../src/app/inlineDimensionHelper';
 import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n';
 import { createPrecisionDrawState, parsePrecisionExpression, resolvePrecisionRectFallbackCursor } from '../src/sketch/precisionDrawInput';
+import { applyLinePointAutoConstraints } from '../src/sketch/autoSnapConstraints';
+import { finalizeOpenSweepShapes } from '../src/sketch/openPathSweepBridge';
 import { shouldAutoRealignOnPlaneChange } from '../src/viewport/sketchCameraFrame';
 import { outlineStrokeToClosedProfile } from '../src/sketch/sketchVectorWaveB';
 import { sketchProfileSummary } from '../src/ui/sketchSettledStatus';
@@ -608,6 +610,19 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
         assert.equal(afterOut.openEnds, 2);
         assert.ok(afterOut.profileLabel.includes('1'), `Expected 1 open guide after outline, got: ${afterOut.profileLabel}`);
       }
+
+      // #1538: Duplicate same-coordinate click on 1-point Line anchor must not create a 0-length segment
+      const anchorPoly: Polygon = { kind: 'polygon', points: [[16.2, 23.1]], bulges: [0], closed: false, pending: false };
+      assert.equal(applyLinePointAutoConstraints(anchorPoly, [16.2, 23.1], { isArc: false, closing: false }), anchorPoly);
+      const validNext = applyLinePointAutoConstraints(anchorPoly, [26.2, 23.1], { isArc: false, closing: false });
+      assert.equal(validNext.points.length, 2);
+      assert.deepEqual(
+        finalizeOpenSweepShapes([
+          { kind: 'polygon', points: [[16.2, 23.1], [16.2, 23.1]], bulges: [0, 0], closed: false, pending: true },
+          validNext,
+        ]).length,
+        1,
+      );
     });
   });
 });

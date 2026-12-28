@@ -3367,10 +3367,13 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
         clearPrecisionDraft();
         const pts = open ? open.points : [], bulges = open?.bulges ?? pts.map(() => 0);
-        // Clicking the last placed vertex again (e.g. double-click) finishes the open chain cleanly while keeping Line armed.
-        if (open && pts.length >= 2 && Math.hypot(pts[pts.length - 1][0] - c[0], pts[pts.length - 1][1] - c[1]) < 1e-4) {
-          sketchDraft.current.alignment = null;
-          emit(null, true, 'line-point');
+        // Clicking the last placed vertex again (e.g. double-click) finishes an existing chain (>= 2 pts)
+        // or ignores the zero-length duplicate click on a 1-point anchor (#1538) while keeping Line armed.
+        if (open && pts.length >= 1 && Math.hypot(pts[pts.length - 1][0] - c[0], pts[pts.length - 1][1] - c[1]) < 1e-4) {
+          if (pts.length >= 2) {
+            sketchDraft.current.alignment = null;
+            emit(null, true, 'line-point');
+          }
           request();
           return;
         }
