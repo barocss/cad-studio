@@ -275,7 +275,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
   const densityBadge = (
     <span
       className="insp-density-tag"
-      aria-label="Material density"
+      aria-label={t('sbc.aria.materialDensity')}
       title={
         customDensity !== undefined
           ? t('inspector.material.customDensityTitle', { density: customDensity })
@@ -462,14 +462,14 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
         </div>
       )}
       {b.sweepFit && (
-        <div className="kv" aria-label="Sweep sampled deviation">
+        <div className="kv" aria-label={t('sbc.aria.sweepFit')}>
           {t('inspector.body.sweepFit')} <b>{sig3(b.sweepFit.sampledDeviationMM)} / {sig3(b.sweepFit.fitTargetMM)} mm</b>
         </div>
       )}
       {b.filletFit && (
         <div
           className="kv"
-          aria-label="Fillet setback G1 fit"
+          aria-label={t('sbc.aria.filletFit')}
           title={t('inspector.body.filletG1Tip', {
             u: b.filletFit.poleGrid[0],
             v: b.filletFit.poleGrid[1],
@@ -482,10 +482,10 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
       {threadInfo && (
         <>
           <div className="kv">
-            Part <b>{fastenerName(made!.values, fastenerSizes)}</b>
+            {t('sbc.label.part')} <b>{fastenerName(made!.values, fastenerSizes)}</b>
           </div>
           <div className="kv">
-            Thread <b>M{threadInfo.d}×{threadInfo.pitch} {threadInfo.hand} · {threadInfo.internal ? 'internal' : 'external'}</b>
+            {t('sbc.label.thread')} <b>M{threadInfo.d}×{threadInfo.pitch} {threadInfo.hand} · {threadInfo.internal ? t('sbc.thread.internal') : t('sbc.thread.external')}</b>
           </div>
           <div className="kv muted cad-scope-row">
             <span>{t('inspector.body.cosmeticThread')}</span>
@@ -500,7 +500,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
       )}
       {bodyPf && pfStatus && (
         <>
-          <div className="kv" aria-label="Body Print Face">
+          <div className="kv" aria-label={t('sbc.aria.bodyPrintFace')}>
             <span>
               {t('inspector.face.printFace')} <b className={pfStatus.seated ? undefined : 'warn'}>{pfStatus.bodySummary}</b>
             </span>
@@ -509,7 +509,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
                 type="button"
                 size="xs"
                 variant="secondary"
-                aria-label="Reset body Print Face"
+                aria-label={t('sbc.aria.resetBodyPrintFace')}
                 onClick={() => changes.printFace!.reset(b)}
               >
                 {t('inspector.printFace.reset')}
@@ -517,7 +517,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             )}
           </div>
           {pfStatus.warningDetail && (
-            <div className="hint warn" role="alert" aria-label="Body Print Face Warning">
+            <div className="hint warn" role="alert" aria-label={t('sbc.aria.bodyPrintFaceWarning')}>
               {pfStatus.warningDetail}
             </div>
           )}
@@ -527,7 +527,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
         b.notes.length > 0 &&
         (!b.sheet || b.notes.length <= 1) &&
         b.notes.map((n, k) => (
-          <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label="Generator note">
+          <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label={t('sbc.aria.generatorNote')}>
             {n.warning && <Icon name="warning" small />} {localizeBodyNoteText(n.text, t)}
           </div>
         ))}
@@ -541,7 +541,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             <input
               type="file"
               accept=".json,application/json"
-              aria-label="Bend table file"
+              aria-label={t('sbc.aria.bendTableFile')}
               style={{ display: 'none' }}
               onChange={e => {
                 const file = e.currentTarget.files?.[0];
@@ -584,7 +584,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
               type="button"
               size="xs"
               variant="secondary"
-              aria-label="Show the flat pattern"
+              aria-label={t('sbc.aria.showFlatPattern')}
               data-tip={t('inspector.body.flatPattern')}
               data-tip-desc={t('inspector.body.flatPatternDesc')}
               onClick={e => {
@@ -607,7 +607,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             type="button"
             size="xs"
             variant="secondary"
-            aria-label="Show the cut list"
+            aria-label={t('sbc.aria.showCutList')}
             data-tip={t('inspector.body.cutList')}
             data-tip-desc={t('inspector.body.cutListDesc')}
             onClick={() => setCutListView(true)}
@@ -625,7 +625,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             type="button"
             size="xs"
             variant="secondary"
-            aria-label="Separate the pieces"
+            aria-label={t('sbc.aria.separatePieces')}
             data-tip={t('inspector.body.separate')}
             data-tip-desc={t('inspector.body.separateDesc')}
             onClick={() => separate(b)}
@@ -731,10 +731,10 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
       >
         <div className="kv kv-swatch-row">
           <span>{t('inspector.body.colour')}</span>
-          <span className="swatches" role="group" aria-label="Colour">
+          <span className="swatches" role="group" aria-label={t('sbc.aria.colourGroup')}>
             <button
               className={'swatch none' + (look.color ? '' : ' on')}
-              aria-label="No colour"
+              aria-label={t('sbc.aria.noColour')}
               data-tip={t('inspector.colour.defaultGrey')}
               onClick={() => commit(withLook(doc, b, { color: undefined }))}
             />
@@ -743,7 +743,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
                 key={c}
                 className={'swatch' + (look.color === c ? ' on' : '')}
                 style={{ background: c }}
-                aria-label={'Colour ' + c}
+                aria-label={t('sbc.aria.colourSwatch', { color: c })}
                 onClick={() => commit(withLook(doc, b, { color: c }))}
               />
             ))}
@@ -756,7 +756,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             >
               <input
                 type="color"
-                aria-label="Any colour"
+                aria-label={t('sbc.aria.anyColour')}
                 value={look.color ?? '#bcc0c7'}
                 onChange={e => commit(withLook(doc, b, { color: e.target.value }))}
               />
@@ -871,7 +871,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           }}
         >
           {b.notes.map((n, k) => (
-            <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label="Generator note">
+            <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label={t('sbc.aria.generatorNote')}>
               {n.warning && <Icon name="warning" small />} {localizeBodyNoteText(n.text, t)}
             </div>
           ))}
