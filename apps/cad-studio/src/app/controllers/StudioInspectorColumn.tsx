@@ -1055,7 +1055,17 @@ export function StudioInspectorColumn({
             {...stepsPanel}
             assemblyVideo={{
               bodies,
+              instanceBodies,
               onTransformsChange: setDynamicsTransforms,
+              onInstanceOffsetsChange: offsets => {
+                if (!offsets || offsets.size === 0) {
+                  robotMotion.manualExplodeStore.set(new Map());
+                  robotMotion.explodeStore.set(0);
+                  return;
+                }
+                robotMotion.explodeStore.set(1);
+                robotMotion.manualExplodeStore.set(offsets);
+              },
               getCamera: () => viewport.current?.getCamera() ?? null,
               setCamera: cam => viewport.current?.setCamera(cam),
               recordVideo: (seconds, draw, name) => recordVideo(seconds, draw, name),
