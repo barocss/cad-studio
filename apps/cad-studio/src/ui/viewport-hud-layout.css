@@ -2909,7 +2909,7 @@
 }
 
 /* Keep 2D Sketch floating guidance pill cleanly above the 54px History Timeline */
-.studio.ia-3panel.sketching-ui3 .viewport [role='status'],
+.studio.ia-3panel.sketching-ui3 .viewport [role='status']:not(.sketch-bottom-hint-pill),
 .studio.ia-3panel.sketching-ui3 .sk-hint {
   bottom: 92px;
 }
@@ -3598,6 +3598,7 @@
 
 .studio.ia-3panel .viewport .sketch-bottom-hint-pill {
   position: relative;
+  bottom: auto;
   z-index: var(--z-hud);
   margin-top: 6px;
   word-break: keep-all;
