@@ -14,6 +14,7 @@ import { applyDrawingSheetPresentation, fixProductionSheetBomAndBalloonsSvg, loc
 import { captureDetailCropAnchor, remapDetailsForResizedViews, type DetailCropAnchor } from './drawing/detailCropAnchor';
 import { renderSurfaceRoughnessCalloutsSvg, type SurfaceRoughnessCallout } from '../drawing/surfaceRoughnessCallout';
 import { arbitrateStudioKeyEvent, focusViewportScope } from '../app/commands/inputArbitrator';
+import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../app/workspacePaletteCommands';
 import { resolveKeyEventToCommand } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import type { StudioCommandContext, StudioCommandId } from '../app/commands/commandRegistry';
@@ -845,6 +846,38 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   useEffect(() => {
     setInspectorTabState(prev => syncInspectorTabForSelection(prev, inspectorSelection));
   }, [inspectorSelectionKey]);
+
+  useEffect(() => {
+    const onWorkspaceCmd = (event: Event) => {
+      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
+      if (!detail || detail.workspace !== 'Draw') return;
+      if (detail.subAction === 'drawing-dimension') {
+        cancel();
+        setTool('linear');
+      } else if (detail.subAction === 'drawing-bom') {
+        setInspectorTabState(prev => selectInspectorTab(prev, 'sheet'));
+      } else if (detail.subAction === 'drawing-note') {
+        cancel();
+        setTool('note');
+      } else if (detail.subAction === 'drawing-gdt-frame') {
+        setInspectorTabState(prev => selectInspectorTab(prev, 'checks'));
+      } else if (detail.subAction === 'drawing-datum-target') {
+        cancel();
+        setInspectorTabState(prev => selectInspectorTab(prev, 'checks'));
+        setTool('datum-target');
+      } else if (detail.subAction === 'drawing-surface-roughness') {
+        setInspectorTabState(prev => selectInspectorTab(prev, 'sheet'));
+        requestAnimationFrame(() => {
+          const section = document.querySelector('[data-sheet-section="surface-roughness"]');
+          const closedTrigger = section?.querySelector('[data-state="closed"][aria-expanded="false"], button[aria-expanded="false"]') as HTMLButtonElement | null;
+          if (closedTrigger) closedTrigger.click();
+          section?.scrollIntoView?.({ block: 'nearest' });
+        });
+      }
+    };
+    window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+    return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+  });
 
   const drawingAiContext = useMemo(
     () => ({
