@@ -82,5 +82,18 @@
   "labPanel.bmx.minResponse": "최소 응답",
   "labPanel.bmx.maxResponse": "최대 응답",
   "labPanel.bmx.meanDerivative": "평균 dM/d{param}",
-  "labPanel.bmx.svgAlt": "{param}에 따른 {metric} 민감도 곡선"
+  "labPanel.bmx.svgAlt": "{param}에 따른 {metric} 민감도 곡선",
+  "render.dofAperture": "보케 조리개",
+  "assemblyVideo.createBtn": "조립 영상 만들기",
+  "assemblyVideo.play": "재생",
+  "assemblyVideo.pause": "일시정지",
+  "assemblyVideo.exportWebm": "WebM 저장",
+  "assemblyVideo.recording": "녹화 중…",
+  "assemblyVideo.close": "닫기",
+  "assemblyVideo.phase.knoll": "플랫레이",
+  "assemblyVideo.phase.assemble": "조립 삽입",
+  "assemblyVideo.phase.orbit": "360° 회전",
+  "assemblyVideo.empty": "조립 영상을 만들려면 솔리드 바디가 1개 이상 필요합니다.",
+  "assemblyVideo.exported": "{filename} 저장 완료 (부품 {parts}개)",
+  "assemblyVideo.exportFailed": "현재 브라우저에서 영상을 내보낼 수 없습니다."
 }

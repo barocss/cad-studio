@@ -1053,6 +1053,14 @@ export function StudioInspectorColumn({
         {surface === 'assembly-steps' && (
           <AssemblyStepsPanel
             {...stepsPanel}
+            assemblyVideo={{
+              bodies,
+              onTransformsChange: setDynamicsTransforms,
+              getCamera: () => viewport.current?.getCamera() ?? null,
+              setCamera: cam => viewport.current?.setCamera(cam),
+              recordVideo: (seconds, draw, name) => recordVideo(seconds, draw, name),
+              busy: videoBusy,
+            }}
             manualExplode={{
               offsets: manualExplodeOffsets,
               onSetOffset: (id, offset) => {
