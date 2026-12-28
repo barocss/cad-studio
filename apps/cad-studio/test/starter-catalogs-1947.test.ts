@@ -115,9 +115,9 @@ test('#1947 launchStudioCommand offers 1-click starter catalog load and cross-do
   notices.at(-1)?.action?.run();
   assert.equal(launchedStarters.at(-1), 'subd-box');
 
-  // 4. Fill with a lattice before hollow -> 1-click "Hollow part first"
+  // 4. Fill with a lattice before hollow -> 1-click "Hollow part"
   assert.equal(runBlocked('lattice'), false);
-  assert.equal(notices.at(-1)?.action?.label, 'Hollow part first');
+  assert.equal(notices.at(-1)?.action?.label, 'Hollow part');
   notices.at(-1)?.action?.run();
   assert.equal(launchedStarters.at(-1), 'hollow');
 
