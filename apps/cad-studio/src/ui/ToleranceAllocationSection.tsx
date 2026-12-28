@@ -7,7 +7,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   evaluateToleranceAllocationPanel,
   TOLERANCE_ALLOC_DEFAULTS,
@@ -70,20 +76,21 @@ export function ToleranceAllocationSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('tolAlloc.presetLabel')}</span>
-            <NativeSelect
-              aria-label={t('tolAlloc.presetAria')}
+            <Select
               value={presetId}
-              onChange={(e) =>
-                setPresetId(e.target.value as ToleranceAllocPresetId)
-              }
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setPresetId(v as ToleranceAllocPresetId)}
             >
-              {TOLERANCE_ALLOC_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {t(`tolAlloc.preset.${p.id}` as StudioMessageKey)}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('tolAlloc.presetAria')} className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TOLERANCE_ALLOC_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {t(`tolAlloc.preset.${p.id}` as StudioMessageKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">

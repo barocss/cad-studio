@@ -6,7 +6,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   evaluateRansacPrimitiveFit,
   RANSAC_FIT_DEFAULTS,
@@ -62,20 +68,21 @@ export function RansacScanFitSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Target Analytic Primitive</span>
-            <NativeSelect
-              aria-label="Target Analytic Primitive"
+            <Select
               value={primitiveKind}
-              onChange={(e) =>
-                setPrimitiveKind(e.target.value as RansacPrimitiveKind)
-              }
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setPrimitiveKind(v as RansacPrimitiveKind)}
             >
-              {RANSAC_PRIMITIVE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="Target Analytic Primitive" className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RANSAC_PRIMITIVE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-3 gap-1.5">

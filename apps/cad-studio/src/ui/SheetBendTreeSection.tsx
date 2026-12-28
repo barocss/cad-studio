@@ -16,7 +16,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { formatCylindricalFaceChipLabel } from '../sheet/jogAndBendFaceLabel';
 import {
@@ -115,18 +121,21 @@ export function SheetBendTreeSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Sheet Bracket Preset</span>
-            <NativeSelect
-              aria-label="Sheet Bend Tree Preset"
+            <Select
               value={presetId}
-              onChange={(e) => selectPreset(e.target.value as SheetBendPresetId)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => selectPreset(v as SheetBendPresetId)}
             >
-              {SHEET_BEND_TREE_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="Sheet Bend Tree Preset" className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SHEET_BEND_TREE_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">

@@ -20,7 +20,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import {
   createDevPluginRegistryEntry,
@@ -265,17 +271,19 @@ export function PluginMarketplaceDialog({
       return (
         <label key={name} className="flex items-center justify-between gap-2 text-xs">
           <span className="text-muted-foreground">{label}</span>
-          <NativeSelect
-            className="h-7 w-40 text-xs"
-            aria-label={label}
-            data-plugin-param={name}
+          <Select
             value={String(val ?? field.default)}
-            onChange={e => setParamValues(prev => ({ ...prev, [name]: e.target.value }))}
+            onValueChange={v => setParamValues(prev => ({ ...prev, [name]: v }))}
           >
-            {field.options.map(opt => (
-              <option key={opt} value={opt}>{opt}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label={label} data-plugin-param={name} className="h-7 w-40 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {field.options.map(opt => (
+                <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
       );
     }

@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input as TextInput } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   STUDIO_COMMANDS,
   type StudioCommandCategory,
@@ -474,16 +480,19 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
             value={query}
             onChange={event => setQuery(event.target.value)}
           />
-          <NativeSelect
-            aria-label={t('keymap.filterModeAria')}
-            className="h-[34px] w-[132px] px-2.5 text-[13px]"
-            value={categoryFilter}
-            onChange={event => setCategoryFilter(event.target.value as '' | StudioCommandCategory)}
+          <Select
+            value={categoryFilter || '__all__'}
+            onValueChange={v => setCategoryFilter((v === '__all__' ? '' : v) as '' | StudioCommandCategory)}
           >
-            {CATEGORY_OPTIONS.map(opt => (
-              <option key={opt.value || 'all'} value={opt.value}>{t(opt.labelKey)}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label={t('keymap.filterModeAria')} className="h-[34px] w-[132px] px-2.5 text-[13px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CATEGORY_OPTIONS.map(opt => (
+                <SelectItem key={opt.value || 'all'} value={opt.value || '__all__'}>{t(opt.labelKey)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {customCount > 0 && (
             <Button
               type="button"

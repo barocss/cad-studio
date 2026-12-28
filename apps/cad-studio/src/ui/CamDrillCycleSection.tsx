@@ -7,7 +7,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { extractCamDocFeatures } from '../cam/camDocFeatures';
 import { CAM_DRILL_PARAM_LIMITS } from '../cam/camCutParamValidation';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
@@ -148,21 +154,21 @@ export function CamDrillCycleSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('camDrill.field.preset')}</span>
-            <NativeSelect
-              aria-label={t('camDrill.aria.preset')}
+            <Select
               value={presetId}
-              onChange={(e) =>
-                selectPreset(e.target.value as DrillPatternPresetId)
-              }
-              className="h-7 text-[11px]"
-              data-cad-field="cam-drill-preset"
+              onValueChange={(v) => selectPreset(v as DrillPatternPresetId)}
             >
-              {DRILL_PATTERN_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id === 'active-doc-holes' ? t('camDrill.preset.activeHoles') : p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('camDrill.aria.preset')} className="h-7 w-full text-[11px]" data-cad-field="cam-drill-preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DRILL_PATTERN_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.id === 'active-doc-holes' ? t('camDrill.preset.activeHoles') : p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-3 gap-1.5">

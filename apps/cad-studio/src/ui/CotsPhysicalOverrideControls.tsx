@@ -20,7 +20,13 @@ import {
 } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { NumericDraftInput, type NumericDraftRule } from './NumericDraftInput';
@@ -370,18 +376,24 @@ export const CotsPhysicalOverrideControls = memo(function CotsPhysicalOverrideCo
               <>
                 <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
                   <span>{t('v0523.cots.proxyMode')}</span>
-                  <NativeSelect
-                    aria-label={t('v0523.cots.proxyMode')}
-                    data-collision-proxy-mode="true"
+                  <Select
                     disabled={disabled}
                     value={proxyMode === 'custom_body' ? 'convex_hull' : proxyMode}
-                    className="h-7 w-32 text-[12px]"
-                    onChange={e => commitCollision({ mode: e.target.value as CollisionProxyMode })}
+                    onValueChange={v => commitCollision({ mode: v as CollisionProxyMode })}
                   >
-                    {PROXY_MODE_OPTIONS.map(([modeVal, key]) => (
-                      <option key={modeVal} value={modeVal}>{t(key)}</option>
-                    ))}
-                  </NativeSelect>
+                    <SelectTrigger
+                      aria-label={t('v0523.cots.proxyMode')}
+                      data-collision-proxy-mode="true"
+                      className="h-7 w-32 text-[12px]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PROXY_MODE_OPTIONS.map(([modeVal, key]) => (
+                        <SelectItem key={modeVal} value={modeVal}>{t(key)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </label>
 
                 <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">

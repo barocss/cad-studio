@@ -3,7 +3,13 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { FieldRow } from '@/components/ui/fields';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { PanelCard, PanelHeader, StatusBanner } from '@/components/ui/panel';
 import {
   computeVCarveCutWidthMm,
@@ -134,24 +140,26 @@ export function VCarvePlannerCard({ doc }: VCarvePlannerCardProps) {
         </StatusBanner>
       ) : (
         <FieldRow label={t('cam.vcarve.textNode')}>
-          <NativeSelect
-            aria-label={t('cam.vcarve.textNode')}
-            className="w-full max-w-[180px]"
+          <Select
             value={selectedSourceId}
-            onChange={e => {
-              const nextId = e.target.value;
+            onValueChange={nextId => {
               setSelectedSourceId(nextId);
               const matched = sources.find(source => source.id === nextId);
               if (matched) setContourCountText(String(matched.contourCount));
               invalidate();
             }}
           >
-            {sources.map(source => (
-              <option key={source.id} value={source.id}>
-                {source.label}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label={t('cam.vcarve.textNode')} className="h-7 w-full max-w-[180px] text-[12px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sources.map(source => (
+                <SelectItem key={source.id} value={source.id}>
+                  {source.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </FieldRow>
       )}
 

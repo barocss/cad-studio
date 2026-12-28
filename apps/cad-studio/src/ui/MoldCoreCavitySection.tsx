@@ -7,7 +7,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateMoldCoreCavitySplit,
@@ -68,22 +74,25 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('labs.mold.core.pullDirection')}</span>
-            <NativeSelect
-              aria-label={t('labs.mold.core.pullDirection')}
+            <Select
               value={pullAxisId}
-              onChange={(e) => setPullAxisId(e.target.value as MoldPullAxisId)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setPullAxisId(v as MoldPullAxisId)}
             >
-              {MOLD_SPLIT_AXIS_OPTIONS.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.id === '+z'
-                    ? t('designPlugins.mold.pullAxis.z')
-                    : a.id === '+y'
-                      ? t('designPlugins.mold.pullAxis.y')
-                      : t('designPlugins.mold.pullAxis.x')}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('labs.mold.core.pullDirection')} className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MOLD_SPLIT_AXIS_OPTIONS.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.id === '+z'
+                      ? t('designPlugins.mold.pullAxis.z')
+                      : a.id === '+y'
+                        ? t('designPlugins.mold.pullAxis.y')
+                        : t('designPlugins.mold.pullAxis.x')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">
