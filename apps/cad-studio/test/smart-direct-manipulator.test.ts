@@ -8,6 +8,7 @@ import {
   dragPolygonEdge,
   dragRectangleEdge,
   hitRectangleEdge,
+  sketchEdgeMidpoint,
 } from '../src/sketch/sketchEdgeDrag';
 import {
   advanceSketchPointPress,
@@ -419,4 +420,36 @@ test('Stage 2 (multi-face): resolveSmartDirectHandles surfaces simultaneous Extr
 
   const cutPatch = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(handles[0], -4, { done: true });
   assert.deepEqual(cutPatch.valuesPatch, { h: 4, op: 'cut' });
+});
+
+test('dragPolygonEdge and sketchEdgeMidpoint preserve cubic Bézier control points (#1645)', () => {
+  const cubicSquare: Polygon = {
+    kind: 'polygon',
+    closed: true,
+    points: [[0, 0], [40, 0], [40, 40], [0, 40]],
+    bulges: [0, 0, 0, 0],
+    beziers: [
+      { cp1: [12, 18], cp2: [28, 18] },
+      { cp1: [44, 12], cp2: [44, 28] },
+      null,
+      { cp1: [-4, 28], cp2: [-4, 12] },
+    ],
+  };
+  // Exact De Casteljau midpoint at t=0.5: (p0 + 3*cp1 + 3*cp2 + p1) / 8 = (20, 13.5)
+  assert.deepEqual(sketchEdgeMidpoint(cubicSquare, 0), [20, 13.5]);
+
+  const dragged = dragPolygonEdge(cubicSquare, 0, [20, 0], [20, -10]);
+  assert.equal(dragged.ok, true);
+  if (!dragged.ok) return;
+  const dy0 = dragged.shape.points[0][1] - 0;
+  const dy1 = dragged.shape.points[1][1] - 0;
+  assert.ok(Math.abs(dy0 + 10) < 1e-6 && Math.abs(dy1 + 10) < 1e-6);
+  // Active Bézier edge CPs shift identically with its endpoints
+  assert.ok(Math.abs((dragged.shape.beziers?.[0]?.cp1[1] ?? 0) - (18 + dy0)) < 1e-6);
+  assert.ok(Math.abs((dragged.shape.beziers?.[0]?.cp2[1] ?? 0) - (18 + dy1)) < 1e-6);
+  // Adjacent edge attached handles shift with their shared endpoints; far handles stay anchored
+  assert.ok(Math.abs((dragged.shape.beziers?.[1]?.cp1[1] ?? 0) - (12 + dy1)) < 1e-6);
+  assert.ok(Math.abs((dragged.shape.beziers?.[1]?.cp2[1] ?? 0) - 28) < 1e-6);
+  assert.ok(Math.abs((dragged.shape.beziers?.[3]?.cp2[1] ?? 0) - (12 + dy0)) < 1e-6);
+  assert.ok(Math.abs((dragged.shape.beziers?.[3]?.cp1[1] ?? 0) - 28) < 1e-6);
 });

@@ -31,6 +31,7 @@ const storedPathTolerance = 1e-5;
 const inRange = (point: P2) => point.every(value => Number.isFinite(value) && Math.abs(value) <= CadNumericPolicy.coordinateAbs);
 const distance = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const storedPoint = ([x, y]: P2): P2 => [Math.round(x * 1e6) / 1e6 || 0, Math.round(y * 1e6) / 1e6 || 0];
+const storedPointFine = ([x, y]: P2): P2 => [Math.round(x * 1e8) / 1e8 || 0, Math.round(y * 1e8) / 1e8 || 0];
 
 function boundedCircle(center: P2, radius: number): boolean {
   const { coordinateAbs, linearTolerance } = CadNumericPolicy;
@@ -39,7 +40,12 @@ function boundedCircle(center: P2, radius: number): boolean {
 }
 
 function boundedArc(a: P2, b: P2, bulge: number): Arc | null {
-  const arc = arcOf(a, b, bulge);
+  let arc: Arc;
+  try {
+    arc = arcOf(a, b, bulge);
+  } catch {
+    return null;
+  }
   if (!boundedCircle(arc.center, arc.radius) ||
       Math.abs(distance(b, arc.center) - arc.radius) > CadNumericPolicy.linearTolerance || Math.abs(arc.sweep) >= fullTurn) return null;
   return arc;
@@ -55,7 +61,7 @@ export function preparePathGap(shape: SketchShape, ordinaryDraft = false): Prepa
   if (shape.kind !== 'polygon' || shape.closed || shape.pending || shape.points.length < 2) return null;
   const { ids } = shape;
   if (ids?.length !== shape.points.length || !ids.every(id => typeof id === 'string' && id) || new Set(ids).size !== ids.length) return null;
-  if (shape.fromRectangle || shape.fromSpline || shape.spline || shape.fromEllipse || shape.ellipse) return null;
+  if (shape.fromRectangle || shape.fromSpline || shape.spline || shape.fromEllipse || shape.ellipse || shape.beziers?.some(Boolean)) return null;
   if (Object.keys(shape.lengths ?? {}).length || Object.keys(shape.radii ?? {}).length || shape.tangents?.length ||
       shape.equalRadii?.length || shape.concentric?.length || shape.hv?.h?.length || shape.hv?.v?.length ||
       shape.rules?.length || shape.circles?.length || shape.circleIds?.length) return null;
@@ -178,13 +184,24 @@ function planCircleGap(shape: Circle, pointer: P2, gapMm: number): PathGapPlan |
   if (!(remaining > 0)) return null;
   const angle = Math.atan2(dy, dx), lo = angle - gapSweep / 2, hi = angle + gapSweep / 2;
   const pointAt = (theta: number): P2 => [center[0] + radius * Math.cos(theta), center[1] + radius * Math.sin(theta)];
-  const cutA = storedPoint(pointAt(lo)), cutB = storedPoint(pointAt(hi));
-  if (!inRange(cutA) || !inRange(cutB) || distance(cutA, cutB) <= openJoinTolerance) return null;
-
   // A circle is CCW. Its remainder starts after the cut and runs back to the first cut end.
+  // Keep 1e-6 quantization when it preserves the strict arc-length bound; fall back to 1e-8 for
+  // small gaps whose major remainder amplifies chord rounding (#1658).
+  const rawA = pointAt(lo), rawB = pointAt(hi);
   const bulge = Math.round(Math.tan(remaining / 4) * 1e9) / 1e9;
-  if (retainedLength({ center, radius, sweep: fullTurn }, cutB, cutA, bulge, radius * remaining) === null) return null;
-  return { kind: 'circle', hit: pointAt(angle), removed: sampleRemovedArc(pointAt, lo, hi, cutA, cutB), cutA, cutB, bulges: [bulge] };
+  const fineBulge = Math.tan(remaining / 4);
+  const candidates: readonly (readonly [P2, P2, number])[] = [
+    [storedPoint(rawA), storedPoint(rawB), bulge],
+    [storedPointFine(rawA), storedPointFine(rawB), bulge],
+    [storedPointFine(rawA), storedPointFine(rawB), fineBulge],
+  ];
+  for (const [cutA, cutB, candidateBulge] of candidates) {
+    if (!inRange(cutA) || !inRange(cutB) || distance(cutA, cutB) <= openJoinTolerance) continue;
+    if (retainedLength({ center, radius, sweep: fullTurn }, cutB, cutA, candidateBulge, radius * remaining) !== null) {
+      return { kind: 'circle', hit: pointAt(angle), removed: sampleRemovedArc(pointAt, lo, hi, cutA, cutB), cutA, cutB, bulges: [candidateBulge] };
+    }
+  }
+  return null;
 }
 
 function planArcGap(a: P2, b: P2, arc: Arc, pointer: P2, gapMm: number): SegmentGap | null {

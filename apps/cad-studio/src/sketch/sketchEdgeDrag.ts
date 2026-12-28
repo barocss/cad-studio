@@ -234,9 +234,44 @@ export function dragPolygonEdge(
   nextPoints[edgeIndex] = [a[0] + shiftX, a[1] + shiftY];
   nextPoints[nextIdx] = [b[0] + shiftX, b[1] + shiftY];
 
+  // Shift any cubic Bézier control handles anchored to moved edge vertices so curves stay attached (#1645).
+  const shiftBeziers = (orig: Polygon, resolvedPoints: readonly (readonly [number, number])[]): Polygon['beziers'] => {
+    if (!orig.beziers?.some(Boolean)) return orig.beziers;
+    const prevEdge = orig.closed ? (edgeIndex - 1 + n) % n : edgeIndex - 1;
+    const nextEdge = orig.closed ? nextIdx : (nextIdx < n - 1 ? nextIdx : -1);
+    const dAx = resolvedPoints[edgeIndex][0] - a[0];
+    const dAy = resolvedPoints[edgeIndex][1] - a[1];
+    const dBx = resolvedPoints[nextIdx][0] - b[0];
+    const dBy = resolvedPoints[nextIdx][1] - b[1];
+    return orig.beziers.map((bez, idx) => {
+      if (!bez) return bez;
+      if (idx === edgeIndex) {
+        return {
+          ...bez,
+          cp1: [bez.cp1[0] + dAx, bez.cp1[1] + dAy],
+          cp2: [bez.cp2[0] + dBx, bez.cp2[1] + dBy],
+        };
+      }
+      if (idx === prevEdge) {
+        return {
+          ...bez,
+          cp2: [bez.cp2[0] + dAx, bez.cp2[1] + dAy],
+        };
+      }
+      if (idx === nextEdge) {
+        return {
+          ...bez,
+          cp1: [bez.cp1[0] + dBx, bez.cp1[1] + dBy],
+        };
+      }
+      return bez;
+    });
+  };
+
   // For open polylines, apply direct endpoint translation immediately.
   if (!poly.closed || poly.pending) {
-    const candidate: Polygon = { ...poly, points: nextPoints };
+    const nextBeziers = shiftBeziers(poly, nextPoints);
+    const candidate: Polygon = { ...poly, points: nextPoints, ...(nextBeziers ? { beziers: nextBeziers } : {}) };
     const signPrefix = offset >= 0 ? '+' : '';
     return Object.freeze({
       ok: true,
@@ -265,7 +300,13 @@ export function dragPolygonEdge(
     });
   }
 
-  const resolved: Polygon = { ...candidate, points: solved.points, bulges: solved.bulges };
+  const nextBeziers = shiftBeziers(poly, solved.points);
+  const resolved: Polygon = {
+    ...candidate,
+    points: solved.points,
+    bulges: solved.bulges,
+    ...(nextBeziers ? { beziers: nextBeziers } : {}),
+  };
   const actualShiftA = (resolved.points[edgeIndex][0] - a[0]) * nx + (resolved.points[edgeIndex][1] - a[1]) * ny;
   const actualShiftB = (resolved.points[nextIdx][0] - b[0]) * nx + (resolved.points[nextIdx][1] - b[1]) * ny;
   const avgShift = (actualShiftA + actualShiftB) / 2;
@@ -290,6 +331,13 @@ export function sketchEdgeMidpoint(shape: SketchShape, edgeIndex: number): P2 | 
     const a = shape.points[edgeIndex];
     const b = shape.points[(edgeIndex + 1) % n];
     if (!a || !b) return null;
+    const bez = shape.beziers?.[edgeIndex];
+    if (bez) {
+      return [
+        (a[0] + 3 * bez.cp1[0] + 3 * bez.cp2[0] + b[0]) / 8,
+        (a[1] + 3 * bez.cp1[1] + 3 * bez.cp2[1] + b[1]) / 8,
+      ];
+    }
     return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   }
   return null;
