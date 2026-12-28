@@ -490,7 +490,7 @@ export function ChatPanel(props: ChatPanelProps) {
   const latestAssistant = running ? [...messages].reverse().find(m => m.role === 'assistant') : undefined;
   const activeStepCount = latestAssistant ? latestAssistant.parts.filter(p => p.type === 'dynamic-tool').length : 0;
   return (
-    <aside className="card chat" aria-label="Chat"
+    <aside className="card chat" aria-label={t('chatAria.panel')}
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (enabled) void attach(e.dataTransfer.files); }}>
       <div className="card-title">
@@ -577,7 +577,7 @@ export function ChatPanel(props: ChatPanelProps) {
             variant="outline"
             className="ml-auto"
             data-open-agent-mcp-setup="chat-header"
-            aria-label="Connect External AI Agent (MCP)"
+            aria-label={t('chatAria.connectMcp')}
             title="Connect Claude Code, Codex, Cursor, or stdio MCP agent"
             onClick={props.onOpenAgentMcpSetup}
           >
@@ -687,7 +687,7 @@ export function ChatPanel(props: ChatPanelProps) {
               <InfoTip title="Saved with part" desc="Chat history is saved inside the .bcad file." auditId="chat-history-note" />
             </div>
             <p className="chat-empty-desc">Describe a part or change, or drop a sketch/photo.</p>
-            <div className="chat-empty-starters" aria-label="Agent starter prompts">
+            <div className="chat-empty-starters" aria-label={t('chatAria.starterPrompts')}>
               {[
                 '자동차 직렬 4기통 엔진 외형 모델링 해줘',
                 'M6 볼트 4개 CNC 알루미늄 베어링 플랜지 만들어줘',
@@ -707,7 +707,7 @@ export function ChatPanel(props: ChatPanelProps) {
             </div>
           </div>
         )}
-        {props.taskRun?.reopened && <section className="chat-tool" aria-label="Reopened task run">
+        {props.taskRun?.reopened && <section className="chat-tool" aria-label={t('chatAria.reopenedTaskRun')}>
           <TaskRunCards key={props.taskRun.reopened.runId} initialRun={props.taskRun.reopened} actions={props.taskRun}
             blocked={running || !!props.blocked} statuses={statuses} />
         </section>}
@@ -721,7 +721,7 @@ export function ChatPanel(props: ChatPanelProps) {
                   }
                 }
                 return badges.length > 0 ? (
-                  <div className="chat-msg-refs" data-chat-message-refs="true" aria-label="Attached viewport references">
+                  <div className="chat-msg-refs" data-chat-message-refs="true" aria-label={t('chatAria.attachedVpRefs')}>
                     {badges.map(badge => (
                       <span key={badge.id} className={`chat-msg-ref chat-msg-ref-${badge.kind}`} title={badge.detail}>
                         <Icon name={badge.kind === 'measurement' ? 'straighten' : badge.kind === 'point' ? 'push_pin' : 'view_in_ar'} small />
@@ -862,40 +862,40 @@ export function ChatPanel(props: ChatPanelProps) {
           })}
         </div>
       )}
-      {!!rowFiles.length && <div className="chat-thumbs pending" aria-label="Attached row files">{rowFiles.map((file, index) => <span key={index}>{file.name}<ToolIconButton type="button" size="tiny" aria-label={`Remove row file ${index + 1}`} onClick={() => setRowFiles(list => list.filter((_, k) => k !== index))}><Icon name="close" small /></ToolIconButton></span>)}</div>}
-      {!!images.length && <div className="chat-thumbs pending" aria-label="Attached images">{images.map((img, k) => <span key={k} className="chat-thumb">
+      {!!rowFiles.length && <div className="chat-thumbs pending" aria-label={t('chatAria.attachedRowFiles')}>{rowFiles.map((file, index) => <span key={index}>{file.name}<ToolIconButton type="button" size="tiny" aria-label={t('chatAria.removeRowFile', { num: index + 1 })} onClick={() => setRowFiles(list => list.filter((_, k) => k !== index))}><Icon name="close" small /></ToolIconButton></span>)}</div>}
+      {!!images.length && <div className="chat-thumbs pending" aria-label={t('chatAria.attachedImages')}>{images.map((img, k) => <span key={k} className="chat-thumb">
         <img src={imageUrl(img)} alt={img.name} title={`${img.name} · ${img.width}×${img.height}`} />
-        <button type="button" aria-label={`Remove ${img.name}`} onClick={() => setImages(list => list.filter((_, j) => j !== k))}><Icon name="close" small /></button></span>)}</div>}
-      {taskFinding && <div className="chat-chips" aria-label="Task evidence for next message">
+        <button type="button" aria-label={t('chatAria.removeImage', { name: img.name })} onClick={() => setImages(list => list.filter((_, j) => j !== k))}><Icon name="close" small /></button></span>)}</div>}
+      {taskFinding && <div className="chat-chips" aria-label={t('chatAria.taskEvidence')}>
         <span className="chat-chip">Failed check · {taskFinding.taskId}
-          <button type="button" aria-label="Remove task evidence" onClick={() => setTaskFinding(undefined)}>×</button>
+          <button type="button" aria-label={t('chatAria.removeTaskEvidence')} onClick={() => setTaskFinding(undefined)}>×</button>
         </span>
       </div>}
-      {props.approvalAttachment && <div className="chat-chips" aria-label="Approval evidence for next message">
+      {props.approvalAttachment && <div className="chat-chips" aria-label={t('chatAria.approvalEvidence')}>
         <span className="chat-chip">Saved {props.approvalAttachment.kind} · {props.approvalAttachment.part}
-          <button type="button" aria-label="Remove approval evidence" onClick={() => {
+          <button type="button" aria-label={t('chatAria.removeApprovalEvidence')} onClick={() => {
             if (props.approvalAttachment) props.onClearApprovalAttachment?.(props.approvalAttachment);
           }}>×</button>
         </span>
       </div>}
-      {props.faceDiagnosis && <div className="chat-chips" aria-label="Face diagnosis for next message">
+      {props.faceDiagnosis && <div className="chat-chips" aria-label={t('chatAria.faceDiagnosis')}>
         <span className="chat-chip">{props.faceDiagnosis.selection.part} · {props.faceDiagnosis.selection.requirement} · {props.faceDiagnosis.selection.face}
-          <button type="button" aria-label="Remove face diagnosis" onClick={() => {
+          <button type="button" aria-label={t('chatAria.removeFaceDiagnosis')} onClick={() => {
             if (props.faceDiagnosis) props.onClearFaceDiagnosis?.(props.faceDiagnosis);
           }}>×</button>
         </span>
       </div>}
       {props.modeGuidance?.banner && <div className="chat-msg notice" role="status" data-chat-mode={props.modeGuidance.mode} data-chat-permissions={props.modeGuidance.permissions} {...cadContractAttrs({ status: 'ready', scope: props.modeGuidance.mode })}>{props.modeGuidance.banner}</div>}
-      {includeViewport && <div className="chat-chips" aria-label="Live viewport snapshot for next message">
+      {includeViewport && <div className="chat-chips" aria-label={t('chatAria.liveSnapshot')}>
         <span className="chat-chip" title="Captures live viewport PNG on send">Live viewport
-          <button type="button" aria-label="Remove live viewport snapshot" onClick={() => setIncludeViewport(false)}><Icon name="close" small /></button>
+          <button type="button" aria-label={t('chatAria.removeLiveSnapshot')} onClick={() => setIncludeViewport(false)}><Icon name="close" small /></button>
         </span>
       </div>}
       {!!attachments.length && (
         <div
           className="chat-attachments-bar"
           role="region"
-          aria-label="Attached viewport context"
+          aria-label={t('chatAria.attachedVpCtx')}
           data-chat-attachments="true"
         >
           <div className="chat-attachments-list">
@@ -960,13 +960,13 @@ export function ChatPanel(props: ChatPanelProps) {
           </div>
         </div>
       )}
-      {!!chips.length && <div className="chat-chips" aria-label="Selection sent as context">{chips.map(c => {
+      {!!chips.length && <div className="chat-chips" aria-label={t('chatAria.selectionCtx')}>{chips.map(c => {
         const displayName = c.kind === 'face' ? humanizeBrepFaceLabel(c.name) : c.name;
         return <span key={c.name} className="chat-chip" title={`Selected ${c.kind} sent as context`}>{displayName}
-          <button type="button" aria-label={`Leave out ${displayName}`} onClick={() => setDropped(d => [...d, c.name])}><Icon name="close" small /></button></span>;
+          <button type="button" aria-label={t('chatAria.leaveOut', { name: displayName })} onClick={() => setDropped(d => [...d, c.name])}><Icon name="close" small /></button></span>;
       })}</div>}
       {queue.length > 0 && (
-        <div className="chat-queue" role="region" aria-label="Queued follow-up messages" data-chat-queue="true">
+        <div className="chat-queue" role="region" aria-label={t('chatAria.queuedFollowUps')} data-chat-queue="true">
           <div className="chat-queue-head">
             <span className="chat-queue-title">
               Queued ({queue.length}){queuePaused ? ' · paused' : ''}
@@ -993,7 +993,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 <button type="button" className="chat-queue-item-btn" title="Move back to input" onClick={() => editQueued(item)}>
                   Edit
                 </button>
-                <button type="button" className="chat-queue-item-btn" aria-label={`Remove queued message ${idx + 1}`} onClick={() => setQueue(prev => removeQueuedTurn(prev, item.id))}>
+                <button type="button" className="chat-queue-item-btn" aria-label={t('chatAria.removeQueued', { num: idx + 1 })} onClick={() => setQueue(prev => removeQueuedTurn(prev, item.id))}>
                   ×
                 </button>
               </li>
@@ -1005,7 +1005,7 @@ export function ChatPanel(props: ChatPanelProps) {
         <input ref={fileInput} type="file" accept={CHAT_FILE_INPUT_ACCEPT} multiple hidden aria-label={t('chat.refAttachment.attachAria')} onChange={e => { if (e.target.files) void attach([...e.target.files]); e.target.value = ''; }} />
         <Textarea
           ref={composerRef}
-          aria-label="Chat message"
+          aria-label={t('chatAria.message')}
           data-chat-composer="true"
           rows={2}
           className="min-h-0 border-0 bg-transparent p-0 focus-visible:ring-0"
@@ -1032,7 +1032,7 @@ export function ChatPanel(props: ChatPanelProps) {
         <div className="chat-composer-bar">
           <div className="chat-composer-tools">
             <button type="button" className="tool chat-composer-icon" aria-label={t('chat.refAttachment.attachAria')} title={t('chat.refAttachment.attachTitle')} disabled={!enabled} onClick={() => fileInput.current?.click()}><Icon name="image" small /></button>
-            {props.captureViewport && <button type="button" className={'tool chat-composer-icon' + (includeViewport ? ' on' : '')} aria-label="Include live viewport snapshot" aria-pressed={includeViewport}
+            {props.captureViewport && <button type="button" className={'tool chat-composer-icon' + (includeViewport ? ' on' : '')} aria-label={t('chatAria.includeSnapshot')} aria-pressed={includeViewport}
               title={includeViewport ? 'Viewport snapshot attached to next send' : 'Attach live viewport snapshot'}
               disabled={!enabled} onClick={() => setIncludeViewport(v => !v)}><Icon name="photo_camera" small /></button>}
             <span className="chat-composer-hint" aria-hidden="true">{running ? (hasDraft ? '↵ Queue · ⌘↵ Steer' : 'Type to queue…') : !enabled ? t('chat.composerOfflineHint') : 'Enter ↵'}</span>
@@ -1138,6 +1138,7 @@ function TaskRunActions({ plan, initialRun, actions, blocked, statuses, repair =
   startBlocked?: boolean;
   onPrepared(plan: SavedTaskRunPlan, version: object): void;
 }) {
+  const t = useStudioT();
   const busy = useRef(false);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -1274,17 +1275,17 @@ function TaskRunActions({ plan, initialRun, actions, blocked, statuses, repair =
     {error && <div role="status">{error}</div>}
     {result && <div role="status">
       <span>{(initialRun ? 'Reopened local run' : result.reused ? 'Existing local run' : 'Local run started') + ' · ' + result.phase}</span>
-      <Button variant="outline" size="sm" type="button" aria-label="Refresh local run status" disabled={refreshDisabled} onClick={() => void refresh(true)}>
+      <Button variant="outline" size="sm" type="button" aria-label={t('chatAria.refreshRun')} disabled={refreshDisabled} onClick={() => void refresh(true)}>
         {refreshPending ? 'Refreshing…' : 'Refresh status'}
       </Button>
       {(showStop || stopping) && <Button variant="outline" size="sm" type="button" disabled={stopDisabled} onClick={() => void stop()}>
         {stopping ? 'Stopping…' : 'Stop local run'}
       </Button>}
-      {initialRun && <Button variant="outline" size="sm" type="button" aria-label="Open run baseline"
+      {initialRun && <Button variant="outline" size="sm" type="button" aria-label={t('chatAria.openBaseline')}
         disabled={disabled || actions.modelViewBlocked} onClick={() => void openRunFile('baseline')}>
         {working === 'baseline' ? 'Verifying baseline…' : 'Open run baseline'}
       </Button>}
-      {result.checkpoint && <Button variant="outline" size="sm" type="button" aria-label="Open approved checkpoint"
+      {result.checkpoint && <Button variant="outline" size="sm" type="button" aria-label={t('chatAria.openCheckpoint')}
         disabled={disabled || actions.modelViewBlocked} onClick={() => void openRunFile('checkpoint')}>
         {working === 'checkpoint' ? 'Verifying checkpoint…' : 'Open approved checkpoint'}
       </Button>}

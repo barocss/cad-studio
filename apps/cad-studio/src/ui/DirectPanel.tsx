@@ -223,7 +223,7 @@ function Crossings({ id, direct }: { id: string; direct: DirectGeometry }) {
   return <>
     <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.crossings')}</div>
     <label className={FIELD}><span>{t('direct.plane')}</span><NativeSelect className={CONTROL} aria-label={t('direct.crossingPlaneAria')} value={axis} onChange={e => setAxis(e.target.value as 'x' | 'y' | 'z')}><option value="x">X =</option><option value="y">Y =</option><option value="z">Z =</option></NativeSelect></label>
-    <label className={FIELD}><span>At</span><Input type="number" step="any" className="w-24" aria-label="At" value={atText} aria-invalid={at === null}
+    <label className={FIELD}><span>{t('direct2.atLabel')}</span><Input type="number" step="any" className="w-24" aria-label={t('direct2.atLabel')} value={atText} aria-invalid={at === null}
       onChange={e => setAtText(e.target.value)} /></label>
     <Button variant="ghost" aria-label={t('direct.findCrossings')} disabled={at === null} onClick={() => {
       if (at === null) return;
@@ -232,7 +232,7 @@ function Crossings({ id, direct }: { id: string; direct: DirectGeometry }) {
       catch (e) { setRead({ ...owner, found: null, note: e instanceof Error ? e.message : String(e) }); }
     }}>{t('direct.findCrossings')}</Button>
     {note && !found && <div className="muted small">{note}</div>}
-    {found && (found.length ? found.map((c, k) => <div key={k} className="kv" aria-label="Crossing">t {fmtNum(c.t, 5)} <b>{c.point.map(v => fmtNum(v, 3)).join(', ')}</b></div>) : <div className="muted small">The curve does not cross {axis.toUpperCase()} = {at}.</div>)}
+    {found && (found.length ? found.map((c, k) => <div key={k} className="kv" aria-label={t('direct2.crossingAria')}>t {fmtNum(c.t, 5)} <b>{c.point.map(v => fmtNum(v, 3)).join(', ')}</b></div>) : <div className="muted small">{t('direct2.noCrossing', { axis: axis.toUpperCase(), at: String(at) })}</div>)}
   </>;
 }
 
@@ -292,48 +292,48 @@ function SurfaceTools({ id, direct, run, added, onThicken }: { id: string; direc
     {curveDraftInput({ label: 'Within mm', value: tolText, onChange: setTolText, invalid: tol === null, errorId: tolErrorId, min: 0 })}
     {tol === null && <span id={tolErrorId} role="status" className="warn small">Enter a finite non-negative tolerance.</span>}
     <div className="flex flex-wrap gap-1">
-      <Button variant="ghost" aria-label="Remove the surface knot" title={`Remove ${axis} knot nearest value within tolerance`}
+      <Button variant="ghost" aria-label={t('direct2.removeKnotAria')} title={`Remove ${axis} knot nearest value within tolerance`}
         disabled={at === null || tol === null} aria-describedby={tol === null ? tolErrorId : undefined}
-        onClick={() => { if (at !== null && tol !== null) run(() => directOps.removeSurfaceKnot(direct, id, axis, at, tol)); }}>{`Remove knot near ${axis}`}</Button>
-      <Button variant="ghost" aria-label="Lower surface degree" title={`Reduce surface ${axis} degree by 1 within tolerance`}
+        onClick={() => { if (at !== null && tol !== null) run(() => directOps.removeSurfaceKnot(direct, id, axis, at, tol)); }}>{t('direct2.removeKnotBtn', { axis })}</Button>
+      <Button variant="ghost" aria-label={t('direct2.lowerDegreeAria')} title={`Reduce surface ${axis} degree by 1 within tolerance`}
         disabled={tol === null} aria-describedby={tol === null ? tolErrorId : undefined}
-        onClick={() => { if (tol !== null) run(() => directOps.reduceDegree(direct, id, axis, tol)); }}>Lower degree</Button>
+        onClick={() => { if (tol !== null) run(() => directOps.reduceDegree(direct, id, axis, tol)); }}>{t('direct2.lowerDegreeBtn')}</Button>
     </div>
     <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.extend')}</div>
-    <label className={FIELD}><span>Edge</span><NativeSelect className={CONTROL} aria-label="Extend edge" value={edge} onChange={e => setEdge(e.target.value as typeof edge)}>
+    <label className={FIELD}><span>Edge</span><NativeSelect className={CONTROL} aria-label={t('direct2.extendEdgeAria')} value={edge} onChange={e => setEdge(e.target.value as typeof edge)}>
       <option value="u-max">u end</option><option value="u-min">u start</option><option value="v-max">v end</option><option value="v-min">v start</option></NativeSelect></label>
-    <label className={FIELD}><span>Extend by</span><Input type="number" step="any" className="w-24" aria-label="Extend by" value={reachText}
+    <label className={FIELD}><span>Extend by</span><Input type="number" step="any" className="w-24" aria-label={t('direct2.extendByAria')} value={reachText}
       aria-invalid={reach === null || undefined} aria-describedby={reach === null ? reachErrorId : undefined} onChange={event => setReachText(event.target.value)} /></label>
     {reach === null && <span id={reachErrorId} role="status" className="warn small">Enter a finite positive extension distance.</span>}
-    {extendScope.blocked && <p role="note" aria-label="Extend source scope" id={extendScopeId} className="muted small">{extendScope.text}</p>}
+    {extendScope.blocked && <p role="note" aria-label={t('direct2.extendScopeAria')} id={extendScopeId} className="muted small">{extendScope.text}</p>}
     <Button variant="ghost" aria-label={t('direct.extendAria')} title="Extend surface tangentially past edge" disabled={reach === null || extendScope.blocked} aria-describedby={extendDescription} onClick={() => { if (reach !== null && !extendScope.blocked) run(() => directOps.extendSurface(direct, id, edge, reach), added); }}>{t('direct.extendBtn')}</Button>
     <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.offset')}</div>
-    <label className={FIELD}><span>Distance</span><Input type="number" step="any" className="w-24" aria-label="Offset distance" value={offsetText}
+    <label className={FIELD}><span>Distance</span><Input type="number" step="any" className="w-24" aria-label={t('direct2.offsetDistAria')} value={offsetText}
       aria-invalid={offsetDist === null || undefined} aria-describedby={offsetDist === null ? offsetErrorId : undefined} onChange={event => setOffsetText(event.target.value)} /></label>
     {offsetDist === null && <span id={offsetErrorId} role="status" className="warn small">Enter a finite non-zero offset distance.</span>}
     <Button variant="ghost" aria-label={t('direct.offsetAria')} title="Create an offset NURBS surface along its normal" disabled={offsetDist === null} aria-describedby={offsetDist === null ? offsetErrorId : undefined}
       onClick={() => { if (offsetDist !== null) run(() => directOps.offsetSurface(direct, id, offsetDist), added); }}>{t('direct.offsetBtn')}</Button>
     <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.fair')}</div>
-    <label className={FIELD}><span>Strength</span><Input type="number" step="0.05" min={0.05} max={1} className="w-24" aria-label="Fairing strength" value={fairStrengthText}
+    <label className={FIELD}><span>Strength</span><Input type="number" step="0.05" min={0.05} max={1} className="w-24" aria-label={t('direct2.fairStrengthAria')} value={fairStrengthText}
       aria-invalid={fairStrength === null || undefined} aria-describedby={fairStrength === null ? fairErrorId : undefined} onChange={event => setFairStrengthText(event.target.value)} /></label>
-    <label className={FIELD}><span>Passes</span><Input type="number" step="1" min={1} max={20} className="w-24" aria-label="Fairing passes" value={fairIterText}
+    <label className={FIELD}><span>Passes</span><Input type="number" step="1" min={1} max={20} className="w-24" aria-label={t('direct2.fairPassesAria')} value={fairIterText}
       aria-invalid={fairIter === null || undefined} aria-describedby={fairIter === null ? fairErrorId : undefined} onChange={event => setFairIterText(event.target.value)} /></label>
     {(fairStrength === null || fairIter === null) && <span id={fairErrorId} role="status" className="warn small">Enter strength in (0, 1] and passes ≥ 1.</span>}
     <Button variant="ghost" aria-label={t('direct.fairAria')} title="Smooth interior poles while pinning outer boundaries" disabled={fairStrength === null || fairIter === null} aria-describedby={(fairStrength === null || fairIter === null) ? fairErrorId : undefined}
       onClick={() => { if (fairStrength !== null && fairIter !== null) run(() => directOps.fairSurface(direct, id, fairStrength, fairIter), added); }}>{t('direct.fairBtn')}</Button>
     {onThicken && <>
       <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.thicken')}</div>
-      {thickenScope.blocked && <p role="note" aria-label="Thicken source scope" id={thickenScopeId} className="muted small">{thickenScope.text}</p>}
-      <label className={FIELD}><span>Thickness</span><Input type="number" step="any" className="w-24" aria-label="Thickness" value={wallText}
+      {thickenScope.blocked && <p role="note" aria-label={t('direct2.thickenScopeAria')} id={thickenScopeId} className="muted small">{thickenScope.text}</p>}
+      <label className={FIELD}><span>Thickness</span><Input type="number" step="any" className="w-24" aria-label={t('direct2.thicknessAria')} value={wallText}
         aria-invalid={wall === null || undefined} aria-describedby={wall === null ? wallErrorId : undefined} onChange={event => setWallText(event.target.value)} /></label>
       {wall === null && <span id={wallErrorId} role="status" className="warn small">Enter a finite thickness.</span>}
-      <label className={FIELD}><span>Side</span><NativeSelect className={CONTROL} aria-label="Thicken side" value={wallSide} onChange={e => setWallSide(e.target.value as typeof wallSide)}>
+      <label className={FIELD}><span>Side</span><NativeSelect className={CONTROL} aria-label={t('direct2.thickenSideAria')} value={wallSide} onChange={e => setWallSide(e.target.value as typeof wallSide)}>
         <option value="normal">Along the normal</option><option value="reverse">Against it</option><option value="both">Half each way</option></NativeSelect></label>
       <Button variant="ghost" aria-label={t('direct.thickenBtn')} disabled={wall === null || thickenScope.blocked} aria-describedby={[thickenScopeId, ...(wall === null ? [wallErrorId] : [])].join(' ')} onClick={() => { if (wall !== null && !thickenScope.blocked) onThicken(id, wall, wallSide); }}>{t('direct.thickenBtn')}</Button>
     </>}
     <AuditDisclosure auditId="direct-surface-notes" kind="scope" summary="Surface operation notes">
-      <p role="note" aria-label="Iso-curve scope" id={`direct-iso-scope-${encodeURIComponent(id)}`} className="cad-audit-item">{surfaceIsoScope(trims > 0)}</p>
-      {onThicken && !thickenScope.blocked && <p role="note" aria-label="Thicken source scope" id={thickenScopeId} className="cad-audit-item">{thickenScope.text}</p>}
+      <p role="note" aria-label={t('direct2.isoScopeAria')} id={`direct-iso-scope-${encodeURIComponent(id)}`} className="cad-audit-item">{surfaceIsoScope(trims > 0)}</p>
+      {onThicken && !thickenScope.blocked && <p role="note" aria-label={t('direct2.thickenScopeAria')} id={thickenScopeId} className="cad-audit-item">{thickenScope.text}</p>}
     </AuditDisclosure>
     <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.region')}</div>
     {(['u from', 'u to', 'v from', 'v to'] as const).map((label, k) => <label key={label} className={FIELD}><span>{label}</span><Input type="number" step="any" className="w-24" aria-label={label} value={regionDrafts[k][0]}
@@ -399,8 +399,9 @@ function SurfacePoint({ id, direct, u, v }: { id: string; direct: DirectGeometry
 }
 
 function Rename({ direct, id, name, onRename }: { direct: DirectGeometry; id: string; name: string; onRename(n: string): void }) {
+  const t = useStudioT();
   const [text, setText] = useDirectDraft(direct, id, 'object-name', name);
-  return <label className={FIELD}><span>Name</span><Input className={CONTROL} aria-label="Object name" value={text} onChange={e => setText(e.target.value)}
+  return <label className={FIELD}><span>Name</span><Input className={CONTROL} aria-label={t('direct2.objectNameAria')} value={text} onChange={e => setText(e.target.value)}
     onBlur={() => { if (text.trim() && text.trim() !== name.trim()) onRename(text); }} onKeyDown={e => { if (e.key === 'Enter' && text.trim() && text.trim() !== name.trim()) onRename(text); }} /></label>;
 }
 
@@ -443,13 +444,13 @@ function Transform({ direct, selected, moveControls, onRotate, onScale, onDuplic
   return <div className="render-section [&>[data-slot=button]]:self-start">
     <div className="card-title" style={{ marginTop: 8 }}>{t('direct.title.transform')}</div>
     {moveControls}
-    <label className={FIELD}><span>Axis</span><NativeSelect className={CONTROL} aria-label="Rotation axis" value={axis} onChange={e => setAxis(e.target.value as 'x' | 'y' | 'z')}><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>
+    <label className={FIELD}><span>Axis</span><NativeSelect className={CONTROL} aria-label={t('direct2.rotationAxisAria')} value={axis} onChange={e => setAxis(e.target.value as 'x' | 'y' | 'z')}><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>
     <TransformDraft label="Angle °" draft={angle} errorId="direct-rotate-error" />
     <Button variant="ghost" disabled={deg === null} aria-describedby={deg === null ? "direct-rotate-error" : undefined} onClick={() => { if (deg !== null) onRotate(axis, deg); }}>{t('direct.rotate')}</Button>
     <TransformDraft label="Factor" draft={factor} errorId="direct-scale-error" />
     <div className="flex flex-wrap gap-1"><Button variant="ghost" disabled={k === null} aria-describedby={k === null ? "direct-scale-error" : undefined} onClick={() => { if (k !== null) onScale(k); }}>{t('direct.scale')}</Button><Button variant="ghost" aria-describedby="direct-duplicate-relationship" onClick={onDuplicate}>{t('direct.duplicate')}</Button></div>
     <AuditDisclosure auditId="direct-duplicate-note" kind="scope" summary="Copy behavior">
-      <p id="direct-duplicate-relationship" role="note" aria-label="Duplicate relationship" className="cad-audit-item">Creates independent copies in the same position and selects them. Moving a copy or editing its control points does not update the original.</p>
+      <p id="direct-duplicate-relationship" role="note" aria-label={t('direct2.duplicateRelAria')} className="cad-audit-item">{t('direct2.duplicateRelText')}</p>
     </AuditDisclosure>
     {(['× X', '× Y', '× Z'] as const).map((label, i) => <TransformDraft key={label} label={label} draft={stretch[i]} errorId={`direct-stretch-${i}-error`} />)}
     <Button variant="ghost" disabled={!stretchFinite} aria-describedby={!stretchFinite ? st.flatMap((value, i) => value === null ? [`direct-stretch-${i}-error`] : []).join(' ') : undefined} onClick={() => {
