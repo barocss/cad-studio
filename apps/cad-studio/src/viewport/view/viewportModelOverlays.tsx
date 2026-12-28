@@ -58,7 +58,7 @@ export function buildPreSketchModelOverlays({
 }: BuildPreSketchModelOverlaysArgs): React.ReactNode {
   if (props.centreOfMass) {
     const p = projectOverlaySegment(cam, props.centreOfMass, props.centreOfMass, w, h)?.[0];
-    if (p) items.push(<g key="centre-of-mass" aria-label="Pinned centre of mass marker" data-position={props.centreOfMass.join(',')} pointerEvents="none">
+    if (p) items.push(<g key="centre-of-mass" aria-label={studioT('vpOv.comAria')} data-position={props.centreOfMass.join(',')} pointerEvents="none">
       <circle cx={p[0]} cy={p[1]} r={7} fill="none" stroke="#ffc247" strokeWidth={2}/>
       <path d={`M${p[0]-10},${p[1]}h20M${p[0]},${p[1]-10}v20`} stroke="#ffc247" strokeWidth={2}/>
       <text x={p[0]+12} y={p[1]-10} fill="white" stroke="#191919" strokeWidth={3} paintOrder="stroke" fontSize={12}>COM · accepted</text>
@@ -75,7 +75,7 @@ export function buildPreSketchModelOverlays({
       const [p0, p1] = seg;
       const accent = ind.tracking ? '#38bdf8' : '#34d399';
       items.push(
-        <g key="place-on-face-indicator" aria-label="Place on face target normal" data-place-on-face-target="true" pointerEvents="none">
+        <g key="place-on-face-indicator" aria-label={studioT('vpOv.placeOnFaceAria')} data-place-on-face-target="true" pointerEvents="none">
           {tSeg && <line x1={tSeg[0][0]} y1={tSeg[0][1]} x2={tSeg[1][0]} y2={tSeg[1][1]} stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 2" />}
           <line x1={p0[0]} y1={p0[1]} x2={p1[0]} y2={p1[1]} stroke="#0f172a" strokeWidth={5} strokeLinecap="round" />
           <line x1={p0[0]} y1={p0[1]} x2={p1[0]} y2={p1[1]} stroke={accent} strokeWidth={2.5} strokeLinecap="round" />
@@ -103,7 +103,7 @@ export function buildPreSketchModelOverlays({
     items.push(<ConstructionPlanesOverlay key="construction-planes" planes={props.constructionPlanes} cam={cam} w={w} h={h} />);
   if (props.filletEndpoints && 'start' in props.filletEndpoints && !props.modelUnavailable) {
     const ends = props.filletEndpoints;
-    items.push(<g key="fillet-endpoints" aria-label="Fillet endpoints" pointerEvents="none">{[{label:'Start',at:ends.start},{label:'End',at:ends.end},...(ends.stations ?? [])].map(({label,at}) => {
+    items.push(<g key="fillet-endpoints" aria-label={studioT('vpOv.filletEndpointsAria')} pointerEvents="none">{[{label:'Start',at:ends.start},{label:'End',at:ends.end},...(ends.stations ?? [])].map(({label,at}) => {
       const p = projectOverlaySegment(cam, at, at, w, h)?.[0];
       const displayLabel = label === 'Start'
         ? studioT('entity.filletEndpoint.start')
@@ -140,7 +140,7 @@ export function buildPreSketchModelOverlays({
       });
       if (hoverOv.pathD) {
         items.push(
-          <g key="viewport-edge-hover" data-viewport-edge-hover="true" aria-label="Hovered 3D edge" pointerEvents="none">
+          <g key="viewport-edge-hover" data-viewport-edge-hover="true" aria-label={studioT('vpOv.hoveredEdgeAria')} pointerEvents="none">
             <path d={hoverOv.pathD} fill="none" stroke="#38bdf8" strokeOpacity={0.35} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
             <path d={hoverOv.pathD} fill="none" stroke="#38bdf8" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
             {hoverOv.endpoints.map(([ex, ey], idx) => (
@@ -162,7 +162,7 @@ export function buildPreSketchModelOverlays({
       });
       if (selOv.pathD) {
         items.push(
-          <g key="viewport-edge-selected" data-viewport-edge-selected="true" aria-label="Selected 3D edge" pointerEvents="none">
+          <g key="viewport-edge-selected" data-viewport-edge-selected="true" aria-label={studioT('vpOv.selectedEdgeAria')} pointerEvents="none">
             <path d={selOv.pathD} fill="none" stroke="#0f172a" strokeOpacity={0.82} strokeWidth={6.5} strokeLinecap="round" strokeLinejoin="round" />
             <path d={selOv.pathD} fill="none" stroke="#60a5fa" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
             {selOv.endpoints.map(([ex, ey], idx) => (
@@ -175,7 +175,7 @@ export function buildPreSketchModelOverlays({
   }
   if (props.filletPickedEdgeHighlight && !props.modelUnavailable) {
     const segments = props.filletPickedEdgeHighlight;
-    items.push(<g key="fillet-picked-edge-location" aria-label="Picked fillet edge location" pointerEvents="none">
+    items.push(<g key="fillet-picked-edge-location" aria-label={studioT('vpOv.pickedFilletEdgeAria')} pointerEvents="none">
       {segments.map(([a, b], index) => {
         const segment = projectOverlaySegment(cam, a, b, w, h);
         return segment ? <g key={index}>
@@ -188,7 +188,7 @@ export function buildPreSketchModelOverlays({
   if (props.filletBottleneckHighlight && props.filletBottleneckHighlight.length > 0 && !props.modelUnavailable) {
     const segments = props.filletBottleneckHighlight;
     items.push(
-      <g key="fillet-bottleneck-edges" data-fillet-bottleneck-edge="true" aria-label="Bottleneck fillet edge" pointerEvents="none">
+      <g key="fillet-bottleneck-edges" data-fillet-bottleneck-edge="true" aria-label={studioT('vpOv.bottleneckFilletEdgeAria')} pointerEvents="none">
         {segments.map(([a, b], index) => {
           const segment = projectOverlaySegment(cam, a, b, w, h);
           return segment ? (
@@ -204,7 +204,7 @@ export function buildPreSketchModelOverlays({
   }
   if (props.explodeTrails && props.explodeTrails.length > 0 && !props.modelUnavailable) {
     items.push(
-      <g key="assembly-explode-trails" data-explode-trail="true" aria-label="Assembly explode guide lines" pointerEvents="none">
+      <g key="assembly-explode-trails" data-explode-trail="true" aria-label={studioT('vpOv.explodeTrailsAria')} pointerEvents="none">
         {props.explodeTrails.map((trail, index) => {
           const segment = projectOverlaySegment(cam, trail.from, trail.to, w, h);
           return segment ? (
@@ -341,11 +341,11 @@ export function buildMidModelOverlays({
         const size = Math.hypot(c[0] - a[0], c[1] - a[1]); return size >= 2 ? <text key={k} x={a[0]} y={a[1]} fontSize={size} className="underlay-text" transform={`rotate(${(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI).toFixed(2)} ${a[0].toFixed(1)} ${a[1].toFixed(1)})`}>{t.text.split('\n').map((ln, i) => <tspan key={i} x={a[0]} dy={i ? size * 1.25 : 0}>{ln}</tspan>)}</text> : null; })}</g>);
   }
   // A workspace map (RM9b): its voxels as small squares, one path a band of manipulability (blue low, red high).
-  if (!sk && props.cloud?.length && engineLines) items.push(<g key="cloud" aria-label="Workspace map" data-engine-points={props.cloud.length} />);
+  if (!sk && props.cloud?.length && engineLines) items.push(<g key="cloud" aria-label={studioT('vpOv.workspaceMapAria')} data-engine-points={props.cloud.length} />);
   else if (!sk && props.cloud?.length) {
     const bands = Array.from({ length: 8 }, () => [] as string[]);
     for (const c of props.cloud) { const q = cam.project(c.at, w, h); bands[Math.min(7, Math.floor(c.t * 8))].push(`M${(q[0] - 1.5).toFixed(1)} ${(q[1] - 1.5).toFixed(1)}h3v3h-3z`); }
-    items.push(<g key="cloud" aria-label="Workspace map">{bands.map((d, k) => d.length ? <path key={k} d={d.join('')} fill={`hsl(${240 - k * 34} 80% 55%)`} fillOpacity={0.75} /> : null)}</g>);
+    items.push(<g key="cloud" aria-label={studioT('vpOv.workspaceMapAria')}>{bands.map((d, k) => d.length ? <path key={k} d={d.join('')} fill={`hsl(${240 - k * 34} 80% 55%)`} fillOpacity={0.75} /> : null)}</g>);
   }
   // The selected curve's or surface's poles, the picked one ringed.
   if (!sk) (props.poles ?? []).forEach(p => {
@@ -368,7 +368,7 @@ export function buildMidModelOverlays({
       const label = `${hoveredVertex.at[0].toFixed(1)}, ${hoveredVertex.at[1].toFixed(1)}, ${hoveredVertex.at[2].toFixed(1)} mm`;
       const tw = Math.max(76, label.length * 7.2 + 18);
       items.push(
-        <g key="vertex-hover" className="scan-snap-mark" aria-label="Snapped scan point">
+        <g key="vertex-hover" className="scan-snap-mark" aria-label={studioT('vpOv.snappedScanPtAria')}>
           <circle cx={q[0]} cy={q[1]} r={7} className="vertex-mark hover" />
           <line x1={q[0] - 11} y1={q[1]} x2={q[0] - 4} y2={q[1]} className="vertex-mark hover" />
           <line x1={q[0] + 4} y1={q[1]} x2={q[0] + 11} y2={q[1]} className="vertex-mark hover" />
@@ -545,7 +545,7 @@ export function buildPostMeasureModelOverlays({
       const p = cam.project([scOverlay.points[i], scOverlay.points[i + 1], scOverlay.points[i + 2]], w, h);
       pts.push(<circle key={'p' + i} cx={p[0]} cy={p[1]} r={3.5} fill={ACCENT_OF[themeName]} fillOpacity={0.95} />);
     }
-    items.push(<g key="steps-connections" aria-label="Assembly step connection links">{segs}{pts}</g>);
+    items.push(<g key="steps-connections" aria-label={studioT('vpOv.stepConnLinksAria')}>{segs}{pts}</g>);
   }
   if (props.tool) items.push(<g key="tool" className="vp-tool">{props.tool.marks(toolView())}</g>);
   const dr = drag.current;

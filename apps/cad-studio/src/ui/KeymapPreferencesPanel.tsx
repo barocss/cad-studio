@@ -270,7 +270,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                 role="radio"
                 aria-checked={active}
                 data-keymap-preset-card={preset.id}
-                className={`h-auto flex-col items-start gap-0.5 p-2.5 text-left whitespace-normal ${active ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : ''}`}
+                className={`h-auto flex-col items-start gap-0.5 p-2.5 text-left whitespace-normal ${active ? 'border-primary bg-primary/15' : ''}`}
                 onClick={() => {
                   setPendingConflict(null);
                   setCapturingId(null);
@@ -287,7 +287,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
 
       {importPreview && (
         <section
-          className="space-y-2 rounded-md border border-[var(--accent)]/60 bg-[var(--panel-2)]/70 p-2.5 text-xs"
+          className="space-y-2 rounded-md border border-primary/60 bg-[var(--panel-2)]/70 p-2.5 text-xs"
           aria-label={t('keymap.importPreviewAria')}
           data-keymap-import-preview="true"
           data-import-format={importPreview.detectedFormat}
@@ -510,7 +510,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                 key={cmd.id}
                 role="listitem"
                 data-command-row={cmd.id}
-                className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-[13px] ${isCapturing ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--panel-2)]/40'}`}
+                className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-[13px] ${isCapturing ? 'border-primary bg-primary/15' : 'border-[var(--line)] bg-[var(--panel-2)]/40'}`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
