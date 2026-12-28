@@ -9,6 +9,7 @@ import { buildPointAttachment, buildSelectionAttachments, clearChatAttachments, 
 import { clearConstraintInspection } from '../../../sketch/constraintInspection';
 import type { Active } from '../../commandState';
 import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
+import { getShortcutLabel, loadKeymapPreferences } from '../../commands/keymap';
 import { mapKeyToQuickDrawTool } from '../../../sketch/modelessQuickDraw';
 import { emptySel } from '../../studioConstants';
 import { useStudioKeyboard } from '../../useStudioKeyboard';
@@ -143,7 +144,8 @@ export function useStudioPrintAndKeyboard({ core, lifecycle, evalAndCommits, tnp
     const face = body.mesh.faces[faceIndex];
     if (!face) {
       const locale = loadStudioLocale();
-      setToast({ title: studioT(locale, 'sessionToast.printFaceTitle'), hint: studioT(locale, 'sessionToast.printFaceSelectPlanarHint'), detail: '' });
+      const printFaceShortcut = getShortcutLabel('model.printFace', loadKeymapPreferences()) ?? '⌘B';
+      setToast({ title: studioT(locale, 'sessionToast.printFaceTitle'), hint: studioT(locale, 'sessionToast.printFaceSelectPlanarHint', { shortcut: printFaceShortcut }), detail: '' });
       return false;
     }
     const result = setBodyPrintFace(doc, body, face);
@@ -201,7 +203,8 @@ export function useStudioPrintAndKeyboard({ core, lifecycle, evalAndCommits, tnp
     const body = picked ? bodies[picked.body] : undefined;
     if (!picked || !body) {
       const locale = loadStudioLocale();
-      setToast({ title: studioT(locale, 'sessionToast.printFaceShortcutTitle'), hint: studioT(locale, 'sessionToast.printFacePickPlanarHint'), detail: '' });
+      const printFaceShortcut = getShortcutLabel('model.printFace', loadKeymapPreferences()) ?? '⌘B';
+      setToast({ title: studioT(locale, 'sessionToast.printFaceShortcutTitle', { shortcut: printFaceShortcut }), hint: studioT(locale, 'sessionToast.printFacePickPlanarHint'), detail: '' });
       return false;
     }
     return applyPrintFace(body, picked.face);

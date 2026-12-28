@@ -559,8 +559,8 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                   data-print-infill={pct}
                   className={
                     infillPct === pct
-                      ? 'h-5 border-primary bg-primary/15 px-1.5 font-mono text-[10.5px] font-semibold text-foreground'
-                      : 'h-5 px-1.5 font-mono text-[10.5px] text-muted-foreground'
+                      ? 'h-6 border-primary bg-primary/15 px-2 font-mono text-[11px] font-semibold text-foreground'
+                      : 'h-6 px-2 font-mono text-[11px] text-muted-foreground'
                   }
                   onClick={() => setInfillPct(pct)}
                 >

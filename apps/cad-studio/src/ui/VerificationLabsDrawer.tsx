@@ -629,7 +629,7 @@ export function VerificationLabsDrawer({
               <span className="truncate">
                 {t('labsWorkbench.packs.enablePackForMatches', { pack: packLabel, count: hit.matchCount })}
               </span>
-              <span className="shrink-0 font-mono text-[11px]">{hit.firstLab.label}</span>
+              <span className="shrink-0 font-mono text-[11px]">{localizedLabLabel(hit.firstLab)}</span>
             </Button>
           );
         })}
