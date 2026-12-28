@@ -74,6 +74,20 @@ export function toggleConstructionOnShapes(
   return { shapes: nextShapes, markedConstruction: nextFlag };
 }
 
+function isFiniteBox(box: Bounds2D | null | undefined): box is Bounds2D {
+  return Boolean(
+    box &&
+    Number.isFinite(box.minX) &&
+    Number.isFinite(box.maxX) &&
+    Number.isFinite(box.minY) &&
+    Number.isFinite(box.maxY) &&
+    Number.isFinite(box.cx) &&
+    Number.isFinite(box.cy) &&
+    Number.isFinite(box.width) &&
+    Number.isFinite(box.height),
+  );
+}
+
 /** Deep-clone selected shapes translated by `(dx, dy)` and return appended indices. */
 export function cloneSelectedShapes(
   shapes: readonly SketchShape[],
@@ -81,6 +95,9 @@ export function cloneSelectedShapes(
   dx = 0,
   dy = 0,
 ): { readonly shapes: SketchShape[]; readonly newIndices: number[] } {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+    return { shapes: [...shapes], newIndices: [] };
+  }
   const next = [...shapes];
   const newIndices: number[] = [];
   for (const idx of selectedIndices) {
@@ -102,11 +119,24 @@ export function duplicateStepRepeatShapes(
   if (!lastDelta || lastDelta.kind === 'move') {
     const dx = lastDelta?.dx ?? 10;
     const dy = lastDelta?.dy ?? -10;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+      return { shapes: [...shapes], newIndices: [] };
+    }
     return cloneSelectedShapes(shapes, selectedIndices, dx, dy);
+  }
+  if (lastDelta.kind === 'rotate' && lastDelta.angleDeg !== undefined && !Number.isFinite(lastDelta.angleDeg)) {
+    return { shapes: [...shapes], newIndices: [] };
+  }
+  if (
+    lastDelta.kind === 'scale' &&
+    ((lastDelta.scaleX !== undefined && !Number.isFinite(lastDelta.scaleX)) ||
+      (lastDelta.scaleY !== undefined && !Number.isFinite(lastDelta.scaleY)))
+  ) {
+    return { shapes: [...shapes], newIndices: [] };
   }
   const cloned = cloneSelectedShapes(shapes, selectedIndices, 0, 0);
   const box = computeSelectionBounds(cloned.shapes, cloned.newIndices);
-  if (!box) return cloned;
+  if (!isFiniteBox(box)) return cloned;
   if (lastDelta.kind === 'rotate' && lastDelta.angleDeg) {
     return {
       shapes: rotateSelectedShapes(cloned.shapes, cloned.newIndices, [box.cx, box.cy], lastDelta.angleDeg),
@@ -193,7 +223,7 @@ export function distributeSelectedShapes(
     .map(index => {
       const sh = shapes[index];
       const box = sh ? computeShapeBounds(sh) : null;
-      return sh && box ? { index, box } : null;
+      return sh && isFiniteBox(box) ? { index, box } : null;
     })
     .filter((v): v is { index: number; box: Bounds2D } => v !== null);
   if (items.length < 3) return [...shapes];

@@ -42,6 +42,7 @@ export function detectAnalyticSlotFromPolygon(
   }
 
   const pts = shape.points as readonly P2[];
+  if (pts.some(p => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return null;
   const b = shape.bulges;
 
   const isStraight = (v: number) => Number.isFinite(v) && Math.abs(v) <= STRAIGHT_BULGE_TOL;

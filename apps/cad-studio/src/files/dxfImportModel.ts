@@ -381,11 +381,20 @@ export function evaluateDxfImportPreview(
   };
 }
 
+function assertFiniteDxfPoint(p: readonly [number, number], context: string): void {
+  if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) {
+    throw new Error(`DXF import contains non-finite coordinate in ${context}.`);
+  }
+}
+
 function shiftLoopSegment(seg: DxfSketchSegment, dx: number, dy: number): LoopSegment {
-  const shift = (p: readonly [number, number]): [number, number] => [
-    Math.round((p[0] - dx) * 1e6) / 1e6,
-    Math.round((p[1] - dy) * 1e6) / 1e6,
-  ];
+  const shift = (p: readonly [number, number]): [number, number] => {
+    assertFiniteDxfPoint(p, seg.kind);
+    return [
+      Math.round((p[0] - dx) * 1e6) / 1e6,
+      Math.round((p[1] - dy) * 1e6) / 1e6,
+    ];
+  };
   if (seg.kind === 'line') {
     return { kind: 'line', start: shift(seg.start), end: shift(seg.end) };
   }
@@ -439,12 +448,19 @@ export function buildDxfImportDoc(
         : 'No sketch geometry found on the selected layers.',
     );
   }
+  if (preview.boundsMM) {
+    assertFiniteDxfPoint(preview.boundsMM.min, 'boundsMM.min');
+    assertFiniteDxfPoint(preview.boundsMM.max, 'boundsMM.max');
+  }
   const dx = options.centerOnOrigin && preview.boundsMM
     ? (preview.boundsMM.min[0] + preview.boundsMM.max[0]) / 2
     : 0;
   const dy = options.centerOnOrigin && preview.boundsMM
     ? (preview.boundsMM.min[1] + preview.boundsMM.max[1]) / 2
     : 0;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+    throw new Error('DXF import contains non-finite origin offset.');
+  }
 
   const { segments, regions, holes } = convertProfileLoops(preview.sketch.profiles, dx, dy);
   const plane = DXF_IMPORT_PLANE_SPECS[options.plane];

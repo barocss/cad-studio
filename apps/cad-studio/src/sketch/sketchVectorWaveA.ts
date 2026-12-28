@@ -144,6 +144,9 @@ export function insertMidPathVertexOnSegment(
   segmentId: string,
   t: number,
 ): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly insertedVertexId: string } | { readonly ok: false; readonly reason: string } {
+  if (!Number.isFinite(t) || t <= 0 || t >= 1) {
+    return { ok: false, reason: 'Invalid split parameter t' };
+  }
   const split = splitVectorNetworkSegmentAtT(net, segmentId, t);
   if (!split.ok) return split;
   const srcSeg = net.segments.find(s => s.id === segmentId);

@@ -23,26 +23,32 @@ export interface LinearSpanDimensionGeometry {
 }
 
 function xy(p: ScreenPt): ScreenXY {
-  return [p[0], p[1]];
+  return [Number.isFinite(p[0]) ? p[0] : 0, Number.isFinite(p[1]) ? p[1] : 0];
 }
 
 function unitVec(a: ScreenPt, b: ScreenPt, fallback: ScreenXY = [1, 0]): ScreenXY {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const l = Math.hypot(dx, dy);
-  if (!(l > 1e-6)) return fallback;
+  if (!Number.isFinite(l) || !(l > 1e-6)) return fallback;
   return [dx / l, dy / l];
 }
 
 function addVec(a: ScreenPt, dir: ScreenXY, k: number): [number, number] {
-  return [a[0] + dir[0] * k, a[1] + dir[1] * k];
+  const sk = Number.isFinite(k) ? k : 0;
+  const ax = Number.isFinite(a[0]) ? a[0] : 0;
+  const ay = Number.isFinite(a[1]) ? a[1] : 0;
+  return [ax + dir[0] * sk, ay + dir[1] * sk];
 }
 
 export function buildDimensionArrowPath(tip: ScreenPt, dir: ScreenXY, length = 8, halfWidth = 3.5): string {
-  const back = addVec(tip, dir, -length);
-  const sx = -dir[1] * halfWidth;
-  const sy = dir[0] * halfWidth;
-  return `M${tip[0]},${tip[1]}L${back[0] + sx},${back[1] + sy}L${back[0] - sx},${back[1] - sy}Z`;
+  const safeTip = xy(tip);
+  const safeLen = Number.isFinite(length) ? length : 8;
+  const safeHalf = Number.isFinite(halfWidth) ? halfWidth : 3.5;
+  const back = addVec(safeTip, dir, -safeLen);
+  const sx = -dir[1] * safeHalf;
+  const sy = dir[0] * safeHalf;
+  return `M${safeTip[0]},${safeTip[1]}L${back[0] + sx},${back[1] + sy}L${back[0] - sx},${back[1] - sy}Z`;
 }
 
 /**
@@ -57,9 +63,10 @@ export function computeArcRadialLeader(
 ): ArcRadialLeaderGeometry {
   const c = xy(center);
   const m = xy(arcMid);
+  const safeOffset = Number.isFinite(offsetPx) ? offsetPx : 30;
   const dir = unitVec(c, m, [0, -1]);
-  const pillAt = addVec(m, dir, offsetPx);
-  const leaderEnd = addVec(pillAt, dir, -Math.min(12, offsetPx * 0.4));
+  const pillAt = addVec(m, dir, safeOffset);
+  const leaderEnd = addVec(pillAt, dir, -Math.min(12, safeOffset * 0.4));
   return {
     center: c,
     arcMid: m,
@@ -81,21 +88,27 @@ export function computeLinearSpanGeometry(
   offsetPx = 26,
   ends: readonly [ScreenPt, ScreenPt] = [a, b],
 ): LinearSpanDimensionGeometry {
-  const u = unitVec(ends[0], ends[1], [1, 0]);
+  const sa = xy(a);
+  const sb = xy(b);
+  const sc = xy(centroid);
+  const se0 = xy(ends[0]);
+  const se1 = xy(ends[1]);
+  const safeOffset = Number.isFinite(offsetPx) ? offsetPx : 26;
+  const u = unitVec(se0, se1, [1, 0]);
   const nrm: ScreenXY = [-u[1], u[0]];
-  const mid: ScreenXY = [(ends[0][0] + ends[1][0]) / 2, (ends[0][1] + ends[1][1]) / 2];
-  const dPlus = (mid[0] + nrm[0] - centroid[0]) ** 2 + (mid[1] + nrm[1] - centroid[1]) ** 2;
-  const dMinus = (mid[0] - nrm[0] - centroid[0]) ** 2 + (mid[1] - nrm[1] - centroid[1]) ** 2;
+  const mid: ScreenXY = [(se0[0] + se1[0]) / 2, (se0[1] + se1[1]) / 2];
+  const dPlus = (mid[0] + nrm[0] - sc[0]) ** 2 + (mid[1] + nrm[1] - sc[1]) ** 2;
+  const dMinus = (mid[0] - nrm[0] - sc[0]) ** 2 + (mid[1] - nrm[1] - sc[1]) ** 2;
   const outward: ScreenXY = dPlus >= dMinus
     ? [nrm[0] || 0, nrm[1] || 0]
     : [(-nrm[0]) || 0, (-nrm[1]) || 0];
-  const startGap = Math.min(Math.abs(offsetPx), 4);
-  const extDir: ScreenXY = offsetPx < 0 ? [-outward[0], -outward[1]] : outward;
-  const a2 = addVec(ends[0], outward, offsetPx);
-  const b2 = addVec(ends[1], outward, offsetPx);
+  const startGap = Math.min(Math.abs(safeOffset), 4);
+  const extDir: ScreenXY = safeOffset < 0 ? [-outward[0], -outward[1]] : outward;
+  const a2 = addVec(se0, outward, safeOffset);
+  const b2 = addVec(se1, outward, safeOffset);
   return {
-    ext1: [addVec(a, extDir, startGap), addVec(a2, extDir, 5)],
-    ext2: [addVec(b, extDir, startGap), addVec(b2, extDir, 5)],
+    ext1: [addVec(sa, extDir, startGap), addVec(a2, extDir, 5)],
+    ext2: [addVec(sb, extDir, startGap), addVec(b2, extDir, 5)],
     line: [a2, b2],
     arrow1Path: buildDimensionArrowPath(a2, [-u[0], -u[1]]),
     arrow2Path: buildDimensionArrowPath(b2, u),
@@ -113,6 +126,8 @@ export function normalizePolygonDimKey(shape: Polygon, key: string): string {
   if (!m) return key;
   const idx = Number(m[2]);
   if (!Number.isSafeInteger(idx) || idx < 0 || idx >= shape.points.length) return key;
-  const isArc = Math.abs(shape.bulges?.[idx] ?? 0) > 1e-6;
+  const bulge = shape.bulges?.[idx] ?? 0;
+  if (!Number.isFinite(bulge)) return key;
+  const isArc = Math.abs(bulge) > 1e-6;
   return `${isArc ? 'rad' : 'len'}${idx}`;
 }

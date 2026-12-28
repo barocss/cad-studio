@@ -338,7 +338,9 @@ export function computeExactRegionMetrics(
 }
 
 export function formatRegionHoverLabel(areaMm2: number, perimeterMm: number): string {
-  return `${areaMm2.toFixed(1)} mm² · ${perimeterMm.toFixed(1)} mm`;
+  const safeArea = Number.isFinite(areaMm2) ? Math.max(0, areaMm2) : 0;
+  const safePerim = Number.isFinite(perimeterMm) ? Math.max(0, perimeterMm) : 0;
+  return `${safeArea.toFixed(1)} mm² · ${safePerim.toFixed(1)} mm`;
 }
 
 /**

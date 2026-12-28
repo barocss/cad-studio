@@ -250,17 +250,34 @@ export interface TidyUpResult {
  * Snap `>= 3` (or `>= 2`) scattered selected shapes into a clean evenly spaced
  * horizontal row, vertical column, or 2D grid (`Tidy Up`).
  */
+function isFiniteBounds2D(box: Bounds2D | null | undefined): box is Bounds2D {
+  return Boolean(
+    box &&
+    Number.isFinite(box.minX) &&
+    Number.isFinite(box.maxX) &&
+    Number.isFinite(box.minY) &&
+    Number.isFinite(box.maxY) &&
+    Number.isFinite(box.cx) &&
+    Number.isFinite(box.cy) &&
+    Number.isFinite(box.width) &&
+    Number.isFinite(box.height),
+  );
+}
+
 export function tidyUpShapes(
   shapes: readonly SketchShape[],
   selectedIndices: readonly number[],
   opts: { readonly defaultGapMm?: number } = {},
 ): TidyUpResult | { readonly ok: false; readonly reason: string } {
+  if (opts.defaultGapMm !== undefined && !Number.isFinite(opts.defaultGapMm)) {
+    return { ok: false, reason: srT('sketch.reason.tidyUpMinShapes') };
+  }
   const items: { idx: number; box: Bounds2D }[] = [];
   for (const idx of selectedIndices) {
     const sh = shapes[idx];
     if (!sh) continue;
     const box = computeShapeBounds(sh);
-    if (box) items.push({ idx, box });
+    if (isFiniteBounds2D(box)) items.push({ idx, box });
   }
   if (items.length < 2) {
     return { ok: false, reason: srT('sketch.reason.tidyUpMinShapes') };
@@ -507,18 +524,18 @@ export function applyUniformSmartGap(
   axis: 'horizontal' | 'vertical',
   nextGapMm: number,
 ): SketchShape[] {
-  if (orderedShapeIndices.length < 2) return [...shapes];
+  if (orderedShapeIndices.length < 2 || !Number.isFinite(nextGapMm)) return [...shapes];
   const clampedGap = Math.max(0, round2(nextGapMm));
   const out = [...shapes];
   const firstBox = computeShapeBounds(out[orderedShapeIndices[0]]);
-  if (!firstBox) return out;
+  if (!isFiniteBounds2D(firstBox)) return out;
 
   if (axis === 'horizontal') {
     let cursorX = firstBox.maxX + clampedGap;
     for (let i = 1; i < orderedShapeIndices.length; i++) {
       const idx = orderedShapeIndices[i];
       const box = computeShapeBounds(out[idx]);
-      if (!box) continue;
+      if (!isFiniteBounds2D(box)) continue;
       const dx = cursorX - box.minX;
       out[idx] = translateShape(out[idx], dx, 0);
       cursorX += box.width + clampedGap;
@@ -530,7 +547,7 @@ export function applyUniformSmartGap(
   for (let i = 1; i < orderedShapeIndices.length; i++) {
     const idx = orderedShapeIndices[i];
     const box = computeShapeBounds(out[idx]);
-    if (!box) continue;
+    if (!isFiniteBounds2D(box)) continue;
     const dy = cursorTopY - box.maxY;
     out[idx] = translateShape(out[idx], 0, dy);
     cursorTopY -= box.height + clampedGap;
