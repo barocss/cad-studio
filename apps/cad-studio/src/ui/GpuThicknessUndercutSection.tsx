@@ -7,7 +7,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateGpuRayDfmPanel,
@@ -80,50 +86,59 @@ export function GpuThicknessUndercutSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
             Target Mesh
-            <NativeSelect
-              aria-label="GPU Ray DFM Mesh Source"
+            <Select
               value={sourceId}
-              onChange={(e) => setSourceId(e.target.value as RayDfmSourceId)}
-              className="h-6 w-full text-[11px]"
+              onValueChange={(v) => setSourceId(v as RayDfmSourceId)}
             >
-              {RAY_DFM_SOURCE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="GPU Ray DFM Mesh Source" size="sm" className="h-6 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RAY_DFM_SOURCE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.id} value={opt.id} className="text-[11px]">
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               Pull Axis
-              <NativeSelect
-                aria-label="Mold Pull Axis"
+              <Select
                 value={pullAxis}
-                onChange={(e) => setPullAxis(e.target.value as PullAxisKey)}
-                className="h-6 w-full text-[11px]"
+                onValueChange={(v) => setPullAxis(v as PullAxisKey)}
               >
-                {PULL_AXIS_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="Mold Pull Axis" size="sm" className="h-6 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PULL_AXIS_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.key} value={opt.key} className="text-[11px]">
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               Parting Rule
-              <NativeSelect
-                aria-label="Parting Line Mode"
+              <Select
                 value={partingMode}
-                onChange={(e) => setPartingMode(e.target.value as PartingMode)}
-                className="h-6 w-full text-[11px]"
+                onValueChange={(v) => setPartingMode(v as PartingMode)}
               >
-                {PARTING_MODE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="Parting Line Mode" size="sm" className="h-6 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PARTING_MODE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-[11px]">
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           </div>
 

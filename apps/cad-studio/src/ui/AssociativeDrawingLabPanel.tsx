@@ -19,7 +19,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   GDT_FASTENER_TYPE_OPTIONS,
   GDT_FEATURE_KIND_OPTIONS,
@@ -211,34 +217,40 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
           <InspectorSection title={t('assocDraw.gdt.vcTitle')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('assocDraw.gdt.featureKind')}</span>
-              <NativeSelect
-                aria-label={t('assocDraw.gdt.featureKindAria')}
+              <Select
                 value={featureKind}
-                onChange={e => setFeatureKind(e.target.value as GdtFeatureKind)}
-                className="h-7 text-[11px]"
+                onValueChange={v => setFeatureKind(v as GdtFeatureKind)}
               >
-                {GDT_FEATURE_KIND_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>
-                    {t(`assocDraw.gdt.featureKind.${opt.value}` as StudioMessageKey)}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('assocDraw.gdt.featureKindAria')} className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GDT_FEATURE_KIND_OPTIONS.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-[11px]">
+                      {t(`assocDraw.gdt.featureKind.${opt.value}` as StudioMessageKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('assocDraw.gdt.modifier')}</span>
-              <NativeSelect
-                aria-label={t('assocDraw.gdt.modifierAria')}
+              <Select
                 value={modifier}
-                onChange={e => setModifier(e.target.value as GdtMaterialModifier)}
-                className="h-7 text-[11px]"
+                onValueChange={v => setModifier(v as GdtMaterialModifier)}
               >
-                {GDT_MODIFIER_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>
-                    {t(`assocDraw.gdt.modifier.${opt.value}` as StudioMessageKey)}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('assocDraw.gdt.modifierAria')} className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GDT_MODIFIER_OPTIONS.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-[11px]">
+                      {t(`assocDraw.gdt.modifier.${opt.value}` as StudioMessageKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-2 gap-1.5">
@@ -331,18 +343,21 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('assocDraw.gdt.fastenerType')}</span>
-              <NativeSelect
-                aria-label={t('assocDraw.gdt.fastenerTypeAria')}
+              <Select
                 value={fastenerType}
-                onChange={e => setFastenerType(e.target.value as 'floating' | 'fixed')}
-                className="h-7 text-[11px]"
+                onValueChange={v => setFastenerType(v as 'floating' | 'fixed')}
               >
-                {GDT_FASTENER_TYPE_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>
-                    {t(`assocDraw.gdt.fastenerType.${opt.value}` as StudioMessageKey)}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('assocDraw.gdt.fastenerTypeAria')} className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GDT_FASTENER_TYPE_OPTIONS.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-[11px]">
+                      {t(`assocDraw.gdt.fastenerType.${opt.value}` as StudioMessageKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-3 gap-1.5">

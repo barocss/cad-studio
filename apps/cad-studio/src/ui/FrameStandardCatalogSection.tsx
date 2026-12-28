@@ -5,7 +5,13 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { PanelCard, StatusBanner } from '@/components/ui/panel';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
@@ -109,30 +115,36 @@ export function FrameStandardCatalogSection({
       <div className="grid grid-cols-1 gap-1.5 text-xs">
         <label className="flex flex-col gap-0.5">
           <span className="text-[10.5px] text-muted-foreground">Standard Series</span>
-          <NativeSelect
-            aria-label="Structural frame standard series"
-            data-frame-catalog-select="true"
+          <Select
             value={catalog}
-            onChange={e => handleCatalogChange(e.target.value as StandardSectionCatalogId)}
+            onValueChange={v => handleCatalogChange(v as StandardSectionCatalogId)}
           >
-            {FRAME_CATALOG_OPTIONS.map(opt => (
-              <option key={opt.id} value={opt.id}>{opt.label}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="Structural frame standard series" data-frame-catalog-select="true" className="h-7 w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FRAME_CATALOG_OPTIONS.map(opt => (
+                <SelectItem key={opt.id} value={opt.id} className="text-xs">{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <label className="flex flex-col gap-0.5">
           <span className="text-[10.5px] text-muted-foreground">Profile Designation</span>
-          <NativeSelect
-            aria-label="Structural frame profile designation"
-            data-frame-profile-select="true"
+          <Select
             value={activeCode}
-            onChange={e => setSelectedCode(e.target.value)}
+            onValueChange={v => setSelectedCode(v)}
           >
-            {codes.map(code => (
-              <option key={code} value={code}>{code}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label="Structural frame profile designation" data-frame-profile-select="true" className="h-7 w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {codes.map(code => (
+                <SelectItem key={code} value={code} className="text-xs">{code}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
       </div>
 
@@ -179,15 +191,18 @@ export function FrameStandardCatalogSection({
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="text-[10px] text-muted-foreground">End Cut</span>
-          <NativeSelect
-            aria-label="Cut-list end cut type"
-            className="h-7 text-xs"
+          <Select
             value={endCut}
-            onChange={e => setEndCut(e.target.value === 'mitre-45' ? 'mitre-45' : 'square')}
+            onValueChange={v => setEndCut(v === 'mitre-45' ? 'mitre-45' : 'square')}
           >
-            <option value="square">Square</option>
-            <option value="mitre-45">Mitre 45°</option>
-          </NativeSelect>
+            <SelectTrigger aria-label="Cut-list end cut type" className="h-7 w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="square" className="text-xs">Square</SelectItem>
+              <SelectItem value="mitre-45" className="text-xs">Mitre 45°</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
       </div>
 
