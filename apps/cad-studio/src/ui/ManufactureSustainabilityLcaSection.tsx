@@ -12,7 +12,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   LCA_MATERIAL_OPTIONS,
   LCA_PROCESS_OPTIONS,
@@ -88,51 +94,51 @@ export function ManufactureSustainabilityLcaSection({
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
           <span>{t('mfg.lca.materialFeedstock')}</span>
-          <NativeSelect
-            value={material}
-            onChange={(e) => setMaterial(e.target.value as LcaMaterialId)}
-            className="h-7 text-[11px]"
-            data-cad-field="lca-material"
-          >
-            {LCA_MATERIAL_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {t(`mfg.lca.mat.${opt.value}` as 'mfg.lca.mat.aluminum-6061')}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select value={material} onValueChange={(v) => setMaterial(v as LcaMaterialId)}>
+            <SelectTrigger className="h-7 text-[11px]" data-cad-field="lca-material">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {LCA_MATERIAL_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {t(`mfg.lca.mat.${opt.value}` as 'mfg.lca.mat.aluminum-6061')}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('mfg.lca.process')}</span>
-            <NativeSelect
-              value={process}
-              onChange={(e) => setProcess(e.target.value as ManufacturingProcessKind)}
-              className="h-7 text-[11px]"
-              data-cad-field="lca-process"
-            >
-              {LCA_PROCESS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {t(`mfg.cost.proc.${opt.value}` as 'mfg.cost.proc.cnc-milling')}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select value={process} onValueChange={(v) => setProcess(v as ManufacturingProcessKind)}>
+              <SelectTrigger className="h-7 text-[11px]" data-cad-field="lca-process">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LCA_PROCESS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {t(`mfg.cost.proc.${opt.value}` as 'mfg.cost.proc.cnc-milling')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('mfg.lca.electricityGrid')}</span>
-            <NativeSelect
-              value={region}
-              onChange={(e) => setRegion(e.target.value as LcaManufacturingRegion)}
-              className="h-7 text-[11px]"
-              data-cad-field="lca-region"
-            >
-              {LCA_REGION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {t(`mfg.lca.region.${opt.value}` as 'mfg.lca.region.global-avg')}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select value={region} onValueChange={(v) => setRegion(v as LcaManufacturingRegion)}>
+              <SelectTrigger className="h-7 text-[11px]" data-cad-field="lca-region">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LCA_REGION_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {t(`mfg.lca.region.${opt.value}` as 'mfg.lca.region.global-avg')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
         </div>
       </InspectorSection>
