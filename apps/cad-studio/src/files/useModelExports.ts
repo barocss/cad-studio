@@ -290,6 +290,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     boundaries: nativeBoundaryLabel(body, stlTranslateTopo),
     open: !!body.topology?.openShells,
     hidden: effectiveStlTarget === 'assembly' ? false : !!lookOf(doc, body).hidden,
+    triangleCount: Math.floor((body.mesh.indices?.length ?? 0) / 3),
   }));
   const stlLossText = stlMeshLoss(stlUnit, stlFormat);
   const stlLossHint = stlOmitsPlacedParts ? `${stlPlacedHint} ${stlLossText}` : stlLossText;
