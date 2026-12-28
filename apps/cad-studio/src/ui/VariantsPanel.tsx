@@ -16,6 +16,7 @@ import { DockSection } from '../layout/DockSection';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, NUM, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input as TextInput } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
@@ -68,7 +69,7 @@ export function VariantsPanel({ doc, variants, onCommit, onError, onClose }: {
           <label className={FIELD}><span>{input.name}</span>
             {input.type === 'number' ? <span className={NUM}><TextInput type="number" step="any" min={input.min} max={input.max} aria-label={t('varPanel.valueOfAria', { name: input.name })} aria-invalid={!!inputError || undefined} aria-describedby={inputError ? errorId : undefined} className={edited ? 'border-primary' : ''}
                 value={String(x)} onChange={e => { const n = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(n)) set(input, n); }} onKeyDown={e => e.stopPropagation()} />{input.unit && <em>{UNIT[input.unit]}</em>}</span>
-              : input.type === 'boolean' ? <input type="checkbox" className={TICK} aria-label={t('varPanel.valueOfAria', { name: input.name })} checked={x === true} onChange={e => set(input, e.target.checked)} />
+              : input.type === 'boolean' ? <Checkbox aria-label={t('varPanel.valueOfAria', { name: input.name })} checked={x === true} onCheckedChange={checked => set(input, checked)} />
               : <NativeSelect className={CONTROL + (edited ? ' border-primary' : '')} aria-label={t('varPanel.valueOfAria', { name: input.name })} value={String(x)} onChange={e => set(input, e.target.value)}>
                   {(input.choices ?? []).map(c => <option key={c.value} value={c.value}>{c.label ?? c.value}</option>)}</NativeSelect>}
           </label>

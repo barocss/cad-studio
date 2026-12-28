@@ -8,6 +8,7 @@ import { FIELD } from './panelStyles';
 import { resetInstancePlacement } from './instancePlacement';
 import { liveDraggedInstance, type LiveInstanceDrag } from '../assembly/liveInstanceDrag';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 /** A placed part: its name, position and rotation (applied on Enter or when a box is left), duplicate, hide, remove. */
@@ -89,9 +90,9 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
         onPointerDown={e => e.preventDefault()} onClick={() => { const next = resetInstancePlacement(inst); if (next !== inst) onChange(next); }}>{t('instancePanel.resetPlacement')}</Button>
       </>}
       {!driven && <>
-        <label className="kv"><span>{t('instancePanel.ghost')}</span><input type="checkbox" aria-label={t('instancePanel.ghostAria')} checked={!!inst.ghost}
+        <label className="kv"><span>{t('instancePanel.ghost')}</span><Checkbox aria-label={t('instancePanel.ghostAria')} checked={!!inst.ghost}
           title={t('instancePanel.ghostTip')}
-          onChange={e => onChange({ ...inst, ghost: e.target.checked ? true : undefined })} /></label>
+          onCheckedChange={checked => onChange({ ...inst, ghost: checked ? true : undefined })} /></label>
         {(() => {
           const opacityPct = Math.round((inst.opacity ?? 1) * 100);
           return <label className="kv"><span>{t('instancePanel.opacity')}</span><span className="kv-opacity">

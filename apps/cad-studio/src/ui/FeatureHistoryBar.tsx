@@ -38,6 +38,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToolIconButton } from '@/components/ui/tool-button';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 export type HistoryMenuTarget = { at: { x: number; y: number }; index: number; focus?: HTMLElement | null; opener: HTMLButtonElement };
 
 /**
@@ -677,10 +678,9 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
             <span>{t('historyBar.rolledBackTo', { current: visibleTotal > 0 ? visibleCurrent : markerAt, total: visibleTotal > 0 ? visibleTotal : totalNodes })}</span>
             {setKeepLater && (
               <label className="history-keep-later-toggle" data-keep-later-toggle="true" title={t('historyBar.keepLaterTitle')}>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={keepLater}
-                  onChange={e => setKeepLater(e.target.checked)}
+                  onCheckedChange={checked => setKeepLater(checked)}
                 />
                 <span>{t('historyBar.keepLater')}</span>
               </label>

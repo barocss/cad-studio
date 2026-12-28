@@ -4,6 +4,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { formatKeyChordLabel } from '../app/commands/keymap';
 import type { useProposalPreview } from '../state/useProposalPreview';
 import { Icon, Kbd } from './atoms';
+import { Checkbox } from '@/components/ui/checkbox';
 import { ProposalDrawingCallouts } from './ProposalDrawingCallouts';
 import { computeProposalDelta } from './proposalDelta';
 
@@ -359,12 +360,11 @@ export function FloatingProposalBar({
                 <div className="proposal-parts" role="group" aria-label={`${proposal.id} feature toggles`}>
                   {ghost.parts.map(part => (
                     <label key={part.id} className={`proposal-part ${part.kind}`}>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={`Keep ${part.id}`}
                         disabled={part.kind === 'deleted' || proposalBusy}
                         checked={!ghost.leaveOut.includes(part.id)}
-                        onChange={event => void tickPart(part.id, event.currentTarget.checked)}
+                        onCheckedChange={checked => void tickPart(part.id, checked)}
                       />
                       <span className="mono">{part.id}</span>
                       <span>{part.kind === 'added' ? '+' : part.kind === 'changed' ? '~' : '−'}</span>

@@ -92,6 +92,7 @@ import { detachNodeToFixedPlane, inspectPlaneAttachment } from '@barocss/cad-mod
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { SliderWithReadout } from '@/components/ui/inspector';
 import { clampRectTubeOuterRadiusForSize } from '../app/frameStudioCommands';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
@@ -4062,7 +4063,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               )}
               </div>
             )
-            : <input type="checkbox" className="check" disabled={ordinaryLocked} aria-label={f.label} checked={f.get(draft)} onChange={e => { retireEvaluation(); setDraft(d => f.set(d, e.target.checked)); }} />}
+            : <Checkbox disabled={ordinaryLocked} aria-label={f.label} checked={f.get(draft)} onCheckedChange={checked => { retireEvaluation(); setDraft(d => f.set(d, checked)); }} />}
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}
         </div>

@@ -2,6 +2,7 @@ import { BODY_COLOURS } from '@barocss/cad-model/app';
 import type { HeldLook, InstanceLookPatch, LookSource } from '@barocss/cad-model/assembly';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Slider } from '@/components/ui/slider';
 import type { InstanceLookRow } from '../state/useInstanceLooks';
 import { AppearanceRows } from './AppearanceRows';
@@ -77,9 +78,9 @@ export function InstanceLooksControls({ occurrence, rows, held = [], readOnly = 
               <div key={key} className="flex flex-col gap-0.5" role="group" aria-label={`Details of ${name}`}>
                 {rows.length > 1 && <div className="text-[11px] font-medium">{name}</div>}
                 <label className={FIELD}><span className="inline-flex items-center gap-1">{t('instancePanel.looks.visible')}<Overridden source={look.from.hidden} label={`${label}visibility`} onReset={readOnly ? undefined : () => onReset(key, 'hidden')} /></span>
-                  <input type="checkbox" className="size-3.5" disabled={readOnly} aria-label={`${label}Visible`} checked={!look.hidden} onChange={e => onSet(key, { hidden: !e.target.checked })} /></label>
+                  <Checkbox disabled={readOnly} aria-label={`${label}Visible`} checked={!look.hidden} onCheckedChange={checked => onSet(key, { hidden: !checked })} /></label>
                 <label className={FIELD}><span className="inline-flex items-center gap-1">{t('instancePanel.looks.ghost')}<Overridden source={look.from.ghost} label={`${label}ghost`} onReset={readOnly ? undefined : () => onReset(key, 'ghost')} /></span>
-                  <input type="checkbox" className="size-3.5" disabled={readOnly} aria-label={`${label}Ghost`} checked={!!look.ghost} onChange={e => onSet(key, { ghost: e.target.checked })} /></label>
+                  <Checkbox disabled={readOnly} aria-label={`${label}Ghost`} checked={!!look.ghost} onCheckedChange={checked => onSet(key, { ghost: checked })} /></label>
                 {(() => {
                   const pct = Math.round((look.opacity ?? 1) * 100);
                   return <label className={FIELD}><span className="inline-flex items-center gap-1">Opacity<Overridden source={look.from.opacity} label={`${label}opacity`} onReset={readOnly ? undefined : () => onReset(key, 'opacity')} /></span>

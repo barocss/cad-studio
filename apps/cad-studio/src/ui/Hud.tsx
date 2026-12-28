@@ -65,6 +65,7 @@ import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNu
 import { getCommandFieldBounds, getCommandFieldUnit } from '../app/commandSpecRegistry';
 import { compactHudSteps, isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -767,15 +768,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       control = (
         <span className="inline-flex w-full items-center justify-end gap-2">
           {isCombineKeepTool ? (
-            <input
-              type="checkbox"
+            <Checkbox
               aria-label={localizedFieldLabel}
               data-key={field.key}
               data-kind="choice"
               data-combine-keep-tool="true"
-              className="h-4 w-4 cursor-pointer accent-primary"
               checked={checked}
-              onChange={e => onChange(field.key, e.target.checked ? onVal : offVal, active)}
+              onCheckedChange={next => onChange(field.key, next ? onVal : offVal, active)}
             />
           ) : (
             <Switch

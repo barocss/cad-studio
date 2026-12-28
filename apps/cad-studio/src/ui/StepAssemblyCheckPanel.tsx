@@ -23,6 +23,7 @@ import type { StudioNotice } from '../app/studioNotice';
 import { PcbRevisionDiffSection } from './PcbRevisionDiffSection';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 interface Props {
@@ -557,11 +558,10 @@ export function StepAssemblyCheckPanel({
           {onFitOverlayToggle && (
             <label className="kv small">
               <span>3D fit overlay</span>
-              <input
-                type="checkbox"
+              <Checkbox
                 data-testid="pcb-fit-overlay-toggle"
                 checked={fitOverlayEnabled}
-                onChange={e => onFitOverlayToggle(e.target.checked)}
+                onCheckedChange={checked => onFitOverlayToggle(checked)}
               />
             </label>
           )}

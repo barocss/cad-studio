@@ -9,6 +9,7 @@ import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 const roleLabels: Record<StepFaceAssociation['role'], string> = {
   'x-min': '−X side', 'x-max': '+X side', 'y-min': '−Y side', 'y-max': '+Y side',
   bottom: 'Bottom cap', top: 'Top cap', bore: 'Through bore',
@@ -41,7 +42,7 @@ function EditableStepCopyPanel({ controller, preview }: { controller: ModelExpor
           </div>)}
         </AuditDisclosure>
         {preview.parameterNames.length > 0 && <label className="kv min-w-0 gap-2">
-          <span>Named thickness and hole centre</span> <input type="checkbox" name="named" />
+          <span>Named thickness and hole centre</span> <Checkbox name="named" />
         </label>}
       </>}
       <div className="row-actions min-w-0 flex-wrap">

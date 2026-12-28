@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Icon, Kbd } from './atoms';
 import {
   DEFAULT_REPEAT_SHORTCUT,
@@ -131,11 +132,10 @@ export function MouseGesturePreferencesPanel({
         <div className="nav-prefs-panel">
           <h4>{t('gestures.ringTitle')}</h4>
           <label className="nav-check-row">
-            <input
-              type="checkbox"
+            <Checkbox
               aria-label={t('gestures.enableLabel')}
               checked={preferences.enabled}
-              onChange={e => mouseGestures.setEnabled(e.target.checked)}
+              onCheckedChange={checked => mouseGestures.setEnabled(checked)}
             />
             <span>
               <b>{t('gestures.enableLabel')}</b>

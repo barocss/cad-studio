@@ -13,6 +13,7 @@ import { CONTROL, FIELD, TICK } from './sheetShared';
 import { sectionHatchSupported, withSectionHatch } from './sectionHatch';
 import type { SectionPresentationEntry } from './sectionPresentation';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
@@ -59,7 +60,7 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
     onPresentationChange(merged);
   };
   return <>
-    <label className={FIELD} onPointerDown={e => { if (hatchPending) e.preventDefault(); }}><span>{t('drawing.section.hatchLabel', { id: x.id })}</span><input type="checkbox" className={TICK} aria-label={t('drawing.section.hatchAria', { id: x.id })} checked={hatchShown} disabled={!hatchStyleSupported}
+    <label className={FIELD} onPointerDown={e => { if (hatchPending) e.preventDefault(); }}><span>{t('drawing.section.hatchLabel', { id: x.id })}</span><Checkbox aria-label={t('drawing.section.hatchAria', { id: x.id })} checked={hatchShown} disabled={!hatchStyleSupported}
       title={hatchPending ? t('drawing.section.hatchPendingNotice') : hatchEnabled ? t('drawing.section.hatchToggleTitle') : t('drawing.section.hatchOnlyPrincipal')}
       onChange={e => {
         if (!hatchStyleSupported) return;

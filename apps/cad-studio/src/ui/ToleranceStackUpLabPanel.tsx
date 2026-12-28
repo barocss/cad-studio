@@ -12,6 +12,7 @@ import {
 } from '@barocss/cad-model/app';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
   DockTab,
@@ -400,12 +401,10 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                       key={row.parameter}
                       className="grid grid-cols-[auto_1fr_62px_84px] items-center gap-1.5 rounded-md border border-border/60 bg-[var(--studio-field)] px-2 py-1"
                     >
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={row.enabled}
-                        onChange={(e) => updateRow(idx, { enabled: e.target.checked })}
+                        onCheckedChange={checked => updateRow(idx, { enabled: checked })}
                         aria-label={t('tolLab.vsa.includeAria', { param: row.parameter })}
-                        className="size-3.5 cursor-pointer accent-[var(--studio-accent)]"
                       />
                       <div className="min-w-0">
                         <span className="block truncate font-mono text-[11px] font-semibold text-foreground">

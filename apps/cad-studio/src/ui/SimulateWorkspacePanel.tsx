@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Slider } from '@/components/ui/slider';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useSimulatePanelSession } from '../app/workspacePanelSession';
 import {
   dominantAxisFromNormal,
@@ -1207,12 +1208,10 @@ export function SimulateWorkspacePanel({
         </div>
         <label className={FIELD}>
           <span>{t('simulate.gravityLabel')}</span>
-          <input
-            type="checkbox"
-            className={TICK}
+          <Checkbox
             aria-label={t('simulate.gravityLabel')}
             checked={!!study.gravity}
-            onChange={e => updateStudy({ gravity: e.target.checked }, !!outcome?.ok)}
+            onCheckedChange={checked => updateStudy({ gravity: checked }, !!outcome?.ok)}
           />
         </label>
       </div>

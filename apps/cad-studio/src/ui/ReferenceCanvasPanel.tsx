@@ -455,21 +455,19 @@ export function ReferenceCanvasPanel({
             </label>
           </div>
           <div className="mt-1.5 flex flex-wrap gap-3">
-            <label className="inline-flex items-center gap-1">
-              <input
-                type="checkbox"
+            <label className="inline-flex items-center gap-1.5">
+              <Checkbox
                 aria-label={t('refCanvas.aria.invert')}
                 checked={traceSession.options.invert}
-                onChange={e => updateTraceOptions({ invert: e.target.checked })}
+                onCheckedChange={checked => updateTraceOptions({ invert: checked })}
               />
               <span>{t('refCanvas.invert')}</span>
             </label>
-            <label className="inline-flex items-center gap-1">
-              <input
-                type="checkbox"
+            <label className="inline-flex items-center gap-1.5">
+              <Checkbox
                 aria-label={t('refCanvas.aria.includeHoles')}
                 checked={traceSession.options.includeHoles}
-                onChange={e => updateTraceOptions({ includeHoles: e.target.checked })}
+                onCheckedChange={checked => updateTraceOptions({ includeHoles: checked })}
               />
               <span>{t('refCanvas.includeHoles')}</span>
             </label>
