@@ -133,8 +133,8 @@ export function computeQuadViewportRects(
   canvasWidth: number,
   canvasHeight: number,
 ): readonly QuadViewportRect[] {
-  const w = Math.max(1, Math.floor(canvasWidth));
-  const h = Math.max(1, Math.floor(canvasHeight));
+  const w = Number.isFinite(canvasWidth) ? Math.max(1, Math.floor(canvasWidth)) : 1;
+  const h = Number.isFinite(canvasHeight) ? Math.max(1, Math.floor(canvasHeight)) : 1;
   const visible = getVisiblePanes(state);
 
   if (state.mode === '1-up' || visible.length === 1) {
@@ -189,8 +189,10 @@ export function projectWorldPointToPane(
   pane: QuadViewportPane,
   extentMm = 100,
 ): CrossViewportHairline {
-  const scale = Math.max(1, extentMm);
-  const [x, y, z] = world;
+  const scale = Number.isFinite(extentMm) ? Math.max(1, extentMm) : 100;
+  const x = Number.isFinite(world[0]) ? world[0] : 0;
+  const y = Number.isFinite(world[1]) ? world[1] : 0;
+  const z = Number.isFinite(world[2]) ? world[2] : 0;
   const preset = PROJECTION_PRESETS[pane.projection];
   let hx = x;
   let hy = y;
@@ -242,11 +244,16 @@ export function unprojectPanePointToWorld(
   extentMm = 100,
   snapMm = 1,
 ): Vec3Tuple {
-  const scale = Math.max(1, extentMm);
-  const rawH = (u - 0.5) * 2 * scale;
-  const rawV = (0.5 - v) * 2 * scale;
-  const snap = (val: number) => (snapMm > 0 ? Math.round(val / snapMm) * snapMm : Number(val.toFixed(2)));
-  const [rx, ry, rz] = referenceWorld;
+  const scale = Number.isFinite(extentMm) ? Math.max(1, extentMm) : 100;
+  const su = Number.isFinite(u) ? u : 0.5;
+  const sv = Number.isFinite(v) ? v : 0.5;
+  const safeSnap = Number.isFinite(snapMm) && snapMm > 0 ? snapMm : 0;
+  const rawH = (su - 0.5) * 2 * scale;
+  const rawV = (0.5 - sv) * 2 * scale;
+  const snap = (val: number) => (safeSnap > 0 ? Math.round(val / safeSnap) * safeSnap : Number(val.toFixed(2)));
+  const rx = Number.isFinite(referenceWorld[0]) ? referenceWorld[0] : 0;
+  const ry = Number.isFinite(referenceWorld[1]) ? referenceWorld[1] : 0;
+  const rz = Number.isFinite(referenceWorld[2]) ? referenceWorld[2] : 0;
 
   switch (pane.projection) {
     case 'top':

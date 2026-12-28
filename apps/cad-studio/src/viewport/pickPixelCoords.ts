@@ -32,6 +32,19 @@ export function resolvePickPixel(
   fbWidth: number,
   fbHeight: number,
 ): ResolvedPickPixel {
+  if (![cssX, cssY, clientWidth, clientHeight, fbWidth, fbHeight].every(Number.isFinite)) {
+    return {
+      px: 0,
+      py: 0,
+      dprX: 1,
+      dprY: 1,
+      pointerNdcX: 0,
+      pointerNdcY: 0,
+      sampleNdcX: 0,
+      sampleNdcY: 0,
+      inBounds: false,
+    };
+  }
   const safeW = Math.max(1, clientWidth);
   const safeH = Math.max(1, clientHeight);
   const safeFbW = Math.max(1, fbWidth);

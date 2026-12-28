@@ -28,6 +28,9 @@ export function splineHandleGeometry(def: SplineDef, P: (u: number, v: number) =
   const auto = splineAutoHandles(def.fit, def.closed);
   return def.fit.map((f, i) => {
     const h = (def.handles?.[i] ?? auto[i]) * Math.PI / 180, c = P(f[0], f[1]), t = P(f[0] + Math.cos(h), f[1] + Math.sin(h));
+    if (!Number.isFinite(c[0]) || !Number.isFinite(c[1]) || !Number.isFinite(t[0]) || !Number.isFinite(t[1])) {
+      return { c: [0, 0], fwd: [HANDLE_LENGTH, 0], back: [-HANDLE_LENGTH, 0] };
+    }
     const l = Math.hypot(t[0] - c[0], t[1] - c[1]) || 1, dx = (t[0] - c[0]) / l * HANDLE_LENGTH, dy = (t[1] - c[1]) / l * HANDLE_LENGTH;
     return { c: [c[0], c[1]], fwd: [c[0] + dx, c[1] + dy], back: [c[0] - dx, c[1] - dy] };
   });
@@ -58,6 +61,7 @@ const norm = (a: number) => { let r = a % 360; if (r > 180) r -= 360; else if (r
  * The grid rounding matches the Viewport's snap (to 1e-3).
  */
 export function draggedSpline(def: SplineDef, hit: SplineHandleHit, p: readonly [number, number], opts: { fine?: boolean; step?: number } = {}): SplineDef {
+  if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) return def;
   if (hit.kind === 'fit') {
     const baseSt = opts.step ?? 1;
     const st = opts.fine ? Math.min(0.01, baseSt > 0 ? Math.max(0.001, baseSt / 10) : 0.001) : baseSt;

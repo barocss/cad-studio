@@ -53,6 +53,9 @@ export function pointIn(pr: DrawingViews[ViewId], ref: DimPoint, comSources?: Re
     const p = resolveCenterOfMassPoint(ref.bodyKey, comSources);
     if (p) return inView(pr, p);
   }
+  if (!Number.isFinite(ref.near[0]) || !Number.isFinite(ref.near[1]) || !Number.isFinite(ref.near[2])) {
+    return [0, 0];
+  }
   for (const e of pr.edges) if (e.name === ref.edge) {
     const cands = ref.at === 'center' ? (e.circle ? [e.circle.center] : EMPTY_CANDIDATE_POINTS) : (e.ends ?? EMPTY_CANDIDATE_POINTS);
     let best: readonly number[] | null = null, bd = Infinity;

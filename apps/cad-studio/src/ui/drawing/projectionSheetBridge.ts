@@ -290,6 +290,9 @@ export function suggestDetailViewRegion(
   if (!proj?.min || !proj?.max) return { cx: 0, cy: 0, radius: 10 };
   const [minX, minY] = proj.min;
   const [maxX, maxY] = proj.max;
+  if (![minX, minY, maxX, maxY].every(Number.isFinite)) {
+    return { cx: 0, cy: 0, radius: 10 };
+  }
   const w = Math.max(1e-3, maxX - minX);
   const h = Math.max(1e-3, maxY - minY);
   const roundHalf = (v: number) => Math.round(v * 2) / 2;
