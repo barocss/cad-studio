@@ -16,18 +16,15 @@
   "buildMode.exportDxf": "DXF 내보내기",
   "buildMode.exportDxfShort": "DXF",
   "buildMode.exportBarocad": ".barocad 다운로드",
-
   "buildMode.tab.view": "보기",
   "buildMode.tab.try": "동작 테스트",
   "buildMode.tab.stress": "응력 해석",
   "buildMode.tab.build": "제작하기",
   "buildMode.tab.code": "코드",
-
   "buildMode.look.darkRim": "다크 림 스튜디오",
   "buildMode.look.studioWhite": "스튜디오 화이트",
   "buildMode.look.matteBlack": "차콜 다크 스튜디오",
   "buildMode.look.cadClay": "클레이 모형 검수",
-
   "buildMode.view.explode": "분해",
   "buildMode.view.section": "단면",
   "buildMode.view.stageLabel": "조명 · 배경",
@@ -48,7 +45,6 @@
   "buildMode.view.beforeLabel": "적용 전",
   "buildMode.view.afterLabel": "적용 후 (실시간)",
   "buildMode.view.compareAria": "전후 비교 분할선",
-
   "buildMode.try.stable": "안정",
   "buildMode.try.tipRisk": "전도 주의",
   "buildMode.try.empty": "솔리드 바디 없음",
@@ -74,37 +70,6 @@
   "buildMode.try.contactLimit": "접촉 한계 정지",
   "buildMode.try.contactLimitNote": "접촉 한계 정지 · {mate} 동작이 {value}에서 정지됨",
   "buildMode.try.flexPipeKinkWarn": "유연 케이블 {id} 곡률 과소 (R {minR} mm ≤ r {outerR} mm)",
-
-  "buildMode.stress.runTest": "응력 해석 실행",
-  "buildMode.stress.running": "FEA 해석 중…",
-  "buildMode.stress.ready": "구조 응력 해석 준비 완료",
-  "buildMode.stress.badge": "안전계수 {sf} · 최대 {stress} MPa",
-  "buildMode.stress.pass": "안전",
-  "buildMode.stress.warn": "보강 권장",
-  "buildMode.stress.reinforceTip": "최대 응력 완화를 위해 1.5 mm 필렛 추가",
-  "buildMode.stress.apply": "적용",
-  "buildMode.stress.applied": "1.5 mm 보강 필렛을 적용했습니다.",
-  "buildMode.stress.noBody": "응력 해석을 실행하려면 먼저 솔리드 파트를 생성하거나 열어 주세요.",
-  "buildMode.stress.barocadStudyChip": "{material} · 고정 {fix} · {load} N",
-  "buildMode.stress.studyMaterial.steel": "스틸",
-  "buildMode.stress.studyMaterial.aluminum": "알루미늄",
-  "buildMode.stress.studyMaterial.titanium": "티타늄",
-  "buildMode.stress.studyMaterial.abs": "ABS",
-  "buildMode.stress.studyMaterial.pla": "PLA",
-  "buildMode.stress.studyMaterial.carbon": "카본",
-  "buildMode.stress.faceDir.top": "상단",
-  "buildMode.stress.faceDir.bottom": "하단",
-  "buildMode.stress.faceDir.front": "전면",
-  "buildMode.stress.faceDir.back": "후면",
-  "buildMode.stress.faceDir.left": "좌측",
-  "buildMode.stress.faceDir.right": "우측",
-  "buildMode.stress.staleBanner": "형상 변경됨 · 재해석 필요",
-  "buildMode.stress.staleRerunBtn": "변경된 형상으로 재해석",
-  "buildMode.stress.recommendedPresetsLabel": "AI 추천 하중",
-  "buildMode.stress.loadKind.working": "작업",
-  "buildMode.stress.loadKind.preload": "예압",
-  "buildMode.stress.appliedLoadCaseToast": "{kind} 적용: {force} N ({axis})",
-
   "buildMode.build.summaryBadge": "파트 {parts}개 · 약 {massG} g · 약 {minutes}분 · {overhang}",
   "buildMode.build.summaryWithFitBadge": "{fit} · 파트 {parts}개 · 약 {massG} g · 약 {minutes}분 · {overhang}",
   "buildMode.build.bedStandard": "표준 256×256",
@@ -120,7 +85,6 @@
   "buildMode.build.stepsTitle": "제작 및 조립 순서",
   "buildMode.build.stepFeature": "{index}단계: {label}",
   "buildMode.build.emptySteps": "아직 제작 단계가 없습니다. 채팅으로 파트를 만들어 보세요.",
-
   "buildMode.chat.welcomeTitle": "만들고 싶은 3D 모델이나 수정 사항을 입력해 보세요.",
   "buildMode.chat.welcomeBody": "스마트폰 거치대, NEMA-17 브래킷, 케이스를 바로 만들거나 스튜디오 조명 탐색, 물리/응력 테스트, STEP·3MF 내보내기를 실행할 수 있습니다.",
   "buildMode.chat.placeholder": "파트 생성, 크기 변경, 필렛, 조명 다듬기, 내보내기 등을 입력하세요…",
@@ -142,19 +106,16 @@
   "buildMode.chat.critiqueTitle": "AI 렌더 점검",
   "buildMode.chat.applyAll": "선택 항목 적용",
   "buildMode.chat.variantsTitle": "스튜디오 룩 시안 탐색 (A / B / C)",
-
   "buildMode.chip.variants": "3가지 룩 시안",
   "buildMode.chip.critique": "렌더 점검",
   "buildMode.chip.physics": "물리 테스트",
   "buildMode.chip.stress": "응력 해석",
   "buildMode.chip.export": "STEP/3MF 내보내기",
-
   "buildMode.pill.bodies": "바디",
   "buildMode.pill.bounds": "크기",
   "buildMode.pill.manifold": "수밀성",
   "buildMode.pill.manifoldOk": "매니폴드 정상",
   "buildMode.pill.manifoldCheck": "메시 확인 필요",
-
   "buildMode.reply.createdPart": "{name} 모델을 생성하고 B-Rep 솔리드를 검증했습니다. 오른쪽 탭에서 분해·물리·응력 테스트를 바로 해보세요.",
   "buildMode.reply.modifiedPart": "{op}({value} mm) 작업을 적용하고 결과 B-Rep 솔리드를 검증했습니다.",
   "buildMode.reply.resizedPart": "모델 크기를 {dims}로 조정하고 파라메트릭 히스토리에 반영했습니다.",
@@ -170,20 +131,17 @@
   "buildMode.reply.fallback": "스마트폰 거치대·브래킷·케이스·박스·원기둥 생성, 필렛·모따기·구멍 추가, 스튜디오 룩 다듬기, 물리/응력 테스트, STEP/3MF 내보내기를 지원합니다.",
   "buildMode.reply.serverError": "AI 3D 빌드 요청을 완료하지 못했습니다: {error}",
   "buildMode.reply.serverErrorUnknown": "로컬 채팅 서버에서 알 수 없는 오류가 발생했습니다.",
-
   "buildMode.part.phoneStand": "데스크 스마트폰 거치대",
   "buildMode.part.bracket": "NEMA-17 모터 브래킷",
   "buildMode.part.enclosure": "센서 하우징 케이스",
   "buildMode.part.box": "파라메트릭 블록",
   "buildMode.part.cylinder": "파라메트릭 원기둥",
-
   "buildMode.variant.a.title": "다크 림 · 브러시드 알루미늄",
   "buildMode.variant.a.sub": "선명한 키 라이트와 쿨 림의 아노다이징 메탈 룩",
   "buildMode.variant.b.title": "스튜디오 화이트 · 매트",
   "buildMode.variant.b.sub": "눈부심이 적은 소프트박스 주광 매트 마감",
   "buildMode.variant.c.title": "웜 히어로 · 티타늄",
   "buildMode.variant.c.sub": "따뜻한 제품 키 라이트와 은은한 브러시드 티타늄",
-
   "buildMode.critique.exposure.title": "하이라이트 클리핑 완화",
   "buildMode.critique.exposure.detail": "노출을 {from}에서 {to}(으)로 조정해 모따기 엣지 디테일을 살립니다.",
   "buildMode.critique.rim.title": "림 라이트 윤곽 밸런스",
@@ -238,7 +196,6 @@
   "buildMode.barocad.decompileEmpty": ".barocad로 변환할 3D 모델을 먼저 만들거나 불러와 주세요.",
   "buildMode.barocad.decompiled": "{name} 문서({parts}개 파트)를 실시간 .barocad 코드로 변환했습니다. 파라미터를 조정하거나 다운로드할 수 있습니다.",
   "buildMode.barocad.decompilePartial": ".barocad 코드를 생성했지만 경고가 있습니다 ({error}). 아래 코드를 확인하거나 다운로드해 주세요.",
-
   "buildMode.version.menuTitle": "버전 히스토리 ({count})",
   "buildMode.version.initial": "초기 모델",
   "buildMode.version.bodyCount": "바디 {count}",
@@ -249,7 +206,6 @@
   "buildMode.version.partMaterialUpdate": "파트 재질 · {part} ({material})",
   "buildMode.version.paramUpdate": "파라미터 · {param}={value}",
   "buildMode.version.codeEdit": ".barocad 코드 편집",
-
   "buildMode.parts.button": "파트 ({count})",
   "buildMode.parts.title": "파트 목록 및 치수 ({count})",
   "buildMode.parts.empty": "아직 생성된 솔리드 파트가 없습니다",
@@ -273,7 +229,6 @@
   "buildMode.parts.material.matteWhite": "매트 화이트",
   "buildMode.parts.material.brass": "황동",
   "buildMode.parts.material.titanium": "티타늄",
-
   "buildMode.samples.sectionTitle": "쇼케이스 샘플 & 상세 프롬프트",
   "buildMode.samples.sectionSub": "프롬프트를 선택해 치수·재질을 원하는 대로 수정하거나, 검증된 .barocad 샘플을 즉시 로드하고 AI 생성을 실행해 보세요.",
   "buildMode.samples.toggleBtn": "샘플 프롬프트",
@@ -284,91 +239,6 @@
   "buildMode.samples.instantLoad": "⚡ 샘플 로드",
   "buildMode.samples.aiGenerate": "▶ AI 생성",
   "buildMode.samples.loadedReply": "검증된 쇼케이스 샘플 “{title}”({parts}개 파트, 파라미터 {params}개)을 즉시 로드하고 B-Rep 솔리드를 검증했습니다. 아래 파라미터·코드를 수정하거나 오른쪽 탭에서 동작 및 응력 해석을 실행해 보세요.",
-
-  "buildMode.sample.aircraftCarrier.title": "다층 서브어셈블리 항공모함 (1:700)",
-  "buildMode.sample.aircraftCarrier.tags": "41바디 플래그십 · 3단 스플라인 선체 · 엘리베이터 메이트",
-  "buildMode.sample.aircraftCarrier.prompt": "336 m급 대형 항공모함을 1:700 스케일(480×112 mm) BaroCAD v10 다층 어셈블리로 설계해 줘. 구상선수 수선면(z=0)·중간 플레어(z=14)·격납고 갑판(z=26) 3단 자유곡선 spline 스무스 로프트 선체와 좌우 대칭 브론즈 추진 포드를 만들고, 좌현 경사 착함 갑판이 돌출된 비대칭 R6 비행갑판(선수 번호 \"77\" 양각), 4각 테이퍼 중공 strut 격자 마스트와 위상배열 레이돔 dome을 얹은 우현 아일랜드 함교, 상하 가동 슬라이더 메이트(-12..0 mm) 현측 항공기 엘리베이터, 그리고 미러 쌍수직미익 델타익 함재기 서브어셈블리(carrier_jet) 5대(비행갑판 4대 선형 배열 + 엘리베이터 1대)를 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.hypercarCoupe.title": "하이퍼카 쿠페",
-  "buildMode.sample.hypercarCoupe.tags": "39바디 멀티 로프트 · 휠 아치 컷 · 액티브 윙",
-  "buildMode.sample.hypercarCoupe.prompt": "220×104 mm 스케일 하이퍼카 쿠페를 BaroCAD 다층 어셈블리로 설계해 줘. 5단 스무스 로프트 공기역학 차체와 4곳의 subtract 휠 아치 컷아웃, 반투명 틴티드 글래스 캐노피 로프트, 전면 말굽형 흡기 아치, 측면 C-라인 브러시드 알로이 트림, 쿼드 배기 파이프, 5-스포크 알로이 림·브레이크 로터·크림슨 캘리퍼를 묶은 4륜 wheel_unit 서브어셈블리 회전 메이트, 상하 가동 슬라이더 메이트 액티브 리어 윙, 260 N 다운포스 카본 응력 해석 스터디를 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.robotArm6dof.title": "6축 다관절 로봇 팔",
-  "buildMode.sample.robotArm6dof.tags": "28바디 5관절 · 실시간 유연 케이블 · 그리퍼",
-  "buildMode.sample.robotArm6dof.prompt": "6축 산업용 다관절 로봇 팔을 BaroCAD 다층 어셈블리로 설계해 줘. 6개 원형 배열 볼트가 체결된 슬레이트 페데스탈 베이스, 회전 웨이스트 터릿(j1_base), 듀얼 중공 스트럿 하부 암(j2_shoulder), 카운터웨이트와 lower_arm↔elbow_forearm 글랜드 사이에 연결되어 관절 회전에 따라 실시간 굽힘 변형되는 flex_pipe 엘보 케이블(j3_elbow), 손목 플랜지·평행 2조 그리퍼(j4_wrist, gripper_left 슬라이더), 화이트·슬레이트·오렌지·크롬 PBR 팔레트와 120 N 선단 하중 알루미늄 응력 해석 스터디를 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.rightAngleCamGearbox.title": "직각 감속·캠 구동 어셈블리",
-  "buildMode.sample.rightAngleCamGearbox.tags": "샤프트·608 베어링 · 베벨·웜·캠",
-  "buildMode.sample.rightAngleCamGearbox.prompt": "BaroCAD Wave 1 기계 요소로 직각 베벨·웜·캠 구동 감속기 어셈블리를 설계해 줘. M6 볼트·너트로 고정된 모따기 슬레이트 베이스 위에 608 볼 베어링 2개가 안착된 수직 단차 샤프트와 90° 직각 베벨 기어 쌍, 24치 브론즈 웜 휠·웜 스크류, 코발트 사이클로이드 리프트 캠, 180 N 강철 토크 응력 해석 스터디를 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.snapfitHandheldEnclosure.title": "스냅핏 핸드헬드 전자 인클로저",
-  "buildMode.sample.snapfitHandheldEnclosure.tags": "쉘 · 립·그루브 · 보스 · 리브 · 통풍구 · 스냅핏",
-  "buildMode.sample.snapfitHandheldEnclosure.prompt": "108×68×34 mm ABS 핸드헬드 전자 인클로저를 BaroCAD Wave 2 플라스틱 문법으로 설계해 줘. 수직 모서리 필렛과 3 mm 상단 개방 쉘, 내부 립 림, 리브 보강 보스 4개, 바닥 보강 리브 2개, 5-슬롯 통풍구, 양측 캔틸레버 스냅핏 래치 2개, 80 N ABS 하중 응력 해석 스터디를 스튜디오 화이트 조명으로 구성해 줘.",
-
-  "buildMode.sample.louveredRackChassis.title": "루버 랙마운트 판금 섀시",
-  "buildMode.sample.louveredRackChassis.tags": "판금 · 플랜지 · 오픈 헴 · 루버 3열",
-  "buildMode.sample.louveredRackChassis.prompt": "180×110 mm, 두께 2 mm 강철 랙마운트 판금 트레이를 BaroCAD Wave 3 판금 문법으로 설계해 줘. Ø8 mm 마운팅 홀 2개, 90° 후면 벽 플랜지, 오픈 헴이 접힌 45° 전면 베젤 플랜지, 3-슬롯 성형 루버 뱅크 3조, 150 N 강철 하중 응력 해석 스터디를 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.precisionLeadscrewStage.title": "정밀 리드스크류 리니어 액추에이터 스테이지",
-  "buildMode.sample.precisionLeadscrewStage.tags": "v11 한글·기호 양각 · 내외경 나사산 · 단위·fn 수식",
-  "buildMode.sample.precisionLeadscrewStage.prompt": "16.4 cm 정밀 CNC 리드스크류 리니어 액추에이터 스테이지를 BaroCAD v11 문법으로 설계해 줘. 단위와 라벨이 붙은 차원 타입 파라미터(이송 거리 mm, 리드 피치 mm, 테이블 경사각 deg, 플랜지 볼트 수 count), 0-인덱스 리스트 참조(rail_y[0], rail_y[1])와 순수 함수 fn nut_x(s) 수식을 사용하고, 2-매니폴드 외경 ISO 나사산 M12 강철 리드스크류와 내경 나사산(internal=true) 브론즈 이송 너트, 좌우 듀얼 가이드 레일, 한글·공차 기호 3D 양각 명판(\"정밀 이송축 M12×2 (Ø12±0.05)\"), 원형 배열 모터 플랜지 볼트, X축 슬라이더+회전 메이트, 320 N 알루미늄 응력 해석을 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.epicyclicGearbox.title": "완전형 내접 링기어 유성 감속기",
-  "buildMode.sample.epicyclicGearbox.tags": "v10 내접 링기어 · 5기어 연동 · 스파이더 스트럿",
-  "buildMode.sample.epicyclicGearbox.prompt": "BaroCAD v10 문법으로 18치 강철 선 기어, repeat 3 circular로 맞물리는 12치 브론즈 유성 기어 3개, 그리고 외곽 42치 내접 링 기어(gear internal=true rim=7)가 동시에 맞물리는 완전형 유성 기어 감속기를 설계해 줘. 코너 아크 R16 베이스 위에 중공 각관 strut 스파이더 캐리어 암 3개를 얹고, 선 기어 회전 메이트와 280 N 토크 응력 해석을 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.turboImpeller.title": "트위스트 스플라인 터보 임펠러 & 트러스",
-  "buildMode.sample.turboImpeller.tags": "v10 2D 스플라인 로프트 · 중공 스트럿 · 관통 쉘",
-  "buildMode.sample.turboImpeller.prompt": "BaroCAD v10 문법으로 3층 자유곡선 spline 에어포일 단면을 스무스 트위스트 로프트한 곡면 임펠러 블레이드 6개(repeat circular)와 테이퍼 티타늄 로터 허브를 설계해 줘. 상·하면 다중 개방 쉘(shell open=[top, bottom])로 만든 코발트 벤투리 슈라우드 덕트와 X자 대각선 중공 구리 파이프 strut 트러스 지지대 4조를 결합해 줘.",
-
-  "buildMode.sample.winterGarden.title": "빅토리아 유리 돔 온실 (53m 1:100)",
-  "buildMode.sample.winterGarden.tags": "v8 유리 돔 · 12× 중공 파이프 리브 · 도면 쇼릴",
-  "buildMode.sample.winterGarden.prompt": "53m 빅토리아 유리 돔 온실(1:100 스케일, 530×110 mm)을 BaroCAD v8 문법으로 설계해 줘. 코너 반경 R16 라임스톤 석재 기단(polygon corner_r) 위에 반투명 중공 유리 돔(dome r=68 wall=1.6)과 따뜻한 내부 발광 랜턴을 세우고, repeat 12 circular로 원형 배열한 주철 중공 파이프 자오선 리브와 좌우 대칭 정원 화단 및 동·서 배럴 볼트 중공 아치 윙(repeat 4 linear)을 다크 림 조명으로 구성해 줘.",
-
-  "buildMode.sample.planetaryManifold.title": "인볼류트 유성 기어 & 배관 매니폴드",
-  "buildMode.sample.planetaryManifold.tags": "v8 인볼류트 기어 · 중공 파이프 · 유리 돔",
-  "buildMode.sample.planetaryManifold.prompt": "모듈 2.2 인볼류트 선 기어(18치)와 repeat 3 circular로 맞물려 공전 배치된 브론즈 유성 기어 3개(12치)를 갖춘 유성 기어 감속기 매니폴드를 설계해 줘. let 수식으로 공전 반경을 계산하고, 코너 아크 R14 슬레이트 캐리어 베이스 위에 R10 엘보 중공 구리 윤활 파이프(pipe wall=0.8 corner_r=10)와 반투명 점검 유리 돔 커버, 회전 메이트 및 220 N 토크 응력 해석을 포함해 줘.",
-
-  "buildMode.sample.laptopStand.title": "접이식 알루미늄 노트북 스탠드",
-  "buildMode.sample.laptopStand.tags": "회전 힌지 메이트 · 20N 응력 해석 · 알루미늄",
-  "buildMode.sample.laptopStand.prompt": "210×180 mm 브러시드 알루미늄 접이식 노트북 스탠드를 설계해 줘. 두께 6 mm 베이스에 Ø28 mm 통풍 홀 2개와 상단 모따기를 넣고, 미끄럼 방지 스톱 립이 달린 14° 경사 상판, 회전 힌지 메이트(-15°~+35°), 20 N 수직 하중 알루미늄 응력 해석 스터디, 스튜디오 화이트 배경 조명을 포함해 줘.",
-
-  "buildMode.sample.ceramicCarafe.title": "로프트 세라믹 드립 카라페",
-  "buildMode.sample.ceramicCarafe.tags": "스무스 로프트 · 오픈 쉘 · 턴테이블",
-  "buildMode.sample.ceramicCarafe.prompt": "높이 124 mm 세라믹 핸드드립 카라페를 모델링해 줘. Ø80 mm 원형 바닥에서 54×42 mm 타원형 상단 추출구까지 스무스 로프트로 연결한 뒤 두께 3.6 mm 상단 개방 쉘로 내부를 비우고, 월넛 우드 그립 링과 웜 히어로 조명 및 16초 턴테이블 회전을 적용해 줘.",
-
-  "buildMode.sample.gearWheel.title": "정밀 스퍼 기어 & 브론즈 부싱",
-  "buildMode.sample.gearWheel.tags": "원형 패턴 16치 · 강철 · 180N 응력 해석",
-  "buildMode.sample.gearWheel.prompt": "피치 반경 42 mm, 치폭 14 mm, 잇수 16개의 가공 강철 스퍼 기어를 설계해 줘. 돌출된 Ø36 mm 중앙 허브와 Ø14 mm 축 보어 내부에 브론즈 슬리브 부싱을 결합하고, Ø8 mm 경량화 홀 2개와 180 N 접선 토크 강철 응력 해석 스터디를 다크 림 스튜디오 조명으로 구성해 줘.",
-
-  "buildMode.sample.droneFrame.title": "쿼드콥터 카본 X-프레임",
-  "buildMode.sample.droneFrame.tags": "4× 암 배치 · 카본 파이버 · 60N 응력 해석",
-  "buildMode.sample.droneFrame.prompt": "88×52 mm 이중 데크 카본 코어 베이와 코발트 아노다이징 알루미늄 스탠드오프 4개를 갖춘 대칭형 쿼드콥터 X-프레임을 만들어 줘. 구리 스테이터 벨과 토러스 프로펠러 가드가 달린 96 mm 모터 암 4개를 대각선 배치하고, 60 N 상향 추력 카본 응력 해석 스터디와 다크 림 조명을 설정해 줘.",
-
-  "buildMode.sample.watchCase.title": "티타늄 크로노그래프 워치 케이스",
-  "buildMode.sample.watchCase.tags": "v6 나사산 · 대칭 러그 · 슬라이더 메이트",
-  "buildMode.sample.watchCase.prompt": "직경 42 mm, 두께 11 mm 브러시드 티타늄 워치 케이스를 설계해 줘. 상단 모따기 베젤과 딥 네이비 다이얼, 대칭 미러 스트랩 러그, 내부 나사산(피치 1.4 mm)이 가공된 크라운 튜브, 그리고 3.5 mm 인출 슬라이더 메이트로 움직이는 로즈골드 크라운을 다크 림 턴테이블 조명으로 연출해 줘.",
-
-  "buildMode.sample.coilDamper.title": "헬리컬 코일오버 서스펜션 댐퍼",
-  "buildMode.sample.coilDamper.tags": "v6 헬릭스 스프링 · 나사산 · 350N 해석",
-  "buildMode.sample.coilDamper.prompt": "코발트 코팅 4회전 헬리컬 코일 스프링(코일 반경 22 mm, 선경 6.4 mm, 피치 14 mm)이 장착된 코일오버 서스펜션 댐퍼를 모델링해 줘. 내부 조절 나사산이 있는 다크 아노다이징 실린더 바디, 크롬 피스톤 로드, Z축 스트로크 슬라이더 메이트, 350 N 압축 강철 응력 해석 스터디를 스튜디오 화이트 배경에 구성해 줘.",
-
-  "buildMode.sample.engravedEnclosure.title": "IP67 각인·양각 센서 인클로저",
-  "buildMode.sample.engravedEnclosure.tags": "v6 양각·음각 텍스트 · 쉘 · 나사산 포트",
-  "buildMode.sample.engravedEnclosure.prompt": "104×72×36 mm 슬레이트 알루미늄 방수 센서 하우징을 설계해 줘. 두께 3.2 mm 상단 개방 쉘 본체 양옆에 Ø5.2 mm 볼트 홀 마운팅 플랜지를 달고 전면에 \"IP67\" 음각 각인을 새긴 뒤, 상면에 \"BARO\" 양각 로고가 들어간 코발트 커버(수직 슬라이더 메이트)와 M11 내부 나사산 황동 케이블 포트를 결합해 줘.",
-
-  "buildMode.sample.modularRover.title": "모듈형 4륜 탐사 로버 어셈블리",
-  "buildMode.sample.modularRover.tags": "v6 서브어셈블리 · 4륜 보기 · 회전 메이트",
-  "buildMode.sample.modularRover.prompt": "148×82 mm 에어로스페이스 화이트 메인 데크와 네이비 솔라 패널, 전면에 \"V6\" 양각 마킹이 새겨진 티타늄 카메라 마스트를 갖춘 모듈형 4륜 탐사 로버를 설계해 줘. 티타늄 허브와 Ø36 mm 러버 타이어 2개를 묶은 로커-보기 서브어셈블리를 좌우 대칭 배치하고 ±18° 회전 서스펜션 메이트를 연결해 줘.",
-
-  "buildMode.sample.aerodynamicSubdFairing.title": "에어로 SubD 드론 페어링",
-  "buildMode.sample.aerodynamicSubdFairing.tags": "곡면 로프트 · G1 패치 · SubD",
-  "buildMode.sample.aerodynamicSubdFairing.prompt": "160×76 mm 드론 페어링을 설계해 줘. 4단면 로프트 쉘을 두께화하고 2단계 SubD 틴티드 캐노피, G1 곡면 패치 카본 해치, 볼트 홀 티타늄 마운팅 이어 4개를 결합해 줘.",
-
-  "buildMode.sample.weldedSteelGantry.title": "용접 스틸 갠트리 크레인",
-  "buildMode.sample.weldedSteelGantry.tags": "프레임 · 거셋 · 슬라이더 메이트",
-  "buildMode.sample.weldedSteelGantry.prompt": "180×104×116 mm 각관 용접 스틸 갠트리 프레임에 코너 거셋과 엔드 캡, 4개 볼트 베이스 플레이트를 달고, I빔 브리지 레일과 2축 슬라이더 4륜 호이스트 트롤리를 조립해 줘.",
-
   "buildMode.offline.title": "AI 서버 연결 끊김",
   "buildMode.offline.guidanceBody": "현재 실시간 AI(Antigravity / Gemini) 서버에 연결되어 있지 않아 자유 프롬프트로 3D 모델을 생성할 수 없습니다. 로컬 채팅 서버를 실행한 뒤 재연결하거나, 검증된 .barocad 샘플 갤러리와 코드 탭을 바로 이용해 보세요.",
   "buildMode.offline.reconnect": "재연결",
@@ -382,16 +252,13 @@
   "buildMode.offline.openSamples": "샘플 갤러리 (19종)",
   "buildMode.offline.openCode": ".barocad 코드 열기",
   "buildMode.offline.clickToReconnect": "클릭해 AI 서버 연결 다시 확인",
-
   "buildMode.status.stop": "중지",
   "buildMode.status.stopAria": "응답 생성 중지 (Esc)",
   "buildMode.status.stoppedNote": "생성이 중지되었습니다.",
   "buildMode.status.interruptedBadge": "중지됨",
-
   "buildMode.patch.summaryBadge": "부분 수정 · {applied}개 항목 변경",
   "buildMode.patch.summaryDetail": "부분 수정 · +{updated} 변경 · −{removed} 삭제",
   "buildMode.patch.summaryWarnings": " (경고 {count}건)",
-
   "buildMode.code.title": ".barocad 라이브 코드",
   "buildMode.code.apply": "적용",
   "buildMode.code.applyShortcut": "적용 (⌘S)",
@@ -414,7 +281,6 @@
   "buildMode.code.streamingCodeHeader": "BaroCAD 코드 작성 중 · {count}줄",
   "buildMode.code.streamingPatchHeader": "부분 패치 작성 중 · {count}줄",
   "buildMode.code.collapsedBlockLabel": "코드 블록 · {count}줄",
-
   "buildMode.autoRefine.label": "2-Pass 시각 보정",
   "buildMode.autoRefine.tip": "1차 생성 후 ISO/FRONT/RIGHT/TOP 4뷰를 캡처해 비율·결함을 자동 보정합니다",
   "buildMode.autoRefine.scheduledToast": "4뷰 시각 검수를 시작합니다…",
@@ -429,14 +295,12 @@
   "buildMode.visualPass.score": "{score}/100",
   "buildMode.visualPass.sheetToggle": "4뷰 시트",
   "buildMode.visualPass.defectsHeader": "지적 → 수정 ({count})",
-
   "buildMode.architect.cardTitle": "AI 설계 기획",
   "buildMode.architect.planningBadge": "기획 중…",
   "buildMode.architect.completedBadge": "청사진 완료",
   "buildMode.architect.stagePlanning": "AI 설계 기획 중…",
   "buildMode.architect.stageBuilding": "BaroCAD 모델링 중…",
   "buildMode.architect.toggleAria": "AI 설계 기획 펼치기·접기",
-
   "buildMode.gates.header": "4-게이트 검증",
   "buildMode.benchmark.label": "5종 엔지니어링 벤치마크",
   "buildMode.gates.manifold": "매니폴드",
@@ -450,7 +314,6 @@
   "buildMode.gates.floatingBody": "부유 파트: {body} ({nearest}와 {gap} mm)",
   "buildMode.gates.disconnectedIsland": "분리 파트: {bodies} ({nearest}와 {gap} mm)",
   "buildMode.gates.studyMaterialMismatch": "재질 불일치: {detail}",
-
   "buildMode.intent.groupAria": "채팅 의도 모드",
   "buildMode.intent.modeAuto": "자동",
   "buildMode.intent.modeNew": "새 모델",

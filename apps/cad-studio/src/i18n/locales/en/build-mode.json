@@ -16,18 +16,15 @@
   "buildMode.exportDxf": "Export DXF",
   "buildMode.exportDxfShort": "DXF",
   "buildMode.exportBarocad": "Download .barocad",
-
   "buildMode.tab.view": "View",
   "buildMode.tab.try": "Try It",
   "buildMode.tab.stress": "Stress Test",
   "buildMode.tab.build": "Build It",
   "buildMode.tab.code": "Code",
-
   "buildMode.look.darkRim": "Dark Rim Studio",
   "buildMode.look.studioWhite": "Studio White",
   "buildMode.look.matteBlack": "Charcoal Dark Studio",
   "buildMode.look.cadClay": "Clay Inspection",
-
   "buildMode.view.explode": "Explode",
   "buildMode.view.section": "Section",
   "buildMode.view.stageLabel": "Stage",
@@ -48,7 +45,6 @@
   "buildMode.view.beforeLabel": "Before",
   "buildMode.view.afterLabel": "After (Live)",
   "buildMode.view.compareAria": "Before and after comparison divider",
-
   "buildMode.try.stable": "Stable",
   "buildMode.try.tipRisk": "Tip Risk",
   "buildMode.try.empty": "No solid body yet",
@@ -74,37 +70,6 @@
   "buildMode.try.contactLimit": "Contact limit",
   "buildMode.try.contactLimitNote": "Contact limit · {mate} stopped at {value}",
   "buildMode.try.flexPipeKinkWarn": "Flex cable {id} bends tightly (R {minR} mm ≤ r {outerR} mm)",
-
-  "buildMode.stress.runTest": "Run Stress Test",
-  "buildMode.stress.running": "Solving FEA…",
-  "buildMode.stress.ready": "Ready to solve structural FEA",
-  "buildMode.stress.badge": "SF {sf} · Max {stress} MPa",
-  "buildMode.stress.pass": "Pass",
-  "buildMode.stress.warn": "Reinforce",
-  "buildMode.stress.reinforceTip": "Add 1.5 mm fillet to reduce peak stress",
-  "buildMode.stress.apply": "Apply",
-  "buildMode.stress.applied": "Applied 1.5 mm reinforcing fillet.",
-  "buildMode.stress.noBody": "Create or load a solid part first to run Stress Test.",
-  "buildMode.stress.barocadStudyChip": "{material} · Fix {fix} · {load} N",
-  "buildMode.stress.studyMaterial.steel": "Steel",
-  "buildMode.stress.studyMaterial.aluminum": "Aluminum",
-  "buildMode.stress.studyMaterial.titanium": "Titanium",
-  "buildMode.stress.studyMaterial.abs": "ABS",
-  "buildMode.stress.studyMaterial.pla": "PLA",
-  "buildMode.stress.studyMaterial.carbon": "Carbon",
-  "buildMode.stress.faceDir.top": "top",
-  "buildMode.stress.faceDir.bottom": "bottom",
-  "buildMode.stress.faceDir.front": "front",
-  "buildMode.stress.faceDir.back": "back",
-  "buildMode.stress.faceDir.left": "left",
-  "buildMode.stress.faceDir.right": "right",
-  "buildMode.stress.staleBanner": "Geometry changed · Re-run needed",
-  "buildMode.stress.staleRerunBtn": "Re-run on updated geometry",
-  "buildMode.stress.recommendedPresetsLabel": "AI Load Presets",
-  "buildMode.stress.loadKind.working": "Working",
-  "buildMode.stress.loadKind.preload": "Preload",
-  "buildMode.stress.appliedLoadCaseToast": "Applied {kind}: {force} N ({axis})",
-
   "buildMode.build.summaryBadge": "{parts} Parts · ~{massG} g · ~{minutes} min · {overhang}",
   "buildMode.build.summaryWithFitBadge": "{fit} · {parts} Parts · ~{massG} g · ~{minutes} min · {overhang}",
   "buildMode.build.bedStandard": "Standard 256×256",
@@ -120,7 +85,6 @@
   "buildMode.build.stepsTitle": "Build & Assembly Sequence",
   "buildMode.build.stepFeature": "Step {index}: {label}",
   "buildMode.build.emptySteps": "No build steps yet — ask the chat to create a part.",
-
   "buildMode.chat.welcomeTitle": "Describe what you want to build or refine.",
   "buildMode.chat.welcomeBody": "Try creating a phone stand, NEMA-17 bracket, or enclosure — or explore studio lighting, run physics/FEA, and export STEP or 3MF.",
   "buildMode.chat.placeholder": "Ask to build, resize, fillet, refine lighting, or export…",
@@ -142,19 +106,16 @@
   "buildMode.chat.critiqueTitle": "AI Render Critique",
   "buildMode.chat.applyAll": "Apply Selected",
   "buildMode.chat.variantsTitle": "Studio Look Explorer (A / B / C)",
-
   "buildMode.chip.variants": "3 Look Variants",
   "buildMode.chip.critique": "Check Render",
   "buildMode.chip.physics": "Test Physics",
   "buildMode.chip.stress": "Stress Test",
   "buildMode.chip.export": "Export STEP / 3MF",
-
   "buildMode.pill.bodies": "Bodies",
   "buildMode.pill.bounds": "Size",
   "buildMode.pill.manifold": "Watertight",
   "buildMode.pill.manifoldOk": "Manifold OK",
   "buildMode.pill.manifoldCheck": "Check mesh",
-
   "buildMode.reply.createdPart": "Built {name} and verified the B-Rep solid. You can inspect, drop a pin to refine, or test it in the tabs on the right.",
   "buildMode.reply.modifiedPart": "Updated the model with {op} ({value} mm) and verified the resulting B-Rep solid.",
   "buildMode.reply.resizedPart": "Resized the model to {dims} and updated the parametric history.",
@@ -170,20 +131,17 @@
   "buildMode.reply.fallback": "I can build parts (phone stand, bracket, enclosure, box, cylinder), add fillets/chamfers/holes, refine studio looks, run physics or stress tests, and export STEP/3MF.",
   "buildMode.reply.serverError": "Could not complete the AI build turn: {error}",
   "buildMode.reply.serverErrorUnknown": "Local chat server returned an unexpected error.",
-
   "buildMode.part.phoneStand": "Desk Phone Stand",
   "buildMode.part.bracket": "NEMA-17 Motor Bracket",
   "buildMode.part.enclosure": "Sensor Enclosure",
   "buildMode.part.box": "Parametric Block",
   "buildMode.part.cylinder": "Parametric Cylinder",
-
   "buildMode.variant.a.title": "Dark Rim · Brushed Al",
   "buildMode.variant.a.sub": "Crisp raking key + cool rim on anodized aluminum",
   "buildMode.variant.b.title": "Studio White · Matte",
   "buildMode.variant.b.sub": "Soft cyclorama daylight with low-glare matte finish",
   "buildMode.variant.c.title": "Warm Hero · Titanium",
   "buildMode.variant.c.sub": "Editorial warm key with subtle brushed titanium sheen",
-
   "buildMode.critique.exposure.title": "Tame highlight clipping",
   "buildMode.critique.exposure.detail": "Adjust exposure from {from} to {to} so chamfer edges retain specular detail.",
   "buildMode.critique.rim.title": "Balance rim light separation",
@@ -238,7 +196,6 @@
   "buildMode.barocad.decompileEmpty": "Create or load a 3D model before converting to .barocad.",
   "buildMode.barocad.decompiled": "Converted {name} ({parts} parts) into live .barocad code. Adjust parameters or download anytime.",
   "buildMode.barocad.decompilePartial": "Generated .barocad source with warnings ({error}). Review the code below or download it.",
-
   "buildMode.version.menuTitle": "Version History ({count})",
   "buildMode.version.initial": "Initial model",
   "buildMode.version.bodyCount": "{count} bodies",
@@ -249,7 +206,6 @@
   "buildMode.version.partMaterialUpdate": "Part · {part} ({material})",
   "buildMode.version.paramUpdate": "Param · {param}={value}",
   "buildMode.version.codeEdit": "Edited .barocad",
-
   "buildMode.parts.button": "Parts ({count})",
   "buildMode.parts.title": "Parts & Dimensions ({count})",
   "buildMode.parts.empty": "No solid parts yet",
@@ -273,7 +229,6 @@
   "buildMode.parts.material.matteWhite": "Matte White",
   "buildMode.parts.material.brass": "Brass",
   "buildMode.parts.material.titanium": "Titanium",
-
   "buildMode.samples.sectionTitle": "Showcase Samples & Rich Prompts",
   "buildMode.samples.sectionSub": "Select a prompt to customize dimensions, load a verified .barocad model instantly, or generate live with AI.",
   "buildMode.samples.toggleBtn": "Samples",
@@ -284,91 +239,6 @@
   "buildMode.samples.instantLoad": "⚡ Instant Sample",
   "buildMode.samples.aiGenerate": "▶ AI Generate",
   "buildMode.samples.loadedReply": "Loaded verified showcase sample “{title}” ({parts} parts, {params} params) in instant B-Rep mode. Adjust parameters below, edit the .barocad code, or test motion and FEA on the right.",
-
-  "buildMode.sample.aircraftCarrier.title": "1:700 Multi-Subassembly Aircraft Carrier",
-  "buildMode.sample.aircraftCarrier.tags": "41-Body Naval Flagship · 3-Spline Loft · Elevator Mate",
-  "buildMode.sample.aircraftCarrier.prompt": "Design a 1:700 scale 336 m supercarrier (480×112 mm) in BaroCAD v10 with a 3-section smooth-lofted naval spline hull and twin mirrored bronze propulsion pods, an R6 asymmetric overhanging angled flight deck embossed with hull number \"77\", a starboard stealth island tower topped by a 4-leg tapered hollow strut lattice mast and phased-array radome dome, a vertical slider-articulated starboard deck-edge aircraft elevator (-12..0 mm), and 5 delta-wing carrier_jet subassemblies (4 linear-repeated along the flight line plus 1 on the elevator).",
-
-  "buildMode.sample.hypercarCoupe.title": "Hypercar Coupé",
-  "buildMode.sample.hypercarCoupe.tags": "39-Body Multi-Loft · Arch Cutouts · Active Wing",
-  "buildMode.sample.hypercarCoupe.prompt": "Design a 220×104 mm scale hypercar coupé in BaroCAD with a 5-station smooth-lofted aerodynamic body, 4 overhanging subtract wheel-arch cutouts, a translucent tinted glass greenhouse loft, horseshoe front intake arch, side C-line brushed alloy blades, quad exhaust pipes, 4 wheel_unit subassemblies (5-spoke alloy rims, rotors, crimson calipers) on revolute axles, a slider-articulated active rear wing, and a 260 N carbon downforce FEA study in Dark Rim lighting.",
-
-  "buildMode.sample.robotArm6dof.title": "6-DOF Articulated Robot Arm",
-  "buildMode.sample.robotArm6dof.tags": "28-Body 5-Joint · Live Flex Cable · Gripper",
-  "buildMode.sample.robotArm6dof.prompt": "Design a 6-DOF industrial articulated robot arm in BaroCAD featuring a slate pedestal flange with 6 circular-repeated hex bolts, a rotating waist turret (j1_base), dual hollow-strut lower arms (j2_shoulder), a tapered forearm with counterweight and live-bending flex_pipe elbow cable anchored between lower_arm and elbow_forearm glands (j3_elbow), wrist flange and parallel-jaw gripper fingers (j4_wrist, gripper_left slider), industrial white/slate/orange/chrome PBR materials, and a 120 N payload tip-load aluminum FEA study in Dark Rim lighting.",
-
-  "buildMode.sample.rightAngleCamGearbox.title": "Right-Angle Bevel & Cam Drive",
-  "buildMode.sample.rightAngleCamGearbox.tags": "Shaft & 608 Bearings · Bevel · Worm · Cam",
-  "buildMode.sample.rightAngleCamGearbox.prompt": "Design a right-angle bevel, worm, and cycloidal cam drive gearbox in BaroCAD with a chamfered slate baseplate and M6 hex bolts/nuts, a vertical stepped steel shaft carrying two seated 608 ball bearings and a 90° bevel gear pair, a meshing 24-tooth bronze worm wheel and worm screw, a cobalt cycloidal lift cam, and a 180 N steel torque FEA study in Dark Rim lighting.",
-
-  "buildMode.sample.snapfitHandheldEnclosure.title": "Snap-Fit Handheld Enclosure",
-  "buildMode.sample.snapfitHandheldEnclosure.tags": "Shell · Lip-Groove · Boss · Rib · Vent · Snap",
-  "buildMode.sample.snapfitHandheldEnclosure.prompt": "Design a 108×68×34 mm ABS handheld electronics enclosure in BaroCAD using vertical corner fillets, a 3 mm open-top shell, inner mating lip rim, four drafted mounting bosses with gusset ribs, two structural floor stiffening ribs, a 5-slot cooling vent array, dual cantilever snap-fit latches, and an 80 N ABS drop-load FEA study on Studio White.",
-
-  "buildMode.sample.louveredRackChassis.title": "Louvered Rack-Mount Chassis",
-  "buildMode.sample.louveredRackChassis.tags": "Sheet Metal · Flanges · Open Hem · Louvers",
-  "buildMode.sample.louveredRackChassis.prompt": "Design a 180×110 mm 2 mm steel rack-mount sheet-metal tray in BaroCAD with dual Ø8 mm mounting holes, a 90° rear wall flange, a 45° front bezel flange with an open hem edge, three stamped 3-slat cooling louver banks, and a 150 N steel load FEA study in Dark Rim lighting.",
-
-  "buildMode.sample.precisionLeadscrewStage.title": "Precision Leadscrew Linear Stage",
-  "buildMode.sample.precisionLeadscrewStage.tags": "v11 Hangul Emboss · ISO Thread · Typed Params & fn",
-  "buildMode.sample.precisionLeadscrewStage.prompt": "Design a 16.4 cm precision CNC leadscrew linear actuator stage in BaroCAD v11 using dimension-typed labeled parameters (stroke in mm, pitch in mm, mount_angle in deg, flange_bolts count), 0-indexed rail_y list subscripts and pure fn nut_x(s) formulas, a 2-manifold external ISO threaded M12 steel leadscrew meshing visually inside an internal-threaded bronze carriage nut, dual hardened guide rails, a Korean Hangul & CAD tolerance embossed nameplate (\"정밀 이송축 M12×2 (Ø12±0.05)\"), circular-repeated motor flange bolts, synchronized X-axis slider + revolute mates, and a 320 N aluminum FEA study.",
-
-  "buildMode.sample.epicyclicGearbox.title": "Full Internal-Ring Epicyclic Gearbox",
-  "buildMode.sample.epicyclicGearbox.tags": "v10 Internal Ring · 5-Gear Mesh · Strut Spider",
-  "buildMode.sample.epicyclicGearbox.prompt": "Design a complete module-2.0 epicyclic planetary gearbox in BaroCAD v10 featuring an 18-tooth steel sun gear, 3 circular-repeated 12-tooth bronze planet gears, and a concentric 42-tooth cobalt internal ring gear (internal=true rim=7), braced by a 3-arm hollow rectangular strut spider carrier on an R16 flange with a revolute sun mate and 280 N torque FEA study.",
-
-  "buildMode.sample.turboImpeller.title": "Twisted Spline Turbo Impeller & Truss",
-  "buildMode.sample.turboImpeller.tags": "v10 Spline Loft · Hollow Struts · Open=[Top,Bottom]",
-  "buildMode.sample.turboImpeller.prompt": "Model a centrifugal turbo impeller assembly in BaroCAD v10 with 6 circular-repeated 3-section smooth-lofted freeform spline blades around a tapered titanium hub, shrouded inside a cobalt open=[top, bottom] multi-face shelled venturi duct mounted on 4 crossed hollow copper strut truss bays.",
-
-  "buildMode.sample.winterGarden.title": "Victorian Glass Winter Garden",
-  "buildMode.sample.winterGarden.tags": "v8 Glass Dome · 12× Pipe Ribs · Blueprint",
-  "buildMode.sample.winterGarden.prompt": "Design a 1:100 scale 53 m Victorian Glass Winter Garden (530×110 mm) in BaroCAD v8 with an R16 rounded-corner limestone terrace plinth (polygon corner_r), a translucent hollow glass dome (r=68, wall=1.6) over a warm glowing interior lantern, 12 circular-repeated wrought-iron hollow pipe meridian ribs, mirrored parterre hedges, and linear-repeated East/West barrel-vault pipe wings under Dark Rim lighting.",
-
-  "buildMode.sample.planetaryManifold.title": "Planetary Gear & Pipe Manifold",
-  "buildMode.sample.planetaryManifold.tags": "v8 Involute Gear · Hollow Pipe · Sight Dome",
-  "buildMode.sample.planetaryManifold.prompt": "Model a module-2.2 involute planetary gearset and lubrication manifold in BaroCAD v8 using let pitch-orbit formulas, an 18-tooth steel sun gear meshing with 3 circular-repeated 12-tooth bronze planet gears on an R14 rounded-corner carrier flange, a bent R10 hollow copper oil pipe (wall=0.8), a translucent sight-glass dome cover, a revolute spin mate, and a 220 N steel torque FEA study.",
-
-  "buildMode.sample.laptopStand.title": "Articulated Laptop Stand",
-  "buildMode.sample.laptopStand.tags": "Revolute Mate · 20N FEA · Brushed Al",
-  "buildMode.sample.laptopStand.prompt": "Design a 210×180 mm brushed aluminum folding laptop stand with 6 mm plate thickness, dual Ø28 mm airflow cutouts, a 14° angled upper tray with dark grip lip, a revolute tilt hinge mate (-15° to +35°), and a 20 N vertical load aluminum FEA stress study on a Studio White background.",
-
-  "buildMode.sample.ceramicCarafe.title": "Sculpted Ceramic Carafe",
-  "buildMode.sample.ceramicCarafe.tags": "Smooth Loft · Open Shell · Turntable",
-  "buildMode.sample.ceramicCarafe.prompt": "Model a 124 mm tall pour-over porcelain carafe using a smooth loft from an Ø80 mm circular base to an elliptical 54×42 mm spout rim, hollowed with a 3.6 mm open-top shell and fitted with a warm walnut grip collar ring under Warm Hero lighting with a 16-second turntable.",
-
-  "buildMode.sample.gearWheel.title": "Precision Spur Gear",
-  "buildMode.sample.gearWheel.tags": "Circular Pattern · 16 Teeth · 180N FEA",
-  "buildMode.sample.gearWheel.prompt": "Create a 16-tooth machined steel spur gear with 42 mm pitch radius, 14 mm face width, raised Ø36 mm central hub, Ø14 mm shaft bore with a pressed bronze sleeve bushing, dual Ø8 mm lightening holes, and a 180 N tangential torque steel FEA study in Dark Rim studio lighting.",
-
-  "buildMode.sample.droneFrame.title": "Quadcopter Carbon X-Frame",
-  "buildMode.sample.droneFrame.tags": "4× Placed Arms · Carbon · 60N FEA",
-  "buildMode.sample.droneFrame.prompt": "Build a symmetric quadcopter X-frame with an 88×52 mm dual-deck woven carbon core bay, four anodized cobalt aluminum standoffs, four placed 96 mm motor arms with copper stator bells and Ø44 mm toroidal prop guards, and a 60 N upward thrust carbon FEA study in Dark Rim lighting.",
-
-  "buildMode.sample.watchCase.title": "Titanium Chronograph Case",
-  "buildMode.sample.watchCase.tags": "v6 Thread · Mirror Lugs · Slider Mate",
-  "buildMode.sample.watchCase.prompt": "Design a Ø42 mm brushed titanium watch case (11 mm thick) with top chamfered bezel, deep navy dial plate, mirrored strap lugs, an internally threaded crown tube (1.4 mm pitch), and a rose-gold fluted crown on a 3.5 mm pull-out slider mate under Dark Rim turntable lighting.",
-
-  "buildMode.sample.coilDamper.title": "Helical Coilover Damper",
-  "buildMode.sample.coilDamper.tags": "v6 Helix · Threaded Perch · 350N FEA",
-  "buildMode.sample.coilDamper.prompt": "Model an adjustable coilover suspension damper featuring a 4-turn cobalt-coated helical spring (22 mm coil radius, 6.4 mm wire diameter, 14 mm pitch), dark anodized reservoir with internal perch threads, chrome piston rod, axial slider stroke mate, and 350 N steel compression FEA study on Studio White.",
-
-  "buildMode.sample.engravedEnclosure.title": "IP67 Engraved Sensor Housing",
-  "buildMode.sample.engravedEnclosure.tags": "v6 Emboss & Engrave · Shell · Thread",
-  "buildMode.sample.engravedEnclosure.prompt": "Create a 104×72×36 mm machined slate-aluminum electronics enclosure with 3.2 mm open-top shell walls, mounting ears with Ø5.2 mm bolt holes, front-face engraved \"IP67\" rating text, a chamfered cobalt top lid embossed with \"BARO\" on a vertical slider mate, and an M11 threaded brass cable port.",
-
-  "buildMode.sample.modularRover.title": "4WD Modular Rover Bogie",
-  "buildMode.sample.modularRover.tags": "v6 Subassembly · 4 Wheels · Revolute",
-  "buildMode.sample.modularRover.prompt": "Design a 148×82 mm modular exploration rover with an aerospace-white chamfered deck, deep-navy solar array, titanium camera mast embossed with \"V6\", and reusable left/right 2-wheel rocker-bogie subassemblies (Ø36 mm rubber tires on titanium hubs) articulated with a ±18° revolute suspension mate.",
-
-  "buildMode.sample.aerodynamicSubdFairing.title": "Aero SubD Drone Fairing",
-  "buildMode.sample.aerodynamicSubdFairing.tags": "Surface Loft · G1 Patch · SubD",
-  "buildMode.sample.aerodynamicSubdFairing.prompt": "Design a 160×76 mm aerodynamic drone fairing using a thickened 4-station lofted pearl shell, a level-2 SubD tinted cockpit dome, a G1 surface-patch carbon hatch, and four bolted titanium mounting ears.",
-
-  "buildMode.sample.weldedSteelGantry.title": "Welded Steel Gantry Crane",
-  "buildMode.sample.weldedSteelGantry.tags": "Frame · Gusset · Slider Mate",
-  "buildMode.sample.weldedSteelGantry.prompt": "Build a 180×104×116 mm welded rectangular-tube steel gantry frame with corner gussets, bottom end caps, four bolted base plates, an I-beam bridge rail, and a rolling 4-wheel amber hoist trolley on dual slider mates.",
-
   "buildMode.offline.title": "AI Server Disconnected",
   "buildMode.offline.guidanceBody": "Live AI (Antigravity / Gemini) is currently disconnected, so free-form 3D prompts cannot be generated yet. Reconnect after starting your local chat server, or explore verified .barocad samples and the Live Code editor right away.",
   "buildMode.offline.reconnect": "Reconnect",
@@ -382,16 +252,13 @@
   "buildMode.offline.openSamples": "Sample Gallery (19)",
   "buildMode.offline.openCode": "Open .barocad Code",
   "buildMode.offline.clickToReconnect": "Click to re-check AI server connection",
-
   "buildMode.status.stop": "Stop",
   "buildMode.status.stopAria": "Stop streaming response (Esc)",
   "buildMode.status.stoppedNote": "Generation stopped.",
   "buildMode.status.interruptedBadge": "Stopped",
-
   "buildMode.patch.summaryBadge": "Partial patch · {applied} updated",
   "buildMode.patch.summaryDetail": "Partial patch · +{updated} updated · −{removed} removed",
   "buildMode.patch.summaryWarnings": " ({count} warnings)",
-
   "buildMode.code.title": ".barocad Live Code",
   "buildMode.code.apply": "Apply",
   "buildMode.code.applyShortcut": "Apply (⌘S)",
@@ -414,7 +281,6 @@
   "buildMode.code.streamingCodeHeader": "Writing BaroCAD · {count} lines",
   "buildMode.code.streamingPatchHeader": "Writing partial patch · {count} lines",
   "buildMode.code.collapsedBlockLabel": "Code block · {count} lines",
-
   "buildMode.autoRefine.label": "2-Pass Visual",
   "buildMode.autoRefine.tip": "Automatically capture ISO/FRONT/RIGHT/TOP 4-view contact sheet after Pass 1 and patch critical/major defects",
   "buildMode.autoRefine.scheduledToast": "Starting 4-view visual inspection…",
@@ -429,14 +295,12 @@
   "buildMode.visualPass.score": "{score}/100",
   "buildMode.visualPass.sheetToggle": "4-view sheet",
   "buildMode.visualPass.defectsHeader": "Visual defects → fix ({count})",
-
   "buildMode.architect.cardTitle": "AI Design Plan",
   "buildMode.architect.planningBadge": "Thinking…",
   "buildMode.architect.completedBadge": "Blueprint",
   "buildMode.architect.stagePlanning": "AI planning design spec…",
   "buildMode.architect.stageBuilding": "Building BaroCAD model…",
   "buildMode.architect.toggleAria": "Toggle AI design plan",
-
   "buildMode.gates.header": "4-Gate Check",
   "buildMode.benchmark.label": "5-Prompt Benchmark",
   "buildMode.gates.manifold": "Manifold",
@@ -450,7 +314,6 @@
   "buildMode.gates.floatingBody": "Floating: {body} ({gap} mm from {nearest})",
   "buildMode.gates.disconnectedIsland": "Detached: {bodies} ({gap} mm from {nearest})",
   "buildMode.gates.studyMaterialMismatch": "Material check: {detail}",
-
   "buildMode.intent.groupAria": "Chat intent mode",
   "buildMode.intent.modeAuto": "Auto",
   "buildMode.intent.modeNew": "New",
