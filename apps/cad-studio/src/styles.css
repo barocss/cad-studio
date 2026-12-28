@@ -570,7 +570,7 @@ select.param-bind { min-width: 56px; width: auto; margin-left: 4px; font-size: 1
 .measure-badge-group {
   position: absolute;
   transform: translate(-50%, -50%);
-  z-index: var(--z-hud);
+  z-index: calc(var(--z-panel) + 5);
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -648,7 +648,7 @@ select.param-bind { min-width: 56px; width: auto; margin-left: 4px; font-size: 1
 .measure-drive-editor {
   position: absolute;
   transform: translate(-50%, -50%);
-  z-index: var(--z-hud);
+  z-index: calc(var(--z-panel) + 5);
   pointer-events: auto;
   display: inline-flex;
   align-items: center;

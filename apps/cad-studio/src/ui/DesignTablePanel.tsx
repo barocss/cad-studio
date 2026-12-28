@@ -428,7 +428,7 @@ export function DesignTablePanel({
         toggleDataAttr={{ 'data-cad-toggle': 'design-table' }}
       >
         <div className="flex min-w-0 flex-col gap-2">
-          <p className="m-0 text-xs leading-snug text-muted-foreground">
+          <p className="m-0 break-keep text-xs leading-snug text-muted-foreground">
             {t('designTable.desc')}
           </p>
 
