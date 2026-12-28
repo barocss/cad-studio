@@ -21,6 +21,7 @@ import {
   buildTwoCircleTangentLoft2D,
   buildTwoPolygonConvexLoft2D,
   extractOpenCurveEndpoints2D,
+  reverseClosedPolygon2D,
 } from '../src/sketch/sketch2dBlend';
 import {
   canCloseActiveOpenSketchChain,
@@ -443,4 +444,34 @@ test('2D Sketch UI/IA (4): Open-chain close/end helpers, de-trapped Select (V), 
   assert.deepEqual(parity.extraInTarget, []);
   assert.deepEqual(parity.emptyInTarget, []);
   assert.equal(Object.keys(enJson).length, Object.keys(koJson).length);
+});
+
+test('reverseClosedPolygon2D remaps edge-indexed constraints and blend rejects non-finite inputs (#1655)', () => {
+  const poly: Polygon = {
+    kind: 'polygon',
+    closed: true,
+    points: [[0, 0], [40, 0], [40, 20], [0, 20]],
+    hv: { h: [0, 2], v: [1, 3] },
+    lengths: { 0: 40, 1: 20 },
+    rules: [{ kind: 'fix', point: 0, at: [0, 0] }],
+    tangents: [0],
+  };
+  const rev = reverseClosedPolygon2D(poly);
+  assert.equal(rev.rules, undefined);
+  assert.equal(rev.tangents, undefined);
+  // n=4 involution: remapEdgeIdx(i) = (2 - i + 4) % 4 => 0->2, 1->1, 2->0, 3->3
+  assert.deepEqual(rev.lengths, { 2: 40, 1: 20 });
+  assert.deepEqual(rev.hv, { h: [2, 0], v: [1, 3] });
+
+  const infLoft = buildTwoCircleTangentLoft2D(
+    { kind: 'circle', c: [Infinity, 0], r: 10 },
+    { kind: 'circle', c: [40, 0], r: 10 },
+  );
+  assert.equal(infLoft.ok, false);
+
+  const nanBlend = buildOpenCurveBlend2D(
+    { kind: 'polygon', closed: false, points: [[NaN, 0], [20, 0]] },
+    { kind: 'polygon', closed: false, points: [[0, 20], [20, 20]] },
+  );
+  assert.equal(nanBlend.ok, false);
 });

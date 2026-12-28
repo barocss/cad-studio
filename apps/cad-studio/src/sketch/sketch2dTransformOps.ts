@@ -248,6 +248,7 @@ function scalePolygonBulgesAffinely(
 
 /** Translate any `SketchShape` cleanly by `(dx, dy)` in mm. */
 export function translateShape(shape: SketchShape, dx: number, dy: number): SketchShape {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return shape;
   if (Math.abs(dx) < EPS && Math.abs(dy) < EPS) return shape;
   const move = (p: readonly [number, number]): [number, number] => [round2(p[0] + dx), round2(p[1] + dy)];
   switch (shape.kind) {
@@ -557,6 +558,7 @@ function rotatePoint(p: readonly [number, number], center: P2, cosA: number, sin
 
 /** Rotate any `SketchShape` by `angleDeg` around `center`. */
 export function rotateShapeAround(shape: SketchShape, center: P2, angleDeg: number): SketchShape {
+  if (!Number.isFinite(angleDeg) || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) return shape;
   if (Math.abs(angleDeg) < 1e-4) return shape;
   const rad = (angleDeg * Math.PI) / 180;
   const cosA = Math.cos(rad);

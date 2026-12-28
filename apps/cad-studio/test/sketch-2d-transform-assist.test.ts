@@ -13,6 +13,7 @@ import {
   computeScaledBox,
   computeSelectionBounds,
   computeShapeBounds,
+  isDegenerateSketchShape,
   createRegularPolygonShape,
   deleteSelectedShapes,
   distributeSelectedShapes,
@@ -580,4 +581,27 @@ test('#1620: polygon translate, rotate, scale, flip, and oblique mirror update/s
     assert.equal(copy30.rules?.some(r => r.kind === 'fix'), false);
     assert.equal(copy30.rules?.some(r => r.kind === 'dx' || r.kind === 'dy'), false);
   }
+});
+
+test('non-finite inputs are rejected cleanly in bounds, degeneracy, translate, and rotate (#1617, #1660)', () => {
+  const nanCirc: SketchShape = { kind: 'circle', c: [NaN, 0], r: 10 };
+  const infCirc: SketchShape = { kind: 'circle', c: [0, 0], r: Infinity };
+  const nanRect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [NaN, 10] };
+  const nanSlot: SketchShape = { kind: 'slot', a: [0, 0], b: [10, 0], r: NaN };
+
+  assert.equal(isDegenerateSketchShape(nanCirc), true);
+  assert.equal(isDegenerateSketchShape(infCirc), true);
+  assert.equal(isDegenerateSketchShape(nanRect), true);
+  assert.equal(isDegenerateSketchShape(nanSlot), true);
+  assert.equal(computeShapeBounds(nanCirc), null);
+  assert.equal(computeShapeBounds(infCirc), null);
+  assert.equal(computeShapeBounds(nanRect), null);
+  assert.equal(computeShapeBounds(nanSlot), null);
+
+  const validCirc: SketchShape = { kind: 'circle', c: [10, 20], r: 5 };
+  assert.deepEqual(translateShape(validCirc, NaN, 0), validCirc);
+  assert.deepEqual(translateShape(validCirc, 0, Infinity), validCirc);
+  assert.deepEqual(rotateShapeAround(validCirc, [0, 0], NaN), validCirc);
+  assert.deepEqual(rotateShapeAround(validCirc, [0, 0], Infinity), validCirc);
+  assert.deepEqual(rotateShapeAround(validCirc, [NaN, 0], 90), validCirc);
 });

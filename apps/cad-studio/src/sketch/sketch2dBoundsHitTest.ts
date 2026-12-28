@@ -15,6 +15,7 @@ import {
 export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
   switch (shape.kind) {
     case 'circle':
+      if (!Number.isFinite(shape.c[0]) || !Number.isFinite(shape.c[1]) || !Number.isFinite(shape.r) || shape.r < 0) return null;
       return makeBounds(
         shape.c[0] - shape.r,
         shape.c[1] - shape.r,
@@ -22,8 +23,10 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
         shape.c[1] + shape.r,
       );
     case 'rectangle':
+      if (!Number.isFinite(shape.a[0]) || !Number.isFinite(shape.a[1]) || !Number.isFinite(shape.b[0]) || !Number.isFinite(shape.b[1])) return null;
       return makeBounds(shape.a[0], shape.a[1], shape.b[0], shape.b[1]);
     case 'slot': {
+      if (!Number.isFinite(shape.a[0]) || !Number.isFinite(shape.a[1]) || !Number.isFinite(shape.b[0]) || !Number.isFinite(shape.b[1]) || !Number.isFinite(shape.r) || shape.r < 0) return null;
       const minX = Math.min(shape.a[0], shape.b[0]) - shape.r;
       const maxX = Math.max(shape.a[0], shape.b[0]) + shape.r;
       const minY = Math.min(shape.a[1], shape.b[1]) - shape.r;
