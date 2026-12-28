@@ -15,7 +15,13 @@ import { datumTargetTagSet } from './datumTargetIdentity';
 import { FIELD, TICK, withTable } from './sheetShared';
 import type { EdgeConditionDraft, Tool } from './workspaceTypes';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
@@ -147,10 +153,13 @@ export function AnnotationLists({
 
     {((settings.centerOfMass?.length ?? 0) > 0 || (tool === 'center-of-mass' && comBodyList.length > 1)) && <div role="group" aria-label={t('drawAnnot.com.groupAria')}>
       <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.com.heading')} <span className="muted">{settings.centerOfMass?.length ?? 0}</span></div>
-      {comBodyList.length > 1 && <label className="field"><span>{t('drawAnnot.com.bodyLabel')}</span><NativeSelect aria-label={t('drawAnnot.com.bodyAria')} value={activeComBodyKey} onChange={e => setComBodyChoice(e.target.value)}>
-        <option value="">{t('drawAnnot.com.chooseBody')}</option>
-        {comBodyList.map(b => <option key={b.key} value={b.key}>{b.name ? `${b.name} (${b.key})` : b.key}</option>)}
-      </NativeSelect></label>}
+      {comBodyList.length > 1 && <label className="field"><span>{t('drawAnnot.com.bodyLabel')}</span><Select value={activeComBodyKey || '__none__'} onValueChange={v => setComBodyChoice(v === '__none__' ? '' : v)}>
+        <SelectTrigger aria-label={t('drawAnnot.com.bodyAria')} size="sm" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">{t('drawAnnot.com.chooseBody')}</SelectItem>
+          {comBodyList.map(b => <SelectItem key={b.key} value={b.key}>{b.name ? `${b.name} (${b.key})` : b.key}</SelectItem>)}
+        </SelectContent>
+      </Select></label>}
       <div className="dw-dims">
         {(sheet?.centerOfMass ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'center-of-mass' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.item.bodyKey} · ${r.geometry.massMethod}` : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.com.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'center-of-mass' && selected.id === r.item.id}
@@ -247,9 +256,12 @@ export function AnnotationLists({
     {((settings.revisionMarkers?.length ?? 0) > 0 || tool === 'revision-marker') && <div role="group" aria-label={t('drawAnnot.rev.groupAria')}>
       <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.rev.heading')} <span className="muted">{settings.revisionMarkers?.length ?? 0}</span></div>
       {tool === 'revision-marker' && (recordedRevisions.length > 0
-        ? <label className="field"><span>{t('drawAnnot.rev.label')}</span><NativeSelect aria-label={t('drawAnnot.rev.selectFieldAria')} value={activeMarkerRevision} onChange={e => setRevMarkerChoice(e.target.value)}>
-          {recordedRevisions.map(r => <option key={r.revision} value={r.revision}>{r.revision} — {r.description}</option>)}
-        </NativeSelect></label>
+        ? <label className="field"><span>{t('drawAnnot.rev.label')}</span><Select value={activeMarkerRevision} onValueChange={v => setRevMarkerChoice(v)}>
+          <SelectTrigger aria-label={t('drawAnnot.rev.selectFieldAria')} size="sm" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {recordedRevisions.map(r => <SelectItem key={r.revision} value={r.revision}>{r.revision} — {r.description}</SelectItem>)}
+          </SelectContent>
+        </Select></label>
         : <div className="empty">{t('drawAnnot.rev.emptyNotice')}</div>)}
       <div className="dw-dims">
         {(sheet?.revisionMarkers ?? []).map(r => <div key={r.marker.id} className={'dw-dim' + (selected?.kind === 'revision-marker' && selected.id === r.marker.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.rev.title', { sheet: r.sheetNumber, zone: r.zone }) : r.reason}>
@@ -309,12 +321,18 @@ export function AnnotationLists({
     {((settings.edgeConditions?.length ?? 0) > 0 || tool === 'edge-condition') && <div role="group" aria-label={t('drawAnnot.ec.groupAria')}>
       <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.ec.heading')} <span className="muted">{settings.edgeConditions?.length ?? 0}</span></div>
       {tool === 'edge-condition' && <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 4 }}>
-        <label className={FIELD}><span>{t('drawAnnot.ec.signLabel')}</span><NativeSelect aria-label={t('drawAnnot.ec.signAria')} value={ecDraft.sign} onChange={e => setEcDraft(d => ({ ...d, sign: e.target.value as EdgeConditionSign }))}>
-          {EDGE_CONDITION_SIGNS.map(s => <option key={s} value={s}>{s === '-' ? t('drawAnnot.ec.signRemoval') : s === '+' ? t('drawAnnot.ec.signBurr') : s === '±' ? t('drawAnnot.ec.signEither') : t('drawAnnot.ec.signUnspecified')}</option>)}
-        </NativeSelect></label>
-        <label className={FIELD}><span>{t('drawAnnot.ec.dirLabel')}</span><NativeSelect aria-label={t('drawAnnot.ec.dirAria')} value={ecDraft.direction} onChange={e => setEcDraft(d => ({ ...d, direction: e.target.value as EdgeConditionDirection }))}>
-          {EDGE_CONDITION_DIRECTIONS.map(dir => <option key={dir} value={dir}>{dir}</option>)}
-        </NativeSelect></label>
+        <label className={FIELD}><span>{t('drawAnnot.ec.signLabel')}</span><Select value={ecDraft.sign} onValueChange={v => setEcDraft(d => ({ ...d, sign: v as EdgeConditionSign }))}>
+          <SelectTrigger aria-label={t('drawAnnot.ec.signAria')} size="sm" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {EDGE_CONDITION_SIGNS.map(s => <SelectItem key={s} value={s}>{s === '-' ? t('drawAnnot.ec.signRemoval') : s === '+' ? t('drawAnnot.ec.signBurr') : s === '±' ? t('drawAnnot.ec.signEither') : t('drawAnnot.ec.signUnspecified')}</SelectItem>)}
+          </SelectContent>
+        </Select></label>
+        <label className={FIELD}><span>{t('drawAnnot.ec.dirLabel')}</span><Select value={ecDraft.direction} onValueChange={v => setEcDraft(d => ({ ...d, direction: v as EdgeConditionDirection }))}>
+          <SelectTrigger aria-label={t('drawAnnot.ec.dirAria')} size="sm" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {EDGE_CONDITION_DIRECTIONS.map(dir => <SelectItem key={dir} value={dir}>{dir}</SelectItem>)}
+          </SelectContent>
+        </Select></label>
         {ecDraft.sign !== 'unspecified' && <>
           <label className={FIELD}><span>{t('drawAnnot.ec.upperLabel')}</span><input aria-label={t('drawAnnot.ec.upperAria')} type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.upper} onChange={e => setEcDraft(d => ({ ...d, upper: e.target.value }))} /></label>
           <label className={FIELD}><span>{t('drawAnnot.ec.lowerLabel')}</span><input aria-label={t('drawAnnot.ec.lowerAria')} type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.lower} onChange={e => setEcDraft(d => ({ ...d, lower: e.target.value }))} /></label>

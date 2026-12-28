@@ -13,7 +13,13 @@ import { TICK } from '../ui/panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { t, type StudioLocale } from '../i18n/studioI18n';
 import {
@@ -225,59 +231,65 @@ export function RobotWorkspacePanel({ tree, instances = [], readBodies, ready, w
       <div className="mt-1 flex flex-col gap-1 border-t border-[var(--line-soft)] pt-1.5 text-[11px]" role="group" aria-label={t(locale, 'servoCatalog.heading')}>
         <div className="flex flex-wrap items-center justify-between gap-1">
           <span className="font-medium text-[var(--fg)]">{t(locale, 'servoCatalog.heading')}</span>
-          <NativeSelect
-            className="h-6 w-28 text-[11px]"
-            aria-label={t(locale, 'servoCatalog.heading')}
+          <Select
             value={servoCategory}
-            onChange={e => {
-              const nextCategory = e.target.value as 'all' | HobbyServoSpec['category'];
+            onValueChange={v => {
+              const nextCategory = v as 'all' | HobbyServoSpec['category'];
               setServoCategory(nextCategory);
               const nextList = filterServoCatalog(nextCategory === 'all' ? {} : { category: nextCategory }, locale);
               if (nextList.length > 0 && !nextList.some(s => s.id === servoId)) setServoId(nextList[0].id);
             }}
           >
-            <option value="all">{t(locale, 'servoCatalog.filterAll')}</option>
-            <option value="micro">{t(locale, 'servoCatalog.filterMicro')}</option>
-            <option value="standard">{t(locale, 'servoCatalog.filterStandard')}</option>
-            <option value="high-torque">{t(locale, 'servoCatalog.filterHighTorque')}</option>
-          </NativeSelect>
+            <SelectTrigger className="h-6 w-28 text-[11px]" aria-label={t(locale, 'servoCatalog.heading')} size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-[11px]">{t(locale, 'servoCatalog.filterAll')}</SelectItem>
+              <SelectItem value="micro" className="text-[11px]">{t(locale, 'servoCatalog.filterMicro')}</SelectItem>
+              <SelectItem value="standard" className="text-[11px]">{t(locale, 'servoCatalog.filterStandard')}</SelectItem>
+              <SelectItem value="high-torque" className="text-[11px]">{t(locale, 'servoCatalog.filterHighTorque')}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         {filteredServos.length === 0 ? (
           <div className="text-[11px] text-[var(--muted)]">{t(locale, 'servoCatalog.empty')}</div>
         ) : (
-          <NativeSelect
-            className="h-6 w-full text-[11px]"
-            aria-label={t(locale, 'servoCatalog.heading')}
-            data-servo-catalog-select="true"
+          <Select
             value={servoId}
-            onChange={e => {
-              const nextId = e.target.value;
+            onValueChange={nextId => {
               setServoId(nextId);
               if (activeTargetJointKey && onApplyServoToJoint) {
                 applyServoLimits(nextId, activeTargetJointKey);
               }
             }}
           >
-            {filteredServos.map(servo => (
-              <option key={servo.id} value={servo.id}>
-                {localizeServoLabel(servo, locale)} ({servo.stallTorqueKgCm} kg·cm · {Math.round(60 / servo.noLoadSpeedSecPer60Deg)} °/s)
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger className="h-6 w-full text-[11px]" aria-label={t(locale, 'servoCatalog.heading')} data-servo-catalog-select="true" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {filteredServos.map(servo => (
+                <SelectItem key={servo.id} value={servo.id} className="text-[11px]">
+                  {localizeServoLabel(servo, locale)} ({servo.stallTorqueKgCm} kg·cm · {Math.round(60 / servo.noLoadSpeedSecPer60Deg)} °/s)
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
         {revoluteJoints.length > 0 && onApplyServoToJoint && (
           <div className="flex flex-wrap items-center gap-1">
-            <NativeSelect
-              className="h-6 min-w-0 flex-1 text-[11px]"
-              aria-label={t(locale, 'servoCatalog.targetJoint')}
-              data-servo-target-joint="true"
+            <Select
               value={activeTargetJointKey}
-              onChange={e => setTargetJointKey(e.target.value)}
+              onValueChange={v => setTargetJointKey(v)}
             >
-              {revoluteJoints.map(j => (
-                <option key={j.key} value={j.key}>{formatJointDisplayLabel(j, tree, instances, locale)}</option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="h-6 min-w-0 flex-1 text-[11px]" aria-label={t(locale, 'servoCatalog.targetJoint')} data-servo-target-joint="true" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {revoluteJoints.map(j => (
+                  <SelectItem key={j.key} value={j.key} className="text-[11px]">{formatJointDisplayLabel(j, tree, instances, locale)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               type="button"
               variant="secondary"
