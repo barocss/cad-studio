@@ -256,13 +256,13 @@ function SplitToolButton({
 function InspectButtons({ bomOpen, setBomOpen, rebuildOpen, setRebuildOpen, variantsOpen, setVariantsOpen, parametersOpen, onToggleParameters, showDev }: ModelToolsProps['panels'] & { showDev: boolean }) {
   const t = useStudioT();
   return <>
-    {onToggleParameters && <ToolIconButton state={parametersOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Parameters" data-inspect-parameters="true" data-tip={t('ribbon.parametersTip')} data-tip-desc={t('ribbon.parametersDesc')}
+    {onToggleParameters && <ToolIconButton state={parametersOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label={t('mt.parametersAria')} data-inspect-parameters="true" data-tip={t('ribbon.parametersTip')} data-tip-desc={t('ribbon.parametersDesc')}
       onClick={onToggleParameters}><Icon name="tune" small /><span>{t('ribbon.parametersTip')}</span></ToolIconButton>}
-    <ToolIconButton state={bomOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="BOM" data-tip={t('ribbon.bomTip')} data-tip-desc={t('ribbon.bomDesc')}
+    <ToolIconButton state={bomOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label={t('mt.bomAria')} data-tip={t('ribbon.bomTip')} data-tip-desc={t('ribbon.bomDesc')}
       onClick={() => setBomOpen(v => !v)}><Icon name="cad-bom" small /><span>BOM</span></ToolIconButton>
-    {showDev && <ToolIconButton state={rebuildOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Rebuild" data-tip={t('ribbon.rebuildTip')} data-tip-desc={t('ribbon.rebuildDesc')}
+    {showDev && <ToolIconButton state={rebuildOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label={t('mt.rebuildAria')} data-tip={t('ribbon.rebuildTip')} data-tip-desc={t('ribbon.rebuildDesc')}
       onClick={() => { setBomOpen(false); setRebuildOpen(v => !v); }}><Icon name="cad-rebuild" small /><span>{t('ribbon.rebuildTip')}</span></ToolIconButton>}
-    <ToolIconButton state={variantsOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Variants" data-tip={t('ribbon.variantsTip')} data-tip-desc={t('ribbon.variantsDesc')}
+    <ToolIconButton state={variantsOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label={t('mt.variantsAria')} data-tip={t('ribbon.variantsTip')} data-tip-desc={t('ribbon.variantsDesc')}
       onClick={() => setVariantsOpen(v => !v)}><Icon name="tune" small /><span>{t('ribbon.variantsTip')}</span></ToolIconButton>
   </>;
 }
@@ -909,7 +909,7 @@ function ManufactureCommandRail({ command, manufactureControls, openPalette, var
                 state="idle"
                 className="model-command justify-start"
                 data-mfg-rail-export="stl"
-                aria-label="STL"
+                aria-label={t('mt.stlAria')}
                 data-tip="STL"
                 onClick={manufactureControls.onExportStl}
               >
@@ -1203,7 +1203,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   >
     {/* Row 1: SolidCraft-style Domain Tab Strip + Right Utilities (Packs · Variants · Search) */}
     <div className="ribbon-tab-row">
-      <div className="ribbon-domain-tabs" role="tablist" aria-label="Design domains">
+      <div className="ribbon-domain-tabs" role="tablist" aria-label={t('mt.domainsAria')}>
         {domains.map(tab => {
           const selected = tab.id === effectiveDomain;
           const domainKey = DOMAIN_I18N_KEY[tab.id];
@@ -1864,7 +1864,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                   <ToolIconButton
                     className="model-command justify-start px-1.5"
                     state={referenceCanvases.hasSelection ? 'on' : 'idle'}
-                    aria-label="Reference Canvas"
+                    aria-label={t('mt.refCanvasAria')}
                     data-tip={t('ribbon.refCanvasTip')}
                     data-tip-desc={t('ribbon.refCanvasDesc')}
                     onClick={() => {

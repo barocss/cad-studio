@@ -14,6 +14,7 @@ import {
 } from '../chat/aiRuntime';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface AiModelRouterSectionProps {
   settings: StoredAiRuntimeSettings;
@@ -24,6 +25,7 @@ export function AiModelRouterSection({
   settings,
   onUpdateSettings,
 }: AiModelRouterSectionProps) {
+  const t = useStudioT();
   const [discovering, setDiscovering] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredLocalModel[]>([]);
   const [discoverMsg, setDiscoverMsg] = useState<string | null>(null);
@@ -112,7 +114,7 @@ export function AiModelRouterSection({
           </span>
         </div>
 
-        <div className="ai-model-chip-row" aria-label="Recommended models">
+        <div className="ai-model-chip-row" aria-label={t('aiRouter.recModelsAria')}>
           {presetChips.slice(0, 6).map(modelId => (
             <button
               key={modelId}
@@ -131,7 +133,7 @@ export function AiModelRouterSection({
           <Input
             id="ai-role-planning"
             type="text"
-            aria-label="Planning model"
+            aria-label={t('aiRouter.planningAria')}
             placeholder={activeModel}
             value={settings.routing?.planningModel ?? ''}
             onChange={e => patchRouting({ planningModel: e.currentTarget.value })}
@@ -142,7 +144,7 @@ export function AiModelRouterSection({
           <Input
             id="ai-role-fast"
             type="text"
-            aria-label="Fast edit model"
+            aria-label={t('aiRouter.fastEditAria')}
             placeholder={activeModel}
             value={settings.routing?.fastEditModel ?? ''}
             onChange={e => patchRouting({ fastEditModel: e.currentTarget.value })}
@@ -153,7 +155,7 @@ export function AiModelRouterSection({
           <Input
             id="ai-role-vision"
             type="text"
-            aria-label="Vision QA model"
+            aria-label={t('aiRouter.visionQaAria')}
             placeholder={activeModel}
             value={settings.routing?.visionQaModel ?? ''}
             onChange={e => patchRouting({ visionQaModel: e.currentTarget.value })}
@@ -182,11 +184,11 @@ export function AiModelRouterSection({
       <div className="ai-runtime-section">
         <div className="ai-runtime-section-head">
           <span>External MCP Clients</span>
-          <div className="ai-mcp-tabs" role="tablist" aria-label="MCP config format">
+          <div className="ai-mcp-tabs" role="tablist" aria-label={t('aiRouter.mcpFormatAria')}>
             <button
               type="button"
               role="tab"
-              aria-label="Claude MCP configuration"
+              aria-label={t('aiRouter.claudeMcpAria')}
               aria-selected={mcpFormat === 'claude'}
               className={'ai-mcp-tab' + (mcpFormat === 'claude' ? ' active' : '')}
               onClick={() => setMcpFormat('claude')}
@@ -196,7 +198,7 @@ export function AiModelRouterSection({
             <button
               type="button"
               role="tab"
-              aria-label="Codex MCP configuration"
+              aria-label={t('aiRouter.codexMcpAria')}
               aria-selected={mcpFormat === 'codex'}
               className={'ai-mcp-tab' + (mcpFormat === 'codex' ? ' active' : '')}
               onClick={() => setMcpFormat('codex')}

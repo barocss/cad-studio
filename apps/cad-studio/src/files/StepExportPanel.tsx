@@ -18,11 +18,12 @@ const roleLabels: Record<StepFaceAssociation['role'], string> = {
 const featureLabels: Record<StepFaceAssociation['feature']['kind'], string> = { extrude: 'Extrude', hole: 'Hole', shaft: 'Shaft' };
 
 function EditableStepCopyPanel({ controller, preview }: { controller: ModelExportController; preview: NonNullable<ModelExportController['editablePreview']> }) {
+  const t = useStudioT();
   const { clearStepAsk, saveEditableCopy } = controller;
   const sourceFaceCount = preview.stage === 'ready'
     ? preview.evidence.regions.reduce((count, region) => count + region.sourceFaces.length, 0)
     : 0;
-  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden !gap-2.5 !p-3" aria-label="Editable STEP copy" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
+  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden !gap-2.5 !p-3" aria-label={t('stepExp.editableCopyAria')} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
     <div className="card-title min-w-0">EDITABLE STEP COPY</div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0">File</span><b className="min-w-0 break-all text-right">{preview.name}</b></div>
     {preview.stage === 'checking' && <p role="status" {...cadContractAttrs({ status: 'busy' })}>Checking STEP geometry…</p>}
@@ -112,7 +113,7 @@ export function StepExportPanel({ controller, explodePct = 0 }: { controller: Mo
   const fileStemErrorMessage = !fileStemValidation.ok
     ? t(fileStemValidation.reason === 'empty' ? 'export.fileNameErrorEmpty' : 'export.fileNameErrorReserved')
     : null;
-  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden break-keep !gap-2.5 !p-3" data-step-export-panel="true" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
+  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden break-keep !gap-2.5 !p-3" data-step-export-panel="true" aria-label={t('stepExp.exportAria')} {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
     <div className="sticky top-0 z-10 -mx-3 -mt-3 mb-0.5 flex min-w-0 flex-col gap-0.5 border-b border-border/60 bg-[var(--panel-solid,var(--card))] px-3 py-2" data-step-export-header="true">
       <div className="card-title flex min-w-0 items-center justify-between gap-2">
         <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.panelTitle')}</span>
@@ -218,10 +219,10 @@ export function StepExportPanel({ controller, explodePct = 0 }: { controller: Mo
           </span>
         </div>
       )}
-      {summary && <div className="muted small break-words" aria-label="STEP included bodies">{summary}</div>}
+      {summary && <div className="muted small break-words" aria-label={t('stepExp.includedBodiesAria')}>{summary}</div>}
       {step.losses.length > 0 && <>
         <div className="ol-head">{t('stepExport.caveats', { count: step.losses.length })}</div>
-        <ul aria-label="STEP loss report">{step.losses.map(loss => <li key={loss}>{localizeStepLoss(loss, t)}</li>)}</ul>
+        <ul aria-label={t('stepExp.lossReportAria')}>{step.losses.map(loss => <li key={loss}>{localizeStepLoss(loss, t)}</li>)}</ul>
       </>}
       <AuditDisclosure
         auditId="step-export-notes"
@@ -232,14 +233,14 @@ export function StepExportPanel({ controller, explodePct = 0 }: { controller: Mo
       >
         {omittedCount > 0 && <div className="cad-audit-item">
           <strong>{t('stepExport.omittedDatums', { count: omittedCount })}</strong>
-          <ul aria-label="Omitted root reference datums">
+          <ul aria-label={t('stepExp.omittedDatumsAria')}>
             {step.omittedRootDatums!.map(datum => <li key={datum.id}>{datum.name} · {datum.id} · {datum.kind}</li>)}
           </ul>
         </div>}
-        {step.source && <p className="cad-audit-item" aria-label="STEP source revision">{t('stepExport.sourceRevisionNote', { source: step.source })}</p>}
+        {step.source && <p className="cad-audit-item" aria-label={t('stepExp.sourceRevAria')}>{t('stepExport.sourceRevisionNote', { source: step.source })}</p>}
         <p className="cad-audit-item">{t('stepExport.schemaAutoNote')}</p>
         <p className="cad-audit-item">{t('stepExport.geometryProfileNote')}</p>
-        <p className="cad-audit-item" aria-label="STEP continuity inspection">{t('stepExport.continuityNotice')}</p>
+        <p className="cad-audit-item" aria-label={t('stepExp.continuityAria')}>{t('stepExport.continuityNotice')}</p>
       </AuditDisclosure>
     </>}
     <div className="row-actions min-w-0 flex-wrap pt-1"><Button variant="default" size="sm" className="primary whitespace-nowrap [word-break:keep-all]" disabled={step.stage !== 'ready' || fileStemInvalid} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" className="whitespace-nowrap [word-break:keep-all]" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>

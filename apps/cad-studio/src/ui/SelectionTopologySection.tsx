@@ -265,7 +265,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
         <InspectorSection title={headerTitle}>
           <PickTargetChip
             id={faceScopeId}
-            aria-label="Face property and colour target"
+            aria-label={t('selTopo.facePropAria')}
             title={`${bodyLabel} (${sel1.body.key}) · ${rawFace}${faces > 1 ? t('inspector.face.firstSelectedOnly') : ''}`}
           >
             {t('inspector.face.targetPrefix', { target: displayTarget })}
@@ -285,7 +285,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
             )}
             <div
               className="kv"
-              aria-label="Face area"
+              aria-label={t('selTopo.faceAreaAria')}
               title={
                 faceMeasured.areaBasis === 'display mesh'
                   ? t('inspector.face.areaBasisMesh')
@@ -309,10 +309,10 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
             {faceBody ? (
               <div className="kv kv-swatch-row">
                 <span>{t('inspector.face.colour')}</span>
-                <span className="swatches" role="group" aria-label="Face colour" aria-describedby={faceScopeId}>
+                <span className="swatches" role="group" aria-label={t('selTopo.faceColourAria')} aria-describedby={faceScopeId}>
                   <button
                     className={'swatch none' + (curColour ? '' : ' on')}
-                    aria-label="No face colour"
+                    aria-label={t('selTopo.noFaceColourAria')}
                     aria-describedby={faceScopeId}
                     data-tip={t('inspector.face.bodyColourTip')}
                     onClick={() => setFaceColour()}
@@ -522,7 +522,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
                   </span>
                 </div>
                 {pfStatus?.warningDetail && (
-                  <div className="hint warn" role="alert" aria-label="Print Face Placement Warning">
+                  <div className="hint warn" role="alert" aria-label={t('selTopo.printFaceWarnAria')}>
                     {pfStatus.warningDetail}
                   </div>
                 )}
@@ -546,7 +546,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
           {it.length !== undefined && (
             <div
               className="kv"
-              aria-label="Edge length"
+              aria-label={t('selTopo.edgeLengthAria')}
               title={
                 it.lengthBasis === 'display mesh'
                   ? t('inspector.edge.lengthBasisMesh')
@@ -634,7 +634,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
           <Button
             variant="outline"
             size="xs"
-            aria-label="Edge as a curve"
+            aria-label={t('selTopo.edgeCurveAria')}
             disabled={!fresh || busy || (!sel1.edge.nativeJoint && !sel1.edge.straight && !sel1.edge.nativeCircle)}
             data-tip={t('inspector.edge.asCurve')}
             data-tip-desc={t('inspector.edge.asCurveDesc')}

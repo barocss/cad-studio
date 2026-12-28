@@ -350,32 +350,32 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
   if (embedded) {
     return (
       <Profiler id="outliner" onRender={onBlockRender}>
-        <section ref={ref} className="left-tree-panel" aria-label="Model tree">
+        <section ref={ref} className="left-tree-panel" aria-label={t('mb.treeAria')}>
           <div className="card-title">
             <span className="inline-flex items-center gap-1.5">
               <span>{t('tree.bodies')}</span>
               <span className="left-nav-badge" aria-busy={!readout.fresh}>{readout.fresh ? `${count}` : readout.busy ? '…' : t('tree.stale')}</span>
             </span>
-            <ToolIconButton size="tiny" aria-label="Show selection in Tree" title={blocked ?? BODY_REVEAL_SCOPE}
+            <ToolIconButton size="tiny" aria-label={t('mb.showSelTreeAria')} title={blocked ?? BODY_REVEAL_SCOPE}
               onPointerDown={reveal.pointerDown} onClick={reveal.reveal}><Icon name="search" small /></ToolIconButton>
           </div>
-          {reveal.feedback && <div role="status" className="small muted" aria-label="Find selection in Tree">{reveal.feedback}</div>}
+          {reveal.feedback && <div role="status" className="small muted" aria-label={t('mb.findSelTreeAria')}>{reveal.feedback}</div>}
           {bodyRows}
         </section>
       </Profiler>
     );
   }
   return <Profiler id="outliner" onRender={onBlockRender}>
-    <aside ref={ref} className={'card outliner' + (open ? '' : ' closed')} aria-label="Browser">
+    <aside ref={ref} className={'card outliner' + (open ? '' : ' closed')} aria-label={t('mb.browserAria')}>
       <div className="card-title">BROWSER <span className="muted" aria-busy={!readout.fresh}>{readout.scopeLabel} · {readout.fresh ? `${count} bod${count === 1 ? 'y' : 'ies'}` : readout.busy ? 'evaluating…' : 'not up to date'}</span>
-        <ToolIconButton size="tiny" aria-label="Show selection in Browser" title={blocked ?? BODY_REVEAL_SCOPE}
+        <ToolIconButton size="tiny" aria-label={t('mb.showSelBrowserAria')} title={blocked ?? BODY_REVEAL_SCOPE}
           onPointerDown={reveal.pointerDown} onClick={reveal.reveal}><Icon name="search" small /></ToolIconButton>
         <ToolIconButton data-reference-return size="tiny" aria-label={open ? 'Collapse the browser' : 'Expand the browser'} onClick={() => {
           if (open) onCollapse();
           toggle();
         }}><Icon name={open ? 'left_panel_close' : 'left_panel_open'} small /></ToolIconButton>
       </div>
-      {reveal.feedback && <div role="status" className="small muted" aria-label="Find selection in Browser">{reveal.feedback}</div>}
+      {reveal.feedback && <div role="status" className="small muted" aria-label={t('mb.findSelBrowserAria')}>{reveal.feedback}</div>}
       {open && bodyRows}
     </aside>
   </Profiler>;
@@ -654,7 +654,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
               <Icon name="link" small />
               <span className="ol-label">{labelText}</span>
             </button>
-            {hasProblem && <span className="mr-1 shrink-0 text-[10px] font-semibold text-destructive" aria-label="Mate conflict">!</span>}
+            {hasProblem && <span className="mr-1 shrink-0 text-[10px] font-semibold text-destructive" aria-label={t('mb.mateConflictAria')}>!</span>}
             {!geometry.locked && (
               <button
                 type="button"
