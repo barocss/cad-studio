@@ -615,11 +615,6 @@ export function NavigationPreferencesDialog({
         className="card help nav-prefs-dialog"
         aria-label={t('navPrefs.title')}
         overlayClassName="help-scrim bg-black/35"
-        onEscapeKeyDown={event => {
-          if (document.querySelector('[data-slot="select-content"][data-state="open"], [data-slot="popover-content"][data-state="open"], [role="listbox"]')) {
-            event.preventDefault();
-          }
-        }}
       >
         <div className="card-title">
           <DialogTitle className="text-[16px] font-semibold tracking-tight text-foreground">
