@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import {
   CadPrefixUnitInput,
@@ -145,9 +145,13 @@ function HeroParamInput({
     if (onCommitDoc(res.nextDoc)) {
       setDraft(null);
       setError(null);
+      const updatedNode = res.nextDoc.nodes[hero.nodeIndex];
+      const nextLabel = updatedNode
+        ? featureLabel(updatedNode, hero.nodeIndex, res.nextDoc.nodes)
+        : hero.label;
       onNotify?.({
         title: t('inspector.hero.updatedToast', {
-          feature: formatTreeFeatureLabel(hero.label, locale),
+          feature: formatTreeFeatureLabel(nextLabel, locale),
           label,
           value: formatHeroParamValue(parsed),
           unit: param.unit === '°' || param.unit === '×' ? param.unit : ` ${param.unit}`,

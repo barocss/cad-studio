@@ -3940,7 +3940,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   min={sliderMin}
                   max={sliderMax}
                   step={sliderStep}
-                  value={Math.min(sliderMax, Math.max(sliderMin, currentNumeric))}
+                  value={currentNumeric}
                   unit={displayUnit ?? ''}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;
