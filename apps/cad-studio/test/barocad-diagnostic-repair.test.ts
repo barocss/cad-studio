@@ -1,3 +1,5 @@
+import { BAROCAD_SYSTEM_PROMPT } from '@barocss/barocad';
+import { tokenizeBarocadLine } from '../src/buildMode/barocadSyntaxTokenizer';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BarocadCompileResult, BarocadDiagnostic } from '../src/buildMode/barocadCompiler.ts';
@@ -205,4 +207,38 @@ test('v0.5.137: kind=info diagnostics are separated as non-blocking notes', () =
   assert.match(prompt, /Informational Notes \(non-blocking/);
   assert.match(prompt, /Mate anchor auto-resolved from center/);
   assert.match(prompt, /Ring fastener sized to M4/);
+});
+
+test('v0.5.142: coplanar_overlap is classified as non-blocking warning with plane/area metadata', () => {
+  const coplanarDiag: BarocadDiagnostic = {
+    kind: 'coplanar_overlap',
+    severity: 'warning',
+    message: 'Same-facing coplanar overlap detected between lid and housing',
+    line: 14,
+    coplanarOverlap: {
+      bodies: ['lid', 'housing'],
+      plane: { axis: 'z', offset: 20 },
+      areaMm2: 120.5,
+    },
+  };
+  const prompt = formatBarocadRepairPrompt(
+    ['Warning: z-fighting detected'],
+    null,
+    null,
+    false,
+    { diagnostics: [coplanarDiag] },
+  );
+  assert.doesNotMatch(prompt, /Structured Diagnostics & Remediation Hints:/);
+  const warningSection = prompt.split('Structured Warning Diagnostics:\n')[1]?.split('\n\n')[0] ?? '';
+  assert.match(warningSection, /\[coplanar_overlap\/warning\] \(line 14\):/);
+  assert.match(warningSection, /coplanarOverlap\(bodies=\[lid, housing\], plane=z@20mm, area=120\.5mm\^2\)/);
+});
+
+test('v0.5.142: BAROCAD_SYSTEM_PROMPT includes scale_ticks and tokenizer recognizes it', () => {
+  assert.match(BAROCAD_SYSTEM_PROMPT, /scale_ticks/);
+  assert.match(BAROCAD_SYSTEM_PROMPT, /mode=decal\|engrave/);
+  const tokens = tokenizeBarocadLine('  scale_ticks dial count=24 major_every=6 mode=engrave axis=z');
+  const cmdToken = tokens.find(t => t.text === 'scale_ticks');
+  assert.ok(cmdToken, 'expected scale_ticks token');
+  assert.notEqual(cmdToken.kind, 'identifier');
 });
