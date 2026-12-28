@@ -325,7 +325,7 @@ export function SketchToolDock({
       <FloatingPillToolbar
         className="sketch-tool-dock pointer-events-auto relative z-30 flex-nowrap"
         role="toolbar"
-        aria-label="2D Sketch Tools"
+        aria-label={t('sketch.toolDock.ariaLabel')}
         data-sketch-tool-dock="true"
         data-active-slot={activeSlot}
         onPointerDown={e => e.stopPropagation()}

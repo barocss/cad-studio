@@ -132,6 +132,16 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'shell') {
+        for (const kw of ['셸', '쉘', '속비우기', '속 비우기', 'shell', 'hollow']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'linear-pattern') {
+        for (const kw of ['직사각형 패턴', '사각형 패턴', '선형 패턴', '배열', 'rectangular pattern', 'linear pattern']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === 'spur-gear' || c.id === 'helical-gear' || c.id === 'open-verification-labs') {
         for (const kw of ['유성', '유성기어', 'planetary', 'planetary gear', '선 기어', '링 기어', 'sun gear', 'ring gear']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

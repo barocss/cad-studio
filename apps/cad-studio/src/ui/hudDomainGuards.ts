@@ -623,6 +623,10 @@ export function resolveHudQuickSliderFallbackMax(params: {
   readonly defaultNum?: number;
 }): number {
   const { cmdId, fieldKey, curNum, previewError, values, defaultNum } = params;
+  if (cmdId === 'thicken' && (fieldKey === 't' || fieldKey === 'thickness')) {
+    if (previewError || !Number.isFinite(curNum)) return 25;
+    return Math.min(200, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
+  }
   const isFlangeBendRadius =
     (cmdId === 'sheet-flange' || cmdId === 'sheet-bend')
     && (fieldKey === 'r' || fieldKey === 'bendRadius');
