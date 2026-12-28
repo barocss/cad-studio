@@ -191,7 +191,7 @@
   "slicer.toast.hintStl": "베드 정렬된 바이너리 STL 메시입니다.",
   "slicer.toast.bedPrintFace": "프린트 면이 Z=0 베드에 안착되었습니다.",
   "slicer.toast.bedGroupDir": "출력 방향으로 그룹 정렬되었습니다 (그룹 경계 Z=0; 프린트 면 접촉 미보장).",
-  "slicer.toast.bedAsModelled": "모델링 방향 그대로 출력합니다 (면을 선택하고 Ctrl+B로 프린트 면을 지정하세요).",
+  "slicer.toast.bedAsModelled": "모델링 방향 그대로 출력합니다 (면을 선택하고 {shortcut}로 프린트 면을 지정하세요).",
   "slicer.toast.dispatchedUri": "핸들러 URI({uri})를 실행했습니다.",
   "slicer.toast.downloadedUri": "{fileName}을(를) 다운로드했습니다. 슬라이서 URI: {uri}",
   "threeMf.toast.assemblyOmitted": "어셈블리 계층 구조, 메이트 및 변형 정의는 제외됩니다.",

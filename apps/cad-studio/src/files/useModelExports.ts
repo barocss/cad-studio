@@ -10,6 +10,7 @@ import {
   readExportMeshSettings,
 } from './exportMeshSettings';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { getShortcutLabel, loadKeymapPreferences } from '../app/commands/keymap';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { bodyTopologyLabel, nativeBoundaryLabel } from '../ui/bodyTopologyLabel';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -722,7 +723,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
           ? studioT(locale, 'slicer.toast.bedPrintFace')
           : bedOrientationMode === 'group-direction'
             ? studioT(locale, 'slicer.toast.bedGroupDir')
-            : studioT(locale, 'slicer.toast.bedAsModelled'),
+            : studioT(locale, 'slicer.toast.bedAsModelled', { shortcut: getShortcutLabel('model.printFace', loadKeymapPreferences()) ?? '⌘B' }),
         hasThumbnail ? studioT(locale, 'threeMf.toast.embeddedThumbnail') : null,
         studioT(locale, 'threeMf.toast.onScreenMesh', { unit: unitLabel }),
         studioT(locale, 'threeMf.toast.editableOmitted'),
@@ -838,7 +839,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
             ? studioT(locale, 'slicer.toast.bedPrintFace')
             : bedOrientationMode === 'group-direction'
               ? studioT(locale, 'slicer.toast.bedGroupDir')
-              : studioT(locale, 'slicer.toast.bedAsModelled'),
+              : studioT(locale, 'slicer.toast.bedAsModelled', { shortcut: getShortcutLabel('model.printFace', loadKeymapPreferences()) ?? '⌘B' }),
           launchedUri
             ? studioT(locale, 'slicer.toast.dispatchedUri', { uri })
             : studioT(locale, 'slicer.toast.downloadedUri', { fileName: downloadName, uri }),

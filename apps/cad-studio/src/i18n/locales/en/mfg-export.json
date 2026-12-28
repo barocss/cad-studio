@@ -191,7 +191,7 @@
   "slicer.toast.hintStl": "Oriented binary STL mesh.",
   "slicer.toast.bedPrintFace": "Print Face seated onto Z=0 bed.",
   "slicer.toast.bedGroupDir": "Group-oriented by print direction (group bounds on Z=0; no Print Face contact claimed).",
-  "slicer.toast.bedAsModelled": "As modelled (select a face and press Ctrl+B to set Print Face).",
+  "slicer.toast.bedAsModelled": "As modelled (select a face and press {shortcut} to set Print Face).",
   "slicer.toast.dispatchedUri": "Dispatched handler URI {uri}.",
   "slicer.toast.downloadedUri": "Downloaded {fileName}. Slicer URI: {uri}",
   "threeMf.toast.assemblyOmitted": "Assembly hierarchy, mates and variant definitions are omitted.",
