@@ -94,6 +94,7 @@ import {
   FIVE_PROMPT_ENGINEERING_BENCHMARK,
   summarizeBenchmarkFourGates,
 } from '../src/buildMode/buildFivePromptBenchmark';
+import { measureBarocadGrammarUtilization } from '../src/buildMode/buildTelemetry';
 import {
   BAROCAD_REFERENCE_IMAGE_HINT,
   formatBarocadCodeFirstPrompt,
@@ -8397,6 +8398,52 @@ test('v0.5.136: structured diagnostics & remediation hints flow through verifyCo
   assert.equal(loopRes.verified.ok, true);
   assert.match(capturedPrompt, /replace `widht` -> `width`/);
 });
+
+test('Native shape selection rules, flange axis legend, revolve r>=0, and grammar utilization telemetry', () => {
+  const codeFirst = formatBarocadCodeFirstPrompt('L자 브래킷과 유리 탱크 만들어줘', null);
+  assert.match(codeFirst, /Native Shape Selection Rules:/);
+  assert.match(codeFirst, /front=\+X.*back=-X.*left=\+Y.*right=-Y/);
+  assert.match(codeFirst, /radial coordinates `>= 0`/);
+  assert.equal(codeFirst.includes('never exactly `r=0`'), false);
+  assert.match(codeFirst, /sheet mount_bracket from bracket_sk/);
+  assert.match(codeFirst, /shell res_tank t=3\.5 open=top/);
+  assert.match(codeFirst, /fillet res_fluid r=4/);
+
+  assert.match(BAROCAD_ARCHITECT_SYSTEM_PROMPT, /Native Operator Mapping\*\*:/);
+  assert.match(BAROCAD_ARCHITECT_SYSTEM_PROMPT, /sheet`\+`flange`\+`hole/);
+
+  const primitiveOnly = [
+    '# naive bypass',
+    'box a size=[40, 40, 10]',
+    'cylinder b r=5 h=12',
+    'subtract a b',
+  ].join('\n');
+  const naiveStats = measureBarocadGrammarUtilization(primitiveOnly);
+  assert.equal(naiveStats.nativeStatementCount, 0);
+  assert.equal(naiveStats.primitiveStatementCount, 3);
+  assert.equal(naiveStats.nativeShareRatio, 0);
+  assert.deepEqual(naiveStats.primitiveFallbacks, ['box', 'cylinder', 'subtract']);
+
+  const nativeSample = [
+    'sketch sk on xy:',
+    '  rect w=120 h=80',
+    'sheet brk from sk t=4 r=3',
+    'flange brk edge=right len=70 angle=90 r=3 dir=up position=outside',
+    'hole brk d=24 through=true at=[0, -40, 38] axis=y',
+    'box tank size=[58, 98, 56]',
+    'fillet tank r=8',
+    'shell tank t=3.5 open=top',
+  ].join('\n');
+  const nativeStats = measureBarocadGrammarUtilization(nativeSample);
+  assert.equal(nativeStats.nativeStatementCount, 5);
+  assert.equal(nativeStats.primitiveStatementCount, 1);
+  assert.equal(nativeStats.nativeShareRatio, 0.833);
+  assert.deepEqual(nativeStats.nativeKeywords, ['fillet', 'flange', 'hole', 'sheet', 'shell']);
+
+  const selfImprove = formatBarocadSelfImprovePrompt(nativeSample, 'bodies=2');
+  assert.match(selfImprove, /Grammar utilization: 5 native ops \(83% of geometry statements; used=\[fillet, flange, hole, sheet, shell\], fallbacks=\[box\]\)\./);
+});
+
 
 
 

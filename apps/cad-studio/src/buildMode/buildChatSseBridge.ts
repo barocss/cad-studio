@@ -20,7 +20,7 @@ import {
   shouldUseTwoStageArchitectPipeline,
 } from './buildArchitectPrompt';
 import type { BuildFailedBarocadDraft, BuildPin } from './buildModeTypes';
-import { computeBodyVolumeMm3 } from './buildTelemetry';
+import { computeBodyVolumeMm3, measureBarocadGrammarUtilization } from './buildTelemetry';
 
 export {
   BAROCAD_ARCHITECT_SYSTEM_PROMPT,
@@ -124,7 +124,7 @@ const BAROCAD_DRY_INSTANCING_RULE = [
 ].join('\n');
 
 const BAROCAD_SCULPTED_FEW_SHOT_SNIPPETS = [
-  'Verified Sculpted Idioms (prefer these curved idioms over bare boxes and sharp 90-deg elbows):',
+  'Verified Sculpted Idioms (prefer these native curved & sheet-metal idioms over bare boxes, manual cylinder stacks, and sharp 90-deg elbows):',
   '```barocad',
   '# 1) Tapered smooth loft housing/plenum/fuselage (split at inflection points)',
   'sketch nose_s0 on yz at=[0, 0, 0]:',
@@ -134,7 +134,7 @@ const BAROCAD_SCULPTED_FEW_SHOT_SNIPPETS = [
   'loft cowl from [nose_s0, nose_s1] smooth=true material=painted_shell',
   '# 2) Mandrel-bent curved pipe (auto corner filleting via bend_r, zero sharp elbows)',
   'pipe charge_l path=[[0,40,18],[45,40,18],[68,26,48]] r=7 bend_r=16 material=brushed_alloy',
-  '# 3) Revolve nozzle/turbine/bellmouth (keep vertices at r >= 0.5 mm from spin axis)',
+  '# 3) Revolve dome/drum/nozzle/bellows (radial coord >= 0; r=0 for closed solid domes, r>0 for hollow sleeves; never cross spin axis r<0)',
   'sketch nozzle_prof on xz:',
   '  polygon [[8,0],[12,16],[15,34],[13.5,34],[10.5,16],[6.5,0]]',
   'revolve nozzle from nozzle_prof axis=z material=titanium',
@@ -143,17 +143,31 @@ const BAROCAD_SCULPTED_FEW_SHOT_SNIPPETS = [
   '  cylinder head r=3.5 h=3 axis=z material=steel',
   'repeat 6 circular axis=z center=[0, 0, 24]:',
   '  place bolt_m4 as bolt at=[18, 0, 0]',
+  '# 5) Sheet-metal L/U bracket (sheet + flange + hole; edge axes: front=+X, back=-X, left=+Y, right=-Y)',
+  'sketch bracket_sk on xy at=[0, 0, 0]:',
+  '  rect w=120 h=80',
+  'sheet mount_bracket from bracket_sk t=4 r=3 material=steel',
+  'flange mount_bracket edge=right len=70 angle=90 r=3 dir=up position=outside',
+  'hole mount_bracket d=24 through=true at=[0, -40, 38] axis=y',
+  '# 6) Hollow optical-glass tank + zero-interference inner fluid (shell open=top + inner fillet)',
+  'material res_glass base="#e2f1ff" metalness=0.05 roughness=0.08 transmission=0.82 ior=1.49',
+  'box res_tank size=[58, 98, 56] at=[0, 91, 194] material=res_glass',
+  'fillet res_tank r=8',
+  'shell res_tank t=3.5 open=top',
+  'box res_fluid size=[48, 86, 24] at=[0, 91, 182] color="#d8cfa8"',
+  'fillet res_fluid r=4',
   '```',
 ].join('\n');
 
 const BAROCAD_HIGH_CRAFT_DISCIPLINE = [
   'High-Craft Industrial Design Discipline (apply to all exterior bodies, vehicles, robots, mechanisms, watches, drones, and enclosures):',
+  '- Native Shape Selection Rules: (1) L/U sheet-metal brackets & bent plates -> `sheet` + `flange` (world-axis edge mapping: `front=+X`, `back=-X`, `left=+Y`, `right=-Y`) + `hole` instead of stacked `box` + `subtract`; (2) domes, stepped drums, bellows, nozzles & axisymmetric housings -> `revolve` (`r >= 0`, never cross spin axis `r < 0`; `r = 0` is valid for closed solid domes/drums, `r > 0` for hollow sleeves/bellows); (3) hollow/transparent tanks or enclosures holding internal parts/fluid -> `shell ... open=top` with matching inner `fillet` clearance instead of overlapping solid boxes; (4) bent tubes/hoses -> `pipe ... bend_r=` / `flex_pipe`.',
   '- Primary Silhouette (No Boxy Bricks): primary exterior bodies/housings/chassis MUST use sculpted silhouettes (`loft ... smooth=true` with optional `guide=`/`guides=`, `sweep` with `twist`/`scale`, `surface_loft`/`surface_sweep`+`thicken`, `revolve`, tapered/chamfered `extrude` from `polygon ... corner_r`, or `subd_box`) with crisp chamfers/fillets. Reserve plain `box` strictly for internal brackets, ribs, and flat plates.',
   '- 3-Layer Detail Hierarchy: (1) Primary — sculpted tapered proportions & stance; (2) Secondary — recessed bezels (`subtract`), parting-line seam grooves, cooling vents (`vent`), real `bolt`/`nut`/`bearing`/`gear` hardware, knurled grips (`pattern`+`subtract`), crisp `emboss`/`engrave` markings; (3) Tertiary — `>= 3` contrasting PBR materials (matte body + anodized metal + brass/titanium accent + tinted lens/glass + rubber pads/feet) and `flex_pipe` cables where fitting.',
   '- Engineer real clearances: carve wheel arches, vents, and pockets with overhanging `subtract` tools and share exact `let`-derived pivot coordinates across `mate` joints. For every `slider` carriage moving along a rail/rod, cut a clearance bore (>= 0.5 mm radial gap) or offset outside the rail, and chain compound axes (e.g. X carrying Z carrying spindle) via explicit parent→child `mate` hierarchy so axes never hit contact-limit stops at 0 mm.',
   '- Apply `vent` features only to roomy planar faces (`face=top`/`front`/`back`/`left`/`right`/`floor`, with `w >= 14`, `h >= 6`, `rim_w <= 0.8`, `rib_w <= 1.2`; skip `vent` on thin caps `h < 8` or small radii `r < 25`), never curved cylindrical side walls.',
   '- Place articulated parts referenced by top-level `mate` declarations using top-level `place <template> as <alias>` (do not bury mated links inside a nested `subassembly`), and set `sag=0` (or use rigid `strut` + `sphere` elbows) for short or near-vertical `flex_pipe` hoses/oil feeds.',
-  '- Keep `revolve` profile vertices at radial offset `>= 0.5 mm` from the spin axis (never exactly `r=0`) and avoid `engrave`/`fillet`/`subtract` across a `revolve` seam line to prevent tessellation edge-surface mismatches.',
+  '- Keep `revolve` profile radial coordinates `>= 0` (never cross the spin axis `r < 0`; closed domes/drums may touch `r = 0`, hollow tubes/bellows keep `r > 0`) and avoid `engrave` directly across a `revolve` seam line.',
   '- Keep `polygon ... corner_r` profiles simple and convex (or `corner_r < minEdgeLen * 0.35`); build grooved pulleys/U-channels by stacking convex `cylinder`/`box` primitives or subtracting rings instead of concave 8+ vertex polygons that fail planar triangulation.',
   '- Separate PBR materials cleanly: low `metalness` (0.06..0.18) with `clearcoat` (0.30..0.55) for painted/ceramic/glass surfaces vs high `metalness` (0.82..0.96, `clearcoat=0`) for bare alloys and matte rubber/carbon.',
   '- Verify proportions with `check` assertions and include a realistic `study:` load case when structural integrity matters.',
@@ -317,10 +331,12 @@ export function formatBarocadSelfImprovePrompt(
   telemetrySummary: string,
   partTelemetry?: string,
 ): string {
+  const grammarStats = measureBarocadGrammarUtilization(currentSource);
   const sections = [
     BAROCAD_SYSTEM_PROMPT,
     `Current BaroCAD model:\n\`\`\`barocad\n${currentSource.trim()}\n\`\`\``,
     `Live B-Rep diagnostics:\n${telemetrySummary}`,
+    `Grammar utilization: ${grammarStats.nativeKeywords.length} native ops (${Math.round(grammarStats.nativeShareRatio * 100)}% of geometry statements; used=[${grammarStats.nativeKeywords.join(', ') || 'none'}], fallbacks=[${grammarStats.primitiveFallbacks.join(', ') || 'none'}]).`,
   ];
   const trimmedPartTable = partTelemetry?.trim();
   if (trimmedPartTable) {
