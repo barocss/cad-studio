@@ -42,6 +42,7 @@ import {
   runPlanetaryGearCalc,
 } from './ballScrewPlanetaryModel';
 import { SteppedShaft3dSection } from './SteppedShaft3dSection';
+import { translateLabText, useLabLocale } from './labI18n';
 
 export interface AssemblyKinematicsLabPanelProps {
   doc: StudioDoc;
@@ -54,6 +55,8 @@ type ShaftSubMode = 'whirling-cae' | 'shaft-3d';
 const ANGLE_PRESETS = [0, 45, 90, 135, 180] as const;
 
 export function AssemblyKinematicsLabPanel({ onCommit }: AssemblyKinematicsLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<KinematicsLabTab>('slider-crank');
   const [shaftSubMode, setShaftSubMode] = useState<ShaftSubMode>('whirling-cae');
   const [crankAngleDeg, setCrankAngleDeg] = useState<number>(90);
@@ -240,16 +243,16 @@ export function AssemblyKinematicsLabPanel({ onCommit }: AssemblyKinematicsLabPa
 
       {tab === 'slider-crank' ? (
         <div className="flex flex-col gap-2">
-          <div className="block-title">3D KINEMATICS &amp; SWEPT INTERFERENCE</div>
+          <div className="block-title">{lt('3D KINEMATICS & SWEPT INTERFERENCE')}</div>
           <div className="kv" style={{ alignItems: 'baseline' }}>
-            <span className="whitespace-nowrap shrink-0">Crank / Piston</span>
+            <span className="whitespace-nowrap shrink-0">{lt('Crank / Piston')}</span>
             <span className="mono text-right">
               {crankAngleDeg}° → X={livePose.pistonXMM.toFixed(2)} mm (res {livePose.maxResidualMM.toExponential(1)})
             </span>
           </div>
           <div className="kv" style={{ alignItems: 'baseline' }}>
-            <span className="whitespace-nowrap shrink-0">Obstacle Mode</span>
-            <span className="mono text-right">{intruding ? 'Intruding Boss (Collision)' : 'Safe Clearance (>4 mm)'}</span>
+            <span className="whitespace-nowrap shrink-0">{lt('Obstacle Mode')}</span>
+            <span className="mono text-right">{lt(intruding ? 'Intruding Boss (Collision)' : 'Safe Clearance (>4 mm)')}</span>
           </div>
 
           <div className="flex flex-wrap gap-1">
@@ -273,7 +276,7 @@ export function AssemblyKinematicsLabPanel({ onCommit }: AssemblyKinematicsLabPa
               variant={!intruding ? 'secondary' : 'outline'}
               onClick={() => applyPose(crankAngleDeg, false)}
             >
-              Safe Clearance
+              {lt('Safe Clearance')}
             </Button>
             <Button
               type="button"
@@ -281,18 +284,18 @@ export function AssemblyKinematicsLabPanel({ onCommit }: AssemblyKinematicsLabPa
               variant={intruding ? 'secondary' : 'outline'}
               onClick={() => applyPose(crankAngleDeg, true)}
             >
-              Intruding Boss
+              {lt('Intruding Boss')}
             </Button>
           </div>
           <Button type="button" size="sm" variant="default" className="w-full" onClick={runSuite}>
-            Run Kinematics &amp; Sweep Suite
+            {lt('Run Kinematics & Sweep Suite')}
           </Button>
 
           {report && (
             <div className="kv mt-1" data-kinematics-lab-report="true">
-              <span>Stress Audit</span>
+              <span>{lt('Stress Audit')}</span>
               <span className="mono">
-                {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+                {lt(report.qualified ? 'QUALIFIED' : 'CHECK FAILED')} · {report.summary}
               </span>
             </div>
           )}
@@ -307,7 +310,7 @@ export function AssemblyKinematicsLabPanel({ onCommit }: AssemblyKinematicsLabPa
               onClick={() => setShaftSubMode('whirling-cae')}
               data-cad-tab="shaft-sub-whirling"
             >
-              Whirling CAE
+              {lt('Whirling CAE')}
             </Button>
             <Button
               type="button"

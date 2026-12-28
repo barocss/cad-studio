@@ -10,6 +10,7 @@ import {
 } from '@barocss/cad-model/app';
 import { Badge } from './labInspectorUi';
 import { Button } from '@barocss/studio-ui/button';
+import { translateLabText, useLabLocale } from './labI18n';
 import { Input } from './LabNumericDraftInput';
 import {
   DockTab,
@@ -51,6 +52,8 @@ type RoboticsLabTab = 'urdf-ik' | 'dh-jacobian' | 'actuators' | 'mjcf-export';
 type ActuatorMode = 'solenoid' | 'vca';
 
 export function RoboticsUrdfIkLabPanel({ doc, onCommit }: RoboticsUrdfIkLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<RoboticsLabTab>('urdf-ik');
   const [mjcfSubMode, setMjcfSubMode] = useState<'export' | 'brep-si'>('export');
   const [preset, setPreset] = useState<RobotPosePreset>(ROBOT_POSE_PRESETS[0]);
@@ -267,10 +270,10 @@ export function RoboticsUrdfIkLabPanel({ doc, onCommit }: RoboticsUrdfIkLabPanel
         </div>
       ) : tab === 'urdf-ik' ? (
         <div className="flex flex-col gap-1.5">
-          <div className="block-title">ROBOTICS URDF/MJCF &amp; 6-DOF IK</div>
+          <div className="block-title">{lt('ROBOTICS URDF/MJCF & 6-DOF IK')}</div>
 
           <div className="kv">
-            <span className="k">6-DOF IK</span>
+            <span className="k">{lt('6-DOF IK')}</span>
             <span className="v">
               {(live.ik.positionError * 1000).toFixed(4)} mm err · {live.ikSolveMs} ms · w={live.ik.manipulability.toFixed(3)}
             </span>
@@ -282,7 +285,7 @@ export function RoboticsUrdfIkLabPanel({ doc, onCommit }: RoboticsUrdfIkLabPanel
             </span>
           </div>
           <div className="kv">
-            <span className="k">Dynamics</span>
+            <span className="k">{lt('Dynamics')}</span>
             <span className="v">
               Clear {(live.dynamics.minClearanceM * 1000).toFixed(1)} mm · Peak {peakJoint?.jointName} {Math.abs(peakJoint?.gravityTorqueNm ?? 0).toFixed(1)} Nm ({live.dynamics.maxTorqueUtilizationPct}%)
             </span>
@@ -301,7 +304,7 @@ export function RoboticsUrdfIkLabPanel({ doc, onCommit }: RoboticsUrdfIkLabPanel
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run 6-DOF IK &amp; URDF Suite
+              {lt('Run 6-DOF IK & URDF Suite')}
             </Button>
           </div>
 

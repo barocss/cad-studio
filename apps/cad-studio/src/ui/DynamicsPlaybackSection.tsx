@@ -97,20 +97,25 @@ export function DynamicsPlaybackSection({
     setPlaying(false);
   }, []);
 
-  const setCursorImmediate = useCallback((nextTimeS: number) => {
+  const setCursorImmediate = useCallback((nextTimeS: number, simResult?: DynamicsSimulationResult | null) => {
     cursorTimeRef.current = nextTimeS;
     setCursorTimeS(nextTimeS);
-  }, []);
+    const active = simResult === undefined ? result : simResult;
+    if (onTransformsChange) {
+      onTransformsChange(active ? buildDynamicsViewportTransforms(sampleDynamicsFrameAt(active, nextTimeS)) : null);
+    }
+  }, [onTransformsChange, result]);
 
   // Reset playback state when document generation changes.
   useEffect(() => {
     stopPlayback();
     setOutcome(null);
-    setCursorImmediate(0);
+    cursorTimeRef.current = 0;
+    setCursorTimeS(0);
     setActiveEventId(null);
     setHighlightJointId(null);
     onTransformsChange?.(null);
-  }, [docGeneration, onTransformsChange, stopPlayback, setCursorImmediate]);
+  }, [docGeneration, onTransformsChange, stopPlayback]);
 
   // Ensure viewport transforms are cleanly restored when leaving Dynamics mode.
   useEffect(() => () => {
@@ -121,15 +126,6 @@ export function DynamicsPlaybackSection({
     () => (result ? sampleDynamicsFrameAt(result, cursorTimeS) : null),
     [result, cursorTimeS],
   );
-
-  // Push live body pose transforms to the 3D viewport while scrubbing or playing.
-  useEffect(() => {
-    if (!sampled) {
-      onTransformsChange?.(null);
-      return;
-    }
-    onTransformsChange?.(buildDynamicsViewportTransforms(sampled));
-  }, [sampled, onTransformsChange]);
 
   // Report status pill state back to parent panel header.
   useEffect(() => {
@@ -176,6 +172,7 @@ export function DynamicsPlaybackSection({
       );
       cursorTimeRef.current = stepped.cursorTimeS;
       setCursorTimeS(stepped.cursorTimeS);
+      onTransformsChange?.(buildDynamicsViewportTransforms(sampleDynamicsFrameAt(result, stepped.cursorTimeS)));
       if (stepped.finished || !stepped.playing) {
         playingRef.current = false;
         rafIdRef.current = 0;
@@ -197,7 +194,7 @@ export function DynamicsPlaybackSection({
       }
       lastRafRef.current = null;
     };
-  }, [playing, result, timeScale]);
+  }, [playing, result, timeScale, onTransformsChange]);
 
   const hasAssemblyJoints = (doc.instances?.length ?? 0) > 0 && (doc.mates?.length ?? 0) > 0;
   const [singleBodyWarning, setSingleBodyWarning] = useState(false);
@@ -220,7 +217,7 @@ export function DynamicsPlaybackSection({
       torqueLimitNm: Number.isFinite(torqueLimitNm) ? torqueLimitNm : DEFAULT_DYNAMICS_CONFIG.torqueLimitNm,
     });
     setOutcome(next);
-    setCursorImmediate(0);
+    setCursorImmediate(0, next.ok ? next : null);
     setActiveEventId(null);
     setHighlightJointId(null);
   }, [hasAssemblyJoints, doc, effectiveBodies, durationText, gravityText, torqueLimitText, stopPlayback, setCursorImmediate]);

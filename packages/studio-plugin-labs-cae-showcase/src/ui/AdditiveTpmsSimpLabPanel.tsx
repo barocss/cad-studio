@@ -10,6 +10,7 @@ import {
 } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from './labInspectorUi';
+import { translateLabText, useLabLocale } from './labI18n';
 import { Button } from '@barocss/studio-ui/button';
 import { Input } from './LabNumericDraftInput';
 import {
@@ -38,6 +39,8 @@ export interface AdditiveTpmsSimpLabPanelProps {
 type AdditiveLabTab = 'tpms-simp' | 'metal-lpbf' | 'voxel-sdf' | 'dfm-cost';
 
 export function AdditiveTpmsSimpLabPanel({ doc, onCommit }: AdditiveTpmsSimpLabPanelProps) {
+  const labLocale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, labLocale);
   const [tab, setTab] = useState<AdditiveLabTab>('tpms-simp');
   const [lpbfSubMode, setLpbfSubMode] = useState<'window' | 'brep-overhang'>('window');
   const [preset, setPreset] = useState<AdditiveLatticePreset>(ADDITIVE_LATTICE_PRESETS[0]);
@@ -137,23 +140,23 @@ export function AdditiveTpmsSimpLabPanel({ doc, onCommit }: AdditiveTpmsSimpLabP
         <VoxelSdfSection doc={doc} onCommit={onCommit} />
       ) : tab === 'tpms-simp' ? (
         <div className="flex flex-col gap-2">
-          <div className="block-title">ADDITIVE TPMS, SIMP &amp; 3MF</div>
+          <div className="block-title">{lt('ADDITIVE TPMS, SIMP & 3MF')}</div>
           <div className="kv">
-            <span>SIMP Topo Opt</span>
+            <span>{lt('SIMP Topo Opt')}</span>
             <span className="mono">
               Mass −{live.simp.massReductionPct}% · C {live.simp.initialCompliance.toFixed(1)}→{live.simp.finalCompliance.toFixed(1)} (−{live.simp.stiffnessPerMassGainPct}%)
             </span>
           </div>
           <div className="kv">
-            <span>TPMS Lattice</span>
+            <span>{lt('TPMS Lattice')}</span>
             <span className="mono">
               {live.preset.tpmsKind} · {live.latticeTriangleCount.toLocaleString()} tris · ρ={live.latticeVolumeFraction}
             </span>
           </div>
           <div className="kv">
-            <span>AM DFM &amp; 3MF</span>
+            <span>{lt('AM DFM & 3MF')}</span>
             <span className="mono">
-              {live.dfm.watertight ? 'WATERTIGHT (0 non-man)' : 'OPEN'} · {live.dfm.treeSupports.length} supports · {(live.threeMfBytes / 1024).toFixed(0)} KB 3MF
+              {lt(live.dfm.watertight ? 'WATERTIGHT (0 non-man)' : 'OPEN')} · {live.dfm.treeSupports.length} supports · {(live.threeMfBytes / 1024).toFixed(0)} KB 3MF
             </span>
           </div>
 
@@ -170,7 +173,7 @@ export function AdditiveTpmsSimpLabPanel({ doc, onCommit }: AdditiveTpmsSimpLabP
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run Additive TPMS &amp; SIMP Suite
+              {lt('Run Additive TPMS & SIMP Suite')}
             </Button>
           </div>
 
@@ -184,9 +187,9 @@ export function AdditiveTpmsSimpLabPanel({ doc, onCommit }: AdditiveTpmsSimpLabP
 
           {report && (
             <div className="kv mt-1" data-additive-tpms-lab-report="true">
-              <span>Additive Audit</span>
+              <span>{lt('Additive Audit')}</span>
               <span className="mono">
-                {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+                {lt(report.qualified ? 'QUALIFIED' : 'CHECK FAILED')} · {report.summary}
               </span>
             </div>
           )}
