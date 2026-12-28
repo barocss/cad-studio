@@ -87,13 +87,13 @@ function SectionSketchControls({ excluded, onSketch }: { excluded: boolean; onSk
   const t = useStudioT();
   const [mode, setMode] = useState<SectionOutlineMode>('all');
   return <span className="cad-display-control">
-    <NativeSelect aria-label="Section outlines" title="Section outlines" value={mode} disabled={excluded}
+    <NativeSelect aria-label={t('sec.outlinesAria')} title={t('sec.outlinesAria')} value={mode} disabled={excluded}
       onChange={event => setMode(event.target.value as SectionOutlineMode)}>
       <option value="all">{t('sectionBar.outlinesAll')}</option>
       <option value="outer">{t('sectionBar.outlinesOuter')}</option>
       <option value="inner">{t('sectionBar.outlinesInner')}</option>
     </NativeSelect>
-    <Button size="sm" variant="ghost" aria-label="Sketch the section" data-sketch-action="" data-tip={t('section.sketchTip')}
+    <Button size="sm" variant="ghost" aria-label={t('sec.sketchSectionAria')} data-sketch-action="" data-tip={t('section.sketchTip')}
       data-tip-desc={t('section.sketchDesc')} disabled={excluded}
       onClick={() => onSketch(mode)}><Icon name="cad-sketch" small /><span>{t('sectionBar.sketch')}</span></Button>
   </span>;
@@ -315,13 +315,13 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       <span>{t('sectionBar.done')}</span>
     </Button>
     {showAdvanced && <div className="inline-flex flex-wrap items-center gap-1" data-section-advanced-panel="true">
-      <ToggleGroup type="single" className="seg" aria-label="Section mode" value={section.mode} onValueChange={v => { if (v) mode(v as Section['mode']); }}>{(['plane', 'box', 'planes', 'cutout'] as const).map(m =>
+      <ToggleGroup type="single" className="seg" aria-label={t('sec.modeAria')} value={section.mode} onValueChange={v => { if (v) mode(v as Section['mode']); }}>{(['plane', 'box', 'planes', 'cutout'] as const).map(m =>
         <ToggleGroupItem key={m} value={m} disabled={excluded && m !== section.mode} className={section.mode === m ? 'on' : ''}
           {...(m === 'box' ? { 'data-tip': t('section.boxTip'), 'data-tip-desc': t('section.boxDesc'), 'data-tip-focus': '' } : m === 'cutout' ? { 'data-tip': t('section.cutoutTip'), 'data-tip-desc': t('section.cutoutDesc') } : {})}>{m === 'plane' ? t('sectionBar.plane') : m === 'box' ? t('sectionBar.box') : m === 'planes' ? t('sectionBar.planes') : t('sectionBar.cutout')}</ToggleGroupItem>)}</ToggleGroup>
       {section.mode === 'plane' && <SectionSketchControls key={JSON.stringify([documentSession, section])} excluded={excluded} onSketch={onSketch} />}
       {section.mode === 'plane' && vertexMove && <>
         <Button size="sm" variant={vertexMove.active ? 'default' : 'ghost'} aria-pressed={vertexMove.active}
-          aria-label="Section through a vertex" title="Section through a vertex" disabled={!vertexMove.available && !vertexMove.active}
+          aria-label={t('sec.throughVertexAria')} title={t('sec.throughVertexAria')} disabled={!vertexMove.available && !vertexMove.active}
           onClick={vertexMove.active ? vertexMove.cancel : vertexMove.start}><Icon name="my_location" small /></Button>
         {vertexMove.active && <span className="cad-display-control">
           <span className="muted small" role="status">{vertexMove.message}</span>
@@ -329,7 +329,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
           <Button size="sm" variant="ghost" onClick={vertexMove.cancel}>{t('sectionBar.cancelMove')}</Button>
         </span>}
       </>}
-      {section.mode === 'plane' && sectionExclusion && <div role="group" aria-label="Section instance exclusions">
+      {section.mode === 'plane' && sectionExclusion && <div role="group" aria-label={t('sec.exclusionsAria')}>
         <Button size="sm" variant="ghost" disabled={sectionExclusion.selectionReason !== null} onClick={() => { if (sectionExclusion.selectionReason === null) sectionExclusion.excludeSelected(); }}>{t('sectionBar.excludeSelected')}</Button>
         {sectionExclusion.selectionReason && <p className="small muted" role="status">{sectionExclusion.selectionReason}</p>}
         {sectionExclusion.ids.map(id => <div key={id} className="small">
@@ -340,12 +340,12 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         <p className="small muted">{t('sectionBar.displayOnlyNote')}</p>
       </div>}
       {section.mode === 'box' && <>
-        <Button size="sm" variant="ghost" aria-label="Reset the section box" data-tip={t('section.resetBoxTip')} data-tip-desc={t('section.resetBoxDesc')} onClick={() => set(boxSection(box.min, box.max).planes, 'box')}><Icon name="restart_alt" small /></Button></>}
+        <Button size="sm" variant="ghost" aria-label={t('sec.resetBoxAria')} data-tip={t('section.resetBoxTip')} data-tip-desc={t('section.resetBoxDesc')} onClick={() => set(boxSection(box.min, box.max).planes, 'box')}><Icon name="restart_alt" small /></Button></>}
       {(section.mode === 'planes' || section.mode === 'cutout') && <>{section.planes.map((p, i) => <span key={i} className="section-plane" aria-label={`Section plane ${i + 1}`}>
         <span className="mono small" aria-label={`Section plane ${i + 1} is`}>{label(p)}</span>{axisButtons(i)}{faceButton(i)}{flip(i)}
         {section.planes.length > 2 && <Button size="sm" variant="ghost" aria-label={`Remove section plane ${i + 1}`} onClick={() => set(section.planes.filter((_, j) => j !== i))}><Icon name="close" small /></Button>}</span>)}
-        {section.planes.length < 3 && <Button size="sm" variant="ghost" aria-label="Add a section plane" data-tip={t('section.addPlaneTip')} data-tip-desc={section.mode === 'cutout' ? t('section.addPlaneCutoutDesc') : undefined} onClick={() => set(section.mode === 'cutout' ? [...section.planes, cutoutCorner(box, eye(), 3)[2] ?? null] : [...section.planes, middlePlane(AXES.find(a => !section.planes.some(p => planeAxis(p) && 'xyz'[planeAxis(p)!.k] === a)) ?? 'z', box)])}><Icon name="add" small /></Button>}</>}
-      {section.mode !== 'plane' && <Button size="sm" variant="ghost" aria-label="Sketch the section" disabled data-tip={t('section.sketchTip')} data-tip-desc={t('section.sketchOnePlaneDesc')}><Icon name="cad-sketch" small /></Button>}
+        {section.planes.length < 3 && <Button size="sm" variant="ghost" aria-label={t('sec.addPlaneAria')} data-tip={t('section.addPlaneTip')} data-tip-desc={section.mode === 'cutout' ? t('section.addPlaneCutoutDesc') : undefined} onClick={() => set(section.mode === 'cutout' ? [...section.planes, cutoutCorner(box, eye(), 3)[2] ?? null] : [...section.planes, middlePlane(AXES.find(a => !section.planes.some(p => planeAxis(p) && 'xyz'[planeAxis(p)!.k] === a)) ?? 'z', box)])}><Icon name="add" small /></Button>}</>}
+      {section.mode !== 'plane' && <Button size="sm" variant="ghost" aria-label={t('sec.sketchSectionAria')} disabled data-tip={t('section.sketchTip')} data-tip-desc={t('section.sketchOnePlaneDesc')}><Icon name="cad-sketch" small /></Button>}
     </div>}
     {facePick !== null && <span className="muted small" role="status">{t('sectionBar.clickFlatFace')}</span>}
     {facePick === null && section.planes.some(p => !handleRange(p, box)) && <span className="section-problem-inline" role="status">{t('sectionBar.spanUnavailable')}</span>}
