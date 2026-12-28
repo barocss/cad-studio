@@ -333,5 +333,19 @@
   "buildMode.code.wrapTip": "Toggle soft line wrapping",
   "buildMode.code.resizeAria": "Resize code editor width",
   "buildMode.chat.scrollChipsLeft": "Scroll suggestions left",
-  "buildMode.chat.scrollChipsRight": "Scroll suggestions right"
+  "buildMode.chat.scrollChipsRight": "Scroll suggestions right",
+  "buildMode.pathTrace.toggle": "Path Trace",
+  "buildMode.pathTrace.tip": "Preview physically based WebGPU path tracing (true glass refraction & soft GI)",
+  "buildMode.pathTrace.title": "Path Trace",
+  "buildMode.pathTrace.starting": "Starting…",
+  "buildMode.pathTrace.sampling": "{samples} SPP…",
+  "buildMode.pathTrace.done": "{samples} SPP",
+  "buildMode.pathTrace.errorBadge": "Error",
+  "buildMode.pathTrace.stop": "Stop",
+  "buildMode.pathTrace.restart": "Restart",
+  "buildMode.pathTrace.savePng": "Save PNG",
+  "buildMode.pathTrace.close": "Close Path Trace preview",
+  "buildMode.pathTrace.savedTitle": "Path Trace saved",
+  "buildMode.pathTrace.savedHint": "Exported denoised {samples} SPP PNG image.",
+  "buildMode.pathTrace.unavailable": "WebGPU path tracing is unavailable in this viewport."
 }

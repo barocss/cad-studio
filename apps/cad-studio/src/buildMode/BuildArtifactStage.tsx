@@ -35,6 +35,7 @@ import type {
   BuildTab,
 } from './buildModeTypes';
 import type { BuildPartSummaryItem } from './BuildPartsAndVersionsPopover';
+import { BuildPathTraceOverlay } from './BuildPathTraceOverlay';
 import { BuildStagePills } from './BuildStagePills';
 import type { BuildPhysicsMode } from './controller/buildPhysicsSandbox';
 
@@ -261,6 +262,7 @@ export function BuildArtifactStage({
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [partsOpen, setPartsOpen] = useState(false);
+  const [pathTraceOpen, setPathTraceOpen] = useState(false);
   const [splitPct, setSplitPct] = useState(50);
   const [draggingSplit, setDraggingSplit] = useState(false);
   const prevReplayOpenRef = useRef(Boolean(replayOpen));
@@ -278,8 +280,21 @@ export function BuildArtifactStage({
     prevReplayOpenRef.current = Boolean(replayOpen);
     if (activeTab !== 'view' || justOpenedReplay) {
       setPartsOpen(false);
+      setPathTraceOpen(false);
     }
   }, [activeTab, replayOpen]);
+
+  const handleTogglePathTrace = () => {
+    setPathTraceOpen(prev => {
+      const next = !prev;
+      if (next) {
+        setPartsOpen(false);
+        if (replayOpen) onCloseReplay?.();
+        if (splitCompareOpen) onToggleSplitCompare();
+      }
+      return next;
+    });
+  };
 
   const handleToggleParts = () => {
     const next = !partsOpen;
@@ -588,6 +603,16 @@ export function BuildArtifactStage({
         </div>
       )}
 
+      {/* Hardware WebGPU Path Trace Preview Overlay (View tab) */}
+      {activeTab === 'view' && pathTraceOpen && (
+        <BuildPathTraceOverlay
+          viewportRef={viewportRef}
+          fileName={fileName}
+          onClose={() => setPathTraceOpen(false)}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* Floating Top Bar (non-code tabs) */}
       {!showCodeSplit && (
         <div className="pointer-events-none absolute inset-x-4 top-3 z-30 flex items-center justify-between gap-3">
@@ -609,6 +634,8 @@ export function BuildArtifactStage({
         onToggleSplitCompare={onToggleSplitCompare}
         turntableActive={turntableActive}
         onToggleTurntable={onToggleTurntable}
+        pathTraceOpen={pathTraceOpen}
+        onTogglePathTrace={handleTogglePathTrace}
         measureActive={measureActive}
         measureReadoutLabel={measureReadoutLabel}
         onToggleMeasure={onToggleMeasure}

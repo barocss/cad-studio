@@ -81,6 +81,8 @@ export interface BuildStagePillsProps {
   readonly onToggleSplitCompare: () => void;
   readonly turntableActive?: boolean;
   readonly onToggleTurntable?: () => void;
+  readonly pathTraceOpen?: boolean;
+  readonly onTogglePathTrace?: () => void;
   readonly measureActive?: boolean;
   readonly measureReadoutLabel?: string | null;
   readonly onToggleMeasure?: () => void;
@@ -172,6 +174,8 @@ export function BuildStagePills({
   onToggleSplitCompare,
   turntableActive = false,
   onToggleTurntable,
+  pathTraceOpen = false,
+  onTogglePathTrace,
   measureActive = false,
   measureReadoutLabel = null,
   onToggleMeasure,
@@ -717,6 +721,26 @@ export function BuildStagePills({
                 }
               >
                 {t('buildMode.view.turntable')}
+              </Button>
+            )}
+
+            {onTogglePathTrace && (
+              <Button
+                type="button"
+                variant={pathTraceOpen ? 'default' : 'outline'}
+                size="xs"
+                onClick={onTogglePathTrace}
+                aria-pressed={pathTraceOpen}
+                title={t('buildMode.pathTrace.tip')}
+                data-build-pathtrace-btn="true"
+                className={
+                  pathTraceOpen
+                    ? 'h-7 gap-1 border border-primary bg-[#2563eb] px-2 text-[12px] font-semibold text-white hover:bg-[#1d4ed8]'
+                    : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
+                }
+              >
+                <Icon name="light_mode" small className="size-[18px]" />
+                <span>{t('buildMode.pathTrace.toggle')}</span>
               </Button>
             )}
 
