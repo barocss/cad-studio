@@ -563,5 +563,7 @@
   "assemblyVideo.exporting": "영상 인코딩 중… {percent}%",
   "assemblyVideo.exported": "{name} 파일을 저장했습니다.",
   "assemblyVideo.cancelled": "내보내기가 취소되었습니다.",
-  "assemblyVideo.cancel": "취소"
+  "assemblyVideo.cancel": "취소",
+  "render.finish.bead_blasted": "미세 비드 블라스트",
+  "render.finish.straight_knurl": "직선 널링"
 }
