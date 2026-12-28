@@ -206,18 +206,18 @@ export function RobotWorkspacePanel({ tree, instances = [], readBodies, ready, w
     : null;
   const download = () => workspace && downloadBytes(new TextEncoder().encode(JSON.stringify(workspace)), `${fileName}-workspace.json`, 'application/json');
   return <>
-      {tree.joints.some(j => j.type !== 'fixed') && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px] [&>label]:inline-flex [&>label]:items-center [&>label]:gap-1 [&>label]:whitespace-nowrap" aria-label="Workspace">
-        <label>N <Input type="number" aria-label={t(locale, 'robot.workspace.samplesAria')} min={100} max={200000} step={1} aria-invalid={!!sampleProblem} aria-describedby={sampleProblem ? sampleHelp : undefined} value={wsN} onChange={e => setWsN(Number(e.target.value))} style={{ width: 70 }} /></label>
-        <label> h <Input type="number" aria-label="Workspace voxel" min={0.5} step={1} value={wsH} onChange={e => setWsH(Number(e.target.value))} style={{ width: 48 }} /> mm</label>
-        <label title="Leave out poses where two links interpenetrate (RM6's exact test): slower"> <input type="checkbox" className={TICK} aria-label="Workspace contact-free" checked={wsFree} onChange={e => setWsFree(e.target.checked)} /> {t(locale, 'robot.workspace.contactFree')}</label>
-        <Button variant="ghost" aria-label="Map workspace" disabled={!ready || busy || !!sampleProblem || !Number.isFinite(wsH) || wsH <= 0} title="The positions the end link's joint point reaches over the joints' ranges, coloured by manipulability" onClick={() => map()}>{busy ? t(locale, 'robot.workspace.mapping') : t(locale, 'robot.workspace.run')}</Button></div>}
+      {tree.joints.some(j => j.type !== 'fixed') && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px] [&>label]:inline-flex [&>label]:items-center [&>label]:gap-1 [&>label]:whitespace-nowrap" aria-label={t(locale, 'rws.aria.panel')}>
+        <label title={t(locale, 'rws.tip.samples')}>N <Input type="number" aria-label={t(locale, 'robot.workspace.samplesAria')} min={100} max={200000} step={1} aria-invalid={!!sampleProblem} aria-describedby={sampleProblem ? sampleHelp : undefined} value={wsN} onChange={e => setWsN(Number(e.target.value))} style={{ width: 70 }} /></label>
+        <label title={t(locale, 'rws.tip.voxel')}> h <Input type="number" aria-label={t(locale, 'rws.aria.voxel')} min={0.5} step={1} value={wsH} onChange={e => setWsH(Number(e.target.value))} style={{ width: 48 }} /> mm</label>
+        <label title={t(locale, 'rws.tip.contactFree')}> <input type="checkbox" className={TICK} aria-label={t(locale, 'rws.aria.contactFree')} checked={wsFree} onChange={e => setWsFree(e.target.checked)} /> {t(locale, 'robot.workspace.contactFree')}</label>
+        <Button variant="ghost" aria-label={t(locale, 'rws.aria.map')} disabled={!ready || busy || !!sampleProblem || !Number.isFinite(wsH) || wsH <= 0} title={t(locale, 'rws.tip.map')} onClick={() => map()}>{busy ? t(locale, 'robot.workspace.mapping') : t(locale, 'robot.workspace.run')}</Button></div>}
       {sampleProblem && <div id={sampleHelp} role="status" className="text-[11px] text-destructive">{sampleProblem}</div>}
       {workspace && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px] text-muted-foreground" role="status" aria-label="Workspace summary">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px] text-muted-foreground" role="status" aria-label={t(locale, 'rws.aria.summary')}>
           <span className="min-w-0 leading-snug">{summary}</span>
           <div className="flex shrink-0 flex-wrap items-center gap-1">
-            <Button variant="ghost" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Download workspace" onClick={download}>{t(locale, 'robot.workspace.exportJson')}</Button>
-            <Button variant="ghost" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Hide workspace" onClick={() => onChange(null)}>{t(locale, 'robot.workspace.hide')}</Button>
+            <Button variant="ghost" size="xs" className="shrink-0 whitespace-nowrap" aria-label={t(locale, 'rws.aria.download')} onClick={download}>{t(locale, 'robot.workspace.exportJson')}</Button>
+            <Button variant="ghost" size="xs" className="shrink-0 whitespace-nowrap" aria-label={t(locale, 'rws.aria.hide')} onClick={() => onChange(null)}>{t(locale, 'robot.workspace.hide')}</Button>
           </div>
         </div>
       )}

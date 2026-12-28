@@ -150,7 +150,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       {!isPathOrSlot && <ConnectorEditor label={t('mate.slot.staysLabel')} face={fa} value={mate.a.at} onChange={at => onEdit({ a: withConnector(mate.a, at) })} />}
       <ConnectorEditor label={t('mate.slot.movesLabel')} face={fb} value={mate.b.at} onChange={at => onEdit({ b: withConnector(mate.b, at) })} />
       <label className={FIELD}><span>{t('mate.field.type')}</span>
-        <NativeSelect className="min-w-0 flex-1 max-w-full" title={mateKindLabel(mate.kind, t)} aria-label="Edit mate type" value={mate.kind} onChange={e => {
+        <NativeSelect className="min-w-0 flex-1 max-w-full" title={mateKindLabel(mate.kind, t)} aria-label={t('mpe.aria.editType')} value={mate.kind} onChange={e => {
           const kind = e.target.value as MateKind;
           if (kind === 'fastened' || kind === 'ball' || kind === 'universal' || kind === 'cylindrical') { onEdit({ kind }); return; }
           if (kind === 'path') { onEdit({ kind, orientation: mate.orientation ?? 'tangent', pathRatio: mate.pathRatio ?? 0.5 }); return; }
@@ -165,13 +165,13 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       {mate.kind === 'path' && (
         <>
           <label className={FIELD}><span>{t('mate.field.orientation')}</span>
-            <NativeSelect className={CONTROL} aria-label="Path orientation" value={mate.orientation ?? 'free'} onChange={e => onEdit({ orientation: e.target.value as PathOrientation })}>
+            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.pathOrient')} value={mate.orientation ?? 'free'} onChange={e => onEdit({ orientation: e.target.value as PathOrientation })}>
               <option value="free">{t('mate.field.orientFree')}</option>
               <option value="tangent">{t('mate.field.orientTangent')}</option>
               <option value="up-locked">{t('mate.field.orientUpLocked')}</option>
             </NativeSelect></label>
           {mate.orientation === 'up-locked' && (
-            <div className="grid gap-1" aria-label="Path up vector">
+            <div className="grid gap-1" aria-label={t('mpe.aria.pathUpVec')}>
               {(['X', 'Y', 'Z'] as const).map((axis, k) => (
                 <NumberField key={axis} label={`Up ${axis}`} ariaName={`up ${axis.toLowerCase()}`} unit="" value={(mate.upVector ?? [0, 0, 1])[k]}
                   onCommit={v => {
@@ -233,7 +233,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
         </div>
       )}
       {mate.kind === 'gear' && (
-        <div className="grid gap-1.5" aria-label="Gear link controls">
+        <div className="grid gap-1.5" aria-label={t('mpe.aria.gearControls')}>
           <NumberField label={t('mate.field.ratio')} ariaName="ratio" unit="" value={Math.round(gearRatio * 10000) / 10000} onCommit={v => onEdit({ ratio: v })} />
           {mate.teethA !== undefined && mate.teethB !== undefined && (
             <>
@@ -242,14 +242,14 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
             </>
           )}
           <label className="field check-row"><span>{t('mate.field.reverseInternal')}</span>
-            <Checkbox className={TICK} aria-label="Gear reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
+            <Checkbox className={TICK} aria-label={t('mpe.aria.gearReverse')} checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{t('mate.drive.driveTheta')}</span>
-              <b aria-label="Gear readout">A = {fmt(Math.round(gearDeg * 100) / 100)}° · B = {fmt(Math.round(gearB * 100) / 100)}°</b>
+              <b aria-label={t('mpe.aria.gearReadout')}>A = {fmt(Math.round(gearDeg * 100) / 100)}° · B = {fmt(Math.round(gearB * 100) / 100)}°</b>
             </div>
             <Slider
-              aria-label="Gear drive angle slider"
+              aria-label={t('mpe.aria.gearSlider')}
               min={gearMin}
               max={gearMax}
               step={1}
@@ -267,18 +267,18 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
               <Button variant="ghost" onClick={() => onEdit({ driveAngle: undefined })}>{t('mate.action.release')}</Button>
             </div>
           )}
-          <div className="empty" aria-label="Gear freedom">
+          <div className="empty" aria-label={t('mpe.aria.gearFreedom')}>
             {t(mate.reverse ? 'mate.freedom.gearInternal' : 'mate.freedom.gearExternal', { ratio: fmt(Math.round(gearRatio * 10000) / 10000) })}
           </div>
         </div>
       )}
       {mate.kind === 'rack-pinion' && (
-        <div className="grid gap-1.5" aria-label="Rack-pinion link controls">
+        <div className="grid gap-1.5" aria-label={t('mpe.aria.rackControls')}>
           <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" min={0.1} max={10000} value={rackR} onCommit={v => onEdit({ pitchRadius: v })} />
           <label className="field check-row"><span>{t('mate.field.reverse')}</span>
-            <Checkbox className={TICK} aria-label="Rack-pinion reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
+            <Checkbox className={TICK} aria-label={t('mpe.aria.rackReverse')} checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>
-            <NativeSelect className={CONTROL} aria-label="Rack-pinion parameter mode" value={rackMode} onChange={e => {
+            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.rackMode')} value={rackMode} onChange={e => {
               const mode = e.target.value as 'angle' | 'distance' | 'free';
               if (mode === 'angle') onEdit({ driveAngle: Math.round(rackDeg * 100) / 100 });
               else if (mode === 'distance') onEdit({ driveDistance: Math.round(rackDist * 1000) / 1000 });
@@ -291,10 +291,10 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{rackMode === 'distance' ? t('mate.drive.rackTravelX') : t('mate.drive.pinionAngleTheta')}</span>
-              <b aria-label="Rack-pinion readout">θ = {fmt(Math.round(rackDeg * 100) / 100)}° · Δx = {fmt(Math.round(rackDist * 1000) / 1000)} mm</b>
+              <b aria-label={t('mpe.aria.rackReadout')}>θ = {fmt(Math.round(rackDeg * 100) / 100)}° · Δx = {fmt(Math.round(rackDist * 1000) / 1000)} mm</b>
             </div>
             <Slider
-              aria-label="Rack-pinion drive slider"
+              aria-label={t('mpe.aria.rackSlider')}
               min={rackMode === 'distance' ? Math.min(-200, Math.floor(rackDist - 50)) : Math.min(-720, Math.floor((rackDeg - 180) / 90) * 90)}
               max={rackMode === 'distance' ? Math.max(200, Math.ceil(rackDist + 50)) : Math.max(720, Math.ceil((rackDeg + 180) / 90) * 90)}
               step={rackMode === 'distance' ? 0.5 : 1}
@@ -310,21 +310,21 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
           {rackMode === 'distance'
             ? <NumberField label={t('mate.drive.rackTravel')} ariaName="rack travel" unit="mm" value={Math.round(rackDist * 1000) / 1000} onCommit={v => onEdit({ driveDistance: v })} />
             : <NumberField label={t('mate.drive.pinionAngle')} ariaName="pinion angle" unit="°" value={Math.round(rackDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />}
-          <div className="empty" aria-label="Rack-pinion freedom">
+          <div className="empty" aria-label={t('mpe.aria.rackFreedom')}>
             {t('mate.freedom.rackPinion', { sign: mate.reverse ? '−' : '+', radius: fmt(rackR) })}
           </div>
         </div>
       )}
       {mate.kind === 'screw' && (
-        <div className="grid gap-1.5" aria-label="Screw link controls">
+        <div className="grid gap-1.5" aria-label={t('mpe.aria.screwControls')}>
           <NumberField label={t('mate.field.pitch')} ariaName="pitch" unit="mm/rev" value={screwPitch} onCommit={v => onEdit({ pitchMmPerRev: v })} />
           <label className={FIELD}><span>{t('mate.field.hand')}</span>
-            <NativeSelect className={CONTROL} aria-label="Screw hand" value={mate.hand ?? 'right'} onChange={e => onEdit({ hand: e.target.value as ScrewHand })}>
+            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.screwHand')} value={mate.hand ?? 'right'} onChange={e => onEdit({ hand: e.target.value as ScrewHand })}>
               <option value="right">{t('mate.field.rightHand')}</option>
               <option value="left">{t('mate.field.leftHand')}</option>
             </NativeSelect></label>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>
-            <NativeSelect className={CONTROL} aria-label="Screw parameter mode" value={screwMode} onChange={e => {
+            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.screwMode')} value={screwMode} onChange={e => {
               const mode = e.target.value as 'angle' | 'distance' | 'free';
               if (mode === 'angle') onEdit({ driveAngle: Math.round(screwDeg * 100) / 100 });
               else if (mode === 'distance') onEdit({ driveDistance: Math.round(screwDist * 1000) / 1000 });
@@ -337,10 +337,10 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{screwMode === 'distance' ? t('mate.drive.axialTravelZ') : t('mate.drive.rotationTheta')}</span>
-              <b aria-label="Screw readout">θ = {fmt(Math.round(screwDeg * 100) / 100)}° · Δz = {fmt(Math.round(screwDist * 1000) / 1000)} mm</b>
+              <b aria-label={t('mpe.aria.screwReadout')}>θ = {fmt(Math.round(screwDeg * 100) / 100)}° · Δz = {fmt(Math.round(screwDist * 1000) / 1000)} mm</b>
             </div>
             <Slider
-              aria-label="Screw drive slider"
+              aria-label={t('mpe.aria.screwSlider')}
               min={screwMode === 'distance' ? Math.min(-50, Math.floor(screwDist - 10)) : Math.min(-720, Math.floor((screwDeg - 180) / 90) * 90)}
               max={screwMode === 'distance' ? Math.max(50, Math.ceil(screwDist + 10)) : Math.max(720, Math.ceil((screwDeg + 180) / 90) * 90)}
               step={screwMode === 'distance' ? 0.1 : 1}
@@ -356,22 +356,22 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
           {screwMode === 'distance'
             ? <NumberField label={t('mate.drive.axialTravel')} ariaName="axial travel" unit="mm" value={Math.round(screwDist * 1000) / 1000} onCommit={v => onEdit({ driveDistance: v })} />
             : <NumberField label={t('mate.drive.rotation')} ariaName="rotation" unit="°" value={Math.round(screwDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />}
-          <div className="empty" aria-label="Screw freedom">
+          <div className="empty" aria-label={t('mpe.aria.screwFreedom')}>
             {t('mate.freedom.screw', { sign: mate.hand === 'left' ? '−' : '+', pitch: fmt(screwPitch), hand: t(mate.hand === 'left' ? 'mate.hand.left' : 'mate.hand.right') })}
           </div>
         </div>
       )}
-      {mate.kind === 'fastened' && <div className="empty" aria-label="Fastened freedom">{t('mate.freedom.fastened')}</div>}
-      {mate.kind === 'cylindrical' ? <div className="empty" aria-label="Cylindrical freedom">{t('mate.freedom.cylindrical')}</div> : mate.kind === 'universal' ? <div className="empty" aria-label="Universal freedom">{t('mate.freedom.universal')}</div> : mate.kind === 'ball' ? <div className="empty" aria-label="Ball freedom">{t('mate.freedom.ball')}</div> : mate.kind === 'lock' ? <div className="empty">{t('mate.freedom.lock', { part: refText(mate.a) })}</div>
+      {mate.kind === 'fastened' && <div className="empty" aria-label={t('mpe.aria.fastenedFreedom')}>{t('mate.freedom.fastened')}</div>}
+      {mate.kind === 'cylindrical' ? <div className="empty" aria-label={t('mpe.aria.cylFreedom')}>{t('mate.freedom.cylindrical')}</div> : mate.kind === 'universal' ? <div className="empty" aria-label={t('mpe.aria.univFreedom')}>{t('mate.freedom.universal')}</div> : mate.kind === 'ball' ? <div className="empty" aria-label={t('mpe.aria.ballFreedom')}>{t('mate.freedom.ball')}</div> : mate.kind === 'lock' ? <div className="empty">{t('mate.freedom.lock', { part: refText(mate.a) })}</div>
         : (mate.kind === 'gear' || mate.kind === 'rack-pinion') ? null
         : (mate.kind === 'concentric' || mate.kind === 'slot' || mate.kind === 'screw')
         ? <label className={FIELD}><span>{t('mate.field.axes')}</span>
-          <NativeSelect className={CONTROL} aria-label="Mate axes" value={mate.flip === undefined ? 'either' : mate.flip ? 'reversed' : 'same'}
+          <NativeSelect className={CONTROL} aria-label={t('mpe.aria.mateAxes')} value={mate.flip === undefined ? 'either' : mate.flip ? 'reversed' : 'same'}
             onChange={e => onEdit({ flip: e.target.value === 'either' ? undefined : e.target.value === 'reversed' })}>
             <option value="either">{t('mate.field.axesEither')}</option><option value="same">{t('mate.field.axesSame')}</option><option value="reversed">{t('mate.field.axesReversed')}</option>
           </NativeSelect></label>
         : <label className="field check-row"><span>{t('mate.field.flip')}</span>
-          <Checkbox className={TICK} aria-label="Edit mate flip" checked={!!mate.flip} onChange={e => onEdit({ flip: e.target.checked || undefined })} /></label>}
+          <Checkbox className={TICK} aria-label={t('mpe.aria.editFlip')} checked={!!mate.flip} onChange={e => onEdit({ flip: e.target.checked || undefined })} /></label>}
       {problem && (
         <div className="hud-error" role="status" data-mate-editor-conflict>
           <div className="hud-error-title">{t('mate.conflict.notMet')}</div>
@@ -418,7 +418,7 @@ export function LockRow({ instance, instances, t, onLock }: { instance: string; 
   return (
     <label className={FIELD}><span>{t('mate.field.lockTo')}</span>
       <span style={{ display: 'flex', gap: 6, minWidth: 0 }}>
-        <NativeSelect className={CONTROL} aria-label="Lock to" value={to} onChange={e => setTo(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+        <NativeSelect className={CONTROL} aria-label={t('mpe.aria.lockTo')} value={to} onChange={e => setTo(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
           <option value={BASE}>{t('mate.basePart')}</option>
           {instances.filter(i => i.id !== instance).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
         </NativeSelect>
@@ -470,7 +470,7 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
   const entries = filtered.entries;
   const name = entries.includes(face) ? face : entries[0] ?? '';
   const options = formatFaceOptionLabels(entries, table, (id, tbl) => faceLabel(id, tbl, t), showTechIds);
-  return <div className="grid gap-1" aria-label="Mate reference picker" data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
+  return <div className="grid gap-1" aria-label={t('mpe.aria.refPicker')} data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
     <label className={FIELD}><span>{step >= 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label={t('mate.aria.referencePart')} value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
       <option value={BASE}>{t('mate.basePart')}</option>{instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
     </NativeSelect></label>
@@ -485,9 +485,9 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
       </div>
     )}
     <label className="field check-row"><span className="text-[10px] text-muted-foreground">{t('mate.picker.showTechIds')}</span>
-      <Checkbox className={TICK} data-mate-show-tech-ids="true" aria-label="Show technical face IDs" checked={showTechIds} onChange={e => setShowTechIds(e.target.checked)} /></label>
+      <Checkbox className={TICK} data-mate-show-tech-ids="true" aria-label={t('mpe.aria.showTechIds')} checked={showTechIds} onChange={e => setShowTechIds(e.target.checked)} /></label>
     <ConnectorEditor label={t('mate.connector.pick')} face={table?.[name]} value={at} onChange={next => setAt(next ?? undefined)} />
-    <Button variant="ghost" disabled={!name} aria-label="Pick mate reference" onClick={() => onPick({ part, face: name, ...(at !== undefined ? { at } : {}) })}>
+    <Button variant="ghost" disabled={!name} aria-label={t('mpe.aria.pickRef')} onClick={() => onPick({ part, face: name, ...(at !== undefined ? { at } : {}) })}>
       {step >= 2 ? t('mate.picker.pickRefStep2') : t('mate.picker.pickRefStep1')}
     </Button>
   </div>;
