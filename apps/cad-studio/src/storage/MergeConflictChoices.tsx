@@ -41,7 +41,7 @@ export function MergeConflictChoices({ conflict, ours, theirs, answer, onAnswer,
             return <button
               key={opt.mode}
               type="button"
-              className={`rounded border px-1 py-0.5 text-[10px] leading-tight transition-colors ${pressed ? 'border-[var(--accent)] bg-[var(--accent)]/15 font-medium text-[var(--accent)]' : 'border-[var(--line)] text-muted-foreground hover:text-foreground'}`}
+              className={`rounded border px-1 py-0.5 text-[10px] leading-tight transition-colors ${pressed ? 'border-primary bg-primary/15 font-medium text-[var(--studio-accent-text)]' : 'border-[var(--line)] text-muted-foreground hover:text-foreground'}`}
               aria-label={`Preview ${conflict.where} ${opt.desc} in 3D`}
               aria-pressed={pressed}
               onClick={() => onPreviewMode(pressed ? 'none' : opt.mode)}
