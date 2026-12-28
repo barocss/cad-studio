@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   BMX_METRIC_OPTIONS,
   BMX_SWEEP_STEP_OPTIONS,
@@ -39,6 +40,7 @@ export interface BehavioralModelingLabPanelProps {
 type BmxTab = 'goal-seek' | 'sensitivity';
 
 export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModelingLabPanelProps) {
+  const t = useStudioT();
   const paramEntries = useMemo(
     () => Object.entries(doc.parameters).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)),
     [doc.parameters],
@@ -190,10 +192,9 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
   if (paramEntries.length === 0) {
     return (
       <div className="flex flex-col gap-2.5" data-cad-panel="behavioral-bmx">
-        <InspectorSection title="Behavioral Modeling (BMX) · Goal-Seek &amp; Sensitivity">
+        <InspectorSection title={t('labPanel.bmx.emptyTitle')}>
           <p className="m-0 text-[11.5px] leading-relaxed text-muted-foreground">
-            Solve for the exact parameter value that hits a target Mass, Volume, Center of Mass, or Inertia
-            using live B-rep Brent optimization, or plot sensitivity curves across a parameter range.
+            {t('labPanel.bmx.emptyDesc')}
           </p>
           <Button
             type="button"
@@ -202,7 +203,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
             onClick={handleLoadDemo}
             data-cad-action="bmx-load-demo"
           >
-            Load Parametric Bracket &amp; Solve 120 g Target
+            {t('labPanel.bmx.loadDemo')}
           </Button>
         </InspectorSection>
       </div>
@@ -217,30 +218,30 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
           onClick={() => setTab('goal-seek')}
           cadTabId="bmx-goal-seek"
         >
-          Goal-Seek
+          {t('labPanel.bmx.tabGoalSeek')}
         </DockTab>
         <DockTab
           active={tab === 'sensitivity'}
           onClick={() => setTab('sensitivity')}
           cadTabId="bmx-sensitivity"
         >
-          Sensitivity Sweep
+          {t('labPanel.bmx.tabSensitivity')}
         </DockTab>
       </DockTabs>
 
       <InspectorSection
-        title="Variable &amp; Objective"
+        title={t('labPanel.bmx.objectiveTitle')}
         meta={
           currentMetric !== null && (
             <Badge variant="outline" className="font-mono text-[10px]">
-              Now: {currentMetric.toFixed(2)} {unit}
+              {t('labPanel.bmx.nowBadge', { value: currentMetric.toFixed(2), unit })}
             </Badge>
           )
         }
       >
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Parameter</span>
+            <span>{t('labPanel.bmx.parameter')}</span>
             <Select
               value={parameter}
               onValueChange={(v) => handleSelectParameter(v)}
@@ -259,7 +260,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>3D Metric</span>
+            <span>{t('labPanel.bmx.metric')}</span>
             <Select
               value={metricKind}
               onValueChange={(v) => handleSelectMetric(v as BmxStandardMetricKind)}
@@ -280,7 +281,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
 
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Min (mm)</span>
+            <span>{t('labPanel.bmx.minMm')}</span>
             <Input
               type="number"
               step="0.5"
@@ -291,7 +292,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Max (mm)</span>
+            <span>{t('labPanel.bmx.maxMm')}</span>
             <Input
               type="number"
               step="0.5"
@@ -306,7 +307,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
         {tab === 'goal-seek' ? (
           <div className="flex items-end gap-1.5">
             <label className="flex flex-1 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Target ({unit})</span>
+              <span>{t('labPanel.bmx.target', { unit })}</span>
               <Input
                 type="number"
                 step="0.5"
@@ -324,13 +325,13 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
               onClick={handleSolveGoalSeek}
               data-cad-action="bmx-solve"
             >
-              Solve
+              {t('labPanel.bmx.solve')}
             </Button>
           </div>
         ) : (
           <div className="flex items-end gap-1.5">
             <label className="flex flex-1 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Samples</span>
+              <span>{t('labPanel.bmx.samples')}</span>
               <Select
                 value={String(steps)}
                 onValueChange={(v) => setSteps(Number(v))}
@@ -341,7 +342,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
                 <SelectContent>
                   {BMX_SWEEP_STEP_OPTIONS.map((n) => (
                     <SelectItem key={n} value={String(n)} className="text-[11px]">
-                      {n} live B-rep points
+                      {t('labPanel.bmx.samplePoints', { count: n })}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -355,7 +356,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
               onClick={handleRunSweep}
               data-cad-action="bmx-sweep"
             >
-              Run Sweep
+              {t('labPanel.bmx.runSweep')}
             </Button>
           </div>
         )}
@@ -372,28 +373,33 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
 
       {tab === 'goal-seek' && goalResult && (
         <InspectorSection
-          title="Goal-Seek Solution"
+          title={t('labPanel.bmx.solutionTitle')}
           meta={
             <Badge
               variant={goalResult.converged ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              {goalResult.converged ? `Converged (${goalResult.iterations} iters)` : 'Not bracketed'}
+              {goalResult.converged
+                ? t('labPanel.bmx.converged', { iters: goalResult.iterations })
+                : t('labPanel.bmx.notBracketed')}
             </Badge>
           }
         >
           <MetricGrid>
             <MetricCard
-              label={`Solved ${goalResult.parameter}`}
+              label={t('labPanel.bmx.solvedParam', { param: goalResult.parameter })}
               value={`${goalResult.value.toFixed(3)} mm`}
             />
             <MetricCard
-              label="Measured"
+              label={t('labPanel.bmx.measured')}
               value={`${goalResult.measured.toFixed(3)} ${unit}`}
             />
             <MetricCard
-              label="Residual / Evals"
-              value={`Δ=${goalResult.residual.toExponential(1)} · ${goalResult.evaluations} B-reps`}
+              label={t('labPanel.bmx.residualEvals')}
+              value={t('labPanel.bmx.residualValue', {
+                residual: goalResult.residual.toExponential(1),
+                evals: goalResult.evaluations,
+              })}
               wide
             />
           </MetricGrid>
@@ -407,14 +413,14 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
             onClick={handleApplySolved}
             data-cad-action="bmx-apply-solution"
           >
-            Apply {goalResult.parameter} = {goalResult.value.toFixed(3)} mm to Viewport
+            {t('labPanel.bmx.applySolution', { param: goalResult.parameter, value: goalResult.value.toFixed(3) })}
           </Button>
         </InspectorSection>
       )}
 
       {tab === 'sensitivity' && sweepReport && (
         <InspectorSection
-          title="Sensitivity Curve"
+          title={t('labPanel.bmx.curveTitle')}
           meta={
             <Badge variant="secondary" className="font-mono text-[10px]">
               {sweepReport.trend}
@@ -423,7 +429,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
         >
           <MetricGrid>
             <MetricCard
-              label="Min Response"
+              label={t('labPanel.bmx.minResponse')}
               value={
                 sweepReport.minSample?.metricValue != null
                   ? `${sweepReport.minSample.metricValue.toFixed(2)} ${unit}`
@@ -431,7 +437,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
               }
             />
             <MetricCard
-              label="Max Response"
+              label={t('labPanel.bmx.maxResponse')}
               value={
                 sweepReport.maxSample?.metricValue != null
                   ? `${sweepReport.maxSample.metricValue.toFixed(2)} ${unit}`
@@ -439,7 +445,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
               }
             />
             <MetricCard
-              label={`Mean dM/d${sweepReport.parameter}`}
+              label={t('labPanel.bmx.meanDerivative', { param: sweepReport.parameter })}
               value={
                 sweepReport.meanDerivative !== null
                   ? `${sweepReport.meanDerivative.toFixed(3)} ${unit}/mm`
@@ -452,7 +458,7 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
             <div className="overflow-hidden rounded-md border border-border/60 bg-[var(--studio-field)]">
               <img
                 src={sweepChartUri}
-                alt={`Sensitivity curve of ${metricKind} vs ${sweepReport.parameter}`}
+                alt={t('labPanel.bmx.svgAlt', { metric: metricKind, param: sweepReport.parameter })}
                 className="block w-full"
               />
             </div>

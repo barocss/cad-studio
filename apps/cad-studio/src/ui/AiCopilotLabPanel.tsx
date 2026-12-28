@@ -8,6 +8,7 @@ import {
   type CopilotStressSuiteReport,
 } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface AiCopilotLabPanelProps {
   doc: StudioDoc;
@@ -15,6 +16,7 @@ export interface AiCopilotLabPanelProps {
 }
 
 export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
+  const t = useStudioT();
   const [prompt, setPrompt] = useState<string>(COPILOT_PROMPT_PRESETS[0].prompt);
   const [autoFix, setAutoFix] = useState<boolean>(true);
   const [audit, setAudit] = useState<CopilotStressSuiteReport | null>(null);
@@ -45,28 +47,38 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div className="block-title" style={{ marginBottom: 0 }}>
-        AI PARAMETRIC CAD COPILOT
+        {t('labPanel.copilot.title')}
       </div>
 
       <div className="kv">
-        <span className="k">Synthesized</span>
+        <span className="k">{t('labPanel.copilot.synthesized')}</span>
         <span className="v">
           {live.graph.family} · {live.graph.process.toUpperCase()} ({live.graph.material})
           {live.graph.standardLibraryRef ? ` · ${live.graph.standardLibraryRef}` : ''}
         </span>
       </div>
       <div className="kv">
-        <span className="k">B-Rep Check</span>
+        <span className="k">{t('labPanel.copilot.brepCheck')}</span>
         <span className="v">
-          {Boolean((live.compilation.check as { readonly valid?: boolean } | null | undefined)?.valid) ? 'VALID' : 'INVALID'} · {live.compilation.faceCount} faces · {live.compilation.holeCountBuilt} holes
+          {t('labPanel.copilot.brepSummary', {
+            status: Boolean((live.compilation.check as { readonly valid?: boolean } | null | undefined)?.valid)
+              ? t('labPanel.common.valid')
+              : t('labPanel.common.invalid'),
+            faces: live.compilation.faceCount,
+            holes: live.compilation.holeCountBuilt,
+          })}
         </span>
       </div>
       <div className="kv">
-        <span className="k">DFM Status</span>
+        <span className="k">{t('labPanel.copilot.dfmStatus')}</span>
         <span className="v">
           {live.violations.length === 0
-            ? `PASS (0 viol${live.repair.appliedFixes.length > 0 ? ` · ${live.repair.appliedFixes.length} auto-fixed` : ''})`
-            : `${live.violations.length} violation(s) · ready for 1-click fix`}
+            ? t('labPanel.copilot.dfmPass', {
+                fixed: live.repair.appliedFixes.length > 0
+                  ? t('labPanel.copilot.dfmAutoFixed', { count: live.repair.appliedFixes.length })
+                  : '',
+              })
+            : t('labPanel.copilot.dfmViolations', { count: live.violations.length })}
         </span>
       </div>
 
@@ -88,7 +100,7 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
           variant={!autoFix ? 'secondary' : 'outline'}
           onClick={() => toggleDfmFix(false)}
         >
-          Raw Prompt
+          {t('labPanel.copilot.rawPrompt')}
         </Button>
         <Button
           type="button"
@@ -96,10 +108,10 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
           variant={autoFix ? 'secondary' : 'outline'}
           onClick={() => toggleDfmFix(true)}
         >
-          Auto-DFM Fix
+          {t('labPanel.copilot.autoDfmFix')}
         </Button>
         <Button type="button" size="xs" variant="default" onClick={runBenchmark}>
-          Run 30-Prompt Copilot Suite
+          {t('labPanel.copilot.runSuite')}
         </Button>
       </div>
 
@@ -113,16 +125,16 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
       >
         <img
           src={dagUri}
-          alt={`Constraint Feature-DAG for ${live.graph.family}`}
+          alt={t('labPanel.copilot.svgAlt', { family: live.graph.family })}
           style={{ width: '100%', display: 'block' }}
         />
       </div>
 
       {audit && (
         <div className="kv">
-          <span className="k">Copilot Audit</span>
+          <span className="k">{t('labPanel.copilot.audit')}</span>
           <span className="v">
-            {audit.qualified ? 'QUALIFIED' : 'FAILED'} · {audit.summary}
+            {audit.qualified ? t('labPanel.common.qualified') : t('labPanel.common.failed')} · {audit.summary}
           </span>
         </div>
       )}

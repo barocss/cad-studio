@@ -9,6 +9,7 @@ import {
 } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface MultiplayerCollabLabPanelProps {
   doc: StudioDoc;
@@ -16,6 +17,7 @@ export interface MultiplayerCollabLabPanelProps {
 }
 
 export function MultiplayerCollabLabPanel({ onCommit }: MultiplayerCollabLabPanelProps) {
+  const t = useStudioT();
   const [viewId, setViewId] = useState<CollabRevisionViewId>('rev-c-merged-3peer');
   const [report, setReport] = useState<MultiplayerCollabStressReport | null>(null);
 
@@ -37,29 +39,37 @@ export function MultiplayerCollabLabPanel({ onCommit }: MultiplayerCollabLabPane
 
   return (
     <div className="block" data-collab-diff-lab-panel="true">
-      <div className="block-title">MULTIPLAYER CRDT &amp; 3D DIFF</div>
+      <div className="block-title">{t('labPanel.collab.title')}</div>
       <div className="kv">
-        <span>CRDT Sync</span>
+        <span>{t('labPanel.collab.sync')}</span>
         <span className="mono">
-          {live.peerCount} peers · {live.peerHashesMatch ? '100% CONVERGED' : 'DIVERGED'} · {live.brepHash.slice(0, 8)}
+          {t('labPanel.collab.peers', { count: live.peerCount })} · {live.peerHashesMatch ? t('labPanel.collab.converged') : t('labPanel.collab.diverged')} · {live.brepHash.slice(0, 8)}
         </span>
       </div>
       <div className="kv">
-        <span>3D Face Diff</span>
+        <span>{t('labPanel.collab.faceDiff')}</span>
         <span className="mono">
-          +{live.diffFromBase.addedFaceIds.length} add · ~{live.diffFromBase.modifiedFaceIds.length} mod · -{live.diffFromBase.removedFaceIds.length} rem
+          {t('labPanel.collab.faceDiffValue', {
+            added: live.diffFromBase.addedFaceIds.length,
+            modified: live.diffFromBase.modifiedFaceIds.length,
+            removed: live.diffFromBase.removedFaceIds.length,
+          })}
         </span>
       </div>
       <div className="kv">
-        <span>Volume Delta</span>
+        <span>{t('labPanel.collab.volumeDelta')}</span>
         <span className="mono">
           Δ{live.diffFromBase.volumeDeltaMM3 >= 0 ? '+' : ''}{live.diffFromBase.volumeDeltaMM3} mm³ (+{live.diffFromBase.addedVolumeMM3} / -{live.diffFromBase.removedVolumeMM3})
         </span>
       </div>
       <div className="kv">
-        <span>TNP v3 Pins</span>
+        <span>{t('labPanel.collab.tnpPins')}</span>
         <span className="mono">
-          {live.reboundPins.filter(p => p.attached).length}/{live.reboundPins.length} attached ({live.pinRetentionPct}%)
+          {t('labPanel.collab.pinsAttached', {
+            attached: live.reboundPins.filter(p => p.attached).length,
+            total: live.reboundPins.length,
+            pct: live.pinRetentionPct,
+          })}
         </span>
       </div>
 
@@ -76,7 +86,7 @@ export function MultiplayerCollabLabPanel({ onCommit }: MultiplayerCollabLabPane
           </Button>
         ))}
         <Button type="button" size="xs" variant="default" onClick={runSuite}>
-          Run CRDT Collab &amp; Diff Suite
+          {t('labPanel.collab.runSuite')}
         </Button>
       </div>
 
@@ -91,16 +101,16 @@ export function MultiplayerCollabLabPanel({ onCommit }: MultiplayerCollabLabPane
       >
         <img
           src={svgDataUri}
-          alt={`3D B-Rep revision diff and TNP v3 review pins for ${live.view.label}`}
+          alt={t('labPanel.collab.svgAlt', { label: live.view.label })}
           style={{ width: '100%', height: 'auto', display: 'block' }}
         />
       </div>
 
       {report && (
         <div className="kv" style={{ marginTop: 8 }} data-collab-diff-lab-report="true">
-          <span>Collab Audit</span>
+          <span>{t('labPanel.collab.audit')}</span>
           <span className="mono">
-            {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+            {report.qualified ? t('labPanel.common.qualified') : t('labPanel.common.failed')} · {report.summary}
           </span>
         </div>
       )}

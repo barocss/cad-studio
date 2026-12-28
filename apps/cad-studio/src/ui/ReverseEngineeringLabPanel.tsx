@@ -9,6 +9,7 @@ import {
   type ReverseScanPreset,
 } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { HybridReverseEngSection } from './HybridReverseEngSection';
 import { MeshRepairQemSection } from './MeshRepairQemSection';
@@ -28,6 +29,7 @@ export function ReverseEngineeringLabPanel({
   doc,
   onCommit,
 }: ReverseEngineeringLabPanelProps) {
+  const t = useStudioT();
   const [tab, setTab] = useState<ReverseEngTab>('hybrid-mesh');
   const [scanSubMode, setScanSubMode] = useState<'scan-brep' | 'octree-section' | 'ransac-fit' | 'cmm-5axis'>('scan-brep');
   const [preset, setPreset] = useState<ReverseScanPreset>(REVERSE_SCAN_PRESETS[0]);
@@ -59,28 +61,28 @@ export function ReverseEngineeringLabPanel({
           onClick={() => setTab('hybrid-mesh')}
           cadTabId="reverse-hybrid-mesh"
         >
-          Mesh
+          {t('labPanel.reverse.tabMesh')}
         </DockTab>
         <DockTab
           active={tab === 'point-cloud'}
           onClick={() => setTab('point-cloud')}
           cadTabId="reverse-point-cloud"
         >
-          Scan
+          {t('labPanel.reverse.tabScan')}
         </DockTab>
         <DockTab
           active={tab === 'similarity'}
           onClick={() => setTab('similarity')}
           cadTabId="reverse-similarity"
         >
-          Sim
+          {t('labPanel.reverse.tabSim')}
         </DockTab>
         <DockTab
           active={tab === 'repair'}
           onClick={() => setTab('repair')}
           cadTabId="reverse-repair"
         >
-          Repair
+          {t('labPanel.reverse.tabRepair')}
         </DockTab>
       </DockTabs>
 
@@ -139,25 +141,38 @@ export function ReverseEngineeringLabPanel({
           ) : (
           <>
           <div className="block-title mb-0">
-            REVERSE ENGINEERING · SCAN TO B-REP
+            {t('labPanel.reverse.title')}
           </div>
 
           <div className="kv">
-            <span className="k">Scan Cloud</span>
+            <span className="k">{t('labPanel.reverse.scanCloud')}</span>
             <span className="v">
-              {(r.pointCount / 1e6).toFixed(2)}M pts · {r.elapsedMs} ms · {r.outlierCount.toLocaleString()} outliers filtered
+              {t('labPanel.reverse.scanCloudValue', {
+                million: (r.pointCount / 1e6).toFixed(2),
+                ms: r.elapsedMs,
+                outliers: r.outlierCount.toLocaleString(),
+              })}
             </span>
           </div>
           <div className="kv">
-            <span className="k">Fitted B-Rep</span>
+            <span className="k">{t('labPanel.reverse.fittedBrep')}</span>
             <span className="v">
-              {r.brepCheck.valid ? 'VALID' : 'INVALID'} · R{r.outerCylinder.radiusMM.toFixed(2)} / Bore R{r.innerBoreCylinder.radiusMM.toFixed(2)} · {r.boltHoles.length} bolts
+              {t('labPanel.reverse.fittedBrepValue', {
+                status: r.brepCheck.valid ? t('labPanel.common.valid') : t('labPanel.common.invalid'),
+                outer: r.outerCylinder.radiusMM.toFixed(2),
+                bore: r.innerBoreCylinder.radiusMM.toFixed(2),
+                bolts: r.boltHoles.length,
+              })}
             </span>
           </div>
           <div className="kv">
-            <span className="k">Deviation</span>
+            <span className="k">{t('labPanel.reverse.deviation')}</span>
             <span className="v">
-              RMS {r.rmsDeviationMM.toFixed(4)} mm · {(r.inToleranceRatio * 100).toFixed(1)}% in ±{r.toleranceMM} mm
+              {t('labPanel.reverse.deviationValue', {
+                rms: r.rmsDeviationMM.toFixed(4),
+                pct: (r.inToleranceRatio * 100).toFixed(1),
+                tol: r.toleranceMM,
+              })}
             </span>
           </div>
 
@@ -174,23 +189,23 @@ export function ReverseEngineeringLabPanel({
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run 1M-Point Scan-to-B-Rep Suite
+              {t('labPanel.reverse.runSuite')}
             </Button>
           </div>
 
           <div className="overflow-hidden rounded-md border border-[var(--line-soft)] bg-[#0f172a]">
             <img
               src={svgUri}
-              alt={`Scan-to-CAD deviation heatmap for ${preset.label}`}
+              alt={t('labPanel.reverse.svgAlt', { label: preset.label })}
               className="block w-full"
             />
           </div>
 
           {audit && (
             <div className="kv">
-              <span className="k">Scan Audit</span>
+              <span className="k">{t('labPanel.reverse.audit')}</span>
               <span className="v">
-                {audit.qualified ? 'QUALIFIED' : 'FAILED'} · {audit.summary}
+                {audit.qualified ? t('labPanel.common.qualified') : t('labPanel.common.failed')} · {audit.summary}
               </span>
             </div>
           )}

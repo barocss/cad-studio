@@ -26,6 +26,8 @@ import enInspectorHistory from './en/inspector-history.json';
 import koInspectorHistory from './ko/inspector-history.json';
 import enLabs from './en/labs.json';
 import koLabs from './ko/labs.json';
+import enLabsPanels from './en/labs-panels.json';
+import koLabsPanels from './ko/labs-panels.json';
 import enManufactureCam from './en/manufacture-cam.json';
 import koManufactureCam from './ko/manufacture-cam.json';
 import enMcp from './en/mcp.json';
@@ -76,6 +78,7 @@ export const enMessages = {
   ...enInspector,
   ...enInspectorHistory,
   ...enLabs,
+  ...enLabsPanels,
   ...enManufactureCam,
   ...enMcp,
   ...enMeshLattice,
@@ -110,6 +113,7 @@ export const koMessages = {
   ...koInspector,
   ...koInspectorHistory,
   ...koLabs,
+  ...koLabsPanels,
   ...koManufactureCam,
   ...koMcp,
   ...koMeshLattice,
