@@ -251,3 +251,135 @@ export function createParametricCylinderDoc(diameter: number, height: number): S
   ];
   return prefixDoc(doc, doc.nodes.length);
 }
+
+/**
+ * High-value native `.barocad` shaping, sheet-metal, mechanical, and surfacing keywords
+ * tracked alongside primitive fallbacks (`box`, `cylinder`, `sphere`, `cone`, `subtract`)
+ * to measure grammar recall and native-operator adoption in AI-generated scripts.
+ */
+export const BAROCAD_NATIVE_OPERATOR_KEYWORDS = [
+  'revolve',
+  'loft',
+  'sweep',
+  'surface_loft',
+  'surface_sweep',
+  'surface_extrude',
+  'surface_revolve',
+  'network_surface',
+  'thicken',
+  'sheet',
+  'flange',
+  'hem',
+  'louver',
+  'corner_relief',
+  'shell',
+  'hole',
+  'fillet',
+  'chamfer',
+  'draft',
+  'dome',
+  'pipe',
+  'flex_pipe',
+  'strut',
+  'frame',
+  'tslot',
+  'gusset',
+  'gear',
+  'rack',
+  'sprocket',
+  'pulley',
+  'belt',
+  'spring',
+  'bearing',
+  'shaft',
+  'bolt',
+  'nut',
+  'rib',
+  'boss',
+  'vent',
+  'emboss',
+  'engrave',
+  'subd_box',
+  'subd_cylinder',
+  'subd_sphere',
+  'subd_torus',
+  'subd_tube',
+  'subd_cage',
+  'pattern',
+  'mirror',
+  'repeat',
+  'place',
+  'subassembly',
+  'mate',
+  'anchor',
+  'split_face',
+  'paint_face',
+] as const;
+
+const BAROCAD_NATIVE_KEYWORD_SET = new Set<string>(BAROCAD_NATIVE_OPERATOR_KEYWORDS);
+const BAROCAD_PRIMITIVE_FALLBACK_SET = new Set<string>(['box', 'cylinder', 'sphere', 'cone', 'torus', 'subtract', 'union', 'intersect']);
+
+export interface BarocadGrammarUtilizationReport {
+  readonly totalStatements: number;
+  readonly uniqueKeywords: readonly string[];
+  readonly nativeKeywords: readonly string[];
+  readonly primitiveFallbacks: readonly string[];
+  readonly nativeStatementCount: number;
+  readonly primitiveStatementCount: number;
+  readonly nativeShareRatio: number;
+  readonly nativeCatalogCoverageRatio: number;
+}
+
+/**
+ * Measures `.barocad` grammar and native-operator utilization from source text.
+ * Strips `#` comments and inspects leading statement keywords (excluding `part`/`let`/`param`/`material`/`render`/`study`).
+ */
+export function measureBarocadGrammarUtilization(source: string | null | undefined): BarocadGrammarUtilizationReport {
+  const empty: BarocadGrammarUtilizationReport = {
+    totalStatements: 0,
+    uniqueKeywords: [],
+    nativeKeywords: [],
+    primitiveFallbacks: [],
+    nativeStatementCount: 0,
+    primitiveStatementCount: 0,
+    nativeShareRatio: 0,
+    nativeCatalogCoverageRatio: 0,
+  };
+  if (!source || !source.trim()) return empty;
+
+  const unique = new Set<string>();
+  const nativeUsed = new Set<string>();
+  const primitiveUsed = new Set<string>();
+  let totalStatements = 0;
+  let nativeStatementCount = 0;
+  let primitiveStatementCount = 0;
+
+  for (const rawLine of source.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, '').trim();
+    if (!line) continue;
+    const match = line.match(/^([a-z][a-z0-9_]*)\b/i);
+    if (!match) continue;
+    const kw = match[1]!.toLowerCase();
+    totalStatements += 1;
+    unique.add(kw);
+    if (BAROCAD_NATIVE_KEYWORD_SET.has(kw)) {
+      nativeUsed.add(kw);
+      nativeStatementCount += 1;
+    } else if (BAROCAD_PRIMITIVE_FALLBACK_SET.has(kw)) {
+      primitiveUsed.add(kw);
+      primitiveStatementCount += 1;
+    }
+  }
+
+  const geometryStatements = nativeStatementCount + primitiveStatementCount;
+  return {
+    totalStatements,
+    uniqueKeywords: [...unique].sort(),
+    nativeKeywords: [...nativeUsed].sort(),
+    primitiveFallbacks: [...primitiveUsed].sort(),
+    nativeStatementCount,
+    primitiveStatementCount,
+    nativeShareRatio: geometryStatements > 0 ? Math.round((nativeStatementCount / geometryStatements) * 1000) / 1000 : 0,
+    nativeCatalogCoverageRatio: Math.round((nativeUsed.size / BAROCAD_NATIVE_OPERATOR_KEYWORDS.length) * 1000) / 1000,
+  };
+}
