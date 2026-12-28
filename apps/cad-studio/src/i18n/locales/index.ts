@@ -22,6 +22,8 @@ import enHud from './en/hud.json';
 import koHud from './ko/hud.json';
 import enInspector from './en/inspector.json';
 import koInspector from './ko/inspector.json';
+import enInspectorHistory from './en/inspector-history.json';
+import koInspectorHistory from './ko/inspector-history.json';
 import enLabs from './en/labs.json';
 import koLabs from './ko/labs.json';
 import enManufactureCam from './en/manufacture-cam.json';
@@ -72,6 +74,7 @@ export const enMessages = {
   ...enHelp,
   ...enHud,
   ...enInspector,
+  ...enInspectorHistory,
   ...enLabs,
   ...enManufactureCam,
   ...enMcp,
@@ -105,6 +108,7 @@ export const koMessages = {
   ...koHelp,
   ...koHud,
   ...koInspector,
+  ...koInspectorHistory,
   ...koLabs,
   ...koManufactureCam,
   ...koMcp,
