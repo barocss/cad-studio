@@ -14,9 +14,14 @@ export function isSegmentHorizontal(
   b: readonly number[],
   angleTolDeg = HV_BADGE_ANGLE_TOL_DEG,
 ): boolean {
-  const dx = Math.abs((b[0] ?? 0) - (a[0] ?? 0));
-  const dy = Math.abs((b[1] ?? 0) - (a[1] ?? 0));
-  if (Math.hypot(dx, dy) <= HV_MIN_SEGMENT_LEN) return false;
+  const ax = a[0] ?? 0, ay = a[1] ?? 0, bx = b[0] ?? 0, by = b[1] ?? 0;
+  if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(angleTolDeg)) {
+    return false;
+  }
+  const dx = Math.abs(bx - ax);
+  const dy = Math.abs(by - ay);
+  const len = Math.hypot(dx, dy);
+  if (!Number.isFinite(len) || len <= HV_MIN_SEGMENT_LEN) return false;
   const tanTol = angleTolDeg === HV_BADGE_ANGLE_TOL_DEG ? HV_BADGE_TAN_TOL : Math.tan((angleTolDeg * Math.PI) / 180);
   return dy <= dx * tanTol;
 }
@@ -27,9 +32,14 @@ export function isSegmentVertical(
   b: readonly number[],
   angleTolDeg = HV_BADGE_ANGLE_TOL_DEG,
 ): boolean {
-  const dx = Math.abs((b[0] ?? 0) - (a[0] ?? 0));
-  const dy = Math.abs((b[1] ?? 0) - (a[1] ?? 0));
-  if (Math.hypot(dx, dy) <= HV_MIN_SEGMENT_LEN) return false;
+  const ax = a[0] ?? 0, ay = a[1] ?? 0, bx = b[0] ?? 0, by = b[1] ?? 0;
+  if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(angleTolDeg)) {
+    return false;
+  }
+  const dx = Math.abs(bx - ax);
+  const dy = Math.abs(by - ay);
+  const len = Math.hypot(dx, dy);
+  if (!Number.isFinite(len) || len <= HV_MIN_SEGMENT_LEN) return false;
   const tanTol = angleTolDeg === HV_BADGE_ANGLE_TOL_DEG ? HV_BADGE_TAN_TOL : Math.tan((angleTolDeg * Math.PI) / 180);
   return dx <= dy * tanTol;
 }
@@ -60,9 +70,13 @@ export function computeHvBadgeScreenPosition(
   p1: readonly [number, number, ...number[]] | P2,
   kind: HvBadgeKind,
 ): [number, number] {
-  const mx = (p0[0] + p1[0]) * 0.5;
-  const my = (p0[1] + p1[1]) * 0.5;
-  const screenLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  const x0 = Number.isFinite(p0[0]) ? p0[0] : 0;
+  const y0 = Number.isFinite(p0[1]) ? p0[1] : 0;
+  const x1 = Number.isFinite(p1[0]) ? p1[0] : 0;
+  const y1 = Number.isFinite(p1[1]) ? p1[1] : 0;
+  const mx = (x0 + x1) * 0.5;
+  const my = (y0 + y1) * 0.5;
+  const screenLen = Math.hypot(x1 - x0, y1 - y0);
   if (kind === 'H') {
     // Place below the segment (+16px Y) and shifted off-center when long enough so it never overlaps
     // midpoint length pills rendered above (my - 14..22) or centered at (mx, my ± 20).

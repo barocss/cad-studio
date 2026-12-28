@@ -55,9 +55,10 @@ export function formatSurfaceRoughnessLabel(
   callout: Pick<SurfaceRoughnessCallout, 'metric' | 'valueUm' | 'process'>,
   locale: StudioLocale = 'en',
 ): string {
-  const formatted = Number.isInteger(callout.valueUm)
-    ? String(callout.valueUm)
-    : callout.valueUm.toFixed(1).replace(/\.0$/, '');
+  const safeVal = Number.isFinite(callout.valueUm) && callout.valueUm > 0 ? callout.valueUm : 0;
+  const formatted = Number.isInteger(safeVal)
+    ? String(safeVal)
+    : safeVal.toFixed(1).replace(/\.0$/, '');
   const processSuffix = callout.process !== 'unspecified'
     ? ` (${t(locale, PROCESS_LABEL_KEYS[callout.process])})`
     : '';

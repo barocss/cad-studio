@@ -134,9 +134,15 @@ export function sectionCutAtFromSheetPoint(
   hit: SectionCutHit,
   stepMm = 0.5,
 ): number {
+  if (!Number.isFinite(q[0]) || !Number.isFinite(q[1])) {
+    return Number.isFinite(hit.section.at) ? hit.section.at : 0;
+  }
   const w = layout.views[hit.showing], pr = views[hit.showing];
   const vm = fromSheet(w, q);
   const raw = hit.sign * (hit.across ? vm[1] * pr.up[hit.k] : vm[0] * pr.right[hit.k]);
+  if (!Number.isFinite(raw)) {
+    return Number.isFinite(hit.section.at) ? hit.section.at : 0;
+  }
   const v0 = hit.sign * (hit.across ? pr.min[1] * pr.up[hit.k] : pr.min[0] * pr.right[hit.k]);
   const v1 = hit.sign * (hit.across ? pr.max[1] * pr.up[hit.k] : pr.max[0] * pr.right[hit.k]);
   const lo = Math.min(v0, v1), hi = Math.max(v0, v1);
@@ -148,6 +154,7 @@ export function sectionCutAtFromSheetPoint(
 
 /** Commit a dragged section cut coordinate by section ID (works for both legacy `settings.section` and `settings.sections`). */
 export function commitSectionCutDrag(settings: DrawingSettings, sectionId: string, at: number): DrawingSettings {
+  if (!Number.isFinite(at)) return settings;
   const list = sectionsOf(settings);
   const current = list.find(y => y.id === sectionId);
   if (!current || current.at === at) return settings;
@@ -197,8 +204,11 @@ export function detailCropRadiusFromDrag(
   placement: ViewPlacement,
   minRadiusMm = 2,
 ): number {
+  const fallback = Number.isFinite(detail.radius) ? Math.max(minRadiusMm, detail.radius) : minRadiusMm;
+  if (!Number.isFinite(pointer[0]) || !Number.isFinite(pointer[1])) return fallback;
   const m = fromSheet(placement, pointer);
   const raw = Math.hypot(m[0] - detail.center[0], m[1] - detail.center[1]);
+  if (!Number.isFinite(raw)) return fallback;
   const clamped = Math.max(minRadiusMm, raw);
   return Math.round(clamped * 10) / 10;
 }
@@ -210,9 +220,19 @@ export function detailCropCenterFromDrag(
   pointer: XY,
   placement: ViewPlacement,
 ): XY {
+  if (
+    !Number.isFinite(initialCenter[0]) || !Number.isFinite(initialCenter[1]) ||
+    !Number.isFinite(initialPointer[0]) || !Number.isFinite(initialPointer[1]) ||
+    !Number.isFinite(pointer[0]) || !Number.isFinite(pointer[1])
+  ) {
+    return initialCenter;
+  }
   if (pointer[0] === initialPointer[0] && pointer[1] === initialPointer[1]) return initialCenter;
   const m0 = fromSheet(placement, initialPointer);
   const m1 = fromSheet(placement, pointer);
+  if (!Number.isFinite(m0[0]) || !Number.isFinite(m0[1]) || !Number.isFinite(m1[0]) || !Number.isFinite(m1[1])) {
+    return initialCenter;
+  }
   return [
     Math.round((initialCenter[0] + m1[0] - m0[0]) * 100) / 100 + 0,
     Math.round((initialCenter[1] + m1[1] - m0[1]) * 100) / 100 + 0,

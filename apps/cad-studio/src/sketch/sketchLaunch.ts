@@ -77,11 +77,19 @@ export function canAutoSnapSketchFacePlane(sk: SketchState | null | undefined): 
   const anchor = sk.anchor;
   if (anchor) {
     if (anchor.kind !== 'xy') return false;
-    if (Math.abs(anchor.offset ?? 0) > 1e-6) return false;
-    if (Math.abs(anchor.angle ?? 0) > 1e-6) return false;
+    const offset = anchor.offset ?? 0;
+    const angle = anchor.angle ?? 0;
+    if (!Number.isFinite(offset) || Math.abs(offset) > 1e-6) return false;
+    if (!Number.isFinite(angle) || Math.abs(angle) > 1e-6) return false;
   }
   const n = sk.plane.normal;
   const o = sk.plane.origin;
+  if (
+    !Number.isFinite(n[0]) || !Number.isFinite(n[1]) || !Number.isFinite(n[2]) ||
+    !Number.isFinite(o[0]) || !Number.isFinite(o[1]) || !Number.isFinite(o[2])
+  ) {
+    return false;
+  }
   if (Math.abs(n[0]) > 1e-4 || Math.abs(n[1]) > 1e-4 || Math.abs(Math.abs(n[2]) - 1) > 1e-4) return false;
   if (Math.abs(o[2]) > 1e-4) return false;
   return true;
