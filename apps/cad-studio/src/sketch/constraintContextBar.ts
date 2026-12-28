@@ -185,13 +185,19 @@ function isArcEdge(poly: Polygon | null, edgeIndex: number): boolean {
   return Math.abs(poly.bulges?.[edgeIndex] ?? 0) > 1e-5;
 }
 
+function isBezierEdge(poly: Polygon | null, edgeIndex: number): boolean {
+  if (!poly) return false;
+  return Boolean(poly.beziers?.[edgeIndex]);
+}
+
 function isOpenStraightLine(shape: SketchShape | null | undefined): boolean {
   return Boolean(
     shape &&
     shape.kind === 'polygon' &&
     !shape.closed &&
     shape.points.length === 2 &&
-    !(shape.bulges?.some(b => Math.abs(b) > 1e-5)),
+    !(shape.bulges?.some(b => Math.abs(b) > 1e-5)) &&
+    !(shape.beziers?.some(Boolean)),
   );
 }
 
@@ -253,7 +259,7 @@ export function evaluateAdaptiveConstraintsForSelection(
     const pts = picked.filter(p => p.kind === 'point');
     const eds = picked.filter(p => p.kind === 'edge');
     const circs = picked.filter(p => p.kind === 'circle');
-    const straightEds = eds.filter(e => !isArcEdge(activePoly, e.i));
+    const straightEds = eds.filter(e => !isArcEdge(activePoly, e.i) && !isBezierEdge(activePoly, e.i));
     const arcEds = eds.filter(e => isArcEdge(activePoly, e.i));
     pointsCount = pts.length;
     straightEdgesCount = straightEds.length;

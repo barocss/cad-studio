@@ -151,21 +151,34 @@ export function applyInlineSegmentDimensionToShapes(
         reason: 'Fixed segment cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).',
       };
     }
+    if (
+      !Number.isFinite(targetLengthMm) ||
+      targetLengthMm <= 0 ||
+      target.points.some(p => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))
+    ) {
+      return { handled: true, ok: false, reason: 'Cannot dimension a segment with non-finite coordinates.' };
+    }
     const pA = target.points[pAIdx]!;
     const pB = target.points[pBIdx]!;
     const dx = pB[0] - pA[0];
     const dy = pB[1] - pA[1];
     const curLen = Math.hypot(dx, dy);
-    if (curLen < 1e-6) {
-      return { handled: true, ok: false, reason: 'Cannot dimension a zero-length segment.' };
+    if (!Number.isFinite(curLen) || curLen < 1e-6) {
+      return { handled: true, ok: false, reason: 'Cannot dimension a zero-length or non-finite segment.' };
     }
     const ux = dx / curLen;
     const uy = dy / curLen;
+    if (!Number.isFinite(ux) || !Number.isFinite(uy)) {
+      return { handled: true, ok: false, reason: 'Cannot dimension a zero-length or non-finite segment.' };
+    }
     const nextPoints = target.points.map(p => [p[0], p[1]] as [number, number]);
     if (bFixed && !aFixed) {
       // Anchor pB and shift pA backwards along the segment direction
       const shiftX = (pB[0] - ux * targetLengthMm) - pA[0];
       const shiftY = (pB[1] - uy * targetLengthMm) - pA[1];
+      if (!Number.isFinite(shiftX) || !Number.isFinite(shiftY)) {
+        return { handled: true, ok: false, reason: 'Cannot dimension a segment whose shift overflows.' };
+      }
       for (let i = 0; i <= pAIdx; i++) {
         nextPoints[i] = [
           Math.round((nextPoints[i]![0] + shiftX) * 1e6) / 1e6,
@@ -176,12 +189,25 @@ export function applyInlineSegmentDimensionToShapes(
       // Anchor pA (whether fixed or default) and extend pB along the segment direction
       const shiftX = (pA[0] + ux * targetLengthMm) - pB[0];
       const shiftY = (pA[1] + uy * targetLengthMm) - pB[1];
+      if (!Number.isFinite(shiftX) || !Number.isFinite(shiftY)) {
+        return { handled: true, ok: false, reason: 'Cannot dimension a segment whose shift overflows.' };
+      }
       for (let i = pBIdx; i < nextPoints.length; i++) {
         nextPoints[i] = [
           Math.round((nextPoints[i]![0] + shiftX) * 1e6) / 1e6,
           Math.round((nextPoints[i]![1] + shiftY) * 1e6) / 1e6,
         ];
       }
+    }
+    if (nextPoints.some(p => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) {
+      return { handled: true, ok: false, reason: 'Cannot dimension a segment with non-finite result coordinates.' };
+    }
+    const newLen = Math.hypot(
+      nextPoints[pBIdx]![0] - nextPoints[pAIdx]![0],
+      nextPoints[pBIdx]![1] - nextPoints[pAIdx]![1],
+    );
+    if (!Number.isFinite(newLen) || Math.abs(newLen - targetLengthMm) > Math.max(1e-3, targetLengthMm * 1e-3)) {
+      return { handled: true, ok: false, reason: 'Segment length lost precision due to extreme coordinates.' };
     }
     const dimKey = `len${edgeIndexOpen}`;
     const updated: Polygon = {
