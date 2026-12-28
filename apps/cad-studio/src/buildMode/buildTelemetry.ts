@@ -280,6 +280,8 @@ export const BAROCAD_NATIVE_OPERATOR_KEYWORDS = [
   'dome',
   'pipe',
   'flex_pipe',
+  'bellows',
+  'hollow_fill',
   'strut',
   'frame',
   'tslot',
