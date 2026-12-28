@@ -38,6 +38,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
 import {
   Select,
   SelectContent,
@@ -1110,8 +1111,8 @@ export function CamPanel({
       )}
     </div>
     <div className="flex flex-col gap-1.5" data-cam-playback-controls="true">
-      <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]">{t('cam.progress')} <input className="flex-1 min-w-0" aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={playbackBlocked}
-        onChange={e => { stopPlayback(); progressRef.current = e.target.valueAsNumber; onOptions({ progress: e.target.valueAsNumber }); }} /></label>
+      <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]"><span className="shrink-0">{t('cam.progress')}</span> <Slider className="flex-1 min-w-0" aria-label="CNC progress" min={0} max={Math.max(1, count)} step={0.05} value={Math.min(options.progress, count)} disabled={playbackBlocked}
+        onValueChange={next => { stopPlayback(); progressRef.current = next; onOptions({ progress: next }); }} /></label>
         <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={playbackBlocked} onClick={() => { stopPlayback(); const next = jumpCamPlayback(playbackState, 'end'); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>{t('cam.end')}</Button></div>
       {opPipeline.segments.length > 0 && (
         <div className="flex flex-col gap-1" data-cam-op-timeline="true">

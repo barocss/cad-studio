@@ -1,4 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { Checkbox } from './checkbox';
+import { Slider } from './slider';
 import { cn } from './utils';
 
 export interface FieldRowProps extends Omit<ComponentProps<'div'>, 'children'> {
@@ -104,16 +106,21 @@ function CheckboxField({ label, description, className, title, ...props }: Check
       )}
     >
       <span className="min-w-0 truncate">{label}</span>
-      <input
-        type="checkbox"
-        className="size-4 shrink-0 cursor-pointer rounded accent-[var(--studio-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed"
-        {...props}
+      <Checkbox
+        aria-label={props['aria-label'] ?? (typeof label === 'string' ? label : undefined)}
+        checked={props.checked}
+        defaultChecked={props.defaultChecked}
+        disabled={props.disabled}
+        name={props.name}
+        id={props.id}
+        required={props.required}
+        onChange={props.onChange}
       />
     </label>
   );
 }
 
-export interface SliderFieldProps extends Omit<ComponentProps<'input'>, 'type' | 'value' | 'onChange'> {
+export interface SliderFieldProps extends Omit<ComponentProps<'input'>, 'type' | 'value' | 'defaultValue' | 'onChange' | 'onPointerUp' | 'onPointerCancel' | 'onBlur' | 'dir'> {
   label: ReactNode;
   value: number;
   onValueChange: (value: number) => void;
@@ -156,8 +163,7 @@ function SliderField({
     >
       <span className="truncate text-[12px] text-[var(--studio-ink-secondary)]">{label}</span>
       <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <input
-          type="range"
+        <Slider
           aria-label={ariaLabel ?? labelText}
           aria-valuetext={unit ? `${value} ${unit}` : undefined}
           data-tip={tooltip}
@@ -167,8 +173,7 @@ function SliderField({
           max={max}
           step={step}
           value={value}
-          onChange={e => onValueChange(Number(e.target.value))}
-          className="h-4 w-full min-w-0 cursor-pointer accent-[var(--studio-accent)]"
+          onValueChange={onValueChange}
           {...props}
         />
         {numericInput ? (

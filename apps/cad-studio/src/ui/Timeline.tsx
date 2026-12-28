@@ -5,6 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FloatingBar } from '@/components/ui/floating-bar';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 import { StatusPill } from '@/components/ui/status-pill';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Vec3Input } from '@/components/ui/vec3-input';
@@ -133,7 +134,7 @@ export function Timeline({
   return (
     <FloatingBar density="compact" className={'card timeline' + (!bodyKey ? ' timeline-compact' : '')} aria-label={t('tl.aria')}>
       <ToolIconButton aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause animation' : animated === 0 && !animation.turntable ? 'Play 360° turntable' : 'Play animation'} onClick={handlePlayToggle}><Icon name={playing ? 'pause' : 'play_arrow'} /></ToolIconButton>
-      <input className="scrub" type="range" aria-label={t('tl.timeAria')} min={0} max={animation.duration} step={0.01} value={time} onChange={e => onTime(Number(e.target.value))} />
+      <Slider className="scrub flex-1 min-w-[80px]" aria-label={t('tl.timeAria')} min={0} max={animation.duration} step={0.01} value={time} onValueChange={onTime} />
       <span className="mono">{time.toFixed(2)} / </span>
       <Input className={'dur ' + NUM} type="number" aria-label={t('tl.durationAria')} min={0.1} step={0.5} value={animation.duration}
         onChange={e => { const v = Number(e.target.value); if (v >= 0.1) onChange({ ...animation, duration: v }); }} /><span className="mono">s</span>
@@ -160,7 +161,7 @@ export function Timeline({
           {speedBadgeText}
         </StatusPill>
       )}
-      <label className="check-inline"><input type="checkbox" aria-label={t('tl.turntableAria')} checked={animation.turntable} onChange={e => onChange({ ...animation, turntable: e.target.checked })} />{t('render.timeline.turntable')}</label>
+      <label className="check-inline"><Checkbox aria-label={t('tl.turntableAria')} checked={animation.turntable} onCheckedChange={checked => onChange({ ...animation, turntable: checked })} />{t('render.timeline.turntable')}</label>
       {onExportVideo && onIncludeTimeScaleOverlay && (
         <label className="check-inline text-[11px]" title={t('playback.timeScale.exportOverlayTitle')}>
           <Checkbox

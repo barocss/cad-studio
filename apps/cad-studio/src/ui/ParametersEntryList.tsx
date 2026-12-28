@@ -161,16 +161,14 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                     draggingNameRef.current = name;
                     onSliderDragStart?.();
                   }}
-                  onChange={e => {
-                    const nextVal = Number(e.currentTarget.value);
+                  onValueChange={nextVal => {
                     if (!Number.isFinite(nextVal)) return;
                     setSliderDrafts(d => ({ ...d, [name]: nextVal }));
                     if (draggingNameRef.current !== name) {
                       flushSliderCommit(name, nextVal);
                     }
                   }}
-                  onPointerUp={e => {
-                    const nextVal = Number(e.currentTarget.value);
+                  onValueCommit={nextVal => {
                     if (onSliderDragEnd) {
                       onSliderDragEnd(name, Number.isFinite(nextVal) ? nextVal : null);
                     } else {
@@ -187,7 +185,8 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                   }}
                   onBlur={e => {
                     if (draggingNameRef.current === name) {
-                      const nextVal = Number(e.currentTarget.value);
+                      const rawAttr = e.currentTarget.getAttribute('aria-valuenow');
+                      const nextVal = rawAttr !== null ? Number(rawAttr) : liveSliderValue;
                       if (onSliderDragEnd) {
                         onSliderDragEnd(name, Number.isFinite(nextVal) ? nextVal : null);
                       } else {
