@@ -3,7 +3,13 @@ import type { Evaluate } from '@barocss/cad-model/chat';
 import { isCurrentRequirement, type RequirementEvidence } from './requirementEvidenceHelper';
 import { expectedOf } from '@barocss/cad-model/chat';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { approvedRequirementComparison, compareApprovedRequirements } from '@barocss/cad-model/versions/approvedRequirements';
 import type { ApprovalCheck } from '@barocss/cad-model/versions/approvalEvidenceReport';
 import type { Version, VersionLog } from '@barocss/cad-model/versions';
@@ -103,10 +109,13 @@ function SavedRequirementFollowUp({ source, followUp, approval, evaluate, onAtta
   const evidence = report?.status === 'checked' ? report.evidence : null;
   return <div className="mt-1">
     <label className="block">Follow-up version
-      <NativeSelect aria-label="Follow-up version" value={selected ? source.version.id : ''} onChange={event => setSelected(event.currentTarget.value === source.version.id)}>
-        <option value="">None</option>
-        <option value={source.version.id}>{followUp.version.name ?? followUp.version.id}</option>
-      </NativeSelect>
+      <Select value={selected ? source.version.id : '__none__'} onValueChange={v => setSelected(v === source.version.id)}>
+        <SelectTrigger size="sm" className="mt-0.5 w-full" aria-label="Follow-up version"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">None</SelectItem>
+          <SelectItem value={source.version.id}>{followUp.version.name ?? followUp.version.id}</SelectItem>
+        </SelectContent>
+      </Select>
     </label>
     {selected && <div role="region" aria-label="Saved follow-up checks" aria-live="polite">
       {!result && <div role="status">Checking follow-up…</div>}
@@ -223,9 +232,12 @@ export function ApprovedRequirementChecks({ comparison, evaluate, historical, fo
   const label = historical ? 'Saved approval checks' : 'Approved requirement checks';
   return <section className="mt-2" aria-label={label}>
     <strong>{comparison.proposal} · {label}</strong>
-    <NativeSelect aria-label="Requirement occurrence" value={part} onChange={event => setPart(event.currentTarget.value)}>
-      {comparison.scopes.map(scope => <option key={scope.id} value={scope.id}>{scope.label}{scope.id !== 'base' ? ` (${scope.id})` : ''}</option>)}
-    </NativeSelect>
+    <Select value={part} onValueChange={v => setPart(v)}>
+      <SelectTrigger size="sm" className="mt-1 w-full" aria-label="Requirement occurrence"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {comparison.scopes.map(scope => <SelectItem key={scope.id} value={scope.id}>{scope.label}{scope.id !== 'base' ? ` (${scope.id})` : ''}</SelectItem>)}
+      </SelectContent>
+    </Select>
     <Checks key={part} comparison={comparison} part={part} evaluate={evaluate} followUp={followUp} savedPair={savedPair} onAttach={onAttach} faceRepair={faceRepair} />
   </section>;
 }

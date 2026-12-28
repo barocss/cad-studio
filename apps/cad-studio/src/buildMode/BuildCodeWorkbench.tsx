@@ -213,7 +213,7 @@ export function BuildCodeWorkbench({
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-3 left-3 top-14 z-30 flex w-[min(560px,calc(100%-24px))] flex-col overflow-hidden rounded-2xl border border-[#2a3142] bg-[#121622]/96 shadow-2xl backdrop-blur-md"
+      className="pointer-events-auto absolute bottom-3 left-3 top-14 z-30 flex w-[min(560px,calc(100%-120px))] flex-col overflow-hidden rounded-2xl border border-[#2a3142] bg-[#121622]/96 shadow-2xl backdrop-blur-md"
       data-build-code-workbench="true"
     >
       {/* Header Toolbar */}
@@ -257,7 +257,7 @@ export function BuildCodeWorkbench({
               data-build-code-import="true"
               className="h-7 gap-1 border-[#2a3142] bg-[#1a2030] px-2 text-[12px] text-[#cbd5e1] hover:border-primary/60 hover:text-white disabled:opacity-40"
             >
-              <Icon name="upload" small />
+              <Icon name="file_open" small />
               <span>{t('buildMode.code.import')}</span>
             </Button>
           )}

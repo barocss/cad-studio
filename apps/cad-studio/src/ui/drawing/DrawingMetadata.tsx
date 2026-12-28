@@ -10,7 +10,13 @@ import { CONTROL, FIELD, withTable } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawing } from '../../i18n/drawingPanelsI18n';
@@ -128,9 +134,13 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
     setBlock(applyInlineTitleBlockField(block, key, value));
   };
   return <>
-    <label className={FIELD}><span>{translateDrawing(locale, 'meta.titleBlock')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.meta.ariaTemplate')} value={block.template} onChange={e => setBlock({ ...block, template: e.target.value as DrawingTitleBlock['template'] })}>
-      <option value="basic">{translateDrawing(locale, 'meta.templateBasic')}</option><option value="extended">{translateDrawing(locale, 'meta.templateExtended')}</option>
-    </NativeSelect></label>
+    <label className={FIELD}><span>{translateDrawing(locale, 'meta.titleBlock')}</span><Select value={block.template} onValueChange={v => setBlock({ ...block, template: v as DrawingTitleBlock['template'] })}>
+      <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.meta.ariaTemplate')}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="basic">{translateDrawing(locale, 'meta.templateBasic')}</SelectItem>
+        <SelectItem value="extended">{translateDrawing(locale, 'meta.templateExtended')}</SelectItem>
+      </SelectContent>
+    </Select></label>
     <div
       data-title-block-inline-fields
       className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/40 p-2"
