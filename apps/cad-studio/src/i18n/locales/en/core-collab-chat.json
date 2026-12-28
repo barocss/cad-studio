@@ -129,5 +129,6 @@
   "chat.resizeAria": "Resize AI Copilot panel",
   "chat.showDecidedAria": "Show decided proposals",
   "chat.showDecidedTitle": "Show the accepted and rejected proposals",
-  "designHistory.showAria": "Show design history"
+  "designHistory.showAria": "Show design history",
+  "sketch.toolDock.ariaLabel": "2D Sketch Tools"
 }

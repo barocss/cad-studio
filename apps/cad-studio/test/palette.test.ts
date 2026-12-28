@@ -267,3 +267,19 @@ test('#1749 & #1736: Korean "레스트" finds plastic-rest and "서피스"/"곡�
     assert.ok(curvedKoIds.has(id), `Expected "곡면" to include "${id}", got: ${[...curvedKoIds].join(', ')}`);
   }
 });
+
+test('#1752 & #1984/#1985: Korean "셸"/"직사각형 패턴"/"사각형 패턴" palette aliases, thicken slider cap <= 200', async () => {
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const shellIds = new Set(paletteList('셸', ctx, commands, undefined, 'ko', 'Design').map(r => r.c.id));
+  assert.ok(shellIds.has('shell'), `Expected "셸" to match shell, got: ${[...shellIds].join(', ')}`);
+
+  for (const q of ['직사각형 패턴', '사각형 패턴']) {
+    const ids = new Set(paletteList(q, ctx, commands, undefined, 'ko', 'Design').map(r => r.c.id));
+    assert.ok(ids.has('linear-pattern'), `Expected "${q}" to match linear-pattern, got: ${[...ids].join(', ')}`);
+  }
+
+  const { resolveHudQuickSliderFallbackMax } = await import('../src/ui/hudDomainGuards');
+  assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'thicken', fieldKey: 'thickness', curNum: 999999, previewError: false }), 200);
+  assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'thicken', fieldKey: 't', curNum: 9999, previewError: false }), 200);
+  assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'thicken', fieldKey: 'thickness', curNum: 999999, previewError: true }), 25);
+});
