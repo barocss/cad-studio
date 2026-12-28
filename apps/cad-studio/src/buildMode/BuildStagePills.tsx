@@ -1,5 +1,11 @@
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -644,19 +650,26 @@ export function BuildStagePills({
               <span className="inline-flex shrink-0 text-[#94a3b8]" aria-hidden="true">
                 <Icon name="light_mode" small />
               </span>
-              <NativeSelect
-                aria-label={t('buildMode.view.studioLook')}
+              <Select
                 value={lookPreset}
-                onChange={event => onSelectLookPreset(event.target.value as BuildLookPreset)}
-                data-build-look-select="true"
-                className="h-6 w-[132px] rounded-md border-[#2a3142] bg-[#1b202d] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
+                onValueChange={v => onSelectLookPreset(v as BuildLookPreset)}
               >
-                {LOOK_PRESET_OPTIONS.map(opt => (
-                  <option key={opt.id} value={opt.id}>
-                    {t(opt.labelKey)}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger
+                  aria-label={t('buildMode.view.studioLook')}
+                  data-build-look-select="true"
+                  className="h-6 w-[132px] rounded-md border-[#2a3142] bg-[#1b202d] pl-2 pr-2 text-[12px] text-[#e2e8f0]"
+                  size="sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LOOK_PRESET_OPTIONS.map(opt => (
+                    <SelectItem key={opt.id} value={opt.id} className="text-[12px]">
+                      {t(opt.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <Button
@@ -970,21 +983,28 @@ export function BuildStagePills({
             data-build-export-pill="true"
           >
             {onSelectPrinterBedPreset && (
-              <NativeSelect
-                aria-label={t('buildMode.build.bedSelectAria')}
+              <Select
                 value={printerBedPreset}
-                onChange={event =>
-                  onSelectPrinterBedPreset(event.target.value as BuildPrinterBedPresetId)
+                onValueChange={v =>
+                  onSelectPrinterBedPreset(v as BuildPrinterBedPresetId)
                 }
-                data-build-bed-preset-select="true"
-                className="h-7 rounded-lg border-[#2a3142] bg-[#1b202d] px-2 text-[12px] text-[#e2e8f0]"
               >
-                {BUILD_PRINTER_BED_PRESETS.map(preset => (
-                  <option key={preset.id} value={preset.id}>
-                    {t(preset.labelKey)}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger
+                  aria-label={t('buildMode.build.bedSelectAria')}
+                  data-build-bed-preset-select="true"
+                  className="h-7 rounded-lg border-[#2a3142] bg-[#1b202d] px-2 text-[12px] text-[#e2e8f0]"
+                  size="sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BUILD_PRINTER_BED_PRESETS.map(preset => (
+                    <SelectItem key={preset.id} value={preset.id} className="text-[12px]">
+                      {t(preset.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             {onToggleBedPreview && (

@@ -2,7 +2,13 @@ import { useMemo, useState } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Icon } from '../ui/atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type {
@@ -539,24 +545,31 @@ export function BuildPartsPopover({
 
       <div className="flex shrink-0 items-center gap-1">
         {onChangePartMaterial && (
-          <NativeSelect
-            aria-label={t('buildMode.parts.materialAria', { part: part.name })}
+          <Select
             value={part.materialPresetId}
-            onChange={event =>
+            onValueChange={v =>
               onChangePartMaterial(
                 part.key,
-                event.target.value as BuildPartMaterialPresetId,
+                v as BuildPartMaterialPresetId,
               )
             }
-            data-build-part-material={part.key}
-            className="h-7 w-[116px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
           >
-            {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
-              <option key={opt.id} value={opt.id}>
-                {t(opt.labelKey)}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger
+              aria-label={t('buildMode.parts.materialAria', { part: part.name })}
+              data-build-part-material={part.key}
+              className="h-7 w-[116px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-2 text-[12px] text-[#e2e8f0]"
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
+                <SelectItem key={opt.id} value={opt.id} className="text-[12px]">
+                  {t(opt.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
 
         <Button
@@ -688,26 +701,33 @@ export function BuildPartsPopover({
 
                   <div className="flex shrink-0 items-center gap-1">
                     {(onChangePartGroupMaterial || onChangePartMaterial) && (
-                      <NativeSelect
-                        aria-label={t('buildMode.parts.groupMaterialAria', { part: group.label, count: group.count })}
+                      <Select
                         value={group.commonMaterialPresetId}
-                        onChange={event => {
-                          const nextMat = event.target.value as BuildPartMaterialPresetId;
+                        onValueChange={v => {
+                          const nextMat = v as BuildPartMaterialPresetId;
                           if (onChangePartGroupMaterial) {
                             onChangePartGroupMaterial(memberKeys, nextMat, group.label);
                           } else {
                             onChangePartMaterial?.(memberKeys[0]!, nextMat);
                           }
                         }}
-                        data-build-part-group-material={group.groupKey}
-                        className="h-7 w-[112px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-6 text-[12px] text-[#e2e8f0]"
                       >
-                        {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
-                          <option key={opt.id} value={opt.id}>
-                            {t(opt.labelKey)}
-                          </option>
-                        ))}
-                      </NativeSelect>
+                        <SelectTrigger
+                          aria-label={t('buildMode.parts.groupMaterialAria', { part: group.label, count: group.count })}
+                          data-build-part-group-material={group.groupKey}
+                          className="h-7 w-[112px] shrink-0 rounded-lg border-[#2a3142] bg-[#151821] pl-2 pr-2 text-[12px] text-[#e2e8f0]"
+                          size="sm"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {BUILD_PART_MATERIAL_PRESET_OPTIONS.map(opt => (
+                            <SelectItem key={opt.id} value={opt.id} className="text-[12px]">
+                              {t(opt.labelKey)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     )}
 
                     <Button

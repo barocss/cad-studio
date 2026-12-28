@@ -2,7 +2,13 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { StatusPill } from '@/components/ui/status-pill';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -210,36 +216,50 @@ export function PlaybackMetricBindingsPopover({
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5">
               <span className="text-[11px] text-muted-foreground">{t('playback.metrics.sourceKind')}</span>
-              <NativeSelect
-                aria-label={t('playback.metrics.sourceKind')}
-                data-playback-metrics-kind={surface}
+              <Select
                 value={kind}
-                onChange={e => handleKindChange(e.target.value as SourceKind)}
+                onValueChange={v => handleKindChange(v as SourceKind)}
               >
-                <option value="joint">{t('playback.metrics.sourceKind.joint')}</option>
-                <option value="parameter">{t('playback.metrics.sourceKind.parameter')}</option>
-                <option value="measurement">{t('playback.metrics.sourceKind.measurement')}</option>
-              </NativeSelect>
+                <SelectTrigger
+                  aria-label={t('playback.metrics.sourceKind')}
+                  data-playback-metrics-kind={surface}
+                  size="sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="joint">{t('playback.metrics.sourceKind.joint')}</SelectItem>
+                  <SelectItem value="parameter">{t('playback.metrics.sourceKind.parameter')}</SelectItem>
+                  <SelectItem value="measurement">{t('playback.metrics.sourceKind.measurement')}</SelectItem>
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5">
               <span className="text-[11px] text-muted-foreground">{t('playback.metrics.sourceItem')}</span>
-              <NativeSelect
-                aria-label={t('playback.metrics.sourceItem')}
-                data-playback-metrics-target={surface}
-                value={activeItem?.id ?? ''}
+              <Select
+                value={activeItem?.id || '__none__'}
                 disabled={itemsForKind.length === 0}
-                onChange={e => setSelectedId(e.target.value)}
+                onValueChange={v => { if (v !== '__none__') setSelectedId(v); }}
               >
-                {itemsForKind.length === 0 ? (
-                  <option value="">{t('playback.metrics.noSources')}</option>
-                ) : (
-                  itemsForKind.map(item => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))
-                )}
-              </NativeSelect>
+                <SelectTrigger
+                  aria-label={t('playback.metrics.sourceItem')}
+                  data-playback-metrics-target={surface}
+                  size="sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {itemsForKind.length === 0 ? (
+                    <SelectItem value="__none__">{t('playback.metrics.noSources')}</SelectItem>
+                  ) : (
+                    itemsForKind.map(item => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.label}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
             </label>
           </div>
 

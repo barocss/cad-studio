@@ -1,7 +1,13 @@
 import { memo, useMemo } from 'react';
 import { dimNumber, type ModelNode } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { loadStudioLocale, t as studioT, type StudioI18nKey } from '../i18n/studioI18n';
 import { NumericDraftInput, type NumericDraftRule } from './NumericDraftInput';
@@ -160,54 +166,66 @@ export const CellGridControls = memo(function CellGridControls({
 
       <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
         <span>{t('v0524.cellGrid.shape')}</span>
-        <NativeSelect
-          aria-label={t('v0524.cellGrid.shape')}
-          data-cell-grid-shape="true"
+        <Select
           disabled={disabled}
           value={node.cellShape}
-          className="h-7 w-36 text-[12px]"
-          onChange={e =>
+          onValueChange={v =>
             onPatch(
               patchCellGridNode(
                 node,
-                { cellShape: e.target.value as CellGridNode['cellShape'] },
+                { cellShape: v as CellGridNode['cellShape'] },
                 fallbackSketch,
               ),
             )
           }
         >
-          {CELL_GRID_SHAPES.map(([shape, key]) => (
-            <option key={shape} value={shape}>
-              {t(key)}
-            </option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger
+            aria-label={t('v0524.cellGrid.shape')}
+            data-cell-grid-shape="true"
+            className="h-7 w-36 text-[12px]"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CELL_GRID_SHAPES.map(([shape, key]) => (
+              <SelectItem key={shape} value={shape} className="text-[12px]">
+                {t(key)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
 
       {node.cellShape === 'sketch' && (
         <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
           <span>{t('v0524.cellGrid.customSketch')}</span>
           {closedSketches.length > 0 ? (
-            <NativeSelect
-              aria-label={t('v0524.cellGrid.customSketch')}
-              data-cell-grid-sketch="true"
+            <Select
               disabled={disabled}
-              value={node.cellSketch !== undefined ? String(node.cellSketch) : ''}
-              className="h-7 w-36 text-[12px]"
-              onChange={e =>
+              value={node.cellSketch !== undefined ? String(node.cellSketch) : undefined}
+              onValueChange={v =>
                 onPatch(
                   patchCellGridNode(node, {
-                    cellSketch: e.target.value === '' ? undefined : Number(e.target.value),
+                    cellSketch: Number(v),
                   }),
                 )
               }
             >
-              {closedSketches.map(opt => (
-                <option key={opt.index} value={String(opt.index)}>
-                  {opt.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                aria-label={t('v0524.cellGrid.customSketch')}
+                data-cell-grid-sketch="true"
+                className="h-7 w-36 text-[12px]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {closedSketches.map(opt => (
+                  <SelectItem key={opt.index} value={String(opt.index)} className="text-[12px]">
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ) : (
             <span className="text-[11.5px] text-muted-foreground" data-cell-grid-no-sketch="true">
               {t('v0524.cellGrid.noClosedSketch')}

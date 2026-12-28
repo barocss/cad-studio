@@ -8,7 +8,6 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ThreeMfObjectsMode } from '@barocss/cad-model/mfg';
 import { Button } from '@/components/ui/button';
 import { CheckboxField, FieldRow } from '@/components/ui/fields';
-import { NativeSelect } from '@/components/ui/native-select';
 import { PanelCard, PanelHeader, StatusBanner } from '@/components/ui/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MANUFACTURE_TABS, type ManufactureTab } from '../app/workspaceIa';
@@ -129,16 +128,23 @@ function SheetMetalManufactureSection({
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-foreground">
             {t('mfg.sheet.ruleTitle')}
           </span>
-          <NativeSelect
-            aria-label={t('mfg.sheet.ruleAria')}
-            className="h-6 max-w-[155px] text-[10.5px]"
+          <Select
             value={ruleId}
-            onChange={e => setRuleId(e.target.value)}
+            onValueChange={v => setRuleId(v)}
           >
-            {SHEET_METAL_RULES.map(rule => (
-              <option key={rule.id} value={rule.id}>{rule.label}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger
+              aria-label={t('mfg.sheet.ruleAria')}
+              className="h-6 max-w-[155px] text-[10.5px]"
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SHEET_METAL_RULES.map(rule => (
+                <SelectItem key={rule.id} value={rule.id} className="text-[11px]">{rule.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="grid grid-cols-3 gap-1 rounded border border-border/60 bg-background/60 px-2 py-1 font-mono text-[10px]">
           <span>t = {activeRule.thicknessMm.toFixed(1)} mm</span>
@@ -412,15 +418,22 @@ export function ManufactureWorkspacePanel({
             <PanelCard aria-label="3MF options">
               {exports.onThreeMfObjectsMode && (
                 <FieldRow label={t('mfg.print.threeMfObjects')}>
-                  <NativeSelect
-                    className="w-full min-w-0"
-                    aria-label={t('mfg.print.threeMfObjects')}
+                  <Select
                     value={exports.threeMfObjectsMode ?? 'body'}
-                    onChange={e => exports.onThreeMfObjectsMode!(e.target.value as ThreeMfObjectsMode)}
+                    onValueChange={v => exports.onThreeMfObjectsMode!(v as ThreeMfObjectsMode)}
                   >
-                    <option value="body">{t('mfg.print.perBody')}</option>
-                    <option value="component">{t('mfg.print.componentMultiMat')}</option>
-                  </NativeSelect>
+                    <SelectTrigger
+                      className="w-full min-w-0"
+                      aria-label={t('mfg.print.threeMfObjects')}
+                      size="sm"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="body">{t('mfg.print.perBody')}</SelectItem>
+                      <SelectItem value="component">{t('mfg.print.componentMultiMat')}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </FieldRow>
               )}
               {exports.onThreeMfEmbedThumbnail && (

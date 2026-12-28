@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { RenderShotsController } from '../state/useRenderShots';
 import { exportShotFilename, formatShotMetaSummary, formatShotTimestamp } from '../state/renderShots';
 import { Icon } from './atoms';
@@ -178,18 +184,25 @@ export function RenderShotsStrip({
             <div className="render-compare-controls" role="group" aria-label={t('render.shots.compareTargetsAria')}>
               <label className="render-compare-slot">
                 <span className="render-compare-badge-dot slot-a" aria-hidden="true">A</span>
-                <NativeSelect
-                  className="render-compare-select"
-                  aria-label={t('render.shots.compareSourceAAria')}
-                  value={compare.shotAId ?? ''}
-                  onChange={e => { if (e.target.value) setCompareShotA(e.target.value); }}
+                <Select
+                  value={compare.shotAId || undefined}
+                  onValueChange={v => { if (v) setCompareShotA(v); }}
                 >
-                  {shots.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.label} ({s.metadata.materialPreset})
-                    </option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger
+                    className="render-compare-select"
+                    aria-label={t('render.shots.compareSourceAAria')}
+                    size="sm"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {shots.map(s => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.label} ({s.metadata.materialPreset})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
 
               <Button
@@ -205,23 +218,29 @@ export function RenderShotsStrip({
 
               <label className="render-compare-slot">
                 <span className="render-compare-badge-dot slot-b" aria-hidden="true">B</span>
-                <NativeSelect
-                  className="render-compare-select"
-                  aria-label={t('render.shots.compareTargetBAria')}
+                <Select
                   value={targetBValue}
-                  onChange={e => {
-                    const v = e.target.value;
+                  onValueChange={v => {
                     if (v === 'live') setCompareTargetB({ kind: 'live' });
                     else if (v.startsWith('shot:')) setCompareTargetB({ kind: 'shot', shotId: v.slice(5) });
                   }}
                 >
-                  <option value="live">{t('render.shots.liveViewport')}</option>
-                  {shots.map(s => (
-                    <option key={s.id} value={`shot:${s.id}`}>
-                      {s.label} ({s.metadata.materialPreset})
-                    </option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger
+                    className="render-compare-select"
+                    aria-label={t('render.shots.compareTargetBAria')}
+                    size="sm"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="live">{t('render.shots.liveViewport')}</SelectItem>
+                    {shots.map(s => (
+                      <SelectItem key={s.id} value={`shot:${s.id}`}>
+                        {s.label} ({s.metadata.materialPreset})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
 
               <Button

@@ -28,7 +28,15 @@ import { presetDefinitionOf, type NavigationPreferencesState } from '../viewport
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export interface MouseGesturePreferencesPanelProps {
   readonly mouseGestures: MouseGesturePreferencesState;
@@ -164,17 +172,24 @@ export function MouseGesturePreferencesPanel({
 
           <div className="gesture-field-row">
             <label htmlFor="gesture-trigger-select" className="muted small shrink-0 whitespace-nowrap">{t('gestures.triggerLabel')}</label>
-            <NativeSelect
-              id="gesture-trigger-select"
-              className="nav-action-select gesture-trigger-select"
-              aria-label={t('gestures.triggerAria')}
+            <Select
               value={preferences.trigger}
-              onChange={e => mouseGestures.setTrigger(e.target.value as GestureTriggerMode)}
+              onValueChange={v => mouseGestures.setTrigger(v as GestureTriggerMode)}
             >
-              {TRIGGER_OPTIONS.map(opt => (
-                <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                id="gesture-trigger-select"
+                className="nav-action-select gesture-trigger-select"
+                aria-label={t('gestures.triggerAria')}
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TRIGGER_OPTIONS.map(opt => (
+                  <SelectItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           {!mouseGestures.persistent && (
             <p className="muted small">{t('gestures.sessionOnly')}</p>
@@ -342,20 +357,28 @@ export function MouseGesturePreferencesPanel({
                   <span className="gesture-dir-badge mono">{dir.compass}</span>
                   <span className="gesture-dir-label">{dirLabel}</span>
                   {boundDesc && <Icon name={boundDesc.icon} small />}
-                  <NativeSelect
-                    className="nav-action-select gesture-slot-select"
-                    aria-label={`${dirLabel} (${contextTab}) command`}
+                  <Select
                     value={boundId}
-                    onChange={e => mouseGestures.setSlot(contextTab, dir.index, e.target.value as GestureActionId)}
+                    onValueChange={v => mouseGestures.setSlot(contextTab, dir.index, v as GestureActionId)}
                   >
-                    {groupedCatalog.map(([category, entries]) => (
-                      <optgroup key={category} label={category}>
-                        {entries.map(entry => (
-                          <option key={entry.id} value={entry.id}>{entry.label}</option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </NativeSelect>
+                    <SelectTrigger
+                      className="nav-action-select gesture-slot-select"
+                      aria-label={`${dirLabel} (${contextTab}) command`}
+                      size="sm"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {groupedCatalog.map(([category, entries]) => (
+                        <SelectGroup key={category}>
+                          <SelectLabel>{category}</SelectLabel>
+                          {entries.map(entry => (
+                            <SelectItem key={entry.id} value={entry.id}>{entry.label}</SelectItem>
+                          ))}
+                        </SelectGroup>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               );
             })}
