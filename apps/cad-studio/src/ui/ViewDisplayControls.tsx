@@ -847,23 +847,23 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                   <div className="display-section-title">{t('viewport.display.cameraInput')}</div>
                   <div className="display-section-grid">
                     {wheelZoom && <Button size="sm" variant={wheelZoom.enabled ? 'outline' : 'ghost'} className={wheelZoom.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.reverseWheelZoom')} aria-pressed={wheelZoom.enabled}
-                      title="Reverse scroll zoom in Model and Sketch"
+                      title={t('vdc.tip.reverseWheel')}
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                       onClick={() => sketchCameraAction(() => wheelZoom.set(!wheelZoom.enabled))}>{t('viewport.display.reverseWheelZoom')}</Button>}
-                    {wheelZoom && !wheelZoom.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Wheel zoom preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="wheel-zoom-session-only" /></span>}
-                    {navigationPreferences && <Button size="sm" variant="ghost" aria-label="Navigation preferences"
-                      title="CAD mouse presets, Space pan, Free Orbit"
+                    {wheelZoom && !wheelZoom.persistent && <span className="cad-scope-row muted small" role="status" aria-label={t('vdc.aria.wheelZoomPref')}>{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc={t('vdc.desc.sessionOnly')} auditId="wheel-zoom-session-only" /></span>}
+                    {navigationPreferences && <Button size="sm" variant="ghost" aria-label={t('vdc.aria.navigationPrefs')}
+                      title={t('vdc.tip.navigation')}
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                       onClick={() => navigationPreferences.open()}>{t('viewport.display.navigationLabel', { label: navigationPreferences.presetLabel })}</Button>}
-                    {mouseGesturePreferences && <Button size="sm" variant="ghost" aria-label="Mouse gesture preferences"
-                      title="Customize Mouse Gesture Ring & repeat shortcut"
+                    {mouseGesturePreferences && <Button size="sm" variant="ghost" aria-label={t('vdc.aria.mouseGesturePrefs')}
+                      title={t('vdc.tip.mouseGestures')}
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                       onClick={() => mouseGesturePreferences.open()}>{t('viewport.display.mouseGesturesLabel', { label: mouseGesturePreferences.label })}</Button>}
                     {quickMeasurement && <Button size="sm" variant={quickMeasurement.enabled ? 'outline' : 'ghost'} className={quickMeasurement.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.quickMeasurement')} aria-pressed={quickMeasurement.enabled}
-                      title="Live selection metrics in viewport status bar"
+                      title={t('vdc.tip.quickMeasure')}
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                       onClick={() => quickMeasurement.set(!quickMeasurement.enabled)}>{t('viewport.display.quickMeasurement')}</Button>}
-                    {quickMeasurement && !quickMeasurement.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Quick measurement preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="quick-measurement-session-only" /></span>}
+                    {quickMeasurement && !quickMeasurement.persistent && <span className="cad-scope-row muted small" role="status" aria-label={t('vdc.aria.quickMeasurePref')}>{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc={t('vdc.desc.sessionOnly')} auditId="quick-measurement-session-only" /></span>}
                   </div>
                 </div>
                 {(sketchReopenCamera || autoScaleSketchOnFirstDimension || sketchAlignmentGuides) && (
@@ -871,20 +871,20 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                     <summary className="display-section-title" aria-label={t('viewport.display.sketchSection')}>{sketching ? t('viewport.display.sketchActive') : t('viewport.display.sketchSection')}</summary>
                     <div className="display-section-grid">
                       {sketchReopenCamera && <Button size="sm" variant={sketchReopenCamera.enabled ? 'outline' : 'ghost'} className={sketchReopenCamera.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.autoFrameSketches')} aria-pressed={sketchReopenCamera.enabled}
-                        title="Face and fit existing sketches when reopened"
+                        title={t('vdc.tip.autoFrameSketches')}
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                         onClick={() => sketchCameraAction(() => sketchReopenCamera.set(!sketchReopenCamera.enabled))}>{t('viewport.display.autoFrameSketches')}</Button>}
-                      {sketchReopenCamera && !sketchReopenCamera.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch camera preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-camera-session-only" /></span>}
+                      {sketchReopenCamera && !sketchReopenCamera.persistent && <span className="cad-scope-row muted small" role="status" aria-label={t('vdc.aria.sketchCameraPref')}>{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc={t('vdc.desc.sessionOnly')} auditId="sketch-camera-session-only" /></span>}
                       {autoScaleSketchOnFirstDimension && <Button size="sm" variant={autoScaleSketchOnFirstDimension.enabled ? 'outline' : 'ghost'} className={autoScaleSketchOnFirstDimension.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.autoScaleFirstDim')} aria-pressed={autoScaleSketchOnFirstDimension.enabled}
-                        title="Scale sketch proportionally on its first dimension."
+                        title={t('vdc.tip.autoScaleFirstDim')}
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                         onClick={() => autoScaleSketchOnFirstDimension.set(!autoScaleSketchOnFirstDimension.enabled)}>{t('viewport.display.autoScaleFirstDim')}</Button>}
-                      {autoScaleSketchOnFirstDimension && !autoScaleSketchOnFirstDimension.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch first-dimension scale preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-first-dim-autoscale-session-only" /></span>}
+                      {autoScaleSketchOnFirstDimension && !autoScaleSketchOnFirstDimension.persistent && <span className="cad-scope-row muted small" role="status" aria-label={t('vdc.aria.sketchFirstDimPref')}>{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc={t('vdc.desc.sessionOnly')} auditId="sketch-first-dim-autoscale-session-only" /></span>}
                       {sketchAlignmentGuides && <Button size="sm" variant={sketchAlignmentGuides.enabled ? 'outline' : 'ghost'} className={sketchAlignmentGuides.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined} aria-label={t('viewport.display.alignmentGuides')} aria-pressed={sketchAlignmentGuides.enabled}
-                        title="Infer H/V alignment guides from sketch points"
+                        title={t('vdc.tip.alignmentGuides')}
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
                         onClick={() => sketchAlignmentGuides.set(!sketchAlignmentGuides.enabled)}>{t('viewport.display.alignmentGuides')}</Button>}
-                      {sketchAlignmentGuides && !sketchAlignmentGuides.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch alignment guides preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-alignment-guides-session-only" /></span>}
+                      {sketchAlignmentGuides && !sketchAlignmentGuides.persistent && <span className="cad-scope-row muted small" role="status" aria-label={t('vdc.aria.sketchAlignPref')}>{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc={t('vdc.desc.sessionOnly')} auditId="sketch-alignment-guides-session-only" /></span>}
                     </div>
                   </details>
                 )}
@@ -932,7 +932,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         </div>}
     {section && !rendering && <SectionBar vertexMove={vertexMove} sectionExclusion={sectionExclusion} section={section} documentSession={documentSession} setSection={setSection} hatch={sectionHatchOn} setHatch={setSectionHatchOn} box={sectionBox} facePick={sectionFacePick} setFacePick={setSectionFacePick} onSketch={sketchSection} eye={cameraEye} onProblem={reportSectionProblem} units={doc.drawing?.units} />}
     {toolsOpen && (
-      <div className="card viewport-tools-popover" role="dialog" aria-label="Snap and inspection tools">
+      <div className="card viewport-tools-popover" role="dialog" aria-label={t('vdc.aria.toolsPopover')}>
         <div className="viewport-tools-row">
           <span className="viewport-tools-label">{t('viewport.tools.snapUnits')}</span>
           <Button size="sm" variant="secondary" className="chip snap min-w-[92px] justify-center whitespace-nowrap" aria-label={t('viewport.gridSnap.aria')} data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
@@ -960,25 +960,25 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         {!rendering && (
           <div className="viewport-tools-row">
             <span className="viewport-tools-label">{t('ribbon.inspectTip')}</span>
-            <Button size="sm" variant={analysis === 'zebra' ? 'default' : 'ghost'} aria-label="Zebra stripes" className={analysis === 'zebra' ? 'on' : ''} data-tip={t('view.zebraTip')}
+            <Button size="sm" variant={analysis === 'zebra' ? 'default' : 'ghost'} aria-label={t('vdc.aria.zebra')} className={analysis === 'zebra' ? 'on' : ''} data-tip={t('view.zebraTip')}
               data-tip-desc={t('view.zebraDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'zebra' ? null : 'zebra'); }}>
               {t('viewport.tools.zebra')}
             </Button>
-            <Button size="sm" variant={analysis === 'curvature' ? 'default' : 'ghost'} aria-label="Curvature map" className={analysis === 'curvature' ? 'on' : ''} data-tip={t('view.curvatureTip')}
+            <Button size="sm" variant={analysis === 'curvature' ? 'default' : 'ghost'} aria-label={t('vdc.aria.curvature')} className={analysis === 'curvature' ? 'on' : ''} data-tip={t('view.curvatureTip')}
               data-tip-desc={t('view.curvatureDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'curvature' ? null : 'curvature'); }}>
               {t('viewport.tools.curv')}
             </Button>
-            <Button size="sm" variant={analysis === 'draft' || analysis === 'overhang' ? 'default' : 'ghost'} aria-label="Surface analysis" className={analysis === 'draft' || analysis === 'overhang' ? 'on' : ''} data-tip={analysis === 'draft' ? t('view.draftTip') : analysis === 'overhang' ? t('view.overhangTip') : t('view.draftOverhangTip')}
+            <Button size="sm" variant={analysis === 'draft' || analysis === 'overhang' ? 'default' : 'ghost'} aria-label={t('vdc.aria.surfaceAnalysis')} className={analysis === 'draft' || analysis === 'overhang' ? 'on' : ''} data-tip={analysis === 'draft' ? t('view.draftTip') : analysis === 'overhang' ? t('view.overhangTip') : t('view.draftOverhangTip')}
               data-tip-desc={t('view.draftOverhangDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'draft' ? (printing ? 'overhang' : null) : a === 'overhang' ? null : 'draft'); }}>
               {analysis === 'overhang' ? t('viewport.tools.overhang') : t('viewport.tools.draft')}
             </Button>
             {viewBackend === 'webgl2' ? (
-              <Button size="sm" variant="ghost" aria-label="Analysis map" disabled data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapWebglDesc')}>{t('viewport.tools.maps')}</Button>
+              <Button size="sm" variant="ghost" aria-label={t('vdc.aria.analysisMap')} disabled data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapWebglDesc')}>{t('viewport.tools.maps')}</Button>
             ) : (
-              <Button size="sm" variant={mapKind ? 'default' : 'ghost'} aria-label="Analysis map" className={mapKind ? 'on' : ''} data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapCycleDesc')}
+              <Button size="sm" variant={mapKind ? 'default' : 'ghost'} aria-label={t('vdc.aria.analysisMap')} className={mapKind ? 'on' : ''} data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapCycleDesc')}
                 onClick={() => { setMapHover(null); setMouldSpread(0); const pull = !!doc.mould?.pull; setMapKind(k => k === null ? 'thickness' : k === 'thickness' ? (pull ? 'draft' : 'access') : k === 'draft' ? 'access' : k === 'access' ? (pull ? 'parting' : null) : k === 'parting' ? 'halves' : null); }}>
                 {mapKind === 'thickness' ? t('viewport.tools.thickness') : mapKind === 'draft' ? t('viewport.tools.draft') : mapKind === 'access' ? t('viewport.tools.access') : mapKind === 'parting' ? t('viewport.tools.parting') : mapKind === 'halves' ? t('viewport.tools.halves') : t('viewport.tools.maps')}
               </Button>
@@ -987,7 +987,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         )}
       </div>
     )}
-    {sketchCameraProblem?.doc === doc && <span className="muted small" role="status" aria-label="Sketch camera input">{sketchCameraProblem.message}</span>}
+    {sketchCameraProblem?.doc === doc && <span className="muted small" role="status" aria-label={t('vdc.aria.sketchCameraInput')}>{sketchCameraProblem.message}</span>}
     {sectionProblem?.doc === doc && (
       <div className="card section-problem-toast" data-section-problem-toast="true" role="status">
         {sectionProblem.reason === SECTION_SPAN_UNAVAILABLE ? t('sectionBar.spanUnavailable') : sectionProblem.reason}
