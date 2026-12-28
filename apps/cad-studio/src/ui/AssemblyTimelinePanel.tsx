@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Slider } from '@/components/ui/slider';
 import { StatusPill } from '@/components/ui/status-pill';
@@ -215,19 +221,22 @@ export function AssemblyTimelinePanel({
           <span className="block text-[11px] text-muted-foreground">
             {t('playback.assemblyTimeline.trackKindLabel')}
           </span>
-          <NativeSelect
-            className="h-7! w-full text-[12px]"
-            aria-label={t('playback.assemblyTimeline.trackKindAria')}
-            data-assembly-timeline-kind="true"
-            value={kind}
-            onChange={e => handleKindChange(e.target.value as TrackKind)}
-          >
-            {ASSEMBLY_TIMELINE_TRACK_KINDS.map(k => (
-              <option key={k} value={k}>
-                {t(`playback.assemblyTimeline.kind.${k}`)}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select value={kind} onValueChange={v => handleKindChange(v as TrackKind)}>
+            <SelectTrigger
+              className="h-7! w-full text-[12px]"
+              aria-label={t('playback.assemblyTimeline.trackKindAria')}
+              data-assembly-timeline-kind="true"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ASSEMBLY_TIMELINE_TRACK_KINDS.map(k => (
+                <SelectItem key={k} value={k}>
+                  {t(`playback.assemblyTimeline.kind.${k}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-1">
@@ -235,29 +244,35 @@ export function AssemblyTimelinePanel({
             {t('playback.assemblyTimeline.targetLabel')}
           </span>
           {kind === 'camera' ? (
-            <NativeSelect
-              className="h-7! w-full text-[12px]"
-              aria-label={t('playback.assemblyTimeline.targetAria')}
-              data-assembly-timeline-target="true"
-              value={targetId}
-              onChange={e => handleCameraChannelChange(e.target.value)}
-            >
-              <option value={CAMERA_AZIMUTH_TARGET}>{t('playback.assemblyTimeline.cameraAzimuth')}</option>
-              <option value={CAMERA_ELEVATION_TARGET}>{t('playback.assemblyTimeline.cameraElevation')}</option>
-              <option value={CAMERA_ZOOM_TARGET}>{t('playback.assemblyTimeline.cameraZoom')}</option>
-            </NativeSelect>
+            <Select value={targetId} onValueChange={handleCameraChannelChange}>
+              <SelectTrigger
+                className="h-7! w-full text-[12px]"
+                aria-label={t('playback.assemblyTimeline.targetAria')}
+                data-assembly-timeline-target="true"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={CAMERA_AZIMUTH_TARGET}>{t('playback.assemblyTimeline.cameraAzimuth')}</SelectItem>
+                <SelectItem value={CAMERA_ELEVATION_TARGET}>{t('playback.assemblyTimeline.cameraElevation')}</SelectItem>
+                <SelectItem value={CAMERA_ZOOM_TARGET}>{t('playback.assemblyTimeline.cameraZoom')}</SelectItem>
+              </SelectContent>
+            </Select>
           ) : kind === 'mate' && mateTargets.length > 0 ? (
-            <NativeSelect
-              className="h-7! w-full text-[12px]"
-              aria-label={t('playback.assemblyTimeline.targetAria')}
-              data-assembly-timeline-target="true"
-              value={targetId}
-              onChange={e => setTargetId(e.target.value)}
-            >
-              {mateTargets.map(m => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-            </NativeSelect>
+            <Select value={targetId} onValueChange={setTargetId}>
+              <SelectTrigger
+                className="h-7! w-full text-[12px]"
+                aria-label={t('playback.assemblyTimeline.targetAria')}
+                data-assembly-timeline-target="true"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {mateTargets.map(m => (
+                  <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ) : (
             <Input
               className="h-7! text-[12px]"
@@ -290,19 +305,22 @@ export function AssemblyTimelinePanel({
           <span className="block text-[11px] text-muted-foreground">
             {t('playback.assemblyTimeline.easingLabel')}
           </span>
-          <NativeSelect
-            className="h-7! w-full text-[12px]"
-            aria-label={t('playback.assemblyTimeline.easingAria')}
-            data-assembly-timeline-easing="true"
-            value={easing}
-            onChange={e => setEasing(e.target.value as EasingKind)}
-          >
-            {ASSEMBLY_TIMELINE_EASINGS.map(item => (
-              <option key={item} value={item}>
-                {t(`playback.assemblyTimeline.easing.${item}`)}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select value={easing} onValueChange={v => setEasing(v as EasingKind)}>
+            <SelectTrigger
+              className="h-7! w-full text-[12px]"
+              aria-label={t('playback.assemblyTimeline.easingAria')}
+              data-assembly-timeline-easing="true"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ASSEMBLY_TIMELINE_EASINGS.map(item => (
+                <SelectItem key={item} value={item}>
+                  {t(`playback.assemblyTimeline.easing.${item}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="col-span-2 flex items-center justify-between gap-2 pt-1">

@@ -13,7 +13,13 @@ type PointCloudDisplayColormap = PointCloudBodyData['display']['colormap'];
 import { bodyName } from '@barocss/cad-model/app';
 import { FIELD } from './panelStyles';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { Button } from '@/components/ui/button';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -87,12 +93,9 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
 
       <label className="kv">
         <span>{t('pc.colorBy')}</span>
-        <NativeSelect
-          className={FIELD}
-          aria-label={t('pc.colorBy')}
+        <Select
           value={currentColorValue}
-          onChange={e => {
-            const val = e.currentTarget.value;
+          onValueChange={val => {
             if (val.startsWith('scalar:')) {
               patchDisplay({ colorMode: 'scalar', colorProperty: val.slice(7) });
             } else {
@@ -100,29 +103,37 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
             }
           }}
         >
-          {pc.hasRgb && <option value="rgb">{t('pc.color.rgb')}</option>}
-          <option value="elevation">{t('pc.color.elevation')}</option>
-          {pc.hasIntensity && <option value="intensity">{t('pc.color.intensity')}</option>}
-          {scalarKeys.filter(k => k !== 'intensity').map(k => (
-            <option key={k} value={`scalar:${k}`}>{t('pc.color.scalarPrefix', { name: k })}</option>
-          ))}
-          <option value="uniform">{t('pc.color.uniform')}</option>
-        </NativeSelect>
+          <SelectTrigger className={FIELD} aria-label={t('pc.colorBy')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {pc.hasRgb && <SelectItem value="rgb">{t('pc.color.rgb')}</SelectItem>}
+            <SelectItem value="elevation">{t('pc.color.elevation')}</SelectItem>
+            {pc.hasIntensity && <SelectItem value="intensity">{t('pc.color.intensity')}</SelectItem>}
+            {scalarKeys.filter(k => k !== 'intensity').map(k => (
+              <SelectItem key={k} value={`scalar:${k}`}>{t('pc.color.scalarPrefix', { name: k })}</SelectItem>
+            ))}
+            <SelectItem value="uniform">{t('pc.color.uniform')}</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
 
       {d.colorMode === 'elevation' && (
         <label className="kv">
           <span>{t('pc.axis')}</span>
-          <NativeSelect
-            className={FIELD}
-            aria-label={t('pc.axisAria')}
+          <Select
             value={d.elevationAxis}
-            onChange={e => patchDisplay({ elevationAxis: e.currentTarget.value as PointCloudDisplayAxis })}
+            onValueChange={v => patchDisplay({ elevationAxis: v as PointCloudDisplayAxis })}
           >
-            <option value="z">{t('pc.axisZ')}</option>
-            <option value="y">Y</option>
-            <option value="x">X</option>
-          </NativeSelect>
+            <SelectTrigger className={FIELD} aria-label={t('pc.axisAria')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="z">{t('pc.axisZ')}</SelectItem>
+              <SelectItem value="y">Y</SelectItem>
+              <SelectItem value="x">X</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
       )}
 
@@ -130,17 +141,20 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
         <>
           <label className="kv">
             <span>{t('pc.colormap')}</span>
-            <NativeSelect
-              className={FIELD}
-              aria-label={t('pc.colormap')}
+            <Select
               value={d.colormap}
-              onChange={e => patchDisplay({ colormap: e.currentTarget.value as PointCloudDisplayColormap })}
+              onValueChange={v => patchDisplay({ colormap: v as PointCloudDisplayColormap })}
             >
-              <option value="turbo">{t('pc.cmap.turbo')}</option>
-              <option value="viridis">{t('pc.cmap.viridis')}</option>
-              <option value="coolwarm">{t('pc.cmap.coolwarm')}</option>
-              <option value="grayscale">{t('pc.cmap.grayscale')}</option>
-            </NativeSelect>
+              <SelectTrigger className={FIELD} aria-label={t('pc.colormap')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="turbo">{t('pc.cmap.turbo')}</SelectItem>
+                <SelectItem value="viridis">{t('pc.cmap.viridis')}</SelectItem>
+                <SelectItem value="coolwarm">{t('pc.cmap.coolwarm')}</SelectItem>
+                <SelectItem value="grayscale">{t('pc.cmap.grayscale')}</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
           {pc.valueRange && (
             <div className="kv">
@@ -191,19 +205,21 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
 
       <div className="kv">
         <span>{t('pc.filterProperty')}</span>
-        <NativeSelect
-          className={FIELD}
-          aria-label={t('pc.filterProperty')}
-          value={d.filterProperty ?? ''}
-          onChange={e => {
-            const val = e.currentTarget.value;
-            if (!val) clearFilter();
+        <Select
+          value={d.filterProperty || '__none__'}
+          onValueChange={val => {
+            if (val === '__none__') clearFilter();
             else patchDisplay({ filterProperty: val });
           }}
         >
-          <option value="">{t('pc.filterNone')}</option>
-          {filterOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-        </NativeSelect>
+          <SelectTrigger className={FIELD} aria-label={t('pc.filterProperty')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">{t('pc.filterNone')}</SelectItem>
+            {filterOptions.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
 
       {d.filterProperty && (

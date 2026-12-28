@@ -3,7 +3,13 @@ import type { BendProcessKind, SheetMaterialGrade } from '@barocss/cad-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { NumericDraftInput } from './NumericDraftInput';
 import {
@@ -128,50 +134,51 @@ export function PressBrakeSeqSection({
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
           <span>{t('sheetLab.brake.presetLabel')}</span>
-          <NativeSelect
-            value={presetId}
-            onChange={(e) => selectPreset(e.target.value as BrakePresetId)}
-            className="h-7 text-[11px]"
-            data-cad-field="brake-enclosure-preset"
-          >
-            {BRAKE_ENCLOSURE_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select value={presetId} onValueChange={(v) => selectPreset(v as BrakePresetId)}>
+            <SelectTrigger className="h-7 text-[11px]" data-cad-field="brake-enclosure-preset">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {BRAKE_ENCLOSURE_PRESETS.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('sheetLab.brake.bendOrder')}</span>
-            <NativeSelect
-              value={orderId}
-              onChange={(e) => setOrderId(e.target.value as BendOrderPresetId)}
-              className="h-7 text-[11px]"
-              data-cad-field="brake-order-select"
-            >
-              {BEND_ORDER_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {localizedOrderLabel(o.value, o.label)}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select value={orderId} onValueChange={(v) => setOrderId(v as BendOrderPresetId)}>
+              <SelectTrigger className="h-7 text-[11px]" data-cad-field="brake-order-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BEND_ORDER_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {localizedOrderLabel(o.value, o.label)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('sheetLab.brake.sheetAlloy')}</span>
-            <NativeSelect
-              value={material}
-              onChange={(e) => setMaterial(e.target.value as SheetMaterialGrade)}
-              className="h-7 text-[11px]"
-            >
-              {SHEET_MATERIAL_GRADE_OPTIONS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select value={material} onValueChange={(v) => setMaterial(v as SheetMaterialGrade)}>
+              <SelectTrigger className="h-7 text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SHEET_MATERIAL_GRADE_OPTIONS.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
         </div>
 
@@ -252,17 +259,18 @@ export function PressBrakeSeqSection({
 
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
           <span>{t('sheetLab.brake.processLabel')}</span>
-          <NativeSelect
-            value={process}
-            onChange={(e) => setProcess(e.target.value as BendProcessKind)}
-            className="h-7 text-[11px]"
-          >
-            {BEND_PROCESS_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {localizedProcessLabel(p.value, p.label)}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select value={process} onValueChange={(v) => setProcess(v as BendProcessKind)}>
+            <SelectTrigger className="h-7 text-[11px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {BEND_PROCESS_OPTIONS.map((p) => (
+                <SelectItem key={p.value} value={p.value}>
+                  {localizedProcessLabel(p.value, p.label)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         {evalRes && (

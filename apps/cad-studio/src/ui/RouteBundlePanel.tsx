@@ -3,7 +3,13 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { geometryOf } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CONTROL, FIELD } from './panelStyles';
 import { Icon } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -130,18 +136,30 @@ export function RouteBundlePanel(props: RouteBundlePanelProps) {
         const letter = index === 0 ? 'A' : 'B';
         return <fieldset key={letter} className="my-2 min-w-0 rounded-md border border-border p-2" disabled={busy} aria-label={`Route member ${letter}`}>
           <legend className="px-1 text-[11px]">Member {letter}</legend>
-          <label className={FIELD}><span>Curve</span><NativeSelect className={CONTROL} aria-label={`Member ${letter} curve`} value={member.curveObjectId}
-            onChange={event => editMember(index, { curveObjectId: event.target.value, handleKey: '', sweepFeatureId: '' })}>
-            <option value="">Choose curve…</option>{curves.map(c => <option key={c.id} value={c.id}>{c.name} · {c.id}{directSelection.includes(c.id) ? ' · selected' : ''}</option>)}
-          </NativeSelect></label>
-          <label className={FIELD}><span>Control point</span><NativeSelect className={CONTROL} aria-label={`Member ${letter} interior control point`} value={member.handleKey} disabled={!curve || busy}
-            onChange={event => editMember(index, { handleKey: event.target.value })}>
-            <option value="">Choose interior point…</option>{curve?.poles.map(pole => <option key={pole.key} value={pole.key}>Point {pole.key} · {pole.at.join(', ')} mm</option>)}
-          </NativeSelect></label>
-          <label className={FIELD}><span>Copied sweep</span><NativeSelect className={CONTROL} aria-label={`Member ${letter} copied sweep`} value={member.sweepFeatureId}
-            onChange={event => editMember(index, { sweepFeatureId: event.target.value })}>
-            <option value="">Choose sweep…</option>{sweeps.map(s => <option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}
-          </NativeSelect></label>
+          <label className={FIELD}><span>Curve</span><Select value={member.curveObjectId || '__empty__'}
+            onValueChange={v => editMember(index, { curveObjectId: v === '__empty__' ? '' : v, handleKey: '', sweepFeatureId: '' })}>
+            <SelectTrigger className={CONTROL} aria-label={`Member ${letter} curve`}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__empty__">Choose curve…</SelectItem>
+              {curves.map(c => <SelectItem key={c.id} value={c.id}>{c.name} · {c.id}{directSelection.includes(c.id) ? ' · selected' : ''}</SelectItem>)}
+            </SelectContent>
+          </Select></label>
+          <label className={FIELD}><span>Control point</span><Select value={member.handleKey || '__empty__'} disabled={!curve || busy}
+            onValueChange={v => editMember(index, { handleKey: v === '__empty__' ? '' : v })}>
+            <SelectTrigger className={CONTROL} aria-label={`Member ${letter} interior control point`}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__empty__">Choose interior point…</SelectItem>
+              {curve?.poles.map(pole => <SelectItem key={pole.key} value={pole.key}>Point {pole.key} · {pole.at.join(', ')} mm</SelectItem>)}
+            </SelectContent>
+          </Select></label>
+          <label className={FIELD}><span>Copied sweep</span><Select value={member.sweepFeatureId || '__empty__'}
+            onValueChange={v => editMember(index, { sweepFeatureId: v === '__empty__' ? '' : v })}>
+            <SelectTrigger className={CONTROL} aria-label={`Member ${letter} copied sweep`}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__empty__">Choose sweep…</SelectItem>
+              {sweeps.map(s => <SelectItem key={s.id} value={s.id}>{s.name} · {s.id}</SelectItem>)}
+            </SelectContent>
+          </Select></label>
           {sweep && <div className="text-[10px] text-muted-foreground" aria-label={`Member ${letter} profile`}>Profile: {sweep.profileName}{sweep.profileId ? ` · ${sweep.profileId}` : ' · stable ID missing'}</div>}
           {memberProblems[index] && <div className="hud-error" role="status" aria-label={`Member ${letter} error`}>{memberProblems[index]}</div>}
         </fieldset>;
@@ -149,10 +167,14 @@ export function RouteBundlePanel(props: RouteBundlePanelProps) {
       {coordinates('Tie anchor', createDraft.anchorMM, anchorMM => onCreateDraftChange({ ...createDraft, anchorMM }))}
       <div className="mt-2 flex flex-wrap gap-1"><Button type="button" aria-label={t('route.createAria')} disabled={busy || !createValid} onClick={onCreate}>{t('route.createBtn')}</Button></div>
     </> : <>
-      <label className={FIELD}><span>{t('route.activeBundle')}</span><NativeSelect className={CONTROL} aria-label={t('route.activeBundleAria')} value={selectedBundleId ?? ''} disabled={busy}
-        onChange={event => onBundleChange(event.target.value)}>
-        <option value="">{t('route.chooseBundle')}</option>{bundles.map(bundle => <option key={bundle.id} value={bundle.id}>{bundle.id}</option>)}
-      </NativeSelect></label>
+      <label className={FIELD}><span>{t('route.activeBundle')}</span><Select value={selectedBundleId || '__empty__'} disabled={busy}
+        onValueChange={v => onBundleChange(v === '__empty__' ? '' : v)}>
+        <SelectTrigger className={CONTROL} aria-label={t('route.activeBundleAria')}><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__empty__">{t('route.chooseBundle')}</SelectItem>
+          {bundles.map(bundle => <SelectItem key={bundle.id} value={bundle.id}>{bundle.id}</SelectItem>)}
+        </SelectContent>
+      </Select></label>
       {active && <>
         <div className="my-2 text-[11px]" aria-label={t('route.membersAria')}>{active.members.map((member, index) => <div key={member.id} className="py-1">
           <b>Member {index === 0 ? 'A' : 'B'}</b> · {doc.direct?.objects.find(object => object.id === member.curveObjectId)?.name || member.curveObjectId}
