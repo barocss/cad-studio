@@ -24,7 +24,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   CUTTING_MATERIAL_OPTIONS,
   DEFAULT_CUTTING_PHYSICS_INPUT,
@@ -290,18 +296,21 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           <InspectorSection title={t('cam.adv.kienzleTitle')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam.adv.workpieceMaterial')}</span>
-              <NativeSelect
+              <Select
                 value={cutInput.material}
-                onChange={(e) => updateCut({ material: e.target.value as MachiningMaterialId })}
-                className="h-7 text-[11px]"
-                data-cad-field="cam-cut-material"
+                onValueChange={(v) => updateCut({ material: v as MachiningMaterialId })}
               >
-                {CUTTING_MATERIAL_OPTIONS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger className="h-7 text-[11px]" data-cad-field="cam-cut-material">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CUTTING_MATERIAL_OPTIONS.map((m) => (
+                    <SelectItem key={m.value} value={m.value}>
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="flex flex-wrap items-center gap-1">
@@ -502,17 +511,18 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam.adv.workpieceAlloy')}</span>
-              <NativeSelect
-                value={turnMaterial}
-                onChange={(e) => setTurnMaterial(e.target.value as TurningWorkpieceMaterialId)}
-                className="h-7 text-[11px]"
-              >
-                {TURNING_MATERIAL_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={turnMaterial} onValueChange={(v) => setTurnMaterial(v as TurningWorkpieceMaterialId)}>
+                <SelectTrigger className="h-7 text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TURNING_MATERIAL_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-3 gap-1.5">
@@ -648,32 +658,34 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam.adv.laserSource')}</span>
-              <NativeSelect
-                value={laserSourceId}
-                onChange={(e) => setLaserSourceId(e.target.value)}
-                className="h-7 text-[11px]"
-              >
-                {LASER_SOURCE_PRESETS.map((src) => (
-                  <option key={src.id} value={src.id}>
-                    {src.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={laserSourceId} onValueChange={setLaserSourceId}>
+                <SelectTrigger className="h-7 text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LASER_SOURCE_PRESETS.map((src) => (
+                    <SelectItem key={src.id} value={src.id}>
+                      {src.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam.adv.sheetMaterial')}</span>
-              <NativeSelect
-                value={laserMaterial}
-                onChange={(e) => setLaserMaterial(e.target.value as LaserCuttingMaterial)}
-                className="h-7 text-[11px]"
-              >
-                {LASER_MATERIAL_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={laserMaterial} onValueChange={(v) => setLaserMaterial(v as LaserCuttingMaterial)}>
+                <SelectTrigger className="h-7 text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LASER_MATERIAL_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-2 gap-1.5">
@@ -781,15 +793,15 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('cam.adv.rtcpDialect')}</span>
-            <NativeSelect
-              aria-label={t('cam.adv.rtcpDialect')}
-              value={dialect}
-              onChange={(e) => setDialect(e.target.value as FiveAxisRtcpDialect)}
-              className="h-7 text-[11px]"
-            >
-              <option value="fanuc-g43.4">Fanuc G43.4 (TCPM)</option>
-              <option value="siemens-traori">Siemens 840D TRAORI</option>
-            </NativeSelect>
+            <Select value={dialect} onValueChange={(v) => setDialect(v as FiveAxisRtcpDialect)}>
+              <SelectTrigger aria-label={t('cam.adv.rtcpDialect')} className="h-7 text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="fanuc-g43.4">Fanuc G43.4 (TCPM)</SelectItem>
+                <SelectItem value="siemens-traori">Siemens 840D TRAORI</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
 
           <StudioGcodeGateBar
@@ -831,33 +843,33 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('cam.adv.edmPreset')}
-                <NativeSelect
-                  aria-label={t('cam.adv.aria.edmPreset')}
-                  value={edmPresetId}
-                  onChange={(e) => applyEdmPreset(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {WIRE_EDM_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={edmPresetId} onValueChange={applyEdmPreset}>
+                  <SelectTrigger size="sm" aria-label={t('cam.adv.aria.edmPreset')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WIRE_EDM_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('cam.adv.workpieceMaterial')}
-                <NativeSelect
-                  aria-label={t('cam.adv.aria.edmMaterial')}
-                  value={edmMaterial}
-                  onChange={(e) => setEdmMaterial(e.target.value as EdmWorkpieceMaterial)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {EDM_MATERIAL_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={edmMaterial} onValueChange={(v) => setEdmMaterial(v as EdmWorkpieceMaterial)}>
+                  <SelectTrigger size="sm" aria-label={t('cam.adv.aria.edmMaterial')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EDM_MATERIAL_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -973,33 +985,33 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('cam.adv.ndtPreset')}
-                <NativeSelect
-                  aria-label={t('cam.adv.ndtPreset')}
-                  value={ndtPresetId}
-                  onChange={(e) => applyNdtPreset(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {ULTRASONIC_NDT_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={ndtPresetId} onValueChange={applyNdtPreset}>
+                  <SelectTrigger size="sm" aria-label={t('cam.adv.ndtPreset')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ULTRASONIC_NDT_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('cam.adv.testMaterial')}
-                <NativeSelect
-                  aria-label={t('cam.adv.aria.ndtMaterial')}
-                  value={ndtMaterial}
-                  onChange={(e) => setNdtMaterial(e.target.value as NdtAcousticMaterial)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {NDT_MATERIAL_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={ndtMaterial} onValueChange={(v) => setNdtMaterial(v as NdtAcousticMaterial)}>
+                  <SelectTrigger size="sm" aria-label={t('cam.adv.aria.ndtMaterial')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {NDT_MATERIAL_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">

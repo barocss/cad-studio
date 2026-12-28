@@ -25,7 +25,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { buildAssemblyFeaConnectivity } from '../fea/assemblyContactMapping';
@@ -635,63 +641,69 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('feaLab.fatigue.alloy')}</span>
-                <NativeSelect
-                  aria-label={t('feaLab.fatigue.alloyAria')}
-                  value={alloyId}
-                  onChange={(e) => setAlloyId(e.target.value)}
-                  className="h-7 w-full text-[11px]"
-                >
-                  {FATIGUE_ALLOY_PRESETS.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {FATIGUE_ALLOY_KEY[a.id] ? t(FATIGUE_ALLOY_KEY[a.id]) : a.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={alloyId} onValueChange={setAlloyId}>
+                  <SelectTrigger aria-label={t('feaLab.fatigue.alloyAria')} className="h-7 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FATIGUE_ALLOY_PRESETS.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {FATIGUE_ALLOY_KEY[a.id] ? t(FATIGUE_ALLOY_KEY[a.id]) : a.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('feaLab.fatigue.loadSpectrum')}</span>
-                <NativeSelect
-                  aria-label={t('feaLab.fatigue.loadSpectrumAria')}
-                  value={spectrumId}
-                  onChange={(e) => setSpectrumId(e.target.value)}
-                  className="h-7 w-full text-[11px]"
-                >
-                  {LOAD_SPECTRUM_PRESETS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {LOAD_SPECTRUM_KEY[s.id] ? t(LOAD_SPECTRUM_KEY[s.id]) : s.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={spectrumId} onValueChange={setSpectrumId}>
+                  <SelectTrigger aria-label={t('feaLab.fatigue.loadSpectrumAria')} className="h-7 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LOAD_SPECTRUM_PRESETS.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {LOAD_SPECTRUM_KEY[s.id] ? t(LOAD_SPECTRUM_KEY[s.id]) : s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('feaLab.fatigue.meanStress')}</span>
-                <NativeSelect
-                  aria-label={t('feaLab.fatigue.meanStressAria')}
+                <Select
                   value={meanStressCorrection}
-                  onChange={(e) => setMeanStressCorrection(e.target.value as MeanStressCorrectionKind)}
-                  className="h-7 w-full text-[11px]"
+                  onValueChange={(v) => setMeanStressCorrection(v as MeanStressCorrectionKind)}
                 >
-                  {MEAN_STRESS_OPTIONS.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {t(MEAN_STRESS_KEY[m.value])}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger aria-label={t('feaLab.fatigue.meanStressAria')} className="h-7 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MEAN_STRESS_OPTIONS.map((m) => (
+                      <SelectItem key={m.value} value={m.value}>
+                        {t(MEAN_STRESS_KEY[m.value])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('feaLab.fatigue.crackMode')}</span>
-                <NativeSelect
-                  aria-label={t('feaLab.fatigue.crackModeAria')}
+                <Select
                   value={crackGeometry}
-                  onChange={(e) => setCrackGeometry(e.target.value as FractureCrackGeometryKind)}
-                  className="h-7 w-full text-[11px]"
+                  onValueChange={(v) => setCrackGeometry(v as FractureCrackGeometryKind)}
                 >
-                  {CRACK_GEOMETRY_OPTIONS.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {t(CRACK_GEOMETRY_KEY[c.value])}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger aria-label={t('feaLab.fatigue.crackModeAria')} className="h-7 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CRACK_GEOMETRY_OPTIONS.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>
+                        {t(CRACK_GEOMETRY_KEY[c.value])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
             </div>
 
@@ -830,33 +842,33 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.stress.loadCasePreset')}
-                <NativeSelect
-                  aria-label={t('feaLab.stress.loadCasePresetAria')}
-                  value={stressPresetId}
-                  onChange={(e) => applyStressPreset(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {STRESS_TENSOR_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {STRESS_PRESET_KEY[p.id] ? t(STRESS_PRESET_KEY[p.id]) : p.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={stressPresetId} onValueChange={applyStressPreset}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.stress.loadCasePresetAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STRESS_TENSOR_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {STRESS_PRESET_KEY[p.id] ? t(STRESS_PRESET_KEY[p.id]) : p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.stress.materialEnvelope')}
-                <NativeSelect
-                  aria-label={t('feaLab.stress.materialEnvelopeAria')}
-                  value={stressMaterialId}
-                  onChange={(e) => setStressMaterialId(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {STRESS_MATERIAL_PRESETS.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {STRESS_MATERIAL_KEY[m.id] ? t(STRESS_MATERIAL_KEY[m.id]) : m.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={stressMaterialId} onValueChange={setStressMaterialId}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.stress.materialEnvelopeAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STRESS_MATERIAL_PRESETS.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {STRESS_MATERIAL_KEY[m.id] ? t(STRESS_MATERIAL_KEY[m.id]) : m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -980,48 +992,48 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.rosette.gaugePreset')}
-                <NativeSelect
-                  aria-label={t('feaLab.rosette.gaugePresetAria')}
-                  value={rosettePresetId}
-                  onChange={(e) => applyRosettePreset(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {ROSETTE_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {ROSETTE_PRESET_KEY[p.id] ? t(ROSETTE_PRESET_KEY[p.id]) : p.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={rosettePresetId} onValueChange={applyRosettePreset}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.rosette.gaugePresetAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROSETTE_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {ROSETTE_PRESET_KEY[p.id] ? t(ROSETTE_PRESET_KEY[p.id]) : p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.rosette.geometry')}
-                <NativeSelect
-                  aria-label={t('feaLab.rosette.geometryAria')}
-                  value={rosetteType}
-                  onChange={(e) => setRosetteType(e.target.value as StrainRosetteKind)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {ROSETTE_TYPE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {t(ROSETTE_TYPE_KEY[o.value])}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={rosetteType} onValueChange={(v) => setRosetteType(v as StrainRosetteKind)}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.rosette.geometryAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROSETTE_TYPE_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {t(ROSETTE_TYPE_KEY[o.value])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.rosette.material')}
-                <NativeSelect
-                  aria-label={t('feaLab.rosette.materialAria')}
-                  value={rosetteMaterialId}
-                  onChange={(e) => setRosetteMaterialId(e.target.value)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {STRESS_MATERIAL_PRESETS.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {STRESS_MATERIAL_KEY[m.id] ? t(STRESS_MATERIAL_KEY[m.id]) : m.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={rosetteMaterialId} onValueChange={setRosetteMaterialId}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.rosette.materialAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STRESS_MATERIAL_PRESETS.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {STRESS_MATERIAL_KEY[m.id] ? t(STRESS_MATERIAL_KEY[m.id]) : m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -1103,18 +1115,18 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.plates.preset')}
-                <NativeSelect
-                  aria-label={t('feaLab.plates.presetAria')}
-                  value={platePresetId}
-                  onChange={(e) => applyPlatePreset(e.target.value as FlatPlatePresetId)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {FLAT_PLATE_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {t(FLAT_PLATE_PRESET_KEY[p.id])}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={platePresetId} onValueChange={(v) => applyPlatePreset(v as FlatPlatePresetId)}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.plates.presetAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FLAT_PLATE_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {t(FLAT_PLATE_PRESET_KEY[p.id])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="flex gap-1">
                 <Button
@@ -1196,18 +1208,18 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.curved.preset')}
-                <NativeSelect
-                  aria-label={t('feaLab.curved.presetAria')}
-                  value={curvePresetId}
-                  onChange={(e) => applyCurvePreset(e.target.value as CurvedBeamPresetId)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {CURVED_BEAM_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {t(CURVED_BEAM_PRESET_KEY[p.id])}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={curvePresetId} onValueChange={(v) => applyCurvePreset(v as CurvedBeamPresetId)}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.curved.presetAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CURVED_BEAM_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {t(CURVED_BEAM_PRESET_KEY[p.id])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
@@ -1278,18 +1290,18 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('feaLab.bredt.preset')}
-                <NativeSelect
-                  aria-label={t('feaLab.bredt.presetAria')}
-                  value={bredtPresetId}
-                  onChange={(e) => applyBredtPreset(e.target.value as BredtTorsionPresetId)}
-                  className="h-6 w-full text-[11px]"
-                >
-                  {BREDT_TORSION_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {t(BREDT_PRESET_KEY[p.id])}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={bredtPresetId} onValueChange={(v) => applyBredtPreset(v as BredtTorsionPresetId)}>
+                  <SelectTrigger size="sm" aria-label={t('feaLab.bredt.presetAria')} className="h-6 w-full text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BREDT_TORSION_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {t(BREDT_PRESET_KEY[p.id])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
