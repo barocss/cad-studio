@@ -780,14 +780,54 @@ export function applyBarocadRenderSpec(
     const materials: Record<string, string> = { ...next.materials };
     delete materials[PRE_CLAY_APPEARANCES_KEY];
     for (const [key, mat] of Object.entries(spec.bodyAppearances)) {
+      const metallic = mat.metallic ?? next.defaultAppearance.metallic;
+      const transmission =
+        typeof mat.transmission === 'number' && Number.isFinite(mat.transmission)
+          ? round2(Math.max(0, Math.min(1, mat.transmission)))
+          : undefined;
+      const ior =
+        typeof mat.ior === 'number' && Number.isFinite(mat.ior)
+          ? round2(Math.max(1, Math.min(2.5, mat.ior)))
+          : undefined;
+      const film =
+        typeof mat.film === 'number' && Number.isFinite(mat.film)
+          ? round2(Math.max(0, Math.min(1, mat.film)))
+          : undefined;
+      const explicitClearcoat =
+        typeof mat.clearcoat === 'number' && Number.isFinite(mat.clearcoat)
+          ? round2(Math.max(0, Math.min(1, mat.clearcoat)))
+          : undefined;
+      // Boost Fresnel specular rim highlights for optical dielectric glass in realtime WebGPU rasterizer
+      const clearcoat =
+        explicitClearcoat !== undefined
+          ? explicitClearcoat
+          : transmission !== undefined && transmission >= 0.3 && metallic < 0.2
+            ? 0.95
+            : undefined;
+      const finish = mat.finish
+        ? {
+            kind: mat.finish,
+            scale:
+              typeof mat.finishScale === 'number' && Number.isFinite(mat.finishScale)
+                ? mat.finishScale
+                : 0.5,
+            strength:
+              typeof mat.finishStrength === 'number' && Number.isFinite(mat.finishStrength)
+                ? Math.max(0, Math.min(1, mat.finishStrength))
+                : 0.5,
+            ...(mat.finishAxis ? { axis: [mat.finishAxis[0], mat.finishAxis[1], mat.finishAxis[2]] as [number, number, number] } : {}),
+          }
+        : undefined;
       appearances[key] = {
         color: mat.color as Hex,
-        metallic: mat.metallic ?? next.defaultAppearance.metallic,
+        metallic,
         roughness: mat.roughness ?? next.defaultAppearance.roughness,
         opacity: mat.opacity ?? 1,
-        ...(typeof mat.clearcoat === 'number' && Number.isFinite(mat.clearcoat)
-          ? { clearcoat: round2(Math.max(0, Math.min(1, mat.clearcoat))) }
-          : {}),
+        ...(clearcoat !== undefined ? { clearcoat } : {}),
+        ...(transmission !== undefined ? { transmission } : {}),
+        ...(ior !== undefined ? { ior } : {}),
+        ...(film !== undefined ? { film } : {}),
+        ...(finish ? { finish } : {}),
       };
       if (typeof mat.emissive === 'string' && mat.emissive.trim().length > 0) {
         materials[`barocad:emissive:${key}`] = mat.emissive;

@@ -336,20 +336,164 @@ export function BuildArtifactStage({
       ? fullBodies.slice(0, 1)
       : activeBodies;
 
+  const showCodeSplit = Boolean(activeTab === 'code' && onApplyBarocadSource && renderSettings);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const raf = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+      onResetView();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [showCodeSplit, onResetView]);
+
+  const topBarContent = (
+    <>
+      <div className="pointer-events-auto inline-flex items-center rounded-xl border border-[#262c3d] bg-[#151821]/92 p-1 shadow-sm backdrop-blur-md">
+        {tabs.map(tab => {
+          const active = activeTab === tab.id;
+          return (
+            <Button
+              key={tab.id}
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => onChangeTab(tab.id)}
+              data-build-tab={tab.id}
+              className={
+                active
+                  ? 'h-7 rounded-lg border border-primary bg-primary/20 px-3 text-[12px] font-semibold text-white hover:bg-primary/25'
+                  : 'h-7 rounded-lg border border-transparent px-3 text-[12px] font-medium text-[#94a3b8] hover:bg-transparent hover:text-white'
+              }
+            >
+              {tab.label}
+            </Button>
+          );
+        })}
+      </div>
+
+      <div className="pointer-events-auto flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onExitToCad}
+          title={t('buildMode.cadEditTip')}
+          data-build-cad-edit-btn="true"
+          className="h-8 gap-1.5 rounded-lg border-[#2a3142] bg-[#1a1f2c] px-3 text-[12px] font-medium text-[#e2e8f0] hover:border-primary/60 hover:text-white"
+        >
+          <Icon name="tune" small />
+          <span>{t('buildMode.cadEdit')}</span>
+        </Button>
+
+        <div className="relative">
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={event => {
+              event.stopPropagation();
+              setExportMenuOpen(prev => !prev);
+            }}
+            data-build-export-primary="true"
+            className="h-8 gap-1.5 rounded-lg bg-primary px-3.5 text-[12px] font-semibold text-white hover:bg-primary/90"
+          >
+            <Icon name="download" small />
+            <span>{t('buildMode.exportPrimary')}</span>
+          </Button>
+          {exportMenuOpen && (
+            <div
+              className="absolute right-0 top-full z-50 mt-1.5 w-44 rounded-xl border border-[#2a3142] bg-[#151821] p-1 shadow-xl"
+              onClick={event => event.stopPropagation()}
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                onClick={() => { setExportMenuOpen(false); onExportStep(); }}
+              >
+                {t('buildMode.exportStep')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                onClick={() => { setExportMenuOpen(false); onExportThreeMf(); }}
+              >
+                {t('buildMode.exportThreeMf')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                onClick={() => { setExportMenuOpen(false); onExportStl(); }}
+              >
+                {t('buildMode.exportStl')}
+              </Button>
+              {onExportDxf && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
+                  onClick={() => { setExportMenuOpen(false); onExportDxf(); }}
+                >
+                  {t('buildMode.exportDxf')}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <section
       ref={stageRef}
-      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#0f1116]"
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#11151d]"
       data-build-artifact-stage="true"
       data-build-active-tab={activeTab}
     >
-      {/* Real Live Viewport Slot (Zero Duplicate WebGL Contexts) */}
-      <div
-        className="relative h-full w-full flex-1"
-        onPointerDownCapture={onViewportUserCameraInteract}
-        onWheelCapture={onViewportUserCameraInteract}
-      >
-        {viewport}
+      {/* Docked header on Code split mode; floating bar on View/Try/Stress/Build */}
+      {showCodeSplit && (
+        <div className="z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#232836] bg-[#141821] px-3">
+          {topBarContent}
+        </div>
+      )}
+
+      {/* Split body: side-by-side Code | 3D Viewport in Code tab, full-bleed otherwise */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
+        {showCodeSplit && onApplyBarocadSource && renderSettings && (
+          <BuildCodeWorkbench
+            fileName={fileName || 'Untitled'}
+            currentBarocadSource={currentBarocadSource}
+            hasDocNodes={hasDocNodes}
+            render={renderSettings}
+            liveAiConnected={liveAiConnected}
+            streaming={streaming}
+            onApplySource={onApplyBarocadSource}
+            onPreviewDoc={onPreviewStreamingDoc}
+            onDecompileCurrentDoc={onDecompileCurrentDoc}
+            onDownloadBarocad={onDownloadBarocad}
+            onImportBarocadFile={onImportBarocadFile}
+            onOpenSamples={onOpenSamples}
+            onFixWithAi={onFixCodeWithAi}
+            onNotify={onNotify}
+          />
+        )}
+
+        {/* Real Live Viewport Slot (Zero Duplicate WebGL Contexts) */}
+        <div
+          className="relative h-full min-w-0 flex-1"
+          onPointerDownCapture={onViewportUserCameraInteract}
+          onWheelCapture={onViewportUserCameraInteract}
+        >
+          {viewport}
+        </div>
       </div>
 
       {/* Cinematic 2D Blueprint-to-3D Rising Showreel Overlay */}
@@ -444,126 +588,11 @@ export function BuildArtifactStage({
         </div>
       )}
 
-      {/* Floating Top Bar */}
-      <div className="pointer-events-none absolute inset-x-4 top-3 z-30 flex items-center justify-between gap-3">
-        <div className="pointer-events-auto inline-flex items-center rounded-xl border border-[#262c3d] bg-[#151821]/92 p-1 shadow-lg backdrop-blur-md">
-          {tabs.map(tab => {
-            const active = activeTab === tab.id;
-            return (
-              <Button
-                key={tab.id}
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => onChangeTab(tab.id)}
-                data-build-tab={tab.id}
-                className={
-                  active
-                    ? 'h-7 rounded-lg border border-primary bg-primary/20 px-3 text-[12px] font-semibold text-white hover:bg-primary/25'
-                    : 'h-7 rounded-lg border border-transparent px-3 text-[12px] font-medium text-[#94a3b8] hover:bg-transparent hover:text-white'
-                }
-              >
-                {tab.label}
-              </Button>
-            );
-          })}
+      {/* Floating Top Bar (non-code tabs) */}
+      {!showCodeSplit && (
+        <div className="pointer-events-none absolute inset-x-4 top-3 z-30 flex items-center justify-between gap-3">
+          {topBarContent}
         </div>
-
-        <div className="pointer-events-auto flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onExitToCad}
-            title={t('buildMode.cadEditTip')}
-            data-build-cad-edit-btn="true"
-            className="h-9 gap-1.5 rounded-xl border-[#2a3142] bg-[#151821]/92 px-3 text-[12px] font-medium text-[#e2e8f0] shadow-lg backdrop-blur-md hover:border-[#3b82f6]/55 hover:text-white"
-          >
-            <Icon name="tune" small />
-            <span>{t('buildMode.cadEdit')}</span>
-          </Button>
-
-          <div className="relative">
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              onClick={event => {
-                event.stopPropagation();
-                setExportMenuOpen(prev => !prev);
-              }}
-              data-build-export-primary="true"
-              className="h-9 gap-1.5 rounded-xl bg-[#3b82f6] px-3.5 text-[12px] font-semibold text-white shadow-lg hover:bg-[#2563eb]"
-            >
-              <Icon name="download" small />
-              <span>{t('buildMode.exportPrimary')}</span>
-            </Button>
-            {exportMenuOpen && (
-              <div
-                className="absolute right-0 top-full mt-1.5 w-44 rounded-xl border border-[#2a3142] bg-[#151821] p-1 shadow-xl"
-                onClick={event => event.stopPropagation()}
-              >
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
-                  onClick={() => { setExportMenuOpen(false); onExportStep(); }}
-                >
-                  {t('buildMode.exportStep')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
-                  onClick={() => { setExportMenuOpen(false); onExportThreeMf(); }}
-                >
-                  {t('buildMode.exportThreeMf')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
-                  onClick={() => { setExportMenuOpen(false); onExportStl(); }}
-                >
-                  {t('buildMode.exportStl')}
-                </Button>
-                {onExportDxf && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="flex h-8 w-full justify-start rounded-lg px-2.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[#202636]"
-                    onClick={() => { setExportMenuOpen(false); onExportDxf(); }}
-                  >
-                    {t('buildMode.exportDxf')}
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {activeTab === 'code' && onApplyBarocadSource && renderSettings && (
-        <BuildCodeWorkbench
-          fileName={fileName || 'Untitled'}
-          currentBarocadSource={currentBarocadSource}
-          hasDocNodes={hasDocNodes}
-          render={renderSettings}
-          liveAiConnected={liveAiConnected}
-          streaming={streaming}
-          onApplySource={onApplyBarocadSource}
-          onPreviewDoc={onPreviewStreamingDoc}
-          onDecompileCurrentDoc={onDecompileCurrentDoc}
-          onDownloadBarocad={onDownloadBarocad}
-          onImportBarocadFile={onImportBarocadFile}
-          onOpenSamples={onOpenSamples}
-          onFixWithAi={onFixCodeWithAi}
-          onNotify={onNotify}
-        />
       )}
 
       <BuildStagePills

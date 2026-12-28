@@ -274,8 +274,8 @@ export function BuildCodeWorkbench({
 
   return (
     <div
-      style={{ width: `min(${panelWidthPx}px, calc(100% - 220px))` }}
-      className="pointer-events-auto absolute bottom-3 left-3 top-14 z-30 flex min-w-[300px] flex-col overflow-hidden rounded-2xl border border-[#2a3142] bg-[#121622]/96 shadow-2xl backdrop-blur-md"
+      style={{ width: `min(${panelWidthPx}px, 54%)` }}
+      className="relative z-20 flex h-full min-h-0 min-w-[320px] shrink-0 flex-col overflow-hidden border-r border-[#232836] bg-[#141821]"
       data-build-code-workbench="true"
       data-build-code-width={panelWidthPx}
     >
@@ -453,7 +453,7 @@ export function BuildCodeWorkbench({
           </Button>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col p-2.5">
+        <div className="flex min-h-0 flex-1 flex-col">
           <BarocadCodeEditor
             value={draftSource}
             onChange={setDraftSource}
@@ -463,6 +463,7 @@ export function BuildCodeWorkbench({
             ariaLabel={t('buildMode.code.title')}
             editorRole="workbench"
             softWrap={softWrap}
+            className="rounded-none border-0"
           />
         </div>
       )}
