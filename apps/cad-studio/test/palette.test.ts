@@ -283,3 +283,21 @@ test('#1752 & #1984/#1985: Korean "셸"/"직사각형 패턴"/"사각형 패턴"
   assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'thicken', fieldKey: 't', curNum: 9999, previewError: false }), 200);
   assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'thicken', fieldKey: 'thickness', curNum: 999999, previewError: true }), 25);
 });
+
+test('#1775 & #1728: Korean "패스너"/"파스너" find fasteners and "공구"/"포스트"/"절삭 시뮬레이션" find CAM commands', async () => {
+  const { WORKSPACE_PALETTE_COMMANDS } = await import('../src/app/workspacePaletteCommands');
+  const all = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+
+  for (const q of ['패스너', '파스너']) {
+    const ids = new Set(paletteList(q, ctx, all, undefined, 'ko', 'Design').map(r => r.c.id));
+    assert.ok(ids.has('fastener') || ids.has('eye-bolt') || ids.has('wing-nut') || ids.has('face-thread'),
+      `Expected "${q}" to match fastener commands, got: ${[...ids].join(', ')}`);
+  }
+
+  for (const q of ['공구', '포스트', '절삭 시뮬레이션']) {
+    const ids = new Set(paletteList(q, ctx, all, undefined, 'ko', 'Design').map(r => r.c.id));
+    assert.ok(ids.has('manufacture-toolpath'),
+      `Expected "${q}" to match manufacture-toolpath, got: ${[...ids].join(', ')}`);
+  }
+});
