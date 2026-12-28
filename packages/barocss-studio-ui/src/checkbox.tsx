@@ -5,6 +5,7 @@ import { cn } from './utils';
 type BaseCheckboxProps = Omit<ComponentProps<'input'>, 'type' | 'checked' | 'defaultChecked' | 'onChange' | 'value'>;
 
 export interface CheckboxProps extends BaseCheckboxProps {
+  value?: string | number | readonly string[];
   checked?: boolean | 'indeterminate';
   defaultChecked?: boolean | 'indeterminate';
   /** Convenience handler invoked alongside `onChange` with the next boolean state. */
@@ -19,6 +20,7 @@ export interface CheckboxProps extends BaseCheckboxProps {
  */
 function Checkbox({
   className,
+  value,
   checked,
   defaultChecked,
   disabled,
@@ -29,10 +31,12 @@ function Checkbox({
   onCheckedChange,
   ...props
 }: CheckboxProps) {
+  const stringValue = typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined;
   return (
     <CheckboxPrimitive.Root
       id={id}
       name={name}
+      value={stringValue}
       checked={checked}
       defaultChecked={defaultChecked}
       disabled={disabled}
@@ -42,7 +46,7 @@ function Checkbox({
         const nextChecked = nextState === true;
         onCheckedChange?.(nextChecked);
         if (onChange) {
-          const targetShim = { checked: nextChecked };
+          const targetShim = { checked: nextChecked, value: stringValue ?? 'on' };
           onChange({
             target: targetShim,
             currentTarget: targetShim,
