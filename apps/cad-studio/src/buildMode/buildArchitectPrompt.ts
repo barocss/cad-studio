@@ -1,3 +1,4 @@
+import type { BarocadDiagnostic } from './barocadCompiler';
 import type { BarocadFaceDirection, BarocadStudySpec } from './barocadCompiler';
 import { BAROCAD_DESIGN_CRAFT_PROMPT } from './buildDesignCraftContract';
 import type { BuildPin } from './buildModeTypes';
@@ -223,17 +224,69 @@ export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): re
   return tips;
 }
 
+export interface BarocadRepairPromptOptions {
+  /** Machine-readable refusal diagnostics from `BarocadCompileFailure.diagnostic` or `BarocadVerificationReport.diagnostics`. */
+  readonly diagnostics?: readonly BarocadDiagnostic[];
+  /** Non-fatal warning diagnostics from `BarocadCompileSuccess.warningDiagnostics`. */
+  readonly warningDiagnostics?: readonly BarocadDiagnostic[];
+}
+
+/** Formats a single `BarocadDiagnostic` with its `kind`, optional line, and structured `remediation` hint. */
+export function formatBarocadDiagnosticLine(diag: BarocadDiagnostic): string {
+  const location = diag.line !== undefined ? ` (line ${diag.line})` : '';
+  const parts = [`[${diag.kind}]${location}: ${diag.message}`];
+  const rem = diag.remediation;
+  if (rem) {
+    const details: string[] = [`action=${rem.action}`];
+    if (rem.parameter) {
+      details.push(`parameter=${rem.parameter}`);
+    }
+    if (rem.suggestedParameter) {
+      details.push(`suggestedParameter=${rem.suggestedParameter}`);
+    }
+    if (rem.suggestedReference) {
+      details.push(`suggestedReference=${rem.suggestedReference}`);
+    }
+    if (rem.suggestedValue !== undefined) {
+      details.push(`suggestedValue=${rem.suggestedValue}`);
+    }
+    if (rem.candidates && rem.candidates.length > 0) {
+      details.push(`candidates=[${rem.candidates.join(', ')}]`);
+    }
+    const hintText = rem.hint?.trim();
+    parts.push(
+      hintText
+        ? `remediation(${details.join(', ')}): ${hintText}`
+        : `remediation(${details.join(', ')})`,
+    );
+  }
+  return `- ${parts.join(' | ')}`;
+}
+
 /** Builds the Stage 2 auto-repair prompt while preserving the Stage 1 Engineering Design Blueprint contract. */
 export function formatBarocadRepairPrompt(
   errors: readonly string[],
   architectSpec?: string | null,
   failedSource?: string | null,
   escalateOnRepeat = false,
+  options?: BarocadRepairPromptOptions,
 ): string {
   const sections = [
     'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
     errors.map(e => `- ${e}`).join('\n'),
   ];
+  const structuredDiagnostics = options?.diagnostics?.filter(Boolean) ?? [];
+  if (structuredDiagnostics.length > 0) {
+    sections.push(
+      `Structured Diagnostics & Remediation Hints:\n${structuredDiagnostics.map(formatBarocadDiagnosticLine).join('\n')}`,
+    );
+  }
+  const warningDiagnostics = options?.warningDiagnostics?.filter(Boolean) ?? [];
+  if (warningDiagnostics.length > 0) {
+    sections.push(
+      `Structured Warning Diagnostics:\n${warningDiagnostics.map(formatBarocadDiagnosticLine).join('\n')}`,
+    );
+  }
   const targetedRecipes = buildTargetedBarocadRepairRecipes(errors);
   if (targetedRecipes.length > 0) {
     sections.push(`Targeted Compiler Fix Rules:\n${targetedRecipes.map(r => `- ${r}`).join('\n')}`);
@@ -259,7 +312,12 @@ export function formatBarocadRepairPrompt(
 
 export type BoundedCompileVerifyShape =
   | { readonly ok: true }
-  | { readonly ok: false; readonly errors: readonly string[] };
+  | {
+      readonly ok: false;
+      readonly errors: readonly string[];
+      readonly diagnostics?: readonly BarocadDiagnostic[];
+      readonly warningDiagnostics?: readonly BarocadDiagnostic[];
+    };
 
 export interface BoundedCompileHealLoopOptions<
   TVerified extends BoundedCompileVerifyShape,
@@ -349,11 +407,21 @@ export async function runBoundedCompileHealLoop<
 
     attemptsUsed += 1;
     options.onAttemptStart?.(attemptsUsed, maxAttempts, verified.errors);
+    const promptOptions =
+      verified.diagnostics || verified.warningDiagnostics
+        ? {
+            ...(verified.diagnostics ? { diagnostics: verified.diagnostics } : {}),
+            ...(verified.warningDiagnostics
+              ? { warningDiagnostics: verified.warningDiagnostics }
+              : {}),
+          }
+        : undefined;
     const repairPrompt = formatBarocadRepairPrompt(
       verified.errors,
       options.architectSpec,
       code,
       escalateOnRepeat,
+      promptOptions,
     );
     const healed = await options.runRepairTurn(repairPrompt, attemptsUsed, code);
     if (options.signal?.aborted) {
