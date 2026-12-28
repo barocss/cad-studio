@@ -166,15 +166,28 @@ export function useViewportHandleApi({
     },
     async createRenderPathTrace(options) {
       const r = renderer.current, c = canvas.current;
-      if (!propsRef.current.render || !r?.createPathTrace || !c) throw new Error('Path tracing needs the Render workspace and WebGPU.');
+      const allowOutside = Boolean(options?.allowOutsideRenderWorkspace);
+      if ((!allowOutside && !propsRef.current.render) || !r?.createPathTrace || !c) {
+        throw new Error(allowOutside ? 'Path tracing needs WebGPU.' : 'Path tracing needs the Render workspace and WebGPU.');
+      }
       r.render(camera.current, viewState());
-      const width = 640, height = Math.max(1, Math.round(width * c.clientHeight / Math.max(1, c.clientWidth)));
+      const requestedWidth = typeof options?.width === 'number' && Number.isFinite(options.width)
+        ? Math.max(320, Math.min(1280, Math.round(options.width)))
+        : 640;
+      const height = Math.max(1, Math.round(requestedWidth * c.clientHeight / Math.max(1, c.clientWidth)));
+      const bounces = typeof options?.bounces === 'number' && Number.isFinite(options.bounces)
+        ? Math.max(1, Math.min(8, Math.round(options.bounces)))
+        : undefined;
       const session = await r.createPathTrace(camera.current, {
-        width,
+        width: requestedWidth,
         height,
+        ...(bounces !== undefined ? { bounces } : {}),
         temporalReprojection: options?.temporalReprojection ?? true,
       });
-      if (renderer.current !== r || !propsRef.current.render) { session.dispose(); throw new Error('The Render workspace closed before the still was ready.'); }
+      if (renderer.current !== r || (!allowOutside && !propsRef.current.render)) {
+        session.dispose();
+        throw new Error(allowOutside ? 'The viewport closed before path tracing was ready.' : 'The Render workspace closed before the still was ready.');
+      }
       return session;
     },
     async syncRenderPathTraceCamera(session) {

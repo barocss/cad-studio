@@ -8601,6 +8601,72 @@ test('PBR optical glass derives realtime opacity when omitted, and snapfit/louve
   assert.ok(withTransmission.length >= 3, `expected >= 3 showcases with optical transmission=, got ${withTransmission.length}`);
 });
 
+test('BuildPathTraceOverlay renders clean controls and BuildStagePills exposes Path Trace toggle', async () => {
+  const { BuildPathTraceOverlay } = await import('../src/buildMode/BuildPathTraceOverlay');
+  const overlayHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildPathTraceOverlay, { onClose: () => undefined }),
+    ),
+  );
+  assert.ok(overlayHtml.includes('data-build-pathtrace-overlay="true"'));
+  assert.ok(overlayHtml.includes('data-build-pathtrace-save="true"'));
+  assert.ok(overlayHtml.includes('data-build-pathtrace-close="true"'));
+  assert.ok(overlayHtml.includes('패스트레이스'));
+
+  const pillsHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildStagePills, {
+        activeTab: 'view',
+        lookPreset: 'dark-rim',
+        onSelectLookPreset: () => undefined,
+        explodePct: 0,
+        onExplodeChange: () => undefined,
+        sectionActive: false,
+        onToggleSection: () => undefined,
+        pinDropArmed: false,
+        onTogglePinDrop: () => undefined,
+        splitCompareOpen: false,
+        onToggleSplitCompare: () => undefined,
+        pathTraceOpen: true,
+        onTogglePathTrace: () => undefined,
+        onResetView: () => undefined,
+        stability: { hasBodies: false, stable: true, comZMm: 0, heightMm: 0, minXYMm: 0 },
+        physicsMode: 'idle',
+        physicsTipped: false,
+        pushLoadPct: 0,
+        onPushLoadChange: () => undefined,
+        onPlayGravity: () => undefined,
+        onPushTest: () => undefined,
+        onResetPhysics: () => undefined,
+        feaRunning: false,
+        onRunStressTest: () => undefined,
+        buildPlate: {
+          bedDims: { widthMm: 256, depthMm: 256, heightMm: 256 },
+          modelSpanMm: [100, 100, 50],
+          fitsBed: true,
+          volumeCm3: 10,
+          estimatedWeightG: 12,
+          estimatedMinutes: 30,
+          layerCount: 250,
+        },
+        onExportStep: () => undefined,
+        onExportThreeMf: () => undefined,
+        onExportStl: () => undefined,
+        onExportDxf: () => undefined,
+        onExportBarocad: () => undefined,
+        canExportBarocad: true,
+      }),
+    ),
+  );
+  assert.ok(pillsHtml.includes('data-build-pathtrace-btn="true"'));
+  assert.ok(pillsHtml.includes('aria-pressed="true"'));
+  assert.ok(pillsHtml.includes('패스트레이스'));
+});
+
 
 
 

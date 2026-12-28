@@ -74,8 +74,13 @@ export interface ViewportHandle {
   getRenderStyle?(): 'cad' | 'product';
   /** The frame as a PNG (WebGPU only). */
   capture(): Promise<Blob | null>;
-  /** Start a progressive 640-pixel-wide WebGPU path-tracing session (with optional temporal reprojection). */
-  createRenderPathTrace(options?: { temporalReprojection?: boolean }): Promise<RenderPathTraceSession>;
+  /** Start a progressive WebGPU path-tracing session (with optional temporal reprojection, width, and bounce limit). */
+  createRenderPathTrace(options?: {
+    temporalReprojection?: boolean;
+    width?: number;
+    bounces?: number;
+    allowOutsideRenderWorkspace?: boolean;
+  }): Promise<RenderPathTraceSession>;
   /** Push the live viewport camera into an active path-tracing session without rebuilding the BVH. */
   syncRenderPathTraceCamera?(session: RenderPathTraceSession): Promise<void>;
   /** Read-only GPU-driven large-assembly batching & culling stats. */

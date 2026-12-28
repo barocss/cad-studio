@@ -333,5 +333,19 @@
   "buildMode.code.wrapTip": "긴 줄 자동 줄바꿈 전환",
   "buildMode.code.resizeAria": "코드 편집기 너비 조절",
   "buildMode.chat.scrollChipsLeft": "추천 명령 왼쪽으로 스크롤",
-  "buildMode.chat.scrollChipsRight": "추천 명령 오른쪽으로 스크롤"
+  "buildMode.chat.scrollChipsRight": "추천 명령 오른쪽으로 스크롤",
+  "buildMode.pathTrace.toggle": "패스트레이스",
+  "buildMode.pathTrace.tip": "물리 기반 WebGPU 패스트레이싱 미리보기(실제 유리 굴절·부드러운 GI 그림자)",
+  "buildMode.pathTrace.title": "패스트레이스",
+  "buildMode.pathTrace.starting": "준비 중…",
+  "buildMode.pathTrace.sampling": "{samples} SPP…",
+  "buildMode.pathTrace.done": "{samples} SPP",
+  "buildMode.pathTrace.errorBadge": "오류",
+  "buildMode.pathTrace.stop": "중지",
+  "buildMode.pathTrace.restart": "다시 시작",
+  "buildMode.pathTrace.savePng": "PNG 저장",
+  "buildMode.pathTrace.close": "패스트레이스 미리보기 닫기",
+  "buildMode.pathTrace.savedTitle": "패스트레이스 저장됨",
+  "buildMode.pathTrace.savedHint": "디노이즈된 {samples} SPP PNG 이미지를 내보냈습니다.",
+  "buildMode.pathTrace.unavailable": "이 뷰포트에서 WebGPU 패스트레이싱을 사용할 수 없습니다."
 }
