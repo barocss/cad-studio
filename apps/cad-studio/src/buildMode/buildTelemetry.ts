@@ -301,6 +301,7 @@ export const BAROCAD_NATIVE_OPERATOR_KEYWORDS = [
   'vent',
   'emboss',
   'engrave',
+  'scale_ticks',
   'subd_box',
   'subd_cylinder',
   'subd_sphere',

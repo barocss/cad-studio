@@ -8515,6 +8515,56 @@ test('applyBarocadRenderSpec preserves optical glass transmission/ior/film/finis
   assert.equal(nextRender.appearances.metal?.clearcoat, undefined);
 });
 
+test('v0.5.142: scale_ticks compiles & is tracked as native keyword, and coplanar_overlap formats cleanly in diagnostics and Gate 2 AI prompt', async () => {
+  const { BAROCAD_SYSTEM_PROMPT, compileBarocad, analyzeBarocadAssemblyClearance, classifyBarocadWarning } = await import('@barocss/barocad');
+  const { measureBarocadGrammarUtilization } = await import('../src/buildMode/buildTelemetry');
+  const { formatBarocadStructuredDiagnostics } = await import('../src/buildMode/buildArchitectPrompt');
+  const { formatFourGateDiagnosticForAi } = await import('../src/buildMode/buildFourGateEvaluator');
+
+  assert.equal(BAROCAD_SYSTEM_PROMPT.includes('scale_ticks'), true, 'BAROCAD_SYSTEM_PROMPT should include scale_ticks');
+
+  const ticksScript = [
+    'cylinder dial r=20 h=18',
+    'scale_ticks dial count=24 major_every=6 mode=decal axis=z color="#f8fafc"',
+  ].join('\n');
+  const ticksRes = compileBarocad(ticksScript);
+  assert.equal(ticksRes.ok, true, ticksRes.ok ? '' : ticksRes.error ?? 'scale_ticks compile failed');
+  const stats = measureBarocadGrammarUtilization(ticksScript);
+  assert.ok(stats.nativeKeywords.includes('scale_ticks'), 'expected scale_ticks in nativeKeywords');
+
+  // Coplanar z-fighting detection via analyzeBarocadAssemblyClearance
+  const zfightRes = compileBarocad([
+    'box a size=[40, 40, 10] at=[0, 0, 0]',
+    'box b size=[40, 40, 10] at=[20, 0, 0]',
+  ].join('\n'));
+  assert.equal(zfightRes.ok, true);
+  if (!zfightRes.ok) return;
+  const clr = analyzeBarocadAssemblyClearance(zfightRes);
+  assert.ok((clr.coplanarOverlaps?.length ?? 0) > 0, 'expected coplanarOverlaps on overlapping same-facing boxes');
+
+  // Structured diagnostic formatting for coplanar_overlap
+  const diag = classifyBarocadWarning('Coplanar overlap (z-fighting) between "a" and "b" on plane z=10 (800 mm^2)');
+  assert.equal(diag.kind, 'coplanar_overlap');
+  const formatted = formatBarocadStructuredDiagnostics([diag]);
+  assert.match(formatted[0] ?? '', /coplanar=a<->b \(z=10, 800 mm²\)/);
+
+  // Gate 2 AI prompt surfaces coplanar overlaps
+  const gatePrompt = formatFourGateDiagnosticForAi({
+    allPassed: false,
+    gate1Manifold: { passed: true, solidCount: 2, nonManifoldBodies: [] },
+    gate2StaticInterference: {
+      passed: true,
+      overlappingPairs: [],
+      coplanarOverlaps: [{ bodyAName: 'a', bodyBName: 'b', axis: 'z', offset: 10, areaMm2: 800 }],
+      source: 'exact-kernel',
+    },
+    gate3KinematicStroke: { passed: true, minStrokePct: 100, mateResults: [], failingMates: [] },
+    gate4StressCoherence: { passed: true, stressIsStale: false, hasStressResult: false, loadCaseCount: 0 },
+    qualityAudit: { unusedParams: [], floatingBodies: [], studyMaterialWarning: null },
+  });
+  assert.match(gatePrompt, /COPLANAR: a <-> b \(z=10, 800 mm²\)/);
+});
+
 
 
 
