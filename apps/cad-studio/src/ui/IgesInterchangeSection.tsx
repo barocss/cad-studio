@@ -6,7 +6,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   IGES_INTERCHANGE_DEFAULTS,
   IGES_MODEL_PRESETS,
@@ -80,58 +86,50 @@ export function IgesInterchangeSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>NURBS Model Preset</span>
-            <NativeSelect
-              aria-label="IGES NURBS Model Preset"
-              value={presetId}
-              onChange={(e) => setPresetId(e.target.value as IgesModelPresetId)}
-              className="h-7 text-[11px]"
-              data-cad-field="iges-preset"
-            >
-              {IGES_MODEL_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select value={presetId} onValueChange={(v) => setPresetId(v as IgesModelPresetId)}>
+              <SelectTrigger aria-label="IGES NURBS Model Preset" className="h-7 text-[11px]" data-cad-field="iges-preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {IGES_MODEL_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>STL Unit</span>
-              <NativeSelect
-                aria-label="STL Output Unit"
-                value={stlUnit}
-                onChange={(e) =>
-                  setStlUnit(e.target.value as InterchangeLengthUnit)
-                }
-                className="h-7 text-[11px]"
-                data-cad-field="iges-stl-unit"
-              >
-                {INTERCHANGE_UNIT_OPTIONS.map((u) => (
-                  <option key={u.value} value={u.value}>
-                    {u.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={stlUnit} onValueChange={(v) => setStlUnit(v as InterchangeLengthUnit)}>
+                <SelectTrigger aria-label="STL Output Unit" className="h-7 text-[11px]" data-cad-field="iges-stl-unit">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {INTERCHANGE_UNIT_OPTIONS.map((u) => (
+                    <SelectItem key={u.value} value={u.value}>
+                      {u.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>STL Variant</span>
-              <NativeSelect
-                aria-label="STL Variant"
-                value={stlVariant}
-                onChange={(e) =>
-                  setStlVariant(
-                    e.target.value as 'binary' | 'ascii-named-faces',
-                  )
-                }
-                className="h-7 text-[11px]"
-              >
-                {STL_VARIANT_OPTIONS.map((v) => (
-                  <option key={v.value} value={v.value}>
-                    {v.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select value={stlVariant} onValueChange={(v) => setStlVariant(v as 'binary' | 'ascii-named-faces')}>
+                <SelectTrigger aria-label="STL Variant" className="h-7 text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STL_VARIANT_OPTIONS.map((v) => (
+                    <SelectItem key={v.value} value={v.value}>
+                      {v.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           </div>
 
