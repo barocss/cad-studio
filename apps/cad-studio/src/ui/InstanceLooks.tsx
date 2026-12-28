@@ -9,7 +9,13 @@ import { AppearanceRows } from './AppearanceRows';
 import { Icon } from './atoms';
 import { CONTROL, FIELD } from './panelStyles';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -61,10 +67,13 @@ export function InstanceLooksControls({ occurrence, rows, held = [], readOnly = 
               </span>
             </div>
             <label className={FIELD}><span className="inline-flex items-center gap-1">{t('instancePanel.looks.material')}<Overridden source={look.from.material} label={`${label}material`} onReset={readOnly ? undefined : () => onReset(key, 'material')} /></span>
-              <NativeSelect aria-label={`${label}Material`} className={`${CONTROL} min-w-0 truncate`} disabled={readOnly} value={look.material ?? ''} onChange={e => onSet(key, { material: e.target.value || null })}>
-                <option value="">{t('instancePanel.looks.inheritMaterial')}</option>
-                {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </NativeSelect>
+              <Select disabled={readOnly} value={look.material || '__inherit__'} onValueChange={v => onSet(key, { material: v === '__inherit__' ? null : v })}>
+                <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={`${label}Material`}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__inherit__">{t('instancePanel.looks.inheritMaterial')}</SelectItem>
+                  {MATERIALS.map(m => <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
               {look.material && (() => { const m = MATERIALS.find(x => x.id === look.material); return m ? <span className="muted small">{m.density} g/cm³</span> : null; })()}</label>
           </div>);
       }} />

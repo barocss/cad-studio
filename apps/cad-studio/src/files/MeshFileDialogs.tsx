@@ -7,7 +7,13 @@ import { computeMeshTriangleAreaMm2 } from '../ui/MeshToBrepConversionCard';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { MeshImportController } from './useMeshImport';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,9 +47,10 @@ export function MeshFileDialogs({ controller, children }: { controller: MeshImpo
             </Badge>
           </div>
           <div className="row-actions flex-wrap">
-            <NativeSelect aria-label={t('mesh.import.unitSelectAria')} value={meshAsk.unit} onChange={e => setMeshAsk(m => m && { ...m, unit: e.target.value as MeshUnit })}>
-              {MESH_UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
-            </NativeSelect>
+            <Select value={meshAsk.unit} onValueChange={v => setMeshAsk(m => m && { ...m, unit: v as MeshUnit })}>
+              <SelectTrigger size="sm" className="min-w-[84px]" aria-label={t('mesh.import.unitSelectAria')}><SelectValue /></SelectTrigger>
+              <SelectContent>{MESH_UNITS.map(u => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}</SelectContent>
+            </Select>
             <Button variant="default" size="sm" className="primary" onClick={() => void openMesh()}>{t('mesh.import.open')}</Button>
             <Button variant="secondary" size="sm" data-pin-ghost-reference="true" onClick={() => void pinMeshAsGhostReference()}>{t('ghostRef.pinAction')}</Button>
             <Button variant="outline" size="sm" onClick={() => setMeshAsk(null)}>{t('mesh.import.cancel')}</Button>

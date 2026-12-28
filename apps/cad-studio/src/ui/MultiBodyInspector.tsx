@@ -6,7 +6,13 @@ import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { formatBodyTopologyName, formatTreeBodyDisplayName } from './BodyBrowserRows';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   applyBulkBodyColor,
   applyBulkBodyGhost,
@@ -141,25 +147,27 @@ export function MultiBodyInspector({
           </span>
         </div>
         <div className="insp-material-row">
-          <NativeSelect
-            aria-label="Bulk physical material"
-            data-bulk-material-select
+          <Select
             value={mixedMaterial || !sharedMaterialId ? MIXED_MATERIAL_SENTINEL : sharedMaterialId}
-            onChange={event => {
-              const materialId = event.target.value;
+            onValueChange={materialId => {
               if (!materialId || materialId === MIXED_MATERIAL_SENTINEL) return;
               commit(applyBulkBodyMaterial(doc, bodies, indices, materialId));
             }}
           >
-            {(mixedMaterial || !sharedMaterialId) && (
-              <option value={MIXED_MATERIAL_SENTINEL} disabled>
-                Mixed materials — apply to all {count}…
-              </option>
-            )}
-            {materials.map(m => (
-              <option key={m.id} value={m.id}>{m.label}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger size="sm" className="w-full" aria-label="Bulk physical material" data-bulk-material-select>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(mixedMaterial || !sharedMaterialId) && (
+                <SelectItem value={MIXED_MATERIAL_SENTINEL} disabled>
+                  Mixed materials — apply to all {count}…
+                </SelectItem>
+              )}
+              {materials.map(m => (
+                <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

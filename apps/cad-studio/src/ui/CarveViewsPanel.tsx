@@ -4,7 +4,13 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   autoAlignCarveSketches,
   buildCarvePresetDoc,
@@ -250,23 +256,22 @@ export function CarveViewsPanel({
                   </Button>
                 </div>
               </div>
-              <NativeSelect
-                aria-label={slotLabel}
-                value={selectedIdx === null ? '' : String(selectedIdx)}
-                onChange={e => {
-                  const raw = e.target.value;
-                  setSlotIndex(slotId, raw === '' ? null : Number(raw));
-                }}
+              <Select
+                value={selectedIdx === null ? '__none__' : String(selectedIdx)}
+                onValueChange={raw => setSlotIndex(slotId, raw === '__none__' ? null : Number(raw))}
               >
-                <option value="">
-                  {meta.optional ? t('carve.noneOptional') : t('carve.selectSketch')}
-                </option>
-                {carvableSketches.map(sk => (
-                  <option key={sk.nodeIndex} value={String(sk.nodeIndex)}>
-                    {sk.name}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger size="sm" className="w-full" aria-label={slotLabel}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">
+                    {meta.optional ? t('carve.noneOptional') : t('carve.selectSketch')}
+                  </SelectItem>
+                  {carvableSketches.map(sk => (
+                    <SelectItem key={sk.nodeIndex} value={String(sk.nodeIndex)}>
+                      {sk.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           );
         })}

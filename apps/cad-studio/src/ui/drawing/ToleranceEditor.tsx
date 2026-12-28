@@ -3,7 +3,13 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { DrawingDimension, DrawingSettings, Tolerance } from '@barocss/cad-model/drawing';
 import { FIELD, CONTROL } from './sheetShared';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 
 export function ToleranceEditor({ selDim, settings, tolDraft, setTolDraft, commitDims, setMessage }: {
@@ -14,11 +20,11 @@ export function ToleranceEditor({ selDim, settings, tolDraft, setTolDraft, commi
   return <>
         {selDim && selDim.kind !== 'chamfer' && <>
           <div className="card-title" style={{ marginTop: 8 }}>{t('drawWs.tol.heading')}</div>
-          <label className={FIELD}><span>{t('drawWs.tol.kind')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.tol.ariaKind')} value={selDim.tol?.kind ?? 'none'} onChange={e => {
-            const k = e.target.value, rest = { ...selDim }; delete rest.tol;
+          <label className={FIELD}><span>{t('drawWs.tol.kind')}</span><Select value={selDim.tol?.kind ?? 'none'} onValueChange={k => {
+            const rest = { ...selDim }; delete rest.tol;
             const tol: Tolerance | null = k === 'symmetric' ? { kind: 'symmetric', value: 0.1 } : k === 'deviation' ? { kind: 'deviation', upper: 0.1, lower: 0 } : k === 'fit' ? { kind: 'fit', code: selDim.kind === 'diameter' ? 'H7' : 'h7' } : null;
             setTolDraft({}); commitDims(settings.dimensions.map(d => d.id === selDim.id ? (tol ? { ...rest, tol } : rest) as DrawingDimension : d));
-          }}><option value="none">{t('drawWs.tol.none')}</option><option value="symmetric">{t('drawWs.tol.symmetric')}</option><option value="deviation">{t('drawWs.tol.deviation')}</option><option value="fit">{t('drawWs.tol.fitOption')}</option></NativeSelect></label>
+          }}><SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.tol.ariaKind')}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">{t('drawWs.tol.none')}</SelectItem><SelectItem value="symmetric">{t('drawWs.tol.symmetric')}</SelectItem><SelectItem value="deviation">{t('drawWs.tol.deviation')}</SelectItem><SelectItem value="fit">{t('drawWs.tol.fitOption')}</SelectItem></SelectContent></Select></label>
           {selDim.tol && (selDim.tol.kind === 'symmetric' ? [['value', '±']] : selDim.tol.kind === 'deviation' ? [['upper', t('drawWs.tol.upper')], ['lower', t('drawWs.tol.lower')]] : [['code', t('drawWs.tol.fit')]]).map(([key, label]) => {
             const tolRecord = selDim.tol as Record<string, unknown>, shown = tolDraft[key] ?? String(tolRecord[key]);
             const clearDraft = () => setTolDraft(m => { const rest = { ...m }; delete rest[key]; return rest; });

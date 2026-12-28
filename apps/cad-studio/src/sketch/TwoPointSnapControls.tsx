@@ -1,6 +1,12 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CONTROL, FIELD } from '../ui/panelStyles';
 import type { useTwoPointSnap } from './useTwoPointSnap';
 
@@ -13,10 +19,11 @@ export function TwoPointSnapControls({ snap }: { snap: ReturnType<typeof useTwoP
     <p role="status">{!draft.a ? 'Pick the first endpoint.' : !draft.b ? 'Pick the second endpoint.' : preview ? `Point ${preview.join(', ')} mm` : 'Enter a valid value.'}</p>
     {draft.problem && <p role="alert">{draft.problem}</p>}
     {draft.b && <>
-      <label className={FIELD}><span>Measure</span><NativeSelect className={CONTROL} aria-label="Snap measure" value={draft.mode}
-        onChange={event => snap.setMode(event.target.value === 'distance' ? 'distance' : 'ratio')}>
-        <option value="ratio">Ratio</option><option value="distance">Distance (mm)</option>
-      </NativeSelect></label>
+      <label className={FIELD}><span>Measure</span><Select value={draft.mode}
+        onValueChange={v => snap.setMode(v === 'distance' ? 'distance' : 'ratio')}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label="Snap measure"><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="ratio">Ratio</SelectItem><SelectItem value="distance">Distance (mm)</SelectItem></SelectContent>
+      </Select></label>
       <label className={FIELD}><span>Value</span><Input aria-label="Snap value" inputMode="decimal" value={draft.value}
         onChange={event => snap.setValue(event.target.value)} /></label>
     </>}

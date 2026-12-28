@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Evaluate } from '@barocss/cad-model/chat';
 import type { Version, VersionLog } from '@barocss/cad-model/versions';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { checkSavedFaceRepair, type SavedFaceRepairSource } from './checkSavedFaceRepair';
 import { useEvidenceSave } from './useEvidenceSave';
 
@@ -43,10 +49,13 @@ export function SavedFaceRepairLineage({ review, log, base, versions, requiremen
   const result = settled?.request === request ? settled?.result : undefined;
   return <div className="mt-1">
     <label className="block">Face repair version
-      <NativeSelect aria-label="Face repair version" value={target?.id ?? ''} onChange={event => select(event.currentTarget.value)}>
-        <option value="">None</option>
-        {versions.map(version => <option key={version.id} value={version.id}>{version.name ?? version.id}</option>)}
-      </NativeSelect>
+      <Select value={target?.id ?? '__none__'} onValueChange={v => select(v === '__none__' ? '' : v)}>
+        <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label="Face repair version"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">None</SelectItem>
+          {versions.map(version => <SelectItem key={version.id} value={version.id}>{version.name ?? version.id}</SelectItem>)}
+        </SelectContent>
+      </Select>
     </label>
     {request && <div role="region" aria-label="Saved face repair checks" aria-live="polite">
       {!result ? <div role="status">Checking saved face repair…</div>

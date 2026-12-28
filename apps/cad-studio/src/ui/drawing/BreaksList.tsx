@@ -14,7 +14,13 @@ import { Icon } from '../atoms';
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export function BreaksList({
   settings,
@@ -82,9 +88,10 @@ export function BreaksList({
   return <>
     <div className="card-title">{t('drawing.section.breaksHeading')}</div>
     {list.map((b, k) => <div key={k} className={`${FIELD} flex-wrap justify-start`} aria-label={`Break ${k + 1}`}>
-      <NativeSelect className={CONTROL} aria-label={`Break ${k + 1} axis`} value={b.axis} onChange={e => edit(k, { ...b, axis: e.target.value as DrawingBreak['axis'] })}>
-        {BREAK_AXES.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}
-      </NativeSelect>
+      <Select value={b.axis} onValueChange={v => edit(k, { ...b, axis: v as DrawingBreak['axis'] })}>
+        <SelectTrigger size="sm" className={`${CONTROL} w-[68px]`} aria-label={`Break ${k + 1} axis`}><SelectValue /></SelectTrigger>
+        <SelectContent>{BREAK_AXES.map(a => <SelectItem key={a} value={a}>{a.toUpperCase()}</SelectItem>)}</SelectContent>
+      </Select>
       {(['from', 'to'] as const).map(end => <span key={end} className="num flex items-center gap-1"><Input type="number" className="w-16 text-right" step="any" aria-label={`Break ${k + 1} ${end}`} value={draft?.k === k && draft.end === end ? draft.text : b[end]}
         onChange={e => setDraft({ k, end, text: e.target.value })}
         onBlur={() => { const v = Number(draft?.text); if (draft?.k === k && draft.end === end && draft.text.trim() !== '' && Number.isFinite(v)) edit(k, { ...b, [end]: v }); setDraft(null); }}
