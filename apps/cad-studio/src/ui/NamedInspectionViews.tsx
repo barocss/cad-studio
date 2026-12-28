@@ -26,7 +26,7 @@ export function NamedInspectionViews({ inspection, selectedKeys }: {
     if (inspection.capture(name, keys)) { setName(''); setProblem(null); }
     else setProblem(t('viewport.inspection.errCapture'));
   };
-  return <aside className="inspection-views-panel" aria-label="Named inspection views">
+  return <aside className="inspection-views-panel" aria-label={t('inspection.aria.panel')}>
     <div className="display-section-head">
       <span className="display-section-title">{t('viewport.inspection.title')}</span>
       <span className="inspection-views-meta">
@@ -41,7 +41,7 @@ export function NamedInspectionViews({ inspection, selectedKeys }: {
     <div className="inspection-views-input-row">
       <input
         className="inspection-views-input"
-        aria-label="Inspection view name"
+        aria-label={t('inspection.aria.nameInput')}
         placeholder={t('viewport.inspection.placeholder')}
         value={name}
         maxLength={80}
@@ -49,27 +49,27 @@ export function NamedInspectionViews({ inspection, selectedKeys }: {
       />
     </div>
     <div className="inspection-views-actions">
-      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label="Capture all visible bodies" disabled={!inspection.canCapture || !name.trim()} onClick={() => capture()}>{t('viewport.inspection.captureAll')}</Button>
-      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label="Capture selected bodies" disabled={!inspection.canCapture || !name.trim() || !selectedKeys.length} onClick={() => capture(selectedKeys)}>{t('viewport.inspection.selected')}</Button>
-      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label="Restore inspection view" disabled={!inspection.canRestore} onClick={() => { if (!inspection.restore()) setProblem(t('viewport.inspection.errRestore')); else setProblem(null); }}>{t('viewport.inspection.restore')}</Button>
+      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label={t('inspection.aria.captureAll')} disabled={!inspection.canCapture || !name.trim()} onClick={() => capture()}>{t('viewport.inspection.captureAll')}</Button>
+      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label={t('inspection.aria.captureSelected')} disabled={!inspection.canCapture || !name.trim() || !selectedKeys.length} onClick={() => capture(selectedKeys)}>{t('viewport.inspection.selected')}</Button>
+      <Button type="button" size="sm" variant="outline" className="display-action-btn" aria-label={t('inspection.aria.restore')} disabled={!inspection.canRestore} onClick={() => { if (!inspection.restore()) setProblem(t('viewport.inspection.errRestore')); else setProblem(null); }}>{t('viewport.inspection.restore')}</Button>
     </div>
     {inspection.rows.map(row => <div key={row.id} className="inspection-views-row">
       {edit?.id === row.id ? <>
-        <input className="inspection-views-input" aria-label={`Rename inspection view ${row.name}`} value={edit.draft} maxLength={80} autoFocus
+        <input className="inspection-views-input" aria-label={t('inspection.aria.renameInput', { name: row.name })} value={edit.draft} maxLength={80} autoFocus
           onChange={e => { setEditing({ ...edit, draft: e.target.value }); setProblem(null); }}
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); cancelRename(); } }} />
-        <button type="button" className="display-chip-btn" aria-label={`Save inspection view name ${row.name}`} disabled={!edit.draft.trim() || !!inspection.reason} onClick={saveRename}>{t('viewport.inspection.save')}</button>
-        <button type="button" className="display-chip-btn" aria-label={`Cancel renaming inspection view ${row.name}`} onClick={cancelRename}>{t('viewport.inspection.cancel')}</button>
+        <button type="button" className="display-chip-btn" aria-label={t('inspection.aria.save', { name: row.name })} disabled={!edit.draft.trim() || !!inspection.reason} onClick={saveRename}>{t('viewport.inspection.save')}</button>
+        <button type="button" className="display-chip-btn" aria-label={t('inspection.aria.cancel', { name: row.name })} onClick={cancelRename}>{t('viewport.inspection.cancel')}</button>
       </> : <>
         <span className="inspection-views-name">{row.name}{row.active ? t('viewport.inspection.activeSuffix') : row.stale ? t('viewport.inspection.staleSuffix') : ''}</span>
         <span className="inspection-views-row-btns">
-          <button type="button" className="display-chip-btn" aria-label={`Apply inspection view ${row.name}`} title={row.staleReason} disabled={!!inspection.reason || row.stale}
+          <button type="button" className="display-chip-btn" aria-label={t('inspection.aria.apply', { name: row.name })} title={row.staleReason} disabled={!!inspection.reason || row.stale}
             onClick={() => { if (!inspection.apply(row.id)) setProblem(row.staleReason ?? t('viewport.inspection.errApply')); else setProblem(null); }}>{t('viewport.inspection.apply')}</button>
-          <button type="button" className="display-chip-btn" aria-label={`Update inspection view ${row.name}`} title={t('viewport.inspection.updateTip')} disabled={!!inspection.reason}
+          <button type="button" className="display-chip-btn" aria-label={t('inspection.aria.update', { name: row.name })} title={t('viewport.inspection.updateTip')} disabled={!!inspection.reason}
             onClick={() => { if (!inspection.update(row.id)) setProblem(t('viewport.inspection.errUpdate')); else setProblem(null); }}>{t('viewport.inspection.update')}</button>
-          <button type="button" className="display-chip-btn" aria-label={`Rename inspection view ${row.name}`} disabled={!!inspection.reason}
+          <button type="button" className="display-chip-btn" aria-label={t('inspection.aria.rename', { name: row.name })} disabled={!!inspection.reason}
             onClick={() => { setEditing({ id: row.id, draft: row.name, scope: inspection.renameScope, reason: inspection.reason }); setProblem(null); }}>{t('viewport.inspection.rename')}</button>
-          <button type="button" className="display-chip-btn" aria-label={`Delete inspection view ${row.name}`} disabled={!!inspection.reason} onClick={() => { inspection.remove(row.id); setProblem(null); }}>{t('viewport.inspection.delete')}</button>
+          <button type="button" className="display-chip-btn" aria-label={t('inspection.aria.delete', { name: row.name })} disabled={!!inspection.reason} onClick={() => { inspection.remove(row.id); setProblem(null); }}>{t('viewport.inspection.delete')}</button>
         </span>
       </>}
       {row.staleReason && <span role="status" className="warn small" style={{ flexBasis: '100%' }}>{row.staleReason}</span>}
