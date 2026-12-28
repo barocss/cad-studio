@@ -234,7 +234,15 @@ export interface BarocadRepairPromptOptions {
 /** Formats a single `BarocadDiagnostic` with its `kind`, optional line, and structured `remediation` hint. */
 export function formatBarocadDiagnosticLine(diag: BarocadDiagnostic): string {
   const location = diag.line !== undefined ? ` (line ${diag.line})` : '';
-  const parts = [`[${diag.kind}]${location}: ${diag.message}`];
+  const severitySuffix =
+    diag.severity && diag.severity !== 'error' ? `/${diag.severity}` : '';
+  const parts = [`[${diag.kind}${severitySuffix}]${location}: ${diag.message}`];
+  if (diag.coplanarOverlap) {
+    const { bodies, plane, areaMm2 } = diag.coplanarOverlap;
+    parts.push(
+      `coplanarOverlap(bodies=[${bodies[0]}, ${bodies[1]}], plane=${plane.axis}@${plane.offset}mm, area=${areaMm2}mm^2)`,
+    );
+  }
   const rem = diag.remediation;
   if (rem) {
     const details: string[] = [`action=${rem.action}`];
@@ -275,17 +283,26 @@ export function formatBarocadRepairPrompt(
     'The previous BaroCAD script failed B-Rep compilation/evaluation with these exact errors:',
     errors.map(e => `- ${e}`).join('\n'),
   ];
+  const isInfoDiag = (d: BarocadDiagnostic) => d.kind === 'info' || d.severity === 'info';
+  const isNonBlockingWarning = (d: BarocadDiagnostic) =>
+    !isInfoDiag(d) && (d.kind === 'coplanar_overlap' || d.severity === 'warning');
   const allDiagnostics = options?.diagnostics?.filter(Boolean) ?? [];
-  const structuredDiagnostics = allDiagnostics.filter(d => d.kind !== 'info');
-  const infoDiagnostics = allDiagnostics.filter(d => d.kind === 'info');
+  const infoDiagnostics = allDiagnostics.filter(isInfoDiag);
+  const promotedWarnings = allDiagnostics.filter(isNonBlockingWarning);
+  const structuredDiagnostics = allDiagnostics.filter(
+    d => !isInfoDiag(d) && !isNonBlockingWarning(d),
+  );
   if (structuredDiagnostics.length > 0) {
     sections.push(
       `Structured Diagnostics & Remediation Hints:\n${structuredDiagnostics.map(formatBarocadDiagnosticLine).join('\n')}`,
     );
   }
   const allWarningDiagnostics = options?.warningDiagnostics?.filter(Boolean) ?? [];
-  const warningDiagnostics = allWarningDiagnostics.filter(d => d.kind !== 'info');
-  const infoWarnings = allWarningDiagnostics.filter(d => d.kind === 'info');
+  const infoWarnings = allWarningDiagnostics.filter(isInfoDiag);
+  const warningDiagnostics = [
+    ...promotedWarnings,
+    ...allWarningDiagnostics.filter(d => !isInfoDiag(d)),
+  ];
   if (warningDiagnostics.length > 0) {
     sections.push(
       `Structured Warning Diagnostics:\n${warningDiagnostics.map(formatBarocadDiagnosticLine).join('\n')}`,
