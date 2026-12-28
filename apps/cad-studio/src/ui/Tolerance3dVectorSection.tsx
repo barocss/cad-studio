@@ -6,7 +6,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   evaluateVector3dStack,
   getVector3dPreset,
@@ -72,18 +78,21 @@ export function Tolerance3dVectorSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>3D Kinematic / Vector Preset</span>
-            <NativeSelect
-              aria-label="3D Vector Stack Preset"
+            <Select
               value={presetId}
-              onChange={(e) => selectPreset(e.target.value as Vector3dPresetId)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => selectPreset(v as Vector3dPresetId)}
             >
-              {VECTOR_3D_STACK_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="3D Vector Stack Preset" className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VECTOR_3D_STACK_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">

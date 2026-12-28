@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   HYBRID_REVERSE_DEFAULTS,
   HYBRID_SCAN_PRESETS,
@@ -80,18 +86,21 @@ export function HybridReverseEngSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
             Scan Source / Preset
-            <NativeSelect
-              aria-label="Hybrid Reverse Engineering Scan Source"
+            <Select
               value={presetId}
-              onChange={e => setPresetId(e.target.value as HybridScanPresetId)}
-              className="h-6 w-full text-[11px]"
+              onValueChange={v => setPresetId(v as HybridScanPresetId)}
             >
-              {HYBRID_SCAN_PRESETS.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="Hybrid Reverse Engineering Scan Source" className="h-6 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {HYBRID_SCAN_PRESETS.map(p => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">

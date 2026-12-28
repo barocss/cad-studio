@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   MESH_REPAIR_PRESETS,
   MESH_REPAIR_QEM_DEFAULTS,
@@ -118,21 +124,21 @@ export function MeshRepairQemSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Mesh Source / Defect Case</span>
-            <NativeSelect
-              aria-label="Mesh Repair Preset"
+            <Select
               value={presetId}
-              onChange={(e) =>
-                handlePresetChange(e.target.value as MeshRepairPresetId)
-              }
-              className="h-7 text-[11px]"
-              data-cad-field="mesh-repair-preset"
+              onValueChange={(v) => handlePresetChange(v as MeshRepairPresetId)}
             >
-              {MESH_REPAIR_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="Mesh Repair Preset" className="h-7 w-full text-[11px]" data-cad-field="mesh-repair-preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MESH_REPAIR_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">

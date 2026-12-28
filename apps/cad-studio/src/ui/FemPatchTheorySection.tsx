@@ -7,7 +7,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateFemPatchTheoryPanel,
@@ -76,18 +82,21 @@ export function FemPatchTheorySection() {
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               {t('femLab.patch.meshGrid')}
-              <NativeSelect
-                aria-label={t('femLab.patch.meshGrid')}
+              <Select
                 value={gridKey}
-                onChange={(e) => setGridKey(e.target.value as FemGridKey)}
-                className="h-6 w-full text-[11px]"
+                onValueChange={(v) => setGridKey(v as FemGridKey)}
               >
-                {FEM_PATCH_GRID_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.value === '8x1x2' ? t('femLab.patch.gridCoarse') : t('femLab.patch.gridMedium')}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('femLab.patch.meshGrid')} className="h-6 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FEM_PATCH_GRID_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.value === '8x1x2' ? t('femLab.patch.gridCoarse') : t('femLab.patch.gridMedium')}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               {t('femLab.patch.youngsModulus')}

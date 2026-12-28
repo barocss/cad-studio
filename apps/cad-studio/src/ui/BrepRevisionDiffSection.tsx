@@ -3,7 +3,13 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   REV_DIFF_SCENARIOS,
   captureBaselineFromBrep,
@@ -117,18 +123,21 @@ export function BrepRevisionDiffSection({ doc, onCommit }: BrepRevisionDiffSecti
           <>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Parametric Revision Pair</span>
-              <NativeSelect
+              <Select
                 value={scenarioId}
-                onChange={(e) => setScenarioId(e.target.value as RevDiffScenarioId)}
-                className="h-7 text-[11px]"
-                data-cad-field="revdiff-scenario"
+                onValueChange={(v) => setScenarioId(v as RevDiffScenarioId)}
               >
-                {REV_DIFF_SCENARIOS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="revdiff-scenario">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {REV_DIFF_SCENARIOS.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-2 gap-1.5">

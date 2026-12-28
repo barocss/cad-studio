@@ -14,7 +14,13 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   clearStudioShadowReports,
   getStudioPluginChannels,
@@ -378,17 +384,19 @@ export const PluginDevKernelLabTab = memo(function PluginDevKernelLabTab({
 
         {/* Benchmark Trigger Bar */}
         <div className="flex items-center gap-2">
-          <NativeSelect
-            aria-label={t('pluginLab.shadowOpAria')}
-            data-shadow-op-select="true"
-            className="h-8 w-44 text-[12px]"
+          <Select
             value={selectedOp}
-            onChange={e => setSelectedOp(e.target.value as KernelOpKind)}
+            onValueChange={v => setSelectedOp(v as KernelOpKind)}
           >
-            {SHADOW_OPS.map(op => (
-              <option key={op} value={op}>{op}</option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label={t('pluginLab.shadowOpAria')} data-shadow-op-select="true" className="h-8 w-44 text-[12px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SHADOW_OPS.map(op => (
+                <SelectItem key={op} value={op}>{op}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button
             type="button"
             size="sm"

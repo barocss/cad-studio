@@ -6,7 +6,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   CMM_INSPECTION_DEFAULTS,
   CMM_PRESETS,
@@ -69,18 +75,21 @@ export function CmmInspectionSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>CMM Inspection Fixture Preset</span>
-            <NativeSelect
-              aria-label="CMM Inspection Preset"
+            <Select
               value={presetId}
-              onChange={(e) => setPresetId(e.target.value as CmmPresetId)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setPresetId(v as CmmPresetId)}
             >
-              {CMM_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="CMM Inspection Preset" className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CMM_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-3 gap-1.5">

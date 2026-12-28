@@ -24,7 +24,6 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { StudioNotice } from '../app/studioNotice';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { NativeSelect } from '@/components/ui/native-select';
 import {
   createBlankConfigurationRow,
   DESIGN_TABLE_MATERIAL_PRESETS,
@@ -708,20 +707,26 @@ export function DesignTablePanel({
 
                         <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span className="shrink-0">{t('designTable.materialLabel')}</span>
-                          <NativeSelect
-                            aria-label={`${displayRowName} ${t('designTable.materialLabel')}`}
-                            data-cad-design-row-material={row.name}
-                            value={DESIGN_TABLE_MATERIAL_PRESETS.find((m) => m.label === row.material)?.id ?? ''}
-                            onChange={(e) => handleMaterialChange(idx, e.target.value)}
-                            className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs text-foreground"
+                          <Select
+                            value={DESIGN_TABLE_MATERIAL_PRESETS.find((m) => m.label === row.material)?.id ?? '__default__'}
+                            onValueChange={(v) => handleMaterialChange(idx, v === '__default__' ? '' : v)}
                           >
-                            <option value="">{t('designTable.materialDefault')}</option>
-                            {DESIGN_TABLE_MATERIAL_PRESETS.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.label} ({m.densityGPerCm3.toFixed(2)} g/cm³)
-                              </option>
-                            ))}
-                          </NativeSelect>
+                            <SelectTrigger
+                              aria-label={`${displayRowName} ${t('designTable.materialLabel')}`}
+                              data-cad-design-row-material={row.name}
+                              className="h-6 min-w-0 flex-1 text-xs"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__default__">{t('designTable.materialDefault')}</SelectItem>
+                              {DESIGN_TABLE_MATERIAL_PRESETS.map((m) => (
+                                <SelectItem key={m.id} value={m.id}>
+                                  {m.label} ({m.densityGPerCm3.toFixed(2)} g/cm³)
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </label>
 
                         {paramKeys.length > 0 && (() => {

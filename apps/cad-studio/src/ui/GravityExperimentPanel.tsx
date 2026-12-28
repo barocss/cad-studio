@@ -9,7 +9,13 @@ import { GravityExperimentRecord, type GravityExperimentMaterialPreview } from '
 import { GravityExperimentDefinition } from '@barocss/cad-model/api/experimentDefinition';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { AuditDisclosure } from './AuditDisclosure';
 import { InfoTip } from './InfoTip';
 import { CONTROL, FIELD } from './panelStyles';
@@ -417,11 +423,16 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
     {panelOpen && <div className="mt-1 space-y-1">
     <p className="muted">{t('gravity.guide')}</p>
     <label className={FIELD}><span>{t('gravity.jointId')}</span>
-      <NativeSelect className={CONTROL} aria-label="Gravity experiment joint ID" value={input.joint} onChange={event => change('joint', event.target.value)}>
-        <option value="">{t('gravity.chooseJoint')}</option>
-        {input.joint && !joints.some(joint => joint.key === input.joint) && <option value={input.joint}>{t('gravity.previousJoint', { id: input.joint })}</option>}
-        {joints.map(joint => <option key={joint.key} value={joint.key}>{joint.key} ({joint.type})</option>)}
-      </NativeSelect></label>
+      <Select value={input.joint || '__none__'} onValueChange={v => change('joint', v === '__none__' ? '' : v)}>
+        <SelectTrigger className={`${CONTROL} w-full`} aria-label="Gravity experiment joint ID">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">{t('gravity.chooseJoint')}</SelectItem>
+          {input.joint && !joints.some(joint => joint.key === input.joint) && <SelectItem value={input.joint}>{t('gravity.previousJoint', { id: input.joint })}</SelectItem>}
+          {joints.map(joint => <SelectItem key={joint.key} value={joint.key}>{joint.key} ({joint.type})</SelectItem>)}
+        </SelectContent>
+      </Select></label>
     <label className={FIELD}><span>{t('gravity.angle')}</span>
       <Input className={CONTROL} type="number" step="any" aria-label="Gravity experiment angle (degree)" value={input.angle} onChange={event => change('angle', event.target.value)} /></label>
     {(['x', 'y', 'z'] as const).map(axis => <label className={FIELD} key={axis}><span>{t('gravity.gravityAxis', { axis: axis.toUpperCase() })}</span>

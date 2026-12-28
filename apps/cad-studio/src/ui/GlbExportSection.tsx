@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   evaluateGlbExport,
   GLB_EXPORT_DEFAULTS,
@@ -100,20 +106,21 @@ export function GlbExportSection({ doc }: GlbExportSectionProps) {
           <div className="grid grid-cols-3 gap-1.5">
             <label className="col-span-2 flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('glbExport.exportGeometry')}</span>
-              <NativeSelect
-                aria-label={t('glbExport.sourceAria')}
+              <Select
                 value={sourceId}
-                onChange={(e) =>
-                  setSourceId(e.target.value as GlbSourcePresetId)
-                }
-                className="h-7 text-[11px]"
+                onValueChange={(v) => setSourceId(v as GlbSourcePresetId)}
               >
-                {GLB_SOURCE_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('glbExport.sourceAria')} className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GLB_SOURCE_PRESETS.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('glbExport.revision')}</span>
