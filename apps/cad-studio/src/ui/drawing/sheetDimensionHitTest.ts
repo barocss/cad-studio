@@ -10,10 +10,13 @@ function pointToSegmentDist(p: XY, a: XY, b: XY): number {
 }
 
 function pointToTextBoxDist(p: XY, mark: Extract<Mark, { kind: 'text' }>): number {
+  if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(mark.at[0]) || !Number.isFinite(mark.at[1]) || !Number.isFinite(mark.size)) {
+    return Infinity;
+  }
   const size = Math.max(1.8, mark.size);
   const w = Math.max(size * 1.4, mark.text.length * size * 0.65);
   const h = size * 1.35;
-  const angleRad = ((mark.angle ?? 0) * Math.PI) / 180;
+  const angleRad = ((Number.isFinite(mark.angle) ? (mark.angle ?? 0) : 0) * Math.PI) / 180;
   const dx = p[0] - mark.at[0];
   const dy = p[1] - mark.at[1];
   const cos = Math.cos(-angleRad);
@@ -74,7 +77,7 @@ export function hitSheetDimension(
   dimensions: readonly DrawingDimension[],
   toleranceMm = 3.2,
 ): DrawingDimension | null {
-  if (!sheet || !dimensions.length) return null;
+  if (!sheet || !dimensions.length || !Number.isFinite(q[0]) || !Number.isFinite(q[1]) || !Number.isFinite(toleranceMm)) return null;
   const byId = new Map(dimensions.map(d => [d.id, d]));
   let bestDim: DrawingDimension | null = null;
   let bestScore = Infinity;

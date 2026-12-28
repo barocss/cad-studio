@@ -67,11 +67,25 @@ function boxesOverlap(
   return a[0] < b[2] - eps && a[2] > b[0] + eps && a[1] < b[3] - eps && a[3] > b[1] + eps;
 }
 
+function isFiniteBox4(b: readonly [number, number, number, number]): boolean {
+  return (
+    Number.isFinite(b[0]) &&
+    Number.isFinite(b[1]) &&
+    Number.isFinite(b[2]) &&
+    Number.isFinite(b[3]) &&
+    b[2] >= b[0] &&
+    b[3] >= b[1]
+  );
+}
+
 /** Verifies that all visible views fit inside the printable frame, clear the title block, and do not overlap. */
 export function checkDrawingViewsFit(layout: SheetLayout): DrawingViewsFitCheck {
   const placed = visiblePlacements(layout);
   const [fx0, fy0, fx1, fy1] = layout.frame;
   const title = layout.title;
+  if (!isFiniteBox4(layout.frame) || !isFiniteBox4(title)) {
+    return { fits: false, overflowsFrame: true, overlapsTitle: false, overlappingViews: false };
+  }
   const eps = 0.5;
   let overflowsFrame = false;
   let overlapsTitle = false;
@@ -79,6 +93,10 @@ export function checkDrawingViewsFit(layout: SheetLayout): DrawingViewsFitCheck 
 
   for (let i = 0; i < placed.length; i++) {
     const b = placed[i].box;
+    if (!isFiniteBox4(b)) {
+      overflowsFrame = true;
+      continue;
+    }
     if (b[0] < fx0 - eps || b[1] < fy0 - eps || b[2] > fx1 + eps || b[3] > fy1 + eps) {
       overflowsFrame = true;
     }
@@ -86,7 +104,7 @@ export function checkDrawingViewsFit(layout: SheetLayout): DrawingViewsFitCheck 
       overlapsTitle = true;
     }
     for (let j = i + 1; j < placed.length; j++) {
-      if (boxesOverlap(b, placed[j].box, eps)) {
+      if (isFiniteBox4(placed[j].box) && boxesOverlap(b, placed[j].box, eps)) {
         overlappingViews = true;
       }
     }
@@ -469,6 +487,7 @@ export function computeDimensionPaperAabbs(
   layout: SheetLayout,
   marginMm = 8,
 ): ReadonlyArray<readonly [number, number, number, number]> {
+  const safeMargin = Number.isFinite(marginMm) && marginMm >= 0 ? marginMm : 0;
   const placed = new Map<string, ViewPlacement>();
   for (const vp of visiblePlacements(layout)) {
     placed.set(vp.id, vp);
@@ -479,18 +498,20 @@ export function computeDimensionPaperAabbs(
     if (!vp) continue;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const addPt = (pt: readonly [number, number]) => {
+      if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) return;
       const [px, py] = toSheet(vp, [pt[0], pt[1]]);
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
       if (px < minX) minX = px;
       if (px > maxX) maxX = px;
       if (py < minY) minY = py;
       if (py > maxY) maxY = py;
     };
     const addDimPoint = (pt: unknown) => {
-      if (Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number') {
+      if (Array.isArray(pt) && pt.length >= 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
         addPt([pt[0], pt[1]]);
       } else if (pt && typeof pt === 'object' && 'at' in pt) {
         const at = (pt as { at?: unknown }).at;
-        if (Array.isArray(at) && at.length >= 2 && typeof at[0] === 'number' && typeof at[1] === 'number') {
+        if (Array.isArray(at) && at.length >= 2 && Number.isFinite(at[0]) && Number.isFinite(at[1])) {
           addPt([at[0], at[1]]);
         }
       }
@@ -502,8 +523,8 @@ export function computeDimensionPaperAabbs(
     } else if ('center' in dim) {
       addDimPoint((dim as { center?: unknown }).center);
     }
-    if (Number.isFinite(minX)) {
-      boxes.push([minX - marginMm, minY - marginMm, maxX + marginMm, maxY + marginMm]);
+    if (Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY)) {
+      boxes.push([minX - safeMargin, minY - safeMargin, maxX + safeMargin, maxY + safeMargin]);
     }
   }
   return boxes;

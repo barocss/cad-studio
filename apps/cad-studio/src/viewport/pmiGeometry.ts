@@ -22,7 +22,12 @@ const cross = (a: readonly number[], b: readonly number[]): Vec3 => [a[1] * b[2]
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 /** A head's strokes (open, tick) as segments, its filled shapes (filled, dot) as triangles. */
+function isFinite3(v: readonly number[]): boolean {
+  return Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
+}
+
 function pushHead(h: Head3, normal: Vec3, lines: number[], tris: number[]): void {
+  if (!isFinite3(normal) || !isFinite3(h.tip) || !isFinite3(h.dir) || !Number.isFinite(h.length) || !Number.isFinite(h.width)) return;
   const side = unit(cross(normal, h.dir)), t = h.tip, l = h.length, w = h.width / 2;
   const bx = t[0] - h.dir[0] * l, by = t[1] - h.dir[1] * l, bz = t[2] - h.dir[2] * l;
   if (h.style === 'filled') { tris.push(t[0], t[1], t[2], bx + side[0] * w, by + side[1] * w, bz + side[2] * w, bx - side[0] * w, by - side[1] * w, bz - side[2] * w); return; }
@@ -47,8 +52,12 @@ function pushHead(h: Head3, normal: Vec3, lines: number[], tris: number[]): void
 
 /** One annotation's lines (its arcs in chords) and heads, appended. */
 function pushAnnotation(a: ModelAnnotation, lines: number[], tris: number[]): void {
-  for (const l of a.lines) lines.push(l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2]);
+  for (const l of a.lines) {
+    if (!isFinite3(l.a) || !isFinite3(l.b)) continue;
+    lines.push(l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2]);
+  }
   for (const c of a.arcs) {
+    if (!isFinite3(c.center) || !isFinite3(c.u) || !isFinite3(c.v) || !Number.isFinite(c.t0) || !Number.isFinite(c.t1)) continue;
     const n = Math.max(4, Math.ceil(Math.abs(c.t1 - c.t0) / ARC_STEP));
     for (let k = 0; k < n; k++) {
       const s = c.t0 + (c.t1 - c.t0) * k / n, e = c.t0 + (c.t1 - c.t0) * (k + 1) / n;
@@ -73,7 +82,13 @@ export function pmiDrawings(items: readonly ModelAnnotation[], selected: string 
 
 const ALIGN = { start: 0, middle: 0.5, end: 1 } as const;
 /** Whether a plane is seen nearly edge-on from `forward` (the eye's direction). */
-export const pmiEdgeOn = (normal: readonly number[], forward: readonly number[]) => Math.abs(normal[0] * forward[0] + normal[1] * forward[1] + normal[2] * forward[2]) < PMI_EDGE_ON;
+export const pmiEdgeOn = (normal: readonly number[], forward: readonly number[]): boolean => {
+  if (!isFinite3(normal) || !isFinite3(forward)) return true;
+  const nl = Math.hypot(normal[0], normal[1], normal[2]);
+  const fl = Math.hypot(forward[0], forward[1], forward[2]);
+  if (!(nl > 1e-12) || !(fl > 1e-12)) return true;
+  return Math.abs(normal[0] * forward[0] + normal[1] * forward[1] + normal[2] * forward[2]) / (nl * fl) < PMI_EDGE_ON;
+};
 const hex = (c: readonly number[]) => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 
 /**
@@ -104,6 +119,7 @@ function segmentDistance(px: number, py: number, a: [number, number], b: [number
 export type PmiTextBounds = Map<string, { left: number; top: number; right: number; bottom: number }[]>;
 /** Committed renderer boxes when supplied; legacy callers retain estimated spans. Line distance and array-first ties are unchanged. */
 export function pmiPick(items: readonly ModelAnnotation[], project: Project, x: number, y: number, radius = 8, textBounds?: PmiTextBounds): string | null {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius < 0) return null;
   let best: string | null = null, bestD = radius;
   for (const a of items) {
     let d = Infinity;
@@ -143,7 +159,11 @@ export function pmiSelection(a: ModelAnnotation, bodies: readonly Pick<BodyResul
 }
 
 /** Distance helper for tests and the viewport: a world vector's length. */
-export const pmiLength = (a: readonly number[], b: readonly number[]) => Math.hypot(...sub(a, b));
+export const pmiLength = (a: readonly number[], b: readonly number[]): number => {
+  if (!isFinite3(a) || !isFinite3(b)) return 0;
+  const l = Math.hypot(...sub(a, b));
+  return Number.isFinite(l) ? l : 0;
+};
 
 /** Which annotations face the eye (nearly edge-on) from `forward`, as a key: their labels are rebuilt only when it changes. */
 export function pmiFacingKey(items: readonly ModelAnnotation[], forward: readonly number[]): string {

@@ -26,6 +26,18 @@ import { detailPaperDragAt } from '../src/ui/drawing/detailPaperDrag';
 import { formatSurfaceRoughnessLabel } from '../src/drawing/surfaceRoughnessCallout';
 import { computeHvBadgeScreenPosition, isSegmentVertical } from '../src/sketch/hvBadgeGeometry';
 import { appendLassoPoint } from '../src/viewport/lassoSelection';
+import { suggestDetailViewRegion } from '../src/ui/drawing/projectionSheetBridge';
+import { projectMeasure3dPulledGeometry } from '../src/viewport/dimension3dPullOut';
+import { resolveSketchPullOutOrientation } from '../src/viewport/sketchDimensionPullOut';
+import { checkDrawingViewsFit, computeDimensionPaperAabbs } from '../src/ui/drawing/drawingAutoDimFit';
+import { pmiEdgeOn, pmiLength, pmiPick } from '../src/viewport/pmiGeometry';
+import { pointIn } from '../src/ui/drawing/workspaceSnap';
+import { hitSheetDimension } from '../src/ui/drawing/sheetDimensionHitTest';
+import { resolvePickPixel } from '../src/viewport/pickPixelCoords';
+import { computeQuadViewportRects, createDefaultQuadViewportState, projectWorldPointToPane, unprojectPanePointToWorld } from '../src/viewport/quadViewportLayout';
+import { draftEllipse, ellipseAxis, ellipseSamples } from '../src/viewport/ellipseDraft';
+import { draggedSpline, splineHandleGeometry } from '../src/viewport/splineHandles';
+import { projectSketchEdge } from '../src/viewport/sketchOutlinePick';
 
 function setupBracketDrawing() {
   const doc = starterDoc();
@@ -193,4 +205,90 @@ test('non-finite guards in hvBadgeGeometry, lassoSelection, detailPaperDrag, sec
 
   const roughLabel = formatSurfaceRoughnessLabel({ metric: 'Ra', valueUm: Number.NaN, process: 'machined' });
   assert.equal(roughLabel.includes('NaN'), false);
+});
+
+test('non-finite & normalization guards across drawing/viewport helpers (#1686, #1690, #1691, #1692)', () => {
+  // #1686
+  const detailRegion = suggestDetailViewRegion(
+    { front: { min: [Number.NaN, -10], max: [10, 10], edges: [], circles: [], faces: [], right: [1, 0, 0], up: [0, 1, 0] } } as unknown as Parameters<typeof suggestDetailViewRegion>[0],
+    'front',
+  );
+  assert.deepEqual(detailRegion, { cx: 0, cy: 0, radius: 10 });
+  assert.equal(projectMeasure3dPulledGeometry([0, 0], [100, 0], [0, 20], [100, 20], Number.NaN, 600), null);
+  assert.equal(resolveSketchPullOutOrientation([0, 0], [10, 10], [Number.NaN, 5], true), 'aligned');
+
+  // #1690
+  assert.equal(pmiEdgeOn([0, 0, 10], [1, 0, 0.05]), true);
+  assert.equal(pmiEdgeOn([Number.NaN, 0, 1], [0, 0, 1]), true);
+  assert.equal(pmiLength([Number.NaN, 0, 0], [1, 0, 0]), 0);
+  const ann = {
+    id: 'ann-1',
+    plane: { origin: [0, 0, 0], normal: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0] },
+    lines: [{ a: [0, 0, 0], b: [10, 0, 0] }],
+    arcs: [],
+    arrows: [],
+    texts: [],
+    targets: [],
+  } as unknown as Parameters<typeof pmiPick>[0][number];
+  assert.equal(pmiPick([ann], p => [p[0], p[1]], 5, 0, Number.POSITIVE_INFINITY), null);
+
+  const { views, settings, layout } = setupBracketDrawing();
+  const pt = pointIn(views.front, { view: 'front', edge: 'e1', at: 'end', near: [Number.NaN, 0, 0] } as unknown as Parameters<typeof pointIn>[1]);
+  assert.deepEqual(pt, [0, 0]);
+
+  const badMarginBoxes = computeDimensionPaperAabbs(
+    [{ id: 'd1', kind: 'linear', view: 'front', a: { at: [0, 0] }, b: { at: [10, 0] }, place: [5, 5], orient: 'horizontal' }] as unknown as Parameters<typeof computeDimensionPaperAabbs>[0],
+    layout,
+    Number.NaN,
+  );
+  assert.ok(badMarginBoxes.every(b => b.every(Number.isFinite)));
+
+  const badLayout = {
+    ...layout,
+    views: { ...layout.views, front: { ...layout.views.front, box: [Number.POSITIVE_INFINITY, 20, Number.NEGATIVE_INFINITY, 90] as [number, number, number, number] } },
+  };
+  const fit = checkDrawingViewsFit(badLayout);
+  assert.equal(fit.fits, false);
+  assert.equal(fit.overflowsFrame, true);
+
+  // #1691
+  const sheetWithText = buildSheet(views, layout, settings, { title: 'Test', date: '2026-12-09' });
+  const fakeTextSheet = {
+    ...sheetWithText,
+    groups: [
+      {
+        role: 'dimension',
+        id: 'd1',
+        marks: [{ kind: 'text', at: [10, 10], text: '64', size: 3.5, anchor: 'middle' }],
+      },
+    ],
+  } as unknown as typeof sheetWithText;
+  assert.equal(hitSheetDimension([Number.NaN, 0], fakeTextSheet, [{ id: 'd1' } as unknown as Parameters<typeof hitSheetDimension>[2][number]]), null);
+
+  const pxNaN = resolvePickPixel(Number.NaN, 100, 800, 600, 1600, 1200);
+  assert.equal(pxNaN.inBounds, false);
+  assert.equal(Number.isFinite(pxNaN.px) && Number.isFinite(pxNaN.pointerNdcX) && Number.isFinite(pxNaN.sampleNdcX), true);
+
+  const qState = { ...createDefaultQuadViewportState(), mode: '4-up' as const };
+  const rects = computeQuadViewportRects(qState, Number.NaN, 600);
+  assert.equal(rects.every(r => Number.isFinite(r.x) && Number.isFinite(r.width)), true);
+  const topPane = qState.panes[0]!;
+  const hl = projectWorldPointToPane([Number.NaN, 0, 0], topPane, Number.NaN);
+  assert.equal(Number.isFinite(hl.u) && Number.isFinite(hl.v), true);
+  const wp = unprojectPanePointToWorld(topPane, Number.NaN, 0.5, [0, 0, 0], 100, Number.POSITIVE_INFINITY);
+  assert.equal(wp.every(Number.isFinite), true);
+
+  // #1692
+  assert.equal(ellipseAxis([0, 0], [Number.POSITIVE_INFINITY, 0]), null);
+  assert.equal(draftEllipse({ c: [0, 0], a: [10, 0] }, [0, Number.POSITIVE_INFINITY]), null);
+  assert.deepEqual(ellipseSamples({ center: [Number.NaN, 0], rx: 10, ry: 5, angle: 0 }, 4), []);
+
+  const spDef = { closed: true, fit: [[0, 0], [20, 0], [10, 15]] as [number, number][], handles: [0, 90, 180] };
+  assert.equal(draggedSpline(spDef, { kind: 'fit', i: 0 }, [Number.NaN, Number.POSITIVE_INFINITY]), spDef);
+  assert.equal(draggedSpline(spDef, { kind: 'handle', i: 0, sign: 1 }, [Number.POSITIVE_INFINITY, 0]), spDef);
+  const spGeom = splineHandleGeometry(spDef, () => [Number.NaN, Number.NaN]);
+  assert.equal(spGeom.every(g => g.c.every(Number.isFinite) && g.fwd.every(Number.isFinite)), true);
+
+  const arcPts = projectSketchEdge({ points: [[0, 0], [10, 0]], bulges: [0.5] }, 0, (x, y) => [x, y], -1);
+  assert.ok(arcPts.length > 2, `expected curved arc sampling with negative orthographicScale, got ${arcPts.length}`);
 });

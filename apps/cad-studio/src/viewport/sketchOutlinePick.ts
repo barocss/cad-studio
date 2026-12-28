@@ -50,11 +50,14 @@ export function projectSketchEdge(shape: Pick<Polygon, 'points' | 'bulges' | 'be
     return [a, ...sampleSegment(a, b, 0, 20, bez).slice(1), b].map(point);
   }
   if (!bulge || (a[0] === b[0] && a[1] === b[1])) return [point(a), point(b)];
-  if (orthographicScale === undefined || !Number.isFinite(orthographicScale)) {
+  if (orthographicScale === undefined || !Number.isFinite(orthographicScale) || orthographicScale <= 0) {
     return [a, ...sampleSegment(a, b, bulge, 16).slice(1), b].map(point);
   }
   const { center, radius, sweep, start } = arcOf(a, b, bulge);
   const screenRadius = radius * orthographicScale;
+  if (!Number.isFinite(screenRadius) || screenRadius <= 0) {
+    return [a, ...sampleSegment(a, b, bulge, 16).slice(1), b].map(point);
+  }
   // Sagitta r * (1 - cos(step/2)) = 2r * sin²(step/4). The budget bounds work at extreme zoom.
   const step = Math.min(Math.PI / 2, 4 * Math.asin(Math.sqrt(Math.min(1, ARC_TOLERANCE_CSS / (2 * screenRadius)))));
   const steps = Math.min(ARC_MAX_SEGMENTS, Math.max(2, Math.ceil(Math.abs(sweep) / step)));

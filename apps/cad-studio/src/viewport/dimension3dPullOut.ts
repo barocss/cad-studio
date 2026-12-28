@@ -260,7 +260,7 @@ export function projectMeasure3dPulledGeometry(
   const [bx, by] = edgeB2;
   const [dax, day] = dimA2;
   const [dbx, dby] = dimB2;
-  if (![ax, ay, bx, by, dax, day, dbx, dby].every(Number.isFinite)) return null;
+  if (![ax, ay, bx, by, dax, day, dbx, dby, viewportW, viewportH].every(Number.isFinite)) return null;
 
   const dx = dbx - dax;
   const dy = dby - day;

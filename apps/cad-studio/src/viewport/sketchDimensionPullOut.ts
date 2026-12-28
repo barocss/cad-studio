@@ -188,6 +188,7 @@ export function resolveSketchPullOutOrientation(
   allowAxisSwitch: boolean,
 ): SketchPullOutOrientation {
   if (!allowAxisSwitch) return 'aligned';
+  if (![a[0], a[1], b[0], b[1], cursor[0], cursor[1]].every(Number.isFinite)) return 'aligned';
   const dx = Math.abs(b[0] - a[0]);
   const dy = Math.abs(b[1] - a[1]);
   if (dx < AXIS_EPS || dy < AXIS_EPS) return 'aligned';
