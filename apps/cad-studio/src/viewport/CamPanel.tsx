@@ -533,14 +533,14 @@ export function CamPanel({
             return (
               <label key={axis} className="flex flex-col gap-0.5 text-muted-foreground">
                 <span>{axis} (mm)</span>
-                <input
+                <Input
                   type="number"
                   min={CAM_STOCK_DIM_LIMITS.minMm}
                   max={CAM_STOCK_DIM_LIMITS.maxMm}
                   step={1}
                   aria-label={t('cam.aria.stockAxis', { axis })}
                   aria-invalid={invalid || undefined}
-                  className={`h-7 w-full rounded border bg-background px-1.5 font-mono text-[12px] text-foreground ${invalid ? 'border-destructive' : 'border-border'}`}
+                  className={`h-7 w-full px-1.5 font-mono text-[12px] ${invalid ? 'border-destructive' : ''}`}
                   value={blockDimDrafts[idx]}
                   onChange={e => {
                     const nextRaw = e.target.value;
@@ -1374,7 +1374,7 @@ export function CamPanel({
         </div>
       )}
     </div>
-    <label className="flex items-center gap-1.5 text-[12px]">{t('cam.grid')} <input aria-label={t('cam.aria.gridPitch')} type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
+    <label className="flex items-center gap-1.5 text-[12px]">{t('cam.grid')} <Input aria-label={t('cam.aria.gridPitch')} type="number" min="0.05" step="0.1" value={options.cellPitch} className="w-16 px-1.5 font-mono"
       onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) onOptions({ cellPitch: n }); }} /> mm</label>
     <div className="flex flex-col gap-1.5">
       <label htmlFor="cam-set-tool-checkbox" className="flex items-center gap-2 cursor-pointer select-none text-[12px]">
@@ -1394,9 +1394,9 @@ export function CamPanel({
             {KINDS.map(k => <SelectItem key={k} value={k}>{k}</SelectItem>)}
           </SelectContent>
         </Select>
-        <input aria-label={t('cam.aria.toolDiameter')} type="number" min="0.1" step="0.5" value={tool.diameter ?? pkg?.tool.diameter ?? 6} style={{ width: 56 }}
+        <Input aria-label={t('cam.aria.toolDiameter')} type="number" min="0.1" step="0.5" value={tool.diameter ?? pkg?.tool.diameter ?? 6} className="w-14 px-1.5 font-mono"
           onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) setTool({ diameter: n }); }} /> Ø mm
-        {tool.kind === 'bull' && <><input aria-label={t('cam.aria.toolCornerRadius')} type="number" min="0.05" step="0.25" value={tool.cornerRadius ?? (tool.diameter ?? 6) / 4} style={{ width: 56 }}
+        {tool.kind === 'bull' && <><Input aria-label={t('cam.aria.toolCornerRadius')} type="number" min="0.05" step="0.25" value={tool.cornerRadius ?? (tool.diameter ?? 6) / 4} className="w-14 px-1.5 font-mono"
           onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) setTool({ cornerRadius: n }); }} /> r mm</>}
       </div>}
     </div>

@@ -10,6 +10,7 @@ import {
 import { PrintLayerHeight } from './PrintLayerHeight';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -19,7 +20,9 @@ import {
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
-import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import type { StudioLocale } from '../i18n/studioI18n';
+import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import type { Vec3 } from '@barocss/cad-model/engine';
@@ -130,13 +133,23 @@ export function localizePrintBedFitMessage(raw: string, t: StudioTranslateFn): s
 }
 
 /** Localizes well-known English scope summary strings returned by `@barocss/cad-model/mfg` (#1417, #1917). */
-export function localizePrintScopeSummary(raw: string, t: StudioTranslateFn): string {
+export function localizePrintScopeSummary(raw: string, t: StudioTranslateFn, locale?: StudioLocale): string {
   if (!raw) return raw;
   const trimmed = raw.trim();
   const checkedVisible = /^Checked:\s*(\d+)\s+visible\s+made\s+bod(?:y|ies)\s*(\([^)]+\))?(?:\s*·\s*Mode:\s*(.+))?$/i.exec(trimmed);
   if (checkedVisible) {
     const count = checkedVisible[1]!;
-    const names = checkedVisible[2] ? ` ${checkedVisible[2]}` : '';
+    const rawNames = checkedVisible[2]
+      ? checkedVisible[2]
+          .slice(1, -1)
+          .split(',')
+          .map(part => {
+            const p = part.trim();
+            return locale ? formatTreeFeatureLabel(p, locale) : p;
+          })
+          .join(', ')
+      : '';
+    const names = rawNames ? ` (${rawNames})` : '';
     const rawMode = checkedVisible[3]?.trim();
     if (rawMode) {
       const mode = /^per body$/i.test(rawMode)
@@ -171,6 +184,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
   printerControls?: PrintPrinterControls;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const activeKeymap = useActiveKeymap();
   const printFaceShortcut = getShortcutLabel('model.printFace', activeKeymap) ?? '⌘B';
   const [addOpen, setAddOpen] = useState(false);
@@ -247,7 +261,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
           : t('mfg.print.bedZContours', { z: d!.layer.z.toFixed(3), count: d!.layer.contours.length });
       })()}
       {!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label={t('printPanel.aria.contourWarning')}> {warnings.join(' ')}</span>}
-      {scopeHint && <span aria-label={t('printPanel.aria.sourceScope')}> {localizePrintScopeSummary(scopeHint, t)}</span>}
+      {scopeHint && <span aria-label={t('printPanel.aria.sourceScope')}> {localizePrintScopeSummary(scopeHint, t, locale)}</span>}
     </div>
     {(printerControls || placement) && (
       <section className="print-placement-box" aria-label={t('print.aria.printerBedPlacement')}>
@@ -307,8 +321,9 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                   <label style={{ flex: '1 1 120px', fontSize: 11, minWidth: 0 }}>
                     {t('mfg.print.customName')}
-                    <input
+                    <Input
                       type="text"
+                      className="w-full"
                       aria-label={t('printPanel.aria.printerName')}
                       placeholder="Custom 180"
                       value={newName}
@@ -335,21 +350,21 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 <div className="print-printer-grid">
                   <label>
                     X (mm)
-                    <input type="number" step="1" min="1" aria-label={t('printPanel.aria.buildWidthX')} value={newX} onChange={e => setNewX(e.target.value)} />
+                    <Input type="number" step="1" min="1" className="w-full px-1.5 font-mono" aria-label={t('printPanel.aria.buildWidthX')} value={newX} onChange={e => setNewX(e.target.value)} />
                   </label>
                   <label>
                     Y (mm)
-                    <input type="number" step="1" min="1" aria-label={t('printPanel.aria.buildDepthY')} value={newY} onChange={e => setNewY(e.target.value)} />
+                    <Input type="number" step="1" min="1" className="w-full px-1.5 font-mono" aria-label={t('printPanel.aria.buildDepthY')} value={newY} onChange={e => setNewY(e.target.value)} />
                   </label>
                   <label>
                     Z (mm)
-                    <input type="number" step="1" min="1" aria-label={t('printPanel.aria.buildHeightZ')} value={newZ} onChange={e => setNewZ(e.target.value)} />
+                    <Input type="number" step="1" min="1" className="w-full px-1.5 font-mono" aria-label={t('printPanel.aria.buildHeightZ')} value={newZ} onChange={e => setNewZ(e.target.value)} />
                   </label>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
                     {t('mfg.print.customLayer')}
-                    <input type="number" step="0.01" min="0.01" style={{ width: 64 }} aria-label={t('printPanel.aria.customLayerHeight')} value={newLayer} onChange={e => setNewLayer(e.target.value)} />
+                    <Input type="number" step="0.01" min="0.01" className="w-16 px-1.5 font-mono" aria-label={t('printPanel.aria.customLayerHeight')} value={newLayer} onChange={e => setNewLayer(e.target.value)} />
                   </label>
                   <div style={{ display: 'inline-flex', gap: 4 }}>
                     <Button type="button" size="xs" variant="secondary" aria-label={t('printPanel.aria.savePrinter')} onClick={handleSaveCustomPrinter}>
@@ -395,7 +410,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               {localizePrintBedFitMessage(placement.bedFitMessage, t)}
             </div>
             <div className="muted" aria-label={t('printPanel.aria.partScope')} style={{ fontSize: 11 }}>
-              {localizePrintScopeSummary(placement.scopeSummary, t)}
+              {localizePrintScopeSummary(placement.scopeSummary, t, locale)}
             </div>
             {placement.validity === 'valid' && placement.scopeBodies.length > 0 && (
               <ul className="print-scope-list" aria-label={t('printPanel.aria.checkedBodies')}>
@@ -405,7 +420,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                     className={`print-scope-item${body.status !== 'included' ? ' excluded' : ''}`}
                   >
                     <span>
-                      <strong>{body.name}</strong>
+                      <strong>{formatTreeFeatureLabel(body.name, locale)}</strong>
                       {body.hasPrintFace && body.printFaceName ? ` · ${t('mfg.print.printFaceTag', { face: body.printFaceName })}` : ''}
                     </span>
                     <span className={body.fitsBed === false ? 'warn' : 'muted'}>

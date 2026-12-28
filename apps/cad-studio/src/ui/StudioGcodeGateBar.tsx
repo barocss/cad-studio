@@ -222,8 +222,8 @@ export function StudioGcodeGateBar({
           variant={statusKind === 'verified' ? 'secondary' : 'outline'}
           className={
             statusKind === 'verified'
-              ? 'border-emerald-600/60 bg-emerald-600/20 font-mono text-[10.5px] font-semibold text-emerald-950 dark:text-emerald-200'
-              : 'border-amber-600/60 bg-amber-500/20 font-mono text-[10.5px] font-semibold text-amber-950 dark:text-amber-200'
+              ? 'border-[color-mix(in_srgb,var(--studio-ok)_45%,transparent)] bg-[color-mix(in_srgb,var(--studio-ok)_14%,transparent)] font-mono text-[10.5px] font-semibold text-[var(--studio-ok)]'
+              : 'border-[color-mix(in_srgb,var(--studio-warn)_45%,transparent)] bg-[color-mix(in_srgb,var(--studio-warn)_14%,transparent)] font-mono text-[10.5px] font-semibold text-[var(--studio-warn)]'
           }
           data-gcode-gate-badge={statusKind}
         >

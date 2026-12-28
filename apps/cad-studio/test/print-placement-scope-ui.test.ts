@@ -153,4 +153,8 @@ test('#1917: localizePrintScopeSummary translates Checked visible made body and 
   const trKo = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizePrintScopeSummary>[1];
   const localized = localizePrintScopeSummary('Checked: 1 visible made body (Extrude 8) · Mode: Per body', trKo);
   assert.equal(localized, '검사 대상: 표시된 제작 바디 1개 (Extrude 8) · 모드: 바디별');
+  const localizedWithBodyNames = localizePrintScopeSummary('Checked: 1 visible made body (Extrude 8) · Mode: Per body', trKo, 'ko');
+  assert.equal(localizedWithBodyNames, '검사 대상: 표시된 제작 바디 1개 (돌출 8) · 모드: 바디별');
+  const localizedMulti = localizePrintScopeSummary('Checked: 2 visible made bodies (Extrude 8, Revolve 2) · Mode: Component group', trKo, 'ko');
+  assert.equal(localizedMulti, '검사 대상: 표시된 제작 바디 2개 (돌출 8, 회전 2) · 모드: 컴포넌트 그룹');
 });
