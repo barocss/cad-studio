@@ -1890,7 +1890,7 @@ export function StudioInspectorColumn({
                 <div className="insp-body part-summary" data-skeleton-inspector-card="true">
                   <div className="insp-row-head">
                     <span className="insp-group-title truncate">
-                      {single ? single.name : t('inspector.skeleton.selectedMany', { count: picked.length })}
+                      {single ? formatTreeFeatureLabel(single.name, loadStudioLocale()) : t('inspector.skeleton.selectedMany', { count: picked.length })}
                     </span>
                     <span className="insp-pill">{t('inspector.skeleton.badge')}</span>
                   </div>
