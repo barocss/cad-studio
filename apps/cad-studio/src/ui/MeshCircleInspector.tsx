@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import type { MeshCircleState } from '../app/useMeshCircleMeasurement';
 import { stlCornerOccurrences } from '../files/stlCornerProvenance';
 import { AuditDisclosure } from './AuditDisclosure';
@@ -23,7 +24,7 @@ export function MeshCircleInspector({state,ready,requireStl,onRequireStl,onReset
  return <aside className="card props" aria-label="Measurement" tabIndex={-1} {...cadContractAttrs({ status: ready ? 'ready' : 'stale' })} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose();}}}>
   <div className="card-title">REFERENCE CIRCLE (MESH)</div>
   <p className="muted small">3-vertex reference circle. Hole diameter and circularity are unmeasured.</p>
-  <label><input type="checkbox" checked={requireStl} onChange={event => onRequireStl(event.target.checked)} /> Require STL file corners</label>
+  <label className="inline-flex items-center gap-1.5"><Checkbox checked={requireStl} onCheckedChange={checked => onRequireStl(checked)} /> Require STL file corners</label>
   {!ready&&<p role="status" {...cadContractAttrs({ status: 'stale' })}>Base mesh unavailable — close section/preview and wait.</p>}
   <ol>{state.points.map((p,i)=>{
     const corners=fileCorners[i];

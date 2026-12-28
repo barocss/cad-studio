@@ -5,6 +5,7 @@ import { shadowRadiusHint } from './renderShadowHint';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, NUM, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { ENGINEERING_MATERIAL_SWATCHES, FINISH_LABEL, FINISH_START, AXES, axisName } from './renderPanelPresets';
@@ -208,9 +209,9 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                   {l.kind !== 'directional' && slider(t('render.light.range'), l.range, v => setLight(i, { ...l, range: v }), 0, 1000, 5, { unit: 'mm', text: renderRangeHint }, true)}
                   {slider(t('render.light.intensity'), l.intensity, v => setLight(i, { ...l, intensity: v }), 0, 5, 0.05, undefined, true)}
                   {color(t('render.colour'), l.color, v => setLight(i, { ...l, color: v }))}
-                  <label className={FIELD}><span>{t('render.light.shadow')}</span><input type="checkbox" className={TICK} aria-label={`Light ${i + 1} shadow`} checked={!!l.castShadow}
+                  <label className={FIELD}><span>{t('render.light.shadow')}</span><Checkbox aria-label={`Light ${i + 1} shadow`} checked={!!l.castShadow}
                     aria-invalid={!!shadowErrors[i]} aria-describedby={shadowErrors[i] ? `light-shadow-error-${i}` : undefined}
-                    onChange={e => changeLights(render.lights.map((light, k) => k === i ? { ...light, castShadow: e.target.checked } : light), undefined, i)} /></label>
+                    onCheckedChange={checked => changeLights(render.lights.map((light, k) => k === i ? { ...light, castShadow: checked } : light), undefined, i)} /></label>
                   {shadowErrors[i] && <div className="diag" role="alert" id={`light-shadow-error-${i}`}>{shadowErrors[i]}</div>}
                   {l.kind !== 'directional' && <>
                     <label className={FIELD}><span>{t('render.light.shadowRadius')}</span><span className={NUM}><Input type="number" min={0} step="any" aria-label={`Light ${i + 1} shadow radius mm`}

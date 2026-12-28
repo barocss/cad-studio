@@ -487,7 +487,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         <Slider aria-label={t('jointsPanel.aria.motionTime')} min={0} max={motion.duration || 1} step="any" value={Math.min(motion.t, motion.duration)} disabled={!(motion.duration > 0)}
           className="min-w-[80px] flex-1" onValueChange={next => motionControls.onTime(next)} />
         <span className="muted" aria-label={t('jointsPanel.aria.motionTimeReadout')} style={{ minWidth: 92, textAlign: 'right' }}>t {motion.t.toFixed(2)} / {motion.duration.toFixed(2)} s</span>
-        <label className="inline-flex items-center gap-1"><input type="checkbox" className={TICK} aria-label={t('jointsPanel.loopMotion')} checked={motion.loop} onChange={e => motionControls.onLoop(e.target.checked)} /> {t('jointsPanel.loopMotion')}</label>
+        <label className="inline-flex items-center gap-1.5"><Checkbox aria-label={t('jointsPanel.loopMotion')} checked={motion.loop} onCheckedChange={checked => motionControls.onLoop(checked)} /> {t('jointsPanel.loopMotion')}</label>
         <NativeSelect className={CONTROL} aria-label={t('jointsPanel.aria.motionSpeed')} data-playback-timescale-select="motion" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 68 }}>
           {SPEEDS.map(v => <option key={v} value={String(v)}>{formatTimeScaleMultiplier(v)}</option>)}
         </NativeSelect>
@@ -1546,7 +1546,7 @@ function RobotTcpIkEditor({
       </div>
       {onCheckCollision && (
         <label className="flex cursor-pointer items-center gap-1.5 text-[10.5px] text-muted-foreground">
-          <input type="checkbox" checked={avoidCollisions} onChange={e => setAvoidCollisions(e.target.checked)} data-robot-ik-collision-guard="true" />
+          <Checkbox checked={avoidCollisions} onCheckedChange={checked => setAvoidCollisions(checked)} data-robot-ik-collision-guard="true" />
           <span>{t('jointsPanel.ik.collisionGuard')}</span>
         </label>
       )}

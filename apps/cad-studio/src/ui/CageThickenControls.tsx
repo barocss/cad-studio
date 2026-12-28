@@ -3,6 +3,7 @@ import type { CageEditor } from '../subd/useCageEditor';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 
 export function CageThickenControls({ editor }: { editor: CageEditor }) {
@@ -51,11 +52,10 @@ export function CageThickenControls({ editor }: { editor: CageEditor }) {
         </NativeSelect>
       </label>
       <label className="flex items-center gap-2 text-xs">
-        <input
-          type="checkbox"
+        <Checkbox
           aria-label={t('cage.thicken.creaseRim')}
           checked={input.creaseRim}
-          onChange={e => editor.previewThicken({ ...input, creaseRim: e.target.checked })}
+          onCheckedChange={checked => editor.previewThicken({ ...input, creaseRim: checked })}
         />
         {t('cage.thicken.creaseRim')}
       </label>

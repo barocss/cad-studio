@@ -19,6 +19,7 @@ import { stripGhostReferencesFromDoc } from '../assembly/ghostReferenceWorkflow'
 import { Icon } from './atoms';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -552,7 +553,7 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
       <BomBriefNotes doc={doc} data={data} name={name} isCurrent={() => current.current === key} onError={onError} />
       <div className="muted small" aria-label={t('bom.totalsAria')}>{t('bom.totals', { parts: resolveBomPartCount(data.bom), elements: data.bom.elementQty ?? 0, mass: fmt(data.bom.totalMass) })}</div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-        <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" className="size-3.5 accent-primary" aria-label={t('bom.withMadeAria')} checked={withMade} onChange={e => setWithMade(e.currentTarget.checked)} /><span>{t('bom.withMadeParts')}</span></label>
+        <label className="flex items-center gap-1.5 whitespace-nowrap"><Checkbox aria-label={t('bom.withMadeAria')} checked={withMade} onCheckedChange={checked => setWithMade(checked)} /><span>{t('bom.withMadeParts')}</span></label>
         <Button variant="outline" size="sm" aria-label={t('bom.exportPurchaseList')} onClick={csv}>{t('bom.exportPurchaseList')}</Button>
       </div>
     </>}

@@ -6,6 +6,7 @@ import type { CamPanel as CamPanelType } from '../viewport/CamPanel';
 import type { ClearancePanel as ClearancePanelType } from '../viewport/ClearancePanel';
 import { PrintPanel } from '../viewport/PrintPanel';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { DockSection } from './DockSection';
@@ -97,11 +98,10 @@ export function PreviewSection({ mode, onMode, print, cam, clearance, analysis, 
       )}
       <label className="insp-annotation-row text-[12.5px]" data-preview-pmi-row="true" title={t('display.annotationsTip')}>
         <span>{t('display.annotations3d')}</span>
-        <input
-          type="checkbox"
+        <Checkbox
           checked={annotations.enabled}
           aria-label={t('display.annotations3d')}
-          onChange={event => annotations.onEnabledChange(event.target.checked)}
+          onCheckedChange={checked => annotations.onEnabledChange(checked)}
         />
       </label>
       {!annotations.reason && overlayStatus}

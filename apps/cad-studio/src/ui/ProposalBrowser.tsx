@@ -7,6 +7,7 @@ import { Icon } from './atoms';
 import { cadContractAttrs } from './cadContract';
 import { ProposalDrawingCallouts } from './ProposalDrawingCallouts';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 interface ProposalBrowserProps {
   controller: ReturnType<typeof useProposalPreview>;
   reviewRecovery?: string;
@@ -52,7 +53,7 @@ export function ProposalBrowser({ controller, reviewRecovery = 'Finish or cancel
               </>)}
             {shown && drawingCallouts && <ProposalDrawingCallouts result={drawingCallouts} />}
             {shown && !ghost.atomic && ghost.parts.length > 1 && <div className="proposal-parts" role="group" aria-label={`${p.id} features`}>{ghost.parts.map(q => <label key={q.id} className={'proposal-part ' + q.kind}>
-              <input type="checkbox" aria-label={`Keep ${q.id}`} disabled={q.kind === 'deleted' || proposalBusy} checked={!ghost.leaveOut.includes(q.id)} onChange={e => void tickPart(q.id, e.currentTarget.checked)} />
+              <Checkbox aria-label={`Keep ${q.id}`} disabled={q.kind === 'deleted' || proposalBusy} checked={!ghost.leaveOut.includes(q.id)} onCheckedChange={checked => void tickPart(q.id, checked)} />
               <span className="mono">{q.id}</span> {q.kind === 'added' ? '+' : q.kind === 'changed' ? '~' : '−'} {q.label}</label>)}</div>}
             {p.status === 'open' ? <div className="proposal-actions">
               <button type="button" className={'ghost small' + (shown ? ' on' : '')} aria-label={shown ? `Hide proposal ${p.id}` : `Preview proposal ${p.id}`} disabled={proposalBusy || stale || (!shown && reviewBlocked)} aria-describedby={!shown ? blockedDescription : undefined} onClick={() => void showProposal(p)}>{shown ? 'Hide' : 'Preview'}</button>

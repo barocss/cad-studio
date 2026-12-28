@@ -12,6 +12,7 @@ import type { StudioI18nKey } from '../i18n/studioI18n';
 import { CONTROL, FIELD, ROW, TICK } from './panelStyles';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 
 /** Each kind's dimensions, in the kernel's names, with their i18n keys. */
@@ -86,7 +87,7 @@ export function FrameSections({ doc, onCommit, onError }: { doc: StudioDoc; onCo
       </div>}
       {KINDS[draft.kind].map(([k, labelKey]) => <label key={k} className={FIELD}><span>{t(labelKey)}</span><Input className={CONTROL} aria-label={`Section ${k}`} inputMode="decimal" aria-describedby={draft.kind === 'i-beam' || draft.kind === 'channel' ? 'section-profile-help' : undefined} value={draft.dims[k] ?? ''} onChange={ev => set({ dims: { ...draft.dims, [k]: ev.target.value } })} /></label>)}
       <label className={FIELD}><span>{t('frameSections.source')}</span><Input className={CONTROL} aria-label={t('fs.aria.source')} placeholder={t('frameSections.sourcePlaceholder')} value={draft.source} onChange={ev => set({ source: ev.target.value })} /></label>
-      <label className={FIELD}><span>{t('frameSections.estimate')}</span><input type="checkbox" className={TICK} aria-label={t('fs.aria.estimate')} checked={draft.estimate} disabled={!!draft.source.trim()} onChange={ev => set({ estimate: ev.target.checked })} /></label>
+      <label className={FIELD}><span>{t('frameSections.estimate')}</span><Checkbox aria-label={t('fs.aria.estimate')} checked={draft.estimate} disabled={!!draft.source.trim()} onCheckedChange={checked => set({ estimate: checked })} /></label>
       <div className="flex flex-wrap gap-1">
         <Button variant="default" aria-label={t('fs.aria.save')} onClick={() => { if (apply([rowOf(draft)])) setDraft(null); }}>{t('frameSections.save')}</Button>
         <Button variant="ghost" aria-label={t('fs.aria.cancel')} onClick={() => setDraft(null)}>{t('frameSections.cancel')}</Button>

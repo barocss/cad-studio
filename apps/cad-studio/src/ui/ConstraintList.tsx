@@ -8,6 +8,7 @@ import { activeCircleDistanceRow, constraintInvolves, constraintListRows, filter
 import { CONTROL, FIELD } from './panelStyles';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 interface FilterState {
   document: object;
   plane: SketchState['plane'];
@@ -132,8 +133,8 @@ export function ConstraintList({ shape, owner, solved, conflictIds, documentScop
         <option value="">All kinds</option>
         {kinds.map(label => <option key={label}>{label}</option>)}
       </NativeSelect></label>
-      <label className={FIELD}><span>Picked only</span><input type="checkbox" checked={pickedOnly}
-        onChange={event => setFilters({ ...filters, pickedOnly: event.target.checked })} /></label>
+      <label className={FIELD}><span>Picked only</span><Checkbox checked={pickedOnly}
+        onCheckedChange={checked => setFilters({ ...filters, pickedOnly: checked })} /></label>
     </div>
     <div ref={listControl} role="list" aria-label="Constraints" data-sketch-dimension-focus onBlur={event => leaveDimensions(event.relatedTarget)}>
       {visible.map(row => {

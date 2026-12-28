@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Scissors } from 'lucide-react';
 import { MAX_SECTION_NAME_LENGTH, type SectionView } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { formatSectionViewSummary, getActiveLiveSectionAxis, savedPlaneToRuntime } from '../app/namedSectionViews';
 import type { NamedSectionViewsController } from '../state/useNamedSectionViews';
@@ -286,12 +287,11 @@ export function NamedSectionViews({
               return (
                 <div key={view.id} role="listitem" className="rounded-md border border-border/60 bg-muted/20 px-1.5 py-1">
                   <div className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={!!view.active}
                       disabled={!!sectionViews.disabledReason}
                       aria-label={`Toggle inspector section view ${view.name}`}
-                      onChange={() => {
+                      onCheckedChange={() => {
                         sectionViews.toggle(view.id);
                         setProblem(null);
                       }}

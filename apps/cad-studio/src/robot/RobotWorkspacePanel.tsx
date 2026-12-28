@@ -11,6 +11,7 @@ import { collectRobotPartMeshes, type EngineClient } from '../engine/client';
 import { downloadBytes } from '../ui/files';
 import { TICK } from '../ui/panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
@@ -209,7 +210,7 @@ export function RobotWorkspacePanel({ tree, instances = [], readBodies, ready, w
       {tree.joints.some(j => j.type !== 'fixed') && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px] [&>label]:inline-flex [&>label]:items-center [&>label]:gap-1 [&>label]:whitespace-nowrap" aria-label={t(locale, 'rws.aria.panel')}>
         <label title={t(locale, 'rws.tip.samples')}>N <Input type="number" aria-label={t(locale, 'robot.workspace.samplesAria')} min={100} max={200000} step={1} aria-invalid={!!sampleProblem} aria-describedby={sampleProblem ? sampleHelp : undefined} value={wsN} onChange={e => setWsN(Number(e.target.value))} style={{ width: 70 }} /></label>
         <label title={t(locale, 'rws.tip.voxel')}> h <Input type="number" aria-label={t(locale, 'rws.aria.voxel')} min={0.5} step={1} value={wsH} onChange={e => setWsH(Number(e.target.value))} style={{ width: 48 }} /> mm</label>
-        <label title={t(locale, 'rws.tip.contactFree')}> <input type="checkbox" className={TICK} aria-label={t(locale, 'rws.aria.contactFree')} checked={wsFree} onChange={e => setWsFree(e.target.checked)} /> {t(locale, 'robot.workspace.contactFree')}</label>
+        <label title={t(locale, 'rws.tip.contactFree')} className="inline-flex items-center gap-1.5"> <Checkbox aria-label={t(locale, 'rws.aria.contactFree')} checked={wsFree} onCheckedChange={checked => setWsFree(checked)} /> {t(locale, 'robot.workspace.contactFree')}</label>
         <Button variant="ghost" aria-label={t(locale, 'rws.aria.map')} disabled={!ready || busy || !!sampleProblem || !Number.isFinite(wsH) || wsH <= 0} title={t(locale, 'rws.tip.map')} onClick={() => map()}>{busy ? t(locale, 'robot.workspace.mapping') : t(locale, 'robot.workspace.run')}</Button></div>}
       {sampleProblem && <div id={sampleHelp} role="status" className="text-[11px] text-destructive">{sampleProblem}</div>}
       {workspace && (

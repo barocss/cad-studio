@@ -3,6 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { BASE, MAX_STEP_EXPLODE, resolveOccurrence, stepsOf } from '@barocss/cad-model/assembly';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -512,7 +513,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
           ><Icon name="chevron_right" small />{t('steps.details')}{problems.length ? ` · ${problems.length}` : ''}</CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col gap-1 pt-1">
             <label className={FIELD}><span>{t('steps.noteLabel')}</span><CommitText key={step.id} owner={textDraftScope} onDraftChange={pending => draftChange('note', pending)} multiline aria-label={t('steps.aria.stepNote')} className="h-12 w-40 min-w-0" maxLength={500} value={step.note ?? ''} onCommit={v => onNote(step.id, v)} /></label>
-            <label className={FIELD}><span>{t('steps.showWaitingFaded')}</span><input type="checkbox" className={TICK} aria-label={t('steps.aria.showWaitingFaded')} checked={faded} onChange={e => onFaded(e.target.checked)} /></label>
+            <label className={FIELD}><span>{t('steps.showWaitingFaded')}</span><Checkbox aria-label={t('steps.aria.showWaitingFaded')} checked={faded} onCheckedChange={checked => onFaded(checked)} /></label>
             {problems.map(p => <div key={p} className="text-[10px] text-muted-foreground" role="status">{localizeStepProblem(p, t, nameOf)}</div>)}
             <div className="text-[10px] text-muted-foreground">{t('steps.displayOnlySummary', { waiting: faded ? t('steps.waitingFaded') : t('steps.waitingHidden') })}</div>
           </CollapsibleContent>

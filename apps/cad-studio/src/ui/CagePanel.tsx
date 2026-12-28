@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Slider } from '@/components/ui/slider';
+import { Checkbox } from '@/components/ui/checkbox';
 import { CageInsetControls } from './CageInsetControls';
 import { CageBevelControls } from './CageBevelControls';
 import { CageThickenControls } from './CageThickenControls';
@@ -181,7 +182,7 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
       {pivot.reason && <div className="warn" role="status">{pivot.reason}</div>}
     </>}
     {dragSettings.tool === 'move' && s.mode === 'vertex' && <div className="space-y-1">
-      <label className="flex items-center gap-2"><input type="checkbox" checked={dragSettings.enabled} disabled={dragging} onChange={e => dragSettings.setEnabled(e.target.checked)} />{t('cage.proportionalDrag')}</label>
+      <label className="flex items-center gap-2"><Checkbox checked={dragSettings.enabled} disabled={dragging} onCheckedChange={checked => dragSettings.setEnabled(checked)} />{t('cage.proportionalDrag')}</label>
       {dragSettings.enabled && <label className={FIELD}><span>{t('cage.dragRadius')}</span><input className={CONTROL} type="number" min="0" step="1" value={dragSettings.radius} disabled={dragging} aria-invalid={!dragSettings.radiusValid} onChange={e => dragSettings.setRadius(e.target.value)} /></label>}
       {dragSettings.enabled && !dragSettings.radiusValid && <div className="warn" role="status">{t('cage.subd.radiusGtZero')}</div>}
     </div>}
