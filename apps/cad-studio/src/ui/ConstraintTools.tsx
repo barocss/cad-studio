@@ -22,11 +22,19 @@ import { selectedSavedCorners, sketchCornerTargets } from '../sketch/cornerDraft
 import './constraints.css';
 
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
-const TOOLS: { kind: ConstraintKind; sym: string; label: string; short: string }[] = [
-  { kind: 'horizontal', sym: 'H', label: 'Horizontal', short: 'Horiz' }, { kind: 'vertical', sym: 'V', label: 'Vertical', short: 'Vert' },
-  { kind: 'parallel', sym: '∥', label: 'Parallel', short: 'Parallel' }, { kind: 'perpendicular', sym: '⊥', label: 'Perpendicular', short: 'Perp' },
-  { kind: 'equal', sym: '=', label: 'Equal', short: 'Equal' }, { kind: 'coincident', sym: '◎', label: 'Coincident', short: 'Centre' }, { kind: 'tangent', sym: '⌒', label: 'Tangent', short: 'Tangent' }, { kind: 'symmetric', sym: '⟷', label: 'Symmetric', short: 'Sym' }, { kind: 'fix', sym: '⚓', label: 'Fix', short: 'Fix' },
+const TOOLS: { kind: ConstraintKind; sym: string; labelKey: StudioI18nKey; shortKey: StudioI18nKey }[] = [
+  { kind: 'horizontal', sym: 'H', labelKey: 'ct.tool.horizontal', shortKey: 'ct.tool.horizontalShort' },
+  { kind: 'vertical', sym: 'V', labelKey: 'ct.tool.vertical', shortKey: 'ct.tool.verticalShort' },
+  { kind: 'parallel', sym: '∥', labelKey: 'ct.tool.parallel', shortKey: 'ct.tool.parallelShort' },
+  { kind: 'perpendicular', sym: '⊥', labelKey: 'ct.tool.perpendicular', shortKey: 'ct.tool.perpendicularShort' },
+  { kind: 'equal', sym: '=', labelKey: 'ct.tool.equal', shortKey: 'ct.tool.equalShort' },
+  { kind: 'coincident', sym: '◎', labelKey: 'ct.tool.coincident', shortKey: 'ct.tool.coincidentShort' },
+  { kind: 'tangent', sym: '⌒', labelKey: 'ct.tool.tangent', shortKey: 'ct.tool.tangentShort' },
+  { kind: 'symmetric', sym: '⟷', labelKey: 'ct.tool.symmetric', shortKey: 'ct.tool.symmetricShort' },
+  { kind: 'fix', sym: '⚓', labelKey: 'ct.tool.fix', shortKey: 'ct.tool.fixShort' },
 ];
 
 const pickName = (s: Polygon, p: SketchPick) => p.kind === 'point'
@@ -56,6 +64,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
   shape: Polygon; owner: SketchState; solved?: SolveReport; conflictIds?: readonly string[]; documentScope: StudioDoc; inspection: ConstraintInspectionStore; picked: readonly SketchPick[];
   onShape(shape: Polygon): void; onPicked(picks: SketchPick[]): void; onEditDim(key: string | null): void;
 }) {
+  const t = useStudioT();
   const [refusal, setRefused] = useState<string | { source: Polygon; picked: readonly SketchPick[]; reason: string; ids?: readonly string[]; classification?: EditRefusalClassification; redundantRows?: number } | null>(null);
   const scopedRefusal = typeof refusal === 'object' && refusal?.source === s && refusal.picked === picked ? refusal : null;
   const refused = typeof refusal === 'string' ? refusal : scopedRefusal?.reason;
@@ -202,39 +211,42 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
     <div className="cons-sel" aria-live="polite">{picked.length
       ? <>Picked <b>{picked.map(p => pickName(s, p)).join(', ')}</b></>
       : 'Pick edges to constrain, or a corner vertex to Fillet / Chamfer (Shift adds)'}</div>
-    <div className="cons-tools" role="group" aria-label="Constraints for the selection" data-sketch-dimension-focus
+    <div className="cons-tools" role="group" aria-label={t('ct.group.constraints')} data-sketch-dimension-focus
       onBlur={e => { if (owner.editDim && !keepsDimensionDraft(e.relatedTarget)) onEditDim(null); }}>
-      {TOOLS.map(t => <button key={t.kind} type="button" aria-label={t.label} disabled={!!options[t.kind]}
-        data-sketch-action className={comparison?.kind === t.kind ? 'comparing' : undefined}
-        onPointerEnter={() => compare(t.kind, 'pointer')} onPointerLeave={() => stopComparing(t.kind, 'pointer')}
-        onFocus={() => compare(t.kind, 'focus')} onBlur={() => stopComparing(t.kind, 'focus')}
-        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-        title={options[t.kind] ?? `${t.label}: apply to the picked ${picked.length > 1 ? 'entities' : 'entity'}`} onClick={() => apply(t.kind)}><b>{t.sym}</b><span>{t.short}</span></button>)}
-      <button type="button" aria-label="Dimension the selection" disabled={!dim} title={dim ? 'Add or edit this dimension in the viewport' : 'Select an edge or arc, two straight edges (angle), two points, or a circle with a point, a horizontal or vertical edge or another circle'}
-        onClick={() => dim && onEditDim(dim)}><b>↔</b><span>Dimension</span></button>
+      {TOOLS.map(tool => {
+        const lbl = t(tool.labelKey);
+        return <button key={tool.kind} type="button" aria-label={lbl} disabled={!!options[tool.kind]}
+          data-sketch-action className={comparison?.kind === tool.kind ? 'comparing' : undefined}
+          onPointerEnter={() => compare(tool.kind, 'pointer')} onPointerLeave={() => stopComparing(tool.kind, 'pointer')}
+          onFocus={() => compare(tool.kind, 'focus')} onBlur={() => stopComparing(tool.kind, 'focus')}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+          title={options[tool.kind] ?? `${lbl}: apply to the picked ${picked.length > 1 ? 'entities' : 'entity'}`} onClick={() => apply(tool.kind)}><b>{tool.sym}</b><span>{t(tool.shortKey)}</span></button>;
+      })}
+      <button type="button" aria-label={t('ct.dim.aria')} disabled={!dim} title={dim ? 'Add or edit this dimension in the viewport' : 'Select an edge or arc, two straight edges (angle), two points, or a circle with a point, a horizontal or vertical edge or another circle'}
+        onClick={() => dim && onEditDim(dim)}><b>↔</b><span>{t('ct.dim.label')}</span></button>
     </div>
     {comparisonReason && comparisonReason !== refused && <div className="sk-status open" role="status" aria-label="Constraint preview"><i />{comparisonReason}</div>}
-    {twoPoints && <div className="cons-tools cons-dims" role="group" aria-label="Dimensions between the points">
-      {!duplicatePointDistance(picked, dim) && <button type="button" aria-label="Distance between the points" title="Straight distance" onClick={() => onEditDim(circle ? twoPoints.dist : dim ?? twoPoints.dist)}><b>⤢</b><span>Distance</span></button>}
-      <button type="button" aria-label="Horizontal distance" title="Distance along the sketch X axis" onClick={() => onEditDim(twoPoints.dx)}><b>↔</b><span>Horizontal</span></button>
-      <button type="button" aria-label="Vertical distance" title="Distance along the sketch Y axis" onClick={() => onEditDim(twoPoints.dy)}><b>↕</b><span>Vertical</span></button>
+    {twoPoints && <div className="cons-tools cons-dims" role="group" aria-label={t('ct.group.betweenPts')}>
+      {!duplicatePointDistance(picked, dim) && <button type="button" aria-label={t('ct.dim.distAria')} title={t('ct.dim.distTip')} onClick={() => onEditDim(circle ? twoPoints.dist : dim ?? twoPoints.dist)}><b>⤢</b><span>{t('ct.dim.dist')}</span></button>}
+      <button type="button" aria-label={t('ct.dim.horizAria')} title={t('ct.dim.horizTip')} onClick={() => onEditDim(twoPoints.dx)}><b>↔</b><span>{t('ct.dim.horiz')}</span></button>
+      <button type="button" aria-label={t('ct.dim.vertAria')} title={t('ct.dim.vertTip')} onClick={() => onEditDim(twoPoints.dy)}><b>↕</b><span>{t('ct.dim.vert')}</span></button>
     </div>}
-    {twoOutlinePoints && <div className="cons-tools cons-dims" role="group" aria-label="Reference dimensions between the points">
-      <button type="button" aria-label="Add reference distance" title="Read-only aligned measurement (adds no constraint)" onClick={() => addRef('distance')}><b>(⤢)</b><span>Ref dist</span></button>
-      <button type="button" aria-label="Add horizontal reference distance" title="Read-only X measurement (adds no constraint)" onClick={() => addRef('dx')}><b>(↔)</b><span>Ref horiz</span></button>
-      <button type="button" aria-label="Add vertical reference distance" title="Read-only Y measurement (adds no constraint)" onClick={() => addRef('dy')}><b>(↕)</b><span>Ref vert</span></button>
+    {twoOutlinePoints && <div className="cons-tools cons-dims" role="group" aria-label={t('ct.group.refPts')}>
+      <button type="button" aria-label={t('ct.dim.refDistAria')} title="Read-only aligned measurement (adds no constraint)" onClick={() => addRef('distance')}><b>(⤢)</b><span>{t('ct.dim.refDist')}</span></button>
+      <button type="button" aria-label={t('ct.dim.refHorizAria')} title="Read-only X measurement (adds no constraint)" onClick={() => addRef('dx')}><b>(↔)</b><span>{t('ct.dim.refHoriz')}</span></button>
+      <button type="button" aria-label={t('ct.dim.refVertAria')} title="Read-only Y measurement (adds no constraint)" onClick={() => addRef('dy')}><b>(↕)</b><span>{t('ct.dim.refVert')}</span></button>
     </div>}
-    {edgeCircleGap && <div className="cons-tools cons-dims" role="group" aria-label="Edge to circle dimensions">
-      {dim && <button type="button" aria-label="Centre distance from edge" title="Distance from the edge to the circle centre" onClick={() => onEditDim(dim)}><b>↔</b><span>Centre</span></button>}
-      <button type="button" aria-label="Edge to circle gap" title="Clearance gap from the edge to the circle circumference" onClick={() => onEditDim(edgeCircleGap)}><b>⇤</b><span>Gap</span></button>
+    {edgeCircleGap && <div className="cons-tools cons-dims" role="group" aria-label={t('ct.group.edgeCircle')}>
+      {dim && <button type="button" aria-label={t('ct.dim.centreAria')} title="Distance from the edge to the circle centre" onClick={() => onEditDim(dim)}><b>↔</b><span>{t('ct.dim.centre')}</span></button>}
+      <button type="button" aria-label={t('ct.dim.gapAria')} title="Clearance gap from the edge to the circle circumference" onClick={() => onEditDim(edgeCircleGap)}><b>⇤</b><span>{t('ct.dim.gap')}</span></button>
     </div>}
-    {patternCopyDims && <div className="cons-tools cons-dims" role="group" aria-label="Dimensions to pattern copy">
-      <button type="button" aria-label="Horizontal distance to pattern copy" title="Horizontal X distance from outline point to derived pattern copy (drives seed)" onClick={() => onEditDim(patternCopyDims.dx)}><b>↔</b><span>Copy X</span></button>
-      <button type="button" aria-label="Vertical distance to pattern copy" title="Vertical Y distance from outline point to derived pattern copy (drives seed)" onClick={() => onEditDim(patternCopyDims.dy)}><b>↕</b><span>Copy Y</span></button>
+    {patternCopyDims && <div className="cons-tools cons-dims" role="group" aria-label={t('ct.group.patternCopy')}>
+      <button type="button" aria-label={t('ct.dim.copyXAria')} title="Horizontal X distance from outline point to derived pattern copy (drives seed)" onClick={() => onEditDim(patternCopyDims.dx)}><b>↔</b><span>{t('ct.dim.copyX')}</span></button>
+      <button type="button" aria-label={t('ct.dim.copyYAria')} title="Vertical Y distance from outline point to derived pattern copy (drives seed)" onClick={() => onEditDim(patternCopyDims.dy)}><b>↕</b><span>{t('ct.dim.copyY')}</span></button>
     </div>}
-    {(axisDiaY || axisDiaX) && <div className="cons-tools cons-dims" role="group" aria-label="Axis diameter dimensions">
-      {axisDiaY && <button type="button" aria-label="Diameter about Y axis" title="Revolve diameter about the sketch Y axis (radius = Ø/2)" onClick={() => onEditDim(axisDiaY)}><b>Ø</b><span>About Y</span></button>}
-      {axisDiaX && <button type="button" aria-label="Diameter about X axis" title="Revolve diameter about the sketch X axis (radius = Ø/2)" onClick={() => onEditDim(axisDiaX)}><b>Ø</b><span>About X</span></button>}
+    {(axisDiaY || axisDiaX) && <div className="cons-tools cons-dims" role="group" aria-label={t('ct.group.axisDia')}>
+      {axisDiaY && <button type="button" aria-label={t('ct.dim.aboutYAria')} title="Revolve diameter about the sketch Y axis (radius = Ø/2)" onClick={() => onEditDim(axisDiaY)}><b>Ø</b><span>{t('ct.dim.aboutY')}</span></button>}
+      {axisDiaX && <button type="button" aria-label={t('ct.dim.aboutXAria')} title="Revolve diameter about the sketch X axis (radius = Ø/2)" onClick={() => onEditDim(axisDiaX)}><b>Ø</b><span>{t('ct.dim.aboutX')}</span></button>}
     </div>}
     {(!!corners.length || savedCorners) && <SketchCornerTools owner={owner} source={s} doc={documentScope}
       corners={corners} resize={savedCorners}
@@ -259,12 +271,12 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
               if (p) applyPatternUpdate(p, true);
             }
           }}
-        >Remove constraints &amp; apply</button>
-        <button type="button" data-sketch-action aria-label="Cancel pattern constraint removal" onClick={() => { setPendingPatternConfirm(null); setRefused(null); }}>Cancel</button>
+        >{t('ct.pat.removeApply')}</button>
+        <button type="button" data-sketch-action aria-label="Cancel pattern constraint removal" onClick={() => { setPendingPatternConfirm(null); setRefused(null); }}>{t('ct.pat.cancel')}</button>
       </div>
     )}
     {(canAddPatternForCircle || (s.patterns?.length ?? 0) > 0) && <>
-      <div className="card-title" style={{ marginTop: 10 }}>LINEAR PATTERNS · {s.patterns?.length ?? 0}</div>
+      <div className="card-title" style={{ marginTop: 10 }}>{t('ct.pat.title')} · {s.patterns?.length ?? 0}</div>
       {canAddPatternForCircle && (
         <div className="cons-tools" role="group" aria-label="Add linear circle pattern" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
           <NativeSelect
@@ -298,7 +310,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
             value={patternDraft.count}
             onChange={e => setPatternDraft(d => ({ ...d, count: e.target.value }))}
           />
-          <button type="button" data-sketch-action aria-label="Add linear pattern" onClick={addPattern}>Add pattern</button>
+          <button type="button" data-sketch-action aria-label="Add linear pattern" onClick={addPattern}>{t('ct.pat.addBtn')}</button>
         </div>
       )}
       {(s.patterns ?? []).length > 0 && (
@@ -327,7 +339,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
                   value={draft.spacing}
                   onChange={e => setPatternEdits(prev => ({ ...prev, [p.id]: { ...draft, spacing: e.target.value } }))}
                 />
-                <button type="button" data-sketch-action aria-label={`Update pattern ${p.id}`} onClick={() => applyPatternUpdate(p, false)}>Apply</button>
+                <button type="button" data-sketch-action aria-label={`Update pattern ${p.id}`} onClick={() => applyPatternUpdate(p, false)}>{t('ct.pat.applyBtn')}</button>
                 <button type="button" data-sketch-action className="x" aria-label={`Remove pattern ${p.id}`} onClick={() => applyPatternRemove(p.id, false)}>×</button>
               </div>
             );
@@ -338,7 +350,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
     <ConstraintList shape={s} owner={owner} solved={solved} conflictIds={scopedRefusal?.ids ?? conflictIds} documentScope={documentScope} inspection={inspection}
       inspectedId={inspectedId} picked={picked} onShape={onShape} onEditDim={onEditDim} onRefuse={setRefused} />
     {resolvedRefs.length > 0 && <>
-      <div className="card-title" style={{ marginTop: 10 }}>REFERENCE DIMENSIONS · {resolvedRefs.length}</div>
+      <div className="card-title" style={{ marginTop: 10 }}>{t('ct.ref.title')} · {resolvedRefs.length}</div>
       <div role="list" aria-label="Reference dimensions">
         {resolvedRefs.map(item => (
           <div key={item.ref.id} className="cons-row" role="listitem" data-reference-id={item.ref.id} style={{ flexWrap: 'wrap', gap: 4 }}>
@@ -352,7 +364,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
               className="mono"
               style={{ width: 92 }}
               aria-label={`Driven name for ${item.label}`}
-              placeholder="Name…"
+              placeholder={t('ct.ref.namePlaceholder')}
               defaultValue={item.ref.name ?? ''}
               key={`refn-${item.ref.id}-${item.ref.name ?? ''}`}
               onBlur={e => {
