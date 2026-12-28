@@ -417,14 +417,13 @@ export function ReferenceCanvasPanel({
                 <span>{t('refCanvas.threshold')}</span>
                 <span className="muted">{traceSession.options.threshold}</span>
               </span>
-              <input
-                type="range"
+              <Slider
                 aria-label={t('refCanvas.aria.threshold')}
                 min={8}
                 max={248}
                 step={1}
                 value={traceSession.options.threshold}
-                onChange={e => updateTraceOptions({ threshold: Number(e.target.value) })}
+                onValueChange={threshold => updateTraceOptions({ threshold })}
               />
             </label>
             <label>

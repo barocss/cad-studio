@@ -356,14 +356,14 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
               </div>
             )}
             {j.type !== 'fixed' && !isLockedFollower && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="range" aria-label={t('jointsPanel.aria.jointValue', { key: j.key })} min={r.min} max={r.max} step="any" value={v} style={{ flex: 1 }}
+              <Slider aria-label={t('jointsPanel.aria.jointValue', { key: j.key })} min={r.min} max={r.max} step="any" value={v} className="min-w-0 flex-1"
                 onPointerDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
                 onKeyDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
-                onChange={e => {
+                onValueChange={next => {
                   if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values };
-                  onValue(j.key, snapJointSliderValue(Number(e.target.value), turn, r.min, r.max));
+                  onValue(j.key, snapJointSliderValue(next, turn, r.min, r.max));
                 }}
-                onPointerUp={commitSliderPoseUndo}
+                onValueCommit={commitSliderPoseUndo}
                 onKeyUp={commitSliderPoseUndo}
                 onBlur={commitSliderPoseUndo} />
               <span className="muted" style={{ minWidth: 64, textAlign: 'right' }}>{shown.toFixed(1)} {turn ? '°' : 'mm'}</span>
@@ -484,8 +484,8 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         </NativeSelect>
         <Button variant="ghost" aria-label={t(motion.playing ? 'jointsPanel.aria.pauseMotion' : 'jointsPanel.aria.playMotion')} disabled={!ready || !(motion.duration > 0)}
           title="Play the motion: from home through the waypoints to the pose shown, each move within the joints' velocity limits" onClick={motion.playing ? motionControls.onPause : motionControls.onPlay}>{motion.playing ? '⏸' : '▶'}</Button>
-        <input type="range" aria-label={t('jointsPanel.aria.motionTime')} min={0} max={motion.duration || 1} step="any" value={Math.min(motion.t, motion.duration)} disabled={!(motion.duration > 0)}
-          style={{ flex: 1, minWidth: 80 }} onChange={e => motionControls.onTime(Number(e.target.value))} />
+        <Slider aria-label={t('jointsPanel.aria.motionTime')} min={0} max={motion.duration || 1} step="any" value={Math.min(motion.t, motion.duration)} disabled={!(motion.duration > 0)}
+          className="min-w-[80px] flex-1" onValueChange={next => motionControls.onTime(next)} />
         <span className="muted" aria-label={t('jointsPanel.aria.motionTimeReadout')} style={{ minWidth: 92, textAlign: 'right' }}>t {motion.t.toFixed(2)} / {motion.duration.toFixed(2)} s</span>
         <label className="inline-flex items-center gap-1"><input type="checkbox" className={TICK} aria-label={t('jointsPanel.loopMotion')} checked={motion.loop} onChange={e => motionControls.onLoop(e.target.checked)} /> {t('jointsPanel.loopMotion')}</label>
         <NativeSelect className={CONTROL} aria-label={t('jointsPanel.aria.motionSpeed')} data-playback-timescale-select="motion" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 68 }}>

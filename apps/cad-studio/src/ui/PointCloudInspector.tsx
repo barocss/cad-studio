@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Slider } from '@/components/ui/slider';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   withPointCloudDisplay,
@@ -164,27 +165,27 @@ export function PointCloudInspector({ doc, body, commit, onFit }: PointCloudInsp
 
       <label className="kv">
         <span>{t('pc.pointSize')} <b>{d.pointSize.toFixed(1)} px</b></span>
-        <input
-          type="range"
+        <Slider
+          className="min-w-[80px] flex-1"
           aria-label={t('pc.pointSize')}
           min={1}
           max={12}
           step={0.5}
           value={d.pointSize}
-          onChange={e => patchDisplay({ pointSize: Number(e.currentTarget.value) })}
+          onValueChange={next => patchDisplay({ pointSize: next })}
         />
       </label>
 
       <label className="kv">
         <span>{t('pc.lodSubsample')} <b>{Math.round(d.subsample * 100)}%</b></span>
-        <input
-          type="range"
+        <Slider
+          className="min-w-[80px] flex-1"
           aria-label={t('pc.lodSubsample')}
           min={5}
           max={100}
           step={5}
           value={Math.round(d.subsample * 100)}
-          onChange={e => patchDisplay({ subsample: Number(e.currentTarget.value) / 100 })}
+          onValueChange={next => patchDisplay({ subsample: next / 100 })}
         />
       </label>
 

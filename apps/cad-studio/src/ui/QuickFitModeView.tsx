@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { boundsOf, fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { buildFullStudioUrl, type EmbedChrome } from '../app/embedMode';
 import { isNamedQuickFitPreset, QUICK_FIT_PRESETS, type QuickFitPresetId } from '../app/quickFitMode';
@@ -274,33 +275,28 @@ export function QuickFitModeView({
                         <span className="muted mono">mm</span>
                       </div>
                     </div>
-                    <input
-                      type="range"
+                    <Slider
                       aria-label={`Adjust ${name}`}
                       min={min}
                       max={max}
                       step={bounds.step}
                       value={current}
                       onPointerDown={() => { draggingNameRef.current = name; }}
-                      onChange={event => {
-                        const next = Number(event.currentTarget.value);
+                      onValueChange={next => {
                         if (!Number.isFinite(next)) return;
                         setDrafts(prev => ({ ...prev, [name]: next }));
                         pendingCommitRef.current = { name, value: next };
                       }}
-                      onPointerUp={event => {
+                      onValueCommit={next => {
                         draggingNameRef.current = null;
-                        const next = Number(event.currentTarget.value);
-                        if (Number.isFinite(next)) flushCommit(name, next);
-                      }}
-                      onTouchEnd={event => {
-                        draggingNameRef.current = null;
-                        const next = Number(event.currentTarget.value);
                         if (Number.isFinite(next)) flushCommit(name, next);
                       }}
                       onKeyUp={event => {
                         draggingNameRef.current = null;
-                        const next = Number(event.currentTarget.value);
+                        const rawAttr = event.target instanceof HTMLElement
+                          ? event.target.getAttribute('aria-valuenow')
+                          : event.currentTarget.querySelector('[role="slider"]')?.getAttribute('aria-valuenow') ?? null;
+                        const next = rawAttr !== null ? Number(rawAttr) : current;
                         if (Number.isFinite(next)) flushCommit(name, next);
                       }}
                       onBlur={() => {

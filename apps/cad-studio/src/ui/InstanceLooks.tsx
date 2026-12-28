@@ -2,6 +2,7 @@ import { BODY_COLOURS } from '@barocss/cad-model/app';
 import type { HeldLook, InstanceLookPatch, LookSource } from '@barocss/cad-model/assembly';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Slider } from '@/components/ui/slider';
 import type { InstanceLookRow } from '../state/useInstanceLooks';
 import { AppearanceRows } from './AppearanceRows';
 import { Icon } from './atoms';
@@ -83,8 +84,8 @@ export function InstanceLooksControls({ occurrence, rows, held = [], readOnly = 
                   const pct = Math.round((look.opacity ?? 1) * 100);
                   return <label className={FIELD}><span className="inline-flex items-center gap-1">Opacity<Overridden source={look.from.opacity} label={`${label}opacity`} onReset={readOnly ? undefined : () => onReset(key, 'opacity')} /></span>
                     <span className="kv-opacity">
-                      <input type="range" disabled={readOnly} aria-label={`${label}Opacity`} min={10} max={100} step={1} value={pct}
-                        onChange={e => onSet(key, { opacity: Number(e.currentTarget.value) / 100 })} />
+                      <Slider className="min-w-[82px] flex-1" disabled={readOnly} aria-label={`${label}Opacity`} min={10} max={100} step={1} value={pct}
+                        onValueChange={next => onSet(key, { opacity: next / 100 })} />
                       <span className="mono">{pct}%</span>
                     </span></label>;
                 })()}
