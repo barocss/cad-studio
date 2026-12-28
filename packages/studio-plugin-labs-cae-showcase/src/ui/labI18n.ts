@@ -531,7 +531,6 @@ export const LAB_KO_EXACT: Readonly<Record<string, string>> = Object.freeze({
   'Active Faces N_f': '유효 마찰면 수 N_f',
   'Cone α (°; 90=Flat)': '원추각 α (°; 90=평면)',
   'Length L': '접촉 길이 L',
-  'Friction μ': '마찰계수 μ',
   'Interface Pressure': '접촉 압력',
   'Slip Torque Cap.': '미끄럼 토크 한계',
   'Press Assembly Force': '압입 하중',
