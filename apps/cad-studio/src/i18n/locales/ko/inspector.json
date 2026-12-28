@@ -143,6 +143,8 @@
   "inspector.skeleton.ownedByLabel": "연동 솔리드: {name}",
   "inspector.skeleton.selectOwner": "{name} 선택",
   "inspector.skeleton.pipe": "파이프 Ø8",
+  "inspector.skeleton.hollowPipe": "중공 파이프 Ø8×1.5",
+  "inspector.skeleton.hollowPipeTip": "벽 두께 1.5 mm 및 부드러운 엘보 코너 라운드가 적용된 중공 파이프 생성",
   "inspector.skeleton.sweep": "스윕 8×6",
   "inspector.sketch.badge": "2D 스케치",
   "inspector.sketch.closed": "닫힌 프로파일",

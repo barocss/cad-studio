@@ -143,6 +143,8 @@
   "inspector.skeleton.ownedByLabel": "Drives {name}",
   "inspector.skeleton.selectOwner": "Select {name}",
   "inspector.skeleton.pipe": "Pipe Ø8",
+  "inspector.skeleton.hollowPipe": "Hollow Pipe Ø8×1.5",
+  "inspector.skeleton.hollowPipeTip": "Hollow circular pipe (wall 1.5 mm) with smooth elbow corner rounding",
   "inspector.skeleton.sweep": "Sweep 8×6",
   "inspector.sketch.badge": "2D Sketch",
   "inspector.sketch.closed": "Closed profile",
