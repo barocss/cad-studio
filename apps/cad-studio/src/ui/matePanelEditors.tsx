@@ -11,7 +11,13 @@ import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 
 export function mateKindLabel(kind: MateKind | 'revolute' | 'slider' | 'parallel' | 'perpendicular', t?: StudioTranslateFn): string {
@@ -150,8 +156,8 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       {!isPathOrSlot && <ConnectorEditor label={t('mate.slot.staysLabel')} face={fa} value={mate.a.at} onChange={at => onEdit({ a: withConnector(mate.a, at) })} />}
       <ConnectorEditor label={t('mate.slot.movesLabel')} face={fb} value={mate.b.at} onChange={at => onEdit({ b: withConnector(mate.b, at) })} />
       <label className={FIELD}><span>{t('mate.field.type')}</span>
-        <NativeSelect className="min-w-0 flex-1 max-w-full" title={mateKindLabel(mate.kind, t)} aria-label={t('mpe.aria.editType')} value={mate.kind} onChange={e => {
-          const kind = e.target.value as MateKind;
+        <Select value={mate.kind} onValueChange={v => {
+          const kind = v as MateKind;
           if (kind === 'fastened' || kind === 'ball' || kind === 'universal' || kind === 'cylindrical') { onEdit({ kind }); return; }
           if (kind === 'path') { onEdit({ kind, orientation: mate.orientation ?? 'tangent', pathRatio: mate.pathRatio ?? 0.5 }); return; }
           if (kind === 'slot') { onEdit({ kind, pathRatio: mate.pathRatio ?? 0.5 }); return; }
@@ -159,17 +165,25 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
           if (kind === 'rack-pinion') { onEdit({ kind, pitchRadius: mate.pitchRadius ?? 20 }); return; }
           if (kind === 'screw') { onEdit({ kind, pitchMmPerRev: mate.pitchMmPerRev ?? 2, hand: mate.hand ?? 'right' }); return; }
           onEdit({ kind, distance: kind === 'distance' ? mate.distance ?? 0 : undefined, angle: kind === 'angle' ? mate.angle ?? 90 : undefined, ...(kind === 'concentric' ? { flip: undefined } : {}) });
-        }}>{kinds.map(k => <option key={k} value={k}>{mateKindLabel(k, t)}</option>)}</NativeSelect></label>
+        }}>
+          <SelectTrigger size="sm" className="min-w-0 flex-1 max-w-full" title={mateKindLabel(mate.kind, t)} aria-label={t('mpe.aria.editType')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>{kinds.map(k => <SelectItem key={k} value={k}>{mateKindLabel(k, t)}</SelectItem>)}</SelectContent>
+        </Select></label>
       {mate.kind === 'distance' && <NumberField label={t('mate.field.distance')} ariaName="distance" value={mate.distance ?? 0} onCommit={v => onEdit({ distance: v })} />}
       {mate.kind === 'angle' && <NumberField label={t('mate.field.angle')} ariaName="angle" unit="°" value={mate.angle ?? 0} onCommit={v => onEdit({ angle: v })} />}
       {mate.kind === 'path' && (
         <>
           <label className={FIELD}><span>{t('mate.field.orientation')}</span>
-            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.pathOrient')} value={mate.orientation ?? 'free'} onChange={e => onEdit({ orientation: e.target.value as PathOrientation })}>
-              <option value="free">{t('mate.field.orientFree')}</option>
-              <option value="tangent">{t('mate.field.orientTangent')}</option>
-              <option value="up-locked">{t('mate.field.orientUpLocked')}</option>
-            </NativeSelect></label>
+            <Select value={mate.orientation ?? 'free'} onValueChange={v => onEdit({ orientation: v as PathOrientation })}>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mpe.aria.pathOrient')}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="free">{t('mate.field.orientFree')}</SelectItem>
+                <SelectItem value="tangent">{t('mate.field.orientTangent')}</SelectItem>
+                <SelectItem value="up-locked">{t('mate.field.orientUpLocked')}</SelectItem>
+              </SelectContent>
+            </Select></label>
           {mate.orientation === 'up-locked' && (
             <div className="grid gap-1" aria-label={t('mpe.aria.pathUpVec')}>
               {(['X', 'Y', 'Z'] as const).map((axis, k) => (
@@ -187,16 +201,19 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       {isPathOrSlot && (
         <div className="grid gap-1.5" aria-label={`${kindWord} travel controls`}>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>
-            <NativeSelect className={CONTROL} aria-label={`${kindWord} parameter mode`} value={paramMode} onChange={e => {
-              const mode = e.target.value as 'ratio' | 'distance' | 'free';
+            <Select value={paramMode} onValueChange={v => {
+              const mode = v as 'ratio' | 'distance' | 'free';
               if (mode === 'ratio') onEdit({ pathRatio: Math.round(liveU * 1000) / 1000 });
               else if (mode === 'distance') onEdit({ pathDistance: Math.round(liveS * 1000) / 1000 });
               else onEdit({ pathRatio: undefined, pathDistance: undefined });
             }}>
-              <option value="ratio">{t('mate.drive.ratio')}</option>
-              <option value="distance">{t('mate.drive.arcLengthRange', { total: fmt(Math.round(totalLen * 100) / 100) })}</option>
-              <option value="free">{t('mate.drive.freeDrag')}</option>
-            </NativeSelect></label>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={`${kindWord} parameter mode`}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ratio">{t('mate.drive.ratio')}</SelectItem>
+                <SelectItem value="distance">{t('mate.drive.arcLengthRange', { total: fmt(Math.round(totalLen * 100) / 100) })}</SelectItem>
+                <SelectItem value="free">{t('mate.drive.freeDrag')}</SelectItem>
+              </SelectContent>
+            </Select></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{paramMode === 'distance' ? t('mate.drive.arcLength') : t('mate.drive.positionU')}</span>
@@ -278,16 +295,19 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
           <label className="field check-row"><span>{t('mate.field.reverse')}</span>
             <Checkbox className={TICK} aria-label={t('mpe.aria.rackReverse')} checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>
-            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.rackMode')} value={rackMode} onChange={e => {
-              const mode = e.target.value as 'angle' | 'distance' | 'free';
+            <Select value={rackMode} onValueChange={v => {
+              const mode = v as 'angle' | 'distance' | 'free';
               if (mode === 'angle') onEdit({ driveAngle: Math.round(rackDeg * 100) / 100 });
               else if (mode === 'distance') onEdit({ driveDistance: Math.round(rackDist * 1000) / 1000 });
               else onEdit({ driveAngle: undefined, driveDistance: undefined });
             }}>
-              <option value="angle">{t('mate.drive.pinionAngleUnit')}</option>
-              <option value="distance">{t('mate.drive.rackTravelUnit')}</option>
-              <option value="free">{t('mate.drive.freeDrag')}</option>
-            </NativeSelect></label>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mpe.aria.rackMode')}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="angle">{t('mate.drive.pinionAngleUnit')}</SelectItem>
+                <SelectItem value="distance">{t('mate.drive.rackTravelUnit')}</SelectItem>
+                <SelectItem value="free">{t('mate.drive.freeDrag')}</SelectItem>
+              </SelectContent>
+            </Select></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{rackMode === 'distance' ? t('mate.drive.rackTravelX') : t('mate.drive.pinionAngleTheta')}</span>
@@ -319,21 +339,27 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
         <div className="grid gap-1.5" aria-label={t('mpe.aria.screwControls')}>
           <NumberField label={t('mate.field.pitch')} ariaName="pitch" unit="mm/rev" value={screwPitch} onCommit={v => onEdit({ pitchMmPerRev: v })} />
           <label className={FIELD}><span>{t('mate.field.hand')}</span>
-            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.screwHand')} value={mate.hand ?? 'right'} onChange={e => onEdit({ hand: e.target.value as ScrewHand })}>
-              <option value="right">{t('mate.field.rightHand')}</option>
-              <option value="left">{t('mate.field.leftHand')}</option>
-            </NativeSelect></label>
+            <Select value={mate.hand ?? 'right'} onValueChange={v => onEdit({ hand: v as ScrewHand })}>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mpe.aria.screwHand')}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="right">{t('mate.field.rightHand')}</SelectItem>
+                <SelectItem value="left">{t('mate.field.leftHand')}</SelectItem>
+              </SelectContent>
+            </Select></label>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>
-            <NativeSelect className={CONTROL} aria-label={t('mpe.aria.screwMode')} value={screwMode} onChange={e => {
-              const mode = e.target.value as 'angle' | 'distance' | 'free';
+            <Select value={screwMode} onValueChange={v => {
+              const mode = v as 'angle' | 'distance' | 'free';
               if (mode === 'angle') onEdit({ driveAngle: Math.round(screwDeg * 100) / 100 });
               else if (mode === 'distance') onEdit({ driveDistance: Math.round(screwDist * 1000) / 1000 });
               else onEdit({ driveAngle: undefined, driveDistance: undefined });
             }}>
-              <option value="angle">{t('mate.drive.rotationUnit')}</option>
-              <option value="distance">{t('mate.drive.axialTravelUnit')}</option>
-              <option value="free">{t('mate.drive.freeDrag')}</option>
-            </NativeSelect></label>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mpe.aria.screwMode')}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="angle">{t('mate.drive.rotationUnit')}</SelectItem>
+                <SelectItem value="distance">{t('mate.drive.axialTravelUnit')}</SelectItem>
+                <SelectItem value="free">{t('mate.drive.freeDrag')}</SelectItem>
+              </SelectContent>
+            </Select></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{screwMode === 'distance' ? t('mate.drive.axialTravelZ') : t('mate.drive.rotationTheta')}</span>
@@ -366,10 +392,15 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
         : (mate.kind === 'gear' || mate.kind === 'rack-pinion') ? null
         : (mate.kind === 'concentric' || mate.kind === 'slot' || mate.kind === 'screw')
         ? <label className={FIELD}><span>{t('mate.field.axes')}</span>
-          <NativeSelect className={CONTROL} aria-label={t('mpe.aria.mateAxes')} value={mate.flip === undefined ? 'either' : mate.flip ? 'reversed' : 'same'}
-            onChange={e => onEdit({ flip: e.target.value === 'either' ? undefined : e.target.value === 'reversed' })}>
-            <option value="either">{t('mate.field.axesEither')}</option><option value="same">{t('mate.field.axesSame')}</option><option value="reversed">{t('mate.field.axesReversed')}</option>
-          </NativeSelect></label>
+          <Select value={mate.flip === undefined ? 'either' : mate.flip ? 'reversed' : 'same'}
+            onValueChange={v => onEdit({ flip: v === 'either' ? undefined : v === 'reversed' })}>
+            <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mpe.aria.mateAxes')}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="either">{t('mate.field.axesEither')}</SelectItem>
+              <SelectItem value="same">{t('mate.field.axesSame')}</SelectItem>
+              <SelectItem value="reversed">{t('mate.field.axesReversed')}</SelectItem>
+            </SelectContent>
+          </Select></label>
         : <label className="field check-row"><span>{t('mate.field.flip')}</span>
           <Checkbox className={TICK} aria-label={t('mpe.aria.editFlip')} checked={!!mate.flip} onChange={e => onEdit({ flip: e.target.checked || undefined })} /></label>}
       {problem && (
@@ -418,10 +449,13 @@ export function LockRow({ instance, instances, t, onLock }: { instance: string; 
   return (
     <label className={FIELD}><span>{t('mate.field.lockTo')}</span>
       <span style={{ display: 'flex', gap: 6, minWidth: 0 }}>
-        <NativeSelect className={CONTROL} aria-label={t('mpe.aria.lockTo')} value={to} onChange={e => setTo(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
-          <option value={BASE}>{t('mate.basePart')}</option>
-          {instances.filter(i => i.id !== instance).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-        </NativeSelect>
+        <Select value={to} onValueChange={v => setTo(v)}>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mpe.aria.lockTo')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={BASE}>{t('mate.basePart')}</SelectItem>
+            {instances.filter(i => i.id !== instance).map(i => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button type="button" variant="ghost" onClick={() => onLock(to)}>{t('mate.action.lock')}</Button>
       </span></label>
   );
@@ -439,10 +473,13 @@ export function PlanePicker({ instances, step, pickedPart, t, onPick }: {
   }, [step, pickedPart, instances]);
   return (<>
     <label className={FIELD}><span>{step >= 2 ? t('mate.picker.planeStep2') : t('mate.picker.planeStep1')}</span>
-      <NativeSelect className={CONTROL} aria-label={t('mate.aria.planeOf')} value={part} onChange={e => setPart(e.target.value)}>
-        <option value={BASE}>{t('mate.basePart')}</option>
-        {instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-      </NativeSelect></label>
+      <Select value={part} onValueChange={v => setPart(v)}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mate.aria.planeOf')}><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value={BASE}>{t('mate.basePart')}</SelectItem>
+          {instances.map(i => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
+        </SelectContent>
+      </Select></label>
     <div className="row-actions flex items-center justify-end gap-1.5">
       {(['xy', 'xz', 'yz'] as const).map(p => <Button key={p} type="button" size="xs" variant="outline" aria-label={`Pick ${p.toUpperCase()} plane`} onClick={() => onPick({ part, face: `origin:${p}` })}>{p.toUpperCase()}</Button>)}
     </div>
@@ -471,12 +508,19 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
   const name = entries.includes(face) ? face : entries[0] ?? '';
   const options = formatFaceOptionLabels(entries, table, (id, tbl) => faceLabel(id, tbl, t), showTechIds);
   return <div className="grid gap-1" aria-label={t('mpe.aria.refPicker')} data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
-    <label className={FIELD}><span>{step >= 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label={t('mate.aria.referencePart')} value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
-      <option value={BASE}>{t('mate.basePart')}</option>{instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-    </NativeSelect></label>
-    <label className={FIELD}><span>{t('mate.picker.geometry')}</span><NativeSelect className={CONTROL} aria-label={t('mate.aria.referenceGeometry')} value={name} onChange={e => { setFace(e.target.value); setAt(undefined); }}>
-      {options.map(opt => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
-    </NativeSelect></label>
+    <label className={FIELD}><span>{step >= 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><Select value={part} onValueChange={v => { setPart(v); setFace(''); setAt(undefined); }}>
+      <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mate.aria.referencePart')}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value={BASE}>{t('mate.basePart')}</SelectItem>
+        {instances.map(i => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
+      </SelectContent>
+    </Select></label>
+    <label className={FIELD}><span>{t('mate.picker.geometry')}</span><Select value={name || '__none__'} onValueChange={v => { setFace(v === '__none__' ? '' : v); setAt(undefined); }}>
+      <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mate.aria.referenceGeometry')}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {options.map(opt => <SelectItem key={opt.id} value={opt.id}>{opt.label}</SelectItem>)}
+      </SelectContent>
+    </Select></label>
     {kind !== 'auto' && filtered.totalCount > 0 && (
       <div className="text-[10px] text-muted-foreground" data-mate-filter-hint="true">
         {filtered.usedFallback
