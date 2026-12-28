@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import { getShortcutLabel } from '../app/commands/keymap';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import type { PrintOptions, PrintState } from './usePrintLayers';
 import type { PrintPreviewPatch } from './printSettings';
@@ -161,6 +163,8 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
   printerControls?: PrintPrinterControls;
 }) {
   const t = useStudioT();
+  const activeKeymap = useActiveKeymap();
+  const printFaceShortcut = getShortcutLabel('model.printFace', activeKeymap) ?? '⌘B';
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newProcess, setNewProcess] = useState(() =>
@@ -238,11 +242,11 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       {scopeHint && <span aria-label="Print source scope"> {localizePrintScopeSummary(scopeHint, t)}</span>}
     </div>
     {(printerControls || placement) && (
-      <section className="print-placement-box" aria-label="Printer and bed placement">
+      <section className="print-placement-box" aria-label={t('print.aria.printerBedPlacement')}>
         <div className="print-placement-header">
           <span style={{ fontSize: 12, fontWeight: 600 }}>{t('mfg.print.printerBedPlacement')}</span>
           {statusBadge && (
-            <span className={`mass-badge ${statusBadge.tone}`} aria-label="Print placement status">
+            <span className={`mass-badge ${statusBadge.tone}`} aria-label={t('print.aria.placementStatus')}>
               {statusBadge.text}
             </span>
           )}
@@ -454,7 +458,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 type="button"
                 size="xs"
                 variant="outline"
-                aria-label="Reset Print Face"
+                aria-label={t('print.aria.resetFace')}
                 onClick={() => printFace.onReset()}
               >
                 {t('mfg.print.resetBtn')}
@@ -464,7 +468,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
         </div>
         {printFace.activeFaces.length > 0 ? (
           <>
-            <div className="muted" aria-label="Active Print Faces" style={{ fontSize: 12 }}>
+            <div className="muted" aria-label={t('print.aria.activeFaces')} style={{ fontSize: 12 }}>
               {printFace.activeFaces.map(f => {
                 if (printFace.placementStatus === 'pending') {
                   return t('mfg.print.faceState.pending', { body: f.bodyName, face: f.face });
@@ -488,7 +492,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               <div
                 className="alert warn"
                 role="alert"
-                aria-label="Print Face Placement Warning"
+                aria-label={t('print.aria.placementWarning')}
                 style={{ fontSize: 12, marginTop: 4 }}
               >
                 {printFace.placementMessage}
@@ -496,7 +500,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             ) : null}
           </>
         ) : (
-          <div className="muted" style={{ fontSize: 12 }}>{t('mfg.print.printFaceHint')}</div>
+          <div className="muted" style={{ fontSize: 12 }}>{t('print.faceHintShortcut', { shortcut: printFaceShortcut })}</div>
         )}
       </div>
     )}
