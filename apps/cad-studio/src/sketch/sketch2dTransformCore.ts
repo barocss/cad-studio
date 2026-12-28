@@ -412,27 +412,33 @@ export function getSketchShapes(sketch: SketchState): readonly SketchShape[] {
   return list;
 }
 
-/** Returns true when a 2D sketch shape has zero/degenerate extent and must not be committed as geometry (#1145). */
+/** Returns true when a 2D sketch shape has zero/degenerate or non-finite extent and must not be committed as geometry (#1145, #1617). */
 export function isDegenerateSketchShape(shape: SketchShape | null | undefined): boolean {
   if (!shape) return true;
   if (shape.kind === 'rectangle') {
+    if (!Number.isFinite(shape.a[0]) || !Number.isFinite(shape.a[1]) || !Number.isFinite(shape.b[0]) || !Number.isFinite(shape.b[1])) return true;
     return Math.abs(shape.b[0] - shape.a[0]) < 1e-4 || Math.abs(shape.b[1] - shape.a[1]) < 1e-4;
   }
   if (shape.kind === 'circle') {
+    if (!Number.isFinite(shape.c[0]) || !Number.isFinite(shape.c[1]) || !Number.isFinite(shape.r)) return true;
     return !(shape.r >= 1e-4);
   }
   if (shape.kind === 'slot') {
+    if (!Number.isFinite(shape.a[0]) || !Number.isFinite(shape.a[1]) || !Number.isFinite(shape.b[0]) || !Number.isFinite(shape.b[1]) || !Number.isFinite(shape.r)) return true;
     return Math.hypot(shape.b[0] - shape.a[0], shape.b[1] - shape.a[1]) < 1e-4 && !(shape.r >= 1e-4);
   }
   if (shape.kind === 'polygon') {
     if (shape.points.length < 2) return true;
+    for (const p of shape.points) {
+      if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) return true;
+    }
     let maxSpan = 0;
     const p0 = shape.points[0]!;
     for (let i = 1; i < shape.points.length; i++) {
       const d = Math.hypot(shape.points[i]![0] - p0[0], shape.points[i]![1] - p0[1]);
       if (d > maxSpan) maxSpan = d;
     }
-    const hasBulge = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4));
+    const hasBulge = Boolean(shape.bulges?.some(b => Number.isFinite(b) && Math.abs(b) > 1e-4));
     return maxSpan < 1e-4 && !hasBulge && !hasPolygonBeziers(shape);
   }
   return false;

@@ -170,11 +170,40 @@ export function reverseClosedPolygon2D(poly: Polygon): Polygon {
     }
   }
 
+  // Remap edge-indexed constraints cleanly to reversed winding; drop stale rules/tangents (#1655).
+  const remapEdgeIdx = (oldIdx: number) => (n - 2 - oldIdx + n) % n;
+  const remapRecord = <T>(rec: Readonly<Record<number, T>> | undefined): Record<number, T> | undefined => {
+    if (!rec) return undefined;
+    const entries = Object.entries(rec);
+    if (entries.length === 0) return undefined;
+    const out: Record<number, T> = {};
+    for (const [k, v] of entries) {
+      const idx = Number(k);
+      if (Number.isInteger(idx) && idx >= 0 && idx < n) {
+        out[remapEdgeIdx(idx)] = v;
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  };
+  const nextLengths = remapRecord(poly.lengths);
+  const nextRadii = remapRecord(poly.radii);
+  const nextHv = poly.hv
+    ? {
+        h: poly.hv.h.map(remapEdgeIdx),
+        v: poly.hv.v.map(remapEdgeIdx),
+      }
+    : undefined;
+
   return {
     ...poly,
     points: pts,
     ...(hasBulge ? { bulges } : { bulges: undefined }),
     ...(hasBezier ? { beziers } : { beziers: undefined }),
+    lengths: nextLengths,
+    radii: nextRadii,
+    hv: nextHv,
+    rules: undefined,
+    tangents: undefined,
     closed: true,
     pending: false,
   };
@@ -456,7 +485,15 @@ export function buildOpenCurveBlend2D(
     } {
   const endA = extractOpenCurveEndpoints2D(shapeA);
   const endB = extractOpenCurveEndpoints2D(shapeB);
-  if (!endA || !endB) {
+  const isFiniteEnd = (e: OpenCurveEndpoints2D | null): e is OpenCurveEndpoints2D =>
+    Boolean(
+      e &&
+      Number.isFinite(e.start[0]) && Number.isFinite(e.start[1]) &&
+      Number.isFinite(e.end[0]) && Number.isFinite(e.end[1]) &&
+      Number.isFinite(e.outwardStartTangent[0]) && Number.isFinite(e.outwardStartTangent[1]) &&
+      Number.isFinite(e.outwardEndTangent[0]) && Number.isFinite(e.outwardEndTangent[1]),
+    );
+  if (!isFiniteEnd(endA) || !isFiniteEnd(endB)) {
     return { ok: false, reasonKey: 'sketch.blend.errInvalidCurve' };
   }
 
