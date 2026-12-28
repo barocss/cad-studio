@@ -223,6 +223,9 @@ export function weldOpenEndpoints(
   if (!moving || !target) {
     return { ok: false, reason: srT('sketch.reason.weldVertexNotFound') };
   }
+  if (!Number.isFinite(moving.x) || !Number.isFinite(moving.y) || !Number.isFinite(target.x) || !Number.isFinite(target.y)) {
+    return { ok: false, reason: srT('sketch.reason.weldVertexNotFound') };
+  }
 
   const rewiredSegments = net.segments
     .map(seg => {
@@ -231,7 +234,8 @@ export function weldOpenEndpoints(
       if (startVertexId === seg.startVertexId && endVertexId === seg.endVertexId) return seg;
       return { ...seg, startVertexId, endVertexId };
     })
-    .filter(seg => seg.startVertexId !== seg.endVertexId);
+    // Drop only degenerate straight self-loops; preserve single-segment curved loops (cubic Bézier/arc, #1648).
+    .filter(seg => seg.kind !== 'line' || seg.startVertexId !== seg.endVertexId);
 
   const remainingVertices = net.vertices.filter(v => v.id !== movingVertexId);
 

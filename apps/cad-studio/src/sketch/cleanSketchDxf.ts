@@ -268,14 +268,20 @@ function serializeEntitiesToR2000Dxf(entities: readonly CleanDxfEntity[]): Clean
 
   for (const ent of entities) {
     if (ent.kind === 'circle') {
+      if (!Number.isFinite(ent.cx) || !Number.isFinite(ent.cy) || !Number.isFinite(ent.r) || !(ent.r > EPS)) {
+        return { ok: false, reason: 'Sketch contains non-finite or invalid circle geometry.' };
+      }
       circleCount += 1;
       updateBounds(ent.cx - ent.r, ent.cy - ent.r);
       updateBounds(ent.cx + ent.r, ent.cy + ent.r);
     } else {
-      polylineCount += 1;
       for (const v of ent.vertices) {
+        if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || !Number.isFinite(v.bulge)) {
+          return { ok: false, reason: 'Sketch contains non-finite polyline coordinates.' };
+        }
         updateBounds(v.x, v.y);
       }
+      polylineCount += 1;
     }
   }
   if (!Number.isFinite(minX)) {
@@ -410,6 +416,52 @@ function resolveNumDim(v: unknown, parameters: Readonly<Record<string, number>>)
   return Number(v) || 0;
 }
 
+function evaluateRationalNurbs2D(
+  degree: number,
+  knots: readonly number[],
+  controlPoints: readonly P2[],
+  weights: readonly number[] | undefined,
+  t: number,
+): P2 {
+  const n = controlPoints.length - 1;
+  let span = degree;
+  if (t >= knots[n + 1]) span = n;
+  else if (t <= knots[degree]) span = degree;
+  else {
+    let low = degree;
+    let high = n + 1;
+    let mid = Math.floor((low + high) / 2);
+    while (t < knots[mid] || t >= knots[mid + 1]) {
+      if (t < knots[mid]) high = mid;
+      else low = mid;
+      mid = Math.floor((low + high) / 2);
+    }
+    span = mid;
+  }
+  const d: [number, number, number][] = [];
+  for (let j = 0; j <= degree; j++) {
+    const idx = span - degree + j;
+    const pt = controlPoints[Math.max(0, Math.min(n, idx))];
+    const w = weights ? weights[Math.max(0, Math.min(n, idx))] : 1;
+    d.push([pt[0] * w, pt[1] * w, w]);
+  }
+  for (let r = 1; r <= degree; r++) {
+    for (let j = degree; j >= r; j--) {
+      const i = span - degree + j;
+      const denom = knots[i + degree - r + 1] - knots[i];
+      const alpha = Math.abs(denom) > 1e-12 ? (t - knots[i]) / denom : 0;
+      d[j] = [
+        (1 - alpha) * d[j - 1][0] + alpha * d[j][0],
+        (1 - alpha) * d[j - 1][1] + alpha * d[j][1],
+        (1 - alpha) * d[j - 1][2] + alpha * d[j][2],
+      ];
+    }
+  }
+  const [hx, hy, hw] = d[degree];
+  const invW = Math.abs(hw) > 1e-12 ? 1 / hw : 1;
+  return [hx * invW, hy * invW];
+}
+
 function loopSegmentsToEntity(
   segs: readonly {
     readonly kind: string;
@@ -418,6 +470,10 @@ function loopSegmentsToEntity(
     readonly direction?: 'cw' | 'ccw';
     readonly cp1?: readonly [unknown, unknown];
     readonly cp2?: readonly [unknown, unknown];
+    readonly degree?: number;
+    readonly knots?: readonly number[];
+    readonly controlPoints?: readonly (readonly [unknown, unknown])[];
+    readonly weights?: readonly number[];
   }[],
   closed: boolean,
   parameters: Readonly<Record<string, number>>,
@@ -458,6 +514,29 @@ function loopSegmentsToEntity(
       const biarcs = fitCubicBezierToBiarcSegments([ax, ay], cp1, cp2, [bx, by], 0.02);
       if (biarcs.length > 0) {
         for (const b of biarcs) verts.push({ x: b.start[0], y: b.start[1], bulge: b.bulge });
+      } else {
+        verts.push({ x: ax, y: ay, bulge: 0 });
+      }
+    } else if (seg.kind === 'nurbs' && Array.isArray(seg.controlPoints) && seg.controlPoints.length >= 2) {
+      const cps: P2[] = seg.controlPoints.map(p => [resolveNumDim(p[0], parameters), resolveNumDim(p[1], parameters)]);
+      const deg = typeof seg.degree === 'number' && seg.degree >= 1 ? Math.min(seg.degree, cps.length - 1) : Math.min(3, cps.length - 1);
+      const isCubicBezier = deg === 3 && cps.length === 4 && (!seg.weights || seg.weights.every(w => Math.abs(w - 1) < 1e-6));
+      if (isCubicBezier) {
+        const biarcs = fitCubicBezierToBiarcSegments(cps[0], cps[1], cps[2], cps[3], 0.02);
+        if (biarcs.length > 0) {
+          for (const b of biarcs) verts.push({ x: b.start[0], y: b.start[1], bulge: b.bulge });
+        } else {
+          verts.push({ x: ax, y: ay, bulge: 0 });
+        }
+      } else if (Array.isArray(seg.knots) && seg.knots.length === cps.length + deg + 1) {
+        const t0 = seg.knots[deg];
+        const t1 = seg.knots[cps.length];
+        const samples = Math.max(8, Math.min(64, cps.length * 4));
+        for (let s = 0; s < samples; s++) {
+          const t = t0 + ((t1 - t0) * s) / samples;
+          const pt = evaluateRationalNurbs2D(deg, seg.knots, cps, seg.weights, t);
+          verts.push({ x: pt[0], y: pt[1], bulge: 0 });
+        }
       } else {
         verts.push({ x: ax, y: ay, bulge: 0 });
       }

@@ -16,7 +16,8 @@ import {
 import { executeProject3DToSketch, intersectBodiesWithSketchPlane } from '../src/sketch/project3dToSketch';
 import { readSharedSketchClipboard, writeSharedSketchClipboard } from '../src/ui/useCanvasVnSnapAndClipboard';
 import { beautifyFreehandStroke } from '../src/sketch/inkBeautifier';
-import { exportCleanSketchStateDxf } from '../src/sketch/cleanSketchDxf';
+import { exportCleanSketchNodeDxf, exportCleanSketchStateDxf } from '../src/sketch/cleanSketchDxf';
+import { importSvgToSketchNode } from '../src/files/svgSketchImport';
 
 describe('PR 2 — 2D Sketch Dock Flyouts, Associative Mirror, 2D Pattern, 3D Projection, Ink Beautifier & Clean DXF', () => {
   it('exposes restored Shape/Modify flyout tools and live-syncs Associative Mirror + Linear/Circular 2D Patterns', () => {
@@ -290,6 +291,43 @@ describe('PR 2 — 2D Sketch Dock Flyouts, Associative Mirror, 2D Pattern, 3D Pr
     assert.equal(chamferFail.ok, false);
     if (!chamferFail.ok) {
       assert.match(chamferFail.reason, /모따기 거리/);
+    }
+  });
+
+  it('rejects non-finite DXF geometry, preserves loop NURBS curves (#1618), and keeps SVG openPaths alongside closed profiles (#1619)', () => {
+    const infCircle = exportCleanSketchStateDxf({
+      plane: xyPlane(),
+      tool: 'select',
+      shape: { kind: 'circle', c: [0, 0], r: Infinity },
+      done: [],
+    });
+    assert.equal(infCircle.ok, false);
+
+    const nanRect = exportCleanSketchNodeDxf({
+      kind: 'sketch',
+      profile: 'rectangle',
+      min: [0, 0],
+      max: [NaN, 10],
+    });
+    assert.equal(nanRect.ok, false);
+
+    const svgMixed = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+      <rect x="0" y="0" width="20" height="20"/>
+      <path d="M 40 40 C 50 10 70 10 80 40"/>
+    </svg>`;
+    const imp = importSvgToSketchNode(svgMixed, 'mixed');
+    assert.equal(imp.profileCount, 1);
+    assert.equal(imp.openPathCount, 1);
+    assert.equal(imp.openPathNodes.length, 1);
+    assert.equal((imp.openPathNodes[0] as { closed?: boolean }).closed, false);
+
+    // Export open curved NURBS node to Clean DXF: must emit > 2 vertices (biarc fit, NOT flattened chord)
+    const nurbsDxf = exportCleanSketchNodeDxf(imp.openPathNodes[0]);
+    assert.equal(nurbsDxf.ok, true);
+    if (nurbsDxf.ok) {
+      assert.ok(!nurbsDxf.dxf.includes('NaN') && !nurbsDxf.dxf.includes('Infinity'));
+      const vertexCount = (nurbsDxf.dxf.match(/\r?\n10\r?\n/g) ?? []).length;
+      assert.ok(vertexCount >= 4, `Expected biarc-fitted NURBS vertices >= 4, got ${vertexCount}`);
     }
   });
 });

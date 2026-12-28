@@ -353,3 +353,34 @@ test('#118 Wave A JSON locale parity (en.json / ko.json) & zero inline third-par
   walk(rootSrc);
   assert.deepEqual(badFiles, [], `Found forbidden third-party brand identifier in: ${badFiles.join(', ')}`);
 });
+
+test('weldOpenEndpoints preserves single-segment cubic Bézier loops and rejects NaN vertices (#1648)', () => {
+  const bezLoopNet: CanvasVectorNetwork = {
+    ...createEmptyCanvasVectorNetwork('select'),
+    vertices: [
+      { id: 'v0', x: 0, y: 0, cornerRadius: 0 },
+      { id: 'v1', x: 0.01, y: 0, cornerRadius: 0 },
+    ],
+    segments: [
+      { id: 's0', startVertexId: 'v0', endVertexId: 'v1', kind: 'cubic-bezier', tangentStart: [10, 20], tangentEnd: [-10, 20] },
+    ],
+    nextIdCounter: 5,
+  };
+  const welded = weldOpenEndpoints(bezLoopNet, 'v1', 'v0');
+  assert.equal(welded.ok, true);
+  if (welded.ok) {
+    assert.equal(welded.next.vertices.length, 1);
+    assert.equal(welded.next.segments.length, 1, 'Single-segment cubic Bézier closed loop must not be erased');
+    assert.equal(welded.next.segments[0].startVertexId, 'v0');
+    assert.equal(welded.next.segments[0].endVertexId, 'v0');
+  }
+
+  const nanNet: CanvasVectorNetwork = {
+    ...bezLoopNet,
+    vertices: [
+      { id: 'v0', x: NaN, y: 0, cornerRadius: 0 },
+      { id: 'v1', x: 0, y: 0, cornerRadius: 0 },
+    ],
+  };
+  assert.equal(weldOpenEndpoints(nanNet, 'v1', 'v0').ok, false);
+});

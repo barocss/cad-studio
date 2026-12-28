@@ -281,9 +281,16 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
             documentOpen: true,
           });
         };
+        const appendImported = (base: ReturnType<typeof emptyDoc>) => {
+          let next = withNode(base, imported.node);
+          for (const openNode of imported.openPathNodes) {
+            next = withNode(next, openNode);
+          }
+          return next;
+        };
         if (doc.nodes.length === 0 || !commitDoc) {
-          onOpened(withNode(emptyDoc(), imported.node), name, () => { notify(); fitLater(); });
-        } else if (commitDoc(withNode(doc, imported.node))) {
+          onOpened(appendImported(emptyDoc()), name, () => { notify(); fitLater(); });
+        } else if (commitDoc(appendImported(doc))) {
           notify();
           fitLater();
         }
