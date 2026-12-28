@@ -255,6 +255,10 @@ function zoomBoxForPair(a: P2, b: P2): SketchZoomBounds2D {
   ] as const);
 }
 
+function isFiniteP2(p: readonly [number, number] | undefined | null): p is P2 {
+  return Boolean(p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+
 function extractMaterialSegments(shapes: readonly SketchShape[]): ExtractedSegment[] {
   const out: ExtractedSegment[] = [];
   for (let si = 0; si < shapes.length; si++) {
@@ -262,6 +266,7 @@ function extractMaterialSegments(shapes: readonly SketchShape[]): ExtractedSegme
     if (!sh || sh.construction || sh.kind === 'text' || sh.kind === 'equation-curve') continue;
 
     if (sh.kind === 'rectangle') {
+      if (!isFiniteP2(sh.a) || !isFiniteP2(sh.b)) continue;
       const x0 = sh.a[0];
       const y0 = sh.a[1];
       const x1 = sh.b[0];
@@ -278,9 +283,30 @@ function extractMaterialSegments(shapes: readonly SketchShape[]): ExtractedSegme
       const n = sh.points.length;
       const segCount = sh.closed ? n : n - 1;
       for (let i = 0; i < segCount; i++) {
-        const a = sh.points[i]!;
-        const b = sh.points[(i + 1) % n]!;
+        const a = sh.points[i];
+        const b = sh.points[(i + 1) % n];
+        if (!isFiniteP2(a) || !isFiniteP2(b)) continue;
+        const bez = sh.beziers?.[i] ?? null;
+        if (bez && isFiniteP2(bez.cp1) && isFiniteP2(bez.cp2)) {
+          out.push({
+            id: `s${si}:e${i}`,
+            shapeIndex: si,
+            segIndex: i,
+            kind: 'bezier',
+            a: [a[0], a[1]],
+            b: [b[0], b[1]],
+            bulge: 0,
+            poles: [
+              [a[0], a[1]],
+              [bez.cp1[0], bez.cp1[1]],
+              [bez.cp2[0], bez.cp2[1]],
+              [b[0], b[1]],
+            ],
+          });
+          continue;
+        }
         const bulge = sh.bulges?.[i] ?? 0;
+        if (!Number.isFinite(bulge)) continue;
         if (dist2(a, b) <= 1e-6 && Math.abs(bulge) <= 1e-6) continue;
         out.push({
           id: `s${si}:e${i}`,
@@ -293,6 +319,7 @@ function extractMaterialSegments(shapes: readonly SketchShape[]): ExtractedSegme
         });
       }
     } else if (sh.kind === 'bezier' && sh.poles.length >= 3) {
+      if (sh.poles.some(p => !isFiniteP2(p))) continue;
       const a = sh.poles[0]!;
       const b = sh.poles[sh.poles.length - 1]!;
       out.push({
@@ -305,7 +332,7 @@ function extractMaterialSegments(shapes: readonly SketchShape[]): ExtractedSegme
         bulge: 0,
         poles: sh.poles.map(p => [p[0], p[1]] as P2),
       });
-    } else if (sh.kind === 'slot' && sh.r > 1e-5) {
+    } else if (sh.kind === 'slot' && Number.isFinite(sh.r) && sh.r > 1e-5 && isFiniteP2(sh.a) && isFiniteP2(sh.b)) {
       const dx = sh.b[0] - sh.a[0];
       const dy = sh.b[1] - sh.a[1];
       const len = Math.hypot(dx, dy);
@@ -631,15 +658,19 @@ export function analyzeSketchDiagnostics(
     const sh = shapes[i];
     if (!sh || sh.construction) continue;
     if (sh.kind === 'polygon' && !sh.closed && sh.points.length >= 2) {
-      const start: P2 = [sh.points[0]![0], sh.points[0]![1]];
-      const last = sh.points[sh.points.length - 1]!;
+      const first = sh.points[0];
+      const last = sh.points[sh.points.length - 1];
+      if (!isFiniteP2(first) || !isFiniteP2(last)) continue;
+      const start: P2 = [first[0], first[1]];
       const end: P2 = [last[0], last[1]];
-      const hasBulge = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-5));
+      const hasBulge = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-5) || sh.beziers?.some(Boolean));
       openEnds.push({ shapeIndex: i, end: 'start', point: start, otherPoint: end, pointCount: sh.points.length, hasBulge });
       openEnds.push({ shapeIndex: i, end: 'end', point: end, otherPoint: start, pointCount: sh.points.length, hasBulge });
     } else if (sh.kind === 'bezier' && sh.poles.length >= 2) {
-      const start: P2 = [sh.poles[0]![0], sh.poles[0]![1]];
-      const last = sh.poles[sh.poles.length - 1]!;
+      const first = sh.poles[0];
+      const last = sh.poles[sh.poles.length - 1];
+      if (!isFiniteP2(first) || !isFiniteP2(last)) continue;
+      const start: P2 = [first[0], first[1]];
       const end: P2 = [last[0], last[1]];
       if (dist2(start, end) > SKETCH_DIAGNOSTICS_CONSTANTS.coincidentTolMm) {
         openEnds.push({ shapeIndex: i, end: 'start', point: start, otherPoint: end, pointCount: sh.poles.length, hasBulge: true });

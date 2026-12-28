@@ -98,6 +98,7 @@ const inCoordRange = (point: readonly number[]): point is P2 =>
   && Math.abs(point[1]) <= CadNumericPolicy.coordinateAbs;
 
 export const roundAlignmentCoord = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
   const rounded = Math.round(value * 1e4) / 1e4;
   return rounded === 0 ? 0 : rounded;
 };

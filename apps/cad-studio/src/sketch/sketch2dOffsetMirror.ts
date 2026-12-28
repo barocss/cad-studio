@@ -18,9 +18,14 @@ import {
   transformPolygonRules,
 } from './sketch2dTransformOps';
 
+function isFinitePoint(p: readonly [number, number] | undefined | null): p is P2 {
+  return Boolean(p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+
 function offsetClosedRingMiter(ring: readonly P2[], signedDistance: number): P2[] | null {
   const n = ring.length;
-  if (n < 3) return null;
+  if (n < 3 || !Number.isFinite(signedDistance)) return null;
+  if (ring.some(p => !isFinitePoint(p))) return null;
   let area2 = 0;
   for (let i = 0; i < n; i++) {
     const [x1, y1] = ring[i];
@@ -63,14 +68,20 @@ function offsetClosedRingMiter(ring: readonly P2[], signedDistance: number): P2[
     outArea2 += x1 * y2 - x2 * y1;
   }
   // Reject inward offset that collapsed or inverted orientation
-  if (Math.abs(outArea2) < 0.1 || (area2 > 0 && outArea2 <= 0) || (area2 < 0 && outArea2 >= 0)) {
+  if (
+    !Number.isFinite(outArea2) ||
+    out.some(p => !isFinitePoint(p)) ||
+    Math.abs(outArea2) < 0.1 ||
+    (area2 > 0 && outArea2 <= 0) ||
+    (area2 < 0 && outArea2 >= 0)
+  ) {
     return null;
   }
   return out;
 }
 
 function offsetOpenPolyline(pts: readonly P2[], signedDistance: number): P2[] | null {
-  if (pts.length < 2) return null;
+  if (pts.length < 2 || !Number.isFinite(signedDistance) || pts.some(p => !isFinitePoint(p))) return null;
   const segNormals: P2[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const dx = pts[i + 1][0] - pts[i][0];
@@ -129,10 +140,12 @@ function samplePolygonPoints(shape: Polygon): P2[] {
 function offsetSingleShape(shape: SketchShape, signedDistance: number): SketchShape | null {
   if (!Number.isFinite(signedDistance) || Math.abs(signedDistance) < 1e-4) return null;
   if (shape.kind === 'rectangle') {
+    if (!isFinitePoint(shape.a) || !isFinitePoint(shape.b)) return null;
     const minX = Math.min(shape.a[0], shape.b[0]) - signedDistance;
     const maxX = Math.max(shape.a[0], shape.b[0]) + signedDistance;
     const minY = Math.min(shape.a[1], shape.b[1]) - signedDistance;
     const maxY = Math.max(shape.a[1], shape.b[1]) + signedDistance;
+    if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minY) || !Number.isFinite(maxY)) return null;
     if (maxX - minX < 0.5 || maxY - minY < 0.5) return null;
     return {
       kind: 'rectangle',
@@ -142,8 +155,9 @@ function offsetSingleShape(shape: SketchShape, signedDistance: number): SketchSh
     };
   }
   if (shape.kind === 'circle') {
+    if (!isFinitePoint(shape.c) || !Number.isFinite(shape.r)) return null;
     const nextR = round2(shape.r + signedDistance);
-    if (nextR < 0.25) return null;
+    if (!Number.isFinite(nextR) || nextR < 0.25) return null;
     return {
       kind: 'circle',
       c: [shape.c[0], shape.c[1]],
@@ -152,8 +166,9 @@ function offsetSingleShape(shape: SketchShape, signedDistance: number): SketchSh
     };
   }
   if (shape.kind === 'slot') {
+    if (!isFinitePoint(shape.a) || !isFinitePoint(shape.b) || !Number.isFinite(shape.r)) return null;
     const nextR = round2(shape.r + signedDistance);
-    if (nextR < 0.25) return null;
+    if (!Number.isFinite(nextR) || nextR < 0.25) return null;
     return {
       kind: 'slot',
       a: [shape.a[0], shape.a[1]],
@@ -163,10 +178,18 @@ function offsetSingleShape(shape: SketchShape, signedDistance: number): SketchSh
     };
   }
   if (shape.kind === 'polygon') {
+    if (shape.points.some(p => !isFinitePoint(p))) return null;
     if (shape.ellipse) {
+      if (
+        !isFinitePoint(shape.ellipse.center) ||
+        !Number.isFinite(shape.ellipse.rx) ||
+        !Number.isFinite(shape.ellipse.ry)
+      ) {
+        return null;
+      }
       const nextRx = round2(shape.ellipse.rx + signedDistance);
       const nextRy = round2(shape.ellipse.ry + signedDistance);
-      if (nextRx < 0.25 || nextRy < 0.25) return null;
+      if (!Number.isFinite(nextRx) || !Number.isFinite(nextRy) || nextRx < 0.25 || nextRy < 0.25) return null;
       const cand: EllipseDef = {
         ...shape.ellipse,
         rx: nextRx,

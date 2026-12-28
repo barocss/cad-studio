@@ -183,6 +183,7 @@ function ringPerimeter(ring: readonly P2[]): number {
 export function computeExactShapeMetrics(shape: SketchShape): ExactRegionMetrics | null {
   if (shape.construction) return null;
   if (shape.kind === 'circle') {
+    if (!Number.isFinite(shape.c[0]) || !Number.isFinite(shape.c[1]) || !Number.isFinite(shape.r)) return null;
     const r = Math.abs(shape.r);
     return {
       areaMm2: Math.PI * r * r,
@@ -190,6 +191,12 @@ export function computeExactShapeMetrics(shape: SketchShape): ExactRegionMetrics
     };
   }
   if (shape.kind === 'rectangle') {
+    if (
+      !Number.isFinite(shape.a[0]) || !Number.isFinite(shape.a[1]) ||
+      !Number.isFinite(shape.b[0]) || !Number.isFinite(shape.b[1])
+    ) {
+      return null;
+    }
     const w = Math.abs(shape.b[0] - shape.a[0]);
     const h = Math.abs(shape.b[1] - shape.a[1]);
     return {
@@ -198,6 +205,13 @@ export function computeExactShapeMetrics(shape: SketchShape): ExactRegionMetrics
     };
   }
   if (shape.kind === 'slot') {
+    if (
+      !Number.isFinite(shape.a[0]) || !Number.isFinite(shape.a[1]) ||
+      !Number.isFinite(shape.b[0]) || !Number.isFinite(shape.b[1]) ||
+      !Number.isFinite(shape.r)
+    ) {
+      return null;
+    }
     const L = Math.hypot(shape.b[0] - shape.a[0], shape.b[1] - shape.a[1]);
     const r = Math.abs(shape.r);
     return {
@@ -207,6 +221,7 @@ export function computeExactShapeMetrics(shape: SketchShape): ExactRegionMetrics
   }
   if (shape.kind === 'polygon' && shape.closed && shape.points.length >= 2) {
     const pts = shape.points;
+    if (pts.some(p => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return null;
     const n = pts.length;
     const hasBulge = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-6));
     const hasBezier = Boolean(shape.beziers?.some(Boolean));
@@ -251,6 +266,7 @@ export function computeExactShapeMetrics(shape: SketchShape): ExactRegionMetrics
       perimeter += chord;
     }
     const area = Math.abs(0.5 * signedArea2);
+    if (!Number.isFinite(area) || !Number.isFinite(perimeter)) return null;
     return { areaMm2: area, perimeterMm: perimeter };
   }
   return null;

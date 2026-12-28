@@ -161,21 +161,28 @@ export function polygonCentroid(ring: readonly P2[]): P2 {
   for (let i = 0; i < n; i++) {
     const p = ring[i];
     const q = ring[(i + 1) % n];
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(q[0]) || !Number.isFinite(q[1])) {
+      return [0, 0];
+    }
     const cross = p[0] * q[1] - q[0] * p[1];
     area2 += cross;
     cx += (p[0] + q[0]) * cross;
     cy += (p[1] + q[1]) * cross;
   }
-  if (Math.abs(area2) < 1e-9) {
+  if (!Number.isFinite(area2) || Math.abs(area2) < 1e-9) {
     let sx = 0;
     let sy = 0;
     for (const p of ring) {
       sx += p[0];
       sy += p[1];
     }
-    return [sx / n, sy / n];
+    const ax = sx / n;
+    const ay = sy / n;
+    return [Number.isFinite(ax) ? ax : 0, Number.isFinite(ay) ? ay : 0];
   }
-  return [cx / (3 * area2), cy / (3 * area2)];
+  const rx = cx / (3 * area2);
+  const ry = cy / (3 * area2);
+  return [Number.isFinite(rx) ? rx : 0, Number.isFinite(ry) ? ry : 0];
 }
 
 /** Ray-casting point-in-polygon test (inclusive of interior). */
