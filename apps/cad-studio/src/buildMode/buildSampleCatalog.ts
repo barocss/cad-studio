@@ -1146,10 +1146,10 @@ param bogie_span = 76 [56..110]
 param wheel_r = 18 [13..26]
 param wheel_w = 13 [9..20]
 
-material rover_white base="#e2e8f0" metalness=0.12 roughness=0.34 clearcoat=0.38
-material solar_navy base="#1e3a8a" metalness=0.15 roughness=0.20 clearcoat=0.72
-material tire_rubber base="#1f2937" metalness=0.06 roughness=0.82
-material ti_frame base="#94a3b8" metalness=0.88 roughness=0.24
+material rover_white base="#e2e8f0" metalness=0.10 roughness=0.38 clearcoat=0.30 finish=bead_blasted finish_scale=0.32 finish_strength=0.58
+material solar_navy base="#1e3a8a" metalness=0.16 roughness=0.22 clearcoat=0.62 finish=carbon_weave finish_scale=2.2 finish_strength=0.55
+material tire_rubber base="#1f2937" metalness=0.05 roughness=0.78 finish=leather_grain finish_scale=1.0 finish_strength=0.72
+material ti_frame base="#94a3b8" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.55 finish_strength=0.82 finish_axis=x
 
 render:
   look dark-rim
@@ -1161,16 +1161,18 @@ render:
 part rover_hull material=rover_white:
   box main_deck size=[chassis_len, chassis_w, 22] at=[0, 0, wheel_r + 16]
   chamfer main_deck d=2.0 edges=top
-  box solar_panel size=[chassis_len*0.72, chassis_w*0.82, 2.6] at=[-8, 0, wheel_r + 28.3] material=solar_navy
-  cylinder mast_post r=4.2 h=28 axis=z at=[chassis_len*0.30, 0, wheel_r + 40] material=ti_frame
-  box nav_head size=[18, 28, 12] at=[chassis_len*0.30, 0, wheel_r + 56]
+  box solar_panel size=[chassis_len*0.72, chassis_w*0.82, 2.6] at=[-8, 0, wheel_r + 28.6] material=solar_navy
+  cylinder mast_post r=4.2 h=24 axis=z at=[chassis_len*0.30, 0, wheel_r + 42.3] material=ti_frame
+  box nav_head size=[18, 28, 12] at=[chassis_len*0.30, 0, wheel_r + 60.6]
   emboss nav_head text="V6" depth=0.8 size=5 face=front
 
 part rocker_beam material=ti_frame:
-  box strut size=[bogie_span + 14, 7, 8] at=[0, 0, 12]
+  box strut size=[bogie_span + 14, 7, 8] at=[0, 0, wheel_r + 4.4]
 
 part drive_wheel:
   cylinder tire r=wheel_r h=wheel_w axis=y material=tire_rubber
+  cylinder tire_bore r=wheel_r*0.58 h=wheel_w + 3.0 axis=y material=tire_rubber
+  subtract tire tire_bore
   cylinder hub r=wheel_r*0.56 h=wheel_w + 1.2 axis=y material=ti_frame
 
 subassembly bogie_unit:
@@ -1197,10 +1199,10 @@ param width = 76 [56..108]
 param shell_t = 2.6 [1.6..4.5]
 param pod_h = 24 [16..34]
 
-material shell_pearl base="#e2e8f0" metalness=0.14 roughness=0.22 clearcoat=0.45
-material canopy_tint base="#0f172a" metalness=0.08 roughness=0.08 opacity=0.48 clearcoat=0.42
-material carbon_trim base="#1e293b" metalness=0.16 roughness=0.40
-material ti_mount base="#94a3b8" metalness=0.88 roughness=0.22
+material shell_pearl base="#e2e8f0" metalness=0.12 roughness=0.26 clearcoat=0.42 finish=bead_blasted finish_scale=0.30 finish_strength=0.52
+material canopy_tint base="#0f172a" metalness=0.04 roughness=0.06 opacity=0.42 transmission=0.78 ior=1.52 film=0.35 clearcoat=0.55
+material carbon_trim base="#1e293b" metalness=0.18 roughness=0.32 clearcoat=0.32 finish=carbon_weave finish_scale=2.2 finish_strength=0.60
+material ti_mount base="#94a3b8" metalness=0.88 roughness=0.22 finish=brushed_metal finish_scale=0.55 finish_strength=0.82 finish_axis=x
 
 render:
   look dark-rim
@@ -1222,11 +1224,11 @@ part fairing_body material=shell_pearl:
   thicken canopy_skin t=shell_t dir=in as fairing_shell
 
 part cockpit_dome material=canopy_tint:
-  subd_box pod_core size=[70, 40, pod_h] divs=2 level=2 at=[-12, 0, 32]
+  subd_box pod_core size=[68, 38, pod_h] divs=2 level=2 at=[-12, 0, 52.5]
 
 part dorsal_hatch material=carbon_trim:
-  sketch hatch_s on xy at=[30, 0, 29]:
-    rect w=38 h=22
+  sketch hatch_s on xy at=[42, 0, 41.5]:
+    rect w=36 h=20
   surface_patch hatch_skin from hatch_s continuity=G1 bulge=0.35
   thicken hatch_skin t=2.0 dir=out as hatch_cap
 
@@ -1234,10 +1236,10 @@ part mount_ear material=ti_mount:
   box ear_plate size=[20, 14, 4] at=[0, 0, 2]
   hole ear_plate d=5.2 through=true at=[0, 0, 2]
 
-place mount_ear as ear_fl at=[-span*0.20, width*0.44, 6]
-place mount_ear as ear_fr at=[-span*0.20, -width*0.44, 6]
-place mount_ear as ear_rl at=[span*0.20, width*0.38, 6]
-place mount_ear as ear_rr at=[span*0.20, -width*0.38, 6]
+place mount_ear as ear_fl at=[-span*0.20, width*0.62, 6]
+place mount_ear as ear_fr at=[-span*0.20, -width*0.62, 6]
+place mount_ear as ear_rl at=[span*0.20, width*0.58, 6]
+place mount_ear as ear_rr at=[span*0.20, -width*0.58, 6]
 
 check span > width * 1.4
 check shell_t >= 1.6`,
@@ -1255,9 +1257,9 @@ param tube_w = 18 [14..24]
 param tube_wall = 2.4 [1.6..4.0]
 param trolley_x = 0 [-52..52]
 
-material frame_steel base="#334155" metalness=0.84 roughness=0.30
-material beam_alloy base="#94a3b8" metalness=0.88 roughness=0.24
-material plate_dark base="#1e293b" metalness=0.82 roughness=0.34
+material frame_steel base="#334155" metalness=0.84 roughness=0.38 finish=cast_grain finish_scale=1.1 finish_strength=0.68
+material beam_alloy base="#94a3b8" metalness=0.88 roughness=0.22 finish=brushed_metal finish_scale=0.58 finish_strength=0.84 finish_axis=y
+material plate_dark base="#1e293b" metalness=0.82 roughness=0.36 finish=bead_blasted finish_scale=0.32 finish_strength=0.62
 material trolley_amber base="#d97706" metalness=0.14 roughness=0.28 clearcoat=0.40
 
 render:
@@ -1296,17 +1298,17 @@ part roller_wheel material=beam_alloy:
   cylinder wheel r=6 h=4 axis=x
 
 part hoist_trolley material=trolley_amber:
-  box carriage size=[28, 36, 12] at=[trolley_x, 0, col_h + tube_w/2 + 27]
-  box cheek_l size=[4, 34, 20] at=[trolley_x - 10, 0, col_h + tube_w/2 + 14] material=plate_dark
-  box cheek_r size=[4, 34, 20] at=[trolley_x + 10, 0, col_h + tube_w/2 + 14] material=plate_dark
-  cylinder hook_stem r=3.5 h=16 axis=z at=[trolley_x, 0, col_h + tube_w/2 + 2] material=plate_dark
+  box carriage size=[28, 36, 10] at=[trolley_x, 0, col_h + tube_w/2 + 30]
+  box cheek_l size=[4, 34, 18] at=[trolley_x - 16.5, 0, col_h + tube_w/2 + 16] material=plate_dark
+  box cheek_r size=[4, 34, 18] at=[trolley_x + 16.5, 0, col_h + tube_w/2 + 16] material=plate_dark
+  cylinder hook_stem r=3.5 h=16 axis=z at=[trolley_x, 0, col_h + tube_w/2 - 8.5] material=plate_dark
 
 subassembly trolley_bogie:
   place hoist_trolley as body at=[0, 0, 0]
-  place roller_wheel as wheel_fl at=[trolley_x - 11, 12, col_h + tube_w/2 + 19]
-  place roller_wheel as wheel_fr at=[trolley_x + 11, 12, col_h + tube_w/2 + 19]
-  place roller_wheel as wheel_rl at=[trolley_x - 11, -12, col_h + tube_w/2 + 19]
-  place roller_wheel as wheel_rr at=[trolley_x + 11, -12, col_h + tube_w/2 + 19]
+  place roller_wheel as wheel_fl at=[trolley_x - 11.5, 12, col_h + tube_w/2 + 18.6]
+  place roller_wheel as wheel_fr at=[trolley_x + 11.5, 12, col_h + tube_w/2 + 18.6]
+  place roller_wheel as wheel_rl at=[trolley_x - 11.5, -12, col_h + tube_w/2 + 18.6]
+  place roller_wheel as wheel_rr at=[trolley_x + 11.5, -12, col_h + tube_w/2 + 18.6]
 
 place trolley_bogie as bogie_main at=[0, 0, 0]
 

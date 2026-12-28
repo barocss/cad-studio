@@ -8606,6 +8606,9 @@ test('PBR optical glass derives realtime opacity when omitted, and snapfit/louve
     'coil-damper',
     'ceramic-carafe',
     'precision-leadscrew-stage',
+    'modular-rover',
+    'aerodynamic-subd-fairing',
+    'welded-steel-gantry',
   ] as const) {
     const sample = findBuildSampleById(id);
     assert.ok(sample, `missing sample ${id}`);
