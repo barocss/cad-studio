@@ -6,8 +6,9 @@ import { revisionLocationSummaryMap } from '@barocss/cad-model/drawing/revisionM
 import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { today } from '../useDrawingSheet';
 import { formatMassGrams } from './projectionSheetBridge';
-import { CONTROL, FIELD, TICK, withTable } from './sheetShared';
+import { CONTROL, FIELD, withTable } from './sheetShared';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -160,7 +161,7 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
     <Collapsible aria-label={t('drawWs.meta.ariaRevisionHistory')}>
       <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{translateDrawing(locale, 'meta.revisionHistory', { count: rows.length })}</CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-1 pt-1">
-      <label className={FIELD}><span>{translateDrawing(locale, 'meta.revisionTable')}</span><input className={TICK} type="checkbox" aria-label={t('drawWs.meta.ariaRevisionTable')} checked={!!settings.tables?.some(tb => tb.from === 'revisions')} onChange={e => onChange(withTable(settings, 'revisions', e.target.checked))} /></label>
+      <label className={FIELD}><span>{translateDrawing(locale, 'meta.revisionTable')}</span><Checkbox aria-label={t('drawWs.meta.ariaRevisionTable')} checked={!!settings.tables?.some(tb => tb.from === 'revisions')} onCheckedChange={checked => onChange(withTable(settings, 'revisions', checked))} /></label>
       {rows.map(r => {
         const loc = summaries.get(r.revision);
         return <div key={r.revision} style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingBottom: 4, borderBottom: '1px solid var(--border)' }} aria-label={t('drawWs.meta.ariaRevisionRecord', { rev: r.revision })}>
@@ -171,15 +172,15 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
           <div className="empty" aria-label={t('drawWs.meta.ariaLocationSummary', { rev: r.revision })}>
             {t('drawWs.meta.locationSummary', { sheets: loc?.sheets ?? '—', zones: loc?.zones ?? '—', count: loc?.markerCount ?? 0 })}
           </div>
-          <label className={FIELD}><span>{translateDrawing(locale, 'meta.autoSheets')}</span><input className={TICK} type="checkbox" aria-label={t('drawWs.meta.ariaAutoSheets', { rev: r.revision })} checked={r.autoSheets !== false}
-            onChange={e => updateRevision(r.revision, row => {
+          <label className={FIELD}><span>{translateDrawing(locale, 'meta.autoSheets')}</span><Checkbox aria-label={t('drawWs.meta.ariaAutoSheets', { rev: r.revision })} checked={r.autoSheets !== false}
+            onCheckedChange={checked => updateRevision(r.revision, row => {
               const { autoSheets: _a, ...rest } = row; void _a;
-              return e.target.checked ? rest : { ...rest, autoSheets: false };
+              return checked ? rest : { ...rest, autoSheets: false };
             })} /></label>
-          <label className={FIELD}><span>{translateDrawing(locale, 'meta.autoZones')}</span><input className={TICK} type="checkbox" aria-label={t('drawWs.meta.ariaAutoZones', { rev: r.revision })} checked={r.autoZones !== false}
-            onChange={e => updateRevision(r.revision, row => {
+          <label className={FIELD}><span>{translateDrawing(locale, 'meta.autoZones')}</span><Checkbox aria-label={t('drawWs.meta.ariaAutoZones', { rev: r.revision })} checked={r.autoZones !== false}
+            onCheckedChange={checked => updateRevision(r.revision, row => {
               const { autoZones: _a, ...rest } = row; void _a;
-              return e.target.checked ? rest : { ...rest, autoZones: false };
+              return checked ? rest : { ...rest, autoZones: false };
             })} /></label>
           <OverrideField
             label={translateDrawing(locale, 'meta.manualSheets')}

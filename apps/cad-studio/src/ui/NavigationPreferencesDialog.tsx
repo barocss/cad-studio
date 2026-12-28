@@ -184,10 +184,9 @@ export function NavigationPreferencesPanel({
         <div className="nav-prefs-panel">
           <h4>{t('navPrefs.orbitPanSection')}</h4>
           <label className="nav-check-row">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={preferences.freeOrbit}
-              onChange={e => navigation.setFreeOrbit(e.target.checked)}
+              onCheckedChange={checked => navigation.setFreeOrbit(checked)}
             />
             <span>
               <b>{t('navPrefs.freeOrbit')}</b>
@@ -195,10 +194,9 @@ export function NavigationPreferencesPanel({
             </span>
           </label>
           <label className="nav-check-row">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={preferences.spaceToPan}
-              onChange={e => navigation.setSpaceToPan(e.target.checked)}
+              onCheckedChange={checked => navigation.setSpaceToPan(checked)}
             />
             <span>
               <b>{t('navPrefs.spaceToPan')}</b>
@@ -206,11 +204,10 @@ export function NavigationPreferencesPanel({
             </span>
           </label>
           <label className="nav-check-row">
-            <input
-              type="checkbox"
+            <Checkbox
               aria-label={t('navPrefs.autoLookAtSketch')}
               checked={preferences.autoLookAtSketch}
-              onChange={e => navigation.setAutoLookAtSketch(e.target.checked)}
+              onCheckedChange={checked => navigation.setAutoLookAtSketch(checked)}
             />
             <span>
               <b>{t('navPrefs.autoLookAtSketch')}</b>
@@ -219,10 +216,9 @@ export function NavigationPreferencesPanel({
           </label>
           {onReverseWheelZoomChange && (
             <label className="nav-check-row">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={Boolean(reverseWheelZoom)}
-                onChange={e => onReverseWheelZoomChange(e.target.checked)}
+                onCheckedChange={checked => onReverseWheelZoomChange(checked)}
               />
               <span>
                 <b>{t('navPrefs.reverseWheelZoom')}</b>
@@ -260,10 +256,9 @@ export function NavigationPreferencesPanel({
           <div className="nav-lock-row" role="group" aria-label={t('navPrefs.viewAngleLock')}>
             {VIEW_LOCK_AXES.map(item => (
               <label key={item.axis} className="nav-lock-pill">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={preferences.viewAngleLock[item.axis]}
-                  onChange={e => navigation.setViewAngleLock(item.axis, e.target.checked)}
+                  onCheckedChange={checked => navigation.setViewAngleLock(item.axis, checked)}
                 />
                 <span>{t(item.labelKey)}</span>
               </label>
@@ -518,15 +513,15 @@ export function NavigationPreferencesPanel({
             <option value="right">{t('navPrefs.button.right')}</option>
           </NativeSelect>
           <label className="nav-mod-check">
-            <input type="checkbox" checked={draftShift} onChange={e => setDraftShift(e.target.checked)} />
+            <Checkbox checked={draftShift} onCheckedChange={checked => setDraftShift(checked)} />
             <span>Shift</span>
           </label>
           <label className="nav-mod-check">
-            <input type="checkbox" checked={draftCtrl} onChange={e => setDraftCtrl(e.target.checked)} />
+            <Checkbox checked={draftCtrl} onCheckedChange={checked => setDraftCtrl(checked)} />
             <span>Ctrl</span>
           </label>
           <label className="nav-mod-check">
-            <input type="checkbox" checked={draftAlt} onChange={e => setDraftAlt(e.target.checked)} />
+            <Checkbox checked={draftAlt} onCheckedChange={checked => setDraftAlt(checked)} />
             <span>Alt</span>
           </label>
           <NativeSelect
