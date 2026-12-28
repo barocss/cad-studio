@@ -18,6 +18,9 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 /** Validate the complete candidate before the document's undoable render change. */
 import { changeRenderLights, PRESET_KEYS, NO_POST, ENGINEERING_MATERIAL_SWATCHES, STUDIO_LIGHTING_PRESETS, matchEngineeringSwatch, matchStudioLightingPreset, applyStudioLightingPreset, full, captureTracePng, textureImage, type EngineeringMaterialSwatch, type StudioLightingPresetId, type StudioLightingPreset } from './renderPanelPresets';
 import { RenderCameraEnvironmentTab } from './RenderCameraEnvironmentTab';
+import { AssemblyVideoDialog } from './AssemblyVideoDialog';
+import type { AssemblyVideoBodySource, AssemblyVideoFrame } from '../viewport/assemblyVideo';
+import type { RenderCamera } from '@barocss/cad-model/doc';
 import { RenderLookAndLightsTab } from './RenderLookAndLightsTab';
 export {
   changeRenderLights,
@@ -47,7 +50,7 @@ export interface RenderPanelShotsActions {
  * contents on shadcn (Button, Input, NativeSelect, FIELD / NUM / SLIDER rows); the shell (its title and Export image),
  * the tabs, the colour and range inputs and the source editors are the studio's.
  */
-export function RenderPanel({ render, note, lookDisabled, selectedKeys, inheritedAppearance, onChange, onSaveCamera, onUseCamera, onExport, available, geometryReady, fov, onFov, onPickFocus, onCreatePathTrace, onSyncPathTraceCamera, imageName, onError, shots }: {
+export function RenderPanel({ render, note, lookDisabled, selectedKeys, inheritedAppearance, onChange, onSaveCamera, onUseCamera, onExport, available, geometryReady, fov, onFov, onPickFocus, onCreatePathTrace, onSyncPathTraceCamera, imageName, onError, shots, assemblyVideo }: {
   render: RenderSettings;
   /** Body keys the appearance edits apply to; empty: the default appearance. */
   selectedKeys: string[];
@@ -73,6 +76,19 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   imageName: string;
   onError?(message: string): void;
   shots?: RenderPanelShotsActions;
+  assemblyVideo?: {
+    bodies: readonly AssemblyVideoBodySource[];
+    canRecord: boolean;
+    disabledReason?: string;
+    onPreviewFrame: (frame: AssemblyVideoFrame, camera: RenderCamera) => void;
+    onResetPreview: () => void;
+    onRecordVideo: (
+      count: number,
+      fps: number,
+      drawFrame: (frameIndex: number) => void,
+      postDraw?: (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number, frameIndex: number) => void,
+    ) => Promise<Blob>;
+  };
 }) {
   const [renderSession, patchRenderSession] = useRenderPanelSession();
   const method = renderSession.method;
@@ -201,6 +217,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   const setShowLightControls: Dispatch<SetStateAction<boolean>> = next =>
     patchRenderSession({ showLightControls: typeof next === 'function' ? next(renderSession.showLightControls) : next });
   const [showShadowLimits, setShowShadowLimits] = useState(false);
+  const [assemblyVideoOpen, setAssemblyVideoOpen] = useState(false);
   const showPostControls = renderSession.showPostControls;
   const setShowPostControls: Dispatch<SetStateAction<boolean>> = next =>
     patchRenderSession({ showPostControls: typeof next === 'function' ? next(renderSession.showPostControls) : next });
@@ -412,8 +429,21 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       {/* (A part inside a sub-assembly has no appearance of its own: with only such parts selected the controls are off, not editing the default.) */}
       <RenderLookAndLightsTab render={render} note={note} lookDisabled={lookDisabled} selectedKeys={selectedKeys} t={t} tab={tab} showLightControls={showLightControls} setShowLightControls={setShowLightControls} showShadowLimits={showShadowLimits} setShowShadowLimits={setShowShadowLimits} shadowErrors={shadowErrors} lightError={lightError} radiusDrafts={radiusDrafts} setRadiusDrafts={setRadiusDrafts} radiusErrors={radiusErrors} setRadiusErrors={setRadiusErrors} current={current} setLook={setLook} clearLook={clearLook} changeLights={changeLights} setLight={setLight} textureRequest={textureRequest} importImage={importImage} preset={preset} activeSwatchId={activeSwatchId} lightingPresetStrip={lightingPresetStrip} slider={slider} color={color} check={check} />
 
-      <RenderCameraEnvironmentTab render={render} onChange={onChange} onSaveCamera={onSaveCamera} onUseCamera={onUseCamera} available={available} fov={fov} onFov={onFov} t={t} unavailableId={unavailableId} tab={tab} showPostControls={showPostControls} setShowPostControls={setShowPostControls} env={env} setEnv={setEnv} environmentRequest={environmentRequest} importImage={importImage} post={post} setPost={setPost} pickingFocus={pickingFocus} pickFocus={pickFocus} slider={slider} color={color} check={check} />
+      <RenderCameraEnvironmentTab render={render} onChange={onChange} onSaveCamera={onSaveCamera} onUseCamera={onUseCamera} available={available} fov={fov} onFov={onFov} t={t} unavailableId={unavailableId} tab={tab} showPostControls={showPostControls} setShowPostControls={setShowPostControls} env={env} setEnv={setEnv} environmentRequest={environmentRequest} importImage={importImage} post={post} setPost={setPost} pickingFocus={pickingFocus} pickFocus={pickFocus} slider={slider} color={color} check={check} apertureDof={renderSession.apertureDof} onApertureDofChange={apertureDof => patchRenderSession({ apertureDof })} onOpenAssemblyVideo={assemblyVideo ? () => setAssemblyVideoOpen(true) : undefined} assemblyVideoDisabledReason={assemblyVideo?.disabledReason} />
+      {assemblyVideo && (
+        <AssemblyVideoDialog
+          open={assemblyVideoOpen}
+          onOpenChange={setAssemblyVideoOpen}
+          bodies={assemblyVideo.bodies}
+          fovYRad={fov * Math.PI / 180}
+          videoFileName={imageName.replace(/\.png$/i, '') + '-assembly.webm'}
+          canRecord={assemblyVideo.canRecord}
+          onPreviewFrame={assemblyVideo.onPreviewFrame}
+          onResetPreview={assemblyVideo.onResetPreview}
+          onRecordVideo={assemblyVideo.onRecordVideo}
+          t={t}
+        />
+      )}
     </aside>
   );
 }
-
