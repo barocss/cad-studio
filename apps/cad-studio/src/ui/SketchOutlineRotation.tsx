@@ -1,6 +1,12 @@
 import { useLayoutEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { rotateOutline } from '../sketch/rotateOutline';
@@ -38,10 +44,16 @@ export function SketchOutlineRotation({ sketch, doc, onApply }: {
     <p className="muted small">One independent straight outline. With horizontal/vertical or edge-length constraints, use multiples of 90°; other constraints are not supported. Rotation is in sketch X/Y, not world axes. Geometry changes only on Apply.</p>
     <label>Angle <Input type="number" step="any" aria-label="Outline rotation angle" value={draft.angle}
       onChange={event => update({ angle: event.target.value })} /> °</label>
-    <label>Pivot <NativeSelect aria-label="Outline rotation pivot" value={draft.pivot}
-      onChange={event => update({ pivot: event.target.value as Draft['pivot'] })}>
-      <option value="first">First outline point</option><option value="custom">Custom sketch X/Y</option>
-    </NativeSelect></label>
+    <label>Pivot <Select value={draft.pivot}
+      onValueChange={v => update({ pivot: v as Draft['pivot'] })}>
+      <SelectTrigger aria-label="Outline rotation pivot" className="h-7 w-full text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="first">First outline point</SelectItem>
+        <SelectItem value="custom">Custom sketch X/Y</SelectItem>
+      </SelectContent>
+    </Select></label>
     {draft.pivot === 'custom' && <>{(['x', 'y'] as const).map(axis => <label key={axis}>Pivot {axis.toUpperCase()}
       <Input type="number" step="any" aria-label={`Outline rotation pivot ${axis.toUpperCase()}`} value={draft[axis]}
         onChange={event => update({ [axis]: event.target.value })} /> mm</label>)}</>}

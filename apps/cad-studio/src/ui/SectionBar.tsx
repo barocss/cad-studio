@@ -17,7 +17,13 @@ import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Icon } from './atoms';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { translateUxPolish } from '../i18n/uxPolishI18n';
@@ -88,12 +94,16 @@ function SectionSketchControls({ excluded, onSketch }: { excluded: boolean; onSk
   const t = useStudioT();
   const [mode, setMode] = useState<SectionOutlineMode>('all');
   return <span className="cad-display-control">
-    <NativeSelect aria-label={t('sec.outlinesAria')} title={t('sec.outlinesAria')} value={mode} disabled={excluded}
-      onChange={event => setMode(event.target.value as SectionOutlineMode)}>
-      <option value="all">{t('sectionBar.outlinesAll')}</option>
-      <option value="outer">{t('sectionBar.outlinesOuter')}</option>
-      <option value="inner">{t('sectionBar.outlinesInner')}</option>
-    </NativeSelect>
+    <Select value={mode} disabled={excluded} onValueChange={v => setMode(v as SectionOutlineMode)}>
+      <SelectTrigger aria-label={t('sec.outlinesAria')} title={t('sec.outlinesAria')} className="h-7 w-auto min-w-[80px] text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">{t('sectionBar.outlinesAll')}</SelectItem>
+        <SelectItem value="outer">{t('sectionBar.outlinesOuter')}</SelectItem>
+        <SelectItem value="inner">{t('sectionBar.outlinesInner')}</SelectItem>
+      </SelectContent>
+    </Select>
     <Button size="sm" variant="ghost" aria-label={t('sec.sketchSectionAria')} data-sketch-action="" data-tip={t('section.sketchTip')}
       data-tip-desc={t('section.sketchDesc')} disabled={excluded}
       onClick={() => onSketch(mode)}><Icon name="cad-sketch" small /><span>{t('sectionBar.sketch')}</span></Button>

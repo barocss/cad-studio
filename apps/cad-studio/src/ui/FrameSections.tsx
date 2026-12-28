@@ -13,7 +13,13 @@ import { CONTROL, FIELD, ROW, TICK } from './panelStyles';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 /** Each kind's dimensions, in the kernel's names, with their i18n keys. */
 const KINDS: Record<InlineSection['kind'], readonly (readonly [string, StudioI18nKey])[]> = {
@@ -80,8 +86,14 @@ export function FrameSections({ doc, onCommit, onError }: { doc: StudioDoc; onCo
     {draft ? <div key="form" className="library" aria-label={t('frameSections.rowAria')}>
       <label className={FIELD}><span>{t('frameSections.id')}</span><Input className={CONTROL} aria-label={t('fs.aria.id')} value={draft.id} disabled={draft.editing} onChange={ev => set({ id: ev.target.value })} /></label>
       <label className={FIELD}><span>{t('frameSections.name')}</span><Input className={CONTROL} aria-label={t('fs.aria.name')} value={draft.name} onChange={ev => set({ name: ev.target.value })} /></label>
-      <label className={FIELD}><span>{t('frameSections.kind')}</span><NativeSelect className={CONTROL} aria-label={t('fs.aria.kind')} value={draft.kind} onChange={ev => set({ kind: ev.target.value as InlineSection['kind'] })}>
-        {(Object.keys(KINDS) as InlineSection['kind'][]).map(k => <option key={k} value={k}>{t(KIND_LABEL_KEYS[k])}</option>)}</NativeSelect></label>
+      <label className={FIELD}><span>{t('frameSections.kind')}</span><Select value={draft.kind} onValueChange={v => set({ kind: v as InlineSection['kind'] })}>
+        <SelectTrigger className={`${CONTROL} w-full`} aria-label={t('fs.aria.kind')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(KINDS) as InlineSection['kind'][]).map(k => <SelectItem key={k} value={k}>{t(KIND_LABEL_KEYS[k])}</SelectItem>)}
+        </SelectContent>
+      </Select></label>
       {(draft.kind === 'i-beam' || draft.kind === 'channel') && <div className="muted small" id="section-profile-help">
         {draft.kind === 'i-beam' ? t('frameSections.profileHelpIBeam') : t('frameSections.profileHelpChannel')}
       </div>}

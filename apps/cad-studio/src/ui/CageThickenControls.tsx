@@ -4,7 +4,13 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export function CageThickenControls({ editor }: { editor: CageEditor }) {
   const t = useStudioT();
@@ -40,16 +46,19 @@ export function CageThickenControls({ editor }: { editor: CageEditor }) {
       </div>
       <label className={FIELD}>
         <span>{t('cage.thicken.directionLabel')}</span>
-        <NativeSelect
-          className={CONTROL}
-          aria-label={t('cage.thicken.directionAria')}
+        <Select
           value={input.direction}
-          onChange={e => editor.previewThicken({ ...input, direction: e.target.value as CageThickenInput['direction'] })}
+          onValueChange={v => editor.previewThicken({ ...input, direction: v as CageThickenInput['direction'] })}
         >
-          <option value="outward">{t('cage.thicken.dirOutward')}</option>
-          <option value="inward">{t('cage.thicken.dirInward')}</option>
-          <option value="symmetric">{t('cage.thicken.dirSymmetric')}</option>
-        </NativeSelect>
+          <SelectTrigger className={`${CONTROL} w-full`} aria-label={t('cage.thicken.directionAria')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="outward">{t('cage.thicken.dirOutward')}</SelectItem>
+            <SelectItem value="inward">{t('cage.thicken.dirInward')}</SelectItem>
+            <SelectItem value="symmetric">{t('cage.thicken.dirSymmetric')}</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       <label className="flex items-center gap-2 text-xs">
         <Checkbox

@@ -8,7 +8,13 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { assumptionsOf, readQuestions } from '@barocss/cad-model/chat/questions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const shown = (v: unknown) => (v === undefined ? '—' : Array.isArray(v) ? v.join('; ') : v && typeof v === 'object' ? Object.values(v).join(' × ') : String(v));
 
@@ -26,7 +32,15 @@ export function SpecifyPanel({ doc, onAnswer, onAcceptAll }: { doc: StudioDoc; o
       {open.questions.map(q => <label key={q.id} className="kv specify-q" aria-label={`Question ${q.id}`}>
         <span>{q.text}{q.unit ? <span className="muted"> ({q.unit})</span> : null}</span>
         {q.kind === 'choice'
-          ? <NativeSelect aria-label={`Answer ${q.id}`} value={values[q.id] ?? ''} onChange={e => setValues(v => ({ ...v, [q.id]: e.target.value }))}><option value="">—</option>{q.options!.map(o => <option key={o} value={o}>{o}</option>)}</NativeSelect>
+          ? <Select value={values[q.id] || '__none__'} onValueChange={v => setValues(prev => ({ ...prev, [q.id]: v === '__none__' ? '' : v }))}>
+              <SelectTrigger aria-label={`Answer ${q.id}`} className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">—</SelectItem>
+                {q.options!.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+              </SelectContent>
+            </Select>
           : <Input aria-label={`Answer ${q.id}`} type={q.kind === 'number' ? 'number' : 'text'} step="any" value={values[q.id] ?? ''} onChange={e => setValues(v => ({ ...v, [q.id]: e.target.value }))} onKeyDown={e => e.stopPropagation()} />}
       </label>)}
       <div className="row"><Button aria-label="Send answers" onClick={() => { onAnswer(answers()); setValues({}); }}>Send answers</Button>

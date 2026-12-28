@@ -3,7 +3,13 @@ import type { CageEditor } from '../subd/useCageEditor';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export function CageFlattenControls({ editor }: { editor: CageEditor }) {
   const t = useStudioT();
@@ -28,16 +34,19 @@ export function CageFlattenControls({ editor }: { editor: CageEditor }) {
       </div>
       <label className={FIELD}>
         <span>{t('cage.flatten.targetPlane')}</span>
-        <NativeSelect
-          className={CONTROL}
-          aria-label={t('cage.flatten.targetModeAria')}
+        <Select
           value={input.mode}
-          onChange={e => editor.previewFlatten({ ...input, mode: e.target.value as CageFlattenInput['mode'] })}
+          onValueChange={v => editor.previewFlatten({ ...input, mode: v as CageFlattenInput['mode'] })}
         >
-          <option value="average">{t('cage.flatten.modeAverage')}</option>
-          <option value="zero">{t('cage.flatten.modeZero')}</option>
-          <option value="custom">{t('cage.flatten.modeCustom')}</option>
-        </NativeSelect>
+          <SelectTrigger className={`${CONTROL} w-full`} aria-label={t('cage.flatten.targetModeAria')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="average">{t('cage.flatten.modeAverage')}</SelectItem>
+            <SelectItem value="zero">{t('cage.flatten.modeZero')}</SelectItem>
+            <SelectItem value="custom">{t('cage.flatten.modeCustom')}</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       {input.mode === 'custom' && (
         <label className={FIELD}>

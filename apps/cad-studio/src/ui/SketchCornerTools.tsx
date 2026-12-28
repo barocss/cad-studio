@@ -10,7 +10,13 @@ import { useStoreValue } from '../state/valueStore';
 import { Icon } from './atoms';
 import { FIELD, NUM } from './panelStyles';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const tools = [
   { operation: 'fillet', label: 'Fillet', icon: 'cad-fillet', field: 'Radius' },
@@ -80,12 +86,18 @@ export function SketchCornerTools({ owner, source, doc, corners, resize, inspect
     </div>
     {draft && tool && <div className="mb-1" role="group" aria-label={tool.label}>
       {modeAvailable && <label className={FIELD}><span>Distance mode</span>
-        <NativeSelect className="h-7 rounded-md border border-input bg-card px-2 text-xs" data-sketch-action
-          aria-label="Distance mode" value={draft.outgoing === undefined ? 'equal' : 'two'}
-          onChange={event => preview('chamfer', draft.value, event.target.value === 'two' ? draft.value : undefined)}>
-          <option value="equal">Equal</option>
-          <option value="two">Two distances</option>
-        </NativeSelect>
+        <Select
+          value={draft.outgoing === undefined ? 'equal' : 'two'}
+          onValueChange={v => preview('chamfer', draft.value, v === 'two' ? draft.value : undefined)}
+        >
+          <SelectTrigger data-sketch-action aria-label="Distance mode" className="h-7 w-full text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="equal">Equal</SelectItem>
+            <SelectItem value="two">Two distances</SelectItem>
+          </SelectContent>
+        </Select>
       </label>}
       {valueField(draft.outgoing === undefined ? tool.field : 'Incoming distance', draft.value,
         value => preview(tool.operation, value, draft.outgoing), true)}
