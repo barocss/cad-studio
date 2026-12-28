@@ -8444,6 +8444,59 @@ test('Native shape selection rules, flange axis legend, revolve r>=0, and gramma
   assert.match(selfImprove, /Grammar utilization: 5 native ops \(83% of geometry statements; used=\[fillet, flange, hole, sheet, shell\], fallbacks=\[box\]\)\./);
 });
 
+test('v0.5.141: bellows + hollow_fill compile cleanly with 0 mm³ interference, containedPairs separates transparent vs opaque, and telemetry counts both', async () => {
+  const { compileBarocad, analyzeBarocadAssemblyClearance } = await import('@barocss/barocad');
+  const { measureBarocadGrammarUtilization } = await import('../src/buildMode/buildTelemetry');
+
+  const script = [
+    'material glass_clear base="#cfe8ff" opacity=0.28 transmission=0.92 ior=1.47 roughness=0.05',
+    'material coolant base="#22c55e" opacity=0.82 transmission=0.6 ior=1.33 roughness=0.08',
+    'material rubber base="#22262c" roughness=0.85',
+    'part tank_body material=glass_clear:',
+    '  box tank_outer size=[60, 40, 50]',
+    '  shell tank_outer t=3 open=top',
+    '  hollow_fill res_fluid tank=tank_outer wall=3 fill_ratio=0.65 clearance=0.4 material=coolant',
+    'part boot material=rubber:',
+    '  bellows flex_boot r_base=14 r_tip=9 ribs=6 length=38 wall=1.5 amplitude=2.5 axis=z',
+    'place tank_body at=[0, 0, 0]',
+    'place boot at=[70, 0, 0]',
+  ].join('\n');
+
+  const compiled = compileBarocad(script);
+  assert.equal(compiled.ok, true, compiled.ok ? '' : compiled.error ?? 'compile failed');
+  if (!compiled.ok) return;
+  const clearance = analyzeBarocadAssemblyClearance(compiled);
+  assert.equal(clearance.totalInterferenceVolumeMm3, 0);
+  assert.equal(clearance.overlappingPairs.length, 0);
+
+  const stats = measureBarocadGrammarUtilization(script);
+  assert.ok(stats.nativeKeywords.includes('bellows'), 'expected bellows in nativeKeywords');
+  assert.ok(stats.nativeKeywords.includes('hollow_fill'), 'expected hollow_fill in nativeKeywords');
+
+  const mkContainer = (matLine: string) => {
+    const r = compileBarocad([
+      matLine,
+      'part tank:',
+      '  box outer size=[60, 40, 50] material=container',
+      'part fluid:',
+      '  box inner size=[40, 24, 30] at=[0, 0, 5]',
+      'place tank at=[0, 0, 0]',
+      'place fluid at=[0, 0, 0]',
+    ].join('\n'));
+    assert.equal(r.ok, true);
+    if (!r.ok) throw new Error('container compile failed');
+    return analyzeBarocadAssemblyClearance(r);
+  };
+  const transparentClr = mkContainer('material container base="#cfe8ff" opacity=0.28 transmission=0.92 ior=1.47');
+  assert.equal(transparentClr.totalInterferenceVolumeMm3, 0);
+  assert.equal(transparentClr.containedPairs.length, 1);
+  assert.equal(transparentClr.containedPairs[0]?.status, 'contained');
+
+  const opaqueClr = mkContainer('material container base="#64748b" opacity=1.0 metalness=0.8');
+  assert.ok(opaqueClr.totalInterferenceVolumeMm3 > 0);
+  assert.equal(opaqueClr.containedPairs.length, 0);
+});
+
 
 
 
