@@ -114,7 +114,7 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
     <fieldset disabled={previewActive} className="contents">
     <div className="seg" role="group" aria-label={t('cage.aria.pick')}>{(['vertex', 'edge', 'face'] as CageMode[]).map((m, i) =>
       <button key={m} className={focusClass} style={s.mode === m ? activeStyle : undefined} aria-label={t(`cage.mode.${m}`)} aria-pressed={s.mode === m} data-tip={t(`cage.mode.${m}`)} data-tip-desc={t('cage.tip.keyDesc', { key: String(i + 1) })} onClick={() => editor.setMode(m)}>{t(`cage.mode.${m}`)}</button>)}</div>
-    <div className="seg" role="group" aria-label="Next overlapping pick">{(['front', 'back'] as const).map(depth =>
+    <div className="seg" role="group" aria-label={t('cage2.nextPickAria')}>{(['front', 'back'] as const).map(depth =>
       <button key={depth} className={focusClass} aria-label={depth === 'front' ? t('cage.pick.front') : t('cage.pick.back')} aria-pressed={editor.pickDepth === depth} style={editor.pickDepth === depth ? activeStyle : undefined} onClick={() => editor.setPickDepth(depth)}>{depth === 'front' ? t('cage.pick.front') : t('cage.pick.back')}</button>)}</div>
     <div className="flex flex-wrap gap-1" data-cage-selection-helpers="true">
       <Button
@@ -192,14 +192,14 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
       </NativeSelect></label>
       {chosenFrame && dragSettings.frameReason && <div className="warn" role="status">{t(chosenFrame.labelKey)}: {dragSettings.frameReason}.</div>}
     </>}
-    <div className={FIELD}><span>{t('cage.picked')}</span> <b aria-label="Picked">{what}</b></div>
-    {centre && <div className="muted small" aria-label="Picked cage centre">{t('cage.pickedCentre')}: ({centre.map(value => Number(value.toFixed(3))).join(', ')}) mm</div>}
-    {pickedEdges.length > 0 && <details className="small" aria-label="Picked edge creases">
+    <div className={FIELD}><span>{t('cage.picked')}</span> <b aria-label={t('cage2.pickedAria')}>{what}</b></div>
+    {centre && <div className="muted small" aria-label={t('cage2.pickedCentreAria')}>{t('cage.pickedCentre')}: ({centre.map(value => Number(value.toFixed(3))).join(', ')}) mm</div>}
+    {pickedEdges.length > 0 && <details className="small" aria-label={t('cage2.pickedCreasesAria')}>
       <summary className={focusClass}>{t('cage.pickedEdges')}: {sharpCount} {t('cage.sharp')}{semiSharpCount ? ` · ${semiSharpCount} ${t('cage.semiSharp')}` : ''} · {pickedEdges.length - sharpCount - semiSharpCount} {t('cage.smooth')}</summary>
-      <ul className="max-h-24 overflow-y-auto" aria-label="Individual picked edges">{pickedEdges.map(({ edge, centre: midpoint, sharp, weight }) =>
+      <ul className="max-h-24 overflow-y-auto" aria-label={t('cage2.individualEdgesAria')}>{pickedEdges.map(({ edge, centre: midpoint, sharp, weight }) =>
         <li key={edge.join(':')}>Edge {edge.join('–')}: <b>{sharp ? t('cage.sharp') : weight > 0 ? `${t('cage.semiSharp')} (${weight}%)` : t('cage.smooth')}</b> · ({midpoint.map(value => Number(value.toFixed(3))).join(', ')}) mm</li>)}</ul>
     </details>}
-    {pickedEdges.length > 0 && <div className="space-y-1" role="group" aria-label="Crease weight">
+    {pickedEdges.length > 0 && <div className="space-y-1" role="group" aria-label={t('cage2.creaseWeightAria')}>
       <div className={FIELD}>
         <span>{t('cage.creaseWeight')}</span>
         <span className="inline-flex items-center gap-1">
@@ -404,7 +404,7 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
     })()}
     <label className={FIELD}><span>{t('cage.mirror')}</span><NativeSelect className={CONTROL} aria-label={t('cage.aria.mirror')} value={s.mirror ?? ''} onChange={e => editor.op(e.target.value ? `mirror-${e.target.value}` as CageOp : 'mirror-off')}>
       <option value="">{t('cage.mirror.none')}</option><option value="x">{t('cage.mirror.x')}</option><option value="y">{t('cage.mirror.y')}</option><option value="z">{t('cage.mirror.z')}</option></NativeSelect></label>
-    <div className="muted small" aria-label="Mirror source and replacement">{t('cage.mirror.help')}</div>
+    <div className="muted small" aria-label={t('cage2.mirrorHelpAria')}>{t('cage.mirror.help')}</div>
     </fieldset>
     <CageInsetControls editor={editor} />
     <CageBevelControls editor={editor} />
@@ -422,7 +422,7 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
           <div
             className="warn small w-full break-keep"
             role="status"
-            aria-label="Cage apply status"
+            aria-label={t('cage2.applyStatusAria')}
             data-cage-self-intersection-warning={editor.selfIntersectionCount > 0 ? 'true' : undefined}
           >
             {editor.doneReadiness.reason}

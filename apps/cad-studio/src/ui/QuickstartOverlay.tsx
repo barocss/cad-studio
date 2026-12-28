@@ -94,7 +94,7 @@ export function QuickstartOverlay({
       className="quickstart-layer"
       role="dialog"
       aria-modal="true"
-      aria-label="Quickstart"
+      aria-label={t('qs.aria')}
       onDragOver={handleDragOver}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
@@ -111,7 +111,7 @@ export function QuickstartOverlay({
                 type="button"
                 variant="outline"
                 size="xs"
-                aria-label="Start 3-Minute Guided Tutorial"
+                aria-label={t('qs.tutorialAria')}
                 data-start-guided-tutorial="quickstart"
                 onClick={() => {
                   onDismiss();
@@ -127,7 +127,7 @@ export function QuickstartOverlay({
                 variant="ghost"
                 size="xs"
                 className="text-muted-foreground"
-                aria-label="Don't show Quickstart on startup"
+                aria-label={t('qs.dontShowAria')}
                 onClick={() => onHideOnStartupChange(!hideOnStartup)}
               >
                 {t('quickstart.dontShowAgain')}
@@ -146,8 +146,8 @@ export function QuickstartOverlay({
             <ToolIconButton
               type="button"
               size="tiny"
-              aria-label="Dismiss quickstart"
-              title="Dismiss quickstart (Esc)"
+              aria-label={t('qs.dismissAria')}
+              title={t('qs.dismissTip')}
               onClick={onDismiss}
             >
               <Icon name="close" small />
@@ -167,8 +167,8 @@ export function QuickstartOverlay({
             <input
               type="text"
               className="quickstart-prompt-input"
-              aria-label="Quickstart AI prompt"
-              placeholder="Describe a part or edit (e.g. “60×40×6 mounting plate with four M4 corner holes”)…"
+              aria-label={t('qs.promptAria')}
+              placeholder={t('qs.promptPlaceholder')}
               value={prompt}
               onChange={e => setPrompt(e.currentTarget.value)}
               onKeyDown={e => e.stopPropagation()}
@@ -180,7 +180,7 @@ export function QuickstartOverlay({
               className="quickstart-submit"
               disabled={!prompt.trim()}
             >
-              Generate
+              {t('qs.generateBtn')}
             </Button>
           </form>
         )}
@@ -190,13 +190,13 @@ export function QuickstartOverlay({
           type="file"
           accept=".bcad,.step,.stp,.stl,.3mf,.obj,.igs,.iges,.dxf,.kicad_pcb,.emn,.emp,.idf,.urdf,.mjcf,.xml,image/*"
           hidden
-          aria-label="Quickstart import file"
+          aria-label={t('qs.importFileAria')}
           onChange={e => {
             if (e.target.files?.length) onDropFiles(e.target.files);
             e.target.value = '';
           }}
         />
-        <div className="quickstart-grid" role="list" aria-label="Starter templates">
+        <div className="quickstart-grid" role="list" aria-label={t('qs.starterTemplatesAria')}>
           {QUICKSTART_CARDS.map(card => (
             <button
               key={card.id}
@@ -223,8 +223,8 @@ export function QuickstartOverlay({
           ))}
         </div>
         {((recentBrowserProjects.length > 0 && onOpenBrowserProject) || (recentFolderName && onReopenFolder)) && (
-          <div className="quickstart-recent-strip" aria-label="Recent projects">
-            <span className="quickstart-recent-label">Continue</span>
+          <div className="quickstart-recent-strip" aria-label={t('qs.recentProjectsAria')}>
+            <span className="quickstart-recent-label">{t('qs.continueLabel')}</span>
             <div className="quickstart-recent-chips">
               {recentFolderName && onReopenFolder && (
                 <Button
