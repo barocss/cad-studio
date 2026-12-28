@@ -44,7 +44,7 @@ export function ReferenceCanvasPanel({
   const currentPlaneKey = planeKeyFor(activeCanvas);
 
   return (
-    <aside className="card props" aria-label="Reference canvas inspector">
+    <aside className="card props" aria-label={t('refCanvas.aria.panel')}>
       <div className="card-title flex items-center justify-between gap-2">
         <span>{t('sketch.ref.canvasTitle')}</span>
         <div className="flex items-center gap-1">
@@ -53,18 +53,18 @@ export function ReferenceCanvasPanel({
             type="file"
             accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
             className="sr-only"
-            aria-label="Replace or add reference canvas image"
+            aria-label={t('refCanvas.aria.replaceImage')}
             onChange={e => {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (file) void addFromFile(file);
             }}
           />
-          <Button type="button" variant="outline" size="sm" aria-label="Add reference image" onClick={() => fileInput.current?.click()}>
+          <Button type="button" variant="outline" size="sm" aria-label={t('refCanvas.aria.addImage')} onClick={() => fileInput.current?.click()}>
             {t('sketch.ref.addImage')}
           </Button>
           {!inSketch && (
-            <Button type="button" variant="outline" size="sm" aria-label="Close reference canvas inspector" onClick={() => {
+            <Button type="button" variant="outline" size="sm" aria-label={t('refCanvas.aria.close')} onClick={() => {
               cancelCalibration();
               closeTrace();
               setSelectedId(null);
@@ -77,9 +77,9 @@ export function ReferenceCanvasPanel({
 
       {canvases.length > 1 && (
         <label className="text-xs">
-          Canvas
+          {t('refCanvas.canvas')}
           <NativeSelect
-            aria-label="Active reference canvas"
+            aria-label={t('refCanvas.aria.active')}
             value={activeCanvas.id}
             onChange={e => setSelectedId(e.target.value)}
           >
@@ -97,9 +97,9 @@ export function ReferenceCanvasPanel({
 
       {!inSketch && (
         <label className="flex flex-col gap-1 text-xs">
-          <span>Placement plane</span>
+          <span>{t('refCanvas.plane')}</span>
           <NativeSelect
-            aria-label="Reference canvas plane"
+            aria-label={t('refCanvas.aria.plane')}
             value={currentPlaneKey}
             onChange={e => setPlaneChoice(activeCanvas.id, e.target.value)}
           >
@@ -107,20 +107,20 @@ export function ReferenceCanvasPanel({
               <option key={choice.key} value={choice.key}>{choice.label}</option>
             ))}
             {currentPlaneKey === 'detached-construction' && (
-              <option value="detached-construction">Detached Plane</option>
+              <option value="detached-construction">{t('refCanvas.planeDetached')}</option>
             )}
             {currentPlaneKey === 'custom-face' && (
-              <option value="custom-face">Saved Planar Face</option>
+              <option value="custom-face">{t('refCanvas.planeSavedFace')}</option>
             )}
           </NativeSelect>
           {activeCanvas.planeRef !== undefined && (
             <Button
               type="button"
               variant="outline" size="sm"
-              aria-label="Detach reference canvas from construction plane"
+              aria-label={t('refCanvas.aria.detachPlane')}
               onClick={() => detachPlane(activeCanvas.id)}
             >
-              Detach Plane
+              {t('refCanvas.detachPlane')}
             </Button>
           )}
         </label>
@@ -132,7 +132,7 @@ export function ReferenceCanvasPanel({
           <span className="muted">{Math.round(activeCanvas.opacity * 100)}%</span>
         </span>
         <Slider
-          aria-label="Reference canvas opacity"
+          aria-label={t('refCanvas.aria.opacity')}
           min={0.05}
           max={1}
           step={0.05}
@@ -150,10 +150,10 @@ export function ReferenceCanvasPanel({
       {!inSketch && (
         <div className="grid grid-cols-2 gap-1.5 text-xs">
           <label>
-            X offset (mm)
+            {t('refCanvas.offsetX')}
             <Input
               type="number"
-              aria-label="Canvas offset X"
+              aria-label={t('refCanvas.aria.offsetX')}
               step={1}
               value={Number(activeCanvas.offsetX.toFixed(3))}
               onChange={e => {
@@ -163,10 +163,10 @@ export function ReferenceCanvasPanel({
             />
           </label>
           <label>
-            Y offset (mm)
+            {t('refCanvas.offsetY')}
             <Input
               type="number"
-              aria-label="Canvas offset Y"
+              aria-label={t('refCanvas.aria.offsetY')}
               step={1}
               value={Number(activeCanvas.offsetY.toFixed(3))}
               onChange={e => {
@@ -176,10 +176,10 @@ export function ReferenceCanvasPanel({
             />
           </label>
           <label>
-            Rotation (°)
+            {t('refCanvas.rotation')}
             <Input
               type="number"
-              aria-label="Canvas rotation degrees"
+              aria-label={t('refCanvas.aria.rotation')}
               step={5}
               value={Number(activeCanvas.rotationDeg.toFixed(2))}
               onChange={e => {
@@ -189,10 +189,10 @@ export function ReferenceCanvasPanel({
             />
           </label>
           <label>
-            Scale (mm/px)
+            {t('refCanvas.scale')}
             <Input
               type="number"
-              aria-label="Canvas scale mm per pixel"
+              aria-label={t('refCanvas.aria.scale')}
               step={0.05}
               min={0.0001}
               value={Number(activeCanvas.scale.toFixed(5))}
@@ -211,7 +211,7 @@ export function ReferenceCanvasPanel({
             <span className="text-[10.5px] text-muted-foreground">{t('sketch.ref.widthMm')}</span>
             <Input
               type="number"
-              aria-label="Reference image width mm"
+              aria-label={t('refCanvas.aria.widthMm')}
               data-canvas-sketch-width="true"
               className="h-7 font-mono text-xs"
               step={1}
@@ -235,9 +235,9 @@ export function ReferenceCanvasPanel({
             variant={canvasLocked ? 'secondary' : 'outline'}
             className="h-7 px-2 text-xs"
             aria-pressed={canvasLocked}
-            aria-label={canvasLocked ? 'Unlock reference canvas' : 'Lock reference canvas'}
+            aria-label={canvasLocked ? t('refCanvas.aria.unlock') : t('refCanvas.aria.lock')}
             data-canvas-lock-toggle="true"
-            title={canvasLocked ? 'Click-through locked (click to unlock for move/resize)' : 'Unlocked (click to lock for click-through tracing)'}
+            title={canvasLocked ? t('refCanvas.tip.locked') : t('refCanvas.tip.unlocked')}
             onClick={() => toggleLocked(activeCanvas.id)}
           >
             <Icon name={canvasLocked ? 'lock' : 'lock_open'} small />
@@ -252,7 +252,7 @@ export function ReferenceCanvasPanel({
           size="sm"
           variant={activeCanvas.flipX ? 'secondary' : 'outline'}
           aria-pressed={!!activeCanvas.flipX}
-          aria-label="Flip canvas horizontally"
+          aria-label={t('refCanvas.aria.flipH')}
           onClick={() => commitPatch(activeCanvas.id, { flipX: !activeCanvas.flipX })}
         >
           {t('sketch.transform.flipH')}
@@ -262,7 +262,7 @@ export function ReferenceCanvasPanel({
           size="sm"
           variant={activeCanvas.flipY ? 'secondary' : 'outline'}
           aria-pressed={!!activeCanvas.flipY}
-          aria-label="Flip canvas vertically"
+          aria-label={t('refCanvas.aria.flipV')}
           onClick={() => commitPatch(activeCanvas.id, { flipY: !activeCanvas.flipY })}
         >
           {t('sketch.transform.flipV')}
@@ -270,7 +270,7 @@ export function ReferenceCanvasPanel({
         <Button
           type="button"
           variant="outline" size="sm"
-          aria-label={activeCanvas.hidden ? 'Show canvas' : 'Hide canvas'}
+          aria-label={activeCanvas.hidden ? t('refCanvas.aria.show') : t('refCanvas.aria.hide')}
           onClick={() => setHidden(activeCanvas.id, !activeCanvas.hidden)}
         >
           {activeCanvas.hidden ? t('sketch.ref.show') : t('sketch.ref.hide')}
@@ -279,10 +279,10 @@ export function ReferenceCanvasPanel({
           <Button
             type="button"
             variant="outline" size="sm"
-            aria-label="Remove reference canvas"
+            aria-label={t('refCanvas.aria.remove')}
             onClick={() => remove(activeCanvas.id)}
           >
-            Delete
+            {t('refCanvas.delete')}
           </Button>
         )}
       </div>
@@ -293,20 +293,20 @@ export function ReferenceCanvasPanel({
             <button
               type="button"
               className={'ghost' + (isCalibratingThis ? ' sel' : '')}
-              aria-label="Calibrate canvas"
+              aria-label={t('refCanvas.aria.calibrate')}
               onClick={() => (isCalibratingThis ? cancelCalibration() : startCalibration(activeCanvas.id))}
             >
               <Icon name="straighten" small />
-              <span>{isCalibratingThis ? 'Cancel calibrate' : 'Calibrate 2 points'}</span>
+              <span>{isCalibratingThis ? t('refCanvas.cancelCalibrate') : t('refCanvas.calibrate2Pts')}</span>
             </button>
             <button
               type="button"
               className={'ghost' + (isTracingThis ? ' sel' : '')}
-              aria-label="Canvas to sketch"
+              aria-label={t('refCanvas.aria.canvasToSketch')}
               onClick={() => (isTracingThis ? closeTrace() : openTrace(activeCanvas.id))}
             >
               <Icon name="gesture" small />
-              <span>{isTracingThis ? 'Close trace' : 'Canvas to Sketch'}</span>
+              <span>{isTracingThis ? t('refCanvas.closeTrace') : t('refCanvas.canvasToSketch')}</span>
             </button>
           </div>
         </div>
@@ -317,7 +317,7 @@ export function ReferenceCanvasPanel({
           <button
             type="button"
             className={'ghost w-full justify-center' + (isTracingThis ? ' sel' : '')}
-            aria-label="Trace canvas into active sketch"
+            aria-label={t('refCanvas.aria.traceActive')}
             onClick={() => (isTracingThis ? closeTrace() : openTrace(activeCanvas.id))}
           >
             <Icon name="gesture" small />
@@ -327,18 +327,18 @@ export function ReferenceCanvasPanel({
       )}
 
       {isCalibratingThis && (
-        <div className="mt-2 rounded border border-[var(--line)] bg-[var(--bg)] p-2 text-xs" aria-label="Calibrate canvas controls">
+        <div className="mt-2 rounded border border-[var(--line)] bg-[var(--bg)] p-2 text-xs" aria-label={t('refCanvas.aria.calibrateControls')}>
           <p className="muted small mb-1.5">
             {!calibrating.pointA
-              ? 'Step 1/3: Click point A directly on the reference image.'
+              ? t('refCanvas.calStep1')
               : !calibrating.pointB
-                ? 'Step 2/3: Click point B directly on the reference image.'
-                : `Measured ${calibrating.currentDistanceMm?.toFixed(2)} mm. Enter true physical distance (mm):`}
+                ? t('refCanvas.calStep2')
+                : t('refCanvas.calStep3', { mm: calibrating.currentDistanceMm?.toFixed(2) ?? '0.00' })}
           </p>
           <div className="flex items-center gap-1.5">
             <input
               type="number"
-              aria-label="Calibration true distance mm"
+              aria-label={t('refCanvas.aria.calDist')}
               min={0.001}
               step={1}
               disabled={!calibrating.pointA || !calibrating.pointB}
@@ -357,23 +357,23 @@ export function ReferenceCanvasPanel({
             <button
               type="button"
               className="primary shrink-0"
-              aria-label="Apply calibration distance"
+              aria-label={t('refCanvas.aria.applyCal')}
               disabled={!calibrating.pointA || !calibrating.pointB || !(Number(calibrating.targetDistanceText) > 0)}
               onClick={() => applyCalibration()}
             >
-              Apply
+              {t('refCanvas.apply')}
             </button>
           </div>
         </div>
       )}
 
       {isTracingThis && traceSession && (
-        <div className="mt-2 rounded border border-[var(--line)] bg-[var(--bg)] p-2 text-xs" aria-label="Canvas to sketch controls">
+        <div className="mt-2 rounded border border-[var(--line)] bg-[var(--bg)] p-2 text-xs" aria-label={t('refCanvas.aria.traceControls')}>
           <div className="grid grid-cols-2 gap-1.5">
             <label className="col-span-2 flex flex-col gap-0.5">
-              <span>Channel</span>
+              <span>{t('refCanvas.channel')}</span>
               <NativeSelect
-                aria-label="Trace channel"
+                aria-label={t('refCanvas.aria.channel')}
                 value={traceSession.options.channel}
                 onChange={e => {
                   const val = e.target.value;
@@ -381,27 +381,27 @@ export function ReferenceCanvasPanel({
                   updateTraceOptions({ channel });
                 }}
               >
-                <option value="auto">Auto</option>
-                <option value="alpha">Transparency</option>
-                <option value="luminance">Brightness</option>
+                <option value="auto">{t('refCanvas.channelAuto')}</option>
+                <option value="alpha">{t('refCanvas.channelAlpha')}</option>
+                <option value="luminance">{t('refCanvas.channelLum')}</option>
               </NativeSelect>
             </label>
             <label>
-              Curve mode
+              {t('refCanvas.curveMode')}
               <NativeSelect
-                aria-label="Trace curve mode"
+                aria-label={t('refCanvas.aria.curveMode')}
                 value={traceSession.options.curveMode}
                 onChange={e => updateTraceOptions({ curveMode: e.target.value === 'spline' ? 'spline' : 'polyline' })}
               >
-                <option value="polyline">Polylines</option>
-                <option value="spline">Splines</option>
+                <option value="polyline">{t('refCanvas.curvePoly')}</option>
+                <option value="spline">{t('refCanvas.curveSpline')}</option>
               </NativeSelect>
             </label>
             <label>
-              Simplify (px)
+              {t('refCanvas.simplifyPx')}
               <input
                 type="number"
-                aria-label="Trace simplify tolerance"
+                aria-label={t('refCanvas.aria.simplify')}
                 min={0.25}
                 max={12}
                 step={0.25}
@@ -414,12 +414,12 @@ export function ReferenceCanvasPanel({
             </label>
             <label className="col-span-2">
               <span className="flex justify-between">
-                <span>Threshold</span>
+                <span>{t('refCanvas.threshold')}</span>
                 <span className="muted">{traceSession.options.threshold}</span>
               </span>
               <input
                 type="range"
-                aria-label="Trace threshold"
+                aria-label={t('refCanvas.aria.threshold')}
                 min={8}
                 max={248}
                 step={1}
@@ -428,10 +428,10 @@ export function ReferenceCanvasPanel({
               />
             </label>
             <label>
-              Smoothing
+              {t('refCanvas.smoothing')}
               <input
                 type="number"
-                aria-label="Trace smoothing"
+                aria-label={t('refCanvas.aria.smoothing')}
                 min={0}
                 max={3}
                 step={1}
@@ -440,10 +440,10 @@ export function ReferenceCanvasPanel({
               />
             </label>
             <label>
-              Min area (px²)
+              {t('refCanvas.minArea')}
               <input
                 type="number"
-                aria-label="Trace minimum area"
+                aria-label={t('refCanvas.aria.minArea')}
                 min={4}
                 max={5000}
                 step={4}
@@ -459,34 +459,34 @@ export function ReferenceCanvasPanel({
             <label className="inline-flex items-center gap-1">
               <input
                 type="checkbox"
-                aria-label="Invert trace foreground"
+                aria-label={t('refCanvas.aria.invert')}
                 checked={traceSession.options.invert}
                 onChange={e => updateTraceOptions({ invert: e.target.checked })}
               />
-              <span>Invert</span>
+              <span>{t('refCanvas.invert')}</span>
             </label>
             <label className="inline-flex items-center gap-1">
               <input
                 type="checkbox"
-                aria-label="Include inner holes in trace"
+                aria-label={t('refCanvas.aria.includeHoles')}
                 checked={traceSession.options.includeHoles}
                 onChange={e => updateTraceOptions({ includeHoles: e.target.checked })}
               />
-              <span>Include holes</span>
+              <span>{t('refCanvas.includeHoles')}</span>
             </label>
             <label className="inline-flex items-center gap-1.5">
               <Checkbox
-                aria-label="Arc and circle fit for traced holes"
+                aria-label={t('refCanvas.aria.fitCircles')}
                 data-trace-fit-circles="true"
                 checked={traceSession.options.fitCircles}
                 onCheckedChange={checked => updateTraceOptions({ fitCircles: checked })}
               />
-              <span>Arc / Circle fit</span>
+              <span>{t('refCanvas.fitCircles')}</span>
             </label>
           </div>
 
           <div className="mt-2 space-y-1.5">
-            {traceSession.running && <p className="muted small">Tracing contours…</p>}
+            {traceSession.running && <p className="muted small">{t('refCanvas.tracing')}</p>}
             {traceSession.error && (
               <div className="rounded border border-[var(--warn)] bg-[var(--warn-soft)] p-1.5 text-[11px] leading-snug" role="status">
                 <p>{traceSession.error}</p>
@@ -496,10 +496,10 @@ export function ReferenceCanvasPanel({
                     <button
                       type="button"
                       className="ghost tiny mt-1"
-                      aria-label="Use Transparency channel"
+                      aria-label={t('refCanvas.aria.useAlpha')}
                       onClick={() => updateTraceOptions({ channel: 'alpha' })}
                     >
-                      Use Transparency ({formatTraceLoops(traceSession.alphaSummary.outerCount, traceSession.alphaSummary.holeCount)})
+                      {t('refCanvas.channelAlpha')} ({formatTraceLoops(traceSession.alphaSummary.outerCount, traceSession.alphaSummary.holeCount)})
                     </button>
                   )}
               </div>
@@ -535,21 +535,21 @@ export function ReferenceCanvasPanel({
                   <div className="mt-1 flex flex-wrap gap-1">
                     <button
                       type="button"
-                      className={'ghost tiny' + (traceSession.preview?.channelUsed === 'alpha' ? ' sel border-[var(--accent)]! text-[var(--accent)]!' : '')}
-                      aria-label="Use Transparency channel"
+                      className={'ghost tiny' + (traceSession.preview?.channelUsed === 'alpha' ? ' sel border-primary! text-primary!' : '')}
+                      aria-label={t('refCanvas.aria.useAlpha')}
                       aria-pressed={traceSession.options.channel === 'alpha'}
                       onClick={() => updateTraceOptions({ channel: 'alpha' })}
                     >
-                      Transparency ({badgeCount(d.alpha)})
+                      {t('refCanvas.channelAlpha')} ({badgeCount(d.alpha)})
                     </button>
                     <button
                       type="button"
-                      className={'ghost tiny' + (traceSession.preview?.channelUsed === 'luminance' ? ' sel border-[var(--accent)]! text-[var(--accent)]!' : '')}
-                      aria-label="Use Brightness channel"
+                      className={'ghost tiny' + (traceSession.preview?.channelUsed === 'luminance' ? ' sel border-primary! text-primary!' : '')}
+                      aria-label={t('refCanvas.aria.useLum')}
                       aria-pressed={traceSession.options.channel === 'luminance'}
                       onClick={() => updateTraceOptions({ channel: 'luminance' })}
                     >
-                      Brightness ({badgeCount(d.luminance)})
+                      {t('refCanvas.channelLum')} ({badgeCount(d.luminance)})
                     </button>
                   </div>
                 </div>
@@ -561,10 +561,10 @@ export function ReferenceCanvasPanel({
                 <button
                   type="button"
                   className="ghost tiny mt-1"
-                  aria-label="Use Brightness channel"
+                  aria-label={t('refCanvas.aria.useLum')}
                   onClick={() => updateTraceOptions({ channel: 'luminance' })}
                 >
-                  Use Brightness
+                  {t('refCanvas.useLum')}
                 </button>
               </div>
             )}
@@ -575,31 +575,31 @@ export function ReferenceCanvasPanel({
               <Button
                 type="button"
                 variant="default" size="sm" className="primary"
-                aria-label="Insert traced shapes into active sketch"
+                aria-label={t('refCanvas.aria.insertActive')}
                 disabled={!traceSession.preview?.shapes.length}
                 onClick={() => commitTraceToSketch('active')}
               >
-                Insert into Active Sketch
+                {t('refCanvas.insertActive')}
               </Button>
             ) : (
               <>
                 <Button
                   type="button"
                   variant="default" size="sm" className="primary"
-                  aria-label="Create sketch from canvas trace"
+                  aria-label={t('refCanvas.aria.createSketch')}
                   disabled={!traceSession.preview?.shapes.length}
                   onClick={() => commitTraceToSketch('new')}
                 >
-                  Create Sketch
+                  {t('refCanvas.createSketch')}
                 </Button>
                 <Button
                   type="button"
                   variant="outline" size="sm"
-                  aria-label="Create and edit sketch from canvas trace"
+                  aria-label={t('refCanvas.aria.createEdit')}
                   disabled={!traceSession.preview?.shapes.length}
                   onClick={() => commitTraceToSketch('new-and-edit')}
                 >
-                  Create &amp; Edit
+                  {t('refCanvas.createEdit')}
                 </Button>
               </>
             )}
