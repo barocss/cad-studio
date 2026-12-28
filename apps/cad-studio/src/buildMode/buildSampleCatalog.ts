@@ -161,12 +161,12 @@ let arch_r = wheel_r + 3.0
 let arch_cut_w = wheel_w + 14
 
 material hero_blue base="#0b3d91" metalness=0.14 roughness=0.22 clearcoat=0.48
-material aero_carbon base="#2c374b" metalness=0.22 roughness=0.30 clearcoat=0.38
+material aero_carbon base="#2c374b" metalness=0.18 roughness=0.30 clearcoat=0.38 finish=carbon_weave finish_scale=2.4 finish_strength=0.80
 material tire_rubber base="#242a36" metalness=0.06 roughness=0.76
-material brushed_alloy base="#d1d5db" metalness=0.90 roughness=0.20
-material rotor_steel base="#94a3b8" metalness=0.88 roughness=0.28
+material brushed_alloy base="#d1d5db" metalness=0.90 roughness=0.20 finish=brushed_metal finish_scale=0.55 finish_strength=0.85 finish_axis=x
+material rotor_steel base="#94a3b8" metalness=0.88 roughness=0.28 finish=brushed_metal finish_scale=0.45 finish_strength=0.78 finish_axis=y
 material caliper_red base="#dc2626" metalness=0.12 roughness=0.28 clearcoat=0.40
-material glass_tint base="#0f172a" metalness=0.16 roughness=0.06 opacity=0.55 clearcoat=0.85
+material glass_tint base="#0f172a" metalness=0.04 roughness=0.06 opacity=0.46 transmission=0.72 ior=1.52 film=0.30 clearcoat=0.58
 material tail_led base="#ef4444" metalness=0.10 roughness=0.20 emissive="#ef4444"
 material head_led base="#e0f2fe" metalness=0.10 roughness=0.14 emissive="#bae6fd"
 
@@ -285,9 +285,9 @@ let wrist_z = elbow_z + upper_len * 0.36
 let bolt_r = base_r - 8
 
 material robo_white base="#eef2f6" metalness=0.10 roughness=0.28 clearcoat=0.40
-material robo_slate base="#1e293b" metalness=0.78 roughness=0.30
+material robo_slate base="#1e293b" metalness=0.78 roughness=0.34 finish=bead_blasted finish_scale=0.32 finish_strength=0.62
 material robo_orange base="#ea580c" metalness=0.12 roughness=0.30 clearcoat=0.38
-material robo_chrome base="#e2e8f0" metalness=0.92 roughness=0.18
+material robo_chrome base="#e2e8f0" metalness=0.92 roughness=0.18 finish=brushed_metal finish_scale=0.55 finish_strength=0.84 finish_axis=x
 
 render:
   look dark-rim
@@ -372,9 +372,9 @@ let bevel_pitch_r = bevel_teeth * mod / 2
 let worm_pitch_r = worm_teeth * mod / 2
 let worm_d1 = 18
 
-material housing_slate base="#334155" metalness=0.72 roughness=0.32
-material gear_steel base="#cbd5e1" metalness=0.90 roughness=0.20
-material bronze_worm base="#d97706" metalness=0.88 roughness=0.24
+material housing_slate base="#334155" metalness=0.74 roughness=0.40 finish=cast_grain finish_scale=1.2 finish_strength=0.72
+material gear_steel base="#cbd5e1" metalness=0.90 roughness=0.20 finish=brushed_metal finish_scale=0.55 finish_strength=0.84 finish_axis=z
+material bronze_worm base="#d97706" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.50 finish_strength=0.82 finish_axis=z
 material cam_cobalt base="#1d4ed8" metalness=0.14 roughness=0.26 clearcoat=0.38
 
 render:
@@ -425,7 +425,7 @@ param depth = 68 [52..96]
 param height = 34 [24..52]
 param wall = 3.0 [2.2..4.5]
 
-material abs_slate base="#1e293b" metalness=0.10 roughness=0.42 clearcoat=0.22
+material abs_slate base="#1e293b" metalness=0.10 roughness=0.46 clearcoat=0.18 finish=cast_grain finish_scale=1.0 finish_strength=0.62
 material accent_blue base="#1d4ed8" metalness=0.12 roughness=0.30 clearcoat=0.36
 
 render:
@@ -439,16 +439,16 @@ part lower_housing material=abs_slate:
   box body size=[width, depth, height] at=[0, 0, height/2]
   fillet body r=4 edges=vertical
   shell body t=wall open=top
-  lip_groove body kind=lip h=3.2 t=1.4 clearance=0.2 side=inner face=top as lip_rim
-  boss body od=10 id=3.8 h=14 at=[-width*0.34, -depth*0.28] face=floor draft=1.5 ribs=3 as boss_fl
-  boss body od=10 id=3.8 h=14 at=[width*0.34, -depth*0.28] face=floor draft=1.5 ribs=3 as boss_fr
-  boss body od=10 id=3.8 h=14 at=[-width*0.34, depth*0.28] face=floor draft=1.5 ribs=3 as boss_rl
-  boss body od=10 id=3.8 h=14 at=[width*0.34, depth*0.28] face=floor draft=1.5 ribs=3 as boss_rr
-  rib body from=[-width*0.22, -depth*0.18] to=[width*0.22, -depth*0.18] t=2.0 h=10 face=floor as rib_front
-  rib body from=[-width*0.22, depth*0.18] to=[width*0.22, depth*0.18] t=2.0 h=10 face=floor as rib_back
-  vent body pattern=slots w=28 h=14 count=5 rib_w=2.0 at=[0, 0] face=floor as base_vent
-  snap_fit body at=[-width*0.12, depth*0.42] len=14 w=7 t=2.0 hook=2.0 dir=270 face=floor as latch_l
-  snap_fit body at=[width*0.12, depth*0.42] len=14 w=7 t=2.0 hook=2.0 dir=270 face=floor as latch_r
+  lip_groove body kind=lip h=3.2 t=1.4 clearance=0.2 side=inner face=top
+  boss body od=10 id=3.8 h=14 at=[-width*0.34, -depth*0.28] face=floor draft=1.5 ribs=3
+  boss body od=10 id=3.8 h=14 at=[width*0.34, -depth*0.28] face=floor draft=1.5 ribs=3
+  boss body od=10 id=3.8 h=14 at=[-width*0.34, depth*0.28] face=floor draft=1.5 ribs=3
+  boss body od=10 id=3.8 h=14 at=[width*0.34, depth*0.28] face=floor draft=1.5 ribs=3
+  rib body from=[-width*0.22, -depth*0.18] to=[width*0.22, -depth*0.18] t=2.0 h=10 face=floor
+  rib body from=[-width*0.22, depth*0.18] to=[width*0.22, depth*0.18] t=2.0 h=10 face=floor
+  vent body pattern=slots w=28 h=14 count=5 rib_w=2.0 at=[0, 0] face=floor
+  snap_fit body at=[-width*0.12, depth*0.42] len=14 w=7 t=2.0 hook=2.0 dir=270 face=floor
+  snap_fit body at=[width*0.12, depth*0.42] len=14 w=7 t=2.0 hook=2.0 dir=270 face=floor
 
 study drop_load:
   material abs
@@ -466,11 +466,11 @@ check depth > wall * 12`,
     promptKey: 'buildMode.sample.louveredRackChassis.prompt',
     barocadSource: `param plate_w = 180 [140..240]
 param plate_d = 110 [84..150]
-param sheet_t = 2.0 [1.5..3.0]
+param sheet_t = 3.0 [2.0..5.0]
 param bend_r = 2.0 [1.5..4.0]
 param flange_h = 38 [28..56]
 
-material steel_panel base="#475569" metalness=0.84 roughness=0.30
+material steel_panel base="#475569" metalness=0.86 roughness=0.28 finish=brushed_metal finish_scale=0.60 finish_strength=0.84 finish_axis=x
 
 render:
   look dark-rim
@@ -485,12 +485,12 @@ part rack_tray material=steel_panel:
   sheet tray from base_sk t=sheet_t r=bend_r k=0.5
   hole tray d=8 through=true at=[-plate_w*0.42, -plate_d*0.36, sheet_t/2] axis=z
   hole tray d=8 through=true at=[plate_w*0.42, -plate_d*0.36, sheet_t/2] axis=z
-  flange tray edge=back len=flange_h angle=90 r=bend_r dir=up position=outside corner=butt gap=0.5 as back_wall
-  flange tray edge=front len=22 angle=45 r=bend_r dir=up position=outside corner=butt gap=0.5 as front_bezel
-  hem tray edge=front type=open len=8 gap=1.2 r=bend_r dir=up as front_hem
-  louver tray w=36 h=8 depth=4.5 count=3 at=[-48, 0] face=top dir=up as louver_left
-  louver tray w=36 h=8 depth=4.5 count=3 at=[0, 0] face=top dir=up as louver_mid
-  louver tray w=36 h=8 depth=4.5 count=3 at=[48, 0] face=top dir=up as louver_right
+  flange tray edge=back len=flange_h angle=90 r=bend_r dir=up position=outside corner=butt gap=0.5
+  flange tray edge=front len=22 angle=45 r=bend_r dir=up position=outside corner=butt gap=0.5
+  hem tray edge=front type=open len=8 gap=1.2 r=bend_r dir=up
+  louver tray w=36 h=8 depth=4.5 count=3 at=[-48, 0] face=top dir=up
+  louver tray w=36 h=8 depth=4.5 count=3 at=[0, 0] face=top dir=up
+  louver tray w=36 h=8 depth=4.5 count=3 at=[48, 0] face=top dir=up
 
 study rack_load:
   material steel
@@ -518,9 +518,9 @@ let bevel_angle = (PI / 4) rad
 fn nut_x(s) = s - 22mm
 fn bolt_ring_z(base_z, radius) = base_z + radius
 
-material stage_anodized base="#1e293b" metalness=0.78 roughness=0.30
-material chrome_steel base="#e2e8f0" metalness=0.92 roughness=0.18
-material lead_bronze base="#d97706" metalness=0.88 roughness=0.24
+material stage_anodized base="#1e293b" metalness=0.78 roughness=0.34 finish=bead_blasted finish_scale=0.32 finish_strength=0.62
+material chrome_steel base="#e2e8f0" metalness=0.92 roughness=0.18 finish=brushed_metal finish_scale=0.55 finish_strength=0.86 finish_axis=x
+material lead_bronze base="#d97706" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.50 finish_strength=0.82 finish_axis=x
 material cobalt_plate base="#1d4ed8" metalness=0.16 roughness=0.26 clearcoat=0.38
 
 render:
@@ -590,11 +590,11 @@ let orbit_r = (sun_teeth + planet_teeth) * mod / 2
 let ring_outer_r = (ring_teeth / 2 + 1.25) * mod + 7
 let base_half = ring_outer_r + 12
 
-material sun_steel base="#e2e8f0" metalness=0.92 roughness=0.18
-material planet_bronze base="#d97706" metalness=0.88 roughness=0.24
+material sun_steel base="#e2e8f0" metalness=0.92 roughness=0.18 finish=brushed_metal finish_scale=0.55 finish_strength=0.86 finish_axis=z
+material planet_bronze base="#d97706" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.50 finish_strength=0.82 finish_axis=z
 material ring_cobalt base="#1d4ed8" metalness=0.16 roughness=0.26 clearcoat=0.38
-material carrier_slate base="#1e293b" metalness=0.78 roughness=0.30
-material spider_ti base="#94a3b8" metalness=0.88 roughness=0.24
+material carrier_slate base="#1e293b" metalness=0.76 roughness=0.40 finish=cast_grain finish_scale=1.2 finish_strength=0.72
+material spider_ti base="#94a3b8" metalness=0.88 roughness=0.28 finish=bead_blasted finish_scale=0.32 finish_strength=0.60
 
 render:
   look dark-rim
@@ -651,10 +651,10 @@ let mid_z = base_z + blade_h * 0.5
 let top_z = base_z + blade_h
 let foot_r = shroud_r + 8
 
-material ti_rotor base="#cbd5e1" metalness=0.90 roughness=0.20
+material ti_rotor base="#cbd5e1" metalness=0.90 roughness=0.20 finish=brushed_metal finish_scale=0.55 finish_strength=0.84 finish_axis=z
 material cobalt_shroud base="#1d4ed8" metalness=0.14 roughness=0.26 clearcoat=0.38
-material carbon_stand base="#1e293b" metalness=0.16 roughness=0.36 clearcoat=0.26
-material copper_strut base="#ea580c" metalness=0.88 roughness=0.22
+material carbon_stand base="#1e293b" metalness=0.16 roughness=0.34 clearcoat=0.32 finish=carbon_weave finish_scale=2.4 finish_strength=0.80
+material copper_strut base="#ea580c" metalness=0.88 roughness=0.26 finish=bead_blasted finish_scale=0.30 finish_strength=0.58
 
 render:
   look dark-rim
@@ -719,7 +719,7 @@ let arch_start_x = dome_r + 26
 
 material limestone base="#d6d3d1" metalness=0.06 roughness=0.72
 material wrought_iron base="#1e293b" metalness=0.88 roughness=0.32
-material dome_glass base="#bae6fd" metalness=0.08 roughness=0.08 opacity=0.32 clearcoat=0.65
+material dome_glass base="#bae6fd" metalness=0.04 roughness=0.06 opacity=0.34 transmission=0.86 ior=1.50 film=0.25 clearcoat=0.55
 material lantern_glow base="#fbbf24" metalness=0.10 roughness=0.22 emissive="#f59e0b"
 material parterre_hedge base="#15803d" metalness=0.05 roughness=0.78
 
@@ -782,11 +782,11 @@ let carrier_r = dome_r + 16
 let pipe_x = -dome_r - 6
 let pipe_top_z = 8 + dome_r + 7
 
-material alloy_steel base="#94a3b8" metalness=0.90 roughness=0.22
-material bronze_planet base="#d97706" metalness=0.88 roughness=0.24
-material slate_carrier base="#1e293b" metalness=0.76 roughness=0.30
-material copper_pipe base="#ea580c" metalness=0.90 roughness=0.20
-material sight_glass base="#e0f2fe" metalness=0.06 roughness=0.08 opacity=0.28 clearcoat=0.70
+material alloy_steel base="#94a3b8" metalness=0.90 roughness=0.22 finish=brushed_metal finish_scale=0.55 finish_strength=0.84 finish_axis=z
+material bronze_planet base="#d97706" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.50 finish_strength=0.82 finish_axis=z
+material slate_carrier base="#1e293b" metalness=0.76 roughness=0.40 finish=cast_grain finish_scale=1.2 finish_strength=0.72
+material copper_pipe base="#ea580c" metalness=0.90 roughness=0.20 finish=brushed_metal finish_scale=0.48 finish_strength=0.78 finish_axis=z
+material sight_glass base="#e0f2fe" metalness=0.03 roughness=0.06 opacity=0.30 transmission=0.90 ior=1.52 film=0.38 clearcoat=0.55
 
 render:
   look studio-white
@@ -959,9 +959,9 @@ param arm_w = 14 [10..22]
 param deck_t = 4 [3..7]
 param motor_r = 14 [10..20]
 
-material weave_carbon base="#1e293b" metalness=0.14 roughness=0.38 clearcoat=0.28
-material cobalt_alloy base="#2563eb" metalness=0.86 roughness=0.22
-material stator_copper base="#ea580c" metalness=0.88 roughness=0.25
+material weave_carbon base="#1e293b" metalness=0.16 roughness=0.30 clearcoat=0.38 finish=carbon_weave finish_scale=2.2 finish_strength=0.84
+material cobalt_alloy base="#2563eb" metalness=0.86 roughness=0.28 finish=bead_blasted finish_scale=0.30 finish_strength=0.60
+material stator_copper base="#ea580c" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.45 finish_strength=0.82 finish_axis=z
 
 render:
   look dark-rim
@@ -1007,9 +1007,9 @@ param case_h = 11 [8..16]
 param dial_r = 17.5 [14..22]
 param crown_d = 6.4 [4.8..8.4]
 
-material brushed_ti base="#94a3b8" metalness=0.88 roughness=0.24
+material brushed_ti base="#94a3b8" metalness=0.88 roughness=0.24 finish=brushed_metal finish_scale=0.45 finish_strength=0.86 finish_axis=x
 material dial_navy base="#0f172a" metalness=0.12 roughness=0.26 clearcoat=0.65
-material rose_crown base="#d97706" metalness=0.92 roughness=0.18
+material rose_crown base="#d97706" metalness=0.92 roughness=0.20 finish=knurled finish_scale=1.6 finish_strength=0.90
 
 render:
   look dark-rim
@@ -1096,9 +1096,9 @@ param height = 36 [24..64]
 param wall = 3.2 [2.2..5.5]
 param lid_t = 5 [3.5..8]
 
-material slate_housing base="#334155" metalness=0.68 roughness=0.32
+material slate_housing base="#334155" metalness=0.68 roughness=0.40 finish=cast_grain finish_scale=1.1 finish_strength=0.70
 material cobalt_lid base="#1d4ed8" metalness=0.14 roughness=0.26 clearcoat=0.38
-material brass_gland base="#d97706" metalness=0.88 roughness=0.22
+material brass_gland base="#d97706" metalness=0.88 roughness=0.22 finish=knurled finish_scale=1.8 finish_strength=0.88
 
 render:
   look studio-white
