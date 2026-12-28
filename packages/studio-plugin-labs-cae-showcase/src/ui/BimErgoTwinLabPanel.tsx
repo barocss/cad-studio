@@ -192,30 +192,40 @@ export function BimErgoTwinLabPanel(_props: BimErgoTwinLabPanelProps) {
             </div>
           </InspectorSection>
 
-          <MetricGrid>
-            <MetricCard
-              label="Storey Elements"
-              value={`${bimRes.clippedElements.length} / ${getBimPreset(bimPresetId).elements.length}`}
-            />
-            <MetricCard
-              label="Float32 ULP Err"
-              value={`${bimRes.floatingOrigin.maxFloat32UlpsErrorMM.toFixed(4)} mm`}
-            />
-            <MetricCard
-              label="Hard Clashes"
-              value={
-                bimRes.clashReport.clashes[0]
-                  ? `${bimRes.clashReport.clashes[0].elementA} × ${bimRes.clashReport.clashes[0].elementB} (${bimRes.clashReport.clashes[0].penetrationMM.toFixed(0)} mm)`
-                  : 'None in slice'
-              }
-              wide
-            />
-            <MetricCard
-              label="IFC4X3 STEP Lines"
-              value={`${bimRes.ifcSnippetLineCount} lines (IFC4X3_ADD2)`}
-              wide
-            />
-          </MetricGrid>
+          {bimZMinMm >= bimZMaxMm ? (
+            <div
+              role="alert"
+              data-bim-inverted-z-warning="true"
+              className="rounded border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
+            >
+              Invalid storey slice range: Z Min ({bimZMinMm} mm) must be less than Z Max ({bimZMaxMm} mm).
+            </div>
+          ) : (
+            <MetricGrid>
+              <MetricCard
+                label="Storey Elements"
+                value={`${bimRes.clippedElements.length} / ${getBimPreset(bimPresetId).elements.length}`}
+              />
+              <MetricCard
+                label="Float32 ULP Err"
+                value={`${bimRes.floatingOrigin.maxFloat32UlpsErrorMM.toFixed(4)} mm`}
+              />
+              <MetricCard
+                label="Hard Clashes"
+                value={
+                  bimRes.clashReport.clashes[0]
+                    ? `${bimRes.clashReport.clashes[0].elementA} × ${bimRes.clashReport.clashes[0].elementB} (${bimRes.clashReport.clashes[0].penetrationMM.toFixed(0)} mm)`
+                    : 'None in slice'
+                }
+                wide
+              />
+              <MetricCard
+                label="IFC4X3 STEP Lines"
+                value={`${bimRes.ifcSnippetLineCount} lines (IFC4X3_ADD2)`}
+                wide
+              />
+            </MetricGrid>
+          )}
         </div>
       ) : tab === 'ergonomics' ? (
         <div className="flex flex-col gap-2.5" data-ergonomics-manikin-panel="true">

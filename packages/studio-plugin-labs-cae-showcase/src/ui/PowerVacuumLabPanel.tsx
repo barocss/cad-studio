@@ -284,7 +284,13 @@ export function PowerVacuumLabPanel(_props: PowerVacuumLabPanelProps) {
                 />
                 <MetricCard
                   label="Max Sink R_SA"
-                  value={`${mosRes.maxAllowableHeatsinkRThetaSaCPerW.toFixed(2)} K/W`}
+                  value={
+                    mosRes.thermalRunaway ||
+                    !Number.isFinite(mosRes.maxAllowableHeatsinkRThetaSaCPerW) ||
+                    mosRes.maxAllowableHeatsinkRThetaSaCPerW < 0
+                      ? '—'
+                      : `${mosRes.maxAllowableHeatsinkRThetaSaCPerW.toFixed(2)} K/W`
+                  }
                 />
               </MetricGrid>
             )}

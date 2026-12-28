@@ -310,6 +310,27 @@ export function AeroAcousticsLabPanel({ onCommit }: AeroAcousticsLabPanelProps) 
                   />
                 </label>
               </div>
+              {(() => {
+                const mach = airspeedMs / 340.3;
+                if (mach < 0.3) return null;
+                const highMach = mach >= 0.85;
+                return (
+                  <div
+                    role="alert"
+                    data-aero-mach-warning="true"
+                    data-aero-mach-regime={highMach ? 'transonic-supersonic' : 'compressible'}
+                    className={
+                      highMach
+                        ? 'rounded border border-destructive/50 bg-destructive/10 px-2 py-1 text-[11px] text-destructive'
+                        : 'rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-300'
+                    }
+                  >
+                    {highMach
+                      ? `Mach ${mach.toFixed(2)} — Incompressible lifting-line theory is invalid in transonic/supersonic flow (valid < Mach 0.3).`
+                      : `Mach ${mach.toFixed(2)} — Compressibility effects exceed incompressible lifting-line assumptions (valid < Mach 0.3).`}
+                  </div>
+                );
+              })()}
               <Button
                 type="button"
                 size="xs"
