@@ -11,7 +11,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   BMX_METRIC_OPTIONS,
   BMX_SWEEP_STEP_OPTIONS,
@@ -235,34 +241,40 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Parameter</span>
-            <NativeSelect
+            <Select
               value={parameter}
-              onChange={(e) => handleSelectParameter(e.target.value)}
-              className="h-7 text-[11px]"
-              data-cad-field="bmx-parameter"
+              onValueChange={(v) => handleSelectParameter(v)}
             >
-              {paramEntries.map(([name, val]) => (
-                <option key={name} value={name}>
-                  {name} ({Number(val.toFixed(3))} mm)
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="bmx-parameter">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {paramEntries.map(([name, val]) => (
+                  <SelectItem key={name} value={name} className="text-[11px]">
+                    {name} ({Number(val.toFixed(3))} mm)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>3D Metric</span>
-            <NativeSelect
+            <Select
               value={metricKind}
-              onChange={(e) => handleSelectMetric(e.target.value as BmxStandardMetricKind)}
-              className="h-7 text-[11px]"
-              data-cad-field="bmx-metric"
+              onValueChange={(v) => handleSelectMetric(v as BmxStandardMetricKind)}
             >
-              {BMX_METRIC_OPTIONS.map((opt) => (
-                <option key={opt.kind} value={opt.kind}>
-                  {opt.label} ({opt.unit})
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="bmx-metric">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BMX_METRIC_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.kind} value={opt.kind} className="text-[11px]">
+                    {opt.label} ({opt.unit})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
         </div>
 
@@ -319,18 +331,21 @@ export function BehavioralModelingLabPanel({ doc, onCommit }: BehavioralModeling
           <div className="flex items-end gap-1.5">
             <label className="flex flex-1 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Samples</span>
-              <NativeSelect
+              <Select
                 value={String(steps)}
-                onChange={(e) => setSteps(Number(e.target.value))}
-                className="h-7 text-[11px]"
-                data-cad-field="bmx-steps"
+                onValueChange={(v) => setSteps(Number(v))}
               >
-                {BMX_SWEEP_STEP_OPTIONS.map((n) => (
-                  <option key={n} value={n}>
-                    {n} live B-rep points
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="bmx-steps">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BMX_SWEEP_STEP_OPTIONS.map((n) => (
+                    <SelectItem key={n} value={String(n)} className="text-[11px]">
+                      {n} live B-rep points
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <Button
               type="button"

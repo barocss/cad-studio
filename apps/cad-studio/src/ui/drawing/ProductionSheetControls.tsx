@@ -9,7 +9,13 @@ import type { AssemblyBomMode } from '@barocss/cad/assembly';
 import type { DrawingViews } from '@barocss/cad-model/drawing';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SDK_ASSEMBLY_BOM_MODES } from '../../assembly/sdkAssemblyBridge';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import {
@@ -95,21 +101,27 @@ export function ProductionSheetControls({
         <span className="text-[11px] text-foreground">{t('drawing.prod.detailView', { id: detailView.id })}</span>
         <div className="flex items-center gap-1">
           {detailView.enabled && (
-            <NativeSelect
-              className="h-6 min-w-[72px] w-auto shrink-0 text-[11px]"
-              aria-label={t('drawing.prod.detailScaleAria')}
-              data-prod-detail-scale
+            <Select
               value={String(detailView.scale)}
-              onChange={e => onChange({
+              onValueChange={v => onChange({
                 ...config,
                 previewTab: 'production',
-                detailView: { ...detailView, scale: Number(e.target.value) || 2 },
+                detailView: { ...detailView, scale: Number(v) || 2 },
               })}
             >
-              {PROJECTION_DETAIL_SCALES.map(s => (
-                <option key={s} value={s}>{s}:1</option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                className="h-6 min-w-[72px] w-auto shrink-0 text-[11px]"
+                aria-label={t('drawing.prod.detailScaleAria')}
+                data-prod-detail-scale
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PROJECTION_DETAIL_SCALES.map(s => (
+                  <SelectItem key={s} value={String(s)} className="text-[11px]">{s}:1</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
           <Button
             type="button"
@@ -131,22 +143,29 @@ export function ProductionSheetControls({
       {/* 2. ISO 128 Material Section Hatching */}
       <label className={FIELD}>
         <span>{t('drawing.prod.hatch')}</span>
-        <NativeSelect
-          className={CONTROL}
-          aria-label={t('drawing.prod.hatchAria')}
-          data-prod-hatch-material
+        <Select
           value={sectionHatchMaterial}
-          onChange={e => onChange({
+          onValueChange={v => onChange({
             ...config,
-            previewTab: e.target.value !== 'none' ? 'production' : config.previewTab,
-            sectionHatchMaterial: e.target.value as ProjectionHatchMaterialChoice,
+            previewTab: v !== 'none' ? 'production' : config.previewTab,
+            sectionHatchMaterial: v as ProjectionHatchMaterialChoice,
           })}
         >
-          {PROJECTION_HATCH_MATERIALS.map(opt => {
-            const key = HATCH_LABEL_KEY[opt.id];
-            return <option key={opt.id} value={opt.id}>{key ? t(key) : opt.label}</option>;
-          })}
-        </NativeSelect>
+          <SelectTrigger
+            className={CONTROL}
+            aria-label={t('drawing.prod.hatchAria')}
+            data-prod-hatch-material
+            size="sm"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PROJECTION_HATCH_MATERIALS.map(opt => {
+              const key = HATCH_LABEL_KEY[opt.id];
+              return <SelectItem key={opt.id} value={opt.id}>{key ? t(key) : opt.label}</SelectItem>;
+            })}
+          </SelectContent>
+        </Select>
       </label>
 
       {/* 3. Assembly BOM Table + Automatic Balloon Callouts */}
@@ -197,27 +216,34 @@ export function ProductionSheetControls({
       {bom.enabled && (
         <label className={FIELD}>
           <span>{t('drawing.prod.bomRollup')}</span>
-          <NativeSelect
-            className={CONTROL}
-            aria-label={t('drawing.prod.bomRollupAria')}
-            data-prod-bom-mode
+          <Select
             value={bom.mode}
-            onChange={e => onChange({
+            onValueChange={v => onChange({
               ...config,
               previewTab: 'production',
-              bom: { ...bom, mode: e.target.value as AssemblyBomMode },
+              bom: { ...bom, mode: v as AssemblyBomMode },
             })}
           >
-            {SDK_ASSEMBLY_BOM_MODES.map(opt => (
-              <option key={opt.id} value={opt.id}>
-                {opt.id === 'per-parent'
-                  ? t('assemble.bom.perParent')
-                  : opt.id === 'flat'
-                    ? t('assemble.bom.flat')
-                    : t('assemble.bom.indented')}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger
+              className={CONTROL}
+              aria-label={t('drawing.prod.bomRollupAria')}
+              data-prod-bom-mode
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SDK_ASSEMBLY_BOM_MODES.map(opt => (
+                <SelectItem key={opt.id} value={opt.id}>
+                  {opt.id === 'per-parent'
+                    ? t('assemble.bom.perParent')
+                    : opt.id === 'flat'
+                      ? t('assemble.bom.flat')
+                      : t('assemble.bom.indented')}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
       )}
 

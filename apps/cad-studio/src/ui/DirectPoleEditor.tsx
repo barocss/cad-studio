@@ -2,7 +2,13 @@ import { useState } from 'react';
 import type { DirectGeometry } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CONTROL, FIELD } from './panelStyles';
 
 export type PolePatch = { xMM?: number; yMM?: number; zMM?: number; weight?: number };
@@ -49,14 +55,21 @@ export function DirectPoleEditor({ direct, id, rows, controls }: { direct: Direc
 
   return <div className="render-section">
     <div className="card-title">CONTROL POINT</div>
-    <label className={FIELD}><span>Point</span><NativeSelect className={CONTROL} aria-label="Control point" value={row?.key ?? ''} onChange={e => controls.select(e.target.value || null)}>
-      <option value="">Select a control point</option>{rows.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
-    </NativeSelect></label>
-    {isSurface && controls.editNet && <label className={FIELD}><span>Net scope</span><NativeSelect className={CONTROL} aria-label="Control net scope" value={scope} onChange={e => updateScope(e.target.value as NetScope)}>
-      <option value="pole">Single pole</option>
-      <option value="u-row">U row (all V)</option>
-      <option value="v-col">V column (all U)</option>
-    </NativeSelect></label>}
+    <label className={FIELD}><span>Point</span><Select value={row?.key || '__none__'} onValueChange={v => controls.select(v === '__none__' ? null : v)}>
+      <SelectTrigger className={CONTROL} aria-label="Control point" size="sm"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="__none__">Select a control point</SelectItem>
+        {rows.map(r => <SelectItem key={r.key} value={r.key}>{r.label}</SelectItem>)}
+      </SelectContent>
+    </Select></label>
+    {isSurface && controls.editNet && <label className={FIELD}><span>Net scope</span><Select value={scope} onValueChange={v => updateScope(v as NetScope)}>
+      <SelectTrigger className={CONTROL} aria-label="Control net scope" size="sm"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="pole">Single pole</SelectItem>
+        <SelectItem value="u-row">U row (all V)</SelectItem>
+        <SelectItem value="v-col">V column (all U)</SelectItem>
+      </SelectContent>
+    </Select></label>}
     {(!isSurface || !controls.editNet || scope === 'pole') && row && <PoleFields direct={direct} id={id} row={row} onEdit={patch => controls.edit(row.key, patch)} />}
     {isSurface && controls.editNet && scope !== 'pole' && (
       <SurfaceNetSliceEditor
@@ -162,22 +175,25 @@ function SurfaceNetSliceEditor({
   return <>
     <label className={FIELD}>
       <span>{scope === 'u-row' ? 'U row' : 'V col'}</span>
-      <NativeSelect
-        className={CONTROL}
-        aria-label={scope === 'u-row' ? 'Select U row' : 'Select V column'}
+      <Select
         value={String(scope === 'u-row' ? activeU : activeV)}
-        onChange={e => {
-          const idx = Number(e.target.value);
+        onValueChange={v => {
+          const idx = Number(v);
           if (scope === 'u-row') onPickRowCol(idx, activeV);
           else onPickRowCol(activeU, idx);
         }}
       >
-        {Array.from({ length: scope === 'u-row' ? uCount : vCount }, (_, idx) => (
-          <option key={idx} value={String(idx)}>
-            {scope === 'u-row' ? `U=${idx} (${vCount} poles)` : `V=${idx} (${uCount} poles)`}
-          </option>
-        ))}
-      </NativeSelect>
+        <SelectTrigger className={CONTROL} aria-label={scope === 'u-row' ? 'Select U row' : 'Select V column'} size="sm">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Array.from({ length: scope === 'u-row' ? uCount : vCount }, (_, idx) => (
+            <SelectItem key={idx} value={String(idx)}>
+              {scope === 'u-row' ? `U=${idx} (${vCount} poles)` : `V=${idx} (${uCount} poles)`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </label>
     <div className="muted small">Selected {group.map(e => e.label).join(', ')}</div>
     <label className={FIELD}><span>Shift ΔX</span><Input type="number" step="any" className="w-24" aria-label="Row/column shift ΔX" value={dxText} onChange={e => setFields({ dx: e.target.value, error: null })} /></label>

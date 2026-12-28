@@ -13,7 +13,13 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface SketchOffsetCreateInput {
@@ -164,25 +170,31 @@ function ParametricOffsetRow({
         </span>
       </div>
       <div className="sk-offset" style={{ marginTop: 4, gap: 4, flexWrap: 'wrap' }}>
-        <NativeSelect
-          aria-label={`Offset ${num} direction`}
-          className="text-xs rounded border border-input bg-transparent px-1.5 py-1"
+        <Select
           value={spec.side}
-          onChange={e => commitPatch({ side: e.target.value as SketchOffsetSide })}
+          onValueChange={v => commitPatch({ side: v as SketchOffsetSide })}
         >
-          <option value="out">Outward</option>
-          <option value="in">Inward</option>
-        </NativeSelect>
-        <NativeSelect
-          aria-label={`Offset ${num} corners`}
-          className="text-xs rounded border border-input bg-transparent px-1.5 py-1"
+          <SelectTrigger aria-label={`Offset ${num} direction`} size="sm" className="h-7 w-auto min-w-[92px] text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="out" className="text-xs">Outward</SelectItem>
+            <SelectItem value="in" className="text-xs">Inward</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select
           value={spec.cornerStyle ?? 'miter'}
-          onChange={e => commitPatch({ cornerStyle: e.target.value as SketchOffsetCornerStyle })}
+          onValueChange={v => commitPatch({ cornerStyle: v as SketchOffsetCornerStyle })}
         >
-          <option value="miter">Miter</option>
-          <option value="round">Round</option>
-          <option value="bevel">Bevel</option>
-        </NativeSelect>
+          <SelectTrigger aria-label={`Offset ${num} corners`} size="sm" className="h-7 w-auto min-w-[82px] text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="miter" className="text-xs">Miter</SelectItem>
+            <SelectItem value="round" className="text-xs">Round</SelectItem>
+            <SelectItem value="bevel" className="text-xs">Bevel</SelectItem>
+          </SelectContent>
+        </Select>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
           <Checkbox
             aria-label={`Offset ${num} symmetric`}
@@ -336,16 +348,19 @@ export function SketchOutlineTools({
               />
               <em>×</em>
             </span>
-            <NativeSelect
-              aria-label={t('sketch.outline.cornerStyleAria')}
-              className="text-xs rounded border border-input bg-transparent px-1.5 py-1"
+            <Select
               value={cornerStyle}
-              onChange={e => setCornerStyle(e.target.value as SketchOffsetCornerStyle)}
+              onValueChange={v => setCornerStyle(v as SketchOffsetCornerStyle)}
             >
-              <option value="miter">{t('sketch.outline.cornerMiter')}</option>
-              <option value="round">{t('sketch.outline.cornerRound')}</option>
-              <option value="bevel">{t('sketch.outline.cornerBevel')}</option>
-            </NativeSelect>
+              <SelectTrigger aria-label={t('sketch.outline.cornerStyleAria')} size="sm" className="h-7 w-auto min-w-[82px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="miter" className="text-xs">{t('sketch.outline.cornerMiter')}</SelectItem>
+                <SelectItem value="round" className="text-xs">{t('sketch.outline.cornerRound')}</SelectItem>
+                <SelectItem value="bevel" className="text-xs">{t('sketch.outline.cornerBevel')}</SelectItem>
+              </SelectContent>
+            </Select>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
               <Checkbox
                 aria-label={t('sketch.outline.symmetricAria')}

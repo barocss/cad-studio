@@ -7,7 +7,13 @@ import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../../i18n/studioI18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   DEFAULT_PROJECTION_BREAK_VIEW,
   PROJECTION_BREAK_ORIENTATIONS,
@@ -115,47 +121,68 @@ export function BreakViewControl({
         <div className="flex min-w-0 flex-col gap-1.5 pt-0.5">
           <label className={FIELD}>
             <span>{t('drawing.breakView.view')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('drawBreak.targetAria')}
-              data-break-view-target
+            <Select
               value={value.viewId}
-              onChange={e => changeView(e.target.value as SheetViewId)}
+              onValueChange={v => changeView(v as SheetViewId)}
             >
-              {BREAK_VIEW_TARGETS.map(opt => (
-                <option key={opt.id} value={opt.id}>{t(opt.labelKey)}</option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                className={CONTROL}
+                aria-label={t('drawBreak.targetAria')}
+                data-break-view-target
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BREAK_VIEW_TARGETS.map(opt => (
+                  <SelectItem key={opt.id} value={opt.id}>{t(opt.labelKey)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className={FIELD}>
             <span>{t('drawing.breakView.orientation')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('drawBreak.orientationAria')}
-              data-break-view-orientation
+            <Select
               value={value.orientation}
-              onChange={e => changeOrientation(e.target.value as BreakOrientation)}
+              onValueChange={v => changeOrientation(v as BreakOrientation)}
             >
-              {PROJECTION_BREAK_ORIENTATIONS.map(opt => (
-                <option key={opt.id} value={opt.id}>{t(`drawBreak.orient.${opt.id}` as StudioMessageKey)}</option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                className={CONTROL}
+                aria-label={t('drawBreak.orientationAria')}
+                data-break-view-orientation
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PROJECTION_BREAK_ORIENTATIONS.map(opt => (
+                  <SelectItem key={opt.id} value={opt.id}>{t(`drawBreak.orient.${opt.id}` as StudioMessageKey)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className={FIELD}>
             <span>{t('drawing.breakView.isoStyle')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('drawBreak.styleAria')}
-              data-break-view-style
+            <Select
               value={value.style}
-              onChange={e => onChange({ ...value, style: e.target.value as BreakLineStyle })}
+              onValueChange={v => onChange({ ...value, style: v as BreakLineStyle })}
             >
-              {PROJECTION_BREAK_STYLES.map(opt => (
-                <option key={opt.id} value={opt.id}>{t(`drawBreak.style.${opt.id}` as StudioMessageKey)}</option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                className={CONTROL}
+                aria-label={t('drawBreak.styleAria')}
+                data-break-view-style
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PROJECTION_BREAK_STYLES.map(opt => (
+                  <SelectItem key={opt.id} value={opt.id}>{t(`drawBreak.style.${opt.id}` as StudioMessageKey)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-3 gap-1">
