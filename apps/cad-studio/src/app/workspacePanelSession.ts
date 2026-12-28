@@ -3,6 +3,7 @@ import type { LinearBucklingResult, StructuralModalResult } from '@barocss/cad-c
 import type { SimulationLoadDirection } from '@barocss/cad-model/doc';
 import type { ExtendedConstraintKind } from '../fea/boundaryConditionSpecs';
 import type { ScalarMap } from '../viewport/scalarMaps';
+import { DEFAULT_APERTURE_DOF, type ApertureBokehDofSettings } from '../viewport/post';
 import type { AdvancedStudyKind, ImportedVtkSummary } from '../ui/SimulateAdvancedSolverSection';
 
 export interface RenderPanelSessionState {
@@ -10,6 +11,7 @@ export interface RenderPanelSessionState {
   readonly method: 'raster' | 'path-tracing';
   readonly showLightControls: boolean;
   readonly showPostControls: boolean;
+  readonly apertureDof: ApertureBokehDofSettings;
 }
 
 export interface SimulatePanelSessionState {
@@ -120,6 +122,7 @@ const DEFAULT_RENDER_PANEL_SESSION: RenderPanelSessionState = Object.freeze({
   method: 'raster',
   showLightControls: false,
   showPostControls: false,
+  apertureDof: DEFAULT_APERTURE_DOF,
 });
 
 const DEFAULT_SIMULATE_PANEL_SESSION: SimulatePanelSessionState = Object.freeze({
@@ -153,6 +156,10 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function getRenderPanelSession(): RenderPanelSessionState {
+  return renderSession;
 }
 
 export function patchRenderPanelSession(patch: Partial<RenderPanelSessionState>): void {
