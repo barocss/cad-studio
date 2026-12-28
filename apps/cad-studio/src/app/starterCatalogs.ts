@@ -202,12 +202,12 @@ const STARTER_SHEET_PROFILE: DomainStarterAction = { commandId: 'sheet-profile',
 const STARTER_SHEET_PROFILE_KO: DomainStarterAction = { commandId: 'sheet-profile', label: '시트 프로파일 생성' };
 const STARTER_SUBD_BOX: DomainStarterAction = { commandId: 'subd-box', label: 'Create SubD box' };
 const STARTER_SUBD_BOX_KO: DomainStarterAction = { commandId: 'subd-box', label: 'SubD 박스 생성' };
-const STARTER_HOLLOW: DomainStarterAction = { commandId: 'hollow', label: 'Hollow part first' };
-const STARTER_HOLLOW_KO: DomainStarterAction = { commandId: 'hollow', label: '먼저 셸(속비우기) 적용' };
-const STARTER_FRAME: DomainStarterAction = { commandId: 'frame', label: 'Create Frame first' };
-const STARTER_FRAME_KO: DomainStarterAction = { commandId: 'frame', label: '먼저 프레임 생성' };
-const STARTER_SHAFT: DomainStarterAction = { commandId: 'shaft', label: 'Create Shaft first' };
-const STARTER_SHAFT_KO: DomainStarterAction = { commandId: 'shaft', label: '먼저 샤프트 생성' };
+const STARTER_HOLLOW: DomainStarterAction = { commandId: 'hollow', label: 'Hollow part' };
+const STARTER_HOLLOW_KO: DomainStarterAction = { commandId: 'hollow', label: '셸(속비우기) 적용' };
+const STARTER_FRAME: DomainStarterAction = { commandId: 'frame', label: 'Create Frame' };
+const STARTER_FRAME_KO: DomainStarterAction = { commandId: 'frame', label: '프레임 생성' };
+const STARTER_SHAFT: DomainStarterAction = { commandId: 'shaft', label: 'Create Shaft' };
+const STARTER_SHAFT_KO: DomainStarterAction = { commandId: 'shaft', label: '샤프트 생성' };
 
 function targetSketchForSheetPlate(ctx: Ctx) {
   const { nodes } = ctx.doc;
