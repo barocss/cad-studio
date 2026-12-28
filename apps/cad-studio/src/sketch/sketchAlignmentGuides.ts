@@ -173,9 +173,29 @@ export function collectShapeAlignmentAnchors(
     }
     const baseSnaps = shapeSnaps(shape, moving, parameters);
     const out: AlignmentAnchor[] = [];
+    const hasBeziers = Boolean(shape.beziers?.some(Boolean));
     for (const snap of baseSnaps) {
+      // Skip straight-chord midpoints when Polygon carries cubic Bézier handles (#1646).
+      if (hasBeziers && snap.kind === 'mid') continue;
       if (isAlignmentKind(snap.kind) && inCoordRange(snap.at)) {
         out.push({ at: [snap.at[0], snap.at[1]], kind: snap.kind });
+      }
+    }
+    if (hasBeziers) {
+      const n = shape.points.length;
+      const segCount = shape.closed ? n : Math.max(0, n - 1);
+      for (let k = 0; k < segCount; k++) {
+        const a = shape.points[k];
+        const b = shape.points[(k + 1) % n];
+        if (!a || !b || !inCoordRange(a) || !inCoordRange(b)) continue;
+        const bez = shape.beziers?.[k];
+        const mid: P2 = bez
+          ? [
+              (a[0] + 3 * bez.cp1[0] + 3 * bez.cp2[0] + b[0]) / 8,
+              (a[1] + 3 * bez.cp1[1] + 3 * bez.cp2[1] + b[1]) / 8,
+            ]
+          : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (inCoordRange(mid)) out.push({ at: mid, kind: 'mid' });
       }
     }
     out.push(...collectPolygonArcCenters(shape));

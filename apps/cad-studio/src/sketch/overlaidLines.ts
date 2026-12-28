@@ -50,7 +50,7 @@ export function findOverlaidLines(shapes: readonly SketchShape[]): OverlaidLines
     excludedShapes += attached;
     for (let side = 0; side < count; side++) {
       const start = points[side], end = points[(side + 1) % points.length];
-      if ((shape.kind === 'polygon' && (shape.bulges?.[side] ?? 0) !== 0) ||
+      if ((shape.kind === 'polygon' && ((shape.bulges?.[side] ?? 0) !== 0 || Boolean(shape.beziers?.[side]))) ||
           !validPoint(start) || !validPoint(end) || (start[0] === end[0] && start[1] === end[1])) {
         excludedSegments++;
         continue;
@@ -78,7 +78,7 @@ export function selectOverlaidEdge(sketch: SketchState, occurrence: OverlaidLine
   if (!isSettled(shape)) return null;
   const samePoint = (a: P2, b: P2) => a[0] === b[0] && a[1] === b[1];
   const matches = (point: P2, index: number, points: P2[]) => {
-    if ((shape.bulges?.[index] ?? 0) !== 0 || (occurrence.id && shape.ids?.[index] !== occurrence.id)) return false;
+    if ((shape.bulges?.[index] ?? 0) !== 0 || Boolean(shape.beziers?.[index]) || (occurrence.id && shape.ids?.[index] !== occurrence.id)) return false;
     const end = points[(index + 1) % points.length];
     return samePoint(point, occurrence.start) && samePoint(end, occurrence.end)
       || samePoint(point, occurrence.end) && samePoint(end, occurrence.start);

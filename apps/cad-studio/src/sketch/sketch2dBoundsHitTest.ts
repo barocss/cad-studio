@@ -330,6 +330,22 @@ export function testSingleShapeBoundaryHit(sh: SketchShape, point: P2, tolMm: nu
       for (let k = 0; k < segCount; k++) {
         const a = sh.points[k]!;
         const b = sh.points[(k + 1) % n]!;
+        const bez = sh.beziers?.[k];
+        if (bez) {
+          let prev: P2 = a;
+          const steps = 24;
+          for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            const u = 1 - t;
+            const cur: P2 = [
+              u * u * u * a[0] + 3 * u * u * t * bez.cp1[0] + 3 * u * t * t * bez.cp2[0] + t * t * t * b[0],
+              u * u * u * a[1] + 3 * u * u * t * bez.cp1[1] + 3 * u * t * t * bez.cp2[1] + t * t * t * b[1],
+            ];
+            if (distToSegment(point, prev, cur) <= tolMm) return true;
+            prev = cur;
+          }
+          continue;
+        }
         const bulge = sh.bulges?.[k] ?? 0;
         if (Math.abs(bulge) > 1e-4) {
           const arcPts = sampleBulgeArcPoints(a, b, bulge, 24);
