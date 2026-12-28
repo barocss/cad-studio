@@ -80,6 +80,7 @@ function stripShapeIds<T extends SketchShape>(shape: T): T {
  */
 export function translateShapeExact(shape: SketchShape, dx: number, dy: number): SketchShape {
   const stripped = stripShapeIds(shape);
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return stripped;
   if (stripped.kind === 'circle') {
     return {
       ...stripped,
@@ -241,6 +242,9 @@ export function applyCircularSketchPattern2D(
   const count = Math.floor(spec.count);
   if (!Number.isFinite(count) || count < 2 || count > 256) {
     return { ok: false, reason: 'Circular pattern count must be between 2 and 256.' };
+  }
+  if (!Number.isFinite(spec.center[0]) || !Number.isFinite(spec.center[1])) {
+    return { ok: false, reason: 'Circular pattern center must be finite millimeter coordinates.' };
   }
   if (!Number.isFinite(spec.totalAngleDeg) || Math.abs(spec.totalAngleDeg) < 1 || Math.abs(spec.totalAngleDeg) > 360) {
     return { ok: false, reason: 'Total angle must be between 1° and 360°.' };

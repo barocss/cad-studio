@@ -9,13 +9,21 @@ import {
   offsetSelectedShapes,
 } from '../src/sketch/sketch2dTransform';
 import { manualSketchRegion } from '../src/sketch/manualSketchRegion';
-import { computeExactShapeMetrics } from '../src/sketch/sketchRegionShade';
+import { computeExactShapeMetrics, formatRegionHoverLabel } from '../src/sketch/sketchRegionShade';
 import { computeSketchLocalCenter } from '../src/app/sketchSpatialTransform';
 import { collectSketchRegions, polygonCentroid } from '../src/sketch/vectorNetworkSketch';
-import { scaleShapeProportionally } from '../src/sketch/sketchVectorWaveB';
-import { roundAlignmentCoord } from '../src/sketch/sketchAlignmentGuides';
+import { applyUniformSmartGap, scaleShapeProportionally, tidyUpShapes } from '../src/sketch/sketchVectorWaveB';
+import { insertMidPathVertexOnSegment } from '../src/sketch/sketchVectorWaveA';
+import { alignmentAnchorKey, roundAlignmentCoord } from '../src/sketch/sketchAlignmentGuides';
 import { guardSketchOffsetCommit } from '../src/sketch/sketchOffsetSafetyGuard';
 import { analyzeSketchDiagnostics } from '../src/sketch/sketchDiagnostics';
+import { nudgeSketchShapes } from '../src/sketch/sketchErgonomics';
+import { cloneSelectedShapes, distributeSelectedShapes, duplicateStepRepeatShapes } from '../src/sketch/sketch2dLayoutOps';
+import { applyCircularSketchPattern2D, translateShapeExact } from '../src/sketch/sketchPattern2d';
+import { computeArcRadialLeader, computeLinearSpanGeometry, normalizePolygonDimKey } from '../src/viewport/sketchDimensionGeometry';
+import { detectAnalyticSlotFromPolygon } from '../src/sketch/restoreNativeSlots';
+import { buildDxfImportDoc } from '../src/files/dxfImportModel';
+import { emptyDoc } from '@barocss/cad-model/doc';
 
 function makeCrescent2Vertex(): Extract<SketchShape, { kind: 'polygon' }> {
   // 2-vertex closed cubic Bézier crescent spanning X=[0, 40], Y=0 at both vertices,
@@ -278,4 +286,123 @@ test('sketchDiagnostics handles Polygon.beziers crossings/duplicates and skips n
   const diagNaN = analyzeSketchDiagnostics(makeSketchState([badOpen]));
   assert.equal(diagNaN.openEndpoints.length, 0);
   assert.equal(diagNaN.selfIntersections.length, 0);
+});
+
+test('non-finite guards in nudgeSketchShapes, tidyUpShapes, applyUniformSmartGap, insertMidPathVertexOnSegment, formatRegionHoverLabel, alignmentAnchorKey (#1649)', () => {
+  const r0: SketchShape = { kind: 'rectangle', a: [0, 0], b: [10, 10] };
+  const r1: SketchShape = { kind: 'rectangle', a: [20, 0], b: [30, 10] };
+  const rBad: SketchShape = { kind: 'rectangle', a: [Number.NaN, 0], b: [10, 10] };
+  const sketch = { plane: xyPlane(), done: [], shape: r0 } as Parameters<typeof nudgeSketchShapes>[0];
+  assert.equal(nudgeSketchShapes(sketch, [0], Number.NaN, 5).ok, false);
+  assert.equal(nudgeSketchShapes(sketch, [0], 5, Number.POSITIVE_INFINITY).ok, false);
+
+  assert.equal(tidyUpShapes([r0, r1], [0, 1], { defaultGapMm: Number.NaN }).ok, false);
+  const tidyWithBad = tidyUpShapes([r0, rBad, r1], [0, 1, 2]);
+  assert.equal(tidyWithBad.ok, true);
+  if (tidyWithBad.ok) {
+    const outR1 = tidyWithBad.shapes[2] as Extract<SketchShape, { kind: 'rectangle' }>;
+    assert.equal(Number.isFinite(outR1.a[0]) && Number.isFinite(outR1.a[1]), true);
+  }
+
+  const gapOut = applyUniformSmartGap([r0, r1], [0, 1], 'horizontal', Number.NaN);
+  assert.deepEqual(gapOut[1], r1);
+
+  const emptyNet = { vertices: [], segments: [], activeVertexId: null, selectedVertexIds: [] } as Parameters<typeof insertMidPathVertexOnSegment>[0];
+  assert.equal(insertMidPathVertexOnSegment(emptyNet, 'seg-1', Number.NaN).ok, false);
+
+  assert.equal(formatRegionHoverLabel(Number.NaN, Number.POSITIVE_INFINITY), '0.0 mm² · 0.0 mm');
+  assert.equal(alignmentAnchorKey([Number.NaN, Number.POSITIVE_INFINITY]), '0:0');
+});
+
+test('non-finite guards in sketch2dLayoutOps, sketchPattern2d, and sketchDimensionGeometry (#1656)', () => {
+  const r1: SketchShape = { kind: 'rectangle', a: [0, 0], b: [10, 10] };
+  const rNan: SketchShape = { kind: 'rectangle', a: [Number.NaN, 0], b: [10, 10] };
+  const r3: SketchShape = { kind: 'rectangle', a: [40, 0], b: [50, 10] };
+
+  assert.equal(cloneSelectedShapes([r1], [0], Number.NaN, 5).newIndices.length, 0);
+  assert.equal(duplicateStepRepeatShapes([r1], [0], { kind: 'move', dx: Number.NaN, dy: Number.POSITIVE_INFINITY }).newIndices.length, 0);
+  assert.equal(duplicateStepRepeatShapes([r1], [0], { kind: 'scale', scaleX: Number.NaN, scaleY: 2 }).newIndices.length, 0);
+  const distOut = distributeSelectedShapes([r1, rNan, r3], [0, 1, 2], 'horizontal');
+  assert.deepEqual(distOut[2], r3);
+
+  assert.deepEqual(translateShapeExact(r1, Number.NaN, 5), r1);
+  assert.equal(
+    applyCircularSketchPattern2D([r1], { targetIndices: [0], center: [Number.NaN, 0], count: 4, totalAngleDeg: 360 }).ok,
+    false,
+  );
+
+  const leader = computeArcRadialLeader([Number.NaN, 0], [10, 0], Number.POSITIVE_INFINITY);
+  assert.equal(Number.isFinite(leader.center[0]) && Number.isFinite(leader.leaderEnd[0]) && Number.isFinite(leader.pillAt[0]), true);
+
+  const span = computeLinearSpanGeometry([0, 0], [10, Number.NaN], [5, 5], 26);
+  assert.equal(span.arrow2Path.includes('NaN'), false);
+  assert.equal(Number.isFinite(span.pillAt[0]) && Number.isFinite(span.pillAt[1]), true);
+
+  const nanBulgePoly: Extract<SketchShape, { kind: 'polygon' }> = {
+    kind: 'polygon',
+    points: [[0, 0], [10, 0], [10, 10]],
+    bulges: [Number.NaN, 0, 0],
+    closed: true,
+    pending: false,
+  };
+  assert.equal(normalizePolygonDimKey(nanBulgePoly, 'rad0'), 'rad0');
+});
+
+test('non-finite guards in detectAnalyticSlotFromPolygon and buildDxfImportDoc (#1661)', () => {
+  const nanSlot: Extract<SketchShape, { kind: 'polygon' }> = {
+    kind: 'polygon',
+    points: [[Number.NaN, -5], [20, -5], [20, 5], [0, 5]],
+    bulges: [0, 1, 0, 1],
+    closed: true,
+    pending: false,
+  };
+  assert.equal(detectAnalyticSlotFromPolygon(nanSlot), null);
+
+  const infSlot: Extract<SketchShape, { kind: 'polygon' }> = {
+    kind: 'polygon',
+    points: [[Number.POSITIVE_INFINITY, -5], [20, -5], [20, 5], [0, 5]],
+    bulges: [0, 1, 0, 1],
+    closed: true,
+    pending: false,
+  };
+  assert.equal(detectAnalyticSlotFromPolygon(infSlot), null);
+
+  const badPreview = {
+    sketch: {
+      profiles: [
+        {
+          outer: [{ kind: 'line', start: [Number.NaN, 0], end: [10, 0] }],
+          holes: [],
+          netArea: 100,
+          bounds: { min: [Number.NaN, 0], max: [10, 0] },
+        },
+      ],
+      openPaths: [],
+      warnings: [],
+    },
+    profileCount: 1,
+    holeCount: 0,
+    openPathCount: 0,
+    boundsMM: { min: [Number.NaN, 0], max: [10, 0] },
+    widthMM: 10,
+    heightMM: 0,
+    unitLabel: 'mm',
+    outerSvgPaths: [],
+    holeSvgPaths: [],
+    openSvgPaths: [],
+    warningCount: 0,
+    warningSample: null,
+  } as unknown as Parameters<typeof buildDxfImportDoc>[1];
+
+  assert.throws(
+    () =>
+      buildDxfImportDoc(emptyDoc(), badPreview, {
+        plane: 'xy',
+        outputMode: 'sketch',
+        targetMode: 'new-part',
+        extrudeHeightMM: 10,
+        centerOnOrigin: true,
+      }),
+    /non-finite/i,
+  );
 });

@@ -423,6 +423,9 @@ export function nudgeSketchShapes(
   readonly shapes?: readonly SketchShape[];
   readonly readout: string;
 } {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+    return { ok: false, readout: formatNudgeReadout(0, 0) };
+  }
   const readout = formatNudgeReadout(dx, dy);
   if (selectedIndices.length === 0) return { ok: false, readout };
   const lock = checkConstrainedNudgeLock(sketch, {
