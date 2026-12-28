@@ -13,12 +13,14 @@ import {
 import { resolveFeaMaterialSync } from '../src/fea/materialSync';
 import { resolveTelemetryDisplayState } from '../src/fea/telemetrySourceState';
 
-const enMfgExport = JSON.parse(
-  readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/en/mfg-export.json'), 'utf8'),
-) as Record<string, string>;
-const koMfgExport = JSON.parse(
-  readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/mfg-export.json'), 'utf8'),
-) as Record<string, string>;
+const enMfgExport = {
+  ...(JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/en/mfg-export.json'), 'utf8')) as Record<string, string>),
+  ...(JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/en/simulate-fea.json'), 'utf8')) as Record<string, string>),
+};
+const koMfgExport = {
+  ...(JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/mfg-export.json'), 'utf8')) as Record<string, string>),
+  ...(JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/simulate-fea.json'), 'utf8')) as Record<string, string>),
+};
 
 describe('Studio CAM playback, FEA material sync, and telemetry disclosure (#814, #822, #823)', () => {
   it('#814: camPlayback handles play/pause, speed scaling for 5k+ moves, loop/stop, step, and jump', () => {

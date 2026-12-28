@@ -129,7 +129,7 @@ describe('QA P1 batch (#595, #594, #593, #592, #591)', () => {
   it('defines all new EN/KO i18n keys within domain size budget', () => {
     const domains = [
       { file: 'inspector.json', keys: ['tree.unlockBeforeEdit'] },
-      { file: 'mfg-export.json', keys: ['drawing.autoDim.notRenderedTitle', 'drawing.autoDim.notRenderedHint'] },
+      { file: 'draw-gdt.json', keys: ['drawing.autoDim.notRenderedTitle', 'drawing.autoDim.notRenderedHint'] },
       { file: 'sketch-tools.json', keys: ['sketch.transform.invalidRadius', 'sketch.transform.identityScale'] },
     ];
     for (const { file, keys } of domains) {

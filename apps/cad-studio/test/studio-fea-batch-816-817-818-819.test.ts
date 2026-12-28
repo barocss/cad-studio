@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { starterDoc } from '@barocss/cad-model/doc';
 import { applyDirectEditToHistory, evaluateDoc } from '@barocss/cad-model/engine';
-import enMfgExport from '../src/i18n/locales/en/mfg-export.json';
-import koMfgExport from '../src/i18n/locales/ko/mfg-export.json';
+import enMfgExport from '../src/i18n/locales/en/simulate-fea.json';
+import koMfgExport from '../src/i18n/locales/ko/simulate-fea.json';
 import {
   computeMassGrams,
   evaluateModalMeshMass,
