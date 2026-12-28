@@ -8403,7 +8403,7 @@ test('Native shape selection rules, flange axis legend, revolve r>=0, and gramma
   const codeFirst = formatBarocadCodeFirstPrompt('L자 브래킷과 유리 탱크 만들어줘', null);
   assert.match(codeFirst, /Native Shape Selection Rules:/);
   assert.match(codeFirst, /front=\+X.*back=-X.*left=\+Y.*right=-Y/);
-  assert.match(codeFirst, /radial coordinates `>= 0`/);
+  assert.match(codeFirst, /r >= 0/);
   assert.equal(codeFirst.includes('never exactly `r=0`'), false);
   assert.match(codeFirst, /sheet mount_bracket from bracket_sk/);
   assert.match(codeFirst, /shell res_tank t=3\.5 open=top/);
