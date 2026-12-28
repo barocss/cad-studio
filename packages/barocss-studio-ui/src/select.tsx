@@ -142,7 +142,7 @@ function SelectContent({
         position={position}
         sideOffset={sideOffset}
         className={cn(
-          'relative z-50 max-h-[280px] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--studio-shadow-lg)]',
+          'relative z-[120] max-h-[280px] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--studio-shadow-lg)]',
           position === 'popper' && 'w-[var(--radix-select-trigger-width)] min-w-[max(8rem,var(--radix-select-trigger-width))]',
           className,
         )}
