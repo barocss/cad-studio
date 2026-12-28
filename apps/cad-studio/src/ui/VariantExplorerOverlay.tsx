@@ -119,6 +119,7 @@ function VariantCard({
   compareMode: 'after' | 'before';
   onSelect(id: string): void;
 }) {
+  const t = useStudioT();
   const specBadge = specBadgeInfo(candidate.spec);
   const dfmBadge = dfmBadgeInfo(candidate.dfm);
   const topDiffs = (candidate.paramDiffs ?? []).slice(0, 2);
@@ -164,7 +165,7 @@ function VariantCard({
           </div>
 
           {topDiffs.length > 0 && (
-            <div className="variant-param-diffs" aria-label="Key parameter changes">
+            <div className="variant-param-diffs" aria-label={t('ve.paramDiffsAria')}>
               {topDiffs.map(diff => (
                 <span
                   key={diff.name}
@@ -242,7 +243,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
       <button
         type="button"
         className="variant-launcher"
-        aria-label="Open Generative Variant Explorer"
+        aria-label={t('ve.openAria')}
         title="Compare parametric design variants in parallel (Alt+V)"
         onClick={() => openExplorer()}
       >
@@ -257,7 +258,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
 
   return (
     <div className="variant-explorer-layer">
-      <section className="variant-explorer-panel" role="dialog" aria-modal="true" aria-label="Generative Variant Explorer">
+      <section className="variant-explorer-panel" role="dialog" aria-modal="true" aria-label={t('ve.dialogAria')}>
         <div className="variant-explorer-head">
           <div className="variant-explorer-title-wrap">
             <Icon name="widgets" small />
@@ -271,7 +272,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
             <ToolIconButton
               type="button"
               size="tiny"
-              aria-label="Regenerate variants"
+              aria-label={t('ve.regenAria')}
               title="Re-evaluate variants"
               disabled={evaluating || committing}
               onClick={regenerate}
@@ -281,7 +282,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
             <ToolIconButton
               type="button"
               size="tiny"
-              aria-label="Close Variant Explorer"
+              aria-label={t('ve.closeAria')}
               title="Close (Alt+V)"
               onClick={closeExplorer}
             >
@@ -290,7 +291,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
           </div>
         </div>
 
-        <div className="variant-grid" role="list" aria-label="Design variant cards">
+        <div className="variant-grid" role="list" aria-label={t('ve.cardsAria')}>
           {candidates.map(candidate => (
             <VariantCard
               key={candidate.id}

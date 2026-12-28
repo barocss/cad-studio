@@ -814,7 +814,7 @@ export function SimulateWorkspacePanel({
   });
 
   return (
-    <aside className="card props" aria-label="Simulate" data-simulate-workspace-panel="true">
+    <aside className="card props" aria-label={t('simWs.asideAria')} data-simulate-workspace-panel="true">
       <div className="card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <span>
           {mode === 'twin'
@@ -939,7 +939,7 @@ export function SimulateWorkspacePanel({
                 <span className="truncate">{t('simulate.twinSensorLabel')}</span>
                 <Input
                   type="text"
-                  aria-label="Telemetry sensor label"
+                  aria-label={t('simWs.sensorLabelAria')}
                   className="w-full min-w-0"
                   value={draftSensorLabel}
                   onChange={e => setDraftSensorLabel(e.target.value)}
@@ -952,7 +952,7 @@ export function SimulateWorkspacePanel({
                   value={draftSensorProtocol}
                   onValueChange={value => setDraftSensorProtocol(value as SimulationTelemetryProtocol)}
                 >
-                  <SelectTrigger className="w-full min-w-0" aria-label="Telemetry protocol">
+                  <SelectTrigger className="w-full min-w-0" aria-label={t('simWs.protocolAria')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -967,7 +967,7 @@ export function SimulateWorkspacePanel({
               <span>{t('simulate.twinTopic')}</span>
               <Input
                 type="text"
-                aria-label="Telemetry topic"
+                aria-label={t('simWs.topicAria')}
                 value={draftSensorTopic}
                 onChange={e => setDraftSensorTopic(e.target.value)}
                 onKeyDown={e => e.stopPropagation()}
@@ -1035,7 +1035,7 @@ export function SimulateWorkspacePanel({
                 <span className="muted small shrink-0 whitespace-nowrap">{t('simulate.twinTime')}</span>
                 <input
                   type="range"
-                  aria-label="Digital twin 3D replay scrubber"
+                  aria-label={t('simWs.twinScrubAria')}
                   min={0}
                   max={Math.max(0, digitalTwinSession.frames.length - 1)}
                   step={1}
@@ -1056,7 +1056,7 @@ export function SimulateWorkspacePanel({
                 <span className="mono">{t('simulate.twinBufferMeta', { packets: digitalTwinSession.packetsIngested })}</span>
               </div>
               <div style={{ marginTop: 6, background: 'var(--studio-field)', borderRadius: 6, padding: 6, border: '1px solid var(--line-soft)' }}>
-                <svg viewBox="0 0 300 58" width="100%" height="58" aria-label="Digital twin thermal replay sparkline">
+                <svg viewBox="0 0 300 58" width="100%" height="58" aria-label={t('simWs.twinSparkAria')}>
                   <text x="8" y="10" fill="var(--text-2)" fontFamily="ui-monospace, monospace" fontSize="8.5">
                     Primary Sensor Thermal History (°C) · 2.0s Duty Cycle
                   </text>
