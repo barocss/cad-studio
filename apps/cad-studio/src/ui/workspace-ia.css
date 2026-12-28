@@ -769,6 +769,19 @@
   background: var(--ui-hover);
 }
 
+.studio.ia-3panel .toolbar.command-ribbon .ribbon-split-caret.on,
+.studio.ia-3panel .toolbar.command-ribbon .ribbon-split-caret[aria-expanded='true'] {
+  color: var(--studio-accent-text);
+  background: color-mix(in srgb, var(--studio-accent) 18%, transparent);
+  border-left-color: color-mix(in srgb, var(--studio-accent) 40%, transparent);
+}
+
+.studio.ia-3panel .toolbar.command-ribbon .ribbon-split-caret.on:hover,
+.studio.ia-3panel .toolbar.command-ribbon .ribbon-split-caret[aria-expanded='true']:hover {
+  color: var(--studio-accent-text);
+  background: color-mix(in srgb, var(--studio-accent) 26%, transparent);
+}
+
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-dropdown-grid {
   min-width: 316px;
 }

@@ -87,8 +87,7 @@ button { font: inherit; color: inherit; }
 .insp-toggle-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .insp-toggle-pill { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--ui-secondary); color: var(--text-2); font: 500 12px var(--sans); cursor: pointer; user-select: none; transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease; }
 .insp-toggle-pill:hover { border-color: var(--studio-border-strong, var(--line)); color: var(--text); }
-.insp-toggle-pill.on { border-color: var(--studio-accent-border, var(--accent)); background: var(--accent-soft); color: var(--accent-text, var(--accent)); font-weight: 600; }
-.insp-toggle-pill input[type="checkbox"] { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.insp-toggle-pill.on { border-color: var(--studio-accent-border, var(--studio-accent)); background: var(--studio-accent-soft); color: var(--studio-accent-text); font-weight: 600; }
 .insp-toggle-pill-sm { height: 26px; padding: 0 8px; font-size: 12px; flex: none; }
 .insp-swatch-row { display: flex; flex-direction: column; gap: 6px; }
 .insp-swatch-row .swatches { max-width: none; width: 100%; justify-content: flex-start; gap: 5px; }
@@ -110,7 +109,6 @@ button { font: inherit; color: inherit; }
 .insp-accordion-body { padding: 6px 10px 8px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; }
 .insp-empty-hint { padding: 9px 10px; border-radius: 7px; border: 1px dashed var(--line); color: var(--muted); font: 400 13px/1.45 var(--sans); }
 .insp-annotation-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line-soft); background: var(--studio-field, var(--bg)); font: 500 13px var(--sans); color: var(--text-2); cursor: pointer; }
-.insp-annotation-row input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
 .dock-strip { position: absolute; right: 0; top: 36px; box-sizing: border-box; height: calc(100% - 36px); display: flex; flex-direction: column; align-items: center; padding: 8px 0; background: var(--panel-solid); border-left: 1px solid var(--line); z-index: var(--z-panel); }
 .dock .outliner, .dock .right-col, .dock .hud { position: static; width: auto; max-height: none; }
 .dock .right-col { display: flex; flex-direction: column; gap: 0; }
@@ -900,7 +898,7 @@ select.param-bind { min-width: 56px; width: auto; margin-left: 4px; font-size: 1
 .hidden-obj .ol { opacity: 0.52; }
 .ghost-obj .ol { opacity: 0.68; font-style: italic; }
 .kv-opacity { display: inline-flex; align-items: center; gap: 8px; min-width: 136px; }
-.kv-opacity input[type="range"] { flex: 1; min-width: 82px; accent-color: var(--accent); cursor: pointer; }
+.kv-opacity [data-slot="slider"] { flex: 1; min-width: 82px; }
 .kv-opacity .mono { width: 36px; text-align: right; font-size: 12px; color: var(--text); }
 /* Bodies from before the change, while it evaluates (or after it failed): dimmed, not interactive. */
 .ol-row.stale .ol { opacity: 0.48; font-style: italic; cursor: default; }
@@ -2552,7 +2550,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .print-direction-field { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; font-size: 12px; }
 .print-direction-field select { flex: 1 1 110px; min-width: 0; }
 .print-slider-field { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; font-size: 12px; }
-.print-slider-field input[type="range"] { flex: 1 1 0; min-width: 60px; width: 100%; }
+.print-slider-field [data-slot="slider"] { flex: 1 1 0; min-width: 60px; width: 100%; }
 .print-layer-count { font-size: 11px; white-space: nowrap; flex: 0 0 auto; color: var(--text-2); }
 
 @media (prefers-reduced-motion: reduce) {
