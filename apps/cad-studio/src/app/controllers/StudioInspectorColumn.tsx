@@ -1989,6 +1989,16 @@ export function StudioInspectorColumn({
                         </Button>
                         <Button
                           type="button"
+                          variant="outline"
+                          size="xs"
+                          data-skeleton-quick-hollow-pipe="true"
+                          title={t('inspector.skeleton.hollowPipeTip')}
+                          onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'circle', diameterMm: 8, wallMm: 1.5 })}
+                        >
+                          {t('inspector.skeleton.hollowPipe')}
+                        </Button>
+                        <Button
+                          type="button"
                           variant="secondary"
                           size="xs"
                           data-skeleton-quick-sweep="true"
