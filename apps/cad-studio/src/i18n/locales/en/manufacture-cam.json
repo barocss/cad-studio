@@ -543,5 +543,13 @@
   "cam.gate.hashDetails": "Verification hashes (SHA-256)",
   "mfg.print.uriDetails": "Protocol URI details",
   "cam25d.undo.undone": "Undone: 2.5D CAM parameter",
-  "cam25d.undo.redone": "Redone: 2.5D CAM parameter"
+  "cam25d.undo.redone": "Redone: 2.5D CAM parameter",
+  "cam.aria.preview": "CNC preview",
+  "cam.aria.stockAxis": "Stock {axis} (mm)",
+  "cam.aria.setup": "CNC setup",
+  "cam.aria.progress": "CNC progress",
+  "cam.aria.progressEnd": "CNC progress to the end",
+  "cam.aria.gridPitch": "CNC grid pitch (mm)",
+  "mfg.cost.customQty": "Custom qty",
+  "mfg.cost.customQtyAria": "Custom batch quantity"
 }

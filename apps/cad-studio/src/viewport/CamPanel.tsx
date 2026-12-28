@@ -173,6 +173,7 @@ export function CamPanel({
   onSaveCustomToolAndAssign,
   detectedHoleDiametersMm,
   hasGeneratedGcode = false,
+  hideProductionNote = false,
 }: {
   options: CamOptions;
   onOptions(patch: Partial<CamOptions>): void;
@@ -189,6 +190,8 @@ export function CamPanel({
   detectedHoleDiametersMm?: readonly number[];
   /** True when the embedded 2.5D G-code panel has generated G-code lines (#1734). */
   hasGeneratedGcode?: boolean;
+  /** Hide the standalone production warning chip when the host panel already renders a consolidated banner. */
+  hideProductionNote?: boolean;
 }) {
   const t = useStudioT();
   const pkg = reason ? undefined : state.package, d = reason ? null : state.display, count = state.count ?? 0, setups = pkg?.setups ?? [];
@@ -444,9 +447,9 @@ export function CamPanel({
     }
   }, [firstBlock?.size[0], firstBlock?.size[1], firstBlock?.size[2], stock?.partSize?.[0], stock?.partSize?.[1], stock?.partSize?.[2]]);
 
-  return <div className="flex flex-col gap-2.5 break-keep" aria-label="CNC preview">
+  return <div className="flex flex-col gap-2.5 break-keep" aria-label={t('cam.aria.preview')}>
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
-    <div role="note" className="flex flex-col items-start gap-1 text-[11.5px] leading-snug"><span className="nfp-chip">{t('cam.notForProduction')}</span><span className="text-muted-foreground">{t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</span></div>
+    {!hideProductionNote && <div role="note" className="flex flex-col items-start gap-1 text-[11.5px] leading-snug"><span className="nfp-chip">{t('cam.notForProduction')}</span><span className="text-muted-foreground">{t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</span></div>}
     {stockGeometryStale && (
       <div role="status" data-cam-stale-geometry="true" className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-foreground">
         <span>{t('cam.staleGeometryBanner')}</span>
@@ -535,7 +538,7 @@ export function CamPanel({
                   min={CAM_STOCK_DIM_LIMITS.minMm}
                   max={CAM_STOCK_DIM_LIMITS.maxMm}
                   step={1}
-                  aria-label={`Stock ${axis} (mm)`}
+                  aria-label={t('cam.aria.stockAxis', { axis })}
                   aria-invalid={invalid || undefined}
                   className={`h-7 w-full rounded border bg-background px-1.5 font-mono text-[12px] text-foreground ${invalid ? 'border-destructive' : 'border-border'}`}
                   value={blockDimDrafts[idx]}
@@ -610,7 +613,7 @@ export function CamPanel({
       </>}
     </div>}
     {setups.length > 0 && <label className="flex items-center gap-2">{t('cam.setup')} <Select value={String(Math.min(options.setup, setups.length - 1))} onValueChange={v => onOptions({ setup: Number(v), progress: 0 })}>
-      <SelectTrigger className="min-w-0 flex-1" aria-label="CNC setup"><SelectValue /></SelectTrigger>
+      <SelectTrigger className="min-w-0 flex-1" aria-label={t('cam.aria.setup')}><SelectValue /></SelectTrigger>
       <SelectContent>
         {setups.map((s, i) => <SelectItem key={s.setup} value={String(i)}>{t('mfg.cam.setupMoves', { setup: s.setup, count: s.moves.length })}</SelectItem>)}
       </SelectContent>
@@ -812,7 +815,7 @@ export function CamPanel({
                         type="button"
                         size="xs"
                         variant="ghost"
-                        className="h-5 px-1.5 text-[10px] text-primary"
+                        className="h-5 px-1.5 text-[10.5px] font-medium text-[var(--studio-accent-text)] hover:text-foreground"
                         data-cam-custom-tool-toggle="true"
                         onClick={() => {
                           setToolEditorOpen((v) => {
@@ -1121,9 +1124,9 @@ export function CamPanel({
       )}
     </div>
     <div className="flex flex-col gap-1.5" data-cam-playback-controls="true">
-      <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]"><span className="shrink-0">{t('cam.progress')}</span> <Slider className="flex-1 min-w-0" aria-label="CNC progress" min={0} max={Math.max(1, count)} step={0.05} value={Math.min(options.progress, count)} disabled={playbackBlocked}
+      <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]"><span className="shrink-0">{t('cam.progress')}</span> <Slider className="flex-1 min-w-0" aria-label={t('cam.aria.progress')} min={0} max={Math.max(1, count)} step={0.05} value={Math.min(options.progress, count)} disabled={playbackBlocked}
         onValueChange={next => { stopPlayback(); progressRef.current = next; onOptions({ progress: next }); }} /></label>
-        <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={playbackBlocked} onClick={() => { stopPlayback(); const next = jumpCamPlayback(playbackState, 'end'); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>{t('cam.end')}</Button></div>
+        <Button variant="outline" size="xs" aria-label={t('cam.aria.progressEnd')} disabled={playbackBlocked} onClick={() => { stopPlayback(); const next = jumpCamPlayback(playbackState, 'end'); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>{t('cam.end')}</Button></div>
       {opPipeline.segments.length > 0 && (
         <div className="flex flex-col gap-1" data-cam-op-timeline="true">
           <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
@@ -1371,7 +1374,7 @@ export function CamPanel({
         </div>
       )}
     </div>
-    <label className="flex items-center gap-1.5 text-[12px]">{t('cam.grid')} <input aria-label="CNC grid pitch (mm)" type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
+    <label className="flex items-center gap-1.5 text-[12px]">{t('cam.grid')} <input aria-label={t('cam.aria.gridPitch')} type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
       onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) onOptions({ cellPitch: n }); }} /> mm</label>
     <div className="flex flex-col gap-1.5">
       <label htmlFor="cam-set-tool-checkbox" className="flex items-center gap-2 cursor-pointer select-none text-[12px]">

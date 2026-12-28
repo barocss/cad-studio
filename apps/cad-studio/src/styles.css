@@ -2538,7 +2538,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .print-printer-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; min-width: 0; }
 .print-printer-grid input { width: 100%; min-width: 0; }
 .print-bed-verdict { font-size: 12px; line-height: 1.35; }
-.print-bed-verdict.ok { color: var(--text-1); }
+.print-bed-verdict.ok { color: var(--text); }
 .print-bed-verdict.warn { color: var(--warn, #f0ad4e); }
 .print-scope-list { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .print-scope-item {

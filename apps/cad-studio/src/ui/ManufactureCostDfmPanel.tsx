@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { DfmAnalysisReport, DfmMaterialId, DfmProcess, ManufacturingProcessKind, VolumePriceCurvePoint } from '@barocss/cad-cae';
 import type { LcaManufacturingRegion, LcaMaterialId } from '@barocss/cad-cae/manufacturing';
@@ -86,6 +86,10 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
   const [localQuote, setLocalQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   const current = quote ?? localQuote;
   const { material, quantity, toleranceTier } = current;
+  const [qtyDraft, setQtyDraft] = useState<string>(() => String(quantity));
+  useEffect(() => {
+    setQtyDraft(String(quantity));
+  }, [quantity]);
   const [lcaMaterial, setLcaMaterial] = useState<LcaMaterialId>(material);
   const [lcaProcess, setLcaProcess] = useState<ManufacturingProcessKind>('cnc-milling');
   const [lcaRegion, setLcaRegion] = useState<LcaManufacturingRegion>('north-america');
@@ -271,7 +275,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
             value={material}
             onValueChange={v => updateQuote({ material: v as DfmMaterialId })}
           >
-            <SelectTrigger className={CONTROL} aria-label="DFM cost material" size="sm">
+            <SelectTrigger className={CONTROL} aria-label={t('mfg.cost.material')} size="sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -299,7 +303,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
             </SelectContent>
           </Select>
         </label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
           {QUANTITIES.map(q => (
             <Button
               key={q}
@@ -313,6 +317,37 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
             </Button>
           ))}
         </div>
+        <label className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+          <span>{t('mfg.cost.customQty')}</span>
+          <input
+            type="number"
+            min={1}
+            max={100000}
+            step={1}
+            aria-label={t('mfg.cost.customQtyAria')}
+            data-mfg-cost-qty-input="true"
+            className="h-7 w-24 rounded border border-border bg-background px-2 text-right font-mono text-[12px] text-foreground"
+            value={qtyDraft}
+            onChange={e => {
+              const raw = e.target.value;
+              setQtyDraft(raw);
+              const parsed = Number(raw);
+              if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 1) {
+                updateQuote({ quantity: Math.max(1, Math.min(100000, Math.round(parsed))) });
+              }
+            }}
+            onBlur={() => {
+              const parsed = Number(qtyDraft);
+              if (qtyDraft.trim() === '' || !Number.isFinite(parsed) || parsed < 1) {
+                setQtyDraft(String(quantity));
+              } else {
+                const clamped = Math.max(1, Math.min(100000, Math.round(parsed)));
+                setQtyDraft(String(clamped));
+                if (clamped !== quantity) updateQuote({ quantity: clamped });
+              }
+            }}
+          />
+        </label>
       </div>
 
       {best && (
