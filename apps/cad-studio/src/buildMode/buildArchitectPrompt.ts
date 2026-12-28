@@ -228,7 +228,7 @@ export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): re
   return tips;
 }
 
-/** Formats `@barocss/barocad` v0.5.138 structured diagnostics (severity, brokenRef, remediation) for 1-turn AI self-repair. */
+/** Formats `@barocss/barocad` v0.5.140 structured diagnostics (severity, brokenRef, remediation) for 1-turn AI self-repair. */
 export function formatBarocadStructuredDiagnostics(
   diagnostics: readonly BarocadDiagnostic[] | undefined,
 ): readonly string[] {

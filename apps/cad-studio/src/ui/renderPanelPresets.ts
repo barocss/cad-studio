@@ -263,6 +263,7 @@ export const FINISH_LABEL: Record<FinishKind, string> = {
   leather_grain: 'Leather grain',
   bead_blasted: 'Bead-blasted satin',
   blasted: 'Bead-blasted',
+  wire_mesh: 'Wire mesh',
 };
 export const FINISH_START: AppearanceFinish = { kind: 'cast', scale: 0.5, strength: 0.6 };
 export const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const satisfies Record<string, [number, number, number]>;
