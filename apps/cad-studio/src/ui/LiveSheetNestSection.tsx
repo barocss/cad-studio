@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { StatusBanner } from '@/components/ui/panel';
 import { NumericDraftInput } from './NumericDraftInput';
 import type { ActiveSheetMetalSyncParams } from './sheetFormingPanelModel';
@@ -165,25 +171,27 @@ export function LiveSheetNestSection({
           )}
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('sheetNest.field.stock')}</span>
-            <NativeSelect
-              aria-label={t('sheetNest.aria.stock')}
+            <Select
               value={stockId}
-              onChange={(e) => {
-                const nextId = e.target.value as SheetStockPresetId;
+              onValueChange={(v) => {
+                const nextId = v as SheetStockPresetId;
                 setStockId(nextId);
                 const presetMeta = getSheetStockPreset(nextId);
                 setEffSheetW(presetMeta.widthMM);
                 setEffSheetH(presetMeta.heightMM);
               }}
-              className="h-7 text-[11px]"
-              data-cad-field="sheet-nest-stock"
             >
-              {SHEET_STOCK_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('sheetNest.aria.stock')} className="h-7 w-full text-[11px]" data-cad-field="sheet-nest-stock">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SHEET_STOCK_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -277,20 +285,21 @@ export function LiveSheetNestSection({
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('sheetNest.field.cornerRelief')}</span>
-              <NativeSelect
-                aria-label={t('sheetNest.aria.cornerRelief')}
+              <Select
                 value={reliefStyle}
-                onChange={(e) =>
-                  setReliefStyle(e.target.value as CornerReliefStyle)
-                }
-                className="h-6 text-[10.5px]"
+                onValueChange={(v) => setReliefStyle(v as CornerReliefStyle)}
               >
-                {CORNER_RELIEF_STYLE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('sheetNest.aria.cornerRelief')} className="h-6 w-full text-[10.5px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CORNER_RELIEF_STYLE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <div className="flex items-end">
               <Button

@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CAM_25D_PARAM_LIMITS } from '../cam/camCutParamValidation';
 import { extractCamDocFeatures } from '../cam/camDocFeatures';
 import { CamBoundedNumberInput } from './CamBoundedNumberInput';
@@ -281,23 +287,25 @@ export function CamToolpath25dSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('cam25d.field.operation')}</span>
-            <NativeSelect
-              aria-label={t('cam25d.aria.operation')}
+            <Select
               value={presetId}
-              onChange={(e) => selectPreset(e.target.value as CamOpPresetId)}
-              className="h-7 text-[11px]"
-              data-cad-field="cam-25d-preset"
+              onValueChange={(v) => selectPreset(v as CamOpPresetId)}
             >
-              {visiblePresets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id === 'active-doc-contour'
-                    ? t('cam25d.preset.activeSolid')
-                    : p.id === 'pocket-mold-cavity'
-                      ? t('cam25d.preset.moldCavity')
-                      : t('cam25d.preset.outerPlate')}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('cam25d.aria.operation')} className="h-7 w-full text-[11px]" data-cad-field="cam-25d-preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {visiblePresets.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.id === 'active-doc-contour'
+                      ? t('cam25d.preset.activeSolid')
+                      : p.id === 'pocket-mold-cavity'
+                        ? t('cam25d.preset.moldCavity')
+                        : t('cam25d.preset.outerPlate')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           {presetId === 'active-doc-contour' && res.machinableHoles.length > 0 && (
@@ -427,21 +435,23 @@ export function CamToolpath25dSection({
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('cam25d.field.post')}</span>
-            <NativeSelect
-              aria-label={t('cam25d.aria.postDialect')}
+            <Select
               value={dialect}
-              onChange={(e) =>
-                recordCamParamChange('dialect', e.target.value as 'grbl' | 'fanuc')
+              onValueChange={(v) =>
+                recordCamParamChange('dialect', v as 'grbl' | 'fanuc')
               }
-              className="h-7 w-full min-w-[140px] text-[11px]"
-              data-cad-field="cam-25d-dialect"
             >
-              {CAM_DIALECT_OPTIONS.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('cam25d.aria.postDialect')} className="h-7 w-full min-w-[140px] text-[11px]" data-cad-field="cam-25d-dialect">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CAM_DIALECT_OPTIONS.map((d) => (
+                  <SelectItem key={d.value} value={d.value}>
+                    {d.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           {limitNotice && (

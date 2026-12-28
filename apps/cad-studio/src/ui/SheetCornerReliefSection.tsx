@@ -15,7 +15,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { NumericDraftInput } from './NumericDraftInput';
 import {
   CONTOUR_PROFILE_PRESETS,
@@ -98,37 +104,39 @@ export function SheetCornerReliefSection() {
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Relief Style</span>
-              <NativeSelect
-                aria-label="Corner Relief Style"
+              <Select
                 value={reliefStyle}
-                onChange={(e) =>
-                  setReliefStyle(e.target.value as CornerReliefStyle)
-                }
-                className="h-7 text-[11px]"
+                onValueChange={(v) => setReliefStyle(v as CornerReliefStyle)}
               >
-                {CORNER_RELIEF_STYLE_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="Corner Relief Style" className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CORNER_RELIEF_STYLE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Contour Profile</span>
-              <NativeSelect
-                aria-label="Contour Flange Profile"
+              <Select
                 value={profileId}
-                onChange={(e) =>
-                  setProfileId(e.target.value as ContourProfilePresetId)
-                }
-                className="h-7 text-[11px]"
+                onValueChange={(v) => setProfileId(v as ContourProfilePresetId)}
               >
-                {CONTOUR_PROFILE_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="Contour Flange Profile" className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CONTOUR_PROFILE_PRESETS.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           </div>
 

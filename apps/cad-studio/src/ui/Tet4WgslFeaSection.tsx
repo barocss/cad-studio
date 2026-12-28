@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
@@ -86,35 +92,39 @@ export function Tet4WgslFeaSection() {
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('tet4Fea.elementFormulation')}</span>
-              <NativeSelect
-                aria-label={t('tet4Fea.elementFormulationAria')}
+              <Select
                 value={elementKind}
-                onChange={(e) =>
-                  setElementKind(e.target.value as FeaElementKind)
-                }
-                className="h-7 text-[11px]"
+                onValueChange={(v) => setElementKind(v as FeaElementKind)}
               >
-                {TET4_ELEMENT_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {t(TET4_ELEMENT_KEY[opt.id])}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('tet4Fea.elementFormulationAria')} className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TET4_ELEMENT_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {t(TET4_ELEMENT_KEY[opt.id])}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('tet4Fea.workgroupSize')}</span>
-              <NativeSelect
-                aria-label={t('tet4Fea.workgroupSizeAria')}
-                value={workgroupSize}
-                onChange={(e) => setWorkgroupSize(Number(e.target.value) || 64)}
-                className="h-7 text-[11px]"
+              <Select
+                value={String(workgroupSize)}
+                onValueChange={(v) => setWorkgroupSize(Number(v) || 64)}
               >
-                {TET4_WORKGROUP_OPTIONS.map((wg) => (
-                  <option key={wg} value={wg}>
-                    {t('tet4Fea.workgroupOption', { size: wg })}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('tet4Fea.workgroupSizeAria')} className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TET4_WORKGROUP_OPTIONS.map((wg) => (
+                    <SelectItem key={wg} value={String(wg)}>
+                      {t('tet4Fea.workgroupOption', { size: wg })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           </div>
 

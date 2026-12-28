@@ -9,7 +9,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatDisplacementReadoutMm } from './MapLegend';
@@ -103,39 +109,43 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('liveHexFea.meshSource')}</span>
-            <NativeSelect
-              aria-label={t('liveHexFea.meshSourceAria')}
+            <Select
               value={sourceId}
-              onChange={(e) => selectSource(e.target.value as LiveFeaSourceId)}
-              className="h-7 text-[11px]"
-              data-cad-field="live-fea-source"
+              onValueChange={(v) => selectSource(v as LiveFeaSourceId)}
             >
-              {LIVE_FEA_SOURCES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {t(LIVE_FEA_SOURCE_KEY[s.id])}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('liveHexFea.meshSourceAria')} className="h-7 w-full text-[11px]" data-cad-field="live-fea-source">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LIVE_FEA_SOURCES.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {t(LIVE_FEA_SOURCE_KEY[s.id])}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('liveHexFea.material')}</span>
-              <NativeSelect
-                aria-label={t('liveHexFea.materialAria')}
+              <Select
                 value={material}
-                onChange={(e) => setMaterial(e.target.value as FeaMaterialId)}
-                className="h-7 text-[10.5px]"
-                data-cad-field="live-fea-material"
+                onValueChange={(v) => setMaterial(v as FeaMaterialId)}
               >
-                {LIVE_FEA_MATERIALS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {LIVE_FEA_MATERIAL_KEY[m.value]
-                      ? t(LIVE_FEA_MATERIAL_KEY[m.value]!)
-                      : m.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('liveHexFea.materialAria')} className="h-7 w-full text-[10.5px]" data-cad-field="live-fea-material">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LIVE_FEA_MATERIALS.map((m) => (
+                    <SelectItem key={m.value} value={m.value}>
+                      {LIVE_FEA_MATERIAL_KEY[m.value]
+                        ? t(LIVE_FEA_MATERIAL_KEY[m.value]!)
+                        : m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('liveHexFea.tipLoad')}</span>

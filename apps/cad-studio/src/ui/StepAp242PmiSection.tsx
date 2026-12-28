@@ -4,7 +4,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   FLATNESS_TOLERANCE_PRESETS,
   listActivePmiFaces,
@@ -68,35 +74,38 @@ export function StepAp242PmiSection({ doc }: StepAp242PmiSectionProps) {
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
           <span>Target Face (Active Model)</span>
-          <NativeSelect
-            value={targetFaceId}
-            onChange={(e) => setTargetFaceId(e.target.value)}
-            className="h-7 text-[11px]"
-            data-cad-field="pmi-target-face"
-          >
-            {faceOptions.map((f) => (
-              <option key={f.faceId} value={f.faceId}>
-                {f.label}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select value={targetFaceId} onValueChange={setTargetFaceId}>
+            <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="pmi-target-face">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {faceOptions.map((f) => (
+                <SelectItem key={f.faceId} value={f.faceId}>
+                  {f.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Flatness Tol (mm)</span>
-            <NativeSelect
+            <Select
               value={String(toleranceMM)}
-              onChange={(e) => setToleranceMM(Number(e.target.value) || 0.025)}
-              className="h-7 text-[11px]"
-              data-cad-field="pmi-flatness-tol"
+              onValueChange={(v) => setToleranceMM(Number(v) || 0.025)}
             >
-              {FLATNESS_TOLERANCE_PRESETS.map((p) => (
-                <option key={p.value} value={String(p.value)}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="pmi-flatness-tol">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FLATNESS_TOLERANCE_PRESETS.map((p) => (
+                  <SelectItem key={p.value} value={String(p.value)}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>PMI Callout Name</span>

@@ -19,7 +19,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { StatusBanner } from '@/components/ui/panel';
 import { NumericDraftInput } from './NumericDraftInput';
 import {
@@ -382,17 +388,21 @@ export function SheetMetalNestingLabPanel({ doc, onCommit }: SheetMetalNestingLa
           <InspectorSection title={t('sheetLab.springback.title')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('sheetLab.springback.alloy')}</span>
-              <NativeSelect
+              <Select
                 value={sbMaterial}
-                onChange={e => setSbMaterial(e.target.value as SheetFormingMaterialId)}
-                className="h-7 text-[11px]"
+                onValueChange={v => setSbMaterial(v as SheetFormingMaterialId)}
               >
-                {SHEET_FORMING_MATERIAL_OPTIONS.map(opt => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SHEET_FORMING_MATERIAL_OPTIONS.map(opt => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-3 gap-1.5">
@@ -517,17 +527,21 @@ export function SheetMetalNestingLabPanel({ doc, onCommit }: SheetMetalNestingLa
           <InspectorSection title={t('sheetLab.deepDraw.title')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('sheetLab.deepDraw.alloy')}</span>
-              <NativeSelect
+              <Select
                 value={ddMaterial}
-                onChange={e => setDdMaterial(e.target.value as SheetFormingMaterialId)}
-                className="h-7 text-[11px]"
+                onValueChange={v => setDdMaterial(v as SheetFormingMaterialId)}
               >
-                {SHEET_FORMING_MATERIAL_OPTIONS.map(opt => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SHEET_FORMING_MATERIAL_OPTIONS.map(opt => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-3 gap-1.5">
