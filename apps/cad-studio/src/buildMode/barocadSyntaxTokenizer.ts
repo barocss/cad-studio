@@ -210,6 +210,7 @@ const GEOMETRY_KEYWORDS = new Set([
   'tangent_plane',
   'face_knurl',
   'face_thread',
+  'scale_ticks',
   'surface_emboss',
 ]);
 
