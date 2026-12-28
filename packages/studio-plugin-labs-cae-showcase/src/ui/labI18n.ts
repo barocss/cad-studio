@@ -530,6 +530,14 @@ export const LAB_KO_EXACT: Readonly<Record<string, string>> = Object.freeze({
   'Friction μ': '마찰계수 μ',
   'Active Faces N_f': '유효 마찰면 수 N_f',
   'Cone α (°; 90=Flat)': '원추각 α (°; 90=평면)',
+  'Length L': '접촉 길이 L',
+  'Interface Pressure': '접촉 압력',
+  'Slip Torque Cap.': '미끄럼 토크 한계',
+  'Press Assembly Force': '압입 하중',
+  'Shrink Oven Temp': '가열 온도',
+  'Hub / Shaft Yield SF': '허브 / 축 항복 안전계수',
+  'Lamé Yield SF': '라메 항복 안전계수',
+  'HUB/SHAFT YIELD': '허브/축 항복 위험',
 });
 
 const PHRASE_REPLACEMENTS: readonly (readonly [RegExp, string])[] = [

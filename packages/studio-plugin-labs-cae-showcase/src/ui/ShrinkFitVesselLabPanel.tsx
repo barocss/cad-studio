@@ -336,7 +336,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Length L</span>
+                <span>{lt('Length L')}</span>
                 <Input
                   type="number"
                   min="5"
@@ -347,7 +347,7 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Friction μ</span>
+                <span>{lt('Friction μ')}</span>
                 <Input
                   type="number"
                   min="0.05"
@@ -383,8 +383,10 @@ export function ShrinkFitVesselLabPanel(_props: ShrinkFitVesselLabPanelProps) {
                   className="font-mono text-[10px]"
                 >
                   {shrinkResult.passesYieldChecks
-                    ? `FIT PASS (Hub ${shrinkResult.hubYieldSafetyFactor.toFixed(2)}×)`
-                    : 'HUB/SHAFT YIELD'}
+                    ? (labLocale === 'ko'
+                      ? `적합 (허브 ${shrinkResult.hubYieldSafetyFactor.toFixed(2)}×)`
+                      : `FIT PASS (Hub ${shrinkResult.hubYieldSafetyFactor.toFixed(2)}×)`)
+                    : lt('HUB/SHAFT YIELD')}
                 </Badge>
               }
             >
