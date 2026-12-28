@@ -218,7 +218,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
     return found ? `${name(found.parent)} → ${name(found.child)}` : jointKey;
   };
   return (
-    <aside className="card props" aria-label="Joints">
+    <aside className="card props" aria-label={t('jp.aria.panel')}>
       <div className="card-title flex items-center justify-between gap-1">
         <span>{t('jointsPanel.title')} <span className="muted">{tree.joints.length || ''}</span></span>
         {movableJoints.length > 0 && (
@@ -277,7 +277,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         </div>
       )}
       <label className={FIELD}><span>{t('jointsPanel.baseLink')}</span>
-        <NativeSelect className={CONTROL} aria-label="Base link" value={tree.base} onChange={e => onBase(e.target.value)}>
+        <NativeSelect className={CONTROL} aria-label={t('jp.aria.baseLink')} value={tree.base} onChange={e => onBase(e.target.value)}>
           <option value={BASE}>{t('jointsPanel.basePart')}</option>
           {instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
         </NativeSelect></label>
@@ -288,7 +288,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         const isLoopDependent = loopDriverKey !== undefined;
         const isLockedFollower = Boolean(j.mimic) || isLoopDependent;
         return (
-          <div key={j.key} data-joint-row={j.key} data-joint-dependent={isLockedFollower ? 'true' : undefined} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
+          <div key={j.key} data-joint-row={j.key} data-joint-dependent={isLockedFollower ? 'true' : undefined} aria-label={t('jp.aria.joint', { key: j.key })} title={`mates ${j.mates.join(', ') || 'none'}`}>
             <div className="flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 py-0.5 text-[11px]">
               <span className="min-w-[8rem] flex-1 break-words font-medium leading-snug" data-joint-name={j.key} title={`${name(j.parent)} → ${name(j.child)}`}>
                 {name(j.parent)} → {name(j.child)}
@@ -384,7 +384,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             </Button>
           </div>
           {frames?.map(f => (
-            <div key={f.name} className="py-0.5 text-[11px]" aria-label={`Frame ${f.name}`} title={`${f.kind ?? 'frame'} on ${name(f.link)}: origin in mm, its Z axis as a unit vector`}>
+            <div key={f.name} className="py-0.5 text-[11px]" aria-label={t('jp.aria.frame', { name: f.name })} title={`${f.kind ?? 'frame'} on ${name(f.link)}: origin in mm, its Z axis as a unit vector`}>
               <div className="flex items-center justify-between gap-1">
                 <div className="min-w-0 truncate">{f.name} <span className="muted">{f.kind ?? 'frame'} · {name(f.link)}</span></div>
                 <div className="flex shrink-0 items-center gap-0.5">
@@ -466,7 +466,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       )}
       {onImportRobotFile && <RobotXmlPasteImport onImportFile={onImportRobotFile} />}
       {gears.map(g => (
-        <div key={g.follower} className="my-1 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[11px]" aria-label={`Gear pair ${g.follower}`} data-gear-pair={g.follower}>
+        <div key={g.follower} className="my-1 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[11px]" aria-label={t('jp.aria.gearPair', { name: g.follower })} data-gear-pair={g.follower}>
           <div className="flex items-center justify-between gap-2">
             <span className="shrink-0 whitespace-nowrap font-medium text-foreground">{t('jointsPanel.gears.label')}</span>
             <b className="min-w-0 truncate text-right font-mono">{g.leader} → {g.follower} ×{g.multiplier.toFixed(4)}</b>
@@ -477,8 +477,8 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         </div>
       ))}
       {/* (RS2: the motion from home through the waypoints to the pose shown, played over time; a preview, nothing saved.) */}
-      {motion && motionControls && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px]" aria-label="Motion">
-        <NativeSelect className="w-full max-w-full truncate" aria-label="Motion choice" value={motionControls.choice ?? ''} onChange={e => motionControls.onChoose(e.target.value || null)} style={{ flexBasis: '100%' }}>
+      {motion && motionControls && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px]" aria-label={t('jp.aria.motion')}>
+        <NativeSelect className="w-full max-w-full truncate" aria-label={t('jp.aria.motionChoice')} value={motionControls.choice ?? ''} onChange={e => motionControls.onChoose(e.target.value || null)} style={{ flexBasis: '100%' }}>
           <option value="">{t('jointsPanel.draftMotion')}</option>
           {motionControls.saved.map(n => <option key={n} value={n}>{localizeSavedMotionName(n, key => t(key as Parameters<typeof t>[0]))}</option>)}
         </NativeSelect>
@@ -519,9 +519,9 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
             sources={motionControls.metricSources}
           />
         )}
-        {motionControls.onExportVideo && <Button variant="secondary" size="sm" aria-label="Export motion video" disabled={!ready || !(motion.duration > 0) || motionControls.exporting}
+        {motionControls.onExportVideo && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportVideo')} disabled={!ready || !(motion.duration > 0) || motionControls.exporting}
           title="A WebM video of the motion from its start to its end, at its own timing (30 frames a second)" onClick={motionControls.onExportVideo}>{motionControls.exporting ? t('jointsPanel.recording') : t('jointsPanel.video')}</Button>}
-        {motion.contact && <div className="hud-error basis-full" role="status" aria-label="Motion contact">{motion.contact}</div>}
+        {motion.contact && <div className="hud-error basis-full" role="status" aria-label={t('jp.aria.motionContact')}>{motion.contact}</div>}
         {motionControls.choice === null && !draftLimitPreflight.ok && (
           <div
             className="flex basis-full flex-wrap items-center justify-between gap-1 rounded border border-border/60 bg-muted/30 px-2 py-1 text-[11px]"
@@ -564,18 +564,18 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         )}
         {motionControls.choice === null && <MotionSave saved={motionControls.saved} disabled={!(motion.duration > 0)} onSave={motionControls.onSave} />}
       </div>}
-      {path && <div className={path.contact || path.uncertified ? 'hud-error' : 'kv muted'} role="status" aria-label="Path check">{path.text}</div>}
+      {path && <div className={path.contact || path.uncertified ? 'hud-error' : 'kv muted'} role="status" aria-label={t('jp.aria.pathCheck')}>{path.text}</div>}
       {workspacePanel}
-      <div className="flex flex-wrap gap-1">{tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Joints home" onClick={() => { setHomeReset(previous => previous + 1); onHome(); }}>{t('jointsPanel.home')}</Button>}
-        {onAddWaypoint && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Add waypoint" title="Record this pose as a waypoint: Check path goes through the waypoints in order, then to the pose shown" onClick={onAddWaypoint}>{t('jointsPanel.addWaypoint')}</Button>}
-        {onClearWaypoints && waypoints > 0 && <Button variant="secondary" size="sm" aria-label="Clear waypoints" onClick={onClearWaypoints}>{t('jointsPanel.clearWaypoints', { count: waypoints })}</Button>}
-        {onCheckPath && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Check path" disabled={!ready} title="Sweep the timed path from the solved pose (through the waypoints) to this one for collisions between links: the time of impact, or the whole path certified" onClick={onCheckPath}>{t('jointsPanel.checkPath')}</Button>}
-        {onExportUrdf && <Button variant="secondary" size="sm" aria-label="Export URDF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportUrdf}>{t('jointsPanel.exportUrdf')}</Button>}
-        {onExportMjcf && <Button variant="secondary" size="sm" aria-label="Export MJCF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportMjcf}>{t('jointsPanel.exportMjcf')}</Button>}
-        {onExportSdf && <Button variant="secondary" size="sm" aria-label="Export SDF" disabled={!ready} title={ready ? 'SDFormat 1.11 (Gazebo): links, inertia, meshes, joints, a loop as a ball joint' : 'The parts are still being evaluated'} onClick={onExportSdf}>{t('jointsPanel.exportSdf')}</Button>}
-        {onExportUsd && <Button variant="secondary" size="sm" aria-label="Export USD" disabled={!ready} title={ready ? 'A USD stage (.usda) with UsdPhysics rigid bodies and joints' : 'The parts are still being evaluated'} onClick={onExportUsd}>{t('jointsPanel.exportUsd')}</Button>}</div>
+      <div className="flex flex-wrap gap-1">{tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label={t('jp.aria.home')} onClick={() => { setHomeReset(previous => previous + 1); onHome(); }}>{t('jointsPanel.home')}</Button>}
+        {onAddWaypoint && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label={t('jp.aria.addWaypoint')} title={t('jp.tip.addWaypoint')} onClick={onAddWaypoint}>{t('jointsPanel.addWaypoint')}</Button>}
+        {onClearWaypoints && waypoints > 0 && <Button variant="secondary" size="sm" aria-label={t('jp.aria.clearWaypoints')} onClick={onClearWaypoints}>{t('jointsPanel.clearWaypoints', { count: waypoints })}</Button>}
+        {onCheckPath && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label={t('jp.aria.checkPath')} disabled={!ready} title={t('jp.tip.checkPath')} onClick={onCheckPath}>{t('jointsPanel.checkPath')}</Button>}
+        {onExportUrdf && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportUrdf')} disabled={!ready} title={ready ? undefined : t('jp.tip.evaluatingParts')} onClick={onExportUrdf}>{t('jointsPanel.exportUrdf')}</Button>}
+        {onExportMjcf && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportMjcf')} disabled={!ready} title={ready ? undefined : t('jp.tip.evaluatingParts')} onClick={onExportMjcf}>{t('jointsPanel.exportMjcf')}</Button>}
+        {onExportSdf && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportSdf')} disabled={!ready} title={ready ? t('jp.tip.exportSdf') : t('jp.tip.evaluatingParts')} onClick={onExportSdf}>{t('jointsPanel.exportSdf')}</Button>}
+        {onExportUsd && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportUsd')} disabled={!ready} title={ready ? t('jp.tip.exportUsd') : t('jp.tip.evaluatingParts')} onClick={onExportUsd}>{t('jointsPanel.exportUsd')}</Button>}</div>
       {/* (O75: the links' masses as one line, the list on demand — a 6-link arm's ran past the viewport; a link's problem stays shown.) */}
-      {massLinks.length > 0 && <div className="kv flex-wrap gap-x-1.5 gap-y-0.5 break-keep" aria-label="Link masses"><span className="whitespace-nowrap">{t('jointsPanel.links')}</span> <b className="whitespace-nowrap">{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + Math.round(l.massKg * 10000) / 10, 0))} g</b>
+      {massLinks.length > 0 && <div className="kv flex-wrap gap-x-1.5 gap-y-0.5 break-keep" aria-label={t('jp.aria.linkMasses')}><span className="whitespace-nowrap">{t('jointsPanel.links')}</span> <b className="whitespace-nowrap">{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + Math.round(l.massKg * 10000) / 10, 0))} g</b>
         {massLinks.some(l => l.issues.some(i => i.code === 'MATERIAL_ASSUMED')) && <span className="muted whitespace-nowrap">{t('jointsPanel.materialAssumed')}</span>}
         {onToggleComOverlay && (
           <Button
