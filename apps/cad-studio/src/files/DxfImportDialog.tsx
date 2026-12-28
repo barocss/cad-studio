@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fmt } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -328,21 +329,17 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={centerOnOrigin}
-                onChange={event => setCenterOnOrigin(event.currentTarget.checked)}
+                onCheckedChange={checked => setCenterOnOrigin(checked)}
                 data-dxf-center-origin="true"
-                className="accent-primary"
               />
               <span>{t('dxfImport.centerOnOrigin')}</span>
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-muted-foreground">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={includeHatchBoundaries}
-                onChange={event => setIncludeHatchBoundaries(event.currentTarget.checked)}
-                className="accent-primary"
+                onCheckedChange={checked => setIncludeHatchBoundaries(checked)}
               />
               <span>{t('dxfImport.includeHatch')}</span>
             </label>

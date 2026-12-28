@@ -13,6 +13,7 @@ import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 /** Export options presented by the model export controller. */
 export function ModelExportDialogs({ controller }: { controller: ModelExportController }) {
@@ -127,19 +128,18 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
           {changeStlOrientToBed && (
             <label className="kv" title={stlHasBedOrientation ? t('stlExport.orientBedTitleReady') : t('stlExport.orientBedTitleDisabledShortcut', { shortcut: printFaceShortcut })}>
               <span>{t('stlExport.printBed')}</span>
-              <input type="checkbox" aria-label={t('stlExport.orientBedAria')} checked={stlOrientToBed} disabled={stlBusy || !stlHasBedOrientation} onChange={e => changeStlOrientToBed(e.target.checked)} />
+              <Checkbox aria-label={t('stlExport.orientBedAria')} checked={stlOrientToBed} disabled={stlBusy || !stlHasBedOrientation} onCheckedChange={checked => changeStlOrientToBed(checked)} />
             </label>
           )}
           {changeStlIncludeSourceSidecar && (
             <label className="kv">
               <span>{t('stlExport.includeSourceSidecar')}</span>
-              <input
-                type="checkbox"
+              <Checkbox
                 aria-label={t('stlExport.includeSourceSidecar')}
                 data-stl-include-sidecar="true"
                 checked={stlIncludeSourceSidecar}
                 disabled={stlBusy}
-                onChange={e => changeStlIncludeSourceSidecar(e.target.checked)}
+                onCheckedChange={checked => changeStlIncludeSourceSidecar(checked)}
               />
             </label>
           )}

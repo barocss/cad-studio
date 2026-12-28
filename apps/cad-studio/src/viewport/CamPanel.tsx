@@ -1205,9 +1205,9 @@ export function CamPanel({
             {CAM_PLAYBACK_SPEEDS.map(s => <option key={s} value={s}>{s}×</option>)}
           </NativeSelect>
         </label>
-        <label className="flex items-center gap-1 text-[11px] text-muted-foreground ml-1 cursor-pointer select-none">
-          <input type="checkbox" className="size-3 cursor-pointer" checked={loop} disabled={playbackBlocked}
-            onChange={e => setLoop(e.target.checked)} />
+        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground ml-1 cursor-pointer select-none">
+          <Checkbox checked={loop} disabled={playbackBlocked}
+            onCheckedChange={checked => setLoop(checked)} />
           <span>{t('cam.playback.loop')}</span>
         </label>
       </div>
@@ -1363,14 +1363,12 @@ export function CamPanel({
       onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) onOptions({ cellPitch: n }); }} /> mm</label>
     <div className="flex flex-col gap-1.5">
       <label htmlFor="cam-set-tool-checkbox" className="flex items-center gap-2 cursor-pointer select-none text-[12px]">
-        <input
+        <Checkbox
           id="cam-set-tool-checkbox"
           data-cam-set-tool="true"
-          type="checkbox"
-          className="size-3.5 cursor-pointer accent-primary"
           aria-label={t('cam.aria.setTool')}
           checked={!!tool}
-          onChange={e => setTool(e.target.checked ? { kind: pkg?.tool.kind ?? 'flat', diameter: pkg?.tool.diameter ?? 6 } : null)}
+          onCheckedChange={checked => setTool(checked ? { kind: pkg?.tool.kind ?? 'flat', diameter: pkg?.tool.diameter ?? 6 } : null)}
         />
         <span>{t('cam.setTool')}</span>
       </label>

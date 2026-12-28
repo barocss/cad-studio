@@ -2,6 +2,7 @@
 // center of mass, ordinate groups, hole tables, revision markers, inspection items, and edge conditions).
 import type { Dispatch, SetStateAction } from 'react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import type { DrawingBodyMassSource } from '@barocss/cad-model/drawing/centerOfMass';
 import { EDGE_CONDITION_DIRECTIONS, EDGE_CONDITION_SIGNS } from '@barocss/cad-model/drawing/edgeCondition';
 import { diffInspectionBaseline, inspectionItemEligible, type resolveAllInspectionItems } from '@barocss/cad-model/drawing/inspectionItems';
@@ -265,8 +266,8 @@ export function AnnotationLists({
 
     {((wholeSettings.inspectionItems?.length ?? 0) > 0 || (selDim && (selDim.kind === 'linear' || selDim.kind === 'diameter'))) && <div role="group" aria-label={t('drawAnnot.insp.groupAria')}>
       <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.insp.heading')} <span className="muted">{wholeSettings.inspectionItems?.length ?? 0}</span></div>
-      <label className={FIELD}><span>{t('drawAnnot.insp.tableLabel')}</span><input className={TICK} type="checkbox" aria-label={t('drawAnnot.insp.tableAria')} checked={!!wholeSettings.tables?.some(t => t.from === 'inspection')}
-        onChange={e => onCommitWhole(withTable(wholeSettings, 'inspection', e.target.checked))} /></label>
+      <label className={FIELD}><span>{t('drawAnnot.insp.tableLabel')}</span><Checkbox aria-label={t('drawAnnot.insp.tableAria')} checked={!!wholeSettings.tables?.some(t => t.from === 'inspection')}
+        onCheckedChange={checked => onCommitWhole(withTable(wholeSettings, 'inspection', checked))} /></label>
       <div className="dw-actions">
         <Button variant="ghost" size="xs" aria-label={t('drawAnnot.insp.addAria')}
           disabled={!selDim || !inspectionItemEligible(selDim).ok || !!(wholeSettings.inspectionItems?.some(i => i.dim === selDim.id)) || busy}
@@ -318,7 +319,7 @@ export function AnnotationLists({
           <label className={FIELD}><span>{t('drawAnnot.ec.upperLabel')}</span><input aria-label={t('drawAnnot.ec.upperAria')} type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.upper} onChange={e => setEcDraft(d => ({ ...d, upper: e.target.value }))} /></label>
           <label className={FIELD}><span>{t('drawAnnot.ec.lowerLabel')}</span><input aria-label={t('drawAnnot.ec.lowerAria')} type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.lower} onChange={e => setEcDraft(d => ({ ...d, lower: e.target.value }))} /></label>
         </>}
-        <label className={FIELD}><span>{t('drawAnnot.ec.allAroundLabel')}</span><input className={TICK} type="checkbox" aria-label={t('drawAnnot.ec.allAroundAria')} checked={ecDraft.allAround} onChange={e => setEcDraft(d => ({ ...d, allAround: e.target.checked }))} /></label>
+        <label className={FIELD}><span>{t('drawAnnot.ec.allAroundLabel')}</span><Checkbox aria-label={t('drawAnnot.ec.allAroundAria')} checked={ecDraft.allAround} onCheckedChange={checked => setEcDraft(d => ({ ...d, allAround: checked }))} /></label>
         <div className="empty">{t('drawAnnot.ec.disclaimer')}</div>
       </div>}
       <div className="dw-dims">
