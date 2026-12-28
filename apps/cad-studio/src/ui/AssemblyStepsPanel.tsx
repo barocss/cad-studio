@@ -398,17 +398,16 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
           </div>
           <label className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
             <span className="shrink-0">{t('steps.seek')}</span>
-            <input
-              type="range"
+            <Slider
               aria-label={t('steps.seekAria')}
               aria-valuetext={`${t('steps.position', { current: index + 1, total: n })}: ${step.name}`}
-              className="w-full accent-primary cursor-pointer"
+              className="w-full"
               min={0}
               max={Math.max(0, n - 1)}
               step={1}
               disabled={n <= 1}
               value={index}
-              onChange={e => (onSeek ?? onGo)(Number(e.target.value))}
+              onValueChange={next => (onSeek ?? onGo)(next)}
             />
           </label>
           {(reducedMotion || (cameraOverridden && (!!step.view || playing))) && (

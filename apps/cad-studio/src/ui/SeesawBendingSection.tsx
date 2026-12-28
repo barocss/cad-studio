@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { PanelCard, StatusBanner } from '@/components/ui/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -431,18 +432,17 @@ export function SeesawBendingSection({
         </div>
 
         <div className="flex items-center gap-2">
-          <input
-            type="range"
+          <Slider
             min={0}
             max={1}
             step={0.01}
             value={strokeU}
             aria-label={t('simulate.forming.scrubAria')}
             data-forming-scrub="true"
-            className="flex-1 cursor-pointer accent-primary"
-            onChange={e => {
+            className="flex-1"
+            onValueChange={next => {
               setPlaying(false);
-              setStrokeU(clampSeesawStroke(Number(e.target.value)));
+              setStrokeU(clampSeesawStroke(next));
             }}
           />
           <span

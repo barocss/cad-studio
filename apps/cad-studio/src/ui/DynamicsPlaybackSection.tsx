@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { PanelCard, StatusBanner } from '@/components/ui/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -460,18 +461,17 @@ export function DynamicsPlaybackSection({
             </div>
 
             <div className="flex items-center gap-2">
-              <input
-                type="range"
+              <Slider
                 min={0}
                 max={result.durationS}
                 step={Math.max(0.005, result.durationS / 200)}
                 value={cursorTimeS}
                 aria-label={t('simulate.dynamics.scrubAria')}
                 data-dynamics-scrub="true"
-                className="flex-1 cursor-pointer accent-primary"
-                onChange={e => {
+                className="flex-1"
+                onValueChange={next => {
                   stopPlayback();
-                  setCursorImmediate(clampDynamicsCursor(Number(e.target.value), result.durationS));
+                  setCursorImmediate(clampDynamicsCursor(next, result.durationS));
                 }}
               />
               <span className={`text-[11px] text-muted-foreground whitespace-nowrap ${NUM}`} data-dynamics-time-readout="true">

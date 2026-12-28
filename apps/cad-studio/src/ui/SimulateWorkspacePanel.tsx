@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Slider } from '@/components/ui/slider';
 import { useSimulatePanelSession } from '../app/workspacePanelSession';
 import {
   dominantAxisFromNormal,
@@ -1033,15 +1034,15 @@ export function SimulateWorkspacePanel({
               <div className="block-title">{t('simulate.twinReplayTitle')}</div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
                 <span className="muted small shrink-0 whitespace-nowrap">{t('simulate.twinTime')}</span>
-                <input
-                  type="range"
+                <Slider
                   aria-label={t('simWs.twinScrubAria')}
                   min={0}
-                  max={Math.max(0, digitalTwinSession.frames.length - 1)}
+                  max={Math.max(1, digitalTwinSession.frames.length - 1)}
                   step={1}
                   value={twinReplayIndex}
-                  onChange={e => onTwinReplayIndex(Number(e.target.value))}
-                  style={{ flex: 1 }}
+                  disabled={digitalTwinSession.frames.length <= 1}
+                  onValueChange={next => onTwinReplayIndex(next)}
+                  className="min-w-0 flex-1"
                 />
                 <span className="mono" style={{ fontSize: 11 }}>{activeTwinFrame.elapsedSec.toFixed(2)} s</span>
               </label>

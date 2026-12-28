@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Slider } from '@/components/ui/slider';
 import { CageInsetControls } from './CageInsetControls';
 import { CageBevelControls } from './CageBevelControls';
 import { CageThickenControls } from './CageThickenControls';
@@ -240,8 +241,8 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
         </span>
       </div>
       {creaseOutOfRange && <div className="warn small" role="status">{t('cage.creaseWeightRangeHint')}</div>}
-      <input type="range" min={0} max={100} step={5} aria-label={t('cage.creaseWeightRangeAria')} value={avgCreaseWeight} disabled={dragging}
-        onChange={e => editor.setCreaseWeight(Number(e.target.value))} className="w-full accent-primary" />
+      <Slider min={0} max={100} step={5} aria-label={t('cage.creaseWeightRangeAria')} value={avgCreaseWeight} disabled={dragging}
+        onValueChange={v => editor.setCreaseWeight(v)} className="w-full" />
       <div className="flex flex-wrap gap-1">{([0, 25, 50, 75, 100] as const).map(pct =>
         <Button key={pct} variant="ghost" aria-label={t('cage.setCreaseWeightPctAria', { pct })} disabled={dragging}
           style={avgCreaseWeight === pct ? activeStyle : undefined}

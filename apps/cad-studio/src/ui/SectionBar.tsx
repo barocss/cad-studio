@@ -3,6 +3,7 @@
 // The kept region is the intersection of the planes' kept sides — or, a cut-out (G20: two or three planes), their union:
 // the corner where the planes' cut-away sides meet removed.
 import { useEffect, useState } from 'react';
+import { Slider } from '@/components/ui/slider';
 import type { SectionOutlineMode } from '@barocss/cad-model/app/sectionSketchProfile';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { fmt } from '@barocss/cad-model/doc';
@@ -210,17 +211,16 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         };
         return (
           <label className="inline-flex shrink-0 items-center gap-1 px-1 whitespace-nowrap" aria-label={t('sectionBar.offsetAria')}>
-            <input
-              type="range"
+            <Slider
               data-section-offset-slider="true"
               min={range.lower}
               max={range.upper}
               step={step}
               value={clampedVal}
-              className="h-4 w-16 accent-[var(--studio-accent-text)]"
-              onChange={event => {
+              className="w-16"
+              onValueChange={next => {
                 setOffsetDraft(null);
-                applyVal(Number(event.currentTarget.value));
+                applyVal(next);
               }}
             />
             <Input

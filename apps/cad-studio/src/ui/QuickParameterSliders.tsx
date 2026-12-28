@@ -3,6 +3,7 @@
 // introduces top-level document parameters, enabling immediate tactile adjustment, direct numeric
 // typing, one-click reset to initial values, and optional fast-part live preview.
 import { useEffect, useRef, useState } from 'react';
+import { Slider } from '@/components/ui/slider';
 import { parameterUnit, sliderBoundsForParameter, type ParameterSliderBounds } from '../app/quickstartTemplates';
 import { Icon } from './atoms';
 import {
@@ -394,8 +395,7 @@ export function QuickParameterSliders({
                     )}
                   </div>
                 </div>
-                <input
-                  type="range"
+                <Slider
                   aria-label={`Adjust ${name}`}
                   min={min}
                   max={max}
@@ -406,8 +406,7 @@ export function QuickParameterSliders({
                     setEditingName(null);
                     clearValidationError(name);
                   }}
-                  onChange={e => {
-                    const next = Number(e.currentTarget.value);
+                  onValueChange={next => {
                     if (!Number.isFinite(next)) return;
                     setDrafts(d => ({ ...d, [name]: next }));
                     pendingCommitRef.current = { name, value: next };
@@ -419,19 +418,16 @@ export function QuickParameterSliders({
                       }
                     }
                   }}
-                  onPointerUp={e => {
+                  onValueCommit={next => {
                     draggingNameRef.current = null;
-                    const next = Number(e.currentTarget.value);
-                    if (Number.isFinite(next)) flushCommit(name, next);
-                  }}
-                  onTouchEnd={e => {
-                    draggingNameRef.current = null;
-                    const next = Number(e.currentTarget.value);
                     if (Number.isFinite(next)) flushCommit(name, next);
                   }}
                   onKeyUp={e => {
                     draggingNameRef.current = null;
-                    const next = Number(e.currentTarget.value);
+                    const rawAttr = e.target instanceof HTMLElement
+                      ? e.target.getAttribute('aria-valuenow')
+                      : e.currentTarget.querySelector('[role="slider"]')?.getAttribute('aria-valuenow') ?? null;
+                    const next = rawAttr !== null ? Number(rawAttr) : current;
                     if (Number.isFinite(next)) flushCommit(name, next);
                   }}
                   onBlur={() => {

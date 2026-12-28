@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Slider } from '@/components/ui/slider';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { boundsOf } from '@barocss/cad-model/doc';
@@ -94,8 +95,8 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
         {(() => {
           const opacityPct = Math.round((inst.opacity ?? 1) * 100);
           return <label className="kv"><span>{t('instancePanel.opacity')}</span><span className="kv-opacity">
-            <input type="range" aria-label={t('instancePanel.opacityAria')} min={10} max={100} step={1} value={opacityPct}
-              onChange={e => { const pct = Number(e.currentTarget.value); onChange({ ...inst, opacity: pct >= 100 ? undefined : pct / 100 }); }} />
+            <Slider className="min-w-[82px] flex-1" aria-label={t('instancePanel.opacityAria')} min={10} max={100} step={1} value={opacityPct}
+              onValueChange={pct => onChange({ ...inst, opacity: pct >= 100 ? undefined : pct / 100 })} />
             <span className="mono">{opacityPct}%</span>
           </span></label>;
         })()}

@@ -2,6 +2,7 @@
 // Surfaces the active variant's key parametric variables with safe-bound track indicators
 // and debounced worker preview, committing cleanly through Proposal / Undo history.
 import { isWithinSafeBounds, type VariantParameterBounds } from '@barocss/cad-worker/variantPool';
+import { Slider } from '@/components/ui/slider';
 import type { VariantExplorerController } from '../state/useVariantExplorer';
 import { formatDeltaPct, formatMassGrams, dfmBadgeInfo, specBadgeInfo } from './VariantExplorerOverlay';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -123,15 +124,13 @@ export function VariantParameterScrubber({ controller }: VariantParameterScrubbe
                   aria-hidden="true"
                   style={{ left: `${band.leftPct}%`, width: `${band.widthPct}%` }}
                 />
-                <input
-                  type="range"
+                <Slider
                   aria-label={`Scrub ${entry.name}`}
                   min={entry.bounds.min}
                   max={entry.bounds.max}
                   step={entry.bounds.step}
                   value={entry.value}
-                  onChange={e => {
-                    const next = Number(e.currentTarget.value);
+                  onValueChange={next => {
                     if (Number.isFinite(next)) scrubParameter(entry.name, next);
                   }}
                   onKeyDown={e => e.stopPropagation()}

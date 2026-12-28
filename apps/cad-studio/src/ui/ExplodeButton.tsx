@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 import { Icon } from './atoms';
 import type { ExplodeValueStore } from '../app/controllers/useStudioRobotMotion';
 import { useStoreValue } from '../state/valueStore';
@@ -59,26 +60,24 @@ export function ExplodeButton({ store }: { store: ExplodeValueStore }) {
         className="inline-flex h-6 items-center gap-0.5 rounded-md border border-border/60 bg-secondary/70 px-1 text-[10px] text-muted-foreground"
         title={t('explode.sliderTitle')}
       >
-        <input
-          type="range"
+        <Slider
           min={0}
           max={100}
           step={5}
           aria-label={t('explode.sliderAria')}
           data-explode-slider
           value={sliderValue}
+          className="w-20"
           onPointerDown={() => { dragBaseRef.current = store.get(); }}
-          onPointerUp={commitDragUndo}
-          onPointerCancel={commitDragUndo}
+          onValueCommit={commitDragUndo}
           onKeyUp={commitDragUndo}
           onBlur={commitDragUndo}
-          onChange={e => {
+          onValueChange={pct => {
             const prev = store.get();
-            const next = explodeFactorFromPercent(Number(e.target.value));
+            const next = explodeFactorFromPercent(pct);
             if (dragBaseRef.current === null) dragBaseRef.current = prev;
             store.set(next);
           }}
-          className="h-1 w-10 cursor-pointer accent-primary"
         />
         <span data-explode-percent className="w-6 text-right font-mono tabular-nums text-foreground">
           {pct}%
