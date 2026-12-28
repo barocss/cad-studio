@@ -6,7 +6,7 @@ import { commands, editCommand, type Ctx } from '@barocss/cad-model/app';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { resolveFlatPatternForDoc } from '@barocss/cad-model/drawing';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { add, scale, sub, unit, type Vec3 } from '@barocss/cad-model/engine';
+import { add, scale, unit, type Vec3 } from '@barocss/cad-model/engine';
 import { dragAlong, handleLayout, type FeatureHandle, type Projector } from '../src/viewport/gizmo';
 import { beginWorldAngleDrag, worldAngleDragValue } from '../src/viewport/localTurnDrag';
 import {
@@ -568,6 +568,25 @@ test('#1833 & #1821: 3D unfold CoM Y updates, bend: KO note, flange/hem idle giz
     defaultNum: 0,
   });
   assert.equal(cappedMax, 25, `invalid 50 mm flange bend radius must not expand slider max to 125, got ${cappedMax}`);
+
+  // 5b) commandNumberRule upper bounds must cap fallback slider max across Surface, Plastic, and Frame Labs (#1984, #1985, #1991, #1992, #1993, #2000)
+  const boundedCases: readonly [string, string, number, boolean, number][] = [
+    ['snap-fit', 'width', 99999, false, 100],
+    ['snap-fit', 'beamLength', 99999, false, 200],
+    ['snap-fit', 'baseThickness', 9999, false, 50],
+    ['end-cap', 'thickness', 9999, false, 100],
+    ['frame-base-plate', 'width', 9999, false, 1000],
+    ['frame-member', 't', 9999, false, 200],
+    ['offset-surface', 'distance', 99999, false, 1000],
+    ['sheet-base', 'k', 99, false, 1],
+    ['thicken', 't', 9999, false, 200],
+    ['thicken', 't', 999999, true, 25],
+    ['face-knurl', 'count', 999, false, 64],
+  ];
+  for (const [cmdId, fieldKey, curNum, previewError, expected] of boundedCases) {
+    const actual = resolveHudQuickSliderFallbackMax({ cmdId, fieldKey, curNum, previewError, defaultNum: 5 });
+    assert.equal(actual, expected, `${cmdId}.${fieldKey} (cur=${curNum}, err=${previewError}) expected cap ${expected}, got ${actual}`);
+  }
 
   // 6) Sheet Plate / rectangle sketch Width (`w`) has a slider matching Depth (`d`) in NodeEditor
   const sketchEditHtml = renderToString(

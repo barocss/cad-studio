@@ -1,4 +1,4 @@
-import { memo, Profiler, Suspense, useCallback, useEffect, useState } from 'react';
+import { memo, Profiler, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { lazyNamed } from '../../resilientLazy';
 import { domainForCommandId, type DesignRibbonDomainId } from '../../designRibbonDomains';
 import { bodyName, lookOf, refOf, selectedBodies, withLook } from '@barocss/cad-model/app';
@@ -175,10 +175,19 @@ export function StageWorkspaceAndChromeOverlays({
   const [shotsStripCollapsed, setShotsStripCollapsed] = useState(false);
   const [shotsStripBottom, setShotsStripBottom] = useState(156);
   const [activeDesignDomain, setActiveDesignDomain] = useState<DesignRibbonDomainId>('solid');
+  const activeDesignDomainRef = useRef<DesignRibbonDomainId>('solid');
   useEffect(() => {
     const onDomainChanged = (event: Event) => {
       const next = (event as CustomEvent<{ domain?: DesignRibbonDomainId }>).detail?.domain;
-      if (next) setActiveDesignDomain(next);
+      if (!next) return;
+      const prev = activeDesignDomainRef.current;
+      activeDesignDomainRef.current = next;
+      setActiveDesignDomain(next);
+      // Reset domain-activated face/edge selection filters and stale domain prerequisite toasts on ← Solid return (#1984, #1985)
+      if (prev !== next && next === 'solid') {
+        setPickFilter('all');
+        setToast(null);
+      }
     };
     window.addEventListener('barocss:design-domain-changed', onDomainChanged);
     window.addEventListener('barocss:switch-design-domain', onDomainChanged);
@@ -186,7 +195,7 @@ export function StageWorkspaceAndChromeOverlays({
       window.removeEventListener('barocss:design-domain-changed', onDomainChanged);
       window.removeEventListener('barocss:switch-design-domain', onDomainChanged);
     };
-  }, []);
+  }, [setPickFilter, setToast]);
   const [lastSmartDirectSpecs, setLastSmartDirectSpecs] = useState<readonly SmartDirectHandleSpec[]>([]);
   useEffect(() => {
     if (smartDirectSpecs.length > 0) setLastSmartDirectSpecs(smartDirectSpecs);

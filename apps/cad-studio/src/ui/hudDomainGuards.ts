@@ -1,4 +1,5 @@
 import { CadPartLimits } from '@barocss/cad';
+import { commandNumberRule } from '../app/featureNumberInput';
 import { resolvePlasticSplitSectionTitle } from './modelToolsRibbonPortal';
 import type { Active } from '../app/commandState';
 import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
@@ -623,6 +624,18 @@ export function resolveHudQuickSliderFallbackMax(params: {
   readonly defaultNum?: number;
 }): number {
   const { cmdId, fieldKey, curNum, previewError, values, defaultNum } = params;
+  // Honor canonical commandNumberRule upper bounds so out-of-range inputs
+  // (e.g. snap-fit width=99999, end-cap t=9999, frame-base-plate width=9999, offset-surface d=99999)
+  // never expand HUD quick sliders beyond valid limits (#1984, #1985, #1991, #1992, #1993, #2000).
+  const rule = commandNumberRule(cmdId, fieldKey, values?.op);
+  const ruleMax =
+    rule && typeof rule === 'object'
+      ? ('rangeMax' in rule && Number.isFinite(rule.rangeMax) && rule.rangeMax > 0
+          ? rule.rangeMax
+          : 'intMax' in rule && Number.isFinite(rule.intMax) && rule.intMax > 0
+            ? rule.intMax
+            : null)
+      : null;
   if (cmdId === 'thicken' && (fieldKey === 't' || fieldKey === 'thickness')) {
     if (previewError || !Number.isFinite(curNum)) return 25;
     return Math.min(200, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
@@ -638,9 +651,11 @@ export function resolveHudQuickSliderFallbackMax(params: {
     if (previewError) return geoCap;
     return Math.min(geoCap, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
   }
-  if (previewError) {
+  const maxBound = ruleMax !== null ? Math.min(CadPartLimits.length, ruleMax) : CadPartLimits.length;
+  const floorCap = ruleMax !== null ? Math.min(25, ruleMax) : 25;
+  if (previewError || !Number.isFinite(curNum)) {
     const safeBase = Number.isFinite(defaultNum) ? Math.abs(defaultNum as number) : 0;
-    return Math.min(CadPartLimits.length, Math.max(25, Math.ceil(safeBase * 2.5)));
+    return Math.min(maxBound, Math.max(floorCap, Math.ceil(safeBase * 2.5)));
   }
-  return Math.min(CadPartLimits.length, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
+  return Math.min(maxBound, Math.max(floorCap, Math.ceil(Math.abs(curNum) * 2.5)));
 }
