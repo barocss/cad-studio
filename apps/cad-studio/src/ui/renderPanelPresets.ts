@@ -257,7 +257,9 @@ export const FINISH_LABEL: Record<FinishKind, string> = {
   brushed_metal: 'Brushed metal',
   carbon_weave: 'Carbon weave',
   knurled: 'Knurled',
+  straight_knurl: 'Straight knurl',
   leather_grain: 'Leather grain',
+  bead_blasted: 'Bead-blasted satin',
   blasted: 'Bead-blasted',
 };
 export const FINISH_START: AppearanceFinish = { kind: 'cast', scale: 0.5, strength: 0.6 };
