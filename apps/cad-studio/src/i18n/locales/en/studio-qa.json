@@ -565,5 +565,6 @@
   "assemblyVideo.cancelled": "Export cancelled.",
   "assemblyVideo.cancel": "Cancel",
   "render.finish.bead_blasted": "Bead blasted",
-  "render.finish.straight_knurl": "Straight knurl"
+  "render.finish.straight_knurl": "Straight knurl",
+  "render.finish.wire_mesh": "Wire mesh"
 }
