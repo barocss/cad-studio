@@ -225,7 +225,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
       <button type="button" aria-label={t('ct.dim.aria')} disabled={!dim} title={dim ? 'Add or edit this dimension in the viewport' : 'Select an edge or arc, two straight edges (angle), two points, or a circle with a point, a horizontal or vertical edge or another circle'}
         onClick={() => dim && onEditDim(dim)}><b>↔</b><span>{t('ct.dim.label')}</span></button>
     </div>
-    {comparisonReason && comparisonReason !== refused && <div className="sk-status open" role="status" aria-label="Constraint preview"><i />{comparisonReason}</div>}
+    {comparisonReason && comparisonReason !== refused && <div className="sk-status open" role="status" aria-label={t('ct2.constraintPreview')}><i />{comparisonReason}</div>}
     {twoPoints && <div className="cons-tools cons-dims" role="group" aria-label={t('ct.group.betweenPts')}>
       {!duplicatePointDistance(picked, dim) && <button type="button" aria-label={t('ct.dim.distAria')} title={t('ct.dim.distTip')} onClick={() => onEditDim(circle ? twoPoints.dist : dim ?? twoPoints.dist)}><b>⤢</b><span>{t('ct.dim.dist')}</span></button>}
       <button type="button" aria-label={t('ct.dim.horizAria')} title={t('ct.dim.horizTip')} onClick={() => onEditDim(twoPoints.dx)}><b>↔</b><span>{t('ct.dim.horiz')}</span></button>
@@ -259,11 +259,11 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
       ...(scopedRefusal?.redundantRows ? { redundantRows: scopedRefusal.redundantRows } : {}),
     }} />}
     {pendingPatternConfirm && (
-      <div className="cons-tools" role="group" aria-label="Confirm pattern constraint removal">
+      <div className="cons-tools" role="group" aria-label={t('ct2.confirmPatRemoval')}>
         <button
           type="button"
           data-sketch-action
-          aria-label="Remove affected constraints and apply pattern change"
+          aria-label={t('ct2.removeAndApply')}
           onClick={() => {
             if (pendingPatternConfirm.action === 'remove') applyPatternRemove(pendingPatternConfirm.patternId, true);
             else {
@@ -272,15 +272,15 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
             }
           }}
         >{t('ct.pat.removeApply')}</button>
-        <button type="button" data-sketch-action aria-label="Cancel pattern constraint removal" onClick={() => { setPendingPatternConfirm(null); setRefused(null); }}>{t('ct.pat.cancel')}</button>
+        <button type="button" data-sketch-action aria-label={t('ct2.cancelPatRemoval')} onClick={() => { setPendingPatternConfirm(null); setRefused(null); }}>{t('ct.pat.cancel')}</button>
       </div>
     )}
     {(canAddPatternForCircle || (s.patterns?.length ?? 0) > 0) && <>
       <div className="card-title" style={{ marginTop: 10 }}>{t('ct.pat.title')} · {s.patterns?.length ?? 0}</div>
       {canAddPatternForCircle && (
-        <div className="cons-tools" role="group" aria-label="Add linear circle pattern" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+        <div className="cons-tools" role="group" aria-label={t('ct2.addLinearCirclePat')} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
           <NativeSelect
-            aria-label="Linear pattern direction"
+            aria-label={t('ct2.patDir')}
             value={`${patternDraft.sign > 0 ? '+' : '-'}${patternDraft.axis}`}
             onChange={e => {
               const v = e.target.value;
@@ -293,7 +293,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
             <option value="-y">−Y</option>
           </NativeSelect>
           <input
-            aria-label="Linear pattern spacing mm"
+            aria-label={t('ct2.patSpacing')}
             type="number"
             step="any"
             style={{ width: 56 }}
@@ -301,7 +301,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
             onChange={e => setPatternDraft(d => ({ ...d, spacing: e.target.value }))}
           />
           <input
-            aria-label="Linear pattern count"
+            aria-label={t('ct2.patCount')}
             type="number"
             step="1"
             min="2"
@@ -310,11 +310,11 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
             value={patternDraft.count}
             onChange={e => setPatternDraft(d => ({ ...d, count: e.target.value }))}
           />
-          <button type="button" data-sketch-action aria-label="Add linear pattern" onClick={addPattern}>{t('ct.pat.addBtn')}</button>
+          <button type="button" data-sketch-action aria-label={t('ct2.addPat')} onClick={addPattern}>{t('ct.pat.addBtn')}</button>
         </div>
       )}
       {(s.patterns ?? []).length > 0 && (
-        <div role="list" aria-label="Linear patterns">
+        <div role="list" aria-label={t('ct2.linearPatterns')}>
           {(s.patterns ?? []).map(p => {
             const draft = patternEdits[p.id] ?? { count: String(p.count), spacing: String(p.spacing) };
             return (
@@ -351,7 +351,7 @@ export function ConstraintTools({ shape: s, owner, solved, conflictIds, document
       inspectedId={inspectedId} picked={picked} onShape={onShape} onEditDim={onEditDim} onRefuse={setRefused} />
     {resolvedRefs.length > 0 && <>
       <div className="card-title" style={{ marginTop: 10 }}>{t('ct.ref.title')} · {resolvedRefs.length}</div>
-      <div role="list" aria-label="Reference dimensions">
+      <div role="list" aria-label={t('ct2.refDims')}>
         {resolvedRefs.map(item => (
           <div key={item.ref.id} className="cons-row" role="listitem" data-reference-id={item.ref.id} style={{ flexWrap: 'wrap', gap: 4 }}>
             <div className="kv">

@@ -350,14 +350,14 @@ export function EquationCurveSection({
     </div>
     {mode === 'parametric' ? <>
       <label className={FIELD}><span>x(t)</span>
-        <Input aria-label="x(t) formula" value={xExpr} onChange={e => setXExpr(e.target.value)} onKeyDown={onEnterApply} />
+        <Input aria-label={t('sks.xtFormula')} value={xExpr} onChange={e => setXExpr(e.target.value)} onKeyDown={onEnterApply} />
       </label>
       <label className={FIELD}><span>y(t)</span>
-        <Input aria-label="y(t) formula" value={yExpr} onChange={e => setYExpr(e.target.value)} onKeyDown={onEnterApply} />
+        <Input aria-label={t('sks.ytFormula')} value={yExpr} onChange={e => setYExpr(e.target.value)} onKeyDown={onEnterApply} />
       </label>
     </> : (
       <label className={FIELD}><span>f(x)</span>
-        <Input aria-label="f(x) formula" value={yExpr} onChange={e => setYExpr(e.target.value)} onKeyDown={onEnterApply} />
+        <Input aria-label={t('sks.fxFormula')} value={yExpr} onChange={e => setYExpr(e.target.value)} onKeyDown={onEnterApply} />
       </label>
     )}
     <div className="pts" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 4 }}>
@@ -369,7 +369,7 @@ export function EquationCurveSection({
       </label>
     </div>
     <label className={FIELD}><span>{t('sketch.equation.unit')}</span>
-      <NativeSelect className={CONTROL} aria-label="Domain unit" value={rangeUnit}
+      <NativeSelect className={CONTROL} aria-label={t('sks.domainUnit')} value={rangeUnit}
         onChange={e => {
           const u = e.target.value as NonNullable<EquationCurveShape['rangeUnit']>;
           setRangeUnit(u);
@@ -380,7 +380,7 @@ export function EquationCurveSection({
       </NativeSelect>
     </label>
     <label className={FIELD}><span>{t('sketch.equation.close')}</span>
-      <NativeSelect className={CONTROL} aria-label="Closure mode" value={close}
+      <NativeSelect className={CONTROL} aria-label={t('sks.closureMode')} value={close}
         onChange={e => {
           const c = e.target.value as NonNullable<EquationCurveShape['close']>;
           setClose(c);
@@ -393,7 +393,7 @@ export function EquationCurveSection({
       </NativeSelect>
     </label>
     <label className={FIELD}><span>{t('sketch.equation.samples')}</span>
-      <Input aria-label="Curve samples" type="number" min={8} max={512} step={1} value={samplesText}
+      <Input aria-label={t('sks.curveSamples')} type="number" min={8} max={512} step={1} value={samplesText}
         onChange={e => setSamplesText(e.target.value)} onKeyDown={onEnterApply} />
     </label>
     <Button
@@ -421,7 +421,7 @@ export function BezierSection({ s, onShape, onError }: { s: Extract<SketchShape,
   };
   return <>
     <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.bezier.title')} <InfoTip title={t('sketch.bezier.helpTitle')} desc={t('sketch.bezier.helpDesc')} auditId="sketch-bezier-help" /></div>
-    <div className="pts" role="group" aria-label="Bézier control points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr)' }}>
+    <div className="pts" role="group" aria-label={t('sks.bezierPoles')} style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr)' }}>
       <span /><span>X</span><span>Y</span>
       {s.poles.map((p, i) => [
         <span key={'n' + i}>{i + 1}</span>,
@@ -443,7 +443,7 @@ export function SplineSection({ s, def, onShape, onFitShape, onError }: { s: Pol
   };
   return <>
     <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.shape.spline')} <InfoTip title="Spline editing" desc="Enter applies; empty handle uses automatic tangent." auditId="sketch-spline-help" /></div>
-    <div className="pts pts-4" role="group" aria-label="Spline fit points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)' }}>
+    <div className="pts pts-4" role="group" aria-label={t('sks.splineFit')} style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)' }}>
       <span /><span>X</span><span>Y</span><span>Handle °</span>
       {def.fit.map((p, i) => [
         <span key={'n' + i}>{i + 1}</span>,
@@ -470,7 +470,7 @@ export function EllipseSection({ s, def, onShape, onError }: { s: Polygon; def: 
   ];
   return <>
     <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.ellipse.title')} <InfoTip title={t('sketch.shape.ellipse')} desc={t('sketch.ellipse.infoDesc')} auditId="sketch-ellipse-help" /></div>
-    <div className="pts" role="group" aria-label="Ellipse" style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+    <div className="pts" role="group" aria-label={t('sks.ellipse')} data-sketch-ellipse-group="true" style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
       {fields.map(([key, ariaLabel, displayLabel, value]) => [
         <span key={'l' + key}>{displayLabel}{key === 'angle' ? ' °' : ''}</span>,
         <DraftInput key={key} label={ariaLabel} value={String(round(value))} onCommit={val => set(key, val)} />,
