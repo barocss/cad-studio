@@ -32,7 +32,7 @@ export function MeshFileDialogs({ controller, children }: { controller: MeshImpo
 
   return <>
       {meshAsk && meshInUnit && <div className="toast card recovery" role="dialog" aria-modal="true" aria-label={t('mesh.import.unitsDialogAria')}>
-        <Icon name="straighten" className="accent" />
+        <Icon name="straighten" className="text-primary" />
         <div><div className="toast-title">{t('mesh.import.unitPromptTitle', { file: `${meshAsk.name}.${meshAsk.format.toLowerCase()}` })}</div>
           <div className="toast-hint">{t('mesh.import.unitPromptHint', { format: meshAsk.format, unit: meshAsk.unit, size: meshInUnit.size.map(fmt).join(' × ') })}</div>
           <div className="mt-1.5 mb-1">

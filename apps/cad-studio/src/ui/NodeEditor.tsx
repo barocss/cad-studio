@@ -492,14 +492,15 @@ export function augmentNodeEditorFields(
       return opts;
     };
     const bodyOptions = buildCandidateOptions(draft, index);
+    const combineLocale = loadStudioLocale();
     out.push({
       kind: 'choice',
       key: 'combineOp',
-      label: 'Operation',
+      label: studioT(combineLocale, 'combine.field.op'),
       options: [
-        { value: 'union', label: 'Union (Join)' },
-        { value: 'difference', label: 'Subtract (Cut)' },
-        { value: 'intersect', label: 'Intersect (Overlap)' },
+        { value: 'union', label: studioT(combineLocale, 'combine.op.union') },
+        { value: 'difference', label: studioT(combineLocale, 'combine.op.difference') },
+        { value: 'intersect', label: studioT(combineLocale, 'combine.op.intersect') },
       ],
       get: ns => {
         const cur = ns[index];
@@ -542,7 +543,7 @@ export function augmentNodeEditorFields(
       out.push({
         kind: 'choice',
         key: 'combineTarget',
-        label: 'Target body',
+        label: studioT(combineLocale, 'combine.field.target'),
         options: bodyOptions,
         get: ns => {
           const pair = readPair(ns[index]);
@@ -567,7 +568,7 @@ export function augmentNodeEditorFields(
       out.push({
         kind: 'choice',
         key: 'combineTool',
-        label: 'Tool body',
+        label: studioT(combineLocale, 'combine.field.tool'),
         options: bodyOptions,
         get: ns => {
           const pair = readPair(ns[index]);
@@ -618,7 +619,7 @@ export function augmentNodeEditorFields(
         out.push({
           kind: 'number',
           key: 'offset',
-          label: 'Clearance offset',
+          label: studioT(combineLocale, 'combine.field.clearanceOffset'),
           unit: 'mm',
           get: ns => {
             const cur = ns[index];
