@@ -8,7 +8,7 @@ export const DEFAULT_COMPARE_SPLIT = 0.5;
 
 const THUMB_MAX_WIDTH = 240;
 const THUMB_MAX_HEIGHT = 150;
-const PRESET_KEYS = ['color', 'metallic', 'roughness', 'opacity', 'finish', 'clearcoat', 'film'] as const;
+const PRESET_KEYS = ['color', 'metallic', 'roughness', 'opacity', 'finish', 'clearcoat', 'film', 'transmission', 'ior'] as const;
 
 export type RenderShotMethod = 'raster' | 'path-tracing';
 

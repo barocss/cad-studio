@@ -391,6 +391,8 @@
   "render.finish": "Finish",
   "render.clearCoat": "Clear coat",
   "render.oilFilm": "Oil film",
+  "render.transmission": "Transmission",
+  "render.ior": "Refractive index (IOR)",
   "render.useDefault": "Use the default appearance",
   "render.advancedLights.show": "Fine-tune lights ({count})",
   "render.advancedLights.hide": "Hide light controls",

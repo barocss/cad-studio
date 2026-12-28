@@ -391,6 +391,8 @@
   "render.finish": "표면 마감",
   "render.clearCoat": "클리어 코트",
   "render.oilFilm": "유막 간섭",
+  "render.transmission": "투과율",
+  "render.ior": "굴절률 (IOR)",
   "render.useDefault": "기본 외관 사용",
   "render.advancedLights.show": "개별 조명 세부 설정 ({count})",
   "render.advancedLights.hide": "개별 조명 접기",

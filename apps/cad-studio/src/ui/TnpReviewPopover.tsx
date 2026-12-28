@@ -131,7 +131,11 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
       <div className="flex max-h-[300px] flex-col gap-2 overflow-y-auto pr-0.5">
         {items.map(item => {
           const node = doc.nodes[item.node];
-          const label = node ? featureLabel(node, item.node, doc.nodes) : `Feature #${item.node + 1}`;
+          const label = node
+            ? featureLabel(node, item.node, doc.nodes)
+            : item.featureKind
+              ? `${item.featureKind} #${item.node + 1}`
+              : `Feature #${item.node + 1}`;
           const pct = Math.max(0, Math.min(100, Math.round(item.confidence * 100)));
           const marginPct = Math.max(0, Math.min(100, Math.round(item.margin * 100)));
           const isAutoHealed = item.status === 'auto-healed' && Boolean(item.resolvedRef);
@@ -145,6 +149,7 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
               key={item.id}
               data-tnp-review-item={item.id}
               data-tnp-status={item.status}
+              data-tnp-feature-kind={item.featureKind ?? node?.kind}
               className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2.5"
               onMouseEnter={() => {
                 if (isAutoHealed && item.resolvedRef) {

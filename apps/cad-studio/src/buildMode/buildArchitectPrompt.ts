@@ -228,15 +228,22 @@ export function buildTargetedBarocadRepairRecipes(errors: readonly string[]): re
   return tips;
 }
 
-/** Formats `@barocss/barocad` v0.5.136 structured diagnostics and remediation hints for 1-turn AI self-repair. */
+/** Formats `@barocss/barocad` v0.5.138 structured diagnostics (severity, brokenRef, remediation) for 1-turn AI self-repair. */
 export function formatBarocadStructuredDiagnostics(
   diagnostics: readonly BarocadDiagnostic[] | undefined,
 ): readonly string[] {
   if (!diagnostics || diagnostics.length === 0) return [];
   return diagnostics.map(diag => {
+    const severityPart = diag.severity ? `[${diag.severity}]` : '';
     const linePart = typeof diag.line === 'number' && Number.isFinite(diag.line) ? ` line ${diag.line}` : '';
+    const refPart = diag.brokenRef
+      ? ` brokenRef=${diag.brokenRef.refKind}:${diag.brokenRef.missingRef}`
+        + `${diag.brokenRef.featureKind ? ` (${diag.brokenRef.featureKind})` : ''}`
+        + `${diag.brokenRef.targetBody ? ` on \`${diag.brokenRef.targetBody}\`` : ''}`
+        + `${diag.brokenRef.candidates.length > 0 ? ` refCandidates=[${diag.brokenRef.candidates.join(', ')}]` : ''}`
+      : '';
     const rem = diag.remediation;
-    if (!rem) return `[${diag.kind}]${linePart}: ${diag.message}`;
+    if (!rem) return `${severityPart}[${diag.kind}]${linePart}${refPart}: ${diag.message}`;
     const details: string[] = [rem.action];
     if (rem.parameter && rem.suggestedParameter) {
       details.push(`replace \`${rem.parameter}\` -> \`${rem.suggestedParameter}\``);
@@ -254,7 +261,7 @@ export function formatBarocadStructuredDiagnostics(
     if (rem.candidates && rem.candidates.length > 0) {
       details.push(`candidates=[${rem.candidates.join(', ')}]`);
     }
-    return `[${diag.kind}]${linePart} (${details.join(', ')}): ${rem.hint}`;
+    return `${severityPart}[${diag.kind}]${linePart}${refPart} (${details.join(', ')}): ${rem.hint}`;
   });
 }
 

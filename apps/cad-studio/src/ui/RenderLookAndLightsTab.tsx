@@ -81,7 +81,7 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                     title={t('render.swatch.applyTitle', { label: swatchLabel })}
                     onClick={e => {
                       e.currentTarget.blur();
-                      setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...swatch.appearance });
+                      setLook({ finish: undefined, clearcoat: undefined, film: undefined, transmission: undefined, ior: undefined, ...swatch.appearance });
                     }}
                     className={
                       'flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-[11.5px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 '
@@ -108,11 +108,11 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                 if (val === '__custom__') return;
                 if (val.startsWith('swatch:')) {
                   const sw = ENGINEERING_MATERIAL_SWATCHES.find(x => `swatch:${x.id}` === val);
-                  if (sw) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...sw.appearance });
+                  if (sw) setLook({ finish: undefined, clearcoat: undefined, film: undefined, transmission: undefined, ior: undefined, ...sw.appearance });
                   return;
                 }
                 const p = APPEARANCES.find(x => x.id === val);
-                if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance });
+                if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, transmission: undefined, ior: undefined, ...p.appearance });
               }}
             >
               <SelectTrigger className={CONTROL} aria-label={t('render.preset')}>
@@ -190,6 +190,14 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
           </>}
           {slider(t('render.clearCoat'), current.clearcoat ?? 0, v => setLook({ clearcoat: v > 0 ? v : undefined }))}
           {slider(t('render.oilFilm'), current.film ?? 0, v => setLook({ film: v > 0 ? v : undefined }))}
+          <div data-render-transmission="true">
+            {slider(t('render.transmission'), current.transmission ?? 0, v => setLook({ transmission: v > 0 ? v : undefined, ...(v > 0 ? {} : { ior: undefined }) }))}
+          </div>
+          {(current.transmission ?? 0) > 0 && (
+            <div data-render-ior="true">
+              {slider(t('render.ior'), current.ior ?? 1.5, v => setLook({ ior: v }), 1.0, 2.5, 0.05)}
+            </div>
+          )}
           {selectedKeys.some(k => render.appearances[k]) && <Button variant="ghost" onClick={clearLook}>{t('render.useDefault')}</Button>}
         </fieldset>
 
