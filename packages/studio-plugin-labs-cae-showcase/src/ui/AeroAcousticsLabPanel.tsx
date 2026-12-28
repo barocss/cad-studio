@@ -321,7 +321,7 @@ export function AeroAcousticsLabPanel({ onCommit }: AeroAcousticsLabPanelProps) 
                     data-aero-mach-regime={highMach ? 'transonic-supersonic' : 'compressible'}
                     className={
                       highMach
-                        ? 'rounded border border-destructive/50 bg-destructive/10 px-2 py-1 text-[11px] text-destructive'
+                        ? 'rounded border border-red-500/50 bg-red-500/10 px-2 py-1 text-[11px] text-red-300'
                         : 'rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-300'
                     }
                   >
