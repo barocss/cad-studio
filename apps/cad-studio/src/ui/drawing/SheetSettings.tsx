@@ -28,7 +28,13 @@ import { FitListControls } from './FitListControls';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawing, translateDrawingSectionError, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
@@ -151,8 +157,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
   const heldA = !sectionA && (reserved.has('A') || sectionList.some(x => x.id === 'A' && x.view !== 'front'));
   return <>
         <div className="card-title">{translateDrawing(locale, 'sheet.heading')} {busy && views && <span className="muted">{translateDrawing(locale, 'sheet.updating')}</span>}</div>
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.scope')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaScope')} disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : scope.body ? `body:${scope.body.key}` : 'part'} onChange={e => {
-          const value = e.target.value;
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.scope')}</span><Select disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : scope.body ? `body:${scope.body.key}` : 'part'} onValueChange={value => {
           try {
             if (value === 'assembly' && (sourceDoc.instances?.length ?? 0) === 0 && assemblyTabTarget && onSelectAssemblyTab) {
               onScopeChanged();
@@ -171,27 +176,30 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
             if (onChange(next)) onScopeChanged();
           } catch (cause) { onToast({ title: t('drawWs.ws.scopeUnchanged'), hint: cause instanceof Error ? cause.message : String(cause), detail: '' }); }
         }}>
-          <option value="part">{translateDrawing(locale, 'sheet.scopeBase')}</option>
-          {scopeRead.error && <option value="invalid">{t('drawWs.sheet.invalidSavedScope')}</option>}
-          {scope.kind === 'part' && scope.body && !bodyScope.choices.some(b => b.key === scope.body?.key) && (
-            <option value={`body:${scope.body.key}`}>{translateDrawing(locale, 'sheet.scopeBodyItem', { key: scope.body.key, feature: scope.body.feature })}</option>
-          )}
-          {bodyScope.ready && bodyScope.choices.map(b => (
-            <option key={`body:${b.key}`} value={`body:${b.key}`}>{translateDrawing(locale, 'sheet.scopeBodyItem', { key: b.key, feature: b.feature })}</option>
-          ))}
-          {scope.kind === 'part' && scope.part && !sourceDoc.instances?.some(i => i.id === scope.part) && <option value={`part:${scope.part}`}>{t('drawWs.sheet.missingPart', { id: scope.part })}</option>}
-          {(sourceDoc.instances ?? []).map(i => <option key={i.id} value={`part:${i.id}`}>{translateDrawing(locale, 'sheet.scopePartItem', { id: i.id })}</option>)}
-          <option
-            value="assembly"
-            disabled={(sourceDoc.instances?.length ?? 0) === 0 && !assemblyTabTarget && scope.kind !== 'assembly'}
-          >
-            {(sourceDoc.instances?.length ?? 0) === 0 && assemblyTabTarget
-              ? t('drawing.sheet.scopeAssemblyOpensTab', { title: assemblyTabTarget.title })
-              : (sourceDoc.instances?.length ?? 0) === 0 && scope.kind !== 'assembly'
-                ? t('drawing.sheet.scopeAssemblyNoInstances')
-                : translateDrawing(locale, 'sheet.scopeAssembly')}
-          </option>
-        </NativeSelect></label>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.ariaScope')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="part">{translateDrawing(locale, 'sheet.scopeBase')}</SelectItem>
+            {scopeRead.error && <SelectItem value="invalid">{t('drawWs.sheet.invalidSavedScope')}</SelectItem>}
+            {scope.kind === 'part' && scope.body && !bodyScope.choices.some(b => b.key === scope.body?.key) && (
+              <SelectItem value={`body:${scope.body.key}`}>{translateDrawing(locale, 'sheet.scopeBodyItem', { key: scope.body.key, feature: scope.body.feature })}</SelectItem>
+            )}
+            {bodyScope.ready && bodyScope.choices.map(b => (
+              <SelectItem key={`body:${b.key}`} value={`body:${b.key}`}>{translateDrawing(locale, 'sheet.scopeBodyItem', { key: b.key, feature: b.feature })}</SelectItem>
+            ))}
+            {scope.kind === 'part' && scope.part && !sourceDoc.instances?.some(i => i.id === scope.part) && <SelectItem value={`part:${scope.part}`}>{t('drawWs.sheet.missingPart', { id: scope.part })}</SelectItem>}
+            {(sourceDoc.instances ?? []).map(i => <SelectItem key={i.id} value={`part:${i.id}`}>{translateDrawing(locale, 'sheet.scopePartItem', { id: i.id })}</SelectItem>)}
+            <SelectItem
+              value="assembly"
+              disabled={(sourceDoc.instances?.length ?? 0) === 0 && !assemblyTabTarget && scope.kind !== 'assembly'}
+            >
+              {(sourceDoc.instances?.length ?? 0) === 0 && assemblyTabTarget
+                ? t('drawing.sheet.scopeAssemblyOpensTab', { title: assemblyTabTarget.title })
+                : (sourceDoc.instances?.length ?? 0) === 0 && scope.kind !== 'assembly'
+                  ? t('drawing.sheet.scopeAssemblyNoInstances')
+                  : translateDrawing(locale, 'sheet.scopeAssembly')}
+            </SelectItem>
+          </SelectContent>
+        </Select></label>
         <DrawingBodyScopeControls state={bodyScope} sourceDoc={sourceDoc} settings={settings} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.ws.scopeUnchanged'), hint, detail: '' })} onChanged={onScopeChanged} />
         {onSelectConfiguration && (sourceDoc.designTable?.rows?.length ?? 0) > 1 && (() => {
           const dtRows = sourceDoc.designTable!.rows;
@@ -200,31 +208,37 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           return (
             <label className={FIELD}>
               <span>{t('designTable.configurationsTitle')}</span>
-              <NativeSelect
-                className={CONTROL}
-                aria-label={t('library.activePartConfigAria')}
-                data-drawing-config-select="true"
+              <Select
                 value={matched?.name ?? dtRows[0]?.name ?? ''}
-                onChange={e => {
-                  const chosen = e.currentTarget.value;
+                onValueChange={chosen => {
                   if (chosen) {
                     onSelectConfiguration(chosen);
                     onScopeChanged();
                   }
                 }}
               >
-                {dtRows.map(r => (
-                  <option key={r.rowId ?? r.id ?? r.name} value={r.name}>{r.name}</option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('library.activePartConfigAria')} data-drawing-config-select="true">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {dtRows.map(r => (
+                    <SelectItem key={r.rowId ?? r.id ?? r.name} value={r.name}>{r.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           );
         })()}
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.size')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaSize')} value={settings.sheet} onChange={e => {
-          const nextSettings = { ...settings, sheet: e.target.value as 'A4' };
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.size')}</span><Select value={settings.sheet} onValueChange={v => {
+          const nextSettings = { ...settings, sheet: v as 'A4' };
           onChange(views ? capAndClampAutoDimensions(nextSettings, views, cutsMade ? sheetSections(cutsMade) : []).settings : nextSettings);
         }}>
-          <option value="A4">{translateDrawing(locale, 'sheet.sizeA4')}</option><option value="A3">{translateDrawing(locale, 'sheet.sizeA3')}</option></NativeSelect></label>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.ariaSize')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="A4">{translateDrawing(locale, 'sheet.sizeA4')}</SelectItem>
+            <SelectItem value="A3">{translateDrawing(locale, 'sheet.sizeA3')}</SelectItem>
+          </SelectContent>
+        </Select></label>
         <SheetScaleControl
           owner={settings}
           value={settings.scale}
@@ -280,14 +294,34 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           )}
           </>
         )}
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.frontFrom')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaFrontViewSide')} value={settings.orientation ?? 'y-'} onChange={e => void turnTo(e.target.value as Orientation)}>
-          {ORIENTATIONS.map(o => <option key={o} value={o}>{o === 'y-' ? t('drawWs.sheet.frontSideDefault') : SIDE_NAMES[o]}</option>)}</NativeSelect></label>
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.projection')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaProjection')} value={settings.projection} onChange={e => onChange({ ...settings, projection: e.target.value as 'third' })}>
-          <option value="third">{translateDrawing(locale, 'sheet.projThird')}</option><option value="first">{translateDrawing(locale, 'sheet.projFirst')}</option></NativeSelect></label>
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.standard')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaStandard')} title={t('drawWs.sheet.standardTitle')} value={settings.standard ?? ''} onChange={e => { const { standard: _s, ...rest } = settings; void _s; onChange(e.target.value === 'iso' || e.target.value === 'asme' ? { ...rest, standard: e.target.value } : rest); }}>
-          <option value="">{translateDrawing(locale, 'sheet.standardUnset')}</option><option value="iso">ISO</option><option value="asme">ASME</option></NativeSelect></label>
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.units')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaUnits')} title={t('drawWs.sheet.unitsTitle')} value={settings.units ?? 'mm'} onChange={e => { const { units: _u, ...rest } = settings; void _u; onChange(e.target.value === 'inch' ? { ...rest, units: 'inch' } : rest); }}>
-          <option value="mm">mm</option><option value="inch">inch</option></NativeSelect></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.frontFrom')}</span><Select value={settings.orientation ?? 'y-'} onValueChange={v => void turnTo(v as Orientation)}>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.ariaFrontViewSide')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {ORIENTATIONS.map(o => <SelectItem key={o} value={o}>{o === 'y-' ? t('drawWs.sheet.frontSideDefault') : SIDE_NAMES[o]}</SelectItem>)}
+          </SelectContent>
+        </Select></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.projection')}</span><Select value={settings.projection} onValueChange={v => onChange({ ...settings, projection: v as 'third' })}>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.ariaProjection')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="third">{translateDrawing(locale, 'sheet.projThird')}</SelectItem>
+            <SelectItem value="first">{translateDrawing(locale, 'sheet.projFirst')}</SelectItem>
+          </SelectContent>
+        </Select></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.standard')}</span><Select value={settings.standard ?? '__unset__'} onValueChange={v => { const { standard: _s, ...rest } = settings; void _s; onChange(v === 'iso' || v === 'asme' ? { ...rest, standard: v } : rest); }}>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.ariaStandard')} title={t('drawWs.sheet.standardTitle')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__unset__">{translateDrawing(locale, 'sheet.standardUnset')}</SelectItem>
+            <SelectItem value="iso">ISO</SelectItem>
+            <SelectItem value="asme">ASME</SelectItem>
+          </SelectContent>
+        </Select></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.units')}</span><Select value={settings.units ?? 'mm'} onValueChange={v => { const { units: _u, ...rest } = settings; void _u; onChange(v === 'inch' ? { ...rest, units: 'inch' } : rest); }}>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.ariaUnits')} title={t('drawWs.sheet.unitsTitle')}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="mm">mm</SelectItem>
+            <SelectItem value="inch">inch</SelectItem>
+          </SelectContent>
+        </Select></label>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.dualUnits')}</span><Checkbox className={TICK} aria-label={t('drawWs.sheet.ariaDualUnits')} title={t('drawWs.sheet.dualUnitsTitle')} checked={!!settings.dual} onChange={e => { const { dual: _d, ...rest } = settings; void _d; onChange(e.target.checked ? { ...rest, dual: true } : rest); }} /></label>
         <Collapsible>
           <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] transition-colors hover:bg-muted/40 hover:text-foreground">{translateDrawing(locale, 'sheet.details')}</CollapsibleTrigger>
@@ -298,14 +332,17 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
               if (raw === '') delete next[unit]; else if (Number.isInteger(n) && n >= 0 && n <= 6) next[unit] = n; else return;
               onChange(next.mm === undefined && next.inch === undefined ? rest : { ...rest, precision: next });
             }} /></label>)}
-          <label className={FIELD}><span>{t('drawWs.sheet.inchFormat')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.inchFormat')} title={t('drawWs.sheet.inchFormatTitle')} value={settings.inchFraction !== undefined ? String(settings.inchFraction) : ''} onChange={e => {
-            const raw = e.target.value, { inchFraction: _f, ...rest } = settings; void _f;
-            const denom = Number(raw) as InchFractionDenominator;
-            onChange(raw === '' ? rest : { ...rest, inchFraction: denom });
+          <label className={FIELD}><span>{t('drawWs.sheet.inchFormat')}</span><Select value={settings.inchFraction !== undefined ? String(settings.inchFraction) : '__decimal__'} onValueChange={v => {
+            const { inchFraction: _f, ...rest } = settings; void _f;
+            const denom = Number(v) as InchFractionDenominator;
+            onChange(v === '__decimal__' ? rest : { ...rest, inchFraction: denom });
           }}>
-            <option value="">{t('drawWs.sheet.decimal')}</option>
-            {INCH_FRACTION_DENOMINATORS.map(d => <option key={d} value={String(d)}>1/{d}&quot;</option>)}
-          </NativeSelect></label>
+            <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.inchFormat')} title={t('drawWs.sheet.inchFormatTitle')}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__decimal__">{t('drawWs.sheet.decimal')}</SelectItem>
+              {INCH_FRACTION_DENOMINATORS.map(d => <SelectItem key={d} value={String(d)}>1/{d}&quot;</SelectItem>)}
+            </SelectContent>
+          </Select></label>
           {settings.inchFraction !== undefined && <div className="empty" aria-label={t('drawWs.sheet.ariaInchFormatScope')}>{t('drawWs.sheet.inchFormatScopeText', { denom: settings.inchFraction })}</div>}
           </CollapsibleContent>
         </Collapsible>
@@ -359,8 +396,12 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           const made = cutsMade?.find(c => sameSection(c, x));
           return <div key={x.id} className="flex flex-col"><div className={FIELD} aria-label={t('drawWs.sheet.ariaSection', { id: x.id })}>
             <span>{t('drawWs.sheet.sectionLabel', { id: x.id })}</span>
-            <NativeSelect className={CONTROL} aria-label={t('drawWs.sheet.ariaSectionView', { id: x.id })} value={x.view} onChange={e => { const view = e.target.value as SectionViewId, at = defaultSectionCutAt(views, bodies, view, settings.orientation); if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
-              {SECTION_VIEWS.map(v => <option key={v} value={v}>{translateDrawingViewLabel(locale, v)}</option>)}</NativeSelect>
+            <Select value={x.view} onValueChange={val => { const view = val as SectionViewId, at = defaultSectionCutAt(views, bodies, view, settings.orientation); if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.sheet.ariaSectionView', { id: x.id })}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {SECTION_VIEWS.map(v => <SelectItem key={v} value={v}>{translateDrawingViewLabel(locale, v)}</SelectItem>)}
+              </SelectContent>
+            </Select>
             <span className="num flex items-center gap-1"><Input type="text" inputMode="decimal" className="w-20 text-right" aria-label={t('drawWs.sheet.ariaSectionAt', { id: x.id })} value={sectionAt?.id === x.id ? sectionAt.text : String(x.at)}
               onFocus={e => e.currentTarget.select()}
               onChange={e => setSectionAt({ id: x.id, text: e.target.value })}
@@ -505,42 +546,36 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
           </label>
           <label className={FIELD}>
             <span>{t('surfaceRoughness.metric')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('surfaceRoughness.metric')}
-              value={srMetric}
-              onChange={e => setSrMetric(e.target.value as SurfaceRoughnessMetric)}
-            >
-              <option value="Ra">Ra</option>
-              <option value="Rz">Rz</option>
-            </NativeSelect>
+            <Select value={srMetric} onValueChange={v => setSrMetric(v as SurfaceRoughnessMetric)}>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('surfaceRoughness.metric')}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Ra">Ra</SelectItem>
+                <SelectItem value="Rz">Rz</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
           <label className={FIELD}>
             <span>{t('surfaceRoughness.valueUm')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('surfaceRoughness.valueUm')}
-              value={srValue}
-              onChange={e => setSrValue(e.target.value)}
-            >
-              {STANDARD_RA_VALUES_UM.map(v => (
-                <option key={v} value={String(v)}>{v} µm</option>
-              ))}
-            </NativeSelect>
+            <Select value={srValue} onValueChange={v => setSrValue(v)}>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('surfaceRoughness.valueUm')}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {STANDARD_RA_VALUES_UM.map(v => (
+                  <SelectItem key={v} value={String(v)}>{v} µm</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <label className={FIELD}>
             <span>{t('surfaceRoughness.process')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('surfaceRoughness.process')}
-              value={srProcess}
-              onChange={e => setSrProcess(e.target.value as SurfaceRoughnessProcess)}
-            >
-              <option value="machined">{t('surfaceRoughness.process.machined')}</option>
-              <option value="ground">{t('surfaceRoughness.process.ground')}</option>
-              <option value="cast">{t('surfaceRoughness.process.cast')}</option>
-              <option value="unspecified">{t('surfaceRoughness.process.unspecified')}</option>
-            </NativeSelect>
+            <Select value={srProcess} onValueChange={v => setSrProcess(v as SurfaceRoughnessProcess)}>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('surfaceRoughness.process')}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="machined">{t('surfaceRoughness.process.machined')}</SelectItem>
+                <SelectItem value="ground">{t('surfaceRoughness.process.ground')}</SelectItem>
+                <SelectItem value="cast">{t('surfaceRoughness.process.cast')}</SelectItem>
+                <SelectItem value="unspecified">{t('surfaceRoughness.process.unspecified')}</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
           <label className={FIELD}>
             <span>{t('surfaceRoughness.setupId')}</span>

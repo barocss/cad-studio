@@ -22,7 +22,13 @@ import {
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../../i18n/studioI18n';
 import { translateDrawing, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
@@ -121,13 +127,36 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           >
             {translateDrawing(locale, 'export.inspectionCsv')}
           </Button>
-          {setPdfTextMode && <NativeSelect className={`${CONTROL} min-w-[118px] pr-7`} aria-label={t('drawExport.pdfTextModeAria')} value={pdfTextMode} onChange={e => setPdfTextMode(e.target.value as PdfTextMode)} title={t('drawExport.pdfTextModeTip')}>
-            <option value="text">{translateDrawing(locale, 'export.pdfText')}</option><option value="outline">{translateDrawing(locale, 'export.pdfOutline')}</option>
-          </NativeSelect>}
-          <NativeSelect className={CONTROL} aria-label={t('drawExport.dxfVersionAria')} value={dxfVersion} onChange={e => setDxfVersion(e.target.value as DxfVersion)} title={t('drawExport.dxfVersionTip')}>
-            <option value="AC1015">2000</option><option value="AC1009">R12</option>
-          </NativeSelect>
-          {cuts.length > 1 && <NativeSelect className={CONTROL} aria-label={t('drawExport.sectionDxfSelectAria')} value={dxfCut?.id} onChange={e => setDxfSection(e.target.value)} title={t('drawExport.sectionDxfSelectTip')}>{cuts.map(c => <option key={c.id} value={c.id}>{c.id}–{c.id}</option>)}</NativeSelect>}
+          {setPdfTextMode && (
+            <Select value={pdfTextMode} onValueChange={v => setPdfTextMode(v as PdfTextMode)}>
+              <SelectTrigger size="sm" className={`${CONTROL} w-auto min-w-[118px]`} aria-label={t('drawExport.pdfTextModeAria')} title={t('drawExport.pdfTextModeTip')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="text">{translateDrawing(locale, 'export.pdfText')}</SelectItem>
+                <SelectItem value="outline">{translateDrawing(locale, 'export.pdfOutline')}</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          <Select value={dxfVersion} onValueChange={v => setDxfVersion(v as DxfVersion)}>
+            <SelectTrigger size="sm" className={`${CONTROL} w-auto min-w-[76px]`} aria-label={t('drawExport.dxfVersionAria')} title={t('drawExport.dxfVersionTip')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="AC1015">2000</SelectItem>
+              <SelectItem value="AC1009">R12</SelectItem>
+            </SelectContent>
+          </Select>
+          {cuts.length > 1 && (
+            <Select value={dxfCut?.id ?? cuts[0]?.id} onValueChange={v => setDxfSection(v)}>
+              <SelectTrigger size="sm" className={`${CONTROL} w-auto min-w-[78px]`} aria-label={t('drawExport.sectionDxfSelectAria')} title={t('drawExport.sectionDxfSelectTip')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {cuts.map(c => <SelectItem key={c.id} value={c.id}>{c.id}–{c.id}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
           {dxfCut && <Button variant="outline" size="sm" onClick={() => { exportSectionDxf(); notifyExport(t('drawExport.sectionNotice', { id: dxfCut.id })); }} aria-label={t('drawExport.exportSectionDxfAria')} title={t('drawExport.exportSectionDxfTip', { id: dxfCut.id })}><Icon name="download" small /> {dxfCut.id}–{dxfCut.id} DXF</Button>}
         </div>
         {exportNotice && (
@@ -146,54 +175,60 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
             </div>
             <label className={FIELD}>
               <span>{translateDrawing(locale, 'export.sheet')}</span>
-              <NativeSelect
-                className={CONTROL}
-                aria-label={t('drawExport.isoAnsiSheetSizeAria')}
-                data-projection-sheet-size
+              <Select
                 value={projectionExport.config.sheetSize}
-                onChange={e => projectionExport.onChange({
+                onValueChange={v => projectionExport.onChange({
                   ...projectionExport.config,
-                  sheetSize: e.target.value as SheetSizeName,
+                  sheetSize: v as SheetSizeName,
                 })}
               >
-                {PROJECTION_SHEET_SIZE_OPTIONS.map(opt => (
-                  <option key={opt.id} value={opt.id}>{opt.label}</option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawExport.isoAnsiSheetSizeAria')} data-projection-sheet-size>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROJECTION_SHEET_SIZE_OPTIONS.map(opt => (
+                    <SelectItem key={opt.id} value={opt.id}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className={FIELD}>
               <span>{translateDrawing(locale, 'export.dxfMode')}</span>
-              <NativeSelect
-                className="w-auto min-w-[148px] max-w-[70%] shrink-0"
-                aria-label={t('drawExport.layeredDxfModeAria')}
-                data-projection-dxf-mode
+              <Select
                 value={projectionExport.config.dxfMode}
-                onChange={e => projectionExport.onChange({
+                onValueChange={v => projectionExport.onChange({
                   ...projectionExport.config,
-                  dxfMode: e.target.value as DxfDrawingMode,
+                  dxfMode: v as DxfDrawingMode,
                 })}
               >
-                {PROJECTION_DXF_MODES.map(opt => (
-                  <option key={opt.id} value={opt.id}>{t(`drawExport.dxfMode.${opt.id}` as StudioMessageKey)}</option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger size="sm" className="w-auto min-w-[148px] max-w-[70%] shrink-0" aria-label={t('drawExport.layeredDxfModeAria')} data-projection-dxf-mode>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROJECTION_DXF_MODES.map(opt => (
+                    <SelectItem key={opt.id} value={opt.id}>{t(`drawExport.dxfMode.${opt.id}` as StudioMessageKey)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className={FIELD}>
               <span>{translateDrawing(locale, 'export.dxfUnits')}</span>
-              <NativeSelect
-                className={CONTROL}
-                aria-label={t('drawExport.layeredDxfUnitsAria')}
-                data-projection-dxf-units
+              <Select
                 value={projectionExport.config.dxfUnits}
-                onChange={e => projectionExport.onChange({
+                onValueChange={v => projectionExport.onChange({
                   ...projectionExport.config,
-                  dxfUnits: e.target.value as DxfUnits,
+                  dxfUnits: v as DxfUnits,
                 })}
               >
-                {PROJECTION_DXF_UNITS.map(opt => (
-                  <option key={opt.id} value={opt.id}>{opt.label}</option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawExport.layeredDxfUnitsAria')} data-projection-dxf-units>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROJECTION_DXF_UNITS.map(opt => (
+                    <SelectItem key={opt.id} value={opt.id}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className={FIELD}>
               <span>{translateDrawing(locale, 'export.dimText')}</span>
