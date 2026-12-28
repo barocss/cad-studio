@@ -12,18 +12,19 @@ import {
   type SupplierPartCategory,
 } from '../catalog/supplierPartCatalogBridge';
 import { planAnchoredInsert } from '../assembly/anchoredInsert';
-import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface SupplierCatalogBrowserProps {
   onInsertAtMateConnector?: (payload: MateConnectorInsertPayload) => void;
 }
 
-const CATEGORY_TABS: readonly { id: SupplierPartCategory | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'fastener', label: 'Fasteners' },
-  { id: 'extrusion', label: '80/20' },
-  { id: 'bearing', label: 'Bearings' },
-  { id: 'linear', label: 'Linear' },
+const CATEGORY_TABS: readonly { id: SupplierPartCategory | 'all'; labelKey: StudioI18nKey }[] = [
+  { id: 'all', labelKey: 'supplier.cat.all' },
+  { id: 'fastener', labelKey: 'supplier.cat.fastener' },
+  { id: 'extrusion', labelKey: 'supplier.cat.extrusion' },
+  { id: 'bearing', labelKey: 'supplier.cat.bearing' },
+  { id: 'linear', labelKey: 'supplier.cat.linear' },
 ];
 
 const SIZE_FILTERS = ['all', 'M3', 'M4', 'M5', 'M6', 'M8', '2020', '4040', '608-2RS'] as const;
@@ -77,6 +78,7 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
   onInsertAtMateConnector,
 }: SupplierCatalogBrowserProps) {
   const locale = useStudioLocale();
+  const t = useStudioT();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<SupplierPartCategory | 'all'>('all');
   const [sizeCode, setSizeCode] = useState<string>('all');
@@ -125,21 +127,21 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
   const handleImportStepUrl = useCallback(() => {
     const imported = parseExternalStepImportUrl(stepUrl);
     if (!imported) {
-      setStatusMessage('Enter a valid STEP URL (e.g. MISUMI / TraceParts / GrabCAD / .step).');
+      setStatusMessage(t('supplier.invalidStepUrl'));
       return;
     }
     handleInsertPart(imported);
     setStepUrl('');
-  }, [handleInsertPart, stepUrl]);
+  }, [handleInsertPart, stepUrl, t]);
 
   return (
     <section
       className="mt-2 flex flex-col gap-2 rounded-lg border border-[var(--line-soft)] bg-[var(--bg-soft)]/70 p-2 text-xs"
-      aria-label="Supplier standard parts catalog browser"
+      aria-label={t('supplier.sectionAria')}
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-[var(--fg)]">Supplier Catalog Bridge</span>
+          <span className="font-semibold text-[var(--fg)]">{t('supplier.title')}</span>
           <Badge variant="secondary" className="text-[10px]">
             {parts.length}
           </Badge>
@@ -150,7 +152,7 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
           className="h-5 px-1.5 text-[10px]"
           onClick={() => setShowPluginTemplate((v) => !v)}
         >
-          {showPluginTemplate ? 'Hide SDK' : 'Plugin SDK'}
+          {showPluginTemplate ? t('supplier.hideSdk') : t('supplier.showSdk')}
         </Button>
       </div>
 
@@ -161,12 +163,12 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           e.stopPropagation();
         }}
-        placeholder="Search SKU, ISO/DIN, 80/20, MISUMI…"
+        placeholder={t('supplier.searchPlaceholder')}
         className="h-7 text-[11px]"
-        aria-label="Search supplier standard parts"
+        aria-label={t('supplier.searchAria')}
       />
 
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Supplier part categories">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={t('supplier.categoriesAria')}>
         {CATEGORY_TABS.map((tab) => (
           <Button
             key={tab.id}
@@ -175,12 +177,12 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
             className="h-5 px-1.5 text-[10px]"
             onClick={() => setCategory(tab.id)}
           >
-            {tab.label}
+            {t(tab.labelKey)}
           </Button>
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Parametric size filter">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={t('supplier.sizeFilterAria')}>
         {SIZE_FILTERS.map((sz) => (
           <Button
             key={sz}
@@ -189,14 +191,14 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
             className="h-5 px-1.5 font-mono text-[10px]"
             onClick={() => setSizeCode(sz)}
           >
-            {sz === 'all' ? 'All sizes' : sz}
+            {sz === 'all' ? t('supplier.allSizes') : sz}
           </Button>
         ))}
       </div>
 
       <div className="flex max-h-52 flex-col gap-1.5 overflow-y-auto pr-0.5">
         {parts.length === 0 ? (
-          <div className="py-2 text-center text-[11px] text-[var(--muted)]">No matching supplier parts.</div>
+          <div className="py-2 text-center text-[11px] text-[var(--muted)]">{t('supplier.empty')}</div>
         ) : (
           parts.map((part) => (
             <div
@@ -216,10 +218,10 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
                 size="xs"
                 variant="secondary"
                 className="h-6 shrink-0 px-2 text-[10px]"
-                title={`Insert ${part.sku} at active Mate Connector (preserves BOM SKU & mass)`}
+                title={t('supplier.insertTip', { sku: part.sku })}
                 onClick={() => handleInsertPart(part)}
               >
-                Insert
+                {t('supplier.insertBtn')}
               </Button>
             </div>
           ))
@@ -238,12 +240,12 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
             }
             e.stopPropagation();
           }}
-          placeholder="MISUMI / TraceParts / GrabCAD STEP URL…"
+          placeholder={t('supplier.stepUrlPlaceholder')}
           className="h-7 flex-1 text-[10px]"
-          aria-label="External supplier STEP URL"
+          aria-label={t('supplier.stepUrlAria')}
         />
         <Button size="xs" variant="outline" className="h-7 px-2 text-[10px]" onClick={handleImportStepUrl}>
-          Import STEP
+          {t('supplier.importStepBtn')}
         </Button>
       </div>
 

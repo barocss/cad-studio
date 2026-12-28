@@ -23,6 +23,8 @@ import type { StudioNotice } from '../app/studioNotice';
 import { PcbRevisionDiffSection } from './PcbRevisionDiffSection';
 
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 interface Props {
   doc: StudioDoc;
   rootBodies: readonly BodyResult[];
@@ -67,21 +69,21 @@ function fitStatusColor(status: PcbFitCheckStatus): string {
   }
 }
 
-function fitStatusWord(status: PcbFitCheckStatus): string {
+function fitStatusWordKey(status: PcbFitCheckStatus): StudioI18nKey {
   switch (status) {
-    case 'pass': return 'PASS';
-    case 'fail': return 'FAIL';
-    case 'untested': return 'UNTESTED · 미검사';
+    case 'pass': return 'stepCheck.fitStatusPass';
+    case 'fail': return 'stepCheck.fitStatusFail';
+    case 'untested': return 'stepCheck.fitStatusUntested';
   }
 }
 
-function componentStatusLabel(status: PcbComponentVerificationStatus): string {
+function componentStatusLabelKey(status: PcbComponentVerificationStatus): StudioI18nKey {
   switch (status) {
-    case 'matched': return 'Matched';
-    case 'mismatch': return 'Mismatch';
-    case 'missing_step_model': return 'Missing STEP model';
-    case 'dnp_omitted': return 'DNP (unpopulated)';
-    case 'dnp_unexpectedly_present': return 'DNP present';
+    case 'matched': return 'stepCheck.compMatched';
+    case 'mismatch': return 'stepCheck.compMismatch';
+    case 'missing_step_model': return 'stepCheck.compMissing';
+    case 'dnp_omitted': return 'stepCheck.compDnpOmitted';
+    case 'dnp_unexpectedly_present': return 'stepCheck.compDnpPresent';
   }
 }
 
@@ -130,6 +132,7 @@ export function StepAssemblyCheckPanel({
   onSelectInstance,
   onNotice,
 }: Props) {
+  const t = useStudioT();
   const fileInput = useRef<HTMLInputElement>(null);
   const fitFileInput = useRef<HTMLInputElement>(null);
   const revFileInput = useRef<HTMLInputElement>(null);
@@ -207,24 +210,24 @@ export function StepAssemblyCheckPanel({
   };
 
   const pillText = placedBusy
-    ? 'CHECKING…'
+    ? t('stepCheck.statusChecking')
     : report.completenessStatus === 'verified'
-      ? 'VERIFIED'
+      ? t('stepCheck.statusVerified')
       : report.completenessStatus === 'incomplete'
         ? (report.summary.missingStepModels > 0
-            ? `INCOMPLETE · ${report.summary.missingStepModels} MISSING MODEL`
-            : 'INCOMPLETE')
-        : 'UNKNOWN · 미확인';
+            ? t('stepCheck.statusIncompleteMissing', { count: report.summary.missingStepModels })
+            : t('stepCheck.statusIncomplete'))
+        : t('stepCheck.statusUnknown');
 
   return (
     <section
       className="card"
       data-testid="step-assembly-check-panel"
-      aria-label="STEP assembly verification"
+      aria-label={t('stepCheck.sectionAria')}
       style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, gap: 8 }}
     >
       <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <span>STEP ASSEMBLY CHECK</span>
+        <span>{t('stepCheck.title')}</span>
         <span
           className="pill"
           data-testid="pcb-step-status"
@@ -238,13 +241,13 @@ export function StepAssemblyCheckPanel({
         </span>
       </div>
 
-      <div className="kv"><span>Units</span><b>{report.units}{report.unitsOk ? '' : ' (mismatch)'}</b></div>
-      <div className="kv"><span>Instances</span><b>{report.occurrenceCount}</b></div>
+      <div className="kv"><span>{t('stepCheck.units')}</span><b>{report.units}{report.unitsOk ? '' : t('stepCheck.unitsMismatch')}</b></div>
+      <div className="kv"><span>{t('stepCheck.instances')}</span><b>{report.occurrenceCount}</b></div>
       {report.assemblyBoundsMM && (
-        <div className="kv"><span>World bounds</span><b>{formatBounds(report.assemblyBoundsMM)}</b></div>
+        <div className="kv"><span>{t('stepCheck.worldBounds')}</span><b>{formatBounds(report.assemblyBoundsMM)}</b></div>
       )}
       {report.totalVolumeMM3 !== null && (
-        <div className="kv"><span>Total volume</span><b>{r2(report.totalVolumeMM3)} mm³</b></div>
+        <div className="kv"><span>{t('stepCheck.totalVolume')}</span><b>{r2(report.totalVolumeMM3)} mm³</b></div>
       )}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -254,7 +257,7 @@ export function StepAssemblyCheckPanel({
           data-testid="pcb-step-load-manifest"
           onClick={() => fileInput.current?.click()}
         >
-          {manifest ? 'Replace manifest…' : 'Load manifest…'}
+          {manifest ? t('stepCheck.replaceManifest') : t('stepCheck.loadManifest')}
         </Button>
         {manifest && (
           <Button
@@ -263,14 +266,14 @@ export function StepAssemblyCheckPanel({
             data-testid="pcb-step-clear-manifest"
             onClick={() => onManifestChange(null)}
           >
-            Clear manifest
+            {t('stepCheck.clearManifest')}
           </Button>
         )}
         <input
           ref={fileInput}
           type="file"
           accept=".json,application/json"
-          aria-label="Load PCB STEP manifest"
+          aria-label={t('stepCheck.loadManifestAria')}
           data-testid="pcb-step-manifest-input"
           hidden
           onChange={e => { void handleLoadManifest(e); }}
@@ -283,7 +286,7 @@ export function StepAssemblyCheckPanel({
               data-testid="pcb-fit-load-spec"
               onClick={() => fitFileInput.current?.click()}
             >
-              {fitSpec ? 'Replace fit spec…' : 'Load fit spec…'}
+              {fitSpec ? t('stepCheck.replaceFitSpec') : t('stepCheck.loadFitSpec')}
             </Button>
             {fitSpec && (
               <Button
@@ -292,14 +295,14 @@ export function StepAssemblyCheckPanel({
                 data-testid="pcb-fit-clear-spec"
                 onClick={() => onFitSpecChange(null)}
               >
-                Clear fit spec
+                {t('stepCheck.clearFitSpec')}
               </Button>
             )}
             <input
               ref={fitFileInput}
               type="file"
               accept=".json,application/json"
-              aria-label="Load PCB enclosure fit spec"
+              aria-label={t('stepCheck.loadFitSpecAria')}
               data-testid="pcb-fit-spec-input"
               hidden
               onChange={e => { void handleLoadFitSpec(e); }}
@@ -315,13 +318,13 @@ export function StepAssemblyCheckPanel({
               disabled={revisionBusy}
               onClick={() => revFileInput.current?.click()}
             >
-              {revisionBusy ? 'Comparing…' : revisionCandidate ? 'Load other rev…' : 'Compare revision…'}
+              {revisionBusy ? t('stepCheck.comparingRevision') : revisionCandidate ? t('stepCheck.loadOtherRevision') : t('stepCheck.compareRevision')}
             </Button>
             <input
               ref={revFileInput}
               type="file"
               accept=".step,.stp,.bcad"
-              aria-label="Load PCB revision B file"
+              aria-label={t('stepCheck.loadRevisionAria')}
               data-testid="pcb-rev-file-input"
               hidden
               onChange={e => {
@@ -462,7 +465,7 @@ export function StepAssemblyCheckPanel({
                       </span>
                     )}
                     <span style={{ color: componentStatusColor(c.status), fontSize: 11, fontWeight: 600, flexShrink: 0, whiteSpace: 'nowrap' }}>
-                      {componentStatusLabel(c.status)}
+                      {t(componentStatusLabelKey(c.status))}
                     </span>
                   </div>
                   {c.actualWorldBoundsMM ? (
@@ -568,7 +571,7 @@ export function StepAssemblyCheckPanel({
             <b style={{ color: fitStatusColor(fitReport.datumCheck.status) }}>
               {fitReport.datumCheck.seatingGapMM !== undefined
                 ? `Z ${r2(fitReport.datumCheck.boardBottomZMM!)} mm (${r2Signed(fitReport.datumCheck.seatingGapMM)} mm)`
-                : fitStatusWord(fitReport.datumCheck.status)}
+                : t(fitStatusWordKey(fitReport.datumCheck.status))}
             </b>
           </div>
 
@@ -588,7 +591,7 @@ export function StepAssemblyCheckPanel({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <span className="small"><b>{h.id}</b> · Ø{r2(h.pcbDiameterMM ?? h.expectedBoardDiameterMM)} mm</span>
                   <span style={{ color: fitStatusColor(h.status), fontSize: 11, fontWeight: 600 }}>
-                    Alignment · {fitStatusWord(h.status)}
+                    Alignment · {t(fitStatusWordKey(h.status))}
                   </span>
                 </div>
                 <div className="muted small">
@@ -614,8 +617,8 @@ export function StepAssemblyCheckPanel({
               <span className="small"><b>Lid clearance</b>{fitReport.lidClearance.tallestRefdes ? ` · ${fitReport.lidClearance.tallestRefdes}` : ''}</span>
               <span style={{ color: fitStatusColor(fitReport.lidClearance.status), fontSize: 11, fontWeight: 600 }}>
                 {fitReport.lidClearance.clearanceMM !== undefined
-                  ? `${r2Signed(fitReport.lidClearance.clearanceMM)} mm · ${fitStatusWord(fitReport.lidClearance.status)}`
-                  : fitStatusWord(fitReport.lidClearance.status)}
+                  ? `${r2Signed(fitReport.lidClearance.clearanceMM)} mm · ${t(fitStatusWordKey(fitReport.lidClearance.status))}`
+                  : t(fitStatusWordKey(fitReport.lidClearance.status))}
               </span>
             </div>
             <div className="muted small">{fitReport.lidClearance.reason}</div>
@@ -630,7 +633,7 @@ export function StepAssemblyCheckPanel({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <span className="small"><b>{port.connectorRefdes}</b> · Panel opening</span>
                   <span style={{ color: fitStatusColor(port.status), fontSize: 11, fontWeight: 600 }}>
-                    {port.occluded ? 'OCCLUDED · FAIL' : fitStatusWord(port.status)}
+                    {port.occluded ? 'OCCLUDED · FAIL' : t(fitStatusWordKey(port.status))}
                   </span>
                 </div>
                 <div className="muted small">
@@ -650,7 +653,7 @@ export function StepAssemblyCheckPanel({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <span className="small"><b>Cable plug</b> · {port.cablePlug.evaluated ? `${r2(port.cablePlug.noseLengthMM ?? 0)} mm nose` : 'Envelope'}</span>
                   <span style={{ color: fitStatusColor(port.cablePlug.status), fontSize: 11, fontWeight: 600 }}>
-                    {fitStatusWord(port.cablePlug.status)}
+                    {t(fitStatusWordKey(port.cablePlug.status))}
                   </span>
                 </div>
                 <div className="muted small">{port.cablePlug.reason}</div>

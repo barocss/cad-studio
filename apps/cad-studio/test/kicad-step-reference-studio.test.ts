@@ -97,7 +97,7 @@ test('Studio openImportedFile resolves XCAF names, warns Unknown without manifes
     onManifestChange() {},
     onNotice() {},
   }));
-  assert.match(unknownHtml, /UNKNOWN · 미확인/);
+  assert.match(unknownHtml, /UNKNOWN/);
   assert.match(unknownHtml, /Load manifest…/);
   assert.match(unknownHtml, /RefBoard_PCB/);
   assert.match(unknownHtml, /X 0\.\.50 · Y 0\.\.35 · Z 0\.\.1\.6 mm/);
