@@ -28,7 +28,7 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
           <div className="param-filter-row">
             <Input
               className="min-w-0 flex-1 param-filter-input"
-              aria-label="Filter parameters"
+              aria-label={t('pf.aria.filter')}
               placeholder={t('params.filterPlaceholder')}
               value={filterQuery}
               onChange={e => setFilterQuery(e.target.value)}
@@ -41,7 +41,7 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
               }}
             />
             {filterQuery && (
-              <Button variant="ghost" size="xs" aria-label="Clear parameter filter" onClick={() => setFilterQuery('')}>
+              <Button variant="ghost" size="xs" aria-label={t('pf.aria.clearFilter')} onClick={() => setFilterQuery('')}>
                 <Icon name="close" small />
               </Button>
             )}
@@ -49,7 +49,7 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
           <div className="param-controls-toggles">
             <label className="param-batch-toggle">
               <Checkbox
-                aria-label="Apply all edits together"
+                aria-label={t('pf.aria.batch')}
                 checked={batchMode}
                 onChange={e => {
                   const next = e.currentTarget.checked;
@@ -61,7 +61,7 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
             </label>
             <label className="param-batch-toggle">
               <Checkbox
-                aria-label="Show inline sliders"
+                aria-label={t('pf.aria.sliders')}
                 checked={showSliders}
                 onChange={e => setShowSliders(e.currentTarget.checked)}
               />
@@ -70,7 +70,7 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
             {onToggleEditDiff && (
               <label className="param-batch-toggle" title={t('params.diff3dTip')}>
                 <Checkbox
-                  aria-label="Show 3D change diff"
+                  aria-label={t('pf.aria.diff')}
                   checked={showEditDiff !== false}
                   onChange={e => onToggleEditDiff(e.currentTarget.checked)}
                 />
@@ -83,8 +83,8 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
                 variant="ghost"
                 size="xs"
                 className="param-reset-all-btn"
-                aria-label="Reset all parameters"
-                title="Reset all modified parameters to initial values"
+                aria-label={t('pf.aria.resetAll')}
+                title={t('pf.tip.resetAll')}
                 onClick={resetAllParameters}
               >
                 {t('params.reset')}
@@ -92,17 +92,17 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
             )}
           </div>
           {batchMode && (
-            <div className="param-batch-bar" role="region" aria-label="Batch parameter edits">
+            <div className="param-batch-bar" role="region" aria-label={t('pf.aria.batchBar')}>
               <span className="muted small">
                 {pendingCount > 0
                   ? (pendingCount === 1 ? t('params.pendingEditsOne') : t('params.pendingEditsMany', { count: pendingCount }))
                   : t('params.editThenApply')}
               </span>
               <div className="param-batch-actions">
-                <Button variant="ghost" size="xs" aria-label="Discard parameter edits" disabled={pendingCount === 0} onClick={discardBatch}>
+                <Button variant="ghost" size="xs" aria-label={t('pf.aria.discard')} disabled={pendingCount === 0} onClick={discardBatch}>
                   {t('params.discard')}
                 </Button>
-                <Button size="xs" aria-label="Apply all parameter edits" disabled={pendingCount === 0} onClick={applyBatch}>
+                <Button size="xs" aria-label={t('pf.aria.applyAll')} disabled={pendingCount === 0} onClick={applyBatch}>
                   {t('params.applyEdits')}
                 </Button>
               </div>

@@ -77,23 +77,23 @@ export function FrameSections({ doc, onCommit, onError }: { doc: StudioDoc; onCo
     })}
     {/* (Keyed: the form and the buttons are different elements — the file input never becomes a text field.) */}
     {draft ? <div key="form" className="library" aria-label={t('frameSections.rowAria')}>
-      <label className={FIELD}><span>{t('frameSections.id')}</span><Input className={CONTROL} aria-label="Section id" value={draft.id} disabled={draft.editing} onChange={ev => set({ id: ev.target.value })} /></label>
-      <label className={FIELD}><span>{t('frameSections.name')}</span><Input className={CONTROL} aria-label="Section name" value={draft.name} onChange={ev => set({ name: ev.target.value })} /></label>
-      <label className={FIELD}><span>{t('frameSections.kind')}</span><NativeSelect className={CONTROL} aria-label="Section kind" value={draft.kind} onChange={ev => set({ kind: ev.target.value as InlineSection['kind'] })}>
+      <label className={FIELD}><span>{t('frameSections.id')}</span><Input className={CONTROL} aria-label={t('fs.aria.id')} value={draft.id} disabled={draft.editing} onChange={ev => set({ id: ev.target.value })} /></label>
+      <label className={FIELD}><span>{t('frameSections.name')}</span><Input className={CONTROL} aria-label={t('fs.aria.name')} value={draft.name} onChange={ev => set({ name: ev.target.value })} /></label>
+      <label className={FIELD}><span>{t('frameSections.kind')}</span><NativeSelect className={CONTROL} aria-label={t('fs.aria.kind')} value={draft.kind} onChange={ev => set({ kind: ev.target.value as InlineSection['kind'] })}>
         {(Object.keys(KINDS) as InlineSection['kind'][]).map(k => <option key={k} value={k}>{t(KIND_LABEL_KEYS[k])}</option>)}</NativeSelect></label>
       {(draft.kind === 'i-beam' || draft.kind === 'channel') && <div className="muted small" id="section-profile-help">
         {draft.kind === 'i-beam' ? t('frameSections.profileHelpIBeam') : t('frameSections.profileHelpChannel')}
       </div>}
       {KINDS[draft.kind].map(([k, labelKey]) => <label key={k} className={FIELD}><span>{t(labelKey)}</span><Input className={CONTROL} aria-label={`Section ${k}`} inputMode="decimal" aria-describedby={draft.kind === 'i-beam' || draft.kind === 'channel' ? 'section-profile-help' : undefined} value={draft.dims[k] ?? ''} onChange={ev => set({ dims: { ...draft.dims, [k]: ev.target.value } })} /></label>)}
-      <label className={FIELD}><span>{t('frameSections.source')}</span><Input className={CONTROL} aria-label="Section source" placeholder={t('frameSections.sourcePlaceholder')} value={draft.source} onChange={ev => set({ source: ev.target.value })} /></label>
-      <label className={FIELD}><span>{t('frameSections.estimate')}</span><input type="checkbox" className={TICK} aria-label="Section estimate" checked={draft.estimate} disabled={!!draft.source.trim()} onChange={ev => set({ estimate: ev.target.checked })} /></label>
+      <label className={FIELD}><span>{t('frameSections.source')}</span><Input className={CONTROL} aria-label={t('fs.aria.source')} placeholder={t('frameSections.sourcePlaceholder')} value={draft.source} onChange={ev => set({ source: ev.target.value })} /></label>
+      <label className={FIELD}><span>{t('frameSections.estimate')}</span><input type="checkbox" className={TICK} aria-label={t('fs.aria.estimate')} checked={draft.estimate} disabled={!!draft.source.trim()} onChange={ev => set({ estimate: ev.target.checked })} /></label>
       <div className="flex flex-wrap gap-1">
-        <Button variant="default" aria-label="Save section" onClick={() => { if (apply([rowOf(draft)])) setDraft(null); }}>{t('frameSections.save')}</Button>
-        <Button variant="ghost" aria-label="Cancel section" onClick={() => setDraft(null)}>{t('frameSections.cancel')}</Button>
+        <Button variant="default" aria-label={t('fs.aria.save')} onClick={() => { if (apply([rowOf(draft)])) setDraft(null); }}>{t('frameSections.save')}</Button>
+        <Button variant="ghost" aria-label={t('fs.aria.cancel')} onClick={() => setDraft(null)}>{t('frameSections.cancel')}</Button>
       </div>
     </div> : <div key="actions" className="row-actions">
-      <Button variant="ghost" aria-label="Add section" onClick={() => setDraft({ ...EMPTY })}>{t('frameSections.add')}</Button>
-      <Button variant="ghost" asChild><label className="file-button">{t('frameSections.addFile')}<input type="file" accept="application/json,.json" aria-label="Sections file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
+      <Button variant="ghost" aria-label={t('fs.aria.add')} onClick={() => setDraft({ ...EMPTY })}>{t('frameSections.add')}</Button>
+      <Button variant="ghost" asChild><label className="file-button">{t('frameSections.addFile')}<input type="file" accept="application/json,.json" aria-label={t('fs.aria.file')} hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
     </div>}
   </section>;
 }

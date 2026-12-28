@@ -74,9 +74,9 @@ export function InstancePatternControls({ inst, pattern, occurrenceOf, onAdd, on
   const errorId = useId();
   useEffect(() => { setDraft(draftOf(pattern)); setError(undefined); }, [pattern]);
   if (occurrenceOf && inst.pattern) return (
-    <div className="kv" role="status" aria-label="Pattern occurrence">
-      <span>Pattern <b>{occurrenceOf.id}</b> · {inst.pattern.k + 1} of {occurrenceOf.count}</span>
-      <Button variant="ghost" title="Leave this occurrence out of the pattern (editing the pattern's skip list brings it back)" onClick={onSkip}>Skip</Button>
+    <div className="kv" role="status" aria-label={t('ip.aria.occurrence')}>
+      <span>{t('ip.title')} <b>{occurrenceOf.id}</b> · {inst.pattern.k + 1} / {occurrenceOf.count}</span>
+      <Button variant="ghost" title="Leave this occurrence out of the pattern (editing the pattern's skip list brings it back)" onClick={onSkip}>{t('ip.skip')}</Button>
     </div>);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => { setDraft(d => ({ ...d, [k]: v })); setError(undefined); };
   const apply = () => {
@@ -92,45 +92,45 @@ export function InstancePatternControls({ inst, pattern, occurrenceOf, onAdd, on
   if (!open && !pattern) return <Button variant="ghost" onClick={() => setOpen(true)} title={t('instancePanel.patternTitle')}>{t('instancePanel.patternBtn')}</Button>;
   const kind = pattern ? (pattern.kind === 'linear' ? 'linear' : 'circular') : draft.kind;
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-border p-2" role="group" aria-label="Instance pattern" aria-describedby={error ? errorId : undefined}>
-      <div className="card-title">PATTERN{pattern ? ` · ${pattern.id}` : ''}</div>
-      {!pattern && <label className={FIELD}><span>Kind</span>
-        <NativeSelect aria-label="Pattern kind" value={draft.kind} onChange={e => set('kind', e.target.value as Draft['kind'])}><option value="linear">Linear</option><option value="circular">Circular</option></NativeSelect></label>}
-      <label className={FIELD}><span>Count</span><input aria-label="Pattern count" type="number" step="1" value={draft.count} onChange={e => set('count', e.target.value)} /></label>
+    <div className="flex flex-col gap-1 rounded-md border border-border p-2" role="group" aria-label={t('ip.aria.group')} aria-describedby={error ? errorId : undefined}>
+      <div className="card-title">{t('ip.title')}{pattern ? ` · ${pattern.id}` : ''}</div>
+      {!pattern && <label className={FIELD}><span>{t('ip.kind')}</span>
+        <NativeSelect aria-label={t('ip.kindAria')} value={draft.kind} onChange={e => set('kind', e.target.value as Draft['kind'])}><option value="linear">{t('ip.linear')}</option><option value="circular">{t('ip.circular')}</option></NativeSelect></label>}
+      <label className={FIELD}><span>{t('ip.count')}</span><input aria-label={t('ip.countAria')} type="number" step="1" value={draft.count} onChange={e => set('count', e.target.value)} /></label>
       {kind === 'linear'
-        ? <label className={FIELD}><span>Spacing mm</span><input aria-label="Pattern spacing" type="number" step="any" value={draft.spacing} onChange={e => set('spacing', e.target.value)} /></label>
-        : <label className={FIELD}><span>Angle °</span><input aria-label="Pattern angle" type="number" step="any" value={draft.angle} onChange={e => set('angle', e.target.value)} /></label>}
-      {kind === 'circular' && <Button variant="ghost" disabled={fullCircleAngle(draft) === undefined} title="Set the angle to 360° divided by count, including the seed; keep the turn direction. Apply to commit." onClick={() => { const angle = fullCircleAngle(draft); if (angle !== undefined) set('angle', angle); }}>Space full circle</Button>}
-      {kind === 'circular' && <label className={FIELD}><span>Orientation</span>
-        <NativeSelect aria-label="Pattern orientation" value={draft.orientation} onChange={e => set('orientation', e.target.value as PatternOrientation)}>
-          <option value="rotate">Rotate with pattern</option><option value="keep">Keep seed orientation</option>
+        ? <label className={FIELD}><span>{t('ip.spacing')}</span><input aria-label={t('ip.spacingAria')} type="number" step="any" value={draft.spacing} onChange={e => set('spacing', e.target.value)} /></label>
+        : <label className={FIELD}><span>{t('ip.angle')}</span><input aria-label={t('ip.angleAria')} type="number" step="any" value={draft.angle} onChange={e => set('angle', e.target.value)} /></label>}
+      {kind === 'circular' && <Button variant="ghost" disabled={fullCircleAngle(draft) === undefined} title="Set the angle to 360° divided by count, including the seed; keep the turn direction. Apply to commit." onClick={() => { const angle = fullCircleAngle(draft); if (angle !== undefined) set('angle', angle); }}>{t('ip.fullCircle')}</Button>}
+      {kind === 'circular' && <label className={FIELD}><span>{t('ip.orientation')}</span>
+        <NativeSelect aria-label={t('ip.orientAria')} value={draft.orientation} onChange={e => set('orientation', e.target.value as PatternOrientation)}>
+          <option value="rotate">{t('ip.orientRotate')}</option><option value="keep">{t('ip.orientKeep')}</option>
         </NativeSelect></label>}
-      <label className={FIELD}><span>{kind === 'linear' ? 'Along' : 'About'}</span>
-        <NativeSelect aria-label="Pattern axis" value={draft.axis} onChange={e => set('axis', e.target.value as Axis)}>{([...Object.keys(AXES), 'Custom'] as Axis[]).map(a => <option key={a} value={a}>{a}</option>)}</NativeSelect></label>
-      {draft.axis === 'Custom' && <fieldset className="flex flex-col gap-1"><legend>{kind === 'linear' ? 'Direction vector' : 'Axis direction'}</legend>
+      <label className={FIELD}><span>{kind === 'linear' ? t('ip.along') : t('ip.about')}</span>
+        <NativeSelect aria-label={t('ip.axisAria')} value={draft.axis} onChange={e => set('axis', e.target.value as Axis)}>{([...Object.keys(AXES), 'Custom'] as Axis[]).map(a => <option key={a} value={a}>{a}</option>)}</NativeSelect></label>
+      {draft.axis === 'Custom' && <fieldset className="flex flex-col gap-1"><legend>{kind === 'linear' ? t('ip.dirVec') : t('ip.axisDir')}</legend>
         {(['X', 'Y', 'Z'] as const).map(a => {
           const key = `vector${a}` as 'vectorX' | 'vectorY' | 'vectorZ';
           return <label key={a} className={FIELD}><span>{a}</span><input aria-label={`Pattern direction ${a}`} type="number" step="any" value={draft[key]} onChange={e => set(key, e.target.value)} /></label>;
         })}
-        <span className="muted">Direction only; length does not change spacing or angle.</span>
+        <span className="muted">{t('ip.dirNote')}</span>
       </fieldset>}
-      {kind === 'circular' && <fieldset className="flex flex-col gap-1"><legend>Axis origin · mm</legend>
+      {kind === 'circular' && <fieldset className="flex flex-col gap-1"><legend>{t('ip.originLegend')}</legend>
         {(['X', 'Y', 'Z'] as const).map(a => {
           const key = `origin${a}` as 'originX' | 'originY' | 'originZ';
           return <label key={a} className={FIELD}><span>{a}</span><input aria-label={`Pattern origin ${a}`} type="number" step="any" value={draft[key]} onChange={e => set(key, e.target.value)} /></label>;
         })}
       </fieldset>}
-      {!!pattern?.skip?.length && <div className="flex flex-col gap-1" role="group" aria-label="Skipped pattern occurrences">
-        <span>Skipped <b>{pattern.skip.map(k => k + 1).join(', ')}</b></span>
+      {!!pattern?.skip?.length && <div className="flex flex-col gap-1" role="group" aria-label={t('ip.skippedAria')}>
+        <span>{t('ip.skipped')} <b>{pattern.skip.map(k => k + 1).join(', ')}</b></span>
         <div className="flex flex-wrap gap-1">
           {pattern.skip.map(k => <Button key={k} variant="ghost" size="xs" aria-label={`Restore occurrence ${k + 1}`} onClick={() => setError(onEdit(restorePatternOccurrence(pattern, k)))}>Restore {k + 1}</Button>)}
-          <Button variant="ghost" size="xs" onClick={() => setError(onEdit({ id: pattern.id, skip: [] }))}>Restore all</Button>
+          <Button variant="ghost" size="xs" onClick={() => setError(onEdit({ id: pattern.id, skip: [] }))}>{t('ip.restoreAll')}</Button>
         </div>
       </div>}
-      {error && <div id={errorId} className="hud-error" role="status" aria-label="Pattern refused">{error}</div>}
+      {error && <div id={errorId} className="hud-error" role="status" aria-label={t('ip.refusedAria')}>{error}</div>}
       <div className="row-actions" style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-        <Button variant="default" onClick={apply}>{pattern ? 'Apply' : 'Make pattern'}</Button>
-        {pattern ? <Button variant="ghost" onClick={() => onDelete(pattern.id)}>Delete pattern</Button> : <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>}
+        <Button variant="default" onClick={apply}>{pattern ? t('ip.apply') : t('ip.make')}</Button>
+        {pattern ? <Button variant="ghost" onClick={() => onDelete(pattern.id)}>{t('ip.delete')}</Button> : <Button variant="ghost" onClick={() => setOpen(false)}>{t('ip.cancel')}</Button>}
       </div>
     </div>);
 }
