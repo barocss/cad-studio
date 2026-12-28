@@ -259,17 +259,21 @@ export function VectorNetworkSketchBar({
       onUi?.({ selectedRegionIds: result.selectedRegionIds.length ? [...result.selectedRegionIds] : undefined });
       if (result.dissolvedWalls.length > 0) {
         setStatusMessage(
-          `${result.selectedRegionIds.length} regions merged · ${result.dissolvedWalls.length} internal wall${result.dissolvedWalls.length === 1 ? '' : 's'} dissolved (${Math.round(result.mergedArea)} mm²)`,
+          t('sketch.region.merged', {
+            count: result.selectedRegionIds.length,
+            walls: result.dissolvedWalls.length,
+            area: Math.round(result.mergedArea),
+          }),
         );
       } else {
         setStatusMessage(
           result.mode === 'solid'
-            ? `Active Solid Profile (${Math.round(result.mergedArea)} mm²)`
-            : 'Region excluded (Hole)',
+            ? t('sketch.region.activeSolid', { area: Math.round(result.mergedArea) })
+            : t('sketch.region.excludedHole'),
         );
       }
     },
-    [regions, sketch.selectedRegionIds, onUi],
+    [regions, sketch.selectedRegionIds, onUi, t],
   );
 
   const handleDirectOffset = useCallback(() => {

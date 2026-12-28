@@ -245,7 +245,7 @@ export function sketchStatus(s: SketchShape | null, solved: SolveResult | null, 
   }
   if (s.kind === 'text') {
     const err = sketchTextShapeError(s);
-    return err ? { text: err, warn: true } : { text: `Text "${s.text.slice(0, 18)}" · Explode text to edit curves`, warn: false };
+    return err ? { text: err, warn: true } : { text: studioT(locale, 'sketch.status.textHint', { text: s.text.slice(0, 18) }), warn: false };
   }
   if (s.kind === 'bezier') {
     if (!wellFormedBezier(s)) return { text: studioT(locale, 'sketch.status.bezierInvalid'), warn: true };
