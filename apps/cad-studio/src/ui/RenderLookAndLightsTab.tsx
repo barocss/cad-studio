@@ -176,7 +176,7 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
           {current.finish && <>
             {slider(t('render.finish.marks'), current.finish.scale, v => setLook({ finish: { ...current.finish!, scale: v } }), 0.05, 3, 0.05)}
             {slider(t('render.finish.depth'), current.finish.strength, v => setLook({ finish: { ...current.finish!, strength: v } }))}
-            {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && <label className={FIELD}><span>{t('render.finish.along')}</span>
+            {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && current.finish.kind !== 'bead_blasted' && <label className={FIELD}><span>{t('render.finish.along')}</span>
               <Select value={axisName(current.finish.axis)} onValueChange={v => setLook({ finish: { ...current.finish!, axis: AXES[v as keyof typeof AXES] } })}>
                 <SelectTrigger className={CONTROL} aria-label="Finish direction">
                   <SelectValue />
