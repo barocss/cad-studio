@@ -383,7 +383,15 @@ export function PipingHvacLabPanel({ onCommit }: PipingHvacLabPanelProps) {
             </div>
           </InspectorSection>
 
-          {valveRes && (
+          {p1Bar <= p2Bar ? (
+            <div
+              role="alert"
+              data-valve-reverse-pressure-warning="true"
+              className="rounded border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
+            >
+              Invalid pressure drop: Inlet P₁ ({p1Bar.toFixed(2)} bar a) must exceed outlet P₂ ({p2Bar.toFixed(2)} bar a).
+            </div>
+          ) : valveRes && (
             <InspectorSection
               title="Cv / Kv &amp; Cavitation"
               meta={
