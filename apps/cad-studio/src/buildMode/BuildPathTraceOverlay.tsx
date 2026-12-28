@@ -14,7 +14,7 @@ export interface BuildPathTraceOverlayProps {
 }
 
 const MAX_DISPLAY_WIDTH = 960;
-const TRACE_BOUNCES = 4;
+const TRACE_BOUNCES = 6;
 
 /**
  * Progressive WebGPU hardware path-tracing preview overlay inside 3D Build View tab.
@@ -204,7 +204,7 @@ export function BuildPathTraceOverlay({
       {/* Top status & action bar */}
       <div className="pointer-events-auto absolute left-1/2 top-16 flex -translate-x-1/2 flex-nowrap items-center gap-2 rounded-full border border-primary/40 bg-[#131926]/92 px-3 py-1.5 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md">
         <span className="inline-flex items-center gap-1.5 font-semibold text-[#7db4ff]">
-          <Icon name="auto_awesome" small className="size-[18px]" />
+          <Icon name="light_mode" small className="size-[18px]" />
           <span>{t('buildMode.pathTrace.title')}</span>
         </span>
 

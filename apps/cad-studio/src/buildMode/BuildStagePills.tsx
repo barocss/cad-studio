@@ -727,7 +727,7 @@ export function BuildStagePills({
             {onTogglePathTrace && (
               <Button
                 type="button"
-                variant="outline"
+                variant={pathTraceOpen ? 'default' : 'outline'}
                 size="xs"
                 onClick={onTogglePathTrace}
                 aria-pressed={pathTraceOpen}
@@ -735,11 +735,11 @@ export function BuildStagePills({
                 data-build-pathtrace-btn="true"
                 className={
                   pathTraceOpen
-                    ? 'h-7 gap-1 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white'
+                    ? 'h-7 gap-1 border border-primary bg-[#2563eb] px-2 text-[12px] font-semibold text-white hover:bg-[#1d4ed8]'
                     : 'h-7 gap-1 border-[#2a3142] bg-[#1b202d] px-2 text-[12px] font-medium text-[#cbd5e1] hover:text-white'
                 }
               >
-                <Icon name="auto_awesome" small className="size-[18px]" />
+                <Icon name="light_mode" small className="size-[18px]" />
                 <span>{t('buildMode.pathTrace.toggle')}</span>
               </Button>
             )}

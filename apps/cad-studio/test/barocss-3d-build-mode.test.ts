@@ -8613,6 +8613,7 @@ test('BuildPathTraceOverlay renders clean controls and BuildStagePills exposes P
   assert.ok(overlayHtml.includes('data-build-pathtrace-overlay="true"'));
   assert.ok(overlayHtml.includes('data-build-pathtrace-save="true"'));
   assert.ok(overlayHtml.includes('data-build-pathtrace-close="true"'));
+  assert.ok(overlayHtml.includes('data-ui-icon="light_mode"'));
   assert.ok(overlayHtml.includes('패스트레이스'));
 
   const pillsHtml = renderToStaticMarkup(
