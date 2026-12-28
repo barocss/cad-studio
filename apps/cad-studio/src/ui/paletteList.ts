@@ -147,6 +147,21 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'fastener' || c.id === 'eye-bolt' || c.id === 'wing-nut' || c.id === 't-slot-nut' || c.id === 'face-thread') {
+        for (const kw of ['패스너', '파스너', '볼트', '너트', '나사', 'fastener', 'bolt', 'nut']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'analysis-zebra' || c.id === 'zebra-analysis' || c.id === 'surface-analysis') {
+        for (const kw of ['제브라', '얼룩말', 'zebra', 'surface continuity']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'analysis-curvature' || c.id === 'curvature-analysis' || c.id === 'surface-analysis') {
+        for (const kw of ['곡률', '곡률 분석', 'curvature']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       const compactTip = tipLabel.replace(/\s+/g, '');
       if (compactTip && compactTip !== tipLabel && !extraLabels.includes(compactTip)) {
         extraLabels.push(compactTip);
