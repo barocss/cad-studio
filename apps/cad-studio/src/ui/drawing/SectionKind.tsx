@@ -15,7 +15,13 @@ import type { SectionPresentationEntry } from './sectionPresentation';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const round = (v: number) => Math.round(v * 100) / 100 + 0;
 /** A row of several controls: wraps inside the panel rather than widening it. */
@@ -100,9 +106,8 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
     )}
     {hatchPending && <div className="muted">{t('drawing.section.hatchPendingNotice')}</div>}
     {x.hideHatch && <div className="muted">{t('drawing.section.showHatchFirst')}</div>}
-    <label className={FIELD}><span>{t('drawing.section.kindLabel', { id: x.id })}</span><NativeSelect className={CONTROL} aria-label={t('drawing.section.kindAria', { id: x.id })} disabled={!!x.hideHatch} value={kind} onChange={e => {
+    <label className={FIELD}><span>{t('drawing.section.kindLabel', { id: x.id })}</span><Select disabled={!!x.hideHatch} value={kind} onValueChange={k => {
       if (x.hideHatch) return;
-      const k = e.target.value;
       if (k === 'broken-out') {
         onSet(plain());
         updatePresentation({
@@ -119,7 +124,7 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
         updatePresentation({ brokenOut: { ...presentation.brokenOut, enabled: false } });
       }
       onSet(k === 'half' ? { ...plain(), half: { line: 'vertical', at: mid(0), cut: 'after' } } : k === 'offset' ? { ...plain(), steps: [{ past: mid(0), at: x.at }] } : k === 'removed' ? { ...plain(), removed: {} } : k === 'revolved' ? { ...plain(), revolved: true } : plain());
-    }}><option value="full">{t('drawing.section.kindFull')}</option>{!x.dir && <><option value="half">{t('drawing.section.kindHalf')}</option><option value="offset">{t('drawing.section.kindOffset')}</option><option value="broken-out">{t('drawWs.section.kindBrokenOut')}</option></>}<option value="removed">{t('drawing.section.kindRemoved')}</option>{!x.dir && <option value="revolved">{t('drawing.section.kindRevolved')}</option>}</NativeSelect></label>
+    }}><SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawing.section.kindAria', { id: x.id })}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="full">{t('drawing.section.kindFull')}</SelectItem>{!x.dir && <><SelectItem value="half">{t('drawing.section.kindHalf')}</SelectItem><SelectItem value="offset">{t('drawing.section.kindOffset')}</SelectItem><SelectItem value="broken-out">{t('drawWs.section.kindBrokenOut')}</SelectItem></>}<SelectItem value="removed">{t('drawing.section.kindRemoved')}</SelectItem>{!x.dir && <SelectItem value="revolved">{t('drawing.section.kindRevolved')}</SelectItem>}</SelectContent></Select></label>
     {brokenOutActive && presentation?.brokenOut && onPresentationChange && (
       <div className={WRAP} aria-label={t('drawing.section.brokenOutAria', { id: x.id })}>
         <span>{t('drawWs.section.brokenOutCenterX')}</span>
@@ -141,15 +146,21 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
       title={hatchPending ? t('drawing.section.removedPendingTitle') : 'Automatically place this removed section on its assigned sheet. Keeps its cut, scale and annotations; does not shrink it if there is no room.'}
       onClick={() => onSet(resetRemovedSectionPaperPosition(x))}>{t('drawing.section.autoPlace')}</Button>}
     {x.half && <div className={WRAP} aria-label={`Section ${x.id} centreline`}>
-      <NativeSelect className={CONTROL} aria-label={`Section ${x.id} centreline direction`} value={x.half.line} onChange={e => { const line = e.target.value as 'vertical'; onSet({ ...x, half: { ...x.half!, line, at: mid(line === 'vertical' ? 0 : 1) } }); }}>
-        <option value="vertical">{t('drawing.section.verticalAt')}</option><option value="horizontal">{t('drawing.section.horizontalAt')}</option></NativeSelect>
+      <Select value={x.half.line} onValueChange={val => { const line = val as 'vertical'; onSet({ ...x, half: { ...x.half!, line, at: mid(line === 'vertical' ? 0 : 1) } }); }}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-[96px]`} aria-label={`Section ${x.id} centreline direction`}><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="vertical">{t('drawing.section.verticalAt')}</SelectItem><SelectItem value="horizontal">{t('drawing.section.horizontalAt')}</SelectItem></SelectContent>
+      </Select>
       {num(`h${x.id}`, x.half.at, `Section ${x.id} centreline at`, v => onSet({ ...x, half: { ...x.half!, at: v } }))}
-      <NativeSelect className={CONTROL} aria-label={`Section ${x.id} cut side`} value={x.half.cut} onChange={e => onSet({ ...x, half: { ...x.half!, cut: e.target.value as 'after' } })}>
-        <option value="after">{x.half.line === 'vertical' ? t('drawing.section.cutRight') : t('drawing.section.cutAbove')}</option><option value="before">{x.half.line === 'vertical' ? t('drawing.section.cutLeft') : t('drawing.section.cutBelow')}</option></NativeSelect>
+      <Select value={x.half.cut} onValueChange={val => onSet({ ...x, half: { ...x.half!, cut: val as 'after' } })}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-[96px]`} aria-label={`Section ${x.id} cut side`}><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="after">{x.half.line === 'vertical' ? t('drawing.section.cutRight') : t('drawing.section.cutAbove')}</SelectItem><SelectItem value="before">{x.half.line === 'vertical' ? t('drawing.section.cutLeft') : t('drawing.section.cutBelow')}</SelectItem></SelectContent>
+      </Select>
     </div>}
     {x.steps && <>
-      <label className={FIELD}><span>{t('drawing.section.stepsAlong')}</span><NativeSelect className={CONTROL} aria-label={`Section ${x.id} steps along`} value={x.along ?? 'horizontal'} onChange={e => { const along = e.target.value as 'vertical'; const rest = { ...x }; delete rest.along; onSet(along === 'vertical' ? { ...rest, along, steps: x.steps!.map(s => ({ ...s, past: mid(1) })).slice(0, 1) } : { ...rest, steps: x.steps!.map(s => ({ ...s, past: mid(0) })).slice(0, 1) }); }}>
-        <option value="horizontal">{t('drawing.section.stepsAcross')}</option><option value="vertical">{t('drawing.section.stepsUp')}</option></NativeSelect></label>
+      <label className={FIELD}><span>{t('drawing.section.stepsAlong')}</span><Select value={x.along ?? 'horizontal'} onValueChange={val => { const along = val as 'vertical'; const rest = { ...x }; delete rest.along; onSet(along === 'vertical' ? { ...rest, along, steps: x.steps!.map(s => ({ ...s, past: mid(1) })).slice(0, 1) } : { ...rest, steps: x.steps!.map(s => ({ ...s, past: mid(0) })).slice(0, 1) }); }}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={`Section ${x.id} steps along`}><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="horizontal">{t('drawing.section.stepsAcross')}</SelectItem><SelectItem value="vertical">{t('drawing.section.stepsUp')}</SelectItem></SelectContent>
+      </Select></label>
       {x.steps.map((st, k) => <div key={k} className={WRAP} aria-label={`Section ${x.id} step ${k + 1}`}>
         <span>{t('drawing.section.stepFrom')}</span>{num(`p${x.id}${k}`, st.past, `Section ${x.id} step ${k + 1} from`, v => setSteps(x.steps!.map((s, i) => i === k ? { ...s, past: v } : s)))}
         <span>{t('drawing.section.stepDepth')}</span>{num(`a${x.id}${k}`, st.at, `Section ${x.id} step ${k + 1} depth`, v => setSteps(x.steps!.map((s, i) => i === k ? { ...s, at: v } : s)))}

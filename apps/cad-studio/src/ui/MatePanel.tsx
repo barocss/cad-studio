@@ -12,7 +12,13 @@ import { Icon } from './atoms';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   faceLabel,
   LockRow,
@@ -268,21 +274,26 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           })}
         </div>
         <label className={`${FIELD} min-w-0 max-w-full`}><span>{t('mate.field.type')}</span>
-          <NativeSelect className="min-w-0 flex-1 max-w-full" title={draft.kind === 'auto' ? t('mate.quick.auto') : mateKindLabel(draft.kind, t)} aria-label={t('mate.aria.type')} value={draft.kind} onChange={e => {
-            const nextKind = e.target.value as MateDraftKind;
+          <Select value={draft.kind} onValueChange={v => {
+            const nextKind = v as MateDraftKind;
             assembly.setDraft({
               kind: nextKind,
               error: undefined,
               ...(nextKind === 'ball' || nextKind === 'universal' || nextKind === 'cylindrical' || nextKind === 'gear' || nextKind === 'rack-pinion' ? { flip: false } : {}),
             });
           }}>
-            <option value="auto">{t('mate.quick.auto')}</option>
-            <option value="parallel">{mateKindLabel('parallel', t)}</option>
-            <option value="perpendicular">{mateKindLabel('perpendicular', t)}</option>
-            <option value="revolute">{t('mate.preset.revolute')}</option>
-            <option value="slider">{t('mate.preset.slider')}</option>
-            {(Object.keys(KIND_LABEL) as MateKind[]).filter(k => k !== 'lock').map(k => <option key={k} value={k}>{mateKindLabel(k, t)}</option>)}
-          </NativeSelect></label>
+            <SelectTrigger size="sm" className="min-w-0 flex-1 max-w-full" title={draft.kind === 'auto' ? t('mate.quick.auto') : mateKindLabel(draft.kind, t)} aria-label={t('mate.aria.type')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">{t('mate.quick.auto')}</SelectItem>
+              <SelectItem value="parallel">{mateKindLabel('parallel', t)}</SelectItem>
+              <SelectItem value="perpendicular">{mateKindLabel('perpendicular', t)}</SelectItem>
+              <SelectItem value="revolute">{t('mate.preset.revolute')}</SelectItem>
+              <SelectItem value="slider">{t('mate.preset.slider')}</SelectItem>
+              {(Object.keys(KIND_LABEL) as MateKind[]).filter(k => k !== 'lock').map(k => <SelectItem key={k} value={k}>{mateKindLabel(k, t)}</SelectItem>)}
+            </SelectContent>
+          </Select></label>
         {prereq && (
           <div
             data-mate-prereq-guide={prereq.kind}
@@ -340,31 +351,37 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           <>
             <NumberField label={t('mate.field.pitch')} ariaName="pitch" unit="mm/rev" value={draft.pitchMmPerRev ?? 2} onCommit={v => assembly.setDraft({ pitchMmPerRev: v })} />
             <label className={FIELD}><span>{t('mate.field.hand')}</span>
-              <NativeSelect className={CONTROL} aria-label={t('mp.aria.draftScrewHand')} value={draft.hand ?? 'right'} onChange={e => assembly.setDraft({ hand: e.target.value as ScrewHand })}>
-                <option value="right">{t('mate.field.rightHand')}</option>
-                <option value="left">{t('mate.field.leftHand')}</option>
-              </NativeSelect></label>
+              <Select value={draft.hand ?? 'right'} onValueChange={v => assembly.setDraft({ hand: v as ScrewHand })}>
+                <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mp.aria.draftScrewHand')}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="right">{t('mate.field.rightHand')}</SelectItem>
+                  <SelectItem value="left">{t('mate.field.leftHand')}</SelectItem>
+                </SelectContent>
+              </Select></label>
           </>
         )}
         {draft.kind === 'path' && <label className={FIELD}><span>{t('mate.field.orientation')}</span>
-          <NativeSelect className={CONTROL} aria-label={t('mp.aria.draftPathOrient')} value={draft.orientation ?? 'tangent'} onChange={e => assembly.setDraft({ orientation: e.target.value as PathOrientation })}>
-            <option value="free">{t('mate.field.orientFree')}</option>
-            <option value="tangent">{t('mate.field.orientTangent')}</option>
-            <option value="up-locked">{t('mate.field.orientUpLocked')}</option>
-          </NativeSelect></label>}
+          <Select value={draft.orientation ?? 'tangent'} onValueChange={v => assembly.setDraft({ orientation: v as PathOrientation })}>
+            <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mp.aria.draftPathOrient')}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="free">{t('mate.field.orientFree')}</SelectItem>
+              <SelectItem value="tangent">{t('mate.field.orientTangent')}</SelectItem>
+              <SelectItem value="up-locked">{t('mate.field.orientUpLocked')}</SelectItem>
+            </SelectContent>
+          </Select></label>}
         {(draft.kind === 'concentric' || draft.kind === 'slot' || draft.kind === 'screw') && (
           <label className={FIELD}><span>{t('mate.field.axes')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('mp.aria.draftMateAxes')}
-              data-mate-draft-axes="true"
+            <Select
               value={draft.axisAlign ?? 'either'}
-              onChange={e => assembly.setDraft({ axisAlign: e.target.value as 'either' | 'same' | 'reversed' })}
+              onValueChange={v => assembly.setDraft({ axisAlign: v as 'either' | 'same' | 'reversed' })}
             >
-              <option value="either">{t('mate.field.axesEither')}</option>
-              <option value="same">{t('mate.field.axesSame')}</option>
-              <option value="reversed">{t('mate.field.axesReversed')}</option>
-            </NativeSelect></label>
+              <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mp.aria.draftMateAxes')} data-mate-draft-axes="true"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="either">{t('mate.field.axesEither')}</SelectItem>
+                <SelectItem value="same">{t('mate.field.axesSame')}</SelectItem>
+                <SelectItem value="reversed">{t('mate.field.axesReversed')}</SelectItem>
+              </SelectContent>
+            </Select></label>
         )}
         {draft.kind !== 'concentric' && draft.kind !== 'revolute' && draft.kind !== 'slider' && draft.kind !== 'slot' && draft.kind !== 'screw' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label={t('mp.aria.mateFlip')} data-mate-draft-flip="true" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /><span>{t('mate.field.flip')}</span></label>}
         <div className="kv">{t('mate.slot.stays')} <b>{draft.picks[0] ? refText(draft.picks[0].ref) : t('mate.slot.clickFace')}</b></div>

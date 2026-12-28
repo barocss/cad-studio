@@ -9,7 +9,13 @@ import { localizeCharacteristic } from './StandaloneFramesEditor';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 
@@ -40,9 +46,10 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
       return nextDraft;
     });
   };
-  const material = (label: string, value: MaterialModifier | undefined, apply: (value: MaterialModifier | undefined) => void) => <label className={FIELD}><span>{label}</span><NativeSelect className={CONTROL} aria-label={label} value={value ?? 'none'} onChange={e => apply(e.target.value === 'none' ? undefined : e.target.value as MaterialModifier)}>
-    <option value="none">{t('drawWs.frame.none')}</option><option value="maximum">{t('drawWs.frame.maximum')}</option><option value="least">{t('drawWs.frame.least')}</option>
-  </NativeSelect></label>;
+  const material = (label: string, value: MaterialModifier | undefined, apply: (value: MaterialModifier | undefined) => void) => <label className={FIELD}><span>{label}</span><Select value={value ?? 'none'} onValueChange={v => apply(v === 'none' ? undefined : v as MaterialModifier)}>
+    <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={label}><SelectValue /></SelectTrigger>
+    <SelectContent><SelectItem value="none">{t('drawWs.frame.none')}</SelectItem><SelectItem value="maximum">{t('drawWs.frame.maximum')}</SelectItem><SelectItem value="least">{t('drawWs.frame.least')}</SelectItem></SelectContent>
+  </Select></label>;
   return <section aria-label={t('drawWs.frame.ariaEditor')} style={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>
     <div className="card-title" style={{ marginTop: 8 }}>{t('drawWs.frame.heading')}</div>
     {!frame && dim ? <Button variant="ghost" aria-label={t('drawWs.frame.add')} disabled={allFrames.length >= 200} onClick={() => {
@@ -50,13 +57,14 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
       if (!id) { onRefused(t('drawWs.frame.limitReached')); return; }
       set({ id, dim, characteristic: 'position', value: 0.1, datums: [] });
     }}>{t('drawWs.frame.add')}</Button> : frame && <>
-      <label className={FIELD}><span>{t('drawWs.frame.characteristic')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.frame.ariaCharacteristic')} value={frame.characteristic} onChange={e => {
-        const characteristic = e.target.value as DrawingFrame['characteristic'];
+      <label className={FIELD}><span>{t('drawWs.frame.characteristic')}</span><Select value={frame.characteristic} onValueChange={v => {
+        const characteristic = v as DrawingFrame['characteristic'];
         if ((frame.composite || frame.stacked) && !SECOND_ROW.includes(characteristic)) { onRefused(t('drawWs.frame.removeSecondFirst')); return; }
         set({ ...frame, characteristic });
       }}>
-        {CHARACTERISTICS.map(k => <option key={k} value={k}>{localizeCharacteristic(k, t)}</option>)}
-      </NativeSelect></label>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.frame.ariaCharacteristic')}><SelectValue /></SelectTrigger>
+        <SelectContent>{CHARACTERISTICS.map(k => <SelectItem key={k} value={k}>{localizeCharacteristic(k, t)}</SelectItem>)}</SelectContent>
+      </Select></label>
       <label className={FIELD}><span>{t('drawWs.frame.tolerance')}</span><Input className={CONTROL} type="number" step="any" aria-label={frame.composite ? t('drawWs.frame.ariaFirstTol') : t('drawWs.frame.ariaTol')} value={draft.value ?? formatToleranceValue(frame.value)} onChange={e => setDraft({ ...draft, value: e.target.value })}
         onBlur={() => { if (draft.value !== undefined) set({ ...frame, value: draft.value.trim() ? Number(draft.value) : NaN }, ['value']); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
       <label className={FIELD}><span>{t('drawWs.frame.diamZone')}</span><Checkbox aria-label={frame.composite ? t('drawWs.frame.ariaFirstDiam') : t('drawWs.frame.ariaDiam')} checked={frame.diameter ?? frame.characteristic === 'position'} onCheckedChange={checked => set({ ...frame, diameter: checked })} /></label>
@@ -80,9 +88,10 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
         <Button variant="ghost" aria-label={t('drawWs.frame.removeSecond')} onClick={() => { const next = { ...frame }; delete next.composite; set(next, ['compositeValue', 'compositeDatums']); }}>{t('drawWs.frame.removeSecond')}</Button>
       </fieldset>)}
       {frame.characteristic === 'position' && <label className={FIELD}><span>{t('drawWs.frame.sphericalZone')}</span><Checkbox aria-label={t('drawWs.frame.ariaSpherical')} checked={!!frame.sphere} onCheckedChange={checked => { const next = { ...frame }; delete next.sphere; set(checked ? { ...next, sphere: true } : next); }} /></label>}
-      {profile && <label className={FIELD}><span>{t('drawWs.frame.aroundLabel')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.frame.ariaAround')} value={frame.around ?? 'none'} onChange={e => { const next = { ...frame }; delete next.around; set(e.target.value === 'none' ? next : { ...next, around: e.target.value as AroundModifier }); }}>
-        <option value="none">{t('drawWs.frame.none')}</option><option value="all-around">{t('drawWs.frame.allAround')}</option><option value="all-over">{t('drawWs.frame.allOver')}</option>
-      </NativeSelect></label>}
+      {profile && <label className={FIELD}><span>{t('drawWs.frame.aroundLabel')}</span><Select value={frame.around ?? 'none'} onValueChange={v => { const next = { ...frame }; delete next.around; set(v === 'none' ? next : { ...next, around: v as AroundModifier }); }}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.frame.ariaAround')}><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="none">{t('drawWs.frame.none')}</SelectItem><SelectItem value="all-around">{t('drawWs.frame.allAround')}</SelectItem><SelectItem value="all-over">{t('drawWs.frame.allOver')}</SelectItem></SelectContent>
+      </Select></label>}
       {SECOND_ROW.includes(frame.characteristic) && !frame.composite && (!frame.stacked ? <Button variant="ghost" aria-label={t('drawWs.frame.addStacked')} title={t('drawWs.frame.addStackedTitle')} onClick={() => set({ ...frame, stacked: { value: frame.value, datums: [...frame.datums], ...(frame.diameter !== undefined ? { diameter: frame.diameter } : {}) } })}>{t('drawWs.frame.addStacked')}</Button> : <fieldset style={{ minWidth: 0 }}>
         <legend>{t('drawWs.frame.stackedFrame')}</legend>
         <label className={FIELD}><span>{t('drawWs.frame.tolerance')}</span><Input className={CONTROL} type="number" step="any" aria-label={t('drawWs.frame.ariaStackedTol')} value={draft.stackedValue ?? formatToleranceValue(frame.stacked.value)} onChange={e => setDraft({ ...draft, stackedValue: e.target.value })}
