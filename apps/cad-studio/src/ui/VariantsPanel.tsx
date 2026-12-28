@@ -53,7 +53,7 @@ export function VariantsPanel({ doc, variants, onCommit, onError, onClose }: {
         return <li key={s.name} className="flex items-center gap-1.5 py-0.5 text-[11px]" aria-label={`Set ${s.name}`} data-active={on || undefined}>
           <span className={'inline-block size-2 shrink-0 rounded-full ' + (on ? 'bg-[var(--accent)]' : 'border border-muted-foreground')} />
           <span className={'min-w-0 flex-1 truncate' + (on ? ' font-semibold' : '')}>{s.name}</span>
-          <span className={'shrink-0 rounded-full border px-1.5 text-[10px] leading-4 ' + (on ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-border text-muted-foreground')}>{on ? 'active' : SOURCE[s.source]}</span>
+          <span className={'shrink-0 rounded-full border px-1.5 text-[10px] leading-4 ' + (on ? 'border-primary text-[var(--studio-accent-text)]' : 'border-border text-muted-foreground')}>{on ? 'active' : SOURCE[s.source]}</span>
           {!on && <Button variant="ghost" size="xs" aria-label={`Show ${s.name}`} onClick={() => show(s.name)}>Show</Button>}
           {s.source === 'variant' && <Button variant="ghost" size="xs" aria-label={`Delete variant ${s.name}`} onClick={() => write({ variants: { [s.name]: null } })}><Icon name="close" small /></Button>}
         </li>;

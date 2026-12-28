@@ -193,7 +193,7 @@ export function AssemblyCutHud({
         </div>
 
         <Collapsible>
-          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[11px] text-foreground hover:text-[var(--accent)] [&[data-state=open]_.ui-icon]:rotate-90">
+          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[11px] text-foreground hover:text-[var(--studio-accent-text)] [&[data-state=open]_.ui-icon]:rotate-90">
             <Icon name="chevron_right" small />
             {t('assemblyCut.details')}
           </CollapsibleTrigger>

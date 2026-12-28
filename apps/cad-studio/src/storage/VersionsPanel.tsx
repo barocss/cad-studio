@@ -713,7 +713,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
           >
             {chatStatusText}
           </span>
-          {v.id === head && <span className="shrink-0 rounded-full border border-[var(--accent)] px-1.5 text-[10px] leading-4 text-[var(--accent)]">{t('versions.latestBadge')}</span>}
+          {v.id === head && <span className="shrink-0 rounded-full border border-primary px-1.5 text-[10px] leading-4 text-[var(--studio-accent-text)]">{t('versions.latestBadge')}</span>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1">
