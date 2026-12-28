@@ -328,5 +328,10 @@
   "buildMode.intent.badgeQa": "Q&A",
   "buildMode.intent.classifying": "Analyzing intent…",
   "buildMode.intent.stageAnswering": "Answering question…",
-  "buildMode.intent.qaEmptyFallback": "No response received."
+  "buildMode.intent.qaEmptyFallback": "No response received.",
+  "buildMode.code.wrap": "Wrap",
+  "buildMode.code.wrapTip": "Toggle soft line wrapping",
+  "buildMode.code.resizeAria": "Resize code editor width",
+  "buildMode.chat.scrollChipsLeft": "Scroll suggestions left",
+  "buildMode.chat.scrollChipsRight": "Scroll suggestions right"
 }

@@ -328,5 +328,10 @@
   "buildMode.intent.badgeQa": "질문",
   "buildMode.intent.classifying": "의도 분석 중…",
   "buildMode.intent.stageAnswering": "답변 작성 중…",
-  "buildMode.intent.qaEmptyFallback": "응답이 비어 있습니다."
+  "buildMode.intent.qaEmptyFallback": "응답이 비어 있습니다.",
+  "buildMode.code.wrap": "줄바꿈",
+  "buildMode.code.wrapTip": "긴 줄 자동 줄바꿈 전환",
+  "buildMode.code.resizeAria": "코드 편집기 너비 조절",
+  "buildMode.chat.scrollChipsLeft": "추천 명령 왼쪽으로 스크롤",
+  "buildMode.chat.scrollChipsRight": "추천 명령 오른쪽으로 스크롤"
 }

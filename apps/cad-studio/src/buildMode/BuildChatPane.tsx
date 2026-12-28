@@ -328,6 +328,32 @@ export function BuildChatPane({
     { id: 'export', label: t('buildMode.chip.export') },
   ];
 
+  const chipsScrollRef = useRef<HTMLDivElement | null>(null);
+  const [chipScrollState, setChipScrollState] = useState<{ left: boolean; right: boolean }>({ left: false, right: true });
+
+  const syncChipScrollState = useCallback(() => {
+    const el = chipsScrollRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setChipScrollState(prev => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    syncChipScrollState();
+    const el = chipsScrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncChipScrollState);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [syncChipScrollState]);
+
+  const scrollChipsBy = useCallback((deltaPx: number) => {
+    const el = chipsScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: deltaPx, behavior: 'smooth' });
+  }, []);
+
   const displayName = fileName === 'Untitled' ? t('file.untitled') : fileName;
   const canOpenVersionMenu = Boolean(onRestoreVersion && versionSnapshots.length > 0);
   const canSend = !streaming && (Boolean(draftPrompt.trim()) || pendingImages.length > 0);
@@ -737,39 +763,77 @@ export function BuildChatPane({
         />
       )}
 
-      {/* Quick Suggestion Chips */}
-      <ChatSuggestionBar className="flex-nowrap gap-1 overflow-x-auto px-2.5 pr-6 [mask-image:linear-gradient(to_right,black_0%,black_90%,transparent_100%)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          aria-expanded={samplesDrawerOpen}
-          title={t('buildMode.samples.toggleTip')}
-          className={
-            samplesDrawerOpen
-              ? 'h-7 shrink-0 gap-1 whitespace-nowrap rounded-full border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white hover:bg-primary/25'
-              : 'h-7 shrink-0 gap-1 whitespace-nowrap rounded-full border-[#2e384e] bg-[#1a2233] px-2 text-[12px] font-medium text-[#7db4ff] hover:border-primary/70 hover:bg-primary/15 hover:text-white'
-          }
-          onClick={() => setSamplesDrawerOpen(prev => !prev)}
-          data-build-samples-toggle="true"
+      {/* Quick Suggestion Chips with Fade + Scroll Chevrons */}
+      <div className="relative shrink-0" data-build-chip-strip="true">
+        {chipScrollState.left && (
+          <div className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 flex w-9 items-center justify-start bg-gradient-to-r from-[#151821] via-[#151821]/90 to-transparent pl-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label={t('buildMode.chat.scrollChipsLeft')}
+              onClick={() => scrollChipsBy(-160)}
+              data-build-chip-scroll="left"
+              className="pointer-events-auto size-6 rounded-full border border-[#2a3142] bg-[#1a1f2c]/95 p-0 text-[#cbd5e1] shadow-sm hover:border-primary/60 hover:text-white"
+            >
+              <Icon name="chevron_left" small />
+            </Button>
+          </div>
+        )}
+        <div
+          ref={chipsScrollRef}
+          onScroll={syncChipScrollState}
+          className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <Icon name="lightbulb" small />
-          <span>{t('buildMode.samples.toggleBtn')}</span>
-        </Button>
-        {suggestionChips.map(chip => (
-          <Button
-            key={chip.id}
-            type="button"
-            variant="outline"
-            size="xs"
-            className="h-7 shrink-0 whitespace-nowrap rounded-full border-[#2a3142] bg-[#1a1f2c] px-2 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:bg-[#20283b] hover:text-white"
-            onClick={() => onSendPrompt(chip.label)}
-            data-build-chip={chip.id}
-          >
-            {chip.label}
-          </Button>
-        ))}
-      </ChatSuggestionBar>
+          <ChatSuggestionBar className="w-max flex-nowrap gap-1.5 px-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-expanded={samplesDrawerOpen}
+              title={t('buildMode.samples.toggleTip')}
+              className={
+                samplesDrawerOpen
+                  ? 'h-7 shrink-0 gap-1 whitespace-nowrap rounded-full border-primary bg-primary/20 px-2 text-[12px] font-semibold text-white hover:bg-primary/25'
+                  : 'h-7 shrink-0 gap-1 whitespace-nowrap rounded-full border-[#2e384e] bg-[#1a2233] px-2 text-[12px] font-medium text-[#7db4ff] hover:border-primary/70 hover:bg-primary/15 hover:text-white'
+              }
+              onClick={() => setSamplesDrawerOpen(prev => !prev)}
+              data-build-samples-toggle="true"
+            >
+              <Icon name="lightbulb" small />
+              <span>{t('buildMode.samples.toggleBtn')}</span>
+            </Button>
+            {suggestionChips.map(chip => (
+              <Button
+                key={chip.id}
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 shrink-0 whitespace-nowrap rounded-full border-[#2a3142] bg-[#1a1f2c] px-2.5 text-[12px] font-medium text-[#cbd5e1] hover:border-primary/60 hover:bg-[#20283b] hover:text-white"
+                onClick={() => onSendPrompt(chip.label)}
+                data-build-chip={chip.id}
+              >
+                {chip.label}
+              </Button>
+            ))}
+          </ChatSuggestionBar>
+        </div>
+        {chipScrollState.right && (
+          <div className="pointer-events-none absolute bottom-0 right-0 top-0 z-10 flex w-9 items-center justify-end bg-gradient-to-l from-[#151821] via-[#151821]/90 to-transparent pr-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label={t('buildMode.chat.scrollChipsRight')}
+              onClick={() => scrollChipsBy(160)}
+              data-build-chip-scroll="right"
+              className="pointer-events-auto size-6 rounded-full border border-[#2a3142] bg-[#1a1f2c]/95 p-0 text-[#cbd5e1] shadow-sm hover:border-primary/60 hover:text-white"
+            >
+              <Icon name="chevron_right" small />
+            </Button>
+          </div>
+        )}
+      </div>
 
       {/* Bottom Composer (shadcn ChatPromptInput) */}
       <div className="shrink-0 p-3 pt-1.5">
