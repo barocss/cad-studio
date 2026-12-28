@@ -178,3 +178,31 @@ test('runBoundedCompileHealLoop forwards structured diagnostics into repair prom
   assert.match(capturedPrompt, /Structured Warning Diagnostics:/);
   assert.match(capturedPrompt, /suggestedParameter=len/);
 });
+
+test('v0.5.137: kind=info diagnostics are separated as non-blocking notes', () => {
+  const infoDiag: BarocadDiagnostic = {
+    kind: 'info',
+    message: 'Mate anchor auto-resolved from center',
+    line: 4,
+  };
+  const prompt = formatBarocadRepairPrompt(
+    ['Line 8: Unknown parameter'],
+    null,
+    null,
+    false,
+    {
+      diagnostics: [infoDiag],
+      warningDiagnostics: [
+        { kind: 'info', message: 'Ring fastener sized to M4' },
+        { kind: 'invalid_params', message: 'Wall thickness near minimum' },
+      ],
+    },
+  );
+  assert.doesNotMatch(prompt, /Structured Diagnostics & Remediation Hints:/);
+  const warningSection = prompt.split('Structured Warning Diagnostics:\n')[1]?.split('\n\n')[0] ?? '';
+  assert.match(warningSection, /invalid_params/);
+  assert.doesNotMatch(warningSection, /Ring fastener sized/);
+  assert.match(prompt, /Informational Notes \(non-blocking/);
+  assert.match(prompt, /Mate anchor auto-resolved from center/);
+  assert.match(prompt, /Ring fastener sized to M4/);
+});

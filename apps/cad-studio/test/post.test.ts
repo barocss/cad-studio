@@ -65,3 +65,10 @@ test('v0.5.135: leather_grain triplanar finish is registered at shader ID 11 wit
   assert.equal(FINISH_KINDS.indexOf('leather_grain'), 10);
   assert.equal(FINISH_LABEL.leather_grain, 'Leather grain');
 });
+
+test('v0.5.137: bead_blasted (ID 12) and straight_knurl (ID 13) finishes are registered with labels', () => {
+  assert.equal(FINISH_KINDS.indexOf('bead_blasted'), 11);
+  assert.equal(FINISH_KINDS.indexOf('straight_knurl'), 12);
+  assert.equal(FINISH_LABEL.bead_blasted, 'Bead blasted');
+  assert.equal(FINISH_LABEL.straight_knurl, 'Straight knurl');
+});
