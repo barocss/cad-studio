@@ -18,7 +18,13 @@ import { DockSection } from '../layout/DockSection';
 import { ROW } from '../ui/panelStyles';
 import { Button } from '@/components/ui/button';
 import { Input as TextInput } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ApprovedRequirementChecks, CheckpointApprovalChecks, type AttachApprovalEvidence } from './ApprovedRequirementChecks';
 import type { CheckpointReview } from '../files/taskCheckpoint';
 import type { CandidateReview } from '../files/taskCandidateReview';
@@ -729,18 +735,26 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
     </li>;
     })}</ul>
     {selected && (list.length > 1 || target) && <label className={ROW}>{t('verPanel.compareToLabel')}
-      <NativeSelect aria-label={t('verPanel.compareToAria')} value={target?.id ?? ''} onChange={event => {
-        const id = event.currentTarget.value;
-        if (!id) { onCompare({ ...selected, target: undefined }); return; }
-        const next = list.find(item => item.id === id && item.id !== selected.id);
-        if (!log || !next) return;
-        try { onCompare({ ...selected, target: { id, snapshot: next.snapshot, doc: readVersion(log, id) } }); }
-        catch { onCompare(null); }
-      }}>
-        <option value="">{t('verPanel.workingDocOption')}</option>
-        {list.filter(item => item.id !== selected.id).map(item => <option key={item.id} value={item.id}>{item.name ?? item.id}</option>)}
-        {target && !targetVersion && <option value={target.id} disabled>{t('verPanel.versionUnavailableOption')}</option>}
-      </NativeSelect>
+      <Select
+        value={target?.id ?? '__working__'}
+        onValueChange={val => {
+          const id = val === '__working__' ? '' : val;
+          if (!id) { onCompare({ ...selected, target: undefined }); return; }
+          const next = list.find(item => item.id === id && item.id !== selected.id);
+          if (!log || !next) return;
+          try { onCompare({ ...selected, target: { id, snapshot: next.snapshot, doc: readVersion(log, id) } }); }
+          catch { onCompare(null); }
+        }}
+      >
+        <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('verPanel.compareToAria')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__working__">{t('verPanel.workingDocOption')}</SelectItem>
+          {list.filter(item => item.id !== selected.id).map(item => <SelectItem key={item.id} value={item.id}>{item.name ?? item.id}</SelectItem>)}
+          {target && !targetVersion && <SelectItem value={target.id} disabled>{t('verPanel.versionUnavailableOption')}</SelectItem>}
+        </SelectContent>
+      </Select>
     </label>}
     {compared && <div className="mt-1 text-[11px]" role="status" aria-label={t('verPanel.comparedChangesAria')}>
       <div className="text-muted-foreground">{targetVersion ? t('verPanel.savedVersionsDiff', { from: version?.name ?? version?.id ?? '', to: targetVersion.name ?? targetVersion.id })
@@ -755,15 +769,27 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
     {log && <>
       <div className="card-title" style={{ marginTop: 8 }}>{t('versions.branchesHeading')} · {log.branches.length}</div>
       <label className={ROW}><span>{t('versions.workingOnLabel')}</span>
-        <NativeSelect aria-label={t('verPanel.branchAria')} value={log.current} onChange={async e => { const d = await project.switchBranch(e.target.value, doc); if (d) onOpen(d); }}>
-          {log.branches.map(b => <option key={b.name} value={b.name}>{b.name}</option>)}</NativeSelect></label>
+        <Select value={log.current} onValueChange={async val => { const d = await project.switchBranch(val, doc); if (d) onOpen(d); }}>
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('verPanel.branchAria')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {log.branches.map(b => <SelectItem key={b.name} value={b.name}>{b.name}</SelectItem>)}
+          </SelectContent>
+        </Select></label>
       <form className={ROW} onSubmit={async e => { e.preventDefault(); if (branchName.trim() && await project.makeBranch(branchName.trim())) setBranchName(''); }}>
         <TextInput aria-label={t('verPanel.branchNameAria')} placeholder={t('versions.branchNamePlaceholder')} value={branchName} onChange={e => setBranchName(e.target.value)} onKeyDown={stop} />
         <Button type="submit" variant="ghost" aria-label={t('verPanel.makeBranchAria')} disabled={!branchName.trim()}>{t('versions.branchBtn')}</Button>
       </form>
       {!!others.length && <div className={ROW}>
-        <NativeSelect aria-label={t('verPanel.mergeFromAria')} value={mergeSource} onChange={e => setMergeFrom(e.target.value)}>
-          {others.map(b => <option key={b.name} value={b.name}>{b.name}</option>)}</NativeSelect>
+        <Select value={mergeSource} onValueChange={val => setMergeFrom(val)}>
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('verPanel.mergeFromAria')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {others.map(b => <SelectItem key={b.name} value={b.name}>{b.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button variant="ghost" aria-label={t('verPanel.mergeAria')} onClick={() => void merge()}>{t('versions.mergeIntoBtn', { target: log.current })}</Button>
       </div>}
       {conflicts && <div className="mt-1 space-y-1.5 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-[11px]" role="alert" aria-label={t('verPanel.conflictsAria')}>

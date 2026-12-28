@@ -10,7 +10,13 @@ import {
 import { PrintLayerHeight } from './PrintLayerHeight';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
@@ -258,24 +264,27 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             <div className="print-printer-row">
               <label>
                 <span>{t('mfg.print.printerLabel')}</span>
-                <NativeSelect
-                  className="min-w-0 flex-1"
-                  aria-label={t('mfg.print.aria.printer')}
-                  value={printerControls.printerId ?? ''}
-                  onChange={e => printerControls.onSelectPrinter(e.target.value || null)}
+                <Select
+                  value={printerControls.printerId ?? '__none__'}
+                  onValueChange={v => printerControls.onSelectPrinter(v === '__none__' ? null : v)}
                 >
-                  <option value="">{t('mfg.print.notChosen')}</option>
-                  {unknownSelectedPrinter && (
-                    <option value={printerControls.printerId} disabled>
-                      {t('mfg.print.unavailablePrinter', { id: printerControls.printerId ?? '' })}
-                    </option>
-                  )}
-                  {printerControls.printers.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.label} ({p.buildVolume.join('×')}){p.source === 'user' ? ` · ${t('mfg.print.customSuffix')}` : ''}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('mfg.print.aria.printer')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">{t('mfg.print.notChosen')}</SelectItem>
+                    {unknownSelectedPrinter && printerControls.printerId && (
+                      <SelectItem value={printerControls.printerId} disabled>
+                        {t('mfg.print.unavailablePrinter', { id: printerControls.printerId })}
+                      </SelectItem>
+                    )}
+                    {printerControls.printers.map(p => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.label} ({p.buildVolume.join('×')}){p.source === 'user' ? ` · ${t('mfg.print.customSuffix')}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <Button
                 type="button"
@@ -308,15 +317,19 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                   </label>
                   <label style={{ flex: '0 0 92px', fontSize: 11 }}>
                     {t('mfg.print.customProcess')}
-                    <NativeSelect
-                      aria-label={t('printPanel.aria.printerProcess')}
+                    <Select
                       value={newProcess}
-                      onChange={e => setNewProcess(e.target.value)}
+                      onValueChange={v => setNewProcess(v)}
                     >
-                      {ADDITIVE_PROCESSES.map(p => (
-                        <option key={p.id} value={p.id}>{p.id.toUpperCase()}</option>
-                      ))}
-                    </NativeSelect>
+                      <SelectTrigger size="sm" className="w-full" aria-label={t('printPanel.aria.printerProcess')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ADDITIVE_PROCESSES.map(p => (
+                          <SelectItem key={p.id} value={p.id}>{p.id.toUpperCase()}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                 </div>
                 <div className="print-printer-grid">
@@ -357,15 +370,18 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             <div className="print-printer-row">
               <label>
                 <span>{t('mfg.print.groupingLabel')}</span>
-                <NativeSelect
-                  className="min-w-0 flex-1"
-                  aria-label={t('mfg.print.aria.placementGrouping')}
+                <Select
                   value={printerControls.objectsMode}
-                  onChange={e => printerControls.onObjectsMode(e.target.value as ThreeMfObjectsMode)}
+                  onValueChange={v => printerControls.onObjectsMode(v as ThreeMfObjectsMode)}
                 >
-                  <option value="body">{t('mfg.print.perBody')}</option>
-                  <option value="component">{t('mfg.print.componentGroup')}</option>
-                </NativeSelect>
+                  <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('mfg.print.aria.placementGrouping')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="body">{t('mfg.print.perBody')}</SelectItem>
+                    <SelectItem value="component">{t('mfg.print.componentGroup')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </label>
             </div>
           </>
@@ -412,9 +428,19 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     <div className="print-layer-row">
       <label className="print-direction-field">
         <span>{t('mfg.print.directionLabel')}</span>
-        <NativeSelect className="min-w-0 flex-1" aria-label={t('mfg.print.aria.printDirection')} value={!options.direction ? 'default' : direction >= 0 ? String(direction) : 'custom'} onChange={e => onDirection(e.target.value === 'default' ? undefined : directions[Number(e.target.value)].value)}>
-          <option value="default">{t('mfg.print.defaultDirZ')}</option>{directions.map((x, i) => <option key={x.label} value={i}>{x.label}</option>)}{direction < 0 && options.direction && <option value="custom" disabled>{t('mfg.print.givenDir', { vec: options.direction.join(', ') })}</option>}
-        </NativeSelect>
+        <Select
+          value={!options.direction ? '__default__' : direction >= 0 ? String(direction) : '__custom__'}
+          onValueChange={v => onDirection(v === '__default__' ? undefined : directions[Number(v)].value)}
+        >
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('mfg.print.aria.printDirection')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__default__">{t('mfg.print.defaultDirZ')}</SelectItem>
+            {directions.map((x, i) => <SelectItem key={x.label} value={String(i)}>{x.label}</SelectItem>)}
+            {direction < 0 && options.direction && <SelectItem value="__custom__" disabled>{t('mfg.print.givenDir', { vec: options.direction.join(', ') })}</SelectItem>}
+          </SelectContent>
+        </Select>
       </label>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>

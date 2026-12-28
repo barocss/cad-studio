@@ -10,7 +10,13 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -108,23 +114,54 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
               )}
             </div>
           )}
-          <label className="kv"><span>{t('stlExport.target')}</span><NativeSelect aria-label={t('stlExport.target')} value={stlTarget} disabled={stlBusy} onChange={e => changeStlTarget?.(e.target.value)}>
-            {targetOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </NativeSelect></label>
-          <label className="kv"><span>{t('stlExport.format')}</span><NativeSelect aria-label={t('stlExport.format')} value={stlFormat} disabled={stlBusy} onChange={e => changeStlFormat?.(e.target.value)}>
-            <option value="binary">{t('stlExport.formatBinary')}</option>
-            <option value="ascii-named-faces">{t('stlExport.formatAsciiNamed')}</option>
-          </NativeSelect></label>
-          <label className="kv"><span>{t('stlExport.units')}</span><NativeSelect aria-label={t('stlExport.units')} value={stlUnit} disabled={stlBusy} onChange={e => changeStlUnit?.(e.target.value)}>
-            {STL_EXPORT_UNITS.map(unit => (
-              <option key={unit.value} value={unit.value}>
-                {t(`stlExport.unit.${unit.value}` as StudioMessageKey)}
-              </option>
-            ))}
-          </NativeSelect></label>
-          <label className="kv"><span>{t('stlExport.quality')}</span><NativeSelect autoFocus aria-label={t('stlExport.quality')} value={stlQuality} disabled={stlBusy} onChange={e => changeStlQuality(e.target.value)}>
-            <option value="automatic">{t('stlExport.qualityAuto')}</option><option value="8">{t('stlExport.qualityDraft')}</option><option value="16">{t('stlExport.qualityStandard')}</option><option value="32">{t('stlExport.qualityFine')}</option>
-          </NativeSelect></label>
+          <label className="kv"><span>{t('stlExport.target')}</span>
+            <Select value={stlTarget} disabled={stlBusy} onValueChange={v => changeStlTarget?.(v)}>
+              <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('stlExport.target')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {targetOptions.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="kv"><span>{t('stlExport.format')}</span>
+            <Select value={stlFormat} disabled={stlBusy} onValueChange={v => changeStlFormat?.(v)}>
+              <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('stlExport.format')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="binary">{t('stlExport.formatBinary')}</SelectItem>
+                <SelectItem value="ascii-named-faces">{t('stlExport.formatAsciiNamed')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="kv"><span>{t('stlExport.units')}</span>
+            <Select value={stlUnit} disabled={stlBusy} onValueChange={v => changeStlUnit?.(v)}>
+              <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('stlExport.units')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STL_EXPORT_UNITS.map(unit => (
+                  <SelectItem key={unit.value} value={unit.value}>
+                    {t(`stlExport.unit.${unit.value}` as StudioMessageKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="kv"><span>{t('stlExport.quality')}</span>
+            <Select value={stlQuality} disabled={stlBusy} onValueChange={v => changeStlQuality(v)}>
+              <SelectTrigger autoFocus size="sm" className="min-w-0 flex-1" aria-label={t('stlExport.quality')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="automatic">{t('stlExport.qualityAuto')}</SelectItem>
+                <SelectItem value="8">{t('stlExport.qualityDraft')}</SelectItem>
+                <SelectItem value="16">{t('stlExport.qualityStandard')}</SelectItem>
+                <SelectItem value="32">{t('stlExport.qualityFine')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
           {changeStlOrientToBed && (
             <label className="kv" title={stlHasBedOrientation ? t('stlExport.orientBedTitleReady') : t('stlExport.orientBedTitleDisabledShortcut', { shortcut: printFaceShortcut })}>
               <span>{t('stlExport.printBed')}</span>
@@ -266,17 +303,16 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
           )}
           <label className="kv">
             <span>{t('dxfExport.projectionPlane')}</span>
-            <NativeSelect
-              autoFocus
-              aria-label={t('dxfExport.projectionPlaneAria')}
-              data-dxf-projection-plane="true"
-              value={dxfPlane}
-              onChange={e => changeDxfPlane?.(e.target.value)}
-            >
-              <option value="XY">{t('dxfExport.planeXY')}</option>
-              <option value="XZ">{t('dxfExport.planeXZ')}</option>
-              <option value="YZ">{t('dxfExport.planeYZ')}</option>
-            </NativeSelect>
+            <Select value={dxfPlane} onValueChange={v => changeDxfPlane?.(v)}>
+              <SelectTrigger autoFocus size="sm" className="min-w-0 flex-1" aria-label={t('dxfExport.projectionPlaneAria')} data-dxf-projection-plane="true">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="XY">{t('dxfExport.planeXY')}</SelectItem>
+                <SelectItem value="XZ">{t('dxfExport.planeXZ')}</SelectItem>
+                <SelectItem value="YZ">{t('dxfExport.planeYZ')}</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
           <div className="toast-hint">{t('dxfExport.planeHint')}</div>
           <div className="row-actions">
