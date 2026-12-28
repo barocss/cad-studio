@@ -543,5 +543,13 @@
   "cam.gate.hashDetails": "검증 해시 상세 (SHA-256)",
   "mfg.print.uriDetails": "실행 프로토콜 URI 상세",
   "cam25d.undo.undone": "실행 취소됨: 2.5D CAM 파라미터",
-  "cam25d.undo.redone": "다시 실행됨: 2.5D CAM 파라미터"
+  "cam25d.undo.redone": "다시 실행됨: 2.5D CAM 파라미터",
+  "cam.aria.preview": "CNC 미리보기",
+  "cam.aria.stockAxis": "가공 소재 {axis} (mm)",
+  "cam.aria.setup": "CNC 셋업",
+  "cam.aria.progress": "CNC 진행률",
+  "cam.aria.progressEnd": "CNC 진행률을 끝으로 이동",
+  "cam.aria.gridPitch": "CNC 격자 간격 (mm)",
+  "mfg.cost.customQty": "직접 입력 수량",
+  "mfg.cost.customQtyAria": "배치 수량 직접 입력"
 }

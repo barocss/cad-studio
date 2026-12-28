@@ -580,9 +580,9 @@ export function ManufactureWorkspacePanel({
           <div className="mfg-section break-keep" role="tabpanel" aria-label="CAM">
             <div className="mfg-beta-banner" role="note">
               <span className="nfp-chip">{t('mfg.cam.betaPreviewChip')}</span>
-              <span className="muted">{t('mfg.cam.displaySimOnly')}</span>
+              <span className="muted">{t(cam.hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'mfg.cam.displaySimOnly')}</span>
             </div>
-            <CamPanel {...cam} />
+            <CamPanel {...cam} hideProductionNote />
             <div className="mt-2">
               <CamToolpath25dSection
                 doc={doc}
