@@ -2,7 +2,7 @@
 import {
   Activity, Archive, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpDown, Bandage, BookOpen, Box, Boxes, BoxSelect, Camera,
   Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, CircleAlert, CircleCheck, CircleDot,
-  CircleHelp, Compass, Copy, CopyPlus, CornerDownRight, Download, Ellipsis, EllipsisVertical, Eraser, Eye,
+  CircleHelp, Code2, Compass, Copy, CopyPlus, CornerDownRight, Download, Ellipsis, EllipsisVertical, Eraser, Eye,
   EyeOff, FastForward, FileInput, Focus, FolderOpen, FoldVertical, Ghost, Globe, Grid2x2, Grid3x3, Hand, History, Image,
   Info, LassoSelect, Layers, LibraryBig, Lightbulb, Link, List, ListFilter, LoaderCircle, LocateFixed, Lock, LockOpen,
   Maximize, MessageSquare, Moon, MousePointer2, MousePointer2Off, MousePointerClick, Move, Network,
@@ -51,6 +51,7 @@ export const UI_ICONS: Readonly<Record<string, LucideIcon>> = {
   chevron_left: ChevronLeft,
   chevron_right: ChevronRight,
   close: X,
+  code: Code2,
   compare: SplitSquareHorizontal,
   conversion_path: Route,
   crop_square: Square,

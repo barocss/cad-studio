@@ -1096,10 +1096,16 @@
 .studio.ia-3panel .timeline {
   left: calc(var(--left-floating-end, 0px) + (100% - var(--left-floating-end, 0px) - max(var(--dock-strip-w, 0px), var(--inspector-open-w, 0px))) / 2);
   bottom: calc(var(--corner-h, 36px) + 30px + var(--history-height, 0px));
-  max-width: min(860px, max(220px, calc(100% - var(--left-floating-end, 0px) - max(var(--dock-strip-w, 0px), var(--inspector-open-w, 0px)) - 24px)));
-  padding: 4px 8px;
-  gap: 5px;
+  max-width: min(860px, max(220px, calc(100% - var(--left-floating-end, 0px) - max(var(--dock-strip-w, 0px), var(--inspector-open-w, 0px)) - 32px)));
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 6px;
+  gap: 4px;
   box-sizing: border-box;
+}
+
+.studio.ia-3panel .timeline::-webkit-scrollbar {
+  display: none;
 }
 
 .studio.ia-3panel .timeline.timeline-compact {
@@ -1115,7 +1121,7 @@
 }
 
 .studio.ia-3panel .timeline.timeline-compact input.dur {
-  width: 42px;
+  width: 38px;
 }
 
 .studio.ia-3panel .timeline.timeline-collapsed {
@@ -1124,7 +1130,7 @@
 }
 
 .studio.ia-3panel .timeline .scrub {
-  flex: 1 1 72px;
+  flex: 1 1 60px;
   width: auto;
   min-width: 48px;
   max-width: 190px;

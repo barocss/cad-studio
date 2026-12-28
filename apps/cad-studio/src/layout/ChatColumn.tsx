@@ -49,6 +49,6 @@ export function ChatColumn({ open, width, onOpen, onWidth, openProposals, decide
       {chat ? <div className="chat-col-chat">{content}</div> : <div className="chat-col-closed">{openButton}</div>}
       <div className={'chat-resize' + (side === 'right' ? ' chat-resize-left' : '')} role="separator" aria-orientation="vertical" aria-label={t('chat.resizeAria')} aria-valuenow={width} onPointerDown={drag} />
     </> : <div className="chat-strip">{openButton}
-      {decided > 0 && <button className="tool" data-proposal-history-toggle aria-label="Show decided proposals" aria-pressed={false} title="Show the accepted and rejected proposals" onClick={onShowDecided}><Icon name="history" /></button>}</div>}
+      {decided > 0 && <button className="tool" data-proposal-history-toggle aria-label={t('chat.showDecidedAria')} aria-pressed={false} title={t('chat.showDecidedTitle')} onClick={onShowDecided}><Icon name="history" /></button>}</div>}
   </aside>;
 }
