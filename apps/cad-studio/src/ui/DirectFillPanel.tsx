@@ -1,6 +1,12 @@
 import type { useDirectFill } from '../app/useDirectFill';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CONTROL, FIELD } from './panelStyles';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
@@ -18,17 +24,23 @@ export function DirectFillPanel({ tool }: { tool: ReturnType<typeof useDirectFil
     <div className="card-title">{name.toUpperCase()}</div>
     <div className="kv">Adjacent surface <b>{tool.picks.donor.name}</b></div>
     <label className={FIELD}><span>G1 seam</span>
-      <NativeSelect className={CONTROL} aria-label="G1 seam" value={tool.seam} onChange={event => tool.setSeam(event.target.value)}>
-        <option value="">Choose a boundary</option>
-        {tool.picks.curves.map(curve => <option key={curve.id} value={curve.id}>{curve.name}</option>)}
-      </NativeSelect>
+      <Select value={tool.seam || '__none__'} onValueChange={v => tool.setSeam(v === '__none__' ? '' : v)}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label="G1 seam"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">Choose a boundary</SelectItem>
+          {tool.picks.curves.map(curve => <SelectItem key={curve.id} value={curve.id}>{curve.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
     </label>
     {guided && <label className={FIELD}><span>Interior guide</span>
-      <NativeSelect className={CONTROL} aria-label="Interior guide" value={tool.guide} onChange={event => tool.setGuide(event.target.value)}>
-        <option value="">Choose a guide</option>
-        {tool.picks.curves.filter(curve => curve.id !== tool.seam)
-          .map(curve => <option key={curve.id} value={curve.id}>{curve.name}</option>)}
-      </NativeSelect>
+      <Select value={tool.guide || '__none__'} onValueChange={v => tool.setGuide(v === '__none__' ? '' : v)}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label="Interior guide"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">Choose a guide</SelectItem>
+          {tool.picks.curves.filter(curve => curve.id !== tool.seam)
+            .map(curve => <SelectItem key={curve.id} value={curve.id}>{curve.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
     </label>}
     {guided && tool.preview.length > 0 && <>
       <div className="kv">G0 boundaries <b>{sides.map(side => side.name).join(', ')}</b></div>

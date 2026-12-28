@@ -7,7 +7,13 @@ import type { DrawingSettings, DrawingViews, ViewId } from '@barocss/cad-model/d
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { CONTROL, FIELD } from './sheetShared';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
@@ -35,15 +41,26 @@ export function DatumTargetsEditor({ settings, allTargets, views, hiddenViews, s
   return <Collapsible defaultOpen data-drawing-section="datum-targets" aria-label={t('drawWs.targets.ariaSection')}>
     <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.targets.heading', { count: rows.length })}</CollapsibleTrigger>
     <CollapsibleContent className="flex flex-col gap-1 pt-1">
-    <label className={FIELD} style={TARGET_FIELD}><span>{t('drawWs.targets.kind')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.targets.ariaKind')} value={draft.kind} onChange={e => set({ kind: e.target.value as DatumTargetKind })}>
-      <option value="point">{t('drawWs.targets.point')}</option><option value="line">{t('drawWs.targets.line')}</option><option value="area">{t('drawWs.targets.area')}</option></NativeSelect></label>
+    <label className={FIELD} style={TARGET_FIELD}><span>{t('drawWs.targets.kind')}</span><Select value={draft.kind} onValueChange={v => set({ kind: v as DatumTargetKind })}>
+      <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.targets.ariaKind')}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="point">{t('drawWs.targets.point')}</SelectItem>
+        <SelectItem value="line">{t('drawWs.targets.line')}</SelectItem>
+        <SelectItem value="area">{t('drawWs.targets.area')}</SelectItem>
+      </SelectContent>
+    </Select></label>
     <Collapsible className="text-[11px]" style={TARGET_WRAP}>
       <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.targets.kindHelp')}</CollapsibleTrigger>
       <CollapsibleContent><p>{t('drawWs.targets.kindHelpBody')}</p></CollapsibleContent>
     </Collapsible>
     {draft.kind === 'area' && <>
-      <label className={FIELD} style={TARGET_FIELD}><span>{t('drawWs.targets.areaShape')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.targets.ariaAreaShape')} value={draft.shape} onChange={e => set({ shape: e.target.value as 'circle' | 'rect' })}>
-        <option value="circle">{t('drawWs.targets.circle')}</option><option value="rect">{t('drawWs.targets.rectangle')}</option></NativeSelect></label>
+      <label className={FIELD} style={TARGET_FIELD}><span>{t('drawWs.targets.areaShape')}</span><Select value={draft.shape} onValueChange={v => set({ shape: v as 'circle' | 'rect' })}>
+        <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.targets.ariaAreaShape')}><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="circle">{t('drawWs.targets.circle')}</SelectItem>
+          <SelectItem value="rect">{t('drawWs.targets.rectangle')}</SelectItem>
+        </SelectContent>
+      </Select></label>
       {draft.shape === 'circle'
         ? <label className={FIELD} style={TARGET_FIELD}><span>Ø (mm)</span><Input className={CONTROL} style={TARGET_INPUT} aria-label={t('drawWs.targets.ariaAreaDiam')} type="number" min={0} step="any" value={draft.d} onChange={e => set({ d: e.target.value })} /></label>
         : <>

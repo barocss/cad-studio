@@ -6,7 +6,13 @@ import { dimensionDecimalsAvailable, isDetailRef, isPictorialView, isViewId, typ
 import type { CrossingBreakCandidate } from '@barocss/cad-model/drawing/crossingBreak';
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
@@ -133,14 +139,16 @@ export function DimensionsList({
             {selected === r.dim.id && dimensionDecimalsAvailable(r.dim, settings) && !assembly && onDecimals &&
               <label className="small" style={{ flexBasis: '100%', order: 2 }}>
                 {t('drawDims.decimalPlaces')}
-                <NativeSelect aria-label={t('drawDims.decimalPlaces')} value={r.dim.displayDecimals ?? ''} disabled={!r.ok || !decimalsReady}
-                  onChange={event => {
-                    const next = event.currentTarget.value;
-                    onDecimals(r.dim.id, next === '' ? undefined : Number(next));
+                <Select value={r.dim.displayDecimals !== undefined ? String(r.dim.displayDecimals) : '__default__'} disabled={!r.ok || !decimalsReady}
+                  onValueChange={next => {
+                    onDecimals(r.dim.id, next === '__default__' ? undefined : Number(next));
                   }}>
-                  <option value="">{t('drawDims.sheetDefault')}</option>
-                  {Array.from({ length: MAX_PRECISION + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
-                </NativeSelect>
+                  <SelectTrigger size="sm" className="min-w-[96px]" aria-label={t('drawDims.decimalPlaces')}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__default__">{t('drawDims.sheetDefault')}</SelectItem>
+                    {Array.from({ length: MAX_PRECISION + 1 }, (_, n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </label>}
             {selected === r.dim.id && r.dim.kind === 'linear' && !r.dim.auto && ['front', 'top', 'right'].includes(r.dim.view) && scope.kind === 'part' && onExtension && <div role="group" aria-label={t('drawDims.extLinesAria', { id: r.dim.id })} style={{ flexBasis: '100%', order: 2, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
               <span className="small" style={{ flexBasis: '100%' }}>{t('drawDims.extEndpointsHint')}</span>
@@ -154,14 +162,21 @@ export function DimensionsList({
             {selected === r.dim.id && r.dim.kind === 'linear' && !r.dim.auto && ['front', 'top', 'right'].includes(r.dim.view) && !assembly && onArrow && <div role="group" aria-label={t('drawDims.arrowGroupAria', { id: r.dim.id })} style={{ flexBasis: '100%', order: 2, display: 'flex', gap: 8 }}>
               {(['a', 'b'] as const).map(side => <label key={side} className="small">
                 {t('drawDims.arrowLabel', { side: side.toUpperCase() })}
-                <NativeSelect aria-label={t('drawDims.arrowAria', { side: side.toUpperCase() })} value={r.dim.kind === 'linear' ? r.dim.arrowPlacement?.[side] ?? 'auto' : 'auto'}
-                  disabled={!r.ok || !arrowReady} onChange={e => {
-                    const value = e.currentTarget.value;
+                <Select value={r.dim.kind === 'linear' ? r.dim.arrowPlacement?.[side] ?? 'auto' : 'auto'}
+                  disabled={!r.ok || !arrowReady} onValueChange={value => {
                     if (value === 'auto' || value === 'inside' || value === 'outside') onArrow(r.dim.id, side, value);
-                  }} onMouseEnter={() => onExtensionPreview?.(side)} onMouseLeave={() => onExtensionPreview?.(null)}
+                  }}>
+                  <SelectTrigger size="sm" className="min-w-[84px]" aria-label={t('drawDims.arrowAria', { side: side.toUpperCase() })}
+                    onMouseEnter={() => onExtensionPreview?.(side)} onMouseLeave={() => onExtensionPreview?.(null)}
                     onFocus={() => onExtensionPreview?.(side)} onBlur={() => onExtensionPreview?.(null)}>
-                  <option value="auto">{t('drawDims.arrowAuto')}</option><option value="inside">{t('drawDims.arrowInside')}</option><option value="outside">{t('drawDims.arrowOutside')}</option>
-                </NativeSelect>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">{t('drawDims.arrowAuto')}</SelectItem>
+                    <SelectItem value="inside">{t('drawDims.arrowInside')}</SelectItem>
+                    <SelectItem value="outside">{t('drawDims.arrowOutside')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </label>)}
               {!r.ok && r.dim.arrowPlacement && <span role="status" className="small">{t('drawDims.arrowUnresolved')}</span>}
             </div>}
@@ -176,26 +191,31 @@ export function DimensionsList({
               return <div role="group" aria-label={t('drawDims.crossBreakGroupAria', { id: r.dim.id })} style={{ flexBasis: '100%', order: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                 <label className="small">
                   {t('drawDims.crossBreakLabel')}
-                  <NativeSelect aria-label={t('drawDims.crossBreakTargetAria')} value={savedBreak?.over ?? ''}
-                    disabled={!r.ok || !crossingBreakReady} onChange={e => {
-                      const next = e.currentTarget.value;
-                      onCrossingBreak(r.dim.id, next || null);
+                  <Select value={savedBreak?.over || '__none__'}
+                    disabled={!r.ok || !crossingBreakReady} onValueChange={next => {
+                      onCrossingBreak(r.dim.id, next === '__none__' ? null : next);
                     }}>
-                    <option value="">{t('drawDims.none')}</option>
-                    {crossingBreakCandidates.map(c => <option key={c.id} value={c.id}>{dimText(c.id)}{c.conflict ? t('drawDims.breaksOverThis') : ''}</option>)}
-                    {savedBreak && !candidateIds.has(savedBreak.over) && <option value={savedBreak.over}>{savedBreak.over}{t('drawDims.inactive')}</option>}
-                  </NativeSelect>
+                    <SelectTrigger size="sm" className="min-w-[96px]" aria-label={t('drawDims.crossBreakTargetAria')}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">{t('drawDims.none')}</SelectItem>
+                      {crossingBreakCandidates.map(c => <SelectItem key={c.id} value={c.id}>{dimText(c.id)}{c.conflict ? t('drawDims.breaksOverThis') : ''}</SelectItem>)}
+                      {savedBreak && !candidateIds.has(savedBreak.over) && <SelectItem value={savedBreak.over}>{savedBreak.over}{t('drawDims.inactive')}</SelectItem>}
+                    </SelectContent>
+                  </Select>
                 </label>
                 {savedBreak && <label className="small">
                   {t('drawDims.gapLabel')}
-                  <NativeSelect aria-label={t('drawDims.gapAria')} value={String(savedBreak.gap)}
-                    disabled={!r.ok || !crossingBreakReady} onChange={e => {
-                      const parsed = Number(e.currentTarget.value);
+                  <Select value={String(savedBreak.gap)}
+                    disabled={!r.ok || !crossingBreakReady} onValueChange={next => {
+                      const parsed = Number(next);
                       if (Number.isFinite(parsed)) onCrossingBreak(r.dim.id, savedBreak.over, parsed);
                     }}>
-                    {[2, 3, 4, 5].map(mm => <option key={mm} value={String(mm)}>{mm} mm</option>)}
-                    {![2, 3, 4, 5].includes(savedBreak.gap) && <option value={String(savedBreak.gap)}>{savedBreak.gap} mm</option>}
-                  </NativeSelect>
+                    <SelectTrigger size="sm" className="min-w-[72px]" aria-label={t('drawDims.gapAria')}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {[2, 3, 4, 5].map(mm => <SelectItem key={mm} value={String(mm)}>{mm} mm</SelectItem>)}
+                      {![2, 3, 4, 5].includes(savedBreak.gap) && <SelectItem value={String(savedBreak.gap)}>{savedBreak.gap} mm</SelectItem>}
+                    </SelectContent>
+                  </Select>
                 </label>}
                 {savedBreak && <Button variant="ghost" size="xs" aria-label={t('drawDims.removeCrossBreakAria', { id: r.dim.id })} disabled={!crossingBreakReady} onClick={() => onCrossingBreak(r.dim.id, null)}>{t('drawDims.clear')}</Button>}
                 {status && status.status !== 'applied' && status.reason && <span role="status" className="small" style={{ flexBasis: '100%' }}>{status.reason}</span>}
@@ -209,34 +229,43 @@ export function DimensionsList({
               return <div role="group" aria-label={t('drawDims.extJogGroupAria', { id: r.dim.id })} style={{ flexBasis: '100%', order: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                 <label className="small">
                   {t('drawDims.extJogLabel')}
-                  <NativeSelect aria-label={t('drawDims.extJogSideAria')} value={savedJog?.side ?? ''}
+                  <Select value={savedJog?.side || '__none__'}
                     disabled={!r.ok || !extensionJogReady}
-                    onMouseEnter={() => onExtensionPreview?.(savedJog?.side ?? null)}
-                    onMouseLeave={() => onExtensionPreview?.(null)}
-                    onFocus={() => onExtensionPreview?.(savedJog?.side ?? null)}
-                    onBlur={() => onExtensionPreview?.(null)}
-                    onChange={e => {
-                      const next = e.currentTarget.value;
+                    onValueChange={next => {
                       if (next === 'a' || next === 'b') onExtensionJog(r.dim.id, { side: next, offset: savedJog?.offset ?? -4, ...(savedJog?.at !== undefined ? { at: savedJog.at } : {}) });
                       else onExtensionJog(r.dim.id, null);
                     }}>
-                    <option value="">{t('drawDims.none')}</option>
-                    <option value="a" disabled={hiddenSide === 'a'}>A{hiddenSide === 'a' ? t('drawDims.hiddenSuffix') : ''}</option>
-                    <option value="b" disabled={hiddenSide === 'b'}>B{hiddenSide === 'b' ? t('drawDims.hiddenSuffix') : ''}</option>
-                  </NativeSelect>
+                    <SelectTrigger size="sm" className="min-w-[82px]" aria-label={t('drawDims.extJogSideAria')}
+                      onMouseEnter={() => onExtensionPreview?.(savedJog?.side ?? null)}
+                      onMouseLeave={() => onExtensionPreview?.(null)}
+                      onFocus={() => onExtensionPreview?.(savedJog?.side ?? null)}
+                      onBlur={() => onExtensionPreview?.(null)}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">{t('drawDims.none')}</SelectItem>
+                      <SelectItem value="a" disabled={hiddenSide === 'a'}>A{hiddenSide === 'a' ? t('drawDims.hiddenSuffix') : ''}</SelectItem>
+                      <SelectItem value="b" disabled={hiddenSide === 'b'}>B{hiddenSide === 'b' ? t('drawDims.hiddenSuffix') : ''}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </label>
                 {savedJog && <label className="small">
                   {t('drawDims.offsetLabel')}
-                  <NativeSelect aria-label={t('drawDims.offsetAria')} value={String(savedJog.offset)}
+                  <Select value={String(savedJog.offset)}
                     disabled={!r.ok || !extensionJogReady || hiddenSide === savedJog.side}
-                    onMouseEnter={() => onExtensionPreview?.(savedJog.side)}
-                    onMouseLeave={() => onExtensionPreview?.(null)}
-                    onChange={e => {
-                      const parsed = Number(e.currentTarget.value);
+                    onValueChange={next => {
+                      const parsed = Number(next);
                       if (Number.isFinite(parsed)) onExtensionJog(r.dim.id, { side: savedJog.side, offset: parsed, ...(savedJog.at !== undefined ? { at: savedJog.at } : {}) });
                     }}>
-                    {offsetChoices.map(mm => <option key={mm} value={String(mm)}>{mm > 0 ? `+${mm}` : String(mm)} mm</option>)}
-                  </NativeSelect>
+                    <SelectTrigger size="sm" className="min-w-[76px]" aria-label={t('drawDims.offsetAria')}
+                      onMouseEnter={() => onExtensionPreview?.(savedJog.side)}
+                      onMouseLeave={() => onExtensionPreview?.(null)}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {offsetChoices.map(mm => <SelectItem key={mm} value={String(mm)}>{mm > 0 ? `+${mm}` : String(mm)} mm</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </label>}
                 {savedJog && <Button variant="ghost" size="xs" aria-label={t('drawDims.removeExtJogAria', { id: r.dim.id })} disabled={!extensionJogReady} onClick={() => onExtensionJog(r.dim.id, null)}>{t('drawDims.clear')}</Button>}
                 {savedJog && hiddenSide === savedJog.side && <span role="status" className="small" style={{ flexBasis: '100%' }}>{t('drawDims.extHiddenRetained', { side: savedJog.side.toUpperCase() })}</span>}

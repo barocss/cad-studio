@@ -2,7 +2,13 @@ import type { BridgeContinuity, BridgeEnd } from '@barocss/cad-model/engine/brid
 import type { useBridgeCurve } from '../app/useBridgeCurve';
 import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export function BridgeCurvePanel({ bridge }: { bridge: ReturnType<typeof useBridgeCurve> }) {
   const { shown, available } = bridge;
@@ -17,17 +23,17 @@ export function BridgeCurvePanel({ bridge }: { bridge: ReturnType<typeof useBrid
       {([0, 1] as const).map(index => {
         const label = index ? 'Second endpoint' : 'First endpoint';
         return <label key={label} className={FIELD}><span>{label} · {shown.inputs[index].name}</span>
-          <NativeSelect className={CONTROL} aria-label={label} value={shown.ends[index]}
-            onChange={event => bridge.changeEnd(index, event.target.value as BridgeEnd)}>
-            <option value="start">Start</option><option value="end">End</option>
-          </NativeSelect>
+          <Select value={shown.ends[index]} onValueChange={v => bridge.changeEnd(index, v as BridgeEnd)}>
+            <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={label}><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="start">Start</SelectItem><SelectItem value="end">End</SelectItem></SelectContent>
+          </Select>
         </label>;
       })}
       <label className={FIELD}><span>Continuity</span>
-        <NativeSelect className={CONTROL} aria-label="Bridge continuity" value={shown.continuity}
-          onChange={event => bridge.changeContinuity(event.target.value as BridgeContinuity)}>
-          <option value="G0">G0 · Position</option><option value="G1">G1 · Tangent</option>
-        </NativeSelect>
+        <Select value={shown.continuity} onValueChange={v => bridge.changeContinuity(v as BridgeContinuity)}>
+          <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label="Bridge continuity"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="G0">G0 · Position</SelectItem><SelectItem value="G1">G1 · Tangent</SelectItem></SelectContent>
+        </Select>
       </label>
       {bridge.ends && <div className="muted small" aria-label="Bridge endpoint coordinates">
         {bridge.ends.map(point => `(${point.map(value => Number(value.toFixed(3))).join(', ')})`).join(' → ')} mm

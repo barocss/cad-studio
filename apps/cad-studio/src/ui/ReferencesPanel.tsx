@@ -8,7 +8,13 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { KeepoutResult, Placement, ReferenceSet } from '@barocss/cad-model/engine/schema/references';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Icon } from './atoms';
 import { ReferencePlacementFields } from './ReferencePlacementFields';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -47,8 +53,14 @@ export function ReferencesPanel(p: ReferencesPanelProps) {
         {p.errors?.has(r.id) ? <div role="status" className="warn">{p.errors.get(r.id)}</div> : p.pending ? <div role="status" className="muted">Reading this reference…</div> : null}
         <ReferencePlacementFields id={r.id} at={at} resetKey={p.resetKey} onPlace={p.onPlace} />
         <span className="req-edit">
-          <NativeSelect aria-label={`${r.id} datum face`} value={face[r.id] ?? ''} onChange={e => setFace(f => ({ ...f, [r.id]: e.target.value }))}><option value="">face…</option>{faces.map(f => <option key={f.name} value={f.name}>{f.name} ({f.kind}{f.radius ? ` r${Math.round(f.radius * 100) / 100}` : ''})</option>)}</NativeSelect>
-          <NativeSelect aria-label={`${r.id} datum kind`} value={kind[r.id] ?? 'plane'} onChange={e => setKind(k => ({ ...k, [r.id]: e.target.value as 'plane' | 'axis' | 'point' }))}><option value="plane">plane</option><option value="axis">axis</option><option value="point">point</option></NativeSelect>
+          <Select value={face[r.id] || '__none__'} onValueChange={v => setFace(f => ({ ...f, [r.id]: v === '__none__' ? '' : v }))}>
+            <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={`${r.id} datum face`}><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="__none__">face…</SelectItem>{faces.map(f => <SelectItem key={f.name} value={f.name}>{f.name} ({f.kind}{f.radius ? ` r${Math.round(f.radius * 100) / 100}` : ''})</SelectItem>)}</SelectContent>
+          </Select>
+          <Select value={kind[r.id] ?? 'plane'} onValueChange={v => setKind(k => ({ ...k, [r.id]: v as 'plane' | 'axis' | 'point' }))}>
+            <SelectTrigger size="sm" className="w-[82px]" aria-label={`${r.id} datum kind`}><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="plane">plane</SelectItem><SelectItem value="axis">axis</SelectItem><SelectItem value="point">point</SelectItem></SelectContent>
+          </Select>
           <Button variant="ghost" aria-label={`${r.id} add datum`} disabled={!face[r.id]} onClick={() => p.onDatum(r.id, face[r.id], kind[r.id] ?? 'plane')}>Datum</Button>
         </span>
         <span className="req-edit">

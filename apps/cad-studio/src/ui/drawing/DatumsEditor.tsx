@@ -6,7 +6,13 @@ import type { DrawingDatum, DrawingSettings, DrawingViews, SectionViewId } from 
 import { CONTROL, FIELD } from './sheetShared';
 import { nextFaceDatumIdentity } from './datumIdentity';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 
@@ -25,12 +31,19 @@ export function DatumsEditor({ settings, allDatums, availableViews, views, scale
     <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.datums.heading', { count: datums.length })}</CollapsibleTrigger>
     <CollapsibleContent className="flex flex-col gap-1 pt-1">
     {datums.map((d, index) => <div className={FIELD} key={`${index}:${d.id}`}><span className="min-w-0 break-words">{t('drawWs.datums.item', { letter: d.letter, ref: d.face ? d.face.face : d.edge.edge })}</span><Button variant="ghost" size="xs" aria-label={t('drawWs.datums.ariaRemove', { letter: d.letter })} onClick={() => commit(datums.filter((_, i) => i !== index))}>{t('drawWs.datums.remove')}</Button></div>)}
-    <label className={FIELD}><span>{t('drawWs.datums.view')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.datums.ariaView')} value={view} onChange={e => setView(e.target.value as SectionViewId)}>
-      {(['front', 'top', 'right'] as const).map(v => <option key={v} value={v}>{v}{availableViews.includes(v) ? '' : t('drawWs.datums.notShown')}</option>)}
-    </NativeSelect></label>
-    <label className={FIELD}><span>{t('drawWs.datums.face')}</span><NativeSelect className={`${CONTROL} max-w-40`} aria-label={t('drawWs.datums.ariaFace')} value={chosen?.name ?? ''} onChange={e => setFace(e.target.value)}>
-      <option value="">{t('drawWs.datums.selectFace')}</option>{faces.map(f => <option key={f.name} value={f.name}>{f.name}</option>)}
-    </NativeSelect></label>
+    <label className={FIELD}><span>{t('drawWs.datums.view')}</span><Select value={view} onValueChange={v => setView(v as SectionViewId)}>
+      <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('drawWs.datums.ariaView')}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {(['front', 'top', 'right'] as const).map(v => <SelectItem key={v} value={v}>{v}{availableViews.includes(v) ? '' : t('drawWs.datums.notShown')}</SelectItem>)}
+      </SelectContent>
+    </Select></label>
+    <label className={FIELD}><span>{t('drawWs.datums.face')}</span><Select value={chosen?.name ?? '__none__'} onValueChange={v => setFace(v === '__none__' ? '' : v)}>
+      <SelectTrigger size="sm" className={`${CONTROL} max-w-40 min-w-0 flex-1`} aria-label={t('drawWs.datums.ariaFace')}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="__none__">{t('drawWs.datums.selectFace')}</SelectItem>
+        {faces.map(f => <SelectItem key={f.name} value={f.name}>{f.name}</SelectItem>)}
+      </SelectContent>
+    </Select></label>
     {!viewAvailable && <p className="text-[11px]" role="status">{t('drawWs.datums.viewUnavailable')}</p>}
     <Button variant="ghost" aria-label={t('drawWs.datums.ariaAdd')} disabled={!chosen || !pr || !identity || !viewAvailable} onClick={() => {
       if (!chosen || !pr || !identity || !viewAvailable) return;

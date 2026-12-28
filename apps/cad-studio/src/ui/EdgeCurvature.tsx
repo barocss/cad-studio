@@ -1,7 +1,13 @@
 import { curvatureReadout } from './curvatureReadout';
 import { COMB_DENSITIES, type CurvatureCombControls } from '../app/useEdgeCurvature';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 const scales = [1, 2, 4, 8, 16, 32, 64];
@@ -19,17 +25,19 @@ export function EdgeCurvature({ overlay, error, pending, show, clear, setScale, 
         <b>{curvatureReadout(overlay.measurement.minimum, overlay.measurement.maximum)} mm⁻¹</b></div>}
     </div>
     {overlay && overlay.measurement.maximum > 0 && <><label className="field"><span>{t('curvature.scale')}</span>
-      <NativeSelect aria-label={t('curvature.scale')} value={overlay.scale} onChange={event => setScale(Number(event.target.value))}>
-        {scales.map(scale => <option key={scale} value={scale}>{scale}</option>)}
-      </NativeSelect>
+      <Select value={String(overlay.scale)} onValueChange={v => setScale(Number(v))}>
+        <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('curvature.scale')}><SelectValue /></SelectTrigger>
+        <SelectContent>{scales.map(scale => <SelectItem key={scale} value={String(scale)}>{scale}</SelectItem>)}</SelectContent>
+      </Select>
     </label>
       <label className="field"><span>{t('curvature.density')}</span>
-        <NativeSelect aria-label={t('curvature.density')} value={overlay.density} onChange={event => {
-          const density = COMB_DENSITIES.find(value => String(value) === event.target.value);
+        <Select value={String(overlay.density)} onValueChange={v => {
+          const density = COMB_DENSITIES.find(value => String(value) === v);
           if (density) setDensity(density);
         }}>
-          {COMB_DENSITIES.map(density => <option key={density} value={density}>{t('curvature.perSpan', { count: density })}</option>)}
-        </NativeSelect>
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('curvature.density')}><SelectValue /></SelectTrigger>
+          <SelectContent>{COMB_DENSITIES.map(density => <SelectItem key={density} value={String(density)}>{t('curvature.perSpan', { count: density })}</SelectItem>)}</SelectContent>
+        </Select>
       </label>
     </>}
   </section>;

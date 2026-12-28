@@ -5,7 +5,13 @@ export const SHEET_SCALE_PRESETS: readonly number[] = [...new Set([...SCALES, 4]
 import { parseDrawingScale } from '@barocss/cad-projection/pdf';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { CONTROL, FIELD } from './sheetShared';
 
@@ -58,11 +64,14 @@ export function SheetScaleControl({ owner, value, automatic, onChange, label = '
     if (scale === value || onChange(scale)) setDraft(null);
   };
   return <>
-    <label className={FIELD}><span>{shownLabel}</span><NativeSelect className={`${CONTROL} min-w-[116px] shrink-0`} aria-label={shownLabel} value={value ?? automaticValue} onChange={e => { if (onChange(e.target.value === automaticValue ? undefined : Number(e.target.value))) setDraft(null); }}>
-      <option value={automaticValue}>{shownAuto}{automatic !== undefined && value === undefined ? ` (${scaleLabel(automatic)})` : ''}</option>
-      {value !== undefined && !SHEET_SCALE_PRESETS.includes(value) && <option value={value}>{scaleLabel(value)} {t('drawWs.scale.customSuffix')}</option>}
-      {SHEET_SCALE_PRESETS.map(s => <option key={s} value={s}>{scaleLabel(s)}</option>)}
-    </NativeSelect></label>
+    <label className={FIELD}><span>{shownLabel}</span><Select value={value !== undefined ? String(value) : automaticValue} onValueChange={v => { if (onChange(v === automaticValue ? undefined : Number(v))) setDraft(null); }}>
+      <SelectTrigger size="sm" className={`${CONTROL} min-w-[116px] shrink-0`} aria-label={shownLabel}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value={automaticValue}>{shownAuto}{automatic !== undefined && value === undefined ? ` (${scaleLabel(automatic)})` : ''}</SelectItem>
+        {value !== undefined && !SHEET_SCALE_PRESETS.includes(value) && <SelectItem value={String(value)}>{scaleLabel(value)} {t('drawWs.scale.customSuffix')}</SelectItem>}
+        {SHEET_SCALE_PRESETS.map(s => <SelectItem key={s} value={String(s)}>{scaleLabel(s)}</SelectItem>)}
+      </SelectContent>
+    </Select></label>
     {!current ? <Button size="xs" variant="outline" className="self-start" aria-label={t('drawWs.scale.setCustomAria')} onClick={() => { const s = value ?? automatic ?? 1; setDraft({ owner, expr: scaleLabel(s), paper: String(s), model: '1', mode: 'ratio', error: false }); }}>{t('drawing.scale.customBtn')}</Button>
       : <div aria-label={t('drawWs.scale.customGroupAria')} className="flex flex-col gap-1" onKeyDown={e => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null); }
