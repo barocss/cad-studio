@@ -206,17 +206,38 @@ export function propagateCoincidentEndpointDrag(
     if (!linkedIndices.has(idx) || isShapeFixed(sh)) return sh;
     if (sh.kind !== 'polygon' || sh.points.length < 2) return sh;
     let changed = false;
+    const movedIndices = new Set<number>();
     const nextPts: P2[] = sh.points.map((p, ptIdx) => {
       if (ptDist(p, oldPoint) <= COINCIDENT_TOL) {
         const isPtFixed = Boolean(sh.rules?.some(r => r.kind === 'fix' && r.point === ptIdx));
         if (!isPtFixed) {
           changed = true;
+          movedIndices.add(ptIdx);
           return [newPoint[0], newPoint[1]] as P2;
         }
       }
       return [p[0], p[1]] as P2;
     });
     if (!changed) return sh;
-    return { ...sh, points: nextPts };
+    // Preserve cubic Bézier control handles anchored to moved shared vertices (#1670).
+    let nextBeziers = sh.beziers;
+    if (sh.beziers?.some(Boolean)) {
+      const n = sh.points.length;
+      const dx = newPoint[0] - oldPoint[0];
+      const dy = newPoint[1] - oldPoint[1];
+      nextBeziers = sh.beziers.map((bez, edgeIdx) => {
+        if (!bez) return bez;
+        const endIdx = sh.closed ? (edgeIdx + 1) % n : edgeIdx + 1;
+        const moveStart = movedIndices.has(edgeIdx);
+        const moveEnd = endIdx < n && movedIndices.has(endIdx);
+        if (!moveStart && !moveEnd) return bez;
+        return {
+          ...bez,
+          cp1: moveStart ? [bez.cp1[0] + dx, bez.cp1[1] + dy] : bez.cp1,
+          cp2: moveEnd ? [bez.cp2[0] + dx, bez.cp2[1] + dy] : bez.cp2,
+        };
+      });
+    }
+    return { ...sh, points: nextPts, ...(nextBeziers ? { beziers: nextBeziers } : {}) };
   });
 }

@@ -70,3 +70,19 @@ test('curved and unfinished input and both limits report their exact scope', () 
   const long: SketchShape = { kind: 'polygon', closed: false, points: Array.from({ length: OVERLAID_LINE_SCAN_LIMIT + 1 }, (_, i) => [i, 0]) };
   assert.deepEqual(findOverlaidLines([long]), { status: 'scan-limit' });
 });
+
+test('cubic Bézier edges are excluded and never flagged as overlaid with straight chords (#1659)', () => {
+  const straight = line([0, 0], [40, 0]);
+  const curved: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [40, 0]],
+    bulges: [0, 0],
+    beziers: [{ cp1: [12, 18], cp2: [28, 18] }],
+  };
+  const report = findOverlaidLines([straight, curved]);
+  assert.equal(report.status, 'complete');
+  assert.deepEqual(report.groups, []);
+  assert.equal(report.checked, 1);
+  assert.equal(report.excludedSegments, 1);
+});

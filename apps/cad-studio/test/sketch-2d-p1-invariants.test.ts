@@ -32,7 +32,9 @@ import { analyzeSketchDiagnostics } from '../src/sketch/sketchDiagnostics';
 import { localizeInlineDimensionError } from '../src/app/inlineDimensionHelper';
 import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n';
 import { createPrecisionDrawState, parsePrecisionExpression, resolvePrecisionRectFallbackCursor } from '../src/sketch/precisionDrawInput';
-import { applyLinePointAutoConstraints } from '../src/sketch/autoSnapConstraints';
+import { applyLinePointAutoConstraints, propagateCoincidentEndpointDrag } from '../src/sketch/autoSnapConstraints';
+import { testSingleShapeBoundaryHit } from '../src/sketch/sketch2dBoundsHitTest';
+import { collectShapeAlignmentAnchors } from '../src/sketch/sketchAlignmentGuides';
 import { finalizeOpenSweepShapes } from '../src/sketch/openPathSweepBridge';
 import { shouldAutoRealignOnPlaneChange } from '../src/viewport/sketchCameraFrame';
 import { outlineStrokeToClosedProfile } from '../src/sketch/sketchVectorWaveB';
@@ -623,6 +625,33 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
         ]).length,
         1,
       );
+
+      // #1616, #1646, #1670: cubic Bézier boundary hit-test, exact t=0.5 midpoint anchor, and coincident handle propagation
+      const bezCurve: Polygon = {
+        kind: 'polygon',
+        closed: false,
+        points: [[0, 0], [40, 0]],
+        bulges: [0, 0],
+        beziers: [{ cp1: [12, 18], cp2: [28, 18] }],
+      };
+      assert.equal(testSingleShapeBoundaryHit(bezCurve, [20, 13.5], 1.5), true);
+      assert.equal(testSingleShapeBoundaryHit(bezCurve, [20, 0], 1.5), false);
+      const midAnchors = collectShapeAlignmentAnchors(bezCurve).filter(a => a.kind === 'mid');
+      assert.equal(midAnchors.length, 1);
+      assert.deepEqual(midAnchors[0]?.at, [20, 13.5]);
+
+      const driverLine: Polygon = { kind: 'polygon', closed: false, points: [[0, 0], [-10, 0]], bulges: [0, 0] };
+      const propagated = propagateCoincidentEndpointDrag(
+        [driverLine, bezCurve],
+        0,
+        [0, 0],
+        [4, 6],
+        [{ id: 'c1', kind: 'coincident', shapeIndices: [0, 1] }],
+      );
+      const movedBez = propagated[1] as Polygon;
+      assert.deepEqual(movedBez.points[0], [4, 6]);
+      assert.deepEqual(movedBez.beziers?.[0]?.cp1, [16, 24]);
+      assert.deepEqual(movedBez.beziers?.[0]?.cp2, [28, 18]);
     });
   });
 });
