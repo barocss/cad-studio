@@ -130,5 +130,9 @@
   "chat.showDecidedAria": "Show decided proposals",
   "chat.showDecidedTitle": "Show the accepted and rejected proposals",
   "designHistory.showAria": "Show design history",
-  "sketch.toolDock.ariaLabel": "2D Sketch Tools"
+  "sketch.toolDock.ariaLabel": "2D Sketch Tools",
+  "sketch.status.textHint": "Text \"{text}\" · Explode text to edit curves",
+  "sketch.region.merged": "{count} regions merged · {walls} internal wall(s) dissolved ({area} mm²)",
+  "sketch.region.activeSolid": "Active Solid Profile ({area} mm²)",
+  "sketch.region.excludedHole": "Region excluded (Hole)"
 }

@@ -130,5 +130,9 @@
   "chat.showDecidedAria": "결정된 제안 보기",
   "chat.showDecidedTitle": "수락 및 거절된 제안 보기",
   "designHistory.showAria": "설계 이력 보기",
-  "sketch.toolDock.ariaLabel": "2D 스케치 도구"
+  "sketch.toolDock.ariaLabel": "2D 스케치 도구",
+  "sketch.status.textHint": "텍스트 \"{text}\" · 곡선 편집을 위해 텍스트 분해를 실행하세요",
+  "sketch.region.merged": "영역 {count}개 병합 · 내부 경계 {walls}개 제거 ({area} mm²)",
+  "sketch.region.activeSolid": "활성 솔리드 프로파일 ({area} mm²)",
+  "sketch.region.excludedHole": "영역 제외됨 (구멍)"
 }
