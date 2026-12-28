@@ -79,3 +79,35 @@ test('an ordinary circle requires the explicit draft scope', () => {
   assert.equal(source.shape.construction, undefined);
   assert.equal(planPathGap(source, [20, 30], 4)?.kind, 'circle');
 });
+
+test('small gaps on r=20 circle succeed via fine quantization and beziers are refused (#1658)', () => {
+  const source = preparePathGap(circle([0, 0], 20));
+  assert.ok(source?.kind === 'circle');
+  for (const gap of [0.5, 2, 5, 10]) {
+    const plan = planPathGap(source, [20, 0], gap);
+    assert.ok(plan?.kind === 'circle', `gap=${gap} must succeed on r=20`);
+    const rem = arcOf(plan.cutB, plan.cutA, plan.bulges[0]);
+    near(Math.hypot(rem.center[0], rem.center[1]), 0, 1e-5);
+    near(rem.radius, 20, 1e-5);
+    near(rem.radius * Math.abs(rem.sweep), 40 * Math.PI - gap, 1e-5);
+  }
+  const bezLine: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [40, 0]],
+    ids: ['a', 'b'],
+    construction: true,
+    beziers: [{ cp1: [12, 18], cp2: [28, 18] }],
+  };
+  assert.equal(preparePathGap(bezLine), null);
+  assert.equal(preparePathGap(bezLine, true), null);
+  const bezPoly: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [40, 0], [40, 30]],
+    ids: ['a', 'b', 'c'],
+    construction: true,
+    beziers: [null, { cp1: [52, 10], cp2: [52, 20] }],
+  };
+  assert.equal(preparePathGap(bezPoly), null);
+});
