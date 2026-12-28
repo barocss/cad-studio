@@ -1,7 +1,7 @@
 import type { RenderPathTraceSession } from '../viewport/renderer';
 import { APPEARANCES, anglesOf, directionFrom, validateRenderShadowLights, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings, FINISH_KINDS, type AppearanceFinish, type FinishKind, type StudioKind } from '@barocss/cad-model/doc';
 
-export const PRESET_KEYS = ['color', 'metallic', 'roughness', 'opacity', 'finish', 'clearcoat', 'film'] as const;
+export const PRESET_KEYS = ['color', 'metallic', 'roughness', 'opacity', 'finish', 'clearcoat', 'film', 'transmission', 'ior'] as const;
 export const NO_POST: RenderPost = { grade: 'neutral', contrast: 1, saturation: 1, vignette: 0 };
 
 export function changeRenderLights(render: RenderSettings, lights: readonly RenderLight[], onChange: (next: RenderSettings) => void): void {
@@ -86,6 +86,8 @@ export const ENGINEERING_MATERIAL_SWATCHES: readonly EngineeringMaterialSwatch[]
       roughness: 0.06,
       opacity: 0.35,
       clearcoat: 0.9,
+      transmission: 0.9,
+      ior: 1.49,
     },
   },
 ];
