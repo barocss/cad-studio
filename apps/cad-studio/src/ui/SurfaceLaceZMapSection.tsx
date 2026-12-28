@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CAM_LACE_PARAM_LIMITS } from '../cam/camCutParamValidation';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CamBoundedNumberInput } from './CamBoundedNumberInput';
@@ -113,38 +119,43 @@ export function SurfaceLaceZMapSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('camLace.field.target')}</span>
-            <NativeSelect
-              aria-label={t('camLace.aria.target')}
+            <Select
               value={presetId}
-              onChange={(e) => {
-                setPresetId(e.target.value as SurfaceLacePresetId);
+              onValueChange={(v) => {
+                setPresetId(v as SurfaceLacePresetId);
                 setLimitNotice(null);
               }}
-              className="h-7 text-[11px]"
-              data-cad-field="cam-lace-preset"
             >
-              {SURFACE_LACE_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id === 'active-doc-surface' ? t('camLace.preset.activeSolid') : p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('camLace.aria.target')} className="h-7 w-full text-[11px]" data-cad-field="cam-lace-preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SURFACE_LACE_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.id === 'active-doc-surface' ? t('camLace.preset.activeSolid') : p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('camLace.field.cutter')}</span>
-            <NativeSelect
-              aria-label={t('camLace.aria.cutter')}
+            <Select
               value={toolKind}
-              onChange={(e) => setToolKind(e.target.value as CamToolKind)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setToolKind(v as CamToolKind)}
             >
-              {SURFACE_LACE_TOOL_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {toolLabel(opt.value)}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('camLace.aria.cutter')} className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SURFACE_LACE_TOOL_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {toolLabel(opt.value)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-3 gap-1.5">

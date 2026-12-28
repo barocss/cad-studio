@@ -4,7 +4,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   RELIEF_MODE_OPTIONS,
   RELIEF_PRESETS,
@@ -140,35 +146,41 @@ export function RectangularReliefSection({
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
           <span>Relief Preset</span>
-          <NativeSelect
+          <Select
             value={presetId}
-            onChange={(e) => selectPreset(e.target.value as RectangularReliefPresetId)}
-            className="h-7 text-[11px]"
-            data-cad-field="relief-preset"
+            onValueChange={(v) => selectPreset(v as RectangularReliefPresetId)}
           >
-            {RELIEF_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="relief-preset">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {RELIEF_PRESETS.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Relief Mode</span>
-            <NativeSelect
+            <Select
               value={mode}
-              onChange={(e) => setMode(e.target.value as RectangularReliefMode)}
-              className="h-7 text-[11px]"
-              data-cad-field="relief-mode"
+              onValueChange={(v) => setMode(v as RectangularReliefMode)}
             >
-              {RELIEF_MODE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="relief-mode">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RELIEF_MODE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">

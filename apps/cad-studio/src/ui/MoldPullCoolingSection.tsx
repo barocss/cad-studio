@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateMoldPullCooling,
@@ -85,34 +91,40 @@ export function MoldPullCoolingSection({ doc }: MoldPullCoolingSectionProps) {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('labs.mold.pull.targetGeometry')}</span>
-            <NativeSelect
-              aria-label={t('labs.mold.pull.targetGeometry')}
+            <Select
               value={sourceId}
-              onChange={(e) => setSourceId(e.target.value as MoldPullSourceId)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setSourceId(v as MoldPullSourceId)}
             >
-              {MOLD_PULL_SOURCES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('labs.mold.pull.targetGeometry')} className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MOLD_PULL_SOURCES.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('labs.mold.pull.injectionResin')}</span>
-            <NativeSelect
-              aria-label={t('labs.mold.pull.injectionResin')}
+            <Select
               value={resin}
-              onChange={(e) => setResin(e.target.value as MoldResinId)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setResin(v as MoldResinId)}
             >
-              {MOLD_RESIN_OPTIONS.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('labs.mold.pull.injectionResin')} className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MOLD_RESIN_OPTIONS.map((r) => (
+                  <SelectItem key={r.value} value={r.value}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">

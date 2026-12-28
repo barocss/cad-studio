@@ -3,7 +3,13 @@ import type { ProfileSimilarityMode } from '@barocss/plugin-ai-diff';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   PROFILE_QUERY_PRESETS,
   SIMILARITY_MODE_OPTIONS,
@@ -45,34 +51,40 @@ export function ProfileSimilaritySection() {
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
           <span>Query 2D Profile</span>
-          <NativeSelect
+          <Select
             value={queryPresetId}
-            onChange={(e) => setQueryPresetId(e.target.value as ProfileQueryPresetId)}
-            className="h-7 text-[11px]"
-            data-cad-field="sim-query-preset"
+            onValueChange={(v) => setQueryPresetId(v as ProfileQueryPresetId)}
           >
-            {PROFILE_QUERY_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="sim-query-preset">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PROFILE_QUERY_PRESETS.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
           <span>Matching Mode</span>
-          <NativeSelect
+          <Select
             value={mode}
-            onChange={(e) => setMode(e.target.value as ProfileSimilarityMode)}
-            className="h-7 text-[11px]"
-            data-cad-field="sim-mode"
+            onValueChange={(v) => setMode(v as ProfileSimilarityMode)}
           >
-            {SIMILARITY_MODE_OPTIONS.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger className="h-7 w-full text-[11px]" data-cad-field="sim-mode">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SIMILARITY_MODE_OPTIONS.map((m) => (
+                <SelectItem key={m.value} value={m.value}>
+                  {m.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <div className="grid grid-cols-3 gap-1.5">

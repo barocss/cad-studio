@@ -9,7 +9,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   FIVE_AXIS_CAM_DEFAULTS,
   FIVE_AXIS_DIALECT_OPTIONS,
@@ -96,39 +102,41 @@ export function FiveAxisCamSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>{t('cam5axis.field.geometry')}</span>
-            <NativeSelect
-              aria-label={t('cam5axis.aria.preset')}
+            <Select
               value={presetId}
-              onChange={(e) => selectPreset(e.target.value as FiveAxisPresetId)}
-              className="h-7 text-[11px]"
-              data-cad-field="five-axis-preset"
+              onValueChange={(v) => selectPreset(v as FiveAxisPresetId)}
             >
-              {FIVE_AXIS_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('cam5axis.aria.preset')} className="h-7 w-full text-[11px]" data-cad-field="five-axis-preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FIVE_AXIS_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam5axis.field.controller')}</span>
-              <NativeSelect
-                aria-label={t('cam5axis.aria.dialect')}
+              <Select
                 value={dialect}
-                onChange={(e) =>
-                  setDialect(e.target.value as FiveAxisRtcpDialect)
-                }
-                className="h-7 text-[11px]"
-                data-cad-field="five-axis-dialect"
+                onValueChange={(v) => setDialect(v as FiveAxisRtcpDialect)}
               >
-                {FIVE_AXIS_DIALECT_OPTIONS.map((d) => (
-                  <option key={d.value} value={d.value}>
-                    {d.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label={t('cam5axis.aria.dialect')} className="h-7 w-full text-[11px]" data-cad-field="five-axis-dialect">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FIVE_AXIS_DIALECT_OPTIONS.map((d) => (
+                    <SelectItem key={d.value} value={d.value}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam5axis.field.feed')}</span>

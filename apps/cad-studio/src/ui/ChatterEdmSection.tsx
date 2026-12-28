@@ -7,7 +7,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   CHATTER_EDM_DEFAULTS,
   CHATTER_EDM_PRESETS,
@@ -90,20 +96,21 @@ export function ChatterEdmSection() {
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Machining &amp; EDM Preset</span>
-            <NativeSelect
-              aria-label="Chatter and EDM Preset"
+            <Select
               value={presetId}
-              onChange={(e) =>
-                selectPreset(e.target.value as ChatterEdmPresetId)
-              }
-              className="h-7 text-[11px]"
+              onValueChange={(v) => selectPreset(v as ChatterEdmPresetId)}
             >
-              {CHATTER_EDM_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="Chatter and EDM Preset" className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CHATTER_EDM_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -157,18 +164,21 @@ export function ChatterEdmSection() {
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>EDM Workpiece Alloy</span>
-            <NativeSelect
-              aria-label="EDM Workpiece Alloy"
+            <Select
               value={edmMat}
-              onChange={(e) => setEdmMat(e.target.value as EdmWorkpieceMaterial)}
-              className="h-7 text-[11px]"
+              onValueChange={(v) => setEdmMat(v as EdmWorkpieceMaterial)}
             >
-              {EDM_MATERIAL_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="EDM Workpiece Alloy" className="h-7 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {EDM_MATERIAL_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">

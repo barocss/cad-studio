@@ -9,7 +9,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   FACET_CSG_DEFAULTS,
   FACET_CSG_OP_OPTIONS,
@@ -109,36 +115,40 @@ export function FacetCsgClearanceSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Mesh × Analytic Scenario</span>
-            <NativeSelect
-              aria-label="Facet CSG Scenario"
+            <Select
               value={presetId}
-              onChange={(e) => selectPreset(e.target.value as FacetCsgPresetId)}
-              className="h-7 text-[11px]"
-              data-cad-field="facet-csg-preset"
+              onValueChange={(v) => selectPreset(v as FacetCsgPresetId)}
             >
-              {FACET_CSG_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="Facet CSG Scenario" className="h-7 w-full text-[11px]" data-cad-field="facet-csg-preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FACET_CSG_PRESETS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
             <span>Boolean Operation</span>
-            <NativeSelect
-              aria-label="Facet Boolean Operation"
+            <Select
               value={op}
-              onChange={(e) => setOp(e.target.value as AnalyticBooleanOperation)}
-              className="h-7 text-[11px]"
-              data-cad-field="facet-csg-op"
+              onValueChange={(v) => setOp(v as AnalyticBooleanOperation)}
             >
-              {FACET_CSG_OP_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label="Facet Boolean Operation" className="h-7 w-full text-[11px]" data-cad-field="facet-csg-op">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FACET_CSG_OP_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <div className="grid grid-cols-2 gap-1.5">

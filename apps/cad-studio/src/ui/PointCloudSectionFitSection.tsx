@@ -8,7 +8,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   evaluateMeshSectionFit,
   evaluateOctreeScan,
@@ -131,22 +137,23 @@ export function PointCloudSectionFitSection({
           <div className="flex flex-col gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Scan Cloud Dataset</span>
-              <NativeSelect
-                aria-label="Scan Cloud Dataset"
+              <Select
                 value={presetId}
-                onChange={(e) =>
-                  setPresetId(
-                    e.target.value as typeof OCTREE_SCAN_DEFAULTS.presetId,
-                  )
+                onValueChange={(v) =>
+                  setPresetId(v as typeof OCTREE_SCAN_DEFAULTS.presetId)
                 }
-                className="h-7 text-[11px]"
               >
-                {OCTREE_CLOUD_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="Scan Cloud Dataset" className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {OCTREE_CLOUD_PRESETS.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-3 gap-1.5">
@@ -252,18 +259,21 @@ export function PointCloudSectionFitSection({
           <div className="flex flex-col gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Section Cutting Plane</span>
-              <NativeSelect
-                aria-label="Section Cutting Plane"
+              <Select
                 value={plane}
-                onChange={(e) => setPlane(e.target.value as SectionPlaneId)}
-                className="h-7 text-[11px]"
+                onValueChange={(v) => setPlane(v as SectionPlaneId)}
               >
-                {SECTION_PLANE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger aria-label="Section Cutting Plane" className="h-7 w-full text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SECTION_PLANE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-2 gap-1.5">

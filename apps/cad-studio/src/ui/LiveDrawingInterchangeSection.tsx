@@ -11,7 +11,13 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   DRAWING_SHEET_SIZE_OPTIONS,
   LIVE_DRAWING_DEFAULTS,
@@ -144,37 +150,39 @@ export function LiveDrawingInterchangeSection({
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
             {t('liveDraw.sheet.format')}
-            <NativeSelect
-              aria-label={t('liveDraw.sheet.formatAria')}
+            <Select
               value={sheetSize}
-              onChange={e => setSheetSize(e.target.value as DrawingSheetSizeId)}
-              className="h-6 w-full text-[11px]"
+              onValueChange={v => setSheetSize(v as DrawingSheetSizeId)}
             >
-              {DRAWING_SHEET_SIZE_OPTIONS.map(o => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('liveDraw.sheet.formatAria')} className="h-6 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DRAWING_SHEET_SIZE_OPTIONS.map(o => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
             {t('liveDraw.sheet.projection')}
-            <NativeSelect
-              aria-label={t('liveDraw.sheet.projectionAria')}
+            <Select
               value={projectionStandard}
-              onChange={e =>
-                setProjectionStandard(
-                  e.target.value as DrawingProjectionStandard,
-                )
-              }
-              className="h-6 w-full text-[11px]"
+              onValueChange={v => setProjectionStandard(v as DrawingProjectionStandard)}
             >
-              {PROJECTION_STANDARD_OPTIONS.map(o => (
-                <option key={o.id} value={o.id}>
-                  {t(`liveDraw.sheet.proj.${o.id}` as StudioMessageKey)}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger aria-label={t('liveDraw.sheet.projectionAria')} className="h-6 w-full text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PROJECTION_STANDARD_OPTIONS.map(o => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {t(`liveDraw.sheet.proj.${o.id}` as StudioMessageKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           <div className="grid grid-cols-3 gap-1">
             <Button
