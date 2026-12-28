@@ -202,7 +202,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     }
   };
 
-  return <div className="flex flex-col gap-2" aria-label="Print layers">
+  return <div className="flex flex-col gap-2" aria-label={t('printPanel.aria.layers')}>
     <div role="status">
       {(() => {
         const rawStatus = reason ?? state.error;
@@ -238,8 +238,8 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
           ? t('mfg.print.layersPending')
           : t('mfg.print.bedZContours', { z: d!.layer.z.toFixed(3), count: d!.layer.contours.length });
       })()}
-      {!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label="Print contour warning"> {warnings.join(' ')}</span>}
-      {scopeHint && <span aria-label="Print source scope"> {localizePrintScopeSummary(scopeHint, t)}</span>}
+      {!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label={t('printPanel.aria.contourWarning')}> {warnings.join(' ')}</span>}
+      {scopeHint && <span aria-label={t('printPanel.aria.sourceScope')}> {localizePrintScopeSummary(scopeHint, t)}</span>}
     </div>
     {(printerControls || placement) && (
       <section className="print-placement-box" aria-label={t('print.aria.printerBedPlacement')}>
@@ -292,13 +292,13 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               </Button>
             </div>
             {addOpen && (
-              <div className="print-printer-form" aria-label="New custom printer">
+              <div className="print-printer-form" aria-label={t('printPanel.aria.newCustomPrinter')}>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                   <label style={{ flex: '1 1 120px', fontSize: 11, minWidth: 0 }}>
                     {t('mfg.print.customName')}
                     <input
                       type="text"
-                      aria-label="Printer name"
+                      aria-label={t('printPanel.aria.printerName')}
                       placeholder="Custom 180"
                       value={newName}
                       onChange={e => setNewName(e.target.value)}
@@ -307,7 +307,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                   <label style={{ flex: '0 0 92px', fontSize: 11 }}>
                     {t('mfg.print.customProcess')}
                     <NativeSelect
-                      aria-label="Printer process"
+                      aria-label={t('printPanel.aria.printerProcess')}
                       value={newProcess}
                       onChange={e => setNewProcess(e.target.value)}
                     >
@@ -320,24 +320,24 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 <div className="print-printer-grid">
                   <label>
                     X (mm)
-                    <input type="number" step="1" min="1" aria-label="Build width X" value={newX} onChange={e => setNewX(e.target.value)} />
+                    <input type="number" step="1" min="1" aria-label={t('printPanel.aria.buildWidthX')} value={newX} onChange={e => setNewX(e.target.value)} />
                   </label>
                   <label>
                     Y (mm)
-                    <input type="number" step="1" min="1" aria-label="Build depth Y" value={newY} onChange={e => setNewY(e.target.value)} />
+                    <input type="number" step="1" min="1" aria-label={t('printPanel.aria.buildDepthY')} value={newY} onChange={e => setNewY(e.target.value)} />
                   </label>
                   <label>
                     Z (mm)
-                    <input type="number" step="1" min="1" aria-label="Build height Z" value={newZ} onChange={e => setNewZ(e.target.value)} />
+                    <input type="number" step="1" min="1" aria-label={t('printPanel.aria.buildHeightZ')} value={newZ} onChange={e => setNewZ(e.target.value)} />
                   </label>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
                     {t('mfg.print.customLayer')}
-                    <input type="number" step="0.01" min="0.01" style={{ width: 64 }} aria-label="Custom printer layer height" value={newLayer} onChange={e => setNewLayer(e.target.value)} />
+                    <input type="number" step="0.01" min="0.01" style={{ width: 64 }} aria-label={t('printPanel.aria.customLayerHeight')} value={newLayer} onChange={e => setNewLayer(e.target.value)} />
                   </label>
                   <div style={{ display: 'inline-flex', gap: 4 }}>
-                    <Button type="button" size="xs" variant="secondary" aria-label="Save printer" onClick={handleSaveCustomPrinter}>
+                    <Button type="button" size="xs" variant="secondary" aria-label={t('printPanel.aria.savePrinter')} onClick={handleSaveCustomPrinter}>
                       {t('mfg.print.savePrinterBtn')}
                     </Button>
                     <Button type="button" size="xs" variant="outline" onClick={() => { setAddError(null); setAddOpen(false); }}>
@@ -346,7 +346,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                   </div>
                 </div>
                 {addError && (
-                  <div className="warn" role="alert" aria-label="Custom printer error" style={{ fontSize: 11 }}>
+                  <div className="warn" role="alert" aria-label={t('printPanel.aria.customPrinterError')} style={{ fontSize: 11 }}>
                     {addError}
                   </div>
                 )}
@@ -372,15 +372,15 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
           <>
             <div
               className={`print-bed-verdict ${placement.bedFitStatus === 'exceeds' ? 'warn' : placement.bedFitStatus === 'fits' ? 'ok' : 'muted'}`}
-              aria-label="Print bed fit result"
+              aria-label={t('printPanel.aria.bedFitResult')}
             >
               {localizePrintBedFitMessage(placement.bedFitMessage, t)}
             </div>
-            <div className="muted" aria-label="Print part scope" style={{ fontSize: 11 }}>
+            <div className="muted" aria-label={t('printPanel.aria.partScope')} style={{ fontSize: 11 }}>
               {localizePrintScopeSummary(placement.scopeSummary, t)}
             </div>
             {placement.validity === 'valid' && placement.scopeBodies.length > 0 && (
-              <ul className="print-scope-list" aria-label="Print checked bodies">
+              <ul className="print-scope-list" aria-label={t('printPanel.aria.checkedBodies')}>
                 {placement.scopeBodies.map(body => (
                   <li
                     key={body.key}
@@ -426,17 +426,17 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             const partHeightMm = includedHeights.length > 0 ? Math.max(...includedHeights) : undefined;
             return <PrintLayerHeight value={options.layerHeight} resetKey={resetKey} partHeightMm={partHeightMm} onCommit={layerHeight => onOptions({ layerHeight })} />;
           })()
-        : <span className="muted" aria-label="Auto print layer height">{t('mfg.print.autoHeight', { mm: estimatedHeight })}</span>}
+        : <span className="muted" aria-label={t('printPanel.aria.autoLayerHeight')}>{t('mfg.print.autoHeight', { mm: estimatedHeight })}</span>}
     </div>
     <div className="print-layer-row">
       <label className="print-slider-field">
         <span>{t('mfg.print.layerLabel')}</span>
         <input aria-label={t('mfg.print.aria.printLayer')} type="range" min={0} max={max} step={1} value={shown} disabled={!state.count || !!reason} onChange={e => onOptions({ layer: e.target.valueAsNumber })} />
       </label>
-      {d && <span className="print-layer-count mono" aria-label="Selected print layer">{t('mfg.print.layerOfCount', { current: d.layer.k + 1, total: d.summary.count })}</span>}
+      {d && <span className="print-layer-count mono" aria-label={t('printPanel.aria.selectedLayer')}>{t('mfg.print.layerOfCount', { current: d.layer.k + 1, total: d.summary.count })}</span>}
     </div>
     {printFace && (
-      <div className="print-face-controls" aria-label="Print Face" style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '8px 0 6px', borderTop: '1px solid var(--line-soft)' }}>
+      <div className="print-face-controls" aria-label={t('printPanel.aria.printFace')} style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '8px 0 6px', borderTop: '1px solid var(--line-soft)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
           <span>{t('mfg.print.printFaceHeader')}</span>
           <div style={{ display: 'inline-flex', gap: 4 }}>
