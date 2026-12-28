@@ -14,7 +14,7 @@ import { applyDrawingSheetPresentation, fixProductionSheetBomAndBalloonsSvg, loc
 import { captureDetailCropAnchor, remapDetailsForResizedViews, type DetailCropAnchor } from './drawing/detailCropAnchor';
 import { renderSurfaceRoughnessCalloutsSvg, type SurfaceRoughnessCallout } from '../drawing/surfaceRoughnessCallout';
 import { arbitrateStudioKeyEvent, focusViewportScope } from '../app/commands/inputArbitrator';
-import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../app/workspacePaletteCommands';
+import { consumePendingDrawPaletteTarget, WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../app/workspacePaletteCommands';
 import { resolveKeyEventToCommand } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import type { StudioCommandContext, StudioCommandId } from '../app/commands/commandRegistry';
@@ -848,9 +848,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   }, [inspectorSelectionKey]);
 
   useEffect(() => {
-    const onWorkspaceCmd = (event: Event) => {
-      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
-      if (!detail || detail.workspace !== 'Draw') return;
+    const applyDrawCmd = (detail: WorkspacePaletteTarget) => {
+      if (detail.workspace !== 'Draw') return;
       if (detail.subAction === 'drawing-dimension') {
         cancel();
         setTool('linear');
@@ -867,13 +866,26 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         setTool('datum-target');
       } else if (detail.subAction === 'drawing-surface-roughness') {
         setInspectorTabState(prev => selectInspectorTab(prev, 'sheet'));
-        requestAnimationFrame(() => {
+        const openRoughness = (attemptsLeft: number) => {
           const section = document.querySelector('[data-sheet-section="surface-roughness"]');
-          const closedTrigger = section?.querySelector('[data-state="closed"][aria-expanded="false"], button[aria-expanded="false"]') as HTMLButtonElement | null;
+          if (!section) {
+            if (attemptsLeft > 0) requestAnimationFrame(() => openRoughness(attemptsLeft - 1));
+            return;
+          }
+          const closedTrigger = section.querySelector('[data-state="closed"][aria-expanded="false"], button[aria-expanded="false"]') as HTMLButtonElement | null;
           if (closedTrigger) closedTrigger.click();
-          section?.scrollIntoView?.({ block: 'nearest' });
-        });
+          section.scrollIntoView?.({ block: 'nearest' });
+        };
+        requestAnimationFrame(() => openRoughness(8));
       }
+    };
+    const pending = consumePendingDrawPaletteTarget();
+    if (pending) applyDrawCmd(pending);
+    const onWorkspaceCmd = (event: Event) => {
+      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
+      if (!detail || detail.workspace !== 'Draw') return;
+      consumePendingDrawPaletteTarget();
+      applyDrawCmd(detail);
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
     return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);

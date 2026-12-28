@@ -55,6 +55,18 @@ export interface WorkspacePaletteTarget {
 
 export const WORKSPACE_PALETTE_COMMAND_EVENT = 'barocss:workspace-command';
 
+let pendingDrawPaletteTarget: WorkspacePaletteTarget | null = null;
+
+export function queuePendingDrawPaletteTarget(target: WorkspacePaletteTarget): void {
+  pendingDrawPaletteTarget = target.workspace === 'Draw' ? target : null;
+}
+
+export function consumePendingDrawPaletteTarget(): WorkspacePaletteTarget | null {
+  const next = pendingDrawPaletteTarget;
+  pendingDrawPaletteTarget = null;
+  return next;
+}
+
 export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
   {
     id: 'workspace-open-drawing',

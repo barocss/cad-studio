@@ -4269,7 +4269,7 @@
 
 /* Keep recovery pill strictly above the bottom-right FEA/analysis contour MapLegend bar (#1512) */
 .studio.ia-3panel:has(.map-legend) [data-recovery-reopen='true'] {
-  bottom: 132px;
+  bottom: 168px;
 }
 
 .studio.ia-3panel [data-sketch-plane-picker='true'] {
