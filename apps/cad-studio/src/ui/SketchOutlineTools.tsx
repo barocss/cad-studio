@@ -10,6 +10,7 @@ import {
 import { sketchOffsetReadiness, sketchOpenChainOffsetTarget } from '../app/sketchOffsetTarget';
 import { MAKE_CURVES_HELP } from './sketchPresentation';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 
 import { NativeSelect } from '@/components/ui/native-select';
@@ -183,11 +184,10 @@ function ParametricOffsetRow({
           <option value="bevel">Bevel</option>
         </NativeSelect>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={`Offset ${num} symmetric`}
             checked={Boolean(spec.symmetric)}
-            onChange={e => commitPatch({ symmetric: e.target.checked })}
+            onCheckedChange={checked => commitPatch({ symmetric: checked })}
           />
           Symmetric
         </label>
@@ -347,11 +347,10 @@ export function SketchOutlineTools({
               <option value="bevel">{t('sketch.outline.cornerBevel')}</option>
             </NativeSelect>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-              <input
-                type="checkbox"
+              <Checkbox
                 aria-label={t('sketch.outline.symmetricAria')}
                 checked={symmetric}
-                onChange={e => setSymmetric(e.target.checked)}
+                onCheckedChange={checked => setSymmetric(checked)}
               />
               {t('sketch.outline.symmetricLabel')}
             </label>

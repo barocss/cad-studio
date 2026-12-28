@@ -5,6 +5,7 @@ import { datumTargetSizeText, resolveDatumTarget, sheetDatumTargetConflicts, typ
 import { type DrawingDatumTarget } from '@barocss/cad-model/drawing';
 import type { DrawingSettings, DrawingViews, ViewId } from '@barocss/cad-model/drawing';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -52,7 +53,7 @@ export function DatumTargetsEditor({ settings, allTargets, views, hiddenViews, s
     </>}
     {draft.kind === 'point' && <Collapsible className="text-[11px]" style={TARGET_WRAP}>
       <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground" style={TARGET_WRAP}>{t('drawWs.targets.details')}</CollapsibleTrigger>
-      <CollapsibleContent><label className="flex items-center gap-1"><input type="checkbox" aria-label={t('drawWs.targets.ariaNewMoveable')} checked={draft.moveable} onChange={e => set({ moveable: e.target.checked })} />{t('drawWs.targets.moveableSymbol')}</label></CollapsibleContent>
+      <CollapsibleContent><label className="flex items-center gap-1.5"><Checkbox aria-label={t('drawWs.targets.ariaNewMoveable')} checked={draft.moveable} onCheckedChange={checked => set({ moveable: checked })} />{t('drawWs.targets.moveableSymbol')}</label></CollapsibleContent>
     </Collapsible>}
     <Button variant="outline" size="sm" aria-label={t('drawWs.targets.ariaAdd')} disabled={!views || rows.length >= 200} onClick={onAdd}>{draft.kind === 'point' ? t('drawWs.targets.addPoint') : draft.kind === 'line' ? t('drawWs.targets.addLine') : t('drawWs.targets.addArea')}</Button>
     {choices.length > 0 && <div role="group" aria-label={t('drawWs.targets.ariaChoices')}>
@@ -107,7 +108,7 @@ function TargetRow({ target, views, hidden, conflict, selected, onSelect, onMove
         {target.point.was !== undefined && <div>{t('drawWs.targets.needsConfirm', { was: target.point.was })}</div>}
         {legacy
           ? <div role="status">{t('drawWs.targets.moveableBlocked', { reason: legacy })}</div>
-          : <label className="flex items-center gap-1"><input type="checkbox" aria-label={t('drawWs.targets.ariaMoveable', { label })} checked={!!target.moveable} onChange={e => onEdit(setMoveable(target, e.target.checked))} />{t('drawWs.targets.moveableSymbol')}</label>}
+          : <label className="flex items-center gap-1.5"><Checkbox aria-label={t('drawWs.targets.ariaMoveable', { label })} checked={!!target.moveable} onCheckedChange={checked => onEdit(setMoveable(target, checked))} />{t('drawWs.targets.moveableSymbol')}</label>}
       </>}
       <div>{t('drawWs.targets.symbolPos', { place: target.place.join(', ') })}</div>
       {conflict && <div>DATUM_TARGET_DUPLICATE</div>}

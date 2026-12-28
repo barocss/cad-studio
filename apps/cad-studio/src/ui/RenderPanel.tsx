@@ -8,6 +8,7 @@ import { Icon } from './atoms';
 import type { RenderPathTraceSession } from '../viewport/renderer';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { CheckboxField, ColorField, SliderField } from '@/components/ui/fields';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -383,12 +384,12 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
           {shots && available && <Button variant="secondary" size="xs" aria-label={t('render.saveTraceShot')} disabled={!geometryReady || !traceSamples} onClick={() => { void saveTraceShot(false); }}>{t('render.saveTraceShot')}</Button>}
         </div>
         {available && <output aria-label={t('render.trace.samples', { count: traceSamples })}>{traceBusy ? t('render.trace.preparing') : t('render.trace.samples', { count: traceSamples })}</output>}
-        {available && <label className={FIELD}><span>{t('render.trace.denoise')}</span><input type="checkbox" className={TICK} aria-label={t('render.trace.denoise')} checked={denoise} onChange={event => {
-          denoiseRef.current = event.target.checked; setDenoise(event.target.checked);
+        {available && <label className={FIELD}><span>{t('render.trace.denoise')}</span><Checkbox aria-label={t('render.trace.denoise')} checked={denoise} onCheckedChange={checked => {
+          denoiseRef.current = checked; setDenoise(checked);
           if (trace.current?.samples) void showTrace(trace.current, traceEpoch.current);
         }} /></label>}
-        {available && <label className={FIELD}><span>{t('render.trace.temporal')}</span><input type="checkbox" className={TICK} aria-label={t('render.trace.temporal')} checked={temporalReprojection} onChange={event => {
-          temporalRef.current = event.target.checked; setTemporalReprojection(event.target.checked);
+        {available && <label className={FIELD}><span>{t('render.trace.temporal')}</span><Checkbox aria-label={t('render.trace.temporal')} checked={temporalReprojection} onCheckedChange={checked => {
+          temporalRef.current = checked; setTemporalReprojection(checked);
         }} /></label>}
         <canvas ref={tracePreview} aria-label="Path trace preview" width={0} height={0} style={{ width: '100%', height: 'auto' }} />
         {tracePreviewSamples > 0 && <div className="muted small">{trace.current?.width} × {trace.current?.height} px · preview {tracePreviewSamples} samples · {trace.current?.interactiveStats?.().temporalEnabled ? 'temporal WebGPU' : 'frozen still'}</div>}

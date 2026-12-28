@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Connector } from '@barocss/cad-model/assembly/connectors';
 import type { MateFace } from '@barocss/cad-model/assembly';
-import { CONTROL, FIELD, TICK } from './panelStyles';
+import { CONTROL, FIELD } from './panelStyles';
+import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
@@ -11,14 +12,14 @@ export function ConnectorEditor({ label, face, value, onChange }: { label: strin
   const points = face?.kind === 'line' || face?.kind === 'curve' ? ['start', 'mid', 'end'] : face?.kind === 'slot' ? ['centre', 'start', 'mid', 'end'] : face?.kind === 'circle' && face.ends ? ['centre', 'start', 'mid', 'end'] : face?.kind === 'cone' ? ['centre', 'start', 'end', 'apex'] : face?.kind === 'cylinder' ? ['centre', 'start', 'end'] : ['centre'];
   return <fieldset aria-label={`${label} connector`} className="grid gap-1 border-0 p-0">
     <legend className="muted">{t('mate.connector.legend', { label })}</legend>
-    <label className="field check-row flex items-center justify-between gap-2"><span>{t('mate.connector.label')}</span><input className={TICK} type="checkbox" aria-label={`${label} use connector`} checked={value !== undefined} onChange={e => onChange(e.target.checked ? {} : null)} /></label>
+    <label className="field check-row flex items-center justify-between gap-2"><span>{t('mate.connector.label')}</span><Checkbox aria-label={`${label} use connector`} checked={value !== undefined} onCheckedChange={checked => onChange(checked ? {} : null)} /></label>
     {value !== undefined && <>
       <label className={FIELD}><span>{t('mate.connector.point')}</span><NativeSelect className={CONTROL} aria-label={`${label} connector point`} value={value.point ?? ''} onChange={e => { const next = { ...value }; if (e.target.value) next.point = e.target.value as Connector['point']; else delete next.point; onChange(next); }}>
         <option value="">{t('mate.connector.default')}</option>{points.map(p => <option key={p} value={p}>{p}</option>)}
       </NativeSelect></label>
       {(['X', 'Y', 'Z'] as const).map((axis, k) => <ConnectorNumber key={axis} label={`${label} offset ${axis}`} title={`Offset ${axis}`} value={value.offset?.[k] ?? 0} unit="mm" onChange={n => { const offset: [number, number, number] = [...value.offset ?? [0, 0, 0]]; offset[k] = n; onChange({ ...value, offset }); }} />)}
       <ConnectorNumber label={`${label} connector turn`} title={t('mate.connector.turn')} value={value.turn ?? 0} unit="°" onChange={turn => onChange({ ...value, turn })} />
-      <label className={FIELD}><span>{t('mate.connector.flipZ')}</span><input className={TICK} type="checkbox" aria-label={`${label} connector flip`} checked={value.flip ?? false} onChange={e => onChange({ ...value, flip: e.target.checked })} /></label>
+      <label className={FIELD}><span>{t('mate.connector.flipZ')}</span><Checkbox aria-label={`${label} connector flip`} checked={value.flip ?? false} onCheckedChange={checked => onChange({ ...value, flip: checked })} /></label>
     </>}
   </fieldset>;
 }
