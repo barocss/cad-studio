@@ -80,4 +80,39 @@ describe('Studio Batch #675, #680, #681 regressions', () => {
     assert.equal(delLine.changed, true);
     assert.equal(delLine.next.shape, null);
   });
+
+  it('#1669: restoreSharpCornerFromFilletArc remaps trailing Polygon.beziers indices cleanly', () => {
+    const r4Poly: Polygon = {
+      kind: 'polygon',
+      points: [[4, 0], [40, 0], [40, 30], [0, 30], [0, 4]],
+      bulges: [0, 0, 0, 0, -Math.tan(Math.PI / 8)],
+      closed: true,
+      beziers: [
+        null,
+        { cp1: [48, 10], cp2: [48, 20] },
+        null,
+        null,
+        null,
+      ],
+    };
+    const restored = restoreSharpCornerFromFilletArc(r4Poly, 4);
+    assert.ok(restored);
+    assert.equal(restored.restored.points.length, 4);
+    assert.equal(restored.restored.beziers?.length, 4);
+    // nextEdge=0 was skipped when collapsing arcEdgeIndex=4, so old edge 1 shifts down to index 0
+    assert.deepEqual(restored.restored.beziers?.[0], { cp1: [48, 10], cp2: [48, 20] });
+
+    const r4FirstEdge: Polygon = {
+      kind: 'polygon',
+      points: [[0, 4], [4, 0], [40, 0], [40, 30], [0, 30]],
+      bulges: [-Math.tan(Math.PI / 8), 0, 0, 0, 0],
+      closed: true,
+      beziers: [null, null, { cp1: [48, 10], cp2: [48, 20] }, null, null],
+    };
+    const restoredFirst = restoreSharpCornerFromFilletArc(r4FirstEdge, 0);
+    assert.ok(restoredFirst);
+    assert.equal(restoredFirst.restored.points.length, 4);
+    assert.equal(restoredFirst.restored.beziers?.length, 4);
+    assert.deepEqual(restoredFirst.restored.beziers?.[1], { cp1: [48, 10], cp2: [48, 20] });
+  });
 });

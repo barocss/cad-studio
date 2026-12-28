@@ -5,6 +5,7 @@ type LoopSeg = Extract<SketchNode, { profile: 'loop' }>['segments'][number];
 
 export interface ImportedSvgSketchResult {
   readonly node: SketchNode;
+  readonly openPathNodes: readonly SketchNode[];
   readonly profileCount: number;
   readonly holeCount: number;
   readonly openPathCount: number;
@@ -56,17 +57,30 @@ export function importSvgToSketchNode(svgText: string, name?: string): ImportedS
     }
   }
 
-  let closed = true;
-  if (outerLoops.length === 0 && parsed.openPaths.length > 0) {
-    closed = false;
-    for (const openPath of parsed.openPaths) {
-      const segs = convertSvgSegmentsToLoopSegments(openPath.segments);
-      if (segs.length >= 1) {
-        const last = openPath.segments[openPath.segments.length - 1];
-        segs.push({ kind: 'line', start: [last.end[0], last.end[1]] });
-        outerLoops.push(segs);
-      }
+  const openPathLoops: LoopSeg[][] = [];
+  for (const openPath of parsed.openPaths) {
+    const segs = convertSvgSegmentsToLoopSegments(openPath.segments);
+    if (segs.length >= 1) {
+      const last = openPath.segments[openPath.segments.length - 1];
+      segs.push({ kind: 'line', start: [last.end[0], last.end[1]] });
+      openPathLoops.push(segs);
     }
+  }
+
+  let closed = true;
+  let openPathNodes: SketchNode[] = [];
+  if (outerLoops.length === 0 && openPathLoops.length > 0) {
+    closed = false;
+    outerLoops.push(...openPathLoops);
+  } else if (openPathLoops.length > 0) {
+    // Preserve open paths alongside closed profiles as separate open SketchNodes (#1619).
+    openPathNodes = openPathLoops.map((segments, idx) => ({
+      kind: 'sketch',
+      profile: 'loop',
+      segments,
+      closed: false,
+      ...(name ? { name: `${name} open ${idx + 1}` } : {}),
+    }));
   }
 
   if (outerLoops.length === 0) {
@@ -86,6 +100,7 @@ export function importSvgToSketchNode(svgText: string, name?: string): ImportedS
 
   return {
     node,
+    openPathNodes,
     profileCount: parsed.profiles.length,
     holeCount: holeLoops.length,
     openPathCount: parsed.openPaths.length,

@@ -157,29 +157,35 @@ export function restoreSharpCornerFromFilletArc(
     arc.center[1] + arc.radius * Math.sin(midAngle),
   ];
 
-  // Collapse the arc edge (a -> b) into the single restored sharp vertex.
+  // Collapse the arc edge (a -> b) into the single restored sharp vertex, keeping bulges & beziers aligned (#1669).
   const nextPoints: P2[] = [];
   const nextBulges: number[] = [];
   const srcBulges = poly.bulges ?? new Array<number>(n).fill(0);
+  const srcBeziers = poly.beziers;
+  const nextBeziers: (NonNullable<Polygon['beziers']>[number])[] | undefined = srcBeziers ? [] : undefined;
   let restoredVertexIndex = -1;
   for (let i = 0; i < n; i++) {
     if (i === arcEdgeIndex) {
       restoredVertexIndex = nextPoints.length;
       nextPoints.push(sharp);
       nextBulges.push(srcBulges[nextEdge] ?? 0);
+      nextBeziers?.push(srcBeziers?.[nextEdge] ?? null);
       continue;
     }
     if (i === nextEdge) continue;
     nextPoints.push([poly.points[i][0], poly.points[i][1]]);
     nextBulges.push(srcBulges[i] ?? 0);
+    nextBeziers?.push(srcBeziers?.[i] ?? null);
   }
   if (restoredVertexIndex < 0 || nextPoints.length < 3) return null;
 
   const hasAnyBulge = nextBulges.some(v => Math.abs(v) > EPS);
+  const hasAnyBezier = Boolean(nextBeziers?.some(Boolean));
   const restored: Polygon = {
     ...poly,
     points: nextPoints,
     ...(hasAnyBulge ? { bulges: nextBulges } : { bulges: undefined }),
+    ...(hasAnyBezier ? { beziers: nextBeziers } : { beziers: undefined }),
   };
   return { restored, vertexIndex: restoredVertexIndex, sharpPoint: sharp, arcMidpoint };
 }
