@@ -173,33 +173,31 @@ export function SheetMetalNestingLabPanel({ doc, onCommit }: SheetMetalNestingLa
       {tab === 'nesting' ? (
         <div className="flex flex-col gap-2">
           <div className="grid grid-cols-3 gap-1">
-            <Button
-              type="button"
-              size="xs"
-              variant={nestSubMode === 'enclosure' ? 'secondary' : 'outline'}
-              onClick={() => setNestSubMode('enclosure')}
-              data-cad-tab="sheet-nest-enclosure"
-            >
-              {t('sheetLab.sub.enclosure')}
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={nestSubMode === 'live-nest' ? 'secondary' : 'outline'}
-              onClick={() => setNestSubMode('live-nest')}
-              data-cad-tab="sheet-nest-live"
-            >
-              {t('sheetLab.sub.liveNest')}
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={nestSubMode === 'corner-relief' ? 'secondary' : 'outline'}
-              onClick={() => setNestSubMode('corner-relief')}
-              data-cad-tab="sheet-nest-relief"
-            >
-              {t('sheetLab.sub.relief')}
-            </Button>
+            {([
+              { id: 'enclosure', tabId: 'sheet-nest-enclosure', label: t('sheetLab.sub.enclosure') },
+              { id: 'live-nest', tabId: 'sheet-nest-live', label: t('sheetLab.sub.liveNest') },
+              { id: 'corner-relief', tabId: 'sheet-nest-relief', label: t('sheetLab.sub.relief') },
+            ] as const).map((sub) => {
+              const active = nestSubMode === sub.id;
+              return (
+                <Button
+                  key={sub.id}
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  aria-pressed={active}
+                  className={
+                    active
+                      ? 'border-primary bg-primary/15 font-medium text-foreground hover:bg-primary/20'
+                      : 'border-border/60 text-muted-foreground hover:text-foreground'
+                  }
+                  onClick={() => setNestSubMode(sub.id)}
+                  data-cad-tab={sub.tabId}
+                >
+                  {sub.label}
+                </Button>
+              );
+            })}
           </div>
           {nestSubMode === 'live-nest' ? (
             <LiveSheetNestSection

@@ -60,11 +60,19 @@ export const CONTOUR_PROFILE_PRESETS: readonly {
   },
 ] as const;
 
+export interface ReliefSvgLabels {
+  readonly title: string;
+  readonly blank: string;
+  readonly contour: string;
+  readonly legend: string;
+}
+
 export interface SheetReliefFlangeInput {
   readonly reliefStyle: CornerReliefStyle;
   readonly profileId: ContourProfilePresetId;
   readonly thicknessMM: number;
   readonly bendRadiusMM: number;
+  readonly svgLabels?: ReliefSvgLabels;
 }
 
 export const SHEET_RELIEF_FLANGE_DEFAULTS: Readonly<SheetReliefFlangeInput> = {
@@ -93,12 +101,17 @@ const BASE_FLAT_LOOP: readonly (readonly [number, number])[] = [
 ];
 const ALL_FOUR_CORNERS: readonly number[] = [0, 1, 2, 3];
 
+function escapeXmlText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function renderReliefAndContourSvg(
   loop: readonly (readonly [number, number])[],
   profilePath: readonly (readonly [number, number])[],
   style: CornerReliefStyle,
   bendCount: number,
   recSize: number,
+  labels?: ReliefSvgLabels,
 ): string {
   const W = 330;
   const H = 148;
@@ -137,16 +150,21 @@ function renderReliefAndContourSvg(
     )
     .join(' ');
 
+  const titleText = escapeXmlText(labels?.title ?? `CORNER RELIEF (${style.toUpperCase()}) & CONTOUR FLANGE`);
+  const blankText = escapeXmlText(labels?.blank ?? `4× Relief Blank (r≥${recSize.toFixed(1)}mm)`);
+  const contourText = escapeXmlText(labels?.contour ?? `Contour (${bendCount} bends)`);
+  const legendText = escapeXmlText(labels?.legend ?? 'Blue: Relieved Flat Loop · Amber: Multi-Bend Contour Section');
+
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">`,
     `<rect width="100%" height="100%" fill="#0f172a"/>`,
-    `<text x="12" y="15" fill="#f8fafc" font-family="monospace" font-size="9.5" font-weight="bold">CORNER RELIEF (${style.toUpperCase()}) &amp; CONTOUR FLANGE</text>`,
+    `<text x="12" y="15" fill="#f8fafc" font-family="monospace" font-size="9.5" font-weight="bold">${titleText}</text>`,
     `<line x1="168" y1="24" x2="168" y2="128" stroke="#334155" stroke-width="1" stroke-dasharray="3,2"/>`,
     `<polygon points="${lPts}" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.5"/>`,
-    `<text x="84" y="130" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="8">4× Relief Blank (r≥${recSize.toFixed(1)}mm)</text>`,
+    `<text x="84" y="130" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="8">${blankText}</text>`,
     `<polyline points="${rPts}" fill="none" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`,
-    `<text x="248" y="130" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="8">Contour (${bendCount} bends)</text>`,
-    `<text x="12" y="${H - 5}" fill="#cbd5e1" font-family="monospace" font-size="8">Blue: Relieved Flat Loop · Amber: Multi-Bend Contour Section</text>`,
+    `<text x="248" y="130" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="8">${contourText}</text>`,
+    `<text x="12" y="${H - 5}" fill="#cbd5e1" font-family="monospace" font-size="8">${legendText}</text>`,
     `</svg>`,
   ].join('');
 }
@@ -192,6 +210,7 @@ export function evaluateSheetReliefAndFlange(
       input.reliefStyle,
       contourSection.bends.length,
       recommendedSizeMM,
+      input.svgLabels,
     );
 
     return {
