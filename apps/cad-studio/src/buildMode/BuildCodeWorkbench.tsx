@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { RenderSettings, StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -101,6 +101,25 @@ export interface BuildCodeWorkbenchProps {
   readonly onOpenSamples?: () => void;
   readonly onFixWithAi?: (source: string, errorMessage: string) => void;
   readonly onNotify?: (title: string, hint: string) => void;
+}
+
+const CODE_WIDTH_STORAGE_KEY = 'barocss.buildCodeWidthPx';
+const CODE_WRAP_STORAGE_KEY = 'barocss.buildCodeSoftWrap';
+const DEFAULT_CODE_WIDTH_PX = 460;
+const MIN_CODE_WIDTH_PX = 340;
+const MAX_CODE_WIDTH_PX = 760;
+
+function readInitialCodeWidthPx(): number {
+  if (typeof window === 'undefined') return DEFAULT_CODE_WIDTH_PX;
+  const raw = Number(window.localStorage.getItem(CODE_WIDTH_STORAGE_KEY));
+  if (!Number.isFinite(raw)) return DEFAULT_CODE_WIDTH_PX;
+  return Math.max(MIN_CODE_WIDTH_PX, Math.min(MAX_CODE_WIDTH_PX, Math.round(raw)));
+}
+
+function readInitialSoftWrap(): boolean {
+  if (typeof window === 'undefined') return true;
+  const raw = window.localStorage.getItem(CODE_WRAP_STORAGE_KEY);
+  return raw === null ? true : raw === '1';
 }
 
 export function BuildCodeWorkbench({
@@ -209,12 +228,56 @@ export function BuildCodeWorkbench({
     () => (stats.error ? extractBarocadErrorLines([stats.error]) : new Set<number>()),
     [stats.error],
   );
+  const [panelWidthPx, setPanelWidthPx] = useState<number>(readInitialCodeWidthPx);
+  const [softWrap, setSoftWrap] = useState<boolean>(readInitialSoftWrap);
+  const [resizing, setResizing] = useState(false);
+  const dragResizeRef = useRef<{ startX: number; startW: number } | null>(null);
+
+  const toggleSoftWrap = useCallback(() => {
+    setSoftWrap(prev => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        try { window.localStorage.setItem(CODE_WRAP_STORAGE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+      }
+      return next;
+    });
+  }, []);
+
+  const handleResizePointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragResizeRef.current = { startX: event.clientX, startW: panelWidthPx };
+    setResizing(true);
+  }, [panelWidthPx]);
+
+  const handleResizePointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragResizeRef.current;
+    if (!drag) return;
+    const dx = event.clientX - drag.startX;
+    const next = Math.max(MIN_CODE_WIDTH_PX, Math.min(MAX_CODE_WIDTH_PX, Math.round(drag.startW + dx)));
+    setPanelWidthPx(next);
+  }, []);
+
+  const handleResizePointerUp = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragResizeRef.current) return;
+    dragResizeRef.current = null;
+    setResizing(false);
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+    if (typeof window !== 'undefined') {
+      try { window.localStorage.setItem(CODE_WIDTH_STORAGE_KEY, String(panelWidthPx)); } catch { /* ignore */ }
+    }
+  }, [panelWidthPx]);
+
   const showEmptyState = !currentBarocadSource && !draftSource.trim();
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-3 left-3 top-14 z-30 flex w-[min(560px,calc(100%-120px))] flex-col overflow-hidden rounded-2xl border border-[#2a3142] bg-[#121622]/96 shadow-2xl backdrop-blur-md"
+      style={{ width: `min(${panelWidthPx}px, calc(100% - 220px))` }}
+      className="pointer-events-auto absolute bottom-3 left-3 top-14 z-30 flex min-w-[300px] flex-col overflow-hidden rounded-2xl border border-[#2a3142] bg-[#121622]/96 shadow-2xl backdrop-blur-md"
       data-build-code-workbench="true"
+      data-build-code-width={panelWidthPx}
     >
       {/* Header Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232836] bg-[#151a27] px-3 py-2">
@@ -233,6 +296,23 @@ export function BuildCodeWorkbench({
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-pressed={softWrap}
+            title={t('buildMode.code.wrapTip')}
+            onClick={toggleSoftWrap}
+            data-build-code-wrap-toggle="true"
+            className={
+              softWrap
+                ? 'h-7 gap-1 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-[#7db4ff] hover:bg-primary/25 hover:text-white'
+                : 'h-7 gap-1 border-[#2a3142] bg-[#1a2030] px-2 text-[12px] text-[#cbd5e1] hover:border-primary/60 hover:text-white'
+            }
+          >
+            <Icon name="wrap_text" small />
+            <span>{t('buildMode.code.wrap')}</span>
+          </Button>
           {onDecompileCurrentDoc && (
             <Button
               type="button"
@@ -382,6 +462,7 @@ export function BuildCodeWorkbench({
             placeholder={t('buildMode.code.placeholder')}
             ariaLabel={t('buildMode.code.title')}
             editorRole="workbench"
+            softWrap={softWrap}
           />
         </div>
       )}
@@ -428,6 +509,37 @@ export function BuildCodeWorkbench({
           event.target.value = '';
         }}
       />
+
+      {/* Resizable Right-Edge Grip Handle */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('buildMode.code.resizeAria')}
+        aria-valuemin={MIN_CODE_WIDTH_PX}
+        aria-valuemax={MAX_CODE_WIDTH_PX}
+        aria-valuenow={panelWidthPx}
+        data-build-code-resize-handle="true"
+        onPointerDown={handleResizePointerDown}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        onDoubleClick={() => {
+          setPanelWidthPx(DEFAULT_CODE_WIDTH_PX);
+          if (typeof window !== 'undefined') {
+            try { window.localStorage.setItem(CODE_WIDTH_STORAGE_KEY, String(DEFAULT_CODE_WIDTH_PX)); } catch { /* ignore */ }
+          }
+        }}
+        className={`group absolute bottom-0 right-0 top-0 z-40 flex w-2.5 cursor-col-resize items-center justify-center transition-colors ${
+          resizing ? 'bg-primary/25' : 'hover:bg-primary/15'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`h-8 w-[3px] rounded-full transition-colors ${
+            resizing ? 'bg-primary shadow-[0_0_8px_rgba(37,99,235,0.85)]' : 'bg-[#3e4758]/80 group-hover:bg-primary'
+          }`}
+        />
+      </div>
     </div>
   );
 }

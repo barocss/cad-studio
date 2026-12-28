@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 import {
   BAROCAD_TOKEN_CLASS,
@@ -120,12 +120,14 @@ export interface BarocadCodeEditorProps {
   readonly placeholder?: string;
   readonly ariaLabel?: string;
   readonly editorRole?: 'workbench' | 'card';
+  readonly softWrap?: boolean;
   readonly className?: string;
 }
 
 /**
  * Zero-dependency synchronized `.barocad` syntax-highlighted overlay editor built on shadcn `<Textarea>`.
- * Enforces identical mono metrics, `whitespace-pre` (`wrap="off"`), and synced scroll across gutter, `<pre>`, and caret.
+ * Enforces identical mono metrics and synced scroll across gutter, `<pre>`, and caret.
+ * When `softWrap` is enabled, a `ResizeObserver` measures each logical line span so gutter numbers stay aligned 1:1.
  */
 export function BarocadCodeEditor({
   value,
@@ -136,20 +138,55 @@ export function BarocadCodeEditor({
   placeholder,
   ariaLabel,
   editorRole = 'workbench',
+  softWrap = false,
   className = '',
 }: BarocadCodeEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const highlightRef = useRef<HTMLPreElement | null>(null);
   const gutterRef = useRef<HTMLDivElement | null>(null);
+  const [lineHeights, setLineHeights] = useState<readonly number[] | null>(null);
 
   const lines = useMemo(() => (value.length === 0 ? [''] : value.split(/\r?\n/)), [value]);
+
+  useEffect(() => {
+    if (!softWrap) {
+      setLineHeights(null);
+      return;
+    }
+    const pre = highlightRef.current;
+    if (!pre || typeof window === 'undefined') return;
+    const measure = () => {
+      const spans = pre.querySelectorAll<HTMLElement>('[data-barocad-line-span]');
+      if (spans.length === 0) return;
+      const measured: number[] = [];
+      for (const span of spans) {
+        measured.push(span.getBoundingClientRect().height);
+      }
+      setLineHeights(prev => {
+        if (prev && prev.length === measured.length && prev.every((v, i) => Math.abs(v - measured[i]!) < 0.25)) {
+          return prev;
+        }
+        return measured;
+      });
+    };
+    const rafId = window.requestAnimationFrame(measure);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.cancelAnimationFrame(rafId);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(pre);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [softWrap, value]);
 
   const handleScroll = () => {
     const ta = textareaRef.current;
     if (!ta) return;
     if (highlightRef.current) {
       highlightRef.current.scrollTop = ta.scrollTop;
-      highlightRef.current.scrollLeft = ta.scrollLeft;
+      highlightRef.current.scrollLeft = softWrap ? 0 : ta.scrollLeft;
     }
     if (gutterRef.current) {
       gutterRef.current.scrollTop = ta.scrollTop;
@@ -212,11 +249,13 @@ export function BarocadCodeEditor({
         {lines.map((_, idx) => {
           const lineNum = idx + 1;
           const isError = Boolean(errorLines?.has(lineNum));
+          const measuredH = softWrap ? lineHeights?.[idx] : undefined;
           return (
             <div
               key={lineNum}
               data-barocad-gutter-line={lineNum}
               data-barocad-error-line={isError ? lineNum : undefined}
+              style={measuredH && measuredH > 0 ? { height: `${measuredH}px` } : undefined}
               className={
                 isError
                   ? 'bg-rose-500/20 pr-2 font-semibold text-rose-300'
@@ -235,7 +274,10 @@ export function BarocadCodeEditor({
           ref={highlightRef}
           aria-hidden="true"
           data-barocad-highlight-layer="true"
-          className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-3 font-mono text-[12px] leading-[1.6] tracking-normal text-[#e2e8f0] [tab-size:2]"
+          data-barocad-soft-wrap={softWrap ? 'true' : 'false'}
+          className={`pointer-events-none absolute inset-0 m-0 overflow-hidden p-3 font-mono text-[12px] leading-[1.6] tracking-normal text-[#e2e8f0] [tab-size:2] ${
+            softWrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
+          }`}
         >
           <code>
             {lines.map((line, idx) => {
@@ -247,6 +289,17 @@ export function BarocadCodeEditor({
                   {tok.text}
                 </span>
               ));
+              if (softWrap) {
+                return (
+                  <span
+                    key={lineNum}
+                    data-barocad-line-span={lineNum}
+                    className={`block min-h-[1.6em] w-full ${isError ? 'bg-rose-500/15' : ''}`}
+                  >
+                    {rendered.length > 0 ? rendered : '\u200b'}
+                  </span>
+                );
+              }
               return (
                 <Fragment key={lineNum}>
                   {isError ? (
@@ -269,7 +322,7 @@ export function BarocadCodeEditor({
           onChange={event => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
           onScroll={handleScroll}
-          wrap="off"
+          wrap={softWrap ? 'soft' : 'off'}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
@@ -277,7 +330,9 @@ export function BarocadCodeEditor({
           aria-label={ariaLabel}
           data-build-code-editor={editorRole === 'workbench' ? 'true' : undefined}
           data-build-barocad-editor={editorRole === 'card' ? 'true' : undefined}
-          className="relative z-10 h-full min-h-0 w-full resize-none overflow-auto whitespace-pre rounded-none border-0 bg-transparent p-3 font-mono text-[12px] leading-[1.6] tracking-normal text-transparent caret-[#e2e8f0] shadow-none [tab-size:2] selection:bg-primary/35 selection:text-transparent placeholder:text-slate-600 focus-visible:ring-0 focus-visible:ring-offset-0"
+          className={`relative z-10 h-full min-h-0 w-full resize-none overflow-y-auto rounded-none border-0 bg-transparent p-3 font-mono text-[12px] leading-[1.6] tracking-normal text-transparent caret-[#e2e8f0] shadow-none [tab-size:2] selection:bg-primary/35 selection:text-transparent placeholder:text-slate-600 focus-visible:ring-0 focus-visible:ring-offset-0 ${
+            softWrap ? 'overflow-x-hidden whitespace-pre-wrap break-words' : 'overflow-x-auto whitespace-pre'
+          }`}
         />
       </div>
     </div>
