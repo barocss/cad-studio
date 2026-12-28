@@ -470,5 +470,13 @@
   "drawAnn.targetWaitDrawing": "Wait for the current drawing.",
   "drawAnn.targetChangedMove": "The target changed. Select it again before moving its symbol.",
   "drawAnn.targetBaseView": "Datum targets use a base view. Select a point on the front, top or right view.",
-  "drawAnn.dimsBaseView": "Dimensions go on the front, top and right views."
+  "drawAnn.dimsBaseView": "Dimensions go on the front, top and right views.",
+  "cmd.drawingNote": "Drawing Note",
+  "cmd.drawingGdtFrame": "GD&T Control Frame",
+  "cmd.drawingDatumTarget": "Datum Target",
+  "cmd.drawingSurfaceRoughness": "Surface Roughness",
+  "tooltip.drawingNote": "Activate the 2D drawing note tool to place text callouts or leaders.",
+  "tooltip.drawingGdtFrame": "Open the 2D drawing Checks tab to place or edit GD&T control frames.",
+  "tooltip.drawingDatumTarget": "Activate the 2D drawing datum target tool on orthographic views.",
+  "tooltip.drawingSurfaceRoughness": "Open the Surface Roughness callout section in the 2D drawing Sheet tab."
 }

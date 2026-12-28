@@ -10,6 +10,10 @@ export type WorkspacePaletteSubAction =
   | 'open-bom-tab'
   | 'drawing-dimension'
   | 'drawing-bom'
+  | 'drawing-note'
+  | 'drawing-gdt-frame'
+  | 'drawing-datum-target'
+  | 'drawing-surface-roughness'
   | 'manufacture-toolpath'
   | 'manufacture-mould-split'
   | 'simulate-static'
@@ -77,6 +81,42 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     group: 'inspect',
     keywords: 'bom bill of materials parts list drawing table balloons 도면 부품표 자재명세서 도면 bom 파츠 리스트',
     hint: 'Open 2D Drawing to inspect or place a Bill of Materials (BOM) table and balloons',
+    available: () => OK,
+  },
+  {
+    id: 'drawing-add-note',
+    label: 'Drawing Note',
+    icon: 'notes',
+    group: 'inspect',
+    keywords: 'drawing note text callout leader annotation 도면 노트 주석 텍스트 지시선',
+    hint: 'Open 2D Drawing and activate the Note tool to place annotations or leaders',
+    available: () => OK,
+  },
+  {
+    id: 'drawing-gdt-frame',
+    label: 'GD&T Control Frame',
+    icon: 'straighten',
+    group: 'inspect',
+    keywords: 'gdt gd&t geometric tolerance control frame fcf position flatness perpendicularity 기하공차 프레임 공차 위치도 평면도 직각도',
+    hint: 'Open 2D Drawing Checks tab to place or inspect GD&T feature control frames',
+    available: () => OK,
+  },
+  {
+    id: 'drawing-datum-target',
+    label: 'Datum Target',
+    icon: 'adjust',
+    group: 'inspect',
+    keywords: 'datum target a1 point line area symbol 데이텀 타깃 기준점 기준선 기호',
+    hint: 'Open 2D Drawing and activate the Datum Target tool on orthographic views',
+    available: () => OK,
+  },
+  {
+    id: 'drawing-surface-roughness',
+    label: 'Surface Roughness',
+    icon: 'texture',
+    group: 'inspect',
+    keywords: 'surface finish roughness ra rz texture machining symbol 표면 거칠기 거칠기 조도 가공 기호',
+    hint: 'Open 2D Drawing Sheet tab and expand the Surface Roughness callout panel',
     available: () => OK,
   },
   {
@@ -445,6 +485,10 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'workspace-open-drawing': { workspace: 'Draw', subAction: 'open-workspace' },
   'drawing-add-dimension': { workspace: 'Draw', subAction: 'drawing-dimension' },
   'drawing-bom-table': { workspace: 'Draw', subAction: 'drawing-bom' },
+  'drawing-add-note': { workspace: 'Draw', subAction: 'drawing-note' },
+  'drawing-gdt-frame': { workspace: 'Draw', subAction: 'drawing-gdt-frame' },
+  'drawing-datum-target': { workspace: 'Draw', subAction: 'drawing-datum-target' },
+  'drawing-surface-roughness': { workspace: 'Draw', subAction: 'drawing-surface-roughness' },
   'workspace-open-manufacture': { workspace: 'Manufacture', subAction: 'open-workspace' },
   'manufacture-toolpath': { workspace: 'Manufacture', subAction: 'manufacture-toolpath' },
   'manufacture-mould-split': { workspace: 'Manufacture', subAction: 'manufacture-mould-split' },
