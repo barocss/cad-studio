@@ -67,6 +67,7 @@ import {
   formatBarocadArchitectPrompt,
   formatBarocadPhysicsHealPrompt,
   formatBarocadRepairPrompt,
+  formatBarocadStructuredDiagnostics,
   MAX_ARCHITECT_LOAD_FORCE_N,
   MAX_COMPILE_HEAL_ATTEMPTS,
   MAX_PHYSICS_HEAL_ATTEMPTS,
@@ -8298,5 +8299,104 @@ test('2-Pass 4-view visual self-verification injects craft prompt, enforces JSON
   );
   assert.equal(sseSrc.includes('entry.length > 19_500'), true);
 });
+
+test('v0.5.136: structured diagnostics & remediation hints flow through verifyCompiledBarocad, formatBarocadRepairPrompt, and runBoundedCompileHealLoop', async () => {
+  // 1. formatBarocadStructuredDiagnostics formats parameter/reference/reduce_50 remediations concisely
+  const formatted = formatBarocadStructuredDiagnostics([
+    {
+      kind: 'unknown_parameter',
+      message: 'Unknown parameter widht',
+      line: 3,
+      remediation: {
+        action: 'replace_parameter',
+        parameter: 'widht',
+        suggestedParameter: 'width',
+        hint: 'Did you mean `width`?',
+      },
+    },
+    {
+      kind: 'invalid_params',
+      message: 'Fillet radius too large',
+      remediation: {
+        action: 'reduce_50',
+        parameter: 'r',
+        suggestedValue: 2.5,
+        candidates: ['r', 'fillet_r'],
+        hint: 'Try reducing `r` by 50% to 2.5.',
+      },
+    },
+  ]);
+  assert.equal(formatted.length, 2);
+  assert.match(formatted[0]!, /\[unknown_parameter\] line 3 \(replace_parameter, replace `widht` -> `width`\): Did you mean `width`\?/);
+  assert.match(formatted[1]!, /\[invalid_params\] \(reduce_50, parameter=`r`, suggestedValue=2\.5, candidates=\[r, fillet_r\]\)/);
+
+  // 2. verifyCompiledBarocad attaches compiled.diagnostic on BaroCAD compile failure
+  const badRes = compileBarocad('param width = 40\npart body:\n  box b size=[widht, 20, 10]', 'DiagTypo');
+  assert.equal(badRes.ok, false);
+  const verifiedBad = verifyCompiledBarocad(badRes);
+  assert.equal(verifiedBad.ok, false);
+  if (!verifiedBad.ok) {
+    assert.ok(verifiedBad.diagnostics && verifiedBad.diagnostics.length >= 1);
+  }
+
+  // 3. formatBarocadRepairPrompt injects structured remediation section when diagnostics are passed
+  const repairWithDiag = formatBarocadRepairPrompt(
+    ['Unknown identifier: widht'],
+    null,
+    'param width = 40\npart body:\n  box b size=[widht, 20, 10]',
+    false,
+    [
+      {
+        kind: 'unknown_reference',
+        message: 'Unknown reference: base_plte',
+        line: 9,
+        remediation: {
+          action: 'replace_reference',
+          suggestedReference: 'base_plate',
+          hint: 'Use `base_plate`.',
+        },
+      },
+    ],
+  );
+  assert.match(repairWithDiag, /Structured Compiler Diagnostics & Remediation Hints:/);
+  assert.match(repairWithDiag, /\[unknown_reference\] line 9 \(replace_reference, suggestedReference=`base_plate`\): Use `base_plate`\./);
+
+  // 4. runBoundedCompileHealLoop forwards verified.diagnostics into the generated repair prompt
+  let capturedPrompt = '';
+  const loopRes = await runBoundedCompileHealLoop({
+    initialCode: 'param width = 40\npart body:\n  box b size=[widht, 20, 10]',
+    initialText: '',
+    initialVerified: {
+      ok: false,
+      errors: ['Unknown parameter widht'],
+      diagnostics: [
+        {
+          kind: 'unknown_parameter',
+          message: 'Unknown parameter widht',
+          line: 3,
+          remediation: {
+            action: 'replace_parameter',
+            parameter: 'widht',
+            suggestedParameter: 'width',
+            hint: 'Replace `widht` with `width`.',
+          },
+        },
+      ],
+    },
+    runRepairTurn: async prompt => {
+      capturedPrompt = prompt;
+      return { ok: true, text: '```barocad\nparam width = 40\npart body:\n  box b size=[width, 20, 10]\n```' };
+    },
+    applyRepairResponse: () => ({
+      code: 'param width = 40\npart body:\n  box b size=[width, 20, 10]',
+      verified: { ok: true },
+      patchWarnings: [],
+    }),
+    stripFences: t => t,
+  });
+  assert.equal(loopRes.verified.ok, true);
+  assert.match(capturedPrompt, /replace `widht` -> `width`/);
+});
+
 
 

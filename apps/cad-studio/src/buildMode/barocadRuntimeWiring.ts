@@ -16,10 +16,12 @@ import {
 import { buildAutoCantileverStudy } from '../viewport/simulationFea';
 import { buildAtomicBarocadDoc } from './buildLookPresets';
 import {
+  classifyBarocadError,
   compileBarocad,
   decompileStudioDocToBarocad,
   formatKernelEvalError,
   type BarocadCompileResult,
+  type BarocadDiagnostic,
   type BarocadFaceDirection,
   type BarocadGearInstanceSpec,
   type BarocadMateSpec,
@@ -95,6 +97,7 @@ export type VerifiedBarocadCompileResult =
   | {
       readonly ok: false;
       readonly errors: readonly string[];
+      readonly diagnostics?: readonly BarocadDiagnostic[];
     };
 
 export function verifyCompiledBarocad(
@@ -106,7 +109,10 @@ export function verifyCompiledBarocad(
       ...compiled.errors,
       ...compiled.kernelErrors.filter(e => !compiled.errors.includes(e)),
     ];
-    return { ok: false, errors: merged };
+    const diagnostics = compiled.diagnostic
+      ? [compiled.diagnostic]
+      : merged.map(err => classifyBarocadError(err));
+    return { ok: false, errors: merged, diagnostics };
   }
   registerDocGearMetadata(compiled.doc, compiled.gears);
   const evalRes = getOrEvaluateCompiledDoc(compiled, evaluateFn);
@@ -114,10 +120,15 @@ export function verifyCompiledBarocad(
     const kernelErr = !evalRes.ok
       ? formatKernelEvalError(evalRes.error)
       : 'Script evaluated to 0 solid bodies';
-    return { ok: false, errors: [...compiled.kernelErrors, kernelErr] };
+    const errors = [...compiled.kernelErrors, kernelErr];
+    return { ok: false, errors, diagnostics: errors.map(err => classifyBarocadError(err)) };
   }
   if (compiled.kernelErrors.length > 0) {
-    return { ok: false, errors: compiled.kernelErrors };
+    return {
+      ok: false,
+      errors: compiled.kernelErrors,
+      diagnostics: compiled.kernelErrors.map(err => classifyBarocadError(err)),
+    };
   }
   return { ok: true, compiled, verifiedBodies: evalRes.bodies };
 }
