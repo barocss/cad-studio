@@ -1701,7 +1701,7 @@ export function buildStandaloneSweepDocument(
     path: extracted.path,
     ...lawFields,
     made: buildSweepMadeRecord(meta),
-  } as ModelNode;
+  } as unknown as ModelNode;
 
   workingDoc = withNode(workingDoc, sweepNode);
   workingDoc = withSweepBodyName(workingDoc, sweepNodeIndex, sweepName);
@@ -1887,7 +1887,7 @@ export function buildOpenPathSweepDocument(
     path: extracted.path,
     ...lawFields,
     made: buildSweepMadeRecord(meta),
-  } as ModelNode;
+  } as unknown as ModelNode;
 
   workingDoc = withNode(workingDoc, sweepNode);
   workingDoc = withSweepBodyName(workingDoc, sweepNodeIndex, sweepName);
@@ -2022,7 +2022,7 @@ export function preserveOpenPathSweepMade(
     return {
       ...node,
       made: buildSweepMadeRecord(prevMeta),
-    } as ModelNode;
+    } as unknown as ModelNode;
   });
   return changed ? out : [...afterNodes];
 }
