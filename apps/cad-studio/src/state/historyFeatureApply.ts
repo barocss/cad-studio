@@ -70,7 +70,7 @@ export function preserveBoxMade(
       && !isParametricCoilNode(node)
     ) {
       changed = true;
-      return { ...node, made: prev.made } as unknown as ModelNode;
+      return { ...(node as unknown as Record<string, unknown>), made: prev.made } as unknown as ModelNode;
     }
     // Preserve parametric Torus / Sphere / Cone metadata across dropStaleMade (#1682, #1906).
     if (

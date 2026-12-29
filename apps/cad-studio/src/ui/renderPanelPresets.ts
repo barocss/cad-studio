@@ -1,5 +1,5 @@
 import type { RenderPathTraceSession } from '../viewport/renderer';
-import { APPEARANCES, anglesOf, directionFrom, validateRenderShadowLights, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings, FINISH_KINDS, type AppearanceFinish, type FinishKind, type StudioKind } from '@barocss/cad-model/doc';
+import { directionFrom, validateRenderShadowLights, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings, type AppearanceFinish, type FinishKind, type StudioKind } from '@barocss/cad-model/doc';
 
 export const PRESET_KEYS = ['color', 'metallic', 'roughness', 'opacity', 'finish', 'clearcoat', 'film', 'transmission', 'ior'] as const;
 export const NO_POST: RenderPost = { grade: 'neutral', contrast: 1, saturation: 1, vignette: 0 };
@@ -264,6 +264,7 @@ export const FINISH_LABEL: Record<FinishKind, string> = {
   bead_blasted: 'Bead-blasted satin',
   blasted: 'Bead-blasted',
   wire_mesh: 'Wire mesh',
+  wood_grain: 'Wood grain',
 };
 export const FINISH_START: AppearanceFinish = { kind: 'cast', scale: 0.5, strength: 0.6 };
 export const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const satisfies Record<string, [number, number, number]>;
