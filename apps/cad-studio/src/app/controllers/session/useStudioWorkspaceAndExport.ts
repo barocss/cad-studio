@@ -110,7 +110,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
       const hasPick = selection.faces.length > 0 || selection.edges.length > 0 || selection.bodies.length > 0 || (selection.sketches?.length ?? 0) > 0 || (selection.vertices?.length ?? 0) > 0;
       if (hasPick) {
         const locale = loadStudioLocale();
-        const prereq = classifyCommandPrereq(avail.reason, locale);
+        const prereq = classifyCommandPrereq(avail.prereq ?? avail.reason, locale);
         // Update dual face+edge pick filter (e.g. Pivot Face #1572) as soon as step 1 (face or edge) is picked.
         const nextAutoFilter = preferredPickFilterForPrereq(prereq, avail.reason, selection);
         if (nextAutoFilter && nextAutoFilter !== pickFilterRef.current) {

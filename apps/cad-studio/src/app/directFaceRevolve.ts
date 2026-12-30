@@ -398,7 +398,7 @@ function wrapSubdFromBodyCommand(base: Command): Command {
     ...base,
     available(ctx: Ctx) {
       if (isSelectedBodyAlreadySubd(ctx)) {
-        return { ok: false, reason: studioT(loadStudioLocale(), 'prereq.alreadySubd') };
+        return { ok: false, code: 'SUBD_ALREADY_SUBD', reason: studioT(loadStudioLocale(), 'prereq.alreadySubd') };
       }
       return base.available(ctx);
     },
@@ -449,7 +449,7 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
     ...base,
     available(ctx: Ctx) {
       if (hasPickedOpenSheetFace(ctx)) {
-        return { ok: false, reason: studioT(loadStudioLocale(), 'prereq.solidFaceRequired') };
+        return { ok: false, code: 'SOLID_FACE_REQUIRED', reason: studioT(loadStudioLocale(), 'prereq.solidFaceRequired') };
       }
       return base.available(ctx);
     },
@@ -935,7 +935,7 @@ function wrapStudioHollowCommand(base: Command): Command {
       const resolved = resolveSingleVisibleHollowCtx(ctx);
       const res = base.available(resolved);
       if (!res.ok && /^select one solid body to hollow for printing/i.test(res.reason)) {
-        return { ok: false, reason: studioT(loadStudioLocale(), 'mesh.hollow.selectSingleHint') };
+        return { ok: false, code: 'MESH_HOLLOW_SELECT_SINGLE', reason: studioT(loadStudioLocale(), 'mesh.hollow.selectSingleHint') };
       }
       return res;
     },
@@ -1608,7 +1608,7 @@ function wrapPlanarRibCommand(base: Command): Command {
     ...base,
     available(ctx: Ctx) {
       if (hasPickedOpenSheetFace(ctx)) {
-        return { ok: false, reason: studioT(loadStudioLocale(), 'prereq.solidFaceRequired') };
+        return { ok: false, code: 'SOLID_FACE_REQUIRED', reason: studioT(loadStudioLocale(), 'prereq.solidFaceRequired') };
       }
       if (ribAttachment(ctx)) return base.available(ctx);
       if (planarRibTarget(ctx)) return { ok: true };

@@ -168,7 +168,7 @@ export function wrapCombineCommand(base: Command): Command {
     available(ctx: Ctx) {
       return ctx.bodies.length >= 2
         ? { ok: true }
-        : { ok: false, reason: studioT(loadStudioLocale(), 'combine.err.needTwoBodies') };
+        : { ok: false, code: 'COMBINE_TWO_BODIES', reason: studioT(loadStudioLocale(), 'combine.err.needTwoBodies') };
     },
     fields(ctx: Ctx): Field[] {
       const locale = loadStudioLocale();

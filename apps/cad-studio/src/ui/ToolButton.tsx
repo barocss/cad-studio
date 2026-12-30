@@ -2,7 +2,7 @@ import { memo } from 'react';
 import type { Command, Ctx } from '@barocss/cad-model/app';
 import { ShapesStrip } from './ShapesStrip';
 import { ToolIconButton } from '@/components/ui/tool-button';
-import { classifyCommandPrereq } from '../app/commandPrereq';
+import { resolveCommandPrereq, type StructuredPrereq } from '../app/commandPrereq';
 import { getModelCommandShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { studioCommandAvailability } from '../app/starterCatalogs';
@@ -17,8 +17,8 @@ import { localizedCommandTooltipDesc, localizedCommandTooltipLabel, localizedRib
  */
 const STRICT_DISABLED_RAIL_CMD_IDS: ReadonlySet<string> = new Set(['hollow', 'lattice', 'split-bed']);
 
-export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabel, stacked, unlocked, displayLabel, showShortcut, focusHelp, strictDisabled, helpText, onStart, onPointerDown, onDragStart, onDragEnd }: {
-  c: Command; ok: boolean; reason: string; on: boolean;
+export const ToolButton = memo(function ToolButton({ c, ok, reason, prereq: structuredPrereq, on, showLabel, stacked, unlocked, displayLabel, showShortcut, focusHelp, strictDisabled, helpText, onStart, onPointerDown, onDragStart, onDragEnd }: {
+  c: Command; ok: boolean; reason: string; prereq?: StructuredPrereq; on: boolean;
   showLabel?: boolean;
   stacked?: boolean;
   unlocked?: boolean;
@@ -37,7 +37,7 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
   const activeKeymap = useActiveKeymap();
   const shortcutLabel = getModelCommandShortcutLabel(c.id, c.shortcut, activeKeymap);
   const showText = showLabel || stacked;
-  const prereq = !ok && reason ? classifyCommandPrereq(reason, locale) : null;
+  const prereq = !ok && (structuredPrereq || reason) ? resolveCommandPrereq(structuredPrereq ?? reason, locale) : null;
   const tipLabel = localizedCommandTooltipLabel(c, t);
   const desc = localizedCommandTooltipDesc(c, t, helpText);
   const cta = prereq
@@ -81,7 +81,7 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
 });
 
 /** A command's availability as its button shows it ('' when it is on). */
-export interface CommandState { ok: boolean; reason: string }
+export interface CommandState { ok: boolean; reason: string; prereq?: StructuredPrereq }
 interface ListProps {
   list: readonly Command[];
   /** One for each of list; `sig` says when any changed. */
@@ -98,7 +98,7 @@ interface ListProps {
 const sameList = (a: ListProps, b: ListProps) =>
   a.list === b.list && a.sig === b.sig && a.activeId === b.activeId && a.showLabel === b.showLabel && a.showShortcut === b.showShortcut && a.onStart === b.onStart && a.onDragStart === b.onDragStart && a.onDragEnd === b.onDragEnd;
 function buttonsOf(p: ListProps) {
-  return p.list.map((c, i) => <ToolButton key={c.id} c={c} ok={p.states[i].ok} reason={p.states[i].reason} on={p.activeId === c.id} showLabel={p.showLabel} showShortcut={p.showShortcut} onStart={p.onStart} onDragStart={p.onDragStart} onDragEnd={p.onDragEnd} />);
+  return p.list.map((c, i) => <ToolButton key={c.id} c={c} ok={p.states[i].ok} reason={p.states[i].reason} prereq={p.states[i].prereq} on={p.activeId === c.id} showLabel={p.showLabel} showShortcut={p.showShortcut} onStart={p.onStart} onDragStart={p.onDragStart} onDragEnd={p.onDragEnd} />);
 }
 /**
  * A group of command buttons (R1c (2)): made again only when a command's availability or the active command changes — the
@@ -110,6 +110,9 @@ export const CommandStrip = memo(function CommandStrip(p: ListProps) { return <S
 
 /** The availability of each of a list of commands in a context, and its signature. */
 export function commandStates(list: readonly Command[], ctx: Ctx): { states: CommandState[]; sig: string } {
-  const states = list.map(c => { const a = studioCommandAvailability(c, ctx); return { ok: a.ok, reason: a.ok ? '' : a.reason }; });
-  return { states, sig: states.map(s => (s.ok ? '1' : '0') + s.reason).join('\u0001') };
+  const states = list.map(c => {
+    const a = studioCommandAvailability(c, ctx);
+    return { ok: a.ok, reason: a.ok ? '' : a.reason, prereq: a.ok ? undefined : a.prereq };
+  });
+  return { states, sig: states.map(s => (s.ok ? '1' : '0') + (s.prereq?.code ?? '') + s.reason).join('\u0001') };
 }

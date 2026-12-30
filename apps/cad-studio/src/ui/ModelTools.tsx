@@ -214,6 +214,7 @@ function SplitToolButton({
         c={displayedCmd}
         ok={available.ok}
         reason={available.ok ? '' : available.reason}
+        prereq={available.ok || !('prereq' in available) ? undefined : available.prereq}
         on={activeId === displayedCmd.id}
         showLabel={showPrimaryLabel}
         stacked={stacked}
@@ -1164,7 +1165,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   ];
   const inspectCmds = GROUP_BY_NAME.inspect;
 
-  const booleanAvail = BOOLEAN_COMMANDS[0].available(ctx);
+  const booleanAvail = studioCommandAvailability(BOOLEAN_COMMANDS[0], ctx);
   const booleanOpen = openMenu === 'boolean';
   const isBoolActive = booleanAllCmds.some(c => c.id === activeId);
   const isPlaneActive = CONSTRUCTION_PLANE_COMMANDS.some(pc => pc.id === activeId);
@@ -1172,7 +1173,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   const isPatternActive = patternCmds.some(c => c.id === activeId);
   const isInspectActive = inspectCmds.some(c => c.id === activeId) || panels.bomOpen || panels.variantsOpen || panels.rebuildOpen;
 
-  const booleanPrereq = !booleanAvail.ok ? classifyCommandPrereq(booleanAvail.reason, locale) : null;
+  const booleanPrereq = !booleanAvail.ok ? classifyCommandPrereq(booleanAvail.prereq ?? booleanAvail.reason, locale) : null;
 
   const sharedRibbonCommands: Command[] = [
     findCmd(SOLID_TRANSFORM_SPLIT.primaryId),
@@ -1218,6 +1219,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
           c={c}
           ok={available.ok}
           reason={available.ok ? '' : available.reason}
+          prereq={available.ok ? undefined : available.prereq}
           on={activeId === c.id || isUnfold3DActive}
           stacked
           unlocked={unlockedIds.has(c.id)}

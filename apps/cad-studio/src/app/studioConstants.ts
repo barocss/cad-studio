@@ -73,7 +73,7 @@ export const SHEET_FLAT_PATTERN_COMMAND: Command = {
   hint: 'Open the 2D flat pattern modal with bend lines, bend allowance/deduction, and DXF export',
   available: (ctx) => ctx.bodies.some(b => Boolean(b.flat))
     ? OK
-    : { ok: false, reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.' },
+    : { ok: false, code: 'SHEET_FLAT_PATTERN', reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.' },
 };
 
 export const SHEET_UNFOLD_3D_COMMAND: Command = {
@@ -85,7 +85,7 @@ export const SHEET_UNFOLD_3D_COMMAND: Command = {
   hint: 'Toggle in-place 3D unfolded preview directly in the 3D viewport',
   available: (ctx) => ctx.bodies.some(b => Boolean(b.flat))
     ? OK
-    : { ok: false, reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold in 3D.' },
+    : { ok: false, code: 'SHEET_UNFOLD_3D', reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold in 3D.' },
 };
 
 export const FRAME_CUT_LIST_COMMAND: Command = {
@@ -100,7 +100,7 @@ export const FRAME_CUT_LIST_COMMAND: Command = {
     || ctx.doc.nodes.some(n => (n.kind === 'frame' || n.kind === 'frame-member') && !n.suppressed)
   )
     ? OK
-    : { ok: false, reason: 'Create a structural frame or frame member first to inspect its cut list.' },
+    : { ok: false, code: 'FRAME_CUT_LIST', reason: 'Create a structural frame or frame member first to inspect its cut list.' },
 };
 
 export const OPEN_VERIFICATION_LABS_COMMAND: Command = {
@@ -153,7 +153,7 @@ export const SOLID_TO_MESH_COMMAND: Command = {
   available: ctx => {
     const picked = ctx.selection.bodies.map(i => ctx.bodies[i]).find(b => b && b.family !== 'faceted' && b.mesh.indices.length > 0);
     const fallback = ctx.bodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
-    return picked || fallback ? OK : { ok: false, reason: studioT(loadStudioLocale(), 'prereq.reason.solidToMesh') };
+    return picked || fallback ? OK : { ok: false, code: 'MESH_SOLID_TO_MESH', reason: studioT(loadStudioLocale(), 'prereq.reason.solidToMesh') };
   },
 };
 
@@ -167,7 +167,7 @@ export const MESH_REPAIR_COMMAND: Command = {
   available: ctx => (
     ctx.doc.nodes.some(n => n.kind === 'mesh')
       ? OK
-      : { ok: false, reason: studioT(loadStudioLocale(), 'prereq.reason.meshBody') }
+      : { ok: false, code: 'MESH_BODY', reason: studioT(loadStudioLocale(), 'prereq.reason.meshBody') }
   ),
 };
 
@@ -181,7 +181,7 @@ export const TOGGLE_SECTION_VIEW_COMMAND: Command = {
   available: ctx => (
     ctx.bodies.length > 0 || (ctx.doc.instances?.length ?? 0) > 0
       ? OK
-      : { ok: false, reason: 'Create or insert at least one 3D body first.' }
+      : { ok: false, code: 'SECTION_NEED_BODY', reason: 'Create or insert at least one 3D body first.' }
   ),
 };
 
@@ -215,7 +215,7 @@ export const SUBD_TO_NURBS_COMMAND: Command = {
   available: ctx => (
     ctx.doc.nodes.some(n => n.kind === 'subd' && !n.suppressed)
       ? OK
-      : { ok: false, reason: 'Create a SubD body first to convert it to NURBS / B-Rep.' }
+      : { ok: false, code: 'SUBD_CREATE_FIRST', reason: 'Create a SubD body first to convert it to NURBS / B-Rep.' }
   ),
 };
 

@@ -151,5 +151,9 @@
   "diagnostic.chip.endCap": "엔드 캡",
   "diagnostic.chip.gusset": "거셋",
   "diagnostic.chip.weldBead": "용접 비드",
-  "diagnostic.chip.basePlate": "베이스 플레이트"
+  "diagnostic.chip.basePlate": "베이스 플레이트",
+  "prereq.reason.frameCutList": "절단 목록을 확인하려면 먼저 구조 프레임 또는 프레임 부재를 생성하세요.",
+  "prereq.reason.sectionNeedBody": "먼저 3D 바디를 하나 이상 생성하거나 삽입하세요.",
+  "prereq.reason.assemblyPlacedParts": "어셈블리 단계·컷 작업을 하려면 먼저 어셈블리에 파트를 배치하세요.",
+  "prereq.reason.genericSelection": "먼저 뷰포트에서 필요한 형상을 선택하세요."
 }

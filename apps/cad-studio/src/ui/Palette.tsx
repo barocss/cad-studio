@@ -255,7 +255,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
                   {translateUxPolish(locale, availability === 'blocked' ? 'palette.blocked' : 'palette.unavailable')}
                 </span>
               )}
-              {!blocked && !a.ok && <span className="pl-reason">{classifyCommandPrereq(a.reason, locale)?.pill ?? a.reason}</span>}
+              {!blocked && !a.ok && <span className="pl-reason">{classifyCommandPrereq(('prereq' in a && a.prereq) ? a.prereq : a.reason, locale)?.pill ?? a.reason}</span>}
               <span className="grow" />{shortcut ? <ShortcutKeys keys={shortcut} /> : null}
             </CommandItem>); })}
         </CommandList>

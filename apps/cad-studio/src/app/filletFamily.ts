@@ -8,6 +8,7 @@ import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodyS
 import { expandTangentEdgeChain } from './filletTangentAndBottleneck';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Active } from './commandState';
+import type { StudioCommandAvailability } from './starterCatalogs';
 export type FilletType = 'edge' | 'face' | 'full-round';
 export type RadiusMode = 'constant' | 'varying';
 export const FILLET_TYPES = [{ value: 'edge', label: 'Edge' }, { value: 'face', label: 'Face' }, { value: 'full-round', label: 'Full round' }] as const;
@@ -17,9 +18,14 @@ const ORIGINALS = Object.fromEntries(FILLET_TYPES.map(type => [type.value, comma
 const original = (type: FilletType): Command => ORIGINALS[type];
 const guardedBuild = (type: FilletType): NonNullable<Command['build']> => (ctx, values) => { const cmd = original(type), available = cmd.available(ctx); if (!available.ok) throw new Error(available.reason); return cmd.build!(ctx, values); };
 const MEMBERS = Object.fromEntries(FILLET_TYPES.map(t => [t.value, { ...original(t.value), build: guardedBuild(t.value) }])) as Record<FilletType, Command>;
-export function filletLaunchAvailability(ctx: Ctx, type: FilletType): ReturnType<Command['available']> {
+export function filletLaunchAvailability(ctx: Ctx, type: FilletType): StudioCommandAvailability {
   if (!ctx.bodies.some(b => b.family !== 'faceted' && !b.band && b.role !== 'infill')) {
-    return { ok: false, reason: studioT(loadStudioLocale(), 'solid.filletLaunch.needSolidBody') };
+    return {
+      ok: false,
+      code: 'FILLET_NEED_SOLID_BODY',
+      prereq: { code: 'FILLET_NEED_SOLID_BODY' },
+      reason: studioT(loadStudioLocale(), 'solid.filletLaunch.needSolidBody'),
+    };
   }
   const picked = ctx.selection.edges;
   if (type === 'edge' && picked.length && picked.every(e => ctx.bodies[e.body]?.mesh.edges[e.edge])) {
