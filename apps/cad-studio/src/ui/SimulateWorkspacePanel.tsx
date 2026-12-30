@@ -317,6 +317,27 @@ export function parsePositivePressureInput(
   return { valid: true, value: v };
 }
 
+/**
+ * Resolves the active display field's `[min, max]` legend bounds from cached `scalarMapsByField`
+ * so instant overlay switches (`vonMises -> displacement -> safetyFactor`) update custom legend
+ * placeholders and validation bounds without re-running the FEA solver (#1998).
+ */
+export function resolveActiveFeaFieldBounds(
+  outcome: StudioSimulationOutcome | null,
+  activeField: SimulationDisplayField,
+  stressExtrema?: { readonly min: { readonly vonMisesMpa: number }; readonly max: { readonly vonMisesMpa: number } } | null,
+): [number, number] {
+  if (!outcome?.ok) return [0, 1];
+  const activeMaps = outcome.scalarMapsByField?.[activeField] ?? outcome.scalarMaps;
+  const mapRange = activeMaps[0]?.range;
+  if (mapRange && Number.isFinite(mapRange[0]) && Number.isFinite(mapRange[1]) && mapRange[1] > mapRange[0]) {
+    return [mapRange[0], mapRange[1]];
+  }
+  if (activeField === 'displacement') return [0, Math.max(1e-4, outcome.fea.maxDisplacementMM)];
+  if (activeField === 'safetyFactor') return [0, Math.max(4, Math.min(10, outcome.targetSafetyFactor * 3))];
+  return [stressExtrema?.min.vonMisesMpa ?? 0, Math.max(1e-2, stressExtrema?.max.vonMisesMpa ?? outcome.fea.maxVonMisesMPa)];
+}
+
 /** Humanizes raw kernel B-Rep face identifiers (e.g. `n1.side3` -> `Side Face 4` / `측면 4`, `n1.top` -> `Top Face` / `상단 면`) for UI display. */
 export function humanizeBrepFaceLabel(
   raw: string,
@@ -607,16 +628,10 @@ export function SimulateWorkspacePanel({
   }, [outcome, activeField, probePoint, probeCoords, displacementExtrema, stressExtrema]);
 
   const activeFieldUnit = activeField === 'displacement' ? 'mm' : activeField === 'safetyFactor' ? t('simulate.probe.sfUnit') : 'MPa';
-  const activeFieldBounds = useMemo<[number, number]>(() => {
-    if (!outcome?.ok) return [0, 1];
-    const mapRange = outcome.scalarMaps[0]?.range;
-    if (mapRange && Number.isFinite(mapRange[0]) && Number.isFinite(mapRange[1]) && mapRange[1] > mapRange[0]) {
-      return [mapRange[0], mapRange[1]];
-    }
-    if (activeField === 'displacement') return [0, Math.max(1e-4, outcome.fea.maxDisplacementMM)];
-    if (activeField === 'safetyFactor') return [0, Math.max(4, Math.min(10, outcome.targetSafetyFactor * 3))];
-    return [stressExtrema?.min.vonMisesMpa ?? 0, Math.max(1e-2, stressExtrema?.max.vonMisesMpa ?? outcome.fea.maxVonMisesMPa)];
-  }, [outcome, activeField, stressExtrema]);
+  const activeFieldBounds = useMemo<[number, number]>(
+    () => resolveActiveFeaFieldBounds(outcome, activeField, stressExtrema),
+    [outcome, activeField, stressExtrema],
+  );
 
   // Reset custom legend inputs when switching contour field so old MPa bounds never linger in mm/SF mode (#1511).
   useEffect(() => {

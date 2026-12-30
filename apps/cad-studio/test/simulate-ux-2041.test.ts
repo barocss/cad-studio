@@ -275,7 +275,7 @@ test('#1998 / #2032: pressure validation order, BC error reset, static-only FEA 
 test('#1998: Target SF & Pressure strict validators, face-pick stale-error clearing, cached overlay maps, and displacement z-fighting bias', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const { parseTargetSafetyFactorInput, parsePositivePressureInput } = await import('../src/ui/SimulateWorkspacePanel');
+  const { parseTargetSafetyFactorInput, parsePositivePressureInput, resolveActiveFeaFieldBounds } = await import('../src/ui/SimulateWorkspacePanel');
 
   // 1. Target Safety Factor strictly accepts [1, 10] and rejects 0, -1, 20, 999999, NaN
   assert.equal(parseTargetSafetyFactorInput('2').valid, true);
@@ -294,6 +294,22 @@ test('#1998: Target SF & Pressure strict validators, face-pick stale-error clear
     assert.equal(res.valid, false, `Pressure "${bad}" must be rejected`);
     if (!res.valid) assert.equal(res.errorKey, 'simulate.error.invalidPressure');
   }
+
+  // 2b. Instant displayField switch updates activeFieldBounds from scalarMapsByField (not stuck on Von Mises)
+  const mockOutcome = {
+    ok: true,
+    targetSafetyFactor: 2.0,
+    fea: { maxDisplacementMM: 0.215, maxVonMisesMPa: 38.83 },
+    scalarMaps: [{ range: [0, 38.83] }],
+    scalarMapsByField: {
+      vonMises: [{ range: [0, 38.83] }],
+      displacement: [{ range: [0, 0.215] }],
+      safetyFactor: [{ range: [0, 6.0] }],
+    },
+  } as unknown as import('../src/viewport/simulationFea').StudioSimulationOutcome;
+  assert.deepEqual(resolveActiveFeaFieldBounds(mockOutcome, 'vonMises'), [0, 38.83]);
+  assert.deepEqual(resolveActiveFeaFieldBounds(mockOutcome, 'displacement'), [0, 0.215]);
+  assert.deepEqual(resolveActiveFeaFieldBounds(mockOutcome, 'safetyFactor'), [0, 6.0]);
 
   // 3. SimulateWorkspacePanel uses type="text" (no browser native English tooltip), clears selectFaceFirst on face pick,
   //    localizes aria-labels, and reuses scalarMapsByField on overlay switch
