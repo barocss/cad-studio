@@ -4,19 +4,26 @@ import { cadContractAttrs } from '../ui/cadContract';
 import type { StepFaceAssociation } from '@barocss/cad-model/engine/editableStepEvidence';
 import type { ModelExportController } from './useModelExports';
 import { validateExportFileStem } from './exportFilename';
+import { formatByteSize } from './exportToastFormat';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-const roleLabels: Record<StepFaceAssociation['role'], string> = {
-  'x-min': '−X side', 'x-max': '+X side', 'y-min': '−Y side', 'y-max': '+Y side',
-  bottom: 'Bottom cap', top: 'Top cap', bore: 'Through bore',
-  'first-end': 'First end', 'first-seat': 'First seat', shoulder: 'Shoulder',
-  'second-seat': 'Second seat', 'second-end': 'Second end',
+const roleLabelKeys: Record<StepFaceAssociation['role'], StudioMessageKey> = {
+  'x-min': 'editableStep.role.xMin', 'x-max': 'editableStep.role.xMax',
+  'y-min': 'editableStep.role.yMin', 'y-max': 'editableStep.role.yMax',
+  bottom: 'editableStep.role.bottom', top: 'editableStep.role.top', bore: 'editableStep.role.bore',
+  'first-end': 'editableStep.role.firstEnd', 'first-seat': 'editableStep.role.firstSeat', shoulder: 'editableStep.role.shoulder',
+  'second-seat': 'editableStep.role.secondSeat', 'second-end': 'editableStep.role.secondEnd',
 };
-const featureLabels: Record<StepFaceAssociation['feature']['kind'], string> = { extrude: 'Extrude', hole: 'Hole', shaft: 'Shaft' };
+const featureLabelKeys: Record<StepFaceAssociation['feature']['kind'], StudioMessageKey> = {
+  extrude: 'editableStep.feature.extrude',
+  hole: 'editableStep.feature.hole',
+  shaft: 'editableStep.feature.shaft',
+};
 
 function EditableStepCopyPanel({ controller, preview }: { controller: ModelExportController; preview: NonNullable<ModelExportController['editablePreview']> }) {
   const t = useStudioT();
@@ -25,29 +32,29 @@ function EditableStepCopyPanel({ controller, preview }: { controller: ModelExpor
     ? preview.evidence.regions.reduce((count, region) => count + region.sourceFaces.length, 0)
     : 0;
   return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden !gap-2.5 !p-3" aria-label={t('stepExp.editableCopyAria')} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="card-title min-w-0">EDITABLE STEP COPY</div>
-    <div className="kv min-w-0 gap-2"><span className="shrink-0">File</span><b className="min-w-0 break-all text-right">{preview.name}</b></div>
-    {preview.stage === 'checking' && <p role="status" {...cadContractAttrs({ status: 'busy' })}>Checking STEP geometry…</p>}
+    <div className="card-title min-w-0">{t('editableStep.title')}</div>
+    <div className="kv min-w-0 gap-2"><span className="shrink-0">{t('editableStep.file')}</span><b className="min-w-0 break-all text-right">{preview.name}</b></div>
+    {preview.stage === 'checking' && <p role="status" {...cadContractAttrs({ status: 'busy' })}>{t('editableStep.checking')}</p>}
     {preview.stage === 'error' && <p role="alert" {...cadContractAttrs({ status: 'invalid' })}>{preview.error}</p>}
     <form onSubmit={event => {
       event.preventDefault();
       saveEditableCopy(new FormData(event.currentTarget).has('named'));
     }}>
       {preview.stage === 'ready' && <>
-        <div className="kv min-w-0 gap-2"><span>New features</span><b className="cad-scope-row">{preview.features}<InfoTip title="Geometry only" desc="Rebuilt from STEP geometry; original feature history is unavailable." auditId="editable-step-scope" /></b></div>
-        <AuditDisclosure auditId="editable-step-faces" kind="evidence" summary={`${sourceFaceCount} source faces mapped`} count={sourceFaceCount || undefined}>
+        <div className="kv min-w-0 gap-2"><span>{t('editableStep.newFeatures')}</span><b className="cad-scope-row">{preview.features}<InfoTip title={t('editableStep.geometryOnlyTitle')} desc={t('editableStep.geometryOnlyDesc')} auditId="editable-step-scope" /></b></div>
+        <AuditDisclosure auditId="editable-step-faces" kind="evidence" summary={t('editableStep.mappedFacesSummary', { count: sourceFaceCount })} count={sourceFaceCount || undefined}>
           {preview.evidence.regions.map(region => <div className="kv min-w-0 gap-2" key={region.role}>
-            <span>{roleLabels[region.role]}</span>
-            <b>{featureLabels[region.feature.kind]}{region.trimmedBy ? ' · Hole trim' : ''}</b>
+            <span>{t(roleLabelKeys[region.role])}</span>
+            <b>{t(featureLabelKeys[region.feature.kind])}{region.trimmedBy ? ` · ${t('editableStep.holeTrim')}` : ''}</b>
           </div>)}
         </AuditDisclosure>
         {preview.parameterNames.length > 0 && <label className="kv min-w-0 gap-2">
-          <span>Named thickness and hole centre</span> <Checkbox name="named" />
+          <span>{t('editableStep.namedThicknessHole')}</span> <Checkbox name="named" />
         </label>}
       </>}
       <div className="row-actions min-w-0 flex-wrap">
-        <Button type="submit" variant="default" size="sm" className="primary" disabled={preview.stage !== 'ready'}>Save copy</Button>
-        <Button type="button" variant="outline" size="sm" onClick={clearStepAsk}>Cancel</Button>
+        <Button type="submit" variant="default" size="sm" className="primary" disabled={preview.stage !== 'ready'}>{t('editableStep.saveCopy')}</Button>
+        <Button type="button" variant="outline" size="sm" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button>
       </div>
     </form>
   </section>;
@@ -220,6 +227,12 @@ export function StepExportPanel({ controller, explodePct = 0 }: { controller: Mo
           </span>
         </div>
       )}
+      {typeof step.size === 'number' && Number.isFinite(step.size) && step.size > 0 && (
+        <div className="kv min-w-0 gap-2" data-step-export-estimate="true">
+          <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.estimatedSize')}</span>
+          <b className="min-w-0 font-mono text-right">{formatByteSize(step.size)}</b>
+        </div>
+      )}
       {summary && <div className="muted small break-words" aria-label={t('stepExp.includedBodiesAria')}>{summary}</div>}
       {step.losses.length > 0 && <>
         <div className="ol-head">{t('stepExport.caveats', { count: step.losses.length })}</div>
@@ -235,7 +248,7 @@ export function StepExportPanel({ controller, explodePct = 0 }: { controller: Mo
         {omittedCount > 0 && <div className="cad-audit-item">
           <strong>{t('stepExport.omittedDatums', { count: omittedCount })}</strong>
           <ul aria-label={t('stepExp.omittedDatumsAria')}>
-            {step.omittedRootDatums!.map(datum => <li key={datum.id}>{datum.name} · {datum.id} · {datum.kind}</li>)}
+            {step.omittedRootDatums!.map(datum => <li key={datum.id}>{datum.name || datum.id} · {datum.kind}</li>)}
           </ul>
         </div>}
         {step.source && <p className="cad-audit-item" aria-label={t('stepExp.sourceRevAria')}>{t('stepExport.sourceRevisionNote', { source: step.source })}</p>}

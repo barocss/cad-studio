@@ -5,6 +5,7 @@ import { InfoTip } from '../ui/InfoTip';
 import { cadContractAttrs } from '../ui/cadContract';
 import { STL_EXPORT_UNITS } from './stlApproximation';
 import { validateExportFileStem } from './exportFilename';
+import { formatByteSize } from './exportToastFormat';
 import type { ModelExportController } from './useModelExports';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { getShortcutLabel } from '../app/commands/keymap';
@@ -53,6 +54,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     exportStl,
     dxfAsk = false,
     dxfPlane = 'XY',
+    dxfEstimate = null,
     cancelDxfExport,
     changeDxfPlane,
     exportDxf,
@@ -78,13 +80,16 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
   return <>
       {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('stlExport.title')} data-stl-export-dialog="true" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
         <Icon name="download" className="text-primary" />
-        <div><div className="toast-title cad-scope-row">
-          <span>{t('stlExport.title')}</span>
-          <InfoTip
-            title={t('stlExport.qualityTipTitle')}
-            desc={t('stlExport.qualityTipDesc')}
-            auditId="stl-quality-help"
-          />
+        <div><div className="toast-title cad-scope-row justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5">
+            <span>{t('stlExport.title')}</span>
+            <InfoTip
+              title={t('stlExport.qualityTipTitle')}
+              desc={t('stlExport.qualityTipDesc')}
+              auditId="stl-quality-help"
+            />
+          </span>
+          <Button type="button" variant="ghost" size="xs" className="h-6 w-6 shrink-0 p-0" aria-label={t('stepExport.close')} title={t('stepExport.close')} onClick={cancelStlExport}>×</Button>
         </div>
           {changeExportFileStem && (
             <div className="flex flex-col gap-1">
@@ -271,8 +276,9 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
       {dxfAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('dxfExport.title')} data-dxf-export-dialog="true" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelDxfExport?.(); } }}>
         <Icon name="polyline" className="text-primary" />
         <div>
-          <div className="toast-title cad-scope-row">
+          <div className="toast-title cad-scope-row justify-between gap-2">
             <span>{t('dxfExport.title')}</span>
+            <Button type="button" variant="ghost" size="xs" className="h-6 w-6 shrink-0 p-0" aria-label={t('stepExport.close')} title={t('stepExport.close')} onClick={cancelDxfExport}>×</Button>
           </div>
           {changeExportFileStem && (
             <div className="flex flex-col gap-1">
@@ -314,6 +320,16 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
               </SelectContent>
             </Select>
           </label>
+          {dxfEstimate && (
+            <div className="kv min-w-0 gap-2" data-dxf-export-estimate="true">
+              <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('dxfExport.estimatedSize')}</span>
+              <b className="min-w-0 font-mono text-right text-[12px]">
+                {dxfEstimate.entityCount > 0 && dxfEstimate.estimatedBytes > 0
+                  ? t('dxfExport.estimateValue', { entities: dxfEstimate.entityCount.toLocaleString(), size: formatByteSize(dxfEstimate.estimatedBytes) })
+                  : t('dxfExport.estimateEmpty')}
+              </b>
+            </div>
+          )}
           <div className="toast-hint">{t('dxfExport.planeHint')}</div>
           <div className="row-actions">
             <Button variant="default" size="sm" className="primary" disabled={fileStemInvalid} onClick={() => void exportDxf()}>{t('stlExport.exportBtn')}</Button>

@@ -103,6 +103,54 @@ export interface BossOversizeWarning {
   readonly message: string;
 }
 
+const SHEET_BEND_RADIUS_COMMAND_IDS: ReadonlySet<string> = new Set([
+  'sheet-base',
+  'sheet-plate',
+  'sheet-profile',
+  'sheet-contour',
+  'sheet-convert',
+  'sheet-flange',
+  'sheet-bend',
+]);
+
+const SHEET_BEND_RADIUS_EDIT_ICONS: ReadonlySet<string> = new Set([
+  'cad-sheet-plate',
+  'cad-sheet-profile',
+  'cad-sheet-convert',
+  'cad-sheet-flange',
+  'cad-sheet-bend',
+]);
+
+/**
+ * Computes the safe upper bound (mm) for sheet-metal inner bend radius based on thickness,
+ * host body planar span (when present), and flange length so extreme values like `50 mm` on
+ * a `2 mm` sheet are refused proactively instead of silently expanding the slider (#1981, #1978).
+ */
+export function resolveSheetBendRadiusMaxSafeMm(params: {
+  readonly thicknessMm?: number;
+  readonly hostBounds?: HostBounds3D | null;
+  readonly flangeLengthMm?: number;
+}): number {
+  const t = Number.isFinite(params.thicknessMm) && (params.thicknessMm as number) > 0
+    ? (params.thicknessMm as number)
+    : 2;
+  let cap = Math.max(10 * t, 20);
+  if (params.hostBounds) {
+    const dims = [params.hostBounds.sizeX, params.hostBounds.sizeY, params.hostBounds.sizeZ]
+      .filter(d => Number.isFinite(d) && d > 0)
+      .sort((a, b) => b - a);
+    if (dims.length >= 2) {
+      const minPlanarSpan = dims[1]!;
+      const planarCap = Math.max(2 * t, Math.floor((minPlanarSpan / 2) * 10) / 10);
+      cap = Math.min(cap, planarCap);
+    }
+  }
+  if (Number.isFinite(params.flangeLengthMm) && (params.flangeLengthMm as number) > 0) {
+    cap = Math.min(cap, Math.max(1, Math.floor((params.flangeLengthMm as number) * 10) / 10));
+  }
+  return Math.max(1, Math.round(cap * 100) / 100);
+}
+
 export interface HudDomainGuardSnapshot {
   readonly plasticKind: PlasticFeatureKind | null;
   readonly plasticUndoToast: string | null;
@@ -373,6 +421,62 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     const rawAngle = Number(active.values.angle);
     if (!Number.isFinite(rawAngle) || rawAngle < 1 || rawAngle > 179) {
       sheetFlangeErrorSummary = studioT(locale, 'hud.flange.angleRangeHint', { min: '1', max: '179' });
+    }
+  }
+
+  let sheetRuleErrorSummary: string | null = null;
+  const isSheetRuleCommand = SHEET_BEND_RADIUS_COMMAND_IDS.has(cmdId)
+    || (cmdId === 'edit' && typeof active.cmd.icon === 'string' && SHEET_BEND_RADIUS_EDIT_ICONS.has(active.cmd.icon));
+  if (isSheetRuleCommand) {
+    const rawThickness = active.values.t ?? active.values.thickness;
+    if (rawThickness !== undefined && rawThickness !== '') {
+      const tNum = Number(rawThickness);
+      if (!Number.isFinite(tNum) || tNum <= 0) {
+        sheetRuleErrorSummary = studioT(locale, 'sheet.validation.thicknessAndRadiusPositive');
+      }
+    }
+    if (!sheetRuleErrorSummary) {
+      const rawK = active.values.k ?? active.values.kFactor;
+      if (rawK !== undefined && rawK !== '') {
+        const kNum = Number(rawK);
+        if (!Number.isFinite(kNum) || kNum < 0 || kNum > 1) {
+          sheetRuleErrorSummary = studioT(locale, 'sheet.validation.kFactorRange');
+        }
+      }
+    }
+    if (!sheetRuleErrorSummary) {
+      const rawRadius = active.values.r ?? active.values.bendRadius ?? active.values.ownBendRadius;
+      if (rawRadius !== undefined && rawRadius !== '') {
+        const rNum = Number(rawRadius);
+        if (!Number.isFinite(rNum) || rNum <= 0) {
+          sheetRuleErrorSummary = studioT(locale, 'sheet.validation.bendRadiusPositive');
+        } else {
+          let effectiveT = Number(rawThickness);
+          if (!Number.isFinite(effectiveT) || effectiveT <= 0) {
+            const existingSheet = [...active.ctx.doc.nodes].reverse().find(
+              n => n.kind === 'sheet-base' || n.kind === 'sheet-contour' || n.kind === 'sheet-convert',
+            );
+            const nodeT = existingSheet && 'thickness' in existingSheet ? Number(existingSheet.thickness) : NaN;
+            effectiveT = Number.isFinite(nodeT) && nodeT > 0 ? nodeT : 2;
+          }
+          const hostBounds = computeActiveHostBounds(active);
+          const flangeLength = Number(active.values.length);
+          const maxBendRadiusMm = resolveSheetBendRadiusMaxSafeMm({
+            thicknessMm: effectiveT,
+            hostBounds,
+            flangeLengthMm: (cmdId === 'sheet-flange' || cmdId === 'sheet-bend') && Number.isFinite(flangeLength) && flangeLength > 0
+              ? flangeLength
+              : undefined,
+          });
+          if (rNum > maxBendRadiusMm + 1e-6) {
+            sheetRuleErrorSummary = studioT(locale, 'sheet.validation.bendRadiusExceedsLimit', {
+              radius: String(Math.round(rNum * 100) / 100),
+              max: String(maxBendRadiusMm),
+              thickness: String(Math.round(effectiveT * 100) / 100),
+            });
+          }
+        }
+      }
     }
   }
 
@@ -663,6 +767,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ?? embossErrorSummary
     ?? sheetHemErrorSummary
     ?? sheetFlangeErrorSummary
+    ?? sheetRuleErrorSummary
     ?? sheetLoftedFlangeErrorSummary
     ?? extendSurfaceErrorSummary
     ?? sheetCornerReliefErrorSummary
@@ -751,16 +856,20 @@ export function resolveHudQuickSliderFallbackMax(params: {
     if (previewError || !Number.isFinite(curNum)) return 25;
     return Math.min(200, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
   }
-  const isFlangeBendRadius =
-    (cmdId === 'sheet-flange' || cmdId === 'sheet-bend')
-    && (fieldKey === 'r' || fieldKey === 'bendRadius');
-  if (isFlangeBendRadius) {
+  const isSheetBendRadius =
+    SHEET_BEND_RADIUS_COMMAND_IDS.has(cmdId)
+    && (fieldKey === 'r' || fieldKey === 'bendRadius' || fieldKey === 'ownBendRadius');
+  if (isSheetBendRadius) {
+    const rawThickness = Number(values?.t ?? values?.thickness);
     const flangeLen = Number(values?.length);
-    const geoCap = Number.isFinite(flangeLen) && flangeLen > 0
-      ? Math.max(25, Math.floor(flangeLen))
-      : 25;
-    if (previewError) return geoCap;
-    return Math.min(geoCap, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
+    const geoCap = resolveSheetBendRadiusMaxSafeMm({
+      thicknessMm: Number.isFinite(rawThickness) && rawThickness > 0 ? rawThickness : undefined,
+      flangeLengthMm: (cmdId === 'sheet-flange' || cmdId === 'sheet-bend') && Number.isFinite(flangeLen) && flangeLen > 0
+        ? flangeLen
+        : undefined,
+    });
+    if (previewError || !Number.isFinite(curNum) || curNum <= 0) return geoCap;
+    return Math.min(geoCap, Math.max(Math.min(25, geoCap), Math.ceil(Math.abs(curNum) * 2.5)));
   }
   if (cmdId === 'subd-box' && (fieldKey === 'w' || fieldKey === 'd' || fieldKey === 'h')) {
     const subdDefault = fieldKey === 'w' ? 30 : fieldKey === 'd' ? 20 : 16;

@@ -333,6 +333,16 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
       reason: studioT(loadStudioLocale(), 'prereq.reason.cardGuidePlanarFace'),
     };
   }
+  if (cmd.id === 'sheet-bend') {
+    const native = cmd.available(ctx);
+    if (!native.ok && /pick one straight edge on the skin of a sheet-metal body/i.test(native.reason)) {
+      return {
+        ok: false,
+        reason: studioT(loadStudioLocale(), 'prereq.reason.sheetBendLineEdge'),
+      };
+    }
+    return native;
+  }
   return cmd.available(ctx);
 }
 

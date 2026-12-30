@@ -10,6 +10,7 @@ import { canOpenFlangeBendOwner, flangeBendOwners } from '../state/flangeBendOwn
 import { ownsSharedSheetRules, sameSheetRuleSource, sharedSheetRuleOwner, type SheetRuleSource } from '../state/sharedSheetRules';
 import { expandFlatPatternForms } from '../sheet/expandFlatPatternForms';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { formatByteSize } from '../files/exportToastFormat';
 import type { FlatPatternDialog } from '../ui/FlatPatternDialog';
 
 interface SheetPatternOptions {
@@ -103,10 +104,18 @@ export function useStudioSheetPatterns({ source, previewBodies, readCurrent, fil
     });
     dialog = { flat: expandFlatPatternForms(livePreviewFlat, doc.nodes), name: `${fileName}-${bodyName(doc, body)}`.replace(/[^\w.-]+/g, '_'), bendActions,
       onEditSharedRules: owner && ownsRules() ? () => guardedOpen(owner.index, ownsRules) : undefined,
-      onWriteDxf: async (document, version) => {
+      onWriteDxf: async (document, version, fileNameHint) => {
         const result = await engine.writeDxf(document, version);
+        const curLocale = loadStudioLocale();
         if (result && !(result instanceof Uint8Array)) {
-          onNotice({ title: 'DXF export failed', hint: result.error, detail: '' });
+          onNotice({ title: studioT(curLocale, 'export.dxfFailedTitle'), hint: result.error, detail: '' });
+        } else if (result instanceof Uint8Array) {
+          const outName = fileNameHint ?? `${fileName}-${bodyName(doc, body)}-flat.dxf`.replace(/[^\w.-]+/g, '_');
+          onNotice({
+            title: studioT(curLocale, 'flatPattern.dxfExportedTitle', { fileName: outName }),
+            hint: studioT(curLocale, 'flatPattern.dxfExportedHint', { size: formatByteSize(result.byteLength) }),
+            detail: '',
+          });
         }
         return result;
       },

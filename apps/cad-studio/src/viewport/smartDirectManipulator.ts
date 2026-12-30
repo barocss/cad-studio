@@ -1,5 +1,5 @@
 import type { Vec3 } from '@barocss/cad-model/engine';
-import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
+import { commands, refOf, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { isStudioCommandQualified } from '../app/studioCapabilityGate';
 import { probeClass1ParametricInverse } from '../app/directEditInverseBridge';
 import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
@@ -271,6 +271,17 @@ function isLikelyFilletOrBlendFace(
   return false;
 }
 
+function isSheetMetalBody(ctx: Ctx, body: Ctx['bodies'][number] | undefined): boolean {
+  if (!body) return false;
+  if (body.flat) return true;
+  if (!ctx.doc?.nodes?.length) return false;
+  try {
+    const node = ctx.doc.nodes[refOf(body).node];
+    if (node?.kind?.startsWith('sheet-')) return true;
+  } catch { /* ignore */ }
+  return false;
+}
+
 /**
  * Resolve unified Face + Edge Smart Direct Manipulation handles for an idle 3D selection.
  * Every emitted handle is pre-qualified against real command capability so users never
@@ -296,7 +307,7 @@ export function resolveSmartDirectHandles(
     const allPlanar = selection.faces.every(pick => {
       const b = bodies[pick.body];
       const f = b?.mesh.faces[pick.face];
-      return Boolean(b && f && b.topology?.kind !== 'sheet' && isPlanarFace(f));
+      return Boolean(b && f && b.topology?.kind !== 'sheet' && !isSheetMetalBody(ctx, b) && isPlanarFace(f));
     });
     if (!allPlanar) return EMPTY_SPECS;
     const primaryPick = selection.faces[selection.faces.length - 1];
@@ -332,7 +343,7 @@ export function resolveSmartDirectHandles(
     const pick = selection.faces[0];
     const body = bodies[pick.body];
     const face = body?.mesh.faces[pick.face];
-    if (!body || !face || face.facet || body.topology?.kind === 'sheet') return EMPTY_SPECS;
+    if (!body || !face || face.facet || body.topology?.kind === 'sheet' || isSheetMetalBody(ctx, body)) return EMPTY_SPECS;
 
     const targetSelection: Selection = { faces: [pick], edges: [], bodies: [] };
     const targetCtx: Ctx = { ...ctx, selection: targetSelection };
@@ -630,7 +641,7 @@ export function resolveSmartDirectHandles(
     const pick = selection.edges[0];
     const body = bodies[pick.body];
     const edge = body?.mesh.edges[pick.edge];
-    if (!body || !edge || edge.boundary || body.topology?.kind === 'sheet') return EMPTY_SPECS;
+    if (!body || !edge || edge.boundary || body.topology?.kind === 'sheet' || isSheetMetalBody(ctx, body)) return EMPTY_SPECS;
 
     const faceIdxA = edge.faces[0];
     const faceIdxB = edge.faces[1];

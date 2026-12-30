@@ -346,3 +346,106 @@ test('#1701 readThreeMfMeshFile rejects cyclic <component> graphs, exponential D
   assert.equal(diamond.triangleCount, 8);
   assert.equal(diamond.positions[12], 25, 'second diamond instance must preserve +25 mm X translation');
 });
+
+test('#1983: Export STL/STEP/DXF strips raw (b2_1) IDs, shows estimated file sizes, and localizes EditableStepCopyPanel + aria-labels in KO', async () => {
+  const { sanitizeExportBodyLabel, estimateDxfExportMetrics } = await import('../src/files/useModelExports');
+  const { StepExportPanel } = await import('../src/files/StepExportPanel');
+  const { ModelExportDialogs } = await import('../src/files/ModelExportDialogs');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // Strip raw internal body key `(b2_1)` from export body display labels
+  assert.equal(sanitizeExportBodyLabel('돌출 8 (b2_1)'), '돌출 8');
+  assert.equal(sanitizeExportBodyLabel('Extrude 8 (b0_part1)'), 'Extrude 8');
+
+  // DXF size estimation returns positive entity count & byte estimate for bodies with edge lines
+  const mockBody = {
+    mesh: { edgeLines: new Float32Array(12 * 6) },
+  } as unknown as Parameters<typeof estimateDxfExportMetrics>[1][number];
+  const dxfEst = estimateDxfExportMetrics([], [mockBody]);
+  assert.ok(dxfEst.entityCount > 0);
+  assert.ok(dxfEst.estimatedBytes > 420);
+
+  // STEP panel renders estimated file size (`data-step-export-estimate`) and KO aria-labels
+  const stepController = {
+    stepPreview: {
+      name: 'Bracket-01',
+      meshes: 'auto',
+      rootScope: 'all',
+      hasMeshes: false,
+      stage: 'ready',
+      profile: 'STEP AP214 (정밀 B-Rep 솔리드)',
+      losses: [],
+      size: 14820,
+      scope: { rootBodies: 1, hiddenRootBodies: 0, placedBodies: 0, occurrences: 0 },
+    },
+    editablePreview: null,
+    exportFileStem: 'Bracket-01',
+    changeExportFileStem: () => {},
+    clearStepAsk: () => {},
+    exportStepFile: async () => {},
+    downloadStep: () => {},
+  } as unknown as Parameters<typeof StepExportPanel>[0]['controller'];
+  const stepHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(StepExportPanel, { controller: stepController }),
+    ),
+  );
+  assert.match(stepHtml, /data-step-export-estimate="true"/);
+  assert.match(stepHtml, /예상 파일 크기/);
+  assert.match(stepHtml, /14\.5 KB/);
+
+  // Editable STEP Copy panel has zero hardcoded English in KO locale
+  const editableController = {
+    ...stepController,
+    stepPreview: null,
+    editablePreview: {
+      name: 'Bracket-01.step',
+      stage: 'ready',
+      features: 2,
+      parameterNames: ['t'],
+      evidence: {
+        regions: [{ role: 'top', feature: { kind: 'extrude' }, sourceFaces: [1], trimmedBy: 'hole' }],
+      },
+    },
+  } as unknown as Parameters<typeof StepExportPanel>[0]['controller'];
+  const editableHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(StepExportPanel, { controller: editableController }),
+    ),
+  );
+  assert.match(editableHtml, /편집 가능한 STEP 사본/);
+  assert.match(editableHtml, /사본 저장/);
+  assert.doesNotMatch(editableHtml, /EDITABLE STEP COPY|Save copy|Checking STEP geometry/);
+
+  // DXF dialog renders estimated size (`data-dxf-export-estimate`) and localized close button
+  const dxfController = {
+    stlAsk: false,
+    stlQuality: 'automatic',
+    stlBusy: false,
+    stlTargets: [],
+    stlCancelButton: { current: null },
+    changeStlQuality: () => {},
+    cancelStlExport: () => {},
+    exportStl: async () => {},
+    dxfAsk: true,
+    dxfPlane: 'XY',
+    dxfEstimate: dxfEst,
+    cancelDxfExport: () => {},
+    changeDxfPlane: () => {},
+    exportDxf: async () => {},
+  } as unknown as Parameters<typeof ModelExportDialogs>[0]['controller'];
+  const dxfHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ModelExportDialogs, { controller: dxfController }),
+    ),
+  );
+  assert.match(dxfHtml, /data-dxf-export-estimate="true"/);
+  assert.match(dxfHtml, /예상 파일 크기/);
+  assert.match(dxfHtml, new RegExp(studioT('ko', 'stepExport.close')));
+});

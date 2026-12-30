@@ -189,6 +189,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   // Sheet metal & Patterns & General
   'Flange length': '플랜지 길이',
   'Bend radius': '굽힘 반지름',
+  'Bend radius (inner)': '내부 굽힘 반지름',
   'Bend angle': '굽힘 각도',
   // Sheet metal forming 5 panels (#1546) & Lofted Flange (#1541)
   Edge: '모서리',
@@ -1193,6 +1194,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Circular', '원형'],
   ['mirror', '대칭 복사'],
   ['open-path-sweep', '스윕'],
+  ['Skeleton', '3D 패스'],
   ['Pipe', '파이프'],
   ['Box', '박스'],
 ]);
@@ -1419,7 +1421,11 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
       `(${studioT(locale, end.toLowerCase() === 'start' ? 'plane.ref.edgeStart' : 'plane.ref.edgeEnd')})`,
     )
     .replace(/\s*\b(suppressed)\b/i, '');
-  if (!table) return rawLabel.replace(/\s*\(n\d+\.[A-Za-z0-9_.[\]#+.|-]+\)\s*$/g, '');
+  if (!table) {
+    return cleaned
+      .replace(/\bopen-path-sweep\b/gi, 'Sweep')
+      .replace(/^Skeleton(?=\s|$)/i, '3D Path');
+  }
   let out = cleaned;
   const editPrefix = /^Edit\s+(.+)$/i.exec(out);
   if (editPrefix && editPrefix[1]) {
@@ -1476,6 +1482,8 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/\bopen-path-sweep\b/gi, '스윕')
+    .replace(/\bSkeleton\b/g, '3D 패스')
     .replace(/^Mesh\s+lattice\b/i, '격자 채우기 (메시)')
     .replace(/^Mesh\s+/i, '메시 ')
     .replace(/\bExtrude surface\b/gi, '곡면 돌출')
@@ -1825,7 +1833,7 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (/^Counterbore diameter must be (?:greater|larger) than the (?:through-)?hole diameter\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.hole.validation.counterboreWider');
   }
-  if (/^The K-factor lies from 0 \(the inner face\) to 1 \(the outer face\); 0\.3[–-]0\.5 is usual\.?$/i.test(trimmedText)) {
+  if (/^The K-factor lies from 0(?: \(the inner face\))? to 1(?: \(the outer face\))?;\s*0\.3[–-]0\.5 is usual\.?$/i.test(trimmedText)) {
     return studioT(locale, 'sheet.validation.kFactorRange');
   }
   if (/^Give the sheet a thickness and a bend radius above 0\.?$/i.test(trimmedText)) {
@@ -1833,6 +1841,10 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   }
   if (/^Give the sheet a bend radius above 0\.?$/i.test(trimmedText)) {
     return studioT(locale, 'sheet.validation.bendRadiusPositive');
+  }
+  const sheetThicknessExceedsMatch = /^sheet thickness\s+([\d.]+)\s*mm\s+exceeds\b/i.exec(trimmedText);
+  if (sheetThicknessExceedsMatch) {
+    return studioT(locale, 'sheet.validation.thicknessExceedsLimit', { thickness: sheetThicknessExceedsMatch[1]! });
   }
   if (/^Select one solid body to hollow for printing\.?$/i.test(trimmedText)) {
     return studioT(locale, 'prereq.reason.hollowSolidBody');
