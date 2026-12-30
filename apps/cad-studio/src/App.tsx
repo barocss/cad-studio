@@ -412,20 +412,20 @@ function StudioShell() {
   const viewportBodies = useMemo(
     () => {
       const base = cageInputActive ? cageEd.shown(shownBodies) : viewBodies;
-      return applyUnfoldedSheet3DOverride(base, c.unfoldedSheetKeys);
+      return applyUnfoldedSheet3DOverride(base, c.unfoldedSheetKeys, doc.nodes);
     },
-    [cageInputActive, cageEd, shownBodies, viewBodies, c.unfoldedSheetKeys],
+    [cageInputActive, cageEd, shownBodies, viewBodies, c.unfoldedSheetKeys, doc.nodes],
   );
   const scenePoses = useMemo(() => ({
     poseStore: robotMotion.poseStore,
     explodeStore: robotMotion.explodeStore,
     manualExplodeStore: robotMotion.manualExplodeStore,
     jointTree: robotMotion.jointTree,
-    bodies: applyUnfoldedSheet3DOverride(drawnBodies, c.unfoldedSheetKeys),
+    bodies: applyUnfoldedSheet3DOverride(drawnBodies, c.unfoldedSheetKeys, doc.nodes),
     instancesPlaced: viewportPlacements,
     cpuInstanceSection: c.cpuInstanceSection,
     extraInstanceTransforms,
-  }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.manualExplodeStore, robotMotion.jointTree, drawnBodies, c.unfoldedSheetKeys, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
+  }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.manualExplodeStore, robotMotion.jointTree, drawnBodies, c.unfoldedSheetKeys, doc.nodes, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
   const manualExplodeOffsetsLive = useStoreValue(robotMotion.manualExplodeStore, robotMotion.manualExplodeGizmoActive);
   const robotIkTarget = useStoreValue(robotIkTargetStore);
   const robotIkGizmo = useMemo(

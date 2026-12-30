@@ -16,6 +16,7 @@ import { bomPanelData, refOf, threadsOf } from '@barocss/cad-model/app';
 import type { Bom } from '@barocss/cad-model/bom/core';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { buildSheet, resolveFlatPatternForDoc, sectionExtents, sheetSections, type SheetFlatPatternInput } from '@barocss/cad-model/drawing';
+import { enrichResolvedFlatPatternWithForms } from '../sheet/expandFlatPatternForms';
 import { qualifiedCenterOfMassSources } from '@barocss/cad-model/drawing/centerOfMass';
 import { bodyFacesOf } from '@barocss/cad-model/drawing/balloons';
 import { drawingHoleCallouts } from '@barocss/cad-model/drawing/callout';
@@ -269,9 +270,23 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       if (!projectionCurrent || !context) return { error: studioT(locale, 'drawing.table.fitsWaiting') };
       return tableContent(x, { doc: sourceDoc, locale, drawing: { ...context, wholeSettings: readDrawing(sourceDoc.drawing) } });
     }
-    return sourced.get(x.id) ?? (x.from === 'bom' && bom
-      ? localizeDrawingTableContent(tableContent(x, { doc, locale, bom }), locale) : { error: studioT(locale, 'drawing.table.sourceNotRun') });
-  }, [sourced, doc, bom, sourceDoc, projectionCurrent, locale]);
+    const cached = sourced.get(x.id);
+    if (cached) return cached;
+    if (x.from === 'bom') {
+      return bom
+        ? localizeDrawingTableContent(tableContent(x, { doc, locale, bom }), locale)
+        : { error: studioT(locale, 'drawing.table.sourceNotRun') };
+    }
+    // #2008: Evaluate auto-injected bend/part tables (e.g. from `flatPatterns[].includeBendTable`) on demand
+    // so 2D Drawing never shows `BENDS / NOT AVAILABLE / Its source was not run for this sheet`.
+    if (x.from) {
+      return localizeDrawingTableContent(
+        tableContent(x, { doc, locale, ...(bodies ? { bodies } : {}), ...(bom ? { bom } : {}) }),
+        locale,
+      );
+    }
+    return { error: studioT(locale, 'drawing.table.sourceNotRun') };
+  }, [sourced, doc, bodies, bom, sourceDoc, projectionCurrent, locale]);
   const { hasSheet, hasFrame, kinds, hasBought } = useMemo(() => {
     const list = bodies ?? [];
     const hasSheetBody = list.some(b => Boolean(b.flat || b.sheet));
@@ -290,7 +305,7 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
     if (!settings.flatPatterns?.length || !bodies) return undefined;
     return settings.flatPatterns.map(spec => ({
       spec,
-      resolved: resolveFlatPatternForDoc(doc, spec, bodies),
+      resolved: enrichResolvedFlatPatternWithForms(resolveFlatPatternForDoc(doc, spec, bodies), doc.nodes),
     }));
   }, [settings.flatPatterns, doc, bodies]);
   // (FRd2, O119: the frame's weld joints for the symbols, when they are shown.)

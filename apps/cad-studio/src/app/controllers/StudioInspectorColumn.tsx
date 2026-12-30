@@ -1983,7 +1983,7 @@ export function StudioInspectorColumn({
                           variant="default"
                           size="xs"
                           data-skeleton-quick-pipe="true"
-                          onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'circle', diameterMm: 8, wallMm: 0 })}
+                          onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'circle', diameterMm: 8, wallMm: 0, cornerRadiusMm: 0 })}
                         >
                           {t('inspector.skeleton.pipe')}
                         </Button>
@@ -1993,7 +1993,7 @@ export function StudioInspectorColumn({
                           size="xs"
                           data-skeleton-quick-hollow-pipe="true"
                           title={t('inspector.skeleton.hollowPipeTip')}
-                          onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'circle', diameterMm: 8, wallMm: 1.5 })}
+                          onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'circle', diameterMm: 8, wallMm: 1.5, cornerRadiusMm: 4.4 })}
                         >
                           {t('inspector.skeleton.hollowPipe')}
                         </Button>
@@ -2009,6 +2009,20 @@ export function StudioInspectorColumn({
                       </>
                     )}
                   </div>
+                  {single && primaryOwnerSweep === undefined && (
+                    <div className="mt-2">
+                      <SilentLazyBoundary key={`skel-sweep-card-${single.index}`}>
+                        <Suspense fallback={null}>
+                          <OpenPathSweepCard
+                            key={`skel-sweep-card-${single.index}`}
+                            mode="sketch-node"
+                            defaultProfileKind="circle"
+                            onCreateSweep={opts => c.createSweepFrom3DSkeleton(single.index, opts)}
+                          />
+                        </Suspense>
+                      </SilentLazyBoundary>
+                    </div>
+                  )}
                 </div>
               );
             })()}

@@ -15,6 +15,7 @@ import {
   type StudioDoc,
 } from '@barocss/cad-model/doc';
 import {
+  applyFillet3DCornerToSkeleton,
   isDefaultPlane,
   openProfileOf,
   profileOf,
@@ -76,6 +77,7 @@ export interface OpenPathSweepOptions {
   readonly wallMm?: number;
   readonly widthMm?: number;
   readonly heightMm?: number;
+  readonly cornerRadiusMm?: number;
   readonly existingProfileSketchIndex?: number;
   readonly twistDeg?: number;
   readonly scaleFactor?: number;
@@ -96,6 +98,8 @@ export interface OpenPathSweepMeta {
   readonly wallMm: number;
   readonly widthMm: number;
   readonly heightMm: number;
+  /** Optional elbow / corner bend radius in mm (`0` = sharp miter; `> 0` = exact tangent circular-arc elbows, #2007). */
+  readonly cornerRadiusMm?: number;
   /** Editable 2D vector path stored directly inside `sweep-curve.made.values.embeddedPath` (#153). */
   readonly embeddedPath?: EmbeddedSweepPathData | null;
   readonly twistDeg: number;
@@ -109,6 +113,7 @@ export interface OpenPathSweepSectionPatch {
   readonly wallMm?: number;
   readonly widthMm?: number;
   readonly heightMm?: number;
+  readonly cornerRadiusMm?: number;
   readonly existingProfileSketchIndex?: number;
   readonly twistDeg?: number;
   readonly scaleFactor?: number;
@@ -1425,6 +1430,69 @@ export function sketchShapesToSweepPath3D(
   return { ...extracted, isClosed };
 }
 
+/**
+ * Non-destructively rounds every degree-2 straight-line corner of a 3D skeleton polyline with exact
+ * analytic 3D planar tangent circular arcs (`applyFillet3DCornerToSkeleton`) for smooth G1 pipe elbows (#2007).
+ * Leaves collinear corners and already-curved corners untouched and clamps per corner when legs are short.
+ */
+export function round3DSkeletonCorners(
+  sketch: {
+    readonly points: readonly (readonly [number, number, number])[];
+    readonly segments: readonly (readonly [number, number])[];
+    readonly curves?: Parameters<typeof skeletonPathToSweepCurve>[0]['curves'];
+  },
+  cornerRadiusMm: number,
+): Parameters<typeof skeletonPathToSweepCurve>[0] {
+  const r = Number(cornerRadiusMm);
+  if (!Number.isFinite(r) || r <= 1e-4 || sketch.segments.length < 2) {
+    return {
+      points: sketch.points.map(p => [p[0], p[1], p[2]] as [number, number, number]),
+      segments: sketch.segments.map(([a, b]) => [a, b] as [number, number]),
+      ...(sketch.curves?.length ? { curves: sketch.curves } : {}),
+    };
+  }
+  let working: Parameters<typeof skeletonPathToSweepCurve>[0] = {
+    points: sketch.points.map(p => [p[0], p[1], p[2]] as [number, number, number]),
+    segments: sketch.segments.map(([a, b]) => [a, b] as [number, number]),
+    ...(sketch.curves?.length ? { curves: [...sketch.curves] } : {}),
+  };
+  const skipped = new Set<number>();
+  const maxIterations = Math.min(128, sketch.points.length + 16);
+  for (let iter = 0; iter < maxIterations; iter++) {
+    const incident = new Map<number, { si: number; isLine: boolean }[]>();
+    working.segments.forEach(([a, b], si) => {
+      const isLine = !working.curves?.[si];
+      const listA = incident.get(a) ?? [];
+      listA.push({ si, isLine });
+      incident.set(a, listA);
+      const listB = incident.get(b) ?? [];
+      listB.push({ si, isLine });
+      incident.set(b, listB);
+    });
+    let targetVertex = -1;
+    for (let vi = 0; vi < working.points.length; vi++) {
+      if (skipped.has(vi)) continue;
+      const inc = incident.get(vi);
+      if (inc && inc.length === 2 && inc[0]!.isLine && inc[1]!.isLine) {
+        targetVertex = vi;
+        break;
+      }
+    }
+    if (targetVertex < 0) break;
+    const res = applyFillet3DCornerToSkeleton(working, targetVertex, r, { clampToMax: true });
+    if (!res.ok) {
+      skipped.add(targetVertex);
+      continue;
+    }
+    working = {
+      points: res.sketch.points.map(p => [p[0], p[1], p[2]] as [number, number, number]),
+      segments: res.sketch.segments.map(([a, b]) => [a, b] as [number, number]),
+      ...(res.sketch.curves?.length ? { curves: res.sketch.curves } : {}),
+    };
+  }
+  return working;
+}
+
 function extractSweepPathForMeta(
   doc: StudioDoc,
   meta: Pick<OpenPathSweepMeta, 'pathSketch' | 'pathSkeleton' | 'embeddedPath'>,
@@ -1449,11 +1517,15 @@ function extractSweepPathForMeta(
         dimNumber(pt[1], params),
         dimNumber(pt[2], params),
       ]);
-      const exported = skeletonPathToSweepCurve({
-        points: pts,
-        segments: skelNode.segments,
-        ...(skelNode.curves?.length ? { curves: skelNode.curves } : {}),
-      });
+      const roundedSkel = round3DSkeletonCorners(
+        {
+          points: pts,
+          segments: skelNode.segments,
+          ...(skelNode.curves?.length ? { curves: skelNode.curves } : {}),
+        },
+        options?.cornerBlendRadiusMm ?? 0,
+      );
+      const exported = skeletonPathToSweepCurve(roundedSkel);
       if (!exported.ok) return { ok: false, reason: exported.reason };
       const startPlane: SketchPlane = {
         origin: [...exported.startFrame.origin],
@@ -1568,11 +1640,15 @@ export function buildAutoSectionSketchNode(
   return { ok: true, node: rectNode };
 }
 
-function cornerBlendForSweepSection(
+export function cornerBlendForSweepSection(
   profileKind: OpenPathProfileKind,
   diameterMm: number,
   wallMm: number,
+  explicitCornerRadiusMm?: number,
 ): number {
+  if (explicitCornerRadiusMm !== undefined && Number.isFinite(explicitCornerRadiusMm)) {
+    return Math.max(0, explicitCornerRadiusMm);
+  }
   return profileKind === 'circle' && wallMm > 0 ? Math.max(0.5, diameterMm * 0.55) : 0;
 }
 
@@ -1592,6 +1668,9 @@ export function buildSweepMadeRecord(meta: OpenPathSweepMeta) {
       wallMm: meta.wallMm,
       widthMm: meta.widthMm,
       heightMm: meta.heightMm,
+      ...(meta.cornerRadiusMm !== undefined && Number.isFinite(meta.cornerRadiusMm)
+        ? { cornerRadiusMm: Math.max(0, meta.cornerRadiusMm) }
+        : {}),
       twistDeg: meta.twistDeg,
       scaleFactor: meta.scaleFactor,
       frameLawMode: meta.frameLawMode,
@@ -1621,7 +1700,7 @@ export function buildStandaloneSweepDocument(
   const twistDeg = opts.twistDeg ?? 0;
   const scaleFactor = opts.scaleFactor ?? 1;
   const frameLawMode: SweepFrameLawMode = opts.frameLawMode ?? 'auto';
-  const cornerBlendRadiusMm = cornerBlendForSweepSection(opts.profileKind, diameterMm, wallMm);
+  const cornerBlendRadiusMm = cornerBlendForSweepSection(opts.profileKind, diameterMm, wallMm, opts.cornerRadiusMm);
 
   const probe = sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { cornerBlendRadiusMm });
   if (!probe.ok) return probe;
@@ -1681,6 +1760,7 @@ export function buildStandaloneSweepDocument(
     wallMm,
     widthMm,
     heightMm,
+    ...(cornerBlendRadiusMm > 0 || opts.cornerRadiusMm !== undefined ? { cornerRadiusMm: cornerBlendRadiusMm } : {}),
     embeddedPath: cloneEmbeddedPath({ plane, shapes: cleanShapes }),
     twistDeg,
     scaleFactor,
@@ -1798,7 +1878,7 @@ export function buildOpenPathSweepDocument(
   const twistDeg = opts.twistDeg ?? 0;
   const scaleFactor = opts.scaleFactor ?? 1;
   const frameLawMode: SweepFrameLawMode = opts.frameLawMode ?? 'auto';
-  const cornerBlendRadiusMm = cornerBlendForSweepSection(opts.profileKind, diameterMm, wallMm);
+  const cornerBlendRadiusMm = cornerBlendForSweepSection(opts.profileKind, diameterMm, wallMm, opts.cornerRadiusMm);
 
   const pathNode = doc.nodes[pathSketchIndex];
   if (!pathNode || pathNode.kind !== 'sketch') {
@@ -1867,6 +1947,7 @@ export function buildOpenPathSweepDocument(
     wallMm,
     widthMm,
     heightMm,
+    ...(cornerBlendRadiusMm > 0 || opts.cornerRadiusMm !== undefined ? { cornerRadiusMm: cornerBlendRadiusMm } : {}),
     embeddedPath: snapshotEmbeddedPathFromNode(doc, pathNode),
     twistDeg,
     scaleFactor,
@@ -1951,6 +2032,12 @@ export function readOpenPathSweepMeta(node: ModelNode | undefined): OpenPathSwee
       ? Number(made.values.scaleFactor)
       : 1;
 
+  const rawCornerRadius = made.values.cornerRadiusMm;
+  const cornerRadiusMm =
+    rawCornerRadius !== undefined && rawCornerRadius !== null && Number.isFinite(Number(rawCornerRadius))
+      ? Math.max(0, Number(rawCornerRadius))
+      : undefined;
+
   return {
     pathSketch,
     pathSkeleton,
@@ -1961,6 +2048,7 @@ export function readOpenPathSweepMeta(node: ModelNode | undefined): OpenPathSwee
     wallMm: Number(made.values.wallMm ?? 0),
     widthMm: Number(made.values.widthMm ?? 8),
     heightMm: Number(made.values.heightMm ?? 6),
+    ...(cornerRadiusMm !== undefined ? { cornerRadiusMm } : {}),
     embeddedPath,
     twistDeg,
     scaleFactor,
@@ -2043,7 +2131,7 @@ export function updateEmbeddedPathSweep(
     return { ok: false, reason: srT('sketch.reason.sweepNotEditable') };
   }
 
-  const cornerBlendRadiusMm = cornerBlendForSweepSection(meta.profileKind, meta.diameterMm, meta.wallMm);
+  const cornerBlendRadiusMm = cornerBlendForSweepSection(meta.profileKind, meta.diameterMm, meta.wallMm, meta.cornerRadiusMm);
   const probe = sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { cornerBlendRadiusMm });
   if (!probe.ok) return probe;
 
@@ -2201,7 +2289,7 @@ export function syncDependentOpenPathSweeps(
     });
     const usesExact = compat.ok && compat.usesExactCubic;
 
-    const cornerBlendRadiusMm = cornerBlendForSweepSection(meta.profileKind, meta.diameterMm, meta.wallMm);
+    const cornerBlendRadiusMm = cornerBlendForSweepSection(meta.profileKind, meta.diameterMm, meta.wallMm, meta.cornerRadiusMm);
     const extracted = extractSweepPathForMeta(
       workingDoc,
       { pathSketch: editedSketchIndex, embeddedPath: meta.embeddedPath },
@@ -2320,7 +2408,17 @@ export function updateOpenPathSweepSection(
   const nextTwistDeg = patch.twistDeg ?? meta.twistDeg;
   const nextScaleFactor = patch.scaleFactor ?? meta.scaleFactor;
   const nextFrameLawMode: SweepFrameLawMode = patch.frameLawMode ?? meta.frameLawMode;
-  const cornerBlendRadiusMm = cornerBlendForSweepSection(nextKind, nextDims.diameterMm, nextDims.wallMm);
+  const prevCornerRadiusMm = meta.cornerRadiusMm ?? 0;
+  const nextCornerRadiusMm =
+    patch.cornerRadiusMm !== undefined && Number.isFinite(patch.cornerRadiusMm)
+      ? Math.max(0, patch.cornerRadiusMm)
+      : meta.cornerRadiusMm;
+  const cornerBlendRadiusMm = cornerBlendForSweepSection(
+    nextKind,
+    nextDims.diameterMm,
+    nextDims.wallMm,
+    nextCornerRadiusMm,
+  );
 
   const probe = extractSweepPathForMeta(doc, meta, { cornerBlendRadiusMm });
   if (!probe.ok) return probe;
@@ -2350,6 +2448,7 @@ export function updateOpenPathSweepSection(
 
   // Zero No-op Undo pollution (#1494): if every effective Sweep parameter is unchanged, skip committing a duplicate snapshot.
   const sameSectionSketch = nextKind !== 'existing-sketch' || pickedExistingIdx === meta.sectionSketch;
+  const effectiveNextCornerRadiusMm = nextCornerRadiusMm ?? 0;
   if (
     nextKind === meta.profileKind &&
     sameSectionSketch &&
@@ -2357,6 +2456,7 @@ export function updateOpenPathSweepSection(
     Math.abs(nextDims.wallMm - meta.wallMm) <= 1e-6 &&
     Math.abs(nextDims.widthMm - meta.widthMm) <= 1e-6 &&
     Math.abs(nextDims.heightMm - meta.heightMm) <= 1e-6 &&
+    Math.abs(effectiveNextCornerRadiusMm - prevCornerRadiusMm) <= 1e-6 &&
     Math.abs(nextTwistDeg - meta.twistDeg) <= 1e-6 &&
     Math.abs(nextScaleFactor - meta.scaleFactor) <= 1e-6 &&
     nextFrameLawMode === meta.frameLawMode
@@ -2418,6 +2518,7 @@ export function updateOpenPathSweepSection(
     ...(internalIdx !== null ? { internalSectionSketch: internalIdx } : {}),
     profileKind: nextKind,
     ...nextDims,
+    ...(nextCornerRadiusMm !== undefined ? { cornerRadiusMm: nextCornerRadiusMm } : {}),
     twistDeg: nextTwistDeg,
     scaleFactor: nextScaleFactor,
     frameLawMode: nextFrameLawMode,

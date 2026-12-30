@@ -134,6 +134,57 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
     if (c === 'rounded') return t('flatPattern.condRounded');
     return cond;
   };
+  const localizeFormKind = (kind: string | undefined): string | null => {
+    if (!kind) return null;
+    const k = kind.toLowerCase();
+    if (k === 'louver' || k === 'sheet-louver') return t('flatPattern.kindLouver');
+    if (k === 'bridge-lance' || k === 'sheet-bridge-lance') return t('flatPattern.kindBridgeLance');
+    if (k === 'lance-tab' || k === 'sheet-lance-tab') return t('flatPattern.kindLanceTab');
+    if (k === 'dimple' || k === 'sheet-dimple') return t('flatPattern.kindDimple');
+    if (k === 'extruded-hole' || k === 'sheet-extruded-hole') return t('flatPattern.kindExtrudedHole');
+    if (k === 'knockout' || k === 'sheet-knockout') return t('flatPattern.kindKnockout');
+    if (k === 'half-shear' || k === 'sheet-half-shear') return t('flatPattern.kindHalfShear');
+    if (k === 'card-guide' || k === 'sheet-card-guide') return t('flatPattern.kindCardGuide');
+    return null;
+  };
+  const formatFormNoteText = (fm: NonNullable<FlatPattern['forms']>[number]) => {
+    const explicitKind = localizeFormKind((fm as { kind?: string }).kind);
+    if (explicitKind) {
+      return t('flatPattern.formNoteTyped', {
+        dir: localizeDir(fm.direction),
+        kind: explicitKind,
+        w: f2(fm.width),
+        d: f2(fm.depth),
+      });
+    }
+    return t('flatPattern.formNote', {
+      dir: localizeDir(fm.direction),
+      cond: localizeEndCond(fm.endCondition),
+      w: f2(fm.width),
+      d: f2(fm.depth),
+    });
+  };
+  const formatFormRowText = (fm: NonNullable<FlatPattern['forms']>[number]) => {
+    const explicitKind = localizeFormKind((fm as { kind?: string }).kind);
+    if (explicitKind) {
+      return t('flatPattern.formRowTyped', {
+        id: fm.id,
+        kind: explicitKind,
+        w: f2(fm.width),
+        d: f2(fm.depth),
+        dir: localizeDir(fm.direction),
+        path: fm.closed ? t('flatPattern.pathClosed') : t('flatPattern.pathOpen'),
+      });
+    }
+    return t('flatPattern.formRow', {
+      id: fm.id,
+      cond: localizeEndCond(fm.endCondition),
+      w: f2(fm.width),
+      d: f2(fm.depth),
+      dir: localizeDir(fm.direction),
+      path: fm.closed ? t('flatPattern.pathClosed') : t('flatPattern.pathOpen'),
+    });
+  };
   const labelInputs: FlatPatternLabelInput[] = [];
   if (showBendNotes) {
     flatBends.forEach((b, k) => {
@@ -153,12 +204,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
       labelInputs.push({ id: `bend-${k}`, x: mid[0], y: h - mid[1], text: noteText, fontSize: bendFontSize });
     });
     (flat.forms ?? []).forEach((fm, k) => {
-      const text = t('flatPattern.formNote', {
-        dir: localizeDir(fm.direction),
-        cond: localizeEndCond(fm.endCondition),
-        w: f2(fm.width),
-        d: f2(fm.depth),
-      });
+      const text = formatFormNoteText(fm);
       labelInputs.push({ id: `form-${k}`, x: fm.labelAt[0], y: h - fm.labelAt[1], text, fontSize: formFontSize });
     });
   }
@@ -281,7 +327,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
             {outlinePath && <path d={outlinePath} fill={color} fillOpacity={0.12} stroke={color} strokeWidth={Math.max(w, h) / 450} />}
             {centerPath && <path d={centerPath} fill="none" stroke={color} strokeWidth={Math.max(w, h) / 500} strokeDasharray={`${f2(Math.max(w, h) / 100)} ${f2(Math.max(w, h) / 140)}`} />}
             {lancePath && <path d={lancePath} fill="none" stroke="#f85149" strokeWidth={Math.max(w, h) / 380} />}
-            {showBendNotes && <text x={f2(formLabelPos?.x ?? fm.labelAt[0])} y={f2(formLabelPos?.y ?? (h - fm.labelAt[1]))} fontSize={f2(formFontSize)} textAnchor="middle" fill={color} dy="-0.4em">{t('flatPattern.formNote', { dir: localizeDir(fm.direction), cond: localizeEndCond(fm.endCondition), w: f2(fm.width), d: f2(fm.depth) })}</text>}
+            {showBendNotes && <text x={f2(formLabelPos?.x ?? fm.labelAt[0])} y={f2(formLabelPos?.y ?? (h - fm.labelAt[1]))} fontSize={f2(formFontSize)} textAnchor="middle" fill={color} dy="-0.4em">{formatFormNoteText(fm)}</text>}
           </g>;
         })}
       </svg>
@@ -310,14 +356,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
         <div role="list" aria-label="Flat formed features" style={{ marginBottom: 6, fontSize: 11, opacity: 0.9 }}>
           {(flat.forms ?? []).map((fm, k) => (
             <div key={k} role="listitem" data-form-row={fm.id}>
-              {t('flatPattern.formRow', {
-                id: fm.id,
-                cond: localizeEndCond(fm.endCondition),
-                w: f2(fm.width),
-                d: f2(fm.depth),
-                dir: localizeDir(fm.direction),
-                path: fm.closed ? t('flatPattern.pathClosed') : t('flatPattern.pathOpen'),
-              })}
+              {formatFormRowText(fm)}
             </div>
           ))}
         </div>

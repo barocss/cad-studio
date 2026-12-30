@@ -1434,6 +1434,10 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   if (textDot) {
     return `${studioT(locale, 'plastic.textRelief.text')} · ${textDot[1]!}`;
   }
+  const pipeDia = /^Pipe\s+(Ø.+)$/i.exec(out);
+  if (pipeDia) {
+    return `파이프 ${pipeDia[1]!}`;
+  }
   for (const [enPrefix, koPrefix] of table) {
     if (cleaned === enPrefix) {
       out = koPrefix;

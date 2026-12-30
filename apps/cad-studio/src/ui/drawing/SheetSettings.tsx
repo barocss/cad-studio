@@ -452,7 +452,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
                   void _fp;
                   onChange(
                     e.target.checked
-                      ? { ...base, flatPatterns: [{ id: 'FP1', showBendLines: true, showBendNotes: true, includeBendTable: true }] }
+                      ? { ...base, flatPatterns: [{ id: 'FP1', showBendLines: true, showBendNotes: true, includeBendTable: false }] }
                       : base,
                   );
                 }}
