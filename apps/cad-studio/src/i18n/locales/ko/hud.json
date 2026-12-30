@@ -652,5 +652,12 @@
   "hud.frameGusset.notMeeting": "선택한 두 부재가 공통 모서리에서 만나지 않습니다.",
   "hud.frameGusset.innerFaceHint": "서로 만나는 프레임 부재의 평평한 내측 면에 거셋을 배치하세요.",
   "hud.frameWeld.noFilletBead": "이 접합부에는 필렛 용접 비드를 적용할 수 없습니다.",
-  "hud.frameWeld.beadTypeHint": "직각/거셋 접합부에는 필렛(Fillet), 마이터에는 그루브(Groove), 엔드 캡에는 코너(Corner) 용접을 사용하세요."
+  "hud.frameWeld.beadTypeHint": "직각/거셋 접합부에는 필렛(Fillet), 마이터에는 그루브(Groove), 엔드 캡에는 코너(Corner) 용접을 사용하세요.",
+  "hud.endCap.thicknessRangeHint": "엔드 캡 두께는 {min}~{max} mm 범위여야 합니다.",
+  "hud.frame.dimensionPositive": "프레임 및 단면 치수는 0 mm보다 커야 합니다.",
+  "hud.frame.dimensionMax": "프레임 치수는 {max} mm 이하로 입력해야 합니다.",
+  "hud.frame.wallExceedsSection": "벽 두께는 단면 최소 치수의 절반({max} mm) 미만이어야 합니다.",
+  "hud.frame.weldGapNonNegative": "용접 끝단 간격은 0 mm 이상이어야 합니다.",
+  "frame.label.endCapOver": "엔드 캡 (외측, 부재 {member} {end}, 두께 {thickness} mm)",
+  "frame.label.endCapIn": "엔드 캡 (부재 {member} {end}, 두께 {thickness} mm)"
 }

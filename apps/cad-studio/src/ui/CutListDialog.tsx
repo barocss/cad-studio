@@ -58,7 +58,11 @@ export function cutText(e: CutEnd, locale: StudioLocale = 'en'): string {
       ? mitreLabel
       : `${mitreLabel} ${f3(e.mitre)}°${e.bevel ? `, ${bevelLabel} ${f3(e.bevel)}°` : ''}`;
   const gap = e.gap ? ` · ${gapLabel} ${f3(e.gap) === '0' ? String(e.gap) : f3(e.gap)} mm` : '';
-  const notch = e.notch ? e.notch.kind === 'holesaw' ? ` · hole saw Ø${f3(e.notch.diameter)} mm, offset ${f3(e.notch.offset)} mm` : ` · V depth ${f3(e.notch.depth)} mm, angle ${f3(e.notch.angle)}°` : '';
+  const notch = e.notch
+    ? e.notch.kind === 'holesaw'
+      ? ` · ${studioT(locale, 'cutList.notch.holesaw', { dia: f3(e.notch.diameter), offset: f3(e.notch.offset) })}`
+      : ` · ${studioT(locale, 'cutList.notch.v', { depth: f3(e.notch.depth), angle: f3(e.notch.angle) })}`
+    : '';
   return cut + gap + notch;
 }
 
@@ -180,13 +184,18 @@ export function CutListDialog({
   const trimmedStock = stockLengthInput.trim();
   const parsedStockVal = trimmedStock === '' ? NaN : Number(trimmedStock);
   const stockLengthInvalid = trimmedStock !== '' && (!Number.isFinite(parsedStockVal) || parsedStockVal <= 0 || parsedStockVal > 20000);
+  const longestPieceMm = useMemo(
+    () => list.rows.reduce((max, row) => Math.max(max, row.longPoint > 0 ? row.longPoint : row.axisLength), 0),
+    [list.rows],
+  );
+  const stockTooShort = !stockLengthInvalid && trimmedStock !== '' && Number.isFinite(parsedStockVal) && longestPieceMm > parsedStockVal;
   const trimmedKerf = kerfInput.trim();
   const parsedKerfVal = trimmedKerf === '' ? 0 : Number(trimmedKerf);
   const kerfInvalid = !Number.isFinite(parsedKerfVal) || parsedKerfVal < 0 || parsedKerfVal > 50;
   const quickNest = useMemo(() => {
-    if (n || trimmedStock === '' || stockLengthInvalid || kerfInvalid) return null;
+    if (n || trimmedStock === '' || stockLengthInvalid || stockTooShort || kerfInvalid) return null;
     return estimateQuickNesting(list, parsedStockVal, parsedKerfVal);
-  }, [list, n, trimmedStock, stockLengthInvalid, kerfInvalid, parsedStockVal, parsedKerfVal]);
+  }, [list, n, trimmedStock, stockLengthInvalid, stockTooShort, kerfInvalid, parsedStockVal, parsedKerfVal]);
   return <div ref={rootRef} className="toast card recovery cut-list" role="dialog" aria-modal="true" aria-label={overlayT(locale, 'cutList.ariaLabel')}>
     <Icon name="list" className="text-primary shrink-0" />
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -238,21 +247,32 @@ export function CutListDialog({
         </div>
       )}
       <div className="hint warn"><Icon name="warning" small /> {overlayT(locale, 'cutList.densityDisclaimer')}</div>
-      {n ? <div className="toast-hint" aria-label="Nesting">
-        Nested: {n.totals.bars} bar{n.totals.bars === 1 ? '' : 's'} · {f3(n.totals.stock)} mm of stock · waste {f3(n.totals.waste)} mm · kerf {f3(n.kerf.value)} mm{n.kerf.basis === 'estimate' ? ' (an estimate)' : ''}
-        {n.sections.map(x => <div key={x.section}>{formatCutListSectionLabel(x.section, locale)}: {x.method === 'exact' ? 'exact' : 'first-fit-decreasing'}{x.optimal ? ', optimal' : `, at most ${f3(x.stock - x.lowerBound)} mm over the bound`}</div>)}
-        {n.unplaced.length ? <div className="hint warn">Not placed: {n.unplaced.map(p => `${p.name} (${p.code === 'NEST_TOO_LONG' ? 'longer than every stock length' : 'stock counts spent'})`).join(', ')}</div> : null}
+      {n ? <div className="toast-hint" aria-label={studioT(locale, 'cutList.nestingAria')}>
+        {studioT(locale, 'cutList.nestedTotals', {
+          bars: n.totals.bars,
+          stock: f3(n.totals.stock),
+          waste: f3(n.totals.waste),
+          kerf: f3(n.kerf.value),
+        })}{n.kerf.basis === 'estimate' ? ` ${studioT(locale, 'cutList.nestedKerfEstimate')}` : ''}
+        {n.sections.map(x => <div key={x.section}>
+          {formatCutListSectionLabel(x.section, locale)}:{' '}
+          {x.method === 'exact' ? studioT(locale, 'cutList.nestedMethodExact') : studioT(locale, 'cutList.nestedMethodFfd')}
+          {x.optimal ? `, ${studioT(locale, 'cutList.nestedOptimal')}` : `, ${studioT(locale, 'cutList.nestedOverBound', { over: f3(x.stock - x.lowerBound) })}`}
+        </div>)}
+        {n.unplaced.length ? <div className="hint warn">{studioT(locale, 'cutList.nestedUnplaced', {
+          items: n.unplaced.map(p => `${p.name} (${p.code === 'NEST_TOO_LONG' ? studioT(locale, 'cutList.nestedTooLong') : studioT(locale, 'cutList.nestedStockSpent')})`).join(', '),
+        })}</div> : null}
       </div> : (
-        <div className="mt-2 flex flex-col gap-1.5" aria-label="Nesting" data-cut-list-stock-input="true">
+        <div className="mt-2 flex flex-col gap-1.5" aria-label={studioT(locale, 'cutList.nestingAria')} data-cut-list-stock-input="true">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="flex items-center gap-1.5">
               <span className="text-muted-foreground">{overlayT(locale, 'cutList.stockLengthLabel')}</span>
               <Input
                 type="text"
                 inputMode="decimal"
-                className={`h-7 w-24 text-right font-mono text-xs ${stockLengthInvalid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
+                className={`h-7 w-24 text-right font-mono text-xs ${stockLengthInvalid || stockTooShort ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                 aria-label={overlayT(locale, 'cutList.stockLengthLabel')}
-                aria-invalid={stockLengthInvalid || undefined}
+                aria-invalid={stockLengthInvalid || stockTooShort || undefined}
                 placeholder={overlayT(locale, 'cutList.stockLengthPlaceholder')}
                 value={stockLengthInput}
                 onChange={e => setStockLengthInput(e.target.value)}
@@ -271,23 +291,27 @@ export function CutListDialog({
               />
             </label>
           </div>
-          {(stockLengthInvalid || kerfInvalid) && (
+          {(stockLengthInvalid || stockTooShort || kerfInvalid) && (
             <div role="alert" data-cut-list-stock-error="true" className="text-[11px] font-medium text-destructive">
-              {stockLengthInvalid ? overlayT(locale, 'cutList.invalidStockLength') : overlayT(locale, 'cutList.invalidKerf')}
+              {stockLengthInvalid
+                ? overlayT(locale, 'cutList.invalidStockLength')
+                : stockTooShort
+                  ? studioT(locale, 'cutList.stockTooShort', { stock: f3(parsedStockVal), longest: f3(longestPieceMm) })
+                  : overlayT(locale, 'cutList.invalidKerf')}
             </div>
           )}
           <div className="toast-hint">
             {quickNest
               ? overlayT(locale, 'cutList.nestingSummary', { bars: quickNest.bars, stock: f3(parsedStockVal), waste: f3(quickNest.waste), kerf: f3(parsedKerfVal) })
-              : !(stockLengthInvalid || kerfInvalid)
+              : !(stockLengthInvalid || stockTooShort || kerfInvalid)
                 ? overlayT(locale, 'cutList.noStockLengths')
                 : null}
           </div>
         </div>
       )}
       <div className="mt-2 flex flex-wrap gap-1">
-        <Button variant="default" aria-label={overlayT(locale, 'cutList.exportCsvAria')} onClick={exportCsv} title="A row a group: quantity, section, material, lengths in mm, each end's cut, mass in kg">CSV</Button>
-        {n ? <Button variant="ghost" aria-label={overlayT(locale, 'cutList.exportNestingAria')} onClick={exportNesting} title="A line a bar: its stock, the pieces, the kerf and the offcut; then the totals">{overlayT(locale, 'cutList.nestingCsv')}</Button> : null}
+        <Button variant="default" aria-label={overlayT(locale, 'cutList.exportCsvAria')} onClick={exportCsv} title={studioT(locale, 'cutList.exportCsvTitle')}>CSV</Button>
+        {n ? <Button variant="ghost" aria-label={overlayT(locale, 'cutList.exportNestingAria')} onClick={exportNesting} title={studioT(locale, 'cutList.exportNestingTitle')}>{overlayT(locale, 'cutList.nestingCsv')}</Button> : null}
         <Button variant="ghost" aria-label={overlayT(locale, 'cutList.closeAria')} onClick={onClose}>{overlayT(locale, 'cutList.close')}</Button>
       </div>
     </div>

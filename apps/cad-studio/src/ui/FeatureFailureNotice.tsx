@@ -484,6 +484,12 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
 
 function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): string {
   if (locale !== 'ko') return label;
+  const frameLbl = studioT(locale, 'diagnostic.chip.frame');
+  const memberLbl = studioT(locale, 'diagnostic.chip.member');
+  const endCapLbl = studioT(locale, 'diagnostic.chip.endCap');
+  const gussetLbl = studioT(locale, 'diagnostic.chip.gusset');
+  const weldBeadLbl = studioT(locale, 'diagnostic.chip.weldBead');
+  const basePlateLbl = studioT(locale, 'diagnostic.chip.basePlate');
   return translateHudStepText(locale, label)
     .replace(/\bEdge\s*\(/gi, '모서리 (')
     .replace(/\bBox\s+(\d+)\b/g, '박스 $1')
@@ -494,6 +500,12 @@ function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): stri
     .replace(/\bFillet\s+(\d+)\b/g, '필렛 $1')
     .replace(/\bChamfer\s+(\d+)\b/g, '모따기 $1')
     .replace(/\bShell\s+(\d+)\b/g, '쉘 $1')
+    .replace(/\bFrame\s+(\d+)\b/g, `${frameLbl} $1`)
+    .replace(/\bMember\s+(\d+)\b/g, `${memberLbl} $1`)
+    .replace(/\bEnd\s+cap\s+(\d+)\b/gi, `${endCapLbl} $1`)
+    .replace(/\bGusset\s+(\d+)\b/gi, `${gussetLbl} $1`)
+    .replace(/\bWeld\s+bead\s+(\d+)\b/gi, `${weldBeadLbl} $1`)
+    .replace(/\bBase\s+plate\s+(\d+)\b/gi, `${basePlateLbl} $1`)
     .replace(/\bOffset\s+Surface\s+(\d+)\b/gi, '곡면 오프셋 $1')
     .replace(/\bCircular Pattern\s+(\d+)\b/g, '원형 패턴 $1')
     .replace(/\bLinear Pattern\s+(\d+)\b/g, '선형 패턴 $1')
@@ -707,13 +719,22 @@ export function FeatureFailureNotice({
       return;
     }
     // Only scroll the inspector scroll container if the notice bottom actually overflows
-    // below the visible scroll fold, so short forms (like Hole) never clip their top
-    // subheader row ("유형: 관통 · 진입 면") beneath the 48px sticky header (#2028).
+    // below the unobstructed scroll fold (accounting for sticky .hud-actions footer height so
+    // the "Ask AI" button is never clipped behind Cancel/Apply, #1991, #1993, #2028).
     const scroller = el.closest?.('.dock-scroll') as HTMLElement | null;
     if (scroller && typeof scroller.getBoundingClientRect === 'function' && typeof el.getBoundingClientRect === 'function') {
       const scrollerRect = scroller.getBoundingClientRect();
       const elRect = el.getBoundingClientRect();
-      if (scrollerRect.height > 0 && elRect.bottom <= scrollerRect.bottom - 8) {
+      const stickyFooter = scroller.querySelector?.('.hud-actions, [data-inspector-drawer-footer="true"]') as HTMLElement | null;
+      const footerH = stickyFooter && typeof stickyFooter.getBoundingClientRect === 'function'
+        ? stickyFooter.getBoundingClientRect().height
+        : 0;
+      const safeBottom = scrollerRect.bottom - footerH - 12;
+      if (scrollerRect.height > 0 && elRect.bottom <= safeBottom) {
+        return;
+      }
+      if (scrollerRect.height > 0 && elRect.bottom > safeBottom) {
+        scroller.scrollTop += elRect.bottom - safeBottom;
         return;
       }
     }

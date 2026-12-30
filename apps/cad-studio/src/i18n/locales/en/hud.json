@@ -652,5 +652,12 @@
   "hud.frameGusset.notMeeting": "Those two members do not meet at a shared corner.",
   "hud.frameGusset.innerFaceHint": "Place gusset on flat inner faces of two meeting frame members.",
   "hud.frameWeld.noFilletBead": "That joint takes no fillet bead.",
-  "hud.frameWeld.beadTypeHint": "Use fillet on square-end/gusset joints, groove on mitres, and corner on flush caps."
+  "hud.frameWeld.beadTypeHint": "Use fillet on square-end/gusset joints, groove on mitres, and corner on flush caps.",
+  "hud.endCap.thicknessRangeHint": "End cap thickness must be between {min} and {max} mm.",
+  "hud.frame.dimensionPositive": "Frame and section dimensions must be greater than 0 mm.",
+  "hud.frame.dimensionMax": "Frame dimensions must be {max} mm or less.",
+  "hud.frame.wallExceedsSection": "Wall thickness must be less than half the minimum section size ({max} mm).",
+  "hud.frame.weldGapNonNegative": "Weld end gap must be 0 mm or greater.",
+  "frame.label.endCapOver": "End cap over member {member}'s {end}, {thickness} mm thick",
+  "frame.label.endCapIn": "End cap in member {member}'s {end}, {thickness} mm thick"
 }

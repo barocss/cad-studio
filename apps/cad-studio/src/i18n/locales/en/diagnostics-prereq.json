@@ -138,5 +138,18 @@
   "prereq.reason.sheetFlatPattern": "Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.",
   "prereq.reason.loftSections": "Pick two or more flat solid faces or finished sketches (Shift-click to add sections).",
   "prereq.reason.partHasSeveralBodies": "This part has multiple bodies. Select a single solid body first.",
-  "prereq.reason.hollowForPrintingFirst": "Hollow the part for printing first before applying this step."
+  "prereq.reason.hollowForPrintingFirst": "Hollow the part for printing first before applying this step.",
+  "prereq.reason.frameLugFace": "Select one planar member or frame face to place the mounting lug on.",
+  "prereq.reason.frameClampFace": "Select one planar face on a member, tube wall, or mounting plate.",
+  "prereq.reason.frameSpliceFace": "Select one planar member or frame face to place the bolted splice plate on.",
+  "prereq.reason.gussetTwoMembers": "Pick two meeting members of the same frame to place a gusset.",
+  "prereq.reason.endCapMember": "Pick one frame member to place an end cap on.",
+  "prereq.reason.weldBeadTarget": "Pick one frame member or gusset to add a weld bead.",
+  "prereq.reason.weldBeadEndCap": "End caps sit flush and take a corner weld; pick a frame member or gusset.",
+  "diagnostic.chip.frame": "Frame",
+  "diagnostic.chip.member": "Member",
+  "diagnostic.chip.endCap": "End cap",
+  "diagnostic.chip.gusset": "Gusset",
+  "diagnostic.chip.weldBead": "Weld bead",
+  "diagnostic.chip.basePlate": "Base plate"
 }

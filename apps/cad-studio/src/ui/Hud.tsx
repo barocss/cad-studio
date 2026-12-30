@@ -1383,38 +1383,45 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ? (Math.abs(curNum) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(curNum) * 1.2) / 10) * 10))
             : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
               ? proactiveMax
-              : specBounds?.max !== undefined && resolvedUnit === 'deg'
-                ? specBounds.max
-                : isBossOrRestDraftHudField
-                  ? 25
-                  : Number.isFinite(rawMax) && Number(rawMax) <= 360
-                ? Number(rawMax)
-                : diagSafeMax !== null
-                  ? diagSafeMax
-                  : resolvedUnit === 'deg'
-                    ? (isDraftAngleHudField ? 44 : 360)
-                    : (active.cmd.id === 'frame' || active.cmd.id === 'frame-member') && field.key === 't'
-                      ? (() => {
-                          if (active.values.section === 'round-tube') {
-                            const d = Number(active.values.d) || 40;
-                            return Math.max(0.5, Math.floor((d / 2 - 0.5) * 10) / 10);
-                          }
-                          const w = Number(active.values.w) || 40;
-                          const h = Number(active.values.h) || 40;
-                          return Math.max(0.5, Math.floor((Math.min(w, h) / 2 - 0.5) * 10) / 10);
-                        })()
-                      : active.cmd.id === 'end-cap' && field.key === 't'
-                        ? 50
-                        : active.cmd.id === 'frame'
-                          ? (preview === 'error' ? 200 : Math.min(CadPartLimits.length, Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))))
-                          : resolveHudQuickSliderFallbackMax({
-                              cmdId: active.cmd.id,
-                              fieldKey: field.key,
-                              curNum,
-                              previewError: preview === 'error' || domainGuards.domainBlocked,
-                              values: active.values,
-                              defaultNum: Number(active.cmd.defaults?.(active.ctx)?.[field.key]),
-                            });
+              : active.cmd.id === 'end-cap' && (field.key === 't' || field.key === 'thickness')
+                ? 50
+                : specBounds?.max !== undefined && resolvedUnit === 'deg'
+                  ? specBounds.max
+                  : isBossOrRestDraftHudField
+                    ? 25
+                    : Number.isFinite(rawMax) && Number(rawMax) <= 360
+                      ? Number(rawMax)
+                      : diagSafeMax !== null
+                        ? diagSafeMax
+                        : resolvedUnit === 'deg'
+                          ? (isDraftAngleHudField ? 44 : 360)
+                          : (active.cmd.id === 'frame' || active.cmd.id === 'frame-member') && field.key === 't'
+                            ? (() => {
+                                if (active.values.section === 'round-tube') {
+                                  const d = Number(active.values.d) || 40;
+                                  return Math.max(0.5, Math.floor((d / 2 - 0.5) * 10) / 10);
+                                }
+                                const w = Number(active.values.w) || 40;
+                                const h = Number(active.values.h) || 40;
+                                return Math.max(0.5, Math.floor((Math.min(w, h) / 2 - 0.5) * 10) / 10);
+                              })()
+                            : active.cmd.id === 'frame'
+                              ? (
+                                  preview === 'error' || domainGuards.domainBlocked || !Number.isFinite(curNum) || curNum <= 0 || curNum > CadPartLimits.length
+                                    ? (['W', 'D', 'H'].includes(field.key) ? 1500 : 200)
+                                    : Math.min(
+                                        ['W', 'D', 'H'].includes(field.key) ? CadPartLimits.length : 1000,
+                                        Math.max(['W', 'D', 'H'].includes(field.key) ? 1000 : 200, Math.ceil(Math.abs(curNum) * 2.5)),
+                                      )
+                                )
+                              : resolveHudQuickSliderFallbackMax({
+                                  cmdId: active.cmd.id,
+                                  fieldKey: field.key,
+                                  curNum,
+                                  previewError: preview === 'error' || domainGuards.domainBlocked,
+                                  values: active.values,
+                                  defaultNum: Number(active.cmd.defaults?.(active.ctx)?.[field.key]),
+                                });
           const isZeroAllowedHudMm =
             fieldZeroNeutral
             || Boolean(splitFieldLabel(field.label).zeroMeaning)
@@ -1492,7 +1499,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       }
     }
     return <label key={field.key} className="field" title={domainFieldMeta.floatingHint}><span>{localizedFieldLabel}</span>
-      <span className="min-w-0">{control}{range && <span id={rangeId} role={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'status' : undefined} className={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
+      <span className="min-w-0">{control}{range && <span id={rangeId} role={invalidNumber || invalidCount ? 'status' : undefined} className={invalidNumber || invalidCount ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
       {exprError && <span className="hud-error col-span-2" id={exprErrorId} role="status">{exprError}</span>}
       {!exprError && exprHint && <span className="muted small col-span-2" id={exprHintId}>{exprHint}</span>}
       {interiorProblem && <span className="hud-error col-span-2" id={interiorId} role="status">{interiorProblem}</span>}

@@ -1456,6 +1456,15 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   if (pipeDia) {
     return `파이프 ${pipeDia[1]!}`;
   }
+  const endCapLabelMatch = /^End cap\s+(over|in)\s+member\s+(\d+)(?:['’]s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i.exec(cleaned);
+  if (endCapLabelMatch) {
+    const endWord = studioT(locale, endCapLabelMatch[3]!.toLowerCase() === 'start' ? 'frame.note.endStart' : 'frame.note.endEnd');
+    return studioT(
+      locale,
+      endCapLabelMatch[1]!.toLowerCase() === 'over' ? 'frame.label.endCapOver' : 'frame.label.endCapIn',
+      { member: endCapLabelMatch[2]!, end: endWord, thickness: endCapLabelMatch[4]! },
+    );
+  }
   for (const [enPrefix, koPrefix] of table) {
     if (cleaned === enPrefix) {
       out = koPrefix;
@@ -1480,11 +1489,14 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Frame\s+(.+?)\s*·\s*slope\s+([\d.+-]+)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · 기울기 $2 · $3개 부재')
     .replace(/^Frame\s+(.+?)\s*·\s*(\d+)\s+members?\b/i, '프레임 $1 · $2개 부재')
     .replace(/^Frame\s+/i, '프레임 ')
+    .replace(/^Member\s+/i, '부재 ')
     .replace(/\bSheet plate\b/gi, '판금 플레이트')
+    .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
     .replace(/\bBody\s+(\d+)\b/g, '바디 $1')
     .replace(/\bRHS\b/g, '사각강관')
     .replace(/\bSHS\b/g, '정사각강관')
     .replace(/\bCHS\b/g, '원형강관')
+    .replace(/\bTube\s+(Ø[\d.×]+)\b/g, '원형강관 $1')
     .replace(/\bConvert Mesh To Cad\b/gi, '메시 B-Rep 변환')
     .replace(/^Base plate\s+(.+?)\s*\(([^)]+)\)$/i, (_m, dims: string, bolts: string) => {
       const boltsKo = bolts
@@ -1494,11 +1506,19 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
       return `베이스 플레이트 ${dims} (${boltsKo})`;
     })
     .replace(/^Base plate\s+/i, '베이스 플레이트 ')
-    .replace(/^End cap in member\s+(\d+)(?:'s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n: string, end: string, th: string) =>
-      `엔드 캡 (부재 ${n} ${end.toLowerCase() === 'start' ? '시작' : '끝'}, 두께 ${th} mm)`,
+    .replace(/^End cap in member\s+(\d+)(?:['’]s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n: string, end: string, th: string) =>
+      studioT(locale, 'frame.label.endCapIn', {
+        member: n,
+        end: studioT(locale, end.toLowerCase() === 'start' ? 'frame.note.endStart' : 'frame.note.endEnd'),
+        thickness: th,
+      }),
     )
-    .replace(/^End cap over member\s+(\d+)(?:'s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n: string, end: string, th: string) =>
-      `엔드 캡 (외측, 부재 ${n} ${end.toLowerCase() === 'start' ? '시작' : '끝'}, 두께 ${th} mm)`,
+    .replace(/^End cap over member\s+(\d+)(?:['’]s)?\s+(start|end),\s*([\d.]+)\s+thick\b/i, (_m, n: string, end: string, th: string) =>
+      studioT(locale, 'frame.label.endCapOver', {
+        member: n,
+        end: studioT(locale, end.toLowerCase() === 'start' ? 'frame.note.endStart' : 'frame.note.endEnd'),
+        thickness: th,
+      }),
     )
     .replace(/^(?:Gusset|거셋)\s+(.+?)\s+at point\s+(\d+)\s+of\s+(n\d+)\b/i, '거셋 $1 (지점 $2 · $3)')
     .replace(/^Weld bead\s+([\d.]+)\s+on gusset\s+(n\d+)\b/i, '용접 비드 $1 mm (거셋 $2)')
@@ -2296,4 +2316,151 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
     .replace(/\bThin extrude\b/gi, studioT(locale, 'diagnostic.notice.thinExtrude'))
     .replace(/\bExtrude\.height\b/g, `${studioT(locale, 'directEdit.inverse.node.extrude')} · ${studioT(locale, 'directEdit.inverse.param.height')}`)
     .replace(/\bAlready horizontal\.?/gi, studioT(locale, 'diagnostic.notice.alreadyHorizontal'));
+}
+
+/**
+ * Localizes structural frame, end cap, gusset, and weld body notes emitted by `@barocss/cad-model`
+ * via canonical JSON i18n keys (`inspector.note.frame*`, `frame.note.*`, #1991, #1993).
+ */
+export function localizeFrameBodyNoteText(raw: string, locale: StudioLocale): string | null {
+  const trimmed = raw.trim();
+  const translate = (key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) =>
+    studioT(locale, key, vars);
+  const frameAxisMatch = /^Line through its\s+([a-z-]+)(?:,\s*moved\s*\(([^)]+)\))?;\s*section x\s*([^,]+),\s*y\s*([^;(]+?)(?:\s*\(rolled\s*([0-9.+-]+)°\))?(?:;\s*the line runs along up,\s*so y follows\s*(.+))?$/i.exec(trimmed);
+  if (frameAxisMatch) {
+    const rawAnchor = frameAxisMatch[1]!.toLowerCase();
+    const anchorKeyMap = {
+      centroid: 'inspector.note.frameAnchor.centroid',
+      'top-left': 'inspector.note.frameAnchor.topLeft',
+      'top-center': 'inspector.note.frameAnchor.topCenter',
+      'top-right': 'inspector.note.frameAnchor.topRight',
+      'middle-left': 'inspector.note.frameAnchor.middleLeft',
+      'middle-right': 'inspector.note.frameAnchor.middleRight',
+      'bottom-left': 'inspector.note.frameAnchor.bottomLeft',
+      'bottom-center': 'inspector.note.frameAnchor.bottomCenter',
+      'bottom-right': 'inspector.note.frameAnchor.bottomRight',
+    } as const;
+    const anchorKey = Object.hasOwn(anchorKeyMap, rawAnchor)
+      ? anchorKeyMap[rawAnchor as keyof typeof anchorKeyMap]
+      : undefined;
+    return translate('inspector.note.frameAxisLine', {
+      anchor: anchorKey ? translate(anchorKey) : frameAxisMatch[1]!,
+      moved: frameAxisMatch[2] ? translate('inspector.note.frameAxisMoved', { offset: frameAxisMatch[2].trim() }) : '',
+      xAxis: frameAxisMatch[3]!.trim(),
+      yAxis: frameAxisMatch[4]!.trim(),
+      rolled: frameAxisMatch[5] ? translate('inspector.note.frameAxisRolled', { deg: frameAxisMatch[5] }) : '',
+      upFallback: frameAxisMatch[6] ? translate('inspector.note.frameAxisUpFallback', { axis: frameAxisMatch[6].trim() }) : '',
+    });
+  }
+  const frameEndsMatch = /^Ends:\s*(.+)$/i.exec(trimmed);
+  if (frameEndsMatch) {
+    const localizeSingleEnd = (seg: string): string => {
+      const trimmedSeg = seg.trim();
+      const endPrefix = /^(start|end)\s+(.+)$/i.exec(trimmedSeg);
+      if (!endPrefix) return trimmedSeg;
+      const endLabel = endPrefix[1]!.toLowerCase() === 'start'
+        ? translate('frame.note.endStart')
+        : translate('frame.note.endEnd');
+      let rest = endPrefix[2]!.trim();
+      const extras: string[] = [];
+      const vNotchMatch = /,\s*V depth\s+([0-9.]+)\s*mm,\s*included angle\s+([0-9.]+)°$/i.exec(rest);
+      if (vNotchMatch) {
+        extras.unshift(translate('inspector.note.frameEnd.vNotch', { depth: vNotchMatch[1]!, angle: vNotchMatch[2]! }));
+        rest = rest.slice(0, vNotchMatch.index).trim();
+      }
+      const holeSawMatch = /,\s*hole saw diameter\s+([0-9.]+)\s*mm,\s*signed offset\s+([0-9.+-]+)\s*mm$/i.exec(rest);
+      if (holeSawMatch) {
+        extras.unshift(translate('inspector.note.frameEnd.holeSaw', { dia: holeSawMatch[1]!, offset: holeSawMatch[2]! }));
+        rest = rest.slice(0, holeSawMatch.index).trim();
+      }
+      const weldGapMatch = /,\s*weld gap\s+([0-9.]+)\s*mm$/i.exec(rest);
+      if (weldGapMatch) {
+        extras.unshift(translate('inspector.note.frameEnd.weldGap', { gap: weldGapMatch[1]! }));
+        rest = rest.slice(0, weldGapMatch.index).trim();
+      }
+      let bodyText = rest;
+      const mitreM = /^mitre\s+([0-9.]+)°\s+with member\s+(\d+)$/i.exec(rest);
+      const buttAngleM = /^butt on member\s+(\d+)\s*\(([0-9.]+)° from square\)$/i.exec(rest);
+      const buttM = /^butt on member\s+(\d+)$/i.exec(rest);
+      const throughM = /^through,\s*([0-9.]+)\s*mm past point\s+(\d+)\s+over member\s+(\d+)$/i.exec(rest);
+      const copeM = /^coped to member\s+(\d+)$/i.exec(rest);
+      const trimMembersM = /^trimmed to members?\s+([0-9,\s]+)\s*\((\d+)\s+in order\)$/i.exec(rest);
+      const trimPlaneAngleM = /^trimmed to a plane\s*\(([0-9.]+)° from square\)$/i.exec(rest);
+      if (mitreM) bodyText = translate('inspector.note.frameEnd.mitre', { angle: mitreM[1]!, member: mitreM[2]! });
+      else if (buttAngleM) bodyText = translate('inspector.note.frameEnd.buttAngle', { member: buttAngleM[1]!, angle: buttAngleM[2]! });
+      else if (buttM) bodyText = translate('inspector.note.frameEnd.butt', { member: buttM[1]! });
+      else if (throughM) bodyText = translate('inspector.note.frameEnd.through', { extended: throughM[1]!, point: throughM[2]!, member: throughM[3]! });
+      else if (copeM) bodyText = translate('inspector.note.frameEnd.cope', { member: copeM[1]! });
+      else if (trimMembersM) bodyText = translate('inspector.note.frameEnd.trimMembers', { members: trimMembersM[1]!.trim(), rank: trimMembersM[2]! });
+      else if (trimPlaneAngleM) bodyText = translate('inspector.note.frameEnd.trimPlaneAngle', { angle: trimPlaneAngleM[1]! });
+      else if (/^trimmed to a plane$/i.test(rest)) bodyText = translate('inspector.note.frameEnd.trimPlane');
+      else if (/^trimmed to a body$/i.test(rest)) bodyText = translate('inspector.note.frameEnd.trimBody');
+      else if (/^notch$/i.test(rest)) bodyText = translate('inspector.note.frameEnd.notch');
+      else if (/^square$/i.test(rest)) bodyText = translate('inspector.note.frameEnd.square');
+      return `${endLabel}: ${[bodyText, ...extras].join(', ')}`;
+    };
+    const localizedEnds = frameEndsMatch[1]!.split(';').map(localizeSingleEnd).join(' · ');
+    return translate('inspector.note.frameEnds', { ends: localizedEnds });
+  }
+  const frameMultiOverlapMatch = /^Point\s+(\d+):\s*(\d+)\s+members meet,\s*left square and overlapping/i.exec(trimmed);
+  if (frameMultiOverlapMatch) {
+    return translate('inspector.note.frameMultiOverlapWarn', {
+      point: frameMultiOverlapMatch[1]!,
+      count: frameMultiOverlapMatch[2]!,
+    });
+  }
+  const frameOuterEstMatch = /^Estimates,\s*not\s+your\s+stock['’]s:\s*outerRadius\s+([0-9.]+)\s*mm\s*[—–-]/i.exec(trimmed);
+  if (frameOuterEstMatch) {
+    return translate('inspector.note.frameOuterRadiusEstimate', { radius: frameOuterEstMatch[1]! });
+  }
+  const frameGeneralEstMatch = /^Estimates,\s*not\s+your\s+stock['’]s:\s*(.+?)\s*[—–-]\s*the palette['’]s first try/i.exec(trimmed);
+  if (frameGeneralEstMatch) {
+    return translate('inspector.note.frameEstimatesList', { items: frameGeneralEstMatch[1]!.trim() });
+  }
+  const frameFollowsMatch = /^Follows\s+(.+?)['’]s\s+sketch\s+(.+?)\s*\(revision\s+([^)]+)\)$/i.exec(trimmed);
+  if (frameFollowsMatch) {
+    return translate('inspector.note.frameFollowsSketch', {
+      part: frameFollowsMatch[1]!,
+      sketch: frameFollowsMatch[2]!,
+      revision: frameFollowsMatch[3]!,
+    });
+  }
+  const endCapSeamMatch = /^Seam\s+([0-9.]+)\s*mm\s+round\s+its\s+(outline|bore)\s*\(exact\)$/i.exec(trimmed);
+  if (endCapSeamMatch) {
+    return translate(
+      endCapSeamMatch[2]!.toLowerCase() === 'outline'
+        ? 'inspector.note.endCapSeamOutline'
+        : 'inspector.note.endCapSeamBore',
+      { length: endCapSeamMatch[1]! },
+    );
+  }
+  const gussetSummaryMatch = /^Gusset at point\s+(\d+),\s*between members\s+(\d+)\s+and\s+(\d+)\s*\(([0-9.]+)°\):\s*legs\s+([0-9.]+)\s+and\s+([0-9.]+)(?:,\s*corner clipped\s+[0-9.]+)?,\s*([0-9.]+)\s+thick/i.exec(trimmed);
+  if (gussetSummaryMatch) {
+    return translate('inspector.note.gussetSummary', {
+      point: gussetSummaryMatch[1]!,
+      m1: gussetSummaryMatch[2]!,
+      m2: gussetSummaryMatch[3]!,
+      angle: gussetSummaryMatch[4]!,
+      l1: gussetSummaryMatch[5]!,
+      l2: gussetSummaryMatch[6]!,
+      thickness: gussetSummaryMatch[7]!,
+    });
+  }
+  const plateVolMatch = /^Plate\s+([0-9.]+)\s*mm²\s*×\s*([0-9.]+):\s*([0-9.]+)\s*mm³$/i.exec(trimmed);
+  if (plateVolMatch) {
+    return translate('inspector.note.plateVolume', {
+      area: plateVolMatch[1]!,
+      thickness: plateVolMatch[2]!,
+      volume: plateVolMatch[3]!,
+    });
+  }
+  const weldSeamMatch = /^Seam\s+([0-9.]+)\s*mm(?:\s+with the bore)?;\s*owned bead\s+([0-9.]+)\s*mm³;\s*nominal\s+([0-9.]+)\s*mm³/i.exec(trimmed);
+  if (weldSeamMatch) {
+    return translate('inspector.note.weldSeamSummary', {
+      length: weldSeamMatch[1]!,
+      volume: weldSeamMatch[2]!,
+      nominal: weldSeamMatch[3]!,
+    });
+  }
+  return null;
 }

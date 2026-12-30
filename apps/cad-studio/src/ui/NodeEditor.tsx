@@ -2691,7 +2691,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const apply = (opener?: HTMLElement, overrideDraft?: ModelNode[]) => {
     const nextNodes = overrideDraft ?? draft;
     const hasChanges = overrideDraft ? nextNodes !== nodes : changed;
-    if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || bossHoleDepthProblem || linearPatternSpacingProblem || request.current
+    if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || bossHoleDepthProblem || linearPatternSpacingProblem || frameWallProblem || request.current
       || (!overrideDraft && (hasLivePreviewError || hasEvaluationError))
       || node?.kind === 'extrude' && current?.error?.historyField === 'draft') return;
     setRedoDraftSnapshot(null);
@@ -2751,12 +2751,30 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const activeFeatureCode = node ? featureId(nodes, index) : '';
   const cellGridWallCheck = validateCellGridNodeWallWidth(node, effectiveParameters);
   const cellGridWallInvalid = !cellGridWallCheck.valid;
+  const frameWallProblem = (() => {
+    if (node?.kind !== 'frame' && node?.kind !== 'frame-member') return null;
+    const sec = node.section;
+    if (sec?.kind !== 'rect-tube' && sec?.kind !== 'round-tube') return null;
+    const rawWall = typed['s.wall'] !== undefined ? Number(typed['s.wall']) : Number(sec.wall);
+    if (!Number.isFinite(rawWall) || rawWall <= 0) return null;
+    const minSpan = sec.kind === 'round-tube'
+      ? (typed['s.diameter'] !== undefined ? Number(typed['s.diameter']) : Number(sec.diameter))
+      : Math.min(
+          typed['s.width'] !== undefined ? Number(typed['s.width']) : Number(sec.width),
+          typed['s.height'] !== undefined ? Number(typed['s.height']) : Number(sec.height),
+        );
+    if (!Number.isFinite(minSpan) || minSpan <= 0) return null;
+    if (rawWall >= minSpan / 2) {
+      return t('hud.frame.wallExceedsSection', { max: String(Math.round((minSpan / 2) * 100) / 100) });
+    }
+    return null;
+  })();
   const applyDisabledReason = resolveNodeEditorApplyDisabledReason({
     changed,
     ordinaryLocked,
     blockOppositeRadiusApply,
     incompleteInset,
-    hasInvalidNumber: hasInvalidNumber || cellGridWallInvalid || Boolean(bossHoleDepthProblem) || Boolean(linearPatternSpacingProblem),
+    hasInvalidNumber: hasInvalidNumber || cellGridWallInvalid || Boolean(bossHoleDepthProblem) || Boolean(linearPatternSpacingProblem) || Boolean(frameWallProblem),
     hasLengthProblem: Boolean(lengthProblem),
     hasActiveEvaluationPending: current !== null && !current.error,
     hasExtrudeDraftError: Boolean(current !== null && node?.kind === 'extrude' && current.error?.historyField === 'draft'),
@@ -2766,7 +2784,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const applyDisabled = applyDisabledReason !== null;
   const applyDisabledReasonText = cellGridWallInvalid
     ? t('cellGrid.validation.wallExceedsCell', { wall: cellGridWallCheck.wallWidth, cell: cellGridWallCheck.cellSize })
-    : bossHoleDepthProblem
+    : frameWallProblem
+      ?? bossHoleDepthProblem
       ?? linearPatternSpacingProblem
       ?? (applyDisabledReason
         ? formatNodeEditorApplyDisabledReason(applyDisabledReason, locale)
@@ -4306,6 +4325,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           data-cell-grid-wall-error="true"
         >
           {t('cellGrid.validation.wallExceedsCell', { wall: cellGridWallCheck.wallWidth, cell: cellGridWallCheck.cellSize })}
+        </div>
+      )}
+      {frameWallProblem && (
+        <div
+          className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"
+          role="alert"
+          data-frame-wall-error="true"
+        >
+          {frameWallProblem}
         </div>
       )}
       {bossHoleDepthProblem && (

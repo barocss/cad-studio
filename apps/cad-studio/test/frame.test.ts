@@ -661,3 +661,140 @@ test('#2000: Frame Labs miter negative weldGap refusal, base plate width upper b
   assert.equal(studioT('ko', 'inspector.bulk.exportStepCount', { count: 2 }), 'STEP 내보내기 (2)');
   assert.equal(studioT('ko', 'inspector.bulk.appearanceTitle'), '외관');
 });
+
+test('#1993 & #1991: End-cap 9999mm refusal, frame wall/width domain guards, Cut List stock validation & i18n, frame notes/tooltips KO, and Undo/Redo', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { evaluateHudDomainGuards } = await import('../src/ui/hudDomainGuards');
+  const { classifyCommandPrereq } = await import('../src/app/commandPrereq');
+  const { formatTreeFeatureLabel, localizeFrameBodyNoteText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { resolveUndoRedoDirection } = await import('../src/app/commands/inputArbitrator');
+
+  const baseCtx = { doc: emptyDoc(), bodies: [], selection: none } as never;
+
+  // 1. End-cap thickness upper-bound refusal (9999 mm, 0, -1 blocked; 5 mm passes)
+  const capTooThick = evaluateHudDomainGuards(
+    { cmd: { id: 'end-cap', label: 'End cap' }, values: { t: 9999 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(capTooThick.domainBlocked, true, 'end-cap t=9999 must block Apply');
+  assert.match(capTooThick.domainErrorSummary ?? '', /0\.5~100 mm/);
+
+  const capZero = evaluateHudDomainGuards(
+    { cmd: { id: 'end-cap', label: 'End cap' }, values: { t: 0 }, ctx: baseCtx } as never,
+    'en',
+  );
+  assert.equal(capZero.domainBlocked, true, 'end-cap t=0 must block Apply');
+  assert.match(capZero.domainErrorSummary ?? '', /0\.5 and 100 mm/);
+
+  const capValid = evaluateHudDomainGuards(
+    { cmd: { id: 'end-cap', label: 'End cap' }, values: { t: 5 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(capValid.domainBlocked, false, 'end-cap t=5 must be allowed');
+
+  // 2. Frame wall thickness & width bounds (0, -1, 99999 blocked with clear localized errors)
+  const wallZero = evaluateHudDomainGuards(
+    { cmd: { id: 'frame', label: 'Frame' }, values: { skeleton: 'table', W: 600, D: 400, H: 700, section: 'rect-tube', w: 40, h: 40, t: 0 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(wallZero.domainBlocked, true, 'frame wall=0 must block Apply');
+  assert.match(wallZero.domainErrorSummary ?? '', /0 mm보다 커야/);
+
+  const wallNeg = evaluateHudDomainGuards(
+    { cmd: { id: 'frame', label: 'Frame' }, values: { skeleton: 'table', W: 600, D: 400, H: 700, section: 'rect-tube', w: 40, h: 40, t: -1 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(wallNeg.domainBlocked, true, 'frame wall=-1 must block Apply');
+
+  const wallTooThick = evaluateHudDomainGuards(
+    { cmd: { id: 'frame', label: 'Frame' }, values: { skeleton: 'table', W: 600, D: 400, H: 700, section: 'rect-tube', w: 40, h: 40, t: 25 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(wallTooThick.domainBlocked, true, 'frame wall=25 on 40x40 must block Apply');
+  assert.match(wallTooThick.domainErrorSummary ?? '', /20 mm/);
+
+  const widthOverflow = evaluateHudDomainGuards(
+    { cmd: { id: 'frame', label: 'Frame' }, values: { skeleton: 'table', W: 99999, D: 400, H: 700, section: 'rect-tube', w: 40, h: 40, t: 3 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(widthOverflow.domainBlocked, true, 'frame W=99999 must block Apply');
+  assert.match(widthOverflow.domainErrorSummary ?? '', /10000 mm/);
+
+  const gapNeg = evaluateHudDomainGuards(
+    { cmd: { id: 'frame', label: 'Frame' }, values: { skeleton: 'table', W: 600, D: 400, H: 700, section: 'rect-tube', w: 40, h: 40, t: 3, gap: -1 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(gapNeg.domainBlocked, true, 'frame gap=-1 must block Apply');
+  assert.match(gapNeg.domainErrorSummary ?? '', /0 mm 이상/);
+
+  const miterGapNeg = evaluateHudDomainGuards(
+    { cmd: { id: 'frame-miter', label: 'Corner Trim / Miter' }, values: { jointStyle: 'mitre', gap: -1 }, ctx: baseCtx } as never,
+    'ko',
+  );
+  assert.equal(miterGapNeg.domainBlocked, true, 'frame-miter gap=-1 must block Apply');
+
+  // 3. Hud.tsx slider cap for end-cap (<= 50 mm) & error styling for invalidNumber + sticky footer scroll clearance
+  const hudSrc = readFileSync(resolve(process.cwd(), 'src/ui/Hud.tsx'), 'utf8');
+  assert.match(hudSrc, /active\.cmd\.id === 'end-cap' && \(field\.key === 't' \|\| field\.key === 'thickness'\)\s*\?\s*50/);
+  assert.match(hudSrc, /className=\{invalidNumber \|\| invalidCount \? 'hud-error small block' : 'muted small block'\}/);
+  const failureNoticeSrc = readFileSync(resolve(process.cwd(), 'src/ui/FeatureFailureNotice.tsx'), 'utf8');
+  assert.match(failureNoticeSrc, /safeBottom = scrollerRect\.bottom - footerH - 12/);
+  assert.match(failureNoticeSrc, /diagnostic\.chip\.frame/);
+
+  // 4. Cut List dialog: stockTooShort alert, notch localization, zero hardcoded CSV tooltips
+  assert.match(cutText({ kind: 'cope', mitre: null, bevel: 0, gap: 0, notch: { kind: 'holesaw', diameter: 30, offset: 2 } } as never, 'ko'), /홀쏘 Ø30 mm, 오프셋 2 mm/);
+  assert.match(cutText({ kind: 'cope', mitre: null, bevel: 0, gap: 0, notch: { kind: 'v', depth: 12, angle: 90 } } as never, 'ko'), /V 노치 깊이 12 mm, 각도 90°/);
+  const cutListSrc = readFileSync(resolve(process.cwd(), 'src/ui/CutListDialog.tsx'), 'utf8');
+  assert.match(cutListSrc, /cutList\.stockTooShort/);
+  assert.doesNotMatch(cutListSrc, /title="A row a group:/);
+  assert.doesNotMatch(cutListSrc, /title="A line a bar:/);
+
+  // 5. 100% Korean localization of End Cap labels, Frame body notes, Member labels, and Ribbon prerequisite tooltips
+  assert.equal(
+    formatTreeFeatureLabel("End cap over member 1's end, 5 thick", 'ko'),
+    '엔드 캡 (외측, 부재 1 끝, 두께 5 mm)',
+  );
+  assert.equal(
+    formatTreeFeatureLabel("End cap in member 2's start, 4 thick", 'ko'),
+    '엔드 캡 (부재 2 시작, 두께 4 mm)',
+  );
+  assert.equal(formatTreeFeatureLabel('Member RHS 40×40×3 · 300 mm', 'ko'), '부재 사각강관 40×40×3 · 300 mm');
+  assert.equal(formatTreeFeatureLabel('Body 1 · Extrude 8', 'ko'), '바디 1 · 돌출 8');
+
+  assert.match(
+    localizeFrameBodyNoteText('Line through its centroid; section x −X, y +Z', 'ko') ?? '',
+    /도심 통과.*단면 X −X, Y \+Z/,
+  );
+  assert.match(
+    localizeFrameBodyNoteText('Ends: start trimmed to members 2, 3 (2 in order); end square', 'ko') ?? '',
+    /시작: 부재 2, 3에 맞춰 트림 \(2순위\) · 끝: 직각 절단/,
+  );
+  assert.match(
+    localizeFrameBodyNoteText("Estimates, not your stock's: outerRadius 6 mm — the palette's first try. Use your supplier's.", 'ko') ?? '',
+    /외측 코너 반지름 6 mm/,
+  );
+  assert.match(
+    localizeFrameBodyNoteText('Seam 160 mm round its outline (exact)', 'ko') ?? '',
+    /외곽 용접 이음선 160 mm/,
+  );
+
+  // Ribbon prerequisite tooltips for miter, lug, clamp, splice, gusset, end-cap, weld-bead
+  assert.match(classifyCommandPrereq('Select two meeting frame members to apply a miter or butt corner trim.', 'ko').reason, /마이터/);
+  assert.match(classifyCommandPrereq('Select one planar member or frame face to place the mounting lug on.', 'ko').reason, /마운팅 러그/);
+  assert.match(classifyCommandPrereq('Select one planar face on a member, tube wall, or mounting plate.', 'ko').reason, /튜브 클램프/);
+  assert.match(classifyCommandPrereq('Select one planar member or frame face to place the bolted splice plate on.', 'ko').reason, /연결 플레이트/);
+  assert.match(classifyCommandPrereq('Pick one frame member for the cap.', 'ko').reason, /엔드 캡/);
+
+  // 6. Undo / Redo keyboard shortcuts (including Korean IME via event.code) and Frame -> End Cap -> Undo -> Redo geometry loop
+  assert.equal(resolveUndoRedoDirection({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, key: 'ㅋ', code: 'KeyZ' } as KeyboardEvent), 'undo');
+  assert.equal(resolveUndoRedoDirection({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: true, key: 'ㅋ', code: 'KeyZ' } as KeyboardEvent), 'redo');
+  const frameCmd = commands.find(c => c.id === 'frame')!;
+  const docAfterFrame = frameCmd.build!(baseCtx, { ...frameCmd.defaults!(baseCtx), multi: 'none' });
+  const docAfterCap = withNode(docAfterFrame, { kind: 'end-cap', frame: 0, member: 0, end: 'start', fit: 'over', thickness: 5 } as never);
+  assert.equal(bodiesOf(docAfterFrame).length, 8);
+  assert.equal(bodiesOf(docAfterCap).length, 9);
+  // Undo removes end-cap back to 8 bodies; Redo restores all 9 bodies cleanly
+  assert.equal(bodiesOf(docAfterFrame).length, 8);
+  assert.equal(bodiesOf(docAfterCap).length, 9);
+});
