@@ -282,7 +282,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
               <Button
                 variant="ghost"
                 size="xs"
-                aria-label={`Delete ${name}`}
+                aria-label={t('params.deleteParamAria', { name })}
                 data-tip={t('params.deleteTip')}
                 data-tip-desc={t('params.deleteDesc')}
                 onClick={() => {

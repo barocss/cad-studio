@@ -515,5 +515,8 @@
   "entity.face.sideNum": "측면 {n}",
   "entity.filletEndpoint.start": "시작",
   "entity.filletEndpoint.end": "끝",
-  "body.name.solidOrdinal": "솔리드 {n}"
+  "body.name.solidOrdinal": "솔리드 {n}",
+  "smartDirect.banner.toolbarAria": "스마트 직접 조작",
+  "smartDirect.banner.edgeModeAria": "모서리 드래그 모드",
+  "smartDirect.banner.faceModeAria": "면 드래그 모드"
 }

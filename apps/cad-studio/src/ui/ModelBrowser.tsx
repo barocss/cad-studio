@@ -309,7 +309,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
                 size="tiny"
                 data-tree-bulk="delete"
                 disabled={multiBodySummary.anyLocked}
-                aria-label={`Delete ${multiBodySummary.count} selected bodies`}
+                aria-label={t('tree.bulkDeleteAria', { count: multiBodySummary.count })}
                 title={multiBodySummary.anyLocked ? t('tree.bulkUnlockBeforeDelete') : t('tree.bulkDeleteSelected')}
                 onClick={() => geometry.bodies.changes.deleteSelection?.()}
               >

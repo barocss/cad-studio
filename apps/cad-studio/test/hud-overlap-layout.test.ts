@@ -97,3 +97,19 @@ test('inline extrude preview bar wraps cleanly and 2D sketch floating pill stays
     /\.sketch-tool-dock-wrap\[data-sketch-tool-dock-wrap='true'\]\s*\{[\s\S]*?left:\s*calc\(\(var\(--left-floating-end,\s*324px\)\s*\+\s*\(100vw\s*-\s*124px\)\)\s*\/\s*2\);[\s\S]*?max-width:\s*max\(260px,\s*calc\(100vw\s*-\s*var\(--left-floating-end,\s*324px\)\s*-\s*128px\)\);/,
   );
 });
+
+test('#1990: smart-direct-pill clears the top ribbon dynamically and dock scroll clears the sticky hud-actions footer', () => {
+  const css = read('src/ui/viewport-hud-layout.css');
+  assert.match(
+    css,
+    /\.studio\.ia-3panel\s+\.smart-direct-pill\[data-smart-direct-pill\]\[data-has-mode-toggle='true'\]:not\(\[data-inactive='true'\]\)\s*\{[\s\S]*?top:\s*max\(132px,\s*calc\(var\(--topbar-h,\s*42px\)\s*\+\s*var\(--ribbon-h,\s*68px\)\s*\+\s*22px\)\);/,
+  );
+  assert.match(
+    css,
+    /\.studio\.ia-3panel\s+\.dock\s*>\s*\.dock-scroll\s*\{[\s\S]*?scroll-padding-bottom:\s*96px;/,
+  );
+  assert.match(
+    css,
+    /\.studio\.ia-3panel\s+\.dock\s+\.hud-body,[\s\S]*?padding-bottom:\s*96px;[\s\S]*?scroll-padding-bottom:\s*96px;/,
+  );
+});

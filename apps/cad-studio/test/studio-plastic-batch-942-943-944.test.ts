@@ -247,3 +247,98 @@ test('#2064: boss holeDepth > height guard, snap-fit footprint overhang check, a
   assert.match(hudSrc, /isBossOrRestDraftHudField[\s\S]*\?\s*25/);
   assert.match(hudSrc, /isBossOrRestDraftHudField[\s\S]*\?\s*0/);
 });
+
+test('#1992/#1990: snap-fit 99999 slider cap, boss single-callout above fields, vent chip KO, all plastics tooltips, tree labels, and toast/density polish', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const { classifyCommandPrereq } = await import('../src/app/commandPrereq');
+  const { localizeDiagnosticEntityChip } = await import('../src/ui/FeatureFailureNotice');
+  const { renderPreservedBodyLabel, renderPreservedStepLabel } = await import('../src/ui/BodyBrowserRows');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  const appRoot = resolve(process.cwd(), 'src/ui/Hud.tsx').includes('/apps/cad-studio/')
+    ? process.cwd()
+    : resolve(import.meta.dirname, '..');
+
+  // 1. Snap-fit width=99999: diagSafeMax (e.g. 54.4) must NEVER expand slider above fallbackQuickMax (25)
+  const hudSrc = readFileSync(resolve(appRoot, 'src/ui/Hud.tsx'), 'utf8');
+  assert.match(hudSrc, /diagSafeMax !== null\s*\?\s*Math\.min\(fallbackQuickMax,\s*diagSafeMax\)\s*:\s*fallbackQuickMax/);
+  const snapMsgKo = studioT('ko', 'hud.plastic.faceBoundsSizeLimit', {
+    field: '너비',
+    value: '99999',
+    span: '64',
+    max: '54.4',
+  });
+  assert.equal(snapMsgKo.includes('이(가)'), false, 'KO plastic face-bounds message must not contain awkward 이(가)');
+  assert.match(snapMsgKo, /너비 값\(99999 mm\)이/);
+
+  // 2. Boss oversize warning hoisted above .hud-fields AND excluded from applyShownBlocked duplicate callout
+  const warningIdx = hudSrc.indexOf('data-hud-boss-oversize-warning="true"');
+  const fieldsIdx = hudSrc.indexOf('<div className="hud-fields">');
+  assert.ok(warningIdx > 0 && fieldsIdx > warningIdx, 'bossOversizeWarning must render above .hud-fields for zero-scroll visibility');
+  assert.match(hudSrc, /applyShownBlocked[\s\S]*?!domainGuards\.bossOversizeWarning/);
+
+  // 3. Vent error chip localizes Extrude 1 -> 돌출 1 in KO + footer-aware scroll clearance
+  assert.equal(localizeDiagnosticEntityChip('Extrude 1 · Top face', 'ko'), '돌출 1 · 윗면');
+  assert.equal(localizeDiagnosticEntityChip('Extrude 1 · 윗면', 'ko'), '돌출 1 · 윗면');
+  assert.equal(localizeDiagnosticEntityChip('Mounting boss 2 · Top face', 'ko'), '마운팅 보스 2 · 윗면');
+  const noticeSrc = readFileSync(resolve(appRoot, 'src/ui/FeatureFailureNotice.tsx'), 'utf8');
+  assert.match(noticeSrc, /safeBottom\s*=\s*scrollerRect\.bottom\s*-\s*footerHeight\s*-\s*12/);
+
+  // 4. All 18 Plastics commands localize their unavailable prerequisite tooltips cleanly in KO
+  const plasticIds = new Set([
+    'mounting-boss', 'lip-groove', 'snap-fit', 'snap-groove', 'keyhole-slot', 'captive-nut-slot',
+    'panel-cutout', 'cable-grommet', 'vent', 'web', 'plastic-rest', 'living-hinge', 'crush-rib',
+    'rib', 'text-relief', 'profile-relief', 'cylindrical-wrap', 'connector',
+  ]);
+  const emptyCtx = {
+    doc: { nodes: [], outputs: {}, sketches: {} },
+    bodies: [],
+    selection: { bodies: [], faces: [], edges: [], sketches: [], vertices: [] },
+    sketch: null,
+  } as any;
+  let checkedCount = 0;
+  for (const cmd of commands) {
+    if (!plasticIds.has(cmd.id) || !cmd.available) continue;
+    const avail = cmd.available(emptyCtx);
+    if (avail.ok) continue;
+    checkedCount++;
+    const prereqKo = classifyCommandPrereq(avail.reason, 'ko');
+    assert.ok(
+      /[가-힣]/.test(prereqKo.reason),
+      `Plastics command "${cmd.id}" KO tooltip must be localized (got "${prereqKo.reason}")`,
+    );
+    assert.equal(
+      /^(?:Select one|Pick one|Load your)\b/i.test(prereqKo.reason),
+      false,
+      `Plastics command "${cmd.id}" KO tooltip leaked English prefix: "${prereqKo.reason}"`,
+    );
+  }
+  assert.ok(checkedCount >= 16, `Expected >= 16 unavailable Plastics commands checked, got ${checkedCount}`);
+
+  // 5. Browser tree Boss & Vent labels avoid broken mid-parenthesis / squashed-prefix flex splits
+  const ventBodyEl = renderPreservedBodyLabel('돌출 8', '통풍구 (직선 슬롯) 3 mm', true);
+  assert.equal((ventBodyEl.props as { style?: unknown }).style, undefined, 'Parenthesized Vent body row should use single-ellipsis span');
+  const ventStepEl = renderPreservedStepLabel('통풍구 (직선 슬롯) 3 mm');
+  assert.equal((ventStepEl.props as { style?: unknown }).style, undefined, 'Parenthesized Vent step row should use single-ellipsis span');
+  const bossStepEl = renderPreservedStepLabel('마운팅 보스 Ø10 × 14');
+  assert.equal((bossStepEl.props as { style?: unknown }).style, undefined, 'Compact Korean Boss step with wide dual dim should not crush prefix');
+
+  // 6. SmartDirectBanner ARIA labels, SelectionSingleBodyCard density label, & Plastics completion toast
+  const bannerSrc = readFileSync(resolve(appRoot, 'src/app/controllers/stageOverlays/SmartDirectBanner.tsx'), 'utf8');
+  assert.match(bannerSrc, /aria-label=\{t\('smartDirect\.banner\.toolbarAria'\)\}/);
+  assert.match(bannerSrc, /aria-label=\{t\('smartDirect\.banner\.edgeModeAria'\)\}/);
+  assert.match(bannerSrc, /aria-label=\{t\('smartDirect\.banner\.faceModeAria'\)\}/);
+  const singleBodySrc = readFileSync(resolve(appRoot, 'src/ui/SelectionSingleBodyCard.tsx'), 'utf8');
+  assert.match(singleBodySrc, /t\('inspector\.material\.densityLabel'\)/);
+  const applySrc = readFileSync(resolve(appRoot, 'src/state/useStudioCommandApply.ts'), 'utf8');
+  assert.match(applySrc, /PLASTIC_FEATURE_TOAST_CMD_IDS[\s\S]*'mounting-boss'[\s\S]*'vent'/);
+  assert.match(applySrc, /hud\.commandAppliedUndoHint/);
+
+  // 7. EN/KO key parity across hud.json, modeling.json, inspector.json
+  const localesDir = resolve(appRoot, 'src/i18n/locales');
+  for (const domain of ['hud.json', 'modeling.json', 'inspector.json']) {
+    const enKeys = Object.keys(JSON.parse(readFileSync(resolve(localesDir, 'en', domain), 'utf8'))).sort();
+    const koKeys = Object.keys(JSON.parse(readFileSync(resolve(localesDir, 'ko', domain), 'utf8'))).sort();
+    assert.deepEqual(enKeys, koKeys, `${domain} EN/KO keys must match 100%`);
+  }
+});

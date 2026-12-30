@@ -515,5 +515,8 @@
   "entity.face.sideNum": "Side {n}",
   "entity.filletEndpoint.start": "Start",
   "entity.filletEndpoint.end": "End",
-  "body.name.solidOrdinal": "solid {n}"
+  "body.name.solidOrdinal": "solid {n}",
+  "smartDirect.banner.toolbarAria": "Smart Direct Manipulation",
+  "smartDirect.banner.edgeModeAria": "Edge drag mode",
+  "smartDirect.banner.faceModeAria": "Face drag mode"
 }

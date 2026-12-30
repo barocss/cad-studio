@@ -659,5 +659,15 @@
   "hud.frame.wallExceedsSection": "벽 두께는 단면 최소 치수의 절반({max} mm) 미만이어야 합니다.",
   "hud.frame.weldGapNonNegative": "용접 끝단 간격은 0 mm 이상이어야 합니다.",
   "frame.label.endCapOver": "엔드 캡 (외측, 부재 {member} {end}, 두께 {thickness} mm)",
-  "frame.label.endCapIn": "엔드 캡 (부재 {member} {end}, 두께 {thickness} mm)"
+  "frame.label.endCapIn": "엔드 캡 (부재 {member} {end}, 두께 {thickness} mm)",
+  "hud.panelCutout.pickFace": "패널 컷아웃을 절삭할 평면 1개를 선택하세요.",
+  "hud.crushRib.pickFace": "크러시 리브를 배치할 내부 원통 구멍 면(보스 구멍 또는 베어링 포켓) 1개를 선택하세요.",
+  "hud.snapGroove.pickFace": "스냅 홈을 배치할 평면 1개를 선택하세요.",
+  "hud.keyholeSlot.pickFace": "키홀 슬롯을 절삭할 평면 1개를 선택하세요.",
+  "hud.captiveNutSlot.pickFace": "너트 포켓을 절삭할 평면 1개를 선택하세요.",
+  "hud.cableGrommet.pickFace": "케이블 그로밋을 배치할 평면 1개를 선택하세요.",
+  "hud.web.pickFace": "보강 리브 웹을 생성할 평면(케이스 바닥면 또는 플레이트 면) 1개를 선택하세요.",
+  "hud.plasticRest.pickFace": "레스트 패드를 배치할 평면 1개를 선택하세요.",
+  "hud.livingHinge.pickFace": "리빙 힌지를 절삭할 평면 1개를 선택하세요.",
+  "hud.commandAppliedUndoHint": "⌘Z로 실행 취소할 수 있습니다."
 }

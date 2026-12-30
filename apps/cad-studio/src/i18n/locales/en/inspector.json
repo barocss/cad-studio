@@ -621,5 +621,13 @@
   "inspector.note.endCapSeamBore": "Seam {length} mm around inner bore (exact)",
   "inspector.note.gussetSummary": "Gusset at point {point}, between members {m1} and {m2} ({angle}°): legs {l1} × {l2} mm, {thickness} mm thick",
   "inspector.note.plateVolume": "Plate {area} mm² × {thickness} mm: {volume} mm³",
-  "inspector.note.weldSeamSummary": "Seam {length} mm · owned bead {volume} mm³ · nominal {nominal} mm³"
+  "inspector.note.weldSeamSummary": "Seam {length} mm · owned bead {volume} mm³ · nominal {nominal} mm³",
+  "inspector.material.densityLabel": "Density",
+  "tree.group.collapseAria": "Collapse group {group}",
+  "tree.group.expandAria": "Expand group {group}",
+  "tree.group.showAria": "Show group {group}",
+  "tree.group.hideAria": "Hide group {group}",
+  "tree.group.rowTitle": "{group} ({count}) — Click to select group, double-click to toggle",
+  "tree.bulkDeleteAria": "Delete {count} selected bodies",
+  "params.deleteParamAria": "Delete {name}"
 }

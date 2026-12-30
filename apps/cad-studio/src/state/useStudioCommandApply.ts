@@ -264,6 +264,29 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
         const cmdLabel = localizedCommandTooltipLabel(active.cmd, (k, vars) => studioT(locale, k, vars));
         let appliedHint = '';
         let appliedDismissMs = 2200;
+        const PLASTIC_FEATURE_TOAST_CMD_IDS = new Set([
+          'mounting-boss',
+          'vent',
+          'snap-fit',
+          'lip-groove',
+          'panel-cutout',
+          'rib',
+          'plastic-rest',
+          'living-hinge',
+          'crush-rib',
+          'keyhole-slot',
+          'captive-nut-slot',
+          'cable-grommet',
+          'web',
+          'snap-groove',
+          'text-relief',
+          'profile-relief',
+          'cylindrical-wrap',
+        ]);
+        if (PLASTIC_FEATURE_TOAST_CMD_IDS.has(active.cmd.id)) {
+          appliedHint = studioT(locale, 'hud.commandAppliedUndoHint');
+          appliedDismissMs = 3200;
+        }
         if (active.cmd.id === 'decimate') {
           const pickedIdx = active.ctx.selection.bodies[0];
           const sourceMeshBody =

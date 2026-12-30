@@ -392,6 +392,33 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select one planar face to cut the vent grill into\b/i.test(cleaned)) {
     return studioT(locale, 'hud.vent.pickFace');
   }
+  if (/^select one planar face to cut the panel cutout into\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.panelCutout.pickFace');
+  }
+  if (/^pick one internal cylindrical bore face \(boss hole or bearing pocket\) for crush ribs\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.crushRib.pickFace');
+  }
+  if (/^select one planar face to place the snap groove on\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.snapGroove.pickFace');
+  }
+  if (/^select one planar face to cut the keyhole slot into\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.keyholeSlot.pickFace');
+  }
+  if (/^select one planar face to cut the captive nut trap into\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.captiveNutSlot.pickFace');
+  }
+  if (/^select one planar face to place the cable grommet on\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.cableGrommet.pickFace');
+  }
+  if (/^select one planar face \(e\.g\. an enclosure floor or plate face\) to build a stiffening rib web on\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.web.pickFace');
+  }
+  if (/^select one planar face to place the rest pad on\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.plasticRest.pickFace');
+  }
+  if (/^select one planar face to cut the living hinge on\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.livingHinge.pickFace');
+  }
   if (/^pick one cylindrical wall face with a unique native surface\b/i.test(cleaned)) {
     return studioT(locale, 'hud.cylWrap.pickNativeFace');
   }

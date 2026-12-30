@@ -659,5 +659,15 @@
   "hud.frame.wallExceedsSection": "Wall thickness must be less than half the minimum section size ({max} mm).",
   "hud.frame.weldGapNonNegative": "Weld end gap must be 0 mm or greater.",
   "frame.label.endCapOver": "End cap over member {member}'s {end}, {thickness} mm thick",
-  "frame.label.endCapIn": "End cap in member {member}'s {end}, {thickness} mm thick"
+  "frame.label.endCapIn": "End cap in member {member}'s {end}, {thickness} mm thick",
+  "hud.panelCutout.pickFace": "Select one planar face to cut the panel cutout into.",
+  "hud.crushRib.pickFace": "Pick one internal cylindrical bore face (boss hole or bearing pocket) for crush ribs.",
+  "hud.snapGroove.pickFace": "Select one planar face to place the snap groove on.",
+  "hud.keyholeSlot.pickFace": "Select one planar face to cut the keyhole slot into.",
+  "hud.captiveNutSlot.pickFace": "Select one planar face to cut the captive nut trap into.",
+  "hud.cableGrommet.pickFace": "Select one planar face to place the cable grommet on.",
+  "hud.web.pickFace": "Select one planar face (e.g. an enclosure floor or plate face) to build a stiffening rib web on.",
+  "hud.plasticRest.pickFace": "Select one planar face to place the rest pad on.",
+  "hud.livingHinge.pickFace": "Select one planar face to cut the living hinge on.",
+  "hud.commandAppliedUndoHint": "Press ⌘Z to undo."
 }

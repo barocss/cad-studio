@@ -1379,6 +1379,14 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               || active.cmd.id === 'circular-pattern'
               || active.cmd.id === 'circular-feature-pattern'
             );
+          const fallbackQuickMax = resolveHudQuickSliderFallbackMax({
+            cmdId: active.cmd.id,
+            fieldKey: field.key,
+            curNum,
+            previewError: preview === 'error' || domainGuards.domainBlocked,
+            values: active.values,
+            defaultNum: Number(active.cmd.defaults?.(active.ctx)?.[field.key]),
+          });
           const sMax = isSignedSurfaceOffset
             ? (Math.abs(curNum) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(curNum) * 1.2) / 10) * 10))
             : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
@@ -1391,37 +1399,30 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                     ? 25
                     : Number.isFinite(rawMax) && Number(rawMax) <= 360
                       ? Number(rawMax)
-                      : diagSafeMax !== null
-                        ? diagSafeMax
-                        : resolvedUnit === 'deg'
-                          ? (isDraftAngleHudField ? 44 : 360)
-                          : (active.cmd.id === 'frame' || active.cmd.id === 'frame-member') && field.key === 't'
-                            ? (() => {
-                                if (active.values.section === 'round-tube') {
-                                  const d = Number(active.values.d) || 40;
-                                  return Math.max(0.5, Math.floor((d / 2 - 0.5) * 10) / 10);
-                                }
-                                const w = Number(active.values.w) || 40;
-                                const h = Number(active.values.h) || 40;
-                                return Math.max(0.5, Math.floor((Math.min(w, h) / 2 - 0.5) * 10) / 10);
-                              })()
-                            : active.cmd.id === 'frame'
-                              ? (
-                                  preview === 'error' || domainGuards.domainBlocked || !Number.isFinite(curNum) || curNum <= 0 || curNum > CadPartLimits.length
-                                    ? (['W', 'D', 'H'].includes(field.key) ? 1500 : 200)
-                                    : Math.min(
-                                        ['W', 'D', 'H'].includes(field.key) ? CadPartLimits.length : 1000,
-                                        Math.max(['W', 'D', 'H'].includes(field.key) ? 1000 : 200, Math.ceil(Math.abs(curNum) * 2.5)),
-                                      )
-                                )
-                              : resolveHudQuickSliderFallbackMax({
-                                  cmdId: active.cmd.id,
-                                  fieldKey: field.key,
-                                  curNum,
-                                  previewError: preview === 'error' || domainGuards.domainBlocked,
-                                  values: active.values,
-                                  defaultNum: Number(active.cmd.defaults?.(active.ctx)?.[field.key]),
-                                });
+                      : resolvedUnit === 'deg'
+                        ? (isDraftAngleHudField ? 44 : 360)
+                        : (active.cmd.id === 'frame' || active.cmd.id === 'frame-member') && field.key === 't'
+                          ? (() => {
+                              if (active.values.section === 'round-tube') {
+                                const d = Number(active.values.d) || 40;
+                                return Math.max(0.5, Math.floor((d / 2 - 0.5) * 10) / 10);
+                              }
+                              const w = Number(active.values.w) || 40;
+                              const h = Number(active.values.h) || 40;
+                              return Math.max(0.5, Math.floor((Math.min(w, h) / 2 - 0.5) * 10) / 10);
+                            })()
+                          : active.cmd.id === 'frame'
+                            ? (
+                                preview === 'error' || domainGuards.domainBlocked || !Number.isFinite(curNum) || curNum <= 0 || curNum > CadPartLimits.length
+                                  ? (['W', 'D', 'H'].includes(field.key) ? 1500 : 200)
+                                  : Math.min(
+                                      ['W', 'D', 'H'].includes(field.key) ? CadPartLimits.length : 1000,
+                                      Math.max(['W', 'D', 'H'].includes(field.key) ? 1000 : 200, Math.ceil(Math.abs(curNum) * 2.5)),
+                                    )
+                              )
+                            : diagSafeMax !== null
+                              ? Math.min(fallbackQuickMax, diagSafeMax)
+                              : fallbackQuickMax;
           const isZeroAllowedHudMm =
             fieldZeroNeutral
             || Boolean(splitFieldLabel(field.label).zeroMeaning)
@@ -1832,6 +1833,23 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <span>{t('hud.multiRegionSelected', { count: multiRegionCount })}</span>
         </div>
       )}
+      {domainGuards.bossOversizeWarning && (
+        <InspectorCallout tone="warning" data-hud-boss-oversize-warning="true">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px]">{domainGuards.bossOversizeWarning.message}</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-6 px-2 text-[11px]"
+              data-hud-apply-safe-boss-diameter="true"
+              onClick={() => onChange('outerDiameter', domainGuards.bossOversizeWarning!.suggestedMaxMm, active)}
+            >
+              {t('boss.validation.applySafeDiameter', { max: String(domainGuards.bossOversizeWarning.suggestedMaxMm) })}
+            </Button>
+          </div>
+        </InspectorCallout>
+      )}
       <div className="hud-fields">
         {cutSource && <div className="field"><span>{t(cutSourceFieldKey)}</span><span>{cutSource}</span></div>}
         {active.fillet && <FilletTypeFields type={active.fillet.type} mode={active.fillet.radiusMode} onType={onFilletType} onMode={onRadiusMode} />}
@@ -1921,23 +1939,6 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {active.cmd.id === 'fill-feature-pattern' && <FillPatternHints />}
       {active.cmd.id === PLACE_ON_FACE && placeOnFaceActions && <HudPlaceOnFaceControls active={active} actions={placeOnFaceActions} />}
       {domainGuards.bossAutoStart && <div className="small muted" data-hud-boss-guidance={domainGuards.bossAutoStart.phase} data-bore-clear-x={domainGuards.boreOverlayClearRect?.x}>{domainGuards.bossAutoStart.guidance}</div>}
-      {domainGuards.bossOversizeWarning && (
-        <InspectorCallout tone="warning" data-hud-boss-oversize-warning="true">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12px]">{domainGuards.bossOversizeWarning.message}</span>
-            <Button
-              type="button"
-              size="xs"
-              variant="secondary"
-              className="h-6 px-2 text-[11px]"
-              data-hud-apply-safe-boss-diameter="true"
-              onClick={() => onChange('outerDiameter', domainGuards.bossOversizeWarning!.suggestedMaxMm, active)}
-            >
-              {t('boss.validation.applySafeDiameter', { max: String(domainGuards.bossOversizeWarning.suggestedMaxMm) })}
-            </Button>
-          </div>
-        </InspectorCallout>
-      )}
       {active.cmd.id === 'delete-face' && (() => {
         const pickedFaces = active.ctx.selection.faces;
         const faceItems = pickedFaces.map((fSel, idx) => {
@@ -2209,7 +2210,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ) : (
         preview === 'error' && view.error && !domainGuards.domainErrorSummary && !domainGuards.bossOversizeWarning && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (
           <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
-        ) : applyShownBlocked && !extrudeFeedback && !sectionRecovery && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
+        ) : applyShownBlocked && !extrudeFeedback && !sectionRecovery && !clampedPreview && !domainGuards.domainErrorSummary && !domainGuards.bossOversizeWarning && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
           <InspectorCallout
             tone={preview === 'error' || revolveAngleInvalid || draftAngleInvalid ? 'warning' : 'info'}
             data-hud-apply-blocked-reason={
