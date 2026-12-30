@@ -7,6 +7,15 @@ import type { StudioWorkspace } from './workspaceIa';
 export const SEAMLESS_RELOAD_HANDOFF_KEY = 'barocss:seamless-reload-handoff';
 export const SEAMLESS_RELOAD_TTL_MS = 60_000;
 const MAX_HANDOFF_HISTORY_ENTRIES = 12;
+const MAX_HANDOFF_LABEL_LENGTH = 256;
+const MAX_HANDOFF_ID_LENGTH = 128;
+
+function sanitizeBoundedString(raw: unknown, maxLen: number): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+}
 
 export type SeamlessReloadAnalysisMode = 'zebra' | 'draft' | 'curvature' | 'overhang' | null;
 
@@ -135,8 +144,8 @@ export function writeSeamlessReloadHandoff(
   }
   try {
     const parsed = JSON.parse(baseText) as Recovery;
-    const trimmedDisplay = typeof input.displayLabel === 'string' ? input.displayLabel.trim() : '';
-    const trimmedDomain = typeof input.designDomain === 'string' ? input.designDomain.trim() : '';
+    const trimmedDisplay = sanitizeBoundedString(input.displayLabel, MAX_HANDOFF_LABEL_LENGTH);
+    const trimmedDomain = sanitizeBoundedString(input.designDomain, MAX_HANDOFF_ID_LENGTH);
     const sanitizedAnalysis = sanitizeAnalysisMode(input.analysis);
     const sanitizedAnalysisSettings = sanitizeSurfaceAnalysisSettings(input.surfaceAnalysisSettings);
     const basePayload: SeamlessReloadHandoff = {
@@ -209,17 +218,32 @@ export function peekSeamlessReloadHandoff(
       typeof parsed.workspace === 'string' && VALID_WORKSPACES.has(parsed.workspace as StudioWorkspace)
         ? (parsed.workspace as StudioWorkspace)
         : 'Design';
+    const fileName = sanitizeBoundedString(parsed.fileName, MAX_HANDOFF_LABEL_LENGTH) ?? 'Untitled';
+    const displayLabel = sanitizeBoundedString(parsed.displayLabel, MAX_HANDOFF_LABEL_LENGTH);
+    const tabTitle = sanitizeBoundedString(parsed.tabTitle, MAX_HANDOFF_LABEL_LENGTH);
+    const slotId = sanitizeBoundedString(parsed.slotId, MAX_HANDOFF_ID_LENGTH);
+    const tabId = sanitizeBoundedString(parsed.tabId, MAX_HANDOFF_ID_LENGTH);
+    const kind = parsed.kind === 'saved' || parsed.kind === 'unsaved' ? parsed.kind : undefined;
+    const tabState = parsed.tabState && typeof parsed.tabState === 'object' ? parsed.tabState : undefined;
+    const tabSlots = parsed.tabSlots && typeof parsed.tabSlots === 'object' ? parsed.tabSlots : undefined;
     const undoStack = sanitizeHandoffHistory(parsed.undoStack);
     const redoStack = sanitizeHandoffHistory(parsed.redoStack);
-    const designDomain = typeof parsed.designDomain === 'string' && parsed.designDomain.trim()
-      ? parsed.designDomain.trim()
-      : undefined;
+    const designDomain = sanitizeBoundedString(parsed.designDomain, MAX_HANDOFF_ID_LENGTH);
     const analysis = sanitizeAnalysisMode(parsed.analysis);
     const surfaceAnalysisSettings = sanitizeSurfaceAnalysisSettings(parsed.surfaceAnalysisSettings);
     const dockCollapsed = typeof parsed.dockCollapsed === 'boolean' ? parsed.dockCollapsed : undefined;
     const dockSheet = typeof parsed.dockSheet === 'boolean' ? parsed.dockSheet : undefined;
     return {
-      ...(parsed as Recovery),
+      fileName,
+      savedAt: parsed.savedAt,
+      doc: parsed.doc,
+      ...(kind ? { kind } : {}),
+      ...(slotId ? { slotId } : {}),
+      ...(tabId ? { tabId } : {}),
+      ...(tabTitle ? { tabTitle } : {}),
+      ...(displayLabel ? { displayLabel } : {}),
+      ...(tabState ? { tabState } : {}),
+      ...(tabSlots ? { tabSlots } : {}),
       ...(designDomain ? { designDomain } : {}),
       ...(analysis !== undefined ? { analysis } : {}),
       ...(surfaceAnalysisSettings ? { surfaceAnalysisSettings } : {}),

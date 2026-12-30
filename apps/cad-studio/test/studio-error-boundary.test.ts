@@ -575,4 +575,30 @@ test('#2015: seamless reload handoff preserves active document title, zebra anal
   // Labs non-solid ribbon keeps opaque non-overlapping return-solid group separated from scroll container.
   const modelToolsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ModelTools.tsx'), 'utf8');
   assert.match(modelToolsSrc, /ribbon-return-solid-group[\s\S]*?bg-\[var\(--panel-solid\)\]/);
+
+  // Corrupted / untrusted sessionStorage handoff fields must never leak through peekSeamlessReloadHandoff.
+  const { SEAMLESS_RELOAD_HANDOFF_KEY } = await import('../src/app/seamlessReloadHandoff');
+  mem.set(SEAMLESS_RELOAD_HANDOFF_KEY, JSON.stringify({
+    fileName: 'ValidDoc',
+    savedAt: 5000,
+    doc: emptyDoc(),
+    dirty: true,
+    workspace: 'Design',
+    displayLabel: 'X'.repeat(50_000),
+    analysis: 'xss_evil_mode',
+    dockCollapsed: 'yes',
+    dockSheet: 123,
+    surfaceAnalysisSettings: { zebraStripes: -99, zebraAxis: 'invalid' },
+    injectedEvilField: 'should_be_stripped',
+  }));
+  const sanitized = peekSeamlessReloadHandoff(mockStorage, 6000);
+  assert.ok(sanitized);
+  assert.equal(sanitized.analysis, undefined, 'Invalid analysis mode must be dropped, not leaked');
+  assert.equal(sanitized.dockCollapsed, undefined, 'Non-boolean dockCollapsed must be dropped');
+  assert.equal(sanitized.dockSheet, undefined, 'Non-boolean dockSheet must be dropped');
+  assert.equal(sanitized.displayLabel?.length, 256, 'Overlong displayLabel must be clamped to 256 chars');
+  assert.equal(sanitized.surfaceAnalysisSettings?.zebraAxis, 'horizontal');
+  assert.equal(sanitized.surfaceAnalysisSettings?.zebraStripes, 12);
+  assert.equal('injectedEvilField' in sanitized, false, 'Unknown sessionStorage keys must not bleed through');
+  clearSeamlessReloadHandoff(mockStorage);
 });

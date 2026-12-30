@@ -166,11 +166,13 @@ function orientTextToFaceFrame(
     }
   }
 
-  // General oblique planar face: Ry(pitchDeg) then Rz(yawDeg) maps +Z to `normal`.
+  // General oblique planar face: Rz(+90°) then Ry(pitchDeg) then Rz(yawDeg) maps
+  // local (+X, +Y, +Z) exactly onto (+frame.xAxis, +frame.yAxis, +frame.normal).
   const n = normalizeVec3(normal) ?? [0, 0, 1];
   const r = Math.hypot(n[0], n[1]);
   const pitchDeg = Math.atan2(r, n[2]) * RAD2DEG;
   const yawDeg = r > EPS ? Math.atan2(n[1], n[0]) * RAD2DEG : 0;
+  push({ kind: 'rotate', parent: curRef, axis: 'z', angle: 90 });
   if (Math.abs(pitchDeg) > EPS) {
     push({ kind: 'rotate', parent: curRef, axis: 'y', angle: r6(pitchDeg) });
   }
