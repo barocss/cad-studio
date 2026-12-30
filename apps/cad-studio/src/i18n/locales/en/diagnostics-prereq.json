@@ -155,5 +155,9 @@
   "prereq.reason.frameCutList": "Create a structural frame or frame member first to inspect its cut list.",
   "prereq.reason.sectionNeedBody": "Create or insert at least one 3D body first.",
   "prereq.reason.assemblyPlacedParts": "Assembly steps and cuts require placed parts: add a part to the assembly first.",
-  "prereq.reason.genericSelection": "Select the required geometry in the viewport first."
+  "prereq.reason.genericSelection": "Select the required geometry in the viewport first.",
+  "prereq.reason.ruledSurfaceEdges": "Select 1 or more edges on a single body for the ruled surface.",
+  "prereq.reason.revolveFaceOrSketch": "Pick a flat face or a finished sketch to revolve.",
+  "prereq.reason.directMoveEdge": "Select one or more edges on a solid body to move, slide, or tilt.",
+  "prereq.reason.sheetPathFlange": "Pick connected edges on a sheet body, or pick a finished sketch path."
 }

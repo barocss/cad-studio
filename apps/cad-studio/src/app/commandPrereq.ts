@@ -37,6 +37,8 @@ export type PrereqCode =
   | 'FIT_PAIR_OPPOSITE'
   | 'EXTRUDE_PICK_FACE_OR_SKETCH'
   | 'EXTRUDE_FACE_OR_SKETCH'
+  | 'REVOLVE_FACE_OR_SKETCH'
+  | 'DIRECT_MOVE_EDGE'
   | 'HOLE_FLAT_FACE'
   | 'HOLE_TARGET_FACE'
   | 'HOLE_NOT_FLAT'
@@ -80,6 +82,7 @@ export type PrereqCode =
   | 'SHEET_BEND_FACE'
   | 'SHEET_FACE'
   | 'SHEET_FACE_AND_PATH'
+  | 'SHEET_PATH_FLANGE'
   | 'SHEET_EDGES'
   | 'SHEET_BODY'
   | 'SHEET_CREATE_FIRST'
@@ -97,6 +100,7 @@ export type PrereqCode =
   | 'SURFACE_EMBOSS_FACES'
   | 'SURFACE_TWO_OPEN'
   | 'SURFACE_OPEN'
+  | 'SURFACE_RULED_EDGES'
   | 'FRAME_BASE_PLATE_FACE'
   | 'FRAME_LUG_FACE'
   | 'FRAME_CLAMP_FACE'
@@ -210,6 +214,8 @@ export const PREREQ_META_BY_CODE: Readonly<Record<PrereqCode, PrereqCodeMeta>> =
 
   EXTRUDE_PICK_FACE_OR_SKETCH: { kind: 'sketch-or-face', badge: 'Sk/F', pillKey: 'prereq.pill.sketchOrFace', reasonKey: 'prereq.extrudePickFaceOrSketch', action: 'sketch' },
   EXTRUDE_FACE_OR_SKETCH: { kind: 'sketch-or-face', badge: 'Sk/F', pillKey: 'prereq.pill.sketchOrFace', reasonKey: 'prereq.reason.extrudeFaceOrSketch', action: 'sketch' },
+  REVOLVE_FACE_OR_SKETCH: { kind: 'sketch-or-face', badge: 'Sk/F', pillKey: 'prereq.pill.sketchOrFace', reasonKey: 'prereq.reason.revolveFaceOrSketch', action: 'sketch' },
+  DIRECT_MOVE_EDGE: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', reasonKey: 'prereq.reason.directMoveEdge', action: 'pick' },
   HOLE_FLAT_FACE: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', reasonKey: 'prereq.reason.holeFace', action: 'pick' },
   HOLE_TARGET_FACE: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.holeTarget', reasonKey: 'prereq.reason.holeFace', action: 'pick' },
   HOLE_NOT_FLAT: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', reasonKey: 'prereq.reason.holeNotFlat', action: 'pick' },
@@ -254,6 +260,7 @@ export const PREREQ_META_BY_CODE: Readonly<Record<PrereqCode, PrereqCodeMeta>> =
   SHEET_BEND_FACE: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', reasonKey: 'prereq.reason.sheetBendFace', action: 'pick' },
   SHEET_FACE: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.sheetFace', reasonKey: 'prereq.reason.sheetFace', action: 'pick' },
   SHEET_FACE_AND_PATH: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.sheetFace', reasonKey: 'prereq.reason.sheetFaceAndPath', action: 'pick' },
+  SHEET_PATH_FLANGE: { kind: 'edge', badge: 'Ed/Sk', pillKey: 'prereq.pill.edgeOrSketch', reasonKey: 'prereq.reason.sheetPathFlange', action: 'pick' },
   SHEET_EDGES: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', reasonKey: 'prereq.reason.sheetEdges', action: 'pick' },
   SHEET_BODY: { kind: 'surface', badge: 'Surf', pillKey: 'prereq.pill.surface', reasonKey: 'prereq.reason.sheetBody', action: 'pick' },
   SHEET_CREATE_FIRST: { kind: 'surface', badge: 'Surf', pillKey: 'prereq.pill.surface', reasonKey: 'prereq.reason.createSheetFirst', action: 'pick' },
@@ -272,6 +279,7 @@ export const PREREQ_META_BY_CODE: Readonly<Record<PrereqCode, PrereqCodeMeta>> =
   SURFACE_EMBOSS_FACES: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', reasonKey: 'prereq.reason.surfaceEmbossFaces', action: 'pick' },
   SURFACE_TWO_OPEN: { kind: 'multi', badge: '2+', pillKey: 'prereq.pill.multi2', reasonKey: 'prereq.reason.twoOpenSurfaces', action: 'pick' },
   SURFACE_OPEN: { kind: 'surface', badge: 'Surf', pillKey: 'prereq.pill.surface', reasonKey: 'prereq.reason.openSurface', action: 'pick' },
+  SURFACE_RULED_EDGES: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', reasonKey: 'prereq.reason.ruledSurfaceEdges', action: 'pick' },
 
   FRAME_BASE_PLATE_FACE: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', reasonKey: 'prereq.reason.basePlateFace', action: 'pick' },
   FRAME_LUG_FACE: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', reasonKey: 'prereq.reason.frameLugFace', action: 'pick' },
@@ -377,6 +385,7 @@ export const DEFAULT_PREREQ_BY_COMMAND_ID: Readonly<Record<string, PrereqCode>> 
   'project-curve': 'PROJECT_CURVE_SOURCE',
   'sheet-convert': 'SHEET_CONVERT_FACE',
   'sheet-flange': 'SHEET_STRAIGHT_EDGE',
+  'sheet-path-flange': 'SHEET_PATH_FLANGE',
   'sheet-hem': 'SHEET_STRAIGHT_EDGE',
   'sheet-jog': 'SHEET_STRAIGHT_EDGE',
   'sheet-gusset': 'SHEET_BEND_FACE',
@@ -399,6 +408,9 @@ export const DEFAULT_PREREQ_BY_COMMAND_ID: Readonly<Record<string, PrereqCode>> 
   'surface-emboss': 'SURFACE_EMBOSS_FACES',
   'surface-extrude': 'SURFACE_EXTRUDE_SOURCE',
   'surface-revolve': 'SURFACE_EXTRUDE_SOURCE',
+  'ruled-surface': 'SURFACE_RULED_EDGES',
+  revolve: 'REVOLVE_FACE_OR_SKETCH',
+  'direct-move-edge': 'DIRECT_MOVE_EDGE',
   'subd-from-body': 'SUBD_SELECT_BREP',
   'subd-to-nurbs': 'SUBD_CREATE_FIRST',
   decimate: 'MESH_BODY',
@@ -442,7 +454,9 @@ export function resolveStructuredPrereq(
   prereq: StructuredPrereq,
   locale: StudioLocale = loadStudioLocale(),
 ): CommandPrereq {
-  const meta = PREREQ_META_BY_CODE[prereq.code] ?? PREREQ_META_BY_CODE.GENERIC_SELECTION;
+  const hasKnownCode = typeof prereq.code === 'string' && Object.hasOwn(PREREQ_META_BY_CODE, prereq.code);
+  const resolvedCode: PrereqCode = hasKnownCode ? prereq.code : 'GENERIC_SELECTION';
+  const meta = PREREQ_META_BY_CODE[resolvedCode];
   let vars: Record<string, string | number> | undefined = prereq.params ? { ...prereq.params } : undefined;
   if (meta.libraryNounKey || meta.librarySectionKey) {
     vars = {
@@ -451,11 +465,11 @@ export function resolveStructuredPrereq(
       ...(meta.librarySectionKey ? { section: studioT(locale, meta.librarySectionKey) } : {}),
     };
   }
-  const reason = prereq.code === 'GENERIC_SELECTION' && prereq.fallback
+  const reason = resolvedCode === 'GENERIC_SELECTION' && prereq.fallback
     ? translateNoticeText(locale, cleanPrereqReason(prereq.fallback))
     : studioT(locale, meta.reasonKey, vars);
   return {
-    code: prereq.code,
+    code: resolvedCode,
     kind: meta.kind,
     badge: translatePrereqBadge(locale, meta.badge),
     pill: studioT(locale, meta.pillKey),
@@ -567,8 +581,12 @@ const EXTERNAL_SDK_REASON_TO_CODE: ReadonlyMap<string, PrereqCode> = new Map<str
   ['one face must carry a hole\'s class (h7) and the other a shaft\'s class (g6)', 'FIT_PAIR_OPPOSITE'],
   ['one face must carry a hole\'s class', 'FIT_PAIR_OPPOSITE'],
   ['pick a flat face or a finished sketch (in the viewport or the history)', 'EXTRUDE_FACE_OR_SKETCH'],
+  ['pick a flat face or a finished sketch to revolve', 'REVOLVE_FACE_OR_SKETCH'],
   ['pick a flat face or a finished sketch first', 'EXTRUDE_FACE_OR_SKETCH'],
   ['pick a flat face or a finished sketch', 'EXTRUDE_FACE_OR_SKETCH'],
+  ['select one or more edges on a solid body to move, slide, or tilt', 'DIRECT_MOVE_EDGE'],
+  ['select 1 or more edges on a single body for the ruled surface', 'SURFACE_RULED_EDGES'],
+  ['pick connected edges on a sheet body, or pick a finished sketch path', 'SHEET_PATH_FLANGE'],
   ['select the flat face where the hole goes in', 'HOLE_FLAT_FACE'],
   ['select a planar face, cylindrical face, or construction plane where the hole goes in', 'HOLE_TARGET_FACE'],
   ['select edges, a face, or a single solid body to chamfer (shift-click for more edges)', 'CHAMFER_TARGET'],
@@ -698,6 +716,7 @@ const FALLBACK_CATEGORY_RULES: readonly FallbackCategoryRule[] = [
   { pattern: /\b(?:frame member|gusset)\b|프레임\s*부재|거셋/, meta: { kind: 'frame', badge: 'Frame', pillKey: 'prereq.pill.frame', action: 'pick' } },
   { pattern: /\b(?:shaft|keyseat|groove|bore)\b|샤프트|키홈/, meta: { kind: 'shaft', badge: 'Shaft', pillKey: 'prereq.pill.shaft', action: 'pick' } },
   { pattern: /\bsketch(?:es)?\b|\bprofile\b|스케치|프로파일/, meta: { kind: 'sketch', badge: 'Sk', pillKey: 'prereq.pill.sketch', action: 'sketch' } },
+  { pattern: /\b1 or more edges\b|\bedge chain\b|모서리(?:를|가)?\s*1개\s*이상|연결된\s*모서리/, meta: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', action: 'pick' } },
   { pattern: /\b(?:surfaces?|open sheets?|sheet bod(?:y|ies))\b|열린\s*시트|시트\s*바디|곡면/, meta: { kind: 'surface', badge: 'Surf', pillKey: 'prereq.pill.surface', action: 'pick' } },
   { pattern: /\b(?:edges?|corners?)\b|모서리|코너/, meta: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', action: 'pick' } },
   { pattern: /\b(?:flat|planar) faces?\b|평면\s*면/, meta: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', action: 'pick' } },
@@ -730,11 +749,13 @@ export function parseFallbackPrereqString(rawReason: string): StructuredPrereq |
 
   const libMatch = LIBRARY_TEMPLATE_RE.exec(cleaned);
   if (libMatch) {
+    const nounRaw = libMatch[1]!.toLowerCase();
+    const secRaw = libMatch[2]!.trim().toLowerCase();
     return {
       code: 'LIBRARY_CATALOG',
       params: {
-        nounKey: LIBRARY_CATALOG_NOUN_KEYS[libMatch[1]!.toLowerCase()] ?? libMatch[1]!,
-        sectionKey: LIBRARY_SECTION_HEADER_KEYS[libMatch[2]!.trim().toLowerCase()] ?? libMatch[2]!.trim(),
+        nounKey: Object.hasOwn(LIBRARY_CATALOG_NOUN_KEYS, nounRaw) ? LIBRARY_CATALOG_NOUN_KEYS[nounRaw]! : libMatch[1]!,
+        sectionKey: Object.hasOwn(LIBRARY_SECTION_HEADER_KEYS, secRaw) ? LIBRARY_SECTION_HEADER_KEYS[secRaw]! : libMatch[2]!.trim(),
       },
       fallback: cleaned,
     };

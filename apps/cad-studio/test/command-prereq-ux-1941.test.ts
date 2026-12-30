@@ -377,6 +377,10 @@ test('Structured PrereqCode architecture: exhaustive PREREQ_META_BY_CODE, O(1) s
     ['delete-face', 'DELETE_FACE'],
     ['replace-face', 'REPLACE_FACE'],
     ['pivot-face', 'PIVOT_FACE'],
+    ['ruled-surface', 'SURFACE_RULED_EDGES'],
+    ['revolve', 'REVOLVE_FACE_OR_SKETCH'],
+    ['direct-move-edge', 'DIRECT_MOVE_EDGE'],
+    ['sheet-path-flange', 'SHEET_PATH_FLANGE'],
   ];
   for (const [cmdId, expectedCode] of sampleExpectedCodes) {
     const cmd = commands.find(c => c.id === cmdId);
@@ -389,6 +393,25 @@ test('Structured PrereqCode architecture: exhaustive PREREQ_META_BY_CODE, O(1) s
       assert.equal(resolvedKo.code, expectedCode);
       assert.ok(/[가-힣]/.test(resolvedKo.reason));
     }
+  }
+
+  // 2b. R2 regressions: ruled-surface Edge badge, revolve/direct-move-edge KO localization, sheet-path-flange Ed/Sk badge
+  assert.equal(classifyCommandPrereq('Select 1 or more edges on a single body for the ruled surface.', 'en').badge, 'Edge');
+  assert.equal(classifyCommandPrereq('Select 1 or more edges on a single body for the ruled surface.', 'ko').badge, '모서리');
+  assert.ok(/[가-힣]/.test(classifyCommandPrereq('Pick a flat face or a finished sketch to revolve.', 'ko').reason));
+  assert.ok(/[가-힣]/.test(classifyCommandPrereq('Select one or more edges on a solid body to move, slide, or tilt.', 'ko').reason));
+  const pathFlangeEn = classifyCommandPrereq('Pick connected edges on a sheet body, or pick a finished sketch path.', 'en');
+  assert.equal(pathFlangeEn.badge, 'Ed/Sk');
+  assert.equal(pathFlangeEn.pill, 'Requires: Edge or Sketch');
+
+  // 2c. Prototype-key safety: __proto__, constructor, toString, valueOf safely fall back to GENERIC_SELECTION
+  for (const protoKey of ['__proto__', 'constructor', 'toString', 'valueOf']) {
+    const res = resolveStructuredPrereq({ code: protoKey as never, fallback: 'Custom fallback' }, 'en');
+    assert.equal(res.code, 'GENERIC_SELECTION');
+    assert.equal(res.kind, 'selection');
+    assert.equal(res.badge, 'Sel');
+    assert.equal(res.reason, 'Custom fallback');
+    assert.equal(res.action, 'pick');
   }
 
   // 3. Unknown / third-party plugin strings fall back cleanly without throwing
