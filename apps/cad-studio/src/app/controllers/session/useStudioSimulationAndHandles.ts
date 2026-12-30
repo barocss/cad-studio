@@ -287,15 +287,17 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
     };
   }, [workspace, simulationMode, shownBodies, doc.simulation?.telemetryBindings, simulationOverlayEnabled, twinReplayIndex]);
 
+  const activeDisplayField = doc.simulation?.displayField ?? 'vonMises';
   const activeFeaScalarMaps = useMemo(() => {
     if (!simulationOutcome?.ok) return null;
+    const baseMaps = simulationOutcome.scalarMapsByField?.[activeDisplayField] ?? simulationOutcome.scalarMaps;
     return applyScalarMapDeformationAndLegend(
-      simulationOutcome.scalarMaps,
+      baseMaps,
       simulationOutcome.refinedDisplacements,
       feaDeformScale,
       feaCustomLegendRange,
     );
-  }, [simulationOutcome, feaDeformScale, feaCustomLegendRange]);
+  }, [simulationOutcome, activeDisplayField, feaDeformScale, feaCustomLegendRange]);
   const [simulateSession] = useSimulatePanelSession();
   const feaOutcomeFresh = simulationOutcome?.ok && simulationOutcome.stampedResult
     ? (() => {

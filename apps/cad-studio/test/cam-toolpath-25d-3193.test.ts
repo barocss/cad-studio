@@ -273,3 +273,88 @@ test('#2009: CamPanel clarifies base B-Rep preview block count vs active setup o
   const noteEn = studioT('en', 'cam.readout.basePreviewNote', { total: 433, ops: 3 });
   assert.equal(noteEn, 'Base B-Rep preview (433 blocks). 3 active setup ops are aggregated in time & volume above.');
 });
+
+test('#1999: CAM 2.5D & Cost quote commit to StudioDoc.machining for global Undo/Redo, max-clamp banner survives blur, and splitGcodeLines excludes blank lines', async () => {
+  const { readFileSync } = await import('node:fs');
+  const path = await import('node:path');
+  const { splitGcodeLines } = await import('../src/cam/camCutParamValidation');
+  const { readDocCam25d, readDocCostQuote, withDocCamSetup, withDocCamStock } = await import('../src/cam/camDocSetup');
+
+  // 1. splitGcodeLines excludes trailing & internal empty lines
+  assert.deepEqual(splitGcodeLines('G90\n\nG0 Z5\nM30\n\n'), ['G90', 'G0 Z5', 'M30']);
+
+  // 2. CAM 2.5D and Cost Quote persist cleanly in StudioDoc.machining for global Undo/Redo (#1422 / #1999)
+  const baseDoc = { version: 1, nodes: [] } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+  assert.equal(readDocCam25d(baseDoc), null);
+  assert.equal(readDocCostQuote(baseDoc), null);
+
+  const doc1 = withDocCamSetup(baseDoc, {
+    cam25d: {
+      presetId: 'active-doc-contour',
+      toolDiaMM: 8,
+      spindleRpm: 15000,
+      feedMMPerMin: 1200,
+      stepdownMM: 1.5,
+      stepoverPct: 45,
+      dialect: 'fanuc',
+    },
+  });
+  const doc2 = withDocCamSetup(doc1, {
+    costQuote: {
+      material: 'aluminum-6061',
+      quantity: 250,
+      toleranceTier: 'precision',
+    },
+  });
+  assert.equal(readDocCam25d(doc2)?.toolDiaMM, 8);
+  assert.equal(readDocCam25d(doc2)?.dialect, 'fanuc');
+  assert.equal(readDocCostQuote(doc2)?.quantity, 250);
+  assert.equal(readDocCostQuote(doc2)?.material, 'aluminum-6061');
+  assert.equal(readDocCostQuote(doc2)?.toleranceTier, 'precision');
+
+  // Stock update preserves both cam25d and costQuote
+  const doc3 = withDocCamStock(doc2, {
+    allowance: 2,
+    stock: [{ id: 'b1', kind: 'block', size: [80, 48, 16], source: 'Custom' }],
+  });
+  assert.equal(readDocCam25d(doc3)?.toolDiaMM, 8);
+  assert.equal(readDocCostQuote(doc3)?.quantity, 250);
+  // Clearing stock keeps cam25d & costQuote intact
+  const doc4 = withDocCamStock(doc3, null);
+  assert.equal(readDocCam25d(doc4)?.toolDiaMM, 8);
+  assert.equal(readDocCostQuote(doc4)?.quantity, 250);
+
+  // Corrupted / array / partial / NaN / out-of-range doc.machining payloads return null cleanly
+  const badCam25dPayloads: unknown[] = [
+    [],
+    'bad',
+    { presetId: 'active-doc-contour', toolDiaMM: Number.NaN },
+    { presetId: 'bogus', toolDiaMM: 8, spindleRpm: 15000, feedMMPerMin: 1200, stepdownMM: 1.5, stepoverPct: 45, dialect: 'grbl' },
+    { presetId: 'active-doc-contour', toolDiaMM: 999, spindleRpm: 15000, feedMMPerMin: 1200, stepdownMM: 1.5, stepoverPct: 45, dialect: 'grbl' },
+    { presetId: 'active-doc-contour', toolDiaMM: 8, spindleRpm: 15000, feedMMPerMin: 1200, stepdownMM: 1.5, stepoverPct: 45, dialect: 'invalid' },
+  ];
+  for (const bad of badCam25dPayloads) {
+    const corruptedDoc = { version: 1, nodes: [], machining: { version: 1, cam25d: bad } } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+    assert.equal(readDocCam25d(corruptedDoc), null, `expected null for corrupted cam25d: ${JSON.stringify(bad)}`);
+  }
+  const badCostPayloads: unknown[] = [
+    [],
+    { quantity: Number.NaN },
+    { material: 'aluminum-6061', quantity: 0, toleranceTier: 'precision' },
+    { material: 'aluminum-6061', quantity: 10.5, toleranceTier: 'precision' },
+    { material: 'unknown-alloy', quantity: 50, toleranceTier: 'precision' },
+    { material: 'aluminum-6061', quantity: 50, toleranceTier: 'ultra' },
+  ];
+  for (const bad of badCostPayloads) {
+    const corruptedDoc = { version: 1, nodes: [], machining: { version: 1, costQuote: bad } } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+    assert.equal(readDocCostQuote(corruptedDoc), null, `expected null for corrupted costQuote: ${JSON.stringify(bad)}`);
+  }
+
+  // 3. CamBoundedNumberInput preserves clamp notice across onBlur/Enter and StudioInspectorColumn wires global commit
+  const studioRoot = path.resolve(import.meta.dirname, '..');
+  const boundedSrc = readFileSync(path.join(studioRoot, 'src/ui/CamBoundedNumberInput.tsx'), 'utf8');
+  assert.match(boundedSrc, /clampedDuringEditRef/);
+  const colSrc = readFileSync(path.join(studioRoot, 'src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.match(colSrc, /onCommitCam25d=/);
+  assert.match(colSrc, /onCommitCostQuote=/);
+});

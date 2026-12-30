@@ -436,6 +436,7 @@ export class CpuRenderer implements ViewRenderer {
       theme: this.theme, themeName: this.themeName, displayMode: this.displayMode,
       ortho: this.currentOrtho, lineOnly, projectSegmentCss, depthAt, clipBounds,
       sharpEdgeCache: this.sharpEdgeCache, meshWireCache: this.meshWireCache,
+      scalarMapByBody: this.scalarMapByBody,
     });
     drawCpuOverlays(
       ctx,

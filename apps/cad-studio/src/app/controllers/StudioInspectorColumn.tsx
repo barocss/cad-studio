@@ -856,6 +856,12 @@ export function StudioInspectorColumn({
               setSelection(sel);
               if (bounds) viewport.current?.fit(bounds);
             }}
+            onCommitCam25d={nextCam25d => {
+              commit(withDocCamSetup(doc, { cam25d: nextCam25d }));
+            }}
+            onCommitCostQuote={nextQuote => {
+              commit(withDocCamSetup(doc, { costQuote: nextQuote }));
+            }}
           />
         )}
 

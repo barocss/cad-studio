@@ -492,6 +492,9 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   '4-bolt corner': '4볼트 모서리',
   'Bolt hole Ø': '볼트 구멍 지름 Ø',
   'Edge margin': '모서리 여유 거리',
+  'Separate weldment': '별도 용접품 (독립 바디 유지)',
+  'Separate weldment (keep plate as its own body)': '별도 용접품 (플레이트를 독립 바디로 유지)',
+  'Separate weldment (own body)': '별도 용접품 (독립 바디)',
   'Joint notch': '접합부 노치',
   'Notch joint point (0: automatic; 1: first point)': '노치 접합점 (0: 자동, 1: 첫 번째 점)',
   'Hole saw diameter': '홀쏘 지름',
@@ -1791,6 +1794,21 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   }
   if (/^Weld gap must be between 0 and 50 mm\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.frameMiter.weldGapRange');
+  }
+  if (/^Select two meeting frame members to apply a miter or butt corner trim\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.frameMiter.selectTwoMembers');
+  }
+  if (/^Those two members do not meet\b/i.test(trimmedText)) {
+    return studioT(locale, 'hud.frameGusset.notMeeting');
+  }
+  if (/^Place gusset on flat inner faces\b/i.test(trimmedText)) {
+    return studioT(locale, 'hud.frameGusset.innerFaceHint');
+  }
+  if (/^That joint takes no fillet bead\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.frameWeld.noFilletBead');
+  }
+  if (/^Use fillet on square-end\/gusset joints, groove on mitres, and corner on flush caps\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.frameWeld.beadTypeHint');
   }
   if (/^Text relief:\s*size and depth must resolve to positive native lengths\.?$/i.test(trimmedText)) {
     return studioT(locale, 'plastic.textRelief.refusal.invalidInput');

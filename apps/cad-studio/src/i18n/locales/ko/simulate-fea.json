@@ -624,5 +624,10 @@
   "simulate.mat.steelA36": "구조용 강재 A36",
   "simulate.mat.stainless304": "스테인리스강 304",
   "simulate.mat.titaniumTi6Al4V": "티타늄 Ti-6Al-4V",
-  "simulate.mat.abs": "ABS 열가소성 수지"
+  "simulate.mat.abs": "ABS 열가소성 수지",
+  "simulate.aria.modeTabs": "해석 모드",
+  "simulate.aria.studyTabs": "해석 스터디 탭",
+  "simulate.aria.removeFixed": "고정 지지 제거: {face}",
+  "simulate.aria.loadMagnitudeFor": "{face} 하중 크기",
+  "simulate.aria.removeLoad": "하중 제거: {id}"
 }

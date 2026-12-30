@@ -1132,7 +1132,12 @@ export class GpuRenderer implements ViewRenderer {
       if (hatch) { hatch.transform = moved; hatch.visible = !hidden && !hideContext && !wireContext && !lineOnly; hatch.material = { opacity: bodyHatchOpacity(ghost, fadeContext) }; }
       const edgeStyle = { lineOver: mode === 'wireframe' || peeking || wireContext, lineDash: null, lineHidden: mode === 'hidden-lines-dashed' ? HIDDEN_LINE_SHARE : 0, lineHiddenDash: mode === 'hidden-lines-dashed' ? HIDDEN_DASH : null };
       const baseEdgeColor = edgeColorForDisplayMode(this.theme, mode, wireContext);
-      if (b.edges) { b.edges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : baseEdgeColor, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : lineOnly ? 1.45 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle }; b.edges.pickable = pickable; b.edges.visible = peeking || (!hidden && !hideContext && (wireContext || bodyState > 0 || connBase || (this.settings ? this.settings.environment.edges : true))); }
+      if (b.edges) {
+        const suppressForDeformedFea = Boolean(b.analysisSurface && !peeking && !wireContext && bodyState === 0 && !connBase);
+        b.edges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : baseEdgeColor, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : lineOnly ? 1.45 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle };
+        b.edges.pickable = pickable;
+        b.edges.visible = !suppressForDeformedFea && (peeking || (!hidden && !hideContext && (wireContext || bodyState > 0 || connBase || (this.settings ? this.settings.environment.edges : true))));
+      }
       if (b.smoothEdges) { b.smoothEdges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : baseEdgeColor, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : lineOnly ? 1.45 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle }; b.smoothEdges.pickable = pickable && mode === 'wireframe'; b.smoothEdges.visible = mode === 'wireframe' && !hidden && !hideContext && (this.settings ? this.settings.environment.edges : true); }
       if (b.openBoundaryEdges) {
         const openColor: Vec3 = this.themeName === 'dark' ? [0.18, 0.85, 0.78] : [0.05, 0.62, 0.58];

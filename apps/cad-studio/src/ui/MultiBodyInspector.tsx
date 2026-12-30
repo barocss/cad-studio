@@ -4,7 +4,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { BODY_COLOURS, type Selection } from '@barocss/cad-model/app';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { formatBodyTopologyName, formatTreeBodyDisplayName } from './BodyBrowserRows';
-import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -133,7 +133,9 @@ export function MultiBodyInspector({
         </div>
         {anyLocked && (
           <div className="text-[11px] text-[var(--muted)]" role="status">
-            {allLocked ? `All ${count} selected bodies are locked against deletion.` : 'Some selected bodies are locked against deletion.'}
+            {allLocked
+              ? t('inspector.bulk.allLockedNotice', { count })
+              : t('inspector.bulk.someLockedNotice')}
           </div>
         )}
       </div>
@@ -154,17 +156,17 @@ export function MultiBodyInspector({
               commit(applyBulkBodyMaterial(doc, bodies, indices, materialId));
             }}
           >
-            <SelectTrigger size="sm" className="w-full" aria-label="Bulk physical material" data-bulk-material-select>
+            <SelectTrigger size="sm" className="w-full" aria-label={t('inspector.bulk.materialAria')} data-bulk-material-select>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {(mixedMaterial || !sharedMaterialId) && (
                 <SelectItem value={MIXED_MATERIAL_SENTINEL} disabled>
-                  Mixed materials — apply to all {count}…
+                  {t('inspector.bulk.mixedMaterialOption', { count })}
                 </SelectItem>
               )}
               {materials.map(m => (
-                <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                <SelectItem key={m.id} value={m.id}>{translateNodeChoiceLabel(locale, m.label)}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -174,20 +176,20 @@ export function MultiBodyInspector({
       {/* Bulk Appearance */}
       <div className="insp-group">
         <div className="insp-row-head">
-          <span className="insp-group-title">Appearance</span>
+          <span className="insp-group-title">{t('inspector.bulk.appearanceTitle')}</span>
           <span className="insp-density-tag">
-            {mixedColor ? 'Mixed colour' : sharedColor ?? 'Default'}
+            {mixedColor ? t('inspector.bulk.mixedColour') : sharedColor ?? t('inspector.bulk.defaultColour')}
           </span>
         </div>
         <div className="insp-swatch-row">
-          <span className="insp-label">Colour</span>
-          <span className="swatches" role="group" aria-label="Bulk body colour">
+          <span className="insp-label">{t('inspector.bulk.colourLabel')}</span>
+          <span className="swatches" role="group" aria-label={t('inspector.bulk.colourGroupAria')}>
             <Button
               type="button"
               variant="ghost"
               size="xs"
               className={'swatch none p-0 h-4 w-4 min-w-0' + (!mixedColor && !sharedColor ? ' on' : '')}
-              aria-label="Reset colour on all selected bodies"
+              aria-label={t('inspector.bulk.resetColourAria')}
               data-tip={t('inspector.colour.defaultGrey')}
               onClick={() => commit(applyBulkBodyColor(doc, bodies, indices, undefined))}
             />
@@ -199,15 +201,18 @@ export function MultiBodyInspector({
                 size="xs"
                 className={'swatch p-0 h-4 w-4 min-w-0' + (!mixedColor && sharedColor === c ? ' on' : '')}
                 style={{ background: c }}
-                aria-label={`Set colour ${c} on all selected bodies`}
+                aria-label={t('inspector.bulk.setColourAria', { color: c })}
                 onClick={() => commit(applyBulkBodyColor(doc, bodies, indices, c))}
               />
             ))}
           </span>
         </div>
         <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="insp-label">Opacity {mixedOpacity ? '(mixed)' : `${sharedOpacityPct}%`}</span>
-          <span className="inline-flex gap-1" role="group" aria-label="Bulk opacity presets">
+          <span className="insp-label">
+            {t('inspector.bulk.opacityLabel')}{' '}
+            {mixedOpacity ? t('inspector.bulk.opacityMixed') : `${sharedOpacityPct}%`}
+          </span>
+          <span className="inline-flex gap-1" role="group" aria-label={t('inspector.bulk.opacityGroupAria')}>
             {OPACITY_PRESETS.map(pct => (
               <Button
                 key={pct}
@@ -226,8 +231,8 @@ export function MultiBodyInspector({
 
       {/* Bulk Export & Delete */}
       <div className="insp-group">
-        <span className="insp-group-title">Export &amp; Manage</span>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Bulk export and delete actions">
+        <span className="insp-group-title">{t('inspector.bulk.exportManageTitle')}</span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('inspector.bulk.exportGroupAria')}>
           {onExportSelectedStep && (
             <Button
               type="button"
@@ -237,7 +242,7 @@ export function MultiBodyInspector({
               onClick={() => onExportSelectedStep(indices)}
             >
               <Icon name="download" small />
-              Export STEP ({count})
+              {t('inspector.bulk.exportStepCount', { count })}
             </Button>
           )}
           {onExportSelectedStl && (
@@ -249,7 +254,7 @@ export function MultiBodyInspector({
               onClick={() => onExportSelectedStl(indices)}
             >
               <Icon name="download" small />
-              Export STL ({count})
+              {t('inspector.bulk.exportStlCount', { count })}
             </Button>
           )}
           {onDeleteSelected && (
@@ -260,11 +265,11 @@ export function MultiBodyInspector({
               className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
               data-bulk-action="delete"
               disabled={anyLocked}
-              title={anyLocked ? 'Unlock locked bodies before deleting' : `Delete all ${count} selected bodies`}
+              title={anyLocked ? t('inspector.bulk.unlockBeforeDelete') : t('inspector.bulk.deleteAllTitle', { count })}
               onClick={onDeleteSelected}
             >
               <Icon name="delete" small />
-              Delete ({count})
+              {t('inspector.bulk.deleteCount', { count })}
             </Button>
           )}
         </div>
@@ -277,7 +282,7 @@ export function MultiBodyInspector({
           if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
         }}
       >
-        <summary>Selected bodies ({count})</summary>
+        <summary>{t('inspector.bulk.selectedBodiesCount', { count })}</summary>
         <div className="insp-accordion-body space-y-1">
           {indices.map(idx => {
             const body = bodies[idx];

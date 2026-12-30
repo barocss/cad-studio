@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { CAM_25D_PARAM_LIMITS } from '../cam/camCutParamValidation';
 import { extractCamDocFeatures } from '../cam/camDocFeatures';
+import { readDocCam25d, type DocCam25dConfig } from '../cam/camDocSetup';
 import { CamBoundedNumberInput } from './CamBoundedNumberInput';
 import {
   CAM_DIALECT_OPTIONS,
@@ -35,12 +36,14 @@ export interface CamToolpath25dSectionProps {
   readonly doc: StudioDoc;
   readonly stockHeightMm?: number | null;
   readonly externalBlockReasons?: readonly string[];
+  readonly onCam25dChange?: (next: DocCam25dConfig) => void;
 }
 
 export function CamToolpath25dSection({
   doc,
   stockHeightMm = null,
   externalBlockReasons = [],
+  onCam25dChange,
 }: CamToolpath25dSectionProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -50,11 +53,31 @@ export function CamToolpath25dSection({
     () => (docFeatures.hasSolid ? CAM_OP_PRESETS.filter(p => p.id === 'active-doc-contour') : CAM_OP_PRESETS),
     [docFeatures.hasSolid],
   );
+  const storedCam25d = readDocCam25d(doc);
   const [presetId, setPresetId] = useState<CamOpPresetId>(() =>
-    resolveDefaultCamOpPresetId(doc),
+    storedCam25d?.presetId ?? resolveDefaultCamOpPresetId(doc),
   );
   const presetTouchedRef = useRef(false);
   useEffect(() => {
+    const fromDoc = readDocCam25d(doc);
+    if (fromDoc) {
+      setPresetId(fromDoc.presetId);
+      setToolDiaMM(fromDoc.toolDiaMM);
+      setSpindleRpm(fromDoc.spindleRpm);
+      setFeedMMPerMin(fromDoc.feedMMPerMin);
+      setStepdownMM(fromDoc.stepdownMM);
+      setStepoverPct(fromDoc.stepoverPct);
+      setDialect(fromDoc.dialect);
+      return;
+    }
+    if (onCam25dChange) {
+      setToolDiaMM(CAM_TOOLPATH_DEFAULTS.toolDiaMM);
+      setSpindleRpm(CAM_TOOLPATH_DEFAULTS.spindleRpm);
+      setFeedMMPerMin(CAM_TOOLPATH_DEFAULTS.feedMMPerMin);
+      setStepdownMM(CAM_TOOLPATH_DEFAULTS.stepdownMM);
+      setStepoverPct(CAM_TOOLPATH_DEFAULTS.stepoverPct);
+      setDialect(CAM_TOOLPATH_DEFAULTS.dialect);
+    }
     if (docFeatures.hasSolid) {
       setPresetId(prev => (prev === 'active-doc-contour' ? prev : 'active-doc-contour'));
       return;
@@ -62,24 +85,24 @@ export function CamToolpath25dSection({
     if (presetTouchedRef.current) return;
     const resolved = resolveDefaultCamOpPresetId(doc);
     setPresetId((prev) => (prev === resolved ? prev : resolved));
-  }, [doc, docFeatures.hasSolid]);
+  }, [doc, docFeatures.hasSolid, onCam25dChange]);
   const [toolDiaMM, setToolDiaMM] = useState<number>(
-    CAM_TOOLPATH_DEFAULTS.toolDiaMM,
+    () => storedCam25d?.toolDiaMM ?? CAM_TOOLPATH_DEFAULTS.toolDiaMM,
   );
   const [spindleRpm, setSpindleRpm] = useState<number>(
-    CAM_TOOLPATH_DEFAULTS.spindleRpm,
+    () => storedCam25d?.spindleRpm ?? CAM_TOOLPATH_DEFAULTS.spindleRpm,
   );
   const [feedMMPerMin, setFeedMMPerMin] = useState<number>(
-    CAM_TOOLPATH_DEFAULTS.feedMMPerMin,
+    () => storedCam25d?.feedMMPerMin ?? CAM_TOOLPATH_DEFAULTS.feedMMPerMin,
   );
   const [stepdownMM, setStepdownMM] = useState<number>(
-    CAM_TOOLPATH_DEFAULTS.stepdownMM,
+    () => storedCam25d?.stepdownMM ?? CAM_TOOLPATH_DEFAULTS.stepdownMM,
   );
   const [stepoverPct, setStepoverPct] = useState<number>(
-    CAM_TOOLPATH_DEFAULTS.stepoverPct,
+    () => storedCam25d?.stepoverPct ?? CAM_TOOLPATH_DEFAULTS.stepoverPct,
   );
   const [dialect, setDialect] = useState<'grbl' | 'fanuc'>(
-    CAM_TOOLPATH_DEFAULTS.dialect,
+    () => storedCam25d?.dialect ?? CAM_TOOLPATH_DEFAULTS.dialect,
   );
   const [limitNotice, setLimitNotice] = useState<string | null>(null);
 
@@ -125,14 +148,18 @@ export function CamToolpath25dSection({
   const recordCamParamChange = <K extends keyof Cam25dSnapshot>(key: K, nextValue: Cam25dSnapshot[K]) => {
     const cur = snapshotRef.current;
     if (Object.is(cur[key], nextValue)) return;
-    camUndoRef.current = [...camUndoRef.current.slice(-39), cur];
-    camRedoRef.current = [];
     const next = { ...cur, [key]: nextValue };
     snapshotRef.current = next;
+    if (onCam25dChange) {
+      onCam25dChange(next);
+      return;
+    }
+    camUndoRef.current = [...camUndoRef.current.slice(-39), cur];
+    camRedoRef.current = [];
     applyCamSnapshot(next);
   };
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || onCam25dChange) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const code = e.code;
@@ -169,19 +196,24 @@ export function CamToolpath25dSection({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [t]);
+  }, [t, onCam25dChange]);
 
   const selectPreset = (nextId: CamOpPresetId) => {
     presetTouchedRef.current = true;
     const p = getCamOpPreset(nextId);
     const cur = snapshotRef.current;
-    if (cur.presetId !== nextId || cur.toolDiaMM !== p.defaultToolDiaMM) {
-      camUndoRef.current = [...camUndoRef.current.slice(-39), cur];
-      camRedoRef.current = [];
+    if (cur.presetId === nextId && cur.toolDiaMM === p.defaultToolDiaMM) return;
+    const next: Cam25dSnapshot = { ...cur, presetId: nextId, toolDiaMM: p.defaultToolDiaMM };
+    snapshotRef.current = next;
+    setLimitNotice(null);
+    if (onCam25dChange) {
+      onCam25dChange(next);
+      return;
     }
+    camUndoRef.current = [...camUndoRef.current.slice(-39), cur];
+    camRedoRef.current = [];
     setPresetId(nextId);
     setToolDiaMM(p.defaultToolDiaMM);
-    setLimitNotice(null);
   };
 
   const handleLimitClamp = (fieldLabel: string, min: number, max: number, edge: 'min' | 'max' | null) => {

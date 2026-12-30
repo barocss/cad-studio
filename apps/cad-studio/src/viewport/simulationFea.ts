@@ -102,6 +102,8 @@ export interface StudioSimulationResult {
   /** Keys of all bodies bonded into this simulation solve (length > 1 for multi-body welded frames, #1570). */
   readonly bondedBodyKeys?: readonly string[];
   readonly scalarMaps: ScalarMap[];
+  /** Cached scalar maps for all 3 display fields so overlay switches avoid re-running FEA (#1998). */
+  readonly scalarMapsByField?: Readonly<Record<SimulationDisplayField, ScalarMap[]>>;
   readonly resolvedFaces: {
     readonly fixed: readonly { readonly target: SimulationFaceTarget; readonly face: DisplayFace }[];
     readonly loads: readonly { readonly load: SimulationForceLoad; readonly face: DisplayFace; readonly vectorN: Vec3 }[];
@@ -1261,13 +1263,23 @@ export function solveStudioSimulation(
     dispZ[ni] = fea.displacementsMM[ni * 3 + 2];
   }
   const scalarMaps: ScalarMap[] = [];
+  const scalarMapsByField: Record<SimulationDisplayField, ScalarMap[]> = {
+    vonMises: [],
+    safetyFactor: [],
+    displacement: [],
+  };
   const refinedDisplacementsByBody: Record<string, Float32Array> = {};
   let primaryRefinedDisplacements: Float32Array | undefined;
   const maxEdgeLen = Math.max(1.5, diag / 14);
   for (const b of bondedBodies) {
     const refined = buildRefinedDisplayMesh(b.mesh, maxEdgeLen);
-    const map = buildSimulationScalarMap(b.key, refined, grid, fea, material, displayField, targetSafetyFactor);
-    scalarMaps.push(map);
+    const vmMap = buildSimulationScalarMap(b.key, refined, grid, fea, material, 'vonMises', targetSafetyFactor);
+    const sfMap = buildSimulationScalarMap(b.key, refined, grid, fea, material, 'safetyFactor', targetSafetyFactor);
+    const dispMap = buildSimulationScalarMap(b.key, refined, grid, fea, material, 'displacement', targetSafetyFactor);
+    scalarMapsByField.vonMises.push(vmMap);
+    scalarMapsByField.safetyFactor.push(sfMap);
+    scalarMapsByField.displacement.push(dispMap);
+    scalarMaps.push(displayField === 'displacement' ? dispMap : displayField === 'safetyFactor' ? sfMap : vmMap);
     const vertCount = refined.positions.length / 3;
     const bodyDisp = new Float32Array(refined.positions.length);
     for (let vi = 0; vi < vertCount; vi++) {
@@ -1334,6 +1346,7 @@ export function solveStudioSimulation(
     refinedDisplacementsByBody,
     bondedBodyKeys: bondedBodies.map(b => b.key),
     scalarMaps,
+    scalarMapsByField,
     resolvedFaces: { fixed: resolvedFixed, loads: resolvedLoads },
   };
 }

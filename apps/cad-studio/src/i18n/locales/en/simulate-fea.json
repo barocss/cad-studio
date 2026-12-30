@@ -624,5 +624,10 @@
   "simulate.mat.steelA36": "Structural Steel A36",
   "simulate.mat.stainless304": "Stainless Steel 304",
   "simulate.mat.titaniumTi6Al4V": "Titanium Ti-6Al-4V",
-  "simulate.mat.abs": "ABS Thermoplastic"
+  "simulate.mat.abs": "ABS Thermoplastic",
+  "simulate.aria.modeTabs": "Simulate mode",
+  "simulate.aria.studyTabs": "Simulate study tabs",
+  "simulate.aria.removeFixed": "Remove fixed support {face}",
+  "simulate.aria.loadMagnitudeFor": "Load magnitude for {face}",
+  "simulate.aria.removeLoad": "Remove load {id}"
 }

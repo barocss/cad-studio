@@ -2179,7 +2179,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         </InspectorCallout>
       )}
       <div
-        className="hud-feedback-slot"
+        className="hud-feedback-slot pb-2"
         data-hud-feedback-slot="true"
         data-stable-feedback={active.cmd.id === 'sheet-perforate' ? 'true' : undefined}
       >

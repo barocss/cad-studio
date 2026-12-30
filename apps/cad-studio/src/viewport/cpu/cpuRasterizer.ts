@@ -429,6 +429,16 @@ export function rasterizeBodies(params: CpuRasterizeParams): void {
         const sPos = sm.mesh?.positions ?? pos;
         const sIdx = sm.mesh?.indices ?? idx;
         const vals = sm.values;
+        // Apply slight outward normal + view-depth bias on FEA scalar map surfaces so deformed
+        // contours on slanted faces never Z-fight against coplanar geometry (#1998).
+        const hasOverlayMesh = Boolean(sm.mesh);
+        const normalBiasMm = hasOverlayMesh ? 0.015 : 0;
+        const projectScalar = hasOverlayMesh
+          ? (p: Vec3): [number, number, number] => {
+              const s = projectBody(p);
+              return [s[0], s[1], ortho ? s[2] - 0.025 : s[2] * 0.9988];
+            }
+          : projectBody;
         for (let t = 0; t < sIdx.length; t += 3) {
           const i0 = sIdx[t], i1 = sIdx[t + 1], i2 = sIdx[t + 2];
           const world = [i0, i1, i2].map(v => placeBodyPoint([sPos[v * 3], sPos[v * 3 + 1], sPos[v * 3 + 2]], d, view, instancePose));
@@ -437,6 +447,9 @@ export function rasterizeBodies(params: CpuRasterizeParams): void {
           const n: Vec3 = Number.isFinite(rawFaceLen) && rawFaceLen > 1e-12
             ? [rawFaceCross[0] / rawFaceLen, rawFaceCross[1] / rawFaceLen, rawFaceCross[2] / rawFaceLen]
             : [0, 0, 1];
+          const biasedWorld: Vec3[] = normalBiasMm > 0
+            ? world.map(p => [p[0] + n[0] * normalBiasMm, p[1] + n[1] * normalBiasMm, p[2] + n[2] * normalBiasMm])
+            : world;
           const triIdx = t / 3;
           const scalar = sm.per === 'triangle'
             ? vals[triIdx]
@@ -444,7 +457,7 @@ export function rasterizeBodies(params: CpuRasterizeParams): void {
           const raw = sampleScalarMapColor(sm, scalar);
           const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
           const color: RGB = [raw[0] * shade, raw[1] * shade, raw[2] * shade];
-          rasterTriangle(px, depth, w, h, world.map(projectBody), color, alpha, ortho);
+          rasterTriangle(px, depth, w, h, biasedWorld.map(projectScalar), color, alpha, ortho);
         }
       } else {
         for (let t = 0; t < idx.length; t += 3) {
@@ -577,12 +590,13 @@ export interface CpuDrawEdgesParams {
   clipBounds: ScreenClipBounds;
   sharpEdgeCache: WeakMap<BodyResult, Int8Array>;
   meshWireCache: WeakMap<Float32Array | Float64Array, MeshWireframeData>;
+  scalarMapByBody?: ReadonlyMap<string, ScalarMap>;
 }
 
 export function drawBodyEdges(params: CpuDrawEdgesParams): void {
   const {
     ctx, drawBodies, view, instancePose, theme, themeName, displayMode, ortho, lineOnly,
-    projectSegmentCss, depthAt, clipBounds, sharpEdgeCache, meshWireCache,
+    projectSegmentCss, depthAt, clipBounds, sharpEdgeCache, meshWireCache, scalarMapByBody,
   } = params;
   const selected = new Set(view.selectedEdges.map(e => `${e.body}:${e.edge}`));
   const hover = view.hoverEdge ? `${view.hoverEdge.body}:${view.hoverEdge.edge}` : null;
@@ -593,6 +607,8 @@ export function drawBodyEdges(params: CpuDrawEdgesParams): void {
   const edgeDepthTest = isWireframe || isXRay ? undefined : depthAt;
   for (const d of drawBodies) {
     if (!isBodyVisible(d, view)) continue;
+    const activeMap = scalarMapByBody?.get(d.body.key);
+    const hasDeformedScalarOverlay = Boolean(activeMap?.mesh && activeMap.mesh.positions !== d.body.mesh.positions);
     const mesh = d.body.mesh;
     const lines = mesh.edgeLines, edgeOf = mesh.edgeOfSegment;
     const segCount = Math.floor(lines.length / 6);
@@ -602,6 +618,7 @@ export function drawBodyEdges(params: CpuDrawEdgesParams): void {
       const key = d.index >= 0 ? `${d.index}:${edge}` : '';
       const isSelected = selected.has(key);
       const isHover = hover === key;
+      if (hasDeformedScalarOverlay && !isSelected && !isHover && !isWireframe) continue;
       if (hideUnselectedEdges && !isSelected && !isHover) continue;
       // Hide smooth G1 tangent seam wires in shaded-with-edges (matching WebGL2),
       // revealing them immediately on hover, selection, or wireframe mode.

@@ -534,14 +534,14 @@ export function CamPanel({
               <label key={axis} className="flex flex-col gap-0.5 text-muted-foreground">
                 <span>{axis} (mm)</span>
                 <Input
-                  type="number"
-                  min={CAM_STOCK_DIM_LIMITS.minMm}
-                  max={CAM_STOCK_DIM_LIMITS.maxMm}
-                  step={1}
+                  type="text"
+                  inputMode="decimal"
                   aria-label={t('cam.aria.stockAxis', { axis })}
                   aria-invalid={invalid || undefined}
                   className={`h-7 w-full px-1.5 font-mono text-[12px] ${invalid ? 'border-destructive' : ''}`}
                   value={blockDimDrafts[idx]}
+                  onFocus={e => e.currentTarget.select()}
+                  onKeyDown={e => e.stopPropagation()}
                   onChange={e => {
                     const nextRaw = e.target.value;
                     setBlockDimDrafts(prev => {
