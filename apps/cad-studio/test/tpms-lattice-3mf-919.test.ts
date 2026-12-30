@@ -467,7 +467,7 @@ test('#1997/#1994/#1995 Mesh Labs & SubD Labs: single-body TPMS, voxel-hollow la
       indices: twoBoxesIdx,
       vertexCount: 16,
       triangleCount: 24,
-      volumeFraction: 0.1,
+      estimatedVolumeFraction: 0.1,
       surfaceAreaMM2: 12,
       bounds: [0, 0, 0, 11, 1, 1],
     },
@@ -476,6 +476,10 @@ test('#1997/#1994/#1995 Mesh Labs & SubD Labs: single-body TPMS, voxel-hollow la
   const tpmsDoc = appendTpmsLatticeToDoc(emptyDoc(), resolvedTpms.lattice, 'Unified TPMS');
   const tpmsEval = evaluateDoc(tpmsDoc, 1);
   assert.ok(tpmsEval.ok && tpmsEval.bodies.length === 1, `TPMS must evaluate to 1 single body, got ${tpmsEval.ok ? tpmsEval.bodies.length : tpmsEval.error.detail}`);
+  // Metadata (bounds, surfaceAreaMM2, estimatedVolumeFraction) must reflect ONLY the retained 1×1×1 component, not stale multi-component values
+  assert.deepEqual(resolvedTpms.lattice.bounds, [0, 0, 0, 1, 1, 1]);
+  assert.ok(Math.abs(resolvedTpms.lattice.surfaceAreaMM2 - 6) < 1e-6, `expected retained cube area 6 mm², got ${resolvedTpms.lattice.surfaceAreaMM2}`);
+  assert.ok(Math.abs(resolvedTpms.lattice.estimatedVolumeFraction - 1) < 1e-4, `expected retained cube estimatedVolumeFraction 1.0, got ${resolvedTpms.lattice.estimatedVolumeFraction}`);
   assert.equal(replaceInternalBodyIds('b7', 'ko'), '바디 8');
 
   // 2. #1997: Hollow (`t`, `h`, `drain`) & Split-Bed connector guards
@@ -497,7 +501,10 @@ test('#1997/#1994/#1995 Mesh Labs & SubD Labs: single-body TPMS, voxel-hollow la
   assert.equal(validateSplitBedConnectorValues({ d: 6, length: 20, count: 2, fit: 0.3, wall: -1 })?.fieldKey, 'wall');
   assert.equal(validateSplitBedConnectorValues({ d: 6, length: 20, count: 2, fit: 0.3, wall: 2 }), null);
 
-  // 3. #1997: Voxel-hollowed doc unlocks `lattice` cleanly
+  // 3. #1997: Voxel-hollowed doc unlocks `lattice` strictly for the hollowed body's own lineage
+  // (never borrowing a hidden/unrelated hollowed body's cavity for a separate un-hollowed solid box)
+  const cavityNodeIdx = start.nodes.length;
+  const diffNodeIdx = start.nodes.length + 1;
   const voxelHollowDoc = {
     ...start,
     nodes: [
@@ -516,17 +523,40 @@ test('#1997/#1994/#1995 Mesh Labs & SubD Labs: single-body TPMS, voxel-hollow la
           1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
         ],
       },
-      { kind: 'difference', parent: { node: start.nodes.length - 1, side: 'solid' }, tool: { node: start.nodes.length, side: 'solid' } },
+      { kind: 'difference', parent: { node: start.nodes.length - 1, side: 'solid' }, tool: { node: cavityNodeIdx, side: 'solid' } },
     ],
   } as unknown as ReturnType<typeof emptyDoc>;
-  assert.equal(findVoxelHollowCavityNodeIndex(voxelHollowDoc.nodes), start.nodes.length);
+  assert.equal(findVoxelHollowCavityNodeIndex(voxelHollowDoc.nodes, diffNodeIdx), cavityNodeIdx);
+  assert.equal(findVoxelHollowCavityNodeIndex(voxelHollowDoc.nodes, 1), -1);
   const latticeCmd = resolveStudioCommand(commands.find(c => c.id === 'lattice')!);
-  const latticeCtx: Ctx = { doc: voxelHollowDoc, bodies: startEv.bodies, selection: { bodies: [0], faces: [], edges: [] } };
-  assert.equal(latticeCmd.available(latticeCtx).ok, true, 'voxel-hollowed doc must unlock lattice');
+  const hollowedBodyMock = { ...startEv.bodies[0]!, ref: { node: diffNodeIdx, side: 'solid' as const } };
+  const latticeCtx: Ctx = { doc: voxelHollowDoc, bodies: [hollowedBodyMock], selection: { bodies: [0], faces: [], edges: [] } };
+  assert.equal(latticeCmd.available(latticeCtx).ok, true, 'voxel-hollowed body must unlock lattice along its own lineage');
   const withLatticeDoc = latticeCmd.build!(latticeCtx, { kind: 'gyroid', cell: 8, thickness: 0.6, h: 1.5 });
   const latticeNode = withLatticeDoc.nodes[withLatticeDoc.nodes.length - 1];
   assert.equal(latticeNode?.kind, 'mesh');
   assert.equal(latticeNode?.name, 'lattice');
+
+  // Multi-body isolation: hidden hollowed Body A + unrelated un-hollowed solid Box B -> lattice MUST refuse Box B
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const multiBodyDocBase = boxCmd.build!(
+    { doc: voxelHollowDoc, bodies: [hollowedBodyMock], selection: { bodies: [], faces: [], edges: [] } },
+    { ...boxCmd.defaults!({ doc: voxelHollowDoc, bodies: [hollowedBodyMock], selection: { bodies: [], faces: [], edges: [] } }), w: 20, d: 20, h: 20, x: 80, y: 0, z: 0 },
+  );
+  const multiBodyDoc = {
+    ...multiBodyDocBase,
+    bodies: { ...(multiBodyDocBase.bodies ?? {}), [hollowedBodyMock.key]: { hidden: true } },
+  };
+  const unrelatedBoxNodeIdx = multiBodyDoc.nodes.length - 1;
+  assert.equal(findVoxelHollowCavityNodeIndex(multiBodyDoc.nodes, unrelatedBoxNodeIdx), -1, 'unrelated box must not inherit Body A cavity');
+  const unrelatedBoxBody = { ...startEv.bodies[0]!, key: 'b_unrelated_box', ref: { node: unrelatedBoxNodeIdx, side: 'solid' as const } };
+  const multiCtx: Ctx = {
+    doc: multiBodyDoc,
+    bodies: [hollowedBodyMock, unrelatedBoxBody],
+    selection: { bodies: [1], faces: [], edges: [] },
+  };
+  assert.equal(latticeCmd.available(multiCtx).ok, false, 'lattice must refuse unrelated un-hollowed Box B when Body A is hidden');
+  assert.throws(() => latticeCmd.build!(multiCtx, { kind: 'gyroid', cell: 8, thickness: 0.6, h: 1.5 }));
 
   // 4. #1994: Mesh Labs Reverse ribbon exposes `decimate` (`단순화`) directly alongside `mesh-repair`
   const reverseGroup = DOMAIN_RIBBON_GROUPS.mesh.find(g => g.label === 'Reverse');

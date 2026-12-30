@@ -2134,13 +2134,19 @@ function buildVoxelHollowLatticeDoc(
 }
 
 function wrapStudioLatticeCommand(base: Command): Command {
+  const resolveTargetVoxelCavity = (resolved: Ctx): number => {
+    if (resolved.bodies.length !== 1) return -1;
+    const targetBody = resolved.bodies[0];
+    if (!targetBody || lookOf(resolved.doc, targetBody).hidden) return -1;
+    return findVoxelHollowCavityNodeIndex(resolved.doc.nodes, targetBody.ref?.node);
+  };
   return {
     ...base,
     available(ctx: Ctx) {
       const resolved = activeBodiesCtxForLattice(ctx);
       const baseAvail = base.available(resolved);
       if (baseAvail.ok) return baseAvail;
-      if (resolved.bodies.length === 1 && findVoxelHollowCavityNodeIndex(resolved.doc.nodes) >= 0) {
+      if (resolveTargetVoxelCavity(resolved) >= 0) {
         return { ok: true };
       }
       return baseAvail;
@@ -2153,7 +2159,7 @@ function wrapStudioLatticeCommand(base: Command): Command {
       const built = base.available(resolved).ok
         ? base.build!(resolved, values)
         : (() => {
-            const cavIdx = findVoxelHollowCavityNodeIndex(resolved.doc.nodes);
+            const cavIdx = resolveTargetVoxelCavity(resolved);
             if (cavIdx >= 0) {
               return buildVoxelHollowLatticeDoc(resolved.doc, cavIdx, values);
             }

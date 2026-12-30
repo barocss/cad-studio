@@ -490,26 +490,70 @@ function keepLargestComponentLattice(lattice: TpmsLatticeResult): TpmsLatticeRes
   const remap = new Map<number, number>();
   const compactPos: number[] = [];
   const compactIdx = new Uint32Array(largestIndices.length);
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
   for (let i = 0; i < largestIndices.length; i++) {
     const origV = largestIndices[i]!;
     let mapped = remap.get(origV);
     if (mapped === undefined) {
       mapped = compactPos.length / 3;
       remap.set(origV, mapped);
-      compactPos.push(
-        lattice.positions[origV * 3]!,
-        lattice.positions[origV * 3 + 1]!,
-        lattice.positions[origV * 3 + 2]!,
-      );
+      const x = lattice.positions[origV * 3]!;
+      const y = lattice.positions[origV * 3 + 1]!;
+      const z = lattice.positions[origV * 3 + 2]!;
+      compactPos.push(x, y, z);
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (z < minZ) minZ = z;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+      if (z > maxZ) maxZ = z;
     }
     compactIdx[i] = mapped;
   }
+  const positions = new Float32Array(compactPos);
+  let surfaceAreaMM2 = 0;
+  let signedVol6 = 0;
+  for (let t = 0; t < compactIdx.length; t += 3) {
+    const i0 = compactIdx[t]! * 3;
+    const i1 = compactIdx[t + 1]! * 3;
+    const i2 = compactIdx[t + 2]! * 3;
+    const x0 = positions[i0]!, y0 = positions[i0 + 1]!, z0 = positions[i0 + 2]!;
+    const x1 = positions[i1]!, y1 = positions[i1 + 1]!, z1 = positions[i1 + 2]!;
+    const x2 = positions[i2]!, y2 = positions[i2 + 1]!, z2 = positions[i2 + 2]!;
+    const ax = x1 - x0, ay = y1 - y0, az = z1 - z0;
+    const bx = x2 - x0, by = y2 - y0, bz = z2 - z0;
+    surfaceAreaMM2 += 0.5 * Math.hypot(
+      ay * bz - az * by,
+      az * bx - ax * bz,
+      ax * by - ay * bx,
+    );
+    signedVol6 +=
+      x0 * (y1 * z2 - z1 * y2)
+      + y0 * (z1 * x2 - x1 * z2)
+      + z0 * (x1 * y2 - y1 * x2);
+  }
+  const bounds: [number, number, number, number, number, number] = Number.isFinite(minX)
+    ? [minX, minY, minZ, maxX, maxY, maxZ]
+    : [0, 0, 0, 0, 0, 0];
+  const boxVol = Math.max(0, bounds[3] - bounds[0]) * Math.max(0, bounds[4] - bounds[1]) * Math.max(0, bounds[5] - bounds[2]);
+  const meshVol = Math.abs(signedVol6) / 6;
+  const estimatedVolumeFraction = boxVol > 1e-12
+    ? Math.min(1, Math.max(0, +(meshVol / boxVol).toFixed(4)))
+    : 0;
   return {
     ...lattice,
-    positions: new Float32Array(compactPos),
+    positions,
     indices: compactIdx,
     vertexCount: compactPos.length / 3,
     triangleCount: compactIdx.length / 3,
+    bounds,
+    surfaceAreaMM2,
+    estimatedVolumeFraction,
   };
 }
 
