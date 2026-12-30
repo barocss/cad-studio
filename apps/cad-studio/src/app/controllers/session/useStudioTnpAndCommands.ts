@@ -334,7 +334,11 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
       });
     };
     window.addEventListener('barocss:design-domain-changed', onDomainChanged);
-    return () => window.removeEventListener('barocss:design-domain-changed', onDomainChanged);
+    window.addEventListener('barocss:switch-design-domain', onDomainChanged);
+    return () => {
+      window.removeEventListener('barocss:design-domain-changed', onDomainChanged);
+      window.removeEventListener('barocss:switch-design-domain', onDomainChanged);
+    };
   }, []);
   const repeatLastCommandRef = useRef<() => boolean>(() => false);
   const openHistoryFeatureAtRef = useRef<((index: number) => void) | null>(null);

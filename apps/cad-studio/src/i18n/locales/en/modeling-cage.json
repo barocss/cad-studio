@@ -170,5 +170,18 @@
   "cage.dragFrame.face": "Face normal",
   "cage.dragFrame.faceU": "Face U",
   "cage.dragFrame.faceV": "Face V",
-  "cage.op.subdivideCapReason": "Subdivision limit reached ({faces} faces; max {max} quads before next 4× step)."
+  "cage.op.subdivideCapReason": "Subdivision limit reached ({faces} faces; max {max} quads before next 4× step).",
+  "cage.toast.subdividedTitle": "SubD cage subdivided",
+  "cage.toast.subdividedHint": "Refined control cage from {before} to {after} quads.",
+  "cage.toast.doneTitle": "SubD cage edit applied",
+  "cage.toast.doneHint": "Committed {steps} cage edit step(s) to the model.",
+  "cage.error.previewActiveTitle": "Cage preview active",
+  "cage.error.previewActiveHint": "Apply or cancel the cage preview first.",
+  "cage.error.sourceChangedTitle": "Cage edit changed",
+  "cage.error.sourceChangedHint": "The source changed; cancel this draft and edit the current cage again.",
+  "cage.error.notAppliedTitle": "Cage not applied",
+  "cage.error.nonManifoldTitle": "The cage is not a manifold",
+  "cage.error.nonManifoldHint": "{edges} edges and {vertices} vertices are marked red: undo, or weld or delete them.",
+  "cage.error.stillEditingTitle": "Still editing the cage",
+  "cage.error.stillEditingHint": "{steps} step(s) not written: Done keeps them, Cancel drops them."
 }

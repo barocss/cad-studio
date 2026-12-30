@@ -2800,6 +2800,7 @@ export function withOffsetSurfaceEditHandles(
   if (!targetNode || targetNode.kind !== 'offset-surface') return baseEdit;
   return {
     ...baseEdit,
+    icon: 'cad-offset-surface',
     steps: (c, v) => {
       const existing = baseEdit.steps?.(c, v) ?? [];
       if (existing.length > 0) return existing;
@@ -3765,6 +3766,7 @@ export function resolveIdleEditCommand({
     if ((targetNode.kind === 'face-dome' || targetNode.kind === 'face-thread' || targetNode.kind === 'thicken') && !isEditingThisNode) return null;
     return {
       ...baseEdit,
+      ...(targetNode.kind === 'thicken' ? { icon: 'cad-thicken' } : {}),
       handles: (c, v) => {
         const existing = baseEdit.handles?.(c, v) ?? [];
         if (existing.length > 0) return existing;

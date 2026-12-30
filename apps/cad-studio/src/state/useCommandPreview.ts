@@ -386,7 +386,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         } : a);
         return;
       }
-      if (active.cmd.id === 'subd-box') {
+      if (active.cmd.id === 'subd-box' || (active.cmd.id === 'edit' && (active.cmd.icon === 'cad-subd-box' || /^Edit\s+SubD\s+box\b/i.test(active.cmd.label)))) {
         const subdIssue = validateSubdBoxValues(active.values);
         if (subdIssue) {
           lifetime.current.retire();
@@ -1004,7 +1004,11 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ? 'cone'
               : active.cmd.id === 'edit' && active.cmd.icon === 'cad-torus'
                 ? 'torus'
-                : active.cmd.id;
+                : active.cmd.id === 'edit' && (active.cmd.icon === 'cad-thicken' || /^Edit\s+Thicken\b/i.test(active.cmd.label))
+                  ? 'thicken'
+                  : active.cmd.id === 'edit' && (active.cmd.icon === 'cad-subd-box' || /^Edit\s+SubD\s+box\b/i.test(active.cmd.label))
+                    ? 'subd-box'
+                    : active.cmd.id;
         const rule = commandNumberRule(effectiveRuleCmdId, field.key, active.values.op, field);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
         if (isZeroDeltaNeutralField(effectiveRuleCmdId, field.key, active.values, active.ctx, active.fillet)) {

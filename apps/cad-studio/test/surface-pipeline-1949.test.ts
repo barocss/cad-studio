@@ -5,12 +5,19 @@ import { evaluateDoc } from '@barocss/cad-model/engine';
 import { commands, editCommand, type Ctx } from '@barocss/cad-model/app';
 import { resolveStudioCommand } from '../src/app/directFaceRevolve.ts';
 import { classifyCommandPrereq } from '../src/app/commandPrereq.ts';
-import { isZeroDeltaNeutralField } from '../src/app/commandZeroNeutral.ts';
+import { isZeroDeltaNeutralField, zeroDeltaBlockedMessageKey } from '../src/app/commandZeroNeutral.ts';
+import { commandNumberRule, featureNumberInvalid, historyNumberRule } from '../src/app/featureNumberInput.ts';
+import { validateSubdBoxValues } from '../src/app/gizmoSafeLimits.ts';
 import { DOMAIN_RIBBON_GROUPS } from '../src/app/designRibbonDomains.ts';
 import { formatStudioBodyName, humanizeHudStepText } from '../src/app/humanizeEntityIds.ts';
 import { isMultiTargetPickCommand } from '../src/app/commandFirstProfile.ts';
+import { commandApplyReadiness } from '../src/state/commandApply.ts';
 import { sanitizeRemovedHistoryBaseFeatureName } from '../src/state/useFeatureHistory.ts';
-import { formatTreeFeatureLabel, translateNodeChoiceLabel, translateNoticeText } from '../src/i18n/fieldsRibbonI18n.ts';
+import { formatTreeFeatureLabel, translateHudStepText, translateNodeChoiceLabel, translateNoticeText } from '../src/i18n/fieldsRibbonI18n.ts';
+import { resolveClampedPreviewBannerKey } from '../src/ui/Hud.tsx';
+import { resolveHudQuickSliderFallbackMax } from '../src/ui/hudDomainGuards.ts';
+import { isRepeatableTargetAllowedInDomain } from '../src/app/controllers/stageOverlays/StageWorkspaceAndChromeOverlays.tsx';
+import { buildCommandHandles } from '../src/viewport/gizmos/commandHandleBuilder.ts';
 import {
   withNetworkSurfaceEditHandles,
   withOffsetSurfaceEditHandles,
@@ -18,7 +25,7 @@ import {
   withSurfacePatchEditHandles,
   withTrimSurfaceEditCommand,
 } from '../src/viewport/gizmos/historyEditGizmo.ts';
-import { saveStudioLocale } from '../src/i18n/studioI18n.ts';
+import { saveStudioLocale, t as studioT } from '../src/i18n/studioI18n.ts';
 
 function findCommand(id: string) {
   const cmd = commands.find(c => c.id === id);
@@ -218,4 +225,233 @@ test('Surface, direct-edit & multi-body regression batch: offset 0mm, network/ru
   assert.equal((editedDoc.nodes[0] as { width?: number }).width, 60);
   assert.equal((chainDoc.nodes[0] as { width?: number }).width, 40);
   assert.equal(editedDoc.nodes[4]?.kind, 'union');
+});
+
+test('#1989/#1985/#1984 Surface Thicken/Offset-Surface gizmo, SubD validation, domain-return repeat reset & KO i18n', () => {
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 0);
+  assert.ok(ev.ok);
+
+  // 1. Negative offset-surface flips 3D gizmo arrow direction & drag sign (#1984)
+  const offsetCmd = findCommand('offset-surface');
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0, 'starter box must have a +Z top face');
+  const offsetCtx: Ctx = {
+    doc,
+    bodies: ev.bodies,
+    selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] },
+  };
+  const makeHandles = (distance: number) => {
+    const values = { ...offsetCmd.defaults!(offsetCtx), distance };
+    const rawHandles = offsetCmd.handles!(offsetCtx, values);
+    const active = { cmd: offsetCmd, ctx: offsetCtx, values, preview: 'ok' as const };
+    return buildCommandHandles({
+      active: active as never,
+      readActive: () => active as never,
+      idleEdit: null,
+      idleCtx: offsetCtx,
+      handleCmd: offsetCmd,
+      handleCtx: offsetCtx,
+      handleValues: values,
+      canUseHandle: () => true,
+      rawCommandHandles: rawHandles,
+      primaryCmdHandle: rawHandles[0] ?? null,
+      chamferEdgeDir: null,
+      draftTiltGizmo: null,
+      circularPatternGizmo: null,
+      linearPatternGizmo: null,
+      curvePatternGuideSpec: null,
+      sweepCurveSpecs: null,
+      mirrorOffsetHandleSpec: null,
+      effectiveGizmo: null,
+      doc,
+      evaluated: doc,
+      bodies: ev.bodies,
+      editNode: null,
+      activeLocale: 'ko',
+      snapStep: 0.5,
+      evidence: undefined,
+      handleDrag: { current: null },
+      previewFor: { current: null },
+      flipStart: { current: null },
+      retireScalarDraft: () => {},
+      setActive: () => {},
+    });
+  };
+  const posHandles = makeHandles(5);
+  const negHandles = makeHandles(-1);
+  assert.equal(posHandles.length, 1);
+  assert.equal(negHandles.length, 1);
+  assert.ok(posHandles[0]!.dir[2] > 0.9, `positive offset-surface arrow must point +Z, got ${posHandles[0]!.dir}`);
+  assert.ok(negHandles[0]!.dir[2] < -0.9, `negative offset-surface arrow must point -Z, got ${negHandles[0]!.dir}`);
+  assert.equal(negHandles[0]!.toValue(-1, 2), -3, 'dragging +2 mm along flipped negative arrow must produce -3 mm');
+
+  // 2. Thicken 9999 / 999999 blocked by commandApplyReadiness and slider fallback max stays capped (#1984, #1985)
+  const thickenCmd = findCommand('thicken');
+  const thickenScope = { commandDoc: doc, modelCurrent: true, bearingRootCurrent: true, canChangeDocument: () => true };
+  assert.equal(
+    commandApplyReadiness({ cmd: thickenCmd, ctx: offsetCtx, values: { t: 9999 }, preview: 'ok' } as never, thickenScope).kind,
+    'blocked',
+  );
+  assert.equal(
+    commandApplyReadiness({ cmd: thickenCmd, ctx: offsetCtx, values: { t: 999999 }, preview: 'ok' } as never, thickenScope).kind,
+    'blocked',
+  );
+  assert.ok(resolveHudQuickSliderFallbackMax({ cmdId: 'thicken', fieldKey: 't', curNum: 9999, previewError: false }) <= 200);
+  assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'thicken', fieldKey: 't', curNum: 999999, previewError: true }), 25);
+
+  // 3. Zero-delta blocked copy distinguishes distance-only vs angle-only vs mixed commands (#1984)
+  assert.equal(zeroDeltaBlockedMessageKey({ cmd: { id: 'thicken' } as never }), 'hud.applyBlockedZeroDistance');
+  assert.equal(zeroDeltaBlockedMessageKey({ cmd: { id: 'offset-face' } as never }), 'hud.applyBlockedZeroDistance');
+  assert.equal(zeroDeltaBlockedMessageKey({ cmd: { id: 'revolve' } as never }), 'hud.applyBlockedZeroAngle');
+  assert.equal(zeroDeltaBlockedMessageKey({ cmd: { id: 'sheet-flange' } as never }), 'hud.applyBlockedZeroDelta');
+  assert.doesNotMatch(studioT('ko', 'hud.applyBlockedZeroDistance'), /각도/);
+  assert.match(studioT('ko', 'hud.applyBlockedZeroDistance'), /거리/);
+
+  // 4. SubD box validation rejects X = -1 / 0 in both create & history re-edit and never mislabels 0 as max value (#1989)
+  const subdRuleW = commandNumberRule('subd-box', 'w');
+  assert.ok(subdRuleW, 'subd-box width rule must exist');
+  assert.equal(featureNumberInvalid(-1, subdRuleW), true);
+  assert.equal(featureNumberInvalid(0, subdRuleW), true);
+  assert.equal(featureNumberInvalid(30, subdRuleW), false);
+  const subdHistoryNodes = [{ kind: 'subd', id: 'n0', cage: { positions: [], faces: [] }, made: { command: 'subd-box', values: { w: 30, d: 20, h: 16, n: 3 } } }] as never;
+  const subdHistRuleW = historyNumberRule(subdHistoryNodes, 0, 'w');
+  assert.ok(subdHistRuleW, 'subd-box history width rule must exist');
+  assert.equal(featureNumberInvalid(-1, subdHistRuleW), true);
+  assert.equal(featureNumberInvalid(0, subdHistRuleW), true);
+  assert.equal(validateSubdBoxValues({ w: -1, d: 20, h: 16, n: 3 })?.kind, 'dimensions');
+  assert.equal(validateSubdBoxValues({ w: 0, d: 20, h: 16, n: 3 })?.kind, 'dimensions');
+  assert.equal(
+    resolveClampedPreviewBannerKey({ commandId: 'subd-box', key: 'w', heldValue: 30, requestedValue: 0 }),
+    'hud.clampedPreviewHoldingMinValue',
+  );
+  assert.equal(
+    resolveClampedPreviewBannerKey({ commandId: 'subd-box', key: 'w', heldValue: 30, requestedValue: -1 }),
+    'hud.clampedPreviewHoldingMinValue',
+  );
+
+  // 5. Domain return (← Solid) clears SubD/Surface/Sheet/Frame/Plastic repeat targets (#1989, #1985, #1984, #1993)
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'subd-edit', label: 'Edit cage', icon: 'cad-subd-edit' }, 'solid'), false);
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'thicken', label: 'Thicken', icon: 'cad-thicken' }, 'solid'), false);
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'surface-patch', label: 'Patch', icon: 'cad-surface-patch' }, 'solid'), false);
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'extrude', label: 'Extrude', icon: 'cad-extrude' }, 'solid'), true);
+
+  // 6. KO i18n translations for offset-surface steps, SubD box, and Sketch/Surface Extrude labels (#1989, #1985, #1984)
+  assert.equal(translateHudStepText('ko', '1 face selected'), '면 1개 선택됨');
+  assert.equal(translateHudStepText('ko', '3 faces selected'), '면 3개 선택됨');
+  assert.equal(translateHudStepText('ko', 'Pick one or more faces'), '하나 이상의 면을 선택하세요');
+  assert.equal(formatTreeFeatureLabel('SubD box (216 quads)', 'ko'), 'SubD 박스 (216 쿼드)');
+  assert.equal(formatTreeFeatureLabel('SKETCH · RECTANGLE', 'ko'), '스케치 · 사각형');
+  assert.equal(formatTreeFeatureLabel('Surface Extrude 1', 'ko'), '곡면 돌출 1');
+
+  // 7. Live editCommand(...) history re-edit regressions (#2355 R2):
+  // (a) offset-surface history re-edit flips negative distance arrow (-2 mm -> -Z, toValue(-2, 3) === -5)
+  const builtOffsetDoc = offsetCmd.build!(offsetCtx, { ...offsetCmd.defaults!(offsetCtx), distance: 5 });
+  const evOffset = evaluateDoc(builtOffsetDoc, 0);
+  assert.ok(evOffset.ok);
+  const offsetNodeIdx = builtOffsetDoc.nodes.length - 1;
+  const rawOffsetEdit = editCommand(offsetNodeIdx, builtOffsetDoc.nodes, builtOffsetDoc);
+  assert.ok(rawOffsetEdit, 'editCommand must exist for offset-surface node');
+  const wrappedOffsetEdit = withOffsetSurfaceEditHandles(rawOffsetEdit, offsetNodeIdx, builtOffsetDoc.nodes);
+  assert.equal(wrappedOffsetEdit.icon, 'cad-offset-surface');
+  const offsetEditCtx: Ctx = { doc: builtOffsetDoc, bodies: evOffset.bodies, selection: { faces: [], edges: [], bodies: [] } };
+  const offsetEditVals = { ...wrappedOffsetEdit.defaults!(offsetEditCtx), distance: -2 };
+  const offsetEditRawHandles = wrappedOffsetEdit.handles!(offsetEditCtx, offsetEditVals);
+  const offsetEditActive = { cmd: wrappedOffsetEdit, ctx: offsetEditCtx, values: offsetEditVals, preview: 'ok' as const };
+  const offsetEditBuiltHandles = buildCommandHandles({
+    active: offsetEditActive as never,
+    readActive: () => offsetEditActive as never,
+    idleEdit: null,
+    idleCtx: offsetEditCtx,
+    handleCmd: wrappedOffsetEdit,
+    handleCtx: offsetEditCtx,
+    handleValues: offsetEditVals,
+    canUseHandle: () => true,
+    rawCommandHandles: offsetEditRawHandles,
+    primaryCmdHandle: offsetEditRawHandles[0] ?? null,
+    chamferEdgeDir: null,
+    draftTiltGizmo: null,
+    circularPatternGizmo: null,
+    linearPatternGizmo: null,
+    curvePatternGuideSpec: null,
+    sweepCurveSpecs: null,
+    mirrorOffsetHandleSpec: null,
+    effectiveGizmo: null,
+    doc: builtOffsetDoc,
+    evaluated: builtOffsetDoc,
+    bodies: evOffset.bodies,
+    editNode: offsetNodeIdx,
+    activeLocale: 'ko',
+    snapStep: 0.5,
+    evidence: undefined,
+    handleDrag: { current: null },
+    previewFor: { current: null },
+    flipStart: { current: null },
+    retireScalarDraft: () => {},
+    setActive: () => {},
+  });
+  assert.equal(offsetEditBuiltHandles.length, 1);
+  assert.ok(offsetEditBuiltHandles[0]!.dir[2] < -0.9, `offset-surface re-edit arrow at -2 mm must point -Z, got ${offsetEditBuiltHandles[0]!.dir}`);
+  assert.equal(offsetEditBuiltHandles[0]!.toValue(-2, 3), -5, 'dragging +3 mm along flipped re-edit arrow must yield -5 mm');
+
+  // (b) thicken history re-edit via raw editCommand(...) blocks t: 9999 and t: 999999
+  const sheetBodyIdx = evOffset.bodies.length - 1;
+  assert.ok(sheetBodyIdx >= 0, 'offset-surface must produce an output body');
+  const thickenFromSheetCtx: Ctx = {
+    doc: builtOffsetDoc,
+    bodies: evOffset.bodies,
+    selection: { faces: [], edges: [], bodies: [sheetBodyIdx] },
+  };
+  const builtThickenDoc = thickenCmd.build!(thickenFromSheetCtx, { ...thickenCmd.defaults!(thickenFromSheetCtx), t: 2 });
+  const thickenNodeIdx = builtThickenDoc.nodes.length - 1;
+  const rawThickenEdit = editCommand(thickenNodeIdx, builtThickenDoc.nodes, builtThickenDoc);
+  assert.ok(rawThickenEdit, 'editCommand must exist for thicken node');
+  const thickenEditScope = { commandDoc: builtThickenDoc, modelCurrent: true, bearingRootCurrent: true, canChangeDocument: () => true };
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawThickenEdit, ctx: { doc: builtThickenDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { t: 9999 }, preview: 'ok' } as never,
+      thickenEditScope,
+    ).kind,
+    'blocked',
+    'thicken history re-edit must block t = 9999 even with raw editCommand icon: "edit"',
+  );
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawThickenEdit, ctx: { doc: builtThickenDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { t: 2 }, preview: 'ok' } as never,
+      thickenEditScope,
+    ).kind,
+    'ready',
+  );
+
+  // (c) subd-box history re-edit via raw editCommand(...) blocks w: -1 and w: 0
+  const subdBoxCmd = findCommand('subd-box');
+  const builtSubdDoc = subdBoxCmd.build!(
+    { doc, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } },
+    { w: 30, d: 20, h: 16, n: 3, x: 0, y: 0, z: 0 },
+  );
+  const subdNodeIdx = builtSubdDoc.nodes.length - 1;
+  const rawSubdEdit = editCommand(subdNodeIdx, builtSubdDoc.nodes, builtSubdDoc);
+  assert.ok(rawSubdEdit, 'editCommand must exist for subd-box node');
+  const subdEditScope = { commandDoc: builtSubdDoc, modelCurrent: true, bearingRootCurrent: true, canChangeDocument: () => true };
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawSubdEdit, ctx: { doc: builtSubdDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { w: -1, d: 20, h: 16, n: 3 }, preview: 'ok' } as never,
+      subdEditScope,
+    ).kind,
+    'blocked',
+  );
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawSubdEdit, ctx: { doc: builtSubdDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { w: 0, d: 20, h: 16, n: 3 }, preview: 'ok' } as never,
+      subdEditScope,
+    ).kind,
+    'blocked',
+  );
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawSubdEdit, ctx: { doc: builtSubdDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { w: 30, d: 20, h: 16, n: 3 }, preview: 'ok' } as never,
+      subdEditScope,
+    ).kind,
+    'ready',
+  );
 });

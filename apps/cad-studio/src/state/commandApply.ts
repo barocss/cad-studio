@@ -116,8 +116,25 @@ export function commandApplyReadiness(active: Active, scope: ModelScope): ApplyR
       return BLOCKED_CLEAR_READINESS;
     }
   }
-  if (id === 'subd-box' && validateSubdBoxValues(values) !== null) {
+  const isSubdBoxEdit = id === 'edit' && (
+    cmd.icon === 'cad-subd-box'
+    || /^Edit\s+SubD\s+box\b/i.test(cmd.label)
+  );
+  if ((id === 'subd-box' || isSubdBoxEdit) && validateSubdBoxValues(values) !== null) {
     return BLOCKED_CLEAR_READINESS;
+  }
+  const isThickenEdit = id === 'edit' && (
+    cmd.icon === 'cad-thicken'
+    || /^Edit\s+Thicken\b/i.test(cmd.label)
+  );
+  if (id === 'thicken' || isThickenEdit) {
+    const rawT = values.t ?? values.thickness;
+    if (rawT !== undefined && rawT !== '') {
+      const tNum = Number(rawT);
+      if (!Number.isFinite(tNum) || tNum < 0.1 || tNum > 500) {
+        return BLOCKED_CLEAR_READINESS;
+      }
+    }
   }
   if (id === 'subd-from-body' && validateSubdFromBodyValues(values) !== null) {
     return BLOCKED_CLEAR_READINESS;

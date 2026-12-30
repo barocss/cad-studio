@@ -391,7 +391,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
   }
 
   let subdBoxErrorSummary: string | null = null;
-  if (cmdId === 'subd-box') {
+  if (cmdId === 'subd-box' || (cmdId === 'edit' && (active.cmd.icon === 'cad-subd-box' || /^Edit\s+SubD\s+box\b/i.test(active.cmd.label)))) {
     const subdIssue = validateSubdBoxValues(active.values);
     if (subdIssue) {
       subdBoxErrorSummary = subdIssue.kind === 'dimensions'
