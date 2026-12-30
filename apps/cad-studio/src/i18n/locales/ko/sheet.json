@@ -293,6 +293,8 @@
   "diagnostic.shellUnsupported.hint": "쉘은 평면·원통 바디를 지원합니다. 로프트나 블렌드 면을 추가하기 전에 쉘을 먼저 적용하세요.",
   "trimSurface.movedSuffix": "이동",
   "offsetSurface.faceSelectedFallback": "면 1개 선택됨",
+  "offsetSurface.facesSelectedCount": "면 {count}개 선택됨",
+  "offsetSurface.pickFacesHint": "하나 이상의 면을 선택하세요",
   "offsetSurface.targetFace": "대상 면",
   "body.name.blendSurface": "곡면 블렌드",
   "networkSurface.twistRangeError": "비틀림 각도는 −45°~45° 범위여야 합니다.",

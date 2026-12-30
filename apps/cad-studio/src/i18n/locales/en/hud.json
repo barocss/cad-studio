@@ -333,6 +333,8 @@
   "hud.step.move": "Move",
   "hud.applyBlockedEvaluating": "Evaluating 3D preview…",
   "hud.applyBlockedZeroDelta": "Enter a non-zero distance or angle to apply.",
+  "hud.applyBlockedZeroDistance": "Enter a non-zero distance to apply.",
+  "hud.applyBlockedZeroAngle": "Enter a non-zero angle to apply.",
   "hud.applyBlockedExprDraft": "Press Enter to confirm the formula or fix the expression error.",
   "hud.applyBlockedAwaitingInput": "Complete the required viewport pick to enable Apply.",
   "hud.applyBlockedCheckInputs": "Adjust the highlighted parameter or axis so the preview succeeds.",

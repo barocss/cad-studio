@@ -2800,6 +2800,7 @@ export function withOffsetSurfaceEditHandles(
   if (!targetNode || targetNode.kind !== 'offset-surface') return baseEdit;
   return {
     ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-offset-surface',
     steps: (c, v) => {
       const existing = baseEdit.steps?.(c, v) ?? [];
       if (existing.length > 0) return existing;

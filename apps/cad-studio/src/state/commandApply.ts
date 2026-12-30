@@ -119,6 +119,15 @@ export function commandApplyReadiness(active: Active, scope: ModelScope): ApplyR
   if (id === 'subd-box' && validateSubdBoxValues(values) !== null) {
     return BLOCKED_CLEAR_READINESS;
   }
+  if (id === 'thicken' || (id === 'edit' && cmd.icon === 'cad-thicken')) {
+    const rawT = values.t ?? values.thickness;
+    if (rawT !== undefined && rawT !== '') {
+      const tNum = Number(rawT);
+      if (!Number.isFinite(tNum) || tNum < 0.1 || tNum > 500) {
+        return BLOCKED_CLEAR_READINESS;
+      }
+    }
+  }
   if (id === 'subd-from-body' && validateSubdFromBodyValues(values) !== null) {
     return BLOCKED_CLEAR_READINESS;
   }

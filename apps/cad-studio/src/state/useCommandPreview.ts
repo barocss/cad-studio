@@ -1004,7 +1004,11 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ? 'cone'
               : active.cmd.id === 'edit' && active.cmd.icon === 'cad-torus'
                 ? 'torus'
-                : active.cmd.id;
+                : active.cmd.id === 'edit' && active.cmd.icon === 'cad-thicken'
+                  ? 'thicken'
+                  : active.cmd.id === 'edit' && active.cmd.icon === 'cad-subd-box'
+                    ? 'subd-box'
+                    : active.cmd.id;
         const rule = commandNumberRule(effectiveRuleCmdId, field.key, active.values.op, field);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
         if (isZeroDeltaNeutralField(effectiveRuleCmdId, field.key, active.values, active.ctx, active.fillet)) {

@@ -400,8 +400,24 @@ function WorkspaceCommandScrollStrip({
       window.removeEventListener('resize', syncScroll);
     };
   }, [syncScroll]);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (scrollTimerRef.current !== null) clearTimeout(scrollTimerRef.current);
+  }, []);
   const scrollByStep = (delta: number) => {
-    rowRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+    const el = rowRef.current;
+    if (!el) return;
+    if (typeof el.scrollBy === 'function') {
+      el.scrollBy({ left: delta, behavior: 'smooth' });
+    } else {
+      el.scrollLeft += delta;
+    }
+    syncScroll();
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(syncScroll);
+    }
+    if (scrollTimerRef.current !== null) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(syncScroll, 220);
   };
   return (
     <div
@@ -1069,15 +1085,28 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
     }
   };
 
+  const ribbonScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (ribbonScrollTimerRef.current !== null) clearTimeout(ribbonScrollTimerRef.current);
+  }, []);
+
   const scrollRibbonBy = (delta: number) => {
     const el = commandRowRef.current;
     if (!el) return;
+    // Clear any pointer scroll lock so clicking < / > always scrolls freely and updates left/right buttons (#1993).
+    ribbonPointerScrollLockRef.current = null;
     if (openMenu) setOpenMenu(null);
     if (typeof el.scrollBy === 'function') {
       el.scrollBy({ left: delta, behavior: 'smooth' });
     } else {
       el.scrollLeft += delta;
     }
+    updateScrollState();
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(updateScrollState);
+    }
+    if (ribbonScrollTimerRef.current !== null) clearTimeout(ribbonScrollTimerRef.current);
+    ribbonScrollTimerRef.current = setTimeout(updateScrollState, 220);
   };
 
   useEffect(() => {
@@ -1409,6 +1438,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               onClick={() => {
                 setActiveDomain('solid');
                 setOpenMenu(null);
+                command.onClearPickNotice?.();
               }}
             >
               <Icon name="cad-box" />
@@ -2335,8 +2365,24 @@ function SketchScrollablePalette({ children }: { children: ReactNode }) {
       window.removeEventListener('resize', syncScroll);
     };
   }, [syncScroll]);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (scrollTimerRef.current !== null) clearTimeout(scrollTimerRef.current);
+  }, []);
   const scrollByStep = (delta: number) => {
-    rowRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+    const el = rowRef.current;
+    if (!el) return;
+    if (typeof el.scrollBy === 'function') {
+      el.scrollBy({ left: delta, behavior: 'smooth' });
+    } else {
+      el.scrollLeft += delta;
+    }
+    syncScroll();
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(syncScroll);
+    }
+    if (scrollTimerRef.current !== null) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(syncScroll, 220);
   };
   return (
     <div

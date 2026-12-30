@@ -206,6 +206,32 @@ export function isZeroDeltaCommandNeutral(
   return keys.some(key => isZeroDeltaNeutralField(active.cmd.id, key, active.values, active.ctx, active.fillet));
 }
 
+const ANGLE_ONLY_ZERO_DELTA_CMDS = new Set<string>([
+  'revolve',
+  'surface-revolve',
+  'draft',
+  DRAFT_EDIT,
+  PIVOT_FACE,
+]);
+
+const MIXED_DISTANCE_ANGLE_ZERO_DELTA_CMDS = new Set<string>([
+  'transform-face',
+  'direct-move-edge',
+  'sheet-flange',
+]);
+
+/**
+ * Selects the localized zero-delta apply-blocked i18n key appropriate to the command's parameter kind
+ * so distance-only commands (e.g. `thicken`, `offset-face`, `extrude`) never mention an angle field (#1984).
+ */
+export function zeroDeltaBlockedMessageKey(
+  active: Pick<Active, 'cmd'>,
+): 'hud.applyBlockedZeroDistance' | 'hud.applyBlockedZeroAngle' | 'hud.applyBlockedZeroDelta' {
+  if (ANGLE_ONLY_ZERO_DELTA_CMDS.has(active.cmd.id)) return 'hud.applyBlockedZeroAngle';
+  if (MIXED_DISTANCE_ANGLE_ZERO_DELTA_CMDS.has(active.cmd.id)) return 'hud.applyBlockedZeroDelta';
+  return 'hud.applyBlockedZeroDistance';
+}
+
 export interface HudStepItem {
   readonly label: string;
   readonly text: string;

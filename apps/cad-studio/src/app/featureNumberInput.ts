@@ -63,6 +63,10 @@ export function commandNumberRule(
   if (command === 'align' && key === 'gap') return 'align-gap';
   if (command === 'align' && key === 'spinDeg') return 'align-spin';
   if (command === 'box' && (key === 'w' || key === 'd' || key === 'h')) return 'positive';
+  if (command === 'subd-box') {
+    if (key === 'w' || key === 'd' || key === 'h') return { rangeMin: 0.1, rangeMax: CadPartLimits.length, unit: 'mm' };
+    if (key === 'n') return { intMin: 1, intMax: 10 };
+  }
   if ((command === 'sphere' || command === 'subd-sphere') && key === 'r') return 'positive';
   if ((command === 'cylinder' || command === 'subd-cylinder') && (key === 'r' || key === 'h')) return 'positive';
   if (command === 'cone' && (key === 'r' || key === 'h')) return 'positive';
@@ -277,6 +281,7 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'extrude' && key === 'h') return isSketchAnchoredCut(nodes, index) ? 'positive' : commandNumberRule('extrude', key);
   if (node?.kind === 'thin-extrude' && (key === 'wallThickness' || key === 'h' || key === 'height2' || key === 'draft' || key === 'draft2')) return commandNumberRule('thin-extrude', key);
   if (node?.kind === 'extrude' && node.made?.command === 'box') return commandNumberRule('box', key);
+  if (node?.kind === 'subd' && node.made?.command === 'subd-box') return commandNumberRule('subd-box', key);
   if (node?.kind === 'fillet' && !node.radii?.length && key === 'r') return commandNumberRule('fillet', 'radius');
   if (node?.kind === 'shell-walls' && key.startsWith('wall:')) return 'positive';
   if (node?.kind === 'frame') {

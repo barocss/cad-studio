@@ -170,5 +170,18 @@
   "cage.dragFrame.face": "면 법선",
   "cage.dragFrame.faceU": "면 U축",
   "cage.dragFrame.faceV": "면 V축",
-  "cage.op.subdivideCapReason": "세분화 상한 도달(현재 {faces}개 면 — 다음 4배 세분화 시 한도 초과, 최대 {max} 쿼드)."
+  "cage.op.subdivideCapReason": "세분화 상한 도달(현재 {faces}개 면 — 다음 4배 세분화 시 한도 초과, 최대 {max} 쿼드).",
+  "cage.toast.subdividedTitle": "SubD 케이지 세분화 완료",
+  "cage.toast.subdividedHint": "제어 케이지를 {before}개에서 {after}개 쿼드로 세분화했습니다.",
+  "cage.toast.doneTitle": "SubD 케이지 편집 적용됨",
+  "cage.toast.doneHint": "케이지 편집 {steps}단계를 모델에 반영했습니다.",
+  "cage.error.previewActiveTitle": "케이지 미리보기 활성 상태",
+  "cage.error.previewActiveHint": "먼저 현재 케이지 미리보기를 적용하거나 취소하세요.",
+  "cage.error.sourceChangedTitle": "케이지 원본이 변경됨",
+  "cage.error.sourceChangedHint": "원본 형상이 변경되었습니다. 초안을 취소하고 현재 케이지를 다시 편집하세요.",
+  "cage.error.notAppliedTitle": "케이지 편집을 적용할 수 없음",
+  "cage.error.nonManifoldTitle": "비매니폴드 케이지",
+  "cage.error.nonManifoldHint": "빨간색으로 표시된 비매니폴드 모서리 {edges}개, 정점 {vertices}개를 실행 취소하거나 용접·삭제하세요.",
+  "cage.error.stillEditingTitle": "케이지 편집 중",
+  "cage.error.stillEditingHint": "저장되지 않은 편집 {steps}단계가 있습니다. 완료하면 유지되고 취소하면 버려집니다."
 }

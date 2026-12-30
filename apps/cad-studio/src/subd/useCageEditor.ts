@@ -373,7 +373,7 @@ export interface CageEditor {
   previewMs: number | null;
 }
 
-export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise<EvalResult>, commit: (next: StudioDoc) => void, fail: (title: string, hint: string) => void): CageEditor {
+export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise<EvalResult>, commit: (next: StudioDoc) => void, fail: (title: string, hint: string, autoDismissMs?: number) => void): CageEditor {
   const [session, setSession] = useState<CageSession | null>(null);
   const [loopDraft, setLoopDraft] = useState<CageLoopDraft | null>(null);
   const [transformDraft, setTransformDraft] = useState<CageEditor['transformDraft']>(null);
@@ -571,16 +571,22 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
   const done = useCallback((options?: { readonly allowPendingPreview?: boolean }): boolean => {
     if (!session) return false;
     const locale = loadStudioLocale();
-    if (previewActive) { fail('Cage preview active', 'Apply or cancel the cage preview first.'); return false; }
-    if (doc.nodes[session.node] !== from.current) { fail('Cage edit changed', 'The source changed; cancel this draft and edit the current cage again.'); return false; }
+    if (previewActive) { fail(studioT(locale, 'cage.error.previewActiveTitle'), studioT(locale, 'cage.error.previewActiveHint')); return false; }
+    if (doc.nodes[session.node] !== from.current) { fail(studioT(locale, 'cage.error.sourceChangedTitle'), studioT(locale, 'cage.error.sourceChangedHint')); return false; }
     const readiness = cageDoneReadiness(session, doc, isDragging(), buildReceipt, locale);
     const pendingOnly = !readiness.ok
       && Boolean(options?.allowPendingPreview)
       && !isDragging()
       && (!buildReceipt || buildReceipt.status === 'pending' || buildReceipt.session !== session || buildReceipt.doc !== doc);
-    if (!readiness.ok && !pendingOnly) { fail('Cage not applied', readiness.reason); return false; }
+    if (!readiness.ok && !pendingOnly) { fail(studioT(locale, 'cage.error.notAppliedTitle'), readiness.reason); return false; }
     const v = validationOf(session);
-    if (!v.valid) { fail('The cage is not a manifold', `${v.nonManifoldEdges.length} edges and ${v.nonManifoldVertices.length} vertices are marked red: undo, or weld or delete them.`); return false; }
+    if (!v.valid) {
+      fail(
+        studioT(locale, 'cage.error.nonManifoldTitle'),
+        studioT(locale, 'cage.error.nonManifoldHint', { edges: v.nonManifoldEdges.length, vertices: v.nonManifoldVertices.length }),
+      );
+      return false;
+    }
     const crossings = detectCageSelfIntersections(fullCage(session));
     if (crossings > 0) {
       fail(
@@ -589,9 +595,17 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
       );
       return false;
     }
+    const stepCount = session.undo.length;
     // (The session ends before the document changes: the change is its own.)
     cancelDrag(); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null); setSession(null); setExact(null); setBuildReceipt(null); from.current = null;
-    if (session.undo.length) commit(withCage(session));
+    if (stepCount) {
+      commit(withCage(session));
+      fail(
+        studioT(locale, 'cage.toast.doneTitle'),
+        studioT(locale, 'cage.toast.doneHint', { steps: stepCount }),
+        2400,
+      );
+    }
     return true;
   }, [session, doc, isDragging, buildReceipt, commit, withCage, fail, previewActive, cancelDrag]);
   const cancel = useCallback(() => { cancelDrag(); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null); setSession(null); setExact(null); setBuildReceipt(null); from.current = null; }, [cancelDrag]);
@@ -633,7 +647,10 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     if (e.key === 'Escape') {
       if (isDragging()) { e.preventDefault(); cancelDrag(); }
       else if (session.sel.vertices.length || session.sel.edges.length || session.sel.faces.length) guard(s => ({ ...s, sel: { vertices: [], edges: [], faces: [] } }));
-      else if (session.undo.length) fail('Still editing the cage', `${session.undo.length} step${session.undo.length === 1 ? '' : 's'} not written: Done keeps them, Cancel drops them.`);
+      else if (session.undo.length) {
+        const locale = loadStudioLocale();
+        fail(studioT(locale, 'cage.error.stillEditingTitle'), studioT(locale, 'cage.error.stillEditingHint', { steps: session.undo.length }));
+      }
       else cancel();
       return true;
     }
@@ -686,7 +703,31 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     onPick: (hit, additive, grow) => guard(s => select(s, hit, additive, grow)),
     onPickMany,
     setMode, toggleSmooth,
-    op: (o, tolerance) => { if (previewActive) return; if (o === 'insert-loop') previewLoop('0.5'); else guard(s => runCageOpWithInitialOffset(s, o, tolerance)); },
+    op: (o, tolerance) => {
+      if (previewActive) return;
+      if (o === 'insert-loop') {
+        previewLoop('0.5');
+        return;
+      }
+      if (o === 'subdivide') {
+        guard(s => {
+          const before = s.cage.faces.length;
+          const next = runCageOpWithInitialOffset(s, o, tolerance);
+          const after = next.cage.faces.length;
+          if (after !== before) {
+            const locale = loadStudioLocale();
+            fail(
+              studioT(locale, 'cage.toast.subdividedTitle'),
+              studioT(locale, 'cage.toast.subdividedHint', { before, after }),
+              2400,
+            );
+          }
+          return next;
+        });
+        return;
+      }
+      guard(s => runCageOpWithInitialOffset(s, o, tolerance));
+    },
     setCreaseWeight: percent => { if (previewActive) return; guard(s => applyCreaseWeight(s, percent)); },
     undo: () => guard(undoSession), redo: () => guard(redoSession),
     done, cancel, onKey,

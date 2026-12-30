@@ -131,7 +131,7 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
   const { measure, setMeasure, meshCirclePick, measurementFocus, setMeasurementFocus,
     measureNativeReady, pinnedFaces, clearPinnedFaces } = measurementSession;
   const cageEdRef = useRef<ReturnType<typeof useCageEditor>>(null!);
-  const cageEd = useCageEditor(doc, useCallback((d: StudioDoc) => engine.preview(d, revision.current++), [engine]), useCallback((next: StudioDoc) => commitRef.current(next), []), useCallback((title: string, hint: string) => setToast({ title, hint, detail: '' }), [setToast]));
+  const cageEd = useCageEditor(doc, useCallback((d: StudioDoc) => engine.preview(d, revision.current++), [engine]), useCallback((next: StudioDoc) => commitRef.current(next), []), useCallback((title: string, hint: string, autoDismissMs?: number) => setToast({ title, hint, detail: '', ...(autoDismissMs !== undefined ? { autoDismissMs } : {}) }), [setToast]));
   const modelEditorInput = !rendering && !drawing && !sketch && !active;
   const cageInputActive = modelEditorInput && !!cageEd.session;
   const sketch3dInputActive = modelEditorInput && !cageInputActive;

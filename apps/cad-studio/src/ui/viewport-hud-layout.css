@@ -3649,21 +3649,9 @@
   }
 }
 
-/* Keep domain tabs in DOM for keyboard/SSR tests while the floating pill uses `← Solid` + `⌄` domain switcher */
+/* Keep domain tabs in DOM for SSR markup parity while hiding them cleanly in the floating pill (`← Solid` + `⌄` switcher; avoids 1px collapsed tab buttons, #1984/#1985/#1993) */
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab:not([data-domain-more-trigger='true']) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-  pointer-events: none;
-  visibility: hidden;
+  display: none;
 }
 
 /* 9.2 Retire redundant passive floating `[ Face  icon icon ... ]` strip while keeping compact
@@ -4750,7 +4738,8 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-return-solid-group {
   position: relative;
   flex: 0 0 auto;
-  background: var(--panel-solid);
+  flex-shrink: 0;
+  background: var(--studio-surface, var(--panel-solid));
   border-right: 1px solid var(--studio-border-subtle);
   padding: 0 6px 0 2px;
   margin-right: 2px;
@@ -4766,6 +4755,7 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  isolation: isolate;
   contain: paint;
   clip-path: inset(0);
 }

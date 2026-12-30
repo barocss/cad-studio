@@ -1773,6 +1773,16 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (/^Select an open sheet surface body to flip its normal orientation\.?$/i.test(trimmedText)) {
     return studioT(locale, 'surface.reverseNormal.selectGuide');
   }
+  if (/^1\s+face\s+selected$/i.test(trimmedText)) {
+    return studioT(locale, 'offsetSurface.faceSelectedFallback');
+  }
+  const facesSelectedMatch = /^(\d+)\s+faces\s+selected$/i.exec(trimmedText);
+  if (facesSelectedMatch) {
+    return studioT(locale, 'offsetSurface.facesSelectedCount', { count: facesSelectedMatch[1] });
+  }
+  if (/^Pick one or more faces\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'offsetSurface.pickFacesHint');
+  }
   const cbDescMatch = /^Counterbore\s+Ø([\d.]+)\s*[×x]\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s+hole$/i.exec(trimmedText);
   if (cbDescMatch) {
     return studioT(locale, 'hud.hole.counterboreDesc', {

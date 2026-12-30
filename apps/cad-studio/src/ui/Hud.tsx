@@ -63,7 +63,7 @@ import type { Field, Values } from '@barocss/cad-model/app';
 import { activeKey, awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, extrudeJoinContext, missingCommandField, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { getCommandFieldBounds, getCommandFieldUnit } from '../app/commandSpecRegistry';
-import { compactHudSteps, isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
+import { compactHudSteps, isZeroDeltaCommandNeutral, isZeroDeltaNeutralField, zeroDeltaBlockedMessageKey } from '../app/commandZeroNeutral';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -2228,7 +2228,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                 : pickingMirrorPlane
                   ? t('hud.mirror.pickPlane')
                   : zeroNeutral
-                    ? t('hud.applyBlockedZeroDelta')
+                    ? t(zeroDeltaBlockedMessageKey(active))
                     : hasVisibleExprError || hasExprDraft
                       ? t('hud.applyBlockedExprDraft')
                       : preview === 'input'

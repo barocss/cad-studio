@@ -498,13 +498,16 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       && !h.flipOnZero
       && (!handleValues.direction || handleValues.direction === 'one-side')
       && handleValues.op !== 'cut';
+    const allowNegativeOffsetSurface =
+      (handleCmd.id === 'offset-surface' || (handleCmd.id === 'edit' && handleCmd.icon === 'cad-offset-surface'))
+      && (h.key === 'distance' || h.key === 'd');
     const effectiveMin = allowNegativeExtrudeH ? Math.min(h.min ?? -10000, -10000) : (h.min ?? -Infinity);
     const proactiveMax = active ? resolveProactiveFieldMax(active, h.key, bodies) : null;
     const effectiveMax = proactiveMax !== null ? Math.min(h.max ?? Infinity, proactiveMax) : (h.max ?? Infinity);
-    // When Extrude is reversed to a negative distance (`h < 0`), flip the visual arrow direction AND
-    // drag sign together so the orange arrow points in the extrusion direction and dragging matches mouse motion (#1312, #1317).
-    const flipNegativeExtrudeArrow = allowNegativeExtrudeH && Number.isFinite(value) && value < 0;
-    const effectiveScale = flipNegativeExtrudeArrow ? -(h.scale ?? 1) : (h.scale ?? 1);
+    // When Extrude or Offset Surface is reversed to a negative distance (`< 0`), flip the visual arrow direction AND
+    // drag sign together so the orange arrow points in the actual offset/extrusion direction and dragging matches mouse motion (#1312, #1317, #1984).
+    const flipNegativeDistanceArrow = (allowNegativeExtrudeH || allowNegativeOffsetSurface) && Number.isFinite(value) && value < 0;
+    const effectiveScale = flipNegativeDistanceArrow ? -(h.scale ?? 1) : (h.scale ?? 1);
     const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, effectiveScale, effectiveMin, effectiveMax);
     const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
@@ -560,7 +563,7 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       && anchoredEdgeFrame === rawFrame
         ? resolveClampedFilletHandleFrame(rawFrame, value, filletClampedLimit)
         : anchoredEdgeFrame;
-    const frameDir: Vec3 = flipNegativeExtrudeArrow
+    const frameDir: Vec3 = flipNegativeDistanceArrow
       ? [-finalEdgeFrame.dir[0], -finalEdgeFrame.dir[1], -finalEdgeFrame.dir[2]]
       : finalEdgeFrame.dir;
     let frameAt: Vec3 = finalEdgeFrame.at;
@@ -592,9 +595,7 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
         restore: (current, next) => setActive(running => running === current ? next : running),
       });
     } : undefined;
-    const effectiveDir: Vec3 = flipNegativeExtrudeArrow
-      ? [-frame.dir[0], -frame.dir[1], -frame.dir[2]]
-      : frame.dir;
+    const effectiveDir: Vec3 = frame.dir;
     const inferredUnit = h.arc
       ? '°'
       : h.unit !== undefined

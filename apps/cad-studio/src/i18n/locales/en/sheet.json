@@ -293,6 +293,8 @@
   "diagnostic.shellUnsupported.hint": "Shell supports flat and cylindrical bodies; run Shell before adding loft or blend faces.",
   "trimSurface.movedSuffix": "Moved",
   "offsetSurface.faceSelectedFallback": "1 face selected",
+  "offsetSurface.facesSelectedCount": "{count} faces selected",
+  "offsetSurface.pickFacesHint": "Pick one or more faces",
   "offsetSurface.targetFace": "Target face",
   "body.name.blendSurface": "Blend surface",
   "networkSurface.twistRangeError": "Twist must be between −45° and 45°.",
