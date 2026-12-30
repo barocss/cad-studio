@@ -1,3 +1,4 @@
+import { CadPartLimits } from '@barocss/cad';
 import { DRAFT_EDIT, extrudeProfile } from '@barocss/cad-model/app';
 import { allPrinterProfiles } from '@barocss/cad-model/mfg';
 import type { SketchNode } from '@barocss/cad-model/doc';
@@ -813,14 +814,20 @@ export const EXTEND_SURFACE_MAX_SAFE_MM = 5000;
 
 /** Maximum quads per side for `subd-box` to prevent runaway cage generation & UI stalls (#1857, #1698). */
 export const SUBD_BOX_MAX_QUADS_PER_SIDE = 10;
+export const SUBD_FROM_BODY_SPANS_MIN = 1;
+export const SUBD_FROM_BODY_SPANS_MAX = 4;
+export const SUBD_FROM_BODY_CREASE_MIN = 0;
+export const SUBD_FROM_BODY_CREASE_MAX = 180;
 
 export type SubdBoxValidationIssue =
   | { readonly kind: 'dimensions'; readonly fieldKey: 'w' | 'd' | 'h'; readonly value: number }
+  | { readonly kind: 'dimensionsMax'; readonly fieldKey: 'w' | 'd' | 'h'; readonly value: number; readonly max: number }
   | { readonly kind: 'quads'; readonly fieldKey: 'n'; readonly value: number; readonly min: number; readonly max: number };
 
 /**
- * Validates `subd-box` numeric inputs (`w`, `d`, `h` > 0 and integer `n` in `[1, 12]`)
- * before invoking `boxCage` so negative dimensions or `n = 100` fail fast instead of stalling (#1857).
+ * Validates `subd-box` numeric inputs (`0 < w, d, h <= CadPartLimits.length` and integer `n` in `[1, 10]`)
+ * before invoking `boxCage` so negative dimensions, `h = 99999`, or `n = 100` fail fast instead of stalling
+ * or blowing up the quick slider range (#1857, #1995).
  */
 export function validateSubdBoxValues(values: Readonly<Record<string, unknown>>): SubdBoxValidationIssue | null {
   for (const key of ['w', 'd', 'h'] as const) {
@@ -829,6 +836,9 @@ export function validateSubdBoxValues(values: Readonly<Record<string, unknown>>)
     const num = Number(raw);
     if (!Number.isFinite(num) || num <= 0) {
       return { kind: 'dimensions', fieldKey: key, value: Number.isFinite(num) ? num : 0 };
+    }
+    if (num > CadPartLimits.length) {
+      return { kind: 'dimensionsMax', fieldKey: key, value: num, max: CadPartLimits.length };
     }
   }
   const rawN = values.n;
@@ -843,6 +853,145 @@ export function validateSubdBoxValues(values: Readonly<Record<string, unknown>>)
         max: SUBD_BOX_MAX_QUADS_PER_SIDE,
       };
     }
+  }
+  return null;
+}
+
+export type SubdFromBodyValidationIssue =
+  | { readonly kind: 'spansPerFace'; readonly fieldKey: 'spansPerFace'; readonly value: number; readonly min: number; readonly max: number }
+  | { readonly kind: 'creaseAngleDeg'; readonly fieldKey: 'creaseAngleDeg'; readonly value: number; readonly min: number; readonly max: number };
+
+/**
+ * Validates `subd-from-body` inputs (`spansPerFace` integer in `[1, 4]`, `creaseAngleDeg` in `[0, 180]`)
+ * so `0`, `-1`, or out-of-range values show an explicit inline error instead of silently clamping (#1995).
+ */
+export function validateSubdFromBodyValues(
+  values: Readonly<Record<string, unknown>>,
+): SubdFromBodyValidationIssue | null {
+  const rawSpans = values.spansPerFace;
+  if (rawSpans !== undefined && rawSpans !== '') {
+    const num = Number(rawSpans);
+    if (!Number.isFinite(num) || !Number.isInteger(num) || num < SUBD_FROM_BODY_SPANS_MIN || num > SUBD_FROM_BODY_SPANS_MAX) {
+      return {
+        kind: 'spansPerFace',
+        fieldKey: 'spansPerFace',
+        value: Number.isFinite(num) ? num : 0,
+        min: SUBD_FROM_BODY_SPANS_MIN,
+        max: SUBD_FROM_BODY_SPANS_MAX,
+      };
+    }
+  }
+  const rawCrease = values.creaseAngleDeg;
+  if (rawCrease !== undefined && rawCrease !== '') {
+    const num = Number(rawCrease);
+    if (!Number.isFinite(num) || num < SUBD_FROM_BODY_CREASE_MIN || num > SUBD_FROM_BODY_CREASE_MAX) {
+      return {
+        kind: 'creaseAngleDeg',
+        fieldKey: 'creaseAngleDeg',
+        value: Number.isFinite(num) ? num : 0,
+        min: SUBD_FROM_BODY_CREASE_MIN,
+        max: SUBD_FROM_BODY_CREASE_MAX,
+      };
+    }
+  }
+  return null;
+}
+
+export interface HollowValidationIssue {
+  readonly kind: 'wallNonPositive' | 'wallTooThick' | 'paramsInvalid';
+  readonly fieldKey: 't' | 'h' | 'drain';
+  readonly value: number;
+  readonly limit?: number;
+}
+
+/**
+ * Computes the half-span upper bound (mm) on hollow wall thickness `t` for the selected or single body
+ * so `t = 999` fails immediately with a localized message instead of blowing up the slider (#1997).
+ */
+export function resolveHollowMaxSafeWallMm(
+  selection: { readonly bodies?: readonly number[]; readonly faces?: readonly { readonly body: number }[] } | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  const bodyIdx = selection?.bodies?.[0] ?? selection?.faces?.[0]?.body;
+  const target = (bodyIdx !== undefined ? bodies[bodyIdx] : undefined) ?? (bodies.length === 1 ? bodies[0] : undefined);
+  const b = target?.mesh?.bounds;
+  if (!b) return null;
+  const sx = b.max[0] - b.min[0];
+  const sy = b.max[1] - b.min[1];
+  const sz = b.max[2] - b.min[2];
+  const minSpan = Math.min(sx, sy, sz);
+  if (!Number.isFinite(minSpan) || minSpan <= 1e-3) return null;
+  return Math.max(0.1, Math.floor((minSpan / 2) * 1000) / 1000);
+}
+
+/**
+ * Validates `hollow` inputs (`t > 0` and `< minBodySpan / 2`, `0 < h <= t / 2`, `drain > 0`) (#1997).
+ */
+export function validateHollowValues(
+  values: Readonly<Record<string, unknown>>,
+  maxSafeWallMm?: number | null,
+): HollowValidationIssue | null {
+  const rawT = values.t !== undefined ? values.t : values.wallThickness;
+  let tNum = NaN;
+  if (rawT !== undefined && rawT !== '') {
+    tNum = Number(rawT);
+    if (!Number.isFinite(tNum) || tNum <= 0) {
+      return { kind: 'wallNonPositive', fieldKey: 't', value: Number.isFinite(tNum) ? tNum : 0 };
+    }
+    if (typeof maxSafeWallMm === 'number' && Number.isFinite(maxSafeWallMm) && tNum >= maxSafeWallMm - 1e-6) {
+      return { kind: 'wallTooThick', fieldKey: 't', value: tNum, limit: maxSafeWallMm };
+    }
+  }
+  const rawH = values.h;
+  if (rawH !== undefined && rawH !== '') {
+    const hNum = Number(rawH);
+    if (!Number.isFinite(hNum) || hNum <= 0 || (Number.isFinite(tNum) && tNum > 0 && hNum > tNum / 2 + 1e-9)) {
+      return { kind: 'paramsInvalid', fieldKey: 'h', value: Number.isFinite(hNum) ? hNum : 0 };
+    }
+  }
+  const rawDrain = values.drain;
+  if (rawDrain !== undefined && rawDrain !== '') {
+    const dNum = Number(rawDrain);
+    if (!Number.isFinite(dNum) || dNum <= 0) {
+      return { kind: 'paramsInvalid', fieldKey: 'drain', value: Number.isFinite(dNum) ? dNum : 0 };
+    }
+  }
+  return null;
+}
+
+export interface SplitBedConnectorIssue {
+  readonly fieldKey: 'd' | 'length' | 'count' | 'fit' | 'wall';
+  readonly value: number;
+}
+
+/**
+ * Validates `split-bed` connector parameters (`d > 0`, `length > 0`, integer `count` in `[1, 8]`,
+ * `fit > 0`, `wall >= 0`) synchronously before kernel evaluation (#1997).
+ */
+export function validateSplitBedConnectorValues(
+  values: Readonly<Record<string, unknown>>,
+): SplitBedConnectorIssue | null {
+  if (values.d !== undefined && values.d !== '') {
+    const d = Number(values.d);
+    if (!Number.isFinite(d) || d <= 0) return { fieldKey: 'd', value: Number.isFinite(d) ? d : 0 };
+  }
+  if (values.length !== undefined && values.length !== '') {
+    const len = Number(values.length);
+    if (!Number.isFinite(len) || len <= 0) return { fieldKey: 'length', value: Number.isFinite(len) ? len : 0 };
+  }
+  if (values.count !== undefined && values.count !== '') {
+    const count = Number(values.count);
+    if (!Number.isFinite(count) || !Number.isInteger(count) || count < 1 || count > 8) {
+      return { fieldKey: 'count', value: Number.isFinite(count) ? count : 0 };
+    }
+  }
+  if (values.fit !== undefined && values.fit !== '') {
+    const fit = Number(values.fit);
+    if (!Number.isFinite(fit) || fit <= 0) return { fieldKey: 'fit', value: Number.isFinite(fit) ? fit : 0 };
+  }
+  if (values.wall !== undefined && values.wall !== '') {
+    const wall = Number(values.wall);
+    if (!Number.isFinite(wall) || wall < 0) return { fieldKey: 'wall', value: Number.isFinite(wall) ? wall : 0 };
   }
   return null;
 }

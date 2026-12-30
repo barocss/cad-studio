@@ -16,14 +16,16 @@ import {
   plasticFaceUVBasis,
   resolveSheetLoftedFlangeMaxSafeThicknessMm,
   validateSubdBoxValues,
+  validateSubdFromBodyValues,
 } from './gizmoSafeLimits';
+import { findVoxelHollowCavityNodeIndex } from '../features/mesh/meshConversionAndHollowGuards';
 import { seedSheetFormingUv, SHEET_FORMING_UV_COMMAND_IDS } from '../sheet/sheetFormingPlacement';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
-import { CadNumericPolicy } from '@barocss/cad';
+import { CadNumericPolicy, marchingTetrahedra, voxelInsideFlags, voxelNode } from '@barocss/cad';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { refOf } from '@barocss/cad-model/app';
 import { featureId, withNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { refusal } from '@barocss/cad-model/engine';
+import { evaluateDoc, refusal } from '@barocss/cad-model/engine';
 import { isCombineHudCommandId, wrapCombineCommand } from './combineCommand';
 import { wrapTextCommand } from './textCommandWrapper';
 import {
@@ -405,6 +407,14 @@ function wrapSubdFromBodyCommand(base: Command): Command {
         if (isSelectedBodyAlreadySubd(ctx)) {
           throw new Error(studioT(loadStudioLocale(), 'prereq.alreadySubd'));
         }
+        const issue = validateSubdFromBodyValues(values);
+        if (issue) {
+          const locale = loadStudioLocale();
+          const msg = issue.kind === 'spansPerFace'
+            ? studioT(locale, 'subd.validation.spansPerFaceRange', { min: issue.min, max: issue.max })
+            : studioT(locale, 'subd.validation.creaseAngleRange', { min: issue.min, max: issue.max });
+          throw refusal('VALUE', msg);
+        }
         return base.build!(ctx, values);
       },
     } : {}),
@@ -660,7 +670,9 @@ function wrapSubdBoxCommand(base: Command): Command {
           const locale = loadStudioLocale();
           const msg = issue.kind === 'dimensions'
             ? studioT(locale, 'subd.validation.positiveDimensions')
-            : studioT(locale, 'subd.validation.quadsRange', { min: issue.min, max: issue.max });
+            : issue.kind === 'dimensionsMax'
+              ? studioT(locale, 'subd.validation.dimensionsMax', { max: String(issue.max) })
+              : studioT(locale, 'subd.validation.quadsRange', { min: issue.min, max: issue.max });
           throw refusal('PRIMITIVE_SIZE', msg);
         }
         return base.build!(ctx, values);
@@ -2017,17 +2029,136 @@ function activeBodiesCtxForLattice(ctx: Ctx): Ctx {
   return ctx;
 }
 
+function evalTpmsScalar(kind: string, p: readonly [number, number, number], o: readonly [number, number, number], L: number): number {
+  const w = (2 * Math.PI) / L;
+  const X = w * (p[0] - o[0]);
+  const Y = w * (p[1] - o[1]);
+  const Z = w * (p[2] - o[2]);
+  if (kind === 'schwarz-p') return Math.cos(X) + Math.cos(Y) + Math.cos(Z);
+  if (kind === 'schwarz-d') {
+    return Math.sin(X) * Math.sin(Y) * Math.sin(Z)
+      + Math.sin(X) * Math.cos(Y) * Math.cos(Z)
+      + Math.cos(X) * Math.sin(Y) * Math.cos(Z)
+      + Math.cos(X) * Math.cos(Y) * Math.sin(Z);
+  }
+  if (kind === 'lidinoid') {
+    return 0.5 * (Math.sin(2 * X) * Math.cos(Y) * Math.sin(Z) + Math.sin(2 * Y) * Math.cos(Z) * Math.sin(X) + Math.sin(2 * Z) * Math.cos(X) * Math.sin(Y))
+      - 0.5 * (Math.cos(2 * X) * Math.cos(2 * Y) + Math.cos(2 * Y) * Math.cos(2 * Z) + Math.cos(2 * Z) * Math.cos(2 * X))
+      + 0.15;
+  }
+  return Math.sin(X) * Math.cos(Y) + Math.sin(Y) * Math.cos(Z) + Math.sin(Z) * Math.cos(X);
+}
+
+/**
+ * Generates a TPMS infill mesh inside a voxel-hollowed cavity (`mesh[name='cavity']` -> `difference`)
+ * when `planHollow` fell back from exact shell to voxel cavity subtraction (#1997).
+ */
+function buildVoxelHollowLatticeDoc(
+  doc: StudioDoc,
+  cavityNodeIdx: number,
+  values: Values,
+): StudioDoc {
+  const kind = String(values.kind ?? 'gyroid');
+  const L = Number(values.cell ?? 8);
+  const k = Number(values.thickness ?? 0.6);
+  const rawH = Number(values.h ?? L / 12);
+  if (!(L > 0 && k > 0 && k < 1.5 && rawH > 0 && rawH <= L / 4 + 1e-9)) {
+    throw refusal('BAD_VALUES', `a cell L > 0, a band 0 < k < 1.5 and a voxel 0 < h ≤ L/4 (L ${L}, k ${k}, h ${rawH})`);
+  }
+  const cavEval = evaluateDoc({ ...doc, nodes: doc.nodes.slice(0, cavityNodeIdx + 1), outputs: {} }, 0);
+  const cavBody = cavEval.ok ? cavEval.bodies.find(b => b.ref?.node === cavityNodeIdx) : undefined;
+  if (!cavBody || !cavBody.mesh.positions.length || !cavBody.mesh.indices.length) {
+    throw refusal('NOT_HOLLOW', 'the hollowed cavity could not be evaluated');
+  }
+  const lo = cavBody.mesh.bounds.min;
+  const hi = cavBody.mesh.bounds.max;
+  const spanX = Math.max(1e-3, hi[0] - lo[0]);
+  const spanY = Math.max(1e-3, hi[1] - lo[1]);
+  const spanZ = Math.max(1e-3, hi[2] - lo[2]);
+  const MAX_VOXEL_NODES = 350_000;
+  let h = rawH;
+  const estNodes = (step: number) =>
+    (Math.ceil(spanX / step) + 5) * (Math.ceil(spanY / step) + 5) * (Math.ceil(spanZ / step) + 5);
+  if (estNodes(h) > MAX_VOXEL_NODES) {
+    h = Math.max(h, Math.cbrt((spanX * spanY * spanZ) / (MAX_VOXEL_NODES * 0.65)));
+  }
+  const o: [number, number, number] = [
+    lo[0] - 2 * h + (1 / Math.PI) * h,
+    lo[1] - 2 * h + (1 / Math.E) * h,
+    lo[2] - 2 * h + (Math.SQRT2 - 1) * h,
+  ];
+  const n: [number, number, number] = [
+    Math.ceil((hi[0] - o[0] + 2 * h) / h) + 1,
+    Math.ceil((hi[1] - o[1] + 2 * h) / h) + 1,
+    Math.ceil((hi[2] - o[2] + 2 * h) / h) + 1,
+  ];
+  const inside = voxelInsideFlags(cavBody.mesh.positions, cavBody.mesh.indices, o, h, n);
+  const total = n[0] * n[1] * n[2];
+  const psi = new Float64Array(total);
+  const origin: [number, number, number] = [lo[0], lo[1], lo[2]];
+  const grid = { o, h, n, phi: psi };
+  const tau = 1e-4;
+  for (let id = 0; id < total; id++) {
+    if (!inside[id]) {
+      psi[id] = -1;
+      continue;
+    }
+    const p = voxelNode(grid, id);
+    const G = evalTpmsScalar(kind, p, origin, L);
+    let v = Math.min(k - G, k + G);
+    if (Math.abs(v) < tau) v = -tau;
+    psi[id] = v;
+  }
+  const mesh = marchingTetrahedra(grid);
+  if (!mesh.indices.length) {
+    throw refusal('NO_LATTICE', `no lattice is left in the cavity at L ${L}, k ${k}`);
+  }
+  return withNode(doc, {
+    kind: 'mesh',
+    name: 'lattice',
+    role: 'infill',
+    unit: 'mm',
+    representation: 'facets',
+    positions: Array.from(mesh.positions),
+    indices: Array.from(mesh.indices),
+    made: {
+      command: 'lattice',
+      values: {
+        kind,
+        cell: L,
+        thickness: k,
+        h: rawH,
+      },
+    },
+  } as Parameters<typeof withNode>[1]);
+}
+
 function wrapStudioLatticeCommand(base: Command): Command {
   return {
     ...base,
     available(ctx: Ctx) {
-      return base.available(activeBodiesCtxForLattice(ctx));
+      const resolved = activeBodiesCtxForLattice(ctx);
+      const baseAvail = base.available(resolved);
+      if (baseAvail.ok) return baseAvail;
+      if (resolved.bodies.length === 1 && findVoxelHollowCavityNodeIndex(resolved.doc.nodes) >= 0) {
+        return { ok: true };
+      }
+      return baseAvail;
     },
     handles(ctx: Ctx, values: Values) {
       return base.handles?.(activeBodiesCtxForLattice(ctx), values) ?? [];
     },
     build(ctx: Ctx, values: Values) {
-      const built = base.build!(activeBodiesCtxForLattice(ctx), values);
+      const resolved = activeBodiesCtxForLattice(ctx);
+      const built = base.available(resolved).ok
+        ? base.build!(resolved, values)
+        : (() => {
+            const cavIdx = findVoxelHollowCavityNodeIndex(resolved.doc.nodes);
+            if (cavIdx >= 0) {
+              return buildVoxelHollowLatticeDoc(resolved.doc, cavIdx, values);
+            }
+            return base.build!(resolved, values);
+          })();
       const lastIdx = built.nodes.length - 1;
       const last = built.nodes[lastIdx];
       if (last?.kind === 'mesh' && (last.role === 'infill' || last.name === 'lattice')) {

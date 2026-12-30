@@ -115,17 +115,32 @@ const APPENDED_PREVIEW_KINDS = new Set<ModelNode['kind']>([
   'bearing',
 ]);
 
+/** Returns true if any newly appended preview node (`evaluated.slice(historyLen)`) depends on any node in `history`. */
+function appendedPreviewDependsOnHistory(
+  evaluated: readonly ModelNode[],
+  historyLen: number,
+): boolean {
+  for (let i = historyLen; i < evaluated.length; i++) {
+    const node = evaluated[i];
+    if (!node) continue;
+    for (const dep of usesOf(node, evaluated)) {
+      if (dep >= 0 && dep < historyLen) return true;
+    }
+  }
+  return false;
+}
+
 /** Resolve a reported feature in the evaluated input and the command's accepted history. */
 export function failedFeatureText(id: string | undefined, evaluated: readonly ModelNode[], history: readonly ModelNode[]): string | undefined {
   if (!id) return undefined;
   const evaluatedIndex = nodeIndexOf(evaluated, id), historyIndex = nodeIndexOf(history, id);
   const node = history[historyIndex];
+  const isStrictAppendPreview = evaluated.length > history.length && history.every((n, i) => n === evaluated[i]);
   // An exact newly previewed Hole is not a missing History step. Keep unknown/generated IDs visible.
   if (historyIndex < 0 && evaluated[evaluatedIndex]?.kind === 'hole' && featureId(evaluated, evaluatedIndex) === id) return;
   // Any newly appended uncommitted command preview node (single-node OR multi-node like Box sketch+extrude
   // or Mirror translate+mirror+translate) is not a missing History step (#552).
-  if (historyIndex < 0 && evaluatedIndex >= history.length && evaluated.length > history.length
-    && history.every((n, i) => n === evaluated[i])) return;
+  if (historyIndex < 0 && evaluatedIndex >= history.length && isStrictAppendPreview) return;
   // An exact appended preview feature belongs to the uncommitted command preview, not a missing History step.
   const evaluatedKind = evaluated[evaluatedIndex]?.kind;
   if (historyIndex < 0 && evaluatedIndex === history.length && evaluated.length === history.length + 1
@@ -134,6 +149,13 @@ export function failedFeatureText(id: string | undefined, evaluated: readonly Mo
     && history.every((n, i) => n === evaluated[i])) return;
   // A newly previewed Sew has copied source surfaces, but no accepted History step yet.
   if (historyIndex < 0 && evaluated[evaluatedIndex]?.kind === 'sew') return;
+  // When an uncommitted standalone command preview (e.g. Shaft, Gear, Spring, SubD primitive) appends
+  // independent node(s) with zero dependencies on the already-valid history and fails with an internal
+  // sub-feature ID (e.g. `n4`) that collides with an unrelated earlier history feature (e.g. `Gear 1`),
+  // never attribute the error to that unrelated history feature (#1996).
+  if (isStrictAppendPreview && historyIndex >= 0 && !appendedPreviewDependsOnHistory(evaluated, history.length)) {
+    return undefined;
+  }
   if (node && evaluated[evaluatedIndex]?.kind === node.kind && featureId(evaluated, evaluatedIndex) === featureId(history, historyIndex)) {
     return `${featureLabel(node, historyIndex, history)} (${id})`;
   }

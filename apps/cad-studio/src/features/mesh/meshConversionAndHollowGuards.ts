@@ -200,3 +200,32 @@ export function resolveHollowFeatureLabel(
   const base = studioT(locale, 'mesh.overlay.action.hollow');
   return match.wallThicknessMm !== null ? `${base} ${fmt(match.wallThicknessMm)} mm` : base;
 }
+
+/**
+ * Finds the latest voxel-hollow `cavity` mesh node index when `planHollow` fell back from
+ * exact `shell` to voxel-SDF cavity subtraction (`mesh[name='cavity']` -> optional `decimate`
+ * -> `difference`), allowing `lattice` to fill voxel-hollowed parts too (#1997).
+ */
+export function findVoxelHollowCavityNodeIndex(nodes: readonly ModelNode[]): number {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const node = nodes[i];
+    if (!node || node.kind !== 'difference' || !node.tool || typeof node.tool.node !== 'number') {
+      continue;
+    }
+    const toolNode = nodes[node.tool.node];
+    if (toolNode?.kind === 'mesh' && toolNode.name === 'cavity') {
+      return node.tool.node;
+    }
+    if (
+      toolNode?.kind === 'decimate'
+      && toolNode.parent
+      && typeof toolNode.parent.node === 'number'
+    ) {
+      const cavityNode = nodes[toolNode.parent.node];
+      if (cavityNode?.kind === 'mesh' && cavityNode.name === 'cavity') {
+        return toolNode.parent.node;
+      }
+    }
+  }
+  return -1;
+}

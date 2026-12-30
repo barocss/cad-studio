@@ -412,9 +412,111 @@ export interface SingleBodyTpmsResolution {
 const SINGLE_BODY_THRESHOLD_CANDIDATES = [0.45, 0.5, 0.55, 0.65, 0.8, 0.9] as const;
 
 /**
+ * Splits a triangle mesh by edge-adjacent (or shared-vertex) connected components and returns
+ * the component count along with a helper to extract the largest unified component so adding
+ * a TPMS lattice to a Studio doc can NEVER explode into 17 separate fragmented bodies (#1997, #2004).
+ */
+function analyzeTriangleMeshComponents(
+  positions: Float32Array,
+  indices: Uint32Array,
+): { readonly count: number; readonly largestIndices: Uint32Array } {
+  const triCount = Math.floor(indices.length / 3);
+  if (triCount <= 1) return { count: triCount, largestIndices: indices };
+  const parent = new Int32Array(triCount);
+  for (let t = 0; t < triCount; t++) parent[t] = t;
+  const find = (x: number): number => {
+    let r = x;
+    while (parent[r] !== r) r = parent[r]!;
+    while (parent[x] !== r) {
+      const next = parent[x]!;
+      parent[x] = r;
+      x = next;
+    }
+    return r;
+  };
+  const unite = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+  // Group triangles sharing an undirected mesh edge (matches B-Rep shell splitting semantics).
+  const edgeToTri = new Map<string, number>();
+  for (let t = 0; t < triCount; t++) {
+    const i0 = indices[t * 3]!;
+    const i1 = indices[t * 3 + 1]!;
+    const i2 = indices[t * 3 + 2]!;
+    const edges: readonly [number, number][] = [
+      i0 < i1 ? [i0, i1] : [i1, i0],
+      i1 < i2 ? [i1, i2] : [i2, i1],
+      i2 < i0 ? [i2, i0] : [i0, i2],
+    ];
+    for (const [a, b] of edges) {
+      const key = `${a}:${b}`;
+      const prev = edgeToTri.get(key);
+      if (prev === undefined) {
+        edgeToTri.set(key, t);
+      } else {
+        unite(prev, t);
+      }
+    }
+  }
+  const counts = new Map<number, number>();
+  let bestRoot = -1;
+  let bestCount = 0;
+  for (let t = 0; t < triCount; t++) {
+    const r = find(t);
+    const nextCount = (counts.get(r) ?? 0) + 1;
+    counts.set(r, nextCount);
+    if (nextCount > bestCount) {
+      bestCount = nextCount;
+      bestRoot = r;
+    }
+  }
+  if (counts.size <= 1) return { count: counts.size, largestIndices: indices };
+  const out = new Uint32Array(bestCount * 3);
+  let k = 0;
+  for (let t = 0; t < triCount; t++) {
+    if (find(t) !== bestRoot) continue;
+    out[k++] = indices[t * 3]!;
+    out[k++] = indices[t * 3 + 1]!;
+    out[k++] = indices[t * 3 + 2]!;
+  }
+  return { count: counts.size, largestIndices: out };
+}
+
+function keepLargestComponentLattice(lattice: TpmsLatticeResult): TpmsLatticeResult {
+  const { count, largestIndices } = analyzeTriangleMeshComponents(lattice.positions, lattice.indices);
+  if (count <= 1) return lattice;
+  const remap = new Map<number, number>();
+  const compactPos: number[] = [];
+  const compactIdx = new Uint32Array(largestIndices.length);
+  for (let i = 0; i < largestIndices.length; i++) {
+    const origV = largestIndices[i]!;
+    let mapped = remap.get(origV);
+    if (mapped === undefined) {
+      mapped = compactPos.length / 3;
+      remap.set(origV, mapped);
+      compactPos.push(
+        lattice.positions[origV * 3]!,
+        lattice.positions[origV * 3 + 1]!,
+        lattice.positions[origV * 3 + 2]!,
+      );
+    }
+    compactIdx[i] = mapped;
+  }
+  return {
+    ...lattice,
+    positions: new Float32Array(compactPos),
+    indices: compactIdx,
+    vertexCount: compactPos.length / 3,
+    triangleCount: compactIdx.length / 3,
+  };
+}
+
+/**
  * Ensures adding a TPMS lattice to a Studio document always yields one unified connected
- * mesh body instead of exploding into dozens of disconnected islands (e.g. 105 pinched
- * gyroid sheet bubbles at `isoThreshold = 0.35`, #2004).
+ * mesh body instead of exploding into dozens of disconnected islands (e.g. 17 or 105 pinched
+ * gyroid sheet bubbles, #1997, #2004).
  */
 export function resolveSingleBodyTpmsLattice(
   params: TpmsLatticeParams,
@@ -422,7 +524,8 @@ export function resolveSingleBodyTpmsLattice(
   currentLattice: TpmsLatticeResult,
   currentPrintability: AmPrintabilityReport | null,
 ): SingleBodyTpmsResolution {
-  const originalComponents = currentPrintability?.indexedComponentCount ?? 1;
+  const edgeComponents = analyzeTriangleMeshComponents(currentLattice.positions, currentLattice.indices).count;
+  const originalComponents = Math.max(currentPrintability?.indexedComponentCount ?? 1, edgeComponents);
   if (originalComponents <= 1) {
     return {
       lattice: currentLattice,
@@ -448,7 +551,7 @@ export function resolveSingleBodyTpmsLattice(
     });
     if (trial.triangleCount <= 0) continue;
     const report = analyzeAmPrintability(trial, amOptions);
-    if (report.indexedComponentCount === 1) {
+    if (report.indexedComponentCount === 1 && analyzeTriangleMeshComponents(trial.positions, trial.indices).count === 1) {
       return {
         lattice: trial,
         adjustedThreshold: candidate,
@@ -469,7 +572,7 @@ export function resolveSingleBodyTpmsLattice(
       });
       if (trial.triangleCount <= 0) continue;
       const report = analyzeAmPrintability(trial, amOptions);
-      if (report.indexedComponentCount === 1) {
+      if (report.indexedComponentCount === 1 && analyzeTriangleMeshComponents(trial.positions, trial.indices).count === 1) {
         return {
           lattice: trial,
           adjustedThreshold: Math.abs(candidate - params.isoThreshold) > 1e-6 ? candidate : null,
@@ -480,7 +583,7 @@ export function resolveSingleBodyTpmsLattice(
     }
   }
   return {
-    lattice: currentLattice,
+    lattice: keepLargestComponentLattice(currentLattice),
     adjustedThreshold: null,
     switchedToNetwork: false,
     originalComponents,

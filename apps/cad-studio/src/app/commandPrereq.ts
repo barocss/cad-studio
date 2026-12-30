@@ -157,6 +157,11 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select or create a solid body to convert to a mesh\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.solidToMesh');
   }
+  if (/^(?:\[FASTENER_SIZE_ROW\]\s*)?no fastener sizes loaded\b/i.test(cleaned)) {
+    const noun = studioT(locale, 'prereq.noun.fastener');
+    const section = studioT(locale, 'parts.header.fastenersAndAnchors');
+    return studioT(locale, 'prereq.reason.library', { section, noun });
+  }
   const libraryMatch = cleaned.match(
     /^load your (bearing|fastener|mount|o-ring|drive|belt|chain|connector|retaining ring)s?\s+(?:rows|sizes) first \(library panel,\s*([^)]+)\): none is built in\.?$/i,
   );

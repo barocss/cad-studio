@@ -235,6 +235,7 @@ function SplitToolButton({
           data-tip={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(displayedCmd, t) })}
           data-tip-desc={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(displayedCmd, t) })}
           data-tip-no-diagram="true"
+          onMouseDown={e => e.preventDefault()}
           onClick={() => onToggleMenu(spec.id)}
         >
           <Icon name="expand_more" small />
@@ -1020,7 +1021,39 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
     };
   }, [effectiveDomain, updateScrollState]);
 
+  const ribbonPointerScrollLockRef = useRef<{ scrollLeft: number; at: number } | null>(null);
+
+  const handleRibbonMouseDownCapture = () => {
+    const el = commandRowRef.current;
+    if (!el) return;
+    ribbonPointerScrollLockRef.current = {
+      scrollLeft: el.scrollLeft,
+      at: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+    };
+  };
+
+  const handleRibbonFocusCapture = () => {
+    const el = commandRowRef.current;
+    const lock = ribbonPointerScrollLockRef.current;
+    if (!el || !lock) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // Prevent native focus-into-view horizontal shift from sliding placeable ribbon buttons
+    // (which intentionally allow mousedown for HTML5 drag-to-place) away before mouseup (#1996).
+    if (now - lock.at < 350 && Math.abs(el.scrollLeft - lock.scrollLeft) > 0.5) {
+      el.scrollLeft = lock.scrollLeft;
+    }
+  };
+
   const handleRibbonScroll = () => {
+    const el = commandRowRef.current;
+    const lock = ribbonPointerScrollLockRef.current;
+    if (el && lock) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now - lock.at < 150 && Math.abs(el.scrollLeft - lock.scrollLeft) > 0.5) {
+        el.scrollLeft = lock.scrollLeft;
+        return;
+      }
+    }
     updateScrollState();
     if (openMenu) setOpenMenu(null);
   };
@@ -1399,6 +1432,8 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
       <div
         ref={commandRowRef}
         className="ribbon-command-row"
+        onMouseDownCapture={handleRibbonMouseDownCapture}
+        onFocusCapture={handleRibbonFocusCapture}
         onScroll={handleRibbonScroll}
         onWheel={handleRibbonWheel}
       >

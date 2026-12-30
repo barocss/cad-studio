@@ -23,6 +23,7 @@ export interface UseAppCarveWorkflowOptions {
   readonly setDockCollapsed: (collapsed: boolean) => void;
   readonly setDockSheet: (open: boolean) => void;
   readonly cancel: () => void;
+  readonly onClearToast?: () => void;
   readonly setEditNode: (index: number | null) => void;
   readonly editSketch: (nodeIndex: number) => void;
   readonly viewport: RefObject<ViewportHandle | null>;
@@ -39,6 +40,7 @@ export function useAppCarveWorkflow({
   setDockCollapsed,
   setDockSheet,
   cancel,
+  onClearToast,
   setEditNode,
   editSketch,
   viewport,
@@ -103,6 +105,7 @@ export function useAppCarveWorkflow({
           setRoutePanelOpen(false);
         }
         cancel();
+        onClearToast?.();
         setEditNode(null);
         setCarvePanelOpen(false);
         setDesignPluginTab(null);
@@ -111,7 +114,7 @@ export function useAppCarveWorkflow({
       }
       return next;
     });
-  }, [cancel, discardRouteRef, dockDocked, routePanelOpen, setDockCollapsed, setDockSheet, setEditNode, setRoutePanelOpen]);
+  }, [cancel, discardRouteRef, dockDocked, onClearToast, routePanelOpen, setDockCollapsed, setDockSheet, setEditNode, setRoutePanelOpen]);
 
   const handleOpenDesignPlugin = useCallback(
     (tab: DesignPluginTab) => {

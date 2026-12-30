@@ -21,6 +21,7 @@ import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
 import { formatTreeFeatureLabel } from '../../../i18n/fieldsRibbonI18n';
 import { localizedCommandTooltipLabel } from '../../../ui/commandI18n';
 import { REPEAT_LAST_COMMAND_ID, isTrackableModelCommandId, type RepeatFeedback, type RepeatableModelCommand, type RepeatableSketchAction } from '../../repeatCommand';
+import { domainForCommandId, type DesignRibbonDomainId } from '../../designRibbonDomains';
 import { launchStudioCommand } from '../../studioCommandLaunch';
 import { loadStarterCatalogKind, localizedStarterCatalogLabel } from '../../starterCatalogs';
 import { emptySel } from '../../studioConstants';
@@ -317,6 +318,23 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
   const repeatFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (repeatFeedbackTimerRef.current) clearTimeout(repeatFeedbackTimerRef.current);
+  }, []);
+  // Clear domain-scoped Repeat Last Command state (e.g. Mesh `단순화 ⇧R`, Parts `스프링 ⇧R`, SubD `박스 ⇧R`)
+  // immediately when switching to `← 솔리드` or another ribbon domain (#1994, #1995, #1996).
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    const onDomainChanged = (event: Event) => {
+      const nextDomain = (event as CustomEvent<{ domain?: DesignRibbonDomainId }>).detail?.domain;
+      if (!nextDomain) return;
+      setLastModelCommand(prev => {
+        if (!prev) return prev;
+        const owner = domainForCommandId(prev.commandId);
+        if (owner !== null && owner !== nextDomain) return null;
+        return prev;
+      });
+    };
+    window.addEventListener('barocss:design-domain-changed', onDomainChanged);
+    return () => window.removeEventListener('barocss:design-domain-changed', onDomainChanged);
   }, []);
   const repeatLastCommandRef = useRef<() => boolean>(() => false);
   const openHistoryFeatureAtRef = useRef<((index: number) => void) | null>(null);

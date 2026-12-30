@@ -23,9 +23,14 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, selectedExtrudeJoin, type Active } from '../app/commandState';
 import { filletSectionNumberProblem } from '../app/featureNumberInput';
 import {
+  resolveHollowMaxSafeWallMm,
   resolveSheetCornerReliefMaxSafeSizeMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
+  validateHollowValues,
+  validateSplitBedConnectorValues,
+  validateSpringValues,
   validateSubdBoxValues,
+  validateSubdFromBodyValues,
 } from '../app/gizmoSafeLimits';
 import { hasFilletInteriorProblem } from '../app/filletInteriorInput';
 import { hasActiveHudExpressionDraft } from '../app/hudExpressionDraft';
@@ -112,6 +117,21 @@ export function commandApplyReadiness(active: Active, scope: ModelScope): ApplyR
     }
   }
   if (id === 'subd-box' && validateSubdBoxValues(values) !== null) {
+    return BLOCKED_CLEAR_READINESS;
+  }
+  if (id === 'subd-from-body' && validateSubdFromBodyValues(values) !== null) {
+    return BLOCKED_CLEAR_READINESS;
+  }
+  if (id === 'spring' && validateSpringValues(values) !== null) {
+    return BLOCKED_CLEAR_READINESS;
+  }
+  if (id === 'hollow' || id === 'mesh-hollow') {
+    const maxSafeWallMm = resolveHollowMaxSafeWallMm(ctx.selection, ctx.bodies);
+    if (validateHollowValues(values, maxSafeWallMm) !== null) {
+      return BLOCKED_CLEAR_READINESS;
+    }
+  }
+  if ((id === 'split-bed' || (id === 'edit' && cmd.label === 'Split to fit the bed')) && validateSplitBedConnectorValues(values) !== null) {
     return BLOCKED_CLEAR_READINESS;
   }
   if (active.preview === 'busy') return WAIT_READINESS;

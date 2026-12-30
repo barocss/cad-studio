@@ -6,13 +6,17 @@ import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import {
   EXTEND_SURFACE_MAX_SAFE_MM,
   resolveDirectMoveEdgeSafeLimit,
+  resolveHollowMaxSafeWallMm,
   resolveSheetCornerReliefMaxSafeSizeMm,
   resolveSheetHemMaxSafeLengthMm,
   resolveSheetLoftedFlangeMaxSafeThicknessMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
+  validateHollowValues,
+  validateSplitBedConnectorValues,
   validateSpringValues,
   validateSubdBoxValues,
+  validateSubdFromBodyValues,
 } from '../app/gizmoSafeLimits';
 import {
   computeRibMaxAllowedMm,
@@ -271,8 +275,24 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
   }
 
   let meshHollowValidation: HollowWallThicknessCheckResult | null = null;
-  if ((cmdId === 'mesh-hollow' || cmdId === 'hollow') && active.values.wallThickness !== undefined) {
-    meshHollowValidation = evaluateHollowWallThicknessInput(String(active.values.wallThickness), locale);
+  let hollowErrorSummary: string | null = null;
+  if (cmdId === 'mesh-hollow' || cmdId === 'hollow') {
+    const rawWall = active.values.t !== undefined ? active.values.t : active.values.wallThickness;
+    if (rawWall !== undefined) {
+      meshHollowValidation = evaluateHollowWallThicknessInput(String(rawWall), locale);
+    }
+    const maxSafeWallMm = resolveHollowMaxSafeWallMm(active.ctx.selection, active.ctx.bodies);
+    const hollowIssue = validateHollowValues(active.values, maxSafeWallMm);
+    if (hollowIssue) {
+      hollowErrorSummary = hollowIssue.kind === 'wallNonPositive'
+        ? studioT(locale, 'mesh.guard.hollowWallNonPositive')
+        : hollowIssue.kind === 'wallTooThick'
+          ? studioT(locale, 'diagnostic.print.hollowTooThick', {
+              wall: String(Math.round(hollowIssue.value * 1000) / 1000),
+              twice: String(Math.round((hollowIssue.limit ?? 0) * 2 * 1000) / 1000),
+            })
+          : studioT(locale, 'diagnostic.print.hollowParamsInvalid');
+    }
   }
 
   let decimateErrorSummary: string | null = null;
@@ -376,7 +396,19 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     if (subdIssue) {
       subdBoxErrorSummary = subdIssue.kind === 'dimensions'
         ? studioT(locale, 'subd.validation.positiveDimensions')
-        : studioT(locale, 'subd.validation.quadsRange', { min: subdIssue.min, max: subdIssue.max });
+        : subdIssue.kind === 'dimensionsMax'
+          ? studioT(locale, 'subd.validation.dimensionsMax', { max: String(subdIssue.max) })
+          : studioT(locale, 'subd.validation.quadsRange', { min: subdIssue.min, max: subdIssue.max });
+    }
+  }
+
+  let subdFromBodyErrorSummary: string | null = null;
+  if (cmdId === 'subd-from-body') {
+    const sfbIssue = validateSubdFromBodyValues(active.values);
+    if (sfbIssue) {
+      subdFromBodyErrorSummary = sfbIssue.kind === 'spansPerFace'
+        ? studioT(locale, 'subd.validation.spansPerFaceRange', { min: sfbIssue.min, max: sfbIssue.max })
+        : studioT(locale, 'subd.validation.creaseAngleRange', { min: sfbIssue.min, max: sfbIssue.max });
     }
   }
 
@@ -432,13 +464,16 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
 
   let splitBedErrorSummary: string | null = null;
   const isSplitBed = cmdId === 'split-bed' || (cmdId === 'edit' && active.cmd.label === 'Split to fit the bed');
-  if (isSplitBed && active.values.length !== undefined && active.values.length !== '') {
-    const rawPinLen = Number(active.values.length);
-    if (!Number.isFinite(rawPinLen) || rawPinLen <= 0) {
-      splitBedErrorSummary = studioT(locale, 'hud.splitBed.pinLengthPositiveHint');
-    } else {
+  if (isSplitBed) {
+    const connIssue = validateSplitBedConnectorValues(active.values);
+    if (connIssue) {
+      splitBedErrorSummary = connIssue.fieldKey === 'length'
+        ? studioT(locale, 'hud.splitBed.pinLengthPositiveHint')
+        : studioT(locale, 'diagnostic.print.bedSplitConnectorInvalid');
+    } else if (active.values.length !== undefined && active.values.length !== '') {
+      const rawPinLen = Number(active.values.length);
       const maxPinLen = resolveSplitBedMaxSafePinLengthMm(active, active.ctx.bodies);
-      if (maxPinLen !== null && rawPinLen > maxPinLen + 1e-6) {
+      if (maxPinLen !== null && Number.isFinite(rawPinLen) && rawPinLen > maxPinLen + 1e-6) {
         splitBedErrorSummary = studioT(locale, 'hud.splitBed.pinLengthLimitHint', {
           value: String(Math.round(rawPinLen * 100) / 100),
           max: String(maxPinLen),
@@ -546,6 +581,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ?? gearTeethErrorSummary
     ?? (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
     ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
+    ?? hollowErrorSummary
     ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null)
     ?? knurlOutOfRange?.message
     ?? torusErrorSummary
@@ -557,6 +593,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ?? extendSurfaceErrorSummary
     ?? sheetCornerReliefErrorSummary
     ?? subdBoxErrorSummary
+    ?? subdFromBodyErrorSummary
     ?? directMoveEdgeErrorSummary
     ?? splitBedErrorSummary;
 
@@ -650,6 +687,19 @@ export function resolveHudQuickSliderFallbackMax(params: {
       : 25;
     if (previewError) return geoCap;
     return Math.min(geoCap, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
+  }
+  if (cmdId === 'subd-box' && (fieldKey === 'w' || fieldKey === 'd' || fieldKey === 'h')) {
+    const subdDefault = fieldKey === 'w' ? 30 : fieldKey === 'd' ? 20 : 16;
+    const baseVal = Number.isFinite(defaultNum) && (defaultNum as number) > 0 ? (defaultNum as number) : subdDefault;
+    const defaultCap = Math.ceil(baseVal * 2.5);
+    if (previewError || !Number.isFinite(curNum) || curNum <= 0 || curNum > CadPartLimits.length) {
+      return Math.min(CadPartLimits.length, defaultCap);
+    }
+    return Math.min(CadPartLimits.length, Math.max(defaultCap, Math.ceil(Math.abs(curNum) * 2.5)));
+  }
+  if ((cmdId === 'hollow' || cmdId === 'mesh-hollow') && (fieldKey === 't' || fieldKey === 'wallThickness')) {
+    if (previewError || !Number.isFinite(curNum) || curNum <= 0) return 25;
+    return Math.min(200, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
   }
   const maxBound = ruleMax !== null ? Math.min(CadPartLimits.length, ruleMax) : CadPartLimits.length;
   const floorCap = ruleMax !== null ? Math.min(25, ruleMax) : 25;
