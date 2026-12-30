@@ -779,7 +779,11 @@ export const FRAME_MITER_COMMAND: Command = {
     if (resolveStandaloneFrameMemberPair(ctx) || resolveSameFramePair(ctx)) {
       return { ok: true };
     }
-    return { ok: false, reason: 'Select two meeting frame members to apply a miter or butt corner trim.' };
+    return {
+      ok: false,
+      code: 'FRAME_MITER_TWO_MEMBERS',
+      reason: 'Select two meeting frame members to apply a miter or butt corner trim.',
+    };
   },
   fields: () => FRAME_MITER_FIELDS,
   defaults(ctx: Ctx) {

@@ -2,7 +2,7 @@
 // ui/paletteRank.ts (O134): a command's own label before any keyword or id match, those available here first only
 // within a rank.
 import { commands as all, type Command, type Ctx } from '@barocss/cad-model/app';
-import { studioCommandAvailability } from '../app/starterCatalogs';
+import { studioCommandAvailability, type StudioCommandAvailability } from '../app/starterCatalogs';
 import { resolveWorkspacePaletteTarget } from '../app/workspacePaletteCommands';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
@@ -56,7 +56,7 @@ export function paletteList(
   autoFinishSketch?: { hasGeometry: boolean; hasText?: boolean },
   locale: StudioLocale = loadStudioLocale(),
   activeWorkspace?: string,
-): { c: Command; a: ReturnType<Command['available']> }[] {
+): { c: Command; a: StudioCommandAvailability }[] {
   const tr = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT(locale, key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1];
   const trKo = locale === 'en'
     ? (((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1])

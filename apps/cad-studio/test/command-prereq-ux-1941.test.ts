@@ -316,3 +316,141 @@ test('#1495: Replace Face prereq tag & entry banner are localized (not Shaft/Bor
   assert.notEqual(replaceFaceNewKo.pill, '필수: 곡면');
   assert.match(replaceFaceNewKo.reason, /교체할 대상 면/);
 });
+
+test('Structured PrereqCode architecture: exhaustive PREREQ_META_BY_CODE, O(1) studioCommandAvailability codes, external fallback, and browserActionAvailabilityCodes', async () => {
+  const {
+    PREREQ_META_BY_CODE,
+    parseFallbackPrereqString,
+    resolveCommandPrereq,
+    resolveStructuredPrereq,
+  } = await import('../src/app/commandPrereq.ts');
+  const { studioCommandAvailability } = await import('../src/app/starterCatalogs.ts');
+  const {
+    BROWSER_ACTION_REASON_KEY_BY_CODE,
+    browserActionAvailability,
+    browserActionAvailabilityCodes,
+  } = await import('../src/app/browserActionAvailability.ts');
+
+  // 1. Every PrereqCode in PREREQ_META_BY_CODE resolves cleanly in both EN and KO with non-empty strings
+  const allCodes = Object.keys(PREREQ_META_BY_CODE) as Array<keyof typeof PREREQ_META_BY_CODE>;
+  assert.ok(allCodes.length >= 100, `Expected >= 100 structured PrereqCodes, got ${allCodes.length}`);
+  for (const code of allCodes) {
+    const params = code === 'UNEXPLODED_TEXT_SKETCH_INDEXED'
+      ? { index: 2 }
+      : code === 'LIBRARY_CATALOG'
+        ? { noun: 'bearing', section: 'BEARINGS' }
+        : undefined;
+    const en = resolveStructuredPrereq({ code, params }, 'en');
+    const ko = resolveStructuredPrereq({ code, params }, 'ko');
+    assert.equal(en.code, code);
+    assert.equal(ko.code, code);
+    assert.ok(en.reason.length > 0 && !en.reason.includes('{'), `EN reason invalid for ${code}: ${en.reason}`);
+    assert.ok(ko.reason.length > 0 && !ko.reason.includes('{'), `KO reason invalid for ${code}: ${ko.reason}`);
+    assert.ok(/[가-힣]/.test(ko.reason), `KO reason missing Korean text for ${code}: ${ko.reason}`);
+    assert.ok(/[가-힣]/.test(ko.pill), `KO pill missing Korean text for ${code}: ${ko.pill}`);
+  }
+
+  // 2. Built-in Studio & SDK commands emit structured `avail.prereq.code` directly from studioCommandAvailability
+  const { ctx } = makeStarterCtx();
+  const sampleExpectedCodes: ReadonlyArray<readonly [string, string]> = [
+    ['mounting-boss', 'PLASTIC_MOUNTING_BOSS_FACE'],
+    ['snap-fit', 'PLASTIC_SNAP_FIT_FACE'],
+    ['lip-groove', 'PLASTIC_LIP_GROOVE_FACE'],
+    ['vent', 'PLASTIC_VENT_FACE'],
+    ['frame-base-plate', 'FRAME_BASE_PLATE_FACE'],
+    ['frame-lug', 'FRAME_LUG_FACE'],
+    ['frame-clamp', 'FRAME_CLAMP_FACE'],
+    ['frame-splice', 'FRAME_SPLICE_FACE'],
+    ['end-cap', 'FRAME_END_CAP_MEMBER'],
+    ['gusset', 'FRAME_GUSSET_TWO_MEMBERS'],
+    ['weld-bead', 'FRAME_WELD_BEAD_TARGET'],
+    ['sheet-flange', 'SHEET_STRAIGHT_EDGE'],
+    ['sheet-bend', 'SHEET_BEND_LINE_EDGE'],
+    ['sheet-convert', 'SHEET_CONVERT_FACE'],
+    ['thicken', 'SURFACE_THICKEN'],
+    ['trim-surface', 'SURFACE_TRIM'],
+    ['extend-surface', 'SURFACE_EXTEND'],
+    ['subd-from-body', 'SUBD_SELECT_BREP'],
+    ['bearing', 'LIBRARY_BEARING'],
+    ['mount', 'LIBRARY_MOUNT'],
+    ['fastener', 'LIBRARY_FASTENER'],
+    ['delete-face', 'DELETE_FACE'],
+    ['replace-face', 'REPLACE_FACE'],
+    ['pivot-face', 'PIVOT_FACE'],
+    ['ruled-surface', 'SURFACE_RULED_EDGES'],
+    ['revolve', 'REVOLVE_FACE_OR_SKETCH'],
+    ['direct-move-edge', 'DIRECT_MOVE_EDGE'],
+    ['sheet-path-flange', 'SHEET_PATH_FLANGE'],
+  ];
+  for (const [cmdId, expectedCode] of sampleExpectedCodes) {
+    const cmd = commands.find(c => c.id === cmdId);
+    assert.ok(cmd, `Missing command ${cmdId}`);
+    const avail = studioCommandAvailability(cmd, ctx);
+    assert.equal(avail.ok, false, `Expected ${cmdId} unavailable on empty selection`);
+    if (!avail.ok) {
+      assert.equal(avail.prereq?.code, expectedCode, `${cmdId} should emit structured code ${expectedCode}`);
+      const resolvedKo = resolveCommandPrereq(avail.prereq!, 'ko');
+      assert.equal(resolvedKo.code, expectedCode);
+      assert.ok(/[가-힣]/.test(resolvedKo.reason));
+    }
+  }
+
+  // 2b. R2 regressions: ruled-surface Edge badge, revolve/direct-move-edge KO localization, sheet-path-flange Ed/Sk badge
+  assert.equal(classifyCommandPrereq('Select 1 or more edges on a single body for the ruled surface.', 'en').badge, 'Edge');
+  assert.equal(classifyCommandPrereq('Select 1 or more edges on a single body for the ruled surface.', 'ko').badge, '모서리');
+  assert.ok(/[가-힣]/.test(classifyCommandPrereq('Pick a flat face or a finished sketch to revolve.', 'ko').reason));
+  assert.ok(/[가-힣]/.test(classifyCommandPrereq('Select one or more edges on a solid body to move, slide, or tilt.', 'ko').reason));
+  const pathFlangeEn = classifyCommandPrereq('Pick connected edges on a sheet body, or pick a finished sketch path.', 'en');
+  assert.equal(pathFlangeEn.badge, 'Ed/Sk');
+  assert.equal(pathFlangeEn.pill, 'Requires: Edge or Sketch');
+
+  // 2c. Prototype-key safety: __proto__, constructor, toString, valueOf safely fall back to GENERIC_SELECTION
+  for (const protoKey of ['__proto__', 'constructor', 'toString', 'valueOf']) {
+    const res = resolveStructuredPrereq({ code: protoKey as never, fallback: 'Custom fallback' }, 'en');
+    assert.equal(res.code, 'GENERIC_SELECTION');
+    assert.equal(res.kind, 'selection');
+    assert.equal(res.badge, 'Sel');
+    assert.equal(res.reason, 'Custom fallback');
+    assert.equal(res.action, 'pick');
+  }
+
+  // 3. Unknown / third-party plugin strings fall back cleanly without throwing
+  assert.equal(parseFallbackPrereqString('Custom third-party plugin needs a spline loop.'), null);
+  const customFallback = resolveCommandPrereq('Custom third-party plugin needs an edge selection.', 'en');
+  assert.equal(customFallback.kind, 'edge');
+  assert.equal(customFallback.badge, 'Edge');
+  assert.equal(customFallback.reason, 'Custom third-party plugin needs an edge selection.');
+
+  const genericFallback = resolveCommandPrereq({ code: 'GENERIC_SELECTION', fallback: '[EXT] Plugin: select custom datum.' }, 'en');
+  assert.equal(genericFallback.kind, 'selection');
+  assert.equal(genericFallback.reason, 'Select custom datum.');
+
+  // 4. browserActionAvailabilityCodes returns typed codes aligned with browserActionAvailability
+  const blockedCodes = browserActionAvailabilityCodes({
+    currentModel: false,
+    editing: false,
+    editingRevealOnly: false,
+    limitedModelView: false,
+    limitedRevealView: false,
+    limitedIsolationView: false,
+    showingVariant: false,
+    dragging: false,
+    dialogPending: () => false,
+  });
+  assert.equal(blockedCodes.reveal, 'WAIT_MODEL_REVEAL');
+  assert.equal(blockedCodes.isolation, 'WAIT_MODEL_ISOLATION');
+  assert.ok(BROWSER_ACTION_REASON_KEY_BY_CODE[blockedCodes.reveal!]);
+  const localizedBlocked = browserActionAvailability({
+    currentModel: false,
+    editing: false,
+    editingRevealOnly: false,
+    limitedModelView: false,
+    limitedRevealView: false,
+    limitedIsolationView: false,
+    showingVariant: false,
+    dragging: false,
+    dialogPending: () => false,
+  }, 'ko');
+  assert.ok(localizedBlocked.reveal && /[가-힣]/.test(localizedBlocked.reveal));
+  assert.ok(localizedBlocked.isolation && /[가-힣]/.test(localizedBlocked.isolation));
+});

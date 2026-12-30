@@ -13,6 +13,11 @@ import { probeClass1ParametricInverse } from './directEditInverseBridge';
 import { resolveStudioGeneralizedDeleteFaceTargets } from './directFaceRevolve';
 import { isOpenPathSketchNode, isUnexplodedTextSketchNode } from '../sketch/openPathSweepBridge';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import {
+  resolvePrereqForCommandAvailability,
+  type PrereqCode,
+  type StructuredPrereq,
+} from './commandPrereq';
 import { editBearingRows } from '@barocss/cad-model/engine';
 import { editConnectorRows } from '@barocss/cad-model/engine';
 import { editDriveRows } from '@barocss/cad-model/engine';
@@ -194,8 +199,14 @@ export interface DomainStarterAction {
   readonly label: string;
 }
 
-const MOUNT_ROWS_REQUIRED = {
+export type StudioCommandAvailability =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string; readonly code?: string; readonly prereq?: StructuredPrereq };
+
+const MOUNT_ROWS_REQUIRED: StudioCommandAvailability = {
   ok: false as const,
+  code: 'LIBRARY_MOUNT',
+  prereq: { code: 'LIBRARY_MOUNT' },
   reason: 'Load your mount rows first (Library panel, MOUNTS): none is built in.',
 };
 const STARTER_SHEET_PROFILE: DomainStarterAction = { commandId: 'sheet-profile', label: 'Create Sheet profile' };
@@ -248,11 +259,23 @@ function isMultiRegionSketchNode(node: ReturnType<typeof targetSketchForSheetPla
   return Array.isArray(node.regions) && node.regions.length > 0;
 }
 
+function attachStructuredPrereq(
+  cmdId: string,
+  avail: ReturnType<Command['available']>,
+  ctx: Ctx,
+): StudioCommandAvailability {
+  if (avail.ok) return avail;
+  const prereq = resolvePrereqForCommandAvailability(cmdId, avail, ctx);
+  return prereq ? { ...avail, prereq } : avail;
+}
+
 /** Studio-level command availability, adding library gating for Mount, open-path & multi-region guards for Sheet plate (#473, #622), body-selected Extrude stale-sketch guard, and direct standalone entry for Sweep/Pipe (#153). */
-export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } | { ok: false; reason: string } {
+export function studioCommandAvailability(cmd: Command, ctx: Ctx): StudioCommandAvailability {
   if (isBodySelectedExtrudeGuard(cmd.id, ctx.selection)) {
     return {
       ok: false,
+      code: 'EXTRUDE_PICK_FACE_OR_SKETCH',
+      prereq: { code: 'EXTRUDE_PICK_FACE_OR_SKETCH' },
       reason: studioT(loadStudioLocale(), 'prereq.extrudePickFaceOrSketch'),
     };
   }
@@ -270,12 +293,16 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
     if (targetSketch && isOpenPathSketchNode(targetSketch)) {
       return {
         ok: false,
+        code: 'SHEET_PLATE_CLOSED_PROFILE',
+        prereq: { code: 'SHEET_PLATE_CLOSED_PROFILE' },
         reason: studioT(loadStudioLocale(), 'prereq.sheetPlateClosedProfile'),
       };
     }
     if (targetSketch && isMultiRegionSketchNode(targetSketch)) {
       return {
         ok: false,
+        code: 'SHEET_PLATE_SINGLE_REGION',
+        prereq: { code: 'SHEET_PLATE_SINGLE_REGION' },
         reason: studioT(loadStudioLocale(), 'prereq.sheetPlateSingleRegion'),
       };
     }
@@ -292,6 +319,8 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
     if (hasUnsuitableFace) {
       return {
         ok: false,
+        code: 'SURFACE_PATCH_SHEET_FACE',
+        prereq: { code: 'SURFACE_PATCH_SHEET_FACE' },
         reason: studioT(loadStudioLocale(), 'prereq.surfacePatchSheetFace'),
       };
     }
@@ -330,20 +359,28 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
     if (resolveSolidPlanarFaceForCardGuide(ctx)) return { ok: true };
     return {
       ok: false,
+      code: 'SHEET_CARD_GUIDE_FACE',
+      prereq: { code: 'SHEET_CARD_GUIDE_FACE' },
       reason: studioT(loadStudioLocale(), 'prereq.reason.cardGuidePlanarFace'),
     };
   }
   if (cmd.id === 'sheet-bend') {
     const native = cmd.available(ctx);
-    if (!native.ok && /pick one straight edge on the skin of a sheet-metal body/i.test(native.reason)) {
-      return {
-        ok: false,
-        reason: studioT(loadStudioLocale(), 'prereq.reason.sheetBendLineEdge'),
-      };
+    if (!native.ok) {
+      const nativePrereq = resolvePrereqForCommandAvailability(cmd.id, native, ctx);
+      if (nativePrereq?.code === 'SHEET_STRAIGHT_EDGE') {
+        return {
+          ok: false,
+          code: 'SHEET_BEND_LINE_EDGE',
+          prereq: { code: 'SHEET_BEND_LINE_EDGE' },
+          reason: studioT(loadStudioLocale(), 'prereq.reason.sheetBendLineEdge'),
+        };
+      }
+      return attachStructuredPrereq(cmd.id, native, ctx);
     }
     return native;
   }
-  return cmd.available(ctx);
+  return attachStructuredPrereq(cmd.id, cmd.available(ctx), ctx);
 }
 
 function hasActiveFrameNode(doc?: StudioDoc): boolean {
@@ -359,38 +396,75 @@ function hasActiveSheetMetalNode(doc?: StudioDoc): boolean {
   });
 }
 
+const SHEET_STARTER_CODES: ReadonlySet<PrereqCode> = new Set([
+  'SHEET_STRAIGHT_EDGE',
+  'SHEET_BEND_LINE_EDGE',
+  'SHEET_BEND_FACE',
+  'SHEET_FACE',
+  'SHEET_FACE_AND_PATH',
+  'SHEET_EDGES',
+  'SHEET_BODY',
+  'SHEET_CREATE_FIRST',
+  'SHEET_UNFOLD_3D',
+  'SHEET_FLAT_PATTERN',
+]);
+
+const FRAME_STARTER_CODES: ReadonlySet<PrereqCode> = new Set([
+  'FRAME_GUSSET_TWO_MEMBERS',
+  'FRAME_END_CAP_MEMBER',
+  'FRAME_WELD_BEAD_TARGET',
+  'FRAME_WELD_BEAD_END_CAP',
+  'FRAME_TWO_MEMBERS',
+  'FRAME_MEMBER',
+]);
+
+const HOLLOW_STARTER_CODES: ReadonlySet<PrereqCode> = new Set([
+  'MESH_HOLLOW_FIRST',
+  'MESH_HOLLOW_FOR_PRINTING_FIRST',
+]);
+
+const SHAFT_STARTER_CODES: ReadonlySet<PrereqCode> = new Set([
+  'SHAFT_CREATE_FIRST',
+  'SHAFT_SELECT_COMMAND',
+]);
+
 /** Map a blocked cross-domain command to a 1-click starter command that creates its required base body. */
 export function starterCommandForPrereq(
   commandId: string,
   rawReason: string,
   doc?: StudioDoc,
   locale: StudioLocale = loadStudioLocale(),
+  prereq?: StructuredPrereq,
 ): DomainStarterAction | null {
+  const code = prereq?.code;
   const lower = rawReason.toLowerCase();
   if (
     (commandId === 'sheet-flange' || commandId === 'sheet-bend' || commandId === 'sheet-hem' || commandId === 'sheet-jog' || commandId === 'sheet-path-flange' || commandId === 'sheet-gusset' || commandId === 'sheet-corner-relief'
       || commandId === 'sheet-bead' || commandId === 'sheet-louver' || commandId === 'sheet-dimple' || commandId === 'sheet-perforate' || commandId === 'sheet-flat-pattern')
-    && (/\bsheet\b/.test(lower) || /판금|시트/.test(rawReason))
+    && ((code && SHEET_STARTER_CODES.has(code)) || /\bsheet\b/.test(lower) || /판금|시트/.test(rawReason))
     && !hasActiveSheetMetalNode(doc)
   ) {
     return { commandId: 'sheet-profile', label: studioT(locale, 'prereq.starter.sheetProfile') };
   }
-  if (commandId === 'subd-edit' && /\bsubd\b/.test(lower)) {
+  if (commandId === 'subd-edit' && (code === 'SUBD_CREATE_FIRST' || /\bsubd\b/.test(lower))) {
     return { commandId: 'subd-box', label: studioT(locale, 'prereq.starter.subdBox') };
   }
-  if (commandId === 'lattice' && (/\bhollow\b/.test(lower) || /셸|속비우기/.test(rawReason))) {
+  if (commandId === 'lattice' && ((code && HOLLOW_STARTER_CODES.has(code)) || /\bhollow\b/.test(lower) || /셸|속비우기/.test(rawReason))) {
     return { commandId: 'hollow', label: studioT(locale, 'prereq.starter.hollow') };
   }
   if (
     (commandId === 'gusset' || commandId === 'end-cap' || commandId === 'weld-bead')
-    && (/\bframe\b/.test(lower) || /프레임/.test(rawReason))
+    && ((code && FRAME_STARTER_CODES.has(code)) || /\bframe\b/.test(lower) || /프레임/.test(rawReason))
     && !hasActiveFrameNode(doc)
   ) {
     return { commandId: 'frame', label: studioT(locale, 'prereq.starter.frame') };
   }
   if (
     (commandId === 'key' || commandId === 'retaining-ring' || commandId === 'pin')
-    && (/\bshaft\b/.test(lower) || /샤프트/.test(rawReason))
+    && ((code && SHAFT_STARTER_CODES.has(code)) || (/\bshaft\b/.test(lower) || /샤프트/.test(rawReason)))
+    && code !== 'SHAFT_NO_KEYSEAT'
+    && code !== 'SHAFT_NO_RING_GROOVE'
+    && code !== 'SHAFT_NO_CROSS_HOLE'
     && !/\bhas no\b/.test(lower)
     && !(doc?.nodes.some(n => n.kind === 'shaft' && !n.suppressed))
   ) {

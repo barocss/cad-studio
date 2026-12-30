@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from 'react';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { classifyCommandPrereq } from '../app/commandPrereq';
+import { studioCommandAvailability } from '../app/starterCatalogs';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
@@ -261,9 +262,9 @@ function QuickCommandButtons({
       {ids.map(id => {
         const cmd = findCmd(id);
         if (!cmd) return null;
-        const avail = cmd.available(ctx);
+        const avail = studioCommandAvailability(cmd, ctx);
         const label = localizedCommandTooltipLabel(cmd, t);
-        const prereq = !avail.ok && avail.reason ? classifyCommandPrereq(avail.reason, locale) : null;
+        const prereq = !avail.ok && (avail.prereq || avail.reason) ? classifyCommandPrereq(avail.prereq ?? avail.reason, locale) : null;
         return (
           <Button
             key={id}

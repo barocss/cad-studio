@@ -19,7 +19,9 @@ type Vec3 = [number, number, number];
 export const STEPS_COMMAND: Command = {
   id: 'assembly-steps', label: 'Assembly steps', icon: 'open_with', group: 'inspect', keywords: 'steps instructions assembly sequence order guide manual',
   hint: 'Explain how the assembly goes together, step by step: the parts each step adds, a view and an explode scale (display only)',
-  available: ctx => ctx.doc.instances?.length ? { ok: true } : { ok: false, reason: 'Assembly steps need placed parts: add a part to the assembly first.' },
+  available: ctx => ctx.doc.instances?.length
+    ? { ok: true }
+    : { ok: false, code: 'ASSEMBLY_PLACED_PARTS', reason: 'Assembly steps need placed parts: add a part to the assembly first.' },
 };
 
 const isValidSteppableRef = (doc: Pick<StudioDoc, 'instances'>, id: string): boolean => {
