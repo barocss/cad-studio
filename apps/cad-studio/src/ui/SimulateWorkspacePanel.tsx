@@ -291,6 +291,32 @@ export function resolveSimulateTwinVisibility(input: SimulateTwinVisibilityInput
   };
 }
 
+/** Validates FEA Target Safety Factor draft text strictly within `[1, 10]` (#1998). */
+export function parseTargetSafetyFactorInput(
+  raw: string,
+): { readonly valid: true; readonly value: number } | { readonly valid: false; readonly errorKey: 'simulate.error.invalidTargetSf' } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, errorKey: 'simulate.error.invalidTargetSf' };
+  const v = Number(trimmed);
+  if (!Number.isFinite(v) || v < 1 || v > 10) {
+    return { valid: false, errorKey: 'simulate.error.invalidTargetSf' };
+  }
+  return { valid: true, value: v };
+}
+
+/** Validates FEA face Pressure (MPa) draft text strictly within `(0, 1_000_000]` (#1998). */
+export function parsePositivePressureInput(
+  raw: string,
+): { readonly valid: true; readonly value: number } | { readonly valid: false; readonly errorKey: 'simulate.error.invalidPressure' } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, errorKey: 'simulate.error.invalidPressure' };
+  const v = Number(trimmed);
+  if (!Number.isFinite(v) || v <= 0 || v > 1_000_000) {
+    return { valid: false, errorKey: 'simulate.error.invalidPressure' };
+  }
+  return { valid: true, value: v };
+}
+
 /** Humanizes raw kernel B-Rep face identifiers (e.g. `n1.side3` -> `Side Face 4` / `측면 4`, `n1.top` -> `Top Face` / `상단 면`) for UI display. */
 export function humanizeBrepFaceLabel(
   raw: string,
@@ -401,6 +427,8 @@ export function SimulateWorkspacePanel({
   const setConstraintKind = (next: ExtendedConstraintKind) => patchSimulateSession({ constraintKind: next });
   const draftPressureText = simulateSession.draftPressureText;
   const setDraftPressureText = (next: string) => patchSimulateSession({ draftPressureText: next });
+  const parsedDraftPressure = parsePositivePressureInput(draftPressureText);
+  const invalidDraftPressure = draftPressureText.trim().length > 0 && !parsedDraftPressure.valid;
   const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | 'simulate.error.selectFaceFirst' | null>(null);
   const [targetSfDraft, setTargetSfDraft] = useState<string>(() => String(study.targetSafetyFactor ?? 2.0));
   const [targetSfError, setTargetSfError] = useState<boolean>(false);
@@ -424,7 +452,10 @@ export function SimulateWorkspacePanel({
   const [invalidatedReason, setInvalidatedReason] = useState<SimulationInvalidationReason | null>(null);
 
   useEffect(() => {
-    if (outcome?.ok) setInvalidatedReason(null);
+    if (outcome?.ok) {
+      setInvalidatedReason(null);
+      setBcValidationError(null);
+    }
   }, [outcome]);
 
   useEffect(() => {
@@ -442,6 +473,11 @@ export function SimulateWorkspacePanel({
   }, []);
 
   const picked = faceTargetFromPick(bodies, selectedFaces[0]);
+  useEffect(() => {
+    if (picked && bcValidationError === 'simulate.error.selectFaceFirst') {
+      setBcValidationError(null);
+    }
+  }, [picked, bcValidationError]);
   const matSpec = STATIC_FEA_MATERIALS[study.material];
   const primaryBody = bodies[selectedFaces[0]?.body ?? 0] ?? bodies[0];
   const partMaterialId = primaryBody ? materialIdOf(doc, primaryBody) : undefined;
@@ -836,7 +872,7 @@ export function SimulateWorkspacePanel({
         </StatusPill>
       </div>
 
-      <DockTabs aria-label={twinVisibility.showModeTabs ? 'Simulate mode' : 'Simulate study tabs'} className="mt-1.5 mb-1">
+      <DockTabs aria-label={twinVisibility.showModeTabs ? t('simulate.aria.modeTabs') : t('simulate.aria.studyTabs')} className="mt-1.5 mb-1">
         <DockTab
           active={mode === 'fea'}
           data-simulate-mode="fea"
@@ -1145,37 +1181,43 @@ export function SimulateWorkspacePanel({
           <span>{t('simulate.targetSfLabel')}</span>
           <span className={NUM}>
             <Input
-              type="number"
+              type="text"
+              inputMode="decimal"
               aria-label={t('simulate.targetSfLabel')}
               aria-invalid={targetSfError || undefined}
               data-simulate-target-sf-input="true"
-              min={1}
-              max={10}
-              step={0.1}
+              className={`font-mono text-xs ${targetSfError ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
               value={targetSfDraft}
+              onFocus={e => e.currentTarget.select()}
               onChange={e => {
                 const raw = e.target.value;
                 setTargetSfDraft(raw);
-                const trimmed = raw.trim();
-                const v = Number(trimmed);
-                if (!trimmed || !Number.isFinite(v) || v < 1 || v > 10) {
+                const parsed = parseTargetSafetyFactorInput(raw);
+                if (!parsed.valid) {
                   setTargetSfError(true);
                   return;
                 }
                 setTargetSfError(false);
-                updateStudy({ targetSafetyFactor: v }, !!outcome?.ok);
+                updateStudy({ targetSafetyFactor: parsed.value }, !!outcome?.ok);
               }}
               onBlur={() => {
-                const trimmed = targetSfDraft.trim();
-                const v = Number(trimmed);
-                if (!trimmed || !Number.isFinite(v) || v < 1 || v > 10) {
-                  setTargetSfDraft(String(study.targetSafetyFactor ?? 2.0));
+                const parsed = parseTargetSafetyFactorInput(targetSfDraft);
+                if (parsed.valid) {
+                  setTargetSfDraft(String(parsed.value));
                   setTargetSfError(false);
+                } else {
+                  setTargetSfError(true);
                 }
               }}
               onKeyDown={e => {
                 e.stopPropagation();
-                if (e.key === 'Escape') {
+                if (e.key === 'Enter') {
+                  const parsed = parseTargetSafetyFactorInput(targetSfDraft);
+                  if (!parsed.valid) {
+                    e.preventDefault();
+                    setTargetSfError(true);
+                  }
+                } else if (e.key === 'Escape') {
                   setTargetSfDraft(String(study.targetSafetyFactor ?? 2.0));
                   setTargetSfError(false);
                 }
@@ -1341,15 +1383,21 @@ export function SimulateWorkspacePanel({
             <span>{t('simulate.bc.pressureLabel')}</span>
             <div className="flex flex-wrap items-center gap-1.5">
               <Input
-                type="number"
+                type="text"
+                inputMode="decimal"
                 aria-label={t('simulate.bc.pressureLabel')}
-                min={0}
-                step={0.1}
-                className="h-7 min-w-[76px] flex-1 text-xs"
+                aria-invalid={invalidDraftPressure || undefined}
+                data-simulate-pressure-input="true"
+                className={`h-7 min-w-[76px] flex-1 font-mono text-xs ${invalidDraftPressure ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                 value={draftPressureText}
+                onFocus={e => e.currentTarget.select()}
                 onChange={e => {
-                  setDraftPressureText(e.target.value);
-                  if (bcValidationError === 'simulate.error.invalidPressure' || bcValidationError === 'simulate.error.invalidArea') {
+                  const next = e.target.value;
+                  setDraftPressureText(next);
+                  const parsed = parsePositivePressureInput(next);
+                  if (next.trim().length > 0 && !parsed.valid) {
+                    setBcValidationError('simulate.error.invalidPressure');
+                  } else if (bcValidationError === 'simulate.error.invalidPressure' || bcValidationError === 'simulate.error.invalidArea') {
                     setBcValidationError(null);
                   }
                 }}
@@ -1361,7 +1409,7 @@ export function SimulateWorkspacePanel({
                 variant="outline"
                 className="h-auto shrink-0 whitespace-normal py-1 text-left leading-tight"
                 data-simulate-pressure-convert="true"
-                disabled={bodies.length === 0 || selectedFaces.length === 0}
+                disabled={bodies.length === 0 || invalidDraftPressure || (!picked && parsedDraftPressure.valid)}
                 onClick={applyPressureAsForce}
               >
                 {t('simulate.bc.applyPressure')}
@@ -1434,7 +1482,7 @@ export function SimulateWorkspacePanel({
                     </span>
                   )}
                 </span>
-                <Button type="button" size="xs" variant="ghost" aria-label={`Remove fixed support ${humanizeBrepFaceLabel(f.face, t)}`} onClick={() => removeFixedFace(idx)}>
+                <Button type="button" size="xs" variant="ghost" aria-label={t('simulate.aria.removeFixed', { face: humanizeBrepFaceLabel(f.face, t) })} onClick={() => removeFixedFace(idx)}>
                   {t('simulate.remove')}
                 </Button>
               </div>
@@ -1453,7 +1501,7 @@ export function SimulateWorkspacePanel({
             <div key={load.id} className="mt-1 flex flex-col gap-0.5">
               <div className="kv" style={{ alignItems: 'center', gap: 4 }}>
                 <span className="text-[11px] font-medium" title={load.target.face}>
-                  {humanizeBrepFaceLabel(load.target.face, t)} · {load.direction}
+                  {humanizeBrepFaceLabel(load.target.face, t)} · {load.direction.toUpperCase()}
                   {isStale && (
                     <span className="ml-1 rounded bg-amber-500/20 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300" data-stale-bc-badge="true">
                       {t('simulate.badge.staleFace')}
@@ -1464,7 +1512,7 @@ export function SimulateWorkspacePanel({
                   <Input
                     type="text"
                     inputMode="decimal"
-                    aria-label={`Load magnitude for ${humanizeBrepFaceLabel(load.target.face)}`}
+                    aria-label={t('simulate.aria.loadMagnitudeFor', { face: humanizeBrepFaceLabel(load.target.face, t) })}
                     aria-invalid={!parsedLoad.valid || undefined}
                     className={`w-24 text-right font-mono text-xs ${!parsedLoad.valid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                     value={draftStr}
@@ -1495,7 +1543,7 @@ export function SimulateWorkspacePanel({
                     onKeyDown={e => e.stopPropagation()}
                   />
                   <span className="mono" style={{ fontSize: 11 }}>N</span>
-                  <Button type="button" size="xs" variant="ghost" aria-label={`Remove load ${load.id}`} onClick={() => removeLoad(load.id)}>
+                  <Button type="button" size="xs" variant="ghost" aria-label={t('simulate.aria.removeLoad', { id: load.id })} onClick={() => removeLoad(load.id)}>
                     ×
                   </Button>
                 </span>
@@ -1553,7 +1601,7 @@ export function SimulateWorkspacePanel({
               size="xs"
               variant={activeField === f.id ? 'secondary' : 'outline'}
               data-simulate-field={f.id}
-              onClick={() => updateStudy({ displayField: f.id }, !!outcome?.ok)}
+              onClick={() => updateStudy({ displayField: f.id }, Boolean(outcome?.ok && !outcome.scalarMapsByField))}
             >
               {t(`simulate.field.${f.id}`)}
             </Button>

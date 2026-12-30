@@ -20,7 +20,7 @@ import {
   type SlicerHandoffFormat,
 } from '../files/slicerHandoff';
 import { detectStockThroughCutViolations } from '../cam/camCutParamValidation';
-import { readDocCamOperations, readDocStockHeightMm } from '../cam/camDocSetup';
+import { readDocCamOperations, readDocCostQuote, readDocStockHeightMm, type DocCam25dConfig } from '../cam/camDocSetup';
 import { CamPanel } from '../viewport/CamPanel';
 import { PrintPanel } from '../viewport/PrintPanel';
 import { TpmsLatticePanel } from './TpmsLatticePanel';
@@ -86,6 +86,8 @@ export interface ManufactureWorkspacePanelProps {
     selection: Selection,
     bounds?: { readonly min: [number, number, number]; readonly max: [number, number, number] },
   ) => void;
+  onCommitCam25d?: (next: DocCam25dConfig) => void;
+  onCommitCostQuote?: (next: ManufactureCostQuoteState) => void;
 }
 
 const SHEET_METAL_RULES = Object.freeze([
@@ -311,10 +313,21 @@ export function ManufactureWorkspacePanel({
   frame,
   mould,
   onFocusFinding,
+  onCommitCam25d,
+  onCommitCostQuote,
 }: ManufactureWorkspacePanelProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
-  const [costQuote, setCostQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
+  const [localCostQuote, setLocalCostQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
+  const costQuote = readDocCostQuote(doc) ?? localCostQuote;
+  const handleCostQuoteChange = (patch: Partial<ManufactureCostQuoteState>) => {
+    const next: ManufactureCostQuoteState = { ...costQuote, ...patch };
+    if (onCommitCostQuote) {
+      onCommitCostQuote(next);
+    } else {
+      setLocalCostQuote(next);
+    }
+  };
   const [showAllDomains, setShowAllDomains] = useState(false);
   const [showAdvancedCam, setShowAdvancedCam] = useState(false);
   const [showTpmsLattice, setShowTpmsLattice] = useState(false);
@@ -588,6 +601,7 @@ export function ManufactureWorkspacePanel({
                 doc={doc}
                 stockHeightMm={stockHeightMm}
                 externalBlockReasons={camExternalBlockReasons}
+                onCam25dChange={onCommitCam25d}
               />
             </div>
             <VCarvePlannerCard doc={doc} />
@@ -615,7 +629,7 @@ export function ManufactureWorkspacePanel({
           doc={doc}
           bodies={bodies}
           quote={costQuote}
-          onQuoteChange={patch => setCostQuote(prev => ({ ...prev, ...patch }))}
+          onQuoteChange={handleCostQuoteChange}
           onFocusFinding={onFocusFinding}
         />
       )}

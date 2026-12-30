@@ -590,3 +590,74 @@ test('#2057 symmetric box frame cut-list parity, dimensionless kFactor, static C
   assert.equal(formatTreeFeatureLabel('Body 1 · Sheet plate T1.5', 'ko'), '바디 1 · 판금 플레이트 T1.5');
   assert.equal(formatTreeFeatureLabel('Frame RHS 50×40×3 #1', 'ko'), '프레임 사각강관 50×40×3 #1');
 });
+
+test('#2000: Frame Labs miter negative weldGap refusal, base plate width upper bound, and Korean localization of MultiBodyInspector & refusals', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { FRAME_MITER_COMMAND } = await import('../src/app/frameStudioCommands');
+  const { commandNumberRule, featureNumberInvalid } = await import('../src/app/featureNumberInput');
+  const { translateHudStepText, translateHudFieldLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { resolveHudQuickSliderFallbackMax } = await import('../src/ui/hudDomainGuards');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // 1. Miter / Corner Trim blocks weldGap < 0 (e.g. -1) and > 50 at both commandNumberRule & build() layers
+  const gapRule = commandNumberRule('frame-miter', 'gap');
+  assert.equal(featureNumberInvalid(-1, gapRule), true, 'weldGap=-1 must be rejected before Apply');
+  assert.equal(featureNumberInvalid(51, gapRule), true, 'weldGap=51 must be rejected before Apply');
+  assert.equal(featureNumberInvalid(0, gapRule), false, 'weldGap=0 must be accepted');
+  assert.equal(featureNumberInvalid(2.5, gapRule), false, 'weldGap=2.5 must be accepted');
+
+  const frameDoc = withNode(emptyDoc(), {
+    kind: 'frame',
+    points: [[0, 0, 0], [300, 0, 0], [300, 200, 0]],
+    segments: [[0, 1], [1, 2]],
+    section: { kind: 'rect-tube', width: 40, height: 40, wall: 3, outerRadius: 0 },
+    corners: { default: 'none', multi: 'none', tee: 'none' },
+  } as never);
+  const frameBodies = bodiesOf(frameDoc);
+  const miterCtx = { doc: frameDoc, bodies: frameBodies, selection: { faces: [], edges: [], bodies: [0, 1] } };
+  assert.throws(
+    () => FRAME_MITER_COMMAND.build!(miterCtx as never, { jointStyle: 'mitre', gap: -1 }),
+    /Weld gap must be between 0 and 50 mm/i,
+  );
+
+  // 2. Base Plate width enforces <= 1000 mm upper bound and quick slider does not blow up to 10000 on 9999
+  const widthRule = commandNumberRule('frame-base-plate', 'width');
+  assert.equal(featureNumberInvalid(9999, widthRule), true, 'Plate width=9999 must be rejected');
+  assert.equal(featureNumberInvalid(0, widthRule), true, 'Plate width=0 must be rejected');
+  assert.equal(featureNumberInvalid(120, widthRule), false, 'Plate width=120 must be accepted');
+  const sliderMax = resolveHudQuickSliderFallbackMax({
+    cmdId: 'frame-base-plate',
+    fieldKey: 'width',
+    curNum: 9999,
+    previewError: true,
+    defaultNum: 120,
+  });
+  assert.ok(sliderMax <= 1000, `Slider max on width=9999 must stay <= 1000, got ${sliderMax}`);
+
+  // 3. Frame Labs & MultiBodyInspector Korean localization
+  assert.equal(translateHudFieldLabel('ko', 'Plate width'), '플레이트 너비');
+  assert.equal(translateHudFieldLabel('ko', 'Separate weldment'), '별도 용접품 (독립 바디 유지)');
+  assert.match(
+    translateHudStepText('ko', 'Select two meeting frame members to apply a miter or butt corner trim.'),
+    /마이터/,
+  );
+  assert.match(
+    translateHudStepText('ko', 'Those two members do not meet at a shared corner.'),
+    /만나지 않습니다/,
+  );
+  assert.match(
+    translateHudStepText('ko', 'That joint takes no fillet bead.'),
+    /필렛 용접 비드/,
+  );
+  assert.match(
+    translateHudStepText('ko', 'Use fillet on square-end/gusset joints, groove on mitres, and corner on flush caps.'),
+    /그루브/,
+  );
+  const multiSrc = readFileSync(resolve(process.cwd(), 'src/ui/MultiBodyInspector.tsx'), 'utf8');
+  assert.doesNotMatch(multiSrc, />Appearance</, 'MultiBodyInspector must not hardcode English Appearance');
+  assert.doesNotMatch(multiSrc, />Export STEP \(/, 'MultiBodyInspector must not hardcode English Export STEP');
+  assert.doesNotMatch(multiSrc, />Delete \(/, 'MultiBodyInspector must not hardcode English Delete');
+  assert.equal(studioT('ko', 'inspector.bulk.exportStepCount', { count: 2 }), 'STEP 내보내기 (2)');
+  assert.equal(studioT('ko', 'inspector.bulk.appearanceTitle'), '외관');
+});

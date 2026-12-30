@@ -271,3 +271,43 @@ test('#1998 / #2032: pressure validation order, BC error reset, static-only FEA 
   assert.ok(formingSrc.includes("tone=\"warn\""), 'Non-sheet warning must use StatusBanner warn tone');
   assert.ok(formingSrc.includes("break-keep text-[12px] font-semibold leading-tight"), 'Forming chart header must prevent Korean orphan syllable wrapping');
 });
+
+test('#1998: Target SF & Pressure strict validators, face-pick stale-error clearing, cached overlay maps, and displacement z-fighting bias', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { parseTargetSafetyFactorInput, parsePositivePressureInput } = await import('../src/ui/SimulateWorkspacePanel');
+
+  // 1. Target Safety Factor strictly accepts [1, 10] and rejects 0, -1, 20, 999999, NaN
+  assert.equal(parseTargetSafetyFactorInput('2').valid, true);
+  assert.equal(parseTargetSafetyFactorInput('1').valid, true);
+  assert.equal(parseTargetSafetyFactorInput('10').valid, true);
+  for (const bad of ['', '0', '-1', '0.5', '10.1', '20', '999999', 'NaN', 'abc']) {
+    const res = parseTargetSafetyFactorInput(bad);
+    assert.equal(res.valid, false, `Target SF "${bad}" must be rejected`);
+    if (!res.valid) assert.equal(res.errorKey, 'simulate.error.invalidTargetSf');
+  }
+
+  // 2. Pressure strictly accepts (0, 1_000_000] and rejects -1, 0, 1e9, NaN
+  assert.equal(parsePositivePressureInput('2.5').valid, true);
+  for (const bad of ['', '0', '-1', '-0.1', '1000001', 'NaN', 'abc']) {
+    const res = parsePositivePressureInput(bad);
+    assert.equal(res.valid, false, `Pressure "${bad}" must be rejected`);
+    if (!res.valid) assert.equal(res.errorKey, 'simulate.error.invalidPressure');
+  }
+
+  // 3. SimulateWorkspacePanel uses type="text" (no browser native English tooltip), clears selectFaceFirst on face pick,
+  //    localizes aria-labels, and reuses scalarMapsByField on overlay switch
+  const simSrc = fs.readFileSync(path.join(process.cwd(), 'src/ui/SimulateWorkspacePanel.tsx'), 'utf8');
+  assert.ok(simSrc.includes("if (picked && bcValidationError === 'simulate.error.selectFaceFirst')"));
+  assert.ok(simSrc.includes("data-simulate-pressure-input=\"true\""));
+  assert.ok(simSrc.includes("load.direction.toUpperCase()"));
+  assert.ok(simSrc.includes("outcome.scalarMapsByField"));
+  assert.doesNotMatch(simSrc, /aria-label=\{`Remove fixed support/);
+  assert.doesNotMatch(simSrc, /aria-label=\{`Load magnitude for/);
+
+  // 4. CPU & WebGPU renderers apply normal/depth bias and suppress undeformed base edges over deformed FEA overlay
+  const cpuRastSrc = fs.readFileSync(path.join(process.cwd(), 'src/viewport/cpu/cpuRasterizer.ts'), 'utf8');
+  assert.ok(cpuRastSrc.includes('normalBiasMm') && cpuRastSrc.includes('hasDeformedScalarOverlay'));
+  const gpuRendSrc = fs.readFileSync(path.join(process.cwd(), 'src/viewport/gpuRenderer.ts'), 'utf8');
+  assert.ok(gpuRendSrc.includes('suppressForDeformedFea'));
+});

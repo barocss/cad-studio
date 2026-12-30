@@ -280,13 +280,14 @@ export function validateCamStockBlockDraft(
 }
 
 /**
- * Splits a G-code program into lines without counting a single trailing empty line after the final newline
- * (fixing #1999: `M30\n` reported 161 lines instead of 160).
+ * Splits a G-code program into non-empty lines so trailing newlines or blank lines
+ * do not inflate the reported G-code line count (fixing #1999: `M30\n` reported 161 lines instead of 160).
  */
 export function splitGcodeLines(raw: string): string[] {
   if (!raw) return [];
-  const trimmed = raw.replace(/\r?\n$/, '');
-  return trimmed ? trimmed.split(/\r?\n/) : [];
+  return raw
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
 }
 
 export function detectStockThroughCutViolations(
