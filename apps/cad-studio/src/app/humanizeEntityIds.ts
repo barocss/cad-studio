@@ -102,6 +102,124 @@ function collapseDuplicateMeshPrefix(label: string): string {
   return label.replace(/^(Mesh)\s+Mesh\s+/i, '$1 ');
 }
 
+const TRANSPARENT_BODY_MODIFIER_KINDS: ReadonlySet<string> = new Set([
+  'circular-pattern',
+  'linear-pattern',
+  'curve-body-pattern',
+  'translate',
+  'rotate',
+  'scale',
+  'mirror',
+  'fillet',
+  'chamfer',
+  'hole',
+  'blind-drill-hole',
+  'draft',
+  'shell',
+  'shell-walls',
+  'thread',
+  'face-thread',
+  'face-knurl',
+  'face-dome',
+  'offset-face',
+  'transform-face',
+  'delete-face',
+  'replace-face',
+  'text-relief',
+]);
+
+const NAMED_PART_PRIMITIVE_KINDS: ReadonlySet<string> = new Set([
+  'gear',
+  'internal-gear',
+  'bevel-gear',
+  'worm-wheel',
+  'worm',
+  'rack',
+  'bearing',
+  'pulley',
+  'sprocket',
+  'spring',
+  'shaft',
+  'text',
+]);
+
+const TRANSPARENT_MADE_COMMANDS: ReadonlySet<string> = new Set([
+  'linear-pattern',
+  'circular-pattern',
+  'curve-body-pattern',
+  'mirror',
+  'move',
+  'rotate',
+  'scale',
+  'fillet',
+  'chamfer',
+  'hole',
+  'draft',
+  'shell',
+]);
+
+/**
+ * Walks up transparent pattern/transform/detail parent links from `startNodeIdx` to preserve
+ * multi-step part identities (`Bolt M6×20` from `fastener`, `Spur gear`, `Bearing`, user-renamed
+ * bodies, etc.) instead of degrading to an internal primitive ancestor like `Extrude 4` (#2014).
+ */
+export function resolveAncestralNamedPartLabel(
+  doc: StudioDoc | undefined,
+  startNodeIdx: number,
+): string | null {
+  if (!Number.isFinite(startNodeIdx) || !doc?.nodes?.[startNodeIdx]) return null;
+  const startNode = doc.nodes[startNodeIdx];
+  if (!startNode || !TRANSPARENT_BODY_MODIFIER_KINDS.has(startNode.kind)) return null;
+
+  let cursor: number | undefined = startNodeIdx;
+  const seen = new Set<number>();
+  let steps = 0;
+  while (typeof cursor === 'number' && cursor >= 0 && cursor < doc.nodes.length && !seen.has(cursor)) {
+    seen.add(cursor);
+    const node: ModelNode | undefined = doc.nodes[cursor];
+    if (!node) break;
+
+    if (steps > 0) {
+      const explicitBodyName = doc.bodies?.[`b${cursor}`]?.name?.trim();
+      if (explicitBodyName) return collapseDuplicateMeshPrefix(explicitBodyName);
+      const explicitNodeName = (node as { name?: string }).name?.trim();
+      if (explicitNodeName && explicitNodeName !== 'cavity' && explicitNodeName !== 'lattice') {
+        return collapseDuplicateMeshPrefix(explicitNodeName);
+      }
+      const madeCmd = (node as { made?: { command?: string } }).made?.command;
+      if (madeCmd && !TRANSPARENT_MADE_COMMANDS.has(madeCmd)) {
+        if (node.kind === 'union' || node.kind === 'rotate' || node.kind === 'thread' || node.kind === 'extrude' || node.kind === 'revolve') {
+          try {
+            const lbl = featureLabel(node, cursor, doc.nodes);
+            if (lbl) return collapseDuplicateMeshPrefix(lbl);
+          } catch { /* fall through */ }
+        }
+      }
+      if (NAMED_PART_PRIMITIVE_KINDS.has(node.kind)) {
+        try {
+          const lbl = featureLabel(node, cursor, doc.nodes);
+          if (lbl) return collapseDuplicateMeshPrefix(lbl);
+        } catch { /* fall through */ }
+      }
+      if (!TRANSPARENT_BODY_MODIFIER_KINDS.has(node.kind)) {
+        break;
+      }
+    }
+
+    const parentRef: { node?: number } | undefined = (node as { parent?: { node?: number } }).parent;
+    const leftRef: { node?: number } | undefined = (node as { left?: { node?: number } }).left;
+    const nextNode: number | undefined = typeof parentRef?.node === 'number'
+      ? parentRef.node
+      : typeof leftRef?.node === 'number'
+        ? leftRef.node
+        : undefined;
+    if (nextNode === undefined) break;
+    cursor = nextNode;
+    steps++;
+  }
+  return null;
+}
+
 function resolveFeatureName(doc: StudioDoc | undefined, nodeId: string): string | null {
   if (!doc?.nodes?.length) return null;
   const idx = doc.nodes.findIndex((node, i) => (node.id ?? `n${i + 1}`) === nodeId);
@@ -139,6 +257,8 @@ function resolveBodyNodeLabel(doc: StudioDoc | undefined, nodeIdx: number): stri
   if (!Number.isFinite(nodeIdx) || !doc?.nodes?.[nodeIdx]) {
     return `Body ${Number.isFinite(nodeIdx) ? nodeIdx + 1 : ''}`.trim();
   }
+  const ancestralNamed = resolveAncestralNamedPartLabel(doc, nodeIdx);
+  if (ancestralNamed) return ancestralNamed;
   let cursor: number | undefined = nodeIdx;
   const seen = new Set<number>();
   while (typeof cursor === 'number' && cursor >= 0 && cursor < doc.nodes.length && !seen.has(cursor)) {
@@ -338,9 +458,17 @@ export function formatStudioBodyName(
     ) {
       raw = formatTreeFeatureLabel(featureLabel(top, ref.node, doc.nodes), locale);
     } else {
-      raw = bodyName(doc, b);
-      if (/^b\d+$/.test(raw.trim())) {
-        raw = resolveBodyNodeLabel(doc, ref.node);
+      const ancestralNamed = resolveAncestralNamedPartLabel(doc, ref.node);
+      if (ancestralNamed) {
+        const side = ref.side === 'solid' ? undefined : ref.side;
+        raw = side
+          ? `${ancestralNamed} · ${side.startsWith('part') ? `solid ${Number(side.slice(4)) + 1}` : side}`
+          : ancestralNamed;
+      } else {
+        raw = bodyName(doc, b);
+        if (/^b\d+(?:_part\d+|_(?:neg|pos))?$/.test(raw.trim())) {
+          raw = resolveBodyNodeLabel(doc, ref.node);
+        }
       }
       if (top && top.kind === 'pulley' && typeof top.grooves === 'number' && top.grooves > 1 && !/\bgrooves?\b|홈/.test(raw)) {
         raw = `${raw} · ${studioT(locale, 'parts.body.pulleyGrooves', { count: top.grooves })}`;

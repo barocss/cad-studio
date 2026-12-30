@@ -1430,6 +1430,10 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     const modeLabel = studioT(locale, textReliefDot[1]!.toLowerCase() === 'emboss' ? 'plastic.textRelief.emboss' : 'plastic.textRelief.deboss');
     return `${studioT(locale, 'plastic.textRelief.title')} (${modeLabel}) · ${textReliefDot[2]!}`;
   }
+  const textDot = /^Text\s*·\s*(.+)$/i.exec(out);
+  if (textDot) {
+    return `${studioT(locale, 'plastic.textRelief.text')} · ${textDot[1]!}`;
+  }
   for (const [enPrefix, koPrefix] of table) {
     if (cleaned === enPrefix) {
       out = koPrefix;

@@ -1,16 +1,32 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { WorkHistory } from '../state/workOwnership';
+import { DEFAULT_SURFACE_ANALYSIS_SETTINGS, type SurfaceAnalysisSettings } from '../viewport/analysis';
 import { RECOVERY_LIMIT, recoveryText, type Recovery, type RecoveryMeta } from './recovery';
 import type { StudioWorkspace } from './workspaceIa';
 
 export const SEAMLESS_RELOAD_HANDOFF_KEY = 'barocss:seamless-reload-handoff';
 export const SEAMLESS_RELOAD_TTL_MS = 60_000;
 const MAX_HANDOFF_HISTORY_ENTRIES = 12;
+const MAX_HANDOFF_LABEL_LENGTH = 256;
+const MAX_HANDOFF_ID_LENGTH = 128;
+
+function sanitizeBoundedString(raw: unknown, maxLen: number): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+}
+
+export type SeamlessReloadAnalysisMode = 'zebra' | 'draft' | 'curvature' | 'overhang' | null;
 
 export interface SeamlessReloadHandoff extends Recovery {
   readonly dirty: boolean;
   readonly workspace: StudioWorkspace;
   readonly designDomain?: string;
+  readonly analysis?: SeamlessReloadAnalysisMode;
+  readonly surfaceAnalysisSettings?: SurfaceAnalysisSettings;
+  readonly dockCollapsed?: boolean;
+  readonly dockSheet?: boolean;
   readonly undoStack?: readonly WorkHistory<StudioDoc>[];
   readonly redoStack?: readonly WorkHistory<StudioDoc>[];
 }
@@ -23,6 +39,56 @@ const VALID_WORKSPACES = new Set<StudioWorkspace>([
   'Simulate',
   'Render',
 ]);
+
+const VALID_ANALYSIS_MODES = new Set<Exclude<SeamlessReloadAnalysisMode, null>>([
+  'zebra',
+  'draft',
+  'curvature',
+  'overhang',
+]);
+
+const VALID_ZEBRA_AXES = new Set<SurfaceAnalysisSettings['zebraAxis']>(['horizontal', 'vertical']);
+const VALID_PULL_AXES = new Set<SurfaceAnalysisSettings['draftPullAxis']>(['x', 'y', 'z', '-x', '-y', '-z']);
+const VALID_CURVATURE_METRICS = new Set<SurfaceAnalysisSettings['curvatureMetric']>(['mean', 'gaussian', 'radius']);
+
+function sanitizeAnalysisMode(raw: unknown): SeamlessReloadAnalysisMode | undefined {
+  if (raw === null) return null;
+  if (typeof raw === 'string' && VALID_ANALYSIS_MODES.has(raw as Exclude<SeamlessReloadAnalysisMode, null>)) {
+    return raw as Exclude<SeamlessReloadAnalysisMode, null>;
+  }
+  return undefined;
+}
+
+function sanitizeSurfaceAnalysisSettings(raw: unknown): SurfaceAnalysisSettings | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const zebraAxis = typeof r.zebraAxis === 'string' && VALID_ZEBRA_AXES.has(r.zebraAxis as SurfaceAnalysisSettings['zebraAxis'])
+    ? (r.zebraAxis as SurfaceAnalysisSettings['zebraAxis'])
+    : DEFAULT_SURFACE_ANALYSIS_SETTINGS.zebraAxis;
+  const zebraStripes = typeof r.zebraStripes === 'number' && Number.isFinite(r.zebraStripes) && r.zebraStripes > 0
+    ? r.zebraStripes
+    : DEFAULT_SURFACE_ANALYSIS_SETTINGS.zebraStripes;
+  const draftPullAxis = typeof r.draftPullAxis === 'string' && VALID_PULL_AXES.has(r.draftPullAxis as SurfaceAnalysisSettings['draftPullAxis'])
+    ? (r.draftPullAxis as SurfaceAnalysisSettings['draftPullAxis'])
+    : DEFAULT_SURFACE_ANALYSIS_SETTINGS.draftPullAxis;
+  const draftAngle = typeof r.draftAngle === 'number' && Number.isFinite(r.draftAngle) && r.draftAngle >= 0
+    ? r.draftAngle
+    : DEFAULT_SURFACE_ANALYSIS_SETTINGS.draftAngle;
+  const curvatureScale = typeof r.curvatureScale === 'number' && Number.isFinite(r.curvatureScale) && r.curvatureScale > 0
+    ? r.curvatureScale
+    : DEFAULT_SURFACE_ANALYSIS_SETTINGS.curvatureScale;
+  const curvatureMetric = typeof r.curvatureMetric === 'string' && VALID_CURVATURE_METRICS.has(r.curvatureMetric as SurfaceAnalysisSettings['curvatureMetric'])
+    ? (r.curvatureMetric as SurfaceAnalysisSettings['curvatureMetric'])
+    : DEFAULT_SURFACE_ANALYSIS_SETTINGS.curvatureMetric;
+  return {
+    zebraAxis,
+    zebraStripes,
+    draftPullAxis,
+    draftAngle,
+    curvatureScale,
+    curvatureMetric,
+  };
+}
 
 function sanitizeHandoffHistory(
   entries: readonly WorkHistory<StudioDoc>[] | undefined,
@@ -50,6 +116,10 @@ export function writeSeamlessReloadHandoff(
     readonly fileName: string;
     readonly displayLabel?: string;
     readonly designDomain?: string;
+    readonly analysis?: SeamlessReloadAnalysisMode;
+    readonly surfaceAnalysisSettings?: SurfaceAnalysisSettings;
+    readonly dockCollapsed?: boolean;
+    readonly dockSheet?: boolean;
     readonly doc: StudioDoc;
     readonly dirty: boolean;
     readonly workspace: StudioWorkspace;
@@ -74,12 +144,18 @@ export function writeSeamlessReloadHandoff(
   }
   try {
     const parsed = JSON.parse(baseText) as Recovery;
-    const trimmedDisplay = typeof input.displayLabel === 'string' ? input.displayLabel.trim() : '';
-    const trimmedDomain = typeof input.designDomain === 'string' ? input.designDomain.trim() : '';
+    const trimmedDisplay = sanitizeBoundedString(input.displayLabel, MAX_HANDOFF_LABEL_LENGTH);
+    const trimmedDomain = sanitizeBoundedString(input.designDomain, MAX_HANDOFF_ID_LENGTH);
+    const sanitizedAnalysis = sanitizeAnalysisMode(input.analysis);
+    const sanitizedAnalysisSettings = sanitizeSurfaceAnalysisSettings(input.surfaceAnalysisSettings);
     const basePayload: SeamlessReloadHandoff = {
       ...parsed,
       ...(trimmedDisplay ? { displayLabel: trimmedDisplay } : {}),
       ...(trimmedDomain ? { designDomain: trimmedDomain } : {}),
+      ...(sanitizedAnalysis !== undefined ? { analysis: sanitizedAnalysis } : {}),
+      ...(sanitizedAnalysisSettings ? { surfaceAnalysisSettings: sanitizedAnalysisSettings } : {}),
+      ...(typeof input.dockCollapsed === 'boolean' ? { dockCollapsed: input.dockCollapsed } : {}),
+      ...(typeof input.dockSheet === 'boolean' ? { dockSheet: input.dockSheet } : {}),
       dirty: Boolean(input.dirty),
       workspace: VALID_WORKSPACES.has(input.workspace) ? input.workspace : 'Design',
     };
@@ -142,14 +218,37 @@ export function peekSeamlessReloadHandoff(
       typeof parsed.workspace === 'string' && VALID_WORKSPACES.has(parsed.workspace as StudioWorkspace)
         ? (parsed.workspace as StudioWorkspace)
         : 'Design';
+    const fileName = sanitizeBoundedString(parsed.fileName, MAX_HANDOFF_LABEL_LENGTH) ?? 'Untitled';
+    const displayLabel = sanitizeBoundedString(parsed.displayLabel, MAX_HANDOFF_LABEL_LENGTH);
+    const tabTitle = sanitizeBoundedString(parsed.tabTitle, MAX_HANDOFF_LABEL_LENGTH);
+    const slotId = sanitizeBoundedString(parsed.slotId, MAX_HANDOFF_ID_LENGTH);
+    const tabId = sanitizeBoundedString(parsed.tabId, MAX_HANDOFF_ID_LENGTH);
+    const kind = parsed.kind === 'saved' || parsed.kind === 'unsaved' ? parsed.kind : undefined;
+    const tabState = parsed.tabState && typeof parsed.tabState === 'object' ? parsed.tabState : undefined;
+    const tabSlots = parsed.tabSlots && typeof parsed.tabSlots === 'object' ? parsed.tabSlots : undefined;
     const undoStack = sanitizeHandoffHistory(parsed.undoStack);
     const redoStack = sanitizeHandoffHistory(parsed.redoStack);
-    const designDomain = typeof parsed.designDomain === 'string' && parsed.designDomain.trim()
-      ? parsed.designDomain.trim()
-      : undefined;
+    const designDomain = sanitizeBoundedString(parsed.designDomain, MAX_HANDOFF_ID_LENGTH);
+    const analysis = sanitizeAnalysisMode(parsed.analysis);
+    const surfaceAnalysisSettings = sanitizeSurfaceAnalysisSettings(parsed.surfaceAnalysisSettings);
+    const dockCollapsed = typeof parsed.dockCollapsed === 'boolean' ? parsed.dockCollapsed : undefined;
+    const dockSheet = typeof parsed.dockSheet === 'boolean' ? parsed.dockSheet : undefined;
     return {
-      ...(parsed as Recovery),
+      fileName,
+      savedAt: parsed.savedAt,
+      doc: parsed.doc,
+      ...(kind ? { kind } : {}),
+      ...(slotId ? { slotId } : {}),
+      ...(tabId ? { tabId } : {}),
+      ...(tabTitle ? { tabTitle } : {}),
+      ...(displayLabel ? { displayLabel } : {}),
+      ...(tabState ? { tabState } : {}),
+      ...(tabSlots ? { tabSlots } : {}),
       ...(designDomain ? { designDomain } : {}),
+      ...(analysis !== undefined ? { analysis } : {}),
+      ...(surfaceAnalysisSettings ? { surfaceAnalysisSettings } : {}),
+      ...(dockCollapsed !== undefined ? { dockCollapsed } : {}),
+      ...(dockSheet !== undefined ? { dockSheet } : {}),
       dirty: Boolean(parsed.dirty),
       workspace,
       ...(undoStack ? { undoStack } : {}),

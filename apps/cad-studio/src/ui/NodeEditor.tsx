@@ -14,7 +14,7 @@ import { sharedHoleLayoutPair } from '../app/sharedHoleLayout';
 import { extrudeDraftFailure, extrudeDraftDependentFilletFailure } from '../app/extrudeDraftFailure';
 import { varyingFilletFailure } from '../app/varyingFilletFailure';
 import { historyFilletInteriorProblems, type FilletInteriorKey } from '../app/filletInteriorInput';
-import { humanizeFaceName, humanizePlaneAttachmentLabel } from '../app/humanizeEntityIds';
+import { humanizeFaceName, humanizePlaneAttachmentLabel, resolveAncestralNamedPartLabel } from '../app/humanizeEntityIds';
 import { countersinkHistoryProblem } from '../app/countersinkHistoryInput';
 import { nodeFilletType } from '../app/filletFamily';
 import { applyMirrorEditToDoc, MIRROR_PLANE_OPTIONS, MIRROR_RESULT_OPTIONS } from '../app/mirrorHistoryEditEnhance';
@@ -264,6 +264,14 @@ export function normalizeNodeEditorEditFields(
       } else if (field.kind === 'number' && field.key === 'z' && field.label === 'Teeth') {
         next = { ...field, key: 'teeth', integerRange: field.integerRange ?? { min: 6, max: 200 } };
       }
+    } else if (
+      (node?.kind === 'difference' || node?.kind === 'union' || node?.kind === 'intersect')
+      && field.key === 'keepTool'
+      && field.label === 'Tool body'
+    ) {
+      // #2014: Disambiguate cad-model's `keepTool` field label (`Tool body`) from the `combineTool` body selector
+      // so the Combine inspector never renders two consecutive `도구 바디` / `Tool body` rows.
+      next = { ...field, label: studioT(loadStudioLocale(), 'combine.field.keepTool') };
     }
     const count = seen.get(next.key) ?? 0;
     seen.set(next.key, count + 1);
@@ -486,8 +494,11 @@ export function augmentNodeEditorFields(
         const cand = ns[i];
         if (!cand) continue;
         if (!mustInclude.has(i) && !isUpstreamBodyCandidate(cand)) continue;
-        let lbl: string = cand.kind;
-        try { lbl = featureLabel(cand, i, ns); } catch { /* fallback to kind */ }
+        const docForName: StudioDoc | undefined = doc ? { ...doc, nodes: [...ns] } : undefined;
+        let lbl: string = resolveAncestralNamedPartLabel(docForName, i) ?? cand.kind;
+        if (lbl === cand.kind) {
+          try { lbl = featureLabel(cand, i, ns); } catch { /* fallback to kind */ }
+        }
         opts.push({ value: String(i), label: formatTreeFeatureLabel(lbl, loadStudioLocale()) });
       }
       return opts;

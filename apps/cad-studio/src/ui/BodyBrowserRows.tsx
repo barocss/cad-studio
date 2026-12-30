@@ -198,15 +198,24 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
 
   const renderBodyRow = (b: BodyResult, i: number) => {
     if (!fresh) {
-      const liveDoc = doc.nodes.length ? doc : namesDoc;
+      const bNodeIdx = refOf(b).node;
+      // #2030: During Undo recalculation (`!fresh`), `doc.nodes` may already have dropped `bNodeIdx`
+      // while stale `bodies` still references it; fall back to `evaluated` / `namesDoc` so raw `b2` never flashes.
+      const liveDoc = doc.nodes[bNodeIdx]
+        ? doc
+        : evaluated.nodes[bNodeIdx]
+          ? evaluated
+          : namesDoc.nodes[bNodeIdx]
+            ? namesDoc
+            : (doc.nodes.length ? doc : namesDoc);
       const rawStaleName = formatBodyTopologyName(formatStudioBodyName(liveDoc, b, bodies, locale), b, t('common.surface'));
       const staleName = formatTreeFeatureLabel(rawStaleName, locale);
       const staleDisplay = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawStaleName), locale);
-      const staleHollowLast = resolveHollowFeatureLabel(liveDoc.nodes, refOf(b).node, locale);
+      const staleHollowLast = resolveHollowFeatureLabel(liveDoc.nodes, bNodeIdx, locale);
       const rawStaleLast = staleHollowLast ?? lastFeature(liveDoc, b);
       const staleLast = staleHollowLast ?? (rawStaleLast ? formatTreeFeatureLabel(rawStaleLast, locale) : null);
       const showStaleLast = Boolean(staleLast && staleLast !== staleName && staleLast !== staleDisplay && formatTreeBodyDisplayName(staleLast) !== staleDisplay);
-      return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? `${staleName} — Evaluating the part: this is the body before the change` : `${staleName} — The part did not evaluate: this is the last good body`}>
+      return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? t('hud.tree.evaluatingBodyTip', { name: staleName }) : t('hud.tree.failedBodyTip', { name: staleName })}>
         <span className="ol-eye" /><span className="ol-swatch" /><span className="ol">{renderPreservedBodyLabel(staleDisplay, staleLast, showStaleLast)}</span></div>;
     }
     const sel = selectedSet.has(i), look = lookOf(doc, b), locked = isBodyLocked(doc, b);
@@ -327,7 +336,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
           data-tree-delete="body"
           data-body-delete={b.key}
           disabled={locked}
-          aria-label={`Delete ${name}`}
+          aria-label={t('tree.deleteBodyTip', { name })}
           data-tip={locked ? t('tree.unlockBeforeDeleteTip', { name }) : t('tree.deleteBodyTip', { name })}
           title={locked ? t('tree.unlockBeforeDeleteTip', { name }) : t('tree.deleteBodyTip', { name })}
           onClick={event => {

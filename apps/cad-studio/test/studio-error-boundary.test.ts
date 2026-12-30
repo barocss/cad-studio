@@ -506,3 +506,99 @@ test('#1717: stale-chunk reload uses cache-busted URL + retry cap and localizes 
   assert.equal(formatTreeFeatureLabel('Surface Extrude 80 · SYM', 'ko'), '곡면 돌출 80 · 대칭');
   assert.equal(formatTreeFeatureLabel('Fillet 1 · Face', 'ko'), '필렛 1 · 면');
 });
+
+test('#2015: seamless reload handoff preserves active document title, zebra analysis state, surfaceAnalysisSettings, and right inspector open state', async () => {
+  const {
+    peekSeamlessReloadHandoff,
+    clearSeamlessReloadHandoff,
+    writeSeamlessReloadHandoff,
+  } = await import('../src/app/seamlessReloadHandoff');
+
+  const mem = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v); },
+    removeItem: (k: string) => { mem.delete(k); },
+  };
+  const status = writeSeamlessReloadHandoff(
+    {
+      fileName: 'MyMotorMount',
+      displayLabel: 'MyMotorMount',
+      designDomain: 'frame',
+      analysis: 'zebra',
+      surfaceAnalysisSettings: {
+        zebraAxis: 'vertical',
+        zebraStripes: 18,
+        draftPullAxis: 'z',
+        draftAngle: 3,
+        curvatureScale: 1.5,
+        curvatureMetric: 'gaussian',
+      },
+      dockCollapsed: false,
+      dockSheet: true,
+      doc: emptyDoc(),
+      dirty: true,
+      workspace: 'Design',
+      now: 5000,
+    },
+    mockStorage,
+  );
+  assert.equal(status, 'ok');
+  const restored = peekSeamlessReloadHandoff(mockStorage, 6000);
+  assert.ok(restored);
+  assert.equal(restored.displayLabel, 'MyMotorMount');
+  assert.equal(restored.designDomain, 'frame');
+  assert.equal(restored.analysis, 'zebra');
+  assert.deepEqual(restored.surfaceAnalysisSettings, {
+    zebraAxis: 'vertical',
+    zebraStripes: 18,
+    draftPullAxis: 'z',
+    draftAngle: 3,
+    curvatureScale: 1.5,
+    curvatureMetric: 'gaussian',
+  });
+  assert.equal(restored.dockCollapsed, false);
+  assert.equal(restored.dockSheet, true);
+  clearSeamlessReloadHandoff(mockStorage);
+
+  // Lifecycle & restore hooks must persist and restore analysis + dock state cleanly.
+  const lifecycleSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/session/useStudioDocumentLifecycle.ts'), 'utf8');
+  assert.match(lifecycleSrc, /analysis:\s*analysisNowRef\.current/);
+  assert.match(lifecycleSrc, /surfaceAnalysisSettings:\s*surfaceAnalysisSettingsNowRef\.current/);
+  assert.match(lifecycleSrc, /dockCollapsed:\s*dockCollapsedNowRef\.current/);
+
+  const tabsSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/session/useStudioTabsAndLabs.ts'), 'utf8');
+  assert.match(tabsSrc, /setPreviewMode\('analysis'\)/);
+  assert.match(tabsSrc, /setAnalysis\(handoff\.analysis\)/);
+  assert.match(tabsSrc, /layout\.setDockCollapsed\(handoff\.dockCollapsed\)/);
+
+  // Labs non-solid ribbon keeps opaque non-overlapping return-solid group separated from scroll container.
+  const modelToolsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ModelTools.tsx'), 'utf8');
+  assert.match(modelToolsSrc, /ribbon-return-solid-group[\s\S]*?bg-\[var\(--panel-solid\)\]/);
+
+  // Corrupted / untrusted sessionStorage handoff fields must never leak through peekSeamlessReloadHandoff.
+  const { SEAMLESS_RELOAD_HANDOFF_KEY } = await import('../src/app/seamlessReloadHandoff');
+  mem.set(SEAMLESS_RELOAD_HANDOFF_KEY, JSON.stringify({
+    fileName: 'ValidDoc',
+    savedAt: 5000,
+    doc: emptyDoc(),
+    dirty: true,
+    workspace: 'Design',
+    displayLabel: 'X'.repeat(50_000),
+    analysis: 'xss_evil_mode',
+    dockCollapsed: 'yes',
+    dockSheet: 123,
+    surfaceAnalysisSettings: { zebraStripes: -99, zebraAxis: 'invalid' },
+    injectedEvilField: 'should_be_stripped',
+  }));
+  const sanitized = peekSeamlessReloadHandoff(mockStorage, 6000);
+  assert.ok(sanitized);
+  assert.equal(sanitized.analysis, undefined, 'Invalid analysis mode must be dropped, not leaked');
+  assert.equal(sanitized.dockCollapsed, undefined, 'Non-boolean dockCollapsed must be dropped');
+  assert.equal(sanitized.dockSheet, undefined, 'Non-boolean dockSheet must be dropped');
+  assert.equal(sanitized.displayLabel?.length, 256, 'Overlong displayLabel must be clamped to 256 chars');
+  assert.equal(sanitized.surfaceAnalysisSettings?.zebraAxis, 'horizontal');
+  assert.equal(sanitized.surfaceAnalysisSettings?.zebraStripes, 12);
+  assert.equal('injectedEvilField' in sanitized, false, 'Unknown sessionStorage keys must not bleed through');
+  clearSeamlessReloadHandoff(mockStorage);
+});

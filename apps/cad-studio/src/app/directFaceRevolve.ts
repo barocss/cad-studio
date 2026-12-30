@@ -25,6 +25,7 @@ import { refOf } from '@barocss/cad-model/app';
 import { featureId, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { refusal } from '@barocss/cad-model/engine';
 import { isCombineHudCommandId, wrapCombineCommand } from './combineCommand';
+import { wrapTextCommand } from './textCommandWrapper';
 import {
   wrapCircularPatternCommand,
   wrapHoleCommand,
@@ -372,6 +373,7 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
 };
 
 const COMBINE_WRAPPED = new WeakMap<Command, Command>();
+const TEXT_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const SOLID_FACE_WRAPPED = new WeakMap<Command, Command>();
 const SUBD_CONVERT_WRAPPED = new WeakMap<Command, Command>();
 const PLANAR_RIB_WRAPPED = new WeakMap<Command, Command>();
@@ -1404,6 +1406,15 @@ export function resolveStudioCommand(cmd: Command): Command {
       wrapped = wrapCombineCommand(cmd);
       COMBINE_WRAPPED.set(cmd, wrapped);
       COMBINE_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'text') {
+    let wrapped = TEXT_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapTextCommand(cmd);
+      TEXT_STUDIO_WRAPPED.set(cmd, wrapped);
+      TEXT_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }
