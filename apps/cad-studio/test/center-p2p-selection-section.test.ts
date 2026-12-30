@@ -227,3 +227,69 @@ test('Named Section Views compose active cuts, edit planes/names, and render cle
   const savedDoc = withSectionViews(rectanglePart(40, 20, 10), [edited, s2]);
   assert.equal(savedDoc.sectionViews?.length, 2);
 });
+
+test('#1986: SectionBar offset input has no spinner, accepts valid/boundary offsets without false spanUnavailable, and measure overlay clamps clear of left Browser panel', async () => {
+  const { resolveSectionOffsetInput, SectionBar } = await import('../src/ui/SectionBar');
+  const { axisPlane } = await import('../src/viewport/sectionView');
+  const { projectedSectionSpan, sectionDragRange } = await import('../src/viewport/sectionSpan');
+  const { clampMeasureOverlayPillLeft } = await import('../src/viewport/view/viewportMeasureOverlay');
+  const { StudioLocaleProvider } = await import('../src/i18n/StudioLocaleContext');
+
+  const box = { min: [0, 0, 0] as [number, number, number], max: [40, 30, 20] as [number, number, number] };
+  const xPlane = axisPlane('x', 20, 'positive');
+  const xRange = sectionDragRange(...projectedSectionSpan(box, xPlane.normal)!)!;
+
+  // Interior value 10 inside [0, 40] resolves cleanly without false spanUnavailable
+  const res10 = resolveSectionOffsetInput(10, xPlane, box, xRange);
+  assert.equal(res10.ok, true);
+  assert.equal(res10.offset, 10);
+
+  // Boundary value 10 on centered Z box [-10, 10] clamps to interior handleRange cleanly (no false spanUnavailable)
+  const centeredBox = { min: [-20, -15, -10] as [number, number, number], max: [20, 15, 10] as [number, number, number] };
+  const zPlane = axisPlane('z', 0, 'positive');
+  const zRange = sectionDragRange(...projectedSectionSpan(centeredBox, zPlane.normal)!)!;
+  const resBoundary = resolveSectionOffsetInput(10, zPlane, centeredBox, zRange);
+  assert.equal(resBoundary.ok, true);
+  assert.ok(resBoundary.offset !== undefined && resBoundary.offset <= zRange.upper && resBoundary.offset >= zRange.lower);
+
+  // Truly out-of-range value returns 'outOfRange' (NOT 'spanUnavailable')
+  const resOut = resolveSectionOffsetInput(99, xPlane, box, xRange);
+  assert.equal(resOut.ok, false);
+  assert.equal(resOut.reason, 'outOfRange');
+
+  // Degenerate box returns 'spanUnavailable'
+  const degenBox = { min: [0, 0, 0] as [number, number, number], max: [0, 0, 0] as [number, number, number] };
+  const resDegen = resolveSectionOffsetInput(10, xPlane, degenBox, xRange);
+  assert.equal(resDegen.ok, false);
+  assert.equal(resDegen.reason, 'spanUnavailable');
+
+  // SectionBar renders decimal text input (no browser number spinner overlapping '20' -> '2')
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(SectionBar, {
+        section: { mode: 'plane', planes: [xPlane] },
+        documentSession: 1,
+        setSection: () => {},
+        hatch: true,
+        setHatch: () => {},
+        box,
+        facePick: null,
+        setFacePick: () => {},
+        onSketch: () => {},
+        eye: () => [0, 0, 100],
+        onProblem: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /data-section-offset-input="true"/);
+  assert.match(html, /type="text"[^>]*inputMode="decimal"|inputMode="decimal"[^>]*type="text"/i);
+  assert.doesNotMatch(html, /data-section-offset-input="true"[^>]*type="number"|type="number"[^>]*data-section-offset-input="true"/);
+
+  // Measure overlay pill clamps clear of --left-floating-end and --inspector-open-w
+  const clampedCss = clampMeasureOverlayPillLeft(42);
+  assert.match(clampedCss, /--left-floating-end/);
+  assert.match(clampedCss, /--inspector-open-w/);
+  assert.match(clampedCss, /^clamp\(/);
+});

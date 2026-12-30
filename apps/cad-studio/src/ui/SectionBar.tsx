@@ -114,6 +114,39 @@ function SectionSketchControls({ excluded, onSketch }: { excluded: boolean; onSk
  * The bar. `box`: the part's and its placed parts' box; `facePick`: the plane a face click sets (its index) or null;
  * `onSketch`: Sketch the section (one plane only); `eye`: where the camera is (a cut-out's default corner faces it).
  */
+export interface SectionOffsetResolution {
+  readonly ok: boolean;
+  readonly offset?: number;
+  readonly displayMm?: number;
+  readonly reason?: 'nonFinite' | 'spanUnavailable' | 'outOfRange';
+}
+
+/**
+ * Validates and resolves a typed section-plane offset against the model's projected bounds (#1986).
+ * Boundary values (e.g. typing `10` on a `[-10, 10]` span) clamp cleanly to the safe interior handle
+ * range instead of triggering a false "no valid section position" error, while genuinely out-of-bounds
+ * values return `'outOfRange'` with an explicit numeric range hint.
+ */
+export function resolveSectionOffsetInput(
+  valueMm: number,
+  plane: SectionPlane,
+  box: { min: Vec3; max: Vec3 },
+  range: { lower: number; upper: number },
+): SectionOffsetResolution {
+  if (!Number.isFinite(valueMm)) return { ok: false, reason: 'nonFinite' };
+  const span = projectedSectionSpan(box, plane.normal);
+  if (!span || !(span[1] > span[0])) return { ok: false, reason: 'spanUnavailable' };
+  const axis = planeAxis(plane);
+  const rawOffset = axis?.keep === 'negative' ? -valueMm : valueMm;
+  const eps = Math.max(1e-4, (span[1] - span[0]) * 1e-4);
+  if (rawOffset < span[0] - eps || rawOffset > span[1] + eps) {
+    return { ok: false, reason: 'outOfRange' };
+  }
+  const clampedMm = Math.max(range.lower, Math.min(range.upper, valueMm));
+  const clampedOffset = axis?.keep === 'negative' ? -clampedMm : clampedMm;
+  return { ok: true, offset: clampedOffset, displayMm: clampedMm };
+}
+
 /** Returns true when SectionBar should expose advanced multi-plane/box/cutout/exclusion controls (#835). */
 export function isSectionAdvancedMode(
   section: Pick<Section, 'mode'>,
@@ -201,14 +234,17 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         const displayStep = unitLabel === 'mm' ? 0.5 : unitLabel === 'in' ? 0.05 : unitLabel === 'cm' ? 0.1 : 0.001;
         const step = Math.max(0.1, Number(((range.upper - range.lower) / 100).toFixed(2)));
         const applyVal = (v: number): boolean => {
-          if (!Number.isFinite(v)) return false;
-          const nextOffset = axis?.keep === 'negative' ? -v : v;
-          const span = projectedSectionSpan(box, p.normal);
-          if (!span || !(nextOffset > span[0] && nextOffset < span[1])) {
-            onProblem(t('sectionBar.spanUnavailable'));
+          const resolved = resolveSectionOffsetInput(v, p, box, range);
+          if (!resolved.ok || resolved.offset === undefined) {
+            if (resolved.reason === 'spanUnavailable') {
+              onProblem(t('sectionBar.spanUnavailable'));
+            } else if (resolved.reason === 'outOfRange') {
+              onProblem(t('sectionBar.offsetOutOfRange', { min: fmt(displayMin), max: fmt(displayMax), unit: unitLabel }));
+            }
             return false;
           }
-          one(0, { ...p, offset: nextOffset });
+          onProblem(null);
+          one(0, { ...p, offset: resolved.offset });
           return true;
         };
         const commitOffsetDraft = (raw: string) => {
@@ -234,15 +270,16 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               }}
             />
             <Input
-              type="number"
+              type="text"
+              inputMode="decimal"
               data-section-offset-input="true"
               aria-label={translateUxPolish(locale, 'sectionBar.positionInputAria')}
-              min={displayMin}
-              max={displayMax}
-              step={displayStep}
               value={offsetDraft ?? String(roundedDisplayVal)}
-              className="h-6! w-[76px] min-w-[68px] px-1.5! text-right font-mono text-[11px]! text-foreground tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              onChange={event => setOffsetDraft(event.currentTarget.value)}
+              className="h-6! w-[76px] min-w-[68px] px-1.5! text-right font-mono text-[11px]! text-foreground tabular-nums"
+              onChange={event => {
+                onProblem(null);
+                setOffsetDraft(event.currentTarget.value);
+              }}
               onFocus={event => event.currentTarget.select()}
               onBlur={event => {
                 if (offsetDraft !== null) commitOffsetDraft(event.currentTarget.value);
@@ -256,6 +293,15 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
                   event.preventDefault();
                   event.stopPropagation();
                   setOffsetDraft(null);
+                } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const curParsed = Number((offsetDraft ?? String(roundedDisplayVal)).trim());
+                  const baseDisplay = Number.isFinite(curParsed) ? curParsed : roundedDisplayVal;
+                  const delta = event.key === 'ArrowUp' ? displayStep : -displayStep;
+                  const nextDisplay = Math.round((baseDisplay + delta) * displayPrecision) / displayPrecision;
+                  setOffsetDraft(null);
+                  applyVal(displayUnitToMm(nextDisplay, unitLabel));
                 }
               }}
             />
@@ -342,18 +388,21 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       {section.mode === 'plane' && sectionExclusion && <div role="group" aria-label={t('sec.exclusionsAria')}>
         <Button size="sm" variant="ghost" disabled={sectionExclusion.selectionReason !== null} onClick={() => { if (sectionExclusion.selectionReason === null) sectionExclusion.excludeSelected(); }}>{t('sectionBar.excludeSelected')}</Button>
         {sectionExclusion.selectionReason && <p className="small muted" role="status">{sectionExclusion.selectionReason}</p>}
-        {sectionExclusion.ids.map(id => <div key={id} className="small">
-          <span>{sectionExclusion.labels.find(item => item.id === id)?.name ?? id} ({id})</span>{' '}
-          <Button size="sm" variant="ghost" aria-label={`Restore section for ${id}`} onClick={() => sectionExclusion.restore(id)}>{t('sectionBar.restoreSection')}</Button>
-        </div>)}
+        {sectionExclusion.ids.map(id => {
+          const itemName = sectionExclusion.labels.find(item => item.id === id)?.name ?? id;
+          return <div key={id} className="small">
+            <span>{itemName} ({id})</span>{' '}
+            <Button size="sm" variant="ghost" aria-label={t('sectionBar.restoreBodyAria', { name: itemName })} onClick={() => sectionExclusion.restore(id)}>{t('sectionBar.restoreSection')}</Button>
+          </div>;
+        })}
         {excluded && <><Button size="sm" variant="ghost" onClick={sectionExclusion.clear}>{t('sectionBar.restoreAll')}</Button><p className="small muted" role="status">{exclusionReason}</p></>}
         <p className="small muted">{t('sectionBar.displayOnlyNote')}</p>
       </div>}
       {section.mode === 'box' && <>
         <Button size="sm" variant="ghost" aria-label={t('sec.resetBoxAria')} data-tip={t('section.resetBoxTip')} data-tip-desc={t('section.resetBoxDesc')} onClick={() => set(boxSection(box.min, box.max).planes, 'box')}><Icon name="restart_alt" small /></Button></>}
-      {(section.mode === 'planes' || section.mode === 'cutout') && <>{section.planes.map((p, i) => <span key={i} className="section-plane" aria-label={`Section plane ${i + 1}`}>
-        <span className="mono small" aria-label={`Section plane ${i + 1} is`}>{label(p)}</span>{axisButtons(i)}{faceButton(i)}{flip(i)}
-        {section.planes.length > 2 && <Button size="sm" variant="ghost" aria-label={`Remove section plane ${i + 1}`} onClick={() => set(section.planes.filter((_, j) => j !== i))}><Icon name="close" small /></Button>}</span>)}
+      {(section.mode === 'planes' || section.mode === 'cutout') && <>{section.planes.map((p, i) => <span key={i} className="section-plane" aria-label={t('sectionBar.planeLabelAria', { index: i + 1 })}>
+        <span className="mono small" aria-label={t('sectionBar.planePosAria', { index: i + 1 })}>{label(p)}</span>{axisButtons(i)}{faceButton(i)}{flip(i)}
+        {section.planes.length > 2 && <Button size="sm" variant="ghost" aria-label={t('sectionBar.removePlaneAria', { index: i + 1 })} onClick={() => set(section.planes.filter((_, j) => j !== i))}><Icon name="close" small /></Button>}</span>)}
         {section.planes.length < 3 && <Button size="sm" variant="ghost" aria-label={t('sec.addPlaneAria')} data-tip={t('section.addPlaneTip')} data-tip-desc={section.mode === 'cutout' ? t('section.addPlaneCutoutDesc') : undefined} onClick={() => set(section.mode === 'cutout' ? [...section.planes, cutoutCorner(box, eye(), 3)[2] ?? null] : [...section.planes, middlePlane(AXES.find(a => !section.planes.some(p => planeAxis(p) && 'xyz'[planeAxis(p)!.k] === a)) ?? 'z', box)])}><Icon name="add" small /></Button>}</>}
       {section.mode !== 'plane' && <Button size="sm" variant="ghost" aria-label={t('sec.sketchSectionAria')} disabled data-tip={t('section.sketchTip')} data-tip-desc={t('section.sketchOnePlaneDesc')}><Icon name="cad-sketch" small /></Button>}
     </div>}

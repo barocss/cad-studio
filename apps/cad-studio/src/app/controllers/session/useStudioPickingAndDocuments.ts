@@ -500,10 +500,21 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
         next.delete(bodyKey);
         return next;
       });
+      // Clear stale face/edge selection on refold so no idle arrow gizmo ghost lingers (#1981).
+      setSelection(emptySel);
       return;
     }
     // Verify the 3D unfolded mesh can actually be built before flipping UI state to "Refold" (#1550, #1546, #1536).
     const targetBody = bodiesRef.current.find(b => b.key === bodyKey);
+    if (targetBody?.flat && (targetBody.flat.bends?.length ?? 0) === 0) {
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'sheet.unfold3d.noBendsTitle'),
+        hint: studioT(locale, 'sheet.unfold3d.noBendsHint'),
+        detail: '',
+      });
+      return;
+    }
     if (!targetBody || !buildUnfoldedSheet3DBody(targetBody)) {
       const locale = loadStudioLocale();
       setToast({
@@ -519,7 +530,7 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
       next.add(bodyKey);
       return next;
     });
-  }, [bodiesRef, setToast]);
+  }, [bodiesRef, setSelection, setToast]);
   const { flatPatternOpen, setFlatView, loadBendTable, dialog: flatPattern } = useStudioSheetPatterns({
     source: sheetRuleSource,
     previewBodies,

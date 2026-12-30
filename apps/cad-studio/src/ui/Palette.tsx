@@ -30,6 +30,32 @@ const FILLET_TYPE_LABEL_KEYS = {
 
 export type PaletteRowAvailability = 'ready' | 'unavailable' | 'blocked';
 
+/**
+ * Decides whether a keydown event inside Command Palette should execute the highlighted command (#1980).
+ * Supports both standard Enter/NumpadEnter and Korean IME composition-commit Enter (where trailing
+ * Hangul syllables like `'3D 스케치'` fire `key: 'Process', code: 'Enter', isComposing: true`).
+ */
+export function shouldSubmitPaletteEnter(
+  event: {
+    readonly key?: string;
+    readonly code?: string;
+    readonly isComposing?: boolean;
+    readonly keyCode?: number;
+    readonly shiftKey?: boolean;
+    readonly ctrlKey?: boolean;
+    readonly metaKey?: boolean;
+    readonly altKey?: boolean;
+  },
+  hasQueryAndMatch: boolean,
+): boolean {
+  if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
+  const isEnterKey = event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter';
+  if (!isEnterKey) return false;
+  const composing = Boolean(event.isComposing) || event.keyCode === 229;
+  if (!composing) return true;
+  return hasQueryAndMatch && (event.code === 'Enter' || event.code === 'NumpadEnter');
+}
+
 /** Computes workspace-context and availability metadata for a Palette command row (#861). */
 export function resolvePaletteRowAvailability(
   available: boolean,
@@ -76,6 +102,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
   const [q, setQ] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const input = useRef<HTMLInputElement>(null), reasonId = useId();
+  const submittedRef = useRef(false);
   const reason = paletteExecutionReason(execution);
   const all = useMemo(() => {
     const base = withStudioCommands(commands);
@@ -92,9 +119,11 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
     return firstReady?.c.id ?? list[0]?.c.id ?? '';
   }, [autoFinishSketch, execution, list, selectedId]);
   const triggerPaletteRow = (c: StudioCommand) => {
+    if (submittedRef.current) return;
     const blocked = paletteCommandBlocked(c, execution);
     const packId = domainPackForCommand(c.id);
     runPaletteSelection(blocked, true, () => {
+      submittedRef.current = true;
       const wsTarget = resolveWorkspacePaletteTarget(c.id);
       if (wsTarget) {
         onClose();
@@ -109,6 +138,24 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
     }, () => input.current?.focus());
   };
   const handlePaletteKeyDown = (e: React.KeyboardEvent) => {
+    const targetRow = list.find(row => row.c.id === activeValue) ?? list[0];
+    if (shouldSubmitPaletteEnter({
+      key: e.key,
+      code: e.code,
+      isComposing: e.nativeEvent.isComposing,
+      keyCode: e.keyCode,
+      shiftKey: e.shiftKey,
+      ctrlKey: e.ctrlKey,
+      metaKey: e.metaKey,
+      altKey: e.altKey,
+    }, q.trim().length > 0 && Boolean(targetRow))) {
+      e.stopPropagation();
+      if (targetRow) {
+        e.preventDefault();
+        triggerPaletteRow(targetRow.c);
+      }
+      return;
+    }
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
       if (list.length === 0) return;
@@ -131,14 +178,6 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
           el?.scrollIntoView?.({ block: 'nearest' });
         }
       }
-      return;
-    }
-    if (e.key !== 'Enter' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
-    e.stopPropagation();
-    const targetRow = list.find(row => row.c.id === activeValue) ?? list[0];
-    if (targetRow) {
-      e.preventDefault();
-      triggerPaletteRow(targetRow.c);
     }
   };
   const localizedWorkspaceLabel = workspace

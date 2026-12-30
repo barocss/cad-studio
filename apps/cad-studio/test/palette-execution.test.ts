@@ -121,3 +121,39 @@ test('Korean Ctrl+K search covers boolean, scale, equation curve, trim, sketch o
   const afterMatDoc = { ...beforeDoc, bodies: { b0: { material: 'steel' } } };
   assert.equal(describeHistoryAction(beforeDoc, afterMatDoc, 'ko'), '재질 변경');
 });
+
+test('#1980: Ctrl+K Enter executes 3D Sketch (including Korean IME), SKELETON/open-path-sweep labels are localized, and Pipe computes surface area', async () => {
+  const { shouldSubmitPaletteEnter } = await import('../src/ui/Palette');
+  const { SKETCH3D_COMMAND } = await import('../src/skeleton/useSkeletonEditor');
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { computeMeshSurfaceAreaMm2, resolveBodySurfaceAreaMm2 } = await import('../src/ui/SelectionInspector');
+
+  // 1. '3D 스케치' ranks sketch3d #1 in KO paletteList
+  const allWith3d = [...commands, SKETCH3D_COMMAND];
+  const rows = paletteList('3D 스케치', ctx, allWith3d, undefined, 'ko');
+  assert.equal(rows[0]?.c.id, 'sketch3d');
+
+  // 2. Enter executes normally AND during Korean IME composition commit (key='Process', code='Enter', isComposing=true)
+  assert.equal(shouldSubmitPaletteEnter({ key: 'Enter', code: 'Enter', isComposing: false }, true), true);
+  assert.equal(shouldSubmitPaletteEnter({ key: 'Process', code: 'Enter', isComposing: true, keyCode: 229 }, true), true);
+  assert.equal(shouldSubmitPaletteEnter({ key: 'Process', code: 'NumpadEnter', isComposing: true, keyCode: 229 }, true), true);
+  assert.equal(shouldSubmitPaletteEnter({ key: 'Process', code: 'Enter', isComposing: true, keyCode: 229 }, false), false);
+  assert.equal(shouldSubmitPaletteEnter({ key: 'Enter', code: 'Enter', shiftKey: true }, true), false);
+
+  // 3. 'Skeleton 1' and 'open-path-sweep' are localized cleanly in both KO and EN
+  assert.equal(formatTreeFeatureLabel('Skeleton 1', 'ko'), '3D 패스 1');
+  assert.equal(formatTreeFeatureLabel('Skeleton 1', 'en'), '3D Path 1');
+  assert.equal(formatTreeFeatureLabel('open-path-sweep', 'ko'), '스윕');
+  assert.equal(formatTreeFeatureLabel('open-path-sweep', 'en'), 'Sweep');
+
+  // 4. Pipe / sweep surface area fallback computes exact area from triangle mesh when body.area & face.area are absent
+  // Unit 10x10 square made of 2 right triangles -> exact area = 100 mm²
+  const positions = new Float32Array([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0]);
+  const indices = new Uint32Array([0, 1, 2, 0, 2, 3]);
+  assert.equal(computeMeshSurfaceAreaMm2(positions, indices), 100);
+  const pipeBody = {
+    area: undefined,
+    mesh: { positions, indices, faces: [{ area: 0 }] },
+  } as unknown as Parameters<typeof resolveBodySurfaceAreaMm2>[0];
+  assert.equal(resolveBodySurfaceAreaMm2(pipeBody), 100);
+});

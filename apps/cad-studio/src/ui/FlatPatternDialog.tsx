@@ -48,7 +48,7 @@ export interface FlatPatternDialogProps {
   name: string;
   onClose: () => void;
   onEditSharedRules?: () => void;
-  onWriteDxf?: (document: DxfDocument, version: DxfVersion) => Promise<Uint8Array | { error: string } | null>;
+  onWriteDxf?: (document: DxfDocument, version: DxfVersion, fileNameHint?: string) => Promise<Uint8Array | { error: string } | null>;
   bendActions?: readonly FlatBendAction[];
 }
 
@@ -116,9 +116,10 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
   const exportDxf = async () => {
     if (!onWriteDxf) return;
     const suffix = profile === 'default' ? '' : `-${profile}`;
-    const result = await onWriteDxf(flatPatternDxf(flat, dxfOptions()), version);
+    const outFileName = `${name}-flat${suffix}.dxf`;
+    const result = await onWriteDxf(flatPatternDxf(flat, dxfOptions()), version, outFileName);
     if (result instanceof Uint8Array) {
-      downloadBytes(result, `${name}-flat${suffix}.dxf`, 'image/vnd.dxf');
+      downloadBytes(result, outFileName, 'image/vnd.dxf');
     }
   };
 

@@ -10,6 +10,7 @@ import {
   readExportMeshSettings,
 } from './exportMeshSettings';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { getShortcutLabel, loadKeymapPreferences } from '../app/commands/keymap';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { bodyTopologyLabel, nativeBoundaryLabel } from '../ui/bodyTopologyLabel';
@@ -115,8 +116,44 @@ const stlMeshLoss = (unit: StlExportUnit, format: StlExportFormat = 'binary') =>
   }
   return studioT(locale, 'stlExport.loss.trianglesOnly', { unit: unitName });
 };
-const stlPlacedLoss = 'Visible placed parts are omitted. Automatic writes root bodies only.';
+const stlPlacedLoss = (locale = loadStudioLocale()) =>
+  studioT(locale, 'stlExport.loss.placedOmittedAuto');
 const asciiHasFacets = (bytes: Uint8Array) => /\bfacet\s+normal\b/i.test(new TextDecoder().decode(bytes));
+
+/** Strips raw internal body keys like `(b2_1)` from display labels in export summaries (#1983). */
+export function sanitizeExportBodyLabel(rawName: string): string {
+  return rawName.replace(/\s*\(\s*b\d+(?:[_\-.][A-Za-z0-9]+)*\s*\)/g, '').trim();
+}
+
+/** Deterministic lightweight DXF entity/byte-size estimate for the active projection plane (#1983). */
+export function estimateDxfExportMetrics(
+  nodes: readonly StudioDoc['nodes'][number][],
+  bodies: readonly BodyResult[],
+): { readonly entityCount: number; readonly estimatedBytes: number } {
+  let edgeSegments = 0;
+  for (const body of bodies) {
+    const arr = body.mesh.edgeLines;
+    if (arr && arr.length >= 6) {
+      edgeSegments += Math.floor(arr.length / 6);
+    }
+  }
+  if (edgeSegments > 0) {
+    // Projected 2D silhouette typically deduplicates ~50% of 3D edge pairs; each DXF LINE entity is ~110 B.
+    const entityCount = Math.max(1, Math.round(edgeSegments * 0.6));
+    return { entityCount, estimatedBytes: 420 + entityCount * 110 };
+  }
+  let sketchEntities = 0;
+  for (const node of nodes) {
+    if (!node || node.suppressed) continue;
+    if (node.kind === 'sketch') {
+      sketchEntities += node.profile === 'circle' ? 1 : 4;
+    }
+  }
+  if (sketchEntities > 0) {
+    return { entityCount: sketchEntities, estimatedBytes: 420 + sketchEntities * 120 };
+  }
+  return { entityCount: 0, estimatedBytes: 0 };
+}
 
 function lastStepMeshes(): StepMeshes {
   try { const stored = localStorage.getItem('studio.stepMeshes'); if (stored === 'planar' || stored === 'tessellated') return stored; } catch { /* private mode */ }
@@ -259,10 +296,17 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       ? [{ value: 'assembly' as const, label: studioT(stlLocale, 'stlExport.targetAssembly', { count: stlAssemblyBodies.length }) }]
       : []),
     ...(bodies.length > 1
-      ? bodies.map(body => ({
-          value: `body:${body.key}` as StlExportTargetScope,
-          label: `Body: ${bodyName(doc, body)}${lookOf(doc, body).hidden ? ' [hidden]' : ''}`,
-        }))
+      ? bodies.map(body => {
+          const cleanName = sanitizeExportBodyLabel(formatTreeFeatureLabel(formatStudioBodyName(doc, body, bodies, stlLocale), stlLocale));
+          return {
+            value: `body:${body.key}` as StlExportTargetScope,
+            label: studioT(
+              stlLocale,
+              lookOf(doc, body).hidden ? 'stlExport.targetSingleBodyHidden' : 'stlExport.targetSingleBody',
+              { name: cleanName },
+            ),
+          };
+        })
       : []),
   ];
   const stlSelectedBodies = effectiveStlTarget === 'selected'
@@ -278,20 +322,23 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const stlOmittedUnselectedCount = (effectiveStlTarget === 'selected' || effectiveStlTarget.startsWith('body:'))
     ? Math.max(0, bodies.length - stlSelectedBodies.length)
     : 0;
-  const stlTargetLabel = stlTargetOptions.find(opt => opt.value === effectiveStlTarget)?.label ?? 'All root bodies';
+  const stlTargetLabel = stlTargetOptions.find(opt => opt.value === effectiveStlTarget)?.label ?? studioT(stlLocale, 'stlExport.targetAllFallback');
   const stlOmitsPlacedParts = stlHasPlacedParts && effectiveStlTarget !== 'assembly';
-  const stlPlacedHint = stlQuality === 'automatic' ? stlPlacedLoss : 'Draft, Standard and Fine require no visible placed parts.';
+  const stlPlacedHint = stlQuality === 'automatic'
+    ? stlPlacedLoss(stlLocale)
+    : studioT(stlLocale, 'stlExport.loss.placedOmittedExplicit');
   const stlTranslateTopo = (key: string, vars?: Record<string, string | number>) =>
     studioT(stlLocale, key as Parameters<typeof studioT>[1], vars);
   const stlTargets = stlSelectedBodies.map((body, idx) => ({
     key: `${body.key || 'body'}_${idx + 1}`,
-    name: formatStudioBodyName(doc, body, bodies, stlLocale),
+    name: sanitizeExportBodyLabel(formatTreeFeatureLabel(formatStudioBodyName(doc, body, bodies, stlLocale), stlLocale)),
     type: bodyTopologyLabel(body, stlTranslateTopo),
     boundaries: nativeBoundaryLabel(body, stlTranslateTopo),
     open: !!body.topology?.openShells,
     hidden: effectiveStlTarget === 'assembly' ? false : !!lookOf(doc, body).hidden,
     triangleCount: Math.floor((body.mesh.indices?.length ?? 0) / 3),
   }));
+  const dxfEstimate = dxfAsk ? estimateDxfExportMetrics(evaluated.nodes, stlAssemblyBodies) : null;
   const stlLossText = stlMeshLoss(stlUnit, stlFormat);
   const stlLossHint = stlOmitsPlacedParts ? `${stlPlacedHint} ${stlLossText}` : stlLossText;
   const stlApproximation = computeStlApproximation(stlSelectedBodies, stlQuality, stlOmitsPlacedParts, {
@@ -531,7 +578,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         draftWarning(captured.doc),
         captured.orientToBed ? studioT(locale, 'stlExport.toastOrientedToBed') : null,
         captured.bodies.some(body => !!body.topology?.openShells) ? studioT(locale, 'stlExport.toastOpenSurfaces') : null,
-        (stlHasPlacedParts && captured.target !== 'assembly') ? stlPlacedLoss : null,
+        (stlHasPlacedParts && captured.target !== 'assembly') ? stlPlacedLoss(locale) : null,
         localizedMeshLoss,
         fallback.length ? `${fallback.join(', ')} ${fallback.length === 1 ? 'was' : 'were'} written from the on-screen mesh (the kernel’s tessellation refused ${fallback.length === 1 ? 'it' : 'them'}).` : null,
         split ? 'A body whose pieces only touch along an edge or a point is written as one STL a piece; 3MF keeps them in one file as separate objects.' : null,
@@ -1072,7 +1119,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     if (value === 'mm' || value === 'm' || value === 'in') { stlGeneration.current++; setStlUnit(value); }
   };
   return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, exportFileStem, changeExportFileStem, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlIncludeSourceSidecar, changeStlIncludeSourceSidecar: setStlIncludeSourceSidecar, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
-    dxfAsk, dxfPlane, askDxfExport, cancelDxfExport, changeDxfPlane,
+    dxfAsk, dxfPlane, dxfEstimate, askDxfExport, cancelDxfExport, changeDxfPlane,
     askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportObj, exportGlb, exportDxf, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy,
     editablePreview, saveEditableCopy: copyControl.current.save,
     editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || hasEditableStepSourceShape(doc)

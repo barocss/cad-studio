@@ -190,3 +190,118 @@ test('#1869, #1857, #1856: Korean i18n parity for hollow refusal, body hide hist
   // #1857: SubD steps option localized
   assert.equal(translateNodeChoiceLabel('ko', '2 steps (finer G1 caps)'), '2단계 (정밀 G1 캡)');
 });
+
+test('#1981 & #1978: Sheet Metal default metal material, bend radius cap (no 125 slider blow-up), gizmo guard, distinct bend tooltip, and KO/EN error consistency', async () => {
+  const { ensureSheetMetalDefaultMaterial } = await import('../src/app/controllers/session/useStudioEvaluationAndCommits');
+  const { evaluateHudDomainGuards, resolveHudQuickSliderFallbackMax, resolveSheetBendRadiusMaxSafeMm } = await import('../src/ui/hudDomainGuards');
+  const { resolveSmartDirectHandles } = await import('../src/viewport/smartDirectManipulator');
+  const { studioCommandAvailability } = await import('../src/app/starterCatalogs');
+  const { translateHudStepText, translateNodeFieldLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { humanizeFaceName } = await import('../src/app/humanizeEntityIds');
+  const { commands } = await import('@barocss/cad-model/app');
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+
+  // 1. Default metal material on new/converted sheet metal (never ABS polymer)
+  const sheetDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { id: 'n1', kind: 'sketch' as const, plane: 'xy' as const, profile: 'rectangle' as const, w: 60, h: 40 },
+      { id: 'n2', kind: 'sheet-base' as const, sketch: 0, thickness: 2, bendRadius: 2, kFactor: 0.5 },
+    ],
+  };
+  const withDefaultSteel = ensureSheetMetalDefaultMaterial(sheetDoc, 'sheet-plate', 'abs');
+  assert.equal(withDefaultSteel.bodies?.b1?.material, 'steel');
+  const withAl = ensureSheetMetalDefaultMaterial(sheetDoc, 'sheet-plate', 'al6061');
+  assert.equal(withAl.bodies?.b1?.material, 'al6061');
+
+  // 2. Bend radius upper bound blocks 50 mm on 2 mm sheet & slider max never expands to 125
+  const maxSafe = resolveSheetBendRadiusMaxSafeMm({
+    thicknessMm: 2,
+    hostBounds: { sizeX: 60, sizeY: 40, sizeZ: 2 },
+  });
+  assert.equal(maxSafe, 20);
+  const sliderMax = resolveHudQuickSliderFallbackMax({
+    cmdId: 'sheet-plate',
+    fieldKey: 'r',
+    curNum: 50,
+    previewError: false,
+    values: { t: 2, r: 50, k: 0.5 },
+    defaultNum: 2,
+  });
+  assert.ok(sliderMax <= 20, `Expected bounded bend radius slider max <= 20, got ${sliderMax}`);
+
+  const sheetPlateCmd = commands.find(c => c.id === 'sheet-plate')!;
+  const mockActive = {
+    cmd: sheetPlateCmd,
+    ctx: { doc: sheetDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    values: { t: 2, r: 50, k: 0.5 },
+    preview: 'ok',
+  } as unknown as Parameters<typeof evaluateHudDomainGuards>[0];
+  const guard50 = evaluateHudDomainGuards(mockActive, 'ko');
+  assert.equal(guard50.domainBlocked, true);
+  assert.match(guard50.domainErrorSummary ?? '', /내부 굽힘 반지름\(50 mm\)/);
+
+  const guardBadK = evaluateHudDomainGuards({ ...mockActive, values: { t: 2, r: 2, k: 1.5 } }, 'ko');
+  assert.equal(guardBadK.domainBlocked, true);
+  assert.match(guardBadK.domainErrorSummary ?? '', /K-팩터/);
+
+  // 3. SmartDirect manipulator suppresses idle orange arrows on sheet-metal bodies (Flange Apply & Refold)
+  const sheetBody = {
+    key: 'b1',
+    ref: { node: 1, side: 'solid' as const },
+    flat: { outline: [], bends: [], width: 60, height: 40 },
+    topology: { kind: 'solid' as const },
+    mesh: {
+      positions: new Float32Array(),
+      indices: new Uint32Array(),
+      faces: [{ name: 'n2.top', kind: 'plane' as const, normal: [0, 0, 1], centroid: [30, 20, 2], area: 2400 }],
+      edges: [{ a: [0, 0, 2], b: [60, 0, 2], straight: true, boundary: false, faces: [0, 1], names: ['n2.top', 'n2.side0'] }],
+      bounds: { min: [0, 0, 0], max: [60, 40, 2] },
+    },
+  } as unknown as Parameters<typeof resolveSmartDirectHandles>[0]['bodies'][number];
+  const faceHandles = resolveSmartDirectHandles({
+    doc: sheetDoc,
+    bodies: [sheetBody],
+    selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] },
+  });
+  assert.equal(faceHandles.length, 0);
+  const edgeHandles = resolveSmartDirectHandles({
+    doc: sheetDoc,
+    bodies: [sheetBody],
+    selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] },
+  });
+  assert.equal(edgeHandles.length, 0);
+
+  // 4. Distinct sheet-bend vs sheet-flange prerequisite copy & localized KO error strings
+  const bendCmd = commands.find(c => c.id === 'sheet-bend')!;
+  const flangeCmd = commands.find(c => c.id === 'sheet-flange')!;
+  const emptySheetCtx = { doc: sheetDoc, bodies: [sheetBody], selection: { faces: [], edges: [], bodies: [] } };
+  const bendAvail = studioCommandAvailability(bendCmd, emptySheetCtx);
+  const flangeAvail = studioCommandAvailability(flangeCmd, emptySheetCtx);
+  assert.equal(bendAvail.ok, false);
+  assert.equal(flangeAvail.ok, false);
+  if (!bendAvail.ok && !flangeAvail.ok) {
+    assert.notEqual(bendAvail.reason, flangeAvail.reason);
+  }
+  assert.equal(translateNodeFieldLabel('ko', 'Bend radius (inner)'), '내부 굽힘 반지름');
+  assert.match(translateHudStepText('ko', 'The K-factor lies from 0 to 1; 0.3–0.5 is usual.'), /K-팩터/);
+  assert.match(translateHudStepText('ko', 'sheet thickness 50 mm exceeds body height'), /판금 두께\(50 mm\)/);
+
+  // 5. Consistent face+feature localization in humanizeFaceName (no '돌출 1 · Front face')
+  const { saveStudioLocale, loadStudioLocale } = await import('../src/i18n/studioI18n');
+  const prevLocale = loadStudioLocale();
+  try {
+    saveStudioLocale('ko');
+    const docExtrude = {
+      ...emptyDoc(),
+      nodes: [
+        { id: 'n1', kind: 'sketch' as const, plane: 'xy' as const, profile: 'rectangle' as const, w: 60, h: 40 },
+        { id: 'n2', kind: 'extrude' as const, sketch: 0, depth: 8 },
+      ],
+    };
+    assert.equal(humanizeFaceName('n2.top', docExtrude), '돌출 1 · 윗면');
+    assert.equal(humanizeFaceName('n2.front', docExtrude), '돌출 1 · 앞면');
+  } finally {
+    saveStudioLocale(prevLocale);
+  }
+});

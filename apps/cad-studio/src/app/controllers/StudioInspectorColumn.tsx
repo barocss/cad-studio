@@ -2,6 +2,7 @@ import { Profiler, Suspense, useEffect, useRef, useState, type ComponentProps, t
 import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { extractClosed3DSkeletonLoopCurves } from '../../skeleton/skeletonPlanarLoop';
+import { SKETCH3D_COMMAND } from '../../skeleton/useSkeletonEditor';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
 import {
@@ -1461,8 +1462,8 @@ export function StudioInspectorColumn({
                         },
                         create3DGuideSketch: () => {
                           setEditNode(null);
-                          const sketch3dCmd = commands.find(item => item.id === 'sketch3d');
-                          if (sketch3dCmd) start(sketch3dCmd);
+                          const sketch3dCmd = commands.find(item => item.id === 'sketch3d') ?? SKETCH3D_COMMAND;
+                          start(sketch3dCmd);
                         },
                       }}
                       inset={{

@@ -67,6 +67,48 @@ function computeClosedMeshVolumeAndCentroid(
   return { volume, centroid };
 }
 
+/**
+ * Triangle-mesh surface area fallback (mm²) for bodies such as Pipe / open-path sweep whose
+ * analytic `body.area` or `mesh.faces[].area` is omitted or zero (#1980).
+ */
+export function computeMeshSurfaceAreaMm2(
+  positions: ArrayLike<number> | undefined,
+  indices: ArrayLike<number> | undefined,
+): number {
+  if (!positions || !indices || indices.length < 3) return 0;
+  let area = 0;
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const i0 = indices[i] * 3;
+    const i1 = indices[i + 1] * 3;
+    const i2 = indices[i + 2] * 3;
+    const ax = positions[i1] - positions[i0];
+    const ay = positions[i1 + 1] - positions[i0 + 1];
+    const az = positions[i1 + 2] - positions[i0 + 2];
+    const bx = positions[i2] - positions[i0];
+    const by = positions[i2 + 1] - positions[i0 + 1];
+    const bz = positions[i2 + 2] - positions[i0 + 2];
+    const cx = ay * bz - az * by;
+    const cy = az * bx - ax * bz;
+    const cz = ax * by - ay * bx;
+    const triArea = 0.5 * Math.hypot(cx, cy, cz);
+    if (Number.isFinite(triArea) && triArea > 0) area += triArea;
+  }
+  return Number.isFinite(area) ? area : 0;
+}
+
+/** Resolves positive finite surface area (mm²) from exact body area, display faces, or triangle mesh fallback (#1980). */
+export function resolveBodySurfaceAreaMm2(body: Pick<BodyResult, 'area' | 'mesh'>): number {
+  if (typeof body.area === 'number' && Number.isFinite(body.area) && body.area > 0) {
+    return body.area;
+  }
+  const faceSum = (body.mesh?.faces ?? []).reduce(
+    (acc, f) => (Number.isFinite(f.area) && f.area > 0 ? acc + f.area : acc),
+    0,
+  );
+  if (faceSum > 0) return faceSum;
+  return computeMeshSurfaceAreaMm2(body.mesh?.positions, body.mesh?.indices);
+}
+
 const PART_SKETCH_NODE_KINDS = new Set(['sketch', 'driven-sketch', 'rounded-rectangle-inset', 'skeleton']);
 const PART_DATUM_NODE_KINDS = new Set([
   'offset-plane',
@@ -508,7 +550,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           ) : selBodies.slice(0, 1).map(rawBody => {
             const isUnfolded3D = Boolean(changes.unfoldedSheetKeys?.has(rawBody.key));
             const b = isUnfolded3D ? (buildUnfoldedSheet3DBody(rawBody) ?? rawBody) : rawBody;
-            const bb = bodyBounds(b), { min, max } = bb, look = lookOf(doc, b), locked = isBodyLocked(doc, b), area = b.area ?? (b.mesh?.faces ?? []).reduce((t, f) => t + f.area, 0);
+            const bb = bodyBounds(b), { min, max } = bb, look = lookOf(doc, b), locked = isBodyLocked(doc, b), area = resolveBodySurfaceAreaMm2(b);
             if (b.family === 'point-cloud') {
               const opacityPct = Math.round((look.opacity ?? 1) * 100);
               const pcUnits = bodyUnitProvenance(doc, b), pcRef = b.ref ? `n${b.ref.node}.${b.ref.side}` : b.key;
@@ -770,7 +812,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             ? `${quantityText(totalVolumeMm3, fmt(Math.round(totalVolumeMm3)))} mm³`
             : '—';
           const totalSurfaceAreaMm2 = visiblePartBodies.reduce((sum, b) => {
-            const bodyArea = b.area ?? (b.mesh?.faces ?? []).reduce((acc, f) => acc + f.area, 0);
+            const bodyArea = resolveBodySurfaceAreaMm2(b);
             return Number.isFinite(bodyArea) && bodyArea > 0 ? sum + bodyArea : sum;
           }, 0);
           const partSurfaceAreaStr = totalSurfaceAreaMm2 > 0

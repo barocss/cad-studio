@@ -44,6 +44,16 @@ export interface BuildMeasureOverlaysResult {
   pinnedMeasureControls: React.ReactNode[];
 }
 
+/**
+ * Clamps 3D measurement pill/editor X coordinates clear of the left floating Browser panel
+ * (`--left-floating-end`) and right Inspector drawer (`--inspector-open-w`) so badges like
+ * `[20 mm] | 핀 고정` are never occluded behind side chrome (#1986).
+ */
+export function clampMeasureOverlayPillLeft(pillX: number): string {
+  const safeX = Number.isFinite(pillX) ? Math.round(pillX) : 0;
+  return `clamp(calc(var(--left-floating-end, 64px) + 96px), ${safeX}px, calc(100% - var(--inspector-open-w, 16px) - 96px))`;
+}
+
 export function buildMeasureOverlays({
   props,
   cam,
@@ -385,7 +395,7 @@ export function buildMeasureOverlays({
             <div
               className="measure-drive-editor"
               data-measure-drive-editor="true"
-              style={{ left: geom.pillX, top: geom.pillY }}
+              style={{ left: clampMeasureOverlayPillLeft(geom.pillX), top: geom.pillY }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
@@ -422,7 +432,7 @@ export function buildMeasureOverlays({
           ) : (
             <div
               className="measure-badge-group"
-              style={{ left: pillX, top: pillY }}
+              style={{ left: clampMeasureOverlayPillLeft(pillX), top: pillY }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
@@ -565,7 +575,7 @@ export function buildMeasureOverlays({
           measureDriveControl = (
             <div
               className="measure-badge-group"
-              style={{ left: elGeom.pillX, top: elGeom.pillY }}
+              style={{ left: clampMeasureOverlayPillLeft(elGeom.pillX), top: elGeom.pillY }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
@@ -832,7 +842,7 @@ export function buildMeasureOverlays({
             className="measure-drive-editor"
             data-measure-drive-editor="true"
             data-pinned-measure-id={pinned.id}
-            style={{ left: pillX, top: pillY }}
+            style={{ left: clampMeasureOverlayPillLeft(pillX), top: pillY }}
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onWheel={e => e.stopPropagation()}
@@ -870,7 +880,7 @@ export function buildMeasureOverlays({
             key={editKey}
             className="measure-badge-group measure-pinned-group"
             data-pinned-measure-id={pinned.id}
-            style={{ left: pillX, top: pillY }}
+            style={{ left: clampMeasureOverlayPillLeft(pillX), top: pillY }}
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onWheel={e => e.stopPropagation()}

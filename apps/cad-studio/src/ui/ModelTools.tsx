@@ -964,7 +964,11 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   const canvasInputRef = useRef<HTMLInputElement>(null);
   const domainMoreAnchorRef = useRef<HTMLDivElement | null>(null);
 
-  const [invokedDomains, setInvokedDomains] = useState<ReadonlySet<DesignRibbonDomainId>>(() => new Set());
+  const [invokedDomains, setInvokedDomains] = useState<ReadonlySet<DesignRibbonDomainId>>(() => (
+    activeDomain && activeDomain !== 'solid'
+      ? new Set<DesignRibbonDomainId>([activeDomain])
+      : new Set()
+  ));
   useEffect(() => {
     if (activeDomain && activeDomain !== 'solid') {
       setInvokedDomains(prev => (prev.has(activeDomain) ? prev : new Set([...prev, activeDomain])));

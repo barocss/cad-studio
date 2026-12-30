@@ -351,13 +351,27 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
   let faceDesc = rawFaceDesc;
   if (locale !== 'en') {
     const sideNumMatch = /^Side (\d+)$/.exec(rawFaceDesc);
-    faceDesc = sideNumMatch
-      ? studioT(locale, 'mate.face.side', { n: sideNumMatch[1]! })
-      : rawFaceDesc === 'Top face'
-        ? studioT(locale, 'mate.face.top')
-        : rawFaceDesc === 'Bottom face'
-          ? studioT(locale, 'mate.face.bottom')
-          : rawFaceDesc;
+    if (sideNumMatch) {
+      faceDesc = studioT(locale, 'mate.face.side', { n: sideNumMatch[1]! });
+    } else {
+      const faceDescMap: Readonly<Record<string, Parameters<typeof studioT>[1]>> = {
+        'Top face': 'mate.face.top',
+        'Bottom face': 'mate.face.bottom',
+        'Front face': 'mate.face.front',
+        'Back face': 'mate.face.back',
+        'Left face': 'mate.face.left',
+        'Right face': 'mate.face.right',
+        'Floor face': 'mate.face.floor',
+        'Planar face': 'mate.face.planar',
+        'Curved face': 'mate.face.curved',
+        'Hole wall': 'mate.face.holeWall',
+        'Start cap': 'mate.face.startCap',
+        'End cap': 'mate.face.endCap',
+        Face: 'mate.face.generic',
+      };
+      const key = Object.hasOwn(faceDescMap, rawFaceDesc) ? faceDescMap[rawFaceDesc] : undefined;
+      if (key) faceDesc = studioT(locale, key);
+    }
   }
 
   return featLabel ? `${featLabel} · ${faceDesc}` : faceDesc;

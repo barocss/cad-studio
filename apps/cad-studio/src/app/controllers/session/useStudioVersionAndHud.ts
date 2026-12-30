@@ -110,6 +110,9 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
       return;
     }
     const launched = startRef.current(pending.cmd, pending.initial);
+    if (pending.cmd.id.startsWith('sheet-') && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('barocss:switch-design-domain', { detail: { domain: 'sheet' } }));
+    }
     const locale = loadStudioLocale();
     const pendingCmdLabel = localizedCommandTooltipLabel(pending.cmd, (k, vars) => studioT(locale, k, vars));
     if (pending.empty) {

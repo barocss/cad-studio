@@ -80,6 +80,67 @@ export interface StudioEvaluationAndCommitsParams {
 /**
  * Model evaluation, workspace preview modes, section/measurement/cage/skeleton/bearing editors, commit helpers, assembly timeline, render playback, and command preview.
  */
+const SHEET_METAL_BASE_COMMAND_IDS: ReadonlySet<string> = new Set([
+  'sheet-plate',
+  'sheet-base',
+  'sheet-profile',
+  'sheet-contour',
+  'sheet-convert',
+]);
+
+const SHEET_METAL_METALLIC_MATERIAL_IDS: ReadonlySet<string> = new Set([
+  'steel',
+  'al6061',
+  'ss304',
+  'brass',
+  'ti64',
+  'zamak3',
+  'a380',
+  'az91d',
+  'a356',
+  'grey-iron',
+]);
+
+/**
+ * Ensures newly created or converted sheet-metal parts default to an engineering metal
+ * (`steel` / `al6061`) rather than inheriting a polymer material such as `abs` (1.04 g/cm³) (#1981, #1978).
+ */
+export function ensureSheetMetalDefaultMaterial(
+  doc: StudioDoc,
+  commandId: string,
+  preferredMaterialId?: string,
+): StudioDoc {
+  if (!SHEET_METAL_BASE_COMMAND_IDS.has(commandId)) return doc;
+  let sheetNodeIdx = -1;
+  for (let i = doc.nodes.length - 1; i >= 0; i--) {
+    const k = doc.nodes[i]?.kind;
+    if (k === 'sheet-base' || k === 'sheet-contour' || k === 'sheet-convert') {
+      sheetNodeIdx = i;
+      break;
+    }
+  }
+  if (sheetNodeIdx < 0) return doc;
+  const bodyKey = `b${sheetNodeIdx}`;
+  const existingLook = doc.bodies?.[bodyKey];
+  const existingMat = existingLook?.material;
+  if (existingMat && SHEET_METAL_METALLIC_MATERIAL_IDS.has(existingMat)) {
+    return doc;
+  }
+  const targetMaterial = preferredMaterialId && SHEET_METAL_METALLIC_MATERIAL_IDS.has(preferredMaterialId)
+    ? preferredMaterialId
+    : 'steel';
+  return {
+    ...doc,
+    bodies: {
+      ...(doc.bodies ?? {}),
+      [bodyKey]: {
+        ...(existingLook ?? {}),
+        material: targetMaterial,
+      },
+    },
+  };
+}
+
 export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluationAndCommitsParams) {
   const {
     previewMode, workspace, viewport, analysis, mapKind, setPreviewMode, setAnalysis, setMapKind, doc, bodies, surfaceAnalysisSettings, viewBackend, docGeneration, workerSession, engine, revision, commitRef, setToast, rendering, drawing, sketch, active, hiddenSkeletonKeys, skeletonSel, instanceSel, editNode, workspaceModeExit, ao, inPlace, shownVariant, marker, notice, sketchGeneration, fileName, docNow, bodiesRef, workOwnership, workCompletion, acceptanceScope, bumpWorkCompletionVersion, parameterEdit, parameterEditNow, parameterRequest, setParameterEdit, importWorkerRecovery, evaluationEvidence, routeAcceptedHandoff, claimBodies, setBusy, setLastMs, lastEvalMs, setBodies, setProjectedCurves, setBodiesFor, chatSelection, setSelection, commandApply, setRestart, setPick, setMenu, bodiesFor, busy, selection, instanceBodies, projectedCurves, pick, directSel, cutSourceIntent, workerSessionNow, markerNow, setEditNode, discardDirectCandidateRef, undoFor, replacement, canChangeDocument, setDoc, setMarker, setDirty, openIntent, inPlaceNow, fileNameNow, massReady, workerFailure, activeStore, referenceProblems, setDirectSel, setInstanceSel, setInstanceBodies, cutDraft, isolatedInstances, setCutDraft, setDocState, routeVisualDoc, routePanelOpen, bomOpen, libraryOpen, paramsOpen, variantsOpen, rebuildOpen, time, setTime, playing, setPlaying, turnFrom, setFov, restoreEditorFocusAfterClose, pendingAfterSketchCommandRef, discardRouteRef, setActive, setPreviewBodies, setPreviewNodes, setPreviewProjectedCurves, setSketch, routeEditor, setDragOverlay, previewFor,
@@ -658,18 +719,22 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
         });
       }
     }
-    const finalDoc = id === 'move' || id === 'align' || id === 'distribute' || id === 'center-between-faces' || id === 'snap-move'
+    const movedDoc = id === 'move' || id === 'align' || id === 'distribute' || id === 'center-between-faces' || id === 'snap-move'
       ? moveRenderAppearance(doc, next)
       : next;
+    const finalDoc = ensureSheetMetalDefaultMaterial(movedDoc, id, material);
     const ok = commit(finalDoc);
     if (ok) {
       recordEditDiffRef.current(prevDoc, finalDoc, 'gizmo');
-      if (id === 'sheet-convert' && typeof window !== 'undefined') {
+      if (id === 'sheet-flange') {
+        setSelection(emptySel);
+      }
+      if (id.startsWith('sheet-') && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('barocss:switch-design-domain', { detail: { domain: 'sheet' } }));
       }
     }
     return ok;
-  }, [commit, doc, setToast]);
+  }, [commit, doc, material, setSelection, setToast]);
 
   return {
     commit, bearingRootCurrent, commandDoc, evaluated, evaluatedRef, fresh, commitApply, stageFeatureCandidate, commandPreview, setPreviewInstances, holeCloseFocus, pendingAddedBodyRef, jointTree, ctx, validSkeletonSel, modelUnavailable, nativeVertexReady, variants, sharpEdgeAngle, setPendingSketchPlanePick, cancel, setPickFilter, cageEdRef, skel, interference, openSteps, setMeasure, assembly, stepsShown, stepsPanel, choosePreview, openCut, checkInterference, measureNativeReady, pickFilterRef, shownDoc, snapStep, rememberOpener, joinViewNow, ownsEvaluatedSource, shownDocNow, solidVertex, measure, solidVertexPair, setInstanceEdit, printing, printEnabled, camEnabled, commitDirect, section, bearingEditScope, cageEd, instDrag, exploded, sectionRef, explodeStore, pendingSketchPlanePick, meshCirclePick, sectionFacePickRef, setSection, setSectionFacePick, activeRef, hiddenSkeletonKeySet, pickSkeletonRef, evalAbortRef, clearEvalProgress, noticeExpired, resetDocumentDraft, resetDocumentSection, clearPinnedFaces, setCompareBase, sectionLive, sectionExact, sectionExactShown, excludedSectionInstances, instanceSources, requestNativeOpen, setBrowserOpen, beginPlacedOpen, inspectionCameraClaimedGen, docGenerationNow, lanes, D, workingComparison, compareOverlay, stepsDisp, directShown, viewAnalysis, animatedAt, commitInspectionViews, pushUndo, customPrinters, cageInputActive, sketch3dInputActive, addCustomPrinter, stepKeyboardActions, pinnedFaces, setMeasurementFocus, cancelSectionFacePick, editChangeDiff, sectionBodies, gpuSection, instancesPlaced, dragSection, renderGeometryReady, commitSectionViews, sectionState, jointFk, stepConnVisuals, directReady, sectionFacePick, handleDrag, contactStop, measurementSession, pickFilter, material, smartEdgeMode, smartFaceMode, smartAutoCommitRef, coupledInstanceTransforms, evaluateVersion, meshAssembly, commitInstances, instancesShown, cpuInstanceSection, poseStore, joints, motion, browserOpen, measurementFocus, placedBusy, underlaysShown, poleEditor, instancePreview, instancePoseMap, assembledInstancePoseMap, clearanceEnabled, namesDoc, instanceEdit, sectionDragFrom, expandBrowserAncestorsRef, recordEditDiffRef, evaluatePlaybackMetricsRef, playbackMetricBindings, clearSweepDraftRef, lastTyped, quickstartHiddenOnStartup, rebuildStore, toggleBrowser, cancelOpenFit, onStepCameraInteract, keepLaterOnRollback, setKeepLaterOnRollback, theme, setTheme, cyclePickFilter, dragSelectMode, setDragSelectMode, setSharpEdgeAngle, cycleSnapStep, setMaterial, commitRender, commitPrintPreview, commitPrintDirection, commitDrawing, commitFitTables, commitParts, commitAssembly, applyRoundedInsetEdit, setSmartEdgeMode, setSmartFaceMode, compareBase, evalProgress, sceneInstanceBodies, bearingEditor, cutEditor, deleteCut, patternEdit, insertPart, pickInstanceRow, instGizmo, directInstanceDrag, robotMotion, workspaceCloud, render, renderShots, play, videoBusy, recordVideo, exportRenderVideo, exportImage, renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay, assemblyTimeline, commitAssemblyTimeline, setPlaybackMetricBindings, openRoute, sectionExclusionControls, showDeveloperLabs, setShowDeveloperLabs, setQuickstartHiddenOnStartup,
