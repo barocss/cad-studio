@@ -35,6 +35,7 @@ import {
   resolveDirectMoveEdgeSafeLimit,
   resolveDomeMaxSafeHeightMm,
   resolveDomeUiMaxSafeHeightMm,
+  resolveHollowMaxSafeWallMm,
   resolvePlasticFaceBoundViolation,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
@@ -43,8 +44,11 @@ import {
   resolveSheetHemMaxSafeRollRadiusMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
+  validateHollowValues,
+  validateSplitBedConnectorValues,
   validateSpringValues,
   validateSubdBoxValues,
+  validateSubdFromBodyValues,
 } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
@@ -394,7 +398,9 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           const localizedField = translateHudFieldLabel(locale, badField?.label ?? subdIssue.fieldKey);
           const hint = subdIssue.kind === 'dimensions'
             ? studioT(locale, 'subd.validation.positiveDimensions')
-            : studioT(locale, 'subd.validation.quadsRange', { min: subdIssue.min, max: subdIssue.max });
+            : subdIssue.kind === 'dimensionsMax'
+              ? studioT(locale, 'subd.validation.dimensionsMax', { max: String(subdIssue.max) })
+              : studioT(locale, 'subd.validation.quadsRange', { min: subdIssue.min, max: subdIssue.max });
           setActive(a => a === active ? {
             ...a,
             preview: 'error',
@@ -405,10 +411,114 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               diagnostic: {
                 diagnosticCode: 'PRIMITIVE_SIZE',
                 measured: subdIssue.value,
-                limit: subdIssue.kind === 'quads' ? subdIssue.max : 1,
+                limit: subdIssue.kind === 'quads' ? subdIssue.max : subdIssue.kind === 'dimensionsMax' ? subdIssue.max : 1,
                 ...(subdIssue.kind === 'quads' ? {} : { unit: 'mm' as const }),
                 recoveryHint: hint,
                 context: { fieldKey: subdIssue.fieldKey },
+              },
+            },
+          } : a);
+          return;
+        }
+      }
+      if (active.cmd.id === 'subd-from-body') {
+        const sfbIssue = validateSubdFromBodyValues(active.values);
+        if (sfbIssue) {
+          lifetime.current.retire();
+          previewRun.current.next = null;
+          previewFor.current = null;
+          setPreviewBodies(null);
+          const locale = loadStudioLocale();
+          const badField = fields.find(f => f.key === sfbIssue.fieldKey);
+          const localizedField = translateHudFieldLabel(locale, badField?.label ?? sfbIssue.fieldKey);
+          const hint = sfbIssue.kind === 'spansPerFace'
+            ? studioT(locale, 'subd.validation.spansPerFaceRange', { min: sfbIssue.min, max: sfbIssue.max })
+            : studioT(locale, 'subd.validation.creaseAngleRange', { min: sfbIssue.min, max: sfbIssue.max });
+          setActive(a => a === active ? {
+            ...a,
+            preview: 'error',
+            error: {
+              title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+              hint,
+              detail: '',
+              diagnostic: {
+                diagnosticCode: 'PARAMETER',
+                measured: sfbIssue.value,
+                limit: sfbIssue.value > sfbIssue.max ? sfbIssue.max : sfbIssue.min,
+                recoveryHint: hint,
+                context: { fieldKey: sfbIssue.fieldKey },
+              },
+            },
+          } : a);
+          return;
+        }
+      }
+      if (active.cmd.id === 'hollow' || active.cmd.id === 'mesh-hollow') {
+        const maxSafeWallMm = resolveHollowMaxSafeWallMm(active.ctx.selection, active.ctx.bodies);
+        const hollowIssue = validateHollowValues(active.values, maxSafeWallMm);
+        if (hollowIssue) {
+          lifetime.current.retire();
+          previewRun.current.next = null;
+          previewFor.current = null;
+          setPreviewBodies(null);
+          const locale = loadStudioLocale();
+          const badField = fields.find(f => f.key === hollowIssue.fieldKey);
+          const localizedField = translateHudFieldLabel(locale, badField?.label ?? hollowIssue.fieldKey);
+          const hint = hollowIssue.kind === 'wallNonPositive'
+            ? studioT(locale, 'mesh.guard.hollowWallNonPositive')
+            : hollowIssue.kind === 'wallTooThick'
+              ? studioT(locale, 'diagnostic.print.hollowTooThick', {
+                  wall: String(Math.round(hollowIssue.value * 1000) / 1000),
+                  twice: String(Math.round((hollowIssue.limit ?? 0) * 2 * 1000) / 1000),
+                })
+              : studioT(locale, 'diagnostic.print.hollowParamsInvalid');
+          setActive(a => a === active ? {
+            ...a,
+            preview: 'error',
+            error: {
+              title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+              hint,
+              detail: '',
+              diagnostic: {
+                diagnosticCode: hollowIssue.kind === 'wallTooThick' ? 'NOTHING_TO_HOLLOW' : 'BAD_VALUES',
+                measured: hollowIssue.value,
+                limit: hollowIssue.limit ?? 1,
+                unit: 'mm',
+                recoveryHint: hint,
+                context: { fieldKey: hollowIssue.fieldKey },
+              },
+            },
+          } : a);
+          return;
+        }
+      }
+      if (active.cmd.id === 'split-bed' || (active.cmd.id === 'edit' && active.cmd.label === 'Split to fit the bed')) {
+        const connIssue = validateSplitBedConnectorValues(active.values);
+        if (connIssue) {
+          lifetime.current.retire();
+          previewRun.current.next = null;
+          previewFor.current = null;
+          setPreviewBodies(null);
+          const locale = loadStudioLocale();
+          const badField = fields.find(f => f.key === connIssue.fieldKey);
+          const localizedField = translateHudFieldLabel(locale, badField?.label ?? connIssue.fieldKey);
+          const hint = connIssue.fieldKey === 'length'
+            ? studioT(locale, 'hud.splitBed.pinLengthPositiveHint')
+            : studioT(locale, 'diagnostic.print.bedSplitConnectorInvalid');
+          setActive(a => a === active ? {
+            ...a,
+            preview: 'error',
+            error: {
+              title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+              hint,
+              detail: '',
+              diagnostic: {
+                diagnosticCode: 'BAD_VALUES',
+                measured: connIssue.value,
+                limit: connIssue.fieldKey === 'count' ? 1 : connIssue.fieldKey === 'wall' ? 0 : 1,
+                ...(connIssue.fieldKey === 'count' ? {} : { unit: 'mm' as const }),
+                recoveryHint: hint,
+                context: { fieldKey: connIssue.fieldKey },
               },
             },
           } : a);
@@ -1292,19 +1402,26 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             ? result.bodies.filter(body => body.ref?.node === candidate.nodes.length - 1) : [];
           const flangeFlat = flangeBodies.length === 1 && flangeBodies[0].ref?.side === 'solid'
             ? flangeBodies[0].flangePreviewFlat : undefined;
+          const previewVisibleBodies = shown.bodies
+            ? result.bodies.filter(body => {
+                const hiddenInShown = Boolean(shown.bodies?.[body.key]?.hidden);
+                const hiddenInDoc = Boolean(ctx.doc.bodies?.[body.key]?.hidden);
+                return !(hiddenInShown && !hiddenInDoc);
+              })
+            : result.bodies;
           previewFor.current = rolled ? '' : JSON.stringify(values);
           if (!rolled) {
             lastGoodPreviewRef.current = {
               cmd,
               ctx,
               values,
-              bodies: result.bodies,
+              bodies: previewVisibleBodies,
               nodes: shown.nodes,
               projectedCurves: result.projectedCurves ?? null,
             };
           }
           setDragOverlay?.(null);
-          setPreviewBodies(result.bodies);
+          setPreviewBodies(previewVisibleBodies);
           setPreviewNodes?.(shown.nodes);
           setPreviewProjectedCurves?.(result.projectedCurves ?? null);
           setActive(a => {

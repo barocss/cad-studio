@@ -426,4 +426,155 @@ test('#4948 / #5680: MultiPlate3mfCard wires arrangeBuildPlates and exportMultiP
   const koRaw = fs.readFileSync(path.join(LOCALES_ROOT, 'ko/mesh-lattice.json'), 'utf8');
   assert.deepEqual(Object.keys(JSON.parse(koRaw)).sort(), Object.keys(JSON.parse(enRaw)).sort());
   assert.ok(Buffer.byteLength(enRaw, 'utf8') < 40 * 1024 && Buffer.byteLength(koRaw, 'utf8') < 40 * 1024);
+  // #1997: Consistent Korean terminology (`메시`, zero `메쉬`)
+  assert.equal(koRaw.includes('메쉬'), false, 'ko/mesh-lattice.json must use 메시, never 메쉬');
+});
+
+test('#1997/#1994/#1995 Mesh Labs & SubD Labs: single-body TPMS, voxel-hollow lattice, hollow/split-bed/subd validation, and stable sliders', async () => {
+  const { resolveSingleBodyTpmsLattice } = await import('../src/ui/tpmsLatticeModel');
+  const { replaceInternalBodyIds } = await import('../src/ui/FeatureFailureNotice');
+  const { findVoxelHollowCavityNodeIndex } = await import('../src/features/mesh/meshConversionAndHollowGuards');
+  const {
+    resolveHollowMaxSafeWallMm,
+    validateHollowValues,
+    validateSplitBedConnectorValues,
+    validateSubdBoxValues,
+    validateSubdFromBodyValues,
+  } = await import('../src/app/gizmoSafeLimits');
+  const { resolveHudQuickSliderFallbackMax } = await import('../src/ui/hudDomainGuards');
+  const { DOMAIN_RIBBON_GROUPS } = await import('../src/app/designRibbonDomains');
+  const { resolveStudioCommand } = await import('../src/app/directFaceRevolve');
+  const { commands } = await import('@barocss/cad-model/app');
+  const { starterDoc } = await import('@barocss/cad-model/doc');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+
+  // 1. #1997: Disconnected multi-box TPMS mesh resolves into a single unified body when added to doc
+  const twoBoxesPos = new Float32Array([
+    0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1,
+    10, 0, 0, 11, 0, 0, 11, 1, 0, 10, 1, 0, 10, 0, 1, 11, 0, 1, 11, 1, 1, 10, 1, 1,
+  ]);
+  const twoBoxesIdx = new Uint32Array([
+    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
+    8, 10, 9, 8, 11, 10, 12, 13, 14, 12, 14, 15, 8, 9, 13, 8, 13, 12, 9, 10, 14, 9, 14, 13, 10, 11, 15, 10, 15, 14, 11, 8, 12, 11, 12, 15,
+  ]);
+  const resolvedTpms = resolveSingleBodyTpmsLattice(
+    { kind: 'gyroid', mode: 'network', cellSizeMM: 10, isoThreshold: 0.95, resolution: 6, maxOverhangDeg: 45, fallbackBoxMM: [20, 20, 20] },
+    [0, 0, 0, 20, 20, 20],
+    {
+      kind: 'gyroid',
+      mode: 'network',
+      positions: twoBoxesPos,
+      indices: twoBoxesIdx,
+      vertexCount: 16,
+      triangleCount: 24,
+      estimatedVolumeFraction: 0.1,
+      surfaceAreaMM2: 12,
+      bounds: [0, 0, 0, 11, 1, 1],
+    },
+    null,
+  );
+  const tpmsDoc = appendTpmsLatticeToDoc(emptyDoc(), resolvedTpms.lattice, 'Unified TPMS');
+  const tpmsEval = evaluateDoc(tpmsDoc, 1);
+  assert.ok(tpmsEval.ok && tpmsEval.bodies.length === 1, `TPMS must evaluate to 1 single body, got ${tpmsEval.ok ? tpmsEval.bodies.length : tpmsEval.error.detail}`);
+  // Metadata (bounds, surfaceAreaMM2, estimatedVolumeFraction) must reflect ONLY the retained 1×1×1 component, not stale multi-component values
+  assert.deepEqual(resolvedTpms.lattice.bounds, [0, 0, 0, 1, 1, 1]);
+  assert.ok(Math.abs(resolvedTpms.lattice.surfaceAreaMM2 - 6) < 1e-6, `expected retained cube area 6 mm², got ${resolvedTpms.lattice.surfaceAreaMM2}`);
+  assert.ok(Math.abs(resolvedTpms.lattice.estimatedVolumeFraction - 1) < 1e-4, `expected retained cube estimatedVolumeFraction 1.0, got ${resolvedTpms.lattice.estimatedVolumeFraction}`);
+  assert.equal(replaceInternalBodyIds('b7', 'ko'), '바디 8');
+
+  // 2. #1997: Hollow (`t`, `h`, `drain`) & Split-Bed connector guards
+  const start = starterDoc();
+  const startEv = evaluateDoc(start, 1);
+  assert.ok(startEv.ok);
+  const maxWall = resolveHollowMaxSafeWallMm({ bodies: [0] }, startEv.bodies);
+  assert.ok(maxWall !== null && maxWall > 0);
+  assert.equal(validateHollowValues({ t: 0, h: 0.5, drain: 4 }, maxWall)?.kind, 'wallNonPositive');
+  assert.equal(validateHollowValues({ t: -1, h: 0.5, drain: 4 }, maxWall)?.kind, 'wallNonPositive');
+  assert.equal(validateHollowValues({ t: 999, h: 0.5, drain: 4 }, maxWall)?.kind, 'wallTooThick');
+  assert.equal(validateHollowValues({ t: 2, h: 0.5, drain: 0 }, maxWall)?.kind, 'paramsInvalid');
+  assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'hollow', fieldKey: 't', curNum: 999, previewError: true }), 25);
+
+  assert.equal(validateSplitBedConnectorValues({ d: 0, length: 20, count: 2, fit: 0.3, wall: 2 })?.fieldKey, 'd');
+  assert.equal(validateSplitBedConnectorValues({ d: -1, length: 20, count: 2, fit: 0.3, wall: 2 })?.fieldKey, 'd');
+  assert.equal(validateSplitBedConnectorValues({ d: 6, length: 20, count: 9, fit: 0.3, wall: 2 })?.fieldKey, 'count');
+  assert.equal(validateSplitBedConnectorValues({ d: 6, length: 20, count: 2, fit: 0, wall: 2 })?.fieldKey, 'fit');
+  assert.equal(validateSplitBedConnectorValues({ d: 6, length: 20, count: 2, fit: 0.3, wall: -1 })?.fieldKey, 'wall');
+  assert.equal(validateSplitBedConnectorValues({ d: 6, length: 20, count: 2, fit: 0.3, wall: 2 }), null);
+
+  // 3. #1997: Voxel-hollowed doc unlocks `lattice` strictly for the hollowed body's own lineage
+  // (never borrowing a hidden/unrelated hollowed body's cavity for a separate un-hollowed solid box)
+  const cavityNodeIdx = start.nodes.length;
+  const diffNodeIdx = start.nodes.length + 1;
+  const voxelHollowDoc = {
+    ...start,
+    nodes: [
+      ...start.nodes,
+      {
+        kind: 'mesh',
+        name: 'cavity',
+        unit: 'mm',
+        representation: 'facets',
+        positions: [
+          4, 4, 4, 24, 4, 4, 24, 16, 4, 4, 16, 4,
+          4, 4, 14, 24, 4, 14, 24, 16, 14, 4, 16, 14,
+        ],
+        indices: [
+          0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+          1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
+        ],
+      },
+      { kind: 'difference', parent: { node: start.nodes.length - 1, side: 'solid' }, tool: { node: cavityNodeIdx, side: 'solid' } },
+    ],
+  } as unknown as ReturnType<typeof emptyDoc>;
+  assert.equal(findVoxelHollowCavityNodeIndex(voxelHollowDoc.nodes, diffNodeIdx), cavityNodeIdx);
+  assert.equal(findVoxelHollowCavityNodeIndex(voxelHollowDoc.nodes, 1), -1);
+  const latticeCmd = resolveStudioCommand(commands.find(c => c.id === 'lattice')!);
+  const hollowedBodyMock = { ...startEv.bodies[0]!, ref: { node: diffNodeIdx, side: 'solid' as const } };
+  const latticeCtx: Ctx = { doc: voxelHollowDoc, bodies: [hollowedBodyMock], selection: { bodies: [0], faces: [], edges: [] } };
+  assert.equal(latticeCmd.available(latticeCtx).ok, true, 'voxel-hollowed body must unlock lattice along its own lineage');
+  const withLatticeDoc = latticeCmd.build!(latticeCtx, { kind: 'gyroid', cell: 8, thickness: 0.6, h: 1.5 });
+  const latticeNode = withLatticeDoc.nodes[withLatticeDoc.nodes.length - 1];
+  assert.equal(latticeNode?.kind, 'mesh');
+  assert.equal(latticeNode?.name, 'lattice');
+
+  // Multi-body isolation: hidden hollowed Body A + unrelated un-hollowed solid Box B -> lattice MUST refuse Box B
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const multiBodyDocBase = boxCmd.build!(
+    { doc: voxelHollowDoc, bodies: [hollowedBodyMock], selection: { bodies: [], faces: [], edges: [] } },
+    { ...boxCmd.defaults!({ doc: voxelHollowDoc, bodies: [hollowedBodyMock], selection: { bodies: [], faces: [], edges: [] } }), w: 20, d: 20, h: 20, x: 80, y: 0, z: 0 },
+  );
+  const multiBodyDoc = {
+    ...multiBodyDocBase,
+    bodies: { ...(multiBodyDocBase.bodies ?? {}), [hollowedBodyMock.key]: { hidden: true } },
+  };
+  const unrelatedBoxNodeIdx = multiBodyDoc.nodes.length - 1;
+  assert.equal(findVoxelHollowCavityNodeIndex(multiBodyDoc.nodes, unrelatedBoxNodeIdx), -1, 'unrelated box must not inherit Body A cavity');
+  const unrelatedBoxBody = { ...startEv.bodies[0]!, key: 'b_unrelated_box', ref: { node: unrelatedBoxNodeIdx, side: 'solid' as const } };
+  const multiCtx: Ctx = {
+    doc: multiBodyDoc,
+    bodies: [hollowedBodyMock, unrelatedBoxBody],
+    selection: { bodies: [1], faces: [], edges: [] },
+  };
+  assert.equal(latticeCmd.available(multiCtx).ok, false, 'lattice must refuse unrelated un-hollowed Box B when Body A is hidden');
+  assert.throws(() => latticeCmd.build!(multiCtx, { kind: 'gyroid', cell: 8, thickness: 0.6, h: 1.5 }));
+
+  // 4. #1994: Mesh Labs Reverse ribbon exposes `decimate` (`단순화`) directly alongside `mesh-repair`
+  const reverseGroup = DOMAIN_RIBBON_GROUPS.mesh.find(g => g.label === 'Reverse');
+  assert.ok(reverseGroup?.items?.includes('decimate'), 'Mesh Labs Reverse ribbon must expose decimate directly');
+
+  // 5. #1995: SubD `spansPerFace` validation, source solid auto-hide, and stable SubD Box slider caps
+  assert.equal(validateSubdFromBodyValues({ spansPerFace: 0, creaseAngleDeg: 30 })?.kind, 'spansPerFace');
+  assert.equal(validateSubdFromBodyValues({ spansPerFace: -1, creaseAngleDeg: 30 })?.kind, 'spansPerFace');
+  assert.equal(validateSubdFromBodyValues({ spansPerFace: 2, creaseAngleDeg: 30 }), null);
+  const subdFromBodyCmd = resolveStudioCommand(commands.find(c => c.id === 'subd-from-body')!);
+  const sfbCtx: Ctx = { doc: start, bodies: startEv.bodies, selection: { bodies: [0], faces: [], edges: [] } };
+  assert.throws(() => subdFromBodyCmd.build!(sfbCtx, { spansPerFace: 0, creaseAngleDeg: 30 }));
+  assert.throws(() => subdFromBodyCmd.build!(sfbCtx, { spansPerFace: -1, creaseAngleDeg: 30 }));
+  const subdConverted = subdFromBodyCmd.build!(sfbCtx, { spansPerFace: 2, creaseAngleDeg: 30 });
+  assert.equal(subdConverted.bodies?.[startEv.bodies[0]!.key]?.hidden, true, 'Solid → SubD must hide original solid to prevent Z-fighting');
+
+  assert.equal(validateSubdBoxValues({ w: -1, d: 20, h: 16 })?.kind, 'dimensions');
+  assert.equal(validateSubdBoxValues({ w: 30, d: 20, h: 99999 })?.kind, 'dimensionsMax');
+  assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'subd-box', fieldKey: 'w', curNum: -1, previewError: true, defaultNum: 30 }), 75);
+  assert.equal(resolveHudQuickSliderFallbackMax({ cmdId: 'subd-box', fieldKey: 'h', curNum: 99999, previewError: true, defaultNum: 16 }), 40);
 });

@@ -53,13 +53,13 @@ test('#1391: Frames ribbon exposes Cut List, Mesh ribbon compacts into split ite
   });
   assert.equal(readyAvail.ok, true);
 
-  // 2. Mesh ribbon retains all 9 commands while compacting into split tiles to prevent right-edge clipping
+  // 2. Mesh ribbon retains all 9 commands, exposes Simplify directly (#1994), and compacts remaining groups into split tiles
   const meshIds = DOMAIN_RIBBON_GROUPS.mesh.flatMap(g => g.ids);
   for (const id of ['solid-to-mesh', 'mesh-repair', 'convert-mesh-to-cad', 'fit-mesh-section', 'decimate', 'hollow', 'lattice', 'split-bed', 'cell-grid']) {
     assert.ok(meshIds.includes(id), `Mesh ribbon must keep ${id}`);
   }
   const meshTileCount = DOMAIN_RIBBON_GROUPS.mesh.reduce((n, g) => n + (g.items?.length ?? g.ids.length), 0);
-  assert.ok(meshTileCount <= 6, `Mesh ribbon top-level tiles should be <= 6 (got ${meshTileCount})`);
+  assert.ok(meshTileCount <= 7, `Mesh ribbon top-level tiles should be <= 7 (got ${meshTileCount})`);
 
   // 3. KO translations for Frame, End Cap, Discard modal, Timeline Set key, and Surface Patch G0 label
   assert.equal(t('ko', 'modeExit.discardFeature'), '피처 변경 사항을 취소하시겠습니까?');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ModelNode } from '@barocss/cad-model/doc';
+import { featureId, type ModelNode } from '@barocss/cad-model/doc';
 import { edgeFinishFailure, failedFeatureText, linkedInsetHistoryFailure } from '../src/app/failedFeature';
 import { friendly } from '@barocss/cad-model/engine/errors';
 
@@ -158,4 +158,17 @@ test('#2120 uncommitted preview features omit missing-history attribution while 
   const nextDraft = [...accepted, draft];
   assert.equal(failedFeatureText('n55', nextDraft, accepted), undefined);
   assert.match(failedFeatureText('n55', nextDraft, nextDraft) ?? '', /\(n55\)$/);
+});
+
+test('#1996 standalone Shaft preview failure with internal sub-feature ID must never blame unrelated Gear 1', () => {
+  const gearNode: ModelNode = { kind: 'gear', module: 2, teeth: 20, faceWidth: 10, center: [0, 0, 0] } as ModelNode;
+  const historyWithGear: ModelNode[] = [sketch, extrude, fillet, gearNode];
+  const gearId = featureId(historyWithGear, 3);
+  const badShaft: ModelNode = { kind: 'shaft', steps: [{ diameter: 0, length: 30 }], origin: [0, 0, 0] } as ModelNode;
+  const previewCandidate: ModelNode[] = [...historyWithGear, badShaft];
+  // Because `badShaft` is an independent appended preview with zero dependencies on `historyWithGear`,
+  // an internal sub-feature failure ID colliding with `gearId` must return undefined rather than blaming `Gear 1`.
+  assert.equal(failedFeatureText(gearId, previewCandidate, historyWithGear), undefined);
+  // Once actually committed into history, failure on `gearNode` itself still attributes normally.
+  assert.match(failedFeatureText(gearId, historyWithGear, historyWithGear) ?? '', new RegExp(`Gear.*\\(${gearId}\\)`, 'i'));
 });

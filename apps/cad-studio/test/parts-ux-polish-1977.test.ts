@@ -323,3 +323,40 @@ test('#1810 & #1814 Bearing defaults to steel (7.85 g/cm³), Bevel gear exposes 
   const beltPrereq = classifyCommandPrereq('Load your belt rows first (Library panel, DRIVES): none is built in.', 'ko');
   assert.ok(beltPrereq.reason.includes('라이브러리 패널'), `Expected Korean library prereq, got: ${beltPrereq.reason}`);
 });
+
+test('#1996 Parts Labs: spring coil upper bound, repeat chip domain clearing, fastener prereq KO, and Shaft i18n', async () => {
+  const { SPRING_ACTIVE_COILS_MAX, validateSpringValues } = await import('../src/app/gizmoSafeLimits.ts');
+  const { domainForCommandId } = await import('../src/app/designRibbonDomains.ts');
+  const { isRepeatableTargetAllowedInDomain } = await import('../src/app/controllers/stageOverlays/StageWorkspaceAndChromeOverlays.tsx');
+  const { translateNodeFieldLabel } = await import('../src/i18n/fieldsRibbonI18n.ts');
+
+  // 1. Spring active coils upper bound blocks 999 synchronously
+  assert.equal(SPRING_ACTIVE_COILS_MAX, 100);
+  const coilErr = validateSpringValues({ d: 2, D: 16, n: 999 });
+  assert.ok(coilErr && coilErr.diagnosticCode === 'SPRING_COILS_RANGE' && coilErr.limit === 100);
+  assert.equal(validateSpringValues({ d: 2, D: 16, n: 10 }), null);
+
+  // 2. Domain-specific repeat chips (spring, decimate, subd-box) hide on return to Solid
+  assert.equal(domainForCommandId('spring'), 'parts');
+  assert.equal(domainForCommandId('decimate'), 'mesh');
+  assert.equal(domainForCommandId('subd-box'), 'subd');
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'spring', label: 'Spring' }, 'solid'), false);
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'spring', label: 'Spring' }, 'parts'), true);
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'decimate', label: 'Simplify' }, 'solid'), false);
+  assert.equal(isRepeatableTargetAllowedInDomain({ kind: 'command', commandId: 'subd-box', label: 'Box' }, 'solid'), false);
+
+  // 3. Fastener missing-sizes tooltip translates cleanly in Korean
+  const fastenerPrereq = classifyCommandPrereq('[FASTENER_SIZE_ROW] no fastener sizes loaded — load your fastener sizes (samples/rows/fastener-sizes.json is an example)', 'ko');
+  assert.ok(fastenerPrereq.reason.includes('라이브러리 패널'), `Expected Korean fastener prereq, got: ${fastenerPrereq.reason}`);
+  assert.equal(/no fastener sizes loaded/i.test(fastenerPrereq.reason), false);
+
+  // 4. Shaft & Convert-to-BRep field labels translate cleanly in Korean
+  assert.equal(translateNodeFieldLabel('ko', 'Keyseat width (estimate)'), '키홈 폭 (추정치)');
+  assert.equal(translateNodeFieldLabel('ko', 'Keyseat depth t1 (estimate)'), '키홈 깊이 t1 (추정치)');
+  assert.equal(translateNodeFieldLabel('ko', 'Disc cutter radius'), '디스크 커터 반지름');
+  assert.equal(translateNodeFieldLabel('ko', 'Groove Ø (estimate)'), '홈 지름 Ø (추정치)');
+  assert.equal(translateNodeFieldLabel('ko', 'Planar angle'), '평면 판정 각도');
+  assert.equal(translateNodeFieldLabel('ko', 'Smooth angle'), '곡면 부드러움 각도');
+  assert.equal(translateNodeFieldLabel('ko', 'Unrecognized regions'), '미인식 영역');
+  assert.equal(translateNodeFieldLabel('ko', 'Closed and ground'), '폐쇄 및 연삭');
+});

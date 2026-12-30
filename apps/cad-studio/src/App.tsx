@@ -45,6 +45,7 @@ import { KeymapProvider } from './app/commands/useKeymapPreferences';
 import { StudioStageOverlays } from './app/controllers/StudioStageOverlays';
 import { StudioLocaleProvider, useStudioLocale, useStudioT } from './i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel } from './i18n/fieldsRibbonI18n';
+import { replaceInternalBodyIds } from './ui/FeatureFailureNotice';
 import {
   loadQuadViewportState,
   saveQuadViewportState,
@@ -546,6 +547,7 @@ function StudioShell() {
     setDockCollapsed: layout.setDockCollapsed,
     setDockSheet: layout.setDockSheet,
     cancel,
+    onClearToast: () => setToast(null),
     setEditNode: c.setEditNode,
     editSketch: sketchSession.sketchActions.editSketch,
     viewport,
@@ -2946,7 +2948,10 @@ function StudioShell() {
               const tpmsBody = selBodies[0]
                 ?? (visibleTpmsBodies.length === 1 ? visibleTpmsBodies[0] : (bodies.length === 1 ? bodies[0] : null));
               const tpmsBodyName = tpmsBody
-                ? formatStudioBodyName(doc, tpmsBody, bodies, studioLocale).replace(/^(?:mesh\s+)+/i, '').trim()
+                ? replaceInternalBodyIds(
+                    formatStudioBodyName(doc, tpmsBody, bodies, studioLocale).replace(/^(?:mesh\s+)+/i, '').trim(),
+                    studioLocale,
+                  )
                 : null;
               return (
                 <TpmsLatticePanel

@@ -200,3 +200,51 @@ export function resolveHollowFeatureLabel(
   const base = studioT(locale, 'mesh.overlay.action.hollow');
   return match.wallThicknessMm !== null ? `${base} ${fmt(match.wallThicknessMm)} mm` : base;
 }
+
+/**
+ * Finds the voxel-hollow `cavity` mesh node index strictly along `targetNodeIndex`'s own parent
+ * lineage when `planHollow` fell back from exact `shell` to voxel-SDF cavity subtraction
+ * (`mesh[name='cavity']` -> optional `decimate` -> `difference` -> optional drain `hole`s).
+ * Never borrows a cavity from an unrelated or hidden body (#1997).
+ */
+export function findVoxelHollowCavityNodeIndex(
+  nodes: readonly ModelNode[],
+  targetNodeIndex: number | undefined,
+): number {
+  if (typeof targetNodeIndex !== 'number' || targetNodeIndex < 0 || targetNodeIndex >= nodes.length) {
+    return -1;
+  }
+  let cursor: number | undefined = targetNodeIndex;
+  const seen = new Set<number>();
+  while (typeof cursor === 'number' && cursor >= 0 && cursor < nodes.length && !seen.has(cursor)) {
+    seen.add(cursor);
+    const node: ModelNode | undefined = nodes[cursor];
+    if (!node || node.suppressed) return -1;
+    if (node.kind === 'difference' && node.tool && typeof node.tool.node === 'number') {
+      const toolNode = nodes[node.tool.node];
+      if (toolNode && !toolNode.suppressed) {
+        if (toolNode.kind === 'mesh' && toolNode.name === 'cavity') {
+          return node.tool.node;
+        }
+        if (
+          toolNode.kind === 'decimate'
+          && toolNode.parent
+          && typeof toolNode.parent.node === 'number'
+        ) {
+          const cavityNode = nodes[toolNode.parent.node];
+          if (cavityNode && !cavityNode.suppressed && cavityNode.kind === 'mesh' && cavityNode.name === 'cavity') {
+            return toolNode.parent.node;
+          }
+        }
+      }
+      cursor = node.parent?.node;
+      continue;
+    }
+    if (node.kind === 'hole' && node.parent && typeof node.parent.node === 'number') {
+      cursor = node.parent.node;
+      continue;
+    }
+    return -1;
+  }
+  return -1;
+}
