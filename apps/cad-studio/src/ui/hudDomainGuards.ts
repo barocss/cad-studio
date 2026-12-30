@@ -573,8 +573,82 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let endCapErrorSummary: string | null = null;
+  if (cmdId === 'end-cap') {
+    const rawT = active.values.t !== undefined ? active.values.t : active.values.thickness;
+    if (rawT !== undefined && rawT !== '') {
+      const tNum = Number(rawT);
+      if (!Number.isFinite(tNum) || tNum < 0.5 || tNum > 100) {
+        endCapErrorSummary = studioT(locale, 'hud.endCap.thicknessRangeHint', { min: '0.5', max: '100' });
+      }
+    }
+  }
+
+  let frameMiterErrorSummary: string | null = null;
+  if (cmdId === 'frame-miter') {
+    const rawGap = active.values.gap;
+    if (rawGap !== undefined && rawGap !== '') {
+      const gNum = Number(rawGap);
+      if (!Number.isFinite(gNum) || gNum < 0 || gNum > 50) {
+        frameMiterErrorSummary = studioT(locale, 'hud.frameMiter.weldGapRange');
+      }
+    }
+  }
+
+  let frameErrorSummary: string | null = null;
+  if (cmdId === 'frame' || cmdId === 'frame-member') {
+    const section = String(active.values.section ?? 'rect-tube');
+    const positiveKeys: string[] = [];
+    if (cmdId === 'frame' && active.values.skeleton !== 'edges' && active.values.skeleton !== 'sketch') {
+      positiveKeys.push('W', 'D');
+      if (active.values.skeleton === 'table' || active.values.skeleton === 'box') positiveKeys.push('H');
+    }
+    if (section === 'rect-tube') positiveKeys.push('w', 'h', 't');
+    else if (section === 'round-tube') positiveKeys.push('d', 't');
+    else if (section === 'angle') positiveKeys.push('a', 'b', 'th');
+    else if (section === 'channel' || section === 'i-beam') positiveKeys.push('w', 'h', 'tw', 'tf');
+
+    for (const k of positiveKeys) {
+      const raw = active.values[k];
+      if (raw === undefined || raw === '') continue;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num <= 0) {
+        frameErrorSummary = studioT(locale, 'hud.frame.dimensionPositive');
+        break;
+      }
+      const isOverallDim = k === 'W' || k === 'D' || k === 'H';
+      const maxLim = isOverallDim ? CadPartLimits.length : 1000;
+      if (num > maxLim) {
+        frameErrorSummary = studioT(locale, 'hud.frame.dimensionMax', { max: String(maxLim) });
+        break;
+      }
+    }
+    if (!frameErrorSummary && (section === 'rect-tube' || section === 'round-tube')) {
+      const rawWall = active.values.t;
+      if (rawWall !== undefined && rawWall !== '') {
+        const wallNum = Number(rawWall);
+        const minSpan = section === 'round-tube'
+          ? Number(active.values.d)
+          : Math.min(Number(active.values.w), Number(active.values.h));
+        if (Number.isFinite(wallNum) && Number.isFinite(minSpan) && minSpan > 0 && wallNum >= minSpan / 2) {
+          const halfSpan = Math.round((minSpan / 2) * 100) / 100;
+          frameErrorSummary = studioT(locale, 'hud.frame.wallExceedsSection', { max: String(halfSpan) });
+        }
+      }
+    }
+    if (!frameErrorSummary && cmdId === 'frame' && active.values.gap !== undefined && active.values.gap !== '') {
+      const gapNum = Number(active.values.gap);
+      if (!Number.isFinite(gapNum) || gapNum < 0) {
+        frameErrorSummary = studioT(locale, 'hud.frame.weldGapNonNegative');
+      }
+    }
+  }
+
   const domainErrorSummary =
     holeErrorSummary
+    ?? endCapErrorSummary
+    ?? frameMiterErrorSummary
+    ?? frameErrorSummary
     ?? bossHoleDepthError
     ?? linearPatternSpacingError
     ?? springErrorSummary

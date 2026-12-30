@@ -9,7 +9,7 @@ import { selectedBodies, refOf, lastFeature, type Selection } from '@barocss/cad
 import { bodyMaterialOf, bodyName, lookOf, withLook } from '@barocss/cad-model/app';
 import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { formatBodyTopologyName, formatTreeBodyDisplayName } from './BodyBrowserRows';
-import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, localizeFrameBodyNoteText } from '../i18n/fieldsRibbonI18n';
 import { bodyIdentityProvenance, bodyUnitProvenance } from '@barocss/cad-model/app';
 import { bodyBounds, nativeBoundsOf } from '@barocss/cad-model/engine';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
@@ -226,14 +226,8 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         length: frameSectionMatch[3]!,
       });
     }
-    const frameEndsMatch = /^Ends:\s*(.+)$/i.exec(raw.trim());
-    if (frameEndsMatch) {
-      return translate('inspector.note.frameEnds', { ends: frameEndsMatch[1]! });
-    }
-    const frameOuterEstMatch = /^Estimates,\s*not\s+your\s+stock's:\s*outerRadius\s*([0-9.]+)\s*mm\b.*$/i.exec(raw.trim());
-    if (frameOuterEstMatch) {
-      return translate('inspector.note.frameOuterRadiusEstimate', { radius: frameOuterEstMatch[1]! });
-    }
+    const localizedFrameNote = localizeFrameBodyNoteText(raw, locale);
+    if (localizedFrameNote) return localizedFrameNote;
     const sheetMatch = /^Sheet metal:\s*([0-9.]+ mm)\s+thick,\s*bends of inner radius\s*([0-9.]+ mm),\s*(?:K-factor\s*([0-9.]+)|K from bend table\s+(.+))$/i.exec(raw);
     if (sheetMatch) {
       return sheetMatch[3]

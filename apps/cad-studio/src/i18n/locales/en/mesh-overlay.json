@@ -331,5 +331,20 @@
   "printPanel.aria.checkedBodies": "Print checked bodies",
   "printPanel.aria.autoLayerHeight": "Auto print layer height",
   "printPanel.aria.selectedLayer": "Selected print layer",
-  "printPanel.aria.printFace": "Print Face"
+  "printPanel.aria.printFace": "Print Face",
+  "cutList.notch.holesaw": "hole saw Ø{dia} mm, offset {offset} mm",
+  "cutList.notch.v": "V depth {depth} mm, angle {angle}°",
+  "cutList.stockTooShort": "Stock length ({stock} mm) is shorter than the longest cut piece ({longest} mm).",
+  "cutList.nestingAria": "Nesting",
+  "cutList.nestedTotals": "Nested: {bars} bar(s) · {stock} mm stock · waste {waste} mm · kerf {kerf} mm",
+  "cutList.nestedKerfEstimate": "(estimate)",
+  "cutList.nestedMethodExact": "exact",
+  "cutList.nestedMethodFfd": "first-fit decreasing",
+  "cutList.nestedOptimal": "optimal",
+  "cutList.nestedOverBound": "at most {over} mm over lower bound",
+  "cutList.nestedUnplaced": "Not placed: {items}",
+  "cutList.nestedTooLong": "longer than every stock length",
+  "cutList.nestedStockSpent": "stock counts spent",
+  "cutList.exportCsvTitle": "One row per group: quantity, section, material, lengths in mm, end cuts, and mass",
+  "cutList.exportNestingTitle": "One line per bar: stock length, cut pieces, kerf, offcut, and totals"
 }

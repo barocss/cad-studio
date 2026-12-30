@@ -928,8 +928,8 @@
 .inspector-drawer-body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 12px 12px 88px;
-  scroll-padding-bottom: 88px;
+  padding: 12px 12px 104px;
+  scroll-padding-bottom: 104px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2438,8 +2438,8 @@
 
 .hud-body,
 .inspector-drawer-body {
-  padding: 14px 14px 88px;
-  scroll-padding-bottom: 88px;
+  padding: 14px 14px 104px;
+  scroll-padding-bottom: 104px;
   gap: 10px;
   word-break: keep-all;
   overflow-wrap: break-word;

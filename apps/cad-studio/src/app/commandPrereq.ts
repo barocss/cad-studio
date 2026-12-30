@@ -233,6 +233,30 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select one planar member end or column face to place the base plate on\.?$/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.basePlateFace');
   }
+  if (/^select one planar member or frame face to place the mounting lug on\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.frameLugFace');
+  }
+  if (/^select one planar face on a member,\s*tube wall,\s*or mounting plate\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.frameClampFace');
+  }
+  if (/^select one planar member or frame face to place the bolted splice plate on\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.frameSpliceFace');
+  }
+  if (/^select two meeting frame members\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.frameMiter.selectTwoMembers');
+  }
+  if (/^pick (?:the )?two members of (?:a|the same) frame\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.gussetTwoMembers');
+  }
+  if (/^pick one frame member for the cap\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.endCapMember');
+  }
+  if (/^pick one frame member or gusset to weld\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.weldBeadTarget');
+  }
+  if (/^end caps sit flush and take a corner weld;?\s*pick a frame member or gusset\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.weldBeadEndCap');
+  }
   if (/^select two frame members\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.twoFrameMembers');
   }

@@ -331,5 +331,20 @@
   "printPanel.aria.checkedBodies": "검사된 출력 바디",
   "printPanel.aria.autoLayerHeight": "자동 출력 레이어 높이",
   "printPanel.aria.selectedLayer": "선택한 출력 레이어",
-  "printPanel.aria.printFace": "출력 바닥면"
+  "printPanel.aria.printFace": "출력 바닥면",
+  "cutList.notch.holesaw": "홀쏘 Ø{dia} mm, 오프셋 {offset} mm",
+  "cutList.notch.v": "V 노치 깊이 {depth} mm, 각도 {angle}°",
+  "cutList.stockTooShort": "원소재 길이({stock} mm)가 가장 긴 절단 부재({longest} mm)보다 짧습니다.",
+  "cutList.nestingAria": "네스팅",
+  "cutList.nestedTotals": "네스팅: {bars}본 · 원소재 {stock} mm · 잔재 {waste} mm · 절단폭 {kerf} mm",
+  "cutList.nestedKerfEstimate": "(추정치)",
+  "cutList.nestedMethodExact": "최적해",
+  "cutList.nestedMethodFfd": "내림차순 최초 적합",
+  "cutList.nestedOptimal": "최적",
+  "cutList.nestedOverBound": "하한 대비 최대 {over} mm 초과",
+  "cutList.nestedUnplaced": "미배치: {items}",
+  "cutList.nestedTooLong": "모든 원소재 길이 초과",
+  "cutList.nestedStockSpent": "원소재 수량 소진",
+  "cutList.exportCsvTitle": "그룹당 1행: 수량, 단면, 재질, 길이(mm), 양단 절단, 질량",
+  "cutList.exportNestingTitle": "본당 1행: 원소재 길이, 절단 부재, 절단폭, 잔재 및 합계"
 }
