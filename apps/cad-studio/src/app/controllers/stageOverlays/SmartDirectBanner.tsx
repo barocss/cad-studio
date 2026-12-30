@@ -35,12 +35,12 @@ export function SmartDirectBanner({
       data-inactive={inactive ? 'true' : 'false'}
       aria-hidden={inactive ? true : undefined}
       role="toolbar"
-      aria-label="Smart Direct Manipulation"
+      aria-label={t('smartDirect.banner.toolbarAria')}
     >
       {hasEdgeBisector ? (
         <>
           <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.smartEdge')}</span>
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Edge drag mode">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label={t('smartDirect.banner.edgeModeAria')}>
             <Button
               type="button"
               size="xs"
@@ -81,7 +81,7 @@ export function SmartDirectBanner({
       ) : (primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId ? (
         <>
           <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.smartFace')}</span>
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Face drag mode">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label={t('smartDirect.banner.faceModeAria')}>
             <Button
               type="button"
               size="xs"

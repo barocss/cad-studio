@@ -297,7 +297,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
     <div className="flex flex-col gap-2">
       {sel1 && (
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-muted-foreground">{t('inspector.body.materialAndMass')}</span>
+          <span className="text-[11px] font-medium text-muted-foreground">{t('inspector.material.densityLabel')}</span>
           {densityBadge}
         </div>
       )}

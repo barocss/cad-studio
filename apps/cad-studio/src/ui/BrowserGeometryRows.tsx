@@ -144,7 +144,7 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
         className="ol-del"
         data-tree-delete="skeleton"
         data-skeleton-delete={item.index}
-        aria-label={`Delete ${item.name}`}
+        aria-label={t('tree.row.deleteItem', { name: item.name })}
         data-tip={t('tree.row.deleteItem', { name: item.name })}
         title={t('tree.row.deleteItem', { name: item.name })}
         onClick={event => {
@@ -373,7 +373,7 @@ export function DirectRow({ doc, object, selected, actions }: DirectBrowserRowsP
       className="ol-del"
       data-tree-delete="direct"
       data-direct-delete={object.id}
-      aria-label={`Delete ${object.name}`}
+      aria-label={t('tree.row.deleteItem', { name: object.name })}
       data-tip={t('tree.row.deleteItem', { name: object.name })}
       title={t('tree.row.deleteItem', { name: object.name })}
       onClick={event => {

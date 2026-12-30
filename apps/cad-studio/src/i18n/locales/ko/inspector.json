@@ -621,5 +621,13 @@
   "inspector.note.endCapSeamBore": "내부 구멍 용접 이음선 {length} mm (정밀)",
   "inspector.note.gussetSummary": "점 {point} 거셋 (부재 {m1}·{m2}, {angle}°): 다리 {l1} × {l2} mm, 두께 {thickness} mm",
   "inspector.note.plateVolume": "판재 {area} mm² × {thickness} mm: {volume} mm³",
-  "inspector.note.weldSeamSummary": "용접 이음선 {length} mm · 유효 비드 {volume} mm³ · 공칭 {nominal} mm³"
+  "inspector.note.weldSeamSummary": "용접 이음선 {length} mm · 유효 비드 {volume} mm³ · 공칭 {nominal} mm³",
+  "inspector.material.densityLabel": "밀도",
+  "tree.group.collapseAria": "{group} 그룹 접기",
+  "tree.group.expandAria": "{group} 그룹 펼치기",
+  "tree.group.showAria": "{group} 그룹 표시",
+  "tree.group.hideAria": "{group} 그룹 숨기기",
+  "tree.group.rowTitle": "{group} ({count}) — 클릭하여 그룹 선택, 더블클릭으로 접기/펼치기",
+  "tree.bulkDeleteAria": "선택한 바디 {count}개 삭제",
+  "params.deleteParamAria": "{name} 삭제"
 }

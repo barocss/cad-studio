@@ -482,7 +482,7 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   return null;
 }
 
-function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): string {
+export function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): string {
   if (locale !== 'ko') return label;
   const frameLbl = studioT(locale, 'diagnostic.chip.frame');
   const memberLbl = studioT(locale, 'diagnostic.chip.member');
@@ -492,24 +492,33 @@ function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): stri
   const basePlateLbl = studioT(locale, 'diagnostic.chip.basePlate');
   return translateHudStepText(locale, label)
     .replace(/\bEdge\s*\(/gi, '모서리 (')
-    .replace(/\bBox\s+(\d+)\b/g, '박스 $1')
-    .replace(/\bCylinder\s+(\d+)\b/g, '원기둥 $1')
-    .replace(/\bSphere\s+(\d+)\b/g, '구 $1')
-    .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
-    .replace(/\bHole\s+(\d+)\b/g, '구멍 $1')
-    .replace(/\bFillet\s+(\d+)\b/g, '필렛 $1')
-    .replace(/\bChamfer\s+(\d+)\b/g, '모따기 $1')
-    .replace(/\bShell\s+(\d+)\b/g, '쉘 $1')
+    .replace(/\bThin\s+(?:Extrude|돌출)\s+(\d+)\b/gi, '박판 돌출 $1')
+    .replace(/\bBox\s+(\d+)\b/gi, '박스 $1')
+    .replace(/\bCylinder\s+(\d+)\b/gi, '원기둥 $1')
+    .replace(/\bSphere\s+(\d+)\b/gi, '구 $1')
+    .replace(/\bExtrude\s+(\d+)\b/gi, '돌출 $1')
+    .replace(/\bRevolve\s+(\d+)\b/gi, '회전 $1')
+    .replace(/\bSweep\s+(\d+)\b/gi, '스윕 $1')
+    .replace(/\bLoft\s+(\d+)\b/gi, '로프트 $1')
+    .replace(/\bHole\s+(\d+)\b/gi, '구멍 $1')
+    .replace(/\bFillet\s+(\d+)\b/gi, '필렛 $1')
+    .replace(/\bChamfer\s+(\d+)\b/gi, '모따기 $1')
+    .replace(/\bShell\s+(\d+)\b/gi, '쉘 $1')
     .replace(/\bFrame\s+(\d+)\b/g, `${frameLbl} $1`)
     .replace(/\bMember\s+(\d+)\b/g, `${memberLbl} $1`)
     .replace(/\bEnd\s+cap\s+(\d+)\b/gi, `${endCapLbl} $1`)
     .replace(/\bGusset\s+(\d+)\b/gi, `${gussetLbl} $1`)
     .replace(/\bWeld\s+bead\s+(\d+)\b/gi, `${weldBeadLbl} $1`)
     .replace(/\bBase\s+plate\s+(\d+)\b/gi, `${basePlateLbl} $1`)
+    .replace(/\bMounting\s+boss\s+(\d+)\b/gi, '마운팅 보스 $1')
+    .replace(/\bSnap-fit\s+(\d+)\b/gi, '스냅핏 $1')
+    .replace(/\bVent\s+(\d+)\b/gi, '통풍구 $1')
+    .replace(/\bPanel\s+cutout\s+(\d+)\b/gi, '패널 컷아웃 $1')
+    .replace(/\bRib\s+(\d+)\b/gi, '리브 $1')
     .replace(/\bOffset\s+Surface\s+(\d+)\b/gi, '곡면 오프셋 $1')
-    .replace(/\bCircular Pattern\s+(\d+)\b/g, '원형 패턴 $1')
-    .replace(/\bLinear Pattern\s+(\d+)\b/g, '선형 패턴 $1')
-    .replace(/\bBody\s*#?(\d+)\b/g, '바디 $1')
+    .replace(/\bCircular Pattern\s+(\d+)\b/gi, '원형 패턴 $1')
+    .replace(/\bLinear Pattern\s+(\d+)\b/gi, '선형 패턴 $1')
+    .replace(/\bBody\s*#?(\d+)\b/gi, '바디 $1')
     .replace(/\bSide\s+(\d+)\b/gi, '측면 $1')
     .replace(/\bTop face\b/gi, '윗면')
     .replace(/\bBottom face\b/gi, '아랫면')
@@ -719,22 +728,23 @@ export function FeatureFailureNotice({
       return;
     }
     // Only scroll the inspector scroll container if the notice bottom actually overflows
-    // below the unobstructed scroll fold (accounting for sticky .hud-actions footer height so
-    // the "Ask AI" button is never clipped behind Cancel/Apply, #1991, #1993, #2028).
+    // below the unobstructed scroll fold above the sticky `.hud-actions` footer, so short forms
+    // (like Hole) never clip their top subheader row beneath the 48px sticky header (#2028)
+    // AND long forms (like Boss/Vent/Frame) never clip the bottom badge/Ask AI button (#1990, #1991, #1993).
     const scroller = el.closest?.('.dock-scroll') as HTMLElement | null;
     if (scroller && typeof scroller.getBoundingClientRect === 'function' && typeof el.getBoundingClientRect === 'function') {
       const scrollerRect = scroller.getBoundingClientRect();
       const elRect = el.getBoundingClientRect();
-      const stickyFooter = scroller.querySelector?.('.hud-actions, [data-inspector-drawer-footer="true"]') as HTMLElement | null;
-      const footerH = stickyFooter && typeof stickyFooter.getBoundingClientRect === 'function'
-        ? stickyFooter.getBoundingClientRect().height
+      const footer = drawer.querySelector?.('[data-inspector-drawer-footer="true"], .hud-actions') as HTMLElement | null;
+      const footerHeight = footer && typeof footer.getBoundingClientRect === 'function'
+        ? Math.max(0, footer.getBoundingClientRect().height)
         : 0;
-      const safeBottom = scrollerRect.bottom - footerH - 12;
+      const safeBottom = scrollerRect.bottom - footerHeight - 12;
       if (scrollerRect.height > 0 && elRect.bottom <= safeBottom) {
         return;
       }
       if (scrollerRect.height > 0 && elRect.bottom > safeBottom) {
-        scroller.scrollTop += elRect.bottom - safeBottom;
+        scroller.scrollTop += Math.ceil(elRect.bottom - safeBottom);
         return;
       }
     }

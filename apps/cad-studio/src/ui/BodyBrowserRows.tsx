@@ -430,13 +430,13 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         : { faces: [], edges: [], bodies: visible });
     };
     return <div className={'ol-row ol-group' + (anySelected ? ' sel' : '') + (allHidden ? ' hidden-obj' : '')} data-body-group={group}>
-      <button className="ol-caret" aria-label={isExpanded ? `Collapse group ${group}` : `Expand group ${group}`} aria-expanded={isExpanded} onClick={() => setGroupOpen(group, !isExpanded)}>
+      <button className="ol-caret" aria-label={isExpanded ? t('tree.group.collapseAria', { group }) : t('tree.group.expandAria', { group })} aria-expanded={isExpanded} onClick={() => setGroupOpen(group, !isExpanded)}>
         <Icon name={isExpanded ? 'expand_more' : 'chevron_right'} small />
       </button>
-      <button className="ol-eye" aria-label={allHidden ? `Show group ${group}` : `Hide group ${group}`} data-tip={allHidden ? t('tree.group.showTip') : t('tree.group.hideTip')} onClick={toggleGroupHidden}>
+      <button className="ol-eye" aria-label={allHidden ? t('tree.group.showAria', { group }) : t('tree.group.hideAria', { group })} data-tip={allHidden ? t('tree.group.showTip') : t('tree.group.hideTip')} onClick={toggleGroupHidden}>
         <Icon name={allHidden ? 'visibility_off' : 'visibility'} small />
       </button>
-      <button className={'ol ol-group-btn' + (anySelected ? ' sel' : '')} onClick={pickGroup} onDoubleClick={() => setGroupOpen(group, !isExpanded)} title={`${group} (${bodyIndices.length}) — Click to select group, double-click to toggle`}>
+      <button className={'ol ol-group-btn' + (anySelected ? ' sel' : '')} onClick={pickGroup} onDoubleClick={() => setGroupOpen(group, !isExpanded)} title={t('tree.group.rowTitle', { group, count: bodyIndices.length })}>
         <Icon name="folder_open" small />
         <span className="ol-label">{group}</span>
         <span className="ol-group-count">{bodyIndices.length}</span>
@@ -504,7 +504,7 @@ const OL_LABEL_TRUNCATE_STYLE = { overflow: 'hidden', textOverflow: 'ellipsis', 
 const OL_LABEL_DIM_STYLE = { flexShrink: 0, whiteSpace: 'nowrap', marginLeft: 4 } as const;
 const TRAILING_MEMBER_NUM_RE = /^(.+?)\s+(#\d+)$/;
 
-function renderPreservedBodyLabel(displayName: string, last: string | null, showLast: boolean) {
+export function renderPreservedBodyLabel(displayName: string, last: string | null, showLast: boolean) {
   // Always keep compact frame member index (`#1`..`#8`) visible at the right edge (#1398).
   const memberNumMatch = TRAILING_MEMBER_NUM_RE.exec(displayName);
   if (memberNumMatch) {
@@ -517,7 +517,9 @@ function renderPreservedBodyLabel(displayName: string, last: string | null, show
   }
   if (showLast && last) {
     const split = splitTrailingFeatureDimension(last);
-    if (split.dimension && split.dimension.length <= 6) {
+    // Avoid splitting parenthesized qualifiers (e.g. `통풍구 (직선 슬롯) 3 mm`) or short prefixes
+    // into 3 flex segments that break mid-parenthesis (`돌출 8 · 통풍구 (... 3 mm`, #1990/#1992).
+    if (split.dimension && split.dimension.length <= 6 && split.prefix.length >= 6 && !split.prefix.includes('(')) {
       return (
         <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0 }}>
@@ -532,7 +534,7 @@ function renderPreservedBodyLabel(displayName: string, last: string | null, show
   }
   const split = splitTrailingFeatureDimension(displayName);
   // Avoid squeezing short Korean/English sheet-metal prefixes down to 1 char (`판... 90°`, `J... 10 × 15`, #1401).
-  if (split.dimension && split.dimension.length <= 6 && split.prefix.length >= 6) {
+  if (split.dimension && split.dimension.length <= 6 && split.prefix.length >= 6 && !split.prefix.includes('(')) {
     return (
       <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
         <span style={{ ...OL_LABEL_TRUNCATE_STYLE, minWidth: '58%' }}>{split.prefix}</span>
@@ -543,9 +545,18 @@ function renderPreservedBodyLabel(displayName: string, last: string | null, show
   return <span className="ol-label">{displayName}</span>;
 }
 
-function renderPreservedStepLabel(stepLabel: string) {
+export function renderPreservedStepLabel(stepLabel: string) {
   const split = splitTrailingFeatureDimension(stepLabel);
-  if (!split.dimension || split.prefix.length < 6 || split.dimension.length > 8) {
+  // Keep parenthesized qualifiers (`통풍구 (직선 슬롯) 3 mm`) and compact Korean feature names with
+  // wide dual dimensions (`마운팅 보스 Ø10 × 14`) on a single clean ellipsis span instead of crushing
+  // the feature name into `마운팅 ... Ø10 × 14` or `통풍구 (직... 3 mm` (#1990/#1992).
+  if (
+    !split.dimension
+    || split.prefix.length < 6
+    || split.dimension.length > 8
+    || split.prefix.includes('(')
+    || (split.dimension.length > 6 && split.prefix.length <= 8)
+  ) {
     return <span className="ol-label">{stepLabel}</span>;
   }
   return (
