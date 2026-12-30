@@ -277,9 +277,10 @@ test('#1992/#1990: snap-fit 99999 slider cap, boss single-callout above fields, 
   assert.ok(warningIdx > 0 && fieldsIdx > warningIdx, 'bossOversizeWarning must render above .hud-fields for zero-scroll visibility');
   assert.match(hudSrc, /applyShownBlocked[\s\S]*?!domainGuards\.bossOversizeWarning/);
 
-  // 3. Vent error chip localizes Extrude 1 -> 돌출 1 in KO + footer-aware scroll clearance
+  // 3. Vent error chip localizes Extrude 1 -> 돌출 1 in KO + Thin Extrude + footer-aware scroll clearance
   assert.equal(localizeDiagnosticEntityChip('Extrude 1 · Top face', 'ko'), '돌출 1 · 윗면');
   assert.equal(localizeDiagnosticEntityChip('Extrude 1 · 윗면', 'ko'), '돌출 1 · 윗면');
+  assert.equal(localizeDiagnosticEntityChip('Thin Extrude 2 · Side 3', 'ko'), '박판 돌출 2 · 측면 3');
   assert.equal(localizeDiagnosticEntityChip('Mounting boss 2 · Top face', 'ko'), '마운팅 보스 2 · 윗면');
   const noticeSrc = readFileSync(resolve(appRoot, 'src/ui/FeatureFailureNotice.tsx'), 'utf8');
   assert.match(noticeSrc, /safeBottom\s*=\s*scrollerRect\.bottom\s*-\s*footerHeight\s*-\s*12/);
