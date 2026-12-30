@@ -250,4 +250,91 @@ describe('Issue #719: Studio dialogs (Boss/Gear/Trim/Sew), tree labels, ribbon t
     assert.equal(translateLabText('Harness & Enclosure Preset', 'ko'), '하네스 및 인클로저 프리셋');
     assert.equal(translateLabText('Min Clr (mm)', 'ko'), '최소 간극 (mm)');
   });
+
+  it('#2014: Circular/Linear Pattern preserves Bolt M6×20 & Spur gear display names, Combine eliminates duplicate 도구 바디 label, and Ctrl+K commands expand collapsed right inspector', async () => {
+    const { resolveAncestralNamedPartLabel } = await import('../src/app/humanizeEntityIds');
+    const { normalizeNodeEditorEditFields } = await import('../src/ui/NodeEditor');
+    const { disambiguateCombineBodyLabels } = await import('../src/app/combineCommand');
+    const { saveStudioLocale } = await import('../src/i18n/studioI18n');
+
+    // 1. Multi-step Bolt M6×20 (sketch + extrude + union with made.command = 'fastener') followed by Circular Pattern
+    const boltPatternDoc = {
+      format: 'barocss-cad-model',
+      version: 1,
+      parameters: {},
+      outputs: {},
+      nodes: [
+        { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [10, 10] },
+        { kind: 'extrude', sketch: 0, height: 4 },
+        { kind: 'sketch', profile: 'circle', center: [5, 5], radius: 3 },
+        { kind: 'extrude', sketch: 2, height: 20 },
+        { kind: 'union', left: { node: 1, side: 'solid' }, right: { node: 3, side: 'solid' }, made: { command: 'fastener', values: { kind: 'hex-bolt', size: 'M6', length: '20' } } },
+        { kind: 'circular-pattern', parent: { node: 4, side: 'solid' }, axis: 'z', angle: 90, count: 4, span: 360 },
+        { kind: 'rotate', parent: { node: 4, side: 'solid' }, axis: 'z', angle: 90 },
+        { kind: 'gear', module: 2, teeth: 20, faceWidth: 10 },
+        { kind: 'linear-pattern', parent: { node: 7, side: 'solid' }, axis: 'x', spacing: 50, count: 3 },
+      ],
+    } as unknown as StudioDoc;
+
+    const cpBody = { key: 'b5', ref: { node: 5, side: 'solid' } } as unknown as BodyResult;
+    const sepCopyBody = { key: 'b6', ref: { node: 6, side: 'solid' } } as unknown as BodyResult;
+    const gearPatBody = { key: 'b8', ref: { node: 8, side: 'solid' } } as unknown as BodyResult;
+
+    const resolvedBoltName = resolveAncestralNamedPartLabel(boltPatternDoc, 5);
+    assert.ok(resolvedBoltName && /M6/i.test(resolvedBoltName), `Expected Bolt M6 label, got: ${resolvedBoltName}`);
+    assert.doesNotMatch(formatStudioBodyName(boltPatternDoc, cpBody, [cpBody], 'ko'), /Extrude|돌출/);
+    assert.match(formatStudioBodyName(boltPatternDoc, cpBody, [cpBody], 'ko'), /M6/);
+    assert.match(formatStudioBodyName(boltPatternDoc, sepCopyBody, [sepCopyBody], 'ko'), /M6/);
+    assert.match(formatStudioBodyName(boltPatternDoc, gearPatBody, [gearPatBody], 'ko'), /gear/i);
+    assert.match(formatTreeFeatureLabel(formatStudioBodyName(boltPatternDoc, gearPatBody, [gearPatBody], 'ko'), 'ko'), /스퍼 기어/);
+
+    // 2. Combine NodeEditor normalizes `keepTool` label away from `Tool body` (preventing duplicate `도구 바디`)
+    const prevLocale = (await import('../src/i18n/studioI18n')).loadStudioLocale();
+    try {
+      saveStudioLocale('ko');
+      const normalized = normalizeNodeEditorEditFields(
+        { kind: 'difference', parent: { node: 0, side: 'solid' }, tool: { node: 1, side: 'solid' } } as unknown as StudioDoc['nodes'][number],
+        [
+          {
+            kind: 'choice',
+            key: 'keepTool',
+            label: 'Tool body',
+            options: [{ value: 'consume', label: 'Consume tool' }, { value: 'keep', label: 'Keep tool' }],
+            get: () => 'consume',
+            set: ns => [...ns],
+          },
+        ],
+      );
+      assert.equal(normalized[0]?.label, '도구 바디 유지');
+
+      // 3. Combine HUD body labels are cleanly localized without raw #2/#4 IDs
+      const combineDoc = {
+        format: 'barocss-cad-model',
+        version: 1,
+        parameters: {},
+        outputs: {},
+        nodes: [
+          { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+          { kind: 'extrude', sketch: 0, height: 10, made: { command: 'box', values: {} } },
+          { kind: 'sketch', profile: 'circle', center: [10, 10], radius: 5 },
+          { kind: 'extrude', sketch: 2, height: 15, made: { command: 'cylinder', values: {} } },
+        ],
+      } as unknown as StudioDoc;
+      const combineBodies: BodyResult[] = [
+        { key: 'b1', ref: { node: 1, side: 'solid' } } as unknown as BodyResult,
+        { key: 'b3', ref: { node: 3, side: 'solid' } } as unknown as BodyResult,
+      ];
+      const labelsKo = disambiguateCombineBodyLabels(combineDoc, combineBodies, 'ko');
+      assert.equal(labelsKo[0], '박스');
+      assert.equal(labelsKo[1], '원기둥');
+      assert.ok(labelsKo.every(l => !/^#\d+/.test(l)));
+    } finally {
+      saveStudioLocale(prevLocale);
+    }
+
+    // 4. App.tsx expands collapsed right inspector whenever any new command (e.g. `gear` via Ctrl+K) activates
+    const appSrc = readStudioSrc('App.tsx');
+    assert.match(appSrc, /prevActiveCmdKeyRef/);
+    assert.match(appSrc, /nextCmdKey === prevCmdKey[\s\S]*?layout\.setDockCollapsed\(false\)/);
+  });
 });

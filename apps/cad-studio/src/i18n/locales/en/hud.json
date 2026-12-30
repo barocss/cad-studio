@@ -633,5 +633,19 @@
   "hud.pattern.editGuideSketch": "Edit guide sketch",
   "hud.pattern.add2dSketch": "+ 2D sketch",
   "hud.pattern.add3dSketch": "+ 3D sketch",
-  "hud.pattern.selectFeatureSource": "Select the current result of an unsuppressed cut, hole, union boss, or detail feature."
+  "hud.pattern.selectFeatureSource": "Select the current result of an unsuppressed cut, hole, union boss, or detail feature.",
+  "hud.text.placement": "Placement",
+  "hud.text.placementOrigin": "Origin (XY plane)",
+  "hud.text.placementFace": "On selected face",
+  "hud.text.mode": "Operation",
+  "hud.text.modeEmboss": "Emboss (Join)",
+  "hud.text.modeEngrave": "Engrave (Cut)",
+  "hud.text.modeSolid": "Separate solid",
+  "hud.text.offsetX": "Offset X",
+  "hud.text.offsetY": "Offset Y",
+  "hud.text.targetFace": "Target face",
+  "hud.text.pickPlanarFace": "Click a planar face on a solid body.",
+  "hud.text.pickFaceRequired": "Pick a planar face on a solid body to place 3D text on it.",
+  "hud.tree.evaluatingBodyTip": "{name} — Evaluating the part: showing the previous body until complete",
+  "hud.tree.failedBodyTip": "{name} — The part did not evaluate: showing the last valid body"
 }

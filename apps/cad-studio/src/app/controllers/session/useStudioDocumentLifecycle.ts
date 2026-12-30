@@ -30,7 +30,7 @@ export interface StudioDocumentLifecycleParams {
  */
 export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDocumentLifecycleParams) {
   const {
-    referenceProblems, doc, fileNameNow, dirtyNow, beginOpenIntent, currentOpenScope, isOpenCurrent, engine, revision, inPlaceNow, setFileName, setDirty, workspaceModeExit, viewport, setToast, inPlace, undo, redo, undoStackNow, redoStackNow, fileName, recoveryOff, docNow, workspace, dirty, studioLocale,
+    referenceProblems, doc, fileNameNow, dirtyNow, beginOpenIntent, currentOpenScope, isOpenCurrent, engine, revision, inPlaceNow, setFileName, setDirty, workspaceModeExit, viewport, setToast, inPlace, undo, redo, undoStackNow, redoStackNow, fileName, recoveryOff, docNow, workspace, dirty, studioLocale, analysis, surfaceAnalysisSettings, layout,
   } = core;
 
   const refProblems = referenceProblems.current.get(doc) ?? [];
@@ -125,6 +125,14 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
   const effectiveTopBarFileName = activeSlotTitleOverride ? activeSlotTitleOverride.title : fileName;
   const effectiveTopBarFileNameNow = useRef(effectiveTopBarFileName);
   effectiveTopBarFileNameNow.current = effectiveTopBarFileName;
+  const analysisNowRef = useRef(analysis);
+  analysisNowRef.current = analysis;
+  const surfaceAnalysisSettingsNowRef = useRef(surfaceAnalysisSettings);
+  surfaceAnalysisSettingsNowRef.current = surfaceAnalysisSettings;
+  const dockCollapsedNowRef = useRef(layout.dockCollapsed);
+  dockCollapsedNowRef.current = layout.dockCollapsed;
+  const dockSheetNowRef = useRef(layout.dockSheet);
+  dockSheetNowRef.current = layout.dockSheet;
 
   const tabSessionBridgeRef = useRef<{
     getActiveIdentity(rootFileName: string): TabSlotSaveIdentity;
@@ -177,7 +185,12 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
     const handleBeforeChunkReload = () => {
       if (!embedConfig.embed) {
         const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, docNow.current);
-        const activeDisplayLabel = (effectiveTopBarFileNameNow.current || fileNameNow.current).trim();
+        const activeDisplayLabel = (
+          effectiveTopBarFileNameNow.current
+          || meta?.displayLabel
+          || meta?.tabTitle
+          || fileNameNow.current
+        ).trim();
         let activeDesignDomain: string | undefined;
         try {
           activeDesignDomain = document
@@ -190,6 +203,10 @@ export function useStudioDocumentLifecycle({ options, core, lateRefs }: StudioDo
           fileName: fileNameNow.current,
           displayLabel: activeDisplayLabel || undefined,
           designDomain: activeDesignDomain,
+          analysis: analysisNowRef.current,
+          surfaceAnalysisSettings: surfaceAnalysisSettingsNowRef.current,
+          dockCollapsed: dockCollapsedNowRef.current,
+          dockSheet: dockSheetNowRef.current,
           doc: docNow.current,
           dirty: dirtyNow.current || Boolean(inPlaceNow.current),
           workspace: workspaceNowRef.current,

@@ -43,7 +43,7 @@ export interface StudioTabsAndLabsParams {
  */
 export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAndGestures, pickingAndDocuments, viewportAndBrowser, versionAndHud }: StudioTabsAndLabsParams) {
   const {
-    leftPanelTab, setLeftPanelTab, setQuickFitPreset, setFileName, setWorkspace, setQuickFitMode, docNow, quickFitPreset, setToast, selection, instanceSel, directSel, skeletonSel, quickFitMode, workspace, doc, sketch, drawing, rendering, active, palette, help, chat, setChat, setChatOutbox, setPendingBlankSketchDoc, activeStore, bodies, setActive, dirty, undo, redo, dirtyNow, undoFor, setSelection, setDirectSel, setInstanceSel, setPick, setBomOpen, workOwnership, setDirty, setUndo, setRedo, fileNameNow, viewport, beginOpenIntent, currentOpenScope, isOpenCurrent, fileName, openIntent, busy, workerFailure, marker, inPlace, chatRunning, previewBodies, inPlaceNow, shownVariant, nodeEditorDraft, parameterEditNow, acceptanceScope, workCompletion, workspaceModeExit, setSkeletonSel, setEditNode, pendingSketchLaunch, editNode, docGeneration, instanceBodies, engine,
+    leftPanelTab, setLeftPanelTab, setQuickFitPreset, setFileName, setWorkspace, setQuickFitMode, docNow, quickFitPreset, setToast, selection, instanceSel, directSel, skeletonSel, quickFitMode, workspace, doc, sketch, drawing, rendering, active, palette, help, chat, setChat, setChatOutbox, setPendingBlankSketchDoc, activeStore, bodies, setActive, dirty, undo, redo, dirtyNow, undoFor, setSelection, setDirectSel, setInstanceSel, setPick, setBomOpen, workOwnership, setDirty, setUndo, setRedo, fileNameNow, viewport, beginOpenIntent, currentOpenScope, isOpenCurrent, fileName, openIntent, busy, workerFailure, marker, inPlace, chatRunning, previewBodies, inPlaceNow, shownVariant, nodeEditorDraft, parameterEditNow, acceptanceScope, workCompletion, workspaceModeExit, setSkeletonSel, setEditNode, pendingSketchLaunch, editNode, docGeneration, instanceBodies, engine, setPreviewMode, setAnalysis, setSurfaceAnalysisSettings, layout,
   } = core;
   const {
     embedConfig, project, undoStackNowRef, redoStackNowRef, labsDemoOriginNow, restoreFromLabsDemoRef, activeSlotTitleOverride, setLabsDemoOrigin, setActiveSlotTitleOverride, recovery, recoveryRequest, tabSessionBridgeRef, dismissRecovery,
@@ -430,6 +430,21 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
     });
     setUndo(restoredUndo);
     setRedo(restoredRedo);
+    if (handoff.surfaceAnalysisSettings) {
+      setSurfaceAnalysisSettings(handoff.surfaceAnalysisSettings);
+    }
+    if (handoff.analysis !== undefined) {
+      if (handoff.analysis !== null) {
+        setPreviewMode('analysis');
+      }
+      setAnalysis(handoff.analysis);
+    }
+    if (typeof handoff.dockCollapsed === 'boolean') {
+      layout.setDockCollapsed(handoff.dockCollapsed);
+    }
+    if (typeof handoff.dockSheet === 'boolean') {
+      layout.setDockSheet(handoff.dockSheet);
+    }
     settleRecovery();
     dismissRecoveryRef.current();
     if (handoff.designDomain && handoff.designDomain !== 'solid' && typeof window !== 'undefined') {
@@ -438,7 +453,7 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
       }, 0);
     }
     const locale = loadStudioLocale();
-    const rawDisplay = (handoff.displayLabel || handoff.fileName).trim();
+    const rawDisplay = (handoff.displayLabel || handoff.tabTitle || handoff.fileName).trim();
     const partM = /^Part Studio\s+(\d+)$/.exec(rawDisplay);
     const asmM = /^Assembly\s+(\d+)$/.exec(rawDisplay);
     const dwgM = /^Drawing\s+(\d+)$/.exec(rawDisplay);
@@ -457,7 +472,7 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
       detail: '',
     });
     void loadRecoveryBlobs(handoff.doc).catch(() => []);
-  }, [embedConfig.embed, docNow, setFileName, setDirty, setWorkspace, setUndo, setRedo, setToast]);
+  }, [embedConfig.embed, docNow, setFileName, setDirty, setWorkspace, setUndo, setRedo, setToast, setPreviewMode, setAnalysis, setSurfaceAnalysisSettings, layout]);
   const canExportIges = !!doc.direct?.objects.some(object => !object.hidden);
   const exportIges = async () => {
     try {

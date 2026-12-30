@@ -633,5 +633,19 @@
   "hud.pattern.editGuideSketch": "가이드 스케치 편집",
   "hud.pattern.add2dSketch": "+ 2D 스케치",
   "hud.pattern.add3dSketch": "+ 3D 스케치",
-  "hud.pattern.selectFeatureSource": "억제되지 않은 컷·구멍·돌출 보스 또는 디테일 피처의 현재 결과를 선택하세요."
+  "hud.pattern.selectFeatureSource": "억제되지 않은 컷·구멍·돌출 보스 또는 디테일 피처의 현재 결과를 선택하세요.",
+  "hud.text.placement": "배치 위치",
+  "hud.text.placementOrigin": "원점 (XY 평면)",
+  "hud.text.placementFace": "선택한 면 위",
+  "hud.text.mode": "작업",
+  "hud.text.modeEmboss": "양각 (합치기)",
+  "hud.text.modeEngrave": "음각 (각인)",
+  "hud.text.modeSolid": "별도 솔리드",
+  "hud.text.offsetX": "오프셋 X",
+  "hud.text.offsetY": "오프셋 Y",
+  "hud.text.targetFace": "대상 면",
+  "hud.text.pickPlanarFace": "솔리드 바디의 평면 1개를 클릭하세요.",
+  "hud.text.pickFaceRequired": "3D 텍스트를 배치할 솔리드 바디의 평면을 선택하세요.",
+  "hud.tree.evaluatingBodyTip": "{name} — 파트를 재계산하는 중입니다 (완료 전까지 이전 바디 표시)",
+  "hud.tree.failedBodyTip": "{name} — 파트 계산에 실패하여 마지막 유효 바디를 표시합니다"
 }

@@ -1914,6 +1914,33 @@ function StudioShell() {
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
   }, [inspectorAutoOpenKey, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  const prevActiveCmdKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const nextCmdKey = active ? active.cmd.id : null;
+    const prevCmdKey = prevActiveCmdKeyRef.current;
+    prevActiveCmdKeyRef.current = nextCmdKey;
+    // #2014: Launching any command (e.g. `gear` via Ctrl+K) must always expand a collapsed right
+    // inspector dock and switch back to Inspect, even when another inspector task was previously active
+    // or AI chat / Display tab was open.
+    if (!nextCmdKey || nextCmdKey === prevCmdKey) return;
+    if (chat && !proposalsForceChatSlot) {
+      setChat(false);
+    }
+    setDesignPluginTab(null);
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [active, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  const prevRestoredAnalysisRef = useRef<typeof analysis>(null);
+  useEffect(() => {
+    const prev = prevRestoredAnalysisRef.current;
+    prevRestoredAnalysisRef.current = analysis;
+    // #2015: When surface analysis (e.g. Zebra) is restored across a seamless update reload,
+    // switch the right dock to Display so inspection controls stay visible immediately.
+    if (analysis && !prev && !hasBlockingInspectorTask) {
+      setDockTab('display');
+    }
+  }, [analysis, hasBlockingInspectorTask]);
   const prevStepAskRef = useRef(false);
   useEffect(() => {
     const isOpen = Boolean(stepAsk);
@@ -1936,7 +1963,7 @@ function StudioShell() {
     const wasBlocking = prevBlockingTaskRef.current;
     prevSelectionActiveRef.current = hasInspectorSelection;
     prevBlockingTaskRef.current = hasBlockingInspectorTask;
-    if (workspace !== 'Design' || hasBlockingInspectorTask || dockTab !== 'inspect') return;
+    if (workspace !== 'Design' || hasBlockingInspectorTask || dockTab !== 'inspect' || Boolean(analysis)) return;
     if (!hasInspectorSelection && !hasDocumentContent && (prev === null || prev === true || wasBlocking)) {
       layout.setDockCollapsed(true);
       if (!dockDocked) layout.setDockSheet(false);
@@ -1945,7 +1972,7 @@ function StudioShell() {
     } else if (hasInspectorSelection && prev === false) {
       layout.setDockCollapsed(false);
     }
-  }, [hasInspectorSelection, hasBlockingInspectorTask, hasDocumentContent, workspace, dockTab, dockDocked, layout]);
+  }, [analysis, hasInspectorSelection, hasBlockingInspectorTask, hasDocumentContent, workspace, dockTab, dockDocked, layout]);
 
   if (quickFitMode) {
     return (
