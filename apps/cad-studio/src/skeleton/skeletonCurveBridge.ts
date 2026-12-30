@@ -24,9 +24,11 @@ import {
   buildAutoSectionSketchNode,
   buildSweepKernelLawFields,
   buildSweepMadeRecord,
+  cornerBlendForSweepSection,
   formatSweepBodyName,
   isClosedProfileSketchNode,
   readOpenPathSweepMeta,
+  round3DSkeletonCorners,
   snapshotEmbeddedPathFromNode,
   withSweepBodyName,
   type OpenPathSweepMeta,
@@ -637,20 +639,30 @@ export function build3DSkeletonSweepDocument(
     dimNumber(pt[1], params),
     dimNumber(pt[2], params),
   ]);
-  const exported = skeletonPathToSweepCurve({
-    points: pts,
-    segments: skelNode.segments,
-    ...(skelNode.curves?.length ? { curves: skelNode.curves } : {}),
-  });
-  if (!exported.ok) return { ok: false, reason: exported.reason };
-
   const diameterMm = opts.diameterMm ?? 8;
   const wallMm = opts.wallMm ?? 0;
   const widthMm = opts.widthMm ?? 8;
   const heightMm = opts.heightMm ?? 6;
+  const cornerRadiusMm = cornerBlendForSweepSection(
+    opts.profileKind,
+    diameterMm,
+    wallMm,
+    opts.cornerRadiusMm,
+  );
   const twistDeg = opts.twistDeg ?? 0;
   const scaleFactor = opts.scaleFactor ?? 1;
   const frameLawMode: SweepFrameLawMode = opts.frameLawMode ?? 'auto';
+
+  const roundedSkel = round3DSkeletonCorners(
+    {
+      points: pts,
+      segments: skelNode.segments,
+      ...(skelNode.curves?.length ? { curves: skelNode.curves } : {}),
+    },
+    cornerRadiusMm,
+  );
+  const exported = skeletonPathToSweepCurve(roundedSkel);
+  if (!exported.ok) return { ok: false, reason: exported.reason };
 
   const compat = assessSweepLawCompatibility({
     isClosedPath: exported.closed,
@@ -701,6 +713,7 @@ export function build3DSkeletonSweepDocument(
     wallMm,
     widthMm,
     heightMm,
+    cornerRadiusMm,
     embeddedPath: null,
     twistDeg,
     scaleFactor,
@@ -748,18 +761,6 @@ export function rebuildSweepsFromSkeleton(
     dimNumber(pt[1], params),
     dimNumber(pt[2], params),
   ]);
-  const exported = skeletonPathToSweepCurve({
-    points: pts,
-    segments: skelNode.segments,
-    ...(skelNode.curves?.length ? { curves: skelNode.curves } : {}),
-  });
-  if (!exported.ok) return { doc, updatedCount: 0, updatedSweepIndices: [] };
-
-  const startPlane: SketchPlane = {
-    origin: [...exported.startFrame.origin],
-    normal: [...exported.startFrame.tangent],
-    xAxis: [...exported.startFrame.xAxis],
-  };
 
   const nextNodes = [...doc.nodes];
   const updatedSweepIndices: number[] = [];
@@ -767,6 +768,29 @@ export function rebuildSweepsFromSkeleton(
   for (const { sweepIndex, meta } of dependents) {
     const sweepNode = nextNodes[sweepIndex];
     if (!sweepNode || sweepNode.kind !== 'sweep-curve') continue;
+
+    const cornerRadiusMm = cornerBlendForSweepSection(
+      meta.profileKind,
+      meta.diameterMm,
+      meta.wallMm,
+      meta.cornerRadiusMm,
+    );
+    const roundedSkel = round3DSkeletonCorners(
+      {
+        points: pts,
+        segments: skelNode.segments,
+        ...(skelNode.curves?.length ? { curves: skelNode.curves } : {}),
+      },
+      cornerRadiusMm,
+    );
+    const exported = skeletonPathToSweepCurve(roundedSkel);
+    if (!exported.ok) continue;
+
+    const startPlane: SketchPlane = {
+      origin: [...exported.startFrame.origin],
+      normal: [...exported.startFrame.tangent],
+      xAxis: [...exported.startFrame.xAxis],
+    };
 
     if (meta.profileKind !== 'existing-sketch') {
       const secNode = nextNodes[meta.sectionSketch];

@@ -1,5 +1,7 @@
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { FlatLoop, FlatSegment } from '@barocss/cad-sheet';
+import { expandFlatPatternForms } from './expandFlatPatternForms';
 
 type XY = readonly [number, number];
 
@@ -347,8 +349,11 @@ function earClipCCW(ring: readonly XY[]): [number, number, number][] {
  * square-to-round Lofted Flange, notched L/U/T blanks for flanged sheet metal) instead of a
  * bounding-box rectangle, and draws all bend centerlines (`bend.centre` / `bend.arc`) on the top face.
  */
-export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
-  const flat = body.flat;
+export function buildUnfoldedSheet3DBody(
+  body: BodyResult,
+  nodes?: readonly StudioDoc['nodes'][number][],
+): BodyResult | null {
+  const flat = body.flat && nodes?.length ? expandFlatPatternForms(body.flat, nodes) : body.flat;
   if (!flat) return null;
   const minX = flat.box.min[0];
   const minY = flat.box.min[1];
@@ -507,6 +512,35 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
     }
   }
 
+  // Forming outlines, lance cuts, and centerlines (e.g., louvers, beads, bridge lances, dimples) on the top face (#2008).
+  const pushFlatSegOnTop = (seg: FlatSegment) => {
+    const pts = sampleFlatSegment(seg);
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const p0 = pts[k]!;
+      const p1 = pts[k + 1]!;
+      const ax = p0[0] + offX;
+      const ay = p0[1] + offY;
+      const bx = p1[0] + offX;
+      const by = p1[1] + offY;
+      if ([ax, ay, bx, by].every(Number.isFinite) && Math.hypot(bx - ax, by - ay) > 1e-6) {
+        edgeSegs.push(ax, ay, z1 + 0.03, bx, by, z1 + 0.03);
+      }
+    }
+  };
+  const formList = Array.isArray(flat.forms) ? flat.forms : [];
+  for (const form of formList) {
+    if (!form) continue;
+    for (const loop of form.outline ?? []) {
+      for (const seg of loop) pushFlatSegOnTop(seg);
+    }
+    for (const cut of form.lanceCuts ?? []) {
+      for (const seg of cut) pushFlatSegOnTop(seg);
+    }
+    for (const seg of form.centerline ?? []) {
+      pushFlatSegOnTop(seg);
+    }
+  }
+
   const edgeCount = edgeSegs.length / 6;
   const edgeOfVertex = new Float32Array(edgeCount * 2);
   const edges = [];
@@ -598,12 +632,13 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
 export function applyUnfoldedSheet3DOverride(
   bodies: BodyResult[],
   unfoldedKeys: ReadonlySet<string>,
+  nodes?: readonly StudioDoc['nodes'][number][],
 ): BodyResult[] {
   if (unfoldedKeys.size === 0) return bodies;
   let changed = false;
   const next = bodies.map(b => {
     if (!unfoldedKeys.has(b.key)) return b;
-    const unfolded = buildUnfoldedSheet3DBody(b);
+    const unfolded = buildUnfoldedSheet3DBody(b, nodes);
     if (!unfolded) return b;
     changed = true;
     return unfolded;

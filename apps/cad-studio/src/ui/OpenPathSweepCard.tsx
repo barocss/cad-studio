@@ -86,6 +86,10 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   );
   const [diameterDraft, setDiameterDraft] = useState(String(initialMeta?.diameterMm ?? 8));
   const [wallDraft, setWallDraft] = useState(String(initialMeta?.wallMm ?? 0));
+  const [cornerRadiusDraft, setCornerRadiusDraft] = useState(String(initialMeta?.cornerRadiusMm ?? 0));
+  const [lastHollowWallMm, setLastHollowWallMm] = useState<number>(
+    initialMeta?.wallMm && initialMeta.wallMm > 0 ? initialMeta.wallMm : 1.5,
+  );
   const [widthDraft, setWidthDraft] = useState(String(initialMeta?.widthMm ?? 8));
   const [heightDraft, setHeightDraft] = useState(String(initialMeta?.heightMm ?? 6));
   const [twistDraft, setTwistDraft] = useState(String(initialMeta?.twistDeg ?? 0));
@@ -96,7 +100,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       : (initialMeta?.frameLawMode ?? 'auto'),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [invalidField, setInvalidField] = useState<'diameter' | 'wall' | 'width' | 'height' | 'twist' | 'scale' | null>(null);
+  const [invalidField, setInvalidField] = useState<'diameter' | 'wall' | 'cornerRadius' | 'width' | 'height' | 'twist' | 'scale' | null>(null);
   const [pickedSketchIdx, setPickedSketchIdx] = useState<number | null>(
     initialMeta?.profileKind === 'existing-sketch'
       ? initialMeta.sectionSketch
@@ -108,6 +112,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const metaProfileKind = initialMeta?.profileKind;
   const metaDiameterMm = initialMeta?.diameterMm;
   const metaWallMm = initialMeta?.wallMm;
+  const metaCornerRadiusMm = initialMeta?.cornerRadiusMm;
   const metaWidthMm = initialMeta?.widthMm;
   const metaHeightMm = initialMeta?.heightMm;
   const metaTwistDeg = initialMeta?.twistDeg;
@@ -118,7 +123,11 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     if (!metaProfileKind) return;
     setProfileKind(metaProfileKind);
     if (metaDiameterMm !== undefined) setDiameterDraft(String(metaDiameterMm));
-    if (metaWallMm !== undefined) setWallDraft(String(metaWallMm));
+    if (metaWallMm !== undefined) {
+      setWallDraft(String(metaWallMm));
+      if (metaWallMm > 0) setLastHollowWallMm(metaWallMm);
+    }
+    if (metaCornerRadiusMm !== undefined) setCornerRadiusDraft(String(metaCornerRadiusMm));
     if (metaWidthMm !== undefined) setWidthDraft(String(metaWidthMm));
     if (metaHeightMm !== undefined) setHeightDraft(String(metaHeightMm));
     if (metaTwistDeg !== undefined) setTwistDraft(String(metaTwistDeg));
@@ -134,6 +143,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     metaProfileKind,
     metaDiameterMm,
     metaWallMm,
+    metaCornerRadiusMm,
     metaWidthMm,
     metaHeightMm,
     metaTwistDeg,
@@ -181,6 +191,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const handleRestoreSafeValues = () => {
     setDiameterDraft(String(initialMeta?.diameterMm ?? 8));
     setWallDraft(String(initialMeta?.wallMm ?? 0));
+    setCornerRadiusDraft(String(initialMeta?.cornerRadiusMm ?? 0));
     setWidthDraft(String(initialMeta?.widthMm ?? 8));
     setHeightDraft(String(initialMeta?.heightMm ?? 6));
     setTwistDraft(String(initialMeta?.twistDeg ?? 0));
@@ -242,10 +253,17 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       setInvalidField('scale');
       return;
     }
+    const requestedCornerRadius = cornerRadiusDraft.trim() === '' ? 0 : cleanNumeric(cornerRadiusDraft);
+    if (!Number.isFinite(requestedCornerRadius) || requestedCornerRadius < 0) {
+      setValidationError(t('sketch.sweepBridge.invalidElbowRadius'));
+      setInvalidField('cornerRadius');
+      return;
+    }
 
     setValidationError(null);
     setInvalidField(null);
     const wallMm = parseNonNegative(wallDraft);
+    const cornerRadiusMm = Math.round(requestedCornerRadius * 100) / 100;
     const widthMm = parsePositive(widthDraft, 8);
     const heightMm = parsePositive(heightDraft, 6);
     const twistDeg = Math.round(requestedTwist * 100) / 100;
@@ -256,6 +274,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
         profileKind: activeKind,
         diameterMm,
         wallMm,
+        cornerRadiusMm,
         widthMm,
         heightMm,
         existingProfileSketchIndex: pickedSketchIdx ?? closedProfileOptions[0]?.index,
@@ -270,6 +289,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       profileKind: activeKind,
       diameterMm,
       wallMm,
+      cornerRadiusMm,
       widthMm,
       heightMm,
       existingProfileSketchIndex: pickedSketchIdx ?? closedProfileOptions[0]?.index,
@@ -391,37 +411,114 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       </div>
 
       {activeKind === 'circle' && (
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="flex flex-col gap-1.5">
+          <div
+            className="grid grid-cols-2 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+            role="radiogroup"
+            aria-label={t('sketch.sweepBridge.wall')}
+            data-open-path-sweep-hollow-group="true"
+          >
+            <Button
+              type="button"
+              size="xs"
+              role="radio"
+              aria-checked={parsedWall <= 0}
+              variant="ghost"
+              className={`h-[26px] rounded px-1.5 text-[12px] ${
+                parsedWall <= 0
+                  ? 'border border-primary/60 bg-primary/20 font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
+                  : 'border border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+              data-open-path-sweep-hollow-toggle="solid"
+              onClick={() => {
+                if (parsedWall > 0) setLastHollowWallMm(parsedWall);
+                setWallDraft('0');
+                if (validationError) { setValidationError(null); setInvalidField(null); }
+              }}
+            >
+              {t('sketch.sweepBridge.solidMode')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              role="radio"
+              aria-checked={parsedWall > 0}
+              variant="ghost"
+              className={`h-[26px] rounded px-1.5 text-[12px] ${
+                parsedWall > 0
+                  ? 'border border-primary/60 bg-primary/20 font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
+                  : 'border border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+              data-open-path-sweep-hollow-toggle="hollow"
+              onClick={() => {
+                const dia = cleanNumeric(diameterDraft);
+                const maxSafeWall = Number.isFinite(dia) && dia > 0.8 ? Math.round((dia * 0.5 - 0.3) * 10) / 10 : 1.5;
+                const nextWall = Math.max(0.4, Math.min(maxSafeWall, lastHollowWallMm || 1.5));
+                setWallDraft(String(nextWall));
+                if (parseNonNegative(cornerRadiusDraft) === 0 && Number.isFinite(dia) && dia > 0) {
+                  setCornerRadiusDraft(String(Math.round(Math.max(0.5, dia * 0.55) * 10) / 10));
+                }
+                if (validationError) { setValidationError(null); setInvalidField(null); }
+              }}
+            >
+              {t('sketch.sweepBridge.hollowMode')}
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="flex h-[32px] items-center justify-between gap-1 rounded-md border border-border/70 bg-background/80 px-2 text-[12px]">
+              <span className="shrink-0 text-muted-foreground">Ø</span>
+              <span className="flex min-w-0 items-center gap-1">
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={t('sketch.sweepBridge.diameter')}
+                  aria-invalid={invalidField === 'diameter' || undefined}
+                  value={diameterDraft}
+                  data-open-path-sweep-diameter="true"
+                  className="h-6 w-12 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
+                  onChange={e => { setDiameterDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
+                  onKeyDown={stopKeys}
+                />
+                <span className="text-[11px] text-muted-foreground">mm</span>
+              </span>
+            </label>
+            <label className="flex h-[32px] items-center justify-between gap-1 rounded-md border border-border/70 bg-background/80 px-2 text-[12px]">
+              <span className="shrink-0 text-muted-foreground">{t('sketch.sweepBridge.wall')}</span>
+              <span className="flex min-w-0 items-center gap-1">
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={t('sketch.sweepBridge.wall')}
+                  aria-invalid={invalidField === 'wall' || undefined}
+                  placeholder="0"
+                  value={wallDraft}
+                  data-open-path-sweep-wall="true"
+                  className="h-6 w-10 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
+                  onChange={e => {
+                    setWallDraft(e.target.value);
+                    const n = cleanNumeric(e.target.value);
+                    if (Number.isFinite(n) && n > 0) setLastHollowWallMm(n);
+                    if (validationError) { setValidationError(null); setInvalidField(null); }
+                  }}
+                  onKeyDown={stopKeys}
+                />
+                <span className="text-[11px] text-muted-foreground">mm</span>
+              </span>
+            </label>
+          </div>
           <label className="flex h-[32px] items-center justify-between gap-1 rounded-md border border-border/70 bg-background/80 px-2 text-[12px]">
-            <span className="shrink-0 text-muted-foreground">Ø</span>
+            <span className="shrink-0 text-muted-foreground">{t('sketch.sweepBridge.elbowRadius')}</span>
             <span className="flex min-w-0 items-center gap-1">
               <Input
                 type="text"
                 inputMode="decimal"
-                aria-label={t('sketch.sweepBridge.diameter')}
-                aria-invalid={invalidField === 'diameter' || undefined}
-                value={diameterDraft}
-                data-open-path-sweep-diameter="true"
-                className="h-6 w-12 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
-                onChange={e => { setDiameterDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
-                onKeyDown={stopKeys}
-              />
-              <span className="text-[11px] text-muted-foreground">mm</span>
-            </span>
-          </label>
-          <label className="flex h-[32px] items-center justify-between gap-1 rounded-md border border-border/70 bg-background/80 px-2 text-[12px]">
-            <span className="shrink-0 text-muted-foreground">{t('sketch.sweepBridge.wall')}</span>
-            <span className="flex min-w-0 items-center gap-1">
-              <Input
-                type="text"
-                inputMode="decimal"
-                aria-label={t('sketch.sweepBridge.wall')}
-                aria-invalid={invalidField === 'wall' || undefined}
-                placeholder="0"
-                value={wallDraft}
-                data-open-path-sweep-wall="true"
-                className="h-6 w-10 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
-                onChange={e => { setWallDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
+                aria-label={t('sketch.sweepBridge.elbowRadius')}
+                aria-invalid={invalidField === 'cornerRadius' || undefined}
+                placeholder={t('sketch.sweepBridge.elbowRadiusMiter')}
+                value={cornerRadiusDraft}
+                data-open-path-sweep-corner-radius="true"
+                className="h-6 w-14 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
+                onChange={e => { setCornerRadiusDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
                 onKeyDown={stopKeys}
               />
               <span className="text-[11px] text-muted-foreground">mm</span>
