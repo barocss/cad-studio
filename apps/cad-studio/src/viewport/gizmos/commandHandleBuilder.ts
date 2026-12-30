@@ -498,8 +498,14 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       && !h.flipOnZero
       && (!handleValues.direction || handleValues.direction === 'one-side')
       && handleValues.op !== 'cut';
+    const editedNode = editNode !== null ? doc.nodes[editNode] : undefined;
     const allowNegativeOffsetSurface =
-      (handleCmd.id === 'offset-surface' || (handleCmd.id === 'edit' && handleCmd.icon === 'cad-offset-surface'))
+      (handleCmd.id === 'offset-surface'
+        || (handleCmd.id === 'edit' && (
+          handleCmd.icon === 'cad-offset-surface'
+          || editedNode?.kind === 'offset-surface'
+          || /^Edit\s+(?:Offset|Copy)\s+surface\b/i.test(handleCmd.label)
+        )))
       && (h.key === 'distance' || h.key === 'd');
     const effectiveMin = allowNegativeExtrudeH ? Math.min(h.min ?? -10000, -10000) : (h.min ?? -Infinity);
     const proactiveMax = active ? resolveProactiveFieldMax(active, h.key, bodies) : null;

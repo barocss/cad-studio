@@ -343,4 +343,115 @@ test('#1989/#1985/#1984 Surface Thicken/Offset-Surface gizmo, SubD validation, d
   assert.equal(formatTreeFeatureLabel('SubD box (216 quads)', 'ko'), 'SubD 박스 (216 쿼드)');
   assert.equal(formatTreeFeatureLabel('SKETCH · RECTANGLE', 'ko'), '스케치 · 사각형');
   assert.equal(formatTreeFeatureLabel('Surface Extrude 1', 'ko'), '곡면 돌출 1');
+
+  // 7. Live editCommand(...) history re-edit regressions (#2355 R2):
+  // (a) offset-surface history re-edit flips negative distance arrow (-2 mm -> -Z, toValue(-2, 3) === -5)
+  const builtOffsetDoc = offsetCmd.build!(offsetCtx, { ...offsetCmd.defaults!(offsetCtx), distance: 5 });
+  const evOffset = evaluateDoc(builtOffsetDoc, 0);
+  assert.ok(evOffset.ok);
+  const offsetNodeIdx = builtOffsetDoc.nodes.length - 1;
+  const rawOffsetEdit = editCommand(offsetNodeIdx, builtOffsetDoc.nodes, builtOffsetDoc);
+  assert.ok(rawOffsetEdit, 'editCommand must exist for offset-surface node');
+  const wrappedOffsetEdit = withOffsetSurfaceEditHandles(rawOffsetEdit, offsetNodeIdx, builtOffsetDoc.nodes);
+  assert.equal(wrappedOffsetEdit.icon, 'cad-offset-surface');
+  const offsetEditCtx: Ctx = { doc: builtOffsetDoc, bodies: evOffset.bodies, selection: { faces: [], edges: [], bodies: [] } };
+  const offsetEditVals = { ...wrappedOffsetEdit.defaults!(offsetEditCtx), distance: -2 };
+  const offsetEditRawHandles = wrappedOffsetEdit.handles!(offsetEditCtx, offsetEditVals);
+  const offsetEditActive = { cmd: wrappedOffsetEdit, ctx: offsetEditCtx, values: offsetEditVals, preview: 'ok' as const };
+  const offsetEditBuiltHandles = buildCommandHandles({
+    active: offsetEditActive as never,
+    readActive: () => offsetEditActive as never,
+    idleEdit: null,
+    idleCtx: offsetEditCtx,
+    handleCmd: wrappedOffsetEdit,
+    handleCtx: offsetEditCtx,
+    handleValues: offsetEditVals,
+    canUseHandle: () => true,
+    rawCommandHandles: offsetEditRawHandles,
+    primaryCmdHandle: offsetEditRawHandles[0] ?? null,
+    chamferEdgeDir: null,
+    draftTiltGizmo: null,
+    circularPatternGizmo: null,
+    linearPatternGizmo: null,
+    curvePatternGuideSpec: null,
+    sweepCurveSpecs: null,
+    mirrorOffsetHandleSpec: null,
+    effectiveGizmo: null,
+    doc: builtOffsetDoc,
+    evaluated: builtOffsetDoc,
+    bodies: evOffset.bodies,
+    editNode: offsetNodeIdx,
+    activeLocale: 'ko',
+    snapStep: 0.5,
+    evidence: undefined,
+    handleDrag: { current: null },
+    previewFor: { current: null },
+    flipStart: { current: null },
+    retireScalarDraft: () => {},
+    setActive: () => {},
+  });
+  assert.equal(offsetEditBuiltHandles.length, 1);
+  assert.ok(offsetEditBuiltHandles[0]!.dir[2] < -0.9, `offset-surface re-edit arrow at -2 mm must point -Z, got ${offsetEditBuiltHandles[0]!.dir}`);
+  assert.equal(offsetEditBuiltHandles[0]!.toValue(-2, 3), -5, 'dragging +3 mm along flipped re-edit arrow must yield -5 mm');
+
+  // (b) thicken history re-edit via raw editCommand(...) blocks t: 9999 and t: 999999
+  const sheetBodyIdx = evOffset.bodies.length - 1;
+  assert.ok(sheetBodyIdx >= 0, 'offset-surface must produce an output body');
+  const thickenFromSheetCtx: Ctx = {
+    doc: builtOffsetDoc,
+    bodies: evOffset.bodies,
+    selection: { faces: [], edges: [], bodies: [sheetBodyIdx] },
+  };
+  const builtThickenDoc = thickenCmd.build!(thickenFromSheetCtx, { ...thickenCmd.defaults!(thickenFromSheetCtx), t: 2 });
+  const thickenNodeIdx = builtThickenDoc.nodes.length - 1;
+  const rawThickenEdit = editCommand(thickenNodeIdx, builtThickenDoc.nodes, builtThickenDoc);
+  assert.ok(rawThickenEdit, 'editCommand must exist for thicken node');
+  const thickenEditScope = { commandDoc: builtThickenDoc, modelCurrent: true, bearingRootCurrent: true, canChangeDocument: () => true };
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawThickenEdit, ctx: { doc: builtThickenDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { t: 9999 }, preview: 'ok' } as never,
+      thickenEditScope,
+    ).kind,
+    'blocked',
+    'thicken history re-edit must block t = 9999 even with raw editCommand icon: "edit"',
+  );
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawThickenEdit, ctx: { doc: builtThickenDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { t: 2 }, preview: 'ok' } as never,
+      thickenEditScope,
+    ).kind,
+    'ready',
+  );
+
+  // (c) subd-box history re-edit via raw editCommand(...) blocks w: -1 and w: 0
+  const subdBoxCmd = findCommand('subd-box');
+  const builtSubdDoc = subdBoxCmd.build!(
+    { doc, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } },
+    { w: 30, d: 20, h: 16, n: 3, x: 0, y: 0, z: 0 },
+  );
+  const subdNodeIdx = builtSubdDoc.nodes.length - 1;
+  const rawSubdEdit = editCommand(subdNodeIdx, builtSubdDoc.nodes, builtSubdDoc);
+  assert.ok(rawSubdEdit, 'editCommand must exist for subd-box node');
+  const subdEditScope = { commandDoc: builtSubdDoc, modelCurrent: true, bearingRootCurrent: true, canChangeDocument: () => true };
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawSubdEdit, ctx: { doc: builtSubdDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { w: -1, d: 20, h: 16, n: 3 }, preview: 'ok' } as never,
+      subdEditScope,
+    ).kind,
+    'blocked',
+  );
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawSubdEdit, ctx: { doc: builtSubdDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { w: 0, d: 20, h: 16, n: 3 }, preview: 'ok' } as never,
+      subdEditScope,
+    ).kind,
+    'blocked',
+  );
+  assert.equal(
+    commandApplyReadiness(
+      { cmd: rawSubdEdit, ctx: { doc: builtSubdDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } }, values: { w: 30, d: 20, h: 16, n: 3 }, preview: 'ok' } as never,
+      subdEditScope,
+    ).kind,
+    'ready',
+  );
 });
