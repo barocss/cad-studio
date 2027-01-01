@@ -1,6 +1,8 @@
 import {
   simulateMbdSpringFriction,
+  type MbdResolvedSpringIntegrator,
   type MbdSimulationResult,
+  type MbdSpringIntegratorKind,
 } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -19,6 +21,8 @@ export interface DynamicsSimulationConfig {
   readonly dampingNPerMPerS: number;
   /** Coulomb kinetic friction coefficient (default: `0.28`). */
   readonly frictionMu: number;
+  /** Time integrator: `'auto'` (default), `'implicit-trbdf2'`, or explicit `'rk4'`. */
+  readonly integrator: MbdSpringIntegratorKind;
 }
 
 export const DEFAULT_DYNAMICS_CONFIG: DynamicsSimulationConfig = {
@@ -28,6 +32,7 @@ export const DEFAULT_DYNAMICS_CONFIG: DynamicsSimulationConfig = {
   stiffnessNPerM: 240,
   dampingNPerMPerS: 4.5,
   frictionMu: 0.28,
+  integrator: 'auto',
 };
 
 export interface DynamicsBodySummary {
@@ -127,6 +132,8 @@ export interface DynamicsSimulationResult {
   readonly events: readonly DynamicsEvent[];
   readonly peakContactForceN: number;
   readonly peakTorqueNm: number;
+  readonly integratorUsed: MbdResolvedSpringIntegrator;
+  readonly substepHalvings: number;
   readonly feaLoadCaseHandoff: MbdSimulationResult['feaLoadCaseHandoff'];
 }
 
@@ -320,7 +327,11 @@ function sanitizeConfig(partial?: Partial<DynamicsSimulationConfig>): DynamicsSi
   const frictionMu = typeof partial?.frictionMu === 'number' && Number.isFinite(partial.frictionMu)
     ? Math.min(1.5, Math.max(0.01, partial.frictionMu))
     : DEFAULT_DYNAMICS_CONFIG.frictionMu;
-  return { durationS, gravityMPerS2, torqueLimitNm, stiffnessNPerM, dampingNPerMPerS, frictionMu };
+  const integrator: MbdSpringIntegratorKind =
+    partial?.integrator === 'rk4' || partial?.integrator === 'implicit-trbdf2' || partial?.integrator === 'auto'
+      ? partial.integrator
+      : DEFAULT_DYNAMICS_CONFIG.integrator;
+  return { durationS, gravityMPerS2, torqueLimitNm, stiffnessNPerM, dampingNPerMPerS, frictionMu, integrator };
 }
 
 function computeSafeRk4Dt(massKg: number, stiffnessNPerM: number, dampingNPerMPerS: number): number {
@@ -381,6 +392,7 @@ export function runAssemblyDynamicsSimulation(
         durationS: config.durationS,
         dtS,
         gravityMPerS2: config.gravityMPerS2,
+        integrator: config.integrator,
       },
     );
     return {
@@ -654,6 +666,8 @@ export function runAssemblyDynamicsSimulation(
     events,
     peakContactForceN: Number(peakContactForceN.toFixed(2)),
     peakTorqueNm: Number(peakTorqueNm.toFixed(2)),
+    integratorUsed: perBodySims.some(s => s.mbd.integratorUsed === 'implicit-trbdf2') ? 'implicit-trbdf2' : 'rk4',
+    substepHalvings: perBodySims.reduce((sum, s) => sum + s.mbd.substepHalvings, 0),
     feaLoadCaseHandoff: perBodySims[0]!.mbd.feaLoadCaseHandoff,
   };
 }
