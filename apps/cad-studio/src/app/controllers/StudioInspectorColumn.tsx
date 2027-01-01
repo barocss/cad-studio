@@ -709,7 +709,7 @@ export function StudioInspectorColumn({
               onSyncPathTraceCamera={session => viewport.current?.syncRenderPathTraceCamera?.(session)}
               imageName={`${fileName}.png`}
               onFov={deg => { const cam = viewport.current?.getCamera(); if (cam) { viewport.current?.setCamera({ ...cam, fovY: deg * Math.PI / 180 }); setFov(deg); } }}
-              onSaveCamera={() => { const cam = viewport.current?.getCamera(); if (cam) commitRender({ ...render, camera: cam }); }}
+              onSaveCamera={() => { const cam = viewport.current?.getCamera(); if (cam) commitRender({ ...render, camera: { ...cam, distance: Math.round(cam.distance * 10) / 10 } }); }}
               onUseCamera={() => { if (render.camera) { viewport.current?.setCamera(render.camera); setFov(Math.round(render.camera.fovY * 180 / Math.PI)); } }}
             />
           );

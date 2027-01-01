@@ -383,8 +383,11 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     const rawDepth = active.values.depth;
     if (rawDepth !== undefined && rawDepth !== '') {
       const depthNum = Number(rawDepth);
-      if (!Number.isFinite(depthNum) || depthNum <= 0) {
+      if (!Number.isFinite(depthNum) || depthNum < 0) {
         embossErrorSummary = studioT(locale, 'emboss.validation.positiveDepth');
+      } else if (depthNum === 0) {
+        // Clamp zero depth to a safe 0.05 mm visual floor warning instead of hard failing.
+        embossMaxSafeDepthMm = embossMaxSafeDepthMm ?? 0.05;
       } else if (safeLimit && depthNum > safeLimit.maxMm + 1e-6) {
         const roundedDepth = Math.round(depthNum * 100) / 100;
         embossErrorSummary = safeLimit.isDeboss && safeLimit.bodyThicknessMm !== null

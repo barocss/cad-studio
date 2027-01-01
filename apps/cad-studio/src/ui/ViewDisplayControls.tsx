@@ -905,7 +905,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                           className={quickstartOnStartup.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined}
                           aria-label={t('viewport.display.quickstartStartup')}
                           aria-pressed={quickstartOnStartup.enabled}
-                          title="Show starter templates dock on startup"
+                          title={t('viewport.display.quickstartStartupTip')}
                           onPointerDown={event => event.preventDefault()}
                           onKeyDown={keepViewToggleKeys}
                           onClick={() => quickstartOnStartup.set(!quickstartOnStartup.enabled)}
@@ -920,7 +920,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                           className={developerLabs.enabled ? 'border-primary/60 bg-primary/15 font-semibold text-foreground hover:bg-primary/20' : undefined}
                           aria-label={t('viewport.display.developerLabs')}
                           aria-pressed={developerLabs.enabled}
-                          title="Show Verification & Engineering Labs tab (?labs=1)"
+                          title={t('viewport.display.developerLabsTip')}
                           onPointerDown={event => event.preventDefault()}
                           onKeyDown={keepViewToggleKeys}
                           onClick={() => developerLabs.set(!developerLabs.enabled)}

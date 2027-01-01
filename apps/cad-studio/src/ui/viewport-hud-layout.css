@@ -4231,11 +4231,29 @@
   font-size: 12px;
 }
 
-/* Keep right Render settings panel above bottom animation/turntable bar (#1516, #1828) */
+/* Never render an empty 0-height bordered dock shell below ViewCube (#1965) */
+.studio.ia-3panel .dock:not(:has(> .dock-head, > .inspector-drawer-header, > .dock-footer)):has(> .dock-scroll > .dock-body > .right-col:empty) {
+  display: none;
+}
+
+/* Center playback timeline between Left Panel and Right Dock so Render right panel never overlaps Export Video (#1979, #1965) */
+.studio.ia-3panel .timeline {
+  position: fixed;
+  left: calc((var(--left-floating-end, 76px) + (100vw - var(--inspector-open-w, 16px))) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  max-width: max(280px, calc(100vw - var(--left-floating-end, 76px) - var(--inspector-open-w, 16px) - 24px));
+}
+
+.studio.ia-3panel[data-cad-workspace='Render'] .timeline {
+  bottom: 58px;
+}
+
+/* Keep right Render settings panel cleanly scrollable without dead margin or bottom timeline collision (#1516, #1828, #1979, #1965) */
 .studio.ia-3panel[data-cad-workspace='Render'] .dock .right-col > .card.props.render-panel,
 .studio.ia-3panel .dock .card.props.render-panel {
-  max-height: calc(100vh - 280px);
-  margin-bottom: 84px;
+  max-height: calc(100vh - 236px);
+  margin-bottom: 12px;
 }
 
 .studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'],
@@ -4951,7 +4969,7 @@
 .viewport-notice-slot {
   position: fixed;
   top: auto;
-  bottom: calc(var(--history-height, 0px) + var(--doc-tabs-height, 0px) + 56px);
+  bottom: calc(var(--history-height, 0px) + var(--doc-tabs-height, 0px) + 74px);
   left: 16px;
   right: 16px;
   display: flex;

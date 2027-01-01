@@ -2829,7 +2829,6 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         return;
       }
       const { face, edge } = pickAt(r, x, y);
-      if (isBandRail(edge)) return;
       props.onContextMenu(at, { face, edge, point: surfacePoint(x, y, w, h, face), selectOtherCandidates }); return;
     }
     if (e.button === 0 && d.sketchDragDraw?.started && propsRef.current.sketch) {

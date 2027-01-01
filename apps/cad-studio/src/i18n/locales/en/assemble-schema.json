@@ -379,5 +379,8 @@
   "chatAria.includeSnapshot": "Include live viewport snapshot",
   "chatAria.refreshRun": "Refresh local run status",
   "chatAria.openBaseline": "Open run baseline",
-  "chatAria.openCheckpoint": "Open approved checkpoint"
+  "chatAria.openCheckpoint": "Open approved checkpoint",
+  "palette.robotExportTitle": "Export URDF / MJCF / SDF / USD",
+  "palette.labsRoboticsTitle": "Verification Lab: Robotics URDF & IK",
+  "palette.assemblyStepsTitle": "Assembly steps"
 }

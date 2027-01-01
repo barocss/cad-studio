@@ -134,5 +134,7 @@
   "history.feature.skeleton3dPathDeleteVertex": "3D Path Vertex Delete",
   "history.action.switchUnits": "switch document units",
   "history.menu.rename": "Rename",
-  "history.menu.renamePrompt": "Enter a new name"
+  "history.menu.renamePrompt": "Enter a new name",
+  "history.action.jointAngleChange": "{name} angle ({from}° → {to}°)",
+  "assemble.jointFallbackName": "Joint"
 }

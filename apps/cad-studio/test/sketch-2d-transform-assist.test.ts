@@ -364,15 +364,15 @@ test('#629 cross-shape parallel and equal constraints persist and decrement DOF 
     shape: lineB,
   };
 
-  assert.equal(computeSketchDofReport(baseSketch)?.dof, 4);
+  assert.equal(computeSketchDofReport(baseSketch)?.dof, 8);
 
   // Parallel on 2 non-H/V open lines: 4 -> 3 (persisted, never 4 -> 4)
   const parRes = applyAdaptiveConstraintWithConflictCheck(baseSketch, 'parallel', { selectedShapeIndices: [0, 1] });
   assert.equal(parRes.ok, true);
   if (!parRes.ok) return;
-  assert.equal(parRes.dofBefore, 4);
-  assert.equal(parRes.dofAfter, 3);
-  assert.equal(computeSketchDofReport(parRes.next)?.dof, 3);
+  assert.equal(parRes.dofBefore, 8);
+  assert.equal(parRes.dofAfter, 7);
+  assert.equal(computeSketchDofReport(parRes.next)?.dof, 7);
   assert.equal(getSketchGeometricConstraints(parRes.next).length, 1);
   assert.equal(getSketchGeometricConstraints(parRes.next)[0]?.kind, 'parallel');
 
@@ -380,8 +380,8 @@ test('#629 cross-shape parallel and equal constraints persist and decrement DOF 
   const eqAfterPar = applyAdaptiveConstraintWithConflictCheck(parRes.next, 'equal', { selectedShapeIndices: [0, 1] });
   assert.equal(eqAfterPar.ok, true);
   if (!eqAfterPar.ok) return;
-  assert.equal(eqAfterPar.dofBefore, 3);
-  assert.equal(eqAfterPar.dofAfter, 2);
+  assert.equal(eqAfterPar.dofBefore, 7);
+  assert.equal(eqAfterPar.dofAfter, 6);
   assert.equal(getSketchGeometricConstraints(eqAfterPar.next).length, 2);
 
   // Applying Parallel again on the same pair is deduplicated (no bogus extra DOF drop)
@@ -389,7 +389,7 @@ test('#629 cross-shape parallel and equal constraints persist and decrement DOF 
   assert.equal(parDup.ok, true);
   if (parDup.ok) {
     assert.equal(getSketchGeometricConstraints(parDup.next).length, 1);
-    assert.equal(parDup.dofAfter, 3);
+    assert.equal(parDup.dofAfter, 7);
   }
 
   // Equal on 2 circles: 3 -> 2
@@ -402,8 +402,8 @@ test('#629 cross-shape parallel and equal constraints persist and decrement DOF 
   const eqCirc = applyAdaptiveConstraintWithConflictCheck(circleSketch, 'equal', { selectedShapeIndices: [0, 1] });
   assert.equal(eqCirc.ok, true);
   if (eqCirc.ok) {
-    assert.equal(eqCirc.dofBefore, 3);
-    assert.equal(eqCirc.dofAfter, 2);
+    assert.equal(eqCirc.dofBefore, 6);
+    assert.equal(eqCirc.dofAfter, 5);
   }
 
   // Equal on 2 rectangles: 4 -> 3
@@ -416,8 +416,8 @@ test('#629 cross-shape parallel and equal constraints persist and decrement DOF 
   const eqRect = applyAdaptiveConstraintWithConflictCheck(rectSketch, 'equal', { selectedShapeIndices: [0, 1] });
   assert.equal(eqRect.ok, true);
   if (eqRect.ok) {
-    assert.equal(eqRect.dofBefore, 4);
-    assert.equal(eqRect.dofAfter, 3);
+    assert.equal(eqRect.dofBefore, 8);
+    assert.equal(eqRect.dofAfter, 7);
   }
 });
 

@@ -2691,7 +2691,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const apply = (opener?: HTMLElement, overrideDraft?: ModelNode[]) => {
     const nextNodes = overrideDraft ?? draft;
     const hasChanges = overrideDraft ? nextNodes !== nodes : changed;
-    if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || bossHoleDepthProblem || linearPatternSpacingProblem || frameWallProblem || request.current
+    if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || gearModuleProblem || lengthProblem || bossHoleDepthProblem || linearPatternSpacingProblem || frameWallProblem || request.current
       || (!overrideDraft && (hasLivePreviewError || hasEvaluationError))
       || node?.kind === 'extrude' && current?.error?.historyField === 'draft') return;
     setRedoDraftSnapshot(null);
@@ -2743,7 +2743,18 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     outputs: {},
     nodes: draft,
   } as unknown as StudioDoc).nodes;
-  const headerNode = hasInvalidNumber && original ? original : (syncedDraftNodes[index] ?? node);
+  const gearModuleProblem = (() => {
+    if (node?.kind !== 'gear') return null;
+    const mod = dimNumber(node.module, effectiveParameters);
+    const fw = dimNumber(node.faceWidth, effectiveParameters);
+    if (!Number.isFinite(mod) || mod <= 0 || !Number.isFinite(fw) || fw <= 0) {
+      return t('diagnostic.gear.invalidModule');
+    }
+    return null;
+  })();
+  const headerNode = (hasInvalidNumber || Boolean(gearModuleProblem) || hasLivePreviewError || hasEvaluationError) && original
+    ? original
+    : (syncedDraftNodes[index] ?? node);
   const rawActiveFeatureTitle = headerNode ? formatTreeFeatureLabel(featureLabel(headerNode, index, syncedDraftNodes), locale) : '';
   const activeFeatureTitle = headerNode?.kind === 'subd' && rawActiveFeatureTitle && !/\bSubD\b/i.test(rawActiveFeatureTitle)
     ? `${t('subd.badge')} ${rawActiveFeatureTitle}`
@@ -3473,7 +3484,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           return null;
         })();
         return (
-        <div key={f.key} className="field">
+        <div key={`${index}:${f.key}`} className="field">
           {cbDepthExceedsWarning && (
             <div role="alert" data-hole-cb-depth-warning="true" className="col-span-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-amber-700 dark:text-amber-300">
               {cbDepthExceedsWarning}

@@ -236,6 +236,14 @@ export function SketchFlyoutIcon({
         </svg>
       );
 
+    case 'chamfer':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <path d="M4.5 15.5V10L10 4.5H15.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M4.5 10V4.5H10" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 2" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" />
+        </svg>
+      );
+
     case 'offset':
       return (
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>

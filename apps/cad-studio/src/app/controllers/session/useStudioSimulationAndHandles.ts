@@ -588,7 +588,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
       isCurrent: () => docNow.current === doc && workerSessionNow.current === workerSession,
     },
     live: liveMeasurement,
-    view: { showActive: fresh && !rendering && !sketch, showPin: pinView, nativeReady: pinReady, meshCircleReady: pinReady && !exploded && !assembly.draft && !stepsDisp && !isolatedInstances, pickFilter },
+    view: { showActive: !rendering && !sketch && (fresh || (measurementSession.measure !== null && measurementSession.measure.length === 0)), showPin: pinView, nativeReady: pinReady, meshCircleReady: pinReady && !exploded && !assembly.draft && !stepsDisp && !isolatedInstances, pickFilter },
     mass: { show: massPinView, idle: massPinIdle, material, selected: selection.bodies, current: fresh && shownDoc === doc && marker === null && !inPlace && !doc.instances?.length && !workerFailure, canPin: massPinView && massPinIdle && !busy && !selection.faces.length && !selection.edges.length && !selection.vertices?.length },
     onSaveDrivenDimension: (name, spec: DrivenDimensionSpec) => {
       if (!canChangeDocument()) return;

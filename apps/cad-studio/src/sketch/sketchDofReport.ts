@@ -657,10 +657,23 @@ export function computeSketchDofReport(
   let anyOverConstrained = primaryReport.status === 'over-constrained';
   const mergedItems: SketchDofItem[] = [...primaryReport.items];
   const mergedConflicts = new Set<string>(primaryReport.conflictIds);
+  const allShapesForGeo = getSketchShapes(sketch);
+  const activeShapeIdx = allShapesForGeo.indexOf(activeShape);
+  const seenGeoIds = new Set<string>();
+  for (const gc of getSketchGeometricConstraints(sketch)) {
+    if (activeShapeIdx >= 0 && gc.shapeIndices.includes(activeShapeIdx)) seenGeoIds.add(gc.id);
+  }
   for (let i = 0; i < nonConstructionShapes.length; i++) {
     const sh = nonConstructionShapes[i]!;
     if (sh === activeShape) continue;
-    const sub = computeSingleShapeDofReport(sketch, sh);
+    const subSketch = seenGeoIds.size > 0
+      ? { ...sketch, geometricConstraints: getSketchGeometricConstraints(sketch).filter(c => !seenGeoIds.has(c.id)) } as SketchState
+      : sketch;
+    const sub = computeSingleShapeDofReport(subSketch, sh);
+    const shIdx = allShapesForGeo.indexOf(sh);
+    for (const gc of getSketchGeometricConstraints(sketch)) {
+      if (shIdx >= 0 && gc.shapeIndices.includes(shIdx)) seenGeoIds.add(gc.id);
+    }
     if (!sub) continue;
     totalDof += sub.dof;
     totalRedundant += sub.redundantCount;

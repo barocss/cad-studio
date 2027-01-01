@@ -491,7 +491,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
                 <SelectContent>
                   {visibleNodeIndices.map((idx, pos) => (
                     <SelectItem key={idx} value={String(idx)}>
-                      {`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}
+                      {`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale, doc.parameters)}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -504,7 +504,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
                 <SelectContent>
                   {visibleNodeIndices.map((idx, pos) => (
                     <SelectItem key={idx} value={String(idx)}>
-                      {`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}
+                      {`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale, doc.parameters)}`}
                     </SelectItem>
                   ))}
                 </SelectContent>

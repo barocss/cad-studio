@@ -24,6 +24,7 @@ import { resolvePreselectedParallelDimension, type TwoSegmentParallelDimInput } 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { getSketchGeometricConstraints, withSketchGeometricConstraints } from '../sketch/sketch2dTransformCore';
 import { pickSubEntityForArmedConstraint, requiredEntityCountForConstraint, type AdaptiveConstraintId } from '../sketch/constraintContextBar';
 import { checkConstrainedNudgeLock, computeArrowNudgeDelta, computeArrowNudgeStep, computeTouchHitToleranceMm, formatNudgeReadout, nudgeVectorNetworkVertices, resolveSelectedPolygonPointIndices, resolveSketchPhysicalKeyAction, TOUCH_ERGONOMICS_CONSTANTS, type TouchLoupeState } from '../sketch/sketchErgonomics';
 import type { SketchDiagnosticRepairAction, SketchDiagnosticsReport } from '../sketch/sketchDiagnostics';
@@ -446,18 +447,25 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
   const { snapTolMm, pxPerMm, commitNetworkToSketch, applyShapesUpdate, enterPathEditMode, exitPathEditMode, handleCopySelected, handlePasteClipboard, handleDuplicateSelected, handleFlipSelected, handleToggleSelectedConstruction } = useCanvasVnSnapAndClipboard({ sketch, activeMode, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onToggleConstruction, onUpdateSketch, onNotify, project, t, setNetwork, setHoverWorld, setBendFeedback, setCornerReadout, inlineDim, setInlineDim, setActiveRotationDeg, pathEditTarget, setPathEditTarget, setContextMenu, setDragSnapGuides, networkRef, latestSketchRef, dragStateRef, selfCommitRef, clipboardRef, lastStepDeltaRef, mirrorRelationsRef, shapes, validSelectedIndices, isPathEditing });
 
-  const handleRequestFilletPathEdit = useCallback(() => {
+  const handleRequestFilletPathEdit = useCallback((kind?: 'fillet' | 'chamfer') => {
+    const isChamfer = (kind ?? cornerBlendKind) === 'chamfer';
     const corners = collectFilletableSketchCorners(latestSketchRef.current);
     if (corners.length === 0) {
-      onNotify?.(t('sketch.modify.toast.filletNeedShape'), t('sketch.modify.toast.filletNeedShapeDesc'));
+      onNotify?.(
+        t(isChamfer ? 'sketch.modify.toast.chamferNeedShape' : 'sketch.modify.toast.filletNeedShape'),
+        t('sketch.modify.toast.filletNeedShapeDesc'),
+      );
       return;
     }
     setPathEditTarget(null);
     setFilletFirstSegment(null);
     onSelectSketchTool('select');
     onChangeMode('fillet');
-    onNotify?.(t('sketch.modify.toast.filletReady'), `R${filletRadiusMm} mm`);
-  }, [filletRadiusMm, onChangeMode, onNotify, onSelectSketchTool, t]);
+    onNotify?.(
+      t(isChamfer ? 'sketch.modify.toast.chamferReady' : 'sketch.modify.toast.filletReady'),
+      isChamfer ? `C${filletRadiusMm} mm` : `R${filletRadiusMm} mm`,
+    );
+  }, [cornerBlendKind, filletRadiusMm, onChangeMode, onNotify, onSelectSketchTool, t]);
 
   const applyLinkedOrDirectOffset = useCallback(
     (sourceShapes: readonly SketchShape[], targetIndices: readonly number[], signedDistanceMm: number): { readonly ok: true; readonly addedIndices: number[] } | { readonly ok: false } => {
@@ -2307,7 +2315,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       {nudgeReadout && (
         <div
           className="canvas-vn-top-hud pointer-events-none"
-          style={isPathEditing || activeMode === 'fillet' || activeModifyPill !== null ? { top: 64, zIndex: 30 } : undefined}
+          style={isPathEditing || activeMode === 'fillet' || activeModifyPill !== null ? { top: 168, zIndex: 30 } : undefined}
           data-nudge-readout="true"
           data-nudge-blocked={nudgeReadout.blocked ? 'true' : 'false'}
         >
@@ -2394,7 +2402,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     />
                   ) : null;
                 })() : (
-                  rectW > 2 && rectH > 2 ? (
+                  rectW > 2 && rectH > 2 && (dist >= 0 || Math.abs(dist) < Math.min(box.width, box.height) * 0.5) ? (
                     <rect
                       x={rectX}
                       y={rectY}
@@ -2988,6 +2996,51 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             );
           })}
 
+          {/* Cross-shape Geometric Constraint Badges (∥, ⊥, =) (#1908, #1923) */}
+          {!isPathEditing && getSketchGeometricConstraints(sketch).map(gc => {
+            const glyph = gc.kind === 'parallel' ? '∥' : gc.kind === 'perpendicular' ? '⊥' : gc.kind === 'equal' ? '=' : null;
+            if (!glyph) return null;
+            return gc.shapeIndices.map((sIdx, ord) => {
+              const sh = shapes[sIdx];
+              if (!sh) return null;
+              let midWorld: P2 | null = null;
+              if (sh.kind === 'polygon' && sh.points.length >= 2) {
+                midWorld = [(sh.points[0]![0] + sh.points[1]![0]) * 0.5, (sh.points[0]![1] + sh.points[1]![1]) * 0.5];
+              } else if (sh.kind === 'circle') {
+                midWorld = [sh.c[0] + sh.r * 0.7, sh.c[1] + sh.r * 0.7];
+              } else if (sh.kind === 'rectangle') {
+                midWorld = [(sh.a[0] + sh.b[0]) * 0.5, Math.max(sh.a[1], sh.b[1])];
+              }
+              if (!midWorld) return null;
+              const [mx, my] = project(midWorld);
+              if (!Number.isFinite(mx) || !Number.isFinite(my)) return null;
+              const bx = mx + (ord % 2 === 0 ? -14 : 14);
+              const by = my - 16;
+              return (
+                <g
+                  key={`${gc.id}-${sIdx}`}
+                  className="pointer-events-auto cursor-pointer"
+                  data-sketch-geo-badge={gc.kind}
+                  data-sketch-geo-shape={String(sIdx)}
+                  onPointerDown={ev => {
+                    ev.stopPropagation();
+                    onUpdateSketch(prev => {
+                      if (!prev) return prev;
+                      const remaining = getSketchGeometricConstraints(prev).filter(item => item.id !== gc.id);
+                      const next = withSketchGeometricConstraints(prev, remaining);
+                      latestSketchRef.current = next;
+                      return next;
+                    });
+                    onNotify?.(t('sketch.constraint.removedTitle', { name: glyph }));
+                  }}
+                >
+                  <title>{t('sketch.constraint.removeBadgeTip', { name: glyph })}</title>
+                  <rect x={bx - 9} y={by - 9} width={18} height={18} rx={4} fill="#1d4ed8" stroke="#93c5fd" strokeWidth="1" />
+                  <text x={bx} y={by + 3.5} textAnchor="middle" fill="#ffffff" fontSize="11" fontWeight="700" fontFamily="IBM Plex Mono, monospace">{glyph}</text>
+                </g>
+              );
+            });
+          })}
           {/* Visual Lock Badges for Fixed Shapes (#1176) */}
           {shapes.map((sh, shapeIdx) => {
             if (!isShapeFixed(sh)) return null;

@@ -64,6 +64,8 @@ import { ChatColumn } from './layout/ChatColumn';
 import { Dock } from './layout/Dock';
 import { computeEffectiveDockWidth, computeMaxDockWidth } from './layout/useLayout';
 import { PreviewSection } from './layout/PreviewSection';
+import { extractCamDocFeatures } from './cam/camDocFeatures';
+import { readDocCamCustomTools, readDocCamOperations, withDocCamSetup, withDocCamStock } from './cam/camDocSetup';
 import { DockTab, DockTabs, InspectorDrawerHeader, InspectorStickyFooter } from '@/components/ui/inspector';
 import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
@@ -3014,7 +3016,68 @@ function StudioShell() {
                 mode={previewMode}
                 onMode={choosePreview}
                 print={{ resetKey: doc, options: printOptions, onOptions: commitPrintPreview, onDirection: commitPrintDirection, state: printState, reason: printReason, warnings: printWarnings, scopeHint: printScopeHint, printFace: printFaceControls, placement: printPlacement, printerControls: printPrinterControls }}
-                cam={{ options: camOptions, onOptions: patchCam, state: camState, reason: camReason }}
+                cam={{
+                  options: camOptions,
+                  onOptions: patchCam,
+                  state: camState,
+                  reason: camReason,
+                  cpuRenderer: viewBackend === 'webgl2',
+                  operations: readDocCamOperations(doc),
+                  onOperationsChange: nextOps => { commit(withDocCamSetup(doc, { operations: nextOps })); },
+                  customTools: readDocCamCustomTools(doc),
+                  onCustomToolsChange: nextTools => { commit(withDocCamSetup(doc, { customTools: nextTools })); },
+                  onSaveCustomToolAndAssign: (nextTools, nextOps) => { commit(withDocCamSetup(doc, { customTools: nextTools, operations: nextOps })); },
+                  detectedHoleDiametersMm: extractCamDocFeatures(doc).holes.map(h => h.diameterMM),
+                  stock: (() => {
+                    const visible = bodies.filter(b => (b?.mesh?.indices?.length ?? 0) > 0 && !lookOf(doc, b).hidden);
+                    const partSize: [number, number, number] | null = visible.length > 0
+                      ? (() => {
+                          let minX = Infinity, minY = Infinity, minZ = Infinity;
+                          let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+                          for (const b of visible) {
+                            const bb = b.mesh.bounds;
+                            if (bb.min[0] < minX) minX = bb.min[0];
+                            if (bb.min[1] < minY) minY = bb.min[1];
+                            if (bb.min[2] < minZ) minZ = bb.min[2];
+                            if (bb.max[0] > maxX) maxX = bb.max[0];
+                            if (bb.max[1] > maxY) maxY = bb.max[1];
+                            if (bb.max[2] > maxZ) maxZ = bb.max[2];
+                          }
+                          return Number.isFinite(minX)
+                            ? [Math.max(1, maxX - minX), Math.max(1, maxY - minY), Math.max(1, maxZ - minZ)]
+                            : null;
+                        })()
+                      : null;
+                    return {
+                      rows: doc.machining?.stock ?? [],
+                      allowance: doc.machining?.allowance,
+                      partSize,
+                      onAutoSet: (paddingMm = 5) => {
+                        if (!partSize) return;
+                        const xyPad = paddingMm * 2;
+                        const zPad = Math.max(4, Math.round(paddingMm * 1.2));
+                        const size: [number, number, number] = [
+                          Math.ceil(partSize[0] + xyPad),
+                          Math.ceil(partSize[1] + xyPad),
+                          Math.ceil(partSize[2] + zPad),
+                        ];
+                        commit(withDocCamStock(doc, {
+                          allowance: 2,
+                          stock: [{ id: 'studio-auto-block', kind: 'block', size, source: 'Studio Auto Stock' }],
+                        }));
+                      },
+                      onSetBlock: (size, allowanceMm = 2) => {
+                        commit(withDocCamStock(doc, {
+                          allowance: allowanceMm,
+                          stock: [{ id: 'studio-custom-block', kind: 'block', size, source: 'Studio Block Stock' }],
+                        }));
+                      },
+                      onClear: () => {
+                        commit(withDocCamStock(doc, null));
+                      },
+                    };
+                  })(),
+                }}
                 clearance={{ resetKey: doc, near: clearanceNear, onNear: setClearanceNear, display: clearanceDisplay, reason: clearanceReason, labels: clearanceLabels }}
                 analysis={{
                   analysis,

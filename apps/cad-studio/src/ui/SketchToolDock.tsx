@@ -212,8 +212,8 @@ export function SketchToolDock({
   }, [selectedCount]);
 
   const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode, activeModifyPill);
-  const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill) as StudioMessageKey);
-  const modifyDockIconId = resolveModifyDockIconId(sketch.tool, activeCanvasMode, activeModifyPill);
+  const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill, cornerBlendKind) as StudioMessageKey);
+  const modifyDockIconId = resolveModifyDockIconId(sketch.tool, activeCanvasMode, activeModifyPill, cornerBlendKind);
   const adaptiveConstraints = evaluateAdaptiveConstraintsForSelection(sketch, {
     selectedShapeIndices,
     isPathEditing,

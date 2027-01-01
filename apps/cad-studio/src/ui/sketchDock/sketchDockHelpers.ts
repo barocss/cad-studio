@@ -74,7 +74,7 @@ export interface SketchToolDockProps {
   readonly onOutlineStroke?: (config?: OutlineStrokePillConfig) => void;
   readonly onSliceSelection?: () => void;
   readonly onExportCleanDxf?: () => void;
-  readonly onRequestFilletPathEdit?: () => void;
+  readonly onRequestFilletPathEdit?: (kind?: 'fillet' | 'chamfer') => void;
   readonly filletRadiusMm?: number;
   readonly cornerBlendKind?: 'fillet' | 'chamfer';
   readonly onChangeCornerBlendKind?: (kind: 'fillet' | 'chamfer') => void;

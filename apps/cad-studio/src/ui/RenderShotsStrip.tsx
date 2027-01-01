@@ -73,12 +73,33 @@ export function RenderShotsStrip({
   useEffect(() => () => {
     if (feedbackTimer.current !== null && typeof window !== 'undefined') window.clearTimeout(feedbackTimer.current);
   }, []);
+  const formatShotLabel = (shot: { index: number; label: string }) =>
+    /^Shot\s+\d+$/i.test(shot.label) ? t('render.shots.shotLabel', { index: shot.index }) : shot.label;
+  const formatMaterialPreset = (raw: string) => {
+    const trimmed = raw.trim();
+    const overrideSuffixMatch = /^(.+?)(\s*\(\+\d+\))$/.exec(trimmed);
+    const core = overrideSuffixMatch ? overrideSuffixMatch[1]!.trim() : trimmed;
+    const suffix = overrideSuffixMatch ? overrideSuffixMatch[2]! : '';
+    const customMatch = /^Custom\s+(.+)$/i.exec(core);
+    if (customMatch) return `${t('render.shots.customMaterial', { color: customMatch[1] })}${suffix}`;
+    const SWATCH_KEY_BY_LABEL: Readonly<Record<string, Parameters<typeof t>[0]>> = {
+      'brushed al': 'render.swatch.brushed-aluminum',
+      'black anodized': 'render.swatch.black-anodized',
+      'stainless': 'render.swatch.stainless-steel',
+      'titanium': 'render.swatch.titanium',
+      'matte abs': 'render.swatch.matte-abs',
+      'clear acrylic': 'render.swatch.clear-acrylic',
+    };
+    const swatchKey = SWATCH_KEY_BY_LABEL[core.toLowerCase()];
+    if (swatchKey) return `${t(swatchKey)}${suffix}`;
+    return raw;
+  };
   useEffect(() => {
     if (controller.shots.length > prevShotCount.current) {
       const latest = controller.shots[controller.shots.length - 1];
       if (latest) {
         showFeedback(t('render.shots.capturedFeedback', {
-          label: latest.label,
+          label: formatShotLabel(latest),
           width: latest.metadata.width,
           height: latest.metadata.height,
         }));
@@ -131,13 +152,7 @@ export function RenderShotsStrip({
   const splitPct = Math.round(compare.split * 100);
   const targetBValue = compare.targetB.kind === 'live' ? 'live' : `shot:${compare.targetB.shotId}`;
   const canSwap = compare.targetB.kind === 'shot' && compare.shotAId !== null && compare.targetB.shotId !== compare.shotAId;
-  const formatShotLabel = (shot: { index: number; label: string }) =>
-    /^Shot\s+\d+$/i.test(shot.label) ? t('render.shots.shotLabel', { index: shot.index }) : shot.label;
-  const formatMaterialPreset = (raw: string) => {
-    const customMatch = /^Custom\s+(.+)$/i.exec(raw.trim());
-    if (customMatch) return t('render.shots.customMaterial', { color: customMatch[1] });
-    return raw;
-  };
+
 
   return (
     <section
@@ -198,7 +213,7 @@ export function RenderShotsStrip({
                   <SelectContent>
                     {shots.map(s => (
                       <SelectItem key={s.id} value={s.id}>
-                        {s.label} ({s.metadata.materialPreset})
+                        {formatShotLabel(s)} ({formatMaterialPreset(s.metadata.materialPreset)})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -236,7 +251,7 @@ export function RenderShotsStrip({
                     <SelectItem value="live">{t('render.shots.liveViewport')}</SelectItem>
                     {shots.map(s => (
                       <SelectItem key={s.id} value={`shot:${s.id}`}>
-                        {s.label} ({s.metadata.materialPreset})
+                        {formatShotLabel(s)} ({formatMaterialPreset(s.metadata.materialPreset)})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -329,7 +344,7 @@ export function RenderShotsStrip({
                 size="xs"
                 variant="ghost"
                 aria-label={t('render.shots.copyAria')}
-                title={t('render.shots.copyTitle', { label: selectedShot.label })}
+                title={t('render.shots.copyTitle', { label: formatShotLabel(selectedShot) })}
                 onClick={() => { void copyShot(selectedShot.id); }}
               >
                 <Icon name={copiedShotId === selectedShot.id ? 'check' : 'file_copy'} small />
@@ -339,7 +354,7 @@ export function RenderShotsStrip({
                 size="xs"
                 variant="ghost"
                 aria-label={t('render.shots.deleteSelectedAria')}
-                title={t('render.shots.deleteItemAria', { label: selectedShot.label })}
+                title={t('render.shots.deleteItemAria', { label: formatShotLabel(selectedShot) })}
                 onClick={() => deleteShot(selectedShot.id)}
               >
                 <Icon name="delete" small />
@@ -371,7 +386,9 @@ export function RenderShotsStrip({
               ? (compare.shotAId === shot.id ? 'A' : compare.targetB.kind === 'shot' && compare.targetB.shotId === shot.id ? 'B' : undefined)
               : undefined;
             const timeLabel = formatShotTimestamp(shot.timestamp);
-            const tip = `${shot.label} · ${timeLabel} · ${formatShotMetaSummary(shot.metadata)} (${shot.metadata.width}×${shot.metadata.height})`;
+            const localizedShotLabel = formatShotLabel(shot);
+            const localizedPreset = formatMaterialPreset(shot.metadata.materialPreset);
+            const tip = `${localizedShotLabel} · ${timeLabel} · ${localizedPreset} (${shot.metadata.width}×${shot.metadata.height})`;
             return (
               <div
                 key={shot.id}
@@ -385,7 +402,7 @@ export function RenderShotsStrip({
                 <button
                   type="button"
                   className="render-shot-thumb-btn"
-                  aria-label={`${shot.label}, ${shot.metadata.materialPreset}, ${timeLabel}`}
+                  aria-label={`${localizedShotLabel}, ${localizedPreset}, ${timeLabel}`}
                   aria-pressed={isSelected}
                   title={tip}
                   onClick={() => selectShot(shot.id)}
@@ -415,8 +432,8 @@ export function RenderShotsStrip({
                 <button
                   type="button"
                   className="render-shot-delete"
-                  aria-label={t('render.shots.deleteItemAria', { label: shot.label })}
-                  title={t('render.shots.deleteItemAria', { label: shot.label })}
+                  aria-label={t('render.shots.deleteItemAria', { label: localizedShotLabel })}
+                  title={t('render.shots.deleteItemAria', { label: localizedShotLabel })}
                   onClick={e => {
                     e.stopPropagation();
                     deleteShot(shot.id);

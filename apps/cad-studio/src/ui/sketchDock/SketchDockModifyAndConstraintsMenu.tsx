@@ -50,7 +50,7 @@ export interface SketchDockModifyAndConstraintsMenuProps {
   readonly onToggleRegionShade?: () => void;
   readonly cornerBlendKind: 'fillet' | 'chamfer';
   readonly onChangeCornerBlendKind?: (kind: 'fillet' | 'chamfer') => void;
-  readonly onRequestFilletPathEdit?: () => void;
+  readonly onRequestFilletPathEdit?: (kind?: 'fillet' | 'chamfer') => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
   readonly onChangeCanvasMode: (mode: CanvasVectorTool | null) => void;
   readonly onTriggerTraceImage: () => void;
@@ -243,10 +243,11 @@ export function SketchDockModifyAndConstraintsMenu({
                               return;
                             }
                             if (item.id === 'fillet' || item.id === 'chamfer') {
+                              const nextKind = item.id === 'chamfer' ? 'chamfer' : 'fillet';
                               setActiveModifyPill(null);
-                              onChangeCornerBlendKind?.(item.id === 'chamfer' ? 'chamfer' : 'fillet');
+                              onChangeCornerBlendKind?.(nextKind);
                               if (onRequestFilletPathEdit) {
-                                onRequestFilletPathEdit();
+                                onRequestFilletPathEdit(nextKind);
                               } else {
                                 onSelectSketchTool('select');
                                 onChangeCanvasMode('select');

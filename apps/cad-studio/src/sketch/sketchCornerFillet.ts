@@ -602,6 +602,25 @@ export function evaluateInteractiveCornerChamfer(
     : promoted.poly;
   const result = chamferCorner(editableChamferPoly, target.vertexIndex, distanceMm);
   if ('error' in result) {
+    if (result.error === 'The chamfer distance must be shorter than both edges.') {
+      const pts = editableChamferPoly.points;
+      const n = pts.length;
+      const cur = pts[target.vertexIndex];
+      const prev = pts[(target.vertexIndex - 1 + n) % n];
+      const next = pts[(target.vertexIndex + 1) % n];
+      const maxEdge = cur && prev && next
+        ? Math.min(Math.hypot(cur[0] - prev[0], cur[1] - prev[1]), Math.hypot(next[0] - cur[0], next[1] - cur[1]))
+        : 0;
+      return {
+        ok: false,
+        target,
+        radius: distanceMm,
+        reason: studioT(locale, 'sketch.reason.chamferDistanceTooLarge', {
+          distance: Number(distanceMm.toFixed(2)),
+          max: Number(maxEdge.toFixed(2)),
+        }),
+      };
+    }
     return { ok: false, target, radius: distanceMm, reason: localizeCornerFilletError(result.error, locale) };
   }
   const preservedShape = preserveConstraintsOnCornerBlend(

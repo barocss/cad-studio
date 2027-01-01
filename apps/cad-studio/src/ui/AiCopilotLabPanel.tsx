@@ -9,11 +9,22 @@ import {
 } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface AiCopilotLabPanelProps {
   doc: StudioDoc;
   onCommit(next: StudioDoc, reset?: boolean): boolean;
 }
+
+const COPILOT_PRESET_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = {
+  'flange-608': 'labPanel.copilot.preset.flange-608',
+  'dfm-enclosure': 'labPanel.copilot.preset.dfm-enclosure',
+  'cnc-plate': 'labPanel.copilot.preset.cnc-plate',
+  'oring-gland': 'labPanel.copilot.preset.oring-gland',
+  'l-bracket-90': 'labPanel.copilot.preset.l-bracket-90',
+  'finned-heatsink': 'labPanel.copilot.preset.finned-heatsink',
+  'gear-blank': 'labPanel.copilot.preset.gear-blank',
+};
 
 export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
   const t = useStudioT();
@@ -45,8 +56,8 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div className="block-title" style={{ marginBottom: 0 }}>
+    <div className="flex flex-col gap-1.5">
+      <div className="block-title mb-0">
         {t('labPanel.copilot.title')}
       </div>
 
@@ -82,22 +93,28 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
         </span>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-        {COPILOT_PROMPT_PRESETS.map(p => (
-          <Button
-            key={p.id}
-            type="button"
-            size="xs"
-            variant={prompt === p.prompt ? 'secondary' : 'outline'}
-            onClick={() => applyPreset(p.prompt)}
-          >
-            {p.label}
-          </Button>
-        ))}
+      <div className="flex flex-wrap gap-1">
+        {COPILOT_PROMPT_PRESETS.map(p => {
+          const active = prompt === p.prompt;
+          const labelKey = COPILOT_PRESET_LABEL_KEYS[p.id];
+          return (
+            <Button
+              key={p.id}
+              type="button"
+              size="xs"
+              variant={active ? 'secondary' : 'outline'}
+              className={active ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]' : undefined}
+              onClick={() => applyPreset(p.prompt)}
+            >
+              {labelKey ? t(labelKey) : p.label}
+            </Button>
+          );
+        })}
         <Button
           type="button"
           size="xs"
           variant={!autoFix ? 'secondary' : 'outline'}
+          className={!autoFix ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]' : undefined}
           onClick={() => toggleDfmFix(false)}
         >
           {t('labPanel.copilot.rawPrompt')}
@@ -106,6 +123,7 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
           type="button"
           size="xs"
           variant={autoFix ? 'secondary' : 'outline'}
+          className={autoFix ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]' : undefined}
           onClick={() => toggleDfmFix(true)}
         >
           {t('labPanel.copilot.autoDfmFix')}
@@ -115,18 +133,11 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
         </Button>
       </div>
 
-      <div
-        style={{
-          border: '1px solid var(--border-subtle, rgba(255,255,255,0.12))',
-          borderRadius: 6,
-          overflow: 'hidden',
-          background: '#0f172a',
-        }}
-      >
+      <div className="overflow-hidden rounded-md border border-white/12 bg-[#0f172a]">
         <img
           src={dagUri}
           alt={t('labPanel.copilot.svgAlt', { family: live.graph.family })}
-          style={{ width: '100%', display: 'block' }}
+          className="block w-full"
         />
       </div>
 

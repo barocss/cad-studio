@@ -522,5 +522,14 @@
   "viewport.constructionPlane.offsetPlane": "Offset plane",
   "statusBar.prevResultEvalFailed": "Previous result · model evaluation failed",
   "statusBar.modelEvalFailed": "Model evaluation failed",
-  "viewCube.aria": "View cube"
+  "viewCube.aria": "View cube",
+  "statusBar.nav.viewAngleLocksTip": "Active view angle locks",
+  "statusBar.nav.lockPrefix": "Lock: {axes}",
+  "statusBar.nav.spacePan": "Space Pan",
+  "statusBar.nav.orbitAroundAria": "Orbit around {target}",
+  "viewport.display.quickstartStartupTip": "Show starter templates dock on startup",
+  "viewport.display.developerLabsTip": "Show Verification & Engineering Labs tab (?labs=1)",
+  "analysis.legend.draftTitle": "Draft Angle (°)",
+  "analysis.legend.zebraTitle": "Zebra Continuity (G0/G1/G2)",
+  "analysis.legend.curvatureTitle": "Surface Curvature (1/mm)"
 }

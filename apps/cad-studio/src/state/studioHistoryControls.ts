@@ -666,6 +666,27 @@ export function describeHistoryAction(
       : studioT(locale, 'history.action.removeMate');
   }
   if (before.mates !== after.mates && stableJsonChanged(before.mates, after.mates)) {
+    const prevMates = before.mates ?? [];
+    const nextMates = after.mates ?? [];
+    if (prevMates.length === nextMates.length) {
+      const changed: number[] = [];
+      for (let i = 0; i < nextMates.length; i++) {
+        if (stableJsonChanged(prevMates[i], nextMates[i])) changed.push(i);
+      }
+      if (changed.length === 1) {
+        const idx = changed[0];
+        const prevM = prevMates[idx] as { name?: string; angle?: number };
+        const nextM = nextMates[idx] as { name?: string; angle?: number };
+        if (typeof prevM.angle === 'number' && typeof nextM.angle === 'number' && prevM.angle !== nextM.angle) {
+          const fallbackName = `${studioT(locale, 'assemble.jointFallbackName')} ${idx + 1}`;
+          return studioT(locale, 'history.action.jointAngleChange', {
+            name: (nextM.name && nextM.name.trim()) || (prevM.name && prevM.name.trim()) || fallbackName,
+            from: Number(prevM.angle.toFixed(1)),
+            to: Number(nextM.angle.toFixed(1)),
+          });
+        }
+      }
+    }
     return studioT(locale, 'history.action.editMate');
   }
   if ((before.instances?.length ?? 0) !== (after.instances?.length ?? 0)) {

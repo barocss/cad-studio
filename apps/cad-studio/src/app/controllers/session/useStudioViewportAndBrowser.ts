@@ -511,13 +511,31 @@ export function useStudioViewportAndBrowser({ core, lifecycle, evalAndCommits, t
   }, [dockDocked, bomOpen, libraryOpen, paramsOpen, routePanelOpen, stepAsk, midpointReview, insetReview, layout.setDockSheet, layout.dockCollapsed, layout.setDockCollapsed]);
 
   const prevWorkspaceForDockRef = useRef<StudioWorkspace>(workspace);
+  const dockBeforeDedicatedWorkspaceRef = useRef<{ collapsed: boolean; sheet: boolean } | null>(null);
   useEffect(() => {
     const prev = prevWorkspaceForDockRef.current;
     prevWorkspaceForDockRef.current = workspace;
-    if (!shouldAutoExpandDockForWorkspace(prev, workspace)) return;
-    if (!dockDocked) layout.setDockSheet(true);
-    else if (layout.dockCollapsed) layout.setDockCollapsed(false);
-  }, [workspace, dockDocked, layout.setDockSheet, layout.dockCollapsed, layout.setDockCollapsed]);
+    if (prev === workspace) return;
+    const prevIsDedicated = prev === 'Render' || prev === 'Manufacture' || prev === 'Simulate';
+    const nextIsDedicated = shouldAutoExpandDockForWorkspace(prev, workspace);
+    if (nextIsDedicated) {
+      if (!prevIsDedicated) {
+        dockBeforeDedicatedWorkspaceRef.current = {
+          collapsed: layout.dockCollapsed,
+          sheet: layout.dockSheet,
+        };
+      }
+      if (!dockDocked) layout.setDockSheet(true);
+      else if (layout.dockCollapsed) layout.setDockCollapsed(false);
+      return;
+    }
+    if (prevIsDedicated && (workspace === 'Design' || workspace === 'Assemble') && dockBeforeDedicatedWorkspaceRef.current) {
+      const saved = dockBeforeDedicatedWorkspaceRef.current;
+      dockBeforeDedicatedWorkspaceRef.current = null;
+      if (!dockDocked) layout.setDockSheet(saved.sheet);
+      else layout.setDockCollapsed(saved.collapsed);
+    }
+  }, [workspace, dockDocked, layout.setDockSheet, layout.dockSheet, layout.dockCollapsed, layout.setDockCollapsed]);
 
   const inspectActive = measure !== null || interference.result !== null;
   const prevInspectForDockRef = useRef<boolean>(inspectActive);

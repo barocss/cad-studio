@@ -601,5 +601,18 @@
   "mfg.print.bedFit.namedExceedsPrinter": "{body} ({dims}) exceeds {printer}",
   "mfg.print.slicerPrepared": "Prepared {fileName} for {slicer}",
   "mfg.print.slicerPreparedBed": "Prepared {fileName} for {slicer} · Z=0 oriented",
-  "mfg.print.layerHeight.clampBtn": "Clamp to {mm} mm"
+  "mfg.print.layerHeight.clampBtn": "Clamp to {mm} mm",
+  "cam.cpuRendererNotice": "CPU renderer mode simplifies 3D CNC material-removal shading; DFM machinability metrics, stock controls, and legend remain active.",
+  "cam.dfmSummaryTitle": "CNC Machinability & DFM",
+  "cam.dfmSummaryMetrics": "Part {dims} mm · Holes {holes} · Min tool {minTool}",
+  "cam.dfmNoHoles": "none",
+  "export.urdf": "Export URDF",
+  "export.urdfDesc": "Robotics package · .zip",
+  "export.mjcf": "Export MJCF",
+  "export.mjcfDesc": "MuJoCo XML · .zip",
+  "export.sdf": "Export SDF",
+  "export.sdfDesc": "Gazebo SDFormat · .zip",
+  "export.usd": "Export USD",
+  "export.usdDesc": "OpenUSD Stage · .usda",
+  "export.packAndGo": "Pack & Go"
 }

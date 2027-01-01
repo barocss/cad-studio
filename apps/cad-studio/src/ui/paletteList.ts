@@ -162,6 +162,11 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'tolerance' || c.id === 'tolerance-stack' || c.id === 'open-libraries' || c.id === 'fit-tables') {
+        for (const kw of ['공차', 'tolerance', 'fit']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       const compactTip = tipLabel.replace(/\s+/g, '');
       if (compactTip && compactTip !== tipLabel && !extraLabels.includes(compactTip)) {
         extraLabels.push(compactTip);

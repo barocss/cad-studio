@@ -1,4 +1,5 @@
 import { APPEARANCES, type RenderCamera, type RenderSettings } from '@barocss/cad-model/doc';
+import { ENGINEERING_MATERIAL_SWATCHES, matchEngineeringSwatch } from '../ui/renderPanelPresets';
 
 /** Maximum number of completed render shots retained per open design session (FIFO). */
 export const MAX_RENDER_SHOTS = 8;
@@ -113,7 +114,9 @@ export function cloneRenderCamera(camera: RenderCamera): RenderCamera {
 /** Resolve the active material preset name or custom color summary from render settings. */
 export function resolveMaterialPresetLabel(render: RenderSettings): string {
   const def = render.defaultAppearance;
-  const matched = APPEARANCES.find(p => PRESET_KEYS.every(k => JSON.stringify(p.appearance[k]) === JSON.stringify(def[k])));
+  const swatchId = matchEngineeringSwatch(def);
+  const matchedSwatch = swatchId ? ENGINEERING_MATERIAL_SWATCHES.find(s => s.id === swatchId) : undefined;
+  const matched = matchedSwatch ?? APPEARANCES.find(p => PRESET_KEYS.every(k => JSON.stringify(p.appearance[k]) === JSON.stringify(def[k])));
   const base = matched ? matched.label : `Custom ${def.color}`;
   const overrides = Object.keys(render.appearances).length;
   return overrides > 0 ? `${base} (+${overrides})` : base;

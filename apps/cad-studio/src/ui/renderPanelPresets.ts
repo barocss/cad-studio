@@ -178,12 +178,24 @@ function appearanceNumberMatches(a: number | undefined, b: number | undefined, f
   return Math.abs((a ?? fallback) - (b ?? fallback)) < 1e-3;
 }
 
+const NON_DIRECTIONAL_FINISH_KINDS: ReadonlySet<FinishKind> = new Set([
+  'cast',
+  'sand-cast',
+  'cast_grain',
+  'blasted',
+  'bead_blasted',
+  'leather_grain',
+]);
+
 function appearanceFinishMatches(a: AppearanceFinish | undefined, b: AppearanceFinish | undefined): boolean {
   if (!a && !b) return true;
   if (!a || !b) return false;
   if (a.kind !== b.kind) return false;
   if (!appearanceNumberMatches(a.scale, b.scale)) return false;
   if (!appearanceNumberMatches(a.strength, b.strength)) return false;
+  if (a.mapping !== b.mapping && (a.mapping ?? undefined) !== (b.mapping ?? undefined)) return false;
+  if ((a.brushDir ?? 'u') !== (b.brushDir ?? 'u')) return false;
+  if (NON_DIRECTIONAL_FINISH_KINDS.has(a.kind) && !a.axis) return true;
   if (!a.axis && !b.axis) return true;
   if (!a.axis || !b.axis) return false;
   return Math.abs(a.axis[0] - b.axis[0]) < 1e-3
@@ -195,12 +207,17 @@ export function matchEngineeringSwatch(appearance: Appearance): string | null {
   const normColor = full(appearance.color).toLowerCase();
   const matched = ENGINEERING_MATERIAL_SWATCHES.find(swatch => {
     const target = swatch.appearance;
+    const iorMatches = target.ior !== undefined
+      ? appearanceNumberMatches(target.ior, appearance.ior, 1.5)
+      : (appearance.ior === undefined || appearanceNumberMatches(1.5, appearance.ior, 1.5));
     return full(target.color).toLowerCase() === normColor
       && appearanceNumberMatches(target.metallic, appearance.metallic, 0)
       && appearanceNumberMatches(target.roughness, appearance.roughness, 0.5)
       && appearanceNumberMatches(target.opacity, appearance.opacity, 1)
       && appearanceNumberMatches(target.clearcoat, appearance.clearcoat, 0)
       && appearanceNumberMatches(target.film, appearance.film, 0)
+      && appearanceNumberMatches(target.transmission, appearance.transmission, 0)
+      && iorMatches
       && appearanceFinishMatches(target.finish, appearance.finish);
   });
   return matched?.id ?? null;
