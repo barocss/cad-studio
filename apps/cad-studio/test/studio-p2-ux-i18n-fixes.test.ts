@@ -7,7 +7,7 @@ import {
   resolveModifyDockLabelKey,
 } from '../src/sketch/sketchToolDockModel.ts';
 import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n.ts';
-import { describeHistoryChange } from '../src/state/studioHistoryControls.ts';
+import { describeHistoryAction } from '../src/state/studioHistoryControls.ts';
 
 const LOCALES_DIR = path.resolve(import.meta.dirname, '../src/i18n/locales');
 
@@ -51,19 +51,19 @@ test('formatTreeFeatureLabel localizes float Extrude and mechanical labels in KO
   assert.match(formatTreeFeatureLabel('Helical Gear', 'ko'), /헬리컬 기어/);
 });
 
-test('describeHistoryChange reports revolute joint angle Undo/Redo toast (#1801)', () => {
+test('describeHistoryAction reports revolute joint angle Undo/Redo toast (#1801)', () => {
   const before = {
     version: 1,
     nodes: [],
     mates: [{ id: 'm1', kind: 'revolute', angle: 15, name: 'Arm Joint' }],
-  } as unknown as Parameters<typeof describeHistoryChange>[0];
+  } as unknown as Parameters<typeof describeHistoryAction>[0];
   const after = {
     version: 1,
     nodes: [],
     mates: [{ id: 'm1', kind: 'revolute', angle: 45, name: 'Arm Joint' }],
-  } as unknown as Parameters<typeof describeHistoryChange>[1];
-  const koMsg = describeHistoryChange(before, after, 'ko');
-  const enMsg = describeHistoryChange(before, after, 'en');
+  } as unknown as Parameters<typeof describeHistoryAction>[1];
+  const koMsg = describeHistoryAction(before, after, 'ko');
+  const enMsg = describeHistoryAction(before, after, 'en');
   assert.match(koMsg, /Arm Joint.*각도.*15°.*45°/);
   assert.match(enMsg, /Arm Joint.*angle.*15°.*45°/);
 });

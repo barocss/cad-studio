@@ -165,7 +165,8 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
   } = useStudioPreferences(viewport);
   useEffect(() => { if (analysis || mapKind) setPreviewMode('analysis'); else setPreviewMode(m => (m === 'analysis' ? 'none' : m)); }, [analysis, mapKind, setPreviewMode]);
   useEffect(() => { if (previewMode !== 'analysis') { setAnalysis(null); setMapKind(null); } }, [previewMode, setAnalysis, setMapKind]);
-  const choosePreview = useCallback((m: PreviewMode) => { if (m !== 'none') setMeasure(null); setPreviewMode(m); if (m === 'analysis' && !mapKind) setAnalysis(a => a ?? 'zebra'); }, [setPreviewMode, setAnalysis, mapKind, setMeasure]);
+  const clearMeasureOnPreviewRef = useRef<(() => void) | null>(null);
+  const choosePreview = useCallback((m: PreviewMode) => { if (m !== 'none') clearMeasureOnPreviewRef.current?.(); setPreviewMode(m); if (m === 'analysis' && !mapKind) setAnalysis(a => a ?? 'zebra'); }, [setPreviewMode, setAnalysis, mapKind]);
   const lanes = useMemo(() => new Lanes(), []);
   const rebuildStore = useMemo(rebuildStoreOf, []);
   const printing = processProfile(doc.process)?.additive ? processProfile(doc.process)! : null;
@@ -191,6 +192,7 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
   const measurementSession = useStudioMeasurementSession(docGeneration, workerSession, project.view.store);
   const { measure, setMeasure, meshCirclePick, measurementFocus, setMeasurementFocus,
     measureNativeReady, pinnedFaces, clearPinnedFaces } = measurementSession;
+  clearMeasureOnPreviewRef.current = () => setMeasure(null);
   const cageEdRef = useRef<ReturnType<typeof useCageEditor>>(null!);
   const cageEd = useCageEditor(doc, useCallback((d: StudioDoc) => engine.preview(d, revision.current++), [engine]), useCallback((next: StudioDoc) => commitRef.current(next), []), useCallback((title: string, hint: string, autoDismissMs?: number) => setToast({ title, hint, detail: '', ...(autoDismissMs !== undefined ? { autoDismissMs } : {}) }), [setToast]));
   const modelEditorInput = !rendering && !drawing && !sketch && !active;

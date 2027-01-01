@@ -24,6 +24,7 @@ import { resolvePreselectedParallelDimension, type TwoSegmentParallelDimInput } 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { getSketchGeometricConstraints, withSketchGeometricConstraints } from '../sketch/sketch2dTransformCore';
 import { pickSubEntityForArmedConstraint, requiredEntityCountForConstraint, type AdaptiveConstraintId } from '../sketch/constraintContextBar';
 import { checkConstrainedNudgeLock, computeArrowNudgeDelta, computeArrowNudgeStep, computeTouchHitToleranceMm, formatNudgeReadout, nudgeVectorNetworkVertices, resolveSelectedPolygonPointIndices, resolveSketchPhysicalKeyAction, TOUCH_ERGONOMICS_CONSTANTS, type TouchLoupeState } from '../sketch/sketchErgonomics';
 import type { SketchDiagnosticRepairAction, SketchDiagnosticsReport } from '../sketch/sketchDiagnostics';
