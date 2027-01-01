@@ -1410,11 +1410,54 @@ export function translateOpenSheetBadge(locale: StudioLocale): string {
   return ISSUE719_BATCH3_TABLES.openSheet[locale];
 }
 
-export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): string {
+function formatCompactParamNum(val: number): string {
+  return Number.isInteger(val) ? String(val) : val.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+function resolveRawFeatureLabelFormulas(
+  input: string,
+  parameters?: Readonly<Record<string, number>>,
+): string {
+  let resolved = input.replace(
+    /Ø\s*([A-Za-z_][A-Za-z0-9_]*)\s*\/\s*2\b/g,
+    (_m, param: string) => {
+      const val = parameters?.[param];
+      return typeof val === 'number' && Number.isFinite(val)
+        ? `Ø${formatCompactParamNum(val)}`
+        : `Ø${param}`;
+    },
+  );
+  if (parameters) {
+    resolved = resolved
+      .replace(/Ø\s*([A-Za-z_][A-Za-z0-9_]*)\b/g, (full, param: string) => {
+        const val = parameters[param];
+        return typeof val === 'number' && Number.isFinite(val)
+          ? `Ø${formatCompactParamNum(val)}`
+          : full;
+      })
+      .replace(
+        /\b(Cylinder|Extrude|Hole|Chamfer|Fillet|Box)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*\*\s*([\d.]+))?\b/g,
+        (full, kw: string, param: string, factorRaw?: string) => {
+          const val = parameters[param];
+          if (typeof val !== 'number' || !Number.isFinite(val)) return full;
+          const factor = factorRaw !== undefined ? Number(factorRaw) : 1;
+          const evaluated = Number.isFinite(factor) ? val * factor : val;
+          return `${kw} ${formatCompactParamNum(evaluated)}`;
+        },
+      );
+  }
+  return resolved;
+}
+
+export function formatTreeFeatureLabel(
+  rawLabel: string,
+  locale: StudioLocale,
+  parameters?: Readonly<Record<string, number>>,
+): string {
   const table = { en: null as readonly (readonly [string, string])[] | null, ko: TREE_FEATURE_PREFIX_KO }[locale];
   if (!rawLabel) return rawLabel;
   // Normalize raw parenthesized edge topology tokens like `(n1.bottom|n1.side0)` on Plane at angle (#1763)
-  const cleaned = rawLabel
+  const cleaned = resolveRawFeatureLabelFormulas(rawLabel, parameters)
     .replace(/\s*\(n\d+(?:\.[A-Za-z0-9_.[\]#+-]+)(?:\|n\d+(?:\.[A-Za-z0-9_.[\]#+-]+))*\)\s*$/g, '')
     .replace(/\s*\(n\d+(?:\.[A-Za-z0-9_.[\]#+.|-]+)\)\s*$/g, '')
     .replace(/\bedge-end:\d+:([^:]+):(start|end)\b/gi, (_m, _edge: string, end: string) =>
@@ -1429,7 +1472,7 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   let out = cleaned;
   const editPrefix = /^Edit\s+(.+)$/i.exec(out);
   if (editPrefix && editPrefix[1]) {
-    return `${formatTreeFeatureLabel(editPrefix[1], locale)} 편집`;
+    return `${formatTreeFeatureLabel(editPrefix[1], locale, parameters)} 편집`;
   }
   const sketchDashShape = /^Sketch\s*[-–]\s*([a-zA-Z0-9 _-]+)$/i.exec(out);
   if (sketchDashShape && sketchDashShape[1]) {
@@ -1499,7 +1542,11 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Frame\s+/i, '프레임 ')
     .replace(/^Member\s+/i, '부재 ')
     .replace(/\bSheet plate\b/gi, '판금 플레이트')
-    .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
+    .replace(/\bExtrude\s+([\d.]+)\b/gi, '돌출 $1')
+    .replace(/\bDIN\s*580\s+Eye\s+Bolt\b/gi, 'DIN 580 아이 볼트')
+    .replace(/\bEye\s+Bolt\b/gi, '아이 볼트')
+    .replace(/\bSpur\s+Gear\b/gi, '스퍼 기어')
+    .replace(/\bHelical\s+Gear\b/gi, '헬리컬 기어')
     .replace(/\bBody\s+(\d+)\b/g, '바디 $1')
     .replace(/\bRHS\b/g, '사각강관')
     .replace(/\bSHS\b/g, '정사각강관')
@@ -1677,7 +1724,11 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^(?:SKETCH|스케치)\s*·\s*EQUATION CURVE\b/i, '스케치 · 방정식 곡선')
     .replace(/^(?:SKETCH|스케치)\s*·\s*LOOP\b/i, '스케치 · 폐곡선')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
-    .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
+    .replace(/\bExtrude\s+([\d.]+)\b/gi, '돌출 $1')
+    .replace(/\bDIN\s*580\s+Eye\s+Bolt\b/gi, 'DIN 580 아이 볼트')
+    .replace(/\bEye\s+Bolt\b/gi, '아이 볼트')
+    .replace(/\bSpur\s+Gear\b/gi, '스퍼 기어')
+    .replace(/\bHelical\s+Gear\b/gi, '헬리컬 기어')
     .replace(/\bBlend surface\s+(G[012])\b/gi, '곡면 블렌드 $1')
     .replace(/\bSurface patch\b/gi, '곡면 패치')
     .replace(/\bSkeleton\s*·\s*(\d+)\s+points?,\s*(\d+)\s+segments?\b/gi, '3D 패스 · 점 $1개, 선분 $2개')

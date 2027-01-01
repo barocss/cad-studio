@@ -290,5 +290,12 @@
   "sketch.constraint.alignedSummary": "{name} 정렬됨 (지오메트리 맞춤)",
   "sketch.constraint.fixedPosition": "위치 고정됨",
   "sketch.constraint.removeFixed": "고정 구속 해제",
-  "sketch.dof.diagBadge": "경고 {count}"
+  "sketch.dof.diagBadge": "경고 {count}",
+  "sketch.constraint.persistedSummary": "{name} 파라메트릭 구속이 유지됩니다",
+  "sketch.constraints.selectPrompt": "캔버스에서 {name} 구속을 적용할 도형을 선택하세요",
+  "sketch.reason.chamferDistanceTooLarge": "C{d} 모따기 거리가 이 모서리에 맞지 않습니다: 모서리가 너무 짧습니다(최대 C{max}).",
+  "sketch.modify.toast.chamferReady": "2D 모따기 모드 진입",
+  "sketch.modify.toast.chamferNeedShape": "모따기할 모서리 도형을 먼저 그리세요",
+  "sketch.modify.toast.offsetSelfIntersection": "오프셋 거리가 짧은 변의 절반을 초과하여 자기교차가 발생합니다.",
+  "sketch.dim.err.enterNumericOrExpr": "숫자 값이나 수식을 입력하세요."
 }

@@ -82,7 +82,7 @@ export function buildHistoryChipSummary(
   const pair2d = detect2DLinearPatternPair(doc.nodes, nodeIndex);
   const madeLinear = node?.kind === 'union' && node.made?.command === 'linear-pattern' ? node.made : null;
   let label = resolveHollowFeatureLabel(doc.nodes, nodeIndex, locale)
-    ?? formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
+    ?? formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale, doc.parameters);
   if (node?.kind === 'pulley' && typeof node.grooves === 'number' && node.grooves > 1 && !/\bgrooves?\b|홈/.test(label)) {
     label = `${label} · ${studioT(locale, 'parts.body.pulleyGrooves', { count: node.grooves })}`;
   }

@@ -467,6 +467,8 @@ export function StudioLeftPanel({
             blocked: browserActions.revealBlocked,
             onCollapse: clearReferencePreview,
             selectedOriginPlane: c.selectedOriginPlane,
+            hiddenOriginPlanes: c.hiddenOriginPlanes,
+            onToggleOriginPlaneVisibility: c.onToggleOriginPlaneVisibility,
             onSelectOriginPlane: plane => {
               c.setSelectedOriginPlane(plane);
               if (plane) {

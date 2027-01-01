@@ -288,7 +288,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
     setPickingFocus(true);
     const cancel = onPickFocus(focus => {
       cancelFocus.current = undefined; setPickingFocus(false);
-      if (focus !== null) latestPost.current.setPost({ depthOfField: { focus, blur: latestPost.current.post.depthOfField?.blur ?? 6 } });
+      if (focus !== null) latestPost.current.setPost({ depthOfField: { focus: Math.round(focus * 10) / 10, blur: latestPost.current.post.depthOfField?.blur ?? 6 } });
     });
     cancelFocus.current = cancel;
     if (!cancel) setPickingFocus(false);

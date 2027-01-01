@@ -457,7 +457,7 @@
   "render.env.grid": "그리드",
   "render.env.edges": "모서리 표시",
   "render.camera.pickFocusHint": "초점을 맞출 표면을 클릭하세요. 배경을 클릭하면 취소됩니다.",
-  "render.camera.unavailableHint": "초점 거리와 블러 값은 편집·저장할 수 있지만 현재 모델링 미리보기에는 반영되지 않습니다.",
+  "render.camera.unavailableHint": "초점 거리와 흐림 반경 값은 편집·저장할 수 있지만 현재 모델링 미리보기에는 반영되지 않습니다.",
   "render.post.exposure": "노출",
   "render.post.toneMap": "톤 매핑",
   "render.post.toneAces": "필름 (ACES)",

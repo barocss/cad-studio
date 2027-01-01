@@ -300,7 +300,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
         type="button"
         className={navPrefs.orbitAround !== 'view-center' ? 'nav-status-btn on' : 'nav-status-btn'}
         title={t('statusBar.nav.pivotTip')}
-        aria-label={`Orbit around ${t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround])}`}
+        aria-label={t('statusBar.nav.orbitAroundAria', { target: t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround]) })}
         onClick={() => {
           const idx = ORBIT_PIVOT_ORDER.indexOf(navPrefs.orbitAround);
           nav.setOrbitAround(ORBIT_PIVOT_ORDER[(idx + 1) % ORBIT_PIVOT_ORDER.length]);
@@ -508,13 +508,13 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
             </div>
           )}
           {lockedAxes.length > 0 && (
-            <span className="nav-status-tag" title="Active view angle locks">
-              Lock: {lockedAxes.map(a => a[0].toUpperCase()).join('')}
+            <span className="nav-status-tag" title={t('statusBar.nav.viewAngleLocksTip')}>
+              {t('statusBar.nav.lockPrefix', { axes: lockedAxes.map(a => a[0].toUpperCase()).join('') })}
             </span>
           )}
           {navigationControls?.spacePanActive && (
             <span className="nav-status-tag on" role="status">
-              Space Pan
+              {t('statusBar.nav.spacePan')}
             </span>
           )}
           {repeatCommand?.target && (
@@ -548,13 +548,13 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
             <div className="nav-status-bar" role="group" aria-label={t('statusBar.nav.controlsAria')}>
               {navControlsContent}
               {lockedAxes.length > 0 && (
-                <span className="nav-status-tag" title="Active view angle locks">
-                  Lock: {lockedAxes.map(a => a[0].toUpperCase()).join('')}
+                <span className="nav-status-tag" title={t('statusBar.nav.viewAngleLocksTip')}>
+                  {t('statusBar.nav.lockPrefix', { axes: lockedAxes.map(a => a[0].toUpperCase()).join('') })}
                 </span>
               )}
               {navigationControls?.spacePanActive && (
                 <span className="nav-status-tag on" role="status">
-                  Space Pan
+                  {t('statusBar.nav.spacePan')}
                 </span>
               )}
               {repeatCommand?.target && (

@@ -2,7 +2,7 @@ import { Suspense, type ComponentProps } from 'react';
 import { lazyNamed } from '../app/resilientLazy';
 import { annotationCounts, printPreviewSummary } from '../app/previewStatus';
 import type { AnalysisPanel as AnalysisPanelType } from '../viewport/AnalysisPanel';
-import type { CamPanel as CamPanelType } from '../viewport/CamPanel';
+import { CamPanel } from '../viewport/CamPanel';
 import type { ClearancePanel as ClearancePanelType } from '../viewport/ClearancePanel';
 import { PrintPanel } from '../viewport/PrintPanel';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -12,7 +12,6 @@ import type { StudioI18nKey } from '../i18n/studioI18n';
 import { DockSection } from './DockSection';
 
 const AnalysisPanel = lazyNamed(() => import('../viewport/AnalysisPanel'), 'AnalysisPanel');
-const CamPanel = lazyNamed(() => import('../viewport/CamPanel'), 'CamPanel');
 const ClearancePanel = lazyNamed(() => import('../viewport/ClearancePanel'), 'ClearancePanel');
 
 /** The viewport's previews: one at a time (G12c). */
@@ -40,7 +39,7 @@ interface PreviewSectionProps {
   mode: PreviewMode;
   onMode(mode: PreviewMode): void;
   print: ComponentProps<typeof PrintPanel>;
-  cam: ComponentProps<typeof CamPanelType>;
+  cam: ComponentProps<typeof CamPanel>;
   clearance: ComponentProps<typeof ClearancePanelType>;
   analysis: ComponentProps<typeof AnalysisPanelType>;
   annotations: AnnotationPreview;

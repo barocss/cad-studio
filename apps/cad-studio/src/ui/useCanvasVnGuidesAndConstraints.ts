@@ -241,8 +241,10 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
       onSelectSketchTool('select');
       onChangeMode('select');
       setPendingConstraintId(constraintId);
+      const constraintName = t(`sketch.constraint.${constraintId}` as Parameters<typeof t>[0]);
+      onNotify?.(t('sketch.constraints.menuTitle'), t('sketch.constraints.selectPrompt', { name: constraintName }));
     },
-    [handleChangeActiveModifyPill, onChangeMode, onSelectSketchTool],
+    [handleChangeActiveModifyPill, onChangeMode, onNotify, onSelectSketchTool, t],
   );
 
   const handleApplyConstraintAlternative = useCallback(

@@ -191,10 +191,12 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     if (nextWorkspace === 'Simulate') setPickFilter('face');
     const openProposalCount = docNow.current.proposals?.filter(p => p.status === 'open').length ?? 0;
     if (shouldAutoCloseChatOnWorkspaceChange(nextWorkspace, layout.windowWidth, openProposalCount)) {
-      if (chat) setChat(false);
-      if (nextWorkspace !== 'Draw') {
-        layout.setDockCollapsed(false);
-        if (!dockDockedRef.current) layout.setDockSheet(true);
+      if (chat) {
+        setChat(false);
+        if (nextWorkspace !== 'Draw') {
+          layout.setDockCollapsed(false);
+          if (!dockDockedRef.current) layout.setDockSheet(true);
+        }
       }
     }
     if (drawing && nextWorkspace !== 'Draw') {

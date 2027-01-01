@@ -159,5 +159,6 @@
   "prereq.reason.ruledSurfaceEdges": "직선 곡면을 생성할 단일 바디의 모서리를 1개 이상 선택하세요.",
   "prereq.reason.revolveFaceOrSketch": "회전할 평면 면 또는 완성된 스케치를 선택하세요.",
   "prereq.reason.directMoveEdge": "이동·슬라이드 또는 기울일 솔리드 바디의 모서리를 1개 이상 선택하세요.",
-  "prereq.reason.sheetPathFlange": "시트 바디에서 연결된 모서리를 선택하거나 완성된 스케치 경로를 선택하세요."
+  "prereq.reason.sheetPathFlange": "시트 바디에서 연결된 모서리를 선택하거나 완성된 스케치 경로를 선택하세요.",
+  "prereq.bearing.selectShaft": "축 명령으로 생성한 축(샤프트) 원통 면을 선택하세요."
 }

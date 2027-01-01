@@ -379,5 +379,8 @@
   "chatAria.includeSnapshot": "실시간 뷰포트 스냅샷 포함",
   "chatAria.refreshRun": "로컬 실행 상태 새로고침",
   "chatAria.openBaseline": "실행 기준선 열기",
-  "chatAria.openCheckpoint": "승인된 체크포인트 열기"
+  "chatAria.openCheckpoint": "승인된 체크포인트 열기",
+  "palette.robotExportTitle": "URDF / MJCF / SDF / USD 내보내기",
+  "palette.labsRoboticsTitle": "검증 랩: 로보틱스 URDF 및 역기구학",
+  "palette.assemblyStepsTitle": "어셈블리 조립 단계"
 }

@@ -165,7 +165,7 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
   } = useStudioPreferences(viewport);
   useEffect(() => { if (analysis || mapKind) setPreviewMode('analysis'); else setPreviewMode(m => (m === 'analysis' ? 'none' : m)); }, [analysis, mapKind, setPreviewMode]);
   useEffect(() => { if (previewMode !== 'analysis') { setAnalysis(null); setMapKind(null); } }, [previewMode, setAnalysis, setMapKind]);
-  const choosePreview = useCallback((m: PreviewMode) => { setPreviewMode(m); if (m === 'analysis' && !mapKind) setAnalysis(a => a ?? 'zebra'); }, [setPreviewMode, setAnalysis, mapKind]);
+  const choosePreview = useCallback((m: PreviewMode) => { if (m !== 'none') setMeasure(null); setPreviewMode(m); if (m === 'analysis' && !mapKind) setAnalysis(a => a ?? 'zebra'); }, [setPreviewMode, setAnalysis, mapKind, setMeasure]);
   const lanes = useMemo(() => new Lanes(), []);
   const rebuildStore = useMemo(rebuildStoreOf, []);
   const printing = processProfile(doc.process)?.additive ? processProfile(doc.process)! : null;

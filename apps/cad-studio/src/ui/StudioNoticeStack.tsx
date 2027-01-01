@@ -231,6 +231,7 @@ export function StudioNoticeStack({
           className={`pointer-events-auto self-end ${!notice && sectionBarOpen ? 'mb-8' : ''} gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
           data-recovery-reopen="true"
           aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
+          title={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
           onClick={() => setDeferredKey(null)}
         >
           <Icon name="history" small />

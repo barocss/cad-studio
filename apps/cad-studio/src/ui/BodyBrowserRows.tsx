@@ -209,11 +209,11 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
             ? namesDoc
             : (doc.nodes.length ? doc : namesDoc);
       const rawStaleName = formatBodyTopologyName(formatStudioBodyName(liveDoc, b, bodies, locale), b, t('common.surface'));
-      const staleName = formatTreeFeatureLabel(rawStaleName, locale);
-      const staleDisplay = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawStaleName), locale);
+      const staleName = formatTreeFeatureLabel(rawStaleName, locale, liveDoc.parameters);
+      const staleDisplay = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawStaleName), locale, liveDoc.parameters);
       const staleHollowLast = resolveHollowFeatureLabel(liveDoc.nodes, bNodeIdx, locale);
       const rawStaleLast = staleHollowLast ?? lastFeature(liveDoc, b);
-      const staleLast = staleHollowLast ?? (rawStaleLast ? formatTreeFeatureLabel(rawStaleLast, locale) : null);
+      const staleLast = staleHollowLast ?? (rawStaleLast ? formatTreeFeatureLabel(rawStaleLast, locale, liveDoc.parameters) : null);
       const showStaleLast = Boolean(staleLast && staleLast !== staleName && staleLast !== staleDisplay && formatTreeBodyDisplayName(staleLast) !== staleDisplay);
       return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? t('hud.tree.evaluatingBodyTip', { name: staleName }) : t('hud.tree.failedBodyTip', { name: staleName })}>
         <span className="ol-eye" /><span className="ol-swatch" /><span className="ol">{renderPreservedBodyLabel(staleDisplay, staleLast, showStaleLast)}</span></div>;
@@ -241,11 +241,11 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     const terminalNode = doc.nodes[refOf(b).node];
     const last = hollowLast
       ?? (rawLast
-        ? formatTreeFeatureLabel(rawLast, locale)
+        ? formatTreeFeatureLabel(rawLast, locale, doc.parameters)
         : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null));
     const rawName = formatBodyTopologyName(formatStudioBodyName(doc, b, bodies, locale), b, t('common.surface'));
-    const name = formatTreeFeatureLabel(rawName, locale);
-    const displayName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawName), locale);
+    const name = formatTreeFeatureLabel(rawName, locale, doc.parameters);
+    const displayName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawName), locale, doc.parameters);
     const showLast = Boolean(last && last !== name && last !== displayName && formatTreeBodyDisplayName(last) !== displayName);
     const fullLabel = last ? `${name} · ${last}` : name;
     const opacityPct = look.opacity !== undefined && look.opacity < 1 ? Math.round(look.opacity * 100) : null;
@@ -363,7 +363,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         ? `${rawStepLabel} × ${Math.round(stepNode.distance2 * 100) / 100}`
         : rawStepLabel;
     const stepLabel = resolveHollowFeatureLabel(stepNodes, k, locale)
-      ?? formatTreeFeatureLabel(enrichedStepLabel, locale);
+      ?? formatTreeFeatureLabel(enrichedStepLabel, locale, doc.parameters);
     const isReader = highlightedNodeSet.has(k);
     const canSuppressStep = Boolean(
       toggleSuppress

@@ -328,7 +328,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
       if (matchingTabs.length === 0) return null;
       return (
         <div className="mb-2 flex flex-col gap-1.5 rounded border border-primary/40 bg-primary/5 p-2" data-library-insert-active-part="true">
-          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-foreground">
             <span className="truncate">
               {matchingTabs.length === 1 && matchingTabs[0]!.isActive
                 ? t('library.insertActivePartTitle', { name: matchingTabs[0]!.title })

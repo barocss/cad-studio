@@ -60,6 +60,8 @@ interface ModelBrowserProps {
     onCollapse(): void;
     selectedOriginPlane?: PlaneKind | null;
     onSelectOriginPlane?: (plane: PlaneKind | null) => void;
+    hiddenOriginPlanes?: Readonly<Record<string, boolean>>;
+    onToggleOriginPlaneVisibility?: (key: string) => void;
   };
   actions: Pick<ReturnType<typeof useBrowserActions>, 'reveal' | 'queryOwner' | 'selectQueryMatches' | 'isolationAction'>;
   geometry: {
@@ -99,10 +101,18 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
   const [featureQuery, setFeatureQuery] = useState('');
   const [originOpen, setOriginOpen] = useState(true);
   const [measurementsOpen, setMeasurementsOpen] = useState(true);
-  const [hiddenOriginPlanes, setHiddenOriginPlanes] = useState<Readonly<Record<string, boolean>>>({
+  const [localHiddenOriginPlanes, setLocalHiddenOriginPlanes] = useState<Readonly<Record<string, boolean>>>({
     'tree.originPlaneXZ': true,
     'tree.originPlaneYZ': true,
   });
+  const hiddenOriginPlanes = state.hiddenOriginPlanes ?? localHiddenOriginPlanes;
+  const toggleOriginPlaneHidden = (key: string) => {
+    if (state.onToggleOriginPlaneVisibility) {
+      state.onToggleOriginPlaneVisibility(key);
+    } else {
+      setLocalHiddenOriginPlanes(prev => ({ ...prev, [key]: !prev[key] }));
+    }
+  };
   const { doc, bodies, generation, fresh, busy, renderedInstanceBodyCount, instancesBusy } = model;
   const { open, toggle, blocked, onCollapse } = state;
   const { reveal, queryOwner, selectQueryMatches, isolationAction } = actions;
@@ -144,7 +154,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
                   if (state.onSelectOriginPlane) {
                     state.onSelectOriginPlane(isSelected ? null : kind);
                   } else {
-                    setHiddenOriginPlanes(prev => ({ ...prev, [key]: !prev[key] }));
+                    toggleOriginPlaneHidden(key);
                   }
                 }}
               >
@@ -153,12 +163,21 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
                 <span className="browser-origin-label">{t(key)}</span>
                 <span
                   role="button"
-                  tabIndex={-1}
-                  aria-label={t(key)}
+                  tabIndex={0}
+                  aria-label={isHidden ? t('tree.row.showNamed', { name: t(key) }) : t('tree.row.hideNamed', { name: t(key) })}
+                  title={isHidden ? t('tree.row.showNamed', { name: t(key) }) : t('tree.row.hideNamed', { name: t(key) })}
+                  aria-pressed={!isHidden}
                   className="ml-auto inline-flex items-center"
                   onClick={e => {
                     e.stopPropagation();
-                    setHiddenOriginPlanes(prev => ({ ...prev, [key]: !prev[key] }));
+                    toggleOriginPlaneHidden(key);
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      toggleOriginPlaneHidden(key);
+                    }
                   }}
                 >
                   <Icon name={isHidden ? 'visibility_off' : 'visibility'} small className="browser-origin-eye" />

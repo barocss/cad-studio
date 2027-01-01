@@ -728,9 +728,10 @@ export function applyAdaptiveConstraintWithConflictCheck(
       return {
         ok: true,
         next,
-        summary: customSummary ?? cT('sketch.constraint.alignedSummary', {
-          name: localizedConstraintName(constraintId),
-        }),
+        summary: customSummary ?? cT(
+          persistConstraint ? 'sketch.constraint.persistedSummary' : 'sketch.constraint.alignedSummary',
+          { name: localizedConstraintName(constraintId) },
+        ),
         dofBefore,
         dofAfter,
       };

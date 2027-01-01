@@ -601,5 +601,18 @@
   "mfg.print.bedFit.namedExceedsPrinter": "{body} ({dims}) 형상이 {printer} 출력 베드 범위를 초과합니다",
   "mfg.print.slicerPrepared": "{slicer}용 {fileName} 준비 완료",
   "mfg.print.slicerPreparedBed": "{slicer}용 {fileName} 준비 완료 · Z=0 베드 안착",
-  "mfg.print.layerHeight.clampBtn": "유효 범위 적용 ({mm} mm)"
+  "mfg.print.layerHeight.clampBtn": "유효 범위 적용 ({mm} mm)",
+  "cam.cpuRendererNotice": "CPU 렌더러 모드에서는 3D CNC 절삭 음영이 단순화되며, DFM 가공성 지표·스톡 설정·범례는 그대로 제공됩니다.",
+  "cam.dfmSummaryTitle": "CNC 가공성 · DFM 요약",
+  "cam.dfmSummaryMetrics": "형상 {dims} mm · 구멍 {holes}개 · 최소 공구 {minTool}",
+  "cam.dfmNoHoles": "없음",
+  "export.urdf": "URDF 내보내기",
+  "export.urdfDesc": "로보틱스 패키지 · .zip",
+  "export.mjcf": "MJCF 내보내기",
+  "export.mjcfDesc": "MuJoCo XML · .zip",
+  "export.sdf": "SDF 내보내기",
+  "export.sdfDesc": "Gazebo SDFormat · .zip",
+  "export.usd": "USD 내보내기",
+  "export.usdDesc": "OpenUSD 스테이지 · .usda",
+  "export.packAndGo": "패키지 묶어 내보내기 (Pack & Go)"
 }

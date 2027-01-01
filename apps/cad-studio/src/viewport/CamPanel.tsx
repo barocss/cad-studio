@@ -174,6 +174,7 @@ export function CamPanel({
   detectedHoleDiametersMm,
   hasGeneratedGcode = false,
   hideProductionNote = false,
+  cpuRenderer = false,
 }: {
   options: CamOptions;
   onOptions(patch: Partial<CamOptions>): void;
@@ -192,6 +193,8 @@ export function CamPanel({
   hasGeneratedGcode?: boolean;
   /** Hide the standalone production warning chip when the host panel already renders a consolidated banner. */
   hideProductionNote?: boolean;
+  /** True when Studio is running under CPU/WebGL2 fallback so CNC shading limits are stated upfront (#1965). */
+  cpuRenderer?: boolean;
 }) {
   const t = useStudioT();
   const pkg = reason ? undefined : state.package, d = reason ? null : state.display, count = state.count ?? 0, setups = pkg?.setups ?? [];
@@ -447,9 +450,39 @@ export function CamPanel({
     }
   }, [firstBlock?.size[0], firstBlock?.size[1], firstBlock?.size[2], stock?.partSize?.[0], stock?.partSize?.[1], stock?.partSize?.[2]]);
 
-  return <div className="flex flex-col gap-2.5 break-keep" aria-label={t('cam.aria.preview')}>
+  const validHoles = (detectedHoleDiametersMm ?? []).filter(dia => Number.isFinite(dia) && dia > 0);
+  const minHoleDia = validHoles.length > 0 ? Math.min(...validHoles) : null;
+  const partDimsLabel = stock?.partSize
+    ? `${Math.round(stock.partSize[0] * 10) / 10} × ${Math.round(stock.partSize[1] * 10) / 10} × ${Math.round(stock.partSize[2] * 10) / 10}`
+    : null;
+
+  return <div className="flex flex-col gap-2.5 break-keep" aria-label={t('cam.aria.preview')} data-cam-preview-panel="true">
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
     {!hideProductionNote && <div role="note" className="flex flex-col items-start gap-1 text-[11.5px] leading-snug"><span className="nfp-chip">{t('cam.notForProduction')}</span><span className="text-muted-foreground">{t(hasGeneratedGcode ? 'cam.displayEstimateWithGcode' : 'cam.displayEstimate')}</span></div>}
+    {cpuRenderer && (
+      <div
+        role="status"
+        data-cam-cpu-renderer-notice="true"
+        className="rounded border border-border/70 bg-muted/40 px-2 py-1.5 text-[11.5px] leading-snug text-muted-foreground"
+      >
+        {t('cam.cpuRendererNotice')}
+      </div>
+    )}
+    {partDimsLabel && (
+      <div
+        data-cam-dfm-summary="true"
+        className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/50 px-2 py-1.5 text-[11.5px] leading-snug"
+      >
+        <span className="font-semibold text-foreground">{t('cam.dfmSummaryTitle')}</span>
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {t('cam.dfmSummaryMetrics', {
+            dims: partDimsLabel,
+            holes: validHoles.length,
+            minTool: minHoleDia !== null ? `Ø${(Math.round(minHoleDia * 10) / 10)} mm` : t('cam.dfmNoHoles'),
+          })}
+        </span>
+      </div>
+    )}
     {stockGeometryStale && (
       <div role="status" data-cam-stale-geometry="true" className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-foreground">
         <span>{t('cam.staleGeometryBanner')}</span>

@@ -290,5 +290,12 @@
   "sketch.constraint.alignedSummary": "{name} aligned (geometric snap)",
   "sketch.constraint.fixedPosition": "Position locked",
   "sketch.constraint.removeFixed": "Remove Fixed lock",
-  "sketch.dof.diagBadge": "{count} warning"
+  "sketch.dof.diagBadge": "{count} warning",
+  "sketch.constraint.persistedSummary": "{name} constraint applied",
+  "sketch.constraints.selectPrompt": "Select geometry on canvas to apply {name} constraint",
+  "sketch.reason.chamferDistanceTooLarge": "C{d} chamfer does not fit there: the edges are too short (at most C{max}).",
+  "sketch.modify.toast.chamferReady": "Entered 2D Chamfer mode",
+  "sketch.modify.toast.chamferNeedShape": "Draw a corner shape first",
+  "sketch.modify.toast.offsetSelfIntersection": "Offset distance exceeds half of the shortest span and would self-intersect.",
+  "sketch.dim.err.enterNumericOrExpr": "Enter a numeric value or expression."
 }

@@ -97,6 +97,7 @@ interface PersistedLabsSelection {
 
 const LABS_SELECTION_STORAGE_KEY = 'studio.labs.selection.v1';
 let inMemoryLabsSelection: PersistedLabsSelection | null = null;
+let lastConsumedRequestedLabSeq: number | null = null;
 
 export function loadPersistedLabsSelection(): PersistedLabsSelection {
   if (inMemoryLabsSelection) return inMemoryLabsSelection;
@@ -151,6 +152,7 @@ export function savePersistedLabsSelection(next: PersistedLabsSelection): void {
 /** Test-only helper to reset persisted Labs selection state between unit tests. */
 export function resetPersistedLabsSelectionForTest(): void {
   inMemoryLabsSelection = null;
+  lastConsumedRequestedLabSeq = null;
   try {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem(LABS_SELECTION_STORAGE_KEY);
@@ -256,6 +258,8 @@ export function VerificationLabsDrawer({
 
   useEffect(() => {
     if (!requestedLab) return;
+    if (lastConsumedRequestedLabSeq === requestedLab.seq) return;
+    lastConsumedRequestedLabSeq = requestedLab.seq;
     const entry = VERIFICATION_LAB_ENTRIES.find(e => e.id === requestedLab.id);
     if (!entry) return;
     setOpen(true);

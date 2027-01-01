@@ -160,6 +160,7 @@ export function resolveModifyDockLabelKey(
   sketchTool: SketchTool,
   canvasVectorMode: CanvasVectorTool | null,
   activeModifyPill: ModifyInlinePillKind = null,
+  cornerBlendKind: 'fillet' | 'chamfer' = 'fillet',
 ): string {
   if (activeModifyPill === 'offset') return 'sketch.modify.offset';
   if (activeModifyPill === 'mirror') return 'sketch.modify.mirror';
@@ -167,7 +168,7 @@ export function resolveModifyDockLabelKey(
   if (activeModifyPill === 'project-3d') return 'sketch.modify.project3dShort';
   if (activeModifyPill === 'blend') return 'sketch.modify.blendShort';
   if (activeModifyPill === 'outline-stroke') return 'sketch.modify.outlineStroke';
-  if (canvasVectorMode === 'fillet') return 'sketch.modify.fillet';
+  if (canvasVectorMode === 'fillet') return cornerBlendKind === 'chamfer' ? 'sketch.modify.chamfer' : 'sketch.modify.fillet';
   if (canvasVectorMode === 'scale') return 'sketch.dock.scale';
   if (sketchTool === 'trim') return 'sketch.modify.trim';
   if (sketchTool === 'extend') return 'sketch.modify.extend';
@@ -180,14 +181,15 @@ export function resolveModifyDockIconId(
   sketchTool: SketchTool,
   canvasVectorMode: CanvasVectorTool | null,
   activeModifyPill: ModifyInlinePillKind = null,
-): 'offset' | 'mirror' | 'pattern' | 'project-3d' | 'blend' | 'outline-stroke' | 'fillet' | 'scale' | 'extend' | 'split' | 'trim' {
+  cornerBlendKind: 'fillet' | 'chamfer' = 'fillet',
+): 'offset' | 'mirror' | 'pattern' | 'project-3d' | 'blend' | 'outline-stroke' | 'fillet' | 'chamfer' | 'scale' | 'extend' | 'split' | 'trim' {
   if (activeModifyPill === 'offset') return 'offset';
   if (activeModifyPill === 'mirror') return 'mirror';
   if (activeModifyPill === 'pattern') return 'pattern';
   if (activeModifyPill === 'project-3d') return 'project-3d';
   if (activeModifyPill === 'blend') return 'blend';
   if (activeModifyPill === 'outline-stroke') return 'outline-stroke';
-  if (canvasVectorMode === 'fillet') return 'fillet';
+  if (canvasVectorMode === 'fillet') return cornerBlendKind === 'chamfer' ? 'chamfer' : 'fillet';
   if (canvasVectorMode === 'scale') return 'scale';
   if (sketchTool === 'extend') return 'extend';
   if (sketchTool === 'split') return 'split';
