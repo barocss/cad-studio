@@ -69,6 +69,7 @@ export function DynamicsPlaybackSection({
   const [durationText, setDurationText] = useState(String(DEFAULT_DYNAMICS_CONFIG.durationS));
   const [gravityText, setGravityText] = useState(String(DEFAULT_DYNAMICS_CONFIG.gravityMPerS2));
   const [torqueLimitText, setTorqueLimitText] = useState(String(DEFAULT_DYNAMICS_CONFIG.torqueLimitNm));
+  const [integrator, setIntegrator] = useState<'auto' | 'implicit-trbdf2' | 'rk4'>(DEFAULT_DYNAMICS_CONFIG.integrator);
   const [outcome, setOutcome] = useState<DynamicsRunOutcome | null>(null);
   const [cursorTimeS, setCursorTimeS] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -215,12 +216,13 @@ export function DynamicsPlaybackSection({
       durationS: Number.isFinite(durationS) ? durationS : DEFAULT_DYNAMICS_CONFIG.durationS,
       gravityMPerS2: Number.isFinite(gravityMPerS2) ? gravityMPerS2 : DEFAULT_DYNAMICS_CONFIG.gravityMPerS2,
       torqueLimitNm: Number.isFinite(torqueLimitNm) ? torqueLimitNm : DEFAULT_DYNAMICS_CONFIG.torqueLimitNm,
+      integrator,
     });
     setOutcome(next);
     setCursorImmediate(0, next.ok ? next : null);
     setActiveEventId(null);
     setHighlightJointId(null);
-  }, [hasAssemblyJoints, doc, effectiveBodies, durationText, gravityText, torqueLimitText, stopPlayback, setCursorImmediate]);
+  }, [hasAssemblyJoints, doc, effectiveBodies, durationText, gravityText, torqueLimitText, integrator, stopPlayback, setCursorImmediate]);
 
   const handleResetPose = useCallback(() => {
     stopPlayback();
@@ -302,7 +304,17 @@ export function DynamicsPlaybackSection({
     <div data-simulate-dynamics-panel="true" className="mt-1.5 flex flex-col gap-2">
       <PanelCard className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold text-foreground">{t('simulate.dynamics.setupTitle')}</span>
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+            {t('simulate.dynamics.setupTitle')}
+            {result && (
+              <span
+                className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                data-dynamics-integrator-used={result.integratorUsed}
+              >
+                {result.integratorUsed === 'implicit-trbdf2' ? 'TR-BDF2' : 'RK4'}
+              </span>
+            )}
+          </span>
           <Button
             type="button"
             size="xs"
@@ -363,6 +375,19 @@ export function DynamicsPlaybackSection({
               onChange={e => setTorqueLimitText(e.target.value)}
             />
           </label>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span>{t('simulate.dynamics.integratorLabel')}</span>
+          <Select value={integrator} onValueChange={v => setIntegrator(v as 'auto' | 'implicit-trbdf2' | 'rk4')}>
+            <SelectTrigger className="h-7 w-auto min-w-[140px] text-[12px]" aria-label={t('simulate.dynamics.integratorAria')} data-dynamics-integrator="true">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">{t('simulate.dynamics.integratorAuto')}</SelectItem>
+              <SelectItem value="implicit-trbdf2">{t('simulate.dynamics.integratorTrbdf2')}</SelectItem>
+              <SelectItem value="rk4">{t('simulate.dynamics.integratorRk4')}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </PanelCard>
 
