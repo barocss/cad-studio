@@ -2525,6 +2525,8 @@ function StudioShell() {
             iges: canExportIges ? exportIges : undefined,
             urdf: robotMotion.jointTree && (activeDomainPacks.has('robotics') || workspace === 'Assemble') ? { run: robotMotion.robotExports.exportUrdfFile, disabled: !robotMotion.robotReady } : undefined,
             mjcf: robotMotion.jointTree && (activeDomainPacks.has('robotics') || workspace === 'Assemble') ? { run: robotMotion.robotExports.exportMjcfFile, disabled: !robotMotion.robotReady } : undefined,
+            sdf: robotMotion.jointTree && (activeDomainPacks.has('robotics') || workspace === 'Assemble') ? { run: robotMotion.robotExports.exportSdfFile, disabled: !robotMotion.robotReady } : undefined,
+            usd: robotMotion.jointTree && (activeDomainPacks.has('robotics') || workspace === 'Assemble') ? { run: robotMotion.robotExports.exportUsdFile, disabled: !robotMotion.robotReady } : undefined,
           }}
           health={{
             report: chatAndHealth.designHealth,

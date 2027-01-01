@@ -34,6 +34,8 @@ const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.f
   iges: 'export.item.iges',
   urdf: 'export.item.urdf',
   mjcf: 'export.item.mjcf',
+  sdf: 'export.item.sdf',
+  usd: 'export.item.usd',
 });
 
 const EXPORT_ITEM_DESC_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -50,6 +52,8 @@ const EXPORT_ITEM_DESC_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.fr
   iges: 'export.desc.iges',
   urdf: 'export.desc.urdf',
   mjcf: 'export.desc.mjcf',
+  sdf: 'export.desc.sdf',
+  usd: 'export.desc.usd',
 });
 
 const CACHE_MODES: ReadonlyArray<readonly [CacheSaveMode, StudioI18nKey, StudioI18nKey]> = Object.freeze([
@@ -80,6 +84,8 @@ export interface ExportMenuExchange {
   iges?: () => Promise<void> | void;
   urdf?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
   mjcf?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
+  sdf?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
+  usd?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
 }
 
 export interface ExportMenuItemDef {
@@ -234,6 +240,32 @@ export function buildExportMenuItems(exchange: ExportMenuExchange): ExportMenuIt
       disabled: Boolean(mjcf.disabled),
       title: mjcf.title ?? (mjcf.disabled ? 'Parts are still evaluating' : undefined),
       run: () => void mjcf.run(),
+    });
+  }
+  if (exchange.sdf) {
+    const sdf = exchange.sdf;
+    items.push({
+      id: 'sdf',
+      group: 'robot',
+      label: 'Export SDF',
+      description: 'SDFormat 1.11 · .zip',
+      icon: 'deployed_code',
+      disabled: Boolean(sdf.disabled),
+      title: sdf.title ?? (sdf.disabled ? 'Parts are still evaluating' : undefined),
+      run: () => void sdf.run(),
+    });
+  }
+  if (exchange.usd) {
+    const usd = exchange.usd;
+    items.push({
+      id: 'usd',
+      group: 'robot',
+      label: 'Export USD',
+      description: 'OpenUSD stage · .usda',
+      icon: 'view_in_ar',
+      disabled: Boolean(usd.disabled),
+      title: usd.title ?? (usd.disabled ? 'Parts are still evaluating' : undefined),
+      run: () => void usd.run(),
     });
   }
   return items;
