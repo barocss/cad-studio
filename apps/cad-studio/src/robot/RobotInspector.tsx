@@ -70,6 +70,7 @@ export interface RobotInspectorProps {
 export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay, onEditMate, contactStop, onHighlightInterference, onImportRobotFile }: RobotInspectorProps) {
   const pathCheckReq = useRef(0);
   const { model: { doc, bodies, instanceBodies }, fileName, onNotice: setToast, jointTree, robotReady, linkInertias, jointMasses,
+    collisionMode, setCollisionMode,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
   const { poseStore, jointInputStore, readJointInputs, setJointValues, recordPoseUndo, jointPlaying, setJointPlaying, pathCheck, setPathCheck,
     jointWaypoints, setJointWaypoints, workspace, setWorkspace, motionTime, motion, motionPlaying, setMotionPlaying,
@@ -484,6 +485,8 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         onImportRobotFile={onImportRobotFile}
         onExportSdf={exportSdfFile}
         onExportUsd={exportUsdFile}
+        collisionMode={collisionMode}
+        onChangeCollisionMode={setCollisionMode}
         onEditLimit={applyJointSettings}
         onUpsertFrame={(frameName, settings) => {
           if (!canChangeDocument()) return false;

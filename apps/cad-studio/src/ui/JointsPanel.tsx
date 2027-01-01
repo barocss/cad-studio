@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { PartInstance, PhysicalOverride, StudioDoc } from '@barocss/cad-model/doc';
 import { BASE, mateLabel, type Mate } from '@barocss/cad-model/assembly';
-import type { FrameSettings, Joint, JointTree, JointType } from '@barocss/cad-model/robot';
+import type { FrameSettings, Joint, JointTree, JointType, RobotCollisionMode } from '@barocss/cad-model/robot';
 import { jointSettingsOut } from '@barocss/cad-model/robot';
 import { sliderRange } from '@barocss/cad-model/robot';
 import type { LinkInertia } from '@barocss/cad-model/robot';
@@ -101,7 +101,9 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCheckIkCollision, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onImportRobotFile, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay, onEditMate, liveInterference }: {
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCheckIkCollision, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onImportRobotFile, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, collisionMode = 'convex_hull', onChangeCollisionMode, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay, onEditMate, liveInterference }: {
+  collisionMode?: RobotCollisionMode;
+  onChangeCollisionMode?(mode: RobotCollisionMode): void;
   tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
   values: Record<string, number>; onValue(key: string, v: number): void; onRecordPoseUndo?(beforePose: Record<string, number>): void; onApplyPose?(pose: Record<string, number>): void; onCheckIkCollision?(absPose: Record<string, number>): { readonly clashCount: number; readonly totalOverlapVolumeMm3: number }; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
@@ -585,6 +587,21 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         {onAddWaypoint && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label={t('jp.aria.addWaypoint')} title={t('jp.tip.addWaypoint')} onClick={onAddWaypoint}>{t('jointsPanel.addWaypoint')}</Button>}
         {onClearWaypoints && waypoints > 0 && <Button variant="secondary" size="sm" aria-label={t('jp.aria.clearWaypoints')} onClick={onClearWaypoints}>{t('jointsPanel.clearWaypoints', { count: waypoints })}</Button>}
         {onCheckPath && tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label={t('jp.aria.checkPath')} disabled={!ready} title={t('jp.tip.checkPath')} onClick={onCheckPath}>{t('jointsPanel.checkPath')}</Button>}
+        {onChangeCollisionMode && (onExportUrdf || onExportMjcf || onExportSdf || onExportUsd) && (
+          <Select value={collisionMode} onValueChange={v => onChangeCollisionMode(v as RobotCollisionMode)}>
+            <SelectTrigger className="h-7 w-auto min-w-[116px] text-xs" aria-label={t('jointsPanel.collisionModeAria')} data-robot-collision-mode="true">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="convex_hull">{t('jointsPanel.collision.convexHull')}</SelectItem>
+              <SelectItem value="multi_convex">{t('jointsPanel.collision.multiConvex')}</SelectItem>
+              <SelectItem value="exact_mesh">{t('jointsPanel.collision.exactMesh')}</SelectItem>
+              <SelectItem value="box">{t('jointsPanel.collision.box')}</SelectItem>
+              <SelectItem value="cylinder">{t('jointsPanel.collision.cylinder')}</SelectItem>
+              <SelectItem value="sphere">{t('jointsPanel.collision.sphere')}</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
         {onExportUrdf && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportUrdf')} disabled={!ready} title={ready ? undefined : t('jp.tip.evaluatingParts')} onClick={onExportUrdf}>{t('jointsPanel.exportUrdf')}</Button>}
         {onExportMjcf && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportMjcf')} disabled={!ready} title={ready ? undefined : t('jp.tip.evaluatingParts')} onClick={onExportMjcf}>{t('jointsPanel.exportMjcf')}</Button>}
         {onExportSdf && <Button variant="secondary" size="sm" aria-label={t('jp.aria.exportSdf')} disabled={!ready} title={ready ? t('jp.tip.exportSdf') : t('jp.tip.evaluatingParts')} onClick={onExportSdf}>{t('jointsPanel.exportSdf')}</Button>}
