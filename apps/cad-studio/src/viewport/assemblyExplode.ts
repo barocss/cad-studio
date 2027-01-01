@@ -1,6 +1,7 @@
 import { explodeOffsets } from '@barocss/cad-model/assembly';
 import { boundsOf, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import type { Motion } from '@barocss/cad-model/robot/fk';
+import type { FeatureHandle } from './gizmo';
 
 export type ExplodeMode = 'radial' | 'axis-x' | 'axis-y' | 'axis-z';
 
@@ -272,6 +273,48 @@ export function computeExplodedBounds(
     min: [min[0] - padX, min[1] - padY, min[2] - padZ],
     max: [max[0] + padX, max[1] + padY, max[2] + padZ],
   };
+}
+
+/**
+ * Builds interactive 3D drag-handle arrow gizmos along the active explode direction (`Radial` / `Axis X|Y|Z`).
+ * Dragging the handle scales the live explode factor in `[0, 1]` and commits Undo on release.
+ */
+export function computeExplodeDragHandles(
+  bounds: { readonly min: Vec3; readonly max: Vec3 } | null,
+  explode: number,
+  mode: ExplodeMode,
+  onChange: (nextFactor: number, done: boolean) => void,
+): FeatureHandle[] {
+  if (!bounds || !(explode > 0)) return [];
+  const spanX = Math.max(10, bounds.max[0] - bounds.min[0]);
+  const spanY = Math.max(10, bounds.max[1] - bounds.min[1]);
+  const spanZ = Math.max(10, bounds.max[2] - bounds.min[2]);
+  const span = Math.max(spanX, spanY, spanZ);
+  const cx = (bounds.min[0] + bounds.max[0]) * 0.5;
+  const cy = (bounds.min[1] + bounds.max[1]) * 0.5;
+  const cz = (bounds.min[2] + bounds.max[2]) * 0.5;
+  const axes: readonly { id: string; label: string; dir: Vec3; at: Vec3; scaleMM: number }[] =
+    mode === 'axis-x'
+      ? [{ id: 'explode-axis-x', label: 'Explode X', dir: [1, 0, 0], at: [bounds.max[0], cy, cz], scaleMM: Math.max(40, spanX * 0.8) }]
+      : mode === 'axis-y'
+        ? [{ id: 'explode-axis-y', label: 'Explode Y', dir: [0, 1, 0], at: [cx, bounds.max[1], cz], scaleMM: Math.max(40, spanY * 0.8) }]
+        : mode === 'axis-z'
+          ? [{ id: 'explode-axis-z', label: 'Explode Z', dir: [0, 0, 1], at: [cx, cy, bounds.max[2]], scaleMM: Math.max(40, spanZ * 0.8) }]
+          : [
+              { id: 'explode-axis-x', label: 'Explode X', dir: [1, 0, 0], at: [bounds.max[0], cy, cz], scaleMM: Math.max(40, span * 0.8) },
+              { id: 'explode-axis-y', label: 'Explode Y', dir: [0, 1, 0], at: [cx, bounds.max[1], cz], scaleMM: Math.max(40, span * 0.8) },
+              { id: 'explode-axis-z', label: 'Explode Z', dir: [0, 0, 1], at: [cx, cy, bounds.max[2]], scaleMM: Math.max(40, span * 0.8) },
+            ];
+  return axes.map(axis => ({
+    id: axis.id,
+    at: axis.at,
+    dir: axis.dir,
+    label: axis.label,
+    value: Math.round(Math.min(100, Math.max(0, explode * 100))),
+    toValue: (start, mm) => Math.max(0, Math.min(100, Math.round(start + (mm / axis.scaleMM) * 100))),
+    format: v => `${Math.round(v)}%`,
+    onDrag: (pct, done) => onChange(Math.max(0, Math.min(1, pct / 100)), done),
+  }));
 }
 
 export type { Motion };

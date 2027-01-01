@@ -7,6 +7,7 @@ import type { HiddenCursorHit } from './hiddenUnderCursor';
 import { boundsUnder, instancePoses } from './instancePose';
 import {
   computeBodyExplodeTrails,
+  computeExplodeDragHandles,
   computeExplodedBounds,
   computeExplodeTrails,
   computeSafeExplodeOffsets,
@@ -234,6 +235,23 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
   const { actions: picking, ...selection } = modelSelection;
   const hoverBody = hoverBodyStore ? liveHoverBody : selection.hoverBody;
   const peekTarget = peekTargetStore ? livePeekTarget : props.peekTarget;
-  return <Viewport ref={setViewportRef} {...props} {...display} {...selection} {...picking} {...sketchActions} {...live} offsets={bodyExplodeOffsets} explodeTrails={explodeTrails} hoverBody={hoverBody} peekTarget={peekTarget} sketchSnaps={sketchSnaps}
+  const explodeDragBaseRef = useRef<number | null>(null);
+  const explodeHandles = useMemo(() => {
+    if (!(explode > 0.01) || !instancesPlaced.length || props.clip || props.handles?.length || live?.handles?.length) {
+      return undefined;
+    }
+    const bounds = computeExplodedBounds(poses.bodies, instancesPlaced, poseMap, bodyExplodeOffsets, 0);
+    return computeExplodeDragHandles(bounds, explode, explodeMode, (next, done) => {
+      if (explodeDragBaseRef.current === null) explodeDragBaseRef.current = poses.explodeStore.get();
+      poses.explodeStore.set(next);
+      if (done) {
+        const base = explodeDragBaseRef.current;
+        explodeDragBaseRef.current = null;
+        if (base !== null) (poses.explodeStore as { recordUndo?(before: number, after?: number): void }).recordUndo?.(base, next);
+      }
+    });
+  }, [explode, explodeMode, instancesPlaced, poses.bodies, poses.explodeStore, poseMap, bodyExplodeOffsets, props.clip, props.handles?.length, live?.handles?.length]);
+  const effectiveHandles = live?.handles?.length ? live.handles : props.handles?.length ? props.handles : explodeHandles;
+  return <Viewport ref={setViewportRef} {...props} {...display} {...selection} {...picking} {...sketchActions} {...live} handles={effectiveHandles} offsets={bodyExplodeOffsets} explodeTrails={explodeTrails} hoverBody={hoverBody} peekTarget={peekTarget} sketchSnaps={sketchSnaps}
     frames={frames} frameSize={frameSize} instanceTransforms={poses.cpuInstanceSection ? undefined : poseMap} />;
 }));
