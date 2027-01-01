@@ -110,6 +110,7 @@ import {
   type OverlayLines,
   type OverlayPoints,
   type RenderPathTraceSession,
+  parseSectionOutline,
   type SectionClip,
   type SectionHatch,
   type ThemeName,
@@ -812,7 +813,12 @@ export class GpuRenderer implements ViewRenderer {
     // (G19: every plane; the caps' colour given with the first.)
     // (G20: a cut-out keeps any plane's kept side.)
     this.viewer.clipCutout = !!this.clip.cutout;
-    this.viewer.clipPlanes = this.clip.planes.map((p, i) => i ? p : { ...p, cap: mixColor(this.theme.base, ACCENT, SELECT_MIX) });
+    const outlineStyle = parseSectionOutline(this.clip.outline, this.clip.outlineWidth);
+    this.viewer.clipPlanes = this.clip.planes.map((p, i) => i ? p : {
+      ...p,
+      cap: mixColor(this.theme.base, ACCENT, SELECT_MIX),
+      ...(outlineStyle ? { outline: outlineStyle.outline, outlineWidth: outlineStyle.outlineWidth } : {}),
+    });
     this.applyClip();
     this.viewer.requestRender();
   }

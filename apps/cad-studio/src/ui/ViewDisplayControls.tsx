@@ -200,6 +200,12 @@ export interface ViewSectionControls {
   setSection: StateSetter<Section | null>;
   sectionHatchOn: boolean;
   setSectionHatchOn: SectionProps['setHatch'];
+  sectionOutlineOn?: boolean;
+  setSectionOutlineOn?: SectionProps['setOutline'];
+  sectionOutlineColor?: string;
+  setSectionOutlineColor?: SectionProps['setOutlineColor'];
+  sectionOutlineWidth?: number;
+  setSectionOutlineWidth?: SectionProps['setOutlineWidth'];
   sectionBox: SectionProps['box'];
   sectionFacePick: number | null;
   setSectionFacePick: SectionProps['setFacePick'];
@@ -300,7 +306,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
   const isCpuBackend = viewBackend === 'cpu';
   const modeUnsupportedOnBackend = (mode: DisplayMode): boolean => isCpuBackend && !isCpuDisplayModeSupported(mode);
   const aoAvailable = !lineDisplayMode(effectiveDisplayMode), aoActive = aoAvailable && ao;
-  const { section, documentSession, setSection, sectionHatchOn, setSectionHatchOn, sectionBox, sectionFacePick, setSectionFacePick, sketchSection, cameraEye, sectionExclusion, vertexMove } = sectionState;
+  const { section, documentSession, setSection, sectionHatchOn, setSectionHatchOn, sectionOutlineOn, setSectionOutlineOn, sectionOutlineColor, setSectionOutlineColor, sectionOutlineWidth, setSectionOutlineWidth, sectionBox, sectionFacePick, setSectionFacePick, sketchSection, cameraEye, sectionExclusion, vertexMove } = sectionState;
   const { analysis, setAnalysis, mapKind, setMapKind, mapLegend, mapUnavailableReason, mapNote, mapScope, mapHover = null, mapHoverStore, setMapHover, mouldResult, mouldSpread, setMouldSpread } = analysisState;
   const {
     pickFilter, setPickFilter, cyclePickFilter,
@@ -930,7 +936,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
           </div>
         </div>
         </div>}
-    {section && !rendering && <SectionBar vertexMove={vertexMove} sectionExclusion={sectionExclusion} section={section} documentSession={documentSession} setSection={setSection} hatch={sectionHatchOn} setHatch={setSectionHatchOn} box={sectionBox} facePick={sectionFacePick} setFacePick={setSectionFacePick} onSketch={sketchSection} eye={cameraEye} onProblem={reportSectionProblem} units={doc.drawing?.units} />}
+    {section && !rendering && <SectionBar vertexMove={vertexMove} sectionExclusion={sectionExclusion} section={section} documentSession={documentSession} setSection={setSection} hatch={sectionHatchOn} setHatch={setSectionHatchOn} outline={sectionOutlineOn} setOutline={setSectionOutlineOn} outlineColor={sectionOutlineColor} setOutlineColor={setSectionOutlineColor} outlineWidth={sectionOutlineWidth} setOutlineWidth={setSectionOutlineWidth} box={sectionBox} facePick={sectionFacePick} setFacePick={setSectionFacePick} onSketch={sketchSection} eye={cameraEye} onProblem={reportSectionProblem} units={doc.drawing?.units} />}
     {toolsOpen && (
       <div className="card viewport-tools-popover" role="dialog" aria-label={t('vdc.aria.toolsPopover')}>
         <div className="viewport-tools-row">
