@@ -5,6 +5,7 @@ import type { Active } from '../app/commandState';
 import type { useScenePoses } from '../state/useScenePoses';
 import type { useSectionState } from './useSectionState';
 import type { SketchState } from './Viewport';
+import { DEFAULT_SECTION_OUTLINE_COLOR, DEFAULT_SECTION_OUTLINE_WIDTH } from './viewportSceneShared';
 import { hatchSpacing, sectionPlanes, sectionHatch, type Section } from './sectionView';
 import { sectionHandles } from '../ui/SectionBar';
 import { placedSectionHandleBox } from './sectionSpan';
@@ -39,8 +40,15 @@ export function useSectionDisplay({ bodies, instancesPlaced, placedHandleBounds,
   // The hatch on the cut (G19.3; on by default): on the GPU in the caps' shader while the planes move; as lines on
   // WebGL2's clipped caps and on the exact section's cut faces (either renderer).
   const [sectionHatchOn, setSectionHatchOn] = useState(true);
+  const [sectionOutlineOn, setSectionOutlineOn] = useState(false);
+  const [sectionOutlineColor, setSectionOutlineColor] = useState(DEFAULT_SECTION_OUTLINE_COLOR);
+  const [sectionOutlineWidth, setSectionOutlineWidth] = useState(DEFAULT_SECTION_OUTLINE_WIDTH);
   const hatchStep = useMemo(() => hatchSpacing(sectionBox), [sectionBox]);
-  const sectionClip = useMemo(() => section && !sketch ? { planes: sectionPlanes(section), excludedInstances: section.planes.length === 1 ? excludedInstances : undefined, bodies: gpuSection ? (shownBodies === sectionBodies && !sectionExactShown) : true, hatch: sectionHatchOn ? hatchStep : null, cutout: section.mode === 'cutout' } : null, [section, sketch, gpuSection, shownBodies, sectionBodies, sectionExactShown, sectionHatchOn, hatchStep, excludedInstances]);
+  const outlineProps = useMemo(
+    () => (sectionOutlineOn ? { outline: sectionOutlineColor, outlineWidth: sectionOutlineWidth } : {}),
+    [sectionOutlineOn, sectionOutlineColor, sectionOutlineWidth],
+  );
+  const sectionClip = useMemo(() => section && !sketch ? { planes: sectionPlanes(section), excludedInstances: section.planes.length === 1 ? excludedInstances : undefined, bodies: gpuSection ? (shownBodies === sectionBodies && !sectionExactShown) : true, hatch: sectionHatchOn ? hatchStep : null, cutout: section.mode === 'cutout', ...outlineProps } : null, [section, sketch, gpuSection, shownBodies, sectionBodies, sectionExactShown, sectionHatchOn, hatchStep, excludedInstances, outlineProps]);
   const handles = (s: Section) => {
     if (active || sketch) return [];
     const box = bodies.length ? sectionBox : placedSectionHandleBox(s, placedHandleBounds);
@@ -51,11 +59,11 @@ export function useSectionDisplay({ bodies, instancesPlaced, placedHandleBounds,
   // drag on WebGPU, the App not rendering. On WebGL2 the App does, so there is none.)
   const sectionLiveView = gpuSection && !sketch ? {
     store: sectionLive,
-    clip: (s: Section) => ({ planes: sectionPlanes(s), excludedInstances: s.planes.length === 1 ? excludedInstances : undefined, bodies: shownBodies === sectionBodies && !sectionExactShown, hatch: sectionHatchOn ? hatchStep : null, cutout: s.mode === 'cutout' }),
+    clip: (s: Section) => ({ planes: sectionPlanes(s), excludedInstances: s.planes.length === 1 ? excludedInstances : undefined, bodies: shownBodies === sectionBodies && !sectionExactShown, hatch: sectionHatchOn ? hatchStep : null, cutout: s.mode === 'cutout', ...outlineProps }),
     handles,
   } : null;
   const sectionHatchLines = useMemo(() => section && !sketch && sectionHatchOn && shownBodies === sectionBodies && (!gpuSection || sectionExactShown) ? sectionHatch(shownBodies, sectionPlanes(section), hatchStep) : null,
     [section, sketch, sectionHatchOn, shownBodies, sectionBodies, gpuSection, sectionExactShown, hatchStep]);
 
-  return { sectionBox, sectionHatchOn, setSectionHatchOn, hatchStep, sectionClip, sectionLiveView, sectionHatchLines, sectionDrag };
+  return { sectionBox, sectionHatchOn, setSectionHatchOn, sectionOutlineOn, setSectionOutlineOn, sectionOutlineColor, setSectionOutlineColor, sectionOutlineWidth, setSectionOutlineWidth, hatchStep, sectionClip, sectionLiveView, sectionHatchLines, sectionDrag };
 }

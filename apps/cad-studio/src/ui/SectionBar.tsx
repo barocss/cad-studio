@@ -158,14 +158,16 @@ export function isSectionAdvancedMode(
     || Boolean(options?.excluded);
 }
 
-export function SectionBar({ section, documentSession, setSection, hatch, setHatch, box, facePick, setFacePick, onSketch, eye, onProblem, sectionExclusion, vertexMove, initialAdvancedOpen = false, units, onClose }: {
+export function SectionBar({ section, documentSession, setSection, hatch, setHatch, outline = false, setOutline, outlineColor = '#ff6b35', setOutlineColor, outlineWidth = 2, setOutlineWidth, box, facePick, setFacePick, onSketch, eye, onProblem, sectionExclusion, vertexMove, initialAdvancedOpen = false, units, onClose }: {
   sectionExclusion?: SectionExclusionControls;
   vertexMove?: SectionVertexMoveControls;
   documentSession: number;
   initialAdvancedOpen?: boolean;
   units?: string | null;
   onClose?(): void;
-  section: Section; setSection(f: (s: Section | null) => Section | null): void; hatch: boolean; setHatch(on: boolean): void; box: Box; facePick: number | null; setFacePick(i: number | null): void; onSketch(mode: SectionOutlineMode): void; eye(): Vec3 | null; onProblem(reason: string | null): void;
+  section: Section; setSection(f: (s: Section | null) => Section | null): void; hatch: boolean; setHatch(on: boolean): void;
+  outline?: boolean; setOutline?(on: boolean): void; outlineColor?: string; setOutlineColor?(hex: string): void; outlineWidth?: number; setOutlineWidth?(width: number): void;
+  box: Box; facePick: number | null; setFacePick(i: number | null): void; onSketch(mode: SectionOutlineMode): void; eye(): Vec3 | null; onProblem(reason: string | null): void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -312,6 +314,37 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       {flip(0, true)}
       {section.planes[0].face && <span className="mono muted" aria-label={t('sectionBar.facePosAria')}>{label(section.planes[0], units)}</span>}</>}
     <Button size="sm" variant={hatch ? 'default' : 'ghost'} className={`${hatch ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-pressed={hatch} aria-label={t('sectionBar.hatchAria')} data-section-hatch="true" data-tip={t('section.hatchTip')} data-tip-desc={t('section.hatchDesc')} onClick={() => setHatch(!hatch)}><Icon name="texture" small /><span>{t('sectionBar.hatch')}</span></Button>
+    {setOutline && (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0" data-section-outline-controls="true">
+        <Button size="sm" variant={outline ? 'default' : 'ghost'} className={`${outline ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-pressed={outline} aria-label={t('sectionBar.outlineAria')} data-section-outline="true" data-tip={t('section.outlineTip')} data-tip-desc={t('section.outlineDesc')} onClick={() => setOutline(!outline)}><Icon name="border_color" small /><span>{t('sectionBar.outline')}</span></Button>
+        {outline && setOutlineColor && (
+          <input
+            type="color"
+            value={outlineColor}
+            aria-label={t('sectionBar.outlineColorAria')}
+            data-section-outline-color="true"
+            className="h-6 w-6 cursor-pointer rounded border border-border bg-transparent p-0"
+            onChange={e => setOutlineColor(e.target.value)}
+          />
+        )}
+        {outline && setOutlineWidth && (
+          <input
+            type="range"
+            min={0.5}
+            max={8}
+            step={0.5}
+            value={outlineWidth}
+            aria-label={t('sectionBar.outlineWidthAria')}
+            data-section-outline-width="true"
+            className="h-4 w-16 accent-primary"
+            onChange={e => setOutlineWidth(Number(e.target.value))}
+          />
+        )}
+        {outline && setOutlineWidth && (
+          <span className="mono text-xs text-muted-foreground tabular-nums w-9 text-right" data-section-outline-width-readout="true">{outlineWidth.toFixed(1)}px</span>
+        )}
+      </span>
+    )}
     <Button
       type="button"
       size="sm"

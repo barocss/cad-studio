@@ -216,7 +216,35 @@ export interface OverlayLines {
 }
 
 /** The section's planes on the GPU (G2, G19); `hatch`: the caps' hatch spacing (mm, G19.3), null for none. */
-export interface SectionClip { /** Session-only whole occurrences kept uncut for a single plane. */ excludedInstances?: readonly string[]; planes: { normal: Vec3; offset: number }[]; bodies: boolean; hatch?: number | null; /** A cut-out (G20): kept on any plane's kept side. */ cutout?: boolean }
+export const DEFAULT_SECTION_OUTLINE_COLOR = '#ff6b35';
+export const DEFAULT_SECTION_OUTLINE_WIDTH = 2;
+export const MIN_SECTION_OUTLINE_WIDTH = 0.5;
+export const MAX_SECTION_OUTLINE_WIDTH = 8;
+
+/**
+ * Validates and normalizes a section-cut outline style for `@barocss/gpu`'s `ClipPlane.outline`
+ * (`#rgb` or `#rrggbb` hex string and `outlineWidth` clamped to `0.5..8` px).
+ */
+export function parseSectionOutline(
+  hex?: string | null,
+  width?: number | null,
+): { outline: [number, number, number]; outlineWidth: number } | null {
+  if (typeof hex !== 'string') return null;
+  const trimmed = hex.trim();
+  const match = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(trimmed);
+  if (!match) return null;
+  const raw = match[1]!;
+  const full = raw.length === 3 ? raw.split('').map(ch => ch + ch).join('') : raw;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const w = typeof width === 'number' && Number.isFinite(width) && width > 0
+    ? Math.min(MAX_SECTION_OUTLINE_WIDTH, Math.max(MIN_SECTION_OUTLINE_WIDTH, width))
+    : DEFAULT_SECTION_OUTLINE_WIDTH;
+  return { outline: [r, g, b], outlineWidth: w };
+}
+
+export interface SectionClip { /** Session-only whole occurrences kept uncut for a single plane. */ excludedInstances?: readonly string[]; planes: { normal: Vec3; offset: number }[]; bodies: boolean; hatch?: number | null; /** A cut-out (G20): kept on any plane's kept side. */ cutout?: boolean; /** Optional cut-edge outline hex colour (`#rrggbb`). */ outline?: string | null; /** Optional cut-edge outline width in pixels (`0.5..8`). */ outlineWidth?: number | null }
 /** The hatch on the cut drawn as lines (G19.3): each body's (by its index) segments, six numbers each. */
 export type SectionHatch = readonly { body: number; segments: Float32Array }[];
 
