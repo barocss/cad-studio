@@ -1,6 +1,6 @@
 import { looksDocOf } from '@barocss/cad-model/assembly';
 import { withCutNodes } from '@barocss/cad-model/assembly';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { FriendlyError } from '@barocss/cad-model/engine';
@@ -9,7 +9,7 @@ import { BASE } from '@barocss/cad-model/assembly';
 import { jointTreeOf } from '@barocss/cad-model/robot';
 import { treeInertia } from '@barocss/cad-model/robot';
 import { linkMasses } from '@barocss/cad-model/robot';
-import type { MjcfClosure } from '@barocss/cad-model/robot';
+import type { MjcfClosure, RobotCollisionMode } from '@barocss/cad-model/robot';
 import { sourceBytes, sourceRecord } from '@barocss/cad-model/team/source';
 import type { Assembly } from '../assembly/useAssembly';
 import { instanceEvaluationCurrent, type InstanceEvaluationSource } from '../viewport/instanceEvaluation';
@@ -90,6 +90,7 @@ export function resolveEffectiveRobotDoc(doc: StudioDoc, bodies: readonly BodyRe
 
 /** Robot calculations and file exports of the solved, currently evaluated assembly. */
 export function useRobotExports({ model, assembly, fileName, onNotice }: RobotExportOptions) {
+  const [collisionMode, setCollisionMode] = useState<RobotCollisionMode>('convex_hull');
   const { doc, bodies, instanceBodies, instanceSources, fresh, busy, massReady } = model;
   const effectiveRobotDoc = useMemo(() => resolveEffectiveRobotDoc(doc, bodies), [doc, bodies]);
   // The assembly as a robot (RM1): its joint tree from the solved instances, the faces read, the parts' gears.
@@ -173,7 +174,7 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
       import('@barocss/cad-model/robot/urdf'),
       import('@barocss/cad-model/io/zip'),
     ]).then(([{ exportUrdf }, { writeZip }]) => {
-      const r = exportUrdf(jointTree, robotPartOf, fileName);
+      const r = exportUrdf(jointTree, robotPartOf, fileName, { collisionMode });
       if (!r.ok) {
         onNotice({
           title: studioT(locale, 'robot.export.urdfRefused'),
@@ -199,7 +200,7 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
       import('@barocss/cad-model/robot/mjcf'),
       import('@barocss/cad-model/io/zip'),
     ]).then(([{ exportMjcf }, { writeZip }]) => {
-      const r = exportMjcf(jointTree, robotPartOf, fileName);
+      const r = exportMjcf(jointTree, robotPartOf, fileName, [], { collisionMode });
       if (!r.ok) {
         onNotice({
           title: studioT(locale, 'robot.export.mjcfRefused'),
@@ -228,7 +229,7 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
     ]).then(([{ exportSdf }, { closureOfDoc }, { writeZip }]) => {
       const closures: MjcfClosure[] = [];
       for (const l of jointTree.loops) { try { closures.push(closureOfDoc(doc, jointTree, l)); } catch { /* not planar: noted */ } }
-      const r = exportSdf(jointTree, robotPartOf, fileName, closures);
+      const r = exportSdf(jointTree, robotPartOf, fileName, closures, { collisionMode });
       if (!r.ok) {
         onNotice({
           title: studioT(locale, 'robot.export.sdfRefused'),
@@ -256,7 +257,7 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
     ]).then(([{ exportUsd }, { closureOfDoc }]) => {
       const closures: MjcfClosure[] = [];
       for (const l of jointTree.loops) { try { closures.push(closureOfDoc(doc, jointTree, l)); } catch { /* not planar: noted */ } }
-      const r = exportUsd(jointTree, robotPartOf, fileName, closures);
+      const r = exportUsd(jointTree, robotPartOf, fileName, closures, { collisionMode });
       if (!r.ok) {
         onNotice({
           title: studioT(locale, 'robot.export.usdRefused'),
@@ -277,6 +278,7 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
     });
   };
   return { model, effectiveRobotDoc, fileName, onNotice, jointTree, robotReady, linkInertias, jointMasses,
+    collisionMode, setCollisionMode,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile };
 }
 
