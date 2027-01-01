@@ -24,8 +24,18 @@ export function finishOf(look: Appearance | null, positions: ArrayLike<number> |
   const f = look.finish;
   const transmission = look.transmission !== undefined && Number.isFinite(look.transmission) ? Math.max(0, Math.min(1, look.transmission)) : 0;
   const ior = look.ior !== undefined && Number.isFinite(look.ior) ? Math.max(1, Math.min(2.5, look.ior)) : 1.5;
+  const brushDir = f?.brushDir === 'u' || f?.brushDir === 'v' ? f.brushDir : undefined;
+  const mapping = f?.mapping === 'radial' || f?.mapping === 'triplanar' || f?.mapping === 'axis' ? f.mapping : undefined;
   return {
-    finish: f ? { kind: f.kind, scale: f.scale, strength: f.strength, axis: f.axis ?? [0, 0, 1], origin: positions ? centreOf(positions) : [0, 0, 0] } : null,
+    finish: f ? {
+      kind: f.kind,
+      scale: f.scale,
+      strength: f.strength,
+      axis: f.axis ?? [0, 0, 1],
+      origin: positions ? centreOf(positions) : [0, 0, 0],
+      ...(brushDir ? { brushDir } : {}),
+      ...(mapping ? { mapping } : {}),
+    } : null,
     clearcoat: look.clearcoat ?? 0,
     film: look.film ?? 0,
     transmission,
