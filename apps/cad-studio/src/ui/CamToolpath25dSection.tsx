@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { CAM_25D_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import { CamBackplotAndSoftJawSection } from './CamBackplotAndSoftJawSection';
 import { extractCamDocFeatures } from '../cam/camDocFeatures';
 import { readDocCam25d, type DocCam25dConfig } from '../cam/camDocSetup';
 import { CamBoundedNumberInput } from './CamBoundedNumberInput';
@@ -577,6 +578,14 @@ export function CamToolpath25dSection({
             downloadActionAttr="download-cam-gcode"
             externalBlockReasons={[...externalBlockReasons, ...res.limitViolations]}
           />
+
+          {res.previewArtifact && (
+            <CamBackplotAndSoftJawSection
+              gcode={res.previewArtifact.gcode}
+              programName={res.programName}
+              toolDiaMM={toolDiaMM}
+            />
+          )}
 
           {res.error && (
             <div
