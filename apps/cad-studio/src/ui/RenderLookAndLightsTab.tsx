@@ -176,17 +176,50 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
           {current.finish && <>
             {slider(t('render.finish.marks'), current.finish.scale, v => setLook({ finish: { ...current.finish!, scale: v } }), 0.05, 3, 0.05)}
             {slider(t('render.finish.depth'), current.finish.strength, v => setLook({ finish: { ...current.finish!, strength: v } }))}
-            {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && current.finish.kind !== 'bead_blasted' && current.finish.kind !== 'leather_grain' && current.finish.kind !== 'cast_grain' && <label className={FIELD}><span>{t('render.finish.along')}</span>
-              <Select value={axisName(current.finish.axis)} onValueChange={v => setLook({ finish: { ...current.finish!, axis: AXES[v as keyof typeof AXES] } })}>
-                <SelectTrigger className={CONTROL} aria-label={t('render.finish.along')} data-render-finish-axis="true">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="x">X</SelectItem>
-                  <SelectItem value="y">Y</SelectItem>
-                  <SelectItem value="z">Z</SelectItem>
-                </SelectContent>
-              </Select></label>}
+            {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && current.finish.kind !== 'bead_blasted' && current.finish.kind !== 'leather_grain' && current.finish.kind !== 'cast_grain' && <>
+              <label className={FIELD}><span>{t('render.finish.along')}</span>
+                <Select value={axisName(current.finish.axis)} onValueChange={v => setLook({ finish: { ...current.finish!, axis: AXES[v as keyof typeof AXES] } })}>
+                  <SelectTrigger className={CONTROL} aria-label={t('render.finish.along')} data-render-finish-axis="true">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="x">X</SelectItem>
+                    <SelectItem value="y">Y</SelectItem>
+                    <SelectItem value="z">Z</SelectItem>
+                  </SelectContent>
+                </Select></label>
+              <label className={FIELD}><span>{t('render.finish.mapping')}</span>
+                <Select
+                  value={current.finish.mapping ?? '__default__'}
+                  onValueChange={v => setLook({ finish: { ...current.finish!, mapping: v === '__default__' ? undefined : (v as 'radial' | 'triplanar' | 'axis') } })}
+                >
+                  <SelectTrigger className={CONTROL} aria-label={t('render.finish.mapping')} data-render-finish-mapping="true">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__default__">{t('render.finish.mappingDefault')}</SelectItem>
+                    <SelectItem value="radial">{t('render.finish.mappingRadial')}</SelectItem>
+                    <SelectItem value="triplanar">{t('render.finish.mappingTriplanar')}</SelectItem>
+                    <SelectItem value="axis">{t('render.finish.mappingAxis')}</SelectItem>
+                  </SelectContent>
+                </Select></label>
+              {(current.finish.kind === 'brushed' || current.finish.kind === 'brushed_metal') && <label className={FIELD}><span>{t('render.finish.brushDir')}</span>
+                <Select
+                  value={current.finish.brushDir ?? 'u'}
+                  onValueChange={v => setLook({ finish: { ...current.finish!, brushDir: v as 'u' | 'v' } })}
+                >
+                  <SelectTrigger className={CONTROL} aria-label={t('render.finish.brushDir')} data-render-finish-brush-dir="true">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="u">U</SelectItem>
+                    <SelectItem value="v">V</SelectItem>
+                  </SelectContent>
+                </Select></label>}
+            </>}
+            {current.finish.kind === 'wire_mesh' && <div data-render-wire-mesh-cutout="true">
+              {slider(t('render.finish.wireMeshOpenArea'), current.cutout ?? 0, v => setLook({ cutout: v > 0 ? Math.min(0.85, v) : undefined }), 0, 0.85, 0.05)}
+            </div>}
           </>}
           {slider(t('render.clearCoat'), current.clearcoat ?? 0, v => setLook({ clearcoat: v > 0 ? v : undefined }))}
           {slider(t('render.oilFilm'), current.film ?? 0, v => setLook({ film: v > 0 ? v : undefined }))}
