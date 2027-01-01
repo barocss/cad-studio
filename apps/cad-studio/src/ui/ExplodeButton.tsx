@@ -1,10 +1,12 @@
-import { useRef } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Icon } from './atoms';
 import type { ExplodeValueStore } from '../app/controllers/useStudioRobotMotion';
 import { useStoreValue } from '../state/valueStore';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { getExplodeMode, setExplodeMode, subscribeExplodeMode, type ExplodeMode } from '../viewport/assemblyExplode';
 
 const EXPLODE_PRESETS = [0, 0.5, 1] as const;
 
@@ -26,6 +28,7 @@ export function explodeFactorFromPercent(percent: number): number {
 export function ExplodeButton({ store }: { store: ExplodeValueStore }) {
   const t = useStudioT();
   const explode = useStoreValue(store);
+  const mode = useSyncExternalStore(subscribeExplodeMode, getExplodeMode, getExplodeMode);
   const pct = explodePercentOf(explode);
   const sliderValue = Math.min(100, pct);
   const dragBaseRef = useRef<number | null>(null);
@@ -83,6 +86,19 @@ export function ExplodeButton({ store }: { store: ExplodeValueStore }) {
           {pct}%
         </span>
       </label>
+      {explode > 0 && (
+        <Select value={mode} onValueChange={v => setExplodeMode(v as ExplodeMode)}>
+          <SelectTrigger className="h-6 w-auto min-w-[76px] text-[11px] px-1.5" aria-label={t('explode.modeAria')} data-explode-mode="true">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="radial">{t('explode.mode.radial')}</SelectItem>
+            <SelectItem value="axis-x">{t('explode.mode.axisX')}</SelectItem>
+            <SelectItem value="axis-y">{t('explode.mode.axisY')}</SelectItem>
+            <SelectItem value="axis-z">{t('explode.mode.axisZ')}</SelectItem>
+          </SelectContent>
+        </Select>
+      )}
     </span>
   );
 }

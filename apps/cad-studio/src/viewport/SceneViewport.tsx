@@ -1,4 +1,4 @@
-import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, type ComponentPropsWithoutRef } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ComponentPropsWithoutRef } from 'react';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import type { JointTree } from '@barocss/cad-model/robot';
@@ -10,6 +10,8 @@ import {
   computeExplodedBounds,
   computeExplodeTrails,
   computeSafeExplodeOffsets,
+  getExplodeMode,
+  subscribeExplodeMode,
   type ExplodeTrailSegment,
 } from './assemblyExplode';
 import { framePoses } from '@barocss/cad-model/robot/frames';
@@ -141,16 +143,17 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
     if (typeof ref === 'function') ref(handle);
     else if (ref) ref.current = handle;
   }, [ref]);
+  const explodeMode = useSyncExternalStore(subscribeExplodeMode, getExplodeMode, getExplodeMode);
   const explodeTrails = useMemo((): readonly ExplodeTrailSegment[] | undefined => {
     if (!(explode > 0.01)) return undefined;
     const instOffsets = instancesPlaced.length > 0
-      ? computeSafeExplodeOffsets(poses.bodies, instancesPlaced, explode)
+      ? computeSafeExplodeOffsets(poses.bodies, instancesPlaced, explode, null, { mode: explodeMode })
       : new Map<string, Vec3>();
     const instTrails = computeExplodeTrails(instancesPlaced, instOffsets);
     const bodyTrails = computeBodyExplodeTrails(poses.bodies, bodyExplodeOffsets);
     const combined = [...instTrails, ...bodyTrails];
     return combined.length > 0 ? combined : undefined;
-  }, [explode, poses.bodies, instancesPlaced, bodyExplodeOffsets]);
+  }, [explode, explodeMode, poses.bodies, instancesPlaced, bodyExplodeOffsets]);
   // Issue #1188: Auto-fit camera to exploded bounds when explode transitions significantly
   // (entering explode, stepping >= 25%, reaching 100%, or resetting to 0%) so parts never clip
   // outside the viewport or hide behind the right inspector panel.
