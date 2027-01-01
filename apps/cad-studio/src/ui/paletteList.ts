@@ -148,7 +148,7 @@ export function paletteList(
         }
       }
       if (c.id === 'fastener' || c.id === 'eye-bolt' || c.id === 'wing-nut' || c.id === 't-slot-nut' || c.id === 'face-thread') {
-        for (const kw of ['패스너', '파스너', '볼트', '너트', '나사', 'fastener', 'bolt', 'nut']) {
+        for (const kw of ['패스너', '파스너', '체결', '볼트', '너트', '나사', 'fastener', 'bolt', 'nut']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }

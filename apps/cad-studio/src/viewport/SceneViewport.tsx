@@ -172,13 +172,47 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
       localViewportRef.current?.fit(bounds);
     }
   }, [explode, poses.bodies, instancesPlaced, poseMap, bodyExplodeOffsets]);
-  // (G13: the tool and sensor frames where the pose puts them — FK's link motions, or the solved pose's own — made here, so
-  // a joint played renders this, not the App; their axes' length a fifth of the parts' own extent.)
+  // (G13: tool/sensor frames plus movable joint rotation/slide axis triads (#2048), posed by FK's link motions.)
   const frames = useMemo((): FrameTriad[] | undefined => {
-    const tree = poses.jointTree; if (!tree?.frames?.length) return undefined;
-    const at = fk ? framePoses(tree, fk.motions) : null, out: FrameTriad[] = [];
-    for (const f of tree.frames) { const p = at ? at.get(f.name) : f; if (p) out.push({ name: f.name, ...(f.kind ? { kind: f.kind } : {}), o: [...p.o] as Vec3, R: p.R }); }
-    return out;
+    const tree = poses.jointTree;
+    if (!tree) return undefined;
+    const at = fk ? framePoses(tree, fk.motions) : null;
+    const out: FrameTriad[] = [];
+    for (const f of tree.frames ?? []) {
+      const p = at ? at.get(f.name) : f;
+      if (p) out.push({ name: f.name, ...(f.kind ? { kind: f.kind } : {}), o: [...p.o] as Vec3, R: p.R });
+    }
+    for (const j of tree.joints ?? []) {
+      if (j.type === 'fixed') continue;
+      const pm = fk?.motions.get(j.parent);
+      const ax: Vec3 = pm
+        ? [
+            pm.R[0] * j.axis[0] + pm.R[1] * j.axis[1] + pm.R[2] * j.axis[2],
+            pm.R[3] * j.axis[0] + pm.R[4] * j.axis[1] + pm.R[5] * j.axis[2],
+            pm.R[6] * j.axis[0] + pm.R[7] * j.axis[1] + pm.R[8] * j.axis[2],
+          ]
+        : [j.axis[0], j.axis[1], j.axis[2]];
+      const alen = Math.hypot(ax[0], ax[1], ax[2]);
+      if (!(alen > 1e-9)) continue;
+      const z: Vec3 = [ax[0] / alen, ax[1] / alen, ax[2] / alen];
+      const ref: Vec3 = Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      const ux = ref[1] * z[2] - ref[2] * z[1];
+      const uy = ref[2] * z[0] - ref[0] * z[2];
+      const uz = ref[0] * z[1] - ref[1] * z[0];
+      const ulen = Math.hypot(ux, uy, uz);
+      if (!(ulen > 1e-9)) continue;
+      const x: Vec3 = [ux / ulen, uy / ulen, uz / ulen];
+      const y: Vec3 = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+      const o: Vec3 = pm
+        ? [
+            pm.R[0] * j.origin[0] + pm.R[1] * j.origin[1] + pm.R[2] * j.origin[2] + pm.t[0],
+            pm.R[3] * j.origin[0] + pm.R[4] * j.origin[1] + pm.R[5] * j.origin[2] + pm.t[1],
+            pm.R[6] * j.origin[0] + pm.R[7] * j.origin[1] + pm.R[8] * j.origin[2] + pm.t[2],
+          ]
+        : [j.origin[0], j.origin[1], j.origin[2]];
+      out.push({ name: j.key, o, R: [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]] });
+    }
+    return out.length ? out : undefined;
   }, [poses.jointTree, fk]);
   const frameSize = useMemo(() => {
     let lo = Infinity, hi = -Infinity;
