@@ -158,6 +158,38 @@ export function isSectionAdvancedMode(
     || Boolean(options?.excluded);
 }
 
+/**
+ * Formats the active SectionBar plane/cutout state as an exact `@barocss/barocad` solid `cutaway` directive
+ * so users can visually position the 3D drag-handle planes and copy the exact DSL one-liner.
+ */
+export function formatBarocadCutawayCommand(
+  section: Section,
+  excludedIds: readonly string[] = [],
+): string | null {
+  const fmt = (v: number) => {
+    const r = Number(v.toFixed(2));
+    return Object.is(r, -0) ? '0' : String(r);
+  };
+  const excl = excludedIds.length > 0 ? ` exclude=[${excludedIds.join(', ')}]` : '';
+  if (section.mode === 'plane' && section.planes.length === 1) {
+    const a = planeAxis(section.planes[0]!);
+    if (!a) return null;
+    const axis = (['x', 'y', 'z'] as const)[a.k];
+    return `cutaway plane=${axis} offset=${fmt(a.at)} keep=${a.keep}${excl}`;
+  }
+  if (section.mode === 'cutout' && section.planes.length === 2) {
+    const a0 = planeAxis(section.planes[0]!);
+    const a1 = planeAxis(section.planes[1]!);
+    if (!a0 || !a1 || a0.k === a1.k) return null;
+    const ax0 = (['x', 'y', 'z'] as const)[a0.k];
+    const ax1 = (['x', 'y', 'z'] as const)[a1.k];
+    const s0 = a0.keep === 'positive' ? '-' : '+';
+    const s1 = a1.keep === 'positive' ? '-' : '+';
+    return `cutaway quadrant=[${s0}${ax0},${s1}${ax1}] offset=[${fmt(a0.at)},${fmt(a1.at)}]${excl}`;
+  }
+  return null;
+}
+
 export function SectionBar({ section, documentSession, setSection, hatch, setHatch, outline = false, setOutline, outlineColor = '#ff6b35', setOutlineColor, outlineWidth = 2, setOutlineWidth, box, facePick, setFacePick, onSketch, eye, onProblem, sectionExclusion, vertexMove, initialAdvancedOpen = false, units, onClose }: {
   sectionExclusion?: SectionExclusionControls;
   vertexMove?: SectionVertexMoveControls;
@@ -173,7 +205,9 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
   const t = useStudioT();
   const excluded = !!sectionExclusion?.ids.length;
   const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
+  const [cutawayCopied, setCutawayCopied] = useState(false);
   const [offsetDraft, setOffsetDraft] = useState<string | null>(null);
+  const cutawayDsl = formatBarocadCutawayCommand(section, sectionExclusion?.ids ?? []);
   const firstPlaneOffset = section.planes[0]?.offset;
   useEffect(() => {
     setOffsetDraft(null);
@@ -438,6 +472,30 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         {section.planes.length > 2 && <Button size="sm" variant="ghost" aria-label={t('sectionBar.removePlaneAria', { index: i + 1 })} onClick={() => set(section.planes.filter((_, j) => j !== i))}><Icon name="close" small /></Button>}</span>)}
         {section.planes.length < 3 && <Button size="sm" variant="ghost" aria-label={t('sec.addPlaneAria')} data-tip={t('section.addPlaneTip')} data-tip-desc={section.mode === 'cutout' ? t('section.addPlaneCutoutDesc') : undefined} onClick={() => set(section.mode === 'cutout' ? [...section.planes, cutoutCorner(box, eye(), 3)[2] ?? null] : [...section.planes, middlePlane(AXES.find(a => !section.planes.some(p => planeAxis(p) && 'xyz'[planeAxis(p)!.k] === a)) ?? 'z', box)])}><Icon name="add" small /></Button>}</>}
       {section.mode !== 'plane' && <Button size="sm" variant="ghost" aria-label={t('sec.sketchSectionAria')} disabled data-tip={t('section.sketchTip')} data-tip-desc={t('section.sketchOnePlaneDesc')}><Icon name="cad-sketch" small /></Button>}
+      <div className="inline-flex flex-wrap items-center gap-1 border-l border-border/60 pl-1.5" data-solid-cutaway-panel="true">
+        <span className="text-xs text-muted-foreground whitespace-nowrap">{t('sectionBar.cutawayTitle')}</span>
+        <Button size="sm" variant={section.mode === 'plane' ? 'secondary' : 'ghost'} className="whitespace-nowrap shrink-0" disabled={excluded && section.mode !== 'plane'} data-cutaway-preset="half" onClick={() => set([middlePlane('y', box)], 'plane')}>{t('sectionBar.cutawayHalf')}</Button>
+        <Button size="sm" variant={section.mode === 'cutout' ? 'secondary' : 'ghost'} className="whitespace-nowrap shrink-0" disabled={excluded} data-cutaway-preset="quarter" onClick={() => set(cutoutCorner(box, eye(), 2), 'cutout')}>{t('sectionBar.cutawayQuarter')}</Button>
+        {cutawayDsl && (
+          <>
+            <code className="mono rounded border border-border/60 bg-background/80 px-1.5 py-0.5 text-xs text-foreground" data-cutaway-dsl="true">{cutawayDsl}</code>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="whitespace-nowrap shrink-0"
+              aria-label={t('sectionBar.cutawayCopyAria')}
+              data-cutaway-copy="true"
+              onClick={() => {
+                void navigator.clipboard?.writeText(cutawayDsl).catch(() => {});
+                setCutawayCopied(true);
+                setTimeout(() => setCutawayCopied(false), 1500);
+              }}
+            >
+              {cutawayCopied ? t('sectionBar.cutawayCopied') : t('sectionBar.cutawayCopy')}
+            </Button>
+          </>
+        )}
+      </div>
     </div>}
     {facePick !== null && <span className="muted small" role="status">{t('sectionBar.clickFlatFace')}</span>}
     {facePick === null && section.planes.some(p => !handleRange(p, box)) && <span className="section-problem-inline" role="status">{t('sectionBar.spanUnavailable')}</span>}
