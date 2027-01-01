@@ -2,6 +2,26 @@ import { explodeOffsets } from '@barocss/cad-model/assembly';
 import { boundsOf, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import type { Motion } from '@barocss/cad-model/robot/fk';
 
+export type ExplodeMode = 'radial' | 'axis-x' | 'axis-y' | 'axis-z';
+
+let currentExplodeMode: ExplodeMode = 'radial';
+const explodeModeListeners = new Set<() => void>();
+
+export function getExplodeMode(): ExplodeMode {
+  return currentExplodeMode;
+}
+
+export function setExplodeMode(mode: ExplodeMode): void {
+  if (currentExplodeMode === mode) return;
+  currentExplodeMode = mode;
+  for (const listener of explodeModeListeners) listener();
+}
+
+export function subscribeExplodeMode(listener: () => void): () => void {
+  explodeModeListeners.add(listener);
+  return () => { explodeModeListeners.delete(listener); };
+}
+
 export interface ExplodePlacedInstance {
   readonly id: string;
   readonly bodies: readonly BodyResult[];
@@ -38,9 +58,12 @@ export function computeSafeExplodeOffsets(
   instances: readonly ExplodePlacedInstance[],
   explode: number,
   manualOffsets?: ReadonlyMap<string, Vec3> | null,
+  options?: { readonly mode?: ExplodeMode; readonly groundZ?: boolean },
 ): Map<string, Vec3> {
   const out = new Map<string, Vec3>();
   if (!(explode > 0) || !instances.length) return out;
+  const mode = options?.mode ?? currentExplodeMode;
+  const groundZ = options?.groundZ ?? true;
 
   const validPart = part.filter(b => b?.mesh?.bounds);
   const validInstances = instances.filter(i => i.bodies.some(b => b?.mesh?.bounds));
@@ -112,6 +135,18 @@ export function computeSafeExplodeOffsets(
     }
 
     placedExplodedCenters.push(targetCenter);
+    if (mode !== 'radial') {
+      const axisIdx = mode === 'axis-x' ? 0 : mode === 'axis-y' ? 1 : 2;
+      const rawCoord = instCenter[axisIdx] - center[axisIdx];
+      const sign = Math.abs(rawCoord) > 1e-4 ? Math.sign(rawCoord) : (idx % 2 === 0 ? 1 : -1);
+      const mag = Math.max(Math.abs(axisIdx === 0 ? dx : axisIdx === 1 ? dy : dz), minSpread * (0.65 + 0.35 * idx));
+      dx = axisIdx === 0 ? sign * mag : 0;
+      dy = axisIdx === 1 ? sign * mag : 0;
+      dz = axisIdx === 2 ? sign * mag : 0;
+    }
+    if (groundZ && instCenter[2] + dz < lo[2]) {
+      dz = Math.max(0, lo[2] - instCenter[2]);
+    }
     out.set(inst.id, [dx, dy, dz]);
   });
 
