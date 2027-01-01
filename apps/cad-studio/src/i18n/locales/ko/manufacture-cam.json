@@ -551,5 +551,19 @@
   "cam.aria.progressEnd": "CNC 진행률을 끝으로 이동",
   "cam.aria.gridPitch": "CNC 격자 간격 (mm)",
   "mfg.cost.customQty": "직접 입력 수량",
-  "mfg.cost.customQtyAria": "배치 수량 직접 입력"
+  "mfg.cost.customQtyAria": "배치 수량 직접 입력",
+  "cam25d.backplot.title": "G-code 백플롯",
+  "cam25d.backplot.clean": "이상 없음",
+  "cam25d.backplot.violations": "경고 {count}건",
+  "cam25d.backplot.svgAria": "공구 위치 기즈모가 포함된 G-code 백플롯 미리보기",
+  "cam25d.backplot.scrubAria": "G-code 백플롯 공구 위치 이동",
+  "cam25d.backplot.moves": "이동 수",
+  "cam25d.backplot.gouges": "급속 간섭",
+  "cam25d.backplot.collisions": "지그 충돌",
+  "cam25d.backplot.cycleTime": "예상 시간",
+  "cam25d.softJaw.title": "소프트죠 셋업 시트",
+  "cam25d.softJaw.download": "HTML 다운로드",
+  "cam25d.softJaw.depth": "단차 {mm} mm",
+  "cam25d.softJaw.clamp": "파지력 {n} N",
+  "cam25d.softJaw.reliefs": "도그본 {count}개"
 }

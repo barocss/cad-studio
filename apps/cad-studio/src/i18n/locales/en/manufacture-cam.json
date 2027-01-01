@@ -551,5 +551,19 @@
   "cam.aria.progressEnd": "CNC progress to the end",
   "cam.aria.gridPitch": "CNC grid pitch (mm)",
   "mfg.cost.customQty": "Custom qty",
-  "mfg.cost.customQtyAria": "Custom batch quantity"
+  "mfg.cost.customQtyAria": "Custom batch quantity",
+  "cam25d.backplot.title": "G-code Backplot",
+  "cam25d.backplot.clean": "Clear",
+  "cam25d.backplot.violations": "{count} issue(s)",
+  "cam25d.backplot.svgAria": "G-code backplot preview with toolhead marker",
+  "cam25d.backplot.scrubAria": "Scrub G-code backplot toolhead position",
+  "cam25d.backplot.moves": "Moves",
+  "cam25d.backplot.gouges": "Gouges",
+  "cam25d.backplot.collisions": "Collisions",
+  "cam25d.backplot.cycleTime": "Est. Time",
+  "cam25d.softJaw.title": "Soft-Jaw Setup Sheet",
+  "cam25d.softJaw.download": "Download HTML",
+  "cam25d.softJaw.depth": "Step {mm} mm",
+  "cam25d.softJaw.clamp": "Clamp {n} N",
+  "cam25d.softJaw.reliefs": "{count} dogbones"
 }
