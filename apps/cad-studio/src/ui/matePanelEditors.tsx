@@ -1,4 +1,5 @@
 import { isMateSuppressed } from '../assembly/mateSuppression';
+import { stripInternalAssemblyLabelSuffix } from '../assembly/instanceDisplayLabels';
 import { ConnectorEditor } from './MateConnector';
 import { withConnector, type Connector } from '@barocss/cad-model/assembly/connectors';
 import { useEffect, useState } from 'react';
@@ -258,8 +259,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
               <NumberField label={t('mate.field.teethB')} ariaName="teeth b" unit="T" value={mate.teethB} onCommit={v => onEdit({ teethA: mate.teethA, teethB: v })} />
             </>
           )}
-          <label className="field check-row"><span>{t('mate.field.reverseInternal')}</span>
-            <Checkbox className={TICK} aria-label={t('mpe.aria.gearReverse')} checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
+          <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label={t('mpe.aria.gearReverse')} checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /><span>{t('mate.field.reverseInternal')}</span></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{t('mate.drive.driveTheta')}</span>
@@ -292,8 +292,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       {mate.kind === 'rack-pinion' && (
         <div className="grid gap-1.5" aria-label={t('mpe.aria.rackControls')}>
           <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" min={0.1} max={10000} value={rackR} onCommit={v => onEdit({ pitchRadius: v })} />
-          <label className="field check-row"><span>{t('mate.field.reverse')}</span>
-            <Checkbox className={TICK} aria-label={t('mpe.aria.rackReverse')} checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
+          <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label={t('mpe.aria.rackReverse')} checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /><span>{t('mate.field.reverse')}</span></label>
           <label className={FIELD}><span>{t('mate.field.drive')}</span>
             <Select value={rackMode} onValueChange={v => {
               const mode = v as 'angle' | 'distance' | 'free';
@@ -401,8 +400,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
               <SelectItem value="reversed">{t('mate.field.axesReversed')}</SelectItem>
             </SelectContent>
           </Select></label>
-        : <label className="field check-row"><span>{t('mate.field.flip')}</span>
-          <Checkbox className={TICK} aria-label={t('mpe.aria.editFlip')} checked={!!mate.flip} onChange={e => onEdit({ flip: e.target.checked || undefined })} /></label>}
+        : <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} aria-label={t('mpe.aria.editFlip')} checked={!!mate.flip} onChange={e => onEdit({ flip: e.target.checked || undefined })} /><span>{t('mate.field.flip')}</span></label>}
       {problem && (
         <div className="hud-error" role="status" data-mate-editor-conflict>
           <div className="hud-error-title">{t('mate.conflict.notMet')}</div>
@@ -477,7 +475,7 @@ export function PlanePicker({ instances, step, pickedPart, t, onPick }: {
         <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mate.aria.planeOf')}><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value={BASE}>{t('mate.basePart')}</SelectItem>
-          {instances.map(i => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
+          {instances.map(i => <SelectItem key={i.id} value={i.id}>{stripInternalAssemblyLabelSuffix(i.name, t('assemble.instance.unnamedPart'))}</SelectItem>)}
         </SelectContent>
       </Select></label>
     <div className="row-actions flex items-center justify-end gap-1.5">
@@ -487,8 +485,8 @@ export function PlanePicker({ instances, step, pickedPart, t, onPick }: {
 }
 
 /** Persistent geometry choices also expose edges until the GPU lane supplies viewport edge picking. */
-export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t, onPick }: {
-  instances: PartInstance[]; tableFor(part: string): FaceTable | undefined; kind: MateDraftKind; step: 1 | 2 | 3; pickedPart?: string; t: StudioTranslateFn; onPick(ref: MateRef): void;
+export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, ready = false, onApply, t, onPick }: {
+  instances: PartInstance[]; tableFor(part: string): FaceTable | undefined; kind: MateDraftKind; step: 1 | 2 | 3; pickedPart?: string; ready?: boolean; onApply?(): void; t: StudioTranslateFn; onPick(ref: MateRef): void;
 }) {
   const [part, setPart] = useState(() => defaultPartForMateStep(instances, step, pickedPart));
   const [face, setFace] = useState('');
@@ -507,12 +505,14 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
   const entries = filtered.entries;
   const name = entries.includes(face) ? face : entries[0] ?? '';
   const options = formatFaceOptionLabels(entries, table, (id, tbl) => faceLabel(id, tbl, t), showTechIds);
+  const fallbackPartWord = t('assemble.instance.unnamedPart');
+  const isReadyToApply = ready || step === 3;
   return <div className="grid gap-1" aria-label={t('mpe.aria.refPicker')} data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
     <label className={FIELD}><span>{step >= 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><Select value={part} onValueChange={v => { setPart(v); setFace(''); setAt(undefined); }}>
       <SelectTrigger size="sm" className={`${CONTROL} min-w-0 flex-1`} aria-label={t('mate.aria.referencePart')}><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value={BASE}>{t('mate.basePart')}</SelectItem>
-        {instances.map(i => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
+        {instances.map(i => <SelectItem key={i.id} value={i.id}>{stripInternalAssemblyLabelSuffix(i.name, fallbackPartWord)}</SelectItem>)}
       </SelectContent>
     </Select></label>
     <label className={FIELD}><span>{t('mate.picker.geometry')}</span><Select value={name || '__none__'} onValueChange={v => { setFace(v === '__none__' ? '' : v); setAt(undefined); }}>
@@ -528,12 +528,24 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
           : t('mate.picker.filteredHint', { count: filtered.compatibleCount, total: filtered.totalCount })}
       </div>
     )}
-    <label className="field check-row"><span className="text-[10px] text-muted-foreground">{t('mate.picker.showTechIds')}</span>
-      <Checkbox className={TICK} data-mate-show-tech-ids="true" aria-label={t('mpe.aria.showTechIds')} checked={showTechIds} onChange={e => setShowTechIds(e.target.checked)} /></label>
+    <label className="flex items-center gap-2 py-0.5 text-[11px]"><Checkbox className={TICK} data-mate-show-tech-ids="true" aria-label={t('mpe.aria.showTechIds')} checked={showTechIds} onChange={e => setShowTechIds(e.target.checked)} /><span className="text-[10px] text-muted-foreground">{t('mate.picker.showTechIds')}</span></label>
     <ConnectorEditor label={t('mate.connector.pick')} face={table?.[name]} value={at} onChange={next => setAt(next ?? undefined)} />
-    <Button variant="ghost" disabled={!name} aria-label={t('mpe.aria.pickRef')} onClick={() => onPick({ part, face: name, ...(at !== undefined ? { at } : {}) })}>
-      {step >= 2 ? t('mate.picker.pickRefStep2') : t('mate.picker.pickRefStep1')}
-    </Button>
+    {isReadyToApply ? (
+      <Button
+        variant="default"
+        size="sm"
+        data-mate-picker-ready-apply="true"
+        aria-label={t('mate.picker.readyApply')}
+        disabled={!onApply}
+        onClick={() => onApply?.()}
+      >
+        {t('mate.picker.readyApply')}
+      </Button>
+    ) : (
+      <Button variant="ghost" disabled={!name} aria-label={t('mpe.aria.pickRef')} onClick={() => onPick({ part, face: name, ...(at !== undefined ? { at } : {}) })}>
+        {step >= 2 ? t('mate.picker.pickRefStep2') : t('mate.picker.pickRefStep1')}
+      </Button>
+    )}
   </div>;
 }
 

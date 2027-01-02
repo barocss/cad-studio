@@ -332,6 +332,7 @@
   "mate.picker.showTechIds": "기술 면 ID 표시",
   "mate.picker.pickRefStep1": "기준 선택",
   "mate.picker.pickRefStep2": "이동 면 선택",
+  "mate.picker.readyApply": "메이트 적용",
   "mate.help.summary": "메이트 선택 도움말",
   "mate.help.body": "평면 두 개(일치·거리·각도), 원통면 두 개(동심·접선), 또는 평면과 원통면(접선)을 선택하세요. 고정(Fastened)은 원점·Z·X 축을 모두 일치시켜 자유도를 0으로 구속합니다.",
   "mate.empty.none": "면 기준으로 부품을 배치하세요: 메이트 추가를 누른 뒤 고정될 기준 면과 이동할 부품의 면을 차례로 클릭합니다.",
@@ -586,5 +587,6 @@
   "steps.face.bottom": "아랫면",
   "steps.face.sideN": "측면 {n}",
   "steps.face.cylinder": "원통면",
-  "steps.face.planar": "평면"
+  "steps.face.planar": "평면",
+  "prereq.reason.alignTarget": "정렬할 바디/부품을 2개 이상 선택하거나, 메이트할 평면·원통·원뿔 면을 선택하거나, 바닥에 내려놓을 바디 1개를 선택하세요."
 }

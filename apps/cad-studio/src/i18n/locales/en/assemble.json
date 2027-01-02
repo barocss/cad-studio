@@ -332,6 +332,7 @@
   "mate.picker.showTechIds": "Show technical face IDs",
   "mate.picker.pickRefStep1": "Pick reference",
   "mate.picker.pickRefStep2": "Pick moving face",
+  "mate.picker.readyApply": "Apply mate",
   "mate.help.summary": "Mate selection help",
   "mate.help.body": "Choose two flat faces (coincident, distance, angle), two round faces (concentric, tangent), or a flat and a round one (tangent). Flat faces end up flush and facing each other. Fastened aligns connector origins, Z and X with no free motion.",
   "mate.empty.none": "Place an instance by its faces: Add mate, then click a face that stays and a face on the part to move.",
@@ -586,5 +587,6 @@
   "steps.face.bottom": "Bottom face",
   "steps.face.sideN": "Side face {n}",
   "steps.face.cylinder": "Cylindrical face",
-  "steps.face.planar": "Planar face"
+  "steps.face.planar": "Planar face",
+  "prereq.reason.alignTarget": "Select two or more bodies/parts to align, pick a planar, cylindrical, or conical face to mate, or select one body to drop on the floor."
 }

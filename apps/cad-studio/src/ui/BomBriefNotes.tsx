@@ -23,7 +23,7 @@ export function BomBriefNotes({ doc, data, name, isCurrent, onError }: {
     if (!output.ok) { onError('Could not export design-brief notes', output.error); return; }
     if (isCurrent()) downloadBytes(new TextEncoder().encode(output.text), `${name} design-brief notes.csv`, 'text/csv');
   };
-  return <section aria-label="Design-brief notes" className="mt-2">
+  return <section aria-label="Design-brief notes" className="mt-3 pt-1">
     <label className="flex items-center gap-1.5"><Checkbox aria-label="Include design-brief notes" checked={included}
       onCheckedChange={checked => { if (isCurrent()) setConsent(checked ? { doc, data, name } : null); }} />{t('bom.brief.include')}</label>
     {included && <>

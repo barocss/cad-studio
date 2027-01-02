@@ -4,6 +4,8 @@ import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 const RAW_INTERNAL_INSTANCE_ID_RE = /^(?:inst|p)[_-]?(\d+)$/i;
 const RAW_INTERNAL_BODY_ID_RE = /^(?:b|n|body_?)(\d+)$/i;
 const EXPLICIT_ORDINAL_SUFFIX_RE = /\s+#\d+$/;
+const INTERNAL_LABEL_SUFFIX_RE = /\s*\((?:dummy(?:\s+\d+)?|(?:inst|p|node|body)[_-]?\d+|n\d+(?:\.[a-z0-9_]+)?)\)\s*$/i;
+const INTERNAL_COMPOSITE_JOINT_INDEX_RE = /~.+?#\d+$/;
 
 export function isRawInternalInstanceId(value: string): boolean {
   return RAW_INTERNAL_INSTANCE_ID_RE.test(value.trim());
@@ -11,6 +13,30 @@ export function isRawInternalInstanceId(value: string): boolean {
 
 export function isRawInternalBodyId(value: string): boolean {
   return RAW_INTERNAL_BODY_ID_RE.test(value.trim());
+}
+
+/**
+ * Strips internal solver/node suffixes (e.g. `(dummy 1)`, `(inst2)`, `(n1.top)`) from displayed
+ * joint/mate part labels and humanizes raw internal IDs (`inst1`, `p2`, `b1`) without disturbing
+ * user-facing disambiguation ordinals such as `Bracket #2` (#1798).
+ */
+export function stripInternalAssemblyLabelSuffix(
+  rawLabel: string,
+  fallbackPartWord = 'Part',
+): string {
+  let cleaned = rawLabel.trim();
+  if (!cleaned) return fallbackPartWord;
+  while (INTERNAL_LABEL_SUFFIX_RE.test(cleaned)) {
+    cleaned = cleaned.replace(INTERNAL_LABEL_SUFFIX_RE, '').trim();
+  }
+  if (INTERNAL_COMPOSITE_JOINT_INDEX_RE.test(cleaned)) {
+    cleaned = cleaned.replace(/#\d+$/, '').trim();
+  }
+  if (!cleaned) return fallbackPartWord;
+  if (RAW_INTERNAL_INSTANCE_ID_RE.test(cleaned) || RAW_INTERNAL_BODY_ID_RE.test(cleaned)) {
+    return humanizeRawAssemblyEntityId(cleaned, fallbackPartWord);
+  }
+  return cleaned;
 }
 
 /**
