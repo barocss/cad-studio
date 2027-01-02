@@ -1431,7 +1431,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
       {s?.kind === 'polygon' && !s.closed && !s.spline && !s.fromSpline && !openLineEditable && s.points.some((_, i) => i < s.points.length - 1 && !(s.bulges?.[i] ?? 0)) && (
         <div className="cad-scope-row muted small">
           <span>{t('sketch.openPolyline')}</span>
-          <InfoTip title="Open polyline length" desc="Only the last segment of an unconstrained straight polyline is editable." auditId="sketch-open-polyline-help" />
+          <InfoTip title={t('sketch.panel.openPolylineHelpTitle')} desc={t('sketch.panel.openPolylineHelpDesc')} auditId="sketch-open-polyline-help" />
         </div>
       )}
       {s?.kind === 'bezier' && wellFormedBezier(s) && <BezierSection key={`${sketch.editNode ?? 'new'}:${sketch.activeOutlineIndex ?? 'active'}`} s={s} onShape={onShape} onError={setSplineError} />}

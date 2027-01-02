@@ -81,3 +81,56 @@ test('D2015 labels multiple open chains distinctly and separates close screen-sp
   assert.equal(offsets.length, 2);
   assert.notEqual(Math.sign(offsets[0].dx), Math.sign(offsets[1].dx), 'close endpoints should push badges to opposite sides');
 });
+
+test('#1817 Extend (E) preserves H/V constraints and immediately updates openEndCount & DOF on boundary contact', async () => {
+  const { extendAt } = await import('@barocss/cad-model/sketch');
+  const { preserveConstraintsAfterTrim } = await import('../src/sketch/sketchTrimFallback');
+  const { computeSketchDofReport } = await import('../src/sketch/sketchDofReport');
+  const { computeSketchHealthSummary } = await import('../src/sketch/constraintContextBar');
+  const { analyzeSketchDiagnostics } = await import('../src/sketch/sketchDiagnostics');
+
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [40, 30] };
+  const openHoriz: SketchShape = {
+    kind: 'polygon',
+    points: [[50, 15], [80, 15]],
+    bulges: [0, 0],
+    closed: false,
+    hv: { h: [0], v: [] },
+  };
+  const beforeSketch = sketchWith(openHoriz, [rect]);
+  const beforeEnds = findSketchOpenEnds(beforeSketch);
+  assert.equal(beforeEnds.ends.length, 2, 'before extend both endpoints of the open line are open');
+  const beforeDof = computeSketchDofReport(sketchWith(openHoriz));
+  assert.equal(beforeDof?.dof, 3, '2-point open line with H constraint has 3 DOF');
+
+  // Extend the left end [50, 15] toward the rectangle's right edge x = 40
+  const extended = extendAt([rect, openHoriz], [51, 15], 2);
+  assert.ok(!('error' in extended), `expected extendAt to succeed, got ${'error' in extended ? extended.error : ''}`);
+  if ('error' in extended) throw new Error(extended.error);
+
+  const preserved = preserveConstraintsAfterTrim([rect, openHoriz], extended.shapes);
+  const extendedLine = preserved.find(
+    (s): s is Extract<SketchShape, { kind: 'polygon' }> => s.kind === 'polygon' && !s.closed,
+  );
+  assert.ok(extendedLine, 'expected surviving extended open line');
+  assert.deepEqual(extendedLine.hv?.h, [0], 'H constraint MUST survive Extend (E)');
+
+  const afterSketch = sketchWith(null, preserved, { tool: 'extend' });
+  const afterEnds = findSketchOpenEnds(afterSketch);
+  assert.equal(afterEnds.ends.length, 1, 'extended endpoint touching rectangle edge must drop open ends 2 -> 1');
+  assert.deepEqual(afterEnds.ends[0]?.point, [80, 15]);
+
+  const afterHealth = computeSketchHealthSummary(afterSketch);
+  assert.equal(afterHealth.openEndCount, 1);
+  const afterDiag = analyzeSketchDiagnostics(afterSketch);
+  assert.equal(afterDiag.openEndCount, 1);
+
+  // Extended line's own DOF drops from 3 -> 2 because its left endpoint now rests on the rectangle edge
+  const lineOnlyAfterDof = computeSketchDofReport({
+    ...afterSketch,
+    shape: extendedLine,
+    done: [{ ...rect, construction: false }],
+  });
+  const rectAloneDof = computeSketchDofReport(sketchWith(rect))?.dof ?? 0;
+  assert.equal((lineOnlyAfterDof?.dof ?? 0) - rectAloneDof, 2, 'extended H line touching boundary edge drops DOF 3 -> 2');
+});

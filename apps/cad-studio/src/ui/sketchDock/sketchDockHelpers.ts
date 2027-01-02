@@ -89,6 +89,7 @@ export interface SketchToolDockProps {
   readonly offsetDir?: 'outward' | 'inward';
   readonly onChangeOffsetDir?: (dir: 'outward' | 'inward') => void;
   readonly onApplyModifyOffset?: (signedDistanceMm: number) => void;
+  readonly onInvalidOffsetSubmit?: () => void;
   readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
   readonly mirrorAssociative?: boolean;
   readonly onToggleMirrorAssociative?: () => void;

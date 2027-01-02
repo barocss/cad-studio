@@ -235,13 +235,23 @@ function sameAuthoredShapeInSelect(expectedShape: SketchShape, currentShape: Ske
 }
 
 /** Selection may repartition the same authored outlines between shape and done (including startPicking's
- * shape/done swap on multi-shape select). Never accept cloned/mutated geometry owners. */
+ * shape/done swap on multi-shape select, and parking the active shape into done when entering Trim/Extend/Split).
+ * Never accept cloned/mutated geometry owners or reordered non-main shapes. */
 function sameSelectionPartition(expected: DraftStep, current: DraftStep): boolean {
   if (!sameSelectedRegionIds(expected.selectedRegionIds, current.selectedRegionIds)) return false;
+  const currentIsCutTool = current.tool === 'trim' || current.tool === 'extend' || current.tool === 'split';
   // Placement selection parks the same authored owners before the next placement.
-  if (current.tool !== 'select' && current.tool !== 'dimension' && !isPlacementTool(current.tool)) return false;
+  // Switching to Trim/Extend/Split also parks the active shape into `done` without mutating geometry (#1784).
+  if (current.tool !== 'select' && current.tool !== 'dimension' && !isPlacementTool(current.tool) && !currentIsCutTool) return false;
   const a = sketchCutInputs(expected).shapes, b = sketchCutInputs(current).shapes;
   if (a.length !== b.length) return false;
+  if (currentIsCutTool) {
+    // Only match when transitioning FROM a non-cut tool with an active shape INTO Trim/Extend/Split
+    // (where `switchTool` parked `expected.shape` into `current.done` with `current.shape === null`),
+    // preserving exact authored object references and strict canonical order (#1784).
+    if (expected.tool === current.tool || expected.shape === null || current.shape !== null) return false;
+    return a.every((shape, index) => shape === b[index]);
+  }
   if (isPlacementTool(current.tool)) {
     if (expected.shape === current.shape && expected.activeOutlineIndex === current.activeOutlineIndex
       && sameDoneList(expected.done, current.done)) return false;

@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/toolbar-pill';
 import { Icon } from '../atoms';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
+import { requestSketchScaleInputFocus } from '../../sketch/sketchScalePreviewState';
 import type { ModifyInlinePillKind } from '../../sketch/sketchToolDockModel';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { SketchFlyoutIcon } from '../sketchFlyoutIcons';
@@ -93,13 +94,7 @@ export function SketchDockDrawTools({
       <div className="relative">
         <PillToolButton
           icon={<Icon name="cad-sk-select" />}
-          label={
-            activeCanvasMode === 'scale'
-              ? t('sketch.dock.scale')
-              : activeCanvasMode === 'select'
-                ? t('sketch.dock.transformBoxShort')
-                : t('sketch.dock.select')
-          }
+          label={t('sketch.dock.select')}
           active={activeSlot === 'select'}
           hasMenu
           menuOpen={openFlyout === 'select'}
@@ -175,6 +170,7 @@ export function SketchDockDrawTools({
                 setActiveModifyPill(null);
                 onSelectSketchTool('select');
                 onChangeCanvasMode('scale');
+                requestSketchScaleInputFocus();
               }}
             >
               {t('sketch.modify.scale')}

@@ -291,8 +291,8 @@ export function SketchDockCornerAndTransformPills({
               type="button"
               size="xs"
               variant="default"
-              disabled={offsetDistInvalid}
-              className="h-[28px] rounded-full px-3 text-[12.5px] font-medium"
+              aria-disabled={offsetDistInvalid ? true : undefined}
+              className={`h-[28px] rounded-full px-3 text-[12.5px] font-medium ${offsetDistInvalid ? 'opacity-70' : ''}`}
               data-sketch-offset-apply="true"
               onClick={onApplyOffsetSubmit}
             >

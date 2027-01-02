@@ -22,6 +22,7 @@ import type {
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../../i18n/studioI18n';
 import { formatOsShortcut } from '../../state/studioHistoryControls';
+import { requestSketchScaleInputFocus } from '../../sketch/sketchScalePreviewState';
 import { SketchFlyoutIcon, type SketchFlyoutIconId } from '../sketchFlyoutIcons';
 import {
   DEFAULT_CONSTRAINT_REASON_KEYS,
@@ -233,7 +234,9 @@ export function SketchDockModifyAndConstraintsMenu({
                             if (item.id === 'scale') {
                               setActiveModifyPill(null);
                               onSelectSketchTool('select');
-                              onChangeCanvasMode(activeCanvasMode === 'scale' ? 'select' : 'scale');
+                              const nextMode = activeCanvasMode === 'scale' ? 'select' : 'scale';
+                              onChangeCanvasMode(nextMode);
+                              if (nextMode === 'scale') requestSketchScaleInputFocus();
                               return;
                             }
                             if (item.id === 'clear') {

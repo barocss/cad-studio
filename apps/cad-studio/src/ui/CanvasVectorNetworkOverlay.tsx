@@ -5,7 +5,8 @@ import { clickCanvasPaintBucket, computePenSmartGuides, evaluateCanvasPaintBucke
 import { altClickBucketDissolveWall, deleteAndHealNetworkVertices, findMidPathInsertTarget, healDeleteSegmentWithRegionRetention, joinVectorNetworkSelection, setVertexTangentSymmetry, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { outlineStrokeToClosedProfile } from '../sketch/sketchVectorWaveB';
 import { applySliceToSketchState, canSliceSketchShapes, getSketchDerivedOps } from '../sketch/vectorNetworkSketch';
-import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorAxisForMode, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SketchMirrorAxisMode, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorAxisForMode, resolveMirrorLineForCanvasClick, resolveOffsetPreviewState, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SketchMirrorAxisMode, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { requestSketchScaleInputFocus, useLiveSketchScalePreviewFactor } from '../sketch/sketchScalePreviewState';
 import {
   applyAssociativeMirror2D,
   createAssociativeCircularPatternOnSketch,
@@ -329,6 +330,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   } | null>(null);
   const [activeGapReadout, setActiveGapReadout] = useState<string | null>(null);
   const [activeScaleFactor, setActiveScaleFactor] = useState<number | null>(null);
+  const liveScalePreviewFactor = useLiveSketchScalePreviewFactor();
   const weldPreviewRef = useRef<OpenEndpointWeldTarget | null>(null);
   weldPreviewRef.current = weldPreview;
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -1221,7 +1223,14 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           }
         } else if (action.mode === 'scale') {
           onSelectSketchTool('select');
-          onChangeMode(activeMode === 'scale' ? 'select' : 'scale');
+          const nextMode = activeMode === 'scale' ? 'select' : 'scale';
+          onChangeMode(nextMode);
+          if (nextMode === 'scale') {
+            if (latestValidSelectedRef.current.length === 0 && shapes.length > 0) {
+              onChangeSelectedShapes([shapes.length - 1]);
+            }
+            requestSketchScaleInputFocus();
+          }
         } else {
           onChangeMode(activeMode === action.mode ? null : action.mode);
         }
@@ -2110,7 +2119,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     ],
   );
 
-  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm: activeCornerValueMm, cornerBlendKind, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, offsetDir, setOffsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
+  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm: activeCornerValueMm, cornerBlendKind, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, offsetDir, setOffsetDistInput, setOffsetDir, liveScalePreviewFactor, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
   return (
     <div
       className="canvas-vn-viewport-layer pointer-events-none absolute inset-0 overflow-hidden"
@@ -2358,19 +2367,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           onPointerCancel={handleSvgPointerUp}
         >
           <CanvasVnDefsAndRegionsSvg activeMode={activeMode} symmetryAxis={symmetryAxis} spacePanActive={spacePanActive} regionShadeEnabled={regionShadeEnabled} project={project} regionShadeEval={regionShadeEval} smartGuidesResult={smartGuidesResult} modifyHoverPreview={modifyHoverPreview} filletCorners={inlineDim ? [] : filletCorners} filletHoverPreview={inlineDim ? null : filletHoverPreview} />
-          {/* In-canvas 2D Offset live preview & drag arrow gizmo (#1590) */}
+          {/* In-canvas 2D Offset live preview & drag arrow gizmo (#1590, #1784) */}
           {activeModifyPill === 'offset' && (() => {
             const targetIdx = validSelectedIndices.length > 0 ? validSelectedIndices[0]! : shapes.length - 1;
             const targetShape = targetIdx >= 0 && targetIdx < shapes.length ? shapes[targetIdx] : null;
             const box = targetShape ? computeShapeBounds(targetShape) : null;
             if (!box) return null;
-            const parsed = Number(offsetDistInput.trim());
-            const absDist = Number.isFinite(parsed) && Math.abs(parsed) > 1e-3 ? Math.abs(parsed) : 2;
-            const effectiveDir: 'outward' | 'inward' =
-              Number.isFinite(parsed) && parsed < 0
-                ? (offsetDir === 'inward' ? 'outward' : 'inward')
-                : offsetDir;
-            const dist = effectiveDir === 'inward' ? -absDist : absDist;
+            const previewState = resolveOffsetPreviewState(offsetDistInput, offsetDir);
+            if (!previewState.valid) return null;
+            const dist = previewState.signedDist;
             const anchorWorld: P2 = [box.maxX, box.cy];
             const tipWorld: P2 = [box.maxX + dist, box.cy];
             const [ax, ay] = project(anchorWorld);
@@ -2382,9 +2387,17 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             const rectY = Math.min(pMinY, pMaxY);
             const rectW = Math.abs(pMaxX - pMinX);
             const rectH = Math.abs(pMaxY - pMinY);
+            const inwardCollapsed = dist < 0 && (
+              targetShape?.kind === 'circle'
+                ? targetShape.r + dist <= 0.1
+                : Math.abs(dist) >= Math.min(box.width, box.height) * 0.5
+            );
+            const gizmoColor = inwardCollapsed ? '#f59e0b' : '#38bdf8';
+            const labelOffsetX = dist < 0 ? -82 : 10;
             return (
-              <g data-sketch-offset-gizmo="true">
+              <g data-sketch-offset-gizmo="true" data-sketch-offset-dir={previewState.effectiveDir} data-sketch-offset-signed={String(Number(dist.toFixed(2)))}>
                 {targetShape?.kind === 'circle' ? (() => {
+                  if (inwardCollapsed) return null;
                   const [ccx, ccy] = project(targetShape.c);
                   const [erx] = project([targetShape.c[0] + Math.max(0.2, targetShape.r + dist), targetShape.c[1]]);
                   const rPx = Math.abs(erx - ccx);
@@ -2394,7 +2407,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                       cy={ccy}
                       r={rPx}
                       fill="none"
-                      stroke="#38bdf8"
+                      stroke={gizmoColor}
                       strokeWidth={1.75}
                       strokeDasharray="6 4"
                       data-sketch-offset-preview="true"
@@ -2402,14 +2415,14 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     />
                   ) : null;
                 })() : (
-                  rectW > 2 && rectH > 2 && (dist >= 0 || Math.abs(dist) < Math.min(box.width, box.height) * 0.5) ? (
+                  rectW > 2 && rectH > 2 && !inwardCollapsed ? (
                     <rect
                       x={rectX}
                       y={rectY}
                       width={rectW}
                       height={rectH}
                       fill="none"
-                      stroke="#38bdf8"
+                      stroke={gizmoColor}
                       strokeWidth={1.75}
                       strokeDasharray="6 4"
                       data-sketch-offset-preview="true"
@@ -2417,8 +2430,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     />
                   ) : null
                 )}
-                <line x1={ax} y1={ay} x2={tx} y2={ty} stroke="#38bdf8" strokeWidth={2.5} pointerEvents="none" />
-                <circle cx={tx} cy={ty} r={6} fill="#38bdf8" stroke="#0f172a" strokeWidth={1.5} pointerEvents="none" />
+                <line x1={ax} y1={ay} x2={tx} y2={ty} stroke={gizmoColor} strokeWidth={2.5} pointerEvents="none" />
+                <circle cx={tx} cy={ty} r={6} fill={gizmoColor} stroke="#0f172a" strokeWidth={1.5} pointerEvents="none" />
                 <circle
                   cx={tx}
                   cy={ty}
@@ -2440,9 +2453,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     beginCapture(e);
                   }}
                 />
-                <g transform={`translate(${tx + 10}, ${ty - 12})`} pointerEvents="none">
-                  <rect x={0} y={-11} width={72} height={18} rx={9} fill="rgba(15,23,42,0.9)" stroke="#38bdf8" strokeWidth={1} />
-                  <text x={36} y={1} textAnchor="middle" fill="#e0f2fe" fontSize={10.5} fontWeight={600} fontFamily="monospace">
+                <g transform={`translate(${tx + labelOffsetX}, ${ty - 12})`} pointerEvents="none">
+                  <rect x={0} y={-11} width={72} height={18} rx={9} fill="rgba(15,23,42,0.9)" stroke={gizmoColor} strokeWidth={1} />
+                  <text x={36} y={1} textAnchor="middle" fill={inwardCollapsed ? '#fde68a' : '#e0f2fe'} fontSize={10.5} fontWeight={600} fontFamily="monospace" data-sketch-offset-label="true">
                     {`${dist >= 0 ? '+' : ''}${Number(dist.toFixed(1))} mm`}
                   </text>
                 </g>
@@ -3158,6 +3171,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         offsetDir={offsetDir}
         onChangeOffsetDir={setOffsetDir}
         onApplyModifyOffset={handleApplyModifyOffset}
+        onInvalidOffsetSubmit={() => onNotify?.(t('sketch.modify.offset'), t('sketch.modify.offsetInvalidHint'))}
         onApplyModifyMirror={handleApplyModifyMirror}
         mirrorAssociative={mirrorAssociative}
         onToggleMirrorAssociative={() => setMirrorAssociative(v => !v)}

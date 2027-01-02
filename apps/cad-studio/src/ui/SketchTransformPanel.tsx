@@ -32,6 +32,10 @@ import {
 } from '../sketch/sketchUxV2';
 import { resolveSketchInspectorApply } from '../sketch/sketchInspectorApplyIntent';
 import {
+  setLiveSketchScalePreviewFactor,
+  useSketchScaleFocusToken,
+} from '../sketch/sketchScalePreviewState';
+import {
   applyCornerSmoothingG2,
   outlineStrokeToClosedProfile,
   scaleShapesProportionally,
@@ -275,6 +279,10 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   const [angleDraft, setAngleDraft] = useState('0');
   const [smoothingDraft, setSmoothingDraft] = useState<{ readonly idx: number; readonly pct: number }>({ idx: -1, pct: 0 });
   const [scaleDraft, setScaleDraft] = useState('1.5');
+  const scaleDraftRef = useRef(scaleDraft);
+  scaleDraftRef.current = scaleDraft;
+  const scaleBarRef = useRef<HTMLDivElement | null>(null);
+  const scaleFocusToken = useSketchScaleFocusToken();
   const lastAppliedScaleSigRef = useRef<string | null>(null);
   const shapesSig = JSON.stringify(shapes);
   useEffect(() => {
@@ -283,6 +291,20 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       setScaleDraft('1');
     }
   }, [shapesSig]);
+  useEffect(() => {
+    if (scaleFocusToken === 0) return;
+    const bar = scaleBarRef.current;
+    if (!bar) return;
+    bar.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    const input = bar.querySelector<HTMLInputElement>('[data-sketch-scale-input="true"]');
+    if (input) {
+      input.focus();
+      input.select?.();
+    }
+    const parsed = Number(scaleDraftRef.current);
+    setLiveSketchScalePreviewFactor(Number.isFinite(parsed) && parsed > 0 && Math.abs(parsed - 1) > 1e-6 ? parsed : null);
+  }, [scaleFocusToken]);
+  useEffect(() => () => setLiveSketchScalePreviewFactor(null), []);
   const [cornerRadiusDraft, setCornerRadiusDraft] = useState<number | null>(null);
   const [activeApplyField, setActiveApplyField] = useState<'corner-radius' | 'scale' | 'unknown'>('unknown');
   const [outlineThickness, setOutlineThickness] = useState('2');
@@ -467,6 +489,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       lastAppliedScaleSigRef.current = JSON.stringify(scaled);
       return applyShapesToSketch(prev, scaled, preferredActiveIdx);
     });
+    setLiveSketchScalePreviewFactor(null);
     onNotify?.(t('sketch.modify.scale'), `${action.factor}×`);
     setActiveApplyField('unknown');
   };
@@ -936,8 +959,8 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             />
           </div>
         )}
-        {/* Proportional Scale (K) compact factor row (#119) — applies directly on Enter or step */}
-        <div className="flex items-center gap-1" data-sketch-scale-bar="true">
+        {/* Proportional Scale (K) compact factor row (#119, #1817) — live canvas preview while typing, commits on Enter or step */}
+        <div ref={scaleBarRef} className="flex items-center gap-1" data-sketch-scale-bar="true">
           <CadPrefixUnitInput
             prefixLabel={t('sketch.transform.scaleFactor')}
             unit="×"
@@ -948,21 +971,35 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             aria-label={t('sketch.modify.scale')}
             value={scaleDraft}
             data-sketch-scale-input="true"
-            onFocus={() => setActiveApplyField('scale')}
+            onFocus={() => {
+              setActiveApplyField('scale');
+              const parsed = Number(scaleDraft);
+              setLiveSketchScalePreviewFactor(Number.isFinite(parsed) && parsed > 0 && Math.abs(parsed - 1) > 1e-6 ? parsed : null);
+            }}
+            onBlur={() => setLiveSketchScalePreviewFactor(null)}
             onStep={delta => {
               const base = Number.isFinite(Number(scaleDraft)) && Number(scaleDraft) > 0 ? Number(scaleDraft) : 1;
               const next = Math.max(0.1, Math.min(50, Math.round((base + delta * 0.1) * 100) / 100));
               setActiveApplyField('scale');
               setScaleDraft(String(next));
+              setLiveSketchScalePreviewFactor(null);
               handleApplyProportionalScale(next);
             }}
             onChange={e => {
+              const nextText = e.target.value;
               setActiveApplyField('scale');
-              setScaleDraft(e.target.value);
+              setScaleDraft(nextText);
+              const parsed = Number(nextText);
+              setLiveSketchScalePreviewFactor(Number.isFinite(parsed) && parsed > 0 && Math.abs(parsed - 1) > 1e-6 ? parsed : null);
             }}
             onKeyDown={e => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               e.stopPropagation();
+              if (e.key === 'Escape') {
+                setLiveSketchScalePreviewFactor(null);
+                (e.currentTarget as HTMLInputElement).blur();
+                return;
+              }
               if (e.key === 'Enter') {
                 e.preventDefault();
                 handleApplyProportionalScale();

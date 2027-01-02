@@ -95,6 +95,7 @@ export function SketchToolDock({
   offsetDir: controlledOffsetDir,
   onChangeOffsetDir,
   onApplyModifyOffset,
+  onInvalidOffsetSubmit,
   onApplyModifyMirror,
   mirrorAssociative = true,
   onToggleMirrorAssociative,
@@ -296,7 +297,10 @@ export function SketchToolDock({
 
   const handleApplyOffsetSubmit = () => {
     const raw = Number.parseFloat(offsetDistInput);
-    if (!Number.isFinite(raw) || Math.abs(raw) < 1e-6) return;
+    if (!Number.isFinite(raw) || Math.abs(raw) < 1e-6) {
+      onInvalidOffsetSubmit?.();
+      return;
+    }
     // Normalize negative direct distance input (e.g. -25 mm) to the opposite offset direction
     // so inward collapse triggers the Safe Limit toast instead of silently ignoring the click (#1425).
     const effectiveDir = raw < 0 ? (offsetDir === 'inward' ? 'outward' : 'inward') : offsetDir;

@@ -10,7 +10,7 @@ export interface CanvasVnDefsAndRegionsSvgProps {
   project: (pt: P2) => readonly [number, number];
   regionShadeEval: import("../sketch/sketchRegionShade").SketchRegionShadeEvaluation;
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
-  modifyHoverPreview: { kind: "offset" | "mirror" | "pattern" | "project-3d" | "blend"; shapes: readonly SketchShape[]; axisLine: readonly [P2, P2] | null; } | null;
+  modifyHoverPreview: { kind: "offset" | "mirror" | "pattern" | "project-3d" | "blend" | "scale"; shapes: readonly SketchShape[]; axisLine: readonly [P2, P2] | null; } | null;
   filletCorners: readonly import("../sketch/sketchCornerFillet").FilletCornerTarget[];
   filletHoverPreview: import("../sketch/sketchCornerFillet").InteractiveCornerFilletResult | null;
 }
@@ -112,9 +112,13 @@ export function CanvasVnDefsAndRegionsSvg(props: CanvasVnDefsAndRegionsSvgProps)
             </g>
           )}
 
-          {/* Interactive 2D Offset / Mirror (`O` / `M`) live dashed preview (#419) */}
+          {/* Interactive 2D Offset / Mirror / Scale (`O` / `M` / `K`) live dashed preview (#419, #1817) */}
           {modifyHoverPreview && (
-            <g data-sketch-modify-preview={modifyHoverPreview.kind} pointerEvents="none">
+            <g
+              data-sketch-modify-preview={modifyHoverPreview.kind}
+              data-sketch-scale-preview={modifyHoverPreview.kind === 'scale' ? 'true' : undefined}
+              pointerEvents="none"
+            >
               {modifyHoverPreview.axisLine && (() => {
                 const a = project(modifyHoverPreview.axisLine[0]);
                 const b = project(modifyHoverPreview.axisLine[1]);
