@@ -16,20 +16,62 @@ import { refusal, type ProjectStore, type StoreEntry, type StoreFile } from './s
 export const META = '.barocss';
 export const versionsPath = (part: string) => `${META}/versions/${part}.json`;
 export const snapshotPath = (key: string) => `${META}/snapshots/${key}.bcad`;
+export const backupPath = (part: string) => `${META}/backups/${part}.bak`;
+export const tempWritePath = (part: string, nonce: string) => `${META}/tmp/${part}.${nonce}.tmp`;
 export const autosaveSaveBoundaryPath = (part: string) => `${META}/autosave-saved/${part}.json`;
 export const autosavePath = (part: string) => `${META}/autosave/${part}`;
 export const meshCachePath = (part: string) => `${META}/mesh-cache/${part}.bin`;
 const isPart = (path: string) => /\.bcad$/i.test(path) && !path.startsWith(`${META}/`);
+
+let tempWriteSerial = 0;
 
 /** The project's documents: every .bcad outside .barocss, in path order. */
 export async function partsOf(store: ProjectStore): Promise<StoreEntry[]> {
   return (await store.list()).filter(e => isPart(e.path));
 }
 
-export type ReadPart = { doc: StudioDoc; notes: string[]; tag: string; sha256?: string; cachedBodies?: BodyResult[] } | { error: string };
+export type ReadPart =
+  | {
+      doc: StudioDoc;
+      notes: string[];
+      tag: string;
+      sha256?: string;
+      cachedBodies?: BodyResult[];
+      migrated?: boolean;
+      fromSchema?: number;
+      toSchema?: number;
+      recoveredFromBackup?: boolean;
+    }
+  | { error: string };
+
 async function decodePart(f: StoreFile): Promise<ReadPart> {
   const r = await readStudioFileWithCache(f.bytes);
-  return 'error' in r ? r : { doc: r.doc, notes: r.notes, tag: f.tag, ...(f.sha256 ? { sha256: f.sha256 } : {}), ...(r.cachedBodies ? { cachedBodies: r.cachedBodies } : {}) };
+  if ('error' in r) return r;
+  return {
+    doc: r.doc,
+    notes: r.notes,
+    tag: f.tag,
+    ...(f.sha256 ? { sha256: f.sha256 } : {}),
+    ...(r.cachedBodies ? { cachedBodies: r.cachedBodies } : {}),
+    ...(r.migration?.migrated
+      ? {
+          migrated: true,
+          fromSchema: r.migration.fromSchema,
+          toSchema: r.migration.toSchema,
+        }
+      : {}),
+  };
+}
+
+/** Checks whether raw bytes decode into a valid BaroCSS CAD document without mutating any store (#2383). */
+export async function isValidStudioFileBytes(bytes: Uint8Array): Promise<boolean> {
+  if (!bytes || bytes.byteLength === 0) return false;
+  try {
+    const decoded = await readStudioFileWithCache(bytes);
+    return !('error' in decoded) && decoded.doc?.format === 'barocss-cad-model' && Array.isArray(decoded.doc.nodes);
+  } catch {
+    return false;
+  }
 }
 /** Persist an optional instant-open display mesh cache sidecar alongside a project part. */
 export async function writeCachedBodies(store: ProjectStore, part: string, doc: StudioDoc, bodies: readonly BodyResult[]): Promise<void> {
@@ -53,11 +95,130 @@ export async function readPart(store: ProjectStore, path: string) {
   const part = await decodePart(f);
   return 'error' in part ? part : { ...part, bytes: f.bytes };
 }
-/** A document written as Save writes it; `expect`: the tag it was read with (null: a new file), else written over. */
-export function writePart(store: ProjectStore, path: string, doc: StudioDoc, o: { expect?: string | null; expectSha256?: string | null } = {}) {
+
+/** Reads the protected `.bak` copy of a project part, or null when none exists (#2383). */
+export async function readPartBackup(store: ProjectStore, path: string) {
+  const f = await store.read(backupPath(path));
+  if (!f || f.bytes.byteLength === 0) return null;
+  const part = await decodePart(f);
+  return 'error' in part ? part : { ...part, bytes: f.bytes };
+}
+
+/**
+ * Reads a project part and falls back to its protected healthy `.bak` backup if the primary file
+ * is truncated or corrupted on disk (#2383). Throws `STORAGE_MISSING` if neither exists.
+ */
+export async function readPartWithBackupFallback(store: ProjectStore, path: string) {
+  const primary = await store.read(path);
+  if (primary) {
+    const decoded = await decodePart(primary);
+    if (!('error' in decoded)) return { ...decoded, bytes: primary.bytes };
+    const bak = await readPartBackup(store, path);
+    if (bak && !('error' in bak)) {
+      return {
+        ...bak,
+        recoveredFromBackup: true,
+        notes: [
+          ...bak.notes,
+          `Recovered from verified backup (${backupPath(path)}) after primary file failed validation.`,
+        ],
+      };
+    }
+    return decoded;
+  }
+  const bak = await readPartBackup(store, path);
+  if (bak && !('error' in bak)) {
+    return {
+      ...bak,
+      recoveredFromBackup: true,
+      notes: [
+        ...bak.notes,
+        `Recovered from verified backup (${backupPath(path)}) because ${path} was missing.`,
+      ],
+    };
+  }
+  throw refusal('STORAGE_MISSING', `the project has no ${path}`);
+}
+
+/**
+ * Atomically saves a document via `temp → validate → commit` with healthy `.bak` protection (#2383):
+ * 1. Validates encoded bytes round-trip before touching target or `.bak`.
+ * 2. Stages to `.barocss/tmp/<part>.<nonce>.tmp` and verifies read-back byte length + SHA-256.
+ * 3. Promotes the existing primary file to `.barocss/backups/<part>.bak` ONLY when the existing file
+ *    itself is non-empty and passes validation (never overwriting a healthy `.bak` with corrupt bytes).
+ * 4. Commits target `path` with original optimistic-concurrency `expect`/`expectSha256` checks.
+ */
+export async function writePart(
+  store: ProjectStore,
+  path: string,
+  doc: StudioDoc,
+  o: { expect?: string | null; expectSha256?: string | null; stageTemp?: boolean } = {},
+) {
   if (!isPart(path)) throw refusal('STORAGE_PATH', `a document's path ends in .bcad, outside ${META}/ (got ${path})`);
   const bytes = encodeStudioFile(doc);
-  return store.write(path, bytes, o).then(receipt => ({ ...receipt, bytes }));
+  if (!(await isValidStudioFileBytes(bytes))) {
+    throw refusal('STORAGE_PATH', `refused to save ${path}: encoded document failed round-trip validation`);
+  }
+  const expectedDigest = sha256Hex(bytes);
+
+  // Optional explicit temp-file staging for stores without native `.crswap` swap commit (#2383).
+  if (o.stageTemp) {
+    const nonce = `${Date.now().toString(36)}-${++tempWriteSerial}`;
+    const tmpPath = tempWritePath(path, nonce);
+    try {
+      await store.write(tmpPath, bytes);
+      const staged = await store.read(tmpPath);
+      if (!staged || staged.bytes.byteLength !== bytes.byteLength || sha256Hex(staged.bytes) !== expectedDigest) {
+        throw refusal('STORAGE_UNAVAILABLE', `staged save verification failed for ${path}; original file unchanged`);
+      }
+    } finally {
+      await store.remove(tmpPath).catch(() => {});
+    }
+  }
+
+  // Rotate previous valid file into `.bak` only when overwriting an expected existing healthy file.
+  if (o.expect !== null && o.expectSha256 !== null) {
+    try {
+      const existing = await store.read(path);
+      const tagMatches = o.expect === undefined || (existing?.tag ?? null) === o.expect;
+      const shaMatches =
+        o.expectSha256 === undefined
+        || (existing ? (existing.sha256 ?? sha256Hex(existing.bytes)) : null) === o.expectSha256;
+      if (existing && existing.bytes.byteLength > 0 && tagMatches && shaMatches) {
+        const existingValid = await isValidStudioFileBytes(existing.bytes);
+        if (existingValid) {
+          await store.write(backupPath(path), existing.bytes);
+        }
+      }
+    } catch {
+      // Backup rotation must never mask a primary compare-and-set error or lose a healthy prior `.bak`.
+    }
+  }
+
+  const receipt = await store.write(path, bytes, o);
+  return { ...receipt, bytes };
+}
+
+/**
+ * Promotes a freshly migrated legacy `.bcad` document (`schema < current`) back to disk atomically
+ * with optimistic locking so subsequent reloads read the migrated schema directly without repeated
+ * migration/rebuild loops (#2383). Returns the updated receipt or null when no promotion was needed.
+ */
+export async function promoteMigratedSchema(
+  store: ProjectStore,
+  path: string,
+  readResult: Extract<ReadPart, { doc: StudioDoc }> & { bytes: Uint8Array },
+): Promise<{ tag: string; sha256?: string; bytes: Uint8Array } | null> {
+  if (!readResult.migrated) return null;
+  try {
+    return await writePart(store, path, readResult.doc, {
+      expect: readResult.tag,
+      expectSha256: readResult.sha256 ?? sha256Hex(readResult.bytes),
+    });
+  } catch {
+    // Non-fatal: e.g. read-only store or concurrent edit — caller still holds the in-memory migrated doc.
+    return null;
+  }
 }
 
 /** The log's file: everything but the documents, which are files of their own. */

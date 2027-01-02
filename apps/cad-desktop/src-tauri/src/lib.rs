@@ -474,6 +474,36 @@ fn unwatch_local_cad_file(state: tauri::State<'_, CadWatchState>, watch_id: Stri
     Ok(removed.is_some())
 }
 
+fn is_valid_cad_payload(path: &Path, bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext == "bcad" {
+        if bytes.starts_with(b"BCADPACK") || bytes.starts_with(b"PK\x03\x04") {
+            return true;
+        }
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            let trimmed = text.trim();
+            return trimmed.starts_with('{')
+                && trimmed.ends_with('}')
+                && trimmed.contains("\"barocss-cad-model\"");
+        }
+        return false;
+    }
+    true
+}
+
+fn backup_path_for(pb: &Path) -> PathBuf {
+    let mut name = pb.as_os_str().to_os_string();
+    name.push(".bak");
+    PathBuf::from(name)
+}
+
 fn write_cad_file_atomic(path: &str, bytes: &[u8]) -> Result<usize, String> {
     let pb = PathBuf::from(path);
     if !is_allowed_cad_path(&pb) {
@@ -482,16 +512,50 @@ fn write_cad_file_atomic(path: &str, bytes: &[u8]) -> Result<usize, String> {
             path
         ));
     }
+    if !is_valid_cad_payload(&pb, bytes) {
+        return Err(format!(
+            "Refusing to write empty or malformed CAD payload to '{}'; existing file and .bak preserved.",
+            path
+        ));
+    }
     if let Some(parent) = pb.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {}", e))?;
     }
-    let tmp = pb.with_extension(format!(
-        "{}.{}.tmp",
-        pb.extension().and_then(|e| e.to_str()).unwrap_or("bcad"),
-        std::process::id()
-    ));
+    let ext = pb.extension().and_then(|e| e.to_str()).unwrap_or("bcad");
+    let pid = std::process::id();
+    let tmp = pb.with_extension(format!("{}.{}.tmp", ext, pid));
     fs::write(&tmp, bytes).map_err(|e| format!("Failed to write temp file: {}", e))?;
-    fs::rename(&tmp, &pb).map_err(|e| format!("Failed to commit atomic save: {}", e))?;
+
+    // Validate temp file read-back length & content before touching target or `.bak` (#2383).
+    let verified_ok = fs::read(&tmp)
+        .map(|read_back| read_back.len() == bytes.len() && read_back == bytes)
+        .unwrap_or(false);
+    if !verified_ok {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!(
+            "Temp file validation failed for '{}'; existing file and .bak preserved.",
+            path
+        ));
+    }
+
+    // Rotate previous healthy target file into `<file>.bak` atomically; never overwrite a healthy
+    // `.bak` when the existing primary file is empty or corrupted (#2383).
+    if let Ok(existing_bytes) = fs::read(&pb) {
+        if is_valid_cad_payload(&pb, &existing_bytes) {
+            let bak = backup_path_for(&pb);
+            let bak_tmp = pb.with_extension(format!("{}.bak.{}.tmp", ext, pid));
+            if fs::write(&bak_tmp, &existing_bytes).is_ok() {
+                if fs::rename(&bak_tmp, &bak).is_err() {
+                    let _ = fs::remove_file(&bak_tmp);
+                }
+            }
+        }
+    }
+
+    if let Err(e) = fs::rename(&tmp, &pb) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Failed to commit atomic save: {}", e));
+    }
     Ok(bytes.len())
 }
 
@@ -718,5 +782,40 @@ mod tests {
             vec!["/tmp/a.bcad".to_string(), "/tmp/b.step".to_string()]
         );
         assert!(state.drain_and_mark_ready().is_empty());
+    }
+
+    #[test]
+    fn atomic_save_validates_payload_and_protects_healthy_bak() {
+        let dir = std::env::temp_dir().join(format!("barocss-atomic-save-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("part.bcad");
+        let bak = backup_path_for(&target);
+        let valid_v1 = br#"{"format":"barocss-cad-model","schema":3,"units":"mm","nodes":[]}"#;
+        let valid_v2 = br#"{"format":"barocss-cad-model","schema":3,"units":"mm","nodes":[{"kind":"box"}]}"#;
+
+        // First valid save succeeds.
+        assert_eq!(write_cad_file_atomic(target.to_str().unwrap(), valid_v1).unwrap(), valid_v1.len());
+        assert_eq!(fs::read(&target).unwrap(), valid_v1);
+        assert!(!bak.exists());
+
+        // Second valid save rotates v1 into healthy `.bak`.
+        assert_eq!(write_cad_file_atomic(target.to_str().unwrap(), valid_v2).unwrap(), valid_v2.len());
+        assert_eq!(fs::read(&target).unwrap(), valid_v2);
+        assert_eq!(fs::read(&bak).unwrap(), valid_v1);
+
+        // Empty or corrupt write is refused before touching target or `.bak`.
+        assert!(write_cad_file_atomic(target.to_str().unwrap(), b"").is_err());
+        assert!(write_cad_file_atomic(target.to_str().unwrap(), b"{corrupt").is_err());
+        assert_eq!(fs::read(&target).unwrap(), valid_v2);
+        assert_eq!(fs::read(&bak).unwrap(), valid_v1);
+
+        // Even if the primary file gets corrupted externally, saving a new valid file NEVER
+        // overwrites the healthy `.bak` with the corrupted primary bytes.
+        fs::write(&target, b"truncated-garbage").unwrap();
+        assert_eq!(write_cad_file_atomic(target.to_str().unwrap(), valid_v2).unwrap(), valid_v2.len());
+        assert_eq!(fs::read(&bak).unwrap(), valid_v1);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

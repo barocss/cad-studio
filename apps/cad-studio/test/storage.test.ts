@@ -11,7 +11,13 @@ import { memoryStore } from '../src/storage/memoryStore';
 import { handleStore, type DirHandle, type FileHandle } from '../src/storage/handleStore';
 import { checkPath, type ProjectStore } from '../src/storage/store';
 import { linkedPath, linkedRevisions, linkSource } from '../src/storage/linked';
-import { autosavePath, clearAutosave, partsOf, readAutosave, readPart, readVersions, snapshotPath, versionsPath, writeAutosave, writePart, writeVersions } from '../src/storage/project';
+import { autosavePath, backupPath, clearAutosave, partsOf, promoteMigratedSchema, readAutosave, readPart, readPartBackup, readPartWithBackupFallback, readVersions, snapshotPath, versionsPath, writeAutosave, writePart, writeVersions } from '../src/storage/project';
+import {
+  assertAgentOrCheckpointTargetUri,
+  assertHistoryEntryBelongsToDocument,
+  canonicalDocumentUri,
+  isolateDocumentUndoStacks,
+} from '../src/state/documentHistoryIsolation';
 
 // (Run from apps/cad-studio, as the suite is: its fixtures are read from there.)
 // CG6 S1 (DA-4): one contract for every store — the memory store, and the directory-handle store over a stand-in for
@@ -170,4 +176,110 @@ test('linked parts: a part inserted from the project is offered again when its f
   await writePart(s, 'arm.bcad', doc2);
   const d = await linkedRevisions(disk, s);
   assert.deepEqual([d.offered, d.missing], [[], []]);
+});
+
+test('#2383: atomic save (temp -> validate -> commit) protects healthy .bak and falls back on primary corruption', async () => {
+  const s = memoryStore('AtomicProject');
+  const first = await writePart(s, 'bracket.bcad', doc1, { stageTemp: true });
+  assert.equal(await readPartBackup(s, 'bracket.bcad'), null, 'initial save has no prior file to back up');
+  // Temp staging file is always cleaned up after commit.
+  assert.deepEqual((await s.list('.barocss/tmp')).map(e => e.path), []);
+
+  // Second save rotates healthy doc1 into `.bak`.
+  await writePart(s, 'bracket.bcad', doc2, { expect: first.tag, stageTemp: true });
+  const bakAfterSecond = await readPartBackup(s, 'bracket.bcad');
+  assert.ok(bakAfterSecond && 'doc' in bakAfterSecond);
+  eq(bakAfterSecond.doc, doc1, 'healthy v1 preserved in .bak');
+
+  // Corrupt primary file externally: readPartWithBackupFallback recovers from healthy .bak.
+  await s.write('bracket.bcad', enc('{truncated-corrupt-json'));
+  const recovered = await readPartWithBackupFallback(s, 'bracket.bcad');
+  assert.ok('doc' in recovered && recovered.recoveredFromBackup === true);
+  eq(recovered.doc, doc1, 'recovered cleanly from verified .bak');
+
+  // Saving a valid doc2 while primary is corrupted MUST NOT overwrite healthy .bak with corrupt primary bytes!
+  await writePart(s, 'bracket.bcad', doc2);
+  const bakAfterCorruptPrimary = await readPartBackup(s, 'bracket.bcad');
+  assert.ok(bakAfterCorruptPrimary && 'doc' in bakAfterCorruptPrimary);
+  eq(bakAfterCorruptPrimary.doc, doc1, 'corrupted primary never overwrites healthy .bak');
+
+  // Corrupted staged read-back aborts BEFORE touching primary file or `.bak`.
+  const flakyStore: ProjectStore = {
+    kind: s.kind,
+    name: s.name,
+    list: d => s.list(d),
+    read: async p => {
+      if (p.startsWith('.barocss/tmp/')) return { bytes: enc('corrupted-on-readback'), tag: 'bad' };
+      return s.read(p);
+    },
+    write: (p, b, o) => s.write(p, b, o),
+    remove: (p, o) => s.remove(p, o),
+  };
+  assert.equal(await code(writePart(flakyStore, 'bracket.bcad', doc1, { stageTemp: true })), 'STORAGE_UNAVAILABLE');
+  const primaryUnchanged = await readPart(s, 'bracket.bcad');
+  assert.ok('doc' in primaryUnchanged);
+  eq(primaryUnchanged.doc, doc2, 'failed staged verification leaves primary untouched');
+  assert.deepEqual((await s.list('.barocss/tmp')).map(e => e.path), [], 'temp file removed on failure');
+});
+
+test('#2383: legacy schema migration promotes version once so reload does not repeat migration/rebuild loop', async () => {
+  const s = memoryStore('MigrationProject');
+  const legacyV2 = JSON.stringify({
+    format: 'barocss-cad-model',
+    schema: 2,
+    units: 'mm',
+    parameters: { w: 20 },
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 10] },
+      { kind: 'extrude', sketch: 0, height: 5 },
+    ],
+    outputs: {},
+  });
+  await s.write('legacy.bcad', enc(legacyV2));
+
+  const firstRead = await readPart(s, 'legacy.bcad');
+  assert.ok('doc' in firstRead);
+  assert.equal(firstRead.migrated, true);
+  assert.equal(firstRead.fromSchema, 2);
+  assert.equal(firstRead.toSchema, 3);
+  assert.equal(firstRead.doc.schema, 3);
+
+  // Promote migrated schema back to disk once (preserving pre-migration v2 in .bak).
+  const promoted = await promoteMigratedSchema(s, 'legacy.bcad', firstRead);
+  assert.ok(promoted !== null);
+
+  // Second reload reads schema v3 natively with zero migration loop.
+  const secondRead = await readPart(s, 'legacy.bcad');
+  assert.ok('doc' in secondRead);
+  assert.equal(secondRead.migrated, undefined);
+  assert.equal(secondRead.doc.schema, 3);
+  assert.equal(await promoteMigratedSchema(s, 'legacy.bcad', secondRead), null);
+  // Pre-migration copy stays preserved in .bak.
+  const bakFile = await s.read(backupPath('legacy.bcad'));
+  assert.ok(bakFile && dec(bakFile.bytes).includes('"schema":2'));
+});
+
+test('#2383: per-document URI and Undo/Redo history isolation rejects cross-document mutations', () => {
+  const uriA = canonicalDocumentUri({ store: { kind: 'browser', name: 'ProjA' }, path: 'arm.bcad' });
+  const uriB = canonicalDocumentUri({ store: { kind: 'browser', name: 'ProjB' }, path: 'arm.bcad' });
+  assert.notEqual(uriA, uriB, 'identical filenames in different projects have distinct canonical URIs');
+
+  assert.equal(assertAgentOrCheckpointTargetUri(uriA, uriA).ok, true);
+  const mismatch = assertAgentOrCheckpointTargetUri(uriA, uriB);
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.reason ?? '', /cross-document mutation/);
+
+  const entryA = { doc: doc1, marker: null, documentUri: uriA };
+  const entryB = { doc: doc2, marker: null, documentUri: uriB };
+  const boundary = { doc: doc1, marker: null, documentBoundary: true as const };
+  assert.equal(assertHistoryEntryBelongsToDocument(entryA, uriA), true);
+  assert.equal(assertHistoryEntryBelongsToDocument(entryB, uriA), false);
+  assert.equal(assertHistoryEntryBelongsToDocument(boundary, uriA), true);
+
+  const isolated = isolateDocumentUndoStacks(uriA, [entryA, entryB, boundary], [entryB, entryA]);
+  assert.equal(isolated.undo.length, 2);
+  assert.equal(isolated.undo[0]?.documentUri, uriA);
+  assert.equal(isolated.undo[1]?.documentBoundary, true);
+  assert.equal(isolated.redo.length, 1);
+  assert.equal(isolated.redo[0]?.documentUri, uriA);
 });

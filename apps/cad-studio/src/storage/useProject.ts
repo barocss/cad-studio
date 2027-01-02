@@ -24,7 +24,8 @@ import {
   sortBrowserProjectsByRecent,
 } from './access';
 import { createCloudStore, type CloudProjectStore, type CloudStoreOptions } from './cloudStore';
-import { clearAutosave, partsOf, readAutosave, readCachedBodies, readPart, readVersions, writeAutosave, writeCachedBodies, writePart, writeVersions, rememberSavedCheckpoint } from './project';
+import { clearAutosave, partsOf, promoteMigratedSchema, readAutosave, readCachedBodies, readPartWithBackupFallback, readVersions, writeAutosave, writeCachedBodies, writePart, writeVersions, rememberSavedCheckpoint } from './project';
+import { canonicalDocumentUri } from '../state/documentHistoryIsolation';
 import { stageInstantOpenBodies } from '../files/instantOpenCache';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ProjectStore, StoreEntry, StoreFile } from './store';
@@ -83,6 +84,8 @@ interface ProjectTags { part: string | null; partSha256?: string | null; sourceS
 export interface ProjectDocumentBinding {
   store: ProjectStore;
   path: string;
+  /** Canonical per-document URI for strict Undo/checkpoint isolation (#2383). */
+  documentUri?: string;
   tags: ProjectTags;
   log: VersionLog | null;
 }
@@ -288,7 +291,9 @@ export function useProject(cb: ProjectCallbacks) {
       close() { beginOpen(); projectSession.current = {}; invalidateSaves(); tags.current = { part: null, partSha256: null, sourceSHA256: null, log: null, logSha256: null }; set(EMPTY); },
       documentBinding(): ProjectDocumentBinding | null {
         const { store, part, log } = live.current;
-        return store && part ? { store, path: part, tags: { ...tags.current }, log } : null;
+        return store && part
+          ? { store, path: part, documentUri: canonicalDocumentUri({ store, path: part }), tags: { ...tags.current }, log }
+          : null;
       },
       restoreDocument(binding: ProjectDocumentBinding | null) {
         beginOpen();
@@ -307,7 +312,7 @@ export function useProject(cb: ProjectCallbacks) {
         owner.session = projectSession.current; owner.store = store;
         const current = () => currentOpen(owner);
         try {
-          const r = await readPart(store, path);
+          const r = await readPartWithBackupFallback(store, path);
           if (!current()) return false;
           if ('error' in r) return fail(`Could not open ${path}`, new Error(r.error));
           if (call.current.canOpen && !call.current.canOpen()) return false;
@@ -329,7 +334,20 @@ export function useProject(cb: ProjectCallbacks) {
           if (accepted) owner.scope = accepted;
           if (!current()) return false;
           invalidateSaves(path);
-          tags.current = { part: r.tag, partSha256: r.sha256 ?? sha256Hex(r.bytes), sourceSHA256: taskSourceSHA(r.bytes), log: null, logSha256: null };
+          let activeTag = r.tag;
+          let activeBytes = r.bytes;
+          let activeSha256 = r.sha256 ?? sha256Hex(r.bytes);
+          // Promote migrated legacy schemas (v0/v1/v2 -> v3/v4) back to storage once so reloads never loop (#2383).
+          if (r.migrated && !r.recoveredFromBackup) {
+            const promoted = await promoteMigratedSchema(store, path, r);
+            if (!current()) return false;
+            if (promoted) {
+              activeTag = promoted.tag;
+              activeBytes = promoted.bytes;
+              activeSha256 = promoted.sha256 ?? sha256Hex(promoted.bytes);
+            }
+          }
+          tags.current = { part: activeTag, partSha256: activeSha256, sourceSHA256: taskSourceSHA(activeBytes), log: null, logSha256: null };
           set({ part: path, offered: null, log: null });
           owner.path = path;
           await loadLog(store, path, current);

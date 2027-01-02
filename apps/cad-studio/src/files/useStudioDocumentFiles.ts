@@ -25,6 +25,10 @@ import { retireDocumentOpenNotice, type StudioNotice } from '../app/studioNotice
 import type { EngineClient } from '../engine/client';
 import type { OpenScope } from '../state/openOwnership';
 import { currentDocumentSave } from '../state/saveOwnership';
+import {
+  assertAgentOrCheckpointTargetUri,
+  canonicalDocumentUri,
+} from '../state/documentHistoryIsolation';
 import { unappliedSaveNotice } from './unappliedSaveNotice';
 import type { useProject } from '../storage/useProject';
 import { placedProposalPreview } from '../viewport/instanceEvaluation';
@@ -507,7 +511,26 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
     return true;
   };
 
-  const adoptCheckpoint = (verified: NonNullable<Awaited<ReturnType<typeof verifyCheckpoint>>>, name: string) => {
+  const adoptCheckpoint = (
+    verified: NonNullable<Awaited<ReturnType<typeof verifyCheckpoint>>>,
+    name: string,
+    expectedTargetUri?: string,
+  ) => {
+    if (expectedTargetUri) {
+      const activeUri = canonicalDocumentUri(
+        { store: project.view.store, path: project.view.part },
+        fileNameNow.current,
+      );
+      const uriCheck = assertAgentOrCheckpointTargetUri(expectedTargetUri, activeUri);
+      if (!uriCheck.ok) {
+        setToast({
+          title: 'Could not open the worker checkpoint',
+          hint: uriCheck.reason ?? 'The active document changed while opening the checkpoint.',
+          detail: '',
+        });
+        return;
+      }
+    }
     if (sessionBlocked('opening a worker checkpoint') || !adoptExactWorkerDocument(verified.doc, name)) return;
     changes.onCheckpointOpened(verified.review);
     const { receipt } = verified;
@@ -517,12 +540,16 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
   };
 
   const openCheckpoint = async (file: File, current: () => boolean) => {
+    const targetUri = canonicalDocumentUri(
+      { store: project.view.store, path: project.view.part },
+      fileNameNow.current,
+    );
     try {
       if (file.size > MAX_TASK_CHECKPOINT_BYTES) throw new Error('The worker checkpoint exceeds the supported file size.');
       const bytes = await file.arrayBuffer();
       if (!current()) return;
       const verified = await verifyCheckpoint(new Uint8Array(bytes), current);
-      if (verified && current()) adoptCheckpoint(verified, file.name.slice(0, -TASK_CHECKPOINT_EXT.length));
+      if (verified && current()) adoptCheckpoint(verified, file.name.slice(0, -TASK_CHECKPOINT_EXT.length), targetUri);
     } catch (error) {
       if (current()) setToast({ title: 'Could not open the worker checkpoint', hint: error instanceof Error ? error.message : String(error), detail: '' });
     }

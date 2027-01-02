@@ -9,6 +9,10 @@ import { emptyDoc, type StudioDoc, loadRecoveryBlobs } from '@barocss/cad-model/
 import { withParameters } from '@barocss/cad-model/engine';
 import { isCadOpenableFile } from '../../../files/importedFilePredicates';
 import { invalidateWork, workEditRefusal } from '../../../state/workOwnership';
+import {
+  canonicalDocumentUri,
+  isolateDocumentUndoStacks,
+} from '../../../state/documentHistoryIsolation';
 import { sanitizeSelectionForBodies } from '../../tabSwitchSafety';
 import { downloadBytes } from '../../../ui/files';
 import type { Active } from '../../commandState';
@@ -304,10 +308,18 @@ export function useStudioTabsAndLabs({ core, lifecycle, evalAndCommits, sketchAn
     undoFor.current = null;
     // Ensure workOwnership never retains a cross-tab reservation pointing back at the previous tab's doc (#1335).
     workOwnership.current = invalidateWork(workOwnership.current);
-    outgoingMetaSaver(prevDirty, prevBinding, prevUndo, prevRedo, prevActive, prevSavedSelection, prevDoc);
+    const prevUri = canonicalDocumentUri(prevBinding, fileNameNow.current);
+    const outgoingIsolated = isolateDocumentUndoStacks(prevUri, prevUndo, prevRedo);
+    outgoingMetaSaver(prevDirty, prevBinding, outgoingIsolated.undo, outgoingIsolated.redo, prevActive, prevSavedSelection, prevDoc);
     setDirty(incoming.dirty);
-    setUndo([...(incoming.undoStack ?? [])]);
-    setRedo([...(incoming.redoStack ?? [])]);
+    const incomingUri = canonicalDocumentUri(incoming.projectBinding, fileNameNow.current);
+    const incomingIsolated = isolateDocumentUndoStacks(
+      incomingUri,
+      incoming.undoStack ?? [],
+      incoming.redoStack ?? [],
+    );
+    setUndo(incomingIsolated.undo);
+    setRedo(incomingIsolated.redo);
     // #1479 / #1521: Restore in-progress command draft state when returning to a tab whose doc matches
     // the saved tab doc (`savedActiveDoc` handles `ctx.doc === evaluated !== docNow.current`).
     const restoredActive = incoming.savedActive

@@ -4,10 +4,12 @@ import type { ProjectDocumentBinding } from '../storage/useProject';
 export interface WorkHistory<D extends object> {
   doc: D;
   marker: number | null;
+  /** Canonical owning document URI for strict per-document Undo/Redo isolation (#2383). */
+  documentUri?: string;
   /** Applying this entry crosses a document replacement. */
   documentBoundary?: true;
   /** The working title and save state on an undoable file transition. */
-  documentIdentity?: { fileName: string; dirty: boolean; binding?: ProjectDocumentBinding | null };
+  documentIdentity?: { fileName: string; dirty: boolean; binding?: ProjectDocumentBinding | null; documentUri?: string };
 }
 interface Reservation<D extends object, I extends object> {
   entry: WorkHistory<D>; after: D; beforeInput: I; generation: object;

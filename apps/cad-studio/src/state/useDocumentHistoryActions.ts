@@ -6,6 +6,10 @@ import { clearRecovery } from '../app/recovery';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ProjectDocumentBinding } from '../storage/useProject';
 import { carrySketchSelection } from './profileSelection';
+import {
+  assertHistoryEntryBelongsToDocument,
+  canonicalDocumentUri,
+} from './documentHistoryIsolation';
 import { describeHistoryAction, formatOsShortcut } from './studioHistoryControls';
 import type { WorkHistory } from './workOwnership';
 
@@ -51,15 +55,22 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
   const {current, currentMarker, setDoc, setMarker, setSelection} = document;
   const {clearDraft, resetView, identity, captureBinding, restoreBinding, restoreIdentity} = boundary;
 
+  const activeDocumentUri = useCallback(
+    () => canonicalDocumentUri(captureBinding(), identity().fileName),
+    [captureBinding, identity],
+  );
+
   const reverseHistoryEntry = useCallback((target: Entry, doc: StudioDoc, marker: number | null): Entry => {
-    if (!target.documentBoundary) return {doc, marker};
+    const uri = activeDocumentUri();
+    if (!target.documentBoundary) return {doc, marker, documentUri: uri};
     clearDraft();
     const documentIdentity = target.documentIdentity && {
       ...identity(),
+      documentUri: uri,
       ...(target.documentIdentity.binding !== undefined ? {binding: captureBinding()} : {}),
     };
-    return {doc, marker, documentBoundary: true, ...(documentIdentity ? {documentIdentity} : {})};
-  }, [clearDraft, identity, captureBinding]);
+    return {doc, marker, documentUri: uri, documentBoundary: true, ...(documentIdentity ? {documentIdentity} : {})};
+  }, [activeDocumentUri, clearDraft, identity, captureBinding]);
 
   const restoreHistoryEntry = useCallback((entry: Entry) => {
     const previous = current.current;
@@ -97,7 +108,7 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
   const doUndo = useCallback(() => {
     cancelReview();
     const entry = (currentUndo?.current ?? undo).at(-1);
-    if (!entry) return;
+    if (!entry || !assertHistoryEntryBelongsToDocument(entry, activeDocumentUri())) return;
     const sourceDoc = current.current;
     const sourceMarker = currentMarker.current;
     const changed = entry.doc !== sourceDoc || entry.marker !== sourceMarker;
@@ -114,12 +125,12 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
         documentSource: { doc: entry.doc },
       });
     }
-  }, [undo, currentUndo, current, currentMarker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
+  }, [undo, currentUndo, current, currentMarker, activeDocumentUri, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
 
   const doRedo = useCallback(() => {
     cancelReview();
     const entry = (currentRedo?.current ?? redo).at(-1);
-    if (!entry) return;
+    if (!entry || !assertHistoryEntryBelongsToDocument(entry, activeDocumentUri())) return;
     const sourceDoc = current.current;
     const sourceMarker = currentMarker.current;
     const changed = entry.doc !== sourceDoc || entry.marker !== sourceMarker;
@@ -156,7 +167,7 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
         documentSource: { doc: entry.doc },
       });
     }
-  }, [redo, currentRedo, current, currentMarker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
+  }, [redo, currentRedo, current, currentMarker, activeDocumentUri, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
 
   const cancelWork = () => {
     const entry = stop.take(current.current, stop.evaluated.current, (currentUndo?.current ?? undo).at(-1));

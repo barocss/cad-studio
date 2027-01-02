@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { offerRecovery, readRecovery, settleRecovery, writeRecovery, RECOVERY_LIMIT } from '../src/app/recovery';
+import { offerRecovery, readLastSavedSnapshot, readRecovery, settleRecovery, writeLastSavedSnapshot, writeRecovery, RECOVERY_LIMIT } from '../src/app/recovery';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 
 // A browser's local storage, with a quota (in characters, as the browsers count) or refusing everything.
@@ -78,4 +78,30 @@ test('O9 (REVIEW-A1): the blobs are kept before the copy that names them; blobs 
   let savedMeanwhile = false;
   assert.equal(await keepRecovery('Part', newer, async () => { savedMeanwhile = true; return true; }, () => !savedMeanwhile), 'overtaken');
   assert.equal(readRecovery(), null);
+});
+
+test('#2383: writeLastSavedSnapshot protects healthy .bak and readLastSavedSnapshot recovers on primary corruption', () => {
+  storage.map.clear();
+  storage.quota = Infinity;
+  const v1 = doc([{ kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [10, 10] }]);
+  const v2 = doc([{ kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [25, 15] }]);
+  const empty = doc([]);
+
+  assert.equal(writeLastSavedSnapshot('Bracket', v1), 'ok');
+  assert.equal(writeLastSavedSnapshot('Bracket', v2), 'ok');
+  assert.deepEqual(readLastSavedSnapshot()?.doc, v2);
+  assert.ok(storage.getItem('studio.lastSaved.bak'), 'v1 rotated into healthy .bak');
+
+  // Empty doc snapshot is refused without clobbering primary or healthy .bak.
+  assert.equal(writeLastSavedSnapshot('Bracket', empty), 'refused');
+  assert.deepEqual(readLastSavedSnapshot()?.doc, v2);
+
+  // If primary becomes corrupted, readLastSavedSnapshot falls back cleanly to healthy .bak (v1).
+  storage.setItem('studio.lastSaved', '{corrupt-json');
+  assert.deepEqual(readLastSavedSnapshot()?.doc, v1);
+
+  // Subsequent valid save MUST NOT overwrite healthy .bak with the corrupted primary bytes.
+  assert.equal(writeLastSavedSnapshot('Bracket', v2), 'ok');
+  storage.setItem('studio.lastSaved', '{corrupt-again');
+  assert.deepEqual(readLastSavedSnapshot()?.doc, v1, 'healthy .bak stayed intact');
 });
