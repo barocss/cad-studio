@@ -159,12 +159,16 @@ import {
   clampMateValuesAgainstCollision,
   computeDynamicFlexPipeGeometry,
   decompileAndVerifyStudioDoc,
+  formatBarocadSourceSafe,
   getArticulatedMates,
   getMateLimits,
   getOrEvaluateCompiledDoc,
   getOrEvaluateStudioDoc,
+  lintBarocadSourceSafe,
+  preflightAndRepairBarocadSource,
   recompileBarocadEditSource,
   registerDocGearMetadata,
+  repairBarocadSourceSafe,
   resolveTurntableActiveFromRenderSpec,
   verifyCompiledBarocad,
 } from '../src/buildMode/barocadRuntimeWiring';
@@ -8691,6 +8695,71 @@ test('BuildPathTraceOverlay renders clean controls and BuildStagePills exposes P
   assert.ok(pillsHtml.includes('data-build-pathtrace-btn="true"'));
   assert.ok(pillsHtml.includes('aria-pressed="true"'));
   assert.ok(pillsHtml.includes('패스트레이스'));
+});
+
+test('v0.5.164 barocad preflightScript / repairScript / formatScript / lintScript integration in BuildCodeWorkbench', () => {
+  const typoSource = 'box  body   size=[40,30,20]   ancor=base\n';
+
+  const linted = lintBarocadSourceSafe(typoSource);
+  assert.equal(linted.ok, false);
+  assert.ok(linted.issues.length >= 1);
+  assert.equal(linted.issues[0]?.line, 1);
+
+  const preflight = preflightAndRepairBarocadSource(typoSource, true);
+  assert.equal(preflight.ok, true);
+  assert.equal(preflight.changed, true);
+  assert.equal(preflight.fixes.length, 1);
+  assert.equal(preflight.fixes[0]?.from, 'ancor');
+  assert.equal(preflight.fixes[0]?.to, 'anchor');
+  assert.ok(preflight.source.includes('anchor=base'));
+
+  const repaired = repairBarocadSourceSafe(typoSource);
+  assert.equal(repaired.ok, true);
+  assert.equal(repaired.changed, true);
+  assert.equal(repaired.fixes.length, 1);
+
+  const formatted1 = formatBarocadSourceSafe(repaired.source);
+  assert.equal(formatted1.ok, true);
+  if (formatted1.ok) {
+    assert.equal(formatted1.changed, true);
+    const formatted2 = formatBarocadSourceSafe(formatted1.source);
+    assert.equal(formatted2.ok, true);
+    if (formatted2.ok) {
+      assert.equal(formatted2.changed, false);
+      assert.equal(formatted2.source, formatted1.source);
+    }
+  }
+
+  const draftEval = evaluateBuildCodeDraft(typoSource, 'TypoPart');
+  assert.equal(draftEval.stats.ok, false);
+  assert.ok(draftEval.stats.lintIssues.length >= 1);
+  assert.equal(draftEval.stats.repairableFixes.length, 1);
+
+  const wbHtmlKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BuildCodeWorkbench, {
+        fileName: 'TypoPart',
+        currentBarocadSource: typoSource,
+        hasDocNodes: true,
+        render: defaultRender(),
+        liveAiConnected: false,
+        streaming: false,
+        onApplySource: () => ({ ok: true }),
+      }),
+    ),
+  );
+  assert.ok(wbHtmlKo.includes('data-build-code-format="true"'));
+  assert.ok(wbHtmlKo.includes('data-build-code-auto-fix="true"'));
+  assert.ok(wbHtmlKo.includes('data-build-code-lint-status="issues"'));
+  assert.ok(wbHtmlKo.includes('정렬'));
+  assert.ok(wbHtmlKo.includes('자동 수정 (1)'));
+
+  const cleanEval = evaluateBuildCodeDraft('box body size=[40, 30, 20] anchor=base\n', 'CleanPart');
+  assert.equal(cleanEval.stats.ok, true);
+  assert.equal(cleanEval.stats.lintIssues.length, 0);
+  assert.equal(cleanEval.stats.repairableFixes.length, 0);
 });
 
 
