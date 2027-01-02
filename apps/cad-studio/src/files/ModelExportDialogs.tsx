@@ -52,6 +52,8 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     changeStlUnit,
     cancelStlExport,
     exportStl,
+    exportPrintPackage,
+    printPackageBusy = false,
     dxfAsk = false,
     dxfPlane = 'XY',
     dxfEstimate = null,
@@ -270,7 +272,23 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
               {t('stlExport.audit.nativeBoundaryNote')}{hasOpen ? ` ${t('stlExport.audit.openSurfaceWarn')}` : ''}
             </div>
           </AuditDisclosure>
-          <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={stlBusy || stlTargets.length === 0 || fileStemInvalid} onClick={() => void exportStl()}>{stlBusy ? t('stlExport.preparing') : t('stlExport.exportBtn')}</Button><Button ref={stlCancelButton} variant="outline" size="sm" onClick={cancelStlExport}>{t('stlExport.cancelBtn')}</Button></div>
+          <div className="row-actions">
+            <Button variant="default" size="sm" className="primary" disabled={stlBusy || stlTargets.length === 0 || fileStemInvalid} onClick={() => void exportStl()}>{stlBusy ? t('stlExport.preparing') : t('stlExport.exportBtn')}</Button>
+            {exportPrintPackage && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="border-primary/50 text-[12px] text-foreground hover:border-primary hover:bg-primary/10"
+                data-stl-export-print-package="true"
+                disabled={stlBusy || printPackageBusy || stlTargets.length === 0 || fileStemInvalid}
+                onClick={() => void exportPrintPackage()}
+              >
+                {printPackageBusy ? t('mfg.print.package.exportingBtn') : t('mfg.print.package.stlDialogBtn')}
+              </Button>
+            )}
+            <Button ref={stlCancelButton} variant="outline" size="sm" onClick={cancelStlExport}>{t('stlExport.cancelBtn')}</Button>
+          </div>
         </div>
       </div>}
       {dxfAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('dxfExport.title')} data-dxf-export-dialog="true" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelDxfExport?.(); } }}>

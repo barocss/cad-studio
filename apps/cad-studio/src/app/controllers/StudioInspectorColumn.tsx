@@ -60,6 +60,7 @@ import {
   resolveSelectedOpenPathSweepTarget,
 } from '../../sketch/openPathSweepBridge';
 import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
+import { buildMakerStarterDoc } from '../quickstartTemplates';
 import { NO_INSTANCES, PALETTE_EXTRA } from '../studioConstants';
 import { resolveInspectorSurface } from '../workspaceIa';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
@@ -737,6 +738,35 @@ export function StudioInspectorColumn({
               printFace: printFaceControls,
               placement: printPlacement,
               printerControls: printPrinterControls,
+              packageExport: {
+                busy: modelExports.printPackageBusy,
+                onExport: mode => {
+                  const selectedPrinter = printPrinterControls.printers.find(p => p.id === printPrinterControls.printerId);
+                  void modelExports.exportPrintPackage({
+                    toleranceMode: mode,
+                    supportsEnabled: printOptions.supports,
+                    printerLabel: selectedPrinter?.label,
+                  });
+                },
+              },
+              starterTemplates: {
+                onLoadTemplate: templateId => {
+                  const built = buildMakerStarterDoc(templateId);
+                  setMaterial('pla');
+                  commit(built.doc);
+                  const currentLocale = loadStudioLocale();
+                  const modeKey = built.recommendedMode === 'precision-fit'
+                    ? 'mfg.print.tolerance.precisionLabel'
+                    : built.recommendedMode === 'kid-safe-durability'
+                      ? 'mfg.print.tolerance.durabilityLabel'
+                      : 'mfg.print.tolerance.standardLabel';
+                  setToast({
+                    title: studioT(currentLocale, 'mfg.print.starter.loadedTitle', { name: built.fileName }),
+                    hint: studioT(currentLocale, 'mfg.print.starter.loadedHint', { mode: studioT(currentLocale, modeKey) }),
+                    detail: '',
+                  });
+                },
+              },
             }}
             cam={{
               options: camOptions,

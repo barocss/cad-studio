@@ -27,7 +27,21 @@ import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import type { PrintOptions, PrintState } from './usePrintLayers';
-import type { PrintPreviewPatch } from './printSettings';
+import {
+  PRINT_TOLERANCE_MODES,
+  SINGLE_PLA_DEFAULT_PRESET,
+  computeToleranceCompensation,
+  estimatePlaPrintMetrics,
+  getPrintToleranceProfile,
+  loadPrintToleranceMode,
+  savePrintToleranceMode,
+  type PrintPreviewPatch,
+  type PrintToleranceMode,
+} from './printSettings';
+import {
+  MAKER_STARTER_TEMPLATES,
+  type MakerStarterTemplateId,
+} from '../app/quickstartTemplates';
 
 const directions: { label: string; value: Vec3 }[] = [
   { label: '+Z', value: [0, 0, 1] }, { label: '+X', value: [1, 0, 0] }, { label: '+Y', value: [0, 1, 0] },
@@ -176,12 +190,41 @@ export function localizePrintScopeSummary(raw: string, t: StudioTranslateFn, loc
   return raw;
 }
 
-export function PrintPanel({ options, onOptions, onDirection, state, reason, warnings = [], scopeHint, resetKey, printFace, placement, printerControls }: {
+export interface PrintPackageExportControls {
+  readonly busy?: boolean;
+  onExport(mode: PrintToleranceMode): void;
+}
+
+export interface PrintStarterTemplateControls {
+  onLoadTemplate(id: MakerStarterTemplateId): void;
+}
+
+export function PrintPanel({
+  options,
+  onOptions,
+  onDirection,
+  state,
+  reason,
+  warnings = [],
+  scopeHint,
+  resetKey,
+  printFace,
+  placement,
+  printerControls,
+  toleranceMode: controlledToleranceMode,
+  onToleranceModeChange,
+  packageExport,
+  starterTemplates,
+}: {
   options: PrintOptions; resetKey?: unknown;
   onOptions(value: PrintPreviewPatch): void; onDirection(value: Vec3 | undefined): void; state: PrintState; reason?: string; warnings?: readonly string[]; scopeHint?: string;
   printFace?: PrintFaceControls;
   placement?: PrintBedPlacementAssessment;
   printerControls?: PrintPrinterControls;
+  toleranceMode?: PrintToleranceMode;
+  onToleranceModeChange?(mode: PrintToleranceMode): void;
+  packageExport?: PrintPackageExportControls;
+  starterTemplates?: PrintStarterTemplateControls;
 }) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -197,7 +240,20 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
   const [newZ, setNewZ] = useState('180');
   const [newLayer, setNewLayer] = useState('0.2');
   const [addError, setAddError] = useState<string | null>(null);
-  const [infillPct, setInfillPct] = useState<15 | 20 | 40 | 100>(20);
+  const [internalToleranceMode, setInternalToleranceMode] = useState<PrintToleranceMode>(() => loadPrintToleranceMode());
+  const activeToleranceMode = controlledToleranceMode ?? internalToleranceMode;
+  const activeProfile = getPrintToleranceProfile(activeToleranceMode);
+  const activeCompensation = computeToleranceCompensation(activeToleranceMode);
+  const [infillPct, setInfillPct] = useState<15 | 20 | 30 | 40 | 100>(() => activeProfile.infillPct);
+
+  const selectToleranceMode = (nextMode: PrintToleranceMode) => {
+    const nextProfile = getPrintToleranceProfile(nextMode);
+    setInternalToleranceMode(nextMode);
+    savePrintToleranceMode(nextMode);
+    setInfillPct(nextProfile.infillPct);
+    onOptions({ layerHeight: nextProfile.layerHeightMm });
+    onToleranceModeChange?.(nextMode);
+  };
 
   const d = !reason && state.stage === 'ready' ? state.display : null, max = Math.max(0, (state.count ?? d?.summary.count ?? 1) - 1), shown = Math.min(options.layer, max);
   const direction = options.direction ? directions.findIndex(x => x.value.every((v, i) => v === options.direction![i])) : -1;
@@ -263,6 +319,124 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       {!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label={t('printPanel.aria.contourWarning')}> {warnings.join(' ')}</span>}
       {scopeHint && <span aria-label={t('printPanel.aria.sourceScope')}> {localizePrintScopeSummary(scopeHint, t, locale)}</span>}
     </div>
+    <section
+      className="flex flex-col gap-2 rounded-md border border-border/70 bg-card/40 p-2.5"
+      aria-label={t('mfg.print.pla.cardTitle')}
+      data-print-pla-preset={SINGLE_PLA_DEFAULT_PRESET.id}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="text-[12px] font-semibold text-foreground">{t('mfg.print.pla.cardTitle')}</span>
+        <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+          {t('mfg.print.pla.defaultBadge')}
+        </span>
+      </div>
+      <div
+        className="grid grid-cols-3 gap-1"
+        role="radiogroup"
+        aria-label={t('mfg.print.tolerance.groupAria')}
+        data-print-tolerance-mode={activeToleranceMode}
+      >
+        {PRINT_TOLERANCE_MODES.map(modeId => {
+          const isActive = activeToleranceMode === modeId;
+          const labelKey = modeId === 'precision-fit'
+            ? 'mfg.print.tolerance.precisionLabel'
+            : modeId === 'kid-safe-durability'
+              ? 'mfg.print.tolerance.durabilityLabel'
+              : 'mfg.print.tolerance.standardLabel';
+          const shortKey = modeId === 'precision-fit'
+            ? 'mfg.print.tolerance.precisionShort'
+            : modeId === 'kid-safe-durability'
+              ? 'mfg.print.tolerance.durabilityShort'
+              : 'mfg.print.tolerance.standardShort';
+          return (
+            <Button
+              key={modeId}
+              type="button"
+              role="radio"
+              aria-checked={isActive}
+              size="sm"
+              variant="outline"
+              data-print-tolerance-option={modeId}
+              className={
+                isActive
+                  ? 'h-auto flex-col items-start gap-0.5 border-primary bg-primary/15 px-2 py-1.5 text-left text-[12px] font-semibold text-foreground shadow-xs hover:bg-primary/20'
+                  : 'h-auto flex-col items-start gap-0.5 border-border/70 bg-transparent px-2 py-1.5 text-left text-[12px] font-normal text-muted-foreground hover:border-border hover:text-foreground'
+              }
+              onClick={() => selectToleranceMode(modeId)}
+            >
+              <span className="w-full truncate text-[12px] leading-tight">{t(labelKey)}</span>
+              <span className="w-full truncate font-mono text-[10.5px] leading-tight text-muted-foreground">
+                {t(shortKey)}
+              </span>
+            </Button>
+          );
+        })}
+      </div>
+      <div className="flex flex-col gap-0.5 rounded border border-border/50 bg-background/40 px-2 py-1.5 text-[12px] leading-snug text-foreground">
+        <div className="font-mono text-[11.5px]" data-print-tolerance-layer-spec="true">
+          {t('mfg.print.tolerance.layerSpec', {
+            layer: activeProfile.layerHeightMm.toFixed(2),
+            walls: activeProfile.perimeters,
+            infill: activeProfile.infillPct,
+            pattern: activeProfile.infillPattern,
+          })}
+        </div>
+        <div className="font-mono text-[11.5px] text-primary" data-print-tolerance-clearance-spec="true">
+          {t('mfg.print.tolerance.clearanceSpec', {
+            xy: activeCompensation.xyClearanceMm.toFixed(2),
+            bore: activeCompensation.diametralClearanceMm.toFixed(2),
+          })}
+        </div>
+        {activeToleranceMode === 'kid-safe-durability' && (
+          <div className="text-[11.5px] text-muted-foreground" data-print-tolerance-corner-spec="true">
+            {t('mfg.print.tolerance.durabilityCornerSpec', {
+              fillet: activeCompensation.recommendedOuterFilletMm.toFixed(1),
+              snap: activeCompensation.snapJointClearanceMm.toFixed(2),
+            })}
+          </div>
+        )}
+      </div>
+      {packageExport && (
+        <Button
+          type="button"
+          size="sm"
+          variant="default"
+          className="w-full text-[12px] font-medium"
+          data-print-export-package="true"
+          disabled={Boolean(packageExport.busy)}
+          onClick={() => packageExport.onExport(activeToleranceMode)}
+        >
+          {packageExport.busy ? t('mfg.print.package.exportingBtn') : t('mfg.print.package.exportBtn')}
+        </Button>
+      )}
+      {starterTemplates && (
+        <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2" data-print-starter-templates="true">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[12px] font-semibold text-foreground">{t('mfg.print.starter.title')}</span>
+            <span className="text-[11.5px] text-muted-foreground">{t('mfg.print.starter.subtitle')}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {MAKER_STARTER_TEMPLATES.map(tpl => (
+              <Button
+                key={tpl.id}
+                type="button"
+                size="xs"
+                variant="outline"
+                data-print-starter-template={tpl.id}
+                className="h-auto flex-col items-start gap-0.5 border-border/70 px-2 py-1.5 text-left text-[12px] hover:border-primary/60 hover:bg-primary/10"
+                onClick={() => {
+                  starterTemplates.onLoadTemplate(tpl.id);
+                  selectToleranceMode(tpl.recommendedMode);
+                }}
+              >
+                <span className="w-full truncate text-[12px] font-medium text-foreground">{t(tpl.titleKey)}</span>
+                <span className="w-full truncate text-[10.5px] text-muted-foreground">{t(tpl.subtitleKey)}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
     {(printerControls || placement) && (
       <section className="print-placement-box" aria-label={t('print.aria.printerBedPlacement')}>
         <div className="print-placement-header">
@@ -554,17 +728,17 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
       <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Checkbox aria-label={t('mfg.print.aria.printSupports')} checked={options.supports} onCheckedChange={supports => onOptions({ supports })} /> {t('mfg.print.supportsLabel')}</label>
     </div>
     {d && (() => {
-      const layerH = Math.max(0.05, d.summary.layerHeight.value || 0.2);
+      const layerH = Math.max(0.05, d.summary.layerHeight.value || activeProfile.layerHeightMm);
       const firstBounds = placement?.scopeBodies.find(b => b.boundsMm)?.boundsMm;
-      const dims = firstBounds ?? [40, 40, Math.max(1, d.top)];
-      const bboxVolMm3 = Math.max(1, dims[0] * dims[1] * dims[2]);
-      const estSolidVolMm3 = bboxVolMm3 * 0.45;
-      const shellFrac = 0.28;
-      const effectiveVolMm3 = estSolidVolMm3 * (shellFrac + (1 - shellFrac) * (infillPct / 100)) + (options.supports ? d.summary.supportVolume : 0);
-      const filamentMassG = (effectiveVolMm3 / 1000) * 1.24;
-      const volumetricRateMm3PerMin = 480 * (layerH / 0.2);
-      const estMinutes = Math.max(1, Math.round(effectiveVolMm3 / Math.max(60, volumetricRateMm3PerMin) + d.summary.count * 0.06));
-      const timeLabel = estMinutes >= 60 ? `${Math.floor(estMinutes / 60)}h ${estMinutes % 60}m` : `${estMinutes}m`;
+      const dims: readonly [number, number, number] = firstBounds ?? [40, 40, Math.max(1, d.top)];
+      const metrics = estimatePlaPrintMetrics({
+        boundsMm: dims,
+        profile: activeProfile,
+        infillPctOverride: infillPct,
+        layerHeightOverrideMm: layerH,
+        supports: options.supports,
+        supportVolumeMm3: d.summary.supportVolume,
+      });
       const isWatertight = warnings.length === 0;
       return (
         <div
@@ -589,7 +763,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
           <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">{t('mfg.print.slicing.infillLabel')}</span>
             <div className="flex items-center gap-1" role="radiogroup" aria-label={t('mfg.print.slicing.infillLabel')}>
-              {([15, 20, 40, 100] as const).map(pct => (
+              {([15, 20, 30, 40, 100] as const).map(pct => (
                 <Button
                   key={pct}
                   type="button"
@@ -613,11 +787,11 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
           <div className="grid grid-cols-2 gap-2 border-t border-border/40 pt-1.5">
             <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">{t('mfg.print.slicing.estTimeLabel')}</div>
-              <div className="font-mono text-[12px] font-semibold text-foreground" data-print-est-time="true">{timeLabel}</div>
+              <div className="font-mono text-[12px] font-semibold text-foreground" data-print-est-time="true">{metrics.estimatedTimeLabel}</div>
             </div>
             <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">{t('mfg.print.slicing.filamentMassLabel')}</div>
-              <div className="font-mono text-[12px] font-semibold text-foreground" data-print-filament-mass="true">{filamentMassG.toFixed(1)} g</div>
+              <div className="font-mono text-[12px] font-semibold text-foreground" data-print-filament-mass="true">{metrics.filamentMassG.toFixed(1)} g</div>
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@
 // that immediately surface as tactile canvas sliders for zero-CLI onboarding.
 import { emptyDoc, prefixDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
+import type { PrintToleranceMode } from '../viewport/printSettings';
 
 export type QuickstartCardId = 'nema17' | 'enclosure' | 'import' | 'blank-sketch';
 
@@ -208,4 +209,134 @@ export function sliderBoundsForParameter(name: string, value: number): Parameter
     return { min: alignMinToStep(value - span, step), max: Math.round(value + span), step };
   }
   return { min: -50, max: 50, step: 1 };
+}
+
+/** Beginner-friendly verified PLA 3D printing starter templates (#2380). */
+export type MakerStarterTemplateId = 'pla-adapter' | 'pla-desk-clip' | 'pla-utility-box';
+
+export interface MakerStarterTemplate {
+  readonly id: MakerStarterTemplateId;
+  readonly fileName: string;
+  readonly titleKey: StudioMessageKey;
+  readonly subtitleKey: StudioMessageKey;
+  readonly recommendedMode: PrintToleranceMode;
+}
+
+export const MAKER_STARTER_TEMPLATES: readonly MakerStarterTemplate[] = Object.freeze([
+  Object.freeze({
+    id: 'pla-adapter',
+    fileName: 'PLA-Precision-Adapter',
+    titleKey: 'mfg.print.starter.adapterTitle',
+    subtitleKey: 'mfg.print.starter.adapterSub',
+    recommendedMode: 'precision-fit',
+  }),
+  Object.freeze({
+    id: 'pla-desk-clip',
+    fileName: 'PLA-Desk-Cable-Clip',
+    titleKey: 'mfg.print.starter.clipTitle',
+    subtitleKey: 'mfg.print.starter.clipSub',
+    recommendedMode: 'kid-safe-durability',
+  }),
+  Object.freeze({
+    id: 'pla-utility-box',
+    fileName: 'PLA-Utility-Box',
+    titleKey: 'mfg.print.starter.boxTitle',
+    subtitleKey: 'mfg.print.starter.boxSub',
+    recommendedMode: 'pla-standard',
+  }),
+]);
+
+function plaAdapterDoc(): StudioDoc {
+  const doc = emptyDoc();
+  doc.process = 'fdm';
+  doc.printPreview = { version: 1, layerHeight: 0.16, supports: false, printed: true };
+  doc.parameters = {
+    flange_size: 44,
+    height: 12,
+    bore_radius: 10.15,
+    bolt_radius: 1.75,
+  };
+  doc.nodes = [
+    {
+      kind: 'sketch',
+      profile: 'rectangle',
+      min: [0, 0],
+      max: [{ parameter: 'flange_size' }, { parameter: 'flange_size' }],
+    },
+    { kind: 'extrude', sketch: 0, height: { parameter: 'height' } },
+    { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [22, 22], radius: { parameter: 'bore_radius' } },
+    { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [7, 7], radius: { parameter: 'bolt_radius' }, pattern: { count: 4, about: [22, 22] } },
+  ];
+  return prefixDoc(doc, doc.nodes.length);
+}
+
+function plaDeskClipDoc(): StudioDoc {
+  const doc = emptyDoc();
+  doc.process = 'fdm';
+  doc.printPreview = { version: 1, layerHeight: 0.2, supports: false, printed: true };
+  doc.parameters = {
+    clip_length: 42,
+    clip_width: 24,
+    clip_height: 14,
+    cable_radius: 5.5,
+  };
+  doc.nodes = [
+    {
+      kind: 'sketch',
+      profile: 'rectangle',
+      min: [0, 0],
+      max: [{ parameter: 'clip_length' }, { parameter: 'clip_width' }],
+    },
+    { kind: 'extrude', sketch: 0, height: { parameter: 'clip_height' } },
+    { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [14, 12], radius: { parameter: 'cable_radius' } },
+    { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [28, 12], radius: { parameter: 'cable_radius' } },
+  ];
+  return prefixDoc(doc, doc.nodes.length);
+}
+
+function plaUtilityBoxDoc(): StudioDoc {
+  const doc = emptyDoc();
+  doc.process = 'fdm';
+  doc.printPreview = { version: 1, layerHeight: 0.2, supports: false, printed: true };
+  doc.parameters = {
+    width: 60,
+    depth: 45,
+    height: 24,
+    wall: 2.4,
+  };
+  doc.nodes = [
+    {
+      kind: 'sketch',
+      profile: 'rectangle',
+      min: [0, 0],
+      max: [{ parameter: 'width' }, { parameter: 'depth' }],
+    },
+    { kind: 'extrude', sketch: 0, height: { parameter: 'height' } },
+    {
+      kind: 'shell',
+      parent: { node: 1, side: 'solid' },
+      open: ['n1.top'],
+      thickness: { parameter: 'wall' },
+    },
+  ];
+  return prefixDoc(doc, doc.nodes.length);
+}
+
+/** Builds a kernel-verified parametric PLA starter document along with its recommended tolerance mode. */
+export function buildMakerStarterDoc(id: MakerStarterTemplateId): {
+  readonly doc: StudioDoc;
+  readonly fileName: string;
+  readonly recommendedMode: PrintToleranceMode;
+} {
+  const meta = MAKER_STARTER_TEMPLATES.find(item => item.id === id) ?? MAKER_STARTER_TEMPLATES[0];
+  const doc = id === 'pla-desk-clip'
+    ? plaDeskClipDoc()
+    : id === 'pla-utility-box'
+      ? plaUtilityBoxDoc()
+      : plaAdapterDoc();
+  return {
+    doc,
+    fileName: meta.fileName,
+    recommendedMode: meta.recommendedMode,
+  };
 }
