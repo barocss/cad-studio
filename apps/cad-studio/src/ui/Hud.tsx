@@ -235,6 +235,11 @@ export function resolveHudNumericStep(opts: {
   if (field.kind === 'count') return 1;
   const micro = shiftKey ? 0.2 : 1;
   if (field.kind === 'ratio') {
+    const isKFactor =
+      (field.key === 'k' || field.key === 'kFactor')
+      && cmdId !== 'scale'
+      && (cmdId.startsWith('sheet-') || (typeof numberRule === 'object' && 'rangeMin' in numberRule && numberRule.unit === 'unitless'));
+    if (isKFactor) return shiftKey ? 0.005 : 0.01;
     return Math.max(0.01, Math.round(0.05 * micro * 1000) / 1000);
   }
   const absCur = Number.isFinite(cur) ? Math.abs(cur) : 0;
@@ -617,7 +622,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const fieldExpr = exprDrafts[field.key];
     const exprError = fieldExpr?.error ?? null;
     const exprErrorId = exprError ? `hud-expr-error-${field.key}` : undefined;
-    const exprUnit = resolvedUnit === 'mm' ? ' mm' : resolvedUnit === 'deg' ? '°' : resolvedUnit === 'ratio' ? ' ×' : '';
+    const isDimensionlessRatioField =
+      numberRule === 'open-unit'
+      || (typeof numberRule === 'object' && 'rangeMin' in numberRule && numberRule.unit === 'unitless')
+      || ((field.key === 'k' || field.key === 'kFactor') && active.cmd.id !== 'scale' && (active.cmd.id.startsWith('sheet-') || Boolean(specBounds?.openUnit)));
+    const exprUnit = resolvedUnit === 'mm' ? ' mm' : resolvedUnit === 'deg' ? '°' : resolvedUnit === 'ratio' && !isDimensionlessRatioField ? ' ×' : '';
     const exprHint = fieldExpr && fieldExpr.ok && fieldExpr.value !== null
       ? fieldExpr.assignment
         ? `${fieldExpr.assignment.name} = ${field.kind === 'count' ? Math.round(fieldExpr.value) : fieldExpr.value}${exprUnit} · press Enter`
@@ -1156,7 +1165,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               e.preventDefault();
               commitExpression(pasted);
             }} />}
-        {resolvedUnit === 'mm' && <em>mm</em>}{resolvedUnit === 'deg' && <em>°</em>}{resolvedUnit === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}</span>
+        {resolvedUnit === 'mm' && <em>mm</em>}{resolvedUnit === 'deg' && <em>°</em>}{resolvedUnit === 'ratio' && !isDimensionlessRatioField && <em>×</em>}</span>
         {!editingExpr && Number.isFinite(Number(value)) && (
           <span className="inline-flex flex-col ml-0.5 shrink-0" data-hud-spinbox={field.key}>
             <button
@@ -1322,13 +1331,19 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </span>
         );
       }
+      const isKFactorSliderField =
+        isDimensionlessRatioField
+        && (field.key === 'k' || field.key === 'kFactor');
       const isQuickSliderField =
-        (resolvedUnit === 'mm' || resolvedUnit === 'deg')
-        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'w', 'width', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
+        isKFactorSliderField
+        || (
+          (resolvedUnit === 'mm' || resolvedUnit === 'deg')
+          && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'w', 'width', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key)
+        );
       const showQuickSlider =
         !editingExpr
         && isQuickSliderField
-        && !invalidNumber
+        && (!invalidNumber || isKFactorSliderField)
         && value !== ''
         && Number.isFinite(Number(value));
       if (isQuickSliderField) {
@@ -1387,7 +1402,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             values: active.values,
             defaultNum: Number(active.cmd.defaults?.(active.ctx)?.[field.key]),
           });
-          const sMax = isSignedSurfaceOffset
+          const sMax = isKFactorSliderField
+            ? 1
+            : isSignedSurfaceOffset
             ? (Math.abs(curNum) <= 25 ? 25 : Math.min(1000, Math.ceil((Math.abs(curNum) * 1.2) / 10) * 10))
             : active.cmd.id === 'spring' && field.key === 'd' && proactiveMax !== null
               ? proactiveMax
@@ -1429,7 +1446,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             || numberRule === 'nonnegative-mm'
             || numberRule === 'nonnegative'
             || Boolean(specBounds?.zeroNeutral);
-          const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
+          const sMin = isKFactorSliderField
+            ? 0
+            : isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
             : specBounds?.min !== undefined && resolvedUnit === 'deg'
               ? specBounds.min
@@ -1450,11 +1469,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             cur: curNum,
             numberRule,
           });
-          const baseStep =
-            resolvedUnit === 'deg' && sMax === 360 && sMin === 1 && rawStep > 1
+          const baseStep = isKFactorSliderField
+            ? 0.01
+            : resolvedUnit === 'deg' && sMax === 360 && sMin === 1 && rawStep > 1
               ? 1
               : rawStep;
-          const sStep = alignHudSliderStep(sMin, sMax, baseStep, curNum);
+          const sStep = isKFactorSliderField ? 0.01 : alignHudSliderStep(sMin, sMax, baseStep, curNum);
           if (sMax > sMin) {
             sliderRow = (
               <span className="hud-slider-row" data-hud-slider={field.key}>

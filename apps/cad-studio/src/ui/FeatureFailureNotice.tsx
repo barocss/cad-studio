@@ -39,6 +39,8 @@ const VALIDATION_FIELD_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.fr
   pitch: 'diagnostic.field.pitch',
   'scale factor': 'diagnostic.field.scaleFactor',
   factor: 'diagnostic.field.factor',
+  'k-factor': 'hud.field.kFactor',
+  'k-factor (0.5: estimate)': 'hud.field.kFactorEstimate',
   offset: 'diagnostic.field.offset',
   count: 'diagnostic.field.count',
   clearance: 'diagnostic.field.clearance',
@@ -256,6 +258,12 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   }
   if (/^The fillet runs off its faces\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.contactLeavesFace.title');
+  }
+  if (/^The bead['’]s seam is not flat\.?$/i.test(trimmed)) {
+    return studioT(locale, 'mesh.error.beadSeamNotPlanar');
+  }
+  if (/^That joint takes no fillet bead\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.frameWeld.noFilletBead');
   }
   if (/^These fillets meet at a corner\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.vertexBlendUnsupported.title');
@@ -475,6 +483,12 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   }
   if (/^A cap sits on a square end\b/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.capEnd.hint');
+  }
+  if (/^A coped or envelope-trimmed end meets its member along a curve:\s*a fillet bead there is not modelled\.?$/i.test(trimmed)) {
+    return studioT(locale, 'mesh.error.beadCopedCurveHint');
+  }
+  if (/^Use fillet on square-end\/gusset joints, groove on mitres, and corner on flush caps\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.frameWeld.beadTypeHint');
   }
   if (/^Choose a position between the body['’]s minimum and maximum along that axis\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.splitMissesBody.hint');
@@ -847,6 +861,21 @@ export function FeatureFailureNotice({
       hintKey: 'diagnostic.capEnd.hint',
       badgeKey: 'diagnostic.capEnd.badge',
     },
+    BEAD_SEAM_NOT_PLANAR: {
+      titleKey: 'mesh.error.beadSeamNotPlanar',
+      hintKey: 'mesh.error.beadCopedCurveHint',
+      badgeKey: 'diagnostic.badge.geometry',
+    },
+    BEAD_KIND: {
+      titleKey: 'hud.frameWeld.noFilletBead',
+      hintKey: 'hud.frameWeld.beadTypeHint',
+      badgeKey: 'diagnostic.badge.geometry',
+    },
+    GUSSET_FIT: {
+      titleKey: 'mesh.error.gussetFit',
+      hintKey: 'mesh.error.gussetFit',
+      badgeKey: 'diagnostic.badge.geometry',
+    },
   };
   const mappedCode = localizedCodeMap[codeUpper];
   const rawTitle = error.title.trim();
@@ -1066,13 +1095,19 @@ export function FeatureFailureNotice({
         const showMeasured = kd.measured !== undefined && !suppressBogusMetrics && !hideNegativeSentinel;
         const showLimit = displayLimit !== undefined && !suppressBogusMetrics;
         if (!showMeasured && !showLimit && entities.length === 0) return null;
+        const isKFactorDiagnostic =
+          kd.context?.unitless === true
+          || kd.context?.fieldKey === 'k'
+          || kd.context?.fieldKey === 'kFactor'
+          || /k-?factor|k-?팩터/i.test(rawCombined);
+        const displayMetricUnit = unit === 'ratio' && isKFactorDiagnostic ? 'unitless' : unit;
         return (
           <div className="hud-error-meta mono">
             {showMeasured && (
-              <span>{metricLabels.measured}: {formatDiagnosticValue(kd.measured!, unit)}</span>
+              <span>{metricLabels.measured}: {formatDiagnosticValue(kd.measured!, displayMetricUnit)}</span>
             )}
             {showLimit && (
-              <span>{metricLabels.limit}: {formatDiagnosticValue(displayLimit!, unit)}</span>
+              <span>{metricLabels.limit}: {formatDiagnosticValue(displayLimit!, displayMetricUnit)}</span>
             )}
             {entities.slice(0, 3).map(entity => {
               const label = localizeDiagnosticEntityChip(humanizeFaceName(entity.id, doc), locale);

@@ -17,7 +17,7 @@ import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** Unit for numeric bounds carried by a structured `KernelDiagnostic` (compatible with #907). */
-export type KernelDiagnosticUnit = 'mm' | 'deg' | 'count' | 'ratio';
+export type KernelDiagnosticUnit = 'mm' | 'deg' | 'count' | 'ratio' | 'unitless';
 
 /**
  * Structured diagnostic payload matching #907 (`@barocss/cad` `KernelDiagnostic`).
@@ -101,7 +101,7 @@ export function isKernelDiagnostic(value: unknown): value is KernelDiagnostic {
   if (d.entityIds !== undefined && (!Array.isArray(d.entityIds) || !d.entityIds.every(x => typeof x === 'string'))) return false;
   if (d.measured !== undefined && (typeof d.measured !== 'number' || !Number.isFinite(d.measured))) return false;
   if (d.limit !== undefined && (typeof d.limit !== 'number' || !Number.isFinite(d.limit))) return false;
-  if (d.unit !== undefined && d.unit !== 'mm' && d.unit !== 'deg' && d.unit !== 'count' && d.unit !== 'ratio') return false;
+  if (d.unit !== undefined && d.unit !== 'mm' && d.unit !== 'deg' && d.unit !== 'count' && d.unit !== 'ratio' && d.unit !== 'unitless') return false;
   if (d.location !== undefined && (!Array.isArray(d.location) || d.location.length !== 3 || !d.location.every(x => typeof x === 'number' && Number.isFinite(x)))) return false;
   if (d.recoveryHint !== undefined && typeof d.recoveryHint !== 'string') return false;
   if (d.context !== undefined && (typeof d.context !== 'object' || d.context === null || Array.isArray(d.context))) return false;
@@ -128,6 +128,7 @@ export function formatDiagnosticValue(value: number, unit: KernelDiagnosticUnit 
       ? Number(value.toFixed(2)).toString()
       : Number(value.toFixed(3)).toString();
   if (unit === 'deg') return `${rounded}°`;
+  if (unit === 'unitless') return `${rounded}`;
   if (unit === 'ratio') return `${rounded}×`;
   if (unit === 'count') return `${Math.round(value)}`;
   return `${rounded} mm`;
@@ -740,10 +741,15 @@ function buildDiagnosticSummary(
     return `${failure.title}${entitySuffix}${limitText}`;
   }
   if (diagnostic.measured !== undefined && diagnostic.limit !== undefined) {
+    const summaryUnit: KernelDiagnosticUnit =
+      unit === 'ratio'
+      && (diagnostic.context?.unitless === true || diagnostic.context?.fieldKey === 'k' || diagnostic.context?.fieldKey === 'kFactor')
+        ? 'unitless'
+        : unit;
     return studioT(locale, 'diagnostic.summary.vsLimit', {
       title: family === 'fillet' ? studioT(locale, 'diagnostic.radiusExceedsFace.title') : failure.title,
-      measured: formatDiagnosticValue(diagnostic.measured, unit),
-      limit: formatDiagnosticValue(diagnostic.limit, unit),
+      measured: formatDiagnosticValue(diagnostic.measured, summaryUnit),
+      limit: formatDiagnosticValue(diagnostic.limit, summaryUnit),
       entity: entitySuffix,
     });
   }

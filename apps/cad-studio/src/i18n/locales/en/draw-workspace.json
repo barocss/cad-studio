@@ -464,5 +464,17 @@
   "drawWs.bom.colBought": "BOUGHT",
   "drawWs.bom.colMass": "MASS [{unit}]",
   "drawWs.bom.footnoteMass": "{count} part(s); the mass is each line's whole (an element's is in its part's)",
-  "drawWs.bom.footnoteSource": "Rows and sources are yours (none built in); not validated for manufacturing"
+  "drawWs.bom.footnoteSource": "Rows and sources are yours (none built in); not validated for manufacturing",
+  "drawWs.caption.flatPattern": "FLAT PATTERN",
+  "drawWs.table.notAvailable": "NOT AVAILABLE",
+  "drawWs.bendTable.title": "BEND TABLE",
+  "drawWs.bendTable.colBend": "BEND",
+  "drawWs.bendTable.colDir": "DIR",
+  "drawWs.bendTable.colAngle": "ANGLE",
+  "drawWs.bendTable.colIncluded": "INCLUDED",
+  "drawWs.bendTable.colTableRows": "TABLE ROWS",
+  "drawWs.bendTable.bendSeq": "B{n}",
+  "drawWs.bendTable.noteKFactor": "T {t} mm; K {k} for every bend",
+  "drawWs.bendTable.noteKFactorEstimate": "T {t} mm; K {k} for every bend (estimate: use your shop's value)",
+  "drawWs.bendTable.noteFromTable": "T {t} mm; K from bend table, by bend"
 }

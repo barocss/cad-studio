@@ -171,7 +171,7 @@ export const RULE_POSITIVE_HALF: NumericDraftRule = Object.freeze({ exclusiveMin
 export const RULE_COUNTERSINK_ANGLE: NumericDraftRule = Object.freeze({ exclusiveMin: 1, exclusiveMax: 179, step: 5 });
 export const RULE_OFFSET: NumericDraftRule = Object.freeze({ step: 1 });
 export const RULE_ROTATION: NumericDraftRule = Object.freeze({ step: 5 });
-export const RULE_K_FACTOR: NumericDraftRule = Object.freeze({ min: 0, max: 1, step: 0.02 });
+export const RULE_K_FACTOR: NumericDraftRule = Object.freeze({ min: 0, max: 1, step: 0.01 });
 export const RULE_PRESS_BRAKE_MM: NumericDraftRule = Object.freeze({ min: 0, step: 0.1 });
 
 export const THREAD_SERIES_GROUPS: ReadonlyArray<readonly [string, StudioI18nKey]> = Object.freeze([

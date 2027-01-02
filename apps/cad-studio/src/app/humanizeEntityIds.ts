@@ -324,7 +324,7 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
       const customName = doc?.bodies?.[trimmed]?.name?.trim();
       if (customName) return collapseDuplicateMeshPrefix(customName);
       const nodeIdx = Number(bodyMatch[1]);
-      const base = resolveBodyNodeLabel(doc, nodeIdx);
+      const base = formatTreeFeatureLabel(resolveBodyNodeLabel(doc, nodeIdx), loadStudioLocale());
       if (bodyMatch[2] !== undefined) return `${base} #${Number(bodyMatch[2]) + 1}`;
       if (bodyMatch[3] === 'neg') return `${base} (-)`;
       if (bodyMatch[3] === 'pos') return `${base} (+)`;

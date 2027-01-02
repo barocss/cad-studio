@@ -507,5 +507,6 @@
   "sheet.relief.svgTitle": "CORNER RELIEF ({style}) & CONTOUR FLANGE",
   "sheet.relief.svgBlank": "4× Relief Blank (r≥{size}mm)",
   "sheet.relief.svgContour": "Contour ({count} bends)",
-  "sheet.relief.svgLegend": "Blue: Relieved Flat Loop · Amber: Multi-Bend Contour Section"
+  "sheet.relief.svgLegend": "Blue: Relieved Flat Loop · Amber: Multi-Bend Contour Section",
+  "numberRange.unitlessRange": "A number between {min} and {max}"
 }

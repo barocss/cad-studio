@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/inspector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatTreeFeatureLabel, translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
+import { formatFlatPatternDimensionMm } from '../sheet/flatPatternModalI18n';
 import { Slider } from '@/components/ui/slider';
 import { PointTest } from './PointTest';
 import { Icon } from './atoms';
@@ -555,7 +556,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
       {b.flat && (
         <div className="kv flex-wrap gap-1.5">
           <span>
-            {t('inspector.body.flatPattern')} <b>{fmt(Math.round(b.flat.box.max[0] * 100) / 100)} × {fmt(Math.round(b.flat.box.max[1] * 100) / 100)} mm</b>
+            {t('inspector.body.flatPattern')} <b>{formatFlatPatternDimensionMm(b.flat.box.max[0] - (b.flat.box.min?.[0] ?? 0))} × {formatFlatPatternDimensionMm(b.flat.box.max[1] - (b.flat.box.min?.[1] ?? 0))} mm</b>
           </span>
           <div className="flex items-center gap-1">
             {changes.toggleSheetUnfold3D && (() => {

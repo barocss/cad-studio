@@ -25,12 +25,13 @@ import {
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
   formatBendDetailSummary,
+  formatFlatPatternDimensionMm,
   formatFlatPatternPartLabel,
   getFlatPatternCopy,
   getFlatPatternModalFooterLayout,
 } from '../sheet/flatPatternModalI18n';
 
-const f2 = (v: number) => String(Math.round(v * 1000) / 1000);
+const f2 = (v: number) => formatFlatPatternDimensionMm(v);
 const fDeg = (v: number) => String(+v.toFixed(2));
 
 export interface FlatBendAction {

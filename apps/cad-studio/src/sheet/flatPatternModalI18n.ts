@@ -63,6 +63,17 @@ export function getFlatPatternCopy(locale: FlatPatternLocale): FlatPatternCopy {
   return FLAT_PATTERN_COPY[locale];
 }
 
+/**
+ * Formats a sheet-metal flat-pattern blank dimension (mm) with consistent 3-decimal rounding
+ * across both the Selection Inspector summary and the Flat Pattern modal (#1782), avoiding
+ * 2-decimal truncation mismatch (e.g. `114.19` vs `114.195 mm`) and `-0` artifacts.
+ */
+export function formatFlatPatternDimensionMm(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 1000) / 1000;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
 export function formatFlatPatternPartLabel(
   rawId: string,
   index: number,

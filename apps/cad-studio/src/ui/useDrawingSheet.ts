@@ -33,6 +33,7 @@ import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 import { resolveDrawingEffectiveMaterialLabel } from './drawing/projectionSheetBridge';
+import { localizeBendTableContent } from '../drawing/bendTableLocalization';
 
 /**
  * Fill empty/missing BOM material cells with the sheet's resolved effective material
@@ -59,7 +60,11 @@ function localizeDrawingTableContent<T>(content: T, locale: StudioLocale): T {
   if (!content || typeof content !== 'object' || 'error' in (content as Record<string, unknown>)) {
     return content;
   }
-  const c = content as { title?: string; columns?: readonly unknown[]; rows?: readonly (readonly unknown[])[] };
+  const bendLocalized = localizeBendTableContent(
+    content as { title?: string; columns?: readonly { key: string; label: string }[]; rows?: readonly (readonly unknown[])[]; notes?: readonly string[] },
+    locale,
+  );
+  const c = bendLocalized as { title?: string; columns?: readonly unknown[]; rows?: readonly (readonly unknown[])[] };
   const nextTitle = c.title === 'BILL OF MATERIALS' ? studioT(locale, 'bom.title') : c.title;
   const nextRows = Array.isArray(c.rows)
     ? c.rows.map(row =>

@@ -269,6 +269,7 @@ const VIEW_CAPTION_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0
   ISOMETRIC: 'drawWs.caption.iso',
   DIMETRIC: 'drawWs.caption.dimetric',
   TRIMETRIC: 'drawWs.caption.trimetric',
+  'FLAT PATTERN': 'drawWs.caption.flatPattern',
 });
 
 const BOM_HEADER_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
@@ -279,6 +280,17 @@ const BOM_HEADER_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>
   ROW: 'drawWs.bom.colRow',
   SOURCE: 'drawWs.bom.colSource',
   BOUGHT: 'drawWs.bom.colBought',
+  'BEND TABLE': 'drawWs.bendTable.title',
+  BENDS: 'drawWs.bendTable.title',
+  'NOT AVAILABLE': 'drawWs.table.notAvailable',
+  BEND: 'drawWs.bendTable.colBend',
+  DIR: 'drawWs.bendTable.colDir',
+  ANGLE: 'drawWs.bendTable.colAngle',
+  'BEND ANGLE': 'drawWs.bendTable.colAngle',
+  INCLUDED: 'drawWs.bendTable.colIncluded',
+  'TABLE ROWS': 'drawWs.bendTable.colTableRows',
+  UP: 'flatPattern.direction.up',
+  DOWN: 'flatPattern.direction.down',
 });
 
 /** Localizes hole/counterbore/countersink/depth callout tokens (`THRU`, `CBORE`, `CSK`, `× d DEEP`) (#2018). */
@@ -643,6 +655,7 @@ export function localizeDrawingSheetGroups(
   let changed = false;
   const next = groups.map(g => {
     let groupChanged = false;
+    let bendRowCounter = 0;
     const nextMarks = g.marks.map(m => {
       if (m.kind !== 'text') return m;
       const trimmed = m.text.trim();
@@ -670,6 +683,38 @@ export function localizeDrawingSheetGroups(
             return { ...m, text: localized };
           }
         }
+        if (/^its source was not run for this sheet\.?$/i.test(trimmed)) {
+          const localized = t('drawing.table.sourceNotRun');
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        const rawBendMatch = /^(?:b\d+(?:_part\d+)?\s+)?n\d+(?:_p\d+)?\.bend\d*$/i.test(trimmed);
+        if (rawBendMatch) {
+          bendRowCounter += 1;
+          const localized = t('drawWs.bendTable.bendSeq', { n: bendRowCounter });
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        const angleHeader = /^(?:ANGLE|BEND ANGLE)\s*\[([^\]]+)\]$/i.exec(trimmed);
+        if (angleHeader) {
+          const localized = `${t('drawWs.bendTable.colAngle')} [${angleHeader[1]!}]`;
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        const includedHeader = /^INCLUDED\s*\[([^\]]+)\]$/i.exec(trimmed);
+        if (includedHeader) {
+          const localized = `${t('drawWs.bendTable.colIncluded')} [${includedHeader[1]!}]`;
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
         const massHeader = /^MASS\s*\[([^\]]+)\]$/i.exec(trimmed);
         if (massHeader) {
           const localized = t('drawWs.bom.colMass', { unit: massHeader[1]! });
@@ -692,6 +737,27 @@ export function localizeDrawingSheetGroups(
             groupChanged = true;
             return { ...m, text: localized };
           }
+        }
+        return m;
+      }
+      if (g.flatPattern && g.bendNote) {
+        const bendDirNote = /^(UP|DOWN)(\s+.+)$/i.exec(trimmed);
+        if (bendDirNote) {
+          const dirLabel = t(bendDirNote[1]!.toUpperCase() === 'UP' ? 'flatPattern.direction.up' : 'flatPattern.direction.down');
+          const localized = `${dirLabel}${bendDirNote[2]!}`;
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+      }
+      const flatCaptionMatch = /^FLAT PATTERN(?:\s*(\([^)]+\)))?$/i.exec(trimmed);
+      if (flatCaptionMatch) {
+        const base = t('drawWs.caption.flatPattern');
+        const localized = flatCaptionMatch[1] ? `${base} ${flatCaptionMatch[1]}` : base;
+        if (localized !== m.text) {
+          groupChanged = true;
+          return { ...m, text: localized };
         }
         return m;
       }
@@ -820,11 +886,104 @@ function clusterSorted(values: number[], tol = 0.6): number[] {
  * so headers (`MATERIAL` / `ROW`), item names (`Bracket-01` / `QTY`), and footnotes never overlap
  * or spill beyond the A4 border or title block (#1968, #1971).
  */
+function groupBoundingBox(g: Sheet['groups'][number]): Box | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const m of g.marks) {
+    const b = markBox(m);
+    if (!b) continue;
+    if (b[0] < x0) x0 = b[0];
+    if (b[1] < y0) y0 = b[1];
+    if (b[2] > x1) x1 = b[2];
+    if (b[3] > y1) y1 = b[3];
+  }
+  return Number.isFinite(x0) && Number.isFinite(x1) ? [x0, y0, x1, y1] : null;
+}
+
+function collectTableObstacles(groups: Sheet['groups'], layout?: SheetLayout | null): Box[] {
+  const obstacles: Box[] = [];
+  if (layout?.title) obstacles.push(layout.title);
+  if (layout?.views) {
+    for (const v of Object.values(layout.views)) {
+      if (v && !v.hidden && v.box) obstacles.push(v.box);
+    }
+  }
+  if (layout?.sections) {
+    for (const sec of layout.sections) {
+      if (sec?.box) obstacles.push(sec.box);
+    }
+  }
+  for (const g of groups) {
+    if (g.role === 'table' || g.role === 'frame' || g.role === 'title') continue;
+    const gb = groupBoundingBox(g);
+    if (gb) obstacles.push(gb);
+  }
+  return obstacles;
+}
+
+function findObstacleFreeTablePos(
+  preferredX0: number,
+  preferredY0: number,
+  totalW: number,
+  totalH: number,
+  bounds: { minLeft: number; maxRight: number; minTop: number; maxBottom: number },
+  obstacles: readonly Box[],
+  titleBox?: Box,
+  pad = 2.5,
+): XY | null {
+  const { minLeft, maxRight, minTop, maxBottom } = bounds;
+  if (totalW > maxRight - minLeft + 0.5 || totalH > maxBottom - minTop + 0.5) return null;
+  const fits = (x0: number, y0: number): boolean => {
+    if (x0 < minLeft - 0.1 || x0 + totalW > maxRight + 0.1) return false;
+    if (y0 < minTop - 0.1 || y0 + totalH > maxBottom + 0.1) return false;
+    const cand: Box = [x0, y0, x0 + totalW, y0 + totalH];
+    return !obstacles.some(ob => boxesOverlap(cand, ob, pad));
+  };
+
+  if (fits(preferredX0, preferredY0)) return [preferredX0, preferredY0];
+
+  // 1. Try shifting just clear of each overlapping obstacle along X or Y first.
+  const prefBox: Box = [preferredX0, preferredY0, preferredX0 + totalW, preferredY0 + totalH];
+  const immediateCandidates: XY[] = [];
+  for (const ob of obstacles) {
+    if (!boxesOverlap(prefBox, ob, pad)) continue;
+    immediateCandidates.push(
+      [ob[0] - pad - totalW, preferredY0],
+      [ob[2] + pad, preferredY0],
+      [preferredX0, ob[1] - pad - totalH],
+      [preferredX0, ob[3] + pad],
+    );
+  }
+  for (const [cx, cy] of immediateCandidates) {
+    const clampedX = Math.max(minLeft, Math.min(maxRight - totalW, cx));
+    const clampedY = Math.max(minTop, Math.min(maxBottom - totalH, cy));
+    if (fits(clampedX, clampedY)) return [clampedX, clampedY];
+  }
+
+  // 2. Scan clean grid slots: right-aligned above title block, then lower-left, then full frame.
+  const titleRight = titleBox ? Math.min(maxRight, titleBox[2]) : maxRight;
+  const titleTop = titleBox ? Math.max(minTop, titleBox[1] - pad) : maxBottom;
+  for (let dx = 0; titleRight - dx - totalW >= minLeft; dx += 4) {
+    for (let dy = 0; titleTop - dy - totalH >= minTop; dy += 4) {
+      const cx = titleRight - dx - totalW;
+      const cy = titleTop - dy - totalH;
+      if (fits(cx, cy)) return [cx, cy];
+    }
+  }
+  for (let x = minLeft; x + totalW <= maxRight + 0.1; x += 4) {
+    for (let y = maxBottom - totalH; y >= minTop - 0.1; y -= 4) {
+      if (fits(x, y)) return [x, y];
+    }
+  }
+  return null;
+}
+
 export function relayoutDrawingTableGroups(
   groups: Sheet['groups'],
   layout?: SheetLayout | null,
 ): Sheet['groups'] {
   let changed = false;
+  const placedTableObstacles: Box[] = [];
+  const staticObstacles = collectTableObstacles(groups, layout);
   const next = groups.map(g => {
     if (g.role !== 'table') return g;
     const hLines = g.marks.filter((m): m is Extract<Mark, { kind: 'line' }> => m.kind === 'line' && Math.abs(m.a[1] - m.b[1]) < 0.05);
@@ -900,6 +1059,8 @@ export function relayoutDrawingTableGroups(
     const frame = layout?.frame;
     const minLeft = frame ? frame[0] + 2 : 2;
     const maxRight = frame ? frame[2] - 2 : Math.max(x1, 290);
+    const minTop = frame ? frame[1] + 2 : 2;
+    const maxBottom = frame ? frame[3] - 2 : Math.max(y1, 200);
     const maxAllowedW = Math.max(40, maxRight - minLeft);
 
     const computeWidths = (sz: number, p: number): number[] => {
@@ -919,36 +1080,75 @@ export function relayoutDrawingTableGroups(
       return widths;
     };
 
-    let widths = computeWidths(textHeight, pad);
-    let totalW = widths.reduce((a, b) => a + b, 0);
-    while (totalW > maxAllowedW && textHeight > 1.5) {
+    const allObstacles = [...staticObstacles, ...placedTableObstacles];
+    const titleBox = layout?.title;
+    const nearRight = frame ? x1 >= frame[2] - 12 : false;
+
+    const measureAt = (sz: number, p: number) => {
+      const widths = computeWidths(sz, p);
+      const totalW = widths.reduce((a, b) => a + b, 0);
+      const rowHeight = Math.max(4.4, 5.2 * (sz / 2.5));
+      const maxNoteW = Math.max(40, Math.min(maxAllowedW, Math.max(totalW, maxRight - Math.max(minLeft, x0))));
+      const wrappedNotes = noteTexts.flatMap(n => wrapNoteLines(n.text, Math.min(2.3, sz * 0.92), maxNoteW));
+      const newGridH = (titleMark ? 1 : 0) * rowHeight + gridCells.length * rowHeight;
+      const noteLineH = Math.max(3.5, rowHeight * 0.78);
+      const newTotalH = newGridH + wrappedNotes.length * noteLineH;
+      return { widths, totalW, rowHeight, wrappedNotes, newGridH, noteLineH, newTotalH };
+    };
+
+    let metrics = measureAt(textHeight, pad);
+    while (metrics.totalW > maxAllowedW && textHeight > 1.5) {
       textHeight = Math.max(1.5, textHeight - 0.15);
       pad = Math.max(1.0, pad - 0.2);
-      widths = computeWidths(textHeight, pad);
-      totalW = widths.reduce((a, b) => a + b, 0);
+      metrics = measureAt(textHeight, pad);
     }
 
-    const rowHeight = Math.max(4.6, 5.2 * (textHeight / 2.5));
-    const maxNoteW = Math.max(40, Math.min(maxAllowedW, Math.max(totalW, maxRight - Math.max(minLeft, x0))));
-    const wrappedNotes = noteTexts.flatMap(n => wrapNoteLines(n.text, Math.min(2.3, textHeight * 0.92), maxNoteW));
+    const computePreferredOrigin = (m: typeof metrics): XY => {
+      let px = nearRight ? maxRight - m.totalW : x0;
+      if (px + m.totalW > maxRight) px = maxRight - m.totalW;
+      if (px < minLeft) px = minLeft;
+      let py = y0;
+      if (titleBox && px + m.totalW > titleBox[0] - 1 && px < titleBox[2] + 1 && py + m.newTotalH > titleBox[1] - 1.5 && py < titleBox[1]) {
+        py = Math.max(minTop, titleBox[1] - 2.5 - m.newTotalH);
+      }
+      return [px, py];
+    };
 
-    const newGridH = (titleMark ? 1 : 0) * rowHeight + gridCells.length * rowHeight;
-    const noteLineH = Math.max(3.6, rowHeight * 0.78);
-    const newTotalH = newGridH + wrappedNotes.length * noteLineH;
+    let [prefX0, prefY0] = computePreferredOrigin(metrics);
+    let placedOrigin = findObstacleFreeTablePos(
+      prefX0,
+      prefY0,
+      metrics.totalW,
+      metrics.newTotalH,
+      { minLeft, maxRight, minTop, maxBottom },
+      allObstacles,
+      titleBox,
+      2.5,
+    );
+    // If CJK-widened table collides with FLAT PATTERN or another view, compact text/padding progressively until an obstacle-free slot opens (#1782).
+    while (!placedOrigin && textHeight > 1.5) {
+      textHeight = Math.max(1.5, textHeight - 0.2);
+      pad = Math.max(0.9, pad - 0.25);
+      metrics = measureAt(textHeight, pad);
+      [prefX0, prefY0] = computePreferredOrigin(metrics);
+      placedOrigin = findObstacleFreeTablePos(
+        prefX0,
+        prefY0,
+        metrics.totalW,
+        metrics.newTotalH,
+        { minLeft, maxRight, minTop, maxBottom },
+        allObstacles,
+        titleBox,
+        2.0,
+      );
+    }
 
-    // Anchor right-aligned when table sits near the right margin so widening columns never overflows A4 right border.
-    const nearRight = frame ? x1 >= frame[2] - 12 : false;
-    let newX0 = nearRight ? maxRight - totalW : x0;
-    if (newX0 + totalW > maxRight) newX0 = maxRight - totalW;
-    if (newX0 < minLeft) newX0 = minLeft;
+    const { widths, totalW, rowHeight, wrappedNotes, newGridH, noteLineH, newTotalH } = metrics;
+    const newX0 = placedOrigin ? placedOrigin[0] : prefX0;
+    const newY0 = placedOrigin ? placedOrigin[1] : prefY0;
     const newX1 = newX0 + totalW;
-
-    let newY0 = y0;
-    const titleBox = layout?.title;
-    if (titleBox && newX1 > titleBox[0] - 1 && newX0 < titleBox[2] + 1 && newY0 + newTotalH > titleBox[1] - 1.5 && newY0 < titleBox[1]) {
-      newY0 = Math.max(frame ? frame[1] + 2 : 2, titleBox[1] - 2 - newTotalH);
-    }
     const newY1 = newY0 + newGridH;
+    placedTableObstacles.push([newX0, newY0, newX1, newY0 + newTotalH]);
 
     const marks: Mark[] = [
       { kind: 'line', a: [newX0, newY0], b: [newX1, newY0], pen: 'visible' },
