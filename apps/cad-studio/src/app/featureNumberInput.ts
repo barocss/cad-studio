@@ -14,7 +14,7 @@ import { getCommandFieldBounds, getCommandFieldUnit } from './commandSpecRegistr
 export type FeatureNumberRule = 'pipe-angle' | 'nonzero' | 'thread-length' | 'nonnegative-mm' | 'nonnegative' | 'positive'
   | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor'
   | { signedAngleLimit: number; nonzero?: boolean }
-  | { rangeMin: number; rangeMax: number; unit: 'deg' | 'mm' | 'ratio' }
+  | { rangeMin: number; rangeMax: number; unit: 'deg' | 'mm' | 'ratio' | 'unitless' }
   | { intMin: number; intMax: number }
   | { screwTurns: number }
   | { screwWinding: NonNullable<ReturnType<typeof smoothScrewWindingRule>> };
@@ -166,9 +166,9 @@ export function commandNumberRule(
   if (command === 'surface-sweep' && key === 'twistAngle') return { rangeMin: -720, rangeMax: 720, unit: 'deg' };
   if (command === 'sheet-jog' && (key === 'offset' || key === 'length')) return 'positive';
   if (command === 'sheet-jog' && key === 'angle') return { rangeMin: 15, rangeMax: 90, unit: 'deg' };
-  if (command === 'sheet-base' || command === 'sheet-plate') {
-    if (key === 't' || key === 'r') return 'positive';
-    if (key === 'k') return { rangeMin: 0, rangeMax: 1, unit: 'ratio' };
+  if (command === 'sheet-base' || command === 'sheet-plate' || command === 'sheet-contour' || command === 'sheet-convert' || command === 'sheet-profile' || command === 'sheet-path-flange') {
+    if (key === 't' || key === 'r' || key === 'thickness' || key === 'bendRadius') return 'positive';
+    if (key === 'k' || key === 'kFactor') return { rangeMin: 0, rangeMax: 1, unit: 'unitless' };
   }
   if (command === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
   if (command === 'sheet-flange' && key === 'length') return 'positive';
@@ -193,6 +193,7 @@ export function commandNumberRule(
   if (command === 'sheet-gusset' && (key === 'width' || key === 'leg1' || key === 'leg2' || key === 'spacing')) return 'positive';
   if (command === 'sheet-lofted-flange' && (key === 't' || key === 'thickness' || key === 'baseW' || key === 'baseD' || key === 'topD' || key === 'topDepth' || key === 'height')) return 'positive';
   if (command === 'sheet-lofted-flange' && (key === 'r' || key === 'bendRadius' || key === 'seamGap')) return 'nonnegative-mm';
+  if (command === 'sheet-lofted-flange' && (key === 'k' || key === 'kFactor')) return { rangeMin: 0, rangeMax: 1, unit: 'unitless' };
   if (command === 'extend-surface' && key === 'distance') return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
   if (command === 'frame-member') {
@@ -224,6 +225,9 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'surface-sweep') return commandNumberRule('surface-sweep', key);
   if (node?.kind === 'offset-surface') return commandNumberRule('offset-surface', key);
   if (node?.kind === 'sheet-base') return commandNumberRule('sheet-base', key);
+  if (node?.kind === 'sheet-contour') return commandNumberRule('sheet-contour', key);
+  if (node?.kind === 'sheet-convert') return commandNumberRule('sheet-convert', key);
+  if (node?.kind === 'sheet-path-flange') return commandNumberRule('sheet-path-flange', key);
   if (node?.kind === 'sheet-jog') return commandNumberRule('sheet-jog', key);
   if (node?.kind === 'sheet-flange' && key === 'ownBendRadius') return 'positive';
   if (node?.kind === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
@@ -339,9 +343,11 @@ export function featureNumberRange(rule: FeatureNumberRule, locale: StudioLocale
         locale,
         rule.unit === 'mm'
           ? 'numberRange.mmRange'
-          : rule.unit === 'ratio'
-            ? 'numberRange.ratioRange'
-            : 'numberRange.degreeRange',
+          : rule.unit === 'unitless'
+            ? 'numberRange.unitlessRange'
+            : rule.unit === 'ratio'
+              ? 'numberRange.ratioRange'
+              : 'numberRange.degreeRange',
         { min: rule.rangeMin, max: rule.rangeMax },
       );
     }

@@ -1032,11 +1032,12 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         const measuredNum = Number(active.values[field.key]);
         const rangeDiag = typeof rule === 'object' && 'rangeMin' in rule && Number.isFinite(measuredNum)
           ? {
-              diagnosticCode: 'REVOLVE_ANGLE_RANGE',
+              diagnosticCode: rule.unit === 'unitless' ? 'PARAMETER' : 'REVOLVE_ANGLE_RANGE',
               measured: measuredNum,
               limit: Math.min(rule.rangeMax, Math.max(rule.rangeMin, measuredNum)),
-              unit: rule.unit,
+              unit: rule.unit === 'unitless' ? ('ratio' as const) : rule.unit,
               recoveryHint: hint,
+              context: { fieldKey: field.key, ...(rule.unit === 'unitless' ? { unitless: true } : {}) },
             }
           : undefined;
         setActive(a => a === active ? { ...a, preview: 'error', clampedPreview: undefined, error: { title, hint, detail: '', ...(rangeDiag ? { diagnostic: rangeDiag } : {}) } } : a);

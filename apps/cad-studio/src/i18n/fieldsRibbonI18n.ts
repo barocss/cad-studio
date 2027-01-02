@@ -257,6 +257,8 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Normal: '법선',
   'Scale type': '크기 조절 방식',
   Factor: '배율',
+  'K-factor': 'K-팩터',
+  'K-factor (0.5: estimate)': 'K-팩터 (0.5: 추정값)',
   'Scale X': 'X 배율',
   'Scale Y': 'Y 배율',
   'Scale Z': 'Z 배율',
@@ -1918,6 +1920,12 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (/^Use fillet on square-end\/gusset joints, groove on mitres, and corner on flush caps\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.frameWeld.beadTypeHint');
   }
+  if (/^The bead['’]s seam is not flat\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'mesh.error.beadSeamNotPlanar');
+  }
+  if (/^A coped or envelope-trimmed end meets its member along a curve:\s*a fillet bead there is not modelled\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'mesh.error.beadCopedCurveHint');
+  }
   if (/^Text relief:\s*size and depth must resolve to positive native lengths\.?$/i.test(trimmedText)) {
     return studioT(locale, 'plastic.textRelief.refusal.invalidInput');
   }
@@ -2172,6 +2180,12 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^A coped or envelope-trimmed end meets its member along a curve:\s*a fillet bead there is not modelled\.?$/i.test(trimmed)) {
     return studioT(locale, 'mesh.error.beadCopedCurveHint');
+  }
+  if (/^That joint takes no fillet bead\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.frameWeld.noFilletBead');
+  }
+  if (/^Use fillet on square-end\/gusset joints, groove on mitres, and corner on flush caps\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.frameWeld.beadTypeHint');
   }
   if (/^Butt joint would leave a gap\b/i.test(trimmed)) {
     return studioT(locale, 'frame.notice.buttJointGap');

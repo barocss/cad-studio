@@ -137,7 +137,7 @@ function invalidInteger(value: number, range: { min: number; max: number }): boo
 
 const NODE_EDITOR_SLIDER_KEYS = new Set([
   'r', 'r1', 'radius', 'd', 'd2', 't', 'wallThickness', 'angle', 'angle2', 'deg', 'deg2', 'draft',
-  'w', 'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
+  'w', 'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kFactor', 'kx', 'ky', 'kz',
   'length', 'width', 'height', 'twistAngle', 'endScale', 'lipHeight', 'lipThickness',
 ]);
 
@@ -3404,7 +3404,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const rule = f.kind === 'number' ? historyNumberRule(draft, index, f.key) : undefined;
         const numberBounds = featureNumberBounds(rule);
         const invalidDimension = invalidDimensions.some(item => item.field === f);
-        const range = rule === 'open-unit' || (typeof rule === 'object' && 'rangeMin' in rule && rule.unit === 'ratio')
+        const range = rule === 'open-unit' || (typeof rule === 'object' && 'rangeMin' in rule && (rule.unit === 'ratio' || rule.unit === 'unitless'))
           ? featureNumberRange(rule)
           : f.kind === 'number' && f.integerRange
             ? t('hud.validation.wholeNumberRange', { min: f.integerRange.min, max: f.integerRange.max })
@@ -3510,7 +3510,13 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const specUnit = node ? getCommandFieldUnit(node.kind, f.key) : undefined;
             const specBounds = node ? getCommandFieldBounds(node.kind, f.key) : undefined;
             const isCountField = specUnit === 'count' || Boolean(f.integerRange) || f.key === 'count' || f.key === 'count2';
-            const isDimensionlessKFactor = f.key === 'k' || f.key === 'kFactor' || (node?.kind === 'sheet-lofted-flange' && f.key === 'kFactor');
+            const isDimensionlessKFactor =
+              f.key === 'kFactor'
+              || (f.key === 'k' && node?.kind !== 'scale' && (
+                Boolean(node?.kind?.startsWith('sheet-'))
+                || Boolean(specBounds?.openUnit)
+                || (typeof rule === 'object' && 'rangeMin' in rule && (rule.unit === 'unitless' || (rule.unit === 'ratio' && rule.rangeMin === 0 && rule.rangeMax === 1)))
+              ));
             const displayUnit = isCountField || isDimensionlessKFactor
               ? undefined
               : specUnit === 'deg'
@@ -3667,7 +3673,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               && !f.integerRange
               && NODE_EDITOR_SLIDER_KEYS.has(f.key)
               && Number.isFinite(currentNumeric);
-            const sliderStep = f.unit === '°'
+            const sliderStep = isDimensionlessKFactor
+              ? 0.01
+              : f.unit === '°'
               ? 1
               : f.key === 'endScale'
                 ? 0.05
@@ -3726,7 +3734,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isSheetHemAngle = node?.kind === 'sheet-hem' && f.key === 'angle';
             const isSheetHemRadius = node?.kind === 'sheet-hem' && f.key === 'radius';
             const sheetHemAngleMax = node?.kind === 'sheet-hem' && node.hemType === 'teardrop' ? 250 : 270;
-            const sliderMin = specBounds?.min !== undefined && displayUnit === '°'
+            const sliderMin = isDimensionlessKFactor
+              ? 0
+              : specBounds?.min !== undefined && displayUnit === '°'
               ? specBounds.min
               : isSheetFlangeAngle
                 ? 1
@@ -3761,7 +3771,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                                         : (node?.kind === 'linear-pattern' && f.key === 'spacing')
                                           ? 0
                                           : (specBounds?.min ?? numberBounds.min ?? 0.1);
-            const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
+            const sliderMax = isDimensionlessKFactor
+              ? 1
+              : specBounds?.max !== undefined && displayUnit === '°'
               ? specBounds.max
               : isSheetFlangeAngle
                 ? 179

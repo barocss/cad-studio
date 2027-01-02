@@ -465,13 +465,20 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, bo
                   className={TICK}
                   aria-label={translateDrawing(locale, 'sheet.bendTable')}
                   data-drawing-bend-table-toggle="true"
-                  checked={!!settings.tables?.some(x => x.from === 'bends')}
+                  checked={!!settings.tables?.some(x => x.from === 'bends') || !!settings.flatPatterns?.some(fp => fp.includeBendTable === true)}
                   onChange={e => {
                     const rest = (settings.tables ?? []).filter(x => x.from !== 'bends');
                     const tables = e.target.checked ? [...rest, { id: 'bends', from: 'bends' as const }] : rest;
                     const { tables: _t, ...base } = settings;
                     void _t;
-                    onChange(tables.length ? { ...base, tables } : base);
+                    const syncedFlatPatterns = !e.target.checked && base.flatPatterns?.some(fp => fp.includeBendTable === true)
+                      ? base.flatPatterns.map(fp => (fp.includeBendTable ? { ...fp, includeBendTable: false } : fp))
+                      : base.flatPatterns;
+                    onChange({
+                      ...base,
+                      ...(syncedFlatPatterns ? { flatPatterns: syncedFlatPatterns } : {}),
+                      ...(tables.length ? { tables } : {}),
+                    });
                   }}
                 />
               </label>

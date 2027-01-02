@@ -507,5 +507,6 @@
   "sheet.relief.svgTitle": "코너 릴리프 ({style}) & 윤곽 플랜지",
   "sheet.relief.svgBlank": "4× 릴리프 전개도 (r≥{size}mm)",
   "sheet.relief.svgContour": "윤곽 단면 (굽힘 {count})",
-  "sheet.relief.svgLegend": "파란색: 릴리프 전개 루프 · 주황색: 다중 굽힘 윤곽 단면"
+  "sheet.relief.svgLegend": "파란색: 릴리프 전개 루프 · 주황색: 다중 굽힘 윤곽 단면",
+  "numberRange.unitlessRange": "{min}~{max} 사이의 실수"
 }

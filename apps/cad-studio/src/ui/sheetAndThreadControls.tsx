@@ -13,6 +13,7 @@ import {
   type SheetUnfoldMethod,
 } from '@barocss/cad-sheet';
 import { Button } from '@/components/ui/button';
+import { SliderWithReadout } from '@/components/ui/inspector';
 import {
   Select,
   SelectContent,
@@ -137,6 +138,30 @@ export const SheetUnfoldControls = memo(function SheetUnfoldControls({
           }}
         />
       </label>
+
+      {method === 'k_factor' && (
+        <div className="hud-slider-row" data-sheet-unfold-slider="kFactor">
+          <SliderWithReadout
+            ariaLabel={t('hud.sliderQuickAdjust', { label: t('v0523.sheet.kFactor') })}
+            min={0}
+            max={1}
+            step={0.01}
+            value={kCurrent}
+            unit=""
+            onValueChange={next => {
+              if (disabled) return;
+              const rounded = Math.round(next * 100) / 100;
+              const res = applySheetUnfoldMethod(node, { unfoldMethod: 'k_factor', value: rounded }, parameters);
+              if (!res.ok) {
+                setErrorMsg(res.error || t('v0523.sheet.outOfRange'));
+                return;
+              }
+              setErrorMsg(null);
+              onPatch(res.node);
+            }}
+          />
+        </div>
+      )}
 
       <p className="font-mono text-[11px] text-muted-foreground" data-sheet-unfold-readout="true">
         {t('v0523.sheet.equivalent', {

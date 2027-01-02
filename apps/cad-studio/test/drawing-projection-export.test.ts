@@ -2,8 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyCadPart, evaluateCadPart } from '@barocss/cad';
 import { projectFourViews } from '@barocss/cad-projection';
-import type { DrawingSettings, DrawingViews, SheetSection } from '@barocss/cad-model/drawing';
+import type { DrawingSettings, DrawingViews, Sheet, SheetLayout, SheetSection } from '@barocss/cad-model/drawing';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import { formatDrawingBendId, localizeBendTableContent } from '../src/drawing/bendTableLocalization';
+import { applyDrawingSheetPresentation } from '../src/ui/drawing/sectionPresentation';
+import { t as studioT } from '../src/i18n/studioI18n';
 import {
   buildProjectionDocumentFromViews,
   buildProjectionTitleBlock,
@@ -334,5 +337,141 @@ describe('Drawing Workspace <-> @barocss/cad-projection/{pdf,dxf} SDK Absorption
     };
     assert.equal(isDrawingOnlyHistoryStep(docInitial, docAfterSec), true);
     assert.equal(isDrawingOnlyHistoryStep(docAfterSec, docAfterAutoDim), true);
+  });
+
+  it('#1782 Drawing Bend Table strips raw n*.bend IDs, compacts empty TABLE ROWS, localizes KO, and avoids FLAT PATTERN overlap', () => {
+    // 1. Raw internal bend IDs map cleanly to sequential labels in EN/KO
+    assert.equal(formatDrawingBendId('n3.bend', 0, 'en'), 'B1');
+    assert.equal(formatDrawingBendId('n2.bend', 1, 'en'), 'B2');
+    assert.equal(formatDrawingBendId('n4.bend', 2, 'ko'), '굽힘 3');
+    assert.equal(formatDrawingBendId('b0 n2.bend', 0, 'ko'), '굽힘 1');
+
+    // 2. localizeBendTableContent localizes title/columns/UP/DOWN/notes and drops all-empty TABLE ROWS column
+    const rawBendTable = {
+      title: 'BEND TABLE',
+      columns: [
+        { key: 'bend', label: 'BEND' },
+        { key: 'dir', label: 'DIR' },
+        { key: 'angle', label: 'ANGLE', unit: '°', digits: 1 },
+        { key: 'r', label: 'R', unit: 'mm', digits: 2 },
+        { key: 'k', label: 'K', digits: 3 },
+        { key: 'ba', label: 'BA', unit: 'mm', digits: 3 },
+        { key: 'bd', label: 'BD', unit: 'mm', digits: 3 },
+        { key: 'table', label: 'TABLE ROWS' },
+      ],
+      rows: [
+        ['n3.bend', 'UP', 90, 2, 0.4, 4.398, 3.602, null],
+        ['n2.bend', 'UP', 90, 2, 0.4, 4.398, 3.602, null],
+        ['n4.bend', 'DOWN', 90, 2, 0.4, 4.398, 3.602, null],
+      ],
+      notes: ['T 2 mm; K 0.4 for every bend'],
+    };
+    const localizedKo = localizeBendTableContent(rawBendTable, 'ko');
+    assert.equal(localizedKo.title, '굽힘 표');
+    assert.equal(localizedKo.columns.some(c => c.key === 'table'), false);
+    assert.deepEqual(localizedKo.columns.map(c => c.label), ['굽힘', '방향', '각도', 'R', 'K', 'BA', 'BD']);
+    assert.deepEqual(localizedKo.rows.map(r => [r[0], r[1]]), [
+      ['굽힘 1', '상향'],
+      ['굽힘 2', '상향'],
+      ['굽힘 3', '하향'],
+    ]);
+    assert.equal(localizedKo.notes?.[0], '두께 2 mm · 모든 굽힘 K 0.4');
+
+    // 3. applyDrawingSheetPresentation localizes FLAT PATTERN/bend notes/NOT AVAILABLE and relocates colliding BEND TABLE clear of FLAT PATTERN & title block
+    const layout: SheetLayout = {
+      paper: 'A4',
+      width: 297,
+      height: 210,
+      frame: [10, 10, 287, 200],
+      title: [177, 175, 287, 200],
+      scale: 1,
+      views: {
+        front: { id: 'front', scale: 1, origin: [60, 130], box: [20, 105, 90, 155], hidden: false },
+        top: { id: 'top', scale: 1, origin: [60, 50], box: [20, 20, 90, 75], hidden: false },
+        right: { id: 'right', scale: 1, origin: [140, 130], box: [105, 105, 145, 155], hidden: false },
+        iso: { id: 'iso', scale: 1, origin: [140, 50], box: [105, 20, 155, 75], hidden: false },
+      },
+    } as unknown as SheetLayout;
+
+    // Intentionally place BEND TABLE right edge (x=215) overlapping FLAT PATTERN view left edge (x=195)
+    const collidingSheet: Sheet = {
+      width: 297,
+      height: 210,
+      groups: [
+        {
+          role: 'view',
+          flatPattern: true,
+          id: 'FP1',
+          view: 'flat_pattern:FP1',
+          marks: [
+            { kind: 'line', a: [195, 25], b: [275, 25], pen: 'visible' },
+            { kind: 'line', a: [275, 25], b: [275, 115], pen: 'visible' },
+            { kind: 'line', a: [275, 115], b: [195, 115], pen: 'visible' },
+            { kind: 'line', a: [195, 115], b: [195, 25], pen: 'visible' },
+          ],
+        },
+        {
+          role: 'note',
+          flatPattern: true,
+          bendNote: true,
+          id: 'FP1:n2.bend',
+          view: 'flat_pattern:FP1',
+          marks: [{ kind: 'text', at: [235, 60], text: 'UP 90.0° R2.00', size: 2.2, anchor: 'middle' }],
+        },
+        {
+          role: 'label',
+          flatPattern: true,
+          id: 'FP1:label',
+          view: 'flat_pattern:FP1',
+          marks: [{ kind: 'text', at: [235, 121], text: 'FLAT PATTERN (1:2)', size: 2.5, anchor: 'middle' }],
+        },
+        {
+          role: 'table',
+          id: 'bends',
+          marks: [
+            { kind: 'line', a: [145, 70], b: [215, 70], pen: 'visible' },
+            { kind: 'line', a: [215, 70], b: [215, 92], pen: 'visible' },
+            { kind: 'line', a: [215, 92], b: [145, 92], pen: 'visible' },
+            { kind: 'line', a: [145, 92], b: [145, 70], pen: 'visible' },
+            { kind: 'line', a: [165, 75], b: [165, 92], pen: 'thin' },
+            { kind: 'line', a: [185, 75], b: [185, 92], pen: 'thin' },
+            { kind: 'text', at: [147, 74], text: 'BEND TABLE', size: 2.5, anchor: 'start', bold: true },
+            { kind: 'text', at: [147, 80], text: 'BEND', size: 2.5, anchor: 'start', bold: true },
+            { kind: 'text', at: [167, 80], text: 'DIR', size: 2.5, anchor: 'start', bold: true },
+            { kind: 'text', at: [187, 80], text: 'ANGLE [°]', size: 2.5, anchor: 'start', bold: true },
+            { kind: 'text', at: [147, 86], text: 'n3.bend', size: 2.5, anchor: 'start' },
+            { kind: 'text', at: [167, 86], text: 'UP', size: 2.5, anchor: 'start' },
+            { kind: 'text', at: [187, 86], text: '90.0', size: 2.5, anchor: 'end' },
+            { kind: 'text', at: [147, 91], text: 'n4.bend', size: 2.5, anchor: 'start' },
+            { kind: 'text', at: [167, 91], text: 'DOWN', size: 2.5, anchor: 'start' },
+            { kind: 'text', at: [187, 91], text: '90.0', size: 2.5, anchor: 'end' },
+          ],
+        },
+      ],
+    } as unknown as Sheet;
+
+    const koT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as NonNullable<Parameters<typeof applyDrawingSheetPresentation>[1]>['t'];
+    const presented = applyDrawingSheetPresentation(collidingSheet, { layout, t: koT });
+    assert.ok(presented);
+
+    const allTexts = presented.groups.flatMap(g => g.marks.filter(m => m.kind === 'text').map(m => m.text));
+    assert.ok(allTexts.includes('전개도 (1:2)'), `expected localized FLAT PATTERN label, got: ${allTexts.join(', ')}`);
+    assert.ok(allTexts.includes('상향 90.0° R2.00'), `expected localized bend note, got: ${allTexts.join(', ')}`);
+    assert.ok(allTexts.includes('굽힘 표'));
+    assert.ok(allTexts.includes('굽힘 1'));
+    assert.ok(allTexts.includes('굽힘 2'));
+    assert.ok(allTexts.every(txt => !/\bn\d+\.bend\b/i.test(txt)), `raw bend ID leaked: ${allTexts.join(', ')}`);
+
+    // Quantitative collision check: relaid BEND TABLE box must NOT overlap FLAT PATTERN view [195, 25, 275, 115] or title block [177, 175, 287, 200]
+    const tableGroup = presented.groups.find(g => g.role === 'table')!;
+    const tableLines = tableGroup.marks.filter((m): m is Extract<typeof m, { kind: 'line' }> => m.kind === 'line');
+    const tx0 = Math.min(...tableLines.flatMap(l => [l.a[0], l.b[0]]));
+    const tx1 = Math.max(...tableLines.flatMap(l => [l.a[0], l.b[0]]));
+    const ty0 = Math.min(...tableLines.flatMap(l => [l.a[1], l.b[1]]));
+    const ty1 = Math.max(...tableLines.flatMap(l => [l.a[1], l.b[1]]));
+    const overlapsFp = tx0 < 275 && tx1 > 195 && ty0 < 115 && ty1 > 25;
+    const overlapsTitle = tx0 < 287 && tx1 > 177 && ty0 < 200 && ty1 > 175;
+    assert.equal(overlapsFp, false, `BEND TABLE [${tx0},${ty0},${tx1},${ty1}] still overlaps FLAT PATTERN [195,25,275,115]`);
+    assert.equal(overlapsTitle, false, `BEND TABLE [${tx0},${ty0},${tx1},${ty1}] overlaps title block [177,175,287,200]`);
   });
 });

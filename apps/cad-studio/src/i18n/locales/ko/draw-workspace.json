@@ -464,5 +464,17 @@
   "drawWs.bom.colBought": "구매",
   "drawWs.bom.colMass": "질량 [{unit}]",
   "drawWs.bom.footnoteMass": "부품 {count}개 · 질량은 각 행 전체 기준입니다(요소 질량은 소속 부품에 포함됨)",
-  "drawWs.bom.footnoteSource": "행 및 조달 출처는 사용자 입력 기준이며 제조 검증을 대체하지 않습니다"
+  "drawWs.bom.footnoteSource": "행 및 조달 출처는 사용자 입력 기준이며 제조 검증을 대체하지 않습니다",
+  "drawWs.caption.flatPattern": "전개도",
+  "drawWs.table.notAvailable": "사용 불가",
+  "drawWs.bendTable.title": "굽힘 표",
+  "drawWs.bendTable.colBend": "굽힘",
+  "drawWs.bendTable.colDir": "방향",
+  "drawWs.bendTable.colAngle": "각도",
+  "drawWs.bendTable.colIncluded": "내각",
+  "drawWs.bendTable.colTableRows": "굽힘표 행",
+  "drawWs.bendTable.bendSeq": "굽힘 {n}",
+  "drawWs.bendTable.noteKFactor": "두께 {t} mm · 모든 굽힘 K {k}",
+  "drawWs.bendTable.noteKFactorEstimate": "두께 {t} mm · 모든 굽힘 K {k} (추정값: 현장 값 사용)",
+  "drawWs.bendTable.noteFromTable": "두께 {t} mm · 굽힘표 기준(굽힘별 적용)"
 }

@@ -1278,7 +1278,7 @@ test('#2046/#2043/#2042/#2041 sheet/sketch/boolean/fillet KO localization, param
     assert.doesNotMatch(studioT('ko', 'labsWorkbench.summary.sheet-metal-nesting'), /K-계수/);
     assert.match(studioT('ko', 'labsWorkbench.summary.sheet-metal-nesting'), /K-팩터/);
     const singleCardSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SelectionSingleBodyCard.tsx'), 'utf8');
-    assert.match(singleCardSrc, /b\.flat\.box\.max\[1\] \* 100\) \/ 100\)\} mm<\/b>/);
+    assert.match(singleCardSrc, /formatFlatPatternDimensionMm\(b\.flat\.box\.max\[1\][^\n}]*\)\} mm<\/b>/);
 
     // #2043: Fixed rectangle driving-dim refusal translates to KO; (REF) badge localized
     const fixedRect = { kind: 'rectangle' as const, a: [0, 0] as [number, number], b: [50, 30] as [number, number], fixed: true };
