@@ -531,5 +531,21 @@
   "viewport.display.developerLabsTip": "검증 및 엔지니어링 실험실 탭 표시 (?labs=1)",
   "analysis.legend.draftTitle": "구배 각도 (°)",
   "analysis.legend.zebraTitle": "제브라 연속성 (G0/G1/G2)",
-  "analysis.legend.curvatureTitle": "곡면 곡률 (1/mm)"
+  "analysis.legend.curvatureTitle": "곡면 곡률 (1/mm)",
+  "viewport.realScale.sectionTitle": "실물 스케일 기준",
+  "viewport.realScale.toggle": "100mm 스케일 바",
+  "viewport.realScale.toggleTip": "카메라 줌·원근에 맞춘 실척 100mm 바 및 기준 물체 실루엣 표시 전환",
+  "viewport.realScale.silhouetteGroupAria": "기준 물체 실루엣 선택",
+  "viewport.realScale.ref.none": "바만 표시",
+  "viewport.realScale.ref.creditCard": "신용카드",
+  "viewport.realScale.ref.creditCardTip": "ISO/IEC 7810 ID-1 신용카드 실루엣 (85.6 × 53.98 mm)",
+  "viewport.realScale.ref.ruler": "150mm 자",
+  "viewport.realScale.ref.rulerTip": "10mm 눈금이 표시된 표준 150 × 30 mm 자 실루엣",
+  "viewport.realScale.ref.aaBattery": "AA 배터리",
+  "viewport.realScale.ref.aaBatteryTip": "IEC LR6 AA 배터리 실루엣 (50.5 × 14.5 mm)",
+  "viewport.realScale.barLabel": "{mm} mm",
+  "viewport.realScale.projectionOrtho": "1:1 직교",
+  "viewport.realScale.projectionPersp": "초점 {depth} mm",
+  "viewport.realScale.clippedHint": "축소하여 전체 보기",
+  "viewport.realScale.tinyHint": "확대하여 자세히 보기"
 }

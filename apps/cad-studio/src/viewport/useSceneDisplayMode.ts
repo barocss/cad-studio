@@ -2,9 +2,20 @@ import { useCallback, useRef, useState } from 'react';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import type { DisplayMode, DisplayModeStatus } from './renderer';
+import type { RealScaleReferenceId } from './realScaleOverlayModel';
 import type { ViewportProps } from './Viewport';
 
-export type SceneDisplayMode = Pick<ViewportProps, 'displayMode' | 'requestedDisplayMode' | 'displayModeReason' | 'onDisplayModeStatus' | 'showMeshWireframe' | 'showGrid'>;
+export type SceneDisplayMode = Pick<
+  ViewportProps,
+  | 'displayMode'
+  | 'requestedDisplayMode'
+  | 'displayModeReason'
+  | 'onDisplayModeStatus'
+  | 'showMeshWireframe'
+  | 'showGrid'
+  | 'showRealScaleOverlay'
+  | 'realScaleReference'
+>;
 
 export interface SceneDisplayScope {
   draggingInstance: boolean;
@@ -45,6 +56,8 @@ export function useSceneDisplayMode(scope: SceneDisplayScope) {
   const [displayOpen, setDisplayOpen] = useState(false);
   const [showMeshWireframe, setShowMeshWireframe] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
+  const [showRealScaleOverlay, setShowRealScaleOverlay] = useState(false);
+  const [realScaleReference, setRealScaleReference] = useState<RealScaleReferenceId>('none');
   const [failure, setFailure] = useState<{ requested: DisplayMode; reason: string; context: string } | null>(null);
   const displayScopeReason = scopeReason(scope, locale);
   const onlyAnalysisOverlayBlocked = isOnlyAnalysisOverlayBlocked(scope);
@@ -60,7 +73,14 @@ export function useSceneDisplayMode(scope: SceneDisplayScope) {
     ?? (failure?.requested === displayMode && failure.context === context ? failure.reason : undefined);
   const effectiveDisplayMode: DisplayMode = displayModeReason ? 'shaded-with-edges' : displayMode;
   const viewport: SceneDisplayMode = {
-    displayMode: effectiveDisplayMode, requestedDisplayMode: displayMode, displayModeReason, onDisplayModeStatus, showMeshWireframe, showGrid,
+    displayMode: effectiveDisplayMode,
+    requestedDisplayMode: displayMode,
+    displayModeReason,
+    onDisplayModeStatus,
+    showMeshWireframe,
+    showGrid,
+    showRealScaleOverlay,
+    realScaleReference,
   };
   return {
     viewport,
@@ -73,6 +93,10 @@ export function useSceneDisplayMode(scope: SceneDisplayScope) {
       setShowMeshWireframe,
       showGrid,
       setShowGrid,
+      showRealScaleOverlay,
+      setShowRealScaleOverlay,
+      realScaleReference,
+      setRealScaleReference,
     },
   };
 }
