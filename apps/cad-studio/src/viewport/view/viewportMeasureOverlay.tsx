@@ -47,11 +47,17 @@ export interface BuildMeasureOverlaysResult {
 /**
  * Clamps 3D measurement pill/editor X coordinates clear of the left floating Browser panel
  * (`--left-floating-end`) and right Inspector drawer (`--inspector-open-w`) so badges like
- * `[20 mm] | 핀 고정` are never occluded behind side chrome (#1986).
+ * `[20 mm] | 핀 고정` or `90°` are never occluded behind side chrome (#1986, #1798).
  */
-export function clampMeasureOverlayPillLeft(pillX: number): string {
+export function clampMeasureOverlayPillLeft(pillX: number, halfWidthPx = 96): string {
   const safeX = Number.isFinite(pillX) ? Math.round(pillX) : 0;
-  return `clamp(calc(var(--left-floating-end, 64px) + 96px), ${safeX}px, calc(100% - var(--inspector-open-w, 16px) - 96px))`;
+  const safeHalf = Number.isFinite(halfWidthPx) && halfWidthPx > 0 ? Math.round(halfWidthPx) : 96;
+  return `clamp(calc(var(--left-floating-end, 64px) + ${safeHalf}px), ${safeX}px, calc(100% - var(--inspector-open-w, 16px) - ${safeHalf}px))`;
+}
+
+function clampMeasureOverlayPillTop(pillY: number): string {
+  const safeY = Number.isFinite(pillY) ? Math.round(pillY) : 48;
+  return `clamp(48px, ${safeY}px, calc(100% - 48px))`;
 }
 
 export function buildMeasureOverlays({
@@ -251,7 +257,6 @@ export function buildMeasureOverlays({
           && Boolean(props.canPinActiveMeasure)
           && Boolean(props.onPinActiveMeasure);
         const useHtmlPill = isDrivable || canPinActive;
-        const pillW = Math.max(66, activeMeasureOverlay.label.length * 7.6 + 18);
         const center2 = activeMeasureOverlay.kind === 'diameter'
           ? cam.project(activeMeasureOverlay.center, w, h)
           : null;
@@ -291,23 +296,9 @@ export function buildMeasureOverlays({
                 <circle cx={center2[0]} cy={center2[1]} r={2.5} className="measure-point" />
               </g>
             )}
-            {!useHtmlPill && (
-              <g data-measure-pill="true">
-                <rect
-                  x={pillX - pillW / 2}
-                  y={pillY - 12}
-                  width={pillW}
-                  height={24}
-                  rx={6}
-                  className="measure-pill-bg"
-                />
-                <text x={pillX} y={pillY + 4} textAnchor="middle" className="measure-pill-text">
-                  {activeMeasureOverlay.label}
-                </text>
-              </g>
-            )}
           </g>,
         );
+        let secondaryAngleControl: React.ReactNode = null;
         if (activeMeasureOverlay.kind === 'distance' && activeMeasureOverlay.secondaryAngle) {
           const sec = activeMeasureOverlay.secondaryAngle;
           const sv3 = sec.vertex;
@@ -327,7 +318,6 @@ export function buildMeasureOverlays({
           const sb2 = cam.project(sEndB3, w, h);
           const sag = projectMeasureAngleGeometry([sv2[0], sv2[1]], [sa2[0], sa2[1]], [sb2[0], sb2[1]], w, h);
           if (sag) {
-            const secPillW = Math.max(52, sec.label.length * 8 + 18);
             items.push(
               <g
                 key="measure-secondary-angle"
@@ -341,23 +331,27 @@ export function buildMeasureOverlays({
                 <polygon points={sag.arrowA} className="measure-arrow" />
                 <polygon points={sag.arrowB} className="measure-arrow" />
                 <circle cx={sag.vx} cy={sag.vy} r={2.5} className="measure-point" />
-                <g data-measure-pill="true">
-                  <rect
-                    x={sag.pillX - secPillW / 2}
-                    y={sag.pillY - 12}
-                    width={secPillW}
-                    height={24}
-                    rx={6}
-                    className="measure-pill-bg"
-                  />
-                  <text x={sag.pillX} y={sag.pillY + 4} textAnchor="middle" className="measure-pill-text">
-                    {sec.label}
-                  </text>
-                </g>
               </g>,
+            );
+            secondaryAngleControl = (
+              <div
+                key="measure-secondary-angle-pill"
+                className="measure-badge-group"
+                data-measure-secondary-angle-pill="true"
+                data-measure-angle-pill="true"
+                style={{
+                  left: clampMeasureOverlayPillLeft(sag.pillX, 56),
+                  top: clampMeasureOverlayPillTop(sag.pillY),
+                }}
+              >
+                <span className="measure-static-pill" data-measure-pill="true">
+                  {sec.label}
+                </span>
+              </div>
             );
           }
         }
+        let primaryDistanceControl: React.ReactNode = null;
         if (useHtmlPill) {
           const drivableInfo = activeMeasureOverlay.kind === 'distance' ? activeMeasureOverlay.drivable : undefined;
           const driveHandler = props.onDriveMeasureDistance;
@@ -391,11 +385,11 @@ export function buildMeasureOverlays({
               setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: 'error' in res ? res.error : studioT('measure.driveErrorFailed') });
             }
           };
-          measureDriveControl = editing ? (
+          primaryDistanceControl = editing ? (
             <div
               className="measure-drive-editor"
               data-measure-drive-editor="true"
-              style={{ left: clampMeasureOverlayPillLeft(geom.pillX), top: geom.pillY }}
+              style={{ left: clampMeasureOverlayPillLeft(geom.pillX), top: clampMeasureOverlayPillTop(geom.pillY) }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
@@ -432,7 +426,7 @@ export function buildMeasureOverlays({
           ) : (
             <div
               className="measure-badge-group"
-              style={{ left: clampMeasureOverlayPillLeft(pillX), top: pillY }}
+              style={{ left: clampMeasureOverlayPillLeft(pillX), top: clampMeasureOverlayPillTop(pillY) }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
@@ -505,7 +499,24 @@ export function buildMeasureOverlays({
               )}
             </div>
           );
+        } else {
+          primaryDistanceControl = (
+            <div
+              className="measure-badge-group"
+              style={{ left: clampMeasureOverlayPillLeft(pillX, 64), top: clampMeasureOverlayPillTop(pillY) }}
+            >
+              <span className="measure-static-pill" data-measure-pill="true">
+                {activeMeasureOverlay.label}
+              </span>
+            </div>
+          );
         }
+        measureDriveControl = secondaryAngleControl ? (
+          <>
+            {primaryDistanceControl}
+            {secondaryAngleControl}
+          </>
+        ) : primaryDistanceControl;
       }
     } else if (activeMeasureOverlay.kind === 'edge-length') {
       const a2 = cam.project(activeMeasureOverlay.a, w, h);
@@ -538,7 +549,6 @@ export function buildMeasureOverlays({
       );
       if (elGeom) {
         const canPinActive = Boolean(props.canPinActiveMeasure) && Boolean(props.onPinActiveMeasure);
-        const pillW = Math.max(66, activeMeasureOverlay.label.length * 7.6 + 18);
         items.push(
           <g
             key="measure"
@@ -554,28 +564,13 @@ export function buildMeasureOverlays({
             <polygon points={elGeom.arrowB} className="measure-arrow" />
             <circle cx={elGeom.edgeA[0]} cy={elGeom.edgeA[1]} r={3} className="measure-point" />
             <circle cx={elGeom.edgeB[0]} cy={elGeom.edgeB[1]} r={3} className="measure-point" />
-            {!canPinActive && (
-              <g data-measure-pill="true">
-                <rect
-                  x={elGeom.pillX - pillW / 2}
-                  y={elGeom.pillY - 12}
-                  width={pillW}
-                  height={24}
-                  rx={6}
-                  className="measure-pill-bg"
-                />
-                <text x={elGeom.pillX} y={elGeom.pillY + 4} textAnchor="middle" className="measure-pill-text">
-                  {activeMeasureOverlay.label}
-                </text>
-              </g>
-            )}
           </g>,
         );
         if (canPinActive && props.onPinActiveMeasure) {
           measureDriveControl = (
             <div
               className="measure-badge-group"
-              style={{ left: clampMeasureOverlayPillLeft(elGeom.pillX), top: elGeom.pillY }}
+              style={{ left: clampMeasureOverlayPillLeft(elGeom.pillX), top: clampMeasureOverlayPillTop(elGeom.pillY) }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
@@ -618,6 +613,17 @@ export function buildMeasureOverlays({
               </Button>
             </div>
           );
+        } else {
+          measureDriveControl = (
+            <div
+              className="measure-badge-group"
+              style={{ left: clampMeasureOverlayPillLeft(elGeom.pillX, 64), top: clampMeasureOverlayPillTop(elGeom.pillY) }}
+            >
+              <span className="measure-static-pill" data-measure-pill="true">
+                {activeMeasureOverlay.label}
+              </span>
+            </div>
+          );
         }
       }
     } else if (activeMeasureOverlay.kind === 'angle') {
@@ -638,7 +644,6 @@ export function buildMeasureOverlays({
       const b2 = cam.project(endB3, w, h);
       const ag = projectMeasureAngleGeometry([v2[0], v2[1]], [a2[0], a2[1]], [b2[0], b2[1]], w, h);
       if (ag) {
-        const pillW = Math.max(48, activeMeasureOverlay.label.length * 8 + 18);
         items.push(
           <g
             key="measure"
@@ -652,20 +657,22 @@ export function buildMeasureOverlays({
             <polygon points={ag.arrowA} className="measure-arrow" />
             <polygon points={ag.arrowB} className="measure-arrow" />
             <circle cx={ag.vx} cy={ag.vy} r={3} className="measure-point" />
-            <g data-measure-pill="true">
-              <rect
-                x={ag.pillX - pillW / 2}
-                y={ag.pillY - 12}
-                width={pillW}
-                height={24}
-                rx={6}
-                className="measure-pill-bg"
-              />
-              <text x={ag.pillX} y={ag.pillY + 4} textAnchor="middle" className="measure-pill-text">
-                {activeMeasureOverlay.label}
-              </text>
-            </g>
           </g>,
+        );
+        measureDriveControl = (
+          <div
+            className="measure-badge-group"
+            data-measure-overlay-kind="angle"
+            data-measure-angle-pill="true"
+            style={{
+              left: clampMeasureOverlayPillLeft(ag.pillX, 56),
+              top: clampMeasureOverlayPillTop(ag.pillY),
+            }}
+          >
+            <span className="measure-static-pill" data-measure-pill="true">
+              {activeMeasureOverlay.label}
+            </span>
+          </div>
         );
       }
     }
@@ -842,7 +849,7 @@ export function buildMeasureOverlays({
             className="measure-drive-editor"
             data-measure-drive-editor="true"
             data-pinned-measure-id={pinned.id}
-            style={{ left: clampMeasureOverlayPillLeft(pillX), top: pillY }}
+            style={{ left: clampMeasureOverlayPillLeft(pillX), top: clampMeasureOverlayPillTop(pillY) }}
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onWheel={e => e.stopPropagation()}
@@ -880,7 +887,7 @@ export function buildMeasureOverlays({
             key={editKey}
             className="measure-badge-group measure-pinned-group"
             data-pinned-measure-id={pinned.id}
-            style={{ left: clampMeasureOverlayPillLeft(pillX), top: pillY }}
+            style={{ left: clampMeasureOverlayPillLeft(pillX), top: clampMeasureOverlayPillTop(pillY) }}
             onPointerDown={e => e.stopPropagation()}
             onMouseDown={e => e.stopPropagation()}
             onWheel={e => e.stopPropagation()}

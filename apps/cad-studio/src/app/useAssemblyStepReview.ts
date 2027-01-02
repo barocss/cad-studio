@@ -306,11 +306,13 @@ export function useAssemblyStepReview({
     return !!r && !r.nestedHidden;
   });
   const createStep = () => {
+    const locale = loadStudioLocale();
+    const defaultStepName = studioT(locale, 'steps.stepNum', { num: steps.length + 1 });
     const currentExplode = explodeStore.get();
     const explodeOpt = currentExplode > 0 ? { explode: currentExplode } : {};
     const add = selectedOccurrences();
     if (add.length > 0) {
-      applyEdit(current => addAssemblyStep(current, { add, ...explodeOpt }), () => setPosition(steps.length));
+      applyEdit(current => addAssemblyStep(current, { name: defaultStepName, add, ...explodeOpt }), () => setPosition(steps.length));
       return;
     }
     const validBodyIndices = selectedBodyIndices.filter(idx => idx >= 0 && idx < bodies.length);
@@ -323,7 +325,7 @@ export function useAssemblyStepReview({
             const created = convertBodiesToInstances(current, bodies);
             pickedIds = validBodyIndices.map(idx => created[idx]?.id).filter((v): v is string => Boolean(v));
             const convertedDoc: StudioDoc = { ...current, nodes: [], instances: created };
-            return addAssemblyStep(convertedDoc, { add: pickedIds, ...explodeOpt });
+            return addAssemblyStep(convertedDoc, { name: defaultStepName, add: pickedIds, ...explodeOpt });
           },
           () => {
             setPosition(steps.length);
@@ -342,12 +344,11 @@ export function useAssemblyStepReview({
         .filter(Boolean)
         .join(', ');
       applyEdit(
-        current => addAssemblyStep(current, { ...(baseLabel ? { name: baseLabel } : {}), add: [], ...explodeOpt }),
+        current => addAssemblyStep(current, { name: baseLabel || defaultStepName, add: [], ...explodeOpt }),
         () => setPosition(steps.length),
       );
       return;
     }
-    const locale = loadStudioLocale();
     onNotice({
       title: studioT(locale, 'steps.notAddedTitle'),
       hint: studioT(locale, 'steps.notAddedHint'),

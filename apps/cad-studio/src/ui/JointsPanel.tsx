@@ -59,6 +59,7 @@ import {
   type RobotFrameDraft,
 } from '../assembly/robotPanelModel';
 import { localizeJointProblemMessage, localizeLinkMassIssueMessage } from '../assembly/mateUx';
+import { stripInternalAssemblyLabelSuffix } from '../assembly/instanceDisplayLabels';
 import { checkDofParity, preflightDraftMotionLimits } from '../robotics/motionPreflight';
 import { resolveClosedLoopJointRoles } from '../state/useJoints';
 
@@ -215,11 +216,13 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       };
     }),
   );
+  const fallbackPartWord = t('assemble.instance.unnamedPart');
   const name = (link: string) => {
     if (link === BASE) return t('jointsPanel.basePart');
     const linkEntry = tree.links.find(l => l.id === link);
     if (linkEntry?.part === null) return t('jointsPanel.intermediateLink');
-    return linkEntry?.name ?? instances.find(i => i.id === link)?.name ?? link;
+    const raw = linkEntry?.name ?? instances.find(i => i.id === link)?.name ?? link;
+    return stripInternalAssemblyLabelSuffix(raw, fallbackPartWord);
   };
   const jointPairLabel = (jointKey: string) => {
     const found = tree.joints.find(x => x.key === jointKey);
@@ -340,7 +343,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
                 {j.mimic
                   ? (j.cam
                       ? t('jointsPanel.mimicFollowsCam', { joint: jointPairLabel(j.mimic.joint), mate: j.cam.mate })
-                      : t('jointsPanel.mimicFollows', { joint: j.mimic.joint, ratio: j.mimic.multiplier.toFixed(4) }))
+                      : t('jointsPanel.mimicFollows', { joint: jointPairLabel(j.mimic.joint), ratio: j.mimic.multiplier.toFixed(4) }))
                   : isLoopDependent
                     ? t('jointsPanel.loopDependentFollows', { joint: jointPairLabel(loopDriverKey) })
                     : null}
@@ -480,7 +483,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         <div key={g.follower} className="my-1 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[11px]" aria-label={t('jp.aria.gearPair', { name: g.follower })} data-gear-pair={g.follower}>
           <div className="flex items-center justify-between gap-2">
             <span className="shrink-0 whitespace-nowrap font-medium text-foreground">{t('jointsPanel.gears.label')}</span>
-            <b className="min-w-0 truncate text-right font-mono">{g.leader} → {g.follower} ×{g.multiplier.toFixed(4)}</b>
+            <b className="min-w-0 truncate text-right font-mono">{name(g.leader)} → {name(g.follower)} ×{g.multiplier.toFixed(4)}</b>
           </div>
           <div className={`mt-0.5 text-[10.5px] ${g.held ? 'muted' : 'hud-error'}`}>
             {g.held ? t('jointsPanel.gears.meshHeld') : t('jointsPanel.gears.outOfPhase')} · {t('jointsPanel.gears.backlash', { value: fix3(g.backlash) })}

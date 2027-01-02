@@ -151,6 +151,7 @@ export type PrereqCode =
   | 'MESH_PART_HAS_SEVERAL_BODIES'
   | 'MESH_HOLLOW_SELECT_SINGLE'
   | 'SECTION_NEED_BODY'
+  | 'ALIGN_TARGET'
   | 'ASSEMBLY_PLACED_PARTS'
   | 'GENERIC_SELECTION';
 
@@ -336,6 +337,7 @@ export const PREREQ_META_BY_CODE: Readonly<Record<PrereqCode, PrereqCodeMeta>> =
   MESH_HOLLOW_SELECT_SINGLE: { kind: 'body', badge: 'Body', pillKey: 'prereq.pill.body', reasonKey: 'mesh.hollow.selectSingleHint', action: 'pick' },
 
   SECTION_NEED_BODY: { kind: 'body', badge: 'Body', pillKey: 'prereq.pill.body', reasonKey: 'prereq.reason.sectionNeedBody', action: 'pick' },
+  ALIGN_TARGET: { kind: 'bodies', badge: '2+B', pillKey: 'prereq.pill.bodies2', reasonKey: 'prereq.reason.alignTarget', action: 'pick' },
   ASSEMBLY_PLACED_PARTS: { kind: 'body', badge: 'Part', pillKey: 'prereq.pill.placedPart', reasonKey: 'prereq.reason.assemblyPlacedParts', action: 'pick' },
   GENERIC_SELECTION: { kind: 'selection', badge: 'Sel', pillKey: 'prereq.pill.selection', reasonKey: 'prereq.reason.genericSelection', action: 'pick' },
 });
@@ -628,6 +630,7 @@ const EXTERNAL_SDK_REASON_TO_CODE: ReadonlyMap<string, PrereqCode> = new Map<str
   ['select one standalone rectangle, straight triangle or closed line-and-arc sketch without holes or separate regions', 'SMOOTH_TURN_SKETCH'],
   ['assembly cut needs placed parts: add a part to the assembly first', 'ASSEMBLY_PLACED_PARTS'],
   ['assembly steps need placed parts: add a part to the assembly first', 'ASSEMBLY_PLACED_PARTS'],
+  ['select two or more bodies/parts to align, pick a planar, cylindrical, or conical face to mate, or select one body to drop on the floor', 'ALIGN_TARGET'],
   ['create or insert at least one 3d body first', 'SECTION_NEED_BODY'],
   ['no fastener sizes loaded — load your fastener sizes (samples/rows/fastener-sizes.json is an example)', 'LIBRARY_FASTENER'],
   ['no fastener sizes loaded', 'LIBRARY_FASTENER'],

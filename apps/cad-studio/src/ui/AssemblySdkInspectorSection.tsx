@@ -830,13 +830,13 @@ export function AssemblySdkInspectorSection({
             </Select>
           </label>
 
-          <div className="mt-1 w-full overflow-x-auto">
-          <Table className="bom-table table-auto min-w-[280px] w-full" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
+          <div className="mt-1 w-full overflow-x-auto pb-1.5">
+          <Table className="bom-table table-auto min-w-[320px] w-full" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-7 whitespace-nowrap">#</TableHead>
                 <TableHead className="whitespace-nowrap">{t('assemble.panel.colPart')}</TableHead>
-                <TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('assemble.panel.colMaterial')}</TableHead>
+                <TableHead className="min-w-[6.75rem] whitespace-nowrap">{t('assemble.panel.colMaterial')}</TableHead>
                 <TableHead className="w-10 whitespace-nowrap text-right">{t('assemble.panel.colQty')}</TableHead>
                 <TableHead className="w-14 whitespace-nowrap text-right">{t('assemble.panel.colMass')}</TableHead>
               </TableRow>

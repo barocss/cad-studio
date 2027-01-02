@@ -48,6 +48,12 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 // parts are under Details, closed. Presentation only: the parts are never moved (the viewer hides, highlights and explodes them for display).
 // Every edit is one undo step (the App's); the position (which step is shown) is the session's.
 
+function formatStepExplodeFactor(value: number): string {
+  const clamped = Math.min(MAX_STEP_EXPLODE, Math.max(0, Number.isFinite(value) ? value : 0));
+  const rounded = Math.round(clamped * 100) / 100;
+  return `×${Object.is(rounded, -0) ? 0 : rounded}`;
+}
+
 function StepExplodeInput({ value, onCommit }: { value: number; onCommit(value: number): void }) {
   const t = useStudioT();
   const [draft, setDraft] = useState(String(value)), [error, setError] = useState(false);
@@ -62,27 +68,27 @@ function StepExplodeInput({ value, onCommit }: { value: number; onCommit(value: 
     <div className="flex items-center gap-1.5">
       <Slider
         min={0}
-        max={100}
-        step={5}
+        max={MAX_STEP_EXPLODE}
+        step={0.05}
         aria-label={t('steps.aria.explodeSlider')}
         data-step-explode-slider
-        value={Math.round(Math.min(1, Math.max(0, value)) * 100)}
+        value={Math.min(MAX_STEP_EXPLODE, Math.max(0, value))}
         onChange={e => {
-          const next = Math.round(Number(e.target.value)) / 100;
+          const next = Math.round(Number(e.target.value) * 100) / 100;
           setDraft(String(next));
           setError(false);
           if (next !== value) onCommit(next);
         }}
         className="h-1 flex-1"
       />
-      <span className="w-8 text-right font-mono text-[10px] tabular-nums text-muted-foreground">
-        {Math.round(Math.max(0, value) * 100)}%
+      <span data-step-explode-readout="true" className="w-10 text-right font-mono text-[10px] tabular-nums text-muted-foreground">
+        {formatStepExplodeFactor(value)}
       </span>
     </div>
-    <div className="flex items-center gap-1"><label className={FIELD}><span>{t('steps.scale')}</span><Input aria-label={t('steps.aria.explodeScale')} type="number" min="0" max={MAX_STEP_EXPLODE} step="any" className="w-24" value={draft} aria-invalid={error} onChange={e => { setDraft(e.target.value); setError(false); }} onKeyDown={e => {
+    <div className="flex items-center gap-1"><label className={FIELD}><span>{t('steps.scale')}</span><span className="num"><Input aria-label={t('steps.aria.explodeScale')} type="number" min="0" max={MAX_STEP_EXPLODE} step="0.1" className="w-20" value={draft} aria-invalid={error} onChange={e => { setDraft(e.target.value); setError(false); }} onKeyDown={e => {
       if (e.key === 'Enter') { e.preventDefault(); apply(); }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(String(value)); setError(false); }
-    }} /></label><Button size="xs" variant="ghost" aria-label={t('steps.aria.setExplodeScale')} onClick={apply}>{t('steps.setScale')}</Button></div>
+    }} /><em>×</em></span></label><Button size="xs" variant="ghost" aria-label={t('steps.aria.setExplodeScale')} onClick={apply}>{t('steps.setScale')}</Button></div>
     {error && <span role="status" aria-label={t('steps.aria.explodeRefused')} className="hud-error">{t('steps.scaleError', { max: MAX_STEP_EXPLODE })}</span>}
   </div>;
 }
@@ -137,7 +143,9 @@ export function formatStepListHeader(indexZeroBased: number, name: string, t: St
   if (
     /^Step\s+\d+$/i.test(trimmed)
     || /^\d+\s*단계$/.test(trimmed)
+    || /^단계\s*\d+$/.test(trimmed)
     || /^\d+\s*단계$/.test(localized)
+    || /^단계\s*\d+$/.test(localized)
     || new RegExp(`^${num}\\.\\s`).test(localized)
   ) {
     return localized;
@@ -653,7 +661,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
         {offer?.kind === 'go' && !offer.via && <Button size="xs" variant="ghost" aria-label={t('steps.aria.moveSelectedPart')} title={`Move ${nameOf(offer.part)} from ${offer.name} to ${step.name} in one undoable edit. Only its instruction-step membership changes.`} onClick={() => onTransfer(step.id, offer.part)}>{t('steps.moveHere', { name: nameOf(offer.part) })}</Button>}
         {batchOffer?.target === step.id && onTransferSelected && <Button size="xs" variant="ghost" aria-label={t('steps.aria.moveSelectedParts')} title={`Move all ${batchOffer.parts.length} selected parts to ${step.name} in one undoable edit. Only instruction-step membership changes.`} onClick={() => onTransferSelected(step.id)}>{t('steps.moveSelectedHere', { count: batchOffer.parts.length })}</Button>}
         {offer?.kind === 'none' && <div className="text-[11px] text-muted-foreground" role="status">{t('steps.inNoStep', { name: nameOf(offer.part), state: index === n - 1 ? t('steps.inNoStepLast') : faded ? t('steps.inNoStepFaded') : t('steps.inNoStepHidden') })}</div>}
-        <label className={FIELD}><span>{t('steps.name')}</span><CommitText key={step.id} owner={textDraftScope} onDraftChange={pending => draftChange('name', pending)} aria-label={t('steps.aria.stepName')} className="w-36" maxLength={60} required value={step.name} onCommit={v => onRename(step.id, v)} /></label>
+        <label className={FIELD}><span>{t('steps.name')}</span><CommitText key={step.id} owner={textDraftScope} onDraftChange={pending => draftChange('name', pending)} aria-label={t('steps.aria.stepName')} className="w-36" maxLength={60} required value={localizeStepName(step.name, t)} onCommit={v => onRename(step.id, v)} /></label>
         {onTakeOutSelected && <div onPointerDownCapture={event => {
           // Do not blur/commit a dirty text field and activate the newly enabled action in the same gesture.
           if (drafts.current.name || drafts.current.note) event.preventDefault();

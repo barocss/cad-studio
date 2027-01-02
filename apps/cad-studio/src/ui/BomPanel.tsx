@@ -466,7 +466,7 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
     )}
     {!data && !isEmptyDocument && <div className="row-actions"><Button variant="outline" size="sm" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
     {data && !isEmptyDocument && <>
-      <div className="w-full overflow-x-auto">
+      <div className="w-full overflow-x-auto pb-2">
       <Table className="bom-table table-auto min-w-[620px] w-full" style={{ tableLayout: 'auto' }} aria-label="BOM lines">
         <TableHeader><TableRow><TableHead className="w-8 whitespace-nowrap">#</TableHead><TableHead className="min-w-[10.5rem] whitespace-nowrap">{t('bom.col.item')}</TableHead><TableHead className="w-12 min-w-[3.25rem] whitespace-nowrap">{t('bom.col.qty')}</TableHead><TableHead className="min-w-[7.5rem] whitespace-nowrap">{t('bom.col.material')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('bom.col.row')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap text-right">{t('bom.col.mass')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('bom.col.source')}</TableHead><TableHead className="min-w-[5.25rem] whitespace-nowrap">{t('bom.col.action')}</TableHead></TableRow></TableHeader>
         <TableBody>{(() => {

@@ -4,6 +4,7 @@ import { fmt } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
 import { BASE, KIND_LABEL, mateLabel, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand } from '@barocss/cad-model/assembly';
 import { isMateSuppressed } from '../assembly/mateSuppression';
+import { stripInternalAssemblyLabelSuffix } from '../assembly/instanceDisplayLabels';
 import type { Assembly } from '../assembly/useAssembly';
 import { canFlipMateForRecovery, evaluateMatePrerequisites, mateKindAcceptsOriginPlane, type MateDraftKind } from '../assembly/mateUx';
 import { applyMateRematch, buildBrokenMateDiagnostics, selectTopThreeMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
@@ -163,12 +164,13 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
     if (drafting) draftPanel.current?.scrollIntoView({ block: 'nearest' });
   }, [drafting]);
   // (A part inside a sub-assembly, `sub1/p2`: the names down the path, "Sub › Block B".)
+  const fallbackPartWord = t('assemble.instance.unnamedPart');
   const partName = (part: string) => {
     if (part === BASE) return t('mate.basePart');
     const [host, ...path] = part.split('/');
     let at = instances.find(i => i.id === host);
-    const names = [at?.name ?? host];
-    for (const id of path) { at = at?.doc.instances?.find(i => i.id === id); names.push(at?.name ?? id); }
+    const names = [stripInternalAssemblyLabelSuffix(at?.name ?? host, fallbackPartWord)];
+    for (const id of path) { at = at?.doc.instances?.find(i => i.id === id); names.push(stripInternalAssemblyLabelSuffix(at?.name ?? id, fallbackPartWord)); }
     return names.join(' › ');
   };
   const refText = (r: MateRef) => r.face ? `${partName(r.part)} · ${faceLabel(r.face, tableFor(r.part), t)}` : partName(r.part);
@@ -463,7 +465,17 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         {mateKindAcceptsOriginPlane(draft.kind) && (
           <PlanePicker instances={instances} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.stagePick} />
         )}
-        <ReferencePicker instances={instances} tableFor={tableFor} kind={draft.kind} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.stagePick} />
+        <ReferencePicker
+          instances={instances}
+          tableFor={tableFor}
+          kind={draft.kind}
+          step={guide.step}
+          pickedPart={pickedPart}
+          ready={draft.picks.length === 2 && !draft.error}
+          onApply={assembly.applyDraft}
+          t={t}
+          onPick={assembly.stagePick}
+        />
         <details>
           <summary>{t('mate.help.summary')}</summary>
           <div className="empty">{t('mate.help.body')}</div>

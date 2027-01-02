@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { t, type StudioLocale } from '../i18n/studioI18n';
+import { stripInternalAssemblyLabelSuffix } from '../assembly/instanceDisplayLabels';
 import {
   buildServoBracketDraftResult,
   filterServoCatalog,
@@ -64,11 +65,13 @@ export function formatJointDisplayLabel(
   instances: readonly PartInstance[] = [],
   locale: StudioLocale = 'en',
 ): string {
+  const fallbackPartWord = t(locale, 'assemble.instance.unnamedPart');
   const linkName = (id: string): string => {
     if (id === BASE) return t(locale, 'jointsPanel.basePart');
     const link = tree.links.find(l => l.id === id);
     if (link?.part === null) return t(locale, 'jointsPanel.intermediateLink');
-    return link?.name ?? instances.find(i => i.id === id)?.name ?? id;
+    const raw = link?.name ?? instances.find(i => i.id === id)?.name ?? id;
+    return stripInternalAssemblyLabelSuffix(raw, fallbackPartWord);
   };
   const typeLabel = t(locale, `jointsPanel.type.${joint.type}` as Parameters<typeof t>[1]);
   const axis = joint.type !== 'fixed' ? jointAxisLabel(joint.axis) : '';
@@ -264,7 +267,14 @@ export function RobotWorkspacePanel({ tree, instances = [], readBodies, ready, w
             }}
           >
             <SelectTrigger className="h-6 w-full text-[11px]" aria-label={t(locale, 'servoCatalog.heading')} data-servo-catalog-select="true" size="sm">
-              <SelectValue />
+              <SelectValue>
+                {(() => {
+                  const selectedServo = filteredServos.find(s => s.id === servoId) ?? filteredServos[0];
+                  return selectedServo
+                    ? `${localizeServoLabel(selectedServo, locale)} (${selectedServo.stallTorqueKgCm} kg·cm · ${Math.round(60 / selectedServo.noLoadSpeedSecPer60Deg)} °/s)`
+                    : undefined;
+                })()}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {filteredServos.map(servo => (

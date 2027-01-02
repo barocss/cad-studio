@@ -757,3 +757,308 @@ test('#1758/#1776 follow-up: end-to-end mate Suppress/Unsuppress updates solver/
   const entrySrc = readFileSync(resolve('src/app/useStudioCommandEntry.ts'), 'utf8');
   assert.match(entrySrc, /document\.activeElement\.closest\('nav\[aria-label="Tools"\]'\)\)[\s\S]{0,80}\.blur\(\)/);
 });
+
+test('#1798 Assemble tab UX & KO i18n: align toast, step explode unit parity & KO default name, mate connector/ready button, 90° badge clamping, BOM material/spacing, and joint unit/suffix/servo i18n', async () => {
+  const { AssemblyStepsPanel } = await import('../src/ui/AssemblyStepsPanel.tsx');
+  const { MatePanel } = await import('../src/ui/MatePanel.tsx');
+  const { ConnectorEditor } = await import('../src/ui/MateConnector.tsx');
+  const { BomBriefNotes } = await import('../src/ui/BomBriefNotes.tsx');
+  const { JointsPanel } = await import('../src/ui/JointsPanel.tsx');
+  const { RobotWorkspacePanel, formatJointDisplayLabel } = await import('../src/robot/RobotWorkspacePanel.tsx');
+  const { stripInternalAssemblyLabelSuffix } = await import('../src/assembly/instanceDisplayLabels.ts');
+  const { buildMeasureOverlays, clampMeasureOverlayPillLeft } = await import('../src/viewport/view/viewportMeasureOverlay.tsx');
+  const { OrbitCamera } = await import('../src/viewport/camera.ts');
+  const { addAssemblyStep } = await import('@barocss/cad-model/assembly');
+
+  // 1. Align prerequisite toast is localized in KO via JSON i18n (zero untranslated English).
+  const rawAlignReason = 'Select two or more bodies/parts to align, pick a planar, cylindrical, or conical face to mate, or select one body to drop on the floor.';
+  const alignPrereqKo = classifyCommandPrereq(rawAlignReason, 'ko');
+  assert.equal(alignPrereqKo.code, 'ALIGN_TARGET');
+  assert.match(alignPrereqKo.reason, /정렬할 바디\/부품을 2개 이상 선택/);
+  assert.doesNotMatch(alignPrereqKo.reason, /Select two or more|drop on the floor/i);
+  const alignPrereqEn = classifyCommandPrereq(rawAlignReason, 'en');
+  assert.equal(alignPrereqEn.reason, rawAlignReason);
+
+  // 2. AssemblyStepsPanel unifies slider & numeric input on factor (0–2×) and localizes default step name (`Step 1` -> `1단계`).
+  const box = rectanglePart(30, 30, 10);
+  const stepBaseDoc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [
+      { id: 'inst1', name: 'Bracket', doc: box, position: [0, 0, 0], rotation: [0, 0, 0] },
+      { id: 'inst2', name: 'Cover', doc: box, position: [0, 0, 10], rotation: [0, 0, 0] },
+    ],
+  };
+  const steppedDoc = addAssemblyStep(stepBaseDoc, { add: ['inst1'], explode: 1.5 }).doc;
+  const stepsHtmlKo = renderKo(
+    createElement(AssemblyStepsPanel, {
+      doc: steppedDoc,
+      index: 0,
+      offer: null,
+      faded: false,
+      problems: [],
+      onGo: noop,
+      onFaded: noop,
+      onNew: noop,
+      onRename: noop,
+      onNote: noop,
+      onExplode: noop,
+      onAddSelected: noop,
+      onTransfer: noop,
+      onTakeOut: noop,
+      onCaptureView: noop,
+      onResetView: noop,
+      onClearView: noop,
+      onMove: noop,
+      onDelete: noop,
+      onClose: noop,
+    }),
+  );
+  assert.match(stepsHtmlKo, /data-step-explode-slider="true"[\s\S]{0,1500}aria-valuemin="0"[\s\S]{0,120}aria-valuemax="2"/);
+  assert.match(stepsHtmlKo, /data-step-explode-readout="true"[^>]*>×1\.5</);
+  assert.match(stepsHtmlKo, /type="number"[^>]*min="0"[^>]*max="2"[^>]*value="1\.5"/);
+  assert.doesNotMatch(stepsHtmlKo, /data-step-explode-readout="true"[^>]*>[^<]*%/);
+  assert.match(stepsHtmlKo, /<em>×<\/em>/);
+  assert.match(stepsHtmlKo, /aria-label="단계 이름"[^>]*value="1단계"/);
+  assert.doesNotMatch(stepsHtmlKo, /value="Step 1"/);
+  const reviewSrc = readFileSync(resolve('src/app/useAssemblyStepReview.ts'), 'utf8');
+  assert.match(reviewSrc, /const defaultStepName = studioT\(locale, 'steps\.stepNum', \{ num: steps\.length \+ 1 \}\)/);
+
+  // 3. MateConnector aligns checkbox directly next to label (no justify-between / field check-row), and MatePanel clears '기준 선택' once both planes are picked.
+  const connectorHtmlKo = renderKo(
+    createElement(ConnectorEditor, { label: '선택', value: undefined, onChange: noop }),
+  );
+  assert.match(connectorHtmlKo, /data-mate-connector-toggle="true"/);
+  assert.doesNotMatch(connectorHtmlKo, /justify-between/);
+  assert.doesNotMatch(connectorHtmlKo, /field check-row/);
+  const editorsSrc = readFileSync(resolve('src/ui/matePanelEditors.tsx'), 'utf8');
+  assert.doesNotMatch(editorsSrc, /className="field check-row"/);
+
+  const mateReadyHtmlKo = renderKo(
+    createElement(MatePanel, {
+      assembly: {
+        mates: [],
+        problems: [],
+        tables: new Map(),
+        tableFor: () => ({ 'n1.top': { kind: 'plane', point: [0, 0, 10], normal: [0, 0, 1] } }),
+        freedom: {},
+        freedomAxes: {},
+        draft: {
+          kind: 'coincident',
+          distance: 10,
+          angle: 90,
+          flip: false,
+          picks: [
+            { ref: { part: 'inst1', face: 'origin:xy' } },
+            { ref: { part: 'inst2', face: 'origin:xz' } },
+          ],
+          preview: {
+            resolvedKind: 'coincident',
+            mate: { id: 'm1', kind: 'coincident', a: { part: 'inst1', face: 'origin:xy' }, b: { part: 'inst2', face: 'origin:xz' } },
+            instances: stepBaseDoc.instances!,
+          },
+        },
+        selected: null,
+        currentDraft: () => null,
+        resetSession: noop,
+        start: noop,
+        cancel: noop,
+        setDraft: noop,
+        select: noop,
+        applyDraft: () => true,
+        clearSecondPick: noop,
+        pick: () => false,
+        pickFace: noop,
+        stagePick: noop,
+        edit: () => null,
+        lock: () => null,
+        toggleSuppress: noop,
+        remove: noop,
+        ground: () => null,
+        groundMany: () => null,
+        without: () => [],
+        highlight: { faces: [], instanceFaces: [], instances: [] },
+      },
+      instances: stepBaseDoc.instances!,
+      onRefused: noop,
+    }),
+  );
+  assert.match(mateReadyHtmlKo, /data-mate-picker-ready-apply="true"/);
+  assert.match(mateReadyHtmlKo, />메이트 적용</);
+  assert.doesNotMatch(mateReadyHtmlKo, />기준 선택</);
+
+  // 4. Viewport Measure 90° primary & secondary angle badges clamp clear of --left-floating-end (left browser panel) and --inspector-open-w.
+  const cam = new OrbitCamera();
+  const stubViewportProps = { bodies: [], selection: { faces: [], edges: [], bodies: [] } } as unknown as Parameters<typeof buildMeasureOverlays>[0]['props'];
+  const noopSetState = noop as unknown as Parameters<typeof buildMeasureOverlays>[0]['setMeasureDriveEdit'];
+  const noopSetPull = noop as unknown as Parameters<typeof buildMeasureOverlays>[0]['setActiveMeasurePull'];
+  const svgAngleItems: React.ReactNode[] = [];
+  const angleRes = buildMeasureOverlays({
+    props: stubViewportProps,
+    cam,
+    w: 1200,
+    h: 800,
+    studioT: (k, vars) => studioT('ko', k, vars),
+    activeMeasureOverlay: {
+      kind: 'angle',
+      vertex: [0, 0, 0],
+      dirA: [1, 0, 0],
+      dirB: [0, 1, 0],
+      armLen: 20,
+      angleDeg: 90,
+      label: '90°',
+    },
+    measureOverlayKey: 'angle-90',
+    direct3dPullOut: { current: null },
+    measureDriveEdit: null,
+    setMeasureDriveEdit: noopSetState,
+    measureDriveInputRef: { current: null },
+    activeMeasurePull: null,
+    setActiveMeasurePull: noopSetPull,
+    activeMeasurePullRef: { current: null },
+    redrawOverlay: noop,
+    items: svgAngleItems,
+  });
+  const angleControlHtml = renderToStaticMarkup(createElement('div', null, angleRes.measureDriveControl));
+  assert.match(angleControlHtml, /data-measure-angle-pill="true"/);
+  assert.match(angleControlHtml, /--left-floating-end/);
+  assert.match(angleControlHtml, /--inspector-open-w/);
+  assert.match(angleControlHtml, />90°</);
+  const angleSvgHtml = renderToStaticMarkup(createElement('svg', null, svgAngleItems));
+  assert.doesNotMatch(angleSvgHtml, /data-measure-pill="true"/, 'angle pill must render via clamped HTML overlay rather than unclamped SVG');
+
+  const svgSecItems: React.ReactNode[] = [];
+  const secRes = buildMeasureOverlays({
+    props: stubViewportProps,
+    cam,
+    w: 1200,
+    h: 800,
+    studioT: (k, vars) => studioT('ko', k, vars),
+    activeMeasureOverlay: {
+      kind: 'distance',
+      a: [0, 0, 0],
+      b: [30, 0, 0],
+      valueMm: 30,
+      label: '30 mm',
+      secondaryAngle: {
+        kind: 'angle',
+        vertex: [0, 0, 0],
+        dirA: [1, 0, 0],
+        dirB: [0, 0, 1],
+        armLen: 15,
+        angleDeg: 90,
+        label: '90°',
+      },
+    },
+    measureOverlayKey: 'dist-sec-90',
+    direct3dPullOut: { current: null },
+    measureDriveEdit: null,
+    setMeasureDriveEdit: noopSetState,
+    measureDriveInputRef: { current: null },
+    activeMeasurePull: null,
+    setActiveMeasurePull: noopSetPull,
+    activeMeasurePullRef: { current: null },
+    redrawOverlay: noop,
+    items: svgSecItems,
+  });
+  const secControlHtml = renderToStaticMarkup(createElement('div', null, secRes.measureDriveControl));
+  assert.match(secControlHtml, /data-measure-secondary-angle-pill="true"/);
+  assert.match(secControlHtml, /--left-floating-end/);
+  assert.match(secControlHtml, />90°</);
+  assert.match(clampMeasureOverlayPillLeft(12, 56), /calc\(var\(--left-floating-end, 64px\) \+ 56px\)/);
+
+  // 5. BOM material KO consistency across BomPanel & AssemblySdkInspectorSection, plus clean scrollbar spacing above 설계 메모 포함.
+  const sdkBomHtmlKo = renderKo(
+    createElement(AssemblySdkInspectorSection, {
+      doc: stepBaseDoc,
+      bodies: [],
+      name: '어셈블리 1',
+      defaultMaterialId: 'aluminum-6061',
+    }),
+  );
+  assert.match(sdkBomHtmlKo, /알루미늄 6061/);
+  assert.doesNotMatch(sdkBomHtmlKo, /Aluminium 6061|Aluminum 6061/);
+  assert.match(sdkBomHtmlKo, /min-w-\[6\.75rem\]/);
+  const bomPanelSrc = readFileSync(resolve('src/ui/BomPanel.tsx'), 'utf8');
+  assert.match(bomPanelSrc, /overflow-x-auto pb-2/);
+  const emptyBomData = {
+    bom: { lines: [], totalQty: 0, totalMass: 0 },
+    made: [],
+    view: { parts: [], elements: [] },
+  } as unknown as Parameters<typeof BomBriefNotes>[0]['data'];
+  const briefHtmlKo = renderKo(
+    createElement(BomBriefNotes, {
+      doc: stepBaseDoc,
+      data: emptyBomData,
+      name: '어셈블리 1',
+      isCurrent: () => true,
+      onError: noop,
+    }),
+  );
+  assert.match(briefHtmlKo, /class="mt-3 pt-1"/);
+  assert.match(briefHtmlKo, /설계 메모 포함/);
+
+  // 6. JointsPanel KO pose unit (°), internal suffix stripping, mimic/gear clean labels, and localized servo catalog items.
+  assert.equal(stripInternalAssemblyLabelSuffix('Part Studio 1 (dummy 1)', '부품'), 'Part Studio 1');
+  assert.equal(stripInternalAssemblyLabelSuffix('Arm (inst2)', '부품'), 'Arm');
+  assert.equal(stripInternalAssemblyLabelSuffix('inst3', '부품'), '부품 #3');
+  assert.equal(stripInternalAssemblyLabelSuffix('Bracket #2', '부품'), 'Bracket #2');
+
+  const robotTree = {
+    version: 1 as const,
+    base: 'base',
+    links: [
+      { id: 'base', part: 'base', name: 'Base' },
+      { id: 'inst1~inst2#0', part: null, name: 'Link A (dummy 1)' },
+      { id: 'inst1', part: 'inst1', name: 'Link A (dummy 2)' },
+      { id: 'inst2', part: 'inst2', name: 'Link B (inst2)' },
+    ],
+    joints: [
+      { key: 'base~inst1#0', type: 'revolute' as const, parent: 'base', child: 'inst1~inst2#0', origin: [0, 0, 0] as [number, number, number], axis: [1, 0, 0] as [number, number, number], mates: ['m1'] },
+      { key: 'inst1~inst2#1', type: 'revolute' as const, parent: 'inst1~inst2#0', child: 'inst1', origin: [0, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number], mates: ['m1'] },
+      { key: 'inst1~inst2', type: 'revolute' as const, parent: 'inst1', child: 'inst2', origin: [0, 0, 0] as [number, number, number], axis: [0, 0, 1] as [number, number, number], mates: ['m2'], mimic: { joint: 'base~inst1#0', multiplier: -1, offset: 0 } },
+    ],
+    loops: [],
+    couplings: [],
+    problems: [],
+    notes: [],
+  };
+  const jointsHtmlKo = renderKo(
+    createElement(JointsPanel, {
+      tree: robotTree,
+      instances: stepBaseDoc.instances!,
+      onBase: noop,
+      values: {},
+      onValue: noop,
+      onHome: noop,
+      playing: null,
+      onPlay: noop,
+      gears: [{ leader: 'inst1', follower: 'inst2', multiplier: -1, held: true, backlash: 0 }],
+    }),
+  );
+  assert.match(jointsHtmlKo, /자세 \(°\)/);
+  assert.doesNotMatch(jointsHtmlKo, /자세 \(degree\)/);
+  assert.doesNotMatch(jointsHtmlKo, /\(dummy/i);
+  assert.doesNotMatch(jointsHtmlKo, /\(inst2\)/);
+  assert.doesNotMatch(jointsHtmlKo, /base~inst1#0를/);
+  assert.match(jointsHtmlKo, /Link A → Link B ×-1\.0000/);
+
+  assert.equal(
+    formatJointDisplayLabel(robotTree.joints[2]!, robotTree, stepBaseDoc.instances!, 'ko'),
+    'Link A → Link B (회전 +Z)',
+  );
+
+  const servoHtmlKo = renderKo(
+    createElement(RobotWorkspacePanel, {
+      tree: robotTree,
+      instances: stepBaseDoc.instances!,
+      readBodies: () => undefined,
+      ready: true,
+      workspace: null,
+      onChange: noop,
+      fileName: 'assy',
+      onNotice: noop,
+    }),
+  );
+  assert.match(servoHtmlKo, /마이크로 9g 서보/);
+  assert.doesNotMatch(servoHtmlKo, /Micro 9g Servo/);
+});
