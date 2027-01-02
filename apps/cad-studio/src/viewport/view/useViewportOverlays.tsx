@@ -12,6 +12,7 @@ import { gizmoMarks } from '../GizmoMarks';
 import { HandleValueBox } from '../HandleValueBox';
 import { InlineModelDimension } from '../../ui/InlineModelDimension';
 import { SketchCornerSizeHandle } from '../SketchCornerSizeHandle';
+import { RealScaleOverlay } from '../RealScaleOverlay';
 import { ViewCube } from '../ViewCube';
 import type { SketchBandCache } from '../sketchOverlay';
 import { modelSketchSnaps, type ModelSketchSnaps } from '../modelSketchSnaps';
@@ -624,6 +625,15 @@ export function useViewportOverlays({
       );
     })() : null;
     return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{splitAxisBar}{mirrorPlaneBar}{modelDimEditor}{measureDriveControl}{pinnedMeasureControls}{cornerHandle}{errorCallout}
+      {!propsRef.current.render && !isQuadSplit && (
+        <RealScaleOverlay
+          camera={cam}
+          viewportWidthPx={w}
+          viewportHeightPx={h}
+          visible={Boolean(props.showRealScaleOverlay)}
+          referenceSilhouette={props.realScaleReference ?? 'none'}
+        />
+      )}
       {!propsRef.current.sketch && !isQuadSplit && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 

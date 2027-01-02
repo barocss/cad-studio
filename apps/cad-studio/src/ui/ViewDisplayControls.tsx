@@ -23,6 +23,11 @@ import { formatGridStepInUnit } from '../app/lengthUnitFormat';
 import type { DragSelectMode, PickFilter } from '../app/useStudioPreferences';
 import { onBlockRender } from '../devRenders';
 import type { ViewportHandle } from '../viewport/Viewport';
+import {
+  REAL_SCALE_REFERENCE_PRESETS,
+  type RealScaleReferenceId,
+  type RealScaleReferencePreset,
+} from '../viewport/realScaleOverlayModel';
 import { lineDisplayMode, type DisplayMode } from '../viewport/renderer';
 import { isCpuDisplayModeSupported } from '../viewport/viewportSceneShared';
 import { middlePlane, type Section } from '../viewport/sectionView';
@@ -168,6 +173,10 @@ export interface ViewDisplayState {
   setShowMeshWireframe?: StateSetter<boolean>;
   showGrid?: boolean;
   setShowGrid?: StateSetter<boolean>;
+  showRealScaleOverlay?: boolean;
+  setShowRealScaleOverlay?: StateSetter<boolean>;
+  realScaleReference?: RealScaleReferenceId;
+  setRealScaleReference?: StateSetter<RealScaleReferenceId>;
 }
 
 export interface ViewCameraControls {
@@ -271,7 +280,14 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
     displayModeReason, onlyAnalysisOverlayBlocked, onClearAnalysisOverlay, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
     isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden,
     showMeshWireframe = true, setShowMeshWireframe,
-    showGrid = true, setShowGrid } = display;
+    showGrid = true, setShowGrid,
+    showRealScaleOverlay = false, setShowRealScaleOverlay,
+    realScaleReference = 'none', setRealScaleReference } = display;
+  const realScalePresetCopy: Readonly<Record<RealScaleReferencePreset, { readonly labelKey: StudioMessageKey; readonly tipKey: StudioMessageKey }>> = {
+    'credit-card': { labelKey: 'viewport.realScale.ref.creditCard', tipKey: 'viewport.realScale.ref.creditCardTip' },
+    ruler: { labelKey: 'viewport.realScale.ref.ruler', tipKey: 'viewport.realScale.ref.rulerTip' },
+    'aa-battery': { labelKey: 'viewport.realScale.ref.aaBattery', tipKey: 'viewport.realScale.ref.aaBatteryTip' },
+  };
   const canAutoClearOverlay = Boolean(onlyAnalysisOverlayBlocked && onClearAnalysisOverlay);
   const shadingControlsDisabled = Boolean(displayScopeReason) && !canAutoClearOverlay;
   const selectDisplayMode = (
@@ -707,6 +723,88 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                     )}
                   </div>
                 </div>
+                {setShowRealScaleOverlay && (
+                  <div className="display-section display-section-divider" data-display-real-scale-section="true">
+                    <div className="display-section-head">
+                      <span className="display-section-title">{t('viewport.realScale.sectionTitle')}</span>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        aria-label={t('viewport.realScale.toggle')}
+                        aria-pressed={showRealScaleOverlay}
+                        data-display-real-scale-toggle="true"
+                        className={
+                          showRealScaleOverlay
+                            ? 'h-6 gap-1 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
+                            : 'h-6 gap-1 border-border bg-transparent px-2 text-[12px] font-medium text-muted-foreground hover:text-foreground'
+                        }
+                        title={t('viewport.realScale.toggleTip')}
+                        onClick={() => setShowRealScaleOverlay(prev => !prev)}
+                      >
+                        <Icon name="straighten" small className="size-[16px]" />
+                        <span>{t('viewport.realScale.toggle')}</span>
+                      </Button>
+                    </div>
+                    {setRealScaleReference && (
+                      <div
+                        className="flex flex-wrap items-center gap-1"
+                        role="group"
+                        aria-label={t('viewport.realScale.silhouetteGroupAria')}
+                        data-display-real-scale-silhouettes="true"
+                      >
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          aria-pressed={showRealScaleOverlay && realScaleReference === 'none'}
+                          data-display-real-scale-ref="none"
+                          className={
+                            showRealScaleOverlay && realScaleReference === 'none'
+                              ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
+                              : 'h-7 border-border bg-transparent px-2 text-[12px] font-medium text-muted-foreground hover:text-foreground'
+                          }
+                          onClick={() => {
+                            setShowRealScaleOverlay(true);
+                            setRealScaleReference('none');
+                          }}
+                        >
+                          {t('viewport.realScale.ref.none')}
+                        </Button>
+                        {REAL_SCALE_REFERENCE_PRESETS.map(preset => {
+                          const active = showRealScaleOverlay && realScaleReference === preset.id;
+                          const copy = realScalePresetCopy[preset.id];
+                          return (
+                            <Button
+                              key={preset.id}
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              aria-pressed={active}
+                              data-display-real-scale-ref={preset.id}
+                              title={t(copy.tipKey)}
+                              className={
+                                active
+                                  ? 'h-7 border-primary bg-primary/20 px-2 text-[12px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
+                                  : 'h-7 border-border bg-transparent px-2 text-[12px] font-medium text-muted-foreground hover:text-foreground'
+                              }
+                              onClick={() => {
+                                if (active) {
+                                  setRealScaleReference('none');
+                                } else {
+                                  setShowRealScaleOverlay(true);
+                                  setRealScaleReference(preset.id);
+                                }
+                              }}
+                            >
+                              {t(copy.labelKey)}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {inspection && (
                   <div className="display-section display-section-divider">
                     <Suspense fallback={null}><NamedInspectionViews inspection={inspection} selectedKeys={inspection.selectedKeys} /></Suspense>
@@ -1002,7 +1100,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         </div>
         <div className="corner-right-strip" data-corner-right-strip="true">
         <div className="card views [&>button]:h-[32px] [&>button]:text-[12.5px] [&>button]:px-2" role="group" aria-label={t('viewport.viewsGroup')}>
-          <Button size="sm" variant={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'default' : 'ghost'} aria-label={t('viewport.displayAndPreviews')} aria-expanded={displayOpen} className={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'on' : ''}
+          <Button size="sm" variant={displayOpen || isIsolated || peekHiddenActive || showRealScaleOverlay || displayMode !== 'shaded-with-edges' ? 'default' : 'ghost'} aria-label={t('viewport.displayAndPreviews')} aria-expanded={displayOpen} className={displayOpen || isIsolated || peekHiddenActive || showRealScaleOverlay || displayMode !== 'shaded-with-edges' ? 'on' : ''}
             title={t('viewport.displayTip')} onClick={() => setDisplayOpen(o => { if (!o) { setSelectOpen(false); setToolsOpen(false); } return !o; })}>{t('viewport.display')}</Button>
           {([
             ['iso', 'viewport.viewIso'],

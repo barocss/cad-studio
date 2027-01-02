@@ -531,5 +531,21 @@
   "viewport.display.developerLabsTip": "Show Verification & Engineering Labs tab (?labs=1)",
   "analysis.legend.draftTitle": "Draft Angle (°)",
   "analysis.legend.zebraTitle": "Zebra Continuity (G0/G1/G2)",
-  "analysis.legend.curvatureTitle": "Surface Curvature (1/mm)"
+  "analysis.legend.curvatureTitle": "Surface Curvature (1/mm)",
+  "viewport.realScale.sectionTitle": "Real-Scale Reference",
+  "viewport.realScale.toggle": "100 mm Scale Bar",
+  "viewport.realScale.toggleTip": "Toggle live physical 100 mm scale bar and reference silhouette overlay",
+  "viewport.realScale.silhouetteGroupAria": "Physical reference silhouette",
+  "viewport.realScale.ref.none": "Bar Only",
+  "viewport.realScale.ref.creditCard": "Credit Card",
+  "viewport.realScale.ref.creditCardTip": "ISO/IEC 7810 ID-1 credit card silhouette (85.6 × 53.98 mm)",
+  "viewport.realScale.ref.ruler": "150mm Ruler",
+  "viewport.realScale.ref.rulerTip": "Standard 150 × 30 mm ruler silhouette with 10 mm ticks",
+  "viewport.realScale.ref.aaBattery": "AA Battery",
+  "viewport.realScale.ref.aaBatteryTip": "IEC LR6 AA battery silhouette (50.5 × 14.5 mm)",
+  "viewport.realScale.barLabel": "{mm} mm",
+  "viewport.realScale.projectionOrtho": "1:1 Ortho",
+  "viewport.realScale.projectionPersp": "Target {depth} mm",
+  "viewport.realScale.clippedHint": "Zoom out to fit",
+  "viewport.realScale.tinyHint": "Zoom in for detail"
 }

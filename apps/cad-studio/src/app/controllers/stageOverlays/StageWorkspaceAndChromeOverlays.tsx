@@ -579,6 +579,8 @@ export function StageWorkspaceAndChromeOverlays({
         onFitView={() => { viewport.current?.fit(); }}
         showGrid={viewDisplay.controls.showGrid}
         onToggleGrid={() => viewDisplay.controls.setShowGrid(prev => !prev)}
+        showRealScaleOverlay={viewDisplay.controls.showRealScaleOverlay}
+        onToggleRealScaleOverlay={() => viewDisplay.controls.setShowRealScaleOverlay(prev => !prev)}
         busy={busy}
         slow={slow}
         modelUnavailable={modelUnavailable}

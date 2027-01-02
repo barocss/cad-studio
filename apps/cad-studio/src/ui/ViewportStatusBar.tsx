@@ -27,6 +27,7 @@ import {
   type OrbitAroundMode,
 } from '../viewport/navigationPreferences';
 
+import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -94,6 +95,10 @@ export interface ViewportStatusBarProps {
   readonly showGrid?: boolean;
   /** Toggle global 3D viewport ground grid visibility (#1385). */
   readonly onToggleGrid?: () => void;
+  /** Live 100 mm real-scale overlay visibility (#2379). */
+  readonly showRealScaleOverlay?: boolean;
+  /** Toggle live 100 mm real-scale overlay visibility (#2379). */
+  readonly onToggleRealScaleOverlay?: () => void;
 }
 
 /** Bottom-left viewport status bar showing live Quick Measurement above projection/body/timing readout. */
@@ -125,6 +130,8 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   onFitView,
   showGrid = true,
   onToggleGrid,
+  showRealScaleOverlay = false,
+  onToggleRealScaleOverlay,
 }: ViewportStatusBarProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -346,6 +353,20 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
         >
           {t('viewport.display.globalGrid')}
         </button>
+      )}
+      {onToggleRealScaleOverlay && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className={showRealScaleOverlay ? 'nav-status-btn on' : 'nav-status-btn'}
+          data-nav-real-scale-toggle="true"
+          aria-pressed={showRealScaleOverlay}
+          title={t('viewport.realScale.toggleTip')}
+          onClick={onToggleRealScaleOverlay}
+        >
+          {t('viewport.realScale.toggle')}
+        </Button>
       )}
       {navigationControls?.onOpenGesturePreferences && (
         <button

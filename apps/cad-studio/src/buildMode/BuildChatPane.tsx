@@ -840,7 +840,7 @@ export function BuildChatPane({
       </div>
 
       {/* Bottom Composer (shadcn ChatPromptInput) */}
-      <div className="shrink-0 p-3 pt-1.5">
+      <div className="shrink-0 px-2.5 pb-2.5 pt-1.5">
         <ChatPromptInput>
           {activePin && (
             <div
@@ -961,13 +961,13 @@ export function BuildChatPane({
             data-build-chat-input="true"
           />
 
-          <ChatPromptToolbar>
-            <div className="flex items-center gap-1.5">
+          <ChatPromptToolbar className="flex-wrap gap-x-1.5 gap-y-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
-                className="h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] hover:border-primary/60 hover:text-white"
+                className="h-7 shrink-0 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#cbd5e1] hover:border-primary/60 hover:text-white"
                 onClick={() => fileInputRef.current?.click()}
                 title={t('buildMode.chat.attachFile')}
                 data-build-attach-btn="true"
@@ -987,8 +987,8 @@ export function BuildChatPane({
                   data-build-auto-refine-btn="true"
                   className={
                     autoRefineEnabled
-                      ? 'h-7 gap-1 border-primary/70 bg-primary/20 px-2 text-[12px] font-medium text-[#dbeafe] hover:bg-primary/30 hover:text-white'
-                      : 'h-7 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#94a3b8] hover:border-primary/60 hover:text-white'
+                      ? 'h-7 shrink-0 gap-1 border-primary/70 bg-primary/20 px-2 text-[12px] font-medium text-[#dbeafe] hover:bg-primary/30 hover:text-white'
+                      : 'h-7 shrink-0 gap-1 border-[#2a3142] bg-[#181d29] px-2 text-[12px] text-[#94a3b8] hover:border-primary/60 hover:text-white'
                   }
                 >
                   <Icon name="lightbulb" small />
@@ -1002,7 +1002,7 @@ export function BuildChatPane({
                 type="button"
                 variant="outline"
                 size="xs"
-                className="h-7 gap-1 border-rose-500/60 bg-rose-500/20 px-3 text-[12px] font-semibold text-rose-100 hover:bg-rose-500/30 hover:text-white"
+                className="ml-auto h-7 shrink-0 gap-1 border-rose-500/60 bg-rose-500/20 px-3 text-[12px] font-semibold text-rose-100 hover:bg-rose-500/30 hover:text-white"
                 onClick={onStopStreaming}
                 aria-label={t('buildMode.status.stopAria')}
                 title={t('buildMode.status.stopAria')}
@@ -1016,7 +1016,7 @@ export function BuildChatPane({
                 type="button"
                 variant="default"
                 size="xs"
-                className="h-7 bg-primary px-3 text-[12px] font-semibold text-white hover:bg-primary/90 disabled:opacity-40"
+                className="ml-auto h-7 shrink-0 bg-primary px-3 text-[12px] font-semibold text-white hover:bg-primary/90 disabled:opacity-40"
                 disabled={!canSend}
                 onClick={handleSubmit}
                 data-build-send-btn="true"

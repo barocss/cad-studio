@@ -493,7 +493,7 @@ export function BuildStagePills({
       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex flex-col items-center gap-2">
         {replayOpen && replayTotalSteps >= 2 && (
           <div
-            className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border border-primary/45 bg-[#131826]/95 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-primary/45 bg-[#131826]/95 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-replay-bar="true"
           >
             <Button
@@ -575,7 +575,7 @@ export function BuildStagePills({
 
         {activeTab === 'view' && (
           <div
-            className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-2.5 py-1.5 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap"
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-2.5 py-1.5 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md [&>*]:shrink-0 [&>*]:whitespace-nowrap"
             data-build-view-pill="true"
           >
             <label className="flex items-center gap-1.5 pr-0.5">
@@ -661,7 +661,7 @@ export function BuildStagePills({
                 <SelectTrigger
                   aria-label={t('buildMode.view.studioLook')}
                   data-build-look-select="true"
-                  className="h-6 w-[132px] rounded-md border-[#2a3142] bg-[#1b202d] pl-2 pr-2 text-[12px] text-[#e2e8f0]"
+                  className="h-6 w-[116px] rounded-md border-[#2a3142] bg-[#1b202d] pl-2 pr-2 text-[12px] text-[#e2e8f0]"
                   size="sm"
                 >
                   <SelectValue />
@@ -768,7 +768,7 @@ export function BuildStagePills({
 
         {activeTab === 'try' && (
           <div
-            className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-try-pill="true"
           >
             {articulatedMates.length > 0 && (
@@ -953,7 +953,7 @@ export function BuildStagePills({
 
         {activeTab === 'stress' && (
           <div
-            className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3.5 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-stress-pill="true"
           >
             {primaryStudy && (
@@ -1003,7 +1003,7 @@ export function BuildStagePills({
 
         {activeTab === 'build' && (
           <div
-            className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#2a3142] bg-[#151821]/92 px-3 py-2 text-[12px] text-[#e2e8f0] shadow-2xl backdrop-blur-md"
             data-build-export-pill="true"
           >
             {onSelectPrinterBedPreset && (

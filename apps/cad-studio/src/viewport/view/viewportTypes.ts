@@ -31,6 +31,7 @@ import type { ErrorDiagnosticActions } from '../ErrorDiagnosticOverlay';
 import type { ViewportRecoveryNotice } from '../viewportRecovery';
 import type { CurvatureProbeSample } from '../surfaceAnalysisMetrics';
 import type { MeasureOverlay } from '../measureOverlayModel';
+import type { RealScaleReferenceId } from '../realScaleOverlayModel';
 import type { ContactStopFeedback } from '../gizmoContactStop';
 import type { ModelSketchDimCallout } from '../modelSketchDimensions';
 import type { QuadViewportState } from '../quadViewportLayout';
@@ -164,6 +165,10 @@ export interface ViewportProps extends ViewportPointerProps, MarkHandlers {
   showMeshWireframe?: boolean;
   /** Show the 3D ground reference grid (default true). */
   showGrid?: boolean;
+  /** Show live 100 mm real-scale reference bar overlay (default false). */
+  showRealScaleOverlay?: boolean;
+  /** Active physical reference silhouette drawn alongside the real-scale bar. */
+  realScaleReference?: RealScaleReferenceId;
   /** Active document display length unit ('mm' | 'inch') for 3D ground grid spacing (#580). */
   units?: 'mm' | 'inch';
   /** Deterministic set of body keys known to be faceted/imported mesh bodies. */
