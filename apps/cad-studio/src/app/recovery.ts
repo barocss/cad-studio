@@ -5,6 +5,7 @@ import type { DocumentTabWorkspaceState } from './documentTabs';
 
 const KEY = 'studio.recovery';
 const LAST_SAVED_KEY = 'studio.lastSaved';
+const LAST_SAVED_BAK_KEY = 'studio.lastSaved.bak';
 export type RecoveryKind = 'unsaved' | 'saved';
 export interface RecoveryMeta {
   readonly slotId?: string;
@@ -128,35 +129,57 @@ const parse = (raw: string | null): Recovery | null => {
 };
 /**
  * Persists a return-path snapshot of the most recently saved local `.bcad` document (#754 / ASM-17)
- * so refreshing the browser after Save offers an explicit one-click return path instead of stranding
- * the user on the starter document.
+ * with verified `.bak` backup protection (#2383):
+ * - Validates serialized payload before touching storage.
+ * - Promotes the previous valid `studio.lastSaved` copy into `studio.lastSaved.bak` ONLY when valid
+ *   and non-empty, so corrupt/empty snapshots can never overwrite a healthy `.bak` copy.
  */
 export function writeLastSavedSnapshot(fileName: string, doc: StudioDoc, meta?: RecoveryMeta): 'ok' | 'too-large' | 'refused' {
   if (!hasRecoverableContent(doc)) return 'refused';
   const text = recoveryText(fileName, Date.now(), doc, RECOVERY_LIMIT, meta);
   if (text === null) { clearLastSavedSnapshot(); return 'too-large'; }
   try {
-    const parsed = JSON.parse(text) as Recovery;
+    const parsed = parse(text);
+    if (!parsed || !hasRecoverableContent(parsed.doc)) return 'refused';
     parsed.kind = 'saved';
-    localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(parsed));
+    const nextRaw = JSON.stringify(parsed);
+    // Validate round-trip before rotating or replacing.
+    if (!parse(nextRaw)) return 'refused';
+    const prevRaw = localStorage.getItem(LAST_SAVED_KEY);
+    const prevParsed = parse(prevRaw);
+    if (prevRaw && prevParsed && hasRecoverableContent(prevParsed.doc)) {
+      try {
+        localStorage.setItem(LAST_SAVED_BAK_KEY, prevRaw);
+      } catch {
+        // Quota tight: proceed with writing the primary copy without clobbering any prior healthy .bak.
+      }
+    }
+    localStorage.setItem(LAST_SAVED_KEY, nextRaw);
     // Saving a newer document supersedes any unanswered older session recovery offer (#661).
     localStorage.removeItem(OFFERED);
     return 'ok';
   } catch {
-    clearLastSavedSnapshot();
     return 'refused';
   }
 }
 
 export function readLastSavedSnapshot(): Recovery | null {
   try {
-    const parsed = parse(localStorage.getItem(LAST_SAVED_KEY));
-    return parsed ? { ...parsed, kind: 'saved' } : null;
+    const primary = parse(localStorage.getItem(LAST_SAVED_KEY));
+    if (primary && hasRecoverableContent(primary.doc)) {
+      return { ...primary, kind: 'saved' };
+    }
+    // Fall back to the protected healthy `.bak` snapshot when the primary key is corrupted or truncated (#2383).
+    const backup = parse(localStorage.getItem(LAST_SAVED_BAK_KEY));
+    return backup && hasRecoverableContent(backup.doc) ? { ...backup, kind: 'saved' } : null;
   } catch { return null; }
 }
 
 export function clearLastSavedSnapshot(): void {
-  try { localStorage.removeItem(LAST_SAVED_KEY); } catch { /* storage unavailable */ }
+  try {
+    localStorage.removeItem(LAST_SAVED_KEY);
+    localStorage.removeItem(LAST_SAVED_BAK_KEY);
+  } catch { /* storage unavailable */ }
 }
 
 export function offerRecovery(): Recovery | null {
@@ -185,5 +208,6 @@ export function settleRecovery(): void {
   try {
     localStorage.removeItem(OFFERED);
     localStorage.removeItem(LAST_SAVED_KEY);
+    localStorage.removeItem(LAST_SAVED_BAK_KEY);
   } catch { /* storage unavailable */ }
 }
