@@ -20,6 +20,11 @@ import {
   compileBarocad,
   decompileStudioDocToBarocad,
   formatKernelEvalError,
+  formatScript,
+  lintScript,
+  preflightScript,
+  repairScript,
+  type AppliedRepair,
   type BarocadCompileResult,
   type BarocadDiagnostic,
   type BarocadFaceDirection,
@@ -28,6 +33,9 @@ import {
   type BarocadRenderSpec,
   type BarocadStudyMaterial,
   type BarocadStudySpec,
+  type LintIssue,
+  type PreflightResult,
+  type RepairResult,
 } from './barocadCompiler';
 import type { BuildLookPreset } from './buildModeTypes';
 import {
@@ -622,6 +630,107 @@ export function resolveTurntableActiveFromRenderSpec(
   }
   return currentActive;
 }
+
+export type BarocadFormatActionResult =
+  | {
+      readonly ok: true;
+      readonly source: string;
+      readonly changed: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
+
+/**
+ * Runs deterministic, zero-LLM BaroCAD preflight (`preflightScript`) with optional safe AST-span typo repair.
+ */
+export function preflightAndRepairBarocadSource(
+  source: string,
+  autoRepair = true,
+): PreflightResult {
+  if (!source.trim()) {
+    return { ok: true, source, changed: false, issues: [], fixes: [] };
+  }
+  try {
+    return preflightScript(source, { autoRepair, checkReferences: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      source,
+      changed: false,
+      issues: [{ kind: 'parse_error', line: 1, col: 1, message }],
+      fixes: [],
+    };
+  }
+}
+
+/**
+ * Runs deterministic, zero-LLM BaroCAD schema linting (`lintScript`).
+ */
+export function lintBarocadSourceSafe(source: string): {
+  readonly ok: boolean;
+  readonly issues: readonly LintIssue[];
+} {
+  if (!source.trim()) {
+    return { ok: true, issues: [] };
+  }
+  try {
+    return lintScript(source, { checkReferences: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      issues: [{ kind: 'parse_error', line: 1, col: 1, message }],
+    };
+  }
+}
+
+/**
+ * Applies deterministic, zero-LLM safe AST-span typo repairs (`repairScript`).
+ */
+export function repairBarocadSourceSafe(source: string): RepairResult {
+  if (!source.trim()) {
+    return { ok: true, source, changed: false, fixes: [], remainingIssues: [] };
+  }
+  try {
+    return repairScript(source, { checkReferences: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      source,
+      changed: false,
+      fixes: [],
+      remainingIssues: [{ kind: 'parse_error', line: 1, col: 1, message }],
+    };
+  }
+}
+
+/**
+ * Formats BaroCAD DSL source canonically via AST formatter (`formatScript`).
+ */
+export function formatBarocadSourceSafe(source: string): BarocadFormatActionResult {
+  if (!source.trim()) {
+    return { ok: true, source, changed: false };
+  }
+  try {
+    const formatted = formatScript(source);
+    return {
+      ok: true,
+      source: formatted,
+      changed: formatted !== source,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export type { AppliedRepair, LintIssue, PreflightResult, RepairResult };
 
 /**
  * Compiles, evaluates, and builds an atomic `StudioDoc + RenderSettings` from edited `.barocad` source.

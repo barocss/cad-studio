@@ -40,6 +40,7 @@ import {
   decompileAndVerifyStudioDoc,
   getOrEvaluateCompiledDoc,
   getOrEvaluateStudioDoc,
+  preflightAndRepairBarocadSource,
   recompileBarocadEditSource,
   registerDocGearMetadata,
   resolveTurntableActiveFromRenderSpec,
@@ -539,14 +540,25 @@ export function useBuildBarocadActions({
       readonly patchSummary?: BuildBarocadPatchSummary;
       readonly aborted?: boolean;
     }> => {
+      const initialPreflight =
+        initialPatchFailed && initialPatchWarnings.length > 0
+          ? null
+          : preflightAndRepairBarocadSource(initialCode, true);
+      const effectiveInitialCode = initialPreflight?.changed ? initialPreflight.source : initialCode;
+      if (initialPreflight?.changed && initialPreflight.fixes.length > 0) {
+        onNotify(
+          t('buildMode.code.title'),
+          t('buildMode.code.autoFixedToast', { count: initialPreflight.fixes.length }),
+        );
+      }
       const initialVerified: ReturnType<typeof verifyCompiledBarocad> =
         initialPatchFailed && initialPatchWarnings.length > 0
           ? { ok: false, errors: initialPatchWarnings }
-          : verifyCompiledBarocad(compileBarocad(initialCode, fileName));
+          : verifyCompiledBarocad(compileBarocad(effectiveInitialCode, fileName));
 
       let healPatchSummary: BuildBarocadPatchSummary | undefined;
       const loopRes = await runBoundedCompileHealLoop({
-        initialCode,
+        initialCode: effectiveInitialCode,
         initialText,
         initialVerified,
         initialPatchWarnings,
@@ -589,7 +601,8 @@ export function useBuildBarocadActions({
                 verified: { ok: false, errors: healedDiag.warnings },
               };
             }
-            const nextCode = healedDiag.source;
+            const preflightNext = preflightAndRepairBarocadSource(healedDiag.source, true);
+            const nextCode = preflightNext.changed ? preflightNext.source : healedDiag.source;
             return {
               code: nextCode,
               patchWarnings: healedDiag.warnings,
@@ -598,10 +611,12 @@ export function useBuildBarocadActions({
           }
           const fullHealed = extractBarocadBlock(responseText);
           if (fullHealed) {
+            const preflightFull = preflightAndRepairBarocadSource(fullHealed, true);
+            const nextFull = preflightFull.changed ? preflightFull.source : fullHealed;
             return {
-              code: fullHealed,
+              code: nextFull,
               patchWarnings: [],
-              verified: verifyCompiledBarocad(compileBarocad(fullHealed, fileName)),
+              verified: verifyCompiledBarocad(compileBarocad(nextFull, fileName)),
             };
           }
           return null;
@@ -618,7 +633,7 @@ export function useBuildBarocadActions({
         ...(loopRes.aborted ? { aborted: true } : {}),
       };
     },
-    [doc, fileName, setMessages, t],
+    [doc, fileName, onNotify, setMessages, t],
   );
 
   const handleSendPrompt = useCallback(
@@ -1051,11 +1066,13 @@ export function useBuildBarocadActions({
                   const physDiag = physPatch
                     ? applyBarocadPatchWithDiagnostics(curr.code, physPatch)
                     : null;
-                  const physCode =
+                  const rawPhysCode =
                     physDiag && physDiag.appliedCount > 0
                       ? physDiag.source
                       : extractBarocadBlock(physRes.text);
-                  if (!physCode) return null;
+                  if (!rawPhysCode) return null;
+                  const physPreflight = preflightAndRepairBarocadSource(rawPhysCode, true);
+                  const physCode = physPreflight.changed ? physPreflight.source : rawPhysCode;
                   const physVerified = verifyCompiledBarocad(compileBarocad(physCode, fileName));
                   if (!physVerified.ok) return null;
                   const nextPatchSummary =
@@ -2003,7 +2020,9 @@ export function useBuildBarocadActions({
 
   const handleImportBarocadFile = useCallback(
     (file: File) => {
-      void file.text().then(text => {
+      void file.text().then(rawText => {
+        const preflight = preflightAndRepairBarocadSource(rawText, true);
+        const text = preflight.changed ? preflight.source : rawText;
         const compiled = compileBarocad(text, file.name);
         const verified = verifyCompiledBarocad(compiled);
         if (!verified.ok) {
@@ -2015,6 +2034,12 @@ export function useBuildBarocadActions({
             }),
           );
           return;
+        }
+        if (preflight.changed && preflight.fixes.length > 0) {
+          onNotify(
+            file.name,
+            t('buildMode.code.autoFixedToast', { count: preflight.fixes.length }),
+          );
         }
         const { nextDoc: atomicDoc, nextLookPreset } = buildAtomicBarocadDoc(
           verified.compiled.doc,

@@ -9,8 +9,14 @@ import {
   type BarocadCompileResult,
 } from './barocadCompiler';
 import {
+  formatBarocadSourceSafe,
   getOrEvaluateCompiledDoc,
+  lintBarocadSourceSafe,
+  preflightAndRepairBarocadSource,
+  repairBarocadSourceSafe,
   verifyCompiledBarocad,
+  type AppliedRepair,
+  type LintIssue,
 } from './barocadRuntimeWiring';
 import { BarocadCodeEditor } from './BarocadCodeEditor';
 import { extractBarocadErrorLines } from './barocadSyntaxTokenizer';
@@ -24,6 +30,8 @@ export interface BuildCodeLiveStats {
   readonly compileMs: number | null;
   readonly error: string | null;
   readonly ok: boolean;
+  readonly lintIssues: readonly LintIssue[];
+  readonly repairableFixes: readonly AppliedRepair[];
 }
 
 export function evaluateBuildCodeDraft(
@@ -43,11 +51,16 @@ export function evaluateBuildCodeDraft(
         compileMs: null,
         error: null,
         ok: true,
+        lintIssues: [],
+        repairableFixes: [],
       },
       compiled: null,
     };
   }
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const lintRes = lintBarocadSourceSafe(source);
+  const preflightRes = lintRes.ok ? null : preflightAndRepairBarocadSource(source, true);
+  const repairableFixes = preflightRes?.changed ? preflightRes.fixes : [];
   const compiled = compileBarocad(source, fileName);
   const verified = verifyCompiledBarocad(compiled);
   const finishedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -62,6 +75,8 @@ export function evaluateBuildCodeDraft(
         compileMs,
         error: verified.errors[0] ?? 'Invalid BaroCAD',
         ok: false,
+        lintIssues: lintRes.issues,
+        repairableFixes,
       },
       compiled: null,
     };
@@ -81,6 +96,8 @@ export function evaluateBuildCodeDraft(
       compileMs,
       error: null,
       ok: true,
+      lintIssues: lintRes.issues,
+      repairableFixes,
     },
     compiled: verified.compiled,
   };
@@ -143,16 +160,51 @@ export function BuildCodeWorkbench({
   const lastCommittedRef = useRef<string>(currentBarocadSource ?? '');
   const justAppliedRef = useRef(false);
   const [draftSource, setDraftSource] = useState<string>(currentBarocadSource ?? '');
+  const draftHistoryRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] });
   const [compiling, setCompiling] = useState(false);
   const [stats, setStats] = useState<BuildCodeLiveStats>(() =>
     evaluateBuildCodeDraft(currentBarocadSource ?? '', fileName).stats,
   );
+
+  const commitDraftChange = useCallback((nextSource: string) => {
+    setDraftSource(prev => {
+      if (nextSource === prev) return prev;
+      const past = draftHistoryRef.current.past;
+      past.push(prev);
+      if (past.length > 100) past.shift();
+      draftHistoryRef.current.future = [];
+      return nextSource;
+    });
+  }, []);
+
+  const handleDraftUndo = useCallback(() => {
+    const hist = draftHistoryRef.current;
+    if (hist.past.length === 0) return;
+    setDraftSource(prev => {
+      const previous = hist.past.pop();
+      if (previous === undefined) return prev;
+      hist.future.push(prev);
+      return previous;
+    });
+  }, []);
+
+  const handleDraftRedo = useCallback(() => {
+    const hist = draftHistoryRef.current;
+    if (hist.future.length === 0) return;
+    setDraftSource(prev => {
+      const next = hist.future.pop();
+      if (next === undefined) return prev;
+      hist.past.push(prev);
+      return next;
+    });
+  }, []);
 
   // Sync editor when external actions (AI generation, sample load, decompile, undo/restore) update source
   useEffect(() => {
     const incoming = currentBarocadSource ?? '';
     if (incoming !== lastCommittedRef.current) {
       lastCommittedRef.current = incoming;
+      draftHistoryRef.current = { past: [], future: [] };
       setDraftSource(incoming);
       setStats(evaluateBuildCodeDraft(incoming, fileName).stats);
       setCompiling(false);
@@ -201,6 +253,47 @@ export function BuildCodeWorkbench({
     };
   }, [onPreviewDoc]);
 
+  const handleFormat = useCallback(() => {
+    if (!draftSource.trim() || streaming) return;
+    const formatted = formatBarocadSourceSafe(draftSource);
+    if (!formatted.ok) {
+      onNotify?.(
+        t('buildMode.code.title'),
+        t('buildMode.code.formatFailedToast', { error: formatted.error }),
+      );
+      return;
+    }
+    if (!formatted.changed) {
+      onNotify?.(t('buildMode.code.title'), t('buildMode.code.alreadyFormattedToast'));
+      return;
+    }
+    commitDraftChange(formatted.source);
+    onNotify?.(t('buildMode.code.title'), t('buildMode.code.formattedToast'));
+  }, [commitDraftChange, draftSource, onNotify, streaming, t]);
+
+  const handleAutoFix = useCallback(() => {
+    if (!draftSource.trim() || streaming) return;
+    const repaired = repairBarocadSourceSafe(draftSource);
+    if (!repaired.changed || repaired.fixes.length === 0) {
+      onNotify?.(t('buildMode.code.title'), t('buildMode.code.noAutoFixToast'));
+      return;
+    }
+    commitDraftChange(repaired.source);
+    const evaluated = evaluateBuildCodeDraft(repaired.source, fileName);
+    setStats(evaluated.stats);
+    if (evaluated.compiled) {
+      if (evaluated.compiled.evalResult) {
+        getOrEvaluateCompiledDoc(evaluated.compiled);
+      }
+      const { nextDoc } = buildAtomicBarocadDoc(evaluated.compiled.doc, render, evaluated.compiled.render);
+      onPreviewDoc?.(nextDoc);
+    }
+    onNotify?.(
+      t('buildMode.code.title'),
+      t('buildMode.code.autoFixedToast', { count: repaired.fixes.length }),
+    );
+  }, [commitDraftChange, draftSource, fileName, onNotify, onPreviewDoc, render, streaming, t]);
+
   const handleApply = useCallback(() => {
     if (!draftSource.trim() || streaming) return;
     const result = onApplySource(draftSource);
@@ -218,16 +311,21 @@ export function BuildCodeWorkbench({
         error: result.error,
       }));
     }
-  }, [draftSource, fileName, onApplySource, onNotify, onPreviewDoc, streaming, t]);
+  }, [draftSource, fileName, onApplySource, onNotify, streaming, t]);
 
   const liveLineCount = useMemo(
     () => (draftSource.length === 0 ? 0 : draftSource.split(/\r?\n/).length),
     [draftSource],
   );
-  const errorLines = useMemo(
-    () => (stats.error ? extractBarocadErrorLines([stats.error]) : new Set<number>()),
-    [stats.error],
-  );
+  const errorLines = useMemo(() => {
+    const merged = stats.error ? new Set(extractBarocadErrorLines([stats.error])) : new Set<number>();
+    for (const issue of stats.lintIssues) {
+      if (Number.isInteger(issue.line) && issue.line >= 1) {
+        merged.add(issue.line);
+      }
+    }
+    return merged;
+  }, [stats.error, stats.lintIssues]);
   const [panelWidthPx, setPanelWidthPx] = useState<number>(readInitialCodeWidthPx);
   const [softWrap, setSoftWrap] = useState<boolean>(readInitialSoftWrap);
   const [resizing, setResizing] = useState(false);
@@ -296,6 +394,34 @@ export function BuildCodeWorkbench({
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={streaming || !draftSource.trim()}
+            title={t('buildMode.code.formatTip')}
+            onClick={handleFormat}
+            data-build-code-format="true"
+            className="h-7 gap-1 border-[#2a3142] bg-[#1a2030] px-2 text-[12px] text-[#cbd5e1] hover:border-primary/60 hover:text-white disabled:opacity-40"
+          >
+            <Icon name="format_line_spacing" small />
+            <span>{t('buildMode.code.format')}</span>
+          </Button>
+          {stats.repairableFixes.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={streaming}
+              title={t('buildMode.code.autoFixTip')}
+              onClick={handleAutoFix}
+              data-build-code-auto-fix="true"
+              className="h-7 gap-1 border-emerald-400/60 bg-emerald-500/20 px-2 text-[12px] font-semibold text-emerald-200 hover:bg-emerald-500/30 hover:text-white disabled:opacity-40"
+            >
+              <Icon name="build" small />
+              <span>{t('buildMode.code.autoFixCount', { count: stats.repairableFixes.length })}</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -391,6 +517,23 @@ export function BuildCodeWorkbench({
             {stats.manifoldOk ? t('buildMode.code.manifoldOk') : t('buildMode.code.manifoldWarn')}
           </span>
         )}
+        {draftSource.trim().length > 0 && (
+          stats.lintIssues.length === 0 ? (
+            <span
+              data-build-code-lint-status="ok"
+              className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300"
+            >
+              {t('buildMode.code.lintOk')}
+            </span>
+          ) : (
+            <span
+              data-build-code-lint-status="issues"
+              className="rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-amber-200"
+            >
+              {t('buildMode.code.lintIssuesCount', { count: stats.lintIssues.length })}
+            </span>
+          )
+        )}
         {compiling ? (
           <span className="text-[#7db4ff]">{t('buildMode.code.compiling')}</span>
         ) : (
@@ -456,8 +599,11 @@ export function BuildCodeWorkbench({
         <div className="flex min-h-0 flex-1 flex-col">
           <BarocadCodeEditor
             value={draftSource}
-            onChange={setDraftSource}
+            onChange={commitDraftChange}
             onCommit={handleApply}
+            onUndo={handleDraftUndo}
+            onRedo={handleDraftRedo}
+            onFormat={handleFormat}
             errorLines={errorLines}
             placeholder={t('buildMode.code.placeholder')}
             ariaLabel={t('buildMode.code.title')}
@@ -468,7 +614,45 @@ export function BuildCodeWorkbench({
         </div>
       )}
 
-      {/* Inline Compile Error Diagnostics + 1-Click Fix with AI */}
+      {/* Inline Preflight / Lint Diagnostics (Zero-LLM Auto-Fix) */}
+      {!stats.error && stats.lintIssues.length > 0 && (
+        <div
+          role="status"
+          data-build-code-lint-banner="true"
+          className="mx-2.5 mb-2.5 flex flex-col gap-2 rounded-lg border border-amber-500/45 bg-amber-500/10 p-2.5 text-[12px] text-amber-100"
+        >
+          <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-snug">
+            {stats.lintIssues
+              .slice(0, 3)
+              .map(issue => `L${issue.line}: ${issue.message}`)
+              .join('\n')}
+          </p>
+          {stats.repairableFixes.length > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate font-mono text-[11px] text-emerald-200">
+                {stats.repairableFixes
+                  .slice(0, 2)
+                  .map(fix => `${fix.from} → ${fix.to}`)
+                  .join(' · ')}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={streaming}
+                onClick={handleAutoFix}
+                data-build-code-lint-auto-fix="true"
+                className="h-7 shrink-0 gap-1 border-emerald-400/60 bg-emerald-500/20 px-2.5 text-[12px] font-semibold text-white hover:bg-emerald-500/30 disabled:opacity-40"
+              >
+                <Icon name="build" small />
+                <span>{t('buildMode.code.autoFixCount', { count: stats.repairableFixes.length })}</span>
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Inline Compile Error Diagnostics + 1-Click Auto-Fix (Zero-LLM) & Fix with AI */}
       {stats.error && (
         <div
           role="alert"
@@ -478,20 +662,36 @@ export function BuildCodeWorkbench({
           <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-snug">
             {stats.error}
           </p>
-          {liveAiConnected && onFixWithAi && (
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={streaming}
-                onClick={() => onFixWithAi(draftSource, stats.error ?? '')}
-                data-build-code-fix-ai="true"
-                className="h-7 gap-1 border-rose-400/50 bg-rose-500/20 px-2.5 text-[12px] font-medium text-white hover:bg-rose-500/30 disabled:opacity-40"
-              >
-                <Icon name="build" small />
-                <span>{t('buildMode.code.fixWithAi')}</span>
-              </Button>
+          {(stats.repairableFixes.length > 0 || (liveAiConnected && onFixWithAi)) && (
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {stats.repairableFixes.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={streaming}
+                  onClick={handleAutoFix}
+                  data-build-code-error-auto-fix="true"
+                  className="h-7 gap-1 border-emerald-400/60 bg-emerald-500/20 px-2.5 text-[12px] font-semibold text-white hover:bg-emerald-500/30 disabled:opacity-40"
+                >
+                  <Icon name="build" small />
+                  <span>{t('buildMode.code.autoFixCount', { count: stats.repairableFixes.length })}</span>
+                </Button>
+              )}
+              {liveAiConnected && onFixWithAi && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={streaming}
+                  onClick={() => onFixWithAi(draftSource, stats.error ?? '')}
+                  data-build-code-fix-ai="true"
+                  className="h-7 gap-1 border-rose-400/50 bg-rose-500/20 px-2.5 text-[12px] font-medium text-white hover:bg-rose-500/30 disabled:opacity-40"
+                >
+                  <Icon name="build" small />
+                  <span>{t('buildMode.code.fixWithAi')}</span>
+                </Button>
+              )}
             </div>
           )}
         </div>

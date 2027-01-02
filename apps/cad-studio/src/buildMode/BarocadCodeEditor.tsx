@@ -116,6 +116,9 @@ export interface BarocadCodeEditorProps {
   readonly onChange: (nextValue: string) => void;
   readonly onCommit?: () => void;
   readonly onEscape?: () => void;
+  readonly onUndo?: () => void;
+  readonly onRedo?: () => void;
+  readonly onFormat?: () => void;
   readonly errorLines?: ReadonlySet<number>;
   readonly placeholder?: string;
   readonly ariaLabel?: string;
@@ -134,6 +137,9 @@ export function BarocadCodeEditor({
   onChange,
   onCommit,
   onEscape,
+  onUndo,
+  onRedo,
+  onFormat,
   errorLines,
   placeholder,
   ariaLabel,
@@ -213,6 +219,28 @@ export function BarocadCodeEditor({
           handleScroll();
         }
       });
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+      const isZ = event.code === 'KeyZ' || event.key.toLowerCase() === 'z';
+      const isY = event.code === 'KeyY' || event.key.toLowerCase() === 'y';
+      if (isZ && !event.shiftKey && onUndo) {
+        event.preventDefault();
+        event.stopPropagation();
+        onUndo();
+        return;
+      }
+      if (((isZ && event.shiftKey) || (isY && !event.shiftKey)) && onRedo) {
+        event.preventDefault();
+        event.stopPropagation();
+        onRedo();
+        return;
+      }
+    }
+    if (event.shiftKey && event.altKey && !event.metaKey && !event.ctrlKey && (event.code === 'KeyF' || event.key.toLowerCase() === 'f') && onFormat) {
+      event.preventDefault();
+      event.stopPropagation();
+      onFormat();
       return;
     }
     if ((event.metaKey || event.ctrlKey) && (event.code === 'KeyS' || event.key.toLowerCase() === 's')) {
