@@ -29,6 +29,8 @@ import type { OverlayDrawing } from './overlayDrawing';
 import type { DirectDisplay } from '@barocss/cad-model/engine';
 import { meshSignature, sameMesh, type MeshSignature } from './meshSignature';
 import type { ViewportRecoveryNotice } from './viewportRecovery';
+import { isValidSectionClip } from './sectionView';
+import { isPointClippedBySection } from './cpu/cpuCurvatureAndSection';
 import {
   CONTACT_COLOR,
   DIRECT_LOOK_RGBA,
@@ -108,18 +110,31 @@ export type {
   ViewState,
 };
 
+const CLIP_GLSL = `uniform int uClipCount; uniform vec4 uClipPlanes[4]; uniform float uClipCutout;
+bool isClipped(vec3 wp){
+  if(uClipCount<=0) return false;
+  if(uClipCutout>0.5){
+    for(int i=0;i<4;i++){ if(i>=uClipCount) break; if(dot(uClipPlanes[i].xyz,wp)-uClipPlanes[i].w>=-1e-4) return false; }
+    return true;
+  }
+  for(int i=0;i<4;i++){ if(i>=uClipCount) break; if(dot(uClipPlanes[i].xyz,wp)-uClipPlanes[i].w<-1e-4) return true; }
+  return false;
+}`;
+
 const MESH_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in float aFace; layout(location=3) in float aState;
 uniform mat4 uVP; uniform mat4 uView; uniform mat4 uModel; uniform mat3 uNormal;
-out vec3 vVN; out float vState; flat out float vFace;
-void main(){ vVN=mat3(uView)*(uNormal*aNor); vState=aState; vFace=aFace; gl_Position=uVP*(uModel*vec4(aPos,1.0)); }`;
+out vec3 vVN; out float vState; flat out float vFace; out vec3 vWorldPos;
+void main(){ vec4 wp=uModel*vec4(aPos,1.0); vWorldPos=wp.xyz; vVN=mat3(uView)*(uNormal*aNor); vState=aState; vFace=aFace; gl_Position=uVP*wp; }`;
 
 const MESH_FS = `#version 300 es
 precision highp float;
-in vec3 vVN; in float vState; flat in float vFace;
+in vec3 vVN; in float vState; flat in float vFace; in vec3 vWorldPos;
 uniform vec3 uBase; uniform vec3 uSelection; uniform vec3 uSelectionHover; uniform float uAmb; uniform float uBodySel; uniform float uContact; uniform float uGhost; uniform float uOpacity; uniform float uUnlit;
+${CLIP_GLSL}
 out vec4 o;
 void main(){
+  if(isClipped(vWorldPos)) discard;
   vec3 n=normalize(vVN); if(!gl_FrontFacing) n=-n;
   float hemi=0.5+0.5*n.y;
   vec3 key=normalize(vec3(-0.45,0.55,0.70)); vec3 fill=normalize(vec3(0.6,-0.2,0.5));
@@ -137,20 +152,23 @@ void main(){
 const PICK_FS = `#version 300 es
 precision highp float;
 precision highp int;
-flat in float vFace; uniform float uBodyId; uniform float uPickId; uniform uint uInstanceId;
+flat in float vFace; in vec3 vWorldPos; uniform float uBodyId; uniform float uPickId; uniform uint uInstanceId;
+${CLIP_GLSL}
 layout(location=0) out vec4 id; layout(location=1) out vec4 depth;
 vec4 bytes(float v){ return vec4(mod(v,256.0), mod(floor(v/256.0),256.0), mod(floor(v/65536.0),256.0), floor(v/16777216.0))/255.0; }
-void main(){ if(uInstanceId>0u){ uint v=uInstanceId+uint(vFace); id=vec4(float(v&255u),float((v>>8u)&255u),float((v>>16u)&255u),float(v>>24u))/255.0; } else id=bytes(uPickId>0.5? uPickId : uBodyId*4096.0+vFace+1.0); depth=bytes(floor(gl_FragCoord.z*16777215.0+0.5)); }`;
+void main(){ if(isClipped(vWorldPos)) discard; if(uInstanceId>0u){ uint v=uInstanceId+uint(vFace); id=vec4(float(v&255u),float((v>>8u)&255u),float((v>>16u)&255u),float(v>>24u))/255.0; } else id=bytes(uPickId>0.5? uPickId : uBodyId*4096.0+vFace+1.0); depth=bytes(floor(gl_FragCoord.z*16777215.0+0.5)); }`;
 
 // Wide lines: one instance per segment, expanded to a screen-space quad.
 const LINE_VS = `#version 300 es
 layout(location=0) in vec2 aCorner; layout(location=1) in vec3 aA; layout(location=2) in vec3 aB; layout(location=3) in float aState;
-uniform mat4 uVP; uniform mat4 uModel; uniform vec2 uViewport; uniform float uWidth; uniform float uSelectedWidth; uniform float uHoveredWidth; out float vState;
+uniform mat4 uVP; uniform mat4 uModel; uniform vec2 uViewport; uniform float uWidth; uniform float uSelectedWidth; uniform float uHoveredWidth; out float vState; out vec3 vWorldPos;
 flat out vec2 vLineOrigin; flat out vec2 vLineDirection;
 void main(){
   vState=aState;
-  if(aState<-0.5){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
-  vec4 a=uVP*(uModel*vec4(aA,1.0)), b=uVP*(uModel*vec4(aB,1.0));
+  if(aState<-0.5){ vWorldPos=vec3(0.0); gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
+  vec4 wa=uModel*vec4(aA,1.0), wb=uModel*vec4(aB,1.0);
+  vWorldPos=mix(wa.xyz,wb.xyz,aCorner.x);
+  vec4 a=uVP*wa, b=uVP*wb;
   vec2 sa=a.xy/a.w*uViewport, sb=b.xy/b.w*uViewport; vec2 d=sb-sa; float l=length(d);
   vec2 dir=l>1e-6? d/l : vec2(1.0,0.0); vec2 nrm=vec2(-dir.y,dir.x);
   vLineOrigin=sa+uViewport; vLineDirection=dir;
@@ -162,10 +180,11 @@ void main(){
 }`;
 
 const LINE_FS = `#version 300 es
-precision highp float; in float vState; uniform vec4 uColor; uniform vec3 uSelection; uniform vec3 uSelectionHover; uniform vec2 uDash;
+precision highp float; in float vState; in vec3 vWorldPos; uniform vec4 uColor; uniform vec3 uSelection; uniform vec3 uSelectionHover; uniform vec2 uDash;
+${CLIP_GLSL}
 flat in vec2 vLineOrigin; flat in vec2 vLineDirection; out vec4 o;
 void main(){
-  if(vState<-0.5) discard;
+  if(vState<-0.5 || isClipped(vWorldPos)) discard;
   if(uDash.x>0.0 && uDash.y>0.0 && mod(dot(gl_FragCoord.xy-vLineOrigin,vLineDirection),uDash.x+uDash.y)>=uDash.x) discard;
   vec3 c=uColor.rgb; float a=uColor.a; if(vState>1.5){c=uSelection;a=1.0;} else if(vState>0.5){c=uSelectionHover;a=1.0;} o=vec4(c,a);
 }`;
@@ -327,6 +346,7 @@ export class Renderer implements ViewRenderer {
   /** The last instances set, to make them again when shareCopies changes. */
   private lastInstances: { items: InstanceItem[]; selected: readonly string[] } | null = null;
   private retainedDirect: { items: DirectDisplay[]; selected: readonly string[] } | null = null;
+  private retainedClip: SectionClip | null = null;
   private retainedHatch: SectionHatch | null = null;
   private retainedProposal: ProposalOverlay | null = null;
   private retainedClearance: ClearanceDisplay | null = null;
@@ -334,6 +354,10 @@ export class Renderer implements ViewRenderer {
   private retainedCam: CamDisplay | null = null;
   private retainedAnnotations: readonly OverlayDrawing[] | null = null;
   private retainedPcb: readonly OverlayDrawing[] | null = null;
+  private clip: SectionClip | null = null;
+  private clipPlanesData = new Float32Array(16);
+  private clipCount = 0;
+  private clipCutout = false;
   private recoveryHost: ((notice: ViewportRecoveryNotice) => void) | null = null;
   private latestNotice: ViewportRecoveryNotice | null = null;
   private contextLost = false;
@@ -444,6 +468,7 @@ export class Renderer implements ViewRenderer {
     this.silhouettes = new WeakMap();
     this.direct = []; this.directExtras = [];
     this.proposal = [];
+    this.clip = null; this.clipCount = 0; this.clipCutout = false; this.clipPlanesData.fill(0);
     this.hatch = [];
     this.clearance = null;
     this.print = null;
@@ -458,6 +483,7 @@ export class Renderer implements ViewRenderer {
     this.serial++;
     try {
       this.initResources();
+      if (this.retainedClip !== null) this.setClip(this.retainedClip);
       if (this.retainedBodies.length) this.setBodies(this.retainedBodies);
       if (this.lastInstances) this.setInstances(this.lastInstances.items, this.lastInstances.selected);
       if (this.retainedDirect) this.setDirect(this.retainedDirect.items, this.retainedDirect.selected);
@@ -857,6 +883,58 @@ export class Renderer implements ViewRenderer {
     if (this.view) this.resolveDisplayMode(this.view);
   }
 
+  /** Real WebGL2 section-clipping fallback (up to 4 planes, intersection or cutout mode), retained across context loss. */
+  setClip(clip: SectionClip | null): void {
+    if (clip === null || clip === undefined || (typeof clip === 'object' && Array.isArray(clip.planes) && clip.planes.length === 0)) {
+      this.retainedClip = null;
+      this.clip = null;
+      this.clipCount = 0;
+      this.clipCutout = false;
+      this.clipPlanesData.fill(0);
+      this.serial++;
+      return;
+    }
+    if (!isValidSectionClip(clip)) return;
+    const planes = clip.planes.slice(0, 4).map(p => {
+      const len = Math.hypot(p.normal[0], p.normal[1], p.normal[2]) || 1;
+      return {
+        normal: [p.normal[0] / len, p.normal[1] / len, p.normal[2] / len] as Vec3,
+        offset: p.offset / len,
+      };
+    });
+    const stored: SectionClip = { ...clip, planes };
+    this.retainedClip = stored;
+    this.clip = stored;
+    this.clipCount = planes.length;
+    this.clipCutout = !!stored.cutout;
+    this.clipPlanesData.fill(0);
+    for (let i = 0; i < planes.length; i++) {
+      this.clipPlanesData[i * 4] = planes[i].normal[0];
+      this.clipPlanesData[i * 4 + 1] = planes[i].normal[1];
+      this.clipPlanesData[i * 4 + 2] = planes[i].normal[2];
+      this.clipPlanesData[i * 4 + 3] = planes[i].offset;
+    }
+    this.serial++;
+  }
+
+  private isInstanceClipped(instanceId: string): boolean {
+    if (!this.clip || this.clipCount <= 0) return false;
+    if (this.clip.planes.length === 1 && this.clip.excludedInstances?.includes(instanceId)) return false;
+    return true;
+  }
+
+  private applyClipUniforms(program: WebGLProgram, enabled: boolean): void {
+    const gl = this.gl;
+    const count = enabled ? this.clipCount : 0;
+    gl.uniform1i(this.u(program, 'uClipCount'), count);
+    if (count > 0) {
+      gl.uniform4fv(this.u(program, 'uClipPlanes'), this.clipPlanesData);
+      gl.uniform1f(this.u(program, 'uClipCutout'), this.clipCutout ? 1 : 0);
+    } else {
+      gl.uniform1f(this.u(program, 'uClipCutout'), 0);
+    }
+  }
+
   /** The hatch on the cut (G19.3): each body's segments, drawn with its edges (placed as it is), its face's colour × 0.45. */
   setSectionHatch(hatch: SectionHatch | null): void {
     this.retainedHatch = hatch;
@@ -1035,6 +1113,7 @@ export class Renderer implements ViewRenderer {
     const peek = view.peekTarget;
     // The opaque bodies, the direct surfaces, then the ghosted/translucent bodies over them.
     for (let pass = 0; pass < 2; pass++) {
+      this.applyClipUniforms(this.mesh, !!this.clip?.bodies);
       for (let bi = 0; bi < this.bodies.length; bi++) {
         const isolated = isBodyIsolatedOut(view, bi);
         const wireContext = isolated && isolationMode === 'wireframe';
@@ -1071,6 +1150,7 @@ export class Renderer implements ViewRenderer {
         if (T) T.add(this.costOf(b, b.result.key), pass === 1 || mode === 'x-ray' ? 'transparent' : 'surface', b.count / 3, 0, 0);
       }
       if (pass === 0 && this.direct.length) {
+        this.applyClipUniforms(this.mesh, false);
         this.unplaced(this.mesh); gl.uniform1f(this.u(this.mesh, 'uBodySel'), 0); gl.uniform1f(this.u(this.mesh, 'uContact'), 0); gl.uniform1f(this.u(this.mesh, 'uGhost'), 0);
         for (const d of this.direct) {
           if (!d.tri) continue;
@@ -1085,6 +1165,7 @@ export class Renderer implements ViewRenderer {
         gl.uniform3fv(this.u(this.mesh, 'uBase'), t.base);
         // (R2: index loops, not a closure for each copy in each frame.)
         for (const it of this.instances) {
+          this.applyClipUniforms(this.mesh, this.isInstanceClipped(it.item.id));
           const faded = this.fadedInstance(it.item.id);
           const wireContext = faded && isolationMode === 'wireframe';
           const hideContext = faded && isolationMode === 'hide';
@@ -1114,6 +1195,7 @@ export class Renderer implements ViewRenderer {
     if (this.proposal.length) {
       // (In front of the faces they lie on: pulled toward the eye past the bodies' own offset.)
       gl.depthMask(false); gl.polygonOffset(-1, -1);
+      this.applyClipUniforms(this.mesh, false);
       this.unplaced(this.mesh); gl.uniform1f(this.u(this.mesh, 'uBodySel'), 0); gl.uniform1f(this.u(this.mesh, 'uContact'), 0); gl.uniform1f(this.u(this.mesh, 'uGhost'), 0); gl.uniform1f(this.u(this.mesh, 'uOpacity'), 0.5);
       for (const p of this.proposal) { gl.uniform3fv(this.u(this.mesh, 'uBase'), p.color); gl.bindVertexArray(p.tri.vao); gl.drawElements(gl.TRIANGLES, p.tri.count, gl.UNSIGNED_INT, 0); if (T) T.add(null, 'transparent', p.tri.count / 3, 0, 0); }
     }
@@ -1152,6 +1234,7 @@ export class Renderer implements ViewRenderer {
     // Appearance passes never replace the nearest surface depth used to classify the next edge.
     if (mode !== 'shaded-with-edges' || hasIso) gl.depthMask(false);
     if (showsRearEdges(mode)) gl.disable(gl.DEPTH_TEST);
+    this.applyClipUniforms(this.line, !!this.clip?.bodies);
     for (let bi = 0; bi < this.bodies.length; bi++) {
       const b = this.bodies[bi];
       if (b.segments === 0 && b.count === 0) continue;
@@ -1182,6 +1265,7 @@ export class Renderer implements ViewRenderer {
       }
     }
     for (const it of this.instances) {
+      this.applyClipUniforms(this.line, this.isInstanceClipped(it.item.id));
       const faded = this.fadedInstance(it.item.id), anyLit = instanceLit(this.instanceSelection, it.item.id);
       const anyPartner = instanceLit(this.connectionBodies, it.item.id);
       const wireContext = faded && isolationMode === 'wireframe';
@@ -1228,6 +1312,7 @@ export class Renderer implements ViewRenderer {
       }
     }
     gl.enable(gl.DEPTH_TEST); if (mode !== 'shaded-with-edges' || hasIso) gl.depthMask(true);
+    this.applyClipUniforms(this.line, false);
     if (this.hatch.length && !lineOnly) {
       // (A line 1 CSS pixel wide: the width is half of it.)
       gl.uniform1f(this.u(this.line, 'uWidth'), 0.5 * dpr);
@@ -1348,11 +1433,13 @@ export class Renderer implements ViewRenderer {
     gl.useProgram(this.pick);
     gl.uniformMatrix4fv(this.u(this.pick, 'uVP'), false, vp); gl.uniformMatrix4fv(this.u(this.pick, 'uView'), false, camera.view());
     gl.uniform1f(this.u(this.pick, 'uPickId'), 0); gl.uniform1ui(this.u(this.pick, 'uInstanceId'), 0);
+    this.applyClipUniforms(this.pick, !!this.clip?.bodies);
     this.bodies.forEach((b, bi) => {
       if (b.count === 0 || !isBodyPickable(view, bi)) return;
       this.place(this.pick, view, bi); gl.uniform1f(this.u(this.pick, 'uBodyId'), bi);
       gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, 0);
     });
+    this.applyClipUniforms(this.pick, false);
     this.unplaced(this.pick);
     this.direct.forEach((d, k) => {
       if (!d.tri) return;
@@ -1361,18 +1448,21 @@ export class Renderer implements ViewRenderer {
     });
     let next = INSTANCE_ID;
     this.instanceIds.clear();
-    for (const it of this.instances) it.bodies.forEach(({ gpu }, bi) => {
-      if (excludedInstances?.has(it.item.id) || this.fadedInstance(it.item.id) || it.looks[bi]?.hidden || it.looks[bi]?.ghost) return;
-      const m = gpu.result.mesh, count = m.faces.length;
-      if (next + count > 0xffffffff) throw new Error('Instance pick ID capacity exceeded.');
-      this.placeInstance(this.pick, it, bi); gl.uniform1ui(this.u(this.pick, 'uInstanceId'), next);
-      for (let face = 0; face < count; face++) this.instanceIds.set(next + face, {
-        id: it.item.id, body: it.item.sourceBodies ? it.item.sourceBodies[bi] ?? -1 : bi,
-        face: it.item.sourceFaces ? it.item.sourceFaces[bi]?.[face] ?? -1 : (m.faces[face].id === 'section-cap' ? -1 : face),
-        ...(m.faces[face].id === 'section-cap' ? { cap: true as const } : {}),
+    for (const it of this.instances) {
+      this.applyClipUniforms(this.pick, this.isInstanceClipped(it.item.id));
+      it.bodies.forEach(({ gpu }, bi) => {
+        if (excludedInstances?.has(it.item.id) || this.fadedInstance(it.item.id) || it.looks[bi]?.hidden || it.looks[bi]?.ghost) return;
+        const m = gpu.result.mesh, count = m.faces.length;
+        if (next + count > 0xffffffff) throw new Error('Instance pick ID capacity exceeded.');
+        this.placeInstance(this.pick, it, bi); gl.uniform1ui(this.u(this.pick, 'uInstanceId'), next);
+        for (let face = 0; face < count; face++) this.instanceIds.set(next + face, {
+          id: it.item.id, body: it.item.sourceBodies ? it.item.sourceBodies[bi] ?? -1 : bi,
+          face: it.item.sourceFaces ? it.item.sourceFaces[bi]?.[face] ?? -1 : (m.faces[face].id === 'section-cap' ? -1 : face),
+          ...(m.faces[face].id === 'section-cap' ? { cap: true as const } : {}),
+        });
+        gl.bindVertexArray(gpu.vao); gl.drawElements(gl.TRIANGLES, gpu.count, gl.UNSIGNED_INT, 0); next += count;
       });
-      gl.bindVertexArray(gpu.vao); gl.drawElements(gl.TRIANGLES, gpu.count, gl.UNSIGNED_INT, 0); next += count;
-    });
+    }
     gl.uniform1ui(this.u(this.pick, 'uInstanceId'), 0);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null);
     // A retry omits certified voids; the next ordinary query must draw the complete scene.
@@ -1451,6 +1541,7 @@ export class Renderer implements ViewRenderer {
       for (let k = 0; k < near.length && k < HIDDEN_TRIES; k++) {
         const hit = near[k];
         if (hit.d > bestD + tie) break;
+        if (isPointClippedBySection(this.clip, hit.at[0], hit.at[1], hit.at[2], false)) continue;
         if (!through) {
           shown ??= this.depthsAround(x, y, radius, camera, view);
           if (!shown(hit.at)) continue;
@@ -1517,6 +1608,7 @@ export class Renderer implements ViewRenderer {
       this.instanceMatrix(it, bi, false);
       const m = gpu.result.mesh, near = nearSegments(m.edgeLines, this.model, camera.viewProjection(), this.canvas.clientWidth, this.canvas.clientHeight, x, y, distance);
       for (const candidate of near.slice(0, HIDDEN_TRIES)) {
+        if (isPointClippedBySection(this.clip, candidate.at[0], candidate.at[1], candidate.at[2], true, it.item.id)) continue;
         const edge = m.edgeOfSegment[candidate.s * 2], source = it.item.sourceEdges ? it.item.sourceEdges[bi]?.[edge] ?? -1 : edge;
         if (source < 0 || !shown(candidate.at)) continue;
         const body = it.item.sourceBodies ? it.item.sourceBodies[bi] ?? -1 : bi;

@@ -2,6 +2,7 @@
 // centres on its body (its mesh's box), so rings and a knurl sit on the part wherever it is modelled; none clears them.
 import type { Material } from '@barocss/gpu/viewer';
 import type { Appearance } from '@barocss/cad-model/doc';
+import { normalizeUnifiedMaterial } from './unifiedMaterialSchema';
 
 const NO_FINISH: Pick<Material, 'finish' | 'clearcoat' | 'film' | 'transmission' | 'ior'> = { finish: null, clearcoat: 0, film: 0, transmission: 0, ior: 1.5 };
 /** (Each mesh's box centre, once: a mesh's positions don't change.) */
@@ -20,10 +21,12 @@ function centreOf(positions: ArrayLike<number>): [number, number, number] {
 
 /** The finish part of a body's material for its look (none: cleared), `positions` the body's mesh in its own frame. */
 export function finishOf(look: Appearance | null, positions: ArrayLike<number> | null): Pick<Material, 'finish' | 'clearcoat' | 'film' | 'transmission' | 'ior'> {
-  if (!look || (!look.finish && !look.clearcoat && !look.film && !look.transmission && look.ior === undefined)) return NO_FINISH;
-  const f = look.finish;
-  const transmission = look.transmission !== undefined && Number.isFinite(look.transmission) ? Math.max(0, Math.min(1, look.transmission)) : 0;
-  const ior = look.ior !== undefined && Number.isFinite(look.ior) ? Math.max(1, Math.min(2.5, look.ior)) : 1.5;
+  if (!look) return NO_FINISH;
+  const normalized = normalizeUnifiedMaterial(look);
+  const f = normalized.finish;
+  if (!f && normalized.clearcoat === 0 && normalized.film === 0 && normalized.transmission === 0 && normalized.ior === 1.5) {
+    return NO_FINISH;
+  }
   const brushDir = f?.brushDir === 'u' || f?.brushDir === 'v' ? f.brushDir : undefined;
   const mapping = f?.mapping === 'radial' || f?.mapping === 'triplanar' || f?.mapping === 'axis' ? f.mapping : undefined;
   return {
@@ -36,9 +39,9 @@ export function finishOf(look: Appearance | null, positions: ArrayLike<number> |
       ...(brushDir ? { brushDir } : {}),
       ...(mapping ? { mapping } : {}),
     } : null,
-    clearcoat: look.clearcoat ?? 0,
-    film: look.film ?? 0,
-    transmission,
-    ior,
+    clearcoat: normalized.clearcoat,
+    film: normalized.film,
+    transmission: normalized.transmission,
+    ior: normalized.ior,
   };
 }
