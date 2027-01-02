@@ -64,6 +64,7 @@ import { ChatColumn } from './layout/ChatColumn';
 import { Dock } from './layout/Dock';
 import { computeEffectiveDockWidth, computeMaxDockWidth } from './layout/useLayout';
 import { PreviewSection } from './layout/PreviewSection';
+import { buildMakerStarterDoc } from './app/quickstartTemplates';
 import { extractCamDocFeatures } from './cam/camDocFeatures';
 import { readDocCamCustomTools, readDocCamOperations, withDocCamSetup, withDocCamStock } from './cam/camDocSetup';
 import { DockTab, DockTabs, InspectorDrawerHeader, InspectorStickyFooter } from '@/components/ui/inspector';
@@ -3015,7 +3016,47 @@ function StudioShell() {
               <PreviewSection
                 mode={previewMode}
                 onMode={choosePreview}
-                print={{ resetKey: doc, options: printOptions, onOptions: commitPrintPreview, onDirection: commitPrintDirection, state: printState, reason: printReason, warnings: printWarnings, scopeHint: printScopeHint, printFace: printFaceControls, placement: printPlacement, printerControls: printPrinterControls }}
+                print={{
+                  resetKey: doc,
+                  options: printOptions,
+                  onOptions: commitPrintPreview,
+                  onDirection: commitPrintDirection,
+                  state: printState,
+                  reason: printReason,
+                  warnings: printWarnings,
+                  scopeHint: printScopeHint,
+                  printFace: printFaceControls,
+                  placement: printPlacement,
+                  printerControls: printPrinterControls,
+                  packageExport: {
+                    busy: modelExports.printPackageBusy,
+                    onExport: mode => {
+                      const selectedPrinter = printPrinterControls.printers.find(p => p.id === printPrinterControls.printerId);
+                      void modelExports.exportPrintPackage({
+                        toleranceMode: mode,
+                        supportsEnabled: printOptions.supports,
+                        printerLabel: selectedPrinter?.label,
+                      });
+                    },
+                  },
+                  starterTemplates: {
+                    onLoadTemplate: templateId => {
+                      const built = buildMakerStarterDoc(templateId);
+                      c.setMaterial('pla');
+                      commit(built.doc);
+                      const modeKey = built.recommendedMode === 'precision-fit'
+                        ? 'mfg.print.tolerance.precisionLabel'
+                        : built.recommendedMode === 'kid-safe-durability'
+                          ? 'mfg.print.tolerance.durabilityLabel'
+                          : 'mfg.print.tolerance.standardLabel';
+                      setToast({
+                        title: t('mfg.print.starter.loadedTitle', { name: built.fileName }),
+                        hint: t('mfg.print.starter.loadedHint', { mode: t(modeKey) }),
+                        detail: '',
+                      });
+                    },
+                  },
+                }}
                 cam={{
                   options: camOptions,
                   onOptions: patchCam,

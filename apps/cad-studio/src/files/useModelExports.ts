@@ -2,7 +2,12 @@ import type { VersionLog } from '@barocss/cad-model/versions';
 import { getActiveProjectVersionLog } from '../storage/useProject';
 import { emptyBodyExportHint } from '@barocss/cad-model/engine/emptyBodyExportHint';
 import { hasExportTriangles, hasStlTriangles } from '@barocss/cad-model/engine/exportMeshAdmission';
-import { printSourceScope } from '../viewport/printSettings';
+import {
+  getPrintToleranceProfile,
+  loadPrintToleranceMode,
+  printSourceScope,
+  type PrintToleranceMode,
+} from '../viewport/printSettings';
 import {
   exportMeshResolutionPreset,
   exportMeshUnitToStlUnit,
@@ -944,6 +949,131 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   };
 
   const [packAndGoBusy, setPackAndGoBusy] = useState(false);
+  const [printPackageBusy, setPrintPackageBusy] = useState(false);
+  const exportPrintPackage = async (options?: {
+    toleranceMode?: PrintToleranceMode;
+    include3mf?: boolean;
+    includeStl?: boolean;
+    supportsEnabled?: boolean;
+    printerLabel?: string;
+  }) => {
+    if (printPackageBusy) return;
+    const locale = loadStudioLocale();
+    if (!effectiveFresh) {
+      onNotice({
+        title: studioT(locale, 'mfg.print.package.notReadyTitle'),
+        hint: studioT(locale, busy ? 'mfg.print.package.notReadyBusyHint' : 'mfg.print.package.notReadyErrHint'),
+        detail: '',
+      });
+      return;
+    }
+    const visibleRoots = bodies.filter(b => b.role !== 'infill' && !lookOf(model.shown, b).hidden && hasExportTriangles(b.mesh.positions, b.mesh.indices));
+    const visibleInst = (model.shown.instances ?? [])
+      .filter(i => !i.hidden)
+      .flatMap(i => (model.instanceBodies.get(i.id)?.bodies ?? []).filter(b => b.role !== 'infill' && hasExportTriangles(b.mesh.positions, b.mesh.indices)));
+    const targets = [...visibleRoots, ...visibleInst];
+    if (!targets.length) {
+      onNotice({
+        title: studioT(locale, 'mfg.print.package.emptyTitle'),
+        hint: studioT(locale, 'mfg.print.package.emptyHint'),
+        detail: '',
+      });
+      return;
+    }
+    setPrintPackageBusy(true);
+    try {
+      const toleranceMode = options?.toleranceMode ?? loadPrintToleranceMode();
+      const profile = getPrintToleranceProfile(toleranceMode);
+      const captured = { ...model.shown, nodes: evaluated.nodes, outputs: evaluated.outputs };
+      const include3mf = options?.include3mf !== false;
+      const includeStl = options?.includeStl !== false;
+      const stem = resolvedExportStem();
+
+      let threeMfBytes: Uint8Array | null = null;
+      let orientedToBed = Boolean(doc.print || visibleRoots.some(b => !!lookOf(doc, b).printFace));
+      if (include3mf) {
+        const built3mf = await buildThreeMfArtifact({
+          unit: 'mm',
+          objects: threeMfObjectsMode,
+          thumbnail: threeMfEmbedThumbnail,
+        });
+        if (built3mf.kind === 'ok') {
+          threeMfBytes = built3mf.result.bytes;
+          orientedToBed = built3mf.orientedToBed;
+        }
+      }
+
+      const stlFiles: Array<{ name: string; bytes: Uint8Array }> = [];
+      if (includeStl) {
+        if (visibleInst.length > 0) {
+          const { mergeBodiesToBinaryStl } = await loadExportRuntime();
+          stlFiles.push({
+            name: `${stem}.stl`,
+            bytes: mergeBodiesToBinaryStl(targets, 1, `barocss studio print package ${stem}`),
+          });
+        } else {
+          const bodyStems = buildUniqueBodyFileStems(visibleRoots.map(b => bodyName(captured, b)));
+          for (let i = 0; i < visibleRoots.length; i++) {
+            const body = visibleRoots[i];
+            const single = await buildSingleBodyStl(
+              { doc: captured, evaluated, unit: 'mm', quality: 'automatic', format: 'binary', orientToBed: orientedToBed },
+              body,
+              () => true,
+            );
+            if ('bytes' in single) {
+              stlFiles.push({
+                name: visibleRoots.length === 1 ? `${stem}.stl` : `${stem}-${bodyStems[i]}.stl`,
+                bytes: single.bytes,
+              });
+            }
+          }
+        }
+      }
+
+      const { buildPrintPackageArchive } = await import('./printPackageExport');
+      const pkg = await buildPrintPackageArchive({
+        doc: captured,
+        name: stem,
+        bodies: targets,
+        toleranceMode,
+        threeMfBytes,
+        stlFiles: stlFiles.length > 0 ? stlFiles : undefined,
+        includeStl,
+        orientedToBed,
+        supportsEnabled: options?.supportsEnabled ?? (doc.printPreview?.supports ?? true),
+        printerLabel: options?.printerLabel,
+      });
+
+      downloadBytes(pkg.zip, pkg.fileName, 'application/zip');
+      const formatLabels = [
+        threeMfBytes ? '3MF' : null,
+        includeStl ? 'STL' : null,
+      ].filter(Boolean).join(' + ');
+      const modeLabelKey = profile.id === 'precision-fit'
+        ? 'mfg.print.tolerance.precisionLabel'
+        : profile.id === 'kid-safe-durability'
+          ? 'mfg.print.tolerance.durabilityLabel'
+          : 'mfg.print.tolerance.standardLabel';
+      onNotice({
+        title: studioT(locale, 'mfg.print.package.writtenTitle', { fileName: pkg.fileName }),
+        hint: studioT(locale, 'mfg.print.package.writtenHint', {
+          formats: formatLabels || 'STL',
+          mode: studioT(locale, modeLabelKey),
+          xy: profile.xyClearanceMm.toFixed(2),
+          size: formatByteSize(pkg.zip.byteLength),
+        }),
+        detail: '',
+      });
+    } catch (error) {
+      onNotice({
+        title: studioT(locale, 'mfg.print.package.failedTitle'),
+        hint: error instanceof Error ? error.message : String(error),
+        detail: '',
+      });
+    } finally {
+      setPrintPackageBusy(false);
+    }
+  };
   const exportPackAndGo = async (options?: { includeVersionHistory?: boolean }) => {
     if (packAndGoBusy) return;
     setPackAndGoBusy(true);
@@ -1120,7 +1250,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   };
   return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, exportFileStem, changeExportFileStem, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlIncludeSourceSidecar, changeStlIncludeSourceSidecar: setStlIncludeSourceSidecar, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
     dxfAsk, dxfPlane, dxfEstimate, askDxfExport, cancelDxfExport, changeDxfPlane,
-    askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportObj, exportGlb, exportDxf, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy,
+    askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportObj, exportGlb, exportDxf, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy, exportPrintPackage, printPackageBusy,
     editablePreview, saveEditableCopy: copyControl.current.save,
     editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || hasEditableStepSourceShape(doc)
       ? { run: reviewEditableCopy, disabled: busy || !fresh || editablePreview?.stage === 'checking' } : undefined };
