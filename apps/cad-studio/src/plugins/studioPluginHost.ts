@@ -28,14 +28,41 @@ import type {
 import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { snapshotOf } from '@barocss/cad-model/engine';
 import {
+  DEFAULT_PLUGIN_WORKER_MEMORY_CAP_BYTES,
+  DEFAULT_PLUGIN_WORKER_TIMEOUT_MS,
+  PluginCrashError,
+  PluginInvalidInputError,
+  PluginWorkerHost,
   STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
   STUDIO_PLUGIN_STATIC_SCAN_MODE,
+  UNIFIED_COMMAND_SCHEMA_VERSION,
   buildPluginWorkerBootstrapScript,
+  classifyPluginExecutionError,
   createStudioWorkerHardeningPrelude,
+  executeIsolatedPluginCommand,
   extractStudioAllowedFetchOrigins,
   isValidSha384Sri,
+  normalizePluginWorkerBudget,
+  paramSchemaToDeclarativeUiSchema,
+  scanForbiddenPluginUiHooks,
   spawnDedicatedPluginWorker,
+  validatePluginUiSchema,
+  validateUnifiedPluginCommand,
+  type DeclarativePluginUiControl,
+  type DeclarativePluginUiSchema,
+  type DeclarativeUiControlKind,
+  type ExecuteIsolatedPluginCommandOptions,
   type IsolatedPluginWorkerHandle,
+  type NormalizedPluginWorkerBudget,
+  type PluginCommandSource,
+  type PluginExecutionErrorKind,
+  type PluginExecutionFailure,
+  type PluginExecutionOutcome,
+  type PluginUiSchemaValidationResult,
+  type PluginWorkerBudget,
+  type PluginWorkerHostOptions,
+  type UnifiedPluginCommandEnvelope,
+  type UnifiedPluginCommandValidationResult,
 } from './pluginWorkerSandbox';
 import {
   PLUGIN_BRIDGE_CONSUME_SYMBOL_KEY,
@@ -51,14 +78,33 @@ import {
 } from './pluginAutoResolveAndCapabilities';
 
 export {
+  DEFAULT_PLUGIN_WORKER_MEMORY_CAP_BYTES,
+  DEFAULT_PLUGIN_WORKER_TIMEOUT_MS,
   STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
   STUDIO_PLUGIN_STATIC_SCAN_MODE,
   buildPluginWorkerBootstrapScript,
+  classifyPluginExecutionError,
   createStudioWorkerHardeningPrelude,
   extractStudioAllowedFetchOrigins,
   isValidSha384Sri,
+  paramSchemaToDeclarativeUiSchema,
   spawnDedicatedPluginWorker,
+  validatePluginUiSchema,
+  type DeclarativePluginUiControl,
+  type DeclarativePluginUiSchema,
+  type DeclarativeUiControlKind,
+  type ExecuteIsolatedPluginCommandOptions,
   type IsolatedPluginWorkerHandle,
+  type NormalizedPluginWorkerBudget,
+  type PluginCommandSource,
+  type PluginExecutionErrorKind,
+  type PluginExecutionFailure,
+  type PluginExecutionOutcome,
+  type PluginUiSchemaValidationResult,
+  type PluginWorkerBudget,
+  type PluginWorkerHostOptions,
+  type UnifiedPluginCommandEnvelope,
+  type UnifiedPluginCommandValidationResult,
   PLUGIN_BRIDGE_CONSUME_SYMBOL_KEY,
   PluginCapabilityDeniedError,
   consumeOneTimePluginBridge,
@@ -302,13 +348,21 @@ export function isSafeStudioExtensionIframeUrl(rawUrl: string | undefined): bool
   }
 }
 
-/** Extracts the validated `CadPluginStudioUi` contract from a loaded descriptor or registry entry. */
+/**
+ * Extracts the validated `CadPluginStudioUi` contract from a loaded descriptor or registry entry.
+ * Enforces declarative UI only: rejects any descriptor carrying imperative or per-frame hooks
+ * (`onFrame`, `onRender`, `onTick`, `requestAnimationFrame`, function callbacks, raw HTML/script).
+ */
 export function resolveStudioUiDescriptor(
   entry: Pick<PluginRegistryEntry, 'studioUi'>,
   descriptor?: DefinedCadPlugin | null,
 ): CadPluginStudioUi | null {
   const ui = descriptor?.manifest?.studioUi ?? entry.studioUi ?? null;
   if (!ui || !ui.panelId || !ui.title) return null;
+  const hookCheck = scanForbiddenPluginUiHooks(ui, 'studioUi');
+  if (!hookCheck.ok) {
+    return null;
+  }
   if (ui.iframeEntry && !isSafeStudioExtensionIframeUrl(ui.iframeEntry)) {
     return Object.freeze({ ...ui, iframeEntry: undefined });
   }
@@ -1124,7 +1178,15 @@ export function executeLoadedPluginIntoDoc(
         'errors' in validated && Array.isArray(validated.errors)
           ? validated.errors.map(String).join('; ')
           : 'Invalid plugin parameter values';
-      throw new Error(`PLUGIN_INVALID_PARAMS: Plugin "${loaded.id}" rejected parameters for "${op.kind}": ${errs}`);
+      const issues =
+        'errors' in validated && Array.isArray(validated.errors)
+          ? validated.errors.map(String)
+          : [errs];
+      throw new PluginInvalidInputError(
+        'PLUGIN_INVALID_PARAMS',
+        `Plugin "${loaded.id}" rejected parameters for "${op.kind}": ${errs}`,
+        { issues },
+      );
     }
     const effectiveValues = validated.values;
     const featurePayload: Record<string, unknown> = {
@@ -1150,7 +1212,10 @@ export function executeLoadedPluginIntoDoc(
           dim: (raw: unknown, _field?: string, positive?: boolean): number => {
             const n = Number(raw);
             if (!Number.isFinite(n) || (positive && n <= 0)) {
-              throw new Error(`Invalid plugin dimension value: ${String(raw)}`);
+              throw new PluginInvalidInputError(
+                'PLUGIN_INVALID_PARAMS',
+                `Invalid plugin dimension value: ${String(raw)}`,
+              );
             }
             return n;
           },
@@ -1262,55 +1327,181 @@ export function validatePluginStepPayload(
   };
 }
 
+export interface ExecuteLoadedPluginResult {
+  readonly doc: StudioDoc;
+  readonly partName: string;
+  readonly faceCount: number;
+}
+
+export interface ExecuteLoadedPluginOptions {
+  readonly budget?: PluginWorkerBudget;
+  readonly source?: PluginCommandSource;
+}
+
+/**
+ * Budgeted, typed execution of a loaded Studio plugin using the unified JSON command surface
+ * (`{ command, args, schemaVersion: 1 }`), returning a discriminated `PluginExecutionOutcome`
+ * that strictly separates `invalid-input` (`shouldOpenCrashDialog: false`) from `crash`
+ * (`shouldOpenCrashDialog: true`) (#2384).
+ */
+async function executeLoadedPluginIntoDocOutcome(
+  doc: StudioDoc,
+  loaded: LoadedStudioPlugin,
+  values: Readonly<Record<string, string | number | boolean>>,
+  options?: ExecuteLoadedPluginOptions,
+): Promise<PluginExecutionOutcome<ExecuteLoadedPluginResult>> {
+  try {
+    loaded.capabilityEnforcer.assert('brep:write', 'executeLoadedPluginIntoDocAsync');
+  } catch (err) {
+    return classifyPluginExecutionError(err);
+  }
+
+  let budget: NormalizedPluginWorkerBudget;
+  try {
+    budget = normalizePluginWorkerBudget(options?.budget);
+  } catch (err) {
+    return classifyPluginExecutionError(err);
+  }
+
+  const opKind = loaded.workerHandle
+    ? loaded.workerHandle.operationKinds?.[0] ?? loaded.descriptor?.operations?.[0]?.kind
+    : loaded.descriptor?.operations?.[0]?.kind ?? loaded.id;
+
+  if (!opKind) {
+    return classifyPluginExecutionError(
+      new PluginInvalidInputError(
+        'PLUGIN_NO_DECLARED_OPERATION',
+        `Isolated Worker plugin "${loaded.id}" declared no executable operation kind.`,
+      ),
+    );
+  }
+
+  const envelopeCheck = validateUnifiedPluginCommand({
+    command: opKind,
+    args: values,
+    schemaVersion: UNIFIED_COMMAND_SCHEMA_VERSION,
+    source: options?.source ?? 'plugin',
+  });
+  if (!envelopeCheck.ok) {
+    return classifyPluginExecutionError(envelopeCheck);
+  }
+
+  if (!loaded.workerHandle) {
+    return executeIsolatedPluginCommand<ExecuteLoadedPluginResult>({
+      pluginId: loaded.id,
+      permissions: loaded.entry.permissions ?? [],
+      budget,
+      envelope: envelopeCheck.envelope,
+      fallbackExecutor: (env) =>
+        executeLoadedPluginIntoDoc(
+          doc,
+          loaded,
+          env.args as Readonly<Record<string, string | number | boolean>>,
+        ),
+    });
+  }
+
+  const host = new PluginWorkerHost({
+    pluginId: loaded.id,
+    permissions: loaded.entry.permissions ?? [],
+    budget,
+    workerHandle: loaded.workerHandle,
+    borrowWorkerHandle: true,
+  });
+  const workerOutcome = await (async () => {
+    try {
+      return await host.executeCommand<{
+        readonly brep?: Brep;
+        readonly step?: string;
+        readonly faceCount?: number;
+      }>(envelopeCheck.envelope, budget);
+    } finally {
+      host.dispose();
+    }
+  })();
+
+  if (!workerOutcome.ok) {
+    return workerOutcome;
+  }
+
+  const payload = workerOutcome.value;
+  if (!payload || typeof payload !== 'object') {
+    return classifyPluginExecutionError(
+      new PluginCrashError(
+        'PLUGIN_BREP_INVALID',
+        `Isolated Worker plugin "${loaded.id}" failed to return a structured geometry payload.`,
+      ),
+    );
+  }
+
+  try {
+    if (typeof payload.step === 'string') {
+      const validatedStep = validatePluginStepPayload(payload.step, loaded.id);
+      const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: validatedStep.step });
+      return Object.freeze({
+        ok: true,
+        value: { doc: nextDoc, partName: loaded.entry.name, faceCount: validatedStep.faceCount },
+        command: workerOutcome.command,
+        schemaVersion: workerOutcome.schemaVersion,
+        isolation: workerOutcome.isolation,
+        elapsedMs: workerOutcome.elapsedMs,
+        estimatedMemoryBytes: workerOutcome.estimatedMemoryBytes,
+      });
+    }
+    if (
+      !payload.brep ||
+      typeof payload.brep !== 'object' ||
+      !Array.isArray(payload.brep.faces) ||
+      payload.brep.faces.length === 0
+    ) {
+      throw new PluginCrashError(
+        'PLUGIN_BREP_INVALID',
+        `Isolated Worker plugin "${loaded.id}" did not return a valid non-empty B-Rep or STEP payload.`,
+      );
+    }
+    const rawStep = exportStep(payload.brep, { name: loaded.entry.name });
+    const validatedStep = validatePluginStepPayload(rawStep, loaded.id);
+    const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: validatedStep.step });
+    return Object.freeze({
+      ok: true,
+      value: { doc: nextDoc, partName: loaded.entry.name, faceCount: validatedStep.faceCount },
+      command: workerOutcome.command,
+      schemaVersion: workerOutcome.schemaVersion,
+      isolation: workerOutcome.isolation,
+      elapsedMs: workerOutcome.elapsedMs,
+      estimatedMemoryBytes: workerOutcome.estimatedMemoryBytes,
+    });
+  } catch (err) {
+    return classifyPluginExecutionError(err);
+  }
+}
+
 /**
  * Asynchronous counterpart to `executeLoadedPluginIntoDoc` that executes dedicated-Worker-isolated
- * plugins over structured `postMessage` without touching the main window realm (#200).
+ * plugins over structured `postMessage` without touching the main window realm (#200, #2384).
+ * Throws `PluginInvalidInputError` (`shouldOpenCrashDialog: false`) for validation refusals and
+ * `PluginCrashError` (`shouldOpenCrashDialog: true`) for timeouts, memory cap OOMs, or crashes.
  */
 export async function executeLoadedPluginIntoDocAsync(
   doc: StudioDoc,
   loaded: LoadedStudioPlugin,
   values: Readonly<Record<string, string | number | boolean>>,
-): Promise<{ readonly doc: StudioDoc; readonly partName: string; readonly faceCount: number }> {
-  loaded.capabilityEnforcer.assert('brep:write', 'executeLoadedPluginIntoDocAsync');
-  if (!loaded.workerHandle) {
-    return executeLoadedPluginIntoDoc(doc, loaded, values);
+  options?: ExecuteLoadedPluginOptions,
+): Promise<ExecuteLoadedPluginResult> {
+  const outcome = await executeLoadedPluginIntoDocOutcome(doc, loaded, values, options);
+  if (!outcome.ok) {
+    if (outcome.kind === 'invalid-input') {
+      throw new PluginInvalidInputError(outcome.code, outcome.message, {
+        issues: outcome.issues,
+        fieldErrors: outcome.fieldErrors,
+      });
+    }
+    throw new PluginCrashError(outcome.code, outcome.message, {
+      timedOut: outcome.timedOut,
+      memoryExceeded: outcome.memoryExceeded,
+    });
   }
-  const opKind =
-    loaded.workerHandle.operationKinds?.[0] ??
-    loaded.descriptor?.operations?.[0]?.kind;
-  if (!opKind) {
-    throw new Error(
-      `PLUGIN_NO_DECLARED_OPERATION: Isolated Worker plugin "${loaded.id}" declared no executable operation kind.`,
-    );
-  }
-  const callRes = await loaded.workerHandle.invokeOperation(opKind, values);
-  if (!callRes.ok || !callRes.payload || typeof callRes.payload !== 'object') {
-    throw new Error(callRes.error || `Isolated Worker plugin "${loaded.id}" failed to execute.`);
-  }
-  const payload = callRes.payload as { readonly brep?: Brep; readonly step?: string; readonly faceCount?: number };
-  if (typeof payload.step === 'string') {
-    const validatedStep = validatePluginStepPayload(payload.step, loaded.id);
-    const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: validatedStep.step });
-    return { doc: nextDoc, partName: loaded.entry.name, faceCount: validatedStep.faceCount };
-  }
-  if (
-    !payload.brep
-    || typeof payload.brep !== 'object'
-    || !Array.isArray(payload.brep.faces)
-    || payload.brep.faces.length === 0
-  ) {
-    throw new Error(
-      `PLUGIN_BREP_INVALID: Isolated Worker plugin "${loaded.id}" did not return a valid non-empty B-Rep or STEP payload.`,
-    );
-  }
-  const rawStep = exportStep(payload.brep, { name: loaded.entry.name });
-  const validatedStep = validatePluginStepPayload(rawStep, loaded.id);
-  const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: validatedStep.step });
-  return {
-    doc: nextDoc,
-    partName: loaded.entry.name,
-    faceCount: validatedStep.faceCount,
-  };
+  return outcome.value;
 }
 
 export function loadPersistedInstalledPlugins(): readonly PersistedInstalledPlugin[] {
