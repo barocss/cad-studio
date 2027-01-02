@@ -5,6 +5,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { captureTracePng } from '../ui/renderPanelPresets';
 import type { ViewportHandle } from '../viewport/view/viewportTypes';
 import type { RenderPathTraceSession } from '../viewport/viewportSceneShared';
+import { extractBodyErrorInfo } from '../viewport/unifiedMaterialSchema';
 
 export interface BuildPathTraceOverlayProps {
   readonly viewportRef?: RefObject<ViewportHandle | null>;
@@ -39,7 +40,17 @@ export function BuildPathTraceOverlay({
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    readonly bodyId: string | null;
+    readonly code: string | null;
+    readonly reason: string;
+  } | null>(null);
+
+  const reportError = useCallback((err: unknown) => {
+    const info = extractBodyErrorInfo(err);
+    const reason = info.reason.trim().length > 0 ? info.reason : t('buildMode.pathTrace.unavailable');
+    setErrorState({ bodyId: info.bodyId, code: info.code, reason });
+  }, [t]);
 
   const disposeSession = useCallback(() => {
     epochRef.current += 1;
@@ -76,7 +87,7 @@ export function BuildPathTraceOverlay({
       el.dataset.samples = String(frame.samples);
     } catch (err) {
       if (epochRef.current === epoch && sessionRef.current === session) {
-        setError(err instanceof Error ? err.message : t('buildMode.pathTrace.unavailable'));
+        reportError(err);
       }
     } finally {
       if (captureInFlightRef.current === session) captureInFlightRef.current = null;
@@ -87,19 +98,19 @@ export function BuildPathTraceOverlay({
         }
       }
     }
-  }, [t]);
+  }, [reportError]);
 
   const startSession = useCallback(async () => {
     disposeSession();
     const epoch = epochRef.current;
     setSamples(0);
-    setError(null);
+    setErrorState(null);
     setBusy(true);
     setRunning(false);
     const handle = viewportRef?.current;
     if (!handle?.createRenderPathTrace) {
       setBusy(false);
-      setError(t('buildMode.pathTrace.unavailable'));
+      setErrorState({ bodyId: null, code: null, reason: t('buildMode.pathTrace.unavailable') });
       return;
     }
     try {
@@ -136,10 +147,10 @@ export function BuildPathTraceOverlay({
       if (epochRef.current === epoch) {
         setBusy(false);
         setRunning(false);
-        setError(err instanceof Error ? err.message : t('buildMode.pathTrace.unavailable'));
+        reportError(err);
       }
     }
-  }, [disposeSession, drawFrame, t, viewportRef]);
+  }, [disposeSession, drawFrame, reportError, t, viewportRef]);
 
   useEffect(() => {
     void startSession();
@@ -184,7 +195,7 @@ export function BuildPathTraceOverlay({
         t('buildMode.pathTrace.savedHint', { samples: captured.samples }),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('buildMode.pathTrace.unavailable'));
+      reportError(err);
     } finally {
       setSaving(false);
     }
@@ -214,7 +225,7 @@ export function BuildPathTraceOverlay({
         >
           {busy
             ? t('buildMode.pathTrace.starting')
-            : error
+            : errorState
               ? t('buildMode.pathTrace.errorBadge')
               : running
                 ? t('buildMode.pathTrace.sampling', { samples })
@@ -273,13 +284,25 @@ export function BuildPathTraceOverlay({
         </Button>
       </div>
 
-      {error && (
+      {errorState && (
         <div
           role="alert"
           className="pointer-events-auto absolute bottom-20 max-w-md rounded-xl border border-amber-500/45 bg-[#1b1610]/95 px-4 py-3 text-center text-[12.5px] leading-snug text-amber-100 shadow-2xl"
           data-build-pathtrace-error="true"
+          data-build-pathtrace-error-body={errorState.bodyId ?? undefined}
+          data-build-pathtrace-error-code={errorState.code ?? undefined}
         >
-          {error}
+          {errorState.bodyId && (
+            <div className="mb-1 flex items-center justify-center gap-1.5 font-mono text-[12px] font-semibold text-amber-300">
+              <span>{errorState.bodyId}</span>
+              {errorState.code && (
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] text-amber-200">
+                  {errorState.code}
+                </span>
+              )}
+            </div>
+          )}
+          <div>{errorState.reason}</div>
         </div>
       )}
     </div>

@@ -53,6 +53,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { meshSignature as signature, sameMesh, type MeshSignature } from './meshSignature';
 import { tiledUVs, validateRenderShadowLights, type Appearance, type RenderSettings } from '@barocss/cad-model/doc';
 import { resolveBaseBodyRenderAppearance, resolveInstanceBodyRenderAppearance } from './renderAppearanceResolve';
+import { normalizeUnifiedMaterial, SceneBodyMaterialError, validateSceneBodyMaterial } from './unifiedMaterialSchema';
 import { loadCanvasRaster } from './canvasImageLoader';
 import type { DirectDisplay } from '@barocss/cad-model/engine';
 import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
@@ -1064,7 +1065,8 @@ export class GpuRenderer implements ViewRenderer {
       const hideContext = isolated && isolationMode === 'hide';
       const fadeContext = isolated && isolationMode === 'ghost';
       const look = this.settings ? resolveBaseBodyRenderAppearance(this.settings, b.result.key, bodyColor, view.bodyMaterials?.get(bi), view.bodyLookKeys?.get(bi)) : null;
-      const lookOpacity = look ? look.opacity : 1;
+      const normalizedLook = look ? normalizeUnifiedMaterial(look) : null;
+      const lookOpacity = normalizedLook ? normalizedLook.opacity : 1;
       const baseOpacity = customOpacity !== undefined
         ? Math.max(0.1, Math.min(1, lookOpacity * customOpacity))
         : ghost ? Math.min(GHOST_OPACITY, lookOpacity) : lookOpacity;
@@ -1079,8 +1081,8 @@ export class GpuRenderer implements ViewRenderer {
         ? { color: '#ffffff', metallic: 0, roughness: 1, opacity: 1, shader: null, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
         : modeShader
           ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
-          : look
-            ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: null, doubleSided: !!look.twoSided || isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, look, b), alphaCutoff: look.cutout ?? 0, ...finishOf(look, b.result.mesh.positions) }
+          : normalizedLook && look
+            ? { color: normalizedLook.color, metallic: normalizedLook.metallic, roughness: normalizedLook.roughness, opacity: baseOpacity, shader: null, doubleSided: normalizedLook.twoSided || isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, look, b), alphaCutoff: normalizedLook.cutout, ...finishOf(look, b.result.mesh.positions) }
             : { color: isSheet && !this.analysis ? '#cfe2f5' : '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, doubleSided: isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, null, b), alphaCutoff: 0, ...finishOf(null, null) };
       // Keep the original pick opacity while x-ray changes only its appearance.
       b.surface.pickTransparent = fadeContext || ghost || baseOpacity < 1;
@@ -2118,10 +2120,11 @@ export class GpuRenderer implements ViewRenderer {
         const dm = this.instanceMeshes.get(it.id)?.[bi], shared = it.sharing[bi];
         const mine = it.looks[bi], hidden = !!mine?.hidden, ghost = !!mine?.ghost, customOpacity = mine?.opacity;
         const look = r ? resolveInstanceBodyRenderAppearance(r, it.id, it.bodies[bi]?.key, mine?.color, mine?.renderAppearance, mine?.material) : null;
+        const normalizedLook = look ? normalizeUnifiedMaterial(look) : null;
         const peeking = peek?.kind === 'instance-body' && peek.instanceId === it.id && peek.bodyIndex === bi;
         const selected = !faded && !ghost && !this.contactLinks.has(it.id) && instanceBodyLit(this.litBodies, it.id, bi, sourceBodies);
         const partnerLit = !peeking && !faded && !ghost && !selected && !this.contactLinks.has(it.id) && instanceBodyLit(this.connectionBodies, it.id, bi, sourceBodies);
-        const lookOpacity = look ? look.opacity : 1;
+        const lookOpacity = normalizedLook ? normalizedLook.opacity : 1;
         const baseOpacity = customOpacity !== undefined
           ? Math.max(0.1, Math.min(1, lookOpacity * customOpacity))
           : ghost ? Math.min(GHOST_OPACITY, lookOpacity) : lookOpacity;
@@ -2135,7 +2138,7 @@ export class GpuRenderer implements ViewRenderer {
           ? { color: '#ffffff', metallic: 0, roughness: 1, opacity: 1, shader: null, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }
           : modeShader
             ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }
-            : look ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: null, doubleSided: !!look.twoSided, map: dm && !shared ? this.mapFor(m.geometry, dm, look, tiles) : null, alphaCutoff: look.cutout ?? 0, ...finishOf(look, dm?.positions ?? null) }
+            : normalizedLook && look ? { color: normalizedLook.color, metallic: normalizedLook.metallic, roughness: normalizedLook.roughness, opacity: baseOpacity, shader: null, doubleSided: normalizedLook.twoSided, map: dm && !shared ? this.mapFor(m.geometry, dm, look, tiles) : null, alphaCutoff: normalizedLook.cutout, ...finishOf(look, dm?.positions ?? null) }
             : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, map: null, alphaCutoff: 0, ...finishOf(null, null) };
         // X-ray changes appearance only; picks retain the original material's transparency policy.
         m.pickTransparent = fadeContext || ghost || baseOpacity < 1;
@@ -2299,15 +2302,97 @@ export class GpuRenderer implements ViewRenderer {
     return of(line?.mesh) ?? of(hit?.mesh);
   }
 
+  private validateSceneForPathTrace(): void {
+    const view = this.view;
+    for (let bi = 0; bi < this.bodies.length; bi++) {
+      const b = this.bodies[bi];
+      if (b.result.family === 'point-cloud') continue;
+      if (view?.hiddenBodies?.has(bi)) continue;
+      const bodyId = b.result.key || `body:${bi}`;
+      const customOpacity = view?.bodyOpacities?.get(bi);
+      const look = this.settings
+        ? resolveBaseBodyRenderAppearance(
+            this.settings,
+            b.result.key,
+            view?.bodyColors?.get(bi) ?? null,
+            view?.bodyMaterials?.get(bi) ?? null,
+            view?.bodyLookKeys?.get(bi) ?? null,
+          )
+        : customOpacity !== undefined
+          ? { opacity: customOpacity }
+          : null;
+      const check = validateSceneBodyMaterial(bodyId, look, b.result.mesh);
+      if (!check.ok) {
+        throw new SceneBodyMaterialError(check.bodyId, check.code, check.reason);
+      }
+    }
+    for (const it of this.instances) {
+      for (let bi = 0; bi < it.bodies.length; bi++) {
+        const mine = it.looks[bi];
+        if (mine?.hidden) continue;
+        const body = it.bodies[bi];
+        if (body.family === 'point-cloud') continue;
+        const bodyId = `inst:${it.id}:${body.key || bi}`;
+        const look = this.settings
+          ? resolveInstanceBodyRenderAppearance(
+              this.settings,
+              it.id,
+              body.key,
+              mine?.color ?? null,
+              mine?.renderAppearance ?? null,
+              mine?.material ?? null,
+            )
+          : mine?.renderAppearance ?? (mine?.opacity !== undefined ? { opacity: mine.opacity } : null);
+        const check = validateSceneBodyMaterial(bodyId, look, body.mesh);
+        if (!check.ok) {
+          throw new SceneBodyMaterialError(check.bodyId, check.code, check.reason);
+        }
+      }
+    }
+  }
+
+  private inferFailingBodyId(error: unknown, message: string): string {
+    if (error && typeof error === 'object' && typeof (error as { bodyId?: unknown }).bodyId === 'string') {
+      const explicit = (error as { bodyId: string }).bodyId.trim();
+      if (explicit.length > 0) return explicit;
+    }
+    for (const b of this.bodies) {
+      if (b.result.key && message.includes(b.result.key)) return b.result.key;
+    }
+    for (const it of this.instances) {
+      for (const b of it.bodies) {
+        const qualified = `inst:${it.id}:${b.key}`;
+        if (message.includes(qualified)) return qualified;
+        if (b.key && message.includes(b.key)) return qualified;
+      }
+      if (message.includes(`inst:${it.id}`) || message.includes(it.id)) return `inst:${it.id}`;
+    }
+    const firstBody = this.bodies.find((b, bi) => b.result.family !== 'point-cloud' && !this.view?.hiddenBodies?.has(bi));
+    if (firstBody?.result.key) return firstBody.result.key;
+    for (const it of this.instances) {
+      const bi = it.bodies.findIndex((b, idx) => b.family !== 'point-cloud' && !it.looks[idx]?.hidden);
+      if (bi >= 0) return `inst:${it.id}:${it.bodies[bi].key || bi}`;
+    }
+    return 'scene';
+  }
+
   async createPathTrace(
     camera: OrbitCamera,
     options?: { width?: number; height?: number; bounces?: number; temporalReprojection?: boolean },
   ): Promise<RenderPathTraceSession> {
+    this.validateSceneForPathTrace();
     this.sync(camera);
-    return this.viewer.createPathTrace({
-      ...options,
-      temporalReprojection: options?.temporalReprojection ?? true,
-    });
+    try {
+      return await this.viewer.createPathTrace({
+        ...options,
+        temporalReprojection: options?.temporalReprojection ?? true,
+      });
+    } catch (error) {
+      if (error instanceof SceneBodyMaterialError) throw error;
+      const reason = error instanceof Error ? error.message : String(error ?? 'Path trace initialization failed');
+      const bodyId = this.inferFailingBodyId(error, reason);
+      throw new SceneBodyMaterialError(bodyId, 'PATH_TRACE_FAILED', reason);
+    }
   }
 
   async syncPathTraceCamera(session: RenderPathTraceSession, camera: OrbitCamera): Promise<void> {

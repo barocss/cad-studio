@@ -1,4 +1,5 @@
 import { directionFrom, type Appearance, type Hex, type RenderSettings, type StudioDoc } from '@barocss/cad-model/doc';
+import { normalizeUnifiedMaterial } from '../viewport/unifiedMaterialSchema';
 import {
   applyStudioLightingPreset,
   ENGINEERING_MATERIAL_SWATCHES,
@@ -780,44 +781,7 @@ export function applyBarocadRenderSpec(
     const materials: Record<string, string> = { ...next.materials };
     delete materials[PRE_CLAY_APPEARANCES_KEY];
     for (const [key, mat] of Object.entries(spec.bodyAppearances)) {
-      const metallic = mat.metallic ?? next.defaultAppearance.metallic;
-      const transmission =
-        typeof mat.transmission === 'number' && Number.isFinite(mat.transmission)
-          ? round2(Math.max(0, Math.min(1, mat.transmission)))
-          : undefined;
-      const ior =
-        typeof mat.ior === 'number' && Number.isFinite(mat.ior)
-          ? round2(Math.max(1, Math.min(2.5, mat.ior)))
-          : undefined;
-      const film =
-        typeof mat.film === 'number' && Number.isFinite(mat.film)
-          ? round2(Math.max(0, Math.min(1, mat.film)))
-          : undefined;
-      const explicitClearcoat =
-        typeof mat.clearcoat === 'number' && Number.isFinite(mat.clearcoat)
-          ? round2(Math.max(0, Math.min(1, mat.clearcoat)))
-          : undefined;
-      // Boost Fresnel specular rim highlights for optical dielectric glass in realtime WebGPU rasterizer
-      // while avoiding solid-white overhead softbox blowouts on flat horizontal windows.
-      const clearcoat =
-        explicitClearcoat !== undefined
-          ? explicitClearcoat
-          : transmission !== undefined && transmission >= 0.3 && metallic < 0.2
-            ? 0.55
-            : undefined;
-      // Realtime WebGPU rasterizer uses `opacity` for alpha blending; path tracer uses `transmission`/`ior`.
-      // Derive translucent realtime opacity when a dielectric material specifies `transmission` without `opacity`.
-      const explicitOpacity =
-        typeof mat.opacity === 'number' && Number.isFinite(mat.opacity)
-          ? round2(Math.max(0.05, Math.min(1, mat.opacity)))
-          : undefined;
-      const opacity =
-        explicitOpacity !== undefined
-          ? explicitOpacity
-          : transmission !== undefined && transmission > 0.05 && metallic < 0.2
-            ? round2(Math.max(0.18, Math.min(0.88, 1 - transmission * 0.72)))
-            : 1;
-      const finish = mat.finish
+      const rawFinish = mat.finish
         ? {
             kind: mat.finish,
             scale:
@@ -831,16 +795,54 @@ export function applyBarocadRenderSpec(
             ...(mat.finishAxis ? { axis: [mat.finishAxis[0], mat.finishAxis[1], mat.finishAxis[2]] as [number, number, number] } : {}),
           }
         : undefined;
-      appearances[key] = {
-        color: mat.color as Hex,
-        metallic,
+      const unified = normalizeUnifiedMaterial({
+        color: mat.color,
+        metallic: mat.metallic ?? next.defaultAppearance.metallic,
         roughness: mat.roughness ?? next.defaultAppearance.roughness,
+        opacity: mat.opacity,
+        transmission: mat.transmission,
+        ior: mat.ior,
+        film: mat.film,
+        clearcoat: mat.clearcoat,
+        finish: rawFinish,
+      });
+      const metallic = round2(unified.metallic);
+      const roughness = round2(unified.roughness);
+      const opacity = round2(unified.opacity);
+      const transmission =
+        mat.transmission !== undefined || unified.transmission > 0
+          ? round2(unified.transmission)
+          : undefined;
+      const ior =
+        mat.ior !== undefined || (transmission !== undefined && transmission > 0)
+          ? round2(unified.ior)
+          : undefined;
+      const film =
+        typeof mat.film === 'number' && Number.isFinite(mat.film)
+          ? round2(unified.film)
+          : undefined;
+      const explicitClearcoat =
+        typeof mat.clearcoat === 'number' && Number.isFinite(mat.clearcoat)
+          ? round2(unified.clearcoat)
+          : undefined;
+      // Boost Fresnel specular rim highlights for optical dielectric glass in realtime WebGPU rasterizer
+      // while avoiding solid-white overhead softbox blowouts on flat horizontal windows.
+      const clearcoat =
+        explicitClearcoat !== undefined
+          ? explicitClearcoat
+          : transmission !== undefined && transmission >= 0.3 && metallic < 0.25
+            ? 0.55
+            : undefined;
+      appearances[key] = {
+        color: unified.color,
+        metallic,
+        roughness,
         opacity,
         ...(clearcoat !== undefined ? { clearcoat } : {}),
         ...(transmission !== undefined ? { transmission } : {}),
         ...(ior !== undefined ? { ior } : {}),
         ...(film !== undefined ? { film } : {}),
-        ...(finish ? { finish } : {}),
+        ...(unified.finish ? { finish: unified.finish } : {}),
       };
       if (typeof mat.emissive === 'string' && mat.emissive.trim().length > 0) {
         materials[`barocad:emissive:${key}`] = mat.emissive;

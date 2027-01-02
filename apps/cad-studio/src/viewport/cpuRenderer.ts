@@ -15,6 +15,7 @@ import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Appearance, RenderSettings } from '@barocss/cad-model/doc';
 import type { BodyResult, DirectDisplay, Vec3 } from '@barocss/cad-model/engine';
 import { resolveBaseBodyRenderAppearance, resolveInstanceBodyRenderAppearance } from './renderAppearanceResolve';
+import { normalizeUnifiedMaterial } from './unifiedMaterialSchema';
 import type { OrbitCamera } from './camera';
 import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
@@ -286,23 +287,36 @@ export class CpuRenderer implements ViewRenderer {
 
   private resolveFaceRenderAppearance(d: DrawBody, view: ViewState, faceName: string | undefined): Appearance | null {
     if (!this.renderSettings || !faceName) return null;
-    const direct = this.renderSettings.appearances[`face:${d.body.key}:${faceName}`];
-    if (direct) return direct;
-    if (d.index >= 0) {
+    let found: Appearance | undefined = this.renderSettings.appearances[`face:${d.body.key}:${faceName}`];
+    if (!found && d.index >= 0) {
       const lookKey = view.bodyLookKeys?.get(d.index);
       if (lookKey) {
-        const byLook = this.renderSettings.appearances[`face:${lookKey}:${faceName}`];
-        if (byLook) return byLook;
+        found = this.renderSettings.appearances[`face:${lookKey}:${faceName}`];
       }
     }
-    return null;
+    if (!found) return null;
+    const normalized = normalizeUnifiedMaterial(found);
+    return {
+      ...found,
+      color: normalized.color,
+      metallic: normalized.metallic,
+      roughness: normalized.roughness,
+      opacity: normalized.opacity,
+      transmission: normalized.transmission,
+      ior: normalized.ior,
+      clearcoat: normalized.clearcoat,
+      film: normalized.film,
+    };
   }
 
   private bodyAlpha(d: DrawBody, view: ViewState, renderApp?: Appearance | null): number {
     let a = d.index >= 0 ? (view.bodyOpacities?.get(d.index) ?? 1) : 1;
     const app = renderApp !== undefined ? renderApp : this.resolveRenderAppearance(d, view);
-    if (app && typeof app.opacity === 'number' && Number.isFinite(app.opacity) && app.opacity < 1) {
-      a *= Math.max(0.05, Math.min(1, app.opacity));
+    if (app) {
+      const normalized = normalizeUnifiedMaterial(app);
+      if (normalized.opacity < 1) {
+        a *= normalized.opacity;
+      }
     }
     if (d.index >= 0 && view.ghostBodies.has(d.index)) a *= 0.35;
     if (d.index >= 0 && isBodyIsolatedOut(view, d.index)) a *= 0.15;
