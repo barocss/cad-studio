@@ -34,6 +34,7 @@ import {
 } from './canvasVectorNetwork';
 import { insertMidPathVertexOnSegment } from './sketchVectorWaveA';
 import { expandSketchShapesForRegions, hasAutoExtrudableRegion } from './sketchUxV2';
+import { classifyOpenEndBoundaryContact } from './openEnds';
 import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
 
 export const SKETCH_DIAGNOSTICS_CONSTANTS = Object.freeze({
@@ -680,6 +681,7 @@ export function analyzeSketchDiagnostics(
   }
 
   // Filter out endpoints that already touch another open chain within coincident tolerance (they auto-join cleanly)
+  // or already touch another material shape's boundary edge/vertex (e.g. after Extend, #1817).
   const trulyOpenEnds: OpenChainEnd[] = [];
   for (let i = 0; i < openEnds.length; i++) {
     const cur = openEnds[i]!;
@@ -691,6 +693,12 @@ export function analyzeSketchDiagnostics(
       if (dist2(cur.point, other.point) <= SKETCH_DIAGNOSTICS_CONSTANTS.coincidentTolMm) {
         touchesOther = true;
         break;
+      }
+    }
+    if (!touchesOther) {
+      const ownerShape = shapes[cur.shapeIndex];
+      if (ownerShape && classifyOpenEndBoundaryContact(cur.point, ownerShape, shapes) !== 'none') {
+        touchesOther = true;
       }
     }
     if (!touchesOther) trulyOpenEnds.push(cur);

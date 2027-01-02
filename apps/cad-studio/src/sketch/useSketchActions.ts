@@ -218,7 +218,12 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!sketch || !ownsSketch()) return false;
     const result = explodeSketchDraftText(sketch);
     if ('error' in result) {
-      setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotExplodeText'), hint: result.error, detail: '' });
+      const locale = loadStudioLocale();
+      const missingGlyphMatch = /^No glyph for Unicode scalar\s+(U\+[0-9A-Fa-f]+)\.?$/i.exec(result.error.trim());
+      const localizedHint = missingGlyphMatch
+        ? studioT(locale, 'sketch.text.err.missingGlyph', { scalar: missingGlyphMatch[1]! })
+        : result.error;
+      setToast({ title: studioT(locale, 'sketchToast.cannotExplodeText'), hint: localizedHint, detail: '' });
       return false;
     }
     commitDraft(sketch, { ...detachSketchLink(result.state), tool: 'select', picked: [], editDim: null });
@@ -574,9 +579,13 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         ? studioT(locale, 'sketch.trim.err.clickTarget')
         : /nothing lies ahead of that end to extend/i.test(rawErr)
           ? studioT(locale, 'sketch.extend.err.noCrossing')
-          : /click on a line, arc or circle of the sketch to split/i.test(rawErr)
-            ? studioT(locale, 'sketch.split.err.clickTarget')
-            : rawErr;
+          : /click near the open end of a line or arc to extend/i.test(rawErr)
+            ? studioT(locale, 'sketch.extend.err.clickOpenEnd')
+            : /cannot extend a cubic b[eé]zier segment/i.test(rawErr)
+              ? studioT(locale, 'sketch.extend.err.cubicBezier')
+              : /click on a line, arc or circle of the sketch to split/i.test(rawErr)
+                ? studioT(locale, 'sketch.split.err.clickTarget')
+                : rawErr;
       setToast({
         title: studioT(locale, op === 'trim' ? 'sketchToast.nothingToTrim' : op === 'extend' ? 'sketchToast.nothingToExtend' : 'sketchToast.nothingToSplit'),
         hint: localizedHint,

@@ -186,3 +186,58 @@ test('#1520 Caps Lock uppercase Control+Z (shiftKey: false) triggers Undo in bot
   );
   assert.deepEqual(replayed, [false, false], 'Caps Lock Control+Z must trigger Undo (forward=false) in 3D Modeling');
 });
+
+test('#1784 continuous Undo across Trim rolls back cleanly through prior construction lines and keeps header Undo enabled', () => {
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [60, 40] };
+  const guide1: SketchShape = { kind: 'polygon', points: [[30, -10], [30, 50]], bulges: [0, 0], closed: false, construction: true };
+  const guide2: SketchShape = { kind: 'polygon', points: [[-10, 20], [70, 20]], bulges: [0, 0], closed: false, construction: true };
+  const trimmedRect: SketchShape = { kind: 'polygon', points: [[0, 0], [30, 0], [30, 40], [0, 40]], bulges: [0, 0, 0, 0], closed: true };
+
+  const history = createDraftHistory();
+  const s0: SketchState = { tool: 'rectangle', plane, shape: null, done: [] };
+  const s1: SketchState = { tool: 'rectangle', plane, shape: rect, done: [] };
+  history.push(draftHistoryState(doc, s0), draftHistoryState(doc, s1));
+
+  const s1b: SketchState = { tool: 'polygon', plane, shape: null, done: [rect], construct: true };
+  const s2: SketchState = { tool: 'polygon', plane, shape: guide1, done: [rect], construct: true };
+  history.push(draftHistoryState(doc, s1b), draftHistoryState(doc, s2));
+
+  const s3: SketchState = { tool: 'polygon', plane, shape: guide2, done: [rect, guide1], construct: true };
+  history.push(draftHistoryState(doc, s2), draftHistoryState(doc, s3));
+
+  // Switch to Trim (parks guide2 into done) and execute Trim
+  const s3TrimParked: SketchState = { tool: 'trim', plane, shape: null, done: [rect, guide1, guide2] };
+  const s4Trimmed: SketchState = { tool: 'trim', plane, shape: null, done: [trimmedRect, guide1, guide2] };
+  history.push(draftHistoryState(doc, s3TrimParked), draftHistoryState(doc, s4Trimmed));
+
+  // Undo #1 (Trim -> parked pre-trim state)
+  assert.equal(history.available(draftHistoryState(doc, s4Trimmed)).undo, true);
+  const u1 = history.undo(draftHistoryState(doc, s4Trimmed));
+  assert.ok(u1, 'Undo #1 should undo Trim');
+  const afterU1 = restoreDraftHistory(s4Trimmed, u1);
+  assert.deepEqual(afterU1.done, [rect, guide1, guide2]);
+
+  // Undo #2 (must continue rolling back guide2 even though tool is still 'trim' with shape: null)
+  assert.equal(history.available(draftHistoryState(doc, afterU1)).undo, true, 'header Undo must stay enabled after undoing Trim');
+  const u2 = history.undo(draftHistoryState(doc, afterU1));
+  assert.ok(u2, 'Undo #2 must roll back construction line #2');
+  const afterU2 = restoreDraftHistory(afterU1, u2);
+  assert.equal(afterU2.shape, guide1);
+  assert.deepEqual(afterU2.done, [rect]);
+
+  // Undo #3 (construction line #1 -> rect only)
+  assert.equal(history.available(draftHistoryState(doc, afterU2)).undo, true);
+  const u3 = history.undo(draftHistoryState(doc, afterU2));
+  assert.ok(u3, 'Undo #3 must roll back construction line #1');
+  const afterU3 = restoreDraftHistory(afterU2, u3);
+  assert.equal(afterU3.shape, null);
+  assert.deepEqual(afterU3.done, [rect]);
+
+  // Undo #4 (initial rectangle -> empty sketch)
+  assert.equal(history.available(draftHistoryState(doc, afterU3)).undo, true);
+  const u4 = history.undo(draftHistoryState(doc, afterU3));
+  assert.ok(u4, 'Undo #4 must roll back initial rectangle');
+  const afterU4 = restoreDraftHistory(afterU3, u4);
+  assert.equal(afterU4.shape, null);
+  assert.deepEqual(afterU4.done, []);
+});

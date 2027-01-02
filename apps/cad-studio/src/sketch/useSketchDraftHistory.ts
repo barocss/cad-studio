@@ -139,9 +139,17 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       || origin === 'slot-start' || origin === 'slot-preview' || origin === 'slot-finish'
       || origin === 'arc-start' || origin === 'arc-preview' || origin === 'arc-finish';
     const placementFinished = origin === 'rectangle-finish' || origin === 'circle-finish' || origin === 'slot-finish' || origin === 'arc-finish';
-    const fromPanel = origin === 'open-spline-fit-point' || origin === 'panel' || origin === 'open-line-length' || origin === 'open-arc-radius';
+    // Inline dimension commits on Rectangle / Slot pass `(nextShape, true)` without `origin`; treat them as
+    // in-place panel edits so `draftHistory` records Undo/Redo instead of duplicating `prev` into `done` (#1784).
+    const prev = liveShape.current;
+    const inlineDimShapeEdit = Boolean(
+      fresh && !origin && prev && shape && prev.kind === shape.kind
+      && (shape.kind === 'rectangle' || shape.kind === 'slot')
+      && shape.dimHints,
+    );
+    const fromPanel = inlineDimShapeEdit || origin === 'open-spline-fit-point' || origin === 'panel' || origin === 'open-line-length' || origin === 'open-arc-radius';
     // (An open line or arc stays too: pieces meeting end to end join, and close into an outline.)
-    const prev = liveShape.current, keep = fresh && prev && (shapeNode(prev, docNow.current.parameters) || prev.construction || prev.kind === 'bezier' || prev.kind === 'equation-curve' || prev.kind === 'text' || (prev.kind === 'polygon' && !prev.closed && !prev.pending && prev.points.length >= 2)) ? prev : null;
+    const keep = fresh && !inlineDimShapeEdit && prev && (shapeNode(prev, docNow.current.parameters) || prev.construction || prev.kind === 'bezier' || prev.kind === 'equation-curve' || prev.kind === 'text' || (prev.kind === 'polygon' && !prev.closed && !prev.pending && prev.points.length >= 2)) ? prev : null;
     if (origin === 'open-line-length') {
       const rendered = renderedSketch.current;
       if (fresh || !rendered.draft || rendered.generation !== sketchGeneration.current || rendered.draft?.shape !== prev
@@ -177,13 +185,13 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       && renderedSketch.current.generation === sketchGeneration.current ? coordinateMessage(coordinate, prev, r.shape, r.error) : null;
     setCoordinateFeedback(coordinateReason && r.shape ? { doc: docNow.current, shape: r.shape,
       generation: sketchGeneration.current + 1, message: coordinateReason } : null);
-    const resizedRectangle = fromPanel && prev?.kind === 'rectangle' && r.shape?.kind === 'rectangle'
+    const resizedRectangle = prev?.kind === 'rectangle' && r.shape?.kind === 'rectangle'
       && !!shapeNode(prev) && !!shapeNode(r.shape)
       && (prev.a[0] !== r.shape.a[0] || prev.a[1] !== r.shape.a[1] || prev.b[0] !== r.shape.b[0] || prev.b[1] !== r.shape.b[1]);
-    const changedCircle = fromPanel && prev?.kind === 'circle' && r.shape?.kind === 'circle'
+    const changedCircle = prev?.kind === 'circle' && r.shape?.kind === 'circle'
       && (prev.r !== r.shape.r || prev.c[0] !== r.shape.c[0] || prev.c[1] !== r.shape.c[1]);
     const bezier = r.shape?.kind === 'bezier' ? r.shape : null;
-    const changedSlot = fromPanel && prev?.kind === 'slot' && r.shape?.kind === 'slot'
+    const changedSlot = prev?.kind === 'slot' && r.shape?.kind === 'slot'
       && !!shapeNode(prev) && !!shapeNode(r.shape)
       && (prev.r !== r.shape.r || prev.a[0] !== r.shape.a[0] || prev.a[1] !== r.shape.a[1]
         || prev.b[0] !== r.shape.b[0] || prev.b[1] !== r.shape.b[1]);

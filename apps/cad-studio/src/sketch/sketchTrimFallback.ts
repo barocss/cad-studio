@@ -764,7 +764,8 @@ export function preserveConstraintsAfterTrim(
           if (Math.abs(piece.bulges?.[pi] ?? 0) > 1e-6 || piece.beziers?.[pi]) continue;
           const pa = piece.points[pi]!;
           const pb = piece.points[(pi + 1) % n]!;
-          if (!isSegmentContainedInEdge(pa, pb, srcA, srcB)) continue;
+          // Match both trimmed/split sub-segments (piece contained in src) AND extended segments (src contained in piece, #1817).
+          if (!isSegmentContainedInEdge(pa, pb, srcA, srcB) && !isSegmentContainedInEdge(srcA, srcB, pa, pb)) continue;
           const dx = Math.abs(pb[0] - pa[0]);
           const dy = Math.abs(pb[1] - pa[1]);
           if (srcHasH && dy <= END_TOL && dx > END_TOL) nextH.add(pi);
@@ -835,7 +836,10 @@ export function remapGeometricConstraintsAfterTrim(
           if (Math.abs(bShape.bulges?.[si] ?? 0) > 1e-6 || bShape.beziers?.[si]) continue;
           for (let pi = 0; pi < aSegCount; pi++) {
             if (Math.abs(aShape.bulges?.[pi] ?? 0) > 1e-6 || aShape.beziers?.[pi]) continue;
-            if (isSegmentContainedInEdge(aShape.points[pi]!, aShape.points[(pi + 1) % an]!, bShape.points[si]!, bShape.points[(si + 1) % sn]!)) {
+            if (
+              isSegmentContainedInEdge(aShape.points[pi]!, aShape.points[(pi + 1) % an]!, bShape.points[si]!, bShape.points[(si + 1) % sn]!)
+              || isSegmentContainedInEdge(bShape.points[si]!, bShape.points[(si + 1) % sn]!, aShape.points[pi]!, aShape.points[(pi + 1) % an]!)
+            ) {
               overlaps = true;
               break;
             }

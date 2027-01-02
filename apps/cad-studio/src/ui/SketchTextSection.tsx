@@ -190,7 +190,7 @@ export function SketchTextSection({
     const nextTracking = patch.tracking ?? tracking;
     const nextTolerance = patch.tolerance ?? tolerance;
     if (!nextText.trim()) {
-      setFontError(active || forceCreate ? 'Sketch text must contain at least one non-whitespace character.' : null);
+      setFontError(active || forceCreate ? t('sketch.text.err.emptyText') : null);
       return;
     }
     try {
@@ -253,8 +253,8 @@ export function SketchTextSection({
       <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>
         {t('sketch.text.title')}{' '}
         <InfoTip
-          title="Sketch Text"
-          desc="Click the canvas to place the text anchor, choose a .ttf font, then run Explode text to convert glyphs into editable closed curves."
+          title={t('sketch.text.helpTitle')}
+          desc={t('sketch.text.helpDesc')}
           auditId="sketch-text-help"
         />
       </div>

@@ -13,11 +13,25 @@ import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
 
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { computeLargePolygonDecomposedDof } from './flipSafeDimension';
+import { classifyOpenEndBoundaryContact } from './openEnds';
 import {
   getSketchGeometricConstraints,
   getSketchShapes,
   isShapeFixed,
 } from './sketch2dTransform';
+
+function formatDofSummaryLabel(status: SketchDofStatus, dof: number, redundantCount = 0): string {
+  const locale = loadStudioLocale();
+  if (status === 'over-constrained') {
+    return redundantCount > 0
+      ? studioT(locale, 'sketch.dof.overConstrainedCount', { count: redundantCount })
+      : studioT(locale, 'sketch.dof.overConstrained');
+  }
+  if (status === 'fully-constrained' || dof === 0) {
+    return studioT(locale, 'sketch.dof.fullyDefined');
+  }
+  return studioT(locale, 'sketch.dof.underDefined', { count: dof });
+}
 
 export type SketchDofStatus = 'fully-constrained' | 'under-constrained' | 'over-constrained';
 
@@ -278,7 +292,7 @@ export function buildSketchDofReport({
         status: rectDof === 0 ? 'fully-constrained' : 'under-constrained',
         dof: rectDof,
         redundantCount: 0,
-        summaryLabel: rectDof === 0 ? 'Fully constrained' : `Under-constrained · ${rectDof} DOF`,
+        summaryLabel: formatDofSummaryLabel(rectDof === 0 ? 'fully-constrained' : 'under-constrained', rectDof),
         items: Object.freeze(items),
         conflictIds: EMPTY_STRINGS,
       });
@@ -293,7 +307,7 @@ export function buildSketchDofReport({
         status: circleDof === 0 ? 'fully-constrained' : 'under-constrained',
         dof: circleDof,
         redundantCount: 0,
-        summaryLabel: circleDof === 0 ? 'Fully constrained' : `Under-constrained · ${circleDof} DOF`,
+        summaryLabel: formatDofSummaryLabel(circleDof === 0 ? 'fully-constrained' : 'under-constrained', circleDof),
         items: circleDof === 0
           ? EMPTY_ITEMS
           : Object.freeze([
@@ -320,7 +334,7 @@ export function buildSketchDofReport({
         status: slotDof === 0 ? 'fully-constrained' : 'under-constrained',
         dof: slotDof,
         redundantCount: 0,
-        summaryLabel: slotDof === 0 ? 'Fully constrained' : `Under-constrained · ${slotDof} DOF`,
+        summaryLabel: formatDofSummaryLabel(slotDof === 0 ? 'fully-constrained' : 'under-constrained', slotDof),
         items: slotDof === 0
           ? EMPTY_ITEMS
           : Object.freeze([
@@ -358,7 +372,7 @@ export function buildSketchDofReport({
         status: openDof === 0 ? 'fully-constrained' : 'under-constrained',
         dof: openDof,
         redundantCount: 0,
-        summaryLabel: openDof === 0 ? 'Fully constrained' : `Under-constrained · ${openDof} DOF`,
+        summaryLabel: formatDofSummaryLabel(openDof === 0 ? 'fully-constrained' : 'under-constrained', openDof),
         items: EMPTY_ITEMS,
         conflictIds: EMPTY_STRINGS,
       });
@@ -367,20 +381,19 @@ export function buildSketchDofReport({
   }
 
   if (!solved.ok) {
+    const locale = loadStudioLocale();
     const items: SketchDofItem[] = mergedConflictIds.map(cid => Object.freeze({
       id: `conflict:${cid}`,
       kind: 'conflict' as const,
-      label: `Conflict ${cid}`,
-      detail: 'Over-constrained / conflicting constraint',
+      label: studioT(locale, 'sketch.dof.conflictItem', { id: cid }),
+      detail: studioT(locale, 'sketch.dof.conflictDetail'),
       constraintId: cid,
     }));
     return Object.freeze({
       status: 'over-constrained',
       dof: 0,
       redundantCount: Math.max(1, mergedConflictIds.length),
-      summaryLabel: mergedConflictIds.length > 0
-        ? `Over-constrained · ${mergedConflictIds.length} conflict${mergedConflictIds.length === 1 ? '' : 's'}`
-        : 'Over-constrained',
+      summaryLabel: formatDofSummaryLabel('over-constrained', 0, mergedConflictIds.length),
       items: Object.freeze(items),
       conflictIds: Object.freeze(mergedConflictIds),
     });
@@ -475,6 +488,7 @@ export function buildSketchDofReport({
 
   // Fallback: if DOF > 0 on a polygon but GCS & mobility produced no items, expose polygon edges so user can still click-zoom.
   if (dof > 0 && items.length === 0 && shape.kind === 'polygon') {
+    const locale = loadStudioLocale();
     const edgeCount = shape.closed ? shape.points.length : Math.max(0, shape.points.length - 1);
     for (let i = 0; i < edgeCount; i++) {
       const hasDim = shape.bulges?.[i] ? shape.radii?.[i] !== undefined : shape.lengths?.[i] !== undefined;
@@ -483,8 +497,10 @@ export function buildSketchDofReport({
       items.push(Object.freeze({
         id: `edge:${i}`,
         kind: 'edge',
-        label: shape.bulges?.[i] ? `Arc ${i + 1}` : `Edge ${i + 1}`,
-        detail: 'unconstrained curve',
+        label: shape.bulges?.[i]
+          ? studioT(locale, 'sketch.dof.arcLabel', { index: i + 1 })
+          : studioT(locale, 'sketch.dof.edgeLabel', { index: i + 1 }),
+        detail: studioT(locale, 'sketch.dof.unconstrainedCurve'),
         pick,
         bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,
       }));
@@ -497,11 +513,7 @@ export function buildSketchDofReport({
       ? 'fully-constrained'
       : 'under-constrained';
 
-  const summaryLabel = status === 'over-constrained'
-    ? `Over-constrained · +${Math.max(redundantCount, mergedConflictIds.length)} redundant`
-    : status === 'fully-constrained'
-      ? 'Fully constrained · 0 DOF'
-      : `Under-constrained · ${dof} DOF`;
+  const summaryLabel = formatDofSummaryLabel(status, dof, Math.max(redundantCount, mergedConflictIds.length));
 
   return Object.freeze({
     status,
@@ -549,19 +561,20 @@ function computeSingleShapeDofReport(
       CIRCLE_ZOOM_PADDING_FACTOR,
     ) ?? undefined;
     const status: SketchDofStatus = ellipseDof === 0 ? 'fully-constrained' : 'under-constrained';
+    const locale = loadStudioLocale();
     return Object.freeze({
       status,
       dof: ellipseDof,
       redundantCount: 0,
-      summaryLabel: ellipseDof === 0 ? 'Fully constrained · 0 DOF' : `Under-constrained · ${ellipseDof} DOF`,
+      summaryLabel: formatDofSummaryLabel(status, ellipseDof),
       items: ellipseDof === 0
         ? EMPTY_ITEMS
         : Object.freeze([
             Object.freeze({
               id: 'ellipse:0',
               kind: 'circle' as const,
-              label: studioT(loadStudioLocale(), 'sketch.summary.ellipse'),
-              detail: `${ellipseDof} DOF (center X/Y, Rx, Ry, angle)`,
+              label: studioT(locale, 'sketch.summary.ellipse'),
+              detail: studioT(locale, 'sketch.dof.ellipseDetail', { dof: ellipseDof }),
               bounds,
             }),
           ]),
@@ -597,13 +610,10 @@ function computeSingleShapeDofReport(
   if (!baseReport || baseReport.status === 'over-constrained' || baseReport.dof <= 0) {
     return baseReport;
   }
-  const geoConstraints = getSketchGeometricConstraints(sketch);
-  if (geoConstraints.length === 0) return baseReport;
   const allShapes = getSketchShapes(sketch);
   const activeIdx = allShapes.indexOf(targetShape);
-  if (activeIdx < 0) return baseReport;
-  const relevant = geoConstraints.filter(c => c.shapeIndices.includes(activeIdx));
-  if (relevant.length === 0) return baseReport;
+  const geoConstraints = getSketchGeometricConstraints(sketch);
+  const relevant = activeIdx >= 0 ? geoConstraints.filter(c => c.shapeIndices.includes(activeIdx)) : [];
 
   const isOpenPoly = targetShape.kind === 'polygon' && (!targetShape.closed || Boolean(targetShape.pending));
   const openHasHv = isOpenPoly && ((targetShape.hv?.h?.length ?? 0) + (targetShape.hv?.v?.length ?? 0) > 0);
@@ -618,12 +628,29 @@ function computeSingleShapeDofReport(
       extraReduction += 2;
     }
   }
+  // Open chain endpoints resting on another material shape's boundary (e.g. after `Extend (E)`)
+  // remove 1 DOF (point-on-edge) or 2 DOF (point-on-vertex) immediately (#1817).
+  if (isOpenPoly && targetShape.points.length >= 2 && allShapes.length > 1) {
+    const first = targetShape.points[0]!;
+    const last = targetShape.points[targetShape.points.length - 1]!;
+    for (const endPt of [first, last]) {
+      const contact = classifyOpenEndBoundaryContact(endPt, targetShape, allShapes);
+      if (contact === 'vertex') extraReduction += 2;
+      else if (contact === 'edge') extraReduction += 1;
+    }
+  } else if (targetShape.kind === 'bezier' && targetShape.poles.length >= 2 && allShapes.length > 1) {
+    const first = targetShape.poles[0]!;
+    const last = targetShape.poles[targetShape.poles.length - 1]!;
+    for (const endPt of [first, last]) {
+      const contact = classifyOpenEndBoundaryContact(endPt, targetShape, allShapes);
+      if (contact === 'vertex') extraReduction += 2;
+      else if (contact === 'edge') extraReduction += 1;
+    }
+  }
   if (extraReduction <= 0) return baseReport;
   const adjustedDof = Math.max(0, baseReport.dof - extraReduction);
   const adjustedStatus: SketchDofStatus = adjustedDof === 0 ? 'fully-constrained' : 'under-constrained';
-  const adjustedSummary = adjustedStatus === 'fully-constrained'
-    ? 'Fully constrained · 0 DOF'
-    : `Under-constrained · ${adjustedDof} DOF`;
+  const adjustedSummary = formatDofSummaryLabel(adjustedStatus, adjustedDof);
   return Object.freeze({
     ...baseReport,
     status: adjustedStatus,
@@ -688,11 +715,7 @@ export function computeSketchDofReport(
     : totalDof === 0
       ? 'fully-constrained'
       : 'under-constrained';
-  const finalSummary = finalStatus === 'over-constrained'
-    ? `Over-constrained · ${Math.max(1, totalRedundant || mergedConflicts.size)} conflict${Math.max(1, totalRedundant || mergedConflicts.size) === 1 ? '' : 's'}`
-    : finalStatus === 'fully-constrained'
-      ? 'Fully constrained · 0 DOF'
-      : `Under-constrained · ${totalDof} DOF`;
+  const finalSummary = formatDofSummaryLabel(finalStatus, totalDof, Math.max(totalRedundant, mergedConflicts.size));
   return Object.freeze({
     status: finalStatus,
     dof: totalDof,

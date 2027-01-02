@@ -829,6 +829,40 @@ export function setShapeFixed<T extends SketchShape>(shape: T, fixed: boolean): 
 }
 
 /**
+ * Canonical 2D sketch Offset preview calculation shared by Canvas gizmo, hover preview,
+ * and inline Offset toolbar pill (#1784):
+ * - Rejects `0 mm` / empty / non-finite distances (`valid: false`) instead of silently
+ *   falling back to a stale `+2 mm` preview.
+ * - Preserves exact inward (`-dist`) vs outward (`+dist`) sign and normalizes negative
+ *   direct input against the active direction toggle without double-negation.
+ */
+export interface SketchOffsetPreviewState {
+  readonly valid: boolean;
+  readonly effectiveDir: 'outward' | 'inward';
+  readonly absDist: number;
+  readonly signedDist: number;
+}
+
+export function resolveOffsetPreviewState(
+  offsetDistInput: string,
+  offsetDir: 'outward' | 'inward',
+): SketchOffsetPreviewState {
+  const trimmed = offsetDistInput.trim();
+  if (!trimmed) {
+    return { valid: false, effectiveDir: offsetDir, absDist: 0, signedDist: 0 };
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || Math.abs(parsed) < 1e-6) {
+    return { valid: false, effectiveDir: offsetDir, absDist: 0, signedDist: 0 };
+  }
+  const effectiveDir: 'outward' | 'inward' =
+    parsed < 0 ? (offsetDir === 'inward' ? 'outward' : 'inward') : offsetDir;
+  const absDist = Math.abs(parsed);
+  const signedDist = effectiveDir === 'inward' ? -absDist : absDist;
+  return { valid: true, effectiveDir, absDist, signedDist };
+}
+
+/**
  * Unified Construction active/checked predicate across Toolbar `보조` pill,
  * Right Inspector `보조 형상` switch, and Transform header toggle (Wave 24 P0.3).
  */
