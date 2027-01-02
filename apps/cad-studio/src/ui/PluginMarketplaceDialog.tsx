@@ -29,8 +29,11 @@ import {
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import {
+  classifyPluginExecutionError,
   createDevPluginRegistryEntry,
   DEFAULT_PLUGIN_REGISTRY_URL,
+  DEFAULT_PLUGIN_WORKER_MEMORY_CAP_BYTES,
+  DEFAULT_PLUGIN_WORKER_TIMEOUT_MS,
   defaultValuesForPluginSchema,
   executeLoadedPluginIntoDocAsync,
   fetchPluginRegistry,
@@ -38,13 +41,16 @@ import {
   isAllowedLoopbackDevPluginUrl,
   loadAndRegisterStudioPlugin,
   loadPersistedInstalledPlugins,
+  paramSchemaToDeclarativeUiSchema,
   PLUGIN_MARKETPLACE_SITE_URL,
   resolvePluginTargetBadge,
   resolvePluginTrustBadge,
   resolveStudioUiDescriptor,
   savePersistedInstalledPlugins,
+  validatePluginUiSchema,
   type LoadedStudioPlugin,
   type PersistedInstalledPlugin,
+  type PluginExecutionFailure,
   type PluginRegistryDocument,
   type PluginRegistryEntry,
 } from '../plugins/studioPluginHost';
@@ -100,6 +106,8 @@ export function PluginMarketplaceDialog({
   const [activeRunnerId, setActiveRunnerId] = useState<string | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, string | number | boolean>>({});
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [validationFailure, setValidationFailure] = useState<PluginExecutionFailure | null>(null);
+  const [crashFailure, setCrashFailure] = useState<PluginExecutionFailure | null>(null);
   const [devUrl, setDevUrl] = useState('');
   const [showDevMode, setShowDevMode] = useState(false);
   const [copiedPkgId, setCopiedPkgId] = useState<string | null>(null);
@@ -181,6 +189,8 @@ export function PluginMarketplaceDialog({
       }
       setActiveRunnerId(entry.id);
       setParamValues(defaultValuesForPluginSchema(loaded.paramSchema));
+      setValidationFailure(null);
+      setCrashFailure(null);
       if (deepLinkPluginId === entry.id) onConsumeDeepLink?.();
       const sriMatched = loaded.sriStatus === 'verified';
       onNotice?.({
@@ -217,10 +227,32 @@ export function PluginMarketplaceDialog({
     if (loaded) {
       setActiveRunnerId(entry.id);
       setParamValues(defaultValuesForPluginSchema(loaded.paramSchema));
+      setValidationFailure(null);
+      setCrashFailure(null);
       return;
     }
     await handleInstallPlugin(entry);
   }, [loadedPlugins, handleInstallPlugin]);
+
+  const activeLoaded = activeRunnerId ? loadedPlugins[activeRunnerId] ?? null : null;
+  const activeInspection = useMemo(
+    () => (activeLoaded ? inspectLoadedPluginCatalog(activeLoaded) : null),
+    [activeLoaded],
+  );
+  const activeUiSchemaValidation = useMemo(() => {
+    if (!activeLoaded) return null;
+    const cmdName =
+      activeLoaded.workerHandle?.operationKinds?.[0] ??
+      activeLoaded.descriptor?.operations?.[0]?.kind ??
+      activeLoaded.id;
+    const declarativeSchema = paramSchemaToDeclarativeUiSchema(
+      activeLoaded.id,
+      activeLoaded.entry.name,
+      activeLoaded.paramSchema,
+      cmdName,
+    );
+    return validatePluginUiSchema(declarativeSchema);
+  }, [activeLoaded]);
 
   const handleInsertSolid = useCallback(async () => {
     if (!activeRunnerId || insertingSolid) return;
@@ -228,8 +260,21 @@ export function PluginMarketplaceDialog({
     if (!loaded) return;
     setInsertingSolid(true);
     setErrorBanner(null);
+    setValidationFailure(null);
+    setCrashFailure(null);
+    if (activeUiSchemaValidation && !activeUiSchemaValidation.ok) {
+      setValidationFailure(classifyPluginExecutionError(activeUiSchemaValidation));
+      setInsertingSolid(false);
+      return;
+    }
     try {
-      const result = await executeLoadedPluginIntoDocAsync(doc, loaded, paramValues);
+      const result = await executeLoadedPluginIntoDocAsync(doc, loaded, paramValues, {
+        budget: {
+          timeoutMs: DEFAULT_PLUGIN_WORKER_TIMEOUT_MS,
+          memoryCapBytes: DEFAULT_PLUGIN_WORKER_MEMORY_CAP_BYTES,
+        },
+        source: 'plugin',
+      });
       if (onCommitDoc(result.doc)) {
         onNotice?.({
           title: `Inserted ${result.partName}`,
@@ -240,11 +285,17 @@ export function PluginMarketplaceDialog({
         onClose();
       }
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
+      const failure = classifyPluginExecutionError(err);
+      if (failure.shouldOpenCrashDialog) {
+        setCrashFailure(failure);
+      } else {
+        // Normal input validation refusals surface inline without opening a crash dialog (#2384).
+        setValidationFailure(failure);
+      }
     } finally {
       setInsertingSolid(false);
     }
-  }, [activeRunnerId, insertingSolid, loadedPlugins, doc, paramValues, onCommitDoc, onNotice, onFrameViewport, onClose]);
+  }, [activeRunnerId, insertingSolid, loadedPlugins, activeUiSchemaValidation, doc, paramValues, onCommitDoc, onNotice, onFrameViewport, onClose]);
 
   const handleLoadCustomUrl = useCallback(async () => {
     const trimmed = devUrl.trim();
@@ -258,11 +309,10 @@ export function PluginMarketplaceDialog({
     setDevUrl('');
   }, [devUrl, handleInstallPlugin]);
 
-  const activeLoaded = activeRunnerId ? loadedPlugins[activeRunnerId] ?? null : null;
-  const activeInspection = useMemo(
-    () => (activeLoaded ? inspectLoadedPluginCatalog(activeLoaded) : null),
-    [activeLoaded],
-  );
+  const updateParamValue = useCallback((name: string, nextValue: string | number | boolean) => {
+    setParamValues(prev => ({ ...prev, [name]: nextValue }));
+    setValidationFailure(null);
+  }, []);
 
   const renderSchemaField = (name: string, field: PluginParamSchema) => {
     const label = field.label ?? name;
@@ -273,7 +323,7 @@ export function PluginMarketplaceDialog({
           <span className="text-muted-foreground">{label}</span>
           <Select
             value={String(val ?? field.default)}
-            onValueChange={v => setParamValues(prev => ({ ...prev, [name]: v }))}
+            onValueChange={v => updateParamValue(name, v)}
           >
             <SelectTrigger aria-label={label} data-plugin-param={name} className="h-7 w-40 text-xs">
               <SelectValue />
@@ -295,7 +345,7 @@ export function PluginMarketplaceDialog({
             aria-label={label}
             data-plugin-param={name}
             checked={Boolean(val ?? field.default)}
-            onCheckedChange={checked => setParamValues(prev => ({ ...prev, [name]: checked }))}
+            onCheckedChange={checked => updateParamValue(name, checked)}
           />
         </label>
       );
@@ -309,7 +359,7 @@ export function PluginMarketplaceDialog({
             aria-label={label}
             data-plugin-param={name}
             value={String(val ?? field.default)}
-            onChange={e => setParamValues(prev => ({ ...prev, [name]: e.target.value }))}
+            onChange={e => updateParamValue(name, e.target.value)}
           />
         </label>
       );
@@ -345,7 +395,7 @@ export function PluginMarketplaceDialog({
               onChange={e => {
                 const parsed = Number(e.target.value);
                 if (Number.isFinite(parsed)) {
-                  setParamValues(prev => ({ ...prev, [name]: field.kind === 'integer' ? Math.round(parsed) : parsed }));
+                  updateParamValue(name, field.kind === 'integer' ? Math.round(parsed) : parsed);
                 }
               }}
             />
@@ -359,7 +409,7 @@ export function PluginMarketplaceDialog({
             max={max}
             step={step}
             value={Number.isFinite(numVal) ? numVal : min}
-            onValueChange={v => setParamValues(prev => ({ ...prev, [name]: field.kind === 'integer' ? Math.round(v) : v }))}
+            onValueChange={v => updateParamValue(name, field.kind === 'integer' ? Math.round(v) : v)}
           />
         )}
       </div>
@@ -606,6 +656,44 @@ export function PluginMarketplaceDialog({
           </div>
         )}
 
+        {crashFailure && crashFailure.shouldOpenCrashDialog && (
+          <div
+            role="alertdialog"
+            aria-label="Plugin execution crash"
+            data-plugin-crash-dialog="true"
+            data-plugin-error-kind={crashFailure.kind}
+            className="flex flex-col gap-1.5 rounded-md border border-destructive/60 bg-destructive/15 px-3 py-2.5 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-destructive">Plugin Worker Crash</span>
+                <Badge variant="outline" className="border-destructive/50 font-mono text-[10px] text-destructive">
+                  {crashFailure.code}
+                </Badge>
+                {crashFailure.timedOut && (
+                  <Badge variant="outline" className="border-destructive/50 font-mono text-[10px] text-destructive">
+                    Timeout Terminated
+                  </Badge>
+                )}
+                {crashFailure.memoryExceeded && (
+                  <Badge variant="outline" className="border-destructive/50 font-mono text-[10px] text-destructive">
+                    Memory Cap Exceeded
+                  </Badge>
+                )}
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => setCrashFailure(null)}
+              >
+                Dismiss
+              </Button>
+            </div>
+            <p className="m-0 text-xs text-foreground">{crashFailure.message}</p>
+          </div>
+        )}
+
         {/* Active Schema-Driven Plugin Runner View OR Marketplace Grid */}
         {activeLoaded ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1" data-plugin-runner={activeLoaded.id}>
@@ -687,6 +775,17 @@ export function PluginMarketplaceDialog({
                   </div>
                 ) : (
                   Object.entries(activeLoaded.paramSchema).map(([key, field]) => renderSchemaField(key, field))
+                )}
+                {validationFailure && !validationFailure.shouldOpenCrashDialog && (
+                  <div
+                    role="status"
+                    data-plugin-invalid-input-feedback="true"
+                    data-plugin-error-kind={validationFailure.kind}
+                    className="rounded border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200"
+                  >
+                    <div className="font-semibold">Invalid input ({validationFailure.code})</div>
+                    <div className="mt-0.5 text-xs">{validationFailure.message}</div>
+                  </div>
                 )}
                 <div className="mt-2 flex items-center justify-end gap-2 border-t border-border/60 pt-2">
                   <Button
