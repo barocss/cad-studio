@@ -12,10 +12,15 @@ import { candidateReferenceProblem, refreshCandidateReferences } from './candida
 import type { createEvaluationEvidence } from './evaluationEvidence';
 import { consumeInstantOpenBodies } from '../files/instantOpenCache';
 import {
+  DEFAULT_CACHE_CHUNK_BYTES,
   computeGeometryCacheKey,
   encodeMeshesForOpfsCache,
   sharedOpfsGeometryCache,
 } from '../files/opfsBinaryGeometryCache';
+import {
+  computeIncrementalTimelineGeneration,
+  type IncrementalTimelineGeneration,
+} from '../app/modelHash';
 import { prepareParameterHeightFinish } from './parameterHeightFinish';
 import { prepareParameterPatternHoleSpacing } from './parameterPatternHoleSpacing';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
@@ -111,6 +116,7 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
   const { engine, revision, importWorkerRecovery, abortRef } = worker;
   const { evaluationEvidence, routeAcceptedHandoff, claimBodies } = evidence;
   const { setBusy, onProgress, reportDuration, rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, pendingAddedBodyRef, onFitAddedBody, onFitAddedBodyIfOffscreen, setSelection, repeatCommand, clearFailedInspection, setToast } = install;
+  const timelineGenRef = useRef<IncrementalTimelineGeneration | null>(null);
 
   // A display-only commit does not rerun the main effect: release its reservation on the same exact input.
   useEffect(() => { workOwnership.current = settleWorkReservation(workOwnership.current, doc, evaluated); }, [doc, evaluated, acceptanceScope]);
@@ -237,8 +243,14 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
       const preparedParameter = !!edit && candidate !== edit.next;
       const candidateInput = preparedParameter ? prefixDoc(candidate!, candidate!.nodes.length) : input;
       const key = evaluationKey(candidateInput), handoff = !edit ? evaluationEvidence.takeHandoff() : null;
-      const opfsCacheKey = computeGeometryCacheKey('studio-doc', key, 'mesh-bin');
-      void sharedOpfsGeometryCache.get(opfsCacheKey);
+      const timelineGen = computeIncrementalTimelineGeneration(candidateInput, timelineGenRef.current);
+      timelineGenRef.current = timelineGen;
+      const docCacheId = resolveEvaluationDocCacheId(candidateInput);
+      const chunkFingerprint = `${timelineGen.hash}-${key}`;
+      const opfsCacheKey = computeGeometryCacheKey(docCacheId, chunkFingerprint, 'mesh-bin');
+      void sharedOpfsGeometryCache.getChunkedDocument(docCacheId, chunkFingerprint, 'mesh-bin').then(hit => (
+        hit ?? sharedOpfsGeometryCache.get(opfsCacheKey)
+      ));
       const routeHandoff = !edit ? routeAcceptedHandoff.current : null;
       if (!edit) routeAcceptedHandoff.current = null;
       // Only the exact accepted route document can consume its final result, once.
@@ -289,7 +301,14 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
       if (result.ok) {
         evaluationEvidence.remember(key, result);
         if (result.bodies.length > 0) {
-          void sharedOpfsGeometryCache.put(opfsCacheKey, encodeMeshesForOpfsCache(result.bodies), 'mesh-bin');
+          void sharedOpfsGeometryCache.putChunkedDocument(
+            docCacheId,
+            chunkFingerprint,
+            encodeMeshesForOpfsCache(result.bodies),
+            { format: 'mesh-bin', chunkBytes: DEFAULT_CACHE_CHUNK_BYTES },
+          );
+        } else {
+          void sharedOpfsGeometryCache.evictDocumentCache(docCacheId);
         }
         const prev = readBodies();
         setBodies(result.bodies); setProjectedCurves?.(result.projectedCurves ?? []); setBodiesFor(evaluated); claimBodies.current = false;
@@ -347,4 +366,9 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
   }, [engine, evaluated, parameterEdit, parameterCurrent, importWorkerRecovery]);
   // (A command's preview is what the part becomes: its bodies belong to the document it commits.)
   useEffect(() => { if (claimBodies.current) { claimBodies.current = false; setBodiesFor(evaluated); } }, [evaluated]);
+}
+
+function resolveEvaluationDocCacheId(doc: StudioDoc): string {
+  const firstNode = doc.nodes[0] as { id?: string } | undefined;
+  return typeof firstNode?.id === 'string' && firstNode.id.length > 0 ? `doc-${firstNode.id}` : 'studio-doc';
 }

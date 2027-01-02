@@ -19,6 +19,7 @@ import { printSceneBounds } from '../printProjection';
 import { resolvePickPixel } from '../pickPixelCoords';
 import { CAGE_LINE_KEYS, cageLines, cagePoints } from '../CageMarks';
 import { buildInterferenceOverlaySegments } from '../../assembly/liveJointInterference';
+import { shallowOverlayEqual } from '../../app/modelHash';
 import type {
   FrameTriad,
   InstanceFace,
@@ -161,9 +162,19 @@ export function useViewportSceneSync({
   useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.showGrid, props.sketch?.plane, props.units, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
 
   // (Handles and gizmos are new objects on every render of the app: drawn again only when they move.)
-  const shapeOf = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'function' ? undefined : x);
-  const overlayKey = shapeOf([props.gizmo, props.handles]);
-  useEffect(() => { request(); }, [props.sketch, overlayKey, props.tool, props.tracePreview, props.skeletonBounds, props.quadViewport?.state, props.reviewPins, props.feaBoundaryStudy, props.constructionPlanes]);
+  const overlayRef = useRef<{ gizmo: ViewportProps['gizmo']; handles: ViewportProps['handles']; gen: number }>({
+    gizmo: props.gizmo,
+    handles: props.handles,
+    gen: 0,
+  });
+  if (
+    !shallowOverlayEqual(overlayRef.current.gizmo, props.gizmo)
+    || !shallowOverlayEqual(overlayRef.current.handles, props.handles)
+  ) {
+    overlayRef.current = { gizmo: props.gizmo, handles: props.handles, gen: overlayRef.current.gen + 1 };
+  }
+  const overlayGen = overlayRef.current.gen;
+  useEffect(() => { request(); }, [props.sketch, overlayGen, props.tool, props.tracePreview, props.skeletonBounds, props.quadViewport?.state, props.reviewPins, props.feaBoundaryStudy, props.constructionPlanes]);
   useEffect(() => { renderer.current?.setRender?.(props.render ?? null); request(); }, [props.render, backend]);
   useEffect(() => { renderer.current?.setAnalysis?.(props.analysis ?? null); request(); }, [analysisKeyOf(props.analysis ?? null), backend]);
   useEffect(() => { renderer.current?.setThreads?.(props.threads ?? new Float32Array()); request(); }, [props.threads, backend]);
@@ -319,13 +330,22 @@ export function useViewportSceneSync({
   }, [backend]);
 
   // G7: the bounding box, the measure line, the underlays' polylines and the SubD cage's edges as engine lines on WebGPU —
-  // made when they change (keyed by their content: the App hands new objects each render), not projected every frame;
+  // made when they change (tracked by numeric equality + generation counter without stringifying each render), not projected every frame;
   // WebGL2 keeps them SVG. Their looks as styles.css drew them.
-  const sketching = !!props.sketch, bb = props.boundsBox, bbKey = bb && !sketching ? [...bb.min, ...bb.max].join(',') : '';
+  const sketching = !!props.sketch, bb = props.boundsBox;
+  const bbCoordsRef = useRef<{ coords: readonly [number, number, number, number, number, number] | null; gen: number }>({ coords: null, gen: 0 });
+  const nextBbCoords: readonly [number, number, number, number, number, number] | null = bb && !sketching
+    ? [bb.min[0], bb.min[1], bb.min[2], bb.max[0], bb.max[1], bb.max[2]]
+    : null;
+  if (!sameSixNumbers(bbCoordsRef.current.coords, nextBbCoords)) {
+    bbCoordsRef.current = { coords: nextBbCoords, gen: bbCoordsRef.current.gen + 1 };
+  }
+  const bbGen = bbCoordsRef.current.gen;
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLines) return;
-    r.setOverlayLines('bbox', bbKey ? { segments: new Float64Array(boxSegments(bbKey.split(',').map(Number))), ...BBOX_LOOK } : null); request();
-  }, [bbKey, backend]);
+    const b = bbCoordsRef.current.coords;
+    r.setOverlayLines('bbox', b ? { segments: new Float64Array(boxSegments(b)), ...BBOX_LOOK } : null); request();
+  }, [bbGen, backend]);
 
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLines) return;
@@ -340,34 +360,44 @@ export function useViewportSceneSync({
   const bbLabel = bb && !sketching ? bb.label : '';
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLabels) return;
-    const b = bbKey ? bbKey.split(',').map(Number) : null;
+    const b = bbCoordsRef.current.coords;
     // (Above the box in the world — 0.4 of its diagonal over its top's centre, clear of its far corner — as the SVG chip sat above it on screen.)
     const lift = b ? 0.4 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) : 0;
     r.setOverlayLabels('bbox:label', b && !isFarOverlay(b) ? { labels: [{ text: bbLabel, at: [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[5] + lift], size: 12, align: [0.5, 1], offset: [0, -4] }], ...chipLook(themeName), over: true } : null); request();
-  }, [bbKey, bbLabel, themeName, backend]);
+  }, [bbGen, bbLabel, themeName, backend]);
 
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLabels) return;
     r.setOverlayLabels('measure:label', null); request();
   }, [measureOverlayKey, themeName, backend]);
 
-  const pcbFitLabelsKey = props.pcbFitLabels?.length && !sketching ? JSON.stringify(props.pcbFitLabels) : '';
+  const activePcbFitLabels = props.pcbFitLabels?.length && !sketching ? props.pcbFitLabels : null;
+  const pcbFitLabelsRef = useRef<{ items: ViewportProps['pcbFitLabels'] | null; gen: number }>({ items: null, gen: 0 });
+  if (!shallowOverlayEqual(pcbFitLabelsRef.current.items, activePcbFitLabels)) {
+    pcbFitLabelsRef.current = { items: activePcbFitLabels, gen: pcbFitLabelsRef.current.gen + 1 };
+  }
+  const pcbFitLabelsGen = pcbFitLabelsRef.current.gen;
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLabels) return;
-    const list = pcbFitLabelsKey ? JSON.parse(pcbFitLabelsKey) as { text: string; at: [number, number, number] }[] : [];
+    const list = pcbFitLabelsRef.current.items ?? [];
     r.setOverlayLabels('pcb:fit', list.length
-      ? { labels: list.map(item => ({ text: item.text, at: item.at, size: 11, align: [0.5, 1] as const, offset: [0, -6] as const })), ...chipLook(themeName), over: true }
+      ? { labels: list.map(item => ({ text: item.text, at: [item.at[0], item.at[1], item.at[2]] as Vec3, size: 11, align: [0.5, 1] as const, offset: [0, -6] as const })), ...chipLook(themeName), over: true }
       : null);
     request();
-  }, [pcbFitLabelsKey, themeName, backend]);
+  }, [pcbFitLabelsGen, themeName, backend]);
 
   // G13: the frames' triads and names as engine lines and labels on WebGPU, over the scene; made when the pose moves them
-  // (keyed by their content).
+  // (tracked structurally without per-render JSON serialization).
   const frames = props.frames, frameSize = props.frameSize ?? 25;
-  const framesKey = frames?.length && !sketching ? JSON.stringify([frameSize, frames.map(f => [f.name, f.kind ?? '', ...f.o, ...f.R])]) : '';
+  const activeFrames = frames?.length && !sketching ? frames : null;
+  const framesRef = useRef<{ frames: readonly FrameTriad[] | null; frameSize: number; gen: number }>({ frames: null, frameSize, gen: 0 });
+  if (framesRef.current.frameSize !== frameSize || !shallowOverlayEqual(framesRef.current.frames, activeFrames)) {
+    framesRef.current = { frames: activeFrames, frameSize, gen: framesRef.current.gen + 1 };
+  }
+  const framesGen = framesRef.current.gen;
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLines || !r.setOverlayLabels) return;
-    const list = framesKey ? (JSON.parse(framesKey)[1] as (string | number)[][]).map(a => ({ name: a[0] as string, kind: (a[1] || undefined) as FrameTriad['kind'], o: a.slice(2, 5) as Vec3, R: a.slice(5) as number[] })) : [];
+    const list = framesRef.current.frames ?? [];
     // (The names first, the axes after them: drawn later, an axis that turns under its name stays seen over the chip.)
     for (const kind of ['tool', 'sensor'] as const) {
       const labels = list.filter(f => (f.kind ?? 'tool') === kind).map(f => ({ text: f.name, at: f.o, size: 11, align: [0, 1] as const, offset: [8, -6] as const }));
@@ -417,12 +447,12 @@ export function useViewportSceneSync({
     }
     r.setOverlayLines('frames:fov', fovSegments.length ? { segments: fovSegments, color: '#38bdf8', width: 1.25, over: true } : null);
     request();
-  }, [framesKey, frameSize, backend]);
+  }, [framesGen, frameSize, backend]);
 
   // (DEV, for the flow: the frames drawn, each's origin and axis ends in the world.)
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    (window as unknown as { __studioFrameTriads: () => unknown }).__studioFrameTriads = () => (framesKey ? props.frames ?? [] : []).map(f => ({ name: f.name, kind: f.kind ?? 'tool', o: f.o, ...frameAxisEnds(f, frameSize) }));
+    (window as unknown as { __studioFrameTriads: () => unknown }).__studioFrameTriads = () => (framesRef.current.frames ?? []).map(f => ({ name: f.name, kind: f.kind ?? 'tool', o: f.o, ...frameAxisEnds(f, frameSize) }));
   });
 
   const underlayKeys = useRef<string[]>([]);
@@ -458,22 +488,32 @@ export function useViewportSceneSync({
   }, [props.cloud, sketching, backend]);
 
   const scOverlay = props.stepConnectionOverlay;
-  const scSegKey = scOverlay && !sketching ? scOverlay.segments.map(v => +v.toFixed(4)).join(',') : '';
-  const scPtKey = scOverlay && !sketching ? scOverlay.points.map(v => +v.toFixed(4)).join(',') : '';
+  const activeScSegs = scOverlay && !sketching && scOverlay.segments.length ? scOverlay.segments : null;
+  const activeScPts = scOverlay && !sketching && scOverlay.points.length ? scOverlay.points : null;
+  const scSegRef = useRef<{ values: readonly number[] | null; gen: number }>({ values: null, gen: 0 });
+  const scPtRef = useRef<{ values: readonly number[] | null; gen: number }>({ values: null, gen: 0 });
+  if (!sameQuantizedNumbers(scSegRef.current.values, activeScSegs)) {
+    scSegRef.current = { values: activeScSegs, gen: scSegRef.current.gen + 1 };
+  }
+  if (!sameQuantizedNumbers(scPtRef.current.values, activeScPts)) {
+    scPtRef.current = { values: activeScPts, gen: scPtRef.current.gen + 1 };
+  }
+  const scSegGen = scSegRef.current.gen;
+  const scPtGen = scPtRef.current.gen;
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLines) return;
-    const segs = scSegKey ? scSegKey.split(',').map(Number) : [];
-    r.setOverlayLines('steps:connections:lines', segs.length && !isFarOverlay(segs)
+    const segs = scSegRef.current.values;
+    r.setOverlayLines('steps:connections:lines', segs && segs.length && !isFarOverlay(segs)
       ? { segments: new Float64Array(segs), color: ACCENT_OF[themeName], width: 2.4, opacity: 0.95, over: true } : null);
     request();
-  }, [scSegKey, themeName, backend]);
+  }, [scSegGen, themeName, backend]);
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayPoints) return;
-    const pts = scPtKey ? scPtKey.split(',').map(Number) : [];
-    r.setOverlayPoints('steps:connections:points', pts.length && !isFarOverlay(pts)
+    const pts = scPtRef.current.values;
+    r.setOverlayPoints('steps:connections:points', pts && pts.length && !isFarOverlay(pts)
       ? { positions: new Float32Array(pts), color: ACCENT_OF[themeName], size: 7, shape: 'circle', opacity: 0.95, over: true } : null);
     request();
-  }, [scPtKey, themeName, backend]);
+  }, [scPtGen, themeName, backend]);
 
   useEffect(() => {
     const r = renderer.current; if (!r) return;
@@ -499,4 +539,22 @@ export function useViewportSceneSync({
     printError,
     camError,
   };
+}
+
+function sameSixNumbers(
+  a: readonly [number, number, number, number, number, number] | null,
+  b: readonly [number, number, number, number, number, number] | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5];
+}
+
+function sameQuantizedNumbers(a: readonly number[] | null, b: readonly number[] | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (Math.round(a[i] * 1e4) !== Math.round(b[i] * 1e4)) return false;
+  }
+  return true;
 }

@@ -31,6 +31,7 @@ import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { nearestSnap, shapeSnaps, type SnapPoint } from '@barocss/cad-model/sketch';
 import { currentModelSketchSnaps, modelSketchSnaps, type ModelSketchSnaps } from './modelSketchSnaps';
+import { shallowOverlayEqual } from '../app/modelHash';
 import { planeOfDisplayFace, rayOnPlane, toLocal, toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { canAutoSnapSketchFacePlane } from '../sketch/sketchLaunch';
 import { bulgeThrough, slotSegments } from '@barocss/cad-model/sketch';
@@ -520,8 +521,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const trimSwipePoints = useRef<[number, number][]>([]);
   const pointerFrame = () => {
     const cam = camera.current, rect = canvas.current!.getBoundingClientRect();
-    return [...cam.target, cam.distance, cam.yaw, cam.pitch, cam.fovY, cam.ortho,
-      cam.aspect, rect.left, rect.top, rect.width, rect.height].join(':');
+    return `${cam.target[0]}:${cam.target[1]}:${cam.target[2]}:${cam.distance}:${cam.yaw}:${cam.pitch}:${cam.fovY}:${cam.ortho ? 1 : 0}:${cam.aspect}:${rect.left}:${rect.top}:${rect.width}:${rect.height}`;
   };
   const trimOwner = (event?: { shiftKey: boolean; altKey: boolean }): DragTrimOwner | null => {
     const { sketch, dragTrim, pathGap } = propsRef.current;
@@ -545,10 +545,16 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const twoPointHover = useRef<{ points: readonly SnapPoint[]; hit: SnapPoint | null } | null>(null);
   const alignmentRegistry = useRef(createAlignmentReferenceRegistry());
   const modelSnapCache = useRef<ModelSketchSnaps | null>(null);
+  const modelSnapPlaneRef = useRef<SketchState['plane'] | null>(null);
   const placedSnapCache = useRef<{ sources: readonly PlacedSketchSnapSource[]; plane: SketchState['plane']; points: PlacedBoxSnapPoint[] } | null>(null);
   const { bodies: snapBodies, hiddenBodies: rawSnapHidden, nonPickableBodies: snapNonPickable } = propsRef.current;
   const snapHidden = snapNonPickable ?? rawSnapHidden;
-  const snapPlaneKey = sketch ? JSON.stringify(sketch.plane) : null;
+  const snapPlaneRef = useRef<{ plane: SketchState['plane'] | null; gen: number }>({ plane: null, gen: 0 });
+  const nextSnapPlane = sketch ? sketch.plane : null;
+  if (!sameSketchPlane(snapPlaneRef.current.plane, nextSnapPlane)) {
+    snapPlaneRef.current = { plane: nextSnapPlane, gen: snapPlaneRef.current.gen + 1 };
+  }
+  const snapPlaneGen = snapPlaneRef.current.gen;
   const alignmentGuidesEnabled = propsRef.current.sketchAlignmentGuides !== false;
   const { crossingBodies, objectKinds, placed } = propsRef.current.sketchSnaps ?? {};
   const placedSources = placed?.current() ? placed.sources : undefined;
@@ -567,8 +573,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   }, [propsRef, requestRef]);
   useLayoutEffect(() => {
     alignmentRegistry.current.clear();
-  }, [snapPlaneKey, alignmentGuidesEnabled]);
-  useLayoutEffect(clearSketchSnap, [clearSketchSnap, snapPlaneKey, sketch?.plane, sketch?.done, sketch?.hideConstruction, sketch?.tool, extensionDraft, alignmentGuidesEnabled]);
+  }, [snapPlaneGen, alignmentGuidesEnabled]);
+  useLayoutEffect(clearSketchSnap, [clearSketchSnap, snapPlaneGen, sketch?.plane, sketch?.done, sketch?.hideConstruction, sketch?.tool, extensionDraft, alignmentGuidesEnabled]);
   useLayoutEffect(() => {
     if (chordActive && sketchDraft.current.snap?.kind === 'crossing') clearSketchSnap();
   }, [chordActive, clearSketchSnap]);
@@ -584,11 +590,15 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   }, [sketch?.shape, clearSketchSnap]);
   useLayoutEffect(() => {
     const cached = modelSnapCache.current;
-    if (!cached || currentModelSketchSnaps(cached, snapBodies, snapHidden, snapPlaneKey, crossingBodies)) return;
+    const matchedPlaneKey = cached && sameSketchPlane(modelSnapPlaneRef.current, snapPlaneRef.current.plane)
+      ? cached.planeKey
+      : null;
+    if (!cached || currentModelSketchSnaps(cached, snapBodies, snapHidden, matchedPlaneKey, crossingBodies)) return;
     modelSnapCache.current = null;
+    modelSnapPlaneRef.current = null;
     const snap = sketchDraft.current.snap;
     if (snap && (cached.points.includes(snap) || cached.crossings.includes(snap))) clearSketchSnap();
-  }, [snapBodies, snapHidden, snapPlaneKey, crossingBodies, clearSketchSnap]);
+  }, [snapBodies, snapHidden, snapPlaneGen, crossingBodies, clearSketchSnap]);
   useLayoutEffect(() => {
     const cached = placedSnapCache.current;
     if (!cached || (cached.sources === placedSources && cached.plane === sketch?.plane)) return;
@@ -617,6 +627,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   ): { at: [number, number]; snap: SnapPoint | null; alignment?: SketchAlignmentResult | null; liveMiddle?: boolean; extension?: boolean; terminal?: boolean } => {
     const { bodies, hiddenBodies, nonPickableBodies, sketchSnaps, circleChord } = propsRef.current;
     const model = modelSnapCache.current = modelSketchSnaps(modelSnapCache.current, bodies, nonPickableBodies ?? hiddenBodies, sk.plane, sketchSnaps?.crossingBodies);
+    modelSnapPlaneRef.current = sk.plane;
     const live = liveShape.current;
     const livePoints = live ? shapeSnaps(live, drafting.current) : [];
     const guide = sketchSnaps?.extension.read(sk);
@@ -1691,6 +1702,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         modelSnapCache.current, p.bodies, p.nonPickableBodies ?? p.hiddenBodies,
         press.owner.plane, p.sketchSnaps?.crossingBodies,
       );
+      modelSnapPlaneRef.current = press.owner.plane;
       const anchors = collectSketchAlignmentAnchors({
         sketch: press.owner,
         modelPoints: model.points,
@@ -2753,7 +2765,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       // One history step for the whole drag (only when the definition changed, and the sketch is still the one dragged), never also a pick click.
       canvas.current!.style.cursor = '';
       const now = propsRef.current.sketch, cur = now?.tool === 'select' ? now.shape : null, st = d.splineStart;
-      const same = !!cur && !!st && (cur === st || JSON.stringify(cur) === JSON.stringify(st));
+      const same = !!cur && !!st && (cur === st || shallowOverlayEqual(cur, st));
       const changed = d.splineLastDef && st?.kind === 'polygon' && !sameSplineDef(st.spline!, d.splineLastDef);
       if (same && changed && d.splineLast) emit(d.splineLast); else liveShape.current = cur ?? null;
       propsRef.current.onSketchDragChange?.(false);
@@ -3860,5 +3872,18 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       return findHiddenAt(p.x, p.y, w, h);
     },
   };
+}
+
+function sameSketchPlane(
+  a: SketchState['plane'] | null | undefined,
+  b: SketchState['plane'] | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.origin[0] === b.origin[0] && a.origin[1] === b.origin[1] && a.origin[2] === b.origin[2]
+    && a.normal[0] === b.normal[0] && a.normal[1] === b.normal[1] && a.normal[2] === b.normal[2]
+    && a.xAxis[0] === b.xAxis[0] && a.xAxis[1] === b.xAxis[1] && a.xAxis[2] === b.xAxis[2]
+  );
 }
 
